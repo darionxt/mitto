@@ -14,6 +14,7 @@
 #include "mitto/bindings/v8_worker_global_scope.h"
 #include "mitto/dom/cache_storage.h"
 #include "mitto/dom/classic_pending_script.h"
+#include "mitto/dom/content_security_policy.h"
 #include "mitto/dom/crypto.h"
 #include "mitto/dom/dedicated_worker_messaging.h"
 #include "mitto/dom/error_reporting.h"
@@ -26,6 +27,8 @@
 #include "mitto/dom/scheduler.h"
 #include "mitto/dom/script_fetch_options.h"
 #include "mitto/dom/serialized_script_value.h"
+#include "mitto/dom/trusted_type_policy_factory.h"
+#include "mitto/dom/trusted_types_util.h"
 #include "mitto/dom/worker_location.h"
 #include "mitto/dom/worker_navigator.h"
 #include "mitto/encoding/content_type.h"
@@ -62,8 +65,11 @@ void WorkerGlobalScope::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(crypto_);
   visitor->Trace(scheduler_);
   visitor->Trace(caches_);
+  visitor->Trace(trusted_types_);
   visitor->Trace(indexed_db_);
   visitor->Trace(modulator_);
+  visitor->Trace(content_security_policy_);
+  visitor->Trace(outside_content_security_policy_);
 }
 
 mitto::Crypto* WorkerGlobalScope::Crypto() {
@@ -78,6 +84,14 @@ mitto::Scheduler* WorkerGlobalScope::Scheduler() {
     scheduler_ = bindings::MakeGarbageCollected<mitto::Scheduler>(this);
   }
   return scheduler_.Get();
+}
+
+TrustedTypePolicyFactory* WorkerGlobalScope::TrustedTypes() {
+  if (!trusted_types_) {
+    trusted_types_ =
+        bindings::MakeGarbageCollected<TrustedTypePolicyFactory>(*this);
+  }
+  return trusted_types_.Get();
 }
 
 mitto::CacheStorage* WorkerGlobalScope::Caches(
@@ -111,6 +125,33 @@ IndexedDbHost* WorkerGlobalScope::GetIndexedDbHost() const {
 
 StorageBucketHost* WorkerGlobalScope::GetStorageBucketHost() const {
   return storage_bucket_host_;
+}
+
+// Bound to the worker, whose console hears what their parser found wrong.
+TrustedTypePolicyFactory* WorkerGlobalScope::GetTrustedTypes() {
+  return TrustedTypes();
+}
+
+bool WorkerGlobalScope::HttpsStateModern() const {
+  // CalculateHttpsState(): the worker's origin, else its creator's state.
+  return ExecutionContext::HttpsStateModern() || outside_https_state_modern_;
+}
+
+ContentSecurityPolicy* WorkerGlobalScope::GetContentSecurityPolicy() {
+  if (!content_security_policy_) {
+    content_security_policy_ =
+        bindings::MakeGarbageCollected<ContentSecurityPolicy>();
+    content_security_policy_->BindToDelegate(*this);
+  }
+  return content_security_policy_.Get();
+}
+
+void WorkerGlobalScope::SetOutsideContentSecurityPolicies(
+    std::vector<network::ContentSecurityPolicy> policies) {
+  outside_content_security_policy_ =
+      bindings::MakeGarbageCollected<ContentSecurityPolicy>();
+  outside_content_security_policy_->BindToDelegate(*this);
+  outside_content_security_policy_->AddPolicies(std::move(policies));
 }
 
 // WorkerModulatorImpl, made the first time.
@@ -147,6 +188,10 @@ std::u16string WorkerGlobalScope::Origin() const {
   return base::UTF8ToUTF16(origin_.Serialize());
 }
 
+bool WorkerGlobalScope::AllowsHighEntropyValues() {
+  return allows_high_entropy_values_;
+}
+
 bool WorkerGlobalScope::IsSecureContextForBindings() const {
   // A worker is a secure context if its creator is, which the Page decides
   // for its context when it starts the worker.
@@ -155,25 +200,52 @@ bool WorkerGlobalScope::IsSecureContextForBindings() const {
 
 // WorkerGlobalScope::ImportScriptsInternal().
 void WorkerGlobalScope::ImportScripts(
-    const std::vector<std::u16string>& urls,
+    const std::vector<bindings::TrustedString>& trusted_urls,
     bindings::ExceptionState& exception_state) {
+  // Step 2.1: Append the result of [...] Get Trusted Type compliant string
+  // [...]
+  std::vector<std::u16string> url_strings;
+  url_strings.reserve(trusted_urls.size());
+  for (const bindings::TrustedString& trusted_url : trusted_urls) {
+    std::u16string compliant;
+    const std::u16string& url = TrustedTypesCheckFor(
+        bindings::TrustedString::Type::kScriptURL, trusted_url, this,
+        "WorkerGlobalScope", "importScripts", compliant, exception_state);
+    if (exception_state.HadException()) {
+      return;
+    }
+    url_strings.push_back(&url == &compliant ? std::move(compliant) : url);
+  }
+  // ImportScriptsInternal(), step 1.
   if (module_) {
     exception_state.ThrowTypeError(
         "Module scripts don't support importScripts().");
     return;
   }
-  if (urls.empty()) {
+  if (url_strings.empty()) {
     return;
   }
   // Every URL parses before any script is fetched.
   std::vector<GURL> resolved;
-  resolved.reserve(urls.size());
-  for (const std::u16string& url : urls) {
+  resolved.reserve(url_strings.size());
+  for (const std::u16string& url : url_strings) {
     GURL complete = CompleteUrl(url);
     if (!complete.is_valid()) {
       exception_state.ThrowDOMException(
           "SyntaxError",
           base::StrCat({"The URL '", base::UTF16ToUTF8(url), "' is invalid."}));
+      return;
+    }
+    // One that the worker's policies refuse fails to load, as one that the
+    // network refuses, before any script is fetched.
+    if (ContentSecurityPolicy* const csp = GetContentSecurityPolicy();
+        csp && !csp->AllowScriptFromSource(
+                   complete, std::u16string_view(), IntegrityMetadataSet(),
+                   ParserDisposition::kNotParserInserted, complete,
+                   ContentSecurityPolicy::RedirectStatus::kNoRedirect)) {
+      exception_state.ThrowDOMException(
+          "NetworkError", base::StrCat({"The script at '", ElidedUrl(complete),
+                                        "' failed to load."}));
       return;
     }
     resolved.push_back(std::move(complete));
@@ -290,6 +362,10 @@ v8::Local<v8::Value> WorkerGlobalScope::StructuredClone(
   return serialized->Deserialize(isolate, MessagePort::PortsOf(ports));
 }
 
+FetchReferrerPolicy WorkerGlobalScope::GetReferrerPolicy() const {
+  return referrer_policy_;
+}
+
 std::u16string WorkerGlobalScope::Url() const {
   return base::UTF8ToUTF16(url_.possibly_invalid_spec());
 }
@@ -300,6 +376,14 @@ EventTarget* WorkerGlobalScope::ErrorEventTarget() {
 
 url::Origin WorkerGlobalScope::GetSecurityOrigin() const {
   return origin_;
+}
+
+url::Origin WorkerGlobalScope::AgentClusterOrigin() const {
+  return agent_cluster_origin_;
+}
+
+std::string WorkerGlobalScope::StorageKey() const {
+  return storage_key_;
 }
 
 GURL WorkerGlobalScope::BaseUrl() const {

@@ -36,7 +36,6 @@ pytestmark = [
 _TIMEOUT_SECONDS = 60
 
 # The version of the messages of native/page_messages.h.
-_PROTOCOL_VERSION = 36
 
 _FAKE_PAGE = textwrap.dedent(
     """\
@@ -65,14 +64,20 @@ _FAKE_PAGE = textwrap.dedent(
         pending = pending[8 + size :]
         return message_type, payload
 
+    def hello():
+        # The library's hello comes first: speak its version back, as a Page of the same tree does.
+        message_type, payload = receive()
+        assert message_type == 1, message_type
+        send(1, payload)
+
     def sized(data):
         return struct.pack("<I", len(data)) + data
 
     def request(document, number, kind, url, target=0):
         return (
             struct.pack("<QQBB", document, number, kind, 0)
-            + struct.pack("<BBBBBQ", 0, 0, 0, 0, 0, target)
-            + sized(url.encode()) + sized(b"GET") + sized(b"") + sized(b"") + b"\\x00"
+            + struct.pack("<BBBBBBBQ", 0, 0, 0, 0, 0, 0, 0, target)
+            + sized(url.encode()) + sized(b"GET") + sized(b"") + sized(b"") + b"\\x00" + bytes(15) + b"\\x00"
         )
 
     def wait_for_end(number):
@@ -83,10 +88,10 @@ _FAKE_PAGE = textwrap.dedent(
 
     def frame(parent, blank, navigation, document, url):
         # A frame's initial about:blank, then its navigation, of Kind iframe, whose document takes its place.
-        send(70, struct.pack("<QBQ", blank, 0, parent))
+        send(70, struct.pack("<QBBQ", blank, 0, 0, parent))
         send(8, request(parent, navigation, 11, url, target=blank))
         wait_for_end(navigation)
-        send(70, struct.pack("<QBQQ", document, 1, parent, navigation))
+        send(70, struct.pack("<QBBQQ", document, 1, 0, parent, navigation))
 
     # localStorage's keys and values, after Blink's byte for Latin-1.
     def bind(document, area, observer):
@@ -177,10 +182,10 @@ _FAKE_PAGE = textwrap.dedent(
             rest = rest[4 + size :]
         return names
 
-    send(1, struct.pack("<I", {version}))
-    send(70, struct.pack("<QBQ", 1, 0, 0))
+    hello()
+    send(70, struct.pack("<QBBQ", 1, 0, 0, 0))
     wait_for_end(0)
-    send(70, struct.pack("<QBQQ", 2, 1, 0, 0))
+    send(70, struct.pack("<QBBQQ", 2, 1, 0, 0, 0))
     send(12, struct.pack("<Q", 2))
     while True:
         message_type, payload = receive()
@@ -200,7 +205,7 @@ _FRAME_ACTIONS = textwrap.dedent(
     """\
     frame(2, 3, 1, 4, "{frame}")
     frame(4, 5, 2, 6, "{nested}")
-    send(70, struct.pack("<QBQ", 7, 0, 2))
+    send(70, struct.pack("<QBBQ", 7, 0, 0, 2))
 
     bind(2, 1, 1)
     put(1, b"k", b"top")
@@ -223,7 +228,7 @@ _INDEXED_DB_ACTIONS = textwrap.dedent(
     """\
     frame(2, 3, 1, 4, "{frame}")
     frame(4, 5, 2, 6, "{nested}")
-    send(70, struct.pack("<QBQ", 7, 0, 2))
+    send(70, struct.pack("<QBBQ", 7, 0, 0, 2))
 
     idb_open(2, 1, 1, 1)
     seen = {{}}
@@ -352,7 +357,7 @@ def _run_page(tmp_path: Path, top: _Server, actions: str, storage: Path) -> Any:
     copy = directory / library.name
     shutil.copy2(library, copy)
     page_program = directory / _native.PAGE_PROGRAM_NAME
-    page_program.write_text(_FAKE_PAGE.format(python=sys.executable, version=_PROTOCOL_VERSION, actions=actions))
+    page_program.write_text(_FAKE_PAGE.format(python=sys.executable, actions=actions))
     page_program.chmod(0o755)
     environment = {**os.environ, _native.LIBRARY_ENV_VAR: str(copy)}
     finished = subprocess.run(

@@ -3,6 +3,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/script_wrappable.h"
@@ -32,7 +33,6 @@
 #include "mitto/bindings/v8_svg_fe_func_g_element.h"
 #include "mitto/bindings/v8_svg_fe_func_r_element.h"
 #include "mitto/bindings/v8_svg_fe_gaussian_blur_element.h"
-#include "mitto/bindings/v8_svg_fe_image_element.h"
 #include "mitto/bindings/v8_svg_fe_merge_element.h"
 #include "mitto/bindings/v8_svg_fe_merge_node_element.h"
 #include "mitto/bindings/v8_svg_fe_morphology_element.h"
@@ -73,12 +73,16 @@
 #include "mitto/bindings/v8_svg_text_positioning_element.h"
 #include "mitto/bindings/v8_svg_title_element.h"
 #include "mitto/bindings/v8_svg_tspan_element.h"
-#include "mitto/bindings/v8_svg_use_element.h"
 #include "mitto/bindings/v8_svg_view_element.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/event.h"
+#include "mitto/dom/html_anchor_element.h"
 #include "mitto/dom/html_names.h"
+#include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/script_loader.h"
+#include "mitto/dom/shadow_root.h"
+#include "mitto/dom/window.h"
+#include "url/gurl.h"
 
 namespace mitto {
 
@@ -329,6 +333,65 @@ int32_t SVGAElement::DefaultTabIndex() const {
 
 bool SVGAElement::HasActivationBehavior() const {
   return true;
+}
+
+void SVGAElement::DefaultEventHandler(Event& event) {
+  // A click of a mouse event at a link, which IsLink() says it is with href,
+  // or else xlink:href, as AnchorElementUtils::IsLinkClick() has it, which
+  // dispatches no DOMActivate of its own. Its button is the left one, as
+  // click() gives: a Known Gap for a page's own MouseEvent of another button.
+  std::optional<std::u16string> href = GetAttributeNS(std::nullopt, u"href");
+  if (!href) {
+    href = GetAttributeNS(std::u16string(html_names::kXlinkNamespace), u"href");
+  }
+  if (!href || event.Type() != u"click" || !event.IsMouseEvent()) {
+    SVGGraphicsElement::DefaultEventHandler(event);
+    return;
+  }
+  const std::u16string_view url_string = StripHTMLSpaces(*href);
+  // A fragment that names an animation element of the tree begins it, with
+  // no navigation, as SVGSMILElement::BeginByLinkActivation() does, which
+  // needs the SMIL timing that a Page lacks: a Known Gap.
+  if (url_string.starts_with(u'#')) {
+    const std::u16string id(url_string.substr(1));
+    ShadowRoot* const root = ContainingShadowRoot();
+    const Element* const target =
+        root ? root->GetElementById(id) : GetDocument().GetElementById(id);
+    if (target && target->NamespaceURI() == html_names::kSvgNamespace &&
+        (target->LocalName() == u"animate" ||
+         target->LocalName() == u"animateMotion" ||
+         target->LocalName() == u"animateTransform" ||
+         target->LocalName() == u"set")) {
+      event.SetDefaultHandled();
+      return;
+    }
+  }
+  Document& document = GetDocument();
+  Window* const window = document.DefaultView();
+  if (!window) {
+    return;
+  }
+  const GURL url = document.CompleteUrl(url_string);
+  // The pings go before the download and the navigation, as for an HTML
+  // link, with what a URL that does not resolve keeps of its text.
+  SendLinkPings(
+      *this, *window,
+      url.is_valid() ? url.spec() : document.UnresolvedUrlSpec(url_string));
+  // referrerpolicy changes no Referer: a Known Gap, as an HTML link's.
+  if (LinkDownloads(*this, *window, url)) {
+    return;
+  }
+  // The target of the target attribute, with no base target, or a new
+  // window's for none where xlink:show is new.
+  event.SetDefaultHandled();
+  std::u16string target =
+      FindAttribute(u"target") ? *FindAttribute(u"target") : std::u16string();
+  if (target.empty() &&
+      GetAttributeNS(std::u16string(html_names::kXlinkNamespace), u"show") ==
+          u"new") {
+    target = u"_blank";
+  }
+  FollowLink(*this, url, std::move(target), event);
 }
 
 // static
@@ -862,18 +925,6 @@ void SVGFEGaussianBlurElement::SetStdDeviation(float std_deviation_x,
                                                float std_deviation_y) {
   StdDeviationX()->SetBaseValue(std_deviation_x);
   StdDeviationY()->SetBaseValue(std_deviation_y);
-}
-
-// static
-SVGFEImageElement* SVGFEImageElement::Create(Document& document) {
-  return bindings::MakeGarbageCollected<SVGFEImageElement>(document);
-}
-
-SVGFEImageElement::SVGFEImageElement(Document& document)
-    : SVGFilterPrimitiveStandardAttributes(document, u"feImage") {}
-
-const bindings::WrapperTypeInfo* SVGFEImageElement::GetWrapperTypeInfo() const {
-  return &bindings::V8SVGFEImageElement::kWrapperTypeInfo;
 }
 
 // static
@@ -1643,6 +1694,8 @@ SVGScriptElement::SVGScriptElement(Document& document)
     : SVGElement(document, u"script"),
       loader_(bindings::MakeGarbageCollected<ScriptLoader>(*this)) {}
 
+SVGScriptElement::~SVGScriptElement() = default;
+
 const bindings::WrapperTypeInfo* SVGScriptElement::GetWrapperTypeInfo() const {
   return &bindings::V8SVGScriptElement::kWrapperTypeInfo;
 }
@@ -1782,6 +1835,7 @@ void SVGScriptElement::ChildrenChanged(ChildrenChangeType type,
                                        Node& child,
                                        bool by_parser) {
   SVGElement::ChildrenChanged(type, child, by_parser);
+  children_changed_by_api_ |= !by_parser;
   // A child that moveBefore() moves in or out prepares nothing.
   if (!GetDocument().StatePreservingAtomicMoveInProgress()) {
     loader_->ChildrenChanged(type == ChildrenChangeType::kElementInserted ||
@@ -1804,6 +1858,36 @@ void SVGScriptElement::AttributeChanged(const QualifiedName& name,
     // ParseAttribute(), as SvgScriptElementAsyncAttribute has it: a script
     // whose async attribute comes or goes is no longer forced async.
     loader_->HandleAsyncAttribute();
+  }
+}
+
+void SVGScriptElement::SetScriptText(const std::u16string& text) {
+  // A script that has started reads the slot no more.
+  if (loader_->AlreadyStarted()) {
+    ReleaseScriptText();
+    return;
+  }
+  script_text_ = text;
+}
+
+void SVGScriptElement::ReleaseScriptText() {
+  std::u16string().swap(script_text_);
+}
+
+bool SVGScriptElement::ChildTextIsScriptText(
+    const std::u16string& child_text) const {
+  return child_text == script_text_;
+}
+
+std::string_view SVGScriptElement::InterfaceName() const {
+  return "SVGScriptElement";
+}
+
+void SVGScriptElement::FinishParsingChildren() {
+  // A script whose children the API changed keeps the slot that the API gave
+  // it, and one that has started, as a fragment's has, reads it no more.
+  if (!children_changed_by_api_ && !loader_->AlreadyStarted()) {
+    script_text_ = ChildTextContent();
   }
 }
 
@@ -1946,38 +2030,6 @@ SVGTitleElement::SVGTitleElement(Document& document)
 
 const bindings::WrapperTypeInfo* SVGTitleElement::GetWrapperTypeInfo() const {
   return &bindings::V8SVGTitleElement::kWrapperTypeInfo;
-}
-
-// static
-SVGUseElement* SVGUseElement::Create(Document& document) {
-  return bindings::MakeGarbageCollected<SVGUseElement>(document);
-}
-
-SVGUseElement::SVGUseElement(Document& document)
-    : SVGGraphicsElement(document, u"use") {}
-
-const bindings::WrapperTypeInfo* SVGUseElement::GetWrapperTypeInfo() const {
-  return &bindings::V8SVGUseElement::kWrapperTypeInfo;
-}
-
-SVGAnimatedLength* SVGUseElement::X() {
-  return AnimatedLength(u"x", SVGLengthMode::kWidth,
-                        SVGAnimatedLength::Initial::kUnitlessZero);
-}
-
-SVGAnimatedLength* SVGUseElement::Y() {
-  return AnimatedLength(u"y", SVGLengthMode::kHeight,
-                        SVGAnimatedLength::Initial::kUnitlessZero);
-}
-
-SVGAnimatedLength* SVGUseElement::Width() {
-  return AnimatedLength(u"width", SVGLengthMode::kWidth,
-                        SVGAnimatedLength::Initial::kUnitlessZero);
-}
-
-SVGAnimatedLength* SVGUseElement::Height() {
-  return AnimatedLength(u"height", SVGLengthMode::kHeight,
-                        SVGAnimatedLength::Initial::kUnitlessZero);
 }
 
 // static

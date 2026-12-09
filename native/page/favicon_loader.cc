@@ -10,11 +10,14 @@
 #include "base/no_destructor.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/fetcher.h"
+#include "mitto/dom/frame_navigation.h"
 #include "mitto/dom/html_head_element.h"
 #include "mitto/dom/html_link_element.h"
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/image_header.h"
 #include "mitto/dom/media_query_list.h"
+#include "mitto/dom/mixed_content_checker.h"
+#include "mitto/dom/resource.h"
 #include "mitto/dom/window.h"
 #include "mitto/encoding/content_type.h"
 #include "mitto/header_rules.h"
@@ -26,6 +29,10 @@ namespace {
 
 // Of a body that is no image, as much as says so.
 constexpr size_t kMaxIconBytes = 1 << 20;
+
+// ImageDownloader's loader, whose WebAssociatedURLLoader names it "internal",
+// which the window's Performance Timeline gives as "other".
+constexpr char16_t kInitiatorType[] = u"other";
 
 // What the favicon service holds of the icon URLs that the Page fetched:
 // those that gave an image, and those that did not, which it skips, as
@@ -42,7 +49,8 @@ FetchedIcons& Fetched() {
 
 void FetchFrom(const cppgc::WeakPersistent<Window>& window,
                std::vector<GURL> candidates,
-               size_t index);
+               size_t index,
+               bool default_icon);
 
 // One download of an icon, which tries the next candidate if no image comes
 // of it, as FaviconHandler::OnDidDownloadFavicon() does.
@@ -50,10 +58,12 @@ class FaviconClient final : public FetchClient {
  public:
   FaviconClient(cppgc::WeakPersistent<Window> window,
                 std::vector<GURL> candidates,
-                size_t index)
+                size_t index,
+                bool default_icon)
       : window_(std::move(window)),
         candidates_(std::move(candidates)),
-        index_(index) {}
+        index_(index),
+        default_icon_(default_icon) {}
   FaviconClient(const FaviconClient&) = delete;
   FaviconClient& operator=(const FaviconClient&) = delete;
   ~FaviconClient() override = default;
@@ -80,14 +90,18 @@ class FaviconClient final : public FetchClient {
       Fetched().images.insert(url);
       return;
     }
-    Fetched().failures.insert(url);
-    FetchFrom(window_, std::move(candidates_), index_ + 1);
+    // A redirect that this document refuses, another may take.
+    if (net_error != kBlockedByClient) {
+      Fetched().failures.insert(url);
+    }
+    FetchFrom(window_, std::move(candidates_), index_ + 1, default_icon_);
   }
 
  private:
   const cppgc::WeakPersistent<Window> window_;
   std::vector<GURL> candidates_;
   const size_t index_;
+  const bool default_icon_;
   raw_ptr<FetchController> controller_ = nullptr;
   std::string mime_type_;
   std::string body_;
@@ -95,7 +109,8 @@ class FaviconClient final : public FetchClient {
 
 void FetchFrom(const cppgc::WeakPersistent<Window>& window,
                std::vector<GURL> candidates,
-               size_t index) {
+               size_t index,
+               bool default_icon) {
   Window* const active = window.Get();
   Fetcher* const fetcher = active ? active->GetFetcher() : nullptr;
   if (!fetcher) {
@@ -103,38 +118,92 @@ void FetchFrom(const cppgc::WeakPersistent<Window>& window,
   }
   // DownloadCurrentCandidateOrAskFaviconService(): an icon that the service
   // has ends the search, and one that failed is skipped.
+  GURL request_url;
+  bool upgrade_if_insecure = false;
   for (; index < candidates.size(); ++index) {
     const std::string& url = candidates[index].spec();
     if (Fetched().images.contains(url)) {
       return;
     }
-    if (!Fetched().failures.contains(url)) {
+    if (Fetched().failures.contains(url)) {
+      continue;
+    }
+    // A default one that the window's img-src refuses is not asked for, as
+    // Blink's DefaultFaviconAllowedByCSP() leaves it out, saying nothing.
+    if (ContentSecurityPolicy* const csp = active->GetContentSecurityPolicy();
+        default_icon && csp &&
+        !csp->AllowImageFromSource(
+            candidates[index], candidates[index],
+            ContentSecurityPolicy::RedirectStatus::kNoRedirect,
+            ContentSecurityPolicy::ReportingDisposition::kSuppressReporting)) {
+      continue;
+    }
+    // Its download, MultiResolutionImageResourceFetcher's request of context
+    // FAVICON, goes through the window's ResourceFetcher, which holds it to
+    // the report-only policies, upgrades it under upgrade-insecure-requests,
+    // and then CanRequest() to the enforced ones, which refuse an icon link's
+    // that they refuse, with an entry of its own, as the next is tried.
+    // ImageDownloader reads a data: URL with no request, and a blob: URL's
+    // goes as any other.
+    request_url = candidates[index];
+    upgrade_if_insecure = false;
+    if (!request_url.SchemeIs(url::kDataScheme)) {
+      active->CheckCSPForRequest(
+          ContentSecurityPolicy::RequestContext::kFavicon, request_url);
+      upgrade_if_insecure = MixedContentChecker::UpgradeInsecureRequest(
+          *active, ContentSecurityPolicy::RequestContext::kFavicon,
+          request_url);
+      // CanRequest() refuses one that the window may not show before it asks
+      // the enforced policies, which then report nothing of it.
+      if (CanDisplaySubresource(active->GetSecurityOrigin(), request_url) &&
+          !active->AllowedByEnforcedCSP(
+              ContentSecurityPolicy::RequestContext::kFavicon, request_url)) {
+        active->AddBlockedResourceTiming(request_url, kInitiatorType,
+                                         /*render_blocking=*/false);
+        continue;
+      }
+    }
+    // Then a URL with a user or a password, mixed content, and last a URL
+    // that may be dangling markup.
+    if (!active->BlocksCredentialedSubresource(request_url) &&
+        !MixedContentChecker::ShouldBlockFetch(
+            *active, ContentSecurityPolicy::RequestContext::kFavicon,
+            request_url, request_url,
+            ContentSecurityPolicy::ReportingDisposition::kReport) &&
+        !ExecutionContext::BlocksDanglingMarkup(request_url)) {
       break;
     }
+    // Another document may take it, which the favicon service has heard
+    // nothing of.
+    active->AddBlockedResourceTiming(request_url, kInitiatorType,
+                                     /*render_blocking=*/false);
   }
   if (index >= candidates.size()) {
     return;
   }
-  const GURL url = candidates[index];
   // ImageDownloader reads a data: URL in the renderer, with no request.
-  if (!url.SchemeIsHTTPOrHTTPS()) {
-    Fetched().images.insert(url.spec());
+  if (!request_url.SchemeIsHTTPOrHTTPS()) {
+    Fetched().images.insert(request_url.spec());
     return;
   }
   FetchRequestData request;
   request.method = "GET";
-  request.url = url.spec();
+  request.url = request_url.spec();
+  request.upgrade_if_insecure = upgrade_if_insecure;
   request.destination = FetchDestination::kFavicon;
-  // ImageDownloader's loader, whose WebAssociatedURLLoader names it
-  // "internal", which the window's Performance Timeline gives as "other".
-  request.initiator_type = u"other";
-  fetcher->Fetch(std::move(request), std::make_unique<FaviconClient>(
-                                         window, std::move(candidates), index));
+  request.initiator_type = kInitiatorType;
+  fetcher->Fetch(std::move(request),
+                 std::make_unique<FaviconClient>(window, std::move(candidates),
+                                                 index, default_icon));
 }
 
 }  // namespace
 
-std::vector<GURL> FaviconCandidates(const Document& document) {
+std::vector<GURL> FaviconCandidates(const Document& document,
+                                    bool* is_default) {
+  if (is_default) {
+    *is_default = false;
+  }
   std::vector<GURL> favicons;
   if (const HTMLHeadElement* head = document.Head()) {
     for (Node* child = head->FirstChild(); child;
@@ -180,6 +249,9 @@ std::vector<GURL> FaviconCandidates(const Document& document) {
       replacements.ClearUsername();
       replacements.ClearPassword();
       favicons.push_back(document_url.ReplaceComponents(replacements));
+      if (is_default) {
+        *is_default = true;
+      }
     }
   }
   return favicons;
@@ -190,8 +262,10 @@ void FetchFavicon(Document& document) {
   if (!window || &window->GetDocument() != &document) {
     return;
   }
-  FetchFrom(cppgc::WeakPersistent<Window>(window), FaviconCandidates(document),
-            0);
+  bool default_icon = false;
+  std::vector<GURL> candidates = FaviconCandidates(document, &default_icon);
+  FetchFrom(cppgc::WeakPersistent<Window>(window), std::move(candidates), 0,
+            default_icon);
 }
 
 }  // namespace mitto

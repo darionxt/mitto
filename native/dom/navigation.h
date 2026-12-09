@@ -29,6 +29,7 @@
 #include "mitto/bindings/exception_state.h"
 #include "mitto/dom/event_target.h"
 #include "mitto/dom/frame_loader.h"
+#include "mitto/dom/heap_vector.h"
 #include "mitto/dom/serialized_script_value.h"
 #include "url/gurl.h"
 #include "url/origin.h"
@@ -121,6 +122,7 @@ class Navigation final : public EventTarget {
   // back() or forward() asked for: mojom::TraverseCancelledReason.
   enum class TraverseCancelledReason {
     kNotFound,
+    kSandboxViolation,
     kAbortedBeforeCommit,
   };
 
@@ -201,6 +203,10 @@ class Navigation final : public EventTarget {
   void DidAbort(v8::Local<v8::Value> reason);
   // Aborts the ongoing navigation with Blink's AbortError.
   void AbortOngoingNavigation();
+  // NavigationApi::InformAboutCanceledNavigation(): the frame stopped its
+  // loading, which aborts the ongoing navigation, if the entries and events
+  // are on.
+  void InformAboutCanceledNavigation();
   NavigateEvent* OngoingNavigateEvent() const {
     return ongoing_navigate_event_.Get();
   }
@@ -231,6 +237,9 @@ class Navigation final : public EventTarget {
   // session history has yet to go there, by the key of its entry.
   NavigationApiMethodTracker* UpcomingTraverseTracker(
       const std::u16string& key) const;
+  // That tracker, which no longer waits once taken, or null.
+  NavigationApiMethodTracker* TakeUpcomingTraverseTracker(
+      const std::u16string& key);
   // The entry of `key` among the entries, -1 for none.
   int64_t IndexOfKey(const std::u16string& key) const;
   // NavigationApi::MakeEntryFromItem().
@@ -250,16 +259,19 @@ class Navigation final : public EventTarget {
   cppgc::Member<Window> window_;
   std::optional<EntryArrays> arrays_;
   bool made_ = false;
-  std::vector<cppgc::Member<NavigationHistoryEntry>> entries_;
+  // In the heap, where the collector sees each that a navigation adds while
+  // it marks, which a std::vector's buffer would hide from it.
+  HeapVector<NavigationHistoryEntry> entries_;
   int64_t current_index_ = -1;
   cppgc::Member<NavigationActivation> activation_;
   cppgc::Member<NavigationTransition> transition_;
   cppgc::Member<NavigateEvent> ongoing_navigate_event_;
   cppgc::Member<NavigationApiMethodTracker> ongoing_tracker_;
   cppgc::Member<NavigationApiMethodTracker> upcoming_tracker_;
-  std::vector<
-      std::pair<std::u16string, cppgc::Member<NavigationApiMethodTracker>>>
-      upcoming_traverse_trackers_;
+  // The keys of the traversals that wait, and each one's tracker at the same
+  // place, in the heap as `entries_` are, as Blink's HeapHashMap keeps them.
+  std::vector<std::u16string> upcoming_traverse_keys_;
+  HeapVector<NavigationApiMethodTracker> upcoming_traverse_trackers_;
   bool has_dropped_navigation_ = false;
 };
 

@@ -10,7 +10,9 @@
 
 #include <optional>
 #include <string>
+#include <string_view>
 
+#include "mitto/bindings/trusted_string.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/script_element_base.h"
 #include "v8/include/cppgc/member.h"
@@ -24,22 +26,23 @@ class HTMLScriptElement final : public HTMLElement, public ScriptElementBase {
   static HTMLScriptElement* Create(Document& document);
 
   explicit HTMLScriptElement(Document& document);
+  ~HTMLScriptElement() override;
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
   void Trace(cppgc::Visitor* visitor) const override;
 
   // The members of the interface.
   std::u16string Src() const;
-  void SetSrc(const std::u16string& src,
+  void SetSrc(const bindings::TrustedString& src,
               bindings::ExceptionState& exception_state);
   bool Async() const;
   void SetAsync(bool async);
   std::u16string Text() const { return ChildTextContent(); }
-  void SetText(const std::u16string& text,
+  void SetText(const bindings::TrustedString& text,
                bindings::ExceptionState& exception_state);
   std::optional<std::u16string> ScriptTextContentForBinding() const;
   void SetScriptTextContentForBinding(
-      const std::optional<std::u16string>& value,
+      const std::optional<bindings::TrustedString>& value,
       bindings::ExceptionState& exception_state);
   // HTMLScriptElement.supports(): the script types Chrome runs.
   static bool Supports(const std::u16string& type);
@@ -50,6 +53,10 @@ class HTMLScriptElement final : public HTMLElement, public ScriptElementBase {
   // The script is parser-inserted, with `parser_document` as its parser
   // document and no force async.
   void SetCreatedByParser(Document& parser_document);
+  // Blink's FinishParsingChildren(): the parser's end tag gives the
+  // [[ScriptText]] slot the text, unless something other than the parser has
+  // changed the children since.
+  void FinishParsingChildren();
   // The script never runs: one that the fragment parser makes, or a copy of
   // one that has run.
   void SetAlreadyStarted();
@@ -78,6 +85,12 @@ class HTMLScriptElement final : public HTMLElement, public ScriptElementBase {
   // HTMLScriptElement::IsPotentiallyRenderBlocking(): blocking="render", or a
   // classic script that the parser inserted without async or defer.
   bool IsPotentiallyRenderBlocking() const override;
+  bool ChildTextIsScriptText(const std::u16string& child_text) const override;
+  void ReleaseScriptText() override;
+  // Gives [[ScriptText]] `text`, unless the script has started and reads
+  // it no more.
+  void SetScriptText(const std::u16string& text);
+  std::string_view InterfaceName() const override;
   int StartLine() const override;
   int StartColumn() const override;
   void DispatchLoadEvent() override;
@@ -100,7 +113,17 @@ class HTMLScriptElement final : public HTMLElement, public ScriptElementBase {
   Node* CloneWithoutChildren(Document& document) const override;
 
  private:
+  // Blink's setTextContent() once Trusted Types passed `text`: [[ScriptText]]
+  // takes it, and Node's textContent then replaces the children, but for a
+  // sole Text child of the same nonempty text while no mutation observer has
+  // observed a node of the document, which stays and prepares nothing.
+  void SetTextContent(const std::u16string& text);
+
   cppgc::Member<ScriptLoader> loader_;
+  // [[ScriptText]], Blink's script_text_internal_slot_, kept whether or not a
+  // policy requires Trusted Types yet, until the script starts.
+  std::u16string script_text_;
+  bool children_changed_by_api_ = false;
   int start_line_ = 0;
   int start_column_ = 0;
 };

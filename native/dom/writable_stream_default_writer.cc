@@ -11,6 +11,7 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_conversions.h"
 #include "mitto/bindings/v8_writable_stream_default_writer.h"
+#include "mitto/dom/execution_context.h"
 #include "mitto/dom/writable_stream.h"
 #include "mitto/dom/writable_stream_default_controller.h"
 #include "v8/include/v8-exception.h"
@@ -248,6 +249,11 @@ v8::Local<v8::Promise> WritableStreamDefaultWriter::Write(
   if (!owner_writable_stream_) {
     exception_state.ThrowTypeError(
         CreateWriterLockReleasedMessage("written to"));
+    return {};
+  }
+  // Blink's: nothing of a realm whose context has gone, as a removed frame's.
+  if (!ExecutionContext::OfReceiver().HasContext()) {
+    exception_state.ThrowTypeError("invalid realm");
     return {};
   }
 

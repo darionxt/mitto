@@ -49,7 +49,13 @@ _ADDED_BY_NET = frozenset(
 
 # Lines whose place the Persona keeps, and whose value the native core sets from the request. A Persona's own case gives
 # the value of Sec-Fetch-Site that goes without an Initiator.
-_PLACEHOLDERS = {"content-type": "<content-type>", "origin": "<origin>"}
+_PLACEHOLDERS = {
+    "content-type": "<content-type>",
+    "origin": "<origin>",
+    "ping-to": "<ping-to>",
+    "ping-from": "<ping-from>",
+    "last-event-id": "<last-event-id>",
+}
 _CONTENT_TYPE = "content-type"
 _SEC_FETCH_SITE = "sec-fetch-site"
 _USER_AGENT = "user-agent"
@@ -75,10 +81,13 @@ class _BodySource:
     Attributes:
         case: The Recording Case of a body. The lines that it has beyond the kind's own case are those only a body adds.
         content_types: The Content-Type of each kind of body.
+        lines: The names, in lower case, of the lines that only a body adds, for a kind whose every Recording Case has
+            a body, so that no case shows what a request without one lacks. None to work them out from `case`.
     """
 
     case: str
     content_types: Mapping[str, str]
+    lines: tuple[str, ...] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,6 +106,9 @@ class _KindSource:
         own: The kind's own case, a request of the kind to its page's origin with no Content-Type, which gives the value
             of Sec-Fetch-Site that goes without an Initiator and the kind's priority. None for the case of the kind's
             name.
+        from_load_flags: The names, in lower case, of the lines that //net adds from the kind's load flags, which the
+            native core asks for, so that the kind has none of them: an EventSource's Pragma and Cache-Control, of cache
+            mode no-store.
     """
 
     credentials_mode: str
@@ -105,12 +117,21 @@ class _KindSource:
     hints_in_navigation_order: bool = False
     body: _BodySource | None = None
     own: str | None = None
+    from_load_flags: frozenset[str] = frozenset()
 
 
 # What a fetch(), an XMLHttpRequest and a beacon give each kind of body.
 _SUBRESOURCE_CONTENT_TYPES = {
     "text": "text/plain;charset=UTF-8",
     "form": "application/x-www-form-urlencoded;charset=UTF-8",
+    "json": "application/json",
+    "multipart": f"multipart/form-data; boundary={_BOUNDARY_PLACEHOLDER}",
+}
+
+# What a form gives a navigation's body, a top-level one or a frame's.
+_NAVIGATION_CONTENT_TYPES = {
+    "text": "text/plain",
+    "form": "application/x-www-form-urlencoded",
     "json": "application/json",
     "multipart": f"multipart/form-data; boundary={_BOUNDARY_PLACEHOLDER}",
 }
@@ -123,15 +144,7 @@ _KINDS = {
     "navigation": _KindSource(
         credentials_mode="include",
         lines="client_hints_form",
-        body=_BodySource(
-            "navigation_form_urlencoded",
-            {
-                "text": "text/plain",
-                "form": "application/x-www-form-urlencoded",
-                "json": "application/json",
-                "multipart": f"multipart/form-data; boundary={_BOUNDARY_PLACEHOLDER}",
-            },
-        ),
+        body=_BodySource("navigation_form_urlencoded", _NAVIGATION_CONTENT_TYPES),
     ),
     "fetch": _KindSource(
         credentials_mode="same-origin",
@@ -161,11 +174,13 @@ _KINDS = {
         body=_BodySource("beacon_text", {**_SUBRESOURCE_CONTENT_TYPES, "json": "text/plain;charset=UTF-8"}),
         own="beacon_blob",
     ),
+    # A frame's navigation takes a form's body as a top-level one does, which a script submits with no activation.
     "iframe": _KindSource(
         credentials_mode="include",
-        lines="frame_same_origin",
+        lines="iframe_form_urlencoded",
         hints="client_hints_navigation",
         hints_in_navigation_order=True,
+        body=_BodySource("iframe_form_urlencoded", _NAVIGATION_CONTENT_TYPES),
         own="frame_same_origin",
     ),
     "favicon": _KindSource(credentials_mode="include", lines="favicon", hints="client_hints_image"),
@@ -173,6 +188,50 @@ _KINDS = {
     "module_json": _KindSource(credentials_mode="same-origin", lines="module_json", hints="client_hints_script"),
     # What a link prefetches goes in mode no-cors with credentials, as an element's request does.
     "prefetch": _KindSource(credentials_mode="include", lines="prefetch", hints="client_hints_script"),
+    # A style sheet of XSLT goes in mode same-origin with credentials. Its imports and includes wait as a synchronous
+    # request does, so the processing instruction's sheet, which does not, gives the kind's priority.
+    "xslt": _KindSource(
+        credentials_mode="include",
+        lines="xslt_import",
+        hints="client_hints_script",
+        own="xslt_processing_instruction",
+    ),
+    # A hyperlink's ping always has a body, PING as text/ping, and says where its link goes, which a caller gives.
+    "ping": _KindSource(
+        credentials_mode="include",
+        lines="ping",
+        hints="client_hints_fetch_post",
+        body=_BodySource("ping", dict.fromkeys(_SUBRESOURCE_CONTENT_TYPES, "text/ping"), lines=(_CONTENT_TYPE,)),
+    ),
+    # An EventSource's GET goes in mode cors, and says the last event's ID when it connects again, after Origin, which
+    # the reconnection to another site has both of.
+    "event_source": _KindSource(
+        credentials_mode="same-origin",
+        lines="event_source_reconnect",
+        hints="client_hints_fetch",
+        own="event_source",
+        from_load_flags=frozenset({"pragma", "cache-control"}),
+    ),
+    # The navigation of an object's or an embed's frame goes as an iframe's, but for its destination, and its hints in
+    # a navigation's order too.
+    "object": _KindSource(
+        credentials_mode="include",
+        lines="frame_object",
+        hints="client_hints_navigation",
+        hints_in_navigation_order=True,
+        own="frame_object",
+    ),
+    "embed": _KindSource(
+        credentials_mode="include",
+        lines="frame_embed",
+        hints="client_hints_navigation",
+        hints_in_navigation_order=True,
+        own="frame_embed",
+    ),
+    # The image of an object or an embed element of an image's type goes as an image element's, but for its Accept and
+    # its destination.
+    "object_image": _KindSource(credentials_mode="include", lines="object_image", hints="client_hints_image"),
+    "embed_image": _KindSource(credentials_mode="include", lines="embed_image", hints="client_hints_image"),
 }
 
 KIND_CASES = {kind: source.own or kind for kind, source in _KINDS.items()}
@@ -184,6 +243,10 @@ _RECORDED_CONTENT_TYPES = {
     "navigation_form_multipart": ("navigation", "multipart"),
     "navigation_form_text": ("navigation", "text"),
     "navigation_form_cross_site": ("navigation", "form"),
+    "iframe_form_urlencoded": ("iframe", "form"),
+    "iframe_form_multipart": ("iframe", "multipart"),
+    "iframe_form_text": ("iframe", "text"),
+    "iframe_form_cross_site": ("iframe", "form"),
     "fetch_post_text_same_origin": ("fetch", "text"),
     "fetch_post_text_cross_site": ("fetch", "text"),
     "fetch_post_json_same_origin": ("fetch", "json"),
@@ -193,6 +256,8 @@ _RECORDED_CONTENT_TYPES = {
     "beacon_text": ("beacon", "text"),
     "beacon_text_cross_site": ("beacon", "text"),
     "beacon_form_data": ("beacon", "multipart"),
+    "ping": ("ping", "text"),
+    "ping_cross_site": ("ping", "text"),
 }
 
 
@@ -297,9 +362,13 @@ class _Requests:
 
 
 def _kind_data(found: _Requests, kind: str, source: _KindSource) -> dict[str, Json]:
-    lines = found.lines(source.lines)
+    lines = [line for line in found.lines(source.lines) if _name(line) not in source.from_load_flags]
     if source.hints is not None and source.hints_in_navigation_order:
-        lines = _in_navigation_order(lines, found.lines(source.hints), source.hints)
+        with_a_body: frozenset[str] = frozenset()
+        if source.body is not None:
+            own_names = {_name(line) for line in found.lines(source.own or kind)}
+            with_a_body = frozenset(_name(line) for line in found.lines(source.body.case)) - own_names
+        lines = _in_navigation_order(lines, found.lines(source.hints), source.hints, with_a_body)
     elif source.hints is not None:
         lines = _with_hints(lines, found.lines(source.hints), source.hints)
     own_case = source.own or kind
@@ -313,13 +382,20 @@ def _kind_data(found: _Requests, kind: str, source: _KindSource) -> dict[str, Js
         "headers": [_line(line, values) for line in lines],
     }
     if source.body is not None:
-        body_names = {_name(line) for line in found.lines(source.body.case)}
-        body_names -= {_name(line) for line in own} | _NOT_ONLY_WITH_A_BODY
+        body_names = _body_names(found, source.body, own)
         data["body"] = {
             "lines": [line.partition(":")[0] for line in lines if _name(line) in body_names],
             "content_types": dict(source.body.content_types),
         }
     return data
+
+
+def _body_names(found: _Requests, body: _BodySource, own: list[str]) -> set[str]:
+    """Return the names of the lines that only a body adds to a kind whose own case's lines are `own`."""
+    if body.lines is not None:
+        return set(body.lines)
+    names = {_name(line) for line in found.lines(body.case)}
+    return names - {_name(line) for line in own} - _NOT_ONLY_WITH_A_BODY
 
 
 def _with_hints(lines: list[str], hinted: list[str], case: str) -> list[str]:
@@ -333,25 +409,30 @@ def _with_hints(lines: list[str], hinted: list[str], case: str) -> list[str]:
     return [*lines[:at], *(hinted[number] for number in places), *lines[at:]]
 
 
-def _in_navigation_order(lines: list[str], hinted: list[str], case: str) -> list[str]:
+def _in_navigation_order(
+    lines: list[str], hinted: list[str], case: str, with_a_body: frozenset[str] = frozenset()
+) -> list[str]:
     """Return the lines with the hints of a navigation's case where every hint goes, each in the place it has there.
 
     Fetch Metadata that only the navigation has, such as Sec-Fetch-User, stays out: the native core sets those lines from
-    what the request is.
+    what the request is. The lines that only a body adds, `with_a_body`, may be missing from a navigation's case that has
+    no body: each goes right after the line that it follows among `lines`.
 
     Raises:
         PersonaDataError: A line of `lines` is not in the navigation's case, or not in the order it has there.
     """
     own = {_name(line): line for line in lines}
-    if not own.keys() <= {_name(line) for line in hinted}:
-        raise PersonaDataError(
-            f"{case} lacks a line of the kind: {sorted(own.keys() - {_name(line) for line in hinted})}"
-        )
+    missing = own.keys() - {_name(line) for line in hinted}
+    if not missing <= with_a_body:
+        raise PersonaDataError(f"{case} lacks a line of the kind: {sorted(missing - with_a_body)}")
     merged = [
         own.get(_name(line), line)
         for line in hinted
         if _name(line) in own or not _name(line).startswith(_FETCH_METADATA_PREFIX)
     ]
+    for number, line in enumerate(lines):
+        if _name(line) in missing:
+            merged.insert(merged.index(lines[number - 1]) + 1 if number else 0, line)
     if [line for line in merged if _name(line) in own] != lines:
         raise PersonaDataError(f"{case} has the lines of the kind in another order")
     return merged

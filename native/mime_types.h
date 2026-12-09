@@ -4,10 +4,12 @@
 //
 // Upstream: third_party/blink/common/mime_util/mime_util.cc
 // Upstream: media/base/mime_util_internal.cc
+// Upstream: net/base/mime_util.cc
 
 #ifndef MITTO_MIME_TYPES_H_
 #define MITTO_MIME_TYPES_H_
 
+#include <string>
 #include <string_view>
 
 namespace mitto {
@@ -22,6 +24,16 @@ bool IsSupportedMimeType(std::string_view mime_type);
 // message/rfc822, compared without case, are downloads of a response with
 // headers, which Chrome renders only from file: and content: URLs.
 bool MustDownloadMimeType(std::string_view mime_type);
+
+// net::GetWellKnownMimeTypeFromExtension(): the type of a file extension,
+// without the dot, from //net's primary mappings, then its secondary ones,
+// without the platform's, compared without case; empty for none.
+std::string WellKnownMimeTypeForExtension(std::string_view extension);
+
+// blink::IsSupportedNonImageMimeType(): a text, XML, JSON or script type, or
+// audio or video that Chrome on Windows plays, compared without case, which
+// an object or an embed shows in a frame.
+bool IsSupportedNonImageMimeType(std::string_view mime_type);
 
 // blink::IsSupportedImageMimeType(): a type that a decoder of Chrome's
 // takes, JPEG XL among them, as kJXLImageFormat is on.

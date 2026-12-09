@@ -13,6 +13,8 @@
 #ifndef MITTO_DOM_WORKER_GLOBAL_SCOPE_H_
 #define MITTO_DOM_WORKER_GLOBAL_SCOPE_H_
 
+#include <stdint.h>
+
 #include <string>
 #include <string_view>
 #include <utility>
@@ -20,9 +22,12 @@
 
 #include "base/memory/raw_ptr.h"
 #include "mitto/bindings/dictionaries.h"
+#include "mitto/bindings/trusted_string.h"
+#include "mitto/content_security_policy.h"
 #include "mitto/dom/event_target.h"
 #include "mitto/dom/execution_context.h"
 #include "mitto/dom/fetcher.h"
+#include "mitto/dom/remote_window.h"
 #include "url/gurl.h"
 #include "url/origin.h"
 #include "v8/include/cppgc/member.h"
@@ -37,6 +42,7 @@ class ExceptionState;
 
 class CacheStorage;
 class CacheStorageHost;
+class ContentSecurityPolicy;
 class IDBFactory;
 class Modulator;
 class IndexedDbHost;
@@ -44,6 +50,7 @@ class StorageBucketHost;
 class Crypto;
 class ImportedScriptLoader;
 class Scheduler;
+class TrustedTypePolicyFactory;
 class WorkerLocation;
 class WorkerNavigator;
 
@@ -63,6 +70,9 @@ class WorkerGlobalScope : public EventTarget, public ExecutionContext {
   // Each made the first time.
   mitto::Crypto* Crypto();
   mitto::Scheduler* Scheduler();
+  // trustedTypes: the policy factory of this global, made the first time, as
+  // Blink's keeps one for its execution context.
+  TrustedTypePolicyFactory* TrustedTypes();
   // GlobalCacheStorage::caches(): the worker's CacheStorage, made the first
   // time, or null after throwing a SecurityError for a worker whose origin
   // may not reach caches.
@@ -74,12 +84,13 @@ class WorkerGlobalScope : public EventTarget, public ExecutionContext {
   // The worker's origin, its creator's, serialized.
   std::u16string Origin() const override;
   bool IsSecureContextForBindings() const override;
+  bool AllowsHighEntropyValues() override;
   // WindowOrWorkerGlobalScope::crossOriginIsolated().
   bool CrossOriginIsolated() const { return CrossOriginIsolatedCapability(); }
   // WorkerPerformance, made the first time, which counts from when the worker
   // started.
   mitto::Performance* Performance() override;
-  void ImportScripts(const std::vector<std::u16string>& urls,
+  void ImportScripts(const std::vector<bindings::TrustedString>& urls,
                      bindings::ExceptionState& exception_state);
   v8::Local<v8::Value> StructuredClone(
       v8::Local<v8::Value> value,
@@ -87,9 +98,14 @@ class WorkerGlobalScope : public EventTarget, public ExecutionContext {
       bindings::ExceptionState& exception_state);
 
   // ExecutionContext:
+  FetchReferrerPolicy GetReferrerPolicy() const override;
   std::u16string Url() const override;
   EventTarget* ErrorEventTarget() override;
+  ContentSecurityPolicy* GetContentSecurityPolicy() override;
+  TrustedTypePolicyFactory* GetTrustedTypes() override;
   url::Origin GetSecurityOrigin() const override;
+  url::Origin AgentClusterOrigin() const override;
+  std::string StorageKey() const override;
   GURL CompleteUrl(std::u16string_view url) const override;
   GURL BaseUrl() const override;
   CacheStorageHost* GetCacheStorageHost() const override;
@@ -114,6 +130,10 @@ class WorkerGlobalScope : public EventTarget, public ExecutionContext {
   // for a data: URL, from when it starts.
   void SetUrl(GURL url) { url_ = std::move(url); }
   const GURL& GetUrl() const { return url_; }
+  // The policy of the response of the worker's script, from when it has come.
+  void SetReferrerPolicy(FetchReferrerPolicy policy) {
+    referrer_policy_ = policy;
+  }
   void SetOrigin(url::Origin origin) { origin_ = std::move(origin); }
   // Whether the worker runs a module script, whose importScripts() throws.
   void SetModule(bool module) { module_ = module; }
@@ -125,12 +145,51 @@ class WorkerGlobalScope : public EventTarget, public ExecutionContext {
   FetchReferrerPolicy OutsideReferrerPolicy() const {
     return outside_referrer_policy_;
   }
+  // Its creator's Content-Security-Policies, those of the same outside
+  // settings, as Blink's CreateOutsideSettingsFetcher() gives them, whose
+  // parser's messages its console hears as they are set.
+  void SetOutsideContentSecurityPolicies(
+      std::vector<network::ContentSecurityPolicy> policies);
+  ContentSecurityPolicy* OutsideContentSecurityPolicy() const {
+    return outside_content_security_policy_.Get();
+  }
+  // What the worker's fetch client settings and its outside settings, its
+  // creator's, say of mixed content, as Blink's FetchClientSettingsObject
+  // snapshot of the creator's: the creator's HttpsState, which the worker's
+  // own is where its origin is not HTTPS's, the creator's insecure request
+  // policy and its URL, which the console names.
+  void SetOutsideFetchClientSettings(bool https_state_modern,
+                                     uint8_t insecure_request_policy,
+                                     GURL url) {
+    outside_https_state_modern_ = https_state_modern;
+    outside_insecure_request_policy_ = insecure_request_policy;
+    outside_url_ = std::move(url);
+  }
+  bool OutsideHttpsStateModern() const { return outside_https_state_modern_; }
+  uint8_t OutsideInsecureRequestPolicy() const {
+    return outside_insecure_request_policy_;
+  }
+  const GURL& OutsideUrl() const { return outside_url_; }
+  bool HttpsStateModern() const override;
   // Its creator's origin, that of the same outside settings, which may read
   // its creator's blob: URLs where a worker of an opaque origin may not.
   void SetOutsideOrigin(url::Origin origin) {
     outside_origin_ = std::move(origin);
   }
   const url::Origin& OutsideOrigin() const { return outside_origin_; }
+  // The process that Chrome runs it in, its creator's.
+  void SetProcess(RendererProcess process) { process_ = std::move(process); }
+  const RendererProcess& Process() const { return process_; }
+  // Its creator's AgentClusterOrigin().
+  void SetAgentClusterOrigin(url::Origin origin) {
+    agent_cluster_origin_ = std::move(origin);
+  }
+  // What its creator's permissions policy passes on to it.
+  void SetAllowsHighEntropyValues(bool allows) {
+    allows_high_entropy_values_ = allows;
+  }
+  // Its creator's StorageKey(), or an opaque origin's own.
+  void SetStorageKey(std::string key) { storage_key_ = std::move(key); }
   // What importScripts() fetches through. Without one, as in the Page program
   // given a script, each script fails to load.
   void SetImportedScriptLoader(ImportedScriptLoader* loader) {
@@ -155,17 +214,28 @@ class WorkerGlobalScope : public EventTarget, public ExecutionContext {
   cppgc::Member<mitto::Crypto> crypto_;
   cppgc::Member<mitto::Scheduler> scheduler_;
   cppgc::Member<mitto::CacheStorage> caches_;
+  cppgc::Member<TrustedTypePolicyFactory> trusted_types_;
   cppgc::Member<IDBFactory> indexed_db_;
   cppgc::Member<Modulator> modulator_;
+  cppgc::Member<ContentSecurityPolicy> content_security_policy_;
+  cppgc::Member<ContentSecurityPolicy> outside_content_security_policy_;
   GURL url_;
   url::Origin origin_;
+  bool outside_https_state_modern_ = false;
+  uint8_t outside_insecure_request_policy_ = 0;
+  GURL outside_url_;
   raw_ptr<ImportedScriptLoader> imported_script_loader_ = nullptr;
   raw_ptr<CacheStorageHost> cache_storage_host_ = nullptr;
   raw_ptr<IndexedDbHost> indexed_db_host_ = nullptr;
   raw_ptr<StorageBucketHost> storage_bucket_host_ = nullptr;
   bool module_ = false;
+  FetchReferrerPolicy referrer_policy_ = FetchReferrerPolicy::kDefault;
   FetchReferrerPolicy outside_referrer_policy_ = FetchReferrerPolicy::kDefault;
   url::Origin outside_origin_;
+  RendererProcess process_;
+  url::Origin agent_cluster_origin_;
+  std::string storage_key_;
+  bool allows_high_entropy_values_ = true;
   bool closing_ = false;
 };
 

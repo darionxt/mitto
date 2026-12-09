@@ -9,6 +9,9 @@
 // under it until it next gets records, through a transient registration on
 // the node that left, as the DOM Standard says.
 //
+// The same delivery fires the slotchange events of the slots that signalled a
+// slot change, once the observers have their records, as in Blink.
+//
 // Upstream: third_party/blink/renderer/core/dom/mutation_observer.h
 // Upstream: third_party/blink/renderer/core/dom/mutation_observer.cc
 // Upstream: third_party/blink/renderer/core/dom/mutation_observer_registration.cc
@@ -30,10 +33,10 @@
 #include "mitto/dom/qualified_name.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
+#include "v8/include/cppgc/persistent.h"
 #include "v8/include/cppgc/visitor.h"
 #include "v8/include/v8-function.h"
 #include "v8/include/v8-local-handle.h"
-#include "v8/include/v8-traced-handle.h"
 
 namespace mitto {
 
@@ -41,7 +44,10 @@ namespace bindings {
 class ExceptionState;
 }  // namespace bindings
 
+class Document;
 class Element;
+class ExecutionContext;
+class HTMLSlotElement;
 class MutationObserverRegistration;
 class MutationRecord;
 class Node;
@@ -66,9 +72,39 @@ class MutationObserver final : public bindings::ScriptWrappable {
     kCharacterDataOldValue = 1 << 6,
   };
 
-  static MutationObserver* Create(v8::Local<v8::Function> callback);
+  // What an observer hands its records to, as Blink's Delegate: a page's
+  // callback (V8DelegateImpl), or an element's own observer, such as a
+  // selected option's, which no script sees.
+  class Delegate : public cppgc::GarbageCollected<Delegate> {
+   public:
+    virtual ~Delegate() = default;
+    // The execution context that the observer delivers in, which it takes
+    // once, as it is made: none for an element of a document of no window.
+    virtual ExecutionContext* GetExecutionContext() const = 0;
+    // Whether a delivery may go on, which is asked before the observer's
+    // transient registrations go: a page's callback needs its realm's window.
+    virtual bool CanDeliver(v8::Isolate* isolate) const;
+    // Hands it the observer's records, in the order they came.
+    virtual void Deliver(
+        const std::vector<cppgc::Persistent<MutationRecord>>& records,
+        MutationObserver& observer) = 0;
+    virtual void Trace(cppgc::Visitor* visitor) const {}
+  };
+  class V8DelegateImpl;
 
-  explicit MutationObserver(v8::Local<v8::Function> callback);
+  // An observer of the DOM's own, with the next priority, as Blink's
+  // Create(Delegate*) makes one.
+  static MutationObserver* Create(Delegate* delegate);
+  // An observer whose callback a page gave, in the current execution context.
+  static MutationObserver* Create(v8::Local<v8::Function> callback);
+  // Queues `slot`'s slotchange for the next delivery, which it queues if
+  // nothing waits for it yet.
+  static void EnqueueSlotChange(HTMLSlotElement& slot);
+  // Drops the slotchange events that wait for the slots of `document`, which
+  // shuts down, as Blink's CleanSlotChangeList() does.
+  static void CleanSlotChangeList(const Document& document);
+
+  MutationObserver(ExecutionContext* execution_context, Delegate* delegate);
   ~MutationObserver() override;
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
@@ -91,9 +127,20 @@ class MutationObserver final : public bindings::ScriptWrappable {
   // Hands the observer its records, from the microtask that delivers them.
   void Deliver();
   uint32_t priority() const { return priority_; }
+  // The observer's execution context while it has one, as Blink's lifecycle
+  // observer gives it: null once its window has gone, or if it had none.
+  ExecutionContext* GetExecutionContext() const;
+  // Whether it waits for the next delivery, which takes it once, as Blink's
+  // set of active observers holds it.
+  bool IsActive() const { return active_; }
+  void SetActive(bool active) { active_ = active; }
 
  private:
-  v8::TracedReference<v8::Function> callback_;
+  cppgc::Member<Delegate> delegate_;
+  // The observer's execution context, which delivers nothing once it has
+  // gone, or if there was none. Weak, as Blink's lifecycle observer holds
+  // it, so that an option adopted from a frame keeps no window of it.
+  cppgc::WeakMember<ExecutionContext> context_;
   HeapVector<MutationRecord> records_;
   // What the last takeRecords() took, until the next.
   HeapVector<MutationRecord> taken_records_;
@@ -101,6 +148,7 @@ class MutationObserver final : public bindings::ScriptWrappable {
   WeakHeapVector<MutationObserverRegistration> registrations_;
   // The order of the observers' deliveries: the order they were made in.
   const uint32_t priority_;
+  bool active_ = false;
 };
 
 // An observer's registration on a node, with what it observes there.

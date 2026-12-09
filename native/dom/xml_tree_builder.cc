@@ -106,6 +106,18 @@ MarkupPosition XmlTreeBuilder::TextPosition() const {
   return {static_cast<int>(row), static_cast<int>(column)};
 }
 
+bool XmlTreeBuilder::SawFirstElement() const {
+  return builder_.saw_first_element();
+}
+
+bool XmlTreeBuilder::SawXslTransform() const {
+  return builder_.saw_xsl_transform();
+}
+
+void XmlTreeBuilder::Detach() {
+  builder_.Detach();
+}
+
 void XmlTreeBuilder::StartDocument(rust::Str version,
                                    rust::Str encoding,
                                    xml_ffi::StandaloneInfo standalone_info) {

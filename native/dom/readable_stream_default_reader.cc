@@ -1,5 +1,6 @@
 #include "mitto/dom/readable_stream_default_reader.h"
 
+#include <optional>
 #include <tuple>
 
 #include "base/check.h"
@@ -8,6 +9,7 @@
 #include "mitto/bindings/script_promise.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_readable_stream_default_reader.h"
+#include "mitto/dom/execution_context.h"
 #include "mitto/dom/miscellaneous_operations.h"
 #include "mitto/dom/read_request.h"
 #include "mitto/dom/readable_stream.h"
@@ -22,7 +24,8 @@ namespace mitto {
 namespace {
 
 // A ReadableStreamReadResult as Blink's bindings make the dictionary: its
-// members in the order of their names, `done` then `value`.
+// members in the order of their names, `done` then `value`, in the current
+// context, which ResultRealmScope gives it.
 v8::Local<v8::Object> ReadResult(v8::Isolate* isolate,
                                  v8::Local<v8::Value> value,
                                  bool done) {
@@ -36,6 +39,33 @@ v8::Local<v8::Object> ReadResult(v8::Isolate* isolate,
   return result;
 }
 
+// Enters the realm of the read's promise, the reader's, whose read() Blink
+// resolves by converting the result in its resolver's ScriptState, so that a
+// reader of another realm than the stream's, or than its transformer's, gets
+// results of its own realm with chunks of theirs. A realm whose execution
+// context has gone gets none, as Blink's ScriptPromiseResolver settles
+// nothing then, and its read stays pending.
+class ResultRealmScope {
+ public:
+  ResultRealmScope(v8::Isolate* isolate,
+                   const bindings::ScriptPromiseResolver& resolver) {
+    v8::Local<v8::Context> context;
+    if (resolver.Promise(isolate)->GetCreationContext(isolate).ToLocal(
+            &context)) {
+      const ExecutionContext* const execution_context =
+          ExecutionContext::From(isolate, context);
+      live_ = !execution_context || execution_context->HasContext();
+      scope_.emplace(context);
+    }
+  }
+
+  bool live() const { return live_; }
+
+ private:
+  std::optional<v8::Context::Scope> scope_;
+  bool live_ = true;
+};
+
 }  // namespace
 
 class ReadableStreamDefaultReader::DefaultReaderReadRequest final
@@ -48,18 +78,34 @@ class ReadableStreamDefaultReader::DefaultReaderReadRequest final
                   v8::Local<v8::Value> chunk,
                   bindings::ExceptionState&) const override {
     // Resolve promise with «[ "value" → chunk, "done" → false ]».
+    const ResultRealmScope result_realm(isolate, *resolver_);
+    if (!result_realm.live()) {
+      return;
+    }
     resolver_->Resolve(isolate, ReadResult(isolate, chunk, false));
   }
 
   void CloseSteps(v8::Isolate* isolate) const override {
-    // Resolve promise with «[ "value" → undefined, "done" → true ]».
+    // Resolve promise with «[ "value" → undefined, "done" → true ]», which
+    // Blink's ResolveOverridingToCurrentContext() makes in the current realm,
+    // that of the call that closed the stream, and not once that realm's
+    // context has gone.
+    const ExecutionContext* const current =
+        ExecutionContext::From(isolate, isolate->GetCurrentContext());
+    if (current && !current->HasContext()) {
+      return;
+    }
     resolver_->Resolve(isolate,
                        ReadResult(isolate, v8::Undefined(isolate), true));
   }
 
   void ErrorSteps(v8::Isolate* isolate,
                   v8::Local<v8::Value> e) const override {
-    // Reject promise with e.
+    // Reject promise with e, unless its realm's context has gone.
+    const ResultRealmScope result_realm(isolate, *resolver_);
+    if (!result_realm.live()) {
+      return;
+    }
     resolver_->Reject(isolate, e);
   }
 
@@ -118,6 +164,11 @@ v8::Local<v8::Promise> ReadableStreamDefaultReader::Read(
     exception_state.ThrowTypeError(
         "This readable stream reader has been released and cannot be used to "
         "read from its previous owner stream");
+    return {};
+  }
+  // Blink's: nothing of a realm whose context has gone, as a removed frame's.
+  if (!ExecutionContext::OfReceiver().HasContext()) {
+    exception_state.ThrowTypeError("Context is detached");
     return {};
   }
   // Step 2. Let promise be a new promise.

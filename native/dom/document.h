@@ -9,6 +9,8 @@
 // Upstream: third_party/blink/renderer/core/dom/document.h
 // Upstream: third_party/blink/renderer/core/dom/document.cc
 // Upstream: third_party/blink/renderer/modules/storage_access/document_storage_access.cc
+// Upstream: third_party/blink/renderer/platform/weborigin/security_origin.cc
+// Upstream: services/network/public/cpp/cors/origin_access_entry.cc
 
 #ifndef MITTO_DOM_DOCUMENT_H_
 #define MITTO_DOM_DOCUMENT_H_
@@ -24,13 +26,21 @@
 #include "base/functional/callback.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/raw_ref.h"
+#include "base/memory/ref_counted.h"
+#include "base/memory/ref_counted_memory.h"
+#include "base/memory/scoped_refptr.h"
 #include "base/time/time.h"
+#include "base/unguessable_token.h"
+#include "mitto/bindings/trusted_string.h"
+#include "mitto/content_security_policy.h"
 #include "mitto/dom/document_parser.h"
 #include "mitto/dom/fetcher.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/html_collection.h"
 #include "mitto/dom/markup_position.h"
 #include "mitto/dom/node.h"
+#include "mitto/dom/permissions_policy_state.h"
+#include "mitto/dom/sandbox_flags.h"
 #include "url/gurl.h"
 #include "url/origin.h"
 #include "v8/include/cppgc/member.h"
@@ -39,10 +49,12 @@
 namespace mitto {
 
 class AttachedTraversals;
+class PluginUpdates;
 class Attr;
 class CDATASection;
 class Comment;
 class CacheStorageHost;
+class ContentSecurityPolicy;
 class IndexedDbHost;
 class StorageBucketHost;
 class CookieJar;
@@ -60,6 +72,7 @@ class HTMLElement;
 class HTMLHeadElement;
 class HTMLScriptElement;
 class HttpRefreshScheduler;
+class IdTargetObserverRegistry;
 class Location;
 class NodeIterator;
 class PermissionsPolicy;
@@ -67,9 +80,14 @@ class ProcessingInstruction;
 class Range;
 class SVGSVGElement;
 class Text;
+class TransformSource;
 class TreeWalker;
+class TrustedHTMLParserOptions;
 class Window;
+class XPathExpression;
+class XPathResult;
 class WindowTasks;
+struct StreamingSanitizer;
 
 class Document : public Node {
  public:
@@ -113,6 +131,22 @@ class Document : public Node {
   static Document* Create();
   // An HTML document at about:blank, an HTMLDocument.
   static Document* CreateHTML();
+  // Document.parseHTMLUnsafe() and parseHTML(): an HTML document at
+  // about:blank, of the current window's origin and of no window, made of
+  // `html` with its declarative shadow roots, as Blink's parseHTMLInternal()
+  // makes it, sanitized as the options say (dom_parser.cc).
+  static Document* ParseHTMLUnsafe(const bindings::TrustedString& html,
+                                   bindings::ExceptionState& exception_state);
+  static Document* ParseHTMLUnsafe(
+      const bindings::TrustedString& html,
+      const bindings::ParseHTMLUnsafeOptions& options,
+      bindings::ExceptionState& exception_state);
+  static Document* ParseHTMLUnsafe(const bindings::TrustedString& html,
+                                   TrustedHTMLParserOptions* options,
+                                   bindings::ExceptionState& exception_state);
+  static Document* ParseHTML(const std::u16string& html,
+                             const bindings::SetHTMLOptions& options,
+                             bindings::ExceptionState& exception_state);
 
   explicit Document(bool is_html);
   ~Document() override;
@@ -122,6 +156,16 @@ class Document : public Node {
 
   // The members of the interface.
   std::u16string UrlForBinding() const { return url_; }
+  // The same, borrowed, for a caller that may not need a copy.
+  const std::u16string& url() const { return url_; }
+  // The scheme of the document's URL, read without parsing the rest, which
+  // for a data: URL is its whole document.
+  std::u16string_view UrlScheme() const;
+  // The origin of the document's URL, serialized, which a sandbox's message
+  // gives in place of the document's opaque one: worked out once for each
+  // URL, as Blink's KURL is parsed once, since a script may refuse itself
+  // reads of other windows in a loop, and a URL may hold a whole document.
+  const std::u16string& UrlOrigin() const;
   std::u16string CompatMode() const;
   // The name of the document's encoding, which charset and inputEncoding give
   // too.
@@ -183,16 +227,63 @@ class Document : public Node {
   void SetBody(HTMLElement* body, bindings::ExceptionState& exception_state);
   HTMLHeadElement* Head() const;
   Window* DefaultView() const { return window_.Get(); }
+  // The window of its execution context, which for a document of no window is
+  // the one that made it, or null if none did.
+  Window* ContextWindow() const {
+    return window_ ? window_.Get() : creator_.Get();
+  }
+  // The window of its execution context while that is live, as Blink's
+  // GetExecutionContext() gives it: its window until the window loses its
+  // frame, as Document::Shutdown() clears it, which the standalone program's
+  // window, of no frame from the start, never does, and for a document of no
+  // window the one that made it.
+  Window* ExecutionContextWindow() const;
   // The tasks that the document's elements queue theirs in, as Blink's
   // GetTaskRunner(): its window's, or for a document of no window, such as
   // one that createHTMLDocument() made, the current window's, as such a
   // document of Blink shares the window's execution context. Null outside a
   // window's context.
   WindowTasks* GetTasks() const;
+  // A selectionchange event at the document in a task, unless one waits
+  // already, as Blink's ScheduleSelectionchangeEvent() queues it for a text
+  // control in a shadow tree, whose own does not go out of the tree.
+  void ScheduleSelectionchangeEvent();
   // The window's location, and none for a document of no window.
   mitto::Location* Location() const;
-  // The host of the document's origin, and nothing for an opaque one.
+  // SecurityOrigin::Domain() of its execution context's origin, as Blink's
+  // domain() gives it: the domain that document.domain set, or else the host,
+  // and nothing for an opaque origin, or for a document of no live execution
+  // context, as one that its frame's next document replaced or whose frame
+  // went. A document of no window gives that of the window that made it.
   std::u16string Domain() const;
+  // Blink's setDomain(): sets its window's domain to a suffix of its host, for
+  // the access checks of its window, which then compare the domains that
+  // document.domain set, and no longer the hosts and ports, with those of the
+  // others. One of an agent cluster keyed by its origin, or cross-origin
+  // isolated, as Chrome keys one by default, ignores it with a warning.
+  void SetDomain(const std::u16string& domain,
+                 bindings::ExceptionState& exception_state);
+  // The domain that document.domain set on its origin, if it did, as
+  // SecurityOrigin::DomainWasSetInDOM() and Domain(). Documents that
+  // document.open() aliased share theirs, as Blink's windows share the
+  // SecurityOrigin then.
+  const std::string* DomainSetInDom() const {
+    return dom_domain_ && dom_domain_->data ? &*dom_domain_->data : nullptr;
+  }
+  // Has the document share `owner`'s domain from now on, as a document that
+  // takes its owner's origin shares its SecurityOrigin in Blink: a frame's
+  // initial empty document its parent's, a srcdoc its parent's, an about:blank
+  // its initiator's where that is its parent, and one that document.open()
+  // opened the entered window's.
+  void AliasOriginOf(Document& owner);
+  // Whether the document shares `other`'s origin, as AliasOriginOf() has it.
+  bool SharesOriginWith(const Document& other) const {
+    return dom_domain_ && dom_domain_ == other.dom_domain_;
+  }
+  // Has the document keep the domain that `old` set, but share it no more,
+  // as Blink commits the result of a javascript: URL or of an XSLT transform
+  // with SecurityOrigin::IsolatedCopy() of the document that it replaces.
+  void CopyDomainOf(const Document& old);
   // The document's origin: the one that a document made by new Document() or
   // DOMImplementation takes from the document that made it, as Blink's
   // DocumentInit::WithExecutionContext() gives it, or else its URL's. An
@@ -200,6 +291,24 @@ class Document : public Node {
   // of Blink's documents has one SecurityOrigin.
   url::Origin GetOrigin() const;
   void SetOrigin(const url::Origin& origin) { origin_ = origin; }
+  // What the sandbox of its frame, and of the frames above, withholds from
+  // it, as they were when the navigation to it started.
+  SandboxFlags GetSandboxFlags() const { return sandbox_flags_; }
+  void SetSandboxFlags(SandboxFlags flags) { sandbox_flags_ = flags; }
+  // PolicyContainerPolicies::can_navigate_top_without_user_gesture, which the
+  // commit of the document decides.
+  bool CanNavigateTop() const { return can_navigate_top_; }
+  void SetCanNavigateTop(bool can) { can_navigate_top_ = can; }
+  bool IsSandboxed(SandboxFlags flag) const {
+    return (sandbox_flags_ & flag) != SandboxFlags::kNone;
+  }
+  // Whether Chrome has it in a process for sandboxed documents, as it has one
+  // whose origin a sandbox makes opaque, but for an about:blank, which is in
+  // the process of the document that started it.
+  bool IsInSandboxedProcess() const { return is_in_sandboxed_process_; }
+  void SetInSandboxedProcess(bool sandboxed) {
+    is_in_sandboxed_process_ = sandboxed;
+  }
   // Whether it keeps the origin that an earlier URL of its said, which its URL
   // does not (SetUrlKeepingOrigin()).
   bool KeepsOriginOfEarlierUrl() const { return keeps_origin_of_earlier_url_; }
@@ -221,13 +330,16 @@ class Document : public Node {
     return Hidden() ? u"hidden" : u"visible";
   }
   std::u16string VisibilityStateAsString() const { return VisibilityState(); }
-  // What a top-level page that permissions policy allows them reads, and a
-  // document of no window does not. It is never in full screen or in
-  // picture-in-picture.
-  bool FullscreenEnabled() const { return window_; }
-  bool PictureInPictureEnabled() const { return window_; }
+  // What a document that permissions policy allows them reads, and one of no
+  // window does not. It is never in full screen or in picture-in-picture.
+  bool FullscreenEnabled() { return IsFeatureEnabled("fullscreen"); }
+  bool PictureInPictureEnabled() {
+    return IsFeatureEnabledOrReport("picture-in-picture");
+  }
   Element* FullscreenElement() const { return nullptr; }
-  // The window's custom elements, and none for a document of no window.
+  // Its custom element registry, as Blink's TreeScope::customElementRegistry()
+  // gives a document's: one that initialize() or the loss of its window gave
+  // it, or else its window's, and none for a document of no window.
   mitto::CustomElementRegistry* CustomElementRegistry() const;
   // When the response says it last changed, or else now, in the local time of
   // the Page's time zone.
@@ -257,6 +369,24 @@ class Document : public Node {
   // a document without a window, as Blink has no execution context to make it
   // from.
   PermissionsPolicy* FeaturePolicy();
+  // What its permissions policy allows, which a frame's document inherits of
+  // its parent's with its frame's element's, and which its response's headers
+  // declare, as SecurityContextInit::ApplyPermissionsPolicy() makes it.
+  const PermissionsPolicyState& GetPermissionsPolicyState();
+  // SecurityContextInit::InitPermissionsPolicyFrom(): `other`'s, as the
+  // result of `other`'s XSLT transform takes it.
+  void InheritPermissionsPolicyFrom(Document& other);
+  void ApplyPermissionsPolicy(mitto::Document* parent,
+                              const ParsedPolicy& container_policy,
+                              const DeprecatedUnload& deprecated_unload,
+                              bool is_headerless,
+                              ParsedPolicy declared);
+  // ExecutionContext::IsFeatureEnabled().
+  bool IsFeatureEnabled(std::string_view feature);
+  // The same, and the console reports the violation if not, with `message`
+  // unless it is empty, while the document's window remains.
+  bool IsFeatureEnabledOrReport(std::string_view feature,
+                                std::string_view message = {});
   // The document's own, the same object on every read.
   DOMImplementation* Implementation();
   Attr* CreateAttribute(const std::u16string& local_name,
@@ -314,6 +444,18 @@ class Document : public Node {
   void RemoveElementById(const std::u16string& id);
   bool HasElementWithId(const std::u16string& id) const;
   bool ContainsMultipleElementsWithId(const std::u16string& id) const;
+  // Whether a MutationObserver has observed a node of it, or a node that a
+  // registration came with, ever since, as Blink's MayHaveMutationObservers()
+  // and AddMutationObserverTypes() keep it, which never forgets.
+  bool MayHaveMutationObservers() const { return may_have_mutation_observers_; }
+  void AddMutationObserver() { may_have_mutation_observers_ = true; }
+  // What observes the IDs of its tree and of its shadow trees, as Blink's
+  // TreeScope::EnsureIdTargetObserverRegistry() gives each tree's
+  // (id_target_observer.h), made once something observes.
+  IdTargetObserverRegistry& EnsureIdTargetObserverRegistry();
+  IdTargetObserverRegistry* GetIdTargetObserverRegistry() const {
+    return id_target_observer_registry_.Get();
+  }
   // The elements of `name` that the window's named properties object finds,
   // and that document[name] finds, each the same collection for the same
   // name, as Blink's WindowNamedItems() and DocumentNamedItems() cache them.
@@ -332,9 +474,9 @@ class Document : public Node {
                const std::u16string& features,
                bindings::ExceptionState& exception_state);
   void Close(bindings::ExceptionState& exception_state);
-  void Write(const std::vector<std::u16string>& text,
+  void Write(const std::vector<bindings::TrustedString>& text,
              bindings::ExceptionState& exception_state);
-  void Writeln(const std::vector<std::u16string>& text,
+  void Writeln(const std::vector<bindings::TrustedString>& text,
                bindings::ExceptionState& exception_state);
   // The script element whose classic script runs, and null outside one: an
   // HTMLOrSVGScriptElement, as the bindings return a union of interfaces.
@@ -352,6 +494,17 @@ class Document : public Node {
   TreeWalker* CreateTreeWalker(Node* root,
                                uint32_t what_to_show,
                                v8::Local<v8::Object> filter);
+  // XPath's members, in xpath_evaluator.cc.
+  XPathExpression* CreateExpression(const std::u16string& expression,
+                                    v8::Local<v8::Object> resolver,
+                                    bindings::ExceptionState& exception_state);
+  Node* CreateNSResolver(Node* node_resolver);
+  XPathResult* Evaluate(const std::u16string& expression,
+                        Node* context_node,
+                        v8::Local<v8::Object> resolver,
+                        uint16_t type,
+                        v8::Local<v8::Object> in_result,
+                        bindings::ExceptionState& exception_state);
 
   // Node's.
   uint16_t GetNodeType() const override;
@@ -359,6 +512,17 @@ class Document : public Node {
 
   // What the DOM and the parser use.
   bool IsHTMLDocument() const { return is_html_; }
+  // A number that changes with each change to a child list, an attribute or
+  // a character data node of the document's nodes, as Blink's per document,
+  // which an XPathResult's iterator compares.
+  uint64_t DomTreeVersion() const { return dom_tree_version_; }
+  void IncDOMTreeVersion() { ++dom_tree_version_; }
+  // A number that changes with each change that may move one of the
+  // document's nodes in flat tree order: to a child list, to a shadow host or
+  // to what a slot takes, which the plugin elements that a layout pass
+  // attaches compare, as a script that one's attach runs may move another.
+  uint64_t FlatTreeVersion() const { return flat_tree_version_; }
+  void IncFlatTreeVersion() { ++flat_tree_version_; }
   // Whether an XML declaration said standalone, as Blink's StandaloneStatus.
   enum class StandaloneStatus {
     kStandaloneUnspecified,
@@ -384,8 +548,15 @@ class Document : public Node {
   }
   // Blink's Document::SetContent(): the document opened, `content` parsed
   // with a script-created parser, and closed, as DOMParser fills an HTML
-  // document.
-  void SetContent(const std::u16string& content);
+  // document. With `sanitizer`, which parseHTML() and its kin give, the parser
+  // sanitizes each node as it inserts it, and the root element after.
+  void SetContent(const std::u16string& content,
+                  const StreamingSanitizer* sanitizer = nullptr);
+  // The sanitizer of the SetContent() that is parsing, which the parser that
+  // it opens takes, as Blink's document holds it.
+  const StreamingSanitizer* ContentSanitizer() const {
+    return content_sanitizer_;
+  }
   CompatibilityMode GetCompatibilityMode() const { return compat_mode_; }
   // Sets the mode unless it is locked, as a text, JSON, image or media
   // document's no-quirks mode is.
@@ -398,14 +569,29 @@ class Document : public Node {
   bool InQuirksMode() const {
     return compat_mode_ == CompatibilityMode::kQuirks;
   }
-  // The window whose document this is, which defaultView gives.
-  void SetWindow(Window* window) { window_ = window; }
+  // The window whose document this is, which defaultView gives. A document
+  // that its window leaves keeps the window's registry, as Blink's
+  // Document::Shutdown() keeps it.
+  void SetWindow(Window* window);
+  // The window of the execution context that a document of no window is made
+  // in, which by default is that of the script that makes it.
+  void SetCreator(Window* window) { creator_ = window; }
   // The URL of the document, serialized, which URL and documentURI give.
   void SetUrl(std::u16string url);
   // The same for a URL that document.open() or a navigation within it gives
   // the document, which keeps its origin, as Blink's window keeps its security
   // origin, though about:blank does not say it.
   void SetUrlKeepingOrigin(std::u16string url);
+  // Whether the document has no URL, as Blink's Document::Url() is null for a
+  // top-level document that commits with an empty one, which
+  // DocumentInit::ShouldSetURL() leaves unset: the initial empty document that
+  // FrameLoader::Init() commits, until Document::SetURL() gives it one, which
+  // is about:blank at least. URL and documentURI give about:blank all the
+  // same, as Document::urlForBinding() does.
+  bool UrlIsNull() const { return url_is_null_; }
+  // Makes it so for the tab's initial empty document, unless SetUrl() or
+  // document.open() gave it a URL since it was made.
+  void SetUrlIsNull() { url_is_null_ = !url_given_; }
   // The canonical name of the encoding that the document's body decodes with,
   // as text_encoding_registry.h has it: UTF-8 for a document that no body
   // has decoded into yet, as Blink's DocumentEncodingData starts.
@@ -426,16 +612,28 @@ class Document : public Node {
                    bool saw_decoding_error);
   // The time of its response's Last-Modified, which lastModified gives.
   void SetLastModified(base::Time time) { last_modified_ = time; }
+  // Whether the document's parse met no error, as Blink's WellFormed() says:
+  // only an XML one meets any.
+  bool WellFormed() const { return well_formed_; }
+  void SetWellFormed(bool value) { well_formed_ = value; }
   // The referrer of the navigation that loaded the document, which referrer
   // gives: none for one that the browser started, and for one that a document
   // started, what its request sent as Referer.
   const std::u16string& Referrer() const { return referrer_; }
   void SetReferrer(std::u16string referrer) { referrer_ = std::move(referrer); }
+  // The HTTP status of the response that the document committed with, which
+  // its Content-Security-Policies' violation events give, as Blink's
+  // DocumentLoader's response; 0 for a document that none gave.
+  int32_t HttpStatusCode() const { return http_status_code_; }
+  void SetHttpStatusCode(int32_t status) { http_status_code_ = status; }
   // Where document.cookie reaches the cookies of the document's Session. A
   // document that has a window and no jar has an opaque origin, as about:blank
-  // has in a new tab, and its cookie attribute throws.
+  // has in a new tab, and its cookie attribute throws, but for one whose
+  // cookie URL no cookie matches, a blob: URL's, which reads none and writes
+  // none, as Chrome's cookie store keeps none for its scheme.
   void SetCookieJar(CookieJar* cookie_jar) { cookie_jar_ = cookie_jar; }
   CookieJar* GetCookieJar() const { return cookie_jar_; }
+  void SetCookieUrlOfNoCookies() { cookie_url_of_no_cookies_ = true; }
   // Where the document's Cache API reaches its Session's caches, which only a
   // document that the Session loaded over HTTP or HTTPS has.
   void SetCacheStorageHost(CacheStorageHost* host) {
@@ -469,6 +667,40 @@ class Document : public Node {
   Element* CreateElement(const std::optional<std::u16string>& namespace_uri,
                          const std::optional<std::u16string>& prefix,
                          const std::u16string& local_name);
+  // The same with the is value of the element that cloning copies, which an
+  // HTML element takes, but for one that an autonomous definition takes.
+  Element* CreateElement(const std::optional<std::u16string>& namespace_uri,
+                         const std::optional<std::u16string>& prefix,
+                         const std::u16string& local_name,
+                         const std::optional<std::u16string>& is);
+  // The same with the registry that the definition is looked up in and that
+  // the element keeps, null for none, which the element then waits for, as
+  // Blink's CreateElement() with a registry. The others take the document's
+  // registry, Blink's DefaultRegistry().
+  Element* CreateElement(const std::optional<std::u16string>& namespace_uri,
+                         const std::optional<std::u16string>& prefix,
+                         const std::u16string& local_name,
+                         const std::optional<std::u16string>& is,
+                         mitto::CustomElementRegistry* registry);
+
+  // Scoped custom element registries (custom_element_registry.h).
+  // Its window's registry, which a tree that inherits its registry has.
+  mitto::CustomElementRegistry* WindowCustomElementRegistry() const;
+  // Gives it `registry`, or with null, none while it waits for a scoped one,
+  // as initialize() does through Blink's TreeScope::SetCustomElementRegistry().
+  void SetCustomElementRegistry(mitto::CustomElementRegistry* registry);
+  // The DOM Standard's effective global custom element registry: its
+  // registry if that is a window's, and else null.
+  mitto::CustomElementRegistry* EffectiveGlobalCustomElementRegistry() const;
+  // Whether a scoped registry has been used with it, before which no element
+  // of it keeps a registry of its own, as Blink's
+  // ScopedCustomElementRegistryUsed().
+  bool ScopedCustomElementRegistryUsed() const {
+    return scoped_custom_element_registry_used_;
+  }
+  void SetScopedCustomElementRegistryUsed() {
+    scoped_custom_element_registry_used_ = true;
+  }
   // The document that owns the contents of this document's template
   // elements: a new document of the same kind with no window, made the first
   // time one asks, and the document itself for such a document, as Blink's
@@ -499,6 +731,7 @@ class Document : public Node {
   // takes from its creator or from the navigation's initiator, and a srcdoc
   // document from its parent, as Blink's fallback base URL is.
   void SetAboutBaseUrl(GURL url);
+  const GURL& AboutBaseUrl() const { return about_base_url_; }
   // Blink's Document::CookieURL(): the URL whose cookies the document's
   // CookieStore reads and writes, the document's own unless it took another,
   // as a frame's about:blank takes its creator's.
@@ -540,6 +773,34 @@ class Document : public Node {
     referrer_policy_ = policy;
     policy_container_referrer_policy_ = policy;
   }
+  // Whether the document's Cross-Origin-Embedder-Policy is compatible with
+  // cross-origin isolation, network::CompatibleWithCrossOriginIsolated(): the
+  // response's, or that of the policy container that it took.
+  bool EmbedderPolicyIsolates() const { return embedder_policy_isolates_; }
+  void SetEmbedderPolicyIsolates(bool isolates) {
+    embedder_policy_isolates_ = isolates;
+  }
+  // Whether the document is credentialless, as its policy container's
+  // is_credentialless says, which Chrome's browser fixes as its navigation
+  // starts: its frame's element is credentialless, or its parent's document
+  // is. window.credentialless says so.
+  bool IsCredentialless() const { return credentialless_; }
+  void SetCredentialless(bool credentialless) {
+    credentialless_ = credentialless;
+  }
+  // Whether the nonce of the top-level document's credentialless frames keys
+  // its storage and requests, as Chrome's browser has
+  // RenderFrameHostImpl::IsCredentialless(): as credentialless, but for a
+  // frame's initial about:blank, which keeps its parent's, as the browser hears
+  // of the frame's element only after the frame is made.
+  bool InCredentiallessPartition() const { return credentialless_partition_; }
+  void SetInCredentiallessPartition(bool in_partition) {
+    credentialless_partition_ = in_partition;
+  }
+  // For a top-level document: the nonce of the credentialless frames under
+  // it, as Chrome's PageImpl keeps one for each main document, made at the
+  // first ask.
+  const base::UnguessableToken& CredentiallessNonce() const;
   // Whether a new entry of the document in the session history keeps its URL
   // from other documents' Navigation API entries, as Chrome's browser takes
   // it from the policy container: for a policy of no-referrer or origin that
@@ -602,6 +863,15 @@ class Document : public Node {
   // while it has one, for the handlers that content attributes set, and the
   // start of the markup otherwise.
   MarkupPosition EventHandlerPosition() const;
+  // Where the document's scriptable parser is while it has one and no write()
+  // runs, as Blink's StyleElement and IsStyleAttributeChangeAllowed() take
+  // GetScriptableDocumentParser()->GetTextPosition() for the place of a style
+  // element or a style attribute, and nothing otherwise.
+  std::optional<MarkupPosition> ParserPositionOutsideWrite() const;
+  // The place that Blink's CaptureSourceLocation() gives a window's document
+  // while no script runs: where its scriptable parser is while it parses at a
+  // line, outside a write(), and nothing otherwise.
+  std::optional<MarkupPosition> ParsingLinePosition() const;
   // Document::OpenForNavigation(): a parser for the document's response,
   // which `client` feeds, with the document loading.
   DocumentParser& OpenForNavigation(
@@ -666,6 +936,38 @@ class Document : public Node {
   bool LoadEventFinished() const {
     return load_event_progress_ >= LoadEventProgress::kLoadEventCompleted;
   }
+  bool LoadEventStillNeeded() const {
+    return load_event_progress_ == LoadEventProgress::kLoadEventNotRun;
+  }
+  // Whether the Session has heard that the document stopped loading, as
+  // Chrome's browser hears DidStopLoading(): from its load event, which has
+  // started, from window.stop() before it, or from a navigation that the
+  // browser dropped, while a parse that a planned form submission or a
+  // navigation's start cancelled leaves it loading. A parser that starts, as
+  // document.open() makes one, has it load anew.
+  bool HasStoppedLoading() const { return stopped_loading_; }
+  void SetStoppedLoading() { stopped_loading_ = true; }
+  // Document::ProcessJavaScriptUrl()'s list: the sources of the javascript:
+  // URLs that wait for the task that runs them, which document.open() and
+  // CancelParsing() cancel, with that task. Adding returns the number of the
+  // task that the caller posts, where none waits for the list yet, and the
+  // task takes the list only while it is the one that the list waits for:
+  // one that a cancel left behind gets nothing, as Blink's never runs.
+  std::optional<uint64_t> AddPendingJavaScriptUrl(std::u16string source);
+  std::optional<std::vector<std::u16string>> TakePendingJavaScriptUrls(
+      uint64_t task);
+  bool HasPendingJavaScriptUrls() const {
+    return !pending_javascript_urls_.empty();
+  }
+  // CancelPendingJavaScriptUrls(): the list goes, with its task, as a form's
+  // submission to the frame cancels it too.
+  void CancelPendingJavaScriptUrls();
+  // Blink's IsFrameSet(): an HTML document whose body is a frameset.
+  bool IsFrameSet() const;
+  // The load of the window's frame's element that a fragment navigation of
+  // another origin's document makes, which the next takes the place of.
+  uint64_t TakeOwnerLoad() { return ++owner_load_; }
+  uint64_t OwnerLoad() const { return owner_load_; }
   // Whether beforeunload, pagehide, the visibilitychange of unloading or
   // unload is being dispatched, while which no navigation starts.
   bool PageDismissalEventBeingDispatched() const;
@@ -673,6 +975,65 @@ class Document : public Node {
   // was made, as Blink's initial empty document's does.
   bool IsInitialEmptyDocument() const { return initial_empty_; }
   void SetInitialEmptyDocument();
+  // Whether Blink's DocumentLoader::GetHistoryItem() would give one for it,
+  // which LocalFrame::Reload() needs: not for the initial about:blank, which
+  // FrameLoader::Init() commits with none, until a navigation within it gives
+  // it one, as UpdateForSameDocumentNavigation() does, which document.open()
+  // does not.
+  bool LoaderHasHistoryItem() const { return loader_has_history_item_; }
+  void SetLoaderHasHistoryItem() { loader_has_history_item_ = true; }
+  // Blink's DocumentLoader's http_body_ and http_content_type_ while its
+  // http_method_ is POST: the form's POST that the document's navigation sent
+  // last, which each entry of the document takes for a reload to send again
+  // (SetHistoryItemStateForCommit()), and which pushState(), replaceState()
+  // and an intercepted navigation end, as they make the method GET. Chrome's
+  // back/forward cache keeps no document whose method is not GET.
+  const scoped_refptr<const base::RefCountedString>& LoaderPostBody() const {
+    return loader_post_body_;
+  }
+  const std::string& LoaderPostContentType() const {
+    return loader_post_content_type_;
+  }
+  void SetLoaderPost(scoped_refptr<const base::RefCountedString> body,
+                     std::string content_type) {
+    loader_post_body_ = std::move(body);
+    loader_post_content_type_ = std::move(content_type);
+  }
+  // Blink's Document::SetTransformSource(): the tree that the document's
+  // xml-stylesheet transform reads, its source as the parser received it,
+  // which the parser leaves it at its end (document_xslt.h).
+  void SetTransformSource(std::unique_ptr<TransformSource> source);
+  TransformSource* GetTransformSource() const {
+    return transform_source_.get();
+  }
+  // DocumentXSLT::HasTransformSourceDocument(): whether it is the result of
+  // such a transform, which no transform of its own then replaces.
+  bool IsXsltResult() const { return is_xslt_result_; }
+  void SetIsXsltResult() { is_xslt_result_ = true; }
+  // IsCAPAlert(): whether its parser's first element, or the root element of
+  // a tree that a transform of it read, was an `alert` of the Common Alerting
+  // Protocol's namespace, which XSLT's deprecation banner tells apart.
+  bool IsCapAlert() const { return is_cap_alert_; }
+  void SetIsCapAlert() { is_cap_alert_ = true; }
+  // Node::RemoveAllEventListenersRecursively() and the window's, as
+  // document.open() erases them and LocalDOMWindow::FrameDestroyed() as its
+  // frame goes or navigates to another window.
+  void RemoveAllEventListenersRecursively();
+  // Whether its frame had loaded nothing but its initial about:blank, or the
+  // about:blank that the first navigation commits at once, when it was made:
+  // the opposite of Blink's FrameLoader::HasLoadedNonInitialEmptyDocument(),
+  // which document.open() leaves as it was, though it ends the document's
+  // being the initial empty one.
+  bool IsInitialOrSynchronousAboutBlank() const {
+    return initial_or_synchronous_about_blank_;
+  }
+  void SetSynchronousAboutBlank() {
+    initial_or_synchronous_about_blank_ = true;
+  }
+  // Whether document.open() has opened it, which ends its frame's initial
+  // status in Chrome's browser (RenderFrameHostImpl's
+  // DidOpenDocumentInputStream()).
+  bool WasOpened() const { return opened_; }
   // Document::DispatchBeforeUnloadEvent(): fires beforeunload at the window,
   // with the document as its target, if the document has a body. Returns
   // whether the navigation goes on, which it does even when the page cancels
@@ -704,6 +1065,9 @@ class Document : public Node {
   // in which no request but a keepalive one starts, as the console then says
   // of the one for `url`.
   bool RefusesRequestWhileFreezing(const GURL& url);
+  // Whether RefusesRequestWhileFreezing() refuses a request, which it then
+  // tells the console.
+  bool FreezingInProgress() const { return freezing_in_progress_ && window_; }
   // LocalFrame::DidResume()'s resume at the document, once the page thaws.
   void DispatchResumeEvent();
   // The page shows again, with visibilitychange at the document, as Page's
@@ -751,6 +1115,14 @@ class Document : public Node {
   // Null while none was ever attached, so that a change costs nothing then.
   AttachedTraversals* ExistingTraversals() const { return traversals_.Get(); }
 
+  // The plugin updates of the document's object and embed elements, as
+  // Blink's Document and LocalFrameView keep them (html_plugin_element.h),
+  // made when one is first inserted into a document of a window.
+  PluginUpdates& GetPluginUpdates();
+  // Document::HaveRenderBlockingStylesheetsLoaded(): no style sheet that
+  // blocks rendering is left to load.
+  bool HaveRenderBlockingStylesheetsLoaded() const;
+
   // The open popovers of the auto and hint types, the topmost last, as
   // Blink's PopoverAutoStack() and PopoverHintStack() keep them, and the
   // popover that the hint stack opened from, if any.
@@ -773,15 +1145,22 @@ class Document : public Node {
   // whose nodes count as connected meanwhile, as Blink's nodes are until
   // their own RemovedFrom().
   Node* PopoverRemovalRoot() const { return popover_removal_root_.Get(); }
+  // The document's Content-Security-Policies, which its window's
+  // ExecutionContext gives, as Blink's DocumentLoader makes one for each
+  // document that a window shows.
+  ContentSecurityPolicy* GetContentSecurityPolicy();
+  // Gives the document the Content-Security-Policies that its policy container
+  // holds as it commits, as Blink's DocumentLoader::CreateCSP() does: its
+  // response's, or for a local URL's document its creator's or initiator's,
+  // which GetContentSecurityPolicy()->GetParsedPolicies() of that document
+  // gives. Every document that commits takes them here, and its console hears
+  // what their parser found wrong.
+  void InitContentSecurityPolicies(
+      std::vector<network::ContentSecurityPolicy> policies);
   // Whether the document's response delivered a Content Security Policy in a
   // header, enforced or report-only, as Blink's HasHeaderDeliveredPolicy()
-  // says; a Page enforces none of it yet.
-  bool HasHeaderDeliveredContentSecurityPolicy() const {
-    return has_header_delivered_content_security_policy_;
-  }
-  void SetHasHeaderDeliveredContentSecurityPolicy(bool value) {
-    has_header_delivered_content_security_policy_ = value;
-  }
+  // says, or its creator's that it took did.
+  bool HasHeaderDeliveredContentSecurityPolicy();
   // Whether moveBefore() is moving a node, whose removal and insertion keep
   // its state, as Blink's StatePreservingAtomicMoveInProgress() says.
   bool StatePreservingAtomicMoveInProgress() const {
@@ -802,6 +1181,7 @@ class Document : public Node {
   // A new document of the same class, which a copy starts from, as Blink's
   // CloneDocumentWithoutChildren() makes it.
   virtual Document* CloneDocumentWithoutChildren() const;
+
  private:
   // The document's policy changed, which the entry it is at in the session
   // history takes.
@@ -844,9 +1224,6 @@ class Document : public Node {
              bindings::ExceptionState& exception_state);
   // Document::DispatchLoadEventAndFinalize().
   void DispatchLoadEventAndFinalize();
-  // Node::RemoveAllEventListenersRecursively() and the window's, as
-  // document.open() erases them.
-  void RemoveAllEventListenersRecursively();
   // Blink's Document::UpdateBaseURL().
   void UpdateBaseUrl();
 
@@ -854,11 +1231,22 @@ class Document : public Node {
                              HTMLCollection::Type type);
 
   const bool is_html_;
+  uint64_t dom_tree_version_ = 0;
+  uint64_t flat_tree_version_ = 0;
   // The origin it took from the document that made it, if any.
   std::optional<url::Origin> origin_;
+  SandboxFlags sandbox_flags_ = SandboxFlags::kNone;
+  bool is_in_sandboxed_process_ = false;
+  bool can_navigate_top_ = true;
+  uint64_t owner_load_ = 0;
   bool keeps_origin_of_earlier_url_ = false;
   // The first opaque origin that its URL gave, which it keeps.
   mutable std::optional<url::Origin> opaque_origin_;
+  // What document.domain set, shared with the documents that document.open()
+  // aliased; null until either happens.
+  scoped_refptr<base::RefCountedData<std::optional<std::string>>> dom_domain_;
+  // UrlOrigin(), until the URL changes.
+  mutable std::optional<std::u16string> url_origin_;
   std::u16string content_type_;
   std::optional<std::u16string> xml_encoding_;
   std::optional<std::u16string> xml_version_;
@@ -866,6 +1254,11 @@ class Document : public Node {
   bool has_xml_declaration_ = false;
   bool allow_declarative_shadow_roots_ = true;
   bool saw_elements_in_known_namespaces_ = false;
+  // The registry that SetCustomElementRegistry() gave, and whether it gave
+  // none, as Blink's TreeScope keeps them.
+  cppgc::Member<mitto::CustomElementRegistry> custom_element_registry_;
+  bool waiting_for_custom_element_registry_ = false;
+  bool scoped_custom_element_registry_used_ = false;
   base::OnceClosure run_before_load_event_;
   // How many times each named item was added and not yet removed, and the
   // named items in the order in which they came.
@@ -873,11 +1266,14 @@ class Document : public Node {
   std::vector<std::u16string> named_items_;
   // How many elements of the tree have each ID.
   std::map<std::u16string, int> id_counts_;
+  bool may_have_mutation_observers_ = false;
   const base::TimeTicks start_time_ = base::TimeTicks::Now();
   bool design_mode_ = false;
   CompatibilityMode compat_mode_ = CompatibilityMode::kNoQuirks;
   bool compat_mode_locked_ = false;
   std::u16string url_ = u"about:blank";
+  bool url_is_null_ = false;
+  bool url_given_ = false;
   std::string encoding_ = "UTF-8";
   bool encoding_detected_heuristically_ = false;
   bool saw_decoding_error_ = false;
@@ -885,17 +1281,28 @@ class Document : public Node {
   // A document that no parser is loading is complete, as Blink's starts.
   Readiness readiness_ = Readiness::kComplete;
   std::u16string referrer_;
+  int32_t http_status_code_ = 0;
   bool initial_empty_ = false;
+  bool initial_or_synchronous_about_blank_ = false;
+  bool loader_has_history_item_ = true;
+  scoped_refptr<const base::RefCountedString> loader_post_body_;
+  std::string loader_post_content_type_;
+  bool opened_ = false;
   std::unique_ptr<HttpRefreshScheduler> http_refresh_scheduler_;
   std::optional<std::u16string> content_language_;
   base::TimeTicks unload_event_start_;
   base::TimeTicks unload_event_end_;
   // The Page program's, which outlives every document.
   raw_ptr<CookieJar> cookie_jar_ = nullptr;
+  bool cookie_url_of_no_cookies_ = false;
   raw_ptr<CacheStorageHost> cache_storage_host_ = nullptr;
   raw_ptr<IndexedDbHost> indexed_db_host_ = nullptr;
   raw_ptr<StorageBucketHost> storage_bucket_host_ = nullptr;
   cppgc::Member<Window> window_;
+  // Indicate whether there is one scheduled selectionchange event on the
+  // document.
+  bool has_scheduled_selectionchange_event_on_document_ = false;
+  cppgc::Member<Window> creator_;
   cppgc::Member<Element> css_target_;
   cppgc::Member<HTMLCollection> images_;
   cppgc::Member<HTMLCollection> embeds_;
@@ -905,9 +1312,15 @@ class Document : public Node {
   cppgc::Member<HTMLCollection> anchors_;
   cppgc::Member<HTMLCollection> applets_;
   cppgc::Member<HTMLAllCollection> all_;
+  cppgc::Member<IdTargetObserverRegistry> id_target_observer_registry_;
   cppgc::Member<PermissionsPolicy> feature_policy_;
+  std::unique_ptr<PermissionsPolicyState> permissions_policy_state_;
+  std::unique_ptr<TransformSource> transform_source_;
+  bool is_xslt_result_ = false;
+  bool is_cap_alert_ = false;
   cppgc::Member<DOMImplementation> implementation_;
   cppgc::Member<AttachedTraversals> traversals_;
+  cppgc::Member<PluginUpdates> plugin_updates_;
   cppgc::Member<Document> template_document_;
   // The document whose template document this is.
   cppgc::Member<Document> template_document_host_;
@@ -923,11 +1336,16 @@ class Document : public Node {
   // The response's policy, which the browser's policy container keeps.
   FetchReferrerPolicy policy_container_referrer_policy_ =
       FetchReferrerPolicy::kDefault;
+  bool embedder_policy_isolates_ = false;
+  bool credentialless_ = false;
+  bool credentialless_partition_ = false;
+  mutable std::optional<base::UnguessableToken> credentialless_nonce_;
   HeapVector<Element> current_script_stack_;
   WeakHeapVector<Element> pending_render_blocking_scripts_;
   int load_event_delay_count_ = 0;
   int pending_script_blocking_stylesheets_ = 0;
   int pending_parser_blocking_stylesheets_ = 0;
+  bool well_formed_ = true;
   bool load_event_check_pending_ = false;
   cppgc::Member<DocumentParser> parser_;
   cppgc::Member<DocumentLoadTiming> load_timing_;
@@ -937,9 +1355,16 @@ class Document : public Node {
   ParsingState parsing_state_ = ParsingState::kFinishedParsing;
   LoadEventProgress load_event_progress_ =
       LoadEventProgress::kLoadEventCompleted;
+  bool stopped_loading_ = true;
+  std::vector<std::u16string> pending_javascript_urls_;
+  // The task that the list waits for, if any, and the last task's number.
+  bool javascript_url_task_posted_ = false;
+  uint64_t javascript_url_task_ = 0;
   // The HTML Standard's counters of dynamic markup insertion.
   int ignore_destructive_write_count_ = 0;
   int ignore_opens_during_unload_count_ = 0;
+  // That of the SetContent() that is parsing, which outlives it.
+  raw_ptr<const StreamingSanitizer> content_sanitizer_;
   int throw_on_dynamic_markup_insertion_count_ = 0;
   // How deep write() calls nest, past which they do nothing, as Blink's
   // kCMaxWriteRecursionDepth has it.
@@ -959,7 +1384,7 @@ class Document : public Node {
   int popover_hiding_nesting_count_ = 0;
   cppgc::Member<Node> popover_removal_root_;
   bool state_preserving_atomic_move_in_progress_ = false;
-  bool has_header_delivered_content_security_policy_ = false;
+  cppgc::Member<ContentSecurityPolicy> content_security_policy_;
 };
 
 // The HTML Standard's ignore-destructive-writes counter of `document`, which

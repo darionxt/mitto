@@ -13,9 +13,13 @@
 #include <string>
 
 #include "base/functional/function_ref.h"
+#include "mitto/bindings/dictionaries.h"
+#include "mitto/bindings/trusted_string.h"
 #include "mitto/dom/node.h"
 
 namespace mitto {
+
+class WritableStream;
 
 class CharacterData : public Node {
  public:
@@ -29,6 +33,9 @@ class CharacterData : public Node {
                                uint32_t count,
                                bindings::ExceptionState& exception_state) const;
   void AppendData(const std::u16string& data);
+  // Blink's ParserAppendData(): the parser's append, which the parent hears
+  // of as the parser's, so that a script element keeps its [[ScriptText]].
+  void ParserAppendData(const std::u16string& data);
   void InsertData(uint32_t offset,
                   const std::u16string& data,
                   bindings::ExceptionState& exception_state);
@@ -39,6 +46,45 @@ class CharacterData : public Node {
                    uint32_t count,
                    const std::u16string& data,
                    bindings::ExceptionState& exception_state);
+  // The positional HTML-setting methods, around it (fragment_parser.h).
+  void BeforeHTML(const std::u16string& html,
+                  const bindings::SetHTMLOptions& options,
+                  bindings::ExceptionState& exception_state);
+  void BeforeHTMLUnsafe(
+      const bindings::TrustedString& html,
+      const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+      bindings::ExceptionState& exception_state);
+  void AfterHTML(const std::u16string& html,
+                 const bindings::SetHTMLOptions& options,
+                 bindings::ExceptionState& exception_state);
+  void AfterHTMLUnsafe(
+      const bindings::TrustedString& html,
+      const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+      bindings::ExceptionState& exception_state);
+  void ReplaceWithHTML(const std::u16string& html,
+                       const bindings::SetHTMLOptions& options,
+                       bindings::ExceptionState& exception_state);
+  void ReplaceWithHTMLUnsafe(
+      const bindings::TrustedString& html,
+      const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+      bindings::ExceptionState& exception_state);
+  // The stream methods, around it (html_stream.h).
+  WritableStream* StreamBeforeHTML(const bindings::SetHTMLOptions& options,
+                                   bindings::ExceptionState& exception_state);
+  WritableStream* StreamBeforeHTMLUnsafe(
+      const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+      bindings::ExceptionState& exception_state);
+  WritableStream* StreamAfterHTML(const bindings::SetHTMLOptions& options,
+                                  bindings::ExceptionState& exception_state);
+  WritableStream* StreamAfterHTMLUnsafe(
+      const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+      bindings::ExceptionState& exception_state);
+  WritableStream* StreamReplaceWithHTML(
+      const bindings::SetHTMLOptions& options,
+      bindings::ExceptionState& exception_state);
+  WritableStream* StreamReplaceWithHTMLUnsafe(
+      const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+      bindings::ExceptionState& exception_state);
 
   // Node's.
   std::optional<std::u16string> NodeValue() const override;
@@ -52,6 +98,12 @@ class CharacterData : public Node {
 
  protected:
   CharacterData(Document& document, const std::u16string& data);
+  // Cuts the data of a node with no parent to its first `length` code units,
+  // in place, without moving the live ranges in it, as splitText() does: the
+  // observers hear of it, but the document's tree version does not count it,
+  // since Blink's DidModifyData() counts a change only through the parent's
+  // ChildrenChanged(), so an XPath result's iterator stays valid.
+  void TruncateParentlessDataWithoutUpdate(uint32_t length);
   // Called once a change through the DOM has replaced data, also with the same
   // data, as Blink's SetDataAndUpdate() tells a processing instruction, but
   // not for SetDataWithoutUpdate().
@@ -60,10 +112,12 @@ class CharacterData : public Node {
  private:
   // The DOM standard's "replace data", with `count` already cut to what the
   // data holds after `offset`: the observers hear of it and the live ranges in
-  // the node move.
+  // the node move. `by_parser` says whether the parent hears of it as the
+  // parser's, as Blink's kUpdateFromParser does.
   void ReplaceDataInternal(uint32_t offset,
                            uint32_t count,
-                           const std::u16string& data);
+                           const std::u16string& data,
+                           bool by_parser = false);
   // Makes `change` to the data, and queues a record of it for the observers
   // that it concerns.
   void ModifyData(base::FunctionRef<void(std::u16string& data)> change);

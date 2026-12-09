@@ -42,6 +42,15 @@ const bindings::WrapperTypeInfo* ToggleEvent::GetWrapperTypeInfo() const {
   return &bindings::V8ToggleEvent::kWrapperTypeInfo;
 }
 
+Element* ToggleEvent::Source() const {
+  // A shadow root's host, or the source itself: an element either way.
+  return static_cast<Element*>(Retarget(source_.Get()));
+}
+
+EventTarget* ToggleEvent::ReferenceSource() const {
+  return source_.Get();
+}
+
 void ToggleEvent::Trace(cppgc::Visitor* visitor) const {
   Event::Trace(visitor);
   visitor->Trace(source_);

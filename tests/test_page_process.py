@@ -198,6 +198,25 @@ _FAKE_PAGE = textwrap.dedent(
     def send(message_type, payload):
         channel.sendall(struct.pack("<II", len(payload), message_type) + payload)
 
+    def receive_exactly(size):
+        data = b""
+        while len(data) < size:
+            chunk = channel.recv(size - len(data))
+            if not chunk:
+                sys.exit(0)
+            data += chunk
+        return data
+
+    def library_version():
+        # The library's hello comes first.
+        size, message_type = struct.unpack("<II", receive_exactly(8))
+        assert message_type == 1, message_type
+        return struct.unpack("<I", receive_exactly(size))[0]
+
+    def hello():
+        # Speaks the library's version back, as a Page of the same tree does.
+        send(1, struct.pack("<I", library_version()))
+
     {script}
     # The library ends this process, or closes the channel.
     while channel.recv(65536):
@@ -212,10 +231,6 @@ def _fake_page_program(tmp_path: Path, name: str, script: str) -> Path:
     page.write_text(_FAKE_PAGE.format(python=sys.executable, name=name, script=script))
     page.chmod(0o755)
     return copy
-
-
-# The version of the messages of native/page_messages.h.
-_PROTOCOL_VERSION = 36
 
 
 def _script_request(number: int, url: str) -> str:
@@ -234,21 +249,64 @@ def _fetch_request(
     *,
     fixed: tuple[int, int, int, int, int] = (0, 0, 0, 0, 0),
     target: int = 0,
+    referrer: str = "",
+    keys: bytes = b"\x00",
+    upgrade: int = 0,
+    ping_from: int = 0,
+    body: bytes | None = None,
 ) -> str:
-    """The Python expression of a Request's payload, with no body, from `document`, which a fake Page program sends.
+    """The Python expression of a Request's payload, with `body` or none, from `document`, which a fake Page program
+    sends.
 
     `fixed` holds its mode, credentials mode, referrer policy, priority and whether it is incremental, 0 each for the
-    kind's own, and it has no referrer."""
+    kind's own, `referrer` the referrer that it names, none for the document's own, and `keys` its expected public keys,
+    their count and each one's size and bytes. No form submission and no source location follow them, then `upgrade`,
+    the byte that says whether the Session upgrades its redirects to `http:` URLs, and `ping_from`, the byte that says
+    whether a ping sends Ping-From."""
     return (
         f"struct.pack('<QQBB', {document}, {number}, {kind}, {flags}) "
-        f"+ struct.pack('<BBBBBQ', *{fixed}, {target}) "
+        f"+ struct.pack('<BBBBBBBQ', *{fixed}, 0, 0, {target}) "
         f"+ struct.pack('<I', {len(url)}) + b'{url}' + struct.pack('<I', {len(method)}) "
-        f"+ b'{method}' + struct.pack('<I', {len(lines)}) + {lines.encode()!r} + struct.pack('<I', 0) + b'\\x00'"
+        f"+ b'{method}' + struct.pack('<I', {len(lines)}) + {lines.encode()!r} "
+        f"+ struct.pack('<I', {len(referrer)}) + b'{referrer}' + {keys!r} + bytes(13) "
+        f"+ {bytes([upgrade])!r} + {bytes([ping_from])!r} "
+        f"+ {b'\x00' if body is None else b'\x01' + body!r}"
+    )
+
+
+# The lines of a hyperlink's ping that the Page names.
+_PING_LINES = "Content-Type: text/ping\nPing-To: http://127.0.0.1:1/next\n"
+
+
+def _ping_request(
+    *,
+    flags: int = 40,
+    lines: str = _PING_LINES,
+    document: int = 1,
+    fixed: tuple[int, int, int, int, int] = (0, 0, 0, 0, 0),
+) -> str:
+    """The Python expression of a hyperlink's ping, with no body yet, keepalive with no referrer unless `flags` says
+    otherwise, which a fake Page program sends."""
+    return _fetch_request(
+        1, "http://127.0.0.1:1/ping", method="POST", lines=lines, kind=18, document=document, flags=flags, fixed=fixed
+    )
+
+
+_BLOB_UUID = "0b5ee7a1-9c1c-4c1f-8f35-0d7a5f9c2e11"
+
+
+def _put_of_a_blob(uuid: str, type_: str) -> str:
+    """The Python expression of document 1's IndexedDB put of a value that names a blob of 1 byte, which a fake Page
+    program sends."""
+    return (
+        "struct.pack('<QBQQQ', 1, 22, 1, 1, 1) + struct.pack('<I', 1) + b'x' + struct.pack('<I', 1) "
+        f"+ struct.pack('<I', {len(uuid)}) + b'{uuid}' + struct.pack('<I', {len(type_)}) + {type_.encode()!r} "
+        "+ struct.pack('<QBdBI', 1, 5, 1.0, 0, 0)"
     )
 
 
 # The hello, and the Page's initial about:blank, document 1.
-_HELLO = f"send(1, struct.pack('<I', {_PROTOCOL_VERSION}))\nsend(70, struct.pack('<QBQ', 1, 0, 0))"
+_HELLO = "hello()\nsend(70, struct.pack('<QBBQ', 1, 0, 0, 0))"
 # A worker of a data: URL that document 1 started, as context 2.
 _DATA_WORKER = "send(100, struct.pack('<QQBBQ', 2, 1, 3, 0, 0))"
 
@@ -258,17 +316,16 @@ _DATA_WORKER = "send(100, struct.pack('<QQBBQ', 2, 1, 3, 0, 0))"
     ("name", "script", "why"),
     [
         pytest.param(
-            "another-version",
-            "send(1, struct.pack('<I', 99))",
-            "the library refused a message from the Page: the Page speaks version 99 of the messages, and the library"
-            f" speaks {_PROTOCOL_VERSION}",
-            id="another-version",
-        ),
-        pytest.param(
             "unknown-message",
             f"{_HELLO}\nsend(77, b'')",
             "the library refused a message from the Page: message type 77 is unknown",
             id="unknown-message",
+        ),
+        pytest.param(
+            "traversal-with-no-record",
+            f"{_HELLO}\nsend(280, struct.pack('<QQQQBB', 1, 1, 5, 0, 0, 0) + b'http://127.0.0.1:1/')",
+            "the library refused a message from the Page: a traversal to a document that the library has no record of",
+            id="traversal-with-no-record",
         ),
         pytest.param(
             "before-hello",
@@ -339,15 +396,39 @@ _DATA_WORKER = "send(100, struct.pack('<QQBBQ', 2, 1, 3, 0, 0))"
         ),
         pytest.param(
             "document-numbered-again",
-            f"{_HELLO}\nsend(70, struct.pack('<QBQ', 1, 0, 0))",
+            f"{_HELLO}\nsend(70, struct.pack('<QBBQ', 1, 0, 0, 0))",
             "the library refused a message from the Page: a document numbered 1, after a context numbered 1",
             id="document-numbered-again",
         ),
         pytest.param(
             "document-of-no-response",
-            f"{_HELLO}\nsend(70, struct.pack('<QBQQ', 2, 1, 0, 0))",
+            f"{_HELLO}\nsend(70, struct.pack('<QBBQQ', 2, 1, 0, 0, 0))",
             "the library refused a message from the Page: a document of navigation 0, which has no response",
             id="document-of-no-response",
+        ),
+        pytest.param(
+            "top-level-in-a-sandbox",
+            "hello()\nsend(70, struct.pack('<QBBQ', 1, 0, 1, 0))",
+            "the library refused a message from the Page: a top-level document in a sandbox",
+            id="top-level-in-a-sandbox",
+        ),
+        pytest.param(
+            "top-level-in-a-sandbox-of-downloads",
+            "hello()\nsend(70, struct.pack('<QBBQ', 1, 0, 4, 0))",
+            "the library refused a message from the Page: a top-level document in a sandbox",
+            id="top-level-in-a-sandbox-of-downloads",
+        ),
+        pytest.param(
+            "frame-outside-its-parent-s-sandbox",
+            f"{_HELLO}\nsend(70, struct.pack('<QBBQ', 2, 0, 1, 1))\nsend(70, struct.pack('<QBBQ', 3, 0, 0, 2))",
+            "the library refused a message from the Page: a document outside the sandbox of its parent",
+            id="frame-outside-its-parent-s-sandbox",
+        ),
+        pytest.param(
+            "frame-outside-its-parent-s-sandbox-of-downloads",
+            f"{_HELLO}\nsend(70, struct.pack('<QBBQ', 2, 0, 4, 1))\nsend(70, struct.pack('<QBBQ', 3, 0, 0, 2))",
+            "the library refused a message from the Page: a document outside the sandbox of its parent",
+            id="frame-outside-its-parent-s-sandbox-of-downloads",
         ),
         pytest.param(
             "same-document-elsewhere",
@@ -358,8 +439,53 @@ _DATA_WORKER = "send(100, struct.pack('<QQBBQ', 2, 1, 3, 0, 0))"
         pytest.param(
             "navigation-with-a-method",
             f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', method='POST', kind=3)})",
-            "the library refused a message from the Page: a navigation with a method, header lines or a body",
+            "the library refused a message from the Page: a navigation that is not a POST of a body whose only line is "
+            "a form's Content-Type, or a reload's with none",
             id="navigation-with-a-method",
+        ),
+        pytest.param(
+            "navigation-that-upgrades",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', kind=3, upgrade=1)})",
+            "the library refused a message from the Page: a navigation that asks to upgrade its redirects",
+            id="navigation-that-upgrades",
+        ),
+        pytest.param(
+            "upgrade-of-two",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', upgrade=2)})",
+            "the library refused a message from the Page: a request that does not hold what it says",
+            id="upgrade-of-two",
+        ),
+        pytest.param(
+            "ping-from-of-a-fetch",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', ping_from=1)})",
+            "the library refused a message from the Page: a request that is not a ping with Ping-From",
+            id="ping-from-of-a-fetch",
+        ),
+        pytest.param(
+            "ping-from-of-two",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', ping_from=2)})",
+            "the library refused a message from the Page: a request that does not hold what it says",
+            id="ping-from-of-two",
+        ),
+        pytest.param(
+            "navigation-post-of-no-form-s-type",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', method='POST', lines='Content-Type: application/json\n', kind=11, body=b'{}')})",
+            "the library refused a message from the Page: a navigation that is not a POST of a body whose only line is "
+            "a form's Content-Type, or a reload's with none",
+            id="navigation-post-of-no-form-s-type",
+        ),
+        pytest.param(
+            "navigation-post-of-no-type-that-does-not-reload",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', method='POST', kind=3, body=b'a=1')})",
+            "the library refused a message from the Page: a navigation that is not a POST of a body whose only line is "
+            "a form's Content-Type, or a reload's with none",
+            id="navigation-post-of-no-type-that-does-not-reload",
+        ),
+        pytest.param(
+            "object-frame-with-a-method",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', method='POST', kind=20)})",
+            "the library refused a message from the Page: a navigation with a method, header lines or a body",
+            id="object-frame-with-a-method",
         ),
         pytest.param(
             "fetch-with-activation",
@@ -368,16 +494,187 @@ _DATA_WORKER = "send(100, struct.pack('<QQBBQ', 2, 1, 3, 0, 0))"
             id="fetch-with-activation",
         ),
         pytest.param(
-            "retired-flag",
+            "forced-preflight-of-a-fetch",
             f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', flags=1)})",
-            "the library refused a message from the Page: a request with flags that are not ones",
-            id="retired-flag",
+            "the library refused a message from the Page: a forced preflight of a request not an XHR",
+            id="forced-preflight-of-a-fetch",
+        ),
+        pytest.param(
+            "keys-of-an-image",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', kind=4, keys=b'\x01\x20' + b'k' * 32)})",
+            "the library refused a message from the Page: expected public keys on a request of a kind without integrity",
+            id="keys-of-an-image",
+        ),
+        pytest.param(
+            "key-of-another-size",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', keys=b'\x01\x10' + b'k' * 16)})",
+            "the library refused a message from the Page: a request that does not hold what it says",
+            id="key-of-another-size",
+        ),
+        pytest.param(
+            "two-empty-keys",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', keys=b'\x02\x00\x00')})",
+            "the library refused a message from the Page: a request that does not hold what it says",
+            id="two-empty-keys",
+        ),
+        pytest.param(
+            "a-key-twice",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', keys=b'\x02' + (b'\x20' + b'k' * 32) * 2)})",
+            "the library refused a message from the Page: a request that does not hold what it says",
+            id="a-key-twice",
+        ),
+        pytest.param(
+            "upload-of-a-fetch",
+            f"{_HELLO}\nsend(8, ({_fetch_request(1, 'http://127.0.0.1:1/', method='POST')})[:-1] + b'\\x02x')",
+            "the library refused a message from the Page: an upload to hear of, of a request not an asynchronous XHR",
+            id="upload-of-a-fetch",
+        ),
+        pytest.param(
+            "upload-of-a-synchronous-xhr",
+            f"{_HELLO}\nsend(8, ({_fetch_request(1, 'http://127.0.0.1:1/', method='POST', kind=8, flags=16)})"
+            "[:-1] + b'\\x02x')",
+            "the library refused a message from the Page: an upload to hear of, of a request not an asynchronous XHR",
+            id="upload-of-a-synchronous-xhr",
+        ),
+        pytest.param(
+            "unknown-body",
+            f"{_HELLO}\nsend(8, ({_fetch_request(1, 'http://127.0.0.1:1/', method='POST', kind=8)})[:-1] + b'\\x03x')",
+            "the library refused a message from the Page: a request that does not hold what it says",
+            id="unknown-body",
+        ),
+        pytest.param(
+            "unasked-upload-progress-taken",
+            f"{_HELLO}\nsend(222, struct.pack('<Q', 7))",
+            "the library refused a message from the Page: upload progress taken of request 7, which the Page has not asked "
+            "for",
+            id="unasked-upload-progress-taken",
+        ),
+        pytest.param(
+            "upload-progress-taken-of-no-size",
+            f"{_HELLO}\nsend(222, b'')",
+            "the library refused a message from the Page: a report of upload progress taken of 0 bytes",
+            id="upload-progress-taken-of-no-size",
         ),
         pytest.param(
             "script-kept-alive",
             f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/a.js', kind=1, flags=8)})",
             "the library refused a message from the Page: keepalive on a request that is not a fetch",
             id="script-kept-alive",
+        ),
+        pytest.param(
+            "ping-not-kept-alive",
+            f"{_HELLO}\nsend(8, ({_ping_request(flags=32)})[:-1] + b'\\x01PING')",
+            "the library refused a message from the Page: a ping that is not a keepalive POST of PING as text/ping with "
+            "no referrer and the line Ping-To",
+            id="ping-not-kept-alive",
+        ),
+        pytest.param(
+            "ping-with-another-line",
+            f"{_HELLO}\nsend(8, ({_ping_request(lines=_PING_LINES + 'X-A: 1' + chr(10))})[:-1] + b'\\x01PING')",
+            "the library refused a message from the Page: a ping that is not a keepalive POST of PING as text/ping with "
+            "no referrer and the line Ping-To",
+            id="ping-with-another-line",
+        ),
+        pytest.param(
+            "ping-of-another-body",
+            f"{_HELLO}\nsend(8, ({_ping_request()})[:-1] + b'\\x01PONG')",
+            "the library refused a message from the Page: a ping that is not a keepalive POST of PING as text/ping with "
+            "no referrer and the line Ping-To",
+            id="ping-of-another-body",
+        ),
+        pytest.param(
+            "ping-in-mode-cors",
+            f"{_HELLO}\nsend(8, ({_ping_request(fixed=(4, 0, 0, 0, 0))})[:-1] + b'\\x01PING')",
+            "the library refused a message from the Page: a ping with a mode or credentials mode of its own",
+            id="ping-in-mode-cors",
+        ),
+        pytest.param(
+            "ping-of-a-worker",
+            f"{_HELLO}\n{_DATA_WORKER}\nsend(8, ({_ping_request(document=2)})[:-1] + b'\\x01PING')",
+            "the library refused a message from the Page: a ping that a worker sends",
+            id="ping-of-a-worker",
+        ),
+        pytest.param(
+            "event-source-with-another-line",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', lines='X-A: 1' + chr(10), kind=19)})",
+            "the library refused a message from the Page: an EventSource's request that is not a GET with no body "
+            "whose only line says the last event's ID",
+            id="event-source-with-another-line",
+        ),
+        pytest.param(
+            "event-source-posted",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', method='POST', kind=19)})",
+            "the library refused a message from the Page: an EventSource's request that is not a GET with no body "
+            "whose only line says the last event's ID",
+            id="event-source-posted",
+        ),
+        pytest.param(
+            "image-in-mode-same-origin-without-credentials",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', kind=4, fixed=(2, 1, 0, 0, 0))})",
+            "the library refused a message from the Page: an image's request in mode same-origin with a credentials mode "
+            "of its own",
+            id="image-in-mode-same-origin-without-credentials",
+        ),
+        pytest.param(
+            "event-source-in-mode-no-cors",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', kind=19, fixed=(3, 0, 0, 0, 0))})",
+            "the library refused a message from the Page: an EventSource's request in a mode or credentials mode that "
+            "its kind never has",
+            id="event-source-in-mode-no-cors",
+        ),
+        pytest.param(
+            "event-source-without-credentials",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', kind=19, fixed=(0, 1, 0, 0, 0))})",
+            "the library refused a message from the Page: an EventSource's request in a mode or credentials mode that "
+            "its kind never has",
+            id="event-source-without-credentials",
+        ),
+        pytest.param(
+            "object-image-in-mode-same-origin",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', kind=22, fixed=(2, 0, 0, 0, 0))})",
+            "the library refused a message from the Page: an object's or an embed's image in a mode or credentials mode "
+            "that its kind never has",
+            id="object-image-in-mode-same-origin",
+        ),
+        pytest.param(
+            "object-image-without-credentials",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', kind=22, fixed=(0, 1, 0, 0, 0))})",
+            "the library refused a message from the Page: an object's or an embed's image in a mode or credentials mode "
+            "that its kind never has",
+            id="object-image-without-credentials",
+        ),
+        pytest.param(
+            "embed-image-in-mode-cors-without-credentials",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', kind=23, fixed=(4, 1, 0, 0, 0))})",
+            "the library refused a message from the Page: an object's or an embed's image in a mode or credentials mode "
+            "that its kind never has",
+            id="embed-image-in-mode-cors-without-credentials",
+        ),
+        pytest.param(
+            "deferred-without-keepalive",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', flags=128)})",
+            "the library refused a message from the Page: a deferred request that is not a keepalive fetch of a known "
+            "body",
+            id="deferred-without-keepalive",
+        ),
+        pytest.param(
+            "deferred-of-a-worker",
+            f"{_HELLO}\n{_DATA_WORKER}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:2/', document=2, flags=136)})",
+            "the library refused a message from the Page: a deferred request of a worker",
+            id="deferred-of-a-worker",
+        ),
+        pytest.param(
+            "deferred-to-an-insecure-url",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://example.test/', flags=136)})",
+            "the library refused a message from the Page: a deferred request to a URL that is not potentially trustworthy",
+            id="deferred-to-an-insecure-url",
+        ),
+        pytest.param(
+            "unasked-deferred-send",
+            f"{_HELLO}\nsend(220, struct.pack('<Q', 7))",
+            "the library refused a message from the Page: a send of deferred request 7, which the Page has not asked "
+            "for",
+            id="unasked-deferred-send",
         ),
         pytest.param(
             "fetch-with-a-target",
@@ -411,115 +708,155 @@ _DATA_WORKER = "send(100, struct.pack('<QQBBQ', 2, 1, 3, 0, 0))"
         ),
         pytest.param(
             "frame-of-no-parent",
-            f"{_HELLO}\nsend(70, struct.pack('<QBQ', 2, 0, 9))",
+            f"{_HELLO}\nsend(70, struct.pack('<QBBQ', 2, 0, 0, 9))",
             "the library refused a message from the Page: a frame's document whose parent is not one of the Page's"
             " documents",
             id="frame-of-no-parent",
         ),
         pytest.param(
             "own-parent",
-            f"{_HELLO}\nsend(70, struct.pack('<QBQ', 2, 0, 2))",
+            f"{_HELLO}\nsend(70, struct.pack('<QBBQ', 2, 0, 0, 2))",
             "the library refused a message from the Page: a document that is its own parent",
             id="own-parent",
         ),
         pytest.param(
             "frame-of-no-navigation",
-            f"{_HELLO}\nsend(70, struct.pack('<QBQQ', 2, 1, 1, 7))",
+            f"{_HELLO}\nsend(70, struct.pack('<QBBQQ', 2, 1, 0, 1, 7))",
             "the library refused a message from the Page: a frame's document of navigation 7, which has no response",
             id="frame-of-no-navigation",
         ),
         pytest.param(
+            "document-of-an-unknown-flag",
+            f"{_HELLO}\nsend(70, struct.pack('<QBBQ', 2, 0, 16, 1))",
+            "the library refused a message from the Page: a document that is not valid",
+            id="document-of-an-unknown-flag",
+        ),
+        pytest.param(
+            "error-page-of-no-failed-navigation",
+            f"{_HELLO}\nsend(70, struct.pack('<QBBQ', 2, 0, 0, 1))\nsend(70, struct.pack('<QBBQQ', 3, 4, 8, 1, 2))",
+            "the library refused a message from the Page: an error page that holds the record of no navigation that"
+            " failed",
+            id="error-page-of-no-failed-navigation",
+        ),
+        pytest.param(
+            "error-page-of-a-failed-object-navigation",
+            f"{_HELLO}\nsend(70, struct.pack('<QBBQ', 2, 0, 0, 1))"
+            f"\nsend(8, {_fetch_request(1, 'http://:80/x', kind=20, target=2)})"
+            "\nsend(70, struct.pack('<QBBQQ', 3, 4, 8, 1, 2))",
+            "the library refused a message from the Page: an error page that holds the record of no navigation that"
+            " failed",
+            id="error-page-of-a-failed-object-navigation",
+        ),
+        pytest.param(
+            "record-of-a-document-that-is-no-error-page",
+            f"{_HELLO}\nsend(70, struct.pack('<QBBQ', 2, 0, 8, 1))",
+            "the library refused a message from the Page: a document that is not valid",
+            id="record-of-a-document-that-is-no-error-page",
+        ),
+        pytest.param(
             "about-blank-of-the-wrong-size",
-            f"{_HELLO}\nsend(70, struct.pack('<QBQQ', 2, 2, 1, 1))",
+            f"{_HELLO}\nsend(70, struct.pack('<QBBQQ', 2, 2, 0, 1, 1))",
             "the library refused a message from the Page: a document that is not valid",
             id="about-blank-of-the-wrong-size",
         ),
         pytest.param(
             "srcdoc-of-no-frame",
-            f"{_HELLO}\nsend(70, struct.pack('<QBQQ', 2, 3, 0, 1))",
+            f"{_HELLO}\nsend(70, struct.pack('<QBBQQ', 2, 3, 0, 0, 1))",
             "the library refused a message from the Page: a document that does not take the place of its frame's"
             " document",
             id="srcdoc-of-no-frame",
         ),
         pytest.param(
             "srcdoc-in-place-of-another-frames",
-            f"{_HELLO}\nsend(70, struct.pack('<QBQ', 2, 0, 1))\nsend(70, struct.pack('<QBQQ', 3, 3, 2, 2))",
+            f"{_HELLO}\nsend(70, struct.pack('<QBBQ', 2, 0, 0, 1))\nsend(70, struct.pack('<QBBQQ', 3, 3, 0, 2, 2))",
             "the library refused a message from the Page: a document that does not take the place of its frame's"
             " document",
             id="srcdoc-in-place-of-another-frames",
         ),
         pytest.param(
             "top-level-error-page",
-            f"{_HELLO}\nsend(70, struct.pack('<QBQQ', 2, 4, 0, 1))",
+            f"{_HELLO}\nsend(70, struct.pack('<QBBQQ', 2, 4, 0, 0, 1))",
             "the library refused a message from the Page: a document that does not take the place of its frame's"
             " document",
             id="top-level-error-page",
         ),
         pytest.param(
             "top-level-data-url",
-            f"{_HELLO}\nsend(70, struct.pack('<QBQQQ', 2, 5, 0, 1, 1) + b'data:,a')",
+            f"{_HELLO}\nsend(70, struct.pack('<QBBQQQ', 2, 5, 0, 0, 1, 1) + b'data:,a')",
             "the library refused a message from the Page: a document that does not take the place of its frame's"
             " document",
             id="top-level-data-url",
         ),
         pytest.param(
             "data-url-of-no-navigation",
-            f"{_HELLO}\nsend(70, struct.pack('<QBQ', 2, 0, 1))"
-            f"\nsend(70, struct.pack('<QBQQQ', 3, 5, 1, 1, 2) + b'data:,a')",
+            f"{_HELLO}\nsend(70, struct.pack('<QBBQ', 2, 0, 0, 1))"
+            f"\nsend(70, struct.pack('<QBBQQQ', 3, 5, 0, 1, 1, 2) + b'data:,a')",
             "the library refused a message from the Page: a data: URL's document whose navigation did not start",
             id="data-url-of-no-navigation",
         ),
         pytest.param(
             "blob-document",
-            f"{_HELLO}\nsend(70, struct.pack('<QBQ', 2, 0, 1))"
-            f"\nsend(70, struct.pack('<QBQQQ', 3, 6, 1, 1, 2) + b'blob:http://a.test/x')",
-            "the library refused a message from the Page: a blob: document, which no navigation of the library's backs",
+            f"{_HELLO}\nsend(70, struct.pack('<QBBQ', 2, 0, 0, 1))"
+            f"\nsend(70, struct.pack('<QBBQQQ', 3, 6, 0, 1, 1, 2) + b'blob:http://a.test/x')",
+            "the library refused a message from the Page: a blob: URL's document whose navigation did not start",
             id="blob-document",
         ),
         pytest.param(
             "data-url-of-an-about-blank-navigation",
-            f"{_HELLO}\nsend(70, struct.pack('<QBQ', 2, 0, 1))\nsend(72, struct.pack('<QQB', 2, 1, 0))"
-            f"\nsend(70, struct.pack('<QBQQQ', 3, 5, 1, 1, 2) + b'data:,a')",
+            f"{_HELLO}\nsend(70, struct.pack('<QBBQ', 2, 0, 0, 1))\nsend(72, struct.pack('<QQBI', 2, 1, 0, 0))"
+            f"\nsend(70, struct.pack('<QBBQQQ', 3, 5, 0, 1, 1, 2) + b'data:,a')",
             "the library refused a message from the Page: a data: URL's document whose navigation did not start",
             id="data-url-of-an-about-blank-navigation",
         ),
         pytest.param(
             "about-blank-of-a-data-url-navigation",
-            f"{_HELLO}\nsend(70, struct.pack('<QBQ', 2, 0, 1))\nsend(72, struct.pack('<QQB', 2, 1, 1))"
-            "\nsend(70, struct.pack('<QBQQQ', 3, 2, 1, 1, 2))",
+            f"{_HELLO}\nsend(70, struct.pack('<QBBQ', 2, 0, 0, 1))\nsend(72, struct.pack('<QQBI', 2, 1, 1, 0))"
+            "\nsend(70, struct.pack('<QBBQQQ', 3, 2, 0, 1, 1, 2))",
             "the library refused a message from the Page: an about:blank whose navigation did not start",
             id="about-blank-of-a-data-url-navigation",
         ),
         pytest.param(
             "about-blank-whose-navigation-ended",
-            f"{_HELLO}\nsend(70, struct.pack('<QBQ', 2, 0, 1))\nsend(72, struct.pack('<QQB', 2, 1, 0))"
-            "\nsend(72, struct.pack('<QQB', 2, 0, 2))\nsend(70, struct.pack('<QBQQQ', 3, 2, 1, 1, 2))",
+            f"{_HELLO}\nsend(70, struct.pack('<QBBQ', 2, 0, 0, 1))\nsend(72, struct.pack('<QQBI', 2, 1, 0, 0))"
+            "\nsend(72, struct.pack('<QQBI', 2, 0, 2, 0))\nsend(70, struct.pack('<QBBQQQ', 3, 2, 0, 1, 1, 2))",
             "the library refused a message from the Page: an about:blank whose navigation did not start",
             id="about-blank-whose-navigation-ended",
         ),
         pytest.param(
             "local-navigation-of-no-kind",
-            f"{_HELLO}\nsend(70, struct.pack('<QBQ', 2, 0, 1))\nsend(72, struct.pack('<QQB', 2, 1, 3))",
+            f"{_HELLO}\nsend(70, struct.pack('<QBBQ', 2, 0, 0, 1))\nsend(72, struct.pack('<QQBI', 2, 1, 7, 0))",
             "the library refused a message from the Page: a local navigation of no kind",
             id="local-navigation-of-no-kind",
         ),
         pytest.param(
+            "blob-url-navigation-of-no-url",
+            f"{_HELLO}\nsend(70, struct.pack('<QBBQ', 2, 0, 0, 1))\nsend(72, struct.pack('<QQBI', 2, 1, 3, 0))",
+            "the library refused a message from the Page: a about:blank navigation of 13 bytes",
+            id="blob-url-navigation-of-no-url",
+        ),
+        pytest.param(
+            "download-that-names-a-url",
+            f"{_HELLO}\nsend(70, struct.pack('<QBBQ', 2, 0, 0, 1))\nsend(72, struct.pack('<QQBI', 2, 0, 4, 0) + b'blob:x')",
+            "the library refused a message from the Page: a about:blank navigation of 19 bytes",
+            id="download-that-names-a-url",
+        ),
+        pytest.param(
             "about-blank-of-no-initiator",
-            f"{_HELLO}\nsend(70, struct.pack('<QBQ', 2, 0, 1))\nsend(72, struct.pack('<QQB', 2, 9, 0))",
+            f"{_HELLO}\nsend(70, struct.pack('<QBBQ', 2, 0, 0, 1))\nsend(72, struct.pack('<QQBI', 2, 9, 0, 0))",
             "the library refused a message from the Page: an about:blank whose initiator is not one of the Page's"
             " documents",
             id="about-blank-of-no-initiator",
         ),
         pytest.param(
             "about-blank-that-did-not-start",
-            f"{_HELLO}\nsend(70, struct.pack('<QBQ', 2, 0, 1))\nsend(70, struct.pack('<QBQQQ', 3, 2, 1, 1, 2))",
+            f"{_HELLO}\nsend(70, struct.pack('<QBBQ', 2, 0, 0, 1))\nsend(70, struct.pack('<QBBQQQ', 3, 2, 0, 1, 1, 2))",
             "the library refused a message from the Page: an about:blank whose navigation did not start",
             id="about-blank-that-did-not-start",
         ),
         pytest.param(
             "about-blank-of-another-initiator",
-            f"{_HELLO}\nsend(70, struct.pack('<QBQ', 2, 0, 1))\nsend(72, struct.pack('<QQB', 2, 1, 0))"
-            "\nsend(70, struct.pack('<QBQQQ', 3, 2, 1, 2, 2))",
+            f"{_HELLO}\nsend(70, struct.pack('<QBBQ', 2, 0, 0, 1))\nsend(72, struct.pack('<QQBI', 2, 1, 0, 0))"
+            "\nsend(70, struct.pack('<QBBQQQ', 3, 2, 0, 1, 2, 2))",
             "the library refused a message from the Page: an about:blank whose navigation did not start",
             id="about-blank-of-another-initiator",
         ),
@@ -528,6 +865,18 @@ _DATA_WORKER = "send(100, struct.pack('<QQBBQ', 2, 1, 3, 0, 0))"
             f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/f', kind=11, target=1)})",
             "the library refused a message from the Page: a frame's navigation whose target is not a frame's document",
             id="top-as-frame-target",
+        ),
+        pytest.param(
+            "top-as-object-target",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/f', kind=20, target=1)})",
+            "the library refused a message from the Page: a frame's navigation whose target is not a frame's document",
+            id="top-as-object-target",
+        ),
+        pytest.param(
+            "embed-navigation-without-a-target",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/f', kind=21)})",
+            "the library refused a message from the Page: a target that only a frame's navigation names, and always names",
+            id="embed-navigation-without-a-target",
         ),
         pytest.param(
             "worker-of-no-creator",
@@ -561,6 +910,22 @@ _DATA_WORKER = "send(100, struct.pack('<QQBBQ', 2, 1, 3, 0, 0))"
             id="worker-of-another-origin",
         ),
         pytest.param(
+            # A worker of a blob:null URL that the initial about:blank, of an opaque origin, started, which the library
+            # takes, as the refusal of what it sent next shows.
+            "blob-null-worker-of-an-opaque-creator",
+            f"{_HELLO}\nsend(100, struct.pack('<QQBBQ', 2, 1, 2, 0, 0) + b'blob:null/1')"
+            "\nsend(10, struct.pack('<QQ', 2, 1))",
+            "the library refused a message from the Page: message type 10 of a worker, which only a document sends",
+            id="blob-null-worker-of-an-opaque-creator",
+        ),
+        pytest.param(
+            # Any other blob: URL of an opaque origin, which no context makes, is refused to that creator too.
+            "opaque-blob-worker-of-an-opaque-creator",
+            f"{_HELLO}\nsend(100, struct.pack('<QQBBQ', 2, 1, 2, 0, 0) + b'blob:data:1')",
+            "the library refused a message from the Page: a worker of a blob: URL of another origin than its creator's",
+            id="opaque-blob-worker-of-an-opaque-creator",
+        ),
+        pytest.param(
             "blob-worker-with-no-url",
             f"{_HELLO}\nsend(100, struct.pack('<QQBBQ', 2, 1, 2, 0, 0))",
             "the library refused a message from the Page: a worker whose source does not match the rest",
@@ -590,6 +955,13 @@ _DATA_WORKER = "send(100, struct.pack('<QQBBQ', 2, 1, 3, 0, 0))"
             "the library refused a message from the Page: message type 101 of context 2, which is not one of the"
             " Page's",
             id="gone-twice",
+        ),
+        pytest.param(
+            "module-referrer-of-no-precursor",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/m.js', kind=7, referrer='data:,a')})",
+            "the library refused a message from the Page: a request whose referrer is neither a URL of its document's origin "
+            "nor that of a response it has had",
+            id="module-referrer-of-no-precursor",
         ),
         pytest.param(
             "storage-of-opaque-origin",
@@ -645,6 +1017,32 @@ _DATA_WORKER = "send(100, struct.pack('<QQBBQ', 2, 1, 3, 0, 0))"
             "the library refused a message from the Page: message type 140 of a worker, which only a document sends",
             id="worker-hints",
         ),
+        # A put that names no transaction goes nowhere, with its blob's bytes, so only what comes after is refused.
+        pytest.param(
+            "blob",
+            f"{_HELLO}\nsend(42, struct.pack('<QBQB', 1, 31, 1, 1) + b'b')\n"
+            f"send(42, {_put_of_a_blob(_BLOB_UUID, 'a/b')})\nsend(77, b'')",
+            "the library refused a message from the Page: message type 77 is unknown",
+            id="blob",
+        ),
+        pytest.param(
+            "blob-part",
+            f"{_HELLO}\nsend(42, struct.pack('<QBQB', 1, 31, 1, 2) + b'b')",
+            "the library refused a message from the Page: an IndexedDB call that is not valid",
+            id="blob-part",
+        ),
+        pytest.param(
+            "blob-uuid",
+            f"{_HELLO}\nsend(42, {_put_of_a_blob(_BLOB_UUID.upper(), 'a/b')})",
+            "the library refused a message from the Page: an IndexedDB call that is not valid",
+            id="blob-uuid",
+        ),
+        pytest.param(
+            "blob-type",
+            f"{_HELLO}\nsend(42, {_put_of_a_blob(_BLOB_UUID, 'a/b' + chr(10))})",
+            "the library refused a message from the Page: an IndexedDB call that is not valid",
+            id="blob-type",
+        ),
         pytest.param(
             "page-refuses",
             f"{_HELLO}\nsend(2, 'it does not like you'.encode())",
@@ -659,6 +1057,25 @@ def test_a_message_that_one_side_does_not_take_ends_the_page_with_an_error_that_
     assert _run(_fake_page_program(tmp_path, name, script), "page-first-call") == (
         f"failed, refused: {why}\nended, refused: {why}\nthe Page process is gone\n"
     )
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the fake Page program is a script")
+def test_a_page_of_another_version_of_the_messages_is_refused_with_both_versions(tmp_path: Path) -> None:
+    program = _fake_page_program(
+        tmp_path, "another-version", "send(1, struct.pack('<I', (library_version() + 1) % 2**32))"
+    )
+
+    output = _run(program, "page-first-call")
+
+    ended = re.fullmatch(r"failed, refused: (.*)\nended, refused: \1\nthe Page process is gone\n", output)
+    assert ended, output
+    versions = re.fullmatch(
+        r"the library refused a message from the Page: the Page speaks version 0x([0-9a-f]{8}) of the messages, and"
+        r" the library speaks 0x([0-9a-f]{8})",
+        ended[1],
+    )
+    assert versions, ended[1]
+    assert int(versions[1], 16) == (int(versions[2], 16) + 1) % 2**32
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="the fake Page program is a script")

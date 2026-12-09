@@ -1,9 +1,15 @@
 #include "mitto/dom/html_canvas_element.h"
 
 #include "base/strings/string_number_conversions.h"
+#include "base/strings/string_util.h"
+#include "mitto/bindings/per_isolate_data.h"
+#include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/bindings/runtime_features.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_html_canvas_element.h"
 #include "mitto/dom/html_parser_idioms.h"
+#include "mitto/dom/html_plugin_element.h"
+#include "v8/include/v8-isolate.h"
 
 namespace mitto {
 
@@ -59,6 +65,28 @@ void HTMLCanvasElement::SetHeight(uint32_t value,
   SetAttributeWithoutValidation(
       u"height",
       base::NumberToString16(value > 0x7fffffffu ? kDefaultHeight : value));
+}
+
+void HTMLCanvasElement::AttributeChanged(const QualifiedName& name,
+                                         const std::u16string* old_value,
+                                         const std::u16string* new_value) {
+  HTMLElement::AttributeChanged(name, old_value, new_value);
+  if (name.namespace_uri || name.local_name != u"content") {
+    return;
+  }
+  v8::Isolate* const isolate = v8::Isolate::TryGetCurrent();
+  const bindings::RuntimeFeatureSet* const features =
+      isolate ? bindings::PerIsolateData::FeaturesOf(isolate) : nullptr;
+  if (!features ||
+      !features->IsEnabled(bindings::RuntimeFeature::kCanvasDrawElement)) {
+    return;
+  }
+  const auto drawable = [](const std::u16string* value) {
+    return value && base::EqualsCaseInsensitiveASCII(*value, u"drawable");
+  };
+  if (drawable(old_value) != drawable(new_value)) {
+    HTMLPlugInElement::ReattachPluginElementsIn(*this);
+  }
 }
 
 }  // namespace mitto

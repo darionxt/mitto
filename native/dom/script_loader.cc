@@ -12,6 +12,7 @@
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/classic_pending_script.h"
+#include "mitto/dom/content_security_policy.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/document_script_runner.h"
 #include "mitto/dom/document_write_intervention.h"
@@ -25,6 +26,7 @@
 #include "mitto/dom/script_element_base.h"
 #include "mitto/dom/script_fetch_options.h"
 #include "mitto/dom/subresource_integrity.h"
+#include "mitto/dom/trusted_types_util.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
 #include "mitto/encoding/text_encoding_registry.h"
@@ -250,6 +252,25 @@ bool ScriptLoader::IsScriptForEventSupported() const {
          base::EqualsCaseInsensitiveASCII(stripped_event, u"onload()");
 }
 
+void ScriptLoader::SetAlreadyStarted() {
+  already_started_ = true;
+  ScriptElement().ReleaseScriptText();
+}
+
+std::optional<std::u16string> ScriptLoader::GetScriptText() const {
+  // Step 3 of
+  // https://w3c.github.io/trusted-types/dist/spec/#abstract-opdef-prepare-the-script-url-and-text
+  // called from § 4.1.3.3, step 4 of
+  // https://w3c.github.io/trusted-types/dist/spec/#slot-value-verification
+  std::u16string child_text_content = element_->ChildTextContent();
+  if (ScriptElement().ChildTextIsScriptText(child_text_content)) {
+    return child_text_content;
+  }
+  return GetStringForScriptExecution(
+      child_text_content, ScriptElement().InterfaceName(),
+      TrustedTypesContextOf(element_->GetDocument()));
+}
+
 PendingScript* ScriptLoader::PrepareScript(ParserBlockingInlineOption option) {
   // Step 1.
   if (already_started_) {
@@ -262,7 +283,15 @@ PendingScript* ScriptLoader::PrepareScript(ParserBlockingInlineOption option) {
     force_async_ = true;
   }
   // Steps 5 to 7.
-  const std::u16string source_text = element_->ChildTextContent();
+  //
+  // Trusted Types additionally requires:
+  // https://w3c.github.io/trusted-types/dist/spec/#slot-value-verification
+  // - Step 4: Execute the Prepare the script URL and text algorithm upon the
+  //     script element. If that algorithm threw an error, then return. The
+  //     script is not executed.
+  // - Step 5: Let source text be the element's [[ScriptText]] internal slot
+  //     value.
+  const std::u16string source_text = GetScriptText().value_or(u"");
   const std::optional<std::u16string> src =
       ScriptElement().SourceAttributeValue();
   if (!src && source_text.empty()) {
@@ -285,19 +314,52 @@ PendingScript* ScriptLoader::PrepareScript(ParserBlockingInlineOption option) {
     parser_inserted_ = true;
     force_async_ = false;
   }
-  already_started_ = true;
+  SetAlreadyStarted();
   // Step 15.
   if (parser_inserted_ && parser_document_ != &element_document) {
     return nullptr;
   }
-  // Step 16: scripting is disabled for a document without a window.
-  if (!context_window) {
+  // Step 16: scripting is disabled for a document without a window, or one
+  // that a sandbox withholds scripts from.
+  if (!context_window ||
+      !context_window->CanExecuteScripts(/*about_to_execute=*/true)) {
     return nullptr;
   }
   // Step 17.
   if (script_type_ == ScriptTypeAtPrepare::kClassic &&
       ScriptElement().NomoduleAttributeValue()) {
     return nullptr;
+  }
+  // <spec step="18">If el does not have a src content attribute, and the Should
+  // element's inline behavior be blocked by Content Security Policy? algorithm
+  // returns "Blocked" when given el, "script", and source text, then return.
+  // [CSP]</spec>
+  //
+  // The script's place, which a violation names, resets for a write, as
+  // Blink's does. Without policies, which allow everything, the document's URL,
+  // which a data: URL's document holds whole, is not copied for each script.
+  ContentSecurityPolicy* const csp = context_window->GetContentSecurityPolicy();
+  if (!src && !csp->GetParsedPolicies().empty()) {
+    ContentSecurityPolicy::ContextLocation location{
+        .url = element_document.url(), .line = 1, .column = 1};
+    if (!element_document.IsInDocumentWrite()) {
+      location.line = ScriptElement().StartLine() + 1;
+      location.column = ScriptElement().StartColumn() + 1;
+    }
+    if (!csp->AllowInline(
+            // HTMLScriptElement::AllowInlineScriptForCSP(); an SVG script's
+            // is always a script's.
+            script_type_ == ScriptTypeAtPrepare::kSpeculationRules &&
+                    element_->HasHTMLTagName(u"script")
+                ? ContentSecurityPolicy::InlineType::kScriptSpeculationRules
+                : ContentSecurityPolicy::InlineType::kScript,
+            element_.Get(), source_text,
+            ContentSecurityPolicy::IsNonceableElement(*element_)
+                ? element_->Nonce()
+                : std::u16string(),
+            location)) {
+      return nullptr;
+    }
   }
   // Step 19.
   if (!IsScriptForEventSupported()) {
@@ -333,7 +395,11 @@ PendingScript* ScriptLoader::PrepareScript(ParserBlockingInlineOption option) {
   // the parser metadata, the module script credentials mode of step 22, the
   // referrer policy and the fetch priority.
   ScriptFetchOptions options;
-  options.nonce = element_->Nonce();
+  // GetNonceForElement(): none for a script that is not nonceable, as the
+  // inline check has it.
+  if (ContentSecurityPolicy::IsNonceableElement(*element_)) {
+    options.nonce = element_->Nonce();
+  }
   options.integrity_metadata = integrity;
   options.integrity_attribute = integrity_attribute;
   options.parser_state = parser_inserted_
@@ -424,6 +490,10 @@ PendingScript* ScriptLoader::PrepareScript(ParserBlockingInlineOption option) {
                                 potentially_render_blocking);
         params.integrity = std::move(integrity);
         params.charset = std::move(encoding);
+        // ScriptResource::Fetch(): the options' nonce and parser metadata,
+        // which the document's policies take.
+        params.nonce = options.nonce;
+        params.parser_disposition = options.parser_state;
         prepared_pending_script_ =
             ClassicPendingScript::Fetch(ScriptElement(), params, options);
         break;

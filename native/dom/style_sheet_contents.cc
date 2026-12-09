@@ -230,6 +230,7 @@ void StyleRuleImport::RequestStyleSheet() {
   params.render_blocking = root->RenderBlocking();
   // StyleRuleImport::RequestStyleSheet().
   params.initiator_name = u"css";
+  params.from_origin_dirty_style_sheet = !parent->IsOriginClean();
   Resource* const resource = document->Fetcher().RequestResource(params);
   if (!resource) {
     // A document of no window, whose null fetch context Blink gives it.
@@ -257,7 +258,22 @@ void StyleRuleImport::NotifyFinished(Resource& resource) {
   resource_ = nullptr;
   StyleSheetContents* const parent = parent_.Get();
   Document* const document = parent ? parent->GetDocument() : nullptr;
-  if (document && !resource.ErrorOccurred()) {
+  // A resource with integrity metadata, such as a link preload of a style
+  // gives it, that did not pass fails the import as a load error, for each
+  // element that takes it from then on, and sends its integrity report, as
+  // CSSResourceIntegrityEnforcement has it.
+  const bool integrity_failed =
+      !resource.Integrity().empty() && !resource.PassedIntegrityChecks();
+  if (integrity_failed) {
+    resource.SetFailedByImport();
+    Window* const window = document ? document->DefaultView() : nullptr;
+    if (window && window->HasContext() && &window->GetDocument() == document) {
+      for (const std::string& message : resource.IntegrityReport()) {
+        window->AddConsoleMessage(ConsoleLevel::kError, message);
+      }
+    }
+  }
+  if (document && !resource.ErrorOccurred() && !integrity_failed) {
     // The imported sheet's imports resolve against its response's URL and go
     // with it as referrer, under the policy that its response names. A sheet
     // of the wrong type is empty.
@@ -270,12 +286,13 @@ void StyleRuleImport::NotifyFinished(Resource& resource) {
     style_sheet_ = bindings::MakeGarbageCollected<StyleSheetContents>(
         *document, response_url, resource.Url(), std::move(referrer),
         std::move(decoded.encoding), nullptr, this);
+    style_sheet_->SetOriginClean(!resource.Response().opaque);
     style_sheet_->ParseAuthorStyleSheet(decoded.text);
   }
   loading_ = false;
   if (parent) {
     // StyleSheetContents::NotifyLoadedSheet().
-    if (resource.ErrorOccurred()) {
+    if (resource.ErrorOccurred() || integrity_failed) {
       parent->SetLoadErrorOccurred();
     }
     parent->CheckLoaded();

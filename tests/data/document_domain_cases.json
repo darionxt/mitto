@@ -1,0 +1,198 @@
+{
+ "frames": {
+  "record": {
+   "setter": {
+    "new Document": "SecurityError: Failed to set the 'domain' property on 'Document': A browsing context is required to set a domain.",
+    "createHTMLDocument": "SecurityError: Failed to set the 'domain' property on 'Document': A browsing context is required to set a domain.",
+    "createDocument": "SecurityError: Failed to set the 'domain' property on 'Document': A browsing context is required to set a domain.",
+    "template": "SecurityError: Failed to set the 'domain' property on 'Document': A browsing context is required to set a domain.",
+    "removed frame": "SecurityError: Failed to set the 'domain' property on 'Document': A browsing context is required to set a domain.",
+    "removed frame's domain": "",
+    "space": "SecurityError: Failed to set the 'domain' property on 'Document': 'a%20b' is not a suffix of 'dd.test'.",
+    "empty": "SecurityError: Failed to set the 'domain' property on 'Document': '' is an empty domain.",
+    "not a suffix": "SecurityError: Failed to set the 'domain' property on 'Document': 'x.test' is not a suffix of 'dd.test'.",
+    "longer than the host": "SecurityError: Failed to set the 'domain' property on 'Document': 'z.dd.test' is not a suffix of 'dd.test'.",
+    "trailing dot": "SecurityError: Failed to set the 'domain' property on 'Document': 'dd.test.' is not a suffix of 'dd.test'.",
+    "top-level domain": "SecurityError: Failed to set the 'domain' property on 'Document': 'test' is a top-level domain.",
+    "page's domain": "dd.test",
+    "data: URL": {
+     "set": "SecurityError: Failed to set the 'domain' property on 'Document': 'dd.test' is not a suffix of ''.",
+     "domain": ""
+    },
+    "sandboxed": "SecurityError: Failed to set the 'domain' property on 'Document': Assignment is forbidden for sandboxed iframes.",
+    "IP address, no suffix": "SecurityError: Failed to set the 'domain' property on 'Document': '0.0.0.1' is not a suffix of '127.0.0.1'.",
+    "origin-keyed": "set 127.0.0.1",
+    "origin-keyed's domain": "127.0.0.1"
+   },
+   "access": {
+    "page to A": "SecurityError: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"PAGE\" from accessing a cross-origin frame.",
+    "A names its window": "named",
+    "named A": "false",
+    "A sets DD.TEST": "set dd.test",
+    "page to A, A set": "SecurityError: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"PAGE\" from accessing a cross-origin frame.",
+    "A to page, A set": "SecurityError: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"A\" from accessing a cross-origin frame.",
+    "page sets %64d.test": "set dd.test",
+    "page to A, both set": "reached frame",
+    "A to page, both set": "reached page",
+    "A's frameElement": "iframe",
+    "A's location": "A/frame?id=a",
+    "A's contentDocument": "true",
+    "named A, both set": "true",
+    "page to C, page set": "SecurityError: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"PAGE\" from accessing a cross-origin frame.",
+    "C to page, page set": "SecurityError: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"PAGE\" from accessing a cross-origin frame.",
+    "C's contentDocument": "false",
+    "page to D, aliased": "reached d",
+    "D's domain": "dd.test",
+    "D to C": "reached frame",
+    "page to B, page set": "SecurityError: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"PAGE\" from accessing a cross-origin frame.",
+    "B sets b.dd.test": "set b.dd.test",
+    "page to B, not alike": "SecurityError: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"PAGE\" from accessing a cross-origin frame.",
+    "B sets dd.test": "set dd.test",
+    "page to B, alike": "reached frame",
+    "A to B": "reached frame",
+    "new Document's domain": "dd.test",
+    "page's origin": "PAGE"
+   },
+   "inherited": {
+    "initial empty's domain": "dd.test",
+    "page to initial empty": "reached ",
+    "initial empty to C": "reached frame",
+    "srcdoc's domain": "dd.test",
+    "page to srcdoc": "reached early srcdoc",
+    "srcdoc to C": "reached frame",
+    "late srcdoc's domain": "dd.test",
+    "page to late srcdoc": "reached late srcdoc",
+    "late srcdoc to C": "SecurityError: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"PAGE\" from accessing a cross-origin frame.",
+    "about:blank's domain": "dd.test",
+    "page to about:blank": "reached ",
+    "about:blank to C": "SecurityError: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"PAGE\" from accessing a cross-origin frame.",
+    "sandboxed srcdoc's domain": "dd.test",
+    "sandboxed srcdoc sets": "SecurityError: Failed to set the 'domain' property on 'Document': Assignment is forbidden for sandboxed iframes."
+   },
+   "commits": {
+    "window kept, before the page set": "kept",
+    "window kept, after the page set": "undefined",
+    "js frame sets dd.test": "set dd.test",
+    "page navigates js frame to javascript:": "navigated",
+    "page to js result": "reached js result",
+    "js result's domain": "dd.test",
+    "page navigates A to a fragment": "#at-once",
+    "joining frame arms popstate": "armed",
+    "owner's loads, frame joins in popstate": "0",
+    "joining frame's domain": "dd.test",
+    "leaving frame sets dd.test": "set dd.test",
+    "leaving frame arms popstate": "armed",
+    "owner's loads, frame leaves in popstate": "1",
+    "leaving frame's domain": "a.dd.test"
+   },
+   "views": {
+    "outer nests inner": "nested",
+    "inner names its window": "named",
+    "inner sets other.test": "set other.test",
+    "outer sets other.test": "set other.test",
+    "outer finds inner by its window's name": "true",
+    "page finds inner by its window's name": "SecurityError: Failed to read a named property 'window-name' from 'Window': Blocked a frame with origin \"PAGE\" from accessing a cross-origin frame.",
+    "inner takes its element's name": "named",
+    "page finds inner by its element's name": "true"
+   },
+   "callbacks": {
+    "frame sets dd.test": "set dd.test",
+    "frame makes an object listener": "made",
+    "frame fires": "fired, object heard 1, page heard 1",
+    "frame sets a.dd.test": "set a.dd.test",
+    "frame fires once parted": "fired, object heard 2, page heard 1",
+    "page calls the frame's setTimeout once parted": "a timer, ran 0",
+    "resolving frame sets dd.test": "set dd.test",
+    "resolving frame makes a resolver that sets a.dd.test": "made",
+    "page evaluates two prefixes by it": "evaluated, type 4",
+    "resolver's lookups": "2"
+   },
+   "navigate": {
+    "frame of the page's origin takes a name": "named",
+    "page's link navigates it": "no source",
+    "frame of A sets dd.test": "set dd.test",
+    "frame of A takes a name": "named",
+    "page's link navigates frame of A": "source link"
+   }
+  },
+  "console": [
+   "document.domain mutation is ignored because the surrounding agent cluster is origin-keyed."
+  ],
+  "uncaught": [
+   "Uncaught SecurityError: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"A\" from accessing a frame with origin \"PAGE\". The frame requesting access set \"document.domain\" to \"dd.test\", but the frame being accessed did not. Both must set \"document.domain\" to the same value to allow access.",
+   "Uncaught SecurityError: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"PAGE\" from accessing a frame with origin \"A\". Protocols, domains, and ports must match.",
+   "Uncaught SecurityError: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"PAGE\" from accessing a frame with origin \"A\". The frame being accessed set \"document.domain\" to \"dd.test\", but the frame requesting access did not. Both must set \"document.domain\" to the same value to allow access.",
+   "Uncaught SecurityError: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"PAGE\" from accessing a frame with origin \"B\". The frame requesting access set \"document.domain\" to \"dd.test\", but the frame being accessed did not. Both must set \"document.domain\" to the same value to allow access.",
+   "Uncaught SecurityError: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"PAGE\" from accessing a frame with origin \"B\". The frame requesting access set \"document.domain\" to \"dd.test\", the frame being accessed set it to \"b.dd.test\". Both must set \"document.domain\" to the same value to allow access.",
+   "Uncaught SecurityError: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"PAGE\" from accessing a frame with origin \"PAGE\". The frame being accessed set \"document.domain\" to \"dd.test\", but the frame requesting access did not. Both must set \"document.domain\" to the same value to allow access.",
+   "Uncaught SecurityError: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"PAGE\" from accessing a frame with origin \"PAGE\". The frame requesting access set \"document.domain\" to \"dd.test\", but the frame being accessed did not. Both must set \"document.domain\" to the same value to allow access."
+  ]
+ },
+ "cross-origin isolated top": {
+  "record": {
+   "coi": true,
+   "set": "set 127.0.0.1"
+  },
+  "console": [
+   "document.domain mutation is ignored because the surrounding agent cluster is cross-origin isolated."
+  ],
+  "uncaught": []
+ },
+ "secure": {
+  "record": {
+   "page's permission": "default",
+   "frame's permission": "default",
+   "frame sets 127.0.0.1": "set 127.0.0.1",
+   "frame's permission, frame set": "denied",
+   "page's permission, frame set": "default",
+   "page sets 127.0.0.1": "set 127.0.0.1",
+   "frame's permission, both set": "default"
+  },
+  "console": [],
+  "uncaught": []
+ },
+ "origin isolation header off": {
+  "record": {
+   "page's originAgentCluster": "undefined",
+   "page sets 127.0.0.1": "set 127.0.0.1",
+   "page to frame": "SecurityError: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"PAGE\" from accessing a cross-origin frame."
+  },
+  "console": [],
+  "uncaught": [
+   "Uncaught SecurityError: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"PAGE\" from accessing a frame with origin \"PAGE\". The frame requesting access set \"document.domain\" to \"127.0.0.1\", but the frame being accessed did not. Both must set \"document.domain\" to the same value to allow access."
+  ]
+ },
+ "document.open alias removal": {
+  "record": {
+   "page sets dd.test": "set dd.test",
+   "page to frame": "SecurityError: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"PAGE\" from accessing a cross-origin frame.",
+   "frame's contentDocument": "false"
+  },
+  "console": [],
+  "uncaught": [
+   "Uncaught SecurityError: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"PAGE\" from accessing a frame with origin \"PAGE\". The frame requesting access set \"document.domain\" to \"dd.test\", but the frame being accessed did not. Both must set \"document.domain\" to the same value to allow access."
+  ]
+ },
+ "isolated frames": {
+  "record": {
+   "page sets 127.0.0.1": "set 127.0.0.1",
+   "frame navigates itself to about:blank": "going",
+   "other frame to the about:blank": "reached ",
+   "owner's loads, page navigates other frame to a fragment": "0"
+  },
+  "console": [],
+  "uncaught": []
+ },
+ "public suffix host": {
+  "record": {
+   "page sets amazonaws.com": "set amazonaws.com",
+   "frame sets amazonaws.com": "set amazonaws.com",
+   "page's contentDocument": "false",
+   "page to frame": "SecurityError: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"PAGE\" from accessing a cross-origin frame."
+  },
+  "console": [],
+  "uncaught": [
+   "Uncaught SecurityError: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"PAGE\" from accessing a frame with origin \"FRAME\". The frame requesting access set \"document.domain\" to \"amazonaws.com\", but the frame being accessed did not. Both must set \"document.domain\" to the same value to allow access."
+  ]
+ }
+}

@@ -2,31 +2,43 @@
 
 #include <algorithm>
 #include <memory>
+#include <set>
+#include <string_view>
 #include <utility>
+#include <vector>
 
 #include "base/functional/bind.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
+#include "base/notreached.h"
+#include "mitto/bindings/per_isolate_data.h"
+#include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/bindings/runtime_features.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/blob_url_registry.h"
 #include "mitto/dom/data_url.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/frame_navigation.h"
 #include "mitto/dom/local_scheme_fetch.h"
+#include "mitto/dom/mixed_content_checker.h"
+#include "mitto/dom/public_url_manager.h"
 #include "mitto/dom/resource_load_scheduler.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
+#include "mitto/dom/xsl_style_sheet_resource.h"
 #include "mitto/encoding/content_type.h"
 #include "mitto/header_rules.h"
+#include "mitto/url_user_info.h"
 #include "url/url_constants.h"
 #include "v8/include/cppgc/persistent.h"
+#include "v8/include/v8-isolate.h"
 
 namespace mitto {
 namespace {
 
-// net::ERR_INVALID_URL, ERR_BLOCKED_BY_CLIENT and ERR_ABORTED, which the Page
-// program, with no //net, cannot name.
+// net::ERR_INVALID_URL and ERR_ABORTED, which the Page program, with no //net,
+// cannot name.
 constexpr int kInvalidUrl = -300;
-constexpr int kBlockedByClient = -20;
 constexpr int kAborted = -3;
 
 // Blink's kSmallImageMaxSize: an image of at most this many square pixels
@@ -44,8 +56,10 @@ FetchPriority TypeToPriority(ResourceType type) {
       return FetchPriority::kVeryHigh;
     case ResourceType::kScript:
     case ResourceType::kRaw:
+    case ResourceType::kXSLStyleSheet:
       return FetchPriority::kHigh;
     case ResourceType::kImage:
+    case ResourceType::kSVGDocument:
       return FetchPriority::kLow;
     case ResourceType::kLinkPrefetch:
       return FetchPriority::kVeryLow;
@@ -80,6 +94,50 @@ FetchPriority AdjustPriorityWithPriorityHintAndRenderBlocking(
   return priority;
 }
 
+// ResourceFetcher::DetermineRequestContext() of a resource of `params`: a
+// module's by its module type.
+ContentSecurityPolicy::RequestContext RequestContextOf(
+    const FetchParameters& params) {
+  using RequestContext = ContentSecurityPolicy::RequestContext;
+  switch (params.type) {
+    case ResourceType::kImage:
+      if (params.image_set) {
+        return RequestContext::kImageSet;
+      }
+      if (params.plugin_destination) {
+        return RequestContextOf(*params.plugin_destination);
+      }
+      return RequestContext::kImage;
+    // SVGResourceDocumentContent::Fetch() sets an image's.
+    case ResourceType::kSVGDocument:
+      return RequestContext::kImage;
+    case ResourceType::kCSSStyleSheet:
+      return RequestContext::kStyle;
+    case ResourceType::kScript:
+      switch (params.module_destination.value_or(FetchDestination::kScript)) {
+        case FetchDestination::kJson:
+          return RequestContext::kJson;
+        case FetchDestination::kStyle:
+          return RequestContext::kStyle;
+        case FetchDestination::kText:
+          return RequestContext::kText;
+        case FetchDestination::kWorker:
+          return RequestContext::kWorker;
+        default:
+          return RequestContext::kScript;
+      }
+    case ResourceType::kFont:
+      return RequestContext::kFont;
+    case ResourceType::kRaw:
+      return RequestContext::kFetch;
+    case ResourceType::kLinkPrefetch:
+      return RequestContext::kPrefetch;
+    case ResourceType::kXSLStyleSheet:
+      return RequestContext::kXslt;
+  }
+  NOTREACHED();
+}
+
 // MemoryCache::RemoveFragmentIdentifierIfNeeded(): an HTTP URL's resource is
 // the same whatever its fragment, but a data: or a blob: URL's is its own for
 // each.
@@ -92,9 +150,23 @@ GURL WithoutFragment(const GURL& url) {
   return url.ReplaceComponents(no_fragment);
 }
 
+// The spec of WithoutFragment(url), as a view of url's own, so that comparing
+// copies nothing, not even a long data: URL.
+std::string_view CacheKeyOf(const GURL& url) {
+  const std::string_view spec = url.possibly_invalid_spec();
+  if (!url.has_ref() || !url.SchemeIsHTTPOrHTTPS()) {
+    return spec;
+  }
+  // The fragment starts after its '#'.
+  return spec.substr(
+      0, static_cast<size_t>(url.parsed_for_possibly_invalid_spec().ref.begin) -
+             1);
+}
+
 FetchDestination DestinationOf(ResourceType type) {
   switch (type) {
     case ResourceType::kImage:
+    case ResourceType::kSVGDocument:
       return FetchDestination::kImage;
     case ResourceType::kCSSStyleSheet:
       return FetchDestination::kStyle;
@@ -106,14 +178,19 @@ FetchDestination DestinationOf(ResourceType type) {
       return FetchDestination::kEmpty;
     case ResourceType::kLinkPrefetch:
       return FetchDestination::kPrefetch;
+    case ResourceType::kXSLStyleSheet:
+      return FetchDestination::kXslt;
   }
 }
 
 // The mode and credentials mode of a request of `type`'s Request Kind that
-// names none: @font-face's for a font, and fetch()'s for a raw request.
+// names none: @font-face's for a font, fetch()'s for a raw request, the
+// kind's own for an XSLT style sheet, which only goes in mode same-origin,
+// and an image's for an SVG document, whose mode same-origin goes with it.
 std::pair<FetchMode, FetchCredentialsMode> KindModes(ResourceType type) {
   switch (type) {
     case ResourceType::kImage:
+    case ResourceType::kSVGDocument:
     case ResourceType::kCSSStyleSheet:
     case ResourceType::kScript:
     case ResourceType::kLinkPrefetch:
@@ -121,6 +198,8 @@ std::pair<FetchMode, FetchCredentialsMode> KindModes(ResourceType type) {
     case ResourceType::kFont:
     case ResourceType::kRaw:
       return {FetchMode::kCors, FetchCredentialsMode::kSameOrigin};
+    case ResourceType::kXSLStyleSheet:
+      return {FetchMode::kSameOrigin, FetchCredentialsMode::kInclude};
   }
 }
 
@@ -131,12 +210,23 @@ bool IsLoadEventBlockingResourceType(ResourceType type) {
     case ResourceType::kImage:
     case ResourceType::kCSSStyleSheet:
     case ResourceType::kFont:
+    case ResourceType::kXSLStyleSheet:
+    case ResourceType::kSVGDocument:
       return true;
     case ResourceType::kScript:
     case ResourceType::kRaw:
     case ResourceType::kLinkPrefetch:
       return false;
   }
+}
+
+// Whether `feature` is on for the Page, or on, its setting for stable, with
+// no isolate that has the bindings' data.
+bool IsStableFeatureEnabled(bindings::RuntimeFeature feature) {
+  v8::Isolate* const isolate = v8::Isolate::TryGetCurrent();
+  const bindings::RuntimeFeatureSet* const features =
+      isolate ? bindings::PerIsolateData::FeaturesOf(isolate) : nullptr;
+  return !features || features->IsEnabled(feature);
 }
 
 }  // namespace
@@ -175,6 +265,7 @@ class ResourceFetcher::ResourceLoader final : public FetchClient {
     }
     resource_->ResponseReceived(head, std::move(mime_type));
   }
+  bool IsUnusedPreload() const override { return resource_->IsUnusedPreload(); }
   void OnResponseBody(std::string bytes) override {
     resource_->AppendData(bytes);
     // A resource's body is taken as it comes.
@@ -277,11 +368,15 @@ void ResourceFetcher::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(blocking_);
 }
 
-Resource* ResourceFetcher::CachedResource(const GURL& url) const {
+Resource* ResourceFetcher::CachedResource(const GURL& url,
+                                          ResourceType type) const {
   const GURL key = WithoutFragment(url);
+  const bool svg_document = type == ResourceType::kSVGDocument;
   for (size_t i = resources_.size(); i > 0; --i) {
     Resource* const resource = resources_[i - 1];
-    if (WithoutFragment(resource->Url()) == key && !IsRevokedBlob(*resource)) {
+    if (WithoutFragment(resource->Url()) == key && resource->InMemoryCache() &&
+        (resource->GetType() == ResourceType::kSVGDocument) == svg_document &&
+        !IsRevokedBlob(*resource)) {
       return resource;
     }
   }
@@ -291,10 +386,16 @@ Resource* ResourceFetcher::CachedResource(const GURL& url) const {
 // static
 bool ResourceFetcher::IsRevokedBlob(const Resource& resource) {
   // A blob: URL that a context revoked, which Blink's revokeObjectURL()
-  // drops from the memory cache that every document of the renderer shares:
-  // only a preload, which Blink keeps apart, still has it.
-  return resource.Url().SchemeIsBlob() && !resource.IsUnusedPreload() &&
-         !BlobUrlRegistry::Get().ResolveEntry(resource.Url());
+  // drops from the memory cache that every document of the renderer shares,
+  // even from another partition, where the browser keeps the blob: only a
+  // preload, which Blink keeps apart, still has it.
+  if (!resource.Url().SchemeIsBlob() || resource.IsUnusedPreload()) {
+    return false;
+  }
+  const std::optional<BlobUrlRegistry::Entry> entry =
+      BlobUrlRegistry::Get().ResolveEntry(resource.Url());
+  return !entry ||
+         entry->revokes_from_other_partitions != resource.BlobUrlRevokes();
 }
 
 void ResourceFetcher::RemoveUrlFromCache(const GURL& url) {
@@ -302,6 +403,56 @@ void ResourceFetcher::RemoveUrlFromCache(const GURL& url) {
   resources_.EraseIf([&key](Resource* resource) {
     return !resource->IsUnusedPreload() &&
            WithoutFragment(resource->Url()) == key;
+  });
+}
+
+void ResourceFetcher::ClearSpeculativeMarkupPreloads() {
+  const auto speculative = [](const Resource* resource) {
+    return resource->IsUnusedPreload() && !resource->IsLinkPreload();
+  };
+  // GetSVGCacheIdentifier() gives SVG documents a memory cache of their own,
+  // which holds no preload.
+  const auto apart = [](const Resource* resource) {
+    return resource->GetType() == ResourceType::kSVGDocument;
+  };
+  // Blink's memory cache keeps one resource of a URL, which took the place of
+  // those before it, so a preload that goes as the newest of its URL leaves
+  // none of them in it. The others go too, but for a link preload, which
+  // Blink keeps apart for the one request that takes it. `gone` ends with the
+  // URLs whose newest resource is such a preload, as views of their URLs,
+  // which no garbage collection takes while this runs.
+  std::set<std::string_view> gone;
+  bool any = false;
+  for (size_t i = 0; i < resources_.size(); ++i) {
+    const Resource* const resource = resources_[i];
+    if (apart(resource)) {
+      continue;
+    }
+    if (speculative(resource)) {
+      any = true;
+      gone.insert(CacheKeyOf(resource->Url()));
+    } else if (!gone.empty()) {
+      gone.erase(CacheKeyOf(resource->Url()));
+    }
+  }
+  if (!any) {
+    return;
+  }
+  resources_.EraseIf([&gone, &speculative, &apart](Resource* resource) {
+    if (apart(resource)) {
+      return false;
+    }
+    if (speculative(resource)) {
+      return true;
+    }
+    if (!gone.contains(CacheKeyOf(resource->Url()))) {
+      return false;
+    }
+    if (resource->IsUnusedPreload()) {
+      resource->RemoveFromMemoryCache();
+      return false;
+    }
+    return true;
   });
 }
 
@@ -328,7 +479,8 @@ Resource* ResourceFetcher::MatchPreload(const FetchParameters& params) {
     return nullptr;
   }
   if (resource->Mode() != params.mode ||
-      resource->Credentials() != params.credentials) {
+      resource->Credentials() != params.credentials ||
+      resource->SkipsServiceWorker() != params.skip_service_worker) {
     return nullptr;
   }
   resource->SetIsUnusedPreload(false);
@@ -336,6 +488,25 @@ Resource* ResourceFetcher::MatchPreload(const FetchParameters& params) {
     return nullptr;
   }
   return resource;
+}
+
+bool ResourceFetcher::IsLastAsked(const Resource& resource) const {
+  // Only a resource asked for since can take its place, so the URLs of the
+  // others need no look.
+  std::optional<GURL> key;
+  for (size_t i = 0; i < resources_.size(); ++i) {
+    const Resource* const other = resources_[i];
+    if (other->LastAsked() <= resource.LastAsked()) {
+      continue;
+    }
+    if (!key) {
+      key = WithoutFragment(resource.Url());
+    }
+    if (WithoutFragment(other->Url()) == *key) {
+      return false;
+    }
+  }
+  return true;
 }
 
 bool ResourceFetcher::CanUse(const Resource& existing,
@@ -356,9 +527,18 @@ bool ResourceFetcher::CanUse(const Resource& existing,
   if (IsRevokedBlob(existing)) {
     return false;
   }
-  // Resource::CanReuse(): the same mode and credentials mode.
-  if (existing.Mode() != params.mode ||
-      existing.Credentials() != params.credentials) {
+  // Resource::CanReuse(): the same mode and credentials mode, which
+  // MatchPreload() does not ask of a link preload or of the scanner's own
+  // request that takes an unused preload of the URL and type, as a link of
+  // both preload and modulepreload takes the scanner's module request.
+  const bool preload_takes_preload =
+      existing.IsUnusedPreload() &&
+      (params.is_link_preload || params.speculative_preload_type !=
+                                     SpeculativePreloadType::kNotSpeculative);
+  if (!preload_takes_preload &&
+      (existing.Mode() != params.mode ||
+       existing.Credentials() != params.credentials ||
+       existing.SkipsServiceWorker() != params.skip_service_worker)) {
     return false;
   }
   // A load that failed, by a network error or by an error status of a type
@@ -379,12 +559,21 @@ bool ResourceFetcher::CanUse(const Resource& existing,
       return true;
     }
   }
-  if (existing.ErrorOccurred()) {
+  // MatchPreload() hands over an unused link preload whatever came of it, so
+  // a request takes one that failed as it takes one that loaded. The
+  // scanner's own preloads are gone once parsing ends
+  // (ClearSpeculativeMarkupPreloads()).
+  if (existing.ErrorOccurred() &&
+      !(existing.IsUnusedPreload() && existing.IsLinkPreload())) {
     return false;
   }
-  // Images are reused without cache validation, even with no-store, as
-  // kReuseNoStoreImageOnSameSrcReassignment has it.
-  if (existing.GetType() == ResourceType::kImage) {
+  // An image is reused without cache validation, even with no-store, as
+  // kReuseNoStoreImageOnSameSrcReassignment has it, while the document has
+  // asked for nothing else at its URL since: Blink's cached_resources_map_
+  // keeps the last resource of each URL, of any type, an SVG document's too,
+  // which the memory cache keeps apart. The cache's rules decide for any
+  // other, which the Session's cache answers.
+  if (existing.GetType() == ResourceType::kImage && IsLastAsked(existing)) {
     return true;
   }
   // An unused preload is the one a request matches, as MatchPreload() takes
@@ -399,12 +588,102 @@ Resource* ResourceFetcher::RequestResource(const FetchParameters& params) {
   if (!window || !params.url.is_valid()) {
     return nullptr;
   }
-  // PrepareRequest() blocks what FrameFetchContext::CanRequest() refuses:
-  // ResourceForBlockedRequest().
-  if (document->RefusesRequestWhileFreezing(params.url)) {
+  // FetchParameters::SetCrossOriginAccessControl() takes a user and a password
+  // off the URL of a request of mode cors.
+  if (params.mode == FetchMode::kCors && HasUserInfo(params.url)) {
+    FetchParameters without_user_info = params;
+    without_user_info.url = WithoutUserInfo(params.url);
+    return RequestResource(without_user_info);
+  }
+  // PrepareResourceRequestForCacheAccess() holds it to the report-only
+  // policies first, which a speculative preload reports nothing to, as the
+  // element that takes it reports for both.
+  const ContentSecurityPolicy::RequestContext request_context =
+      RequestContextOf(params);
+  const RequestCSPOptions csp_options{
+      .nonce = params.nonce,
+      .integrity_metadata = &params.integrity,
+      .parser_disposition = params.parser_disposition,
+      .reporting = params.speculative_preload_type ==
+                           SpeculativePreloadType::kNotSpeculative
+                       ? ContentSecurityPolicy::ReportingDisposition::kReport
+                       : ContentSecurityPolicy::ReportingDisposition::
+                             kSuppressReporting};
+  // A prefetch has no request context yet, as LinkPrefetchResource::Fetch()
+  // names none, so no report-only policy holds it, and Chrome upgrades none
+  // of itself, though upgrade-insecure-requests upgrades it.
+  if (params.type != ResourceType::kLinkPrefetch) {
+    // Both PrepareResourceRequest() and CanRequest() ask of an HTTP URL
+    // without its fragment, as MemoryCache::RemoveFragmentIdentifierIfNeeded()
+    // leaves it, which their console messages show, though the entry of a
+    // request that they block keeps it.
+    window->CheckCSPForRequest(request_context, WithoutFragment(params.url),
+                               csp_options);
+  }
+  // PopulateResourceRequestBeforeCacheAccess(): the upgrade, which the rest
+  // of the request, its resource too, takes. Only a request that goes to the
+  // Session has redirects to upgrade, so a URL that the Page answers itself,
+  // such as a data: URL, which may be large, is neither copied nor changed.
+  if (params.url.SchemeIsHTTPOrHTTPS()) {
+    GURL url = params.url;
+    if (MixedContentChecker::UpgradeInsecureRequest(*window, request_context,
+                                                    url)) {
+      FetchParameters upgraded = params;
+      upgraded.url = std::move(url);
+      upgraded.upgrade_if_insecure = true;
+      return RequestUpgradedResource(upgraded, request_context, csp_options);
+    }
+  }
+  return RequestUpgradedResource(params, request_context, csp_options);
+}
+
+Resource* ResourceFetcher::RequestUpgradedResource(
+    const FetchParameters& params,
+    ContentSecurityPolicy::RequestContext request_context,
+    const RequestCSPOptions& csp_options) {
+  Document* const document = document_.Get();
+  Window* const window = document->DefaultView();
+  const GURL checked_url = WithoutFragment(params.url);
+  // PrepareRequest() blocks what FrameFetchContext::CanRequest() refuses, even
+  // for a preload, with ResourceForBlockedRequest(), and its entry: a request
+  // in mode same-origin of another origin, but for a data: URL and one that
+  // the document may not show, which CanRequest() refuses first, the enforced
+  // policies' refusal, a use element's data: URL, as RemoveDataUrlInSvgUse
+  // has it, both of those with Chrome's console error of an access check, a
+  // URL with a user or a password, mixed content, and last a URL that may be
+  // dangling markup.
+  // CanRequest() refuses a URL that the document may not show before it asks
+  // the enforced policies, as SecurityOrigin::CanDisplay() refuses it, whose
+  // direct-launch scheme holds navigations alone, so the policies report
+  // nothing of one, which goes on as before.
+  const bool data_url = params.url.SchemeIs(url::kDataScheme);
+  const bool displayable =
+      CanDisplaySubresource(window->GetSecurityOrigin(), params.url);
+  if (document->RefusesRequestWhileFreezing(params.url) ||
+      (params.mode == FetchMode::kSameOrigin && !data_url && displayable &&
+       !CanRequestInModeSameOrigin(*window, checked_url)) ||
+      (displayable && !window->AllowedByEnforcedCSP(
+                          request_context, checked_url, csp_options)) ||
+      (data_url && params.initiator_name == u"use" &&
+       IsStableFeatureEnabled(
+           bindings::RuntimeFeature::kRemoveDataUrlInSvgUse) &&
+       !CanRequestInModeSameOrigin(*window, checked_url)) ||
+      window->BlocksCredentialedSubresource(params.url) ||
+      (displayable && MixedContentChecker::ShouldBlockFetch(
+                          *window, request_context, checked_url, checked_url,
+                          csp_options.reporting)) ||
+      ExecutionContext::BlocksDanglingMarkup(params.url)) {
     Resource* const blocked = bindings::MakeGarbageCollected<Resource>(
         params.type, params.url, params.mode, params.credentials);
-    blocked->Finish(kBlockedByClient);
+    blocked->Block();
+    // PopulateAndAddResourceTimingInfo().
+    if (!params.from_origin_dirty_style_sheet) {
+      window->AddBlockedResourceTiming(
+          params.url,
+          // A script names none, whose entry's is "script".
+          params.initiator_name.empty() ? u"script" : params.initiator_name,
+          params.render_blocking);
+    }
     return blocked;
   }
   // MatchPreload() first: an unused preload of the URL and type, which a
@@ -412,7 +691,7 @@ Resource* ResourceFetcher::RequestResource(const FetchParameters& params) {
   // newest resource of the URL, as Blink's memory cache keeps one.
   Resource* existing = UnusedPreload(params.url, params.type);
   if (!existing || !CanUse(*existing, params)) {
-    existing = CachedResource(params.url);
+    existing = CachedResource(params.url, params.type);
   }
   if (existing && CanUse(*existing, params)) {
     if (existing->IsUnusedPreload() && !params.is_link_preload) {
@@ -425,7 +704,15 @@ Resource* ResourceFetcher::RequestResource(const FetchParameters& params) {
       if (existing->IsLinkPreload()) {
         MakePreloadedResourceBlockIfNeeded(*existing, params);
       }
+    } else if (existing->IsUnusedPreload() && params.is_link_preload &&
+               params.speculative_preload_type ==
+                   SpeculativePreloadType::kNotSpeculative) {
+      // MatchPreload(): a link preload that takes a speculative one makes it a
+      // link preload's, whose integrity result each element honours, but not
+      // the scanner's own request for a link, which it returns first.
+      existing->SetIsLinkPreload(true);
     }
+    existing->SetLastAsked(++asks_);
     return existing;
   }
   Resource* const resource = bindings::MakeGarbageCollected<Resource>(
@@ -442,7 +729,15 @@ Resource* ResourceFetcher::RequestResource(const FetchParameters& params) {
                                params.speculative_preload_type !=
                                    SpeculativePreloadType::kNotSpeculative);
   resource->SetIsLinkPreload(params.is_link_preload);
+  resource->SetSkipsServiceWorker(params.skip_service_worker);
+  resource->SetLastAsked(++asks_);
   resource->SetFetcher(this);
+  // The memory cache let a revoked blob: URL's resources go, so a new one of
+  // the URL, which a revoke from another partition lets load again, does not
+  // keep them.
+  if (params.url.SchemeIsBlob()) {
+    resources_.EraseIf([](Resource* cached) { return IsRevokedBlob(*cached); });
+  }
   resources_.push_back(resource);
   if (params.url.SchemeIs(url::kDataScheme)) {
     // CreateResourceForStaticData(): parsed and loaded now, with no
@@ -484,7 +779,8 @@ void ResourceFetcher::StartLoad(Resource& resource,
     request.mode = params.mode;
     request.credentials = params.credentials;
   } else {
-    request.destination = DestinationOf(params.type);
+    request.destination =
+        params.plugin_destination.value_or(DestinationOf(params.type));
     // Its modes go only where they are not its kind's own.
     const auto [kind_mode, kind_credentials] = KindModes(params.type);
     if (params.mode != kind_mode) {
@@ -500,8 +796,17 @@ void ResourceFetcher::StartLoad(Resource& resource,
     request.priority = priority;
   }
   request.referrer = params.referrer;
+  // SetFetchIntegrity(), or the preload scanner's SetExpectedPublicKeys().
+  request.expected_public_keys = ExpectedPublicKeysOf(params.integrity);
   request.render_blocking = params.render_blocking;
   request.initiator_type = params.initiator_name;
+  request.no_resource_timing = params.from_origin_dirty_style_sheet;
+  // What its redirects are held to, as its first URL was.
+  request.csp_nonce = params.nonce;
+  request.csp_integrity = params.integrity;
+  request.csp_parser_disposition = params.parser_disposition;
+  request.image_set = params.image_set;
+  request.upgrade_if_insecure = params.upgrade_if_insecure;
   // A fetch of a type that blocks the load event holds it back, unless it is
   // a link preload or nothing lets it go.
   if (IsLoadEventBlockingResourceType(params.type) && params.load_blocking &&
@@ -525,7 +830,11 @@ void ResourceFetcher::StartLoad(Resource& resource,
   // Blink resolves it then.
   std::optional<BlobUrlRegistry::Entry> blob;
   if (params.url.SchemeIsBlob()) {
-    blob = BlobUrlRegistry::Get().ResolveEntry(params.url);
+    if (const std::optional<BlobUrlRegistry::Entry> entry =
+            BlobUrlRegistry::Get().ResolveEntry(params.url)) {
+      resource.SetBlobUrlRevokes(entry->revokes_from_other_partitions);
+    }
+    blob = PublicUrlManager::Resolve(*document_->DefaultView(), params.url);
   }
   scheduler_.Request(
       id,
@@ -604,6 +913,54 @@ void ResourceFetcher::ScheduleCancel(Resource& resource) {
           },
           cppgc::WeakPersistent<ResourceFetcher>(this),
           cppgc::Persistent<Resource>(&resource)));
+}
+
+void ResourceFetcher::StopFetching() {
+  // CancelLoad() for each that loads, in bulk: each goes from the document's
+  // resources and from those that hold the load event back in one pass.
+  std::vector<cppgc::Persistent<Resource>> stopped;
+  std::vector<base::OnceClosure> cancels;
+  for (Resource* const resource : resources_.ToVector()) {
+    if (!resource->IsLoading()) {
+      continue;
+    }
+    base::OnceClosure cancel = resource->TakeCancelLoad();
+    if (!cancel) {
+      continue;
+    }
+    stopped.emplace_back(resource);
+    cancels.push_back(std::move(cancel));
+  }
+  if (stopped.empty()) {
+    return;
+  }
+  std::set<const Resource*> going;
+  for (const cppgc::Persistent<Resource>& resource : stopped) {
+    going.insert(resource.Get());
+  }
+  size_t were_blocking = 0;
+  blocking_.EraseIf([&going, &were_blocking](Resource* item) {
+    if (!going.contains(item)) {
+      return false;
+    }
+    ++were_blocking;
+    return true;
+  });
+  resources_.EraseIf([&going](Resource* item) { return going.contains(item); });
+  if (Document* const document = document_.Get()) {
+    for (size_t i = 0; i < were_blocking; ++i) {
+      document->DecrementLoadEventDelayCount();
+    }
+  }
+  for (const cppgc::Persistent<Resource>& resource : stopped) {
+    resource->Finish(kAborted);
+  }
+  // None that waits starts as these end.
+  scheduler_.SetHeld(true);
+  for (base::OnceClosure& cancel : cancels) {
+    std::move(cancel).Run();
+  }
+  scheduler_.SetHeld(false);
 }
 
 void ResourceFetcher::CancelLoad(Resource& resource) {

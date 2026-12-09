@@ -30,6 +30,13 @@ namespace mitto {
 // gets.
 void SetUpTopLevelNavigation(net::URLRequest& request);
 
+// What a navigation's Referer starts from, `source` but for a frame's
+// navigation that its parent's upgrade-insecure-requests upgraded as it
+// started: Blink's referrer for the URL that it asked for, under its policy,
+// which NavigationRequest sanitizes again for the upgraded URL.
+// Upstream: content/browser/renderer_host/navigation_request.cc
+GURL ReferrerSourceOfUpgraded(const FetchParams& params, const GURL& source);
+
 // What real Chrome does to a request because of the page it comes from, at its
 // start and on each hop. In Chrome this is spread over Blink, the browser
 // process and the network service, which the source export leaves out, so it is
@@ -103,8 +110,14 @@ class FetchRules {
                                      std::string_view accept_ch_frame);
 
   // To call on `request` when it has the headers of a response, also of a
-  // redirect, before anything else happens to it. Returns what to go on with if
-  // the request has to start over: CriticalClientHintsThrottle.
+  // redirect, before anything else happens to it, even what blocks it: the
+  // client hints that Clear-Site-Data clears, which Chrome's network delegate
+  // clears in OnHeadersReceived().
+  void OnHeadersReceived(const net::URLRequest& request);
+
+  // To call on `request` after OnHeadersReceived() and the checks that may
+  // block the response. Returns what to go on with if the request has to start
+  // over: CriticalClientHintsThrottle.
   std::optional<Restart> OnResponseHeaders(const net::URLRequest& request);
 
   bool request_restarts_exceeded() const {
@@ -125,6 +138,12 @@ class FetchRules {
   // ConfigureRequest() or WillFollowRedirect().
   bool NeedsPreflight(std::string_view method,
                       const net::HttpRequestHeaders& headers) const;
+
+  // The lines that CorsURLLoader looks at, which come before URLLoader adds
+  // its Accept-Signature line: all of `headers` but that one, unless the
+  // request had a line of that name before, which the CORS checks count.
+  net::HttpRequestHeaders HeadersForCors(
+      const net::HttpRequestHeaders& headers) const;
 
   const FetchParams& params() const { return params_; }
 
@@ -158,9 +177,10 @@ class FetchRules {
 
   // Whether Blink holds the Origin line in its HTTPHeaderMap, with the page's
   // origin as its value: FetchParameters::SetCrossOriginAccessControl() sets it
-  // for an element in cors mode, such as a font or a module script. A fetch()
-  // and an XMLHttpRequest, whose destination is empty, get theirs from
-  // CorsURLLoader only where it needs one.
+  // for an element in cors mode, such as a font, a module script or a link's
+  // prefetch, though a prefetch's destination is empty. A fetch() and an
+  // XMLHttpRequest, whose destination is empty, get theirs from CorsURLLoader
+  // only where it needs one.
   bool OriginIsBlinksLine() const;
 
   // url_loader_util::SetRequestCredentials(). The decision not to send
@@ -182,6 +202,9 @@ class FetchRules {
   // Sets what a request starting at its URL says about its site, its partition
   // and its page, which also comes from what a navigation has become.
   void ConfigureSiteAndReferrer(net::URLRequest& request);
+
+  // The value of a ping's Ping-From line, or none, from its page.
+  void ConfigurePingFrom(net::URLRequest& request) const;
 
   // What FrameFetchContext::AddClientHintsIfNecessary() does at the start of a
   // subresource, and AddNavigationRequestClientHintsHeaders() of a navigation.
@@ -211,8 +234,8 @@ class FetchRules {
                              const ParsedClientHintsHeaders& parsed);
 
   // The headers of `request` that a page's script set, or a caller in its
-  // place, in lower case and in the order that they go into Blink's
-  // HTTPHeaderMap, ahead of what Blink adds.
+  // place, or a ping's own lines, in lower case and in the order that they go
+  // into Blink's HTTPHeaderMap, ahead of what Blink adds.
   std::vector<std::string> ScriptHeadersInMap(
       const net::URLRequest& request) const;
 
@@ -232,6 +255,10 @@ class FetchRules {
   // `tainted_` in CorsURLLoader.
   bool tainted_ = false;
   bool fetch_cors_flag_ = false;
+  // Whether the request had an Accept-Signature line of the caller's or a
+  // script's before MaybeSetAcceptSignatureHeader() wrote over it, which the
+  // CORS checks count.
+  bool own_accept_signature_ = false;
 
   // Every hint that a navigation can send, in its order, with the value of its
   // line, which it adds again on each hop if the next URL should have it.

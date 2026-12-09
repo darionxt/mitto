@@ -1,0 +1,1 @@
+- In a Page, a date, a time or a number in a validation message reads as Chrome on Windows formats it from Windows' data for `en-US`, such as "Value must be 01/05/2024 or later.", "January 2024", "Week 05, 2024" and "9:00:00.500 AM" ([runtime.md](docs/runtime.md#forms)).

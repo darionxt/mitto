@@ -17,6 +17,8 @@
 "\"has_user_activation\""
 "\"initiator\""
 "\"fixed_headers\""
+"\"request_context\""
+"\"ping\""
 "\"navigate\""
 "\"cors\""
 "\"no-cors\""

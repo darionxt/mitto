@@ -22,6 +22,7 @@
 
 #include "base/memory/raw_ptr_exclusion.h"
 #include "mitto/bindings/exception_state.h"
+#include "mitto/content_security_policy.h"
 #include "mitto/dom/fetcher.h"
 #include "mitto/dom/serialized_script_value.h"
 #include "url/gurl.h"
@@ -30,6 +31,7 @@ namespace mitto {
 
 class Element;
 struct HistoryItem;
+struct NavigationRequest;
 class Window;
 
 // Blink's WebFrameLoadType, which the session history and the Navigation API
@@ -54,6 +56,9 @@ enum class ClientNavigationReason {
   kReload,
   kMetaTagRefresh,
   kHttpHeaderRefresh,
+  // A form's submission (form_submission.h).
+  kFormSubmissionGet,
+  kFormSubmissionPost,
 };
 
 // What Blink's FrameLoadRequest holds of a navigation that a document starts,
@@ -74,6 +79,16 @@ struct FrameLoadRequest {
   // The referrer policy of the element that starts it, as an iframe's
   // referrerpolicy names it, or kDefault for the initiator's.
   FetchReferrerPolicy referrer_policy = FetchReferrerPolicy::kDefault;
+  // The initiator's outgoing referrer, taken with its policy as the navigation
+  // started, for one that starts again.
+  std::optional<GURL> referrer;
+  // Where a form's submission began (CaptureSourceLocation()), which a
+  // violation of the initiator's form-action names.
+  network::SourceLocation source_location;
+  // A form's POST: its body and its Content-Type, as Blink's FormSubmission
+  // puts them in the request. None for a GET.
+  std::optional<std::string> post_body;
+  std::string post_content_type;
 };
 
 // LocalFrame::Navigate(): drops a navigation past the rate limit, makes a
@@ -82,6 +97,14 @@ void Navigate(Window& window,
               const FrameLoadRequest& request,
               FrameLoadType type);
 
+// LocalFrame::NavigationShouldReplaceCurrentHistoryEntry() for a navigation
+// of the kStandard type: whether it replaces the current entry, which a form
+// submission decides as it is planned, as Blink's FormSubmission::Create()
+// does.
+bool NavigationShouldReplaceCurrentHistoryEntry(
+    Window& window,
+    const FrameLoadRequest& request);
+
 // FrameLoader::StartNavigation(): commits a navigation within the document,
 // runs a javascript: URL from a task, or has the Session start a navigation
 // to another document, as the comment at the top says.
@@ -89,10 +112,32 @@ void StartNavigation(Window& window,
                      const FrameLoadRequest& request,
                      FrameLoadType type);
 
+// NavigationRequest::CheckContentSecurityPolicy() at the response of the
+// navigation of `window`'s frame to `request.url`, a data: or blob: URL that
+// the Page answers itself: the parent's frame-src as the navigation started,
+// whose violations the parent hears of once more, so that a report-only
+// policy reports it twice. Whether the frame may commit the response; one
+// that it may not ends with ERR_BLOCKED_BY_CSP.
+bool AllowsLocalNavigationResponse(const Window& window,
+                                   const NavigationRequest& request);
+
+// FrameLoader::ResourceRequestForReload(): what location.reload() and
+// history.go(0) start: the document's URL, or the form's POST that its
+// current entry keeps, at the entry's URL, as
+// HistoryItem::GenerateResourceRequest() gives it, which a document.open()
+// from another window, which gives the document that window's URL, leaves.
+// navigation.reload() starts a GET.
+FrameLoadRequest ResourceRequestForReload(Window& window);
+
 // NavigationRateLimiter::CanProceed() for the window's frame: whether one more
 // navigation, pushState(), replaceState() or history.go() may go, at most 200
 // in 10 seconds, with a warning in the console for the first past that.
 bool CanProceedWithNavigation(Window& window);
+
+// FrameLoader::ShouldClose(): beforeunload at the window's document, then at
+// each document of its frames, in tree order, while no navigation of the
+// window's frame starts. Whether the navigation may go on.
+bool DispatchBeforeUnloadEvents(Window& window);
 
 // History::StateObjectAdded(): the rest of pushState() and replaceState(),
 // once their data has been serialized as `state` and the window is known to be

@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>input type=image</title>
+<script>
+  // What each input of the markup heard, and when the window's load came among them. The server holds each image until
+  // DOMContentLoaded, so that the layout tree update after it, whose layout objects Chrome's inputs load their image
+  // again for, comes while they load.
+  window.order = [];
+  addEventListener("DOMContentLoaded", () => fetch("/release?/img/m"));
+  addEventListener("load", () => order.push("window load"));
+  const note = (event) => order.push(event.target.id + " " + event.type);
+</script>
+<form action="/never">
+<input type="image" id="m1" src="/img/m1-3x2.png?held" onload="note(event)" onerror="note(event)">
+<input src="/img/m2-4x5.png?held" type="image" id="m2" onload="note(event)" onerror="note(event)">
+<input type="image" id="m3" src="/img/m3-2x2.png?held" style="display:none" onload="note(event)" onerror="note(event)">
+<input type="image" id="m4" alt="go" onload="note(event)" onerror="note(event)">
+<input type="image" id="m5" src="/img/m5-1x1.png?held" width="7" height="9" onload="note(event)" onerror="note(event)">
+<input type="image" id="m6" src="/text/m6" alt="broken" onload="note(event)" onerror="note(event)">
+<input type="image" id="m7" src="" onload="note(event)" onerror="note(event)">
+<input type="image" id="m8" src="  " onload="note(event)" onerror="note(event)">
+<input type="text" id="m9" src="/img/m9-2x2.png" onload="note(event)" onerror="note(event)">
+<input type="image" id="m10" src="/img/m10-2x2-404.png?held" onload="note(event)" onerror="note(event)">
+</form>

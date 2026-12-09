@@ -5,7 +5,8 @@ tests/baselines/157/script/page.json, for a top-level page at an HTTPS URL, and,
 identities and iteration, in Mac Chrome 157.0.8103.51 at http://127.0.0.1, on 2026-11-13. Most run in the Page program,
 where MITTO_PAGE_PROGRAM names it, on about:blank or on markup given with --html=; those of a loaded document run in a
 Page that a Session opens on a local server's page, as a caller's does. docs/runtime.md, "The window", says what a page
-reads.
+reads. What document.applets holds, in the cases of tests/document_applets_cases.js, is what Chrome for Testing
+157.0.8103.79 gave for them, in tests/data/document_applets_cases.json.
 """
 
 import http.server
@@ -51,9 +52,9 @@ def program() -> Path:
     return Path(path)
 
 
-def _evaluate(program: Path, script: str, html: str | None = None) -> Any:
-    """What JSON.stringify() writes of what the script gives in the Page program, read back."""
-    options = [] if html is None else [f"--html={html}"]
+def _evaluate(program: Path, script: str, html: str | None = None, options: tuple[str, ...] = ()) -> Any:
+    """What JSON.stringify() writes of what the script gives in the Page program, with `options`, read back."""
+    options = (*options, *([] if html is None else [f"--html={html}"]))
     result = subprocess.run(
         [program, *options, "-"],
         input=f"JSON.stringify({script})",
@@ -72,16 +73,16 @@ def test_a_top_level_window_is_its_own_top_parent_and_frames_and_has_no_opener(p
     assert _evaluate(program, script) == [True, True, True, None, 0, False, ""]
 
 
-def test_setting_the_opener_shadows_it_unless_it_is_null(program: Path) -> None:
+def test_setting_the_opener_shadows_it(program: Path) -> None:
     script = """(() => {
         opener = null;
-        const kept = Object.getOwnPropertyDescriptor(window, "opener").get !== undefined;
+        const {value} = Object.getOwnPropertyDescriptor(window, "opener");
         opener = 5;
         const shadowed = Object.getOwnPropertyDescriptor(window, "opener");
-        return [kept, shadowed.value, shadowed.writable, shadowed.enumerable, shadowed.configurable];
+        return [value, shadowed.value, shadowed.writable, shadowed.enumerable, shadowed.configurable];
     })()"""
 
-    assert _evaluate(program, script) == [True, 5, True, True, True]
+    assert _evaluate(program, script) == [None, 5, True, True, True]
 
 
 def test_the_window_of_about_blank_has_an_opaque_origin_in_a_secure_context(program: Path) -> None:
@@ -179,6 +180,19 @@ def test_the_viewport_gives_a_new_array_of_one_new_segment_on_each_read(program:
     assert _evaluate(program, script) == [1, True, False, False, "[object DOMRect]", 0, 0]
 
 
+@pytest.mark.parametrize(
+    ("options", "same"), [((), True), (("--disable-blink-features=AncestorOriginsStoredOnDocument",), False)]
+)
+def test_location_keeps_its_ancestor_origins_while_the_feature_stores_them(
+    program: Path, options: tuple[str, ...], same: bool
+) -> None:
+    # A window of the Page program has no frame, so its list is empty, and Blink makes it again on each read without
+    # AncestorOriginsStoredOnDocument.
+    script = "[location.ancestorOrigins.length, location.ancestorOrigins === location.ancestorOrigins]"
+
+    assert _evaluate(program, script, options=options) == [0, same]
+
+
 def test_a_document_of_an_opaque_origin_has_no_navigation_entries(program: Path) -> None:
     script = "[navigation.currentEntry, navigation.activation, navigation.entries(), navigation.transition]"
 
@@ -214,6 +228,39 @@ def test_the_documents_collections_are_live_and_the_same_each_time(program: Path
         ["0", "1", "2", "i"],
         ["html", "HTML"],
     ]
+
+
+_APPLETS_CASES = _REPOSITORY / "tests" / "document_applets_cases.js"
+_APPLETS_CHROME = _REPOSITORY / "tests" / "data" / "document_applets_cases.json"
+# The document that the applets cases run in, as Chrome's case page has it.
+_APPLETS_PAGE = "<!DOCTYPE html><html><head><title>t</title></head><body></body></html>"
+_APPLETS_CHROME_CASES: dict[str, str] = json.loads(_APPLETS_CHROME.read_text(encoding="utf-8"))["cases"]
+
+
+@pytest.fixture(scope="module")
+def applets_cases(program: Path) -> dict[str, str]:
+    """Return what each applets case gave in the Page program."""
+    # The script goes in on standard input, since Windows limits a command line to 32,767 characters.
+    result = subprocess.run(
+        [program, f"--html={_APPLETS_PAGE}", "-"],
+        input=_APPLETS_CASES.read_text(encoding="utf-8"),
+        capture_output=True,
+        encoding="utf-8",
+        timeout=_TIMEOUT_SECONDS,
+        check=False,
+    )
+    assert (result.returncode, result.stderr) == (0, "")
+    cases: dict[str, str] = json.loads(result.stdout)
+    return cases
+
+
+@pytest.mark.parametrize("name", list(_APPLETS_CHROME_CASES))
+def test_document_applets_holds_what_chrome_holds(applets_cases: dict[str, str], name: str) -> None:
+    assert applets_cases.get(name) == _APPLETS_CHROME_CASES[name]
+
+
+def test_the_page_runs_every_applets_case_that_chrome_ran(applets_cases: dict[str, str]) -> None:
+    assert sorted(applets_cases) == sorted(_APPLETS_CHROME_CASES)
 
 
 def test_document_all_is_undetectable_and_holds_every_element(program: Path) -> None:

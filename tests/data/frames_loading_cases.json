@@ -1,0 +1,146 @@
+{
+  "chrome": "157.0.8103.79",
+  "how": "headless Chrome for Testing on macOS, on a page at ORIGIN/, the same twice",
+  "record": {
+    "invalidSrc": {
+      "src": {
+        "loads": 1,
+        "href": "about:blank#blocked"
+      },
+      "srcAgain": {
+        "loads": 1,
+        "href": "about:blank#blocked"
+      },
+      "link": {
+        "loads": 1,
+        "href": "about:blank#blocked"
+      }
+    },
+    "responseType": {
+      "/star": {
+        "loads": 1,
+        "href": "ORIGIN/star",
+        "contentType": "text/plain"
+      },
+      "/mhtml": {
+        "loads": 0,
+        "href": "about:blank",
+        "contentType": "text/html"
+      },
+      "/rfc822": {
+        "loads": 0,
+        "href": "about:blank",
+        "contentType": "text/html"
+      }
+    },
+    "reload": {
+      "lazy": {
+        "loads": 1,
+        "href": "ORIGIN/child?lazy"
+      },
+      "blank": {
+        "loads": 1,
+        "href": "about:blank"
+      }
+    },
+    "reloadAfterCommit": {
+      "replaceState": {
+        "loads": 1,
+        "href": "about:blank"
+      },
+      "pushState": {
+        "loads": 1,
+        "href": "about:blank"
+      },
+      "fragment": {
+        "loads": 1,
+        "href": "about:blank#x"
+      },
+      "open": {
+        "loads": 2,
+        "href": "ORIGIN/child?lazy-open"
+      }
+    },
+    "svgLink": {
+      "href": {
+        "loads": 1,
+        "href": "ORIGIN/child?svg-href"
+      },
+      "xlinkHref": {
+        "loads": 1,
+        "href": "ORIGIN/child?svg-xlink"
+      },
+      "hrefOverXlink": {
+        "loads": 1,
+        "href": "ORIGIN/child?svg-both"
+      },
+      "target": {
+        "loads": 1,
+        "href": "ORIGIN/child?svg-target",
+        "own": "ORIGIN/child?host"
+      },
+      "showNew": {
+        "loads": 0,
+        "href": "ORIGIN/child?host"
+      },
+      "animation": {
+        "loads": 0,
+        "href": "ORIGIN/child?host"
+      },
+      "fragment": {
+        "loads": 0,
+        "href": "ORIGIN/child?host#nothing"
+      },
+      "download": {
+        "loads": 0,
+        "href": "ORIGIN/child?host"
+      },
+      "noHref": {
+        "loads": 0,
+        "href": "ORIGIN/child?host"
+      },
+      "canceled": {
+        "loads": 0,
+        "href": "ORIGIN/child?host"
+      },
+      "domActivate": {
+        "loads": 1,
+        "href": "ORIGIN/child?svg-activate",
+        "seen": [
+          "DOMActivate"
+        ]
+      },
+      "domActivateCanceled": {
+        "loads": 0,
+        "href": "ORIGIN/child?host"
+      },
+      "linkItself": {
+        "loads": 1,
+        "href": "ORIGIN/child?svg-self",
+        "seen": []
+      }
+    },
+    "unparseableRedirect": {
+      "afterError": {
+        "load": "load",
+        "entries": 1,
+        "contentDocument": "null"
+      },
+      "back": "load",
+      "forward": "load",
+      "text": "/unparseable?1",
+      "href": "ORIGIN/unparseable?1"
+    },
+    "sameDocumentTraversal": {
+      "sync": [
+        "?traversed",
+        "#2"
+      ],
+      "after": [
+        "?traversed",
+        "#1"
+      ],
+      "loads": 0
+    }
+  }
+}

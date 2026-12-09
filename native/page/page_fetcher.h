@@ -11,14 +11,17 @@
 
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "base/memory/raw_ref.h"
+#include "base/time/time.h"
 #include "mitto/dom/fetcher.h"
 #include "mitto/page/page_requests.h"
+#include "v8/include/cppgc/persistent.h"
 
 namespace mitto {
 
@@ -26,9 +29,20 @@ namespace mitto {
 // document's to the Session.
 PageReferrerPolicy ToPageReferrerPolicy(FetchReferrerPolicy policy);
 
+// The digests that a response's Unencoded-Digest line asserts, as the DOM
+// keeps them.
+std::vector<IntegrityMetadata> UnencodedDigestsOf(
+    const PageResponseStarted& response);
+
 class PageFetcher final : public Fetcher {
  public:
-  explicit PageFetcher(PageRequests& requests);
+  // The fetcher of a document, or of a worker.
+  enum class Kind { kDocument, kWorker };
+
+  // `context` is the window or the worker whose fetcher this is, whose
+  // policies hold the redirects of its requests, as a ResourceFetcher's
+  // FetchContext is its owner's, whichever realm called it.
+  PageFetcher(PageRequests& requests, Kind kind, ExecutionContext& context);
 
   PageFetcher(const PageFetcher&) = delete;
   PageFetcher& operator=(const PageFetcher&) = delete;
@@ -36,26 +50,49 @@ class PageFetcher final : public Fetcher {
   // Stops the requests that are open, as Stop() does.
   ~PageFetcher() override;
 
-  // The document's context has gone: each open request is cancelled, or, if
-  // it is a keepalive request, let go, and its client hears nothing more. The
-  // clients go with the fetcher, since one of them may be what ended the
-  // context, and still run.
+  // The context has gone: each open request is cancelled, or, if it is a
+  // keepalive request or a worker's, let go, and its client hears nothing more.
+  // The Session ends a worker's once it hears that the worker has gone, as the
+  // network service does once the worker's thread has ended, so what a worker
+  // asks for just before it closes is still sent. The clients go with the
+  // fetcher, since one of them may be what ended the context, and still run.
   void Stop();
   // As Stop(), for the old document of a window that a document of its
   // origin keeps, whose context goes on: each client then hears that its
   // request failed, a keepalive one's too, whose request goes on, as Blink's
   // ResourceFetcher::StopFetching() fails the old document's loaders.
   void Abort();
+  // As a frame that goes stops its loading while its context still runs:
+  // each client that ends then (FetchClient::EndsAsFrameGoes()) hears that
+  // its request failed, as Blink's fetch() does, and the request is
+  // cancelled, or let go for a keepalive one, which goes on. The others, a
+  // deferred one among them, wait for Stop().
+  void StopFetching();
+  // ResourceFetcher::StopFetching() as window.stop() runs it, while the
+  // document goes on: each of the requests `numbers` names that is still open
+  // but a deferred one is cancelled, or let go for a keepalive one, which goes
+  // on in the Session, and its client hears that it failed with ERR_ABORTED,
+  // as Blink's loaders' clients hear of a cancellation. OpenRequests() gives
+  // the numbers, as of before any client heard of the stop.
+  std::vector<uint64_t> OpenRequests() const;
+  void StopForWindow(const std::vector<uint64_t>& numbers);
 
   // Fetcher:
   void Fetch(FetchRequestData request,
              std::unique_ptr<FetchClient> client) override;
+  void FetchSynchronously(FetchRequestData request,
+                          base::TimeDelta timeout,
+                          FetchClient& client) override;
   bool HasFinishedResponse(std::string_view url) const override;
   void PrefetchDns(const GURL& url) override;
   void Preconnect(const GURL& url, bool allow_credentials) override;
 
  private:
   class Request;
+
+  // The Session's request for `data`, or nothing for one that takes more than
+  // a frame holds, a Known Gap.
+  static std::optional<PageRequest> ToPageRequest(FetchRequestData& data);
 
   // Destroys request `number` and its client.
   void Finished(uint64_t number);
@@ -64,6 +101,8 @@ class PageFetcher final : public Fetcher {
   std::map<uint64_t, std::unique_ptr<Request>> open_;
   // The requests that Stop() stopped.
   std::vector<std::unique_ptr<Request>> stopped_;
+  const Kind kind_;
+  const cppgc::WeakPersistent<ExecutionContext> context_;
   // The bytes of the bodies of the open keepalive requests.
   size_t keepalive_bytes_ = 0;
   // The final URLs of the responses that have come whole, as the Session

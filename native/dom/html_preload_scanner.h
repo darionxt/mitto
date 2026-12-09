@@ -23,6 +23,7 @@
 #include <vector>
 
 #include "base/memory/raw_ptr.h"
+#include "mitto/content_security_policy.h"
 #include "mitto/css/media_query_parser.h"
 #include "mitto/css/media_values.h"
 #include "mitto/dom/fetcher.h"
@@ -70,6 +71,12 @@ struct PreloadRequest {
   std::optional<float> resource_width;
   std::optional<float> resource_height;
   CrossOriginAttribute cross_origin = CrossOriginAttribute::kNotSet;
+  // SetScriptType(kModule): a module script's, or a modulepreload link's,
+  // which Start() fetches as a JavaScript module whatever its `as`, in mode
+  // cors with the credentials mode that its crossorigin gives a module, as
+  // FetchParameters::SetModuleScript() marks it, so that the module loader
+  // takes it.
+  bool module_script = false;
   FetchPriorityHint priority_hint = FetchPriorityHint::kAuto;
   // Its charset attribute, for a script or a style sheet.
   std::u16string charset;
@@ -78,7 +85,13 @@ struct PreloadRequest {
   // RenderBlockingBehavior::kBlocking.
   bool render_blocking = false;
   IntegrityMetadataSet integrity;
+  // Its element's nonce, which the document's policies take for its fetch,
+  // as of a script that the parser inserted.
+  std::u16string nonce;
   bool from_insertion_scanner = false;
+  // ResourceFetcher::kImageIsImageSet, for an image that a picture picked or
+  // that has a srcset candidate.
+  bool image_set = false;
   // Its initiator's name, as InitiatorFor() gives it: the element's tag,
   // "image" for SVG's image, or "css" for an import.
   std::u16string initiator_name;
@@ -144,9 +157,9 @@ class TokenPreloadScanner {
  public:
   enum class ScannerType { kMainDocument, kInsertion };
 
-  // For `document`, whose referrer policy, media values and pixel ratio it
-  // takes now, as Blink's CachedDocumentParameters and MediaValuesCached
-  // keep them.
+  // For `document`, whose referrer policy, media values, pixel ratio and
+  // Content-Security-Policies it takes now, as Blink's
+  // CachedDocumentParameters and MediaValuesCached keep them.
   TokenPreloadScanner(Document& document, ScannerType scanner_type);
   TokenPreloadScanner(const TokenPreloadScanner&) = delete;
   TokenPreloadScanner& operator=(const TokenPreloadScanner&) = delete;
@@ -189,6 +202,9 @@ class TokenPreloadScanner {
   std::vector<ForeignContentType> foreign_content_stack_;
   PictureData picture_data_;
   GURL predicted_base_element_url_;
+  // The policies of the document's execution context, whose base-uri a
+  // predicted base URL has to pass.
+  std::vector<network::ContentSecurityPolicy> content_security_policy_;
   CssPreloadScanner css_scanner_;
 };
 
@@ -220,6 +236,7 @@ class HtmlPreloadScanner {
   Result Scan(const GURL& starting_base_url);
 
  private:
+  const bool scripting_flag_;
   std::unique_ptr<HtmlTokenizer> tokenizer_;
   TokenPreloadScanner scanner_;
 };

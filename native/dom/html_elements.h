@@ -1,10 +1,11 @@
 // The elements of the HTML Standard whose classes have little of their own
 // beyond their interface: their reflected attributes, with those that Blink's
 // classes read by hand, such as a form control's formAction and a meter's
-// numbers. Each other member of theirs is a Known Gap. The form controls among
-// them get their behaviour with forms.
+// numbers. Each other member of theirs is a Known Gap. The form controls have
+// files of their own.
 //
 // Upstream: third_party/blink/renderer/core/html/html_tag_names.json5
+// Upstream: third_party/blink/renderer/core/html/html_login_element.cc
 
 #ifndef MITTO_DOM_HTML_ELEMENTS_H_
 #define MITTO_DOM_HTML_ELEMENTS_H_
@@ -14,58 +15,19 @@
 #include <optional>
 #include <string>
 
+#include "mitto/bindings/trusted_string.h"
 #include "mitto/dom/html_element.h"
+#include "mitto/dom/html_form_control_element.h"
 #include "mitto/dom/html_frame_owner_element.h"
 #include "mitto/dom/html_media_element.h"
+#include "mitto/dom/html_plugin_element.h"
+#include "mitto/dom/listed_element.h"
+#include "v8/include/cppgc/member.h"
+#include "v8/include/cppgc/visitor.h"
 
 namespace mitto {
 
-class HTMLButtonElement final : public HTMLElement {
- public:
-  static HTMLButtonElement* Create(Document& document);
-
-  explicit HTMLButtonElement(Document& document);
-
-  const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
-  int32_t DefaultTabIndex() const override;
-  // Node's: activation behaviour, as Blink's button has, though it submits
-  // no form yet, so that a click inside it leaves a summary alone.
-  bool HasActivationBehavior() const override;
-
-  // The members of the interface beyond its reflected attributes.
-  //
-  // submit, reset or button: the type attribute's value in any case, else
-  // button while a command or commandfor attribute came since the type
-  // attribute last changed, as Blink's ParseAttribute() keeps type_, else
-  // submit.
-  std::u16string Type() const;
-  void SetType(const std::u16string& type);
-  std::u16string FormAction() const;
-  void SetFormAction(const std::u16string& action);
-  std::u16string FormEnctype() const;
-  void SetFormEnctype(const std::u16string& enctype);
-  std::u16string FormMethod() const;
-  void SetFormMethod(const std::u16string& method);
-  // CommandInvokerElement's: as Blink's HTMLElement::command(), the command
-  // attribute's keyword in lower case, or its value if it starts with "--",
-  // of a button that can invoke commands, else ""; and the commandfor
-  // element, which element reflection gives.
-  std::u16string Command() const;
-  void SetCommand(const std::u16string& command);
-  Element* CommandForElement() const;
-  void SetCommandForElement(Element* element);
-
-  // Element:
-  void AttributeChanged(const QualifiedName& name,
-                        const std::u16string* old_value,
-                        const std::u16string* new_value) override;
-
- private:
-  // Blink's CanBeCommandInvoker(): not a submit button of a form.
-  bool CanBeCommandInvoker() const;
-
-  bool command_seen_ = false;
-};
+class HTMLSelectElement;
 
 class HTMLDListElement final : public HTMLElement {
  public:
@@ -85,15 +47,6 @@ class HTMLDataElement final : public HTMLElement {
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
 };
 
-class HTMLDataListElement final : public HTMLElement {
- public:
-  static HTMLDataListElement* Create(Document& document);
-
-  explicit HTMLDataListElement(Document& document);
-
-  const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
-};
-
 class HTMLDirectoryElement final : public HTMLElement {
  public:
   static HTMLDirectoryElement* Create(Document& document);
@@ -103,7 +56,9 @@ class HTMLDirectoryElement final : public HTMLElement {
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
 };
 
-class HTMLEmbedElement final : public HTMLElement {
+// Blink's HTMLEmbedElement: src, else code, and type decide what it loads,
+// once it has either, and a change of src or type loads it again.
+class HTMLEmbedElement final : public HTMLPlugInElement {
  public:
   static HTMLEmbedElement* Create(Document& document);
 
@@ -115,17 +70,24 @@ class HTMLEmbedElement final : public HTMLElement {
   // The members of the interface beyond its reflected attributes: the URL
   // that src reflects, as Blink's GetURLAttribute() resolves it.
   std::u16string Src() const { return ReflectedURLAttribute(u"src"); }
-  void SetSrc(const std::u16string& src,
+  void SetSrc(const bindings::TrustedString& src,
               bindings::ExceptionState& exception_state);
-};
 
-class HTMLFieldSetElement final : public HTMLElement {
- public:
-  static HTMLFieldSetElement* Create(Document& document);
+ protected:
+  // Element:
+  void AttributeChanged(const QualifiedName& name,
+                        const std::u16string* old_value,
+                        const std::u16string* new_value) override;
+  void DidCloneAttributes() override;
+  // HTMLPlugInElement:
+  bool LayoutObjectIsNeeded() const override;
 
-  explicit HTMLFieldSetElement(Document& document);
-
-  const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
+ private:
+  // HTMLEmbedElement::ParseAttribute() of src, code and type.
+  void ParseEmbedAttribute(const QualifiedName& name,
+                           const std::u16string* new_value);
+  // HTMLPlugInElement:
+  void UpdatePluginInternal() override;
 };
 
 class HTMLFontElement final : public HTMLElement {
@@ -135,31 +97,6 @@ class HTMLFontElement final : public HTMLElement {
   explicit HTMLFontElement(Document& document);
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
-};
-
-class HTMLFormElement final : public HTMLElement {
- public:
-  static HTMLFormElement* Create(Document& document);
-
-  explicit HTMLFormElement(Document& document);
-
-  const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
-  NamedItemType GetNamedItemType() const override;
-  DOMTokenList* RelList() {
-    return EnsureTokenList(u"rel", DOMTokenList::SupportedTokens::kRel);
-  }
-
-  // The members of the interface beyond its reflected attributes, which an
-  // attribute that is missing or that is not one of their values gives as
-  // get, application/x-www-form-urlencoded and the document's URL.
-  std::u16string Method() const;
-  void SetMethod(const std::u16string& method);
-  std::u16string Enctype() const;
-  void SetEnctype(const std::u16string& enctype);
-  std::u16string Encoding() const { return Enctype(); }
-  void SetEncoding(const std::u16string& encoding) { SetEnctype(encoding); }
-  std::u16string Action() const;
-  void SetAction(const std::u16string& action);
 };
 
 class HTMLFrameElement final : public HTMLFrameOwnerElement {
@@ -194,6 +131,15 @@ class HTMLHRElement final : public HTMLElement {
   explicit HTMLHRElement(Document& document);
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
+  void Trace(cppgc::Visitor* visitor) const override;
+
+  // Node: it tells the select that it belongs to as it comes and goes, so
+  // that the select counts its list items again (html_select_element.h).
+  InsertionNotificationRequest InsertedInto(Node& insertion_point) override;
+  void RemovedFrom(Node& insertion_point) override;
+
+ private:
+  cppgc::Member<HTMLSelectElement> nearest_ancestor_select_;
 };
 
 class HTMLIFrameElement final : public HTMLFrameOwnerElement {
@@ -212,26 +158,8 @@ class HTMLIFrameElement final : public HTMLFrameOwnerElement {
   }
 
   std::u16string Srcdoc() const;
-  void SetSrcdoc(const std::u16string& srcdoc,
+  void SetSrcdoc(const bindings::TrustedString& srcdoc,
                  bindings::ExceptionState& exception_state);
-};
-
-class HTMLLabelElement final : public HTMLElement {
- public:
-  static HTMLLabelElement* Create(Document& document);
-
-  explicit HTMLLabelElement(Document& document);
-
-  const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
-};
-
-class HTMLLegendElement final : public HTMLElement {
- public:
-  static HTMLLegendElement* Create(Document& document);
-
-  explicit HTMLLegendElement(Document& document);
-
-  const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
 };
 
 class HTMLMapElement final : public HTMLElement {
@@ -274,6 +202,7 @@ class HTMLMeterElement final : public HTMLElement {
   explicit HTMLMeterElement(Document& document);
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
+  bool IsLabelable() const override;
 
   // The members of the interface: each number of its content attribute,
   // clamped to the others as Blink's meter clamps it.
@@ -302,7 +231,13 @@ class HTMLModElement final : public HTMLElement {
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
 };
 
-class HTMLObjectElement final : public HTMLElement {
+// A listed element with its form owner (listed_element.h), as Blink's
+// HTMLObjectElement is one.
+// Blink's HTMLObjectElement: data and type decide what it loads, and a change
+// of either, or of its children while it shows what it loaded, loads it
+// again. What fails, or what nothing loads, fires error, and its fallback
+// content, if any, shows in place of a frame.
+class HTMLObjectElement final : public HTMLPlugInElement, public ListedElement {
  public:
   static HTMLObjectElement* Create(Document& document);
 
@@ -311,63 +246,76 @@ class HTMLObjectElement final : public HTMLElement {
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
   NamedItemType GetNamedItemType() const override;
   int32_t DefaultTabIndex() const override;
+  void Trace(cppgc::Visitor* visitor) const override;
+
+  // The form attribute of the bindings: the form owner, retargeted.
+  HTMLElement* FormForBinding() const { return RetargetedForm(); }
+
+  // ListedElement: an object element is never a candidate for constraint
+  // validation, so checkValidity() and reportValidity() give true.
+  const HTMLElement& ToHTMLElement() const override;
+  bool IsEnumeratable() const override;
+  bool WillValidate() const override;
+
+  // HTMLElement:
+  ListedElement* ToListedElementOrNull() override;
+  Element* FormOwner() const override;
+
+  // Node and Element: as a form control's (html_form_control_element.h).
+  InsertionNotificationRequest InsertedInto(Node& insertion_point) override;
+  void RemovedFrom(Node& insertion_point) override;
+  void DidMoveToNewDocument(Document& old_document) override;
+  void AttributeChanged(const QualifiedName& name,
+                        const std::u16string* old_value,
+                        const std::u16string* new_value) override;
 
   // The members of the interface beyond its reflected attributes: the URLs
   // that data and codebase reflect.
   std::u16string Data() const { return ReflectedURLAttribute(u"data"); }
-  void SetData(const std::u16string& data,
+  void SetData(const bindings::TrustedString& data,
                bindings::ExceptionState& exception_state);
   std::u16string CodeBase() const { return ReflectedURLAttribute(u"codebase"); }
-  void SetCodeBase(const std::u16string& code_base,
+  void SetCodeBase(const bindings::TrustedString& code_base,
                    bindings::ExceptionState& exception_state);
-};
 
-class HTMLOptGroupElement final : public HTMLElement {
- public:
-  static HTMLOptGroupElement* Create(Document& document);
+  // The parser made it, which asks for no plugin update until an attribute
+  // does, and has put in all of its children, which asks for one, and which
+  // HTMLObjectElement::UpdatePluginInternal() waits for.
+  void SetCreatedByParser();
+  void FinishParsingChildren();
 
-  explicit HTMLOptGroupElement(Document& document);
+  // HTMLObjectElement::RenderFallbackContent(): error at the element for
+  // `dispatch_error`, then its frame goes and its fallback content shows,
+  // as Chrome's browser asks for an object whose navigation failed or whose
+  // response's status is not a success, and its image loader for an image
+  // that failed or whose status is not one; but for an image whose response
+  // is of a type that is no image's, the element loads that type instead.
+  void RenderFallbackContent(bool dispatch_error);
+  // HTMLFrameOwnerElement:
+  void RenderFallbackContent(Frame& frame) override;
 
-  const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
-};
+  // HTMLPlugInElement:
+  bool UsesFallbackContent() const override;
 
-class HTMLOptionElement final : public HTMLElement {
- public:
-  static HTMLOptionElement* Create(Document& document);
-
-  // new Option(data, value, defaultSelected, selected), in the current
-  // window's document: a text child of the data, the value and selected
-  // attributes, as Blink's CreateForJSConstructor() makes it. Its
-  // selectedness comes with forms.
-  static HTMLOptionElement* CreateForJSConstructor(
-      const std::u16string& data,
-      const std::optional<std::u16string>& value,
-      bool default_selected,
-      bool selected);
-
-  explicit HTMLOptionElement(Document& document);
-
-  const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
-
-  // The members of the interface beyond its reflected attributes: each is
-  // its content attribute, or the option's text while that is missing.
-  std::u16string Label() const;
-  void SetLabel(const std::u16string& label);
-  std::u16string Value() const;
-  void SetValue(const std::u16string& value);
+  void DidCloneAttributes() override;
+  void ChildrenChanged(ChildrenChangeType type,
+                       Node& child,
+                       bool by_parser) override;
 
  private:
-  // CollectOptionInnerText() with its HTML spaces stripped and collapsed.
-  std::u16string CollapsedText() const;
-};
+  // HTMLObjectElement::ParseAttribute() of type, data and classid.
+  void ParseObjectAttribute(const QualifiedName& name,
+                            const std::u16string* new_value);
+  // HTMLObjectElement::ReloadPluginOnAttributeChange().
+  void ReloadPluginOnAttributeChange(std::u16string_view name);
+  // HTMLObjectElement::HasFallbackContent(): a child but white space and
+  // param elements.
+  bool HasFallbackContent() const;
+  // HTMLPlugInElement:
+  void UpdatePluginInternal() override;
 
-class HTMLOutputElement final : public HTMLElement {
- public:
-  static HTMLOutputElement* Create(Document& document);
-
-  explicit HTMLOutputElement(Document& document);
-
-  const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
+  bool has_finished_parsing_children_ = true;
+  bool use_fallback_content_ = false;
 };
 
 class HTMLParamElement final : public HTMLElement {
@@ -399,6 +347,7 @@ class HTMLProgressElement final : public HTMLElement {
   explicit HTMLProgressElement(Document& document);
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
+  bool IsLabelable() const override;
 
   // The members of the interface: max is the positive number of its content
   // attribute, else 1, and value the number of its own, at least 0 and at
@@ -418,37 +367,6 @@ class HTMLQuoteElement final : public HTMLElement {
                                   const std::u16string& local_name);
 
   HTMLQuoteElement(Document& document, const std::u16string& local_name);
-
-  const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
-};
-
-class HTMLSelectElement final : public HTMLElement {
- public:
-  static HTMLSelectElement* Create(Document& document);
-
-  explicit HTMLSelectElement(Document& document);
-
-  const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
-  int32_t DefaultTabIndex() const override;
-
-  std::u16string IDLExposedAutofillValue() const;
-  void SetIDLExposedAutofillValue(const std::u16string& value);
-};
-
-class HTMLSelectedContentElement final : public HTMLElement {
- public:
-  static HTMLSelectedContentElement* Create(Document& document);
-
-  explicit HTMLSelectedContentElement(Document& document);
-
-  const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
-};
-
-class HTMLSlotElement final : public HTMLElement {
- public:
-  static HTMLSlotElement* Create(Document& document);
-
-  explicit HTMLSlotElement(Document& document);
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
 };
@@ -484,30 +402,6 @@ class HTMLTableCaptionElement final : public HTMLElement {
   explicit HTMLTableCaptionElement(Document& document);
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
-};
-
-class HTMLTextAreaElement final : public HTMLElement {
- public:
-  static HTMLTextAreaElement* Create(Document& document);
-
-  explicit HTMLTextAreaElement(Document& document);
-
-  const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
-  int32_t DefaultTabIndex() const override;
-
-  // The members of the interface beyond its reflected attributes: cols and
-  // rows are the content attribute's positive integer, else 20 and 2, which
-  // setting 0 writes.
-  uint32_t Cols() const;
-  void SetCols(uint32_t cols);
-  uint32_t Rows() const;
-  void SetRows(uint32_t rows);
-  int32_t MaxLength() const;
-  void SetMaxLength(int32_t length, bindings::ExceptionState& exception_state);
-  int32_t MinLength() const;
-  void SetMinLength(int32_t length, bindings::ExceptionState& exception_state);
-  std::u16string IDLExposedAutofillValue() const;
-  void SetIDLExposedAutofillValue(const std::u16string& value);
 };
 
 class HTMLTimeElement final : public HTMLElement {
@@ -597,6 +491,9 @@ class HTMLLoginElement final : public HTMLElement {
   explicit HTMLLoginElement(Document& document);
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
+
+  // HTMLElement's: interactive content, as Blink's says.
+  bool IsInteractiveContent() const override;
 };
 
 class HTMLMenuBarElement final : public HTMLElement {

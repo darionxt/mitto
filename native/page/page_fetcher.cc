@@ -2,23 +2,24 @@
 
 #include <utility>
 
+#include "base/functional/bind.h"
+#include "base/functional/callback_helpers.h"
 #include "base/functional/function_ref.h"
+#include "base/location.h"
 #include "base/memory/raw_ptr.h"
 #include "base/notreached.h"
+#include "base/task/sequenced_task_runner.h"
+#include "mitto/dom/execution_context.h"
 #include "mitto/page_messages.h"
 #include "url/gurl.h"
 #include "url/scheme_host_port.h"
+#include "v8/include/cppgc/persistent.h"
 
 namespace mitto {
 namespace {
 
 // net::ERR_FAILED, which the Page program, with no //net, cannot name.
 constexpr int kFailed = -2;
-
-// How many bytes of the bodies of a document's keepalive requests may be in
-// flight at once. One more fails before it goes.
-// Upstream: third_party/blink/renderer/platform/loader/fetch/resource_fetcher.h
-constexpr size_t kKeepaliveInflightBytesQuota = 64 * 1024;
 
 // net::ERR_ABORTED.
 constexpr int kNetErrorAborted = -3;
@@ -31,6 +32,34 @@ PageRequestMode ToPageRequestMode(FetchMode mode) {
       return PageRequestMode::kSameOrigin;
     case FetchMode::kNoCors:
       return PageRequestMode::kNoCors;
+  }
+}
+
+PageCacheMode ToPageCacheMode(FetchCacheMode cache_mode) {
+  switch (cache_mode) {
+    case FetchCacheMode::kDefault:
+      return PageCacheMode::kDefault;
+    case FetchCacheMode::kNoStore:
+      return PageCacheMode::kNoStore;
+    case FetchCacheMode::kReload:
+      return PageCacheMode::kReload;
+    case FetchCacheMode::kNoCache:
+      return PageCacheMode::kNoCache;
+    case FetchCacheMode::kForceCache:
+      return PageCacheMode::kForceCache;
+    case FetchCacheMode::kOnlyIfCached:
+      return PageCacheMode::kOnlyIfCached;
+  }
+}
+
+PageRedirectMode ToPageRedirectMode(FetchRedirectMode redirect_mode) {
+  switch (redirect_mode) {
+    case FetchRedirectMode::kFollow:
+      return PageRedirectMode::kFollow;
+    case FetchRedirectMode::kError:
+      return PageRedirectMode::kError;
+    case FetchRedirectMode::kManual:
+      return PageRedirectMode::kManual;
   }
 }
 
@@ -65,7 +94,35 @@ uint8_t ToPagePriority(FetchPriority priority) {
   }
 }
 
+FetchResponseHead ToFetchResponseHead(const PageResponseStarted& response) {
+  FetchResponseHead head;
+  head.status = response.status;
+  head.status_text = response.status_text;
+  head.url = response.url;
+  head.redirected = response.redirected;
+  head.cors = response.cors;
+  head.opaque = response.opaque;
+  head.headers = response.headers;
+  head.padding = response.padding;
+  head.unencoded_digests = UnencodedDigestsOf(response);
+  return head;
+}
+
 }  // namespace
+
+std::vector<IntegrityMetadata> UnencodedDigestsOf(
+    const PageResponseStarted& response) {
+  std::vector<IntegrityMetadata> digests;
+  for (const PageUnencodedDigest& digest : response.unencoded_digests) {
+    digests.push_back(
+        {.algorithm = digest.algorithm == PageDigestAlgorithm::kSha512
+                          ? IntegrityAlgorithm::kSha512
+                          : IntegrityAlgorithm::kSha256,
+         .value =
+             std::vector<uint8_t>(digest.digest.begin(), digest.digest.end())});
+  }
+  return digests;
+}
 
 PageReferrerPolicy ToPageReferrerPolicy(FetchReferrerPolicy policy) {
   switch (policy) {
@@ -96,8 +153,12 @@ class PageFetcher::Request final : public PageRequests::Client,
  public:
   Request(PageFetcher& fetcher,
           std::unique_ptr<FetchClient> client,
-          bool keepalive)
-      : fetcher_(fetcher), client_(std::move(client)), keepalive_(keepalive) {}
+          bool keepalive,
+          bool deferred)
+      : fetcher_(fetcher),
+        client_(std::move(client)),
+        keepalive_(keepalive),
+        deferred_(deferred) {}
 
   Request(const Request&) = delete;
   Request& operator=(const Request&) = delete;
@@ -108,25 +169,26 @@ class PageFetcher::Request final : public PageRequests::Client,
   uint64_t number() const { return number_; }
   void set_number(uint64_t number) { number_ = number; }
   bool keepalive() const { return keepalive_; }
+  bool deferred() const { return deferred_; }
   // The bytes of its body that count against the keepalive quota.
   size_t keepalive_bytes() const { return keepalive_bytes_; }
   void set_keepalive_bytes(size_t bytes) { keepalive_bytes_ = bytes; }
   // The fetcher has stopped it: the Session hears nothing more of it from its
   // client.
   void Stop() { stopped_ = true; }
+  // What its redirects are held to, and the context whose fetcher started
+  // it, whose policies hold them.
+  void set_redirect_checks(FetchRedirectChecks checks,
+                           ExecutionContext* context) {
+    redirect_checks_ = std::move(checks);
+    context_ = context;
+  }
 
   // PageRequests::Client:
   void OnResponseStarted(const PageResponseStarted& response) override {
     response_url_ = response.url;
-    FetchResponseHead head;
-    head.status = response.status;
-    head.status_text = response.status_text;
-    head.url = response.url;
-    head.redirected = response.redirected;
-    head.cors = response.cors;
-    head.opaque = response.opaque;
-    head.headers = response.headers;
-    CallClient([&] { client_->OnResponseStarted(head); });
+    CallClient(
+        [&] { client_->OnResponseStarted(ToFetchResponseHead(response)); });
   }
   void OnResponseBody(std::string bytes) override {
     CallClient([&] { client_->OnResponseBody(std::move(bytes)); });
@@ -143,6 +205,17 @@ class PageFetcher::Request final : public PageRequests::Client,
   void OnRequestBodyCredit() override {
     CallClient([&] { client_->OnBodyRoom(); });
   }
+  void OnUploadProgress(uint64_t position, uint64_t size) override {
+    CallClient([&] { client_->OnUploadProgress(position, size); });
+  }
+  bool AllowsRedirect(const GURL& new_url,
+                      bool insecure_scheme_was_upgraded) override {
+    ExecutionContext* const context = context_.Get();
+    return !context ||
+           ::mitto::AllowsRedirect(*context, redirect_checks_, new_url,
+                                   insecure_scheme_was_upgraded,
+                                   client_->IsUnusedPreload());
+  }
 
   // FetchController:
   void TookBody(size_t bytes) override {
@@ -154,7 +227,11 @@ class PageFetcher::Request final : public PageRequests::Client,
     if (stopped_) {
       return;
     }
-    fetcher_->requests_->Cancel(number_);
+    if (deferred_) {
+      fetcher_->requests_->CancelDeferred(number_);
+    } else {
+      fetcher_->requests_->Cancel(number_);
+    }
     // A cancel under a call to the client, as when page code that resolving
     // the fetch's promise runs aborts it: the client goes once the call has
     // returned, not under it.
@@ -166,6 +243,11 @@ class PageFetcher::Request final : public PageRequests::Client,
       keepalive_bytes_ = 0;
       return;
     }
+    // Destroys this.
+    fetcher_->Finished(number_);
+  }
+  void SendDeferred() override {
+    fetcher_->requests_->SendDeferred(number_);
     // Destroys this.
     fetcher_->Finished(number_);
   }
@@ -197,8 +279,11 @@ class PageFetcher::Request final : public PageRequests::Client,
   const raw_ref<PageFetcher> fetcher_;
   const std::unique_ptr<FetchClient> client_;
   const bool keepalive_;
+  const bool deferred_;
   size_t keepalive_bytes_ = 0;
   uint64_t number_ = 0;
+  FetchRedirectChecks redirect_checks_;
+  cppgc::WeakPersistent<ExecutionContext> context_;
   bool stopped_ = false;
   // Whether a call to the client runs, under which it may be cancelled, and
   // whether it was.
@@ -214,8 +299,16 @@ namespace {
 // its destination, where a text module, whose Request Kind comes once Chrome
 // 155 leaves the Supported Window, and a CSS module, which M9's CSSOM makes,
 // send a JavaScript module's lines, Known Gaps; a classic script; an image;
-// a style sheet; a font; a favicon; a prefetch; or a fetch.
+// a style sheet; a font; a favicon; a prefetch; an XMLHttpRequest; a style
+// sheet of XSLT; a beacon; a hyperlink's ping; an EventSource's; an object's
+// or an embed's image; or a fetch.
 PageRequestKind KindOf(const FetchRequestData& data) {
+  if (data.is_beacon) {
+    return PageRequestKind::kBeacon;
+  }
+  if (data.is_ping) {
+    return PageRequestKind::kPing;
+  }
   // What a module worker's top-level graph imports is of destination worker,
   // which the Session sends from the worker's creator.
   if (data.is_module) {
@@ -243,6 +336,16 @@ PageRequestKind KindOf(const FetchRequestData& data) {
       return PageRequestKind::kFavicon;
     case FetchDestination::kPrefetch:
       return PageRequestKind::kPrefetch;
+    case FetchDestination::kXhr:
+      return PageRequestKind::kXhr;
+    case FetchDestination::kXslt:
+      return PageRequestKind::kXslt;
+    case FetchDestination::kEventSource:
+      return PageRequestKind::kEventSource;
+    case FetchDestination::kObject:
+      return PageRequestKind::kObjectImage;
+    case FetchDestination::kEmbed:
+      return PageRequestKind::kEmbedImage;
     case FetchDestination::kJson:
     case FetchDestination::kText:
     case FetchDestination::kWorker:
@@ -253,7 +356,10 @@ PageRequestKind KindOf(const FetchRequestData& data) {
 
 }  // namespace
 
-PageFetcher::PageFetcher(PageRequests& requests) : requests_(requests) {}
+PageFetcher::PageFetcher(PageRequests& requests,
+                         Kind kind,
+                         ExecutionContext& context)
+    : requests_(requests), kind_(kind), context_(&context) {}
 
 PageFetcher::~PageFetcher() {
   Stop();
@@ -264,7 +370,12 @@ void PageFetcher::Stop() {
   // without a word: the Session lets it outlive the document once it hears
   // of the next one.
   for (auto& [number, request] : open_) {
-    if (request->keepalive()) {
+    // A deferred request goes as the document does, as Blink's
+    // FetchLaterManager sends each when its context is destroyed.
+    if (request->deferred()) {
+      requests_->ForgetDeferred(number);
+      request->client().OnDocumentGone();
+    } else if (request->keepalive() || kind_ == Kind::kWorker) {
       requests_->LetGo(number);
     } else {
       requests_->Cancel(number);
@@ -274,6 +385,81 @@ void PageFetcher::Stop() {
   }
   open_.clear();
   keepalive_bytes_ = 0;
+}
+
+std::vector<uint64_t> PageFetcher::OpenRequests() const {
+  std::vector<uint64_t> numbers;
+  numbers.reserve(open_.size());
+  for (const auto& [number, request] : open_) {
+    numbers.push_back(number);
+  }
+  return numbers;
+}
+
+void PageFetcher::StopForWindow(const std::vector<uint64_t>& numbers) {
+  std::vector<std::unique_ptr<Request>> stopped;
+  for (const uint64_t number : numbers) {
+    const auto it = open_.find(number);
+    if (it == open_.end() || it->second->deferred()) {
+      continue;
+    }
+    Request& request = *it->second;
+    // A keepalive request goes on in the Session, as Chrome's browser takes
+    // it over, while its loader in the renderer, which
+    // ShouldBeKeptAliveWhenDetached() does not keep, fails, and lets the
+    // keepalive quota go.
+    if (request.keepalive()) {
+      keepalive_bytes_ -= request.keepalive_bytes();
+      request.set_keepalive_bytes(0);
+      requests_->Detach(number);
+    } else {
+      requests_->Cancel(number);
+    }
+    request.Stop();
+    stopped.push_back(std::move(it->second));
+    open_.erase(it);
+  }
+  // Each client hears it once none of them is open, as one may run a script,
+  // and the requests go from a later task, once what their clients run has
+  // returned, as the document goes on.
+  for (const std::unique_ptr<Request>& request : stopped) {
+    request->client().OnResponseEnded(kNetErrorAborted);
+  }
+  if (!stopped.empty()) {
+    base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE, base::DoNothingWithBoundArgs(std::move(stopped)));
+  }
+}
+
+void PageFetcher::StopFetching() {
+  std::vector<FetchClient*> clients;
+  for (auto it = open_.begin(); it != open_.end();) {
+    Request& request = *it->second;
+    // The renderer's keepalive quota lets each keepalive request go, as
+    // Chrome's does once the frame goes, a beacon's too, though the request
+    // goes on.
+    if (request.keepalive() && !request.deferred()) {
+      keepalive_bytes_ -= request.keepalive_bytes();
+      request.set_keepalive_bytes(0);
+    }
+    if (request.deferred() || !request.client().EndsAsFrameGoes()) {
+      ++it;
+      continue;
+    }
+    if (request.keepalive()) {
+      requests_->LetGo(it->first);
+    } else {
+      requests_->Cancel(it->first);
+    }
+    request.Stop();
+    clients.push_back(&request.client());
+    stopped_.push_back(std::move(it->second));
+    it = open_.erase(it);
+  }
+  // Each client hears it once none of them is open, as one may run a script.
+  for (FetchClient* const client : clients) {
+    client->OnResponseEnded(kNetErrorAborted);
+  }
 }
 
 void PageFetcher::Abort() {
@@ -289,44 +475,60 @@ void PageFetcher::Abort() {
   }
 }
 
-void PageFetcher::Fetch(FetchRequestData data,
-                        std::unique_ptr<FetchClient> client) {
-  auto request =
-      std::make_unique<Request>(*this, std::move(client), data.keepalive);
-  Request& started = *request;
-  started.client().OnStarted(started);
+namespace {
+
+// The public keys that a request carries to the Session: those of 32 bytes,
+// the first kMaxExpectedPublicKeys of them, and one empty entry for any of
+// another size, which no signature names but which ask for one all the same,
+// as the network service gets them. A fetch with more keys than that is a
+// Known Gap.
+std::vector<std::string> ToExpectedPublicKeys(const FetchRequestData& data) {
+  std::vector<std::string> keys;
+  bool other_size = false;
+  for (const std::vector<uint8_t>& key : data.expected_public_keys) {
+    if (key.size() != kEd25519PublicKeySize) {
+      other_size = true;
+    } else if (keys.size() < kMaxExpectedPublicKeys) {
+      keys.emplace_back(key.begin(), key.end());
+    }
+  }
+  if (other_size && keys.size() < kMaxExpectedPublicKeys) {
+    keys.emplace_back();
+  }
+  return keys;
+}
+
+}  // namespace
+
+// static
+std::optional<PageRequest> PageFetcher::ToPageRequest(FetchRequestData& data) {
   // A request has to fit in one frame, so a body that leaves it no room, of
   // nearly 16 MiB, fails as a request that cannot be sent does: a Known Gap.
-  // Beside its URL, method, header lines, referrer and body, the frame holds
-  // 48 bytes: the document's ID, the number, seven bytes of kind, flags,
-  // modes, policy and priority, the target, four sizes and the byte that says
-  // whether a body follows.
+  std::vector<std::string> keys = ToExpectedPublicKeys(data);
+  size_t keys_size = 0;
+  for (const std::string& key : keys) {
+    keys_size += 1 + key.size();
+  }
   const size_t body_size = data.body ? data.body->size() : 0;
   const bool has_referrer =
       data.referrer != kClientReferrer && data.referrer != kNoReferrer;
-  const size_t size = 48 + data.url.size() + data.method.size() +
+  const size_t size = kRequestOverhead + data.url.size() + data.method.size() +
                       data.headers.size() +
-                      (has_referrer ? data.referrer.size() : 0) + body_size;
-  // ResourceFetcher::StartLoad() fails a keepalive request whose body would
-  // take the document's keepalive bodies past their quota.
-  const bool over_quota =
-      data.keepalive && data.body &&
-      kKeepaliveInflightBytesQuota - keepalive_bytes_ < body_size;
-  if (size > kMaxPayloadSize || over_quota) {
-    started.client().OnResponseEnded(kFailed);
-    return;
-  }
-  if (data.keepalive && data.body) {
-    started.set_keepalive_bytes(body_size);
-    keepalive_bytes_ += body_size;
+                      (has_referrer ? data.referrer.size() : 0) + keys_size +
+                      body_size;
+  if (size > kMaxPayloadSize) {
+    return std::nullopt;
   }
   PageRequest page_request;
+  page_request.expected_public_keys = std::move(keys);
   page_request.kind = KindOf(data);
   page_request.url = std::move(data.url);
   page_request.method = std::move(data.method);
   page_request.headers = std::move(data.headers);
+  page_request.reports_upload = data.report_upload_progress && data.body;
   page_request.body = std::move(data.body);
   page_request.streams_body = data.streams_body;
+  page_request.force_preflight = data.force_preflight;
   if (data.mode) {
     page_request.mode = ToPageRequestMode(*data.mode);
   }
@@ -343,10 +545,135 @@ void PageFetcher::Fetch(FetchRequestData data,
     page_request.priority = ToPagePriority(*data.priority);
   }
   page_request.keepalive = data.keepalive;
-  started.set_number(requests_->Start(std::move(page_request), started,
+  page_request.deferred = data.deferred;
+  page_request.cache_mode = ToPageCacheMode(data.cache_mode);
+  page_request.redirect_mode = ToPageRedirectMode(data.redirect_mode);
+  page_request.upgrade_if_insecure = data.upgrade_if_insecure;
+  page_request.ping_from = data.ping_from;
+  return page_request;
+}
+
+void PageFetcher::Fetch(FetchRequestData data,
+                        std::unique_ptr<FetchClient> client) {
+  auto request = std::make_unique<Request>(*this, std::move(client),
+                                           data.keepalive, data.deferred);
+  Request& started = *request;
+  started.client().OnStarted(started);
+  const size_t body_size = data.body ? data.body->size() : 0;
+  // ResourceFetcher::StartLoad() fails a keepalive request whose body would
+  // take the document's keepalive bodies past their quota. fetchLater()'s
+  // goes around it, with a quota of its own.
+  const bool counts_as_keepalive = data.keepalive && !data.deferred;
+  const bool over_quota =
+      counts_as_keepalive && data.body &&
+      kKeepaliveInflightBytesQuota - keepalive_bytes_ < body_size;
+  // What its redirects are held to, before its URL goes to the request.
+  started.set_redirect_checks(RedirectChecksOf(data), context_.Get());
+  std::optional<PageRequest> page_request = ToPageRequest(data);
+  // A request that the context's policies refused ends as Blink's
+  // ResourceForBlockedRequest() makes it end, cancelled, before anything goes,
+  // with an entry of its own.
+  if (data.blocked) {
+    if (page_request && !data.no_resource_timing) {
+      requests_->AddBlockedResourceTiming(*page_request, data.render_blocking,
+                                          std::move(data.initiator_type));
+    }
+    started.client().OnResponseEnded(kNetErrorAborted);
+    return;
+  }
+  if (!page_request || over_quota) {
+    started.client().OnResponseEnded(kFailed);
+    return;
+  }
+  if (counts_as_keepalive && page_request->body) {
+    started.set_keepalive_bytes(body_size);
+    keepalive_bytes_ += body_size;
+  }
+  started.set_number(requests_->Start(*std::move(page_request), started,
                                       data.render_blocking,
                                       std::move(data.initiator_type)));
+  if (data.no_resource_timing) {
+    requests_->DropResourceTiming(started.number());
+  }
   open_.emplace(started.number(), std::move(request));
+}
+
+namespace {
+
+// What the Page's requests tell of a synchronous one, for the DOM's client.
+class SynchronousClient final : public PageRequests::Client {
+ public:
+  SynchronousClient(FetchClient& client,
+                    FetchRedirectChecks redirect_checks,
+                    ExecutionContext* context)
+      : client_(client),
+        redirect_checks_(std::move(redirect_checks)),
+        context_(context) {}
+
+  // The final URL of a response that came whole.
+  const std::optional<std::string>& finished_url() const {
+    return finished_url_;
+  }
+
+  void OnResponseStarted(const PageResponseStarted& response) override {
+    response_url_ = response.url;
+    client_->OnResponseStarted(ToFetchResponseHead(response));
+  }
+  void OnResponseBody(std::string bytes) override {
+    client_->OnResponseBody(std::move(bytes));
+  }
+  void OnResponseEnded(int net_error) override {
+    if (net_error == 0) {
+      finished_url_ = response_url_;
+    }
+    client_->OnResponseEnded(net_error);
+  }
+  bool AllowsRedirect(const GURL& new_url,
+                      bool insecure_scheme_was_upgraded) override {
+    ExecutionContext* const context = context_.Get();
+    return !context ||
+           ::mitto::AllowsRedirect(*context, redirect_checks_, new_url,
+                                   insecure_scheme_was_upgraded,
+                                   client_->IsUnusedPreload());
+  }
+
+ private:
+  const raw_ref<FetchClient> client_;
+  const FetchRedirectChecks redirect_checks_;
+  const cppgc::WeakPersistent<ExecutionContext> context_;
+  std::optional<std::string> response_url_;
+  std::optional<std::string> finished_url_;
+};
+
+}  // namespace
+
+void PageFetcher::FetchSynchronously(FetchRequestData data,
+                                     base::TimeDelta timeout,
+                                     FetchClient& client) {
+  std::u16string initiator_type = std::move(data.initiator_type);
+  // What its redirects are held to, before its URL goes to the request.
+  FetchRedirectChecks redirect_checks = RedirectChecksOf(data);
+  std::optional<PageRequest> page_request = ToPageRequest(data);
+  if (data.blocked) {
+    if (page_request && !data.no_resource_timing) {
+      requests_->AddBlockedResourceTiming(*page_request, data.render_blocking,
+                                          std::move(initiator_type));
+    }
+    client.OnResponseEnded(kNetErrorAborted);
+    return;
+  }
+  if (!page_request) {
+    client.OnResponseEnded(kFailed);
+    return;
+  }
+  page_request->synchronous = true;
+  SynchronousClient page_client(client, std::move(redirect_checks),
+                                context_.Get());
+  requests_->StartSynchronous(*std::move(page_request), page_client, timeout,
+                              std::move(initiator_type));
+  if (page_client.finished_url()) {
+    finished_responses_.insert(*page_client.finished_url());
+  }
 }
 
 bool PageFetcher::HasFinishedResponse(std::string_view url) const {

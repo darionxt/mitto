@@ -22,6 +22,7 @@
 #include "base/types/expected.h"
 #include "mitto/cache_storage_messages.h"
 #include "mitto/indexed_db_messages.h"
+#include "mitto/policy_allowlist.h"
 #include "mitto/storage_bucket_messages.h"
 
 namespace base {
@@ -30,10 +31,9 @@ class DictValue;
 
 namespace mitto {
 
-// Both ends speak exactly this version and refuse any other, because the Page
-// program ships beside the library, built from the same tree. Increase it with
-// any change to the messages below.
-inline constexpr uint32_t kPageProtocolVersion = 36;
+// What the padding of an opaque response is below, as Chrome's kPaddingRange
+// (response_padding.h).
+inline constexpr int64_t kResponsePaddingRange = 14431 * 1024;
 
 // A frame is the size of its payload and its type, each a 32-bit little-endian
 // number, and then the payload.
@@ -42,6 +42,15 @@ inline constexpr size_t kFrameHeaderSize = 8;
 // Each end refuses a frame with a larger payload, so that the other cannot make
 // it hold more than this for one message.
 inline constexpr size_t kMaxPayloadSize = 16 * 1024 * 1024;
+
+// What a kRequest's payload holds beside its URL, method, header lines,
+// referrer, public keys, source URL and body: the document's ID, the number,
+// nine bytes of kind, flags, modes, policy, priority and the cache and
+// redirect modes, the target, four sizes, the count of keys, the byte of a
+// form's submission, the source URL's size, its line and column, the bytes of
+// upgrade_if_insecure and ping_from, and the byte that says whether a body
+// follows.
+inline constexpr size_t kRequestOverhead = 66;
 
 // The longest script that one kEvaluate carries.
 inline constexpr size_t kMaxScriptSize = kMaxPayloadSize - 8;
@@ -54,6 +63,11 @@ inline constexpr size_t kMaxConsoleTextSize = kMaxPayloadSize - 1;
 
 // The longest line that one kSetCookie carries, after its document's ID.
 inline constexpr size_t kMaxCookieLineSize = kMaxPayloadSize - 8;
+
+// The longest csp attribute of a frame that a Frame attributes message
+// carries, as RenderFrameHostImpl's ValidateIframeAttributeHeaderValue() and
+// Blink's HTMLIFrameElement cap it.
+inline constexpr size_t kMaxCspAttributeSize = 4096;
 
 // The number of the request that the Session makes when the Page opens: its
 // navigation, whose response is the Page's document. The Page numbers its own
@@ -92,7 +106,7 @@ inline constexpr int kPageExitOutOfMemory = 3;
 // The types of message. Each says which way it goes and what its payload holds.
 enum class PageMessage : uint32_t {
   // Each way, first and only once: the version of these messages that the
-  // sender speaks, as a 32-bit number.
+  // sender speaks, a 32-bit fingerprint of them (EncodeHello()).
   kHello = 1,
   // Each way: why the sender refuses what it got, in UTF-8. The sender closes
   // the channel after it.
@@ -228,13 +242,14 @@ enum class PageMessage : uint32_t {
   kSameDocumentNavigation = 71,
   // To the Session: the ID of a frame's document, the ID of the document that
   // has started a navigation of the frame to about:blank or to a data: URL,
-  // which commits without the network from a later task, and a byte for which
+  // or of the parent of a frame whose srcdoc it navigates to, which commits
+  // without the network from a later task, and a byte for which
   // (PageLocalNavigationKind). The about:blank takes the origin, embedder
-  // policy and cookie URL that its initiator has now, and the data: URL's
-  // document the embedder policy, as the browser's NavigationRequest holds
-  // them from its start, whether or not the initiator is still there when it
-  // commits. Kind 2, with no initiator, says that the one that waited ended
-  // with no document.
+  // policy and cookie URL that its initiator has now, the data: URL's
+  // document the embedder policy, and the srcdoc the parent's policies, as
+  // the browser's NavigationRequest holds them from its start, whether or not
+  // the initiator is still there when it commits. Kind 2, with no initiator,
+  // says that the one that waited ended with no document.
   kAboutBlankNavigation = 72,
   // To the Session: the ID of a document, and the ID of the document of
   // another window, of its origin, that has opened it with document.open(),
@@ -268,6 +283,22 @@ enum class PageMessage : uint32_t {
   // To the Page: how much more of the body of a request whose body streams
   // the Session takes, as PageCredit says, once //net has taken as much.
   kRequestBodyCredit = 162,
+  // To the Session: the number of a deferred request, as a 64-bit number,
+  // which the Session sends now, as Blink's DeferredLoader asks the browser's
+  // FetchLaterLoader to once fetchLater()'s activateAfter has passed. Nothing
+  // of it comes back.
+  kSendDeferredRequest = 220,
+  // To the Page: how far the body of an XMLHttpRequest has gone, as
+  // PageUploadProgress says.
+  kUploadProgress = 221,
+  // To the Session: the number of the XMLHttpRequest whose last
+  // kUploadProgress the Page has taken, as Blink acknowledges each report,
+  // before which the Session sends no other but the last.
+  kUploadProgressTaken = 222,
+  // To the Page: what the Permissions-Policy and Feature-Policy headers of a
+  // navigation's response say, as PagePermissionsPolicy says, just before the
+  // response starts, for a response that has any.
+  kPermissionsPolicy = 251,
   // To the Session: the ID of the frame's document that a traversal of the
   // session history leaves, and the navigation that repeats the navigation of
   // a document that the entry holds, as PageTraversalRequest says.
@@ -288,11 +319,52 @@ enum class PageMessage : uint32_t {
   // To the Session: the ID of a document that the back/forward cache kept
   // and that goes, a 64-bit number.
   kDocumentEvicted = 285,
+  // To the Session: the attributes of the frame whose document it names, as
+  // Chrome's renderer reports an iframe's with DidChangeIframeAttributes() and
+  // its frame policy with DidChangeFramePolicy(): a byte of flags, 1 for
+  // credentialless and 2 for a sandbox that withholds downloads. The Page
+  // sends it once the frame's initial about:blank is made, if its element has
+  // an attribute, on each change of the element's after, and before a
+  // navigation whose sandbox withholds downloads otherwise than the last
+  // said, and the frame's navigations take the last.
+  kFrameAttributes = 250,
   // To the Page: whether the document that a navigation's response makes is
-  // cross-origin isolated, as PageIsolation says, just before the response
-  // starts, as Chrome's browser gives the renderer the document's agent
-  // cluster.
+  // cross-origin isolated, and its embedder policy, as PageIsolation says, just
+  // before the response starts, as Chrome's browser gives the renderer the
+  // document's agent cluster and policy container.
   kIsolation = 300,
+  // To the Page: what a navigation's final response asks of its document's
+  // agent cluster with its Origin-Agent-Cluster header, as
+  // PageAgentClusterRequest says, once Chrome's browser would have recorded it
+  // as NavigationRequest::OnResponseStarted() does, and before anything else
+  // of the response: also for one that makes no document, or that the Session
+  // refuses then.
+  kAgentClusterRequest = 301,
+  // To the Page: a redirect of a request of the Page that the Session would
+  // follow, as PageRedirect says. The Page checks it as Blink's
+  // ResourceLoader::WillFollowRedirect() does, and answers each one, with
+  // kFollowRedirect, or kCancel to refuse it. None comes for a navigation, a
+  // deferred request, or a keepalive request whose document has gone.
+  kRedirect = 320,
+  // To the Session: the number of a request whose kRedirect the Page took and
+  // whose redirect it follows, a 64-bit number.
+  kFollowRedirect = 321,
+  // To the Session: the content of a meta element whose http-equiv is
+  // Content-Security-Policy, which the document that it names took, in the
+  // head, as Blink's HttpEquiv adds it to the document's policy container,
+  // an enforced policy that the browser's PolicyContainerHost keeps too.
+  kPolicyAdded = 322,
+  // To the Page: a violation of a document's policies that the Session found
+  // as one of its navigations started or followed a redirect, as PageViolation
+  // says, which Chrome's browser reports to that document's frame with
+  // LocalFrame::ReportContentSecurityPolicyViolation(). It comes before the
+  // end of a navigation that it refuses.
+  kViolation = 323,
+  // To the Page: mixed content that the Session found as a frame's navigation
+  // started or followed a redirect, as PageMixedContent says, which Chrome's
+  // browser tells the navigating frame of with MixedContentFound(), whether
+  // it blocked the navigation or not. It comes before the navigation's end.
+  kMixedContentFound = 324,
 };
 
 // The quota of an area of localStorage or sessionStorage, as Blink's
@@ -301,10 +373,10 @@ enum class PageMessage : uint32_t {
 inline constexpr size_t kPerStorageAreaQuota = 10 * 1024 * 1024;
 
 // How many storage areas a Page may have bound at once. A document binds at
-// most one of localStorage and one of sessionStorage, and a Page lets go of
-// those that no document uses once it has half as many bound, so a Page that
-// binds more is refused.
-inline constexpr size_t kMaxPageStorageAreas = 1000;
+// most one of localStorage and one of sessionStorage, and a Page, which has at
+// most 1,001 documents, lets go of those that no document uses once it has half
+// as many bound, so a Page that binds more is refused.
+inline constexpr size_t kMaxPageStorageAreas = 4096;
 
 // The most that the payload of a storage event, joined from its parts, holds:
 // more than the largest that a change to an area of the quota makes, with its
@@ -341,6 +413,12 @@ struct PageNetworkHint {
 // Page's that a document sends. The ID comes first in its payload.
 bool NamesDocument(PageMessage type);
 
+// Whether `type` is a MIME type that net::SniffMimeType() gives, such as
+// text/html, as message 13 carries one: a type and a subtype of a name's
+// characters in lower case, of at most 128 characters, more than the longest
+// that it gives, the 73 of OOXML's presentation type.
+bool IsSniffedMimeType(std::string_view type);
+
 // The Request Kinds that a Page asks its Session for, beside the navigation
 // that opens it: a navigation is one that its document starts.
 enum class PageRequestKind : uint8_t {
@@ -360,7 +438,33 @@ enum class PageRequestKind : uint8_t {
   kModuleJson = 13,
   // What a link with rel prefetch asks for.
   kPrefetch = 14,
+  // 15 is a frame element's navigation's, which comes with frames' own Kind.
+  // An XSLT style sheet: what an xml-stylesheet processing instruction, an
+  // xsl:import or an xsl:include asks for, in mode same-origin.
+  kXslt = 16,
+  // 17 is kept for what XSLT's document() asks for, should it differ from a
+  // fetch's.
+  // A hyperlink's ping: a keepalive POST of "PING" with the one line Ping-To,
+  // which a followed link with a ping attribute sends to each of its URLs.
+  kPing = 18,
+  // An EventSource's GET of its event stream, in mode cors, whose one line, if
+  // any, says the last event's ID.
+  kEventSource = 19,
+  // The navigations of the frames of an object and of an embed element, to
+  // the destinations object and embed, which name the frame's document as
+  // an iframe's does.
+  kObject = 20,
+  kEmbed = 21,
+  // The images of an object and of an embed element of an image's type, to
+  // the destinations object and embed, which Blink's image loader asks for
+  // as an image element's.
+  kObjectImage = 22,
+  kEmbedImage = 23,
 };
+
+// Whether `kind` is that of a frame's navigation, an iframe's, an object's or
+// an embed's, which names the frame's document.
+bool IsFrameNavigationKind(PageRequestKind kind);
 
 // What a Page's request says of its mode, as Fetch names it, where 0 leaves
 // the Request Kind's own.
@@ -647,18 +751,46 @@ struct PageEvaluated {
   std::string text;
 };
 
+// The Fetch Standard's cache mode of a request, which gives its load flags,
+// as Blink's WebURLRequest::GetLoadFlagsForWebUrlRequest() does.
+enum class PageCacheMode : uint8_t {
+  kDefault = 0,
+  kNoStore = 1,
+  kReload = 2,
+  kNoCache = 3,
+  kForceCache = 4,
+  kOnlyIfCached = 5,
+};
+
+// The Fetch Standard's redirect mode of a request: a redirect that is not
+// followed is the response, which the Page makes a network error of, or an
+// opaque-redirect filtered response.
+enum class PageRedirectMode : uint8_t {
+  kFollow = 0,
+  kError = 1,
+  kManual = 2,
+};
+
 // A request that a Page asks its Session for. Its Initiator is the document
 // that asks, as the Session loaded it, so the Page names the document and does
 // not say its URL.
 //
 // Its payload is the number, as a 64-bit number, the Kind, as a byte, a byte
-// of flags, 2 for a navigation that the user activated, 4 for a navigation
-// that reloads, 8 for a request that outlives its document, 16 for a
-// synchronous one and 32 for one with no referrer, then a byte each of the
-// mode, the credentials mode, the referrer policy, the priority and whether
-// it is incremental, the target as a 64-bit number, the URL, the method, the
-// header lines and the referrer, each after its size as a 32-bit number, and
-// then a byte that is 1 if a body follows, which is the rest.
+// of flags, 1 for an XHR that forces a CORS preflight, 2 for a navigation that
+// the user activated, 4 for a navigation that reloads, 8 for a request that
+// outlives its document, 16 for a synchronous one, 32 for one with no
+// referrer, 64 for one whose body streams and 128 for a deferred one, then a
+// byte each of the mode, the credentials mode, the referrer policy, the
+// priority, whether it is incremental, the cache mode and the redirect mode,
+// the target as a 64-bit number, the URL, the method, the header lines and the
+// referrer, each after its size as a 32-bit number, and then a byte that is 1
+// if a body follows, which is the rest, and 2 if it does and the Page wants to
+// hear how it goes.
+// The size of an Ed25519 public key, and how many of them a request carries
+// at most.
+inline constexpr size_t kEd25519PublicKeySize = 32;
+inline constexpr size_t kMaxExpectedPublicKeys = 255;
+
 struct PageRequest {
   PageRequest();
   PageRequest(PageRequest&&);
@@ -687,6 +819,10 @@ struct PageRequest {
   // sendBeacon() make one: the Session finishes it after the document or the
   // Page has gone.
   bool keepalive = false;
+  // fetchLater()'s request, which is keepalive too: the Session holds it
+  // until a kSendDeferredRequest, its document goes or its Page ends, and
+  // the Page hears nothing of it.
+  bool deferred = false;
   // A synchronous request, which Blink gives the highest priority.
   bool synchronous = false;
   // A request that sends no Referer at all, as fetch()'s referrer: "" asks.
@@ -702,15 +838,52 @@ struct PageRequest {
   // 0 for the kind's own, 1 for a response that is not used as it arrives,
   // and 2 for one that is.
   uint8_t incremental = 0;
+  PageCacheMode cache_mode = PageCacheMode::kDefault;
+  PageRedirectMode redirect_mode = PageRedirectMode::kFollow;
   // For a frame's navigation, the document that it replaces. 0 otherwise.
   uint64_t target = 0;
   // In UTF-8: a URL of the document's origin that Referer starts from, as
   // fetch()'s referrer asks, or empty for the document's own URL.
   std::string referrer;
+  // The Ed25519 public keys that its integrity metadata names, as Blink's
+  // ResourceRequestHead::SetExpectedPublicKeys() takes them, in their order
+  // and without repeats: each of kEd25519PublicKeySize bytes, and one empty
+  // entry for any keys of another size, which no signature names but which
+  // ask for one all the same. At most kMaxExpectedPublicKeys, and only for the
+  // kinds whose fetches carry integrity metadata.
+  std::vector<std::string> expected_public_keys;
+  // Whether the Page wants to hear how the body goes, with kUploadProgress, as
+  // only an asynchronous XHR may.
+  bool reports_upload = false;
+  // An XHR to another origin that makes a CORS preflight whatever its method
+  // and lines, as one whose upload has listeners does.
+  bool force_preflight = false;
   // A fetch whose body streams in parts after it, kRequestBodyPart and
   // kRequestBodyEnded, as a ReadableStream gives it: no body here, a method
   // with a body, and no keepalive.
   bool streams_body = false;
+  // A navigation of a form's submission, which its initiator's form-action
+  // holds as it starts and at each redirect, as Blink's
+  // BeginNavigationParams::is_form_submission says it. Only a navigation.
+  bool form_submission = false;
+  // Where a navigation started, as Blink's FrameLoadRequest captured it: the
+  // script's URL, line and column, or the parser's, which a violation that it
+  // causes names. Empty and 0 for any request that is not a navigation.
+  std::string source_url;
+  uint32_t source_line = 0;
+  uint32_t source_column = 0;
+  // Whether the Session upgrades each redirect of it to an http: URL to
+  // https:, as Blink sets network::ResourceRequest's upgrade_if_insecure for
+  // a request of a context under upgrade-insecure-requests and for an image
+  // that it upgrades of itself, or might have, as mixed content. Never for a
+  // navigation, whose redirects Chrome's browser upgrades by rules of its
+  // own.
+  bool upgrade_if_insecure = false;
+  // Whether a ping sends Ping-From, as Blink's PingLoader::SendLinkAuditPing()
+  // decides it of the URL before any upgrade: from an http: document, or to a
+  // URL of an origin that the window's can access. The Session writes the
+  // window's URL, which it knows. Never for any other kind.
+  bool ping_from = false;
 };
 
 // How much more of a request's body a Page has taken, or, for a body that
@@ -718,6 +891,15 @@ struct PageRequest {
 struct PageCredit {
   uint64_t number = 0;
   uint32_t bytes = 0;
+};
+
+// How far the body of an XMLHttpRequest's request has gone, of which the Page
+// hears each 100 ms while it makes progress.
+struct PageUploadProgress {
+  uint64_t number = 0;
+  // Of `size` bytes, which is not 0.
+  uint64_t position = 0;
+  uint64_t size = 0;
 };
 
 // The next part of a body that streams to the Session: at most as many bytes
@@ -735,22 +917,173 @@ struct PageRequestBodyEnded {
 };
 
 // Whether a document is cross-origin isolated, and by what, as the agent
-// cluster key that Chrome's browser commits a document with says.
+// cluster key that Chrome's browser commits a document with says: a bit for
+// each of the two.
 enum class PageCrossOriginIsolation : uint8_t {
   kNone = 0,
   // Cross-Origin-Opener-Policy "same-origin" with a
   // Cross-Origin-Embedder-Policy that is compatible with cross-origin
-  // isolation.
+  // isolation, which isolates its page's agent cluster.
   kCoopAndCoep = 1,
+  // The document's own Document-Isolation-Policy, which gives it an agent
+  // cluster of its own, of its origin, apart from one of the same origin
+  // without it, cross-origin isolated whatever its permissions policy says.
+  kDocumentIsolationPolicy = 2,
+  // Both, for a document of a page that COOP and COEP isolate, whose own
+  // policy gives it an agent cluster of its own.
+  kCoopAndCoepAndDocumentIsolationPolicy = 3,
+};
+
+// Whether the isolation is its page's agent cluster's, and whether it is the
+// document's own.
+inline bool IsolatesAgentCluster(PageCrossOriginIsolation isolation) {
+  return (static_cast<uint8_t>(isolation) &
+          static_cast<uint8_t>(PageCrossOriginIsolation::kCoopAndCoep)) != 0;
+}
+inline bool IsolatesByDocumentPolicy(PageCrossOriginIsolation isolation) {
+  return (static_cast<uint8_t>(isolation) &
+          static_cast<uint8_t>(
+              PageCrossOriginIsolation::kDocumentIsolationPolicy)) != 0;
+}
+
+// A document's enforced Cross-Origin-Embedder-Policy.
+enum class PageEmbedderPolicy : uint8_t {
+  kNone = 0,
+  kCredentialless = 1,
+  kRequireCorp = 2,
 };
 
 // The cross-origin isolation of the document that the response of
 // navigation `navigation` makes, kNavigationRequest for the navigation that
-// opened the Page: a top-level document's agent cluster's, and a frame's
-// CrossOriginIsolatedCapability(), kCoopAndCoep for isolated.
+// opened the Page: its agent cluster's, the top-level document's, but none for
+// a frame's response whose Content-Security-Policy sandboxes it, kCoopAndCoep
+// for isolated, which the Page ANDs with the document's cross-origin-isolated
+// feature, and kDocumentIsolationPolicy too for one that its own response's
+// policy isolates. And its embedder policy, which its frames' documents of no
+// response take from it.
 struct PageIsolation {
   uint64_t navigation = kNavigationRequest;
   PageCrossOriginIsolation isolation = PageCrossOriginIsolation::kNone;
+  PageEmbedderPolicy embedder_policy = PageEmbedderPolicy::kNone;
+};
+
+// network::mojom::OriginAgentClusterValue: what a navigation's final response
+// asks of its document's agent cluster with its Origin-Agent-Cluster header,
+// as network::ParseOriginAgentCluster() reads it: a Structured Field Item that
+// is a Boolean, with any parameters, `?1` for an origin-keyed agent cluster and
+// `?0` for a site-keyed one, and anything else, two lines too, for nothing.
+enum class OriginAgentClusterValue : uint8_t {
+  kAbsent = 0,
+  kTrue = 1,
+  kFalse = 2,
+};
+
+// What the final response of navigation `navigation`, at `url`, asks of its
+// document's agent cluster, which Chrome's browser records for the response's
+// origin as NavigationRequest::CheckForIsolationOptIn() does, whatever comes of
+// the response then. Its payload is the navigation's number, a byte whose bits
+// 0 and 1 hold `requested` and whose bit 2 says
+// `refused_after_frame_host_picked`, and the URL in UTF-8 as the rest.
+struct PageAgentClusterRequest {
+  uint64_t navigation = kNavigationRequest;
+  OriginAgentClusterValue requested = OriginAgentClusterValue::kAbsent;
+  // Whether the Session refuses the response after Chrome's browser would have
+  // picked the frame host that commits it, and so registered its request in
+  // the browsing instance, as NavigationRequest::
+  // SelectFrameHostForOnResponseStarted() does before it fails a download and
+  // checks the parent's frame-src, and before AncestorThrottle checks
+  // frame-ancestors and X-Frame-Options.
+  bool refused_after_frame_host_picked = false;
+  std::string url;
+};
+
+// A redirect of request `number` of the Page, to `new_url`, which the Session
+// holds until the Page answers. Its payload is the number, a byte, 1 if the
+// Session upgraded the redirect's http: URL to https: for the request's
+// upgrade_if_insecure, as net's RedirectInfo says, and 0 otherwise, and the
+// new URL in UTF-8 as the rest.
+struct PageRedirect {
+  uint64_t number = 0;
+  // Whether the Session made `new_url` https: from http:, as Blink's
+  // ResourceLoader::WillFollowRedirect() hears it, which puts http: back for
+  // the report-only policies.
+  bool insecure_scheme_was_upgraded = false;
+  std::string new_url;
+};
+
+// A violation that the Session found, as Chrome's network::mojom::CSPViolation
+// carries it, but for the report endpoints, since Reporting is left out.
+struct PageViolation {
+  PageViolation();
+  PageViolation(const PageViolation&);
+  PageViolation(PageViolation&&);
+  PageViolation& operator=(const PageViolation&);
+  PageViolation& operator=(PageViolation&&);
+  ~PageViolation();
+
+  // The document that hears of it, a window's.
+  uint64_t document = 0;
+  // Whether the policy only reports.
+  bool report_only = false;
+  // The directive of the policy that held the URL, which may be the fallback
+  // of the effective one, and the effective one, as Chrome names them.
+  std::string directive;
+  std::string effective_directive;
+  // The line that the console shows, as the network service wrote it.
+  std::string console_message;
+  // In UTF-8: the URL that the policy blocked, as much of it as the document
+  // may see.
+  std::string blocked_url;
+  // The policy's header value.
+  std::string header;
+  // Where the navigation started, as much of it as the document may see.
+  std::string source_url;
+  uint32_t source_line = 0;
+  uint32_t source_column = 0;
+};
+
+// Mixed content that the Session found of a frame's navigation, as Chrome's
+// MixedContentNavigationThrottle tells the navigating frame of it.
+struct PageMixedContent {
+  PageMixedContent();
+  PageMixedContent(const PageMixedContent&);
+  PageMixedContent(PageMixedContent&&);
+  PageMixedContent& operator=(const PageMixedContent&);
+  PageMixedContent& operator=(PageMixedContent&&);
+  ~PageMixedContent();
+
+  // The navigating frame's current document, which hears of it.
+  uint64_t document = 0;
+  // The document that makes it mixed content: the root's or the parent's.
+  uint64_t mixed_content_document = 0;
+  // The number of the navigation, a request's of the document or a
+  // traversal's, from which the Page names the request's context.
+  uint64_t navigation = 0;
+  // Whether the navigation goes on, as one to a host of a local network does.
+  bool allowed = false;
+  // Whether the navigation had followed a redirect.
+  bool had_redirect = false;
+  // In UTF-8: the URL that is mixed content, the navigation's URL before its
+  // redirects, where the navigation started, empty for none, and the URL that
+  // Chrome's browser last committed for the document that makes it mixed
+  // content, which document.open() leaves.
+  std::string mixed_content_url;
+  std::string url_before_redirects;
+  std::string source_url;
+  std::string mixed_content_document_url;
+  uint32_t source_line = 0;
+  uint32_t source_column = 0;
+};
+
+// What the headers of the response of navigation `navigation` say of its
+// document's permissions policy, kNavigationRequest for the navigation that
+// opened the Page. Its payload is the number, and Feature-Policy's node and
+// Permissions-Policy's: the messages, each a byte that is 1 for an error and
+// its text, and the entries, each its feature and its tokens, with how many
+// there are before each list, a 32-bit number, as a text's size is.
+struct PagePermissionsPolicy {
+  uint64_t navigation = kNavigationRequest;
+  PermissionsPolicyHeaders headers;
 };
 
 // A traversal of the session history to an entry of another document, which
@@ -801,6 +1134,21 @@ enum class PageDocumentSource : uint8_t {
   // the origin of the URL, which the document that started its navigation
   // has.
   kBlob = 6,
+  // A document that takes the place of its frame's current document at the
+  // same URL, in a new window of the same origin, with no navigation, for the
+  // reason that a byte after the replaced document's ID gives.
+  kReplacement = 7,
+};
+
+// Why a document of source 7 takes the place of its frame's.
+enum class PageReplacementReason : uint8_t {
+  // The result of the XSLT transform that an xml-stylesheet processing
+  // instruction of the replaced document asked for, as Blink commits it with
+  // CommitReason::kXSLT.
+  kXsltResult = 1,
+  // The string that the script of a javascript: URL gave, as Blink commits it
+  // with CommitReason::kJavascriptUrl.
+  kJavaScriptUrlResult = 2,
 };
 
 // What a navigation of type 72 is.
@@ -809,21 +1157,55 @@ enum class PageLocalNavigationKind : uint8_t {
   kAboutBlank = 0,
   // A frame's data: URL, which commits as a document of source 5.
   kDataUrl = 1,
-  // The frame's about:blank or data: URL that waited ended with no document:
-  // a download, or one that a newer navigation or document.open() canceled.
+  // The frame's about:blank, data: or blob: URL that waited ended with no
+  // document: a download of a data: URL, or one that a newer navigation or
+  // document.open() canceled.
   kEnded = 2,
+  // A blob: URL whose Blob the Page holds, of its initiator's origin, which
+  // commits as a document of source 6 from a later task, or ends with kEnded
+  // or kDownloaded. Its URL follows.
+  kBlobUrl = 3,
+  // The blob: URL that waited ended as a download, with no document, as a
+  // response that is no document does.
+  kDownloaded = 4,
+  // A blob: URL that the Page holds no Blob of for its initiator, which
+  // Chrome's browser fails with ERR_FILE_NOT_FOUND, and the frame keeps its
+  // document. Its URL follows.
+  kBlobUrlNotFound = 5,
+  // An iframe's srcdoc, which commits as a document of source 3. Its
+  // initiator is the frame's parent's document, whose policies it takes as
+  // they are now, as the browser's NavigationPolicyContainerBuilder keeps
+  // its parent's from its start.
+  kSrcdoc = 6,
 };
+
+// Whether a navigation of type 72 of `kind` ended, and so names no initiator.
+constexpr bool LocalNavigationEnded(PageLocalNavigationKind kind) {
+  return kind == PageLocalNavigationKind::kEnded ||
+         kind == PageLocalNavigationKind::kDownloaded;
+}
+
+// Whether a navigation of type 72 of `kind` names its URL.
+constexpr bool LocalNavigationNamesUrl(PageLocalNavigationKind kind) {
+  return kind == PageLocalNavigationKind::kBlobUrl ||
+         kind == PageLocalNavigationKind::kBlobUrlNotFound;
+}
 
 // The URL of Chrome's error page, kUnreachableWebDataURL.
 inline constexpr char kErrorPageUrl[] = "chrome-error://chromewebdata/";
 
 // A document that a Page has made. Its payload is the ID, a 64-bit number, the
-// source, a byte, the parent, a 64-bit number, then for a navigation's response
+// source, a byte, a byte of flags, 1 for a sandboxed origin, 2 for a
+// credentialless document, 4 for a sandbox that withholds downloads and 8 for
+// an error page whose entry holds it as its record, the
+// parent, a 64-bit number, then for a navigation's
+// response
 // the navigation's number, for an about:blank the initiator and the document
 // that it replaces, and for a srcdoc document or an error page the document
 // that it replaces, each a 64-bit number, and for a data: or blob: URL's
 // document the initiator and the document that it replaces, then the URL, the
-// rest of the payload.
+// rest of the payload, and for a replacement the document that it replaces, a
+// byte for why, and the URL, the rest of the payload.
 struct PageDocumentCommitted {
   uint64_t document = kNoDocument;
   PageDocumentSource source = PageDocumentSource::kInitialEmpty;
@@ -835,11 +1217,29 @@ struct PageDocumentCommitted {
   // For kAboutBlank, kDataUrl and kBlob: the document that started its
   // navigation.
   uint64_t initiator = kNoDocument;
-  // For kAboutBlank, kSrcdoc, kErrorPage, kDataUrl and kBlob: the frame's
-  // document that it takes the place of.
+  // For kAboutBlank, kSrcdoc, kErrorPage, kDataUrl, kBlob and kReplacement:
+  // the frame's document that it takes the place of.
   uint64_t replaces = kNoDocument;
-  // For kDataUrl and kBlob: the URL.
+  // For kReplacement: why it takes that document's place.
+  PageReplacementReason reason = PageReplacementReason::kXsltResult;
+  // For kDataUrl, kBlob and kReplacement: the URL.
   std::string url;
+  // Whether a sandbox makes its origin opaque, as it does that of every
+  // document under it.
+  bool sandboxed_origin = false;
+  // Whether its sandbox withholds downloads, which its navigations then may
+  // not start, as Blink's FrameLoader tells the browser with
+  // initiator_frame_has_download_sandbox_flag.
+  bool downloads_sandboxed = false;
+  // Whether it is credentialless, as each document under it is, as its policy
+  // container's is_credentialless says. The Page sends it for a document of
+  // no network, and the library works it out for a navigation's response.
+  bool credentialless = false;
+  // For kErrorPage: whether its frame's entry in the session history names it
+  // as the record of what a traversal to the entry repeats, the navigation
+  // that failed, as Chrome's FrameNavigationEntry keeps the URL that failed;
+  // not for a traversal's, whose entry keeps its own.
+  bool holds_record = false;
 };
 
 // Where a dedicated worker's script comes from.
@@ -871,6 +1271,18 @@ struct PageWorkerStarted {
   bool module = false;
   uint64_t request = 0;
   std::string url;
+};
+
+// network.mojom.UnencodedDigest: a digest that a response's Unencoded-Digest
+// line asserts of its body, once decoded.
+enum class PageDigestAlgorithm : uint8_t { kSha256 = 1, kSha512 = 2 };
+struct PageUnencodedDigest {
+  PageDigestAlgorithm algorithm = PageDigestAlgorithm::kSha256;
+  // 32 bytes of SHA-256, or 64 of SHA-512.
+  std::string digest;
+
+  friend bool operator==(const PageUnencodedDigest&,
+                         const PageUnencodedDigest&) = default;
 };
 
 // The response of a request, after any redirects, which the Session follows
@@ -915,6 +1327,19 @@ struct PageResponseStarted {
   // //net kept it through each redirect, which the document gives as
   // document.referrer: empty for none and for every other request.
   std::string referrer;
+  // For the navigation of a document, whether its last hop was a POST: a
+  // form's, which a 307 or a 308 keeps, or a traversal's that repeats one,
+  // as Chrome's browser keeps the method that the frame committed with
+  // last. Its back/forward cache keeps no document of a POST
+  // (kHTTPMethodNotGET), and the document's entry keeps the form's data for
+  // a reload to send again. False for every other request.
+  bool posted = false;
+  // The MIME type that the network service sniffed from the start of the
+  // body of a response that it held back, which its URLResponseHead gives
+  // Blink as the response's, and which a document then takes in place of
+  // the Content-Type line's: IsSniffedMimeType(), or empty for a response
+  // that was not sniffed.
+  std::string sniffed_mime_type;
   // The header lines, each "name: value" and a line feed, as the C API's
   // events hold them, but for Set-Cookie and Set-Cookie2.
   std::string headers;
@@ -943,6 +1368,12 @@ struct PageResponseStarted {
   int64_t first_request_start = 0;
   int64_t last_redirect_end = 0;
   int64_t critical_ch_restart = 0;
+  // an opaque response's padding, which the Cache API counts beside its size
+  // (response_padding.h), 0 for any other.
+  int64_t padding = 0;
+  // The digests that its Unencoded-Digest line asserts, as the network
+  // service parses them: at most one of each algorithm.
+  std::vector<PageUnencodedDigest> unencoded_digests;
 };
 
 // Bytes of a response's body.
@@ -1071,10 +1502,10 @@ struct PageBroadcast {
   std::string name;
   bool locked = false;
   std::string data;
-  // For kBroadcastReceived: the serialized origin of the documents that sent
-  // it, whose channels alone it reaches. Its payload starts with it, after its
-  // size.
-  std::string origin;
+  // For kBroadcastReceived: the serialized storage key of the context that
+  // sent it, whose channels alone it reaches. Its payload starts with it, after
+  // its size.
+  std::string storage_key;
 };
 
 // Where a change to a storage area comes from, as Blink's StorageAreaSource
@@ -1211,6 +1642,12 @@ struct FrameFromPage {
   std::string cookie_line;
   // kCancel.
   uint64_t cancelled = 0;
+  // kSendDeferredRequest.
+  uint64_t deferred_to_send = 0;
+  // kFollowRedirect.
+  uint64_t redirect_followed = 0;
+  // kPolicyAdded: the meta element's content.
+  std::string policy_added;
   // kCookieStoreGet.
   PageCookieStoreGet cookie_store_get;
   // kCookieStoreSet.
@@ -1227,6 +1664,12 @@ struct FrameFromPage {
   PageStorageBucketCall storage_bucket_call;
   // kDocumentCommitted.
   PageDocumentCommitted committed;
+  // kFrameAttributes: whether the frame's element is credentialless, and
+  // whether its sandbox withholds downloads, and its csp attribute, empty for
+  // none.
+  bool frame_credentialless = false;
+  bool frame_downloads_sandboxed = false;
+  std::string frame_csp_attribute;
   // kWorkerStarted.
   PageWorkerStarted worker_started;
   // kContextGone.
@@ -1235,12 +1678,18 @@ struct FrameFromPage {
   PageRequestBodyPart request_body_part;
   // kRequestBodyEnded.
   PageRequestBodyEnded request_body_ended;
+  // kUploadProgressTaken.
+  uint64_t upload_progress_taken = 0;
   // kSameDocumentNavigation: the document's new URL.
   std::string same_document_url;
-  // kAboutBlankNavigation: the document that started it, and what it is.
+  // kAboutBlankNavigation: the document that started it, what it is, how
+  // many of the initiator's policies, the first, its document takes, and the
+  // URL of a blob: one.
   uint64_t about_blank_initiator = kNoDocument;
   PageLocalNavigationKind local_navigation_kind =
       PageLocalNavigationKind::kAboutBlank;
+  uint32_t local_navigation_policy_count = 0;
+  std::string local_navigation_url;
   // kDocumentOpened: the document that opened it.
   uint64_t opener = kNoDocument;
   // kStorageBind.
@@ -1306,10 +1755,22 @@ struct FrameFromSession {
   PageStorageBucketAnswer storage_bucket_answer;
   // kRequestBodyCredit.
   PageCredit request_body_credit;
+  // kUploadProgress.
+  PageUploadProgress upload_progress;
   // kIsolation.
   PageIsolation isolation;
+  // kAgentClusterRequest.
+  PageAgentClusterRequest agent_cluster_request;
   // kRestore: the number of the traversal request.
   uint64_t restore = 0;
+  // kRedirect.
+  PageRedirect redirect;
+  // kViolation.
+  PageViolation violation;
+  // kMixedContentFound.
+  PageMixedContent mixed_content;
+  // kPermissionsPolicy.
+  PagePermissionsPolicy permissions_policy;
   // kStorageEntries.
   PageStorageEntries storage_entries;
   // kStorageKeyChanged, kStorageKeyChangeFailed, kStorageKeyDeleted and
@@ -1323,7 +1784,19 @@ struct FrameFromSession {
 // kMaxPayloadSize bytes.
 std::string EncodeFrame(PageMessage type, std::string_view payload);
 
+// Both ends speak exactly one version of the messages, kPageProtocolVersion,
+// and refuse any other, because the Page program ships beside the library,
+// built from the same tree. The build works it out as a fingerprint of the
+// files that define the bytes of a message (page_protocol_version.py), into a
+// header that only page_messages.cc reads, so a change to the messages needs no
+// change to it.
 std::string EncodeHello();
+// Why an end refuses the other's hello of `version`, naming both versions, or
+// nothing if it speaks that version too. `sender` and `receiver` name the two
+// ends, as "the Page" and "the library".
+std::optional<std::string> HelloRefusal(uint32_t version,
+                                        std::string_view sender,
+                                        std::string_view receiver);
 // With the start's connection.
 std::string EncodeStart(const PageStart& start);
 
@@ -1346,12 +1819,27 @@ std::string EncodeKnownGap(std::string_view name);
 // first.
 std::string EncodeRequest(uint64_t document, const PageRequest& request);
 std::string EncodeCancel(uint64_t number);
+std::string EncodeSendDeferredRequest(uint64_t number);
 std::string EncodeCredit(const PageCredit& credit);
 // `part`'s bytes are at most kBodyWindow bytes.
 std::string EncodeRequestBodyPart(const PageRequestBodyPart& part);
 std::string EncodeRequestBodyEnded(const PageRequestBodyEnded& ended);
 std::string EncodeRequestBodyCredit(const PageCredit& credit);
+std::string EncodeUploadProgress(const PageUploadProgress& progress);
+std::string EncodeUploadProgressTaken(uint64_t number);
 std::string EncodeIsolation(const PageIsolation& isolation);
+std::string EncodeAgentClusterRequest(const PageAgentClusterRequest& request);
+// The URL fits in a frame.
+std::string EncodeRedirect(const PageRedirect& redirect);
+std::string EncodeFollowRedirect(uint64_t number);
+std::string EncodePolicyAdded(uint64_t document, std::string_view content);
+// Whether `violation` fits in a frame, which EncodeViolation() needs.
+bool ViolationFits(const PageViolation& violation);
+std::string EncodeViolation(const PageViolation& violation);
+// Whether `found` fits in a frame, which EncodeMixedContentFound() needs.
+bool MixedContentFits(const PageMixedContent& found);
+std::string EncodeMixedContentFound(const PageMixedContent& found);
+std::string EncodePermissionsPolicy(const PagePermissionsPolicy& policy);
 std::string EncodeGetCookies(uint64_t document, uint64_t question);
 // `line` is at most kMaxCookieLineSize bytes.
 std::string EncodeSetCookie(uint64_t document, std::string_view line);
@@ -1393,6 +1881,11 @@ std::string EncodeStorageBuckets(uint64_t document,
 std::string EncodeStorageBucketsAnswer(const PageStorageBucketAnswer& answer);
 std::string EncodeBroadcastReceived(const PageBroadcast& broadcast);
 std::string EncodeDocumentCommitted(const PageDocumentCommitted& committed);
+// `csp_attribute` is at most kMaxCspAttributeSize bytes.
+std::string EncodeFrameAttributes(uint64_t document,
+                                  bool credentialless,
+                                  bool downloads_sandboxed,
+                                  std::string_view csp_attribute);
 std::string EncodeWorkerStarted(const PageWorkerStarted& started);
 std::string EncodeContextGone(uint64_t context);
 // `url` is at most kMaxPayloadSize - 8 bytes.
@@ -1407,9 +1900,13 @@ std::string EncodeDocumentStored(uint64_t document);
 std::string EncodeRestore(uint64_t number);
 std::string EncodeDocumentRestored(uint64_t document);
 std::string EncodeDocumentEvicted(uint64_t document);
+// `policy_count` is how many of the initiator's policies the document takes,
+// and `url` a blob: one's, for a kind that names it, and empty for another.
 std::string EncodeAboutBlankNavigation(uint64_t document,
                                        uint64_t initiator,
-                                       PageLocalNavigationKind kind);
+                                       PageLocalNavigationKind kind,
+                                       uint32_t policy_count,
+                                       std::string_view url = {});
 std::string EncodeDocumentOpened(uint64_t document, uint64_t opener);
 std::string EncodeStorageBind(uint64_t document, const PageStorageBind& bind);
 std::string EncodeStorageGetAll(const PageStorageGetAll& get_all);

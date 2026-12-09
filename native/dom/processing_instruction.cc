@@ -7,13 +7,21 @@
 #include "base/strings/strcat.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_state.h"
+#include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_processing_instruction.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/document_xslt.h"
 #include "mitto/dom/markup_serializer.h"
 #include "mitto/dom/qualified_name.h"
+#include "mitto/dom/resource_fetcher.h"
+#include "mitto/dom/window.h"
+#include "mitto/dom/xsl_style_sheet.h"
+#include "mitto/dom/xsl_style_sheet_resource.h"
 #include "third_party/icu/source/common/unicode/uchar.h"
 #include "third_party/icu/source/common/unicode/utf16.h"
+#include "url/url_constants.h"
+#include "v8/include/cppgc/visitor.h"
 
 namespace mitto {
 
@@ -313,6 +321,193 @@ const bindings::WrapperTypeInfo* ProcessingInstruction::GetWrapperTypeInfo()
   return &bindings::V8ProcessingInstruction::kWrapperTypeInfo;
 }
 
+void ProcessingInstruction::Trace(cppgc::Visitor* visitor) const {
+  visitor->Trace(resource_);
+  visitor->Trace(sheet_);
+  CharacterData::Trace(visitor);
+}
+
+bool ProcessingInstruction::IsXMLStylesheet() const {
+  return target_ == u"xml-stylesheet" && GetDocument().DefaultView() &&
+         ParentNode() == &GetDocument();
+}
+
+bool ProcessingInstruction::IsLoading() const {
+  // A sheet's imports and includes load as it parses, so it never loads
+  // after that.
+  return loading_;
+}
+
+Node::InsertionNotificationRequest ProcessingInstruction::InsertedInto(
+    Node& insertion_point) {
+  CharacterData::InsertedInto(insertion_point);
+  if (!insertion_point.IsConnected()) {
+    return InsertionNotificationRequest::kInsertionDone;
+  }
+  return InsertionNotificationRequest::
+      kInsertionShouldCallDidNotifySubtreeInsertions;
+}
+
+void ProcessingInstruction::DidNotifySubtreeInsertionsToDocument() {
+  CharacterData::DidNotifySubtreeInsertionsToDocument();
+  std::u16string href;
+  const bool is_valid = CheckStyleSheet(href);
+  DocumentXslt::ProcessingInstructionInsertedIntoDocument(GetDocument(), *this);
+  if (is_valid) {
+    ProcessStylesheet(href);
+  }
+}
+
+void ProcessingInstruction::RemovedFrom(Node& insertion_point) {
+  CharacterData::RemovedFrom(insertion_point);
+  if (!insertion_point.IsConnected()) {
+    return;
+  }
+  DocumentXslt::ProcessingInstructionRemovedFromDocument(GetDocument(), *this);
+  sheet_ = nullptr;
+  ClearResource();
+}
+
+bool ProcessingInstruction::CheckStyleSheet(std::u16string& href) {
+  if (!IsXMLStylesheet()) {
+    return false;
+  }
+  const std::u16string type = GetAttribute(u"type").value_or(u"");
+  is_css_ = type.empty() || type == u"text/css";
+  is_xsl_ = type == u"text/xml" || type == u"text/xsl" ||
+            type == u"application/xml" || type == u"application/xhtml+xml" ||
+            type == u"application/rss+xml" || type == u"application/atom+xml";
+  if (!is_css_ && !is_xsl_) {
+    return false;
+  }
+  // XSLTProcessor::IsXSLTEnabled(), which each Persona's seed leaves on.
+  if (is_xsl_) {
+    v8::Isolate* const isolate = v8::Isolate::TryGetCurrent();
+    const bindings::RuntimeFeatureSet* const features =
+        isolate ? bindings::PerIsolateData::FeaturesOf(isolate) : nullptr;
+    if (!features || !features->IsEnabled(bindings::RuntimeFeature::kXSLT)) {
+      is_xsl_ = false;
+      return false;
+    }
+  }
+  href = GetAttribute(u"href").value_or(u"");
+  // An alternate sheet needs a title.
+  return GetAttribute(u"alternate").value_or(u"") != u"yes" ||
+         !GetAttribute(u"title").value_or(u"").empty();
+}
+
+void ProcessingInstruction::ProcessStylesheet(const std::u16string& href) {
+  ClearResource();
+  // A sheet of CSS loads nothing yet (M9), and neither does one whose href
+  // names an element of the document: Blink makes an embedded sheet with no
+  // tree, which no transform compiles.
+  if (!is_xsl_ || (!href.empty() && href.front() == u'#')) {
+    return;
+  }
+  Document& document = GetDocument();
+  FetchParameters params;
+  params.url = document.CompleteUrl(href);
+  params.type = ResourceType::kXSLStyleSheet;
+  params.mode = FetchMode::kSameOrigin;
+  params.credentials = FetchCredentialsMode::kInclude;
+  // ResourceLoaderOptions' initiator_info for a processing instruction.
+  params.initiator_name = u"processinginstruction";
+  loading_ = true;
+  // BaseFetchContext::CanRequest() refuses a URL of another origin in mode
+  // same-origin, with Blink's console error, and the resource that it gives
+  // instead fails at once, as one that a fetch never starts for does here.
+  Window* const window = document.DefaultView();
+  // ResourceFetcher holds it to the report-only policies before CanRequest()
+  // refuses it for its origin, as RequestResource() does for one that it lets
+  // through.
+  // A document that freezes refuses it then, with an entry of its own, and
+  // CanRequest() asks no mode of a data: URL, so the enforced policies hold
+  // one, with an entry of its own, before the Page refuses it for its origin.
+  bool refused = false;
+  if (window && params.url.is_valid() &&
+      !RequestUrlOrigin(params.url)
+           .IsSameOriginWith(window->GetSecurityOrigin())) {
+    window->CheckCSPForRequest(ContentSecurityPolicy::RequestContext::kXslt,
+                               params.url);
+    refused = document.RefusesRequestWhileFreezing(params.url) ||
+              (params.url.SchemeIs(url::kDataScheme) &&
+               !window->AllowedByEnforcedCSP(
+                   ContentSecurityPolicy::RequestContext::kXslt, params.url));
+    if (refused) {
+      window->AddBlockedResourceTiming(params.url, params.initiator_name,
+                                       /*render_blocking=*/false);
+    }
+  }
+  Resource* const resource =
+      window && params.url.is_valid() && !refused &&
+              CanRequestInModeSameOrigin(*window, params.url)
+          ? document.Fetcher().RequestResource(params)
+          : nullptr;
+  if (!resource) {
+    loading_ = false;
+    sheet_ = bindings::MakeGarbageCollected<XSLStyleSheet>(nullptr, this,
+                                                           params.url);
+    sheet_->ParseString(std::u16string());
+    SheetLoaded();
+    return;
+  }
+  resource_ = resource;
+  resource->AddClient(this);
+}
+
+void ProcessingInstruction::UpdateStylesheetIfNeeded() {
+  if (!IsXMLStylesheet()) {
+    return;
+  }
+  sheet_ = nullptr;
+  std::u16string href;
+  if (CheckStyleSheet(href)) {
+    ProcessStylesheet(href);
+  }
+}
+
+void ProcessingInstruction::ClearResource() {
+  loading_ = false;
+  if (Resource* const resource = resource_.Get()) {
+    resource_ = nullptr;
+    resource->RemoveClient(this);
+  }
+}
+
+void ProcessingInstruction::NotifyFinished(Resource& resource) {
+  if (&resource != resource_.Get()) {
+    return;
+  }
+  resource_ = nullptr;
+  resource.RemoveClient(this);
+  if (!IsConnected()) {
+    loading_ = false;
+    return;
+  }
+  // The load event waits while the sheet parses, which loads its imports and
+  // includes, and while its document's transform may run.
+  const cppgc::Persistent<Document> document = &GetDocument();
+  document->IncrementLoadEventDelayCount();
+  // XSLStyleSheetResource's sheet: its body, decoded as XML is, or nothing for
+  // a load that failed, by its status too, or that gave no body.
+  const FetchResponseHead& head = resource.Response();
+  const GURL final_url = head.url.empty() ? resource.Url() : GURL(head.url);
+  sheet_ =
+      bindings::MakeGarbageCollected<XSLStyleSheet>(nullptr, this, final_url);
+  sheet_->ParseString(resource.ErrorOccurred() || resource.Body().empty()
+                          ? std::u16string()
+                          : DecodeXslStyleSheet(head, resource.Body()));
+  loading_ = false;
+  SheetLoaded();
+  document->DecrementLoadEventDelayCountAndCheckLoadEvent();
+}
+
+void ProcessingInstruction::SheetLoaded() {
+  if (!IsLoading() && is_xsl_) {
+    DocumentXslt::SheetLoaded(GetDocument(), *this);
+  }
+}
+
 uint16_t ProcessingInstruction::GetNodeType() const {
   return kProcessingInstructionNode;
 }
@@ -327,6 +522,21 @@ Node* ProcessingInstruction::CloneWithoutChildren(Document& document) const {
 
 void ProcessingInstruction::DidChangeData() {
   attributes_dirty_ = true;
+  // Its sheet loads again as the data now says, and the document's
+  // transform hears whether it is one of XSLT.
+  const bool was_xsl = is_xsl_;
+  std::u16string href;
+  CheckStyleSheet(href);
+  if (IsConnected()) {
+    if (was_xsl && !is_xsl_) {
+      DocumentXslt::ProcessingInstructionRemovedFromDocument(GetDocument(),
+                                                             *this);
+    } else if (!was_xsl && is_xsl_) {
+      DocumentXslt::ProcessingInstructionInsertedIntoDocument(GetDocument(),
+                                                              *this);
+    }
+  }
+  UpdateStylesheetIfNeeded();
 }
 
 void ProcessingInstruction::ProcessAttributesIfNeeded() {
@@ -437,6 +647,7 @@ void ProcessingInstruction::UpdateDataFromAttributes() {
     data += u'"';
   }
   SetDataWithoutUpdate(data);
+  UpdateStylesheetIfNeeded();
 }
 
 }  // namespace mitto

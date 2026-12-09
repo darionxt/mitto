@@ -21,14 +21,19 @@
 
 #include <array>
 #include <memory>
+#include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
+#include "base/functional/callback.h"
 #include "base/memory/raw_ptr.h"
+#include "base/memory/scoped_refptr.h"
 #include "build/build_config.h"
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/dom/execution_context.h"
+#include "mitto/dom/remote_window.h"
 #include "mitto/dom/window_properties.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
@@ -58,10 +63,12 @@ class CookieStore;
 class Storage;
 class Crypto;
 class CustomElementRegistry;
+class DeferredFetches;
 class Document;
 class DocumentLoadTiming;
 class Element;
 class Event;
+class FetchLaterResult;
 class Frame;
 class History;
 class IDBFactory;
@@ -77,6 +84,7 @@ class Performance;
 class Scheduler;
 class Screen;
 class StyleMedia;
+class TrustedTypePolicyFactory;
 class Viewport;
 class VisualViewport;
 
@@ -85,6 +93,8 @@ class Window final : public WindowProperties, public ExecutionContext {
   static Window* Create();
   // The Window of the isolate's current context.
   static Window& Current();
+  // ExecutionContext::OfReceiver(), of a member that windows alone have.
+  static Window& OfReceiver();
   // The window of `context`, as ExecutionContext::From() finds it, or null
   // for a context of none or of a worker.
   static Window* From(v8::Isolate* isolate, v8::Local<v8::Context> context);
@@ -96,12 +106,49 @@ class Window final : public WindowProperties, public ExecutionContext {
   static Window* Incumbent();
   // Whether `accessing_context` may access the window that `accessed_object`,
   // a global proxy, gives, as bind_gen's AccessCheckCallback() of Window asks
-  // BindingSecurity::ShouldAllowAccessTo(): for a window of the same origin.
-  // V8 asks for contexts of different security tokens, such as that of a
-  // window that its frame navigated away from, which loses its token.
+  // BindingSecurity::ShouldAllowAccessTo(): for a window of the same origin and
+  // agent cluster (CanAccess()). V8 asks for contexts of different security
+  // tokens, such as that of a window that its frame navigated away from, which
+  // loses its token.
   static bool AccessCheckCallback(v8::Local<v8::Context> accessing_context,
                                   v8::Local<v8::Object> accessed_object,
                                   v8::Local<v8::Value> data);
+  // BindingSecurity::CanAccessWindow(): whether a script of `accessing` may
+  // reach `target`, which needs its origin-domain and its agent cluster, as
+  // SecurityOrigin::CanAccess() compares their agent cluster IDs, and Chrome
+  // has a window of another one in another process. Its origin-domain is
+  // its origin, or once document.domain set the domain of either, the
+  // scheme and the domain, which both must have set alike.
+  static bool CanAccess(const Window& accessing, const Window& target);
+  // SecurityOrigin::CanAccess() of the origins of the frames of `accessing`
+  // and `target`, which Blink asks of a frame that it may have only
+  // replicated from another process, whose origin has no domain that
+  // document.domain set (DomainSeenFrom()): the same origin where neither
+  // set one, else CanAccess(). It sees both from the process of `viewer`,
+  // whose script asks, or of `accessing` without one.
+  static bool CanAccessFrame(const Window& accessing, const Window& target);
+  static bool CanAccessFrame(const Window& accessing,
+                             const Window& target,
+                             const Window& viewer);
+  // SecurityOrigin::CanAccess() of a SecurityOrigin that Blink makes for
+  // `url`, which has no domain: of this window's origin, unless
+  // document.domain set this window's.
+  bool CanAccessOriginOf(const GURL& url) const;
+  // The domain that document.domain set on this window's origin, as a script
+  // of `accessing` sees it: none for a window in another process, whose
+  // origin Blink has only replicated, or of no document yet.
+  const std::string* DomainSeenFrom(const Window& accessing) const;
+  // BindingSecurity::FailedAccessCheckFor(): throws the SecurityError that a
+  // script of the current context gets for a property of the window that
+  // `holder`, its global proxy, wraps, as the cross-origin interceptors throw
+  // it (cross_origin_properties.h) and V8 through the isolate's failed access
+  // check callback. A Page's windows have one WindowAgentFactory, so it is the
+  // error of a "restricted" frame only where a window in the caller's process,
+  // or the caller, has lost its frame.
+  static void FailedAccessCheckFor(v8::Isolate* isolate,
+                                   v8::Local<v8::Object> holder);
+  // The same for `target`, as for the window of a Location that `holder` is.
+  static void FailedAccessCheckFor(v8::Isolate* isolate, const Window& target);
 
   Window();
   ~Window() override;
@@ -110,8 +157,14 @@ class Window final : public WindowProperties, public ExecutionContext {
   void Trace(cppgc::Visitor* visitor) const override;
 
   // The members of the interface.
-  Window* WindowForBinding() { return this; }
-  Window* Self() { return this; }
+  //
+  // DOMWindow::window(), self() and frames(): the window of its frame, which
+  // is itself, and none once it has lost its frame, as a removed frame's
+  // window has, but for the Page program's window given a script, which has
+  // none. A script that reads the property gets what the global proxy holds
+  // ([CachedAccessor=kWindowProxy]); only a call of the getter comes here.
+  Window* WindowForBinding() { return Self(); }
+  Window* Self() { return frame_ || HasContext() ? this : nullptr; }
   mitto::Document* Document() const { return document_.Get(); }
   mitto::Performance* Performance() override;
   // The document's.
@@ -146,9 +199,9 @@ class Window final : public WindowProperties, public ExecutionContext {
   // itself for frames, its top-level frame's window, its parent frame's, or
   // its own for a top-level window, which has no opener. A window that has
   // lost its frame, as one whose document a navigation replaced, has neither
-  // top nor parent, and no children. The Page program given a script has no
-  // frame, and its window is a top-level one.
-  Window* Frames() { return this; }
+  // frames, top nor parent, and no children. The Page program given a script
+  // has no frame, and its window is a top-level one.
+  Window* Frames() { return Self(); }
   uint32_t Length() const;
   Window* Top();
   Window* Parent();
@@ -160,10 +213,33 @@ class Window final : public WindowProperties, public ExecutionContext {
   // of another origin than that document, as [CheckSecurity=ReturnValue]
   // checks it.
   Element* FrameElement() const;
+  // DOMWindow::CrossDocumentAccessPolicy: whether the two windows' frames are
+  // of one WindowAgentFactory, which the messages below tell a "restricted"
+  // frame by.
+  enum class CrossDocumentAccessPolicy { kAllowed, kDisallowed };
+  // DOMWindow::SanitizedCrossDomainAccessErrorMessage(): the message of the
+  // SecurityError that a script of `accessing` gets for the window, which
+  // names its own origin alone, or an empty one for a window that has lost its
+  // frame, or for a caller whose document has no URL, which gets DOMException's
+  // default.
+  std::u16string SanitizedCrossDomainAccessErrorMessage(
+      const Window* accessing,
+      CrossDocumentAccessPolicy cross_document_access) const;
+  // DOMWindow::CrossDomainAccessErrorMessage(): what the console says of that
+  // error, which names both origins and why one may not reach the other, or
+  // nothing where the one above is empty.
+  std::u16string CrossDomainAccessErrorMessage(
+      const Window* accessing,
+      CrossDocumentAccessPolicy cross_document_access) const;
   // DOMWindow::closed(): whether the window has lost its frame, as one whose
   // frame went or whose document a navigation replaced. The Page program's own
   // window, which has no frame, is open.
   bool Closed() const { return !frame_ && !HasContext(); }
+  // LocalDOMWindow::stop(): the window's frame stops loading, as
+  // FrameLoader::StopAllLoaders() has it with abort_client: its frames', its
+  // document's parse and fetches, and the navigation that waits. A window
+  // without a frame stops nothing.
+  void Stop();
   // The name of the window's browsing context, which it keeps across its
   // documents, and which a window without a frame does not have.
   std::u16string Name() const;
@@ -173,10 +249,26 @@ class Window final : public WindowProperties, public ExecutionContext {
                             bindings::ExceptionState& exception_state);
   std::u16string Origin() const override;
   bool IsSecureContextForBindings() const override;
+  bool AllowsHighEntropyValues() override;
   // WindowOrWorkerGlobalScope::crossOriginIsolated().
   bool CrossOriginIsolated() const { return CrossOriginIsolatedCapability(); }
-  // Chrome keys agent clusters by origin by default.
-  bool OriginAgentCluster() const { return true; }
+  // Whether its agent cluster is cross-origin isolated, its page's, which its
+  // capability ANDs with its document's cross-origin-isolated feature.
+  bool AgentCrossOriginIsolated() const { return agent_cross_origin_isolated_; }
+  void SetAgentCrossOriginIsolated(bool isolated) {
+    agent_cross_origin_isolated_ = isolated;
+  }
+  // LocalDOMWindow::credentialless(): its document's policy container's.
+  bool Credentialless() const;
+  // LocalDOMWindow::originAgentCluster(): whether its agent cluster is keyed
+  // by its origin.
+  bool OriginAgentCluster() const { return AgentClusterOriginKeyed(); }
+  // Whether its document is in a process of its origin's own, which Chrome
+  // gives an origin whose Origin-Agent-Cluster header asked for an
+  // origin-keyed agent cluster and got it, rather than its site's.
+  void SetInOriginKeyedProcess(bool origin_keyed) {
+    in_origin_keyed_process_ = origin_keyed;
+  }
   bool OffscreenBuffering() const { return true; }
   CrashReportContext* CrashReport();
   mitto::Location* Location();
@@ -192,6 +284,11 @@ class Window final : public WindowProperties, public ExecutionContext {
   mitto::StyleMedia* StyleMedia();
   mitto::Navigation* Navigation();
   CustomElementRegistry* CustomElements();
+  // Its registry if CustomElements() has made it, as Blink's
+  // MaybeCustomElements().
+  CustomElementRegistry* ExistingCustomElements() const {
+    return custom_elements_.Get();
+  }
   uint32_t RequestIdleCallback(v8::Local<v8::Function> callback,
                                const bindings::IdleRequestOptions& options);
   void CancelIdleCallback(uint32_t handle);
@@ -211,6 +308,9 @@ class Window final : public WindowProperties, public ExecutionContext {
   mitto::CookieStore* GetCookieStoreIfExists() const {
     return cookie_store_.Get();
   }
+  // trustedTypes: the policy factory of this global, made the first time, as
+  // Blink's keeps one for its execution context.
+  TrustedTypePolicyFactory* TrustedTypes();
   // GlobalCacheStorage::caches(): the window's CacheStorage, made the first
   // time, or null after throwing a SecurityError for a document whose origin
   // may not reach caches.
@@ -219,6 +319,17 @@ class Window final : public WindowProperties, public ExecutionContext {
   // time, which a document whose origin may not reach IndexedDB has too: its
   // calls throw.
   IDBFactory* IndexedDB();
+  // fetchLater(), as fetch_later.h says.
+  FetchLaterResult* FetchLater(const bindings::RequestOrUSVString& input,
+                               const bindings::DeferredRequestInit& init,
+                               bindings::ExceptionState& exception_state);
+  // The deferred requests of fetchLater() that have not gone yet, made the
+  // first time.
+  const scoped_refptr<DeferredFetches>& GetDeferredFetches();
+  // Those requests, or null before the first.
+  const DeferredFetches* FindDeferredFetches() const {
+    return deferred_fetches_.get();
+  }
   // WindowLocalStorage and WindowSessionStorage, in dom_window_storage.cc.
   mitto::Storage* LocalStorage(bindings::ExceptionState& exception_state);
   mitto::Storage* SessionStorage(bindings::ExceptionState& exception_state);
@@ -251,9 +362,14 @@ class Window final : public WindowProperties, public ExecutionContext {
 
   // ExecutionContext:
   bool IsWindow() const override;
+  FetchReferrerPolicy GetReferrerPolicy() const override;
   std::u16string Url() const override;
   EventTarget* ErrorEventTarget() override;
+  ContentSecurityPolicy* GetContentSecurityPolicy() override;
+  TrustedTypePolicyFactory* GetTrustedTypes() override;
   url::Origin GetSecurityOrigin() const override;
+  url::Origin AgentClusterOrigin() const override;
+  std::string StorageKey() const override;
   GURL CompleteUrl(std::u16string_view url) const override;
   GURL BaseUrl() const override;
   // The timers of geolocation's requests count too.
@@ -264,6 +380,10 @@ class Window final : public WindowProperties, public ExecutionContext {
   // Whether it has its document yet, which it has once its context is made
   // and set up.
   bool HasDocument() const { return document_; }
+  // LocalDOMWindow::CanExecuteScripts(): whether its document's sandbox lets
+  // scripts run. One that is about to run and may not is said to be blocked
+  // in the console.
+  bool CanExecuteScripts(bool about_to_execute);
   // Makes `document` the window's, and the window its document's.
   void SetDocument(mitto::Document* document);
   // Makes the global proxy and the global object of `context`, which was made
@@ -271,6 +391,10 @@ class Window final : public WindowProperties, public ExecutionContext {
   // LocalWindowProxy::SetupWindowPrototypeChain() does.
   void AssociateWithContext(v8::Isolate* isolate,
                             v8::Local<v8::Context> context);
+  // The context of the global proxy that is the window's wrapper, or empty
+  // once the frame's next window has it, so that nothing takes that window's
+  // context for this one's. A removed frame's window keeps it.
+  v8::MaybeLocal<v8::Context> ContextOfGlobalProxy(v8::Isolate* isolate);
   // The entry of the session history that the window's document is at, as
   // Blink's DocumentLoader holds its HistoryItem: what history.state and
   // scrollRestoration read. None for a window that no Page program loaded,
@@ -285,8 +409,34 @@ class Window final : public WindowProperties, public ExecutionContext {
 
   // The window's frame, which the Page sets while the window is its frame's,
   // and clears once another window takes its place.
-  void SetFrame(mitto::Frame* frame) { frame_ = frame; }
+  void SetFrame(mitto::Frame* frame) {
+    lost_frame_ = !frame && (frame_ || lost_frame_);
+    frame_ = frame;
+  }
   mitto::Frame* GetFrame() const { return frame_; }
+  // Whether the window has lost the frame that it had, as the window of a
+  // removed, closed or replaced frame has, whose document Blink shuts down,
+  // but for one that the back/forward cache keeps. The standalone program's
+  // window, which never has a frame, has not.
+  bool LostFrame() const { return lost_frame_ && !IsInBackForwardCache(); }
+
+  // Frame::ScheduleFormSubmission(): the form submission planned for the
+  // window's frame, which runs `navigate` from a task of the DOM manipulation
+  // task source of `tasks`, the target's or, for a target of another process,
+  // the form's, unless a newer one or CancelFormSubmission() has canceled it.
+  // Returns its number, for CancelFormSubmission(number), which cancels it
+  // only while it is the one planned.
+  uint64_t ScheduleFormSubmission(WindowTasks* tasks,
+                                  base::OnceClosure navigate);
+  void CancelFormSubmission() { planned_form_submission_ = 0; }
+  // Frame::IsFormSubmissionPending(): a form's submission has planned the
+  // navigation of the window's frame, which has not started yet.
+  bool IsFormSubmissionPending() const { return planned_form_submission_ != 0; }
+  void CancelFormSubmission(uint64_t number) {
+    if (planned_form_submission_ == number) {
+      planned_form_submission_ = 0;
+    }
+  }
   // What drops the window's document from the back/forward cache that keeps
   // it, which the Page sets while the cache does: once a script tries to run
   // in its context, as Blink's LocalFrame::EvictFromBackForwardCache() does
@@ -299,6 +449,36 @@ class Window final : public WindowProperties, public ExecutionContext {
       back_forward_cache_eviction_.Run();
     }
   }
+  // AddConsoleMessage() with Blink's discard_duplicates: nothing for a window
+  // of no frame, or for a text that its page's console has had before, as
+  // AddPolicyMessage() keeps them.
+  void AddConsoleMessageDiscardingDuplicates(ConsoleLevel level,
+                                             std::string text) {
+    AddPolicyMessage(level, std::move(text), /*discard_duplicate=*/true);
+  }
+  // The same as AddConsoleMessage(), of a permissions policy: nothing for a
+  // window of no frame, or for one that has been said so before, if a duplicate
+  // is to be discarded, as FrameConsole discards it.
+  void AddPolicyMessage(ConsoleLevel level,
+                        std::string text,
+                        bool discard_duplicate);
+  // Whether its frame is under another.
+  bool IsInFrame() const;
+  // How many times the origin changes from its document's up to the top-level
+  // frame's, through each frame between.
+  size_t OriginChangesToTop() const;
+  // LocalFrame::IsSameOrigin() negated: whether its origin differs from the
+  // top-level frame's.
+  bool IsCrossOriginToTop() const;
+  // Frame::IsCrossOriginToOutermostMainFrame() negated: whether its origin
+  // may access the top-level frame's (CanAccessFrame()), which
+  // document.domain changes.
+  bool CanAccessTop() const;
+  // The process that Chrome has its document in.
+  RendererProcess Process() const;
+  // Puts its document in `process`, another than its origin's, as Chrome puts
+  // a frame's error page in its process of error pages.
+  void SetProcess(RendererProcess process) { process_ = std::move(process); }
   // What a navigation of the window's frame to another document asks the
   // Session through. Without one, as in the Page program given a script or
   // once the context is gone, such a navigation does not start.
@@ -308,7 +488,9 @@ class Window final : public WindowProperties, public ExecutionContext {
   NavigationClient* GetNavigationClient() const { return navigation_client_; }
   // The idle callbacks of the window's context, which go with it, as its
   // timers do.
-  void SetIdleTasks(IdleTaskController* idle_tasks) { idle_tasks_ = idle_tasks; }
+  void SetIdleTasks(IdleTaskController* idle_tasks) {
+    idle_tasks_ = idle_tasks;
+  }
   // How many idle callbacks wait.
   size_t IdleCallbackCount() const;
   // The animation frame callbacks of the window's context, which go with it,
@@ -351,6 +533,9 @@ class Window final : public WindowProperties, public ExecutionContext {
   Modulator* GetModulator() override;
 
  private:
+  // EventTarget:
+  void ListenersChanged(std::u16string_view type) override;
+
   // The window's bars, each an object of its own, as Blink's are.
   enum BarKind : size_t {
     kLocationbar,
@@ -383,7 +568,11 @@ class Window final : public WindowProperties, public ExecutionContext {
   cppgc::Member<mitto::Scheduler> scheduler_;
   cppgc::Member<mitto::CookieStore> cookie_store_;
   cppgc::Member<mitto::CacheStorage> caches_;
+  cppgc::Member<TrustedTypePolicyFactory> trusted_types_;
   cppgc::Member<IDBFactory> indexed_db_;
+  bool agent_cross_origin_isolated_ = false;
+  bool in_origin_keyed_process_ = false;
+  std::optional<RendererProcess> process_;
   cppgc::Member<mitto::Storage> local_storage_;
   cppgc::Member<mitto::Storage> session_storage_;
   cppgc::Member<DocumentLoadTiming> document_load_timing_;
@@ -391,11 +580,16 @@ class Window final : public WindowProperties, public ExecutionContext {
   raw_ptr<NavigationClient> navigation_client_ = nullptr;
   std::unique_ptr<HistoryItem> current_history_item_;
   raw_ptr<mitto::Frame> frame_ = nullptr;
+  bool lost_frame_ = false;
+  // The form submission planned now, 0 for none, and the last one numbered.
+  uint64_t planned_form_submission_ = 0;
+  uint64_t last_form_submission_ = 0;
   base::RepeatingClosure back_forward_cache_eviction_;
   // The name of the Page program's own window, which has no frame to keep it.
   std::u16string frameless_name_;
   raw_ptr<IdleTaskController> idle_tasks_ = nullptr;
   raw_ptr<AnimationFrameController> animation_frames_ = nullptr;
+  scoped_refptr<DeferredFetches> deferred_fetches_;
 };
 
 }  // namespace mitto

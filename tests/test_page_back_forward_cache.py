@@ -6,6 +6,8 @@ A local server serves each page. Each test goes through both APIs, and needs a n
 beside it, as CI's native job installs it on every Host.
 """
 
+import base64
+import hashlib
 import threading
 from collections.abc import Iterator
 from typing import Any
@@ -162,6 +164,51 @@ def test_a_no_store_page_whose_script_had_a_no_store_response_is_not_kept(
         assert _next_document(page) == PageNavigation(url=first, status=200)
         assert page.evaluate("[window.marker ?? null, log]") == [None, ["pageshow:false"]]
     assert len(server.headers_of("/ns")) == 2
+
+
+def test_a_no_store_page_whose_script_checked_a_storable_responses_integrity_is_kept(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    # Blink's ThreadableLoader::ResponseReceived() keeps a page out for a no-store response alone, whatever the
+    # integrity check that reads it.
+    first = server.page("/ns", "<title>NS</title>" + _LOGGING, _NO_STORE)
+    second = server.page("/b", "<title>B</title>")
+    server.route("/fetched", b"x", "text/plain")
+    integrity = "sha256-" + base64.b64encode(hashlib.sha256(b"x").digest()).decode()
+
+    with _open_page(session, first) as page:
+        page.evaluate(
+            f"fetch('/fetched', {{integrity: '{integrity}'}}).then(r => r.text())"
+            ".then(() => { window.marker = 1; location.href = '/b'; return 0; })"
+        )
+        assert _next_document(page).url == second
+        page.evaluate("history.back()")
+        assert _next_document(page) == PageNavigation(url=first, status=200, restored=True)
+        assert page.evaluate("[window.marker, log]") == [1, _KEPT_AND_BACK]
+    assert len(server.headers_of("/ns")) == 1
+
+
+@pytest.mark.parametrize(("location", "kept"), [(True, True), (False, False)], ids=["redirect", "no-location"])
+def test_a_no_store_redirect_that_a_manual_fetch_stops_at_keeps_a_no_store_page_in(
+    session: mitto.Session, server: RecordingServer, location: bool, kept: bool
+) -> None:
+    # Blink's FetchManager::Loader::WillFollowRedirect() makes the response of a redirect that mode manual stops at, so
+    # ThreadableLoader::ResponseReceived(), which keeps a page out for no-store, never sees it. A 302 without a Location
+    # is no redirect to //net, and comes to ResponseReceived() as any response does.
+    first = server.page("/ns", "<title>NS</title>" + _LOGGING, _NO_STORE)
+    second = server.page("/b", "<title>B</title>")
+    server.routes["/redirect"] = Route(b"", 302, [*_NO_STORE, *([("Location", "/b")] if location else [])])
+
+    with _open_page(session, first) as page:
+        page.evaluate(
+            "fetch('/redirect', {redirect: 'manual'})"
+            ".then(r => { window.marker = r.type; location.href = '/b'; return 0; })"
+        )
+        assert _next_document(page).url == second
+        page.evaluate("history.back()")
+        assert _next_document(page) == PageNavigation(url=first, status=200, restored=kept)
+        assert page.evaluate("window.marker ?? null") == ("opaqueredirect" if kept else None)
+    assert len(server.headers_of("/ns")) == (1 if kept else 2)
 
 
 def test_a_traversal_into_the_browsing_instance_of_the_page_it_leaves_does_not_keep_that_page(
@@ -402,6 +449,63 @@ def test_a_keepalive_request_outlives_the_eviction_of_its_page(session: mitto.Se
         assert page.evaluate("window.marker ?? null") is None
 
 
+def test_a_keepalive_redirect_that_waits_in_a_kept_page_goes_on_as_the_page_is_evicted(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    first = server.page("/a", "<title>A</title>" + _LOGGING)
+    second = server.page("/b", "<title>B</title>")
+    held = threading.Event()
+    redirected = threading.Event()
+    written = threading.Event()
+    server.routes["/keep"] = Route(b"", 302, [("Location", "/big")], hold=held, written=redirected)
+    server.routes["/big"] = Route(
+        b"x" * (32 * 1024 * 1024), headers=[("Content-Type", "application/octet-stream")], written=written
+    )
+
+    with _open_page(session, first) as page:
+        page.evaluate(
+            "window.bc = new BroadcastChannel('x'); bc.onmessage = () => 0;"
+            " fetch('/keep', {keepalive: true}).catch(() => 0);"
+            " setTimeout(() => { location.href = '/b'; }, 200); 0"
+        )
+        assert _next_document(page).url == second
+        # The redirect comes while the page is in the cache, whose frozen window holds it, as Blink's loaders buffer
+        # what comes while their frame is frozen: the Session has had it for some time once the server has written it.
+        held.set()
+        assert redirected.wait(TIMEOUT_SECONDS)
+        _wait(page, 400)
+        assert not server.wait_for_path("/big", timeout=0)
+        # Evicted, the page lets the request go without an answer, and the Session follows the redirect itself and
+        # reads the body that it leads to to its end, as Chrome's browser finishes a keepalive request without its
+        # renderer.
+        page.evaluate("new BroadcastChannel('x').postMessage(1); 0")
+        assert server.wait_for_path("/big")
+        assert written.wait(TIMEOUT_SECONDS)
+
+
+def test_a_kept_page_sends_its_deferred_requests_as_it_goes_in(session: mitto.Session, server: RecordingServer) -> None:
+    # Chrome 157's FetchLaterManager sends each as its context enters the cache, once the next page has been asked for,
+    # where send_on_enter_bfcache is on by default, and the page that comes back says it was activated.
+    first = server.page("/a", "<title>A</title>" + _LOGGING)
+    second = server.page("/b", "<title>B</title>")
+    server.route("/soon", b"", "text/plain")
+    server.route("/later", b"", "text/plain")
+
+    with _open_page(session, first) as page:
+        page.evaluate(
+            "window.later = fetchLater('/later', {activateAfter: 600000});"
+            " window.soon = fetchLater('/soon', {activateAfter: 0}); 0"
+        )
+        assert server.wait_for_path("/soon")
+        page.evaluate("location.href = '/b'; 0")
+        assert _next_document(page).url == second
+        assert server.wait_for_path("/later")
+        assert [path for path in server.paths() if path in ("/soon", "/b", "/later")] == ["/soon", "/b", "/later"]
+        page.evaluate("history.back()")
+        assert _next_document(page) == PageNavigation(url=first, status=200, restored=True)
+        assert page.evaluate("[log.at(-1), later.activated, soon.activated]") == ["pageshow:true", True, True]
+
+
 def test_a_traversal_lets_the_kept_pages_of_the_browsing_instance_it_goes_into_go(
     session: mitto.Session, server: RecordingServer
 ) -> None:
@@ -471,6 +575,24 @@ def test_a_restore_goes_on_though_a_listener_prunes_its_entry(session: mitto.Ses
         page.evaluate("history.back()")
         assert _next_document(page) == PageNavigation(url=first + "?pushed", status=200, restored=True)
         assert page.evaluate(state) == ["/a?pushed", "A", ["/a", "/a?pushed", "/b"], 1]
+
+
+def test_a_restore_goes_on_after_a_javascript_url_result_that_commits_first(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    first = server.page("/a", "<title>A</title>")
+    second = server.page("/b", "<title>B</title>")
+
+    with _open_page(session, first) as page:
+        page.evaluate("window.marker = 'A'; location.href = '/b'; 0")
+        assert _next_document(page).url == second
+        # The javascript: URL's result takes the page's place before the traversal's restore comes, as Chrome 157
+        # commits it, and its script runs, and the kept page comes back after it all the same.
+        page.evaluate(
+            "history.back(); location.href = 'javascript:\"<script>sessionStorage.setItem(`result`, `ran`)</script>\"'; 0"
+        )
+        assert _next_document(page) == PageNavigation(url=first, status=200, restored=True)
+        assert page.evaluate("[document.title, window.marker, sessionStorage.getItem('result')]") == ["A", "A", "ran"]
 
 
 def test_a_message_of_another_page_evicts_a_kept_page_whose_origin_the_current_page_left(
@@ -791,6 +913,213 @@ def test_a_freeze_listener_sends_keepalive_requests_only(session: mitto.Session,
             for url in (server.url("/fetched"), "data:text/plain,x", server.url("/script"))
         ]
     assert without_favicon(server.paths()) == ["/a", "/b", "/kept"]
+
+
+@pytest.mark.parametrize(
+    ("script", "kept"),
+    [
+        ("const x = new XMLHttpRequest(); x.open('GET', '/no-store'); x.onloadend = go; x.send();", False),
+        ("const x = new XMLHttpRequest(); x.open('GET', '/no-store', false); x.send(); go();", False),
+        (
+            "const link = document.createElement('link'); link.rel = 'preload'; link.as = 'fetch';"
+            " link.href = '/no-store'; link.crossOrigin = 'anonymous'; document.head.append(link);"
+            " setTimeout(() => { const x = new XMLHttpRequest(); x.open('GET', '/no-store'); x.onloadend = go;"
+            " x.send(); }, 300);",
+            False,
+        ),
+        # Its progress events end just before the navigation, which leaves nothing that runs in the kept page.
+        ("const x = new XMLHttpRequest(); x.open('GET', '/storable'); x.onloadend = go; x.send();", True),
+    ],
+    ids=["asynchronous", "synchronous", "preloaded", "storable"],
+)
+def test_an_xml_http_request_s_no_store_response_keeps_a_no_store_page_out(
+    session: mitto.Session, server: RecordingServer, script: str, kept: bool
+) -> None:
+    # Blink's ThreadableLoader::ResponseReceived() keeps a page out for an XMLHttpRequest's response as for a fetch()'s.
+    first = server.page("/ns", "<title>NS</title>" + _LOGGING, _NO_STORE)
+    second = server.page("/b", "<title>B</title>")
+    server.route("/no-store", b"", "text/plain", _NO_STORE)
+    server.route("/storable", b"abc", "text/plain")
+
+    with _open_page(session, first) as page:
+        page.evaluate(f"const go = () => {{ window.marker = 1; location.href = '/b'; }}; {script} 0")
+        assert _next_document(page).url == second
+        assert page.evaluate("sessionStorage.hide") == ("true," if kept else "false,")
+        page.evaluate("history.back()")
+        assert _next_document(page) == PageNavigation(url=first, status=200, restored=kept)
+        assert page.evaluate("window.marker ?? null") == (1 if kept else None)
+
+
+def test_a_freeze_listener_s_xml_http_requests_fail_once_its_page_comes_back(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    first = server.page("/a", "<title>A</title>" + _LOGGING)
+    second = server.page("/b", "<title>B</title>")
+    ask = (
+        "const watch = (x, tag) => { for (const type of ['readystatechange', 'loadstart', 'error', 'load', 'loadend'])"
+        " x.addEventListener(type, () => log.push(`${tag} ${type} ${x.readyState}`)); return x; };"
+        "document.addEventListener('freeze', () => {"
+        " const x = watch(new XMLHttpRequest(), 'async'); x.open('POST', '/async'); x.send('a');"
+        " const y = watch(new XMLHttpRequest(), 'sync'); y.open('GET', '/sync', false);"
+        " try { y.send(); } catch (e) { log.push(`sync threw ${e.name}: ${e.message}`); } });"
+    )
+
+    with _open_page(session, first) as page:
+        page.evaluate(f"{ask} window.marker = 1; location.href = '/b'; 0")
+        assert _next_document(page).url == second
+        _wait(page, 200)
+        page.evaluate("history.back()")
+        assert _next_document(page) == PageNavigation(url=first, status=200, restored=True)
+        _wait(page, 200)
+        # The asynchronous one fails from a task that waits for its page to come back, and the synchronous one at
+        # once, as ResourceFetcher refuses both.
+        assert page.evaluate("[window.marker, log]") == [
+            1,
+            [
+                *_KEPT_AND_BACK[:4],
+                "async readystatechange 1",
+                "async loadstart 1",
+                "sync readystatechange 1",
+                "sync threw NetworkError: Failed to execute 'send' on 'XMLHttpRequest': Failed to load"
+                f" '{server.url('/sync')}'.",
+                *_KEPT_AND_BACK[4:],
+                "async readystatechange 4",
+                "async error 4",
+                "async loadend 4",
+            ],
+        ]
+        refused = [message.text for message in page.console_messages if "onfreeze" in message.text]
+        assert refused == [
+            f"Only fetch keepalive is allowed during onfreeze: {server.url(path)}" for path in ("/async", "/sync")
+        ]
+    assert without_favicon(server.paths()) == ["/a", "/b"]
+
+
+# What sets the timeout of the request `x` as its page freezes, which falls due 300 ms later, as the timeout counts from
+# send(), so that how long the navigation takes before decides nothing.
+_TIMEOUT_AS_IT_FREEZES = (
+    "const sent = performance.now();"
+    " document.addEventListener('freeze', () => { x.timeout = Math.ceil(performance.now() - sent) + 300; });"
+)
+
+
+def test_an_xml_http_request_s_timeout_waits_while_its_page_is_kept(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    first = server.page("/a", "<title>A</title>" + _LOGGING)
+    second = server.page("/b", "<title>B</title>")
+    held = threading.Event()
+    server.routes["/held"] = Route(b"late", headers=[("Content-Type", "text/plain")], hold=held)
+
+    try:
+        with _open_page(session, first) as page:
+            page.evaluate(
+                "const x = new XMLHttpRequest(); for (const type of ['readystatechange', 'timeout', 'loadend'])"
+                " x.addEventListener(type, () => log.push(`${type} ${x.readyState}`)); x.open('GET', '/held');"
+                f" x.send(); {_TIMEOUT_AS_IT_FREEZES} window.marker = 1; location.href = '/b'; 0"
+            )
+            assert _next_document(page).url == second
+            # Its time comes while the cache keeps the page, and it fires once the page shows again.
+            _wait(page, 700)
+            page.evaluate("history.back()")
+            assert _next_document(page) == PageNavigation(url=first, status=200, restored=True)
+            _wait(page, 100)
+            assert page.evaluate("[window.marker, log]") == [
+                1,
+                [
+                    "pageshow:false",
+                    "readystatechange 1",
+                    *_KEPT_AND_BACK[1:],
+                    "readystatechange 4",
+                    "timeout 4",
+                    "loadend 4",
+                ],
+            ]
+    finally:
+        held.set()
+
+
+@pytest.mark.parametrize(
+    ("timeout", "ending"),
+    [
+        # Due after the response has come: the response ends the request.
+        (_TIMEOUT_AS_IT_FREEZES, ["readystatechange 2", "readystatechange 3", "readystatechange 4", "load 4"]),
+        # Due already as the page freezes, which a task of no delay waits for: the timeout ends it. The page
+        # navigates 50 ms after send(), as the Chrome probe did, since a local navigation may take less than 1 ms.
+        (
+            "const due = performance.now() + 50; while (performance.now() < due);"
+            " document.addEventListener('freeze', () => { x.timeout = 1; });",
+            ["readystatechange 4", "timeout 4"],
+        ),
+    ],
+    ids=["due-after-the-response", "due-as-the-page-freezes"],
+)
+def test_what_ends_a_request_whose_response_came_while_its_page_was_kept(
+    session: mitto.Session, server: RecordingServer, timeout: str, ending: list[str]
+) -> None:
+    first = server.page("/a", "<title>A</title>" + _LOGGING)
+    second = server.page("/b", "<title>B</title>")
+    held = threading.Event()
+    server.routes["/held"] = Route(b"late", headers=[("Content-Type", "text/plain")], hold=held)
+
+    try:
+        with _open_page(session, first) as page:
+            page.evaluate(
+                "const x = new XMLHttpRequest();"
+                " for (const type of ['readystatechange', 'load', 'timeout', 'loadend'])"
+                " x.addEventListener(type, () => log.push(`${type} ${x.readyState}`)); x.open('GET', '/held');"
+                f" x.send(); {timeout} window.marker = 1; location.href = '/b'; 0"
+            )
+            assert _next_document(page).url == second
+            # The response comes while the cache keeps the page.
+            assert server.wait_for_path("/held")
+            held.set()
+            _wait(page, 900)
+            page.evaluate("history.back()")
+            assert _next_document(page) == PageNavigation(url=first, status=200, restored=True)
+            _wait(page, 100)
+            assert page.evaluate("[window.marker, log]") == [
+                1,
+                ["pageshow:false", "readystatechange 1", *_KEPT_AND_BACK[1:], *ending, "loadend 4"],
+            ]
+    finally:
+        held.set()
+
+
+def test_an_upload_s_progress_waits_while_its_page_is_kept(session: mitto.Session, server: RecordingServer) -> None:
+    first = server.page("/a", "<title>A</title>" + _LOGGING)
+    second = server.page("/b", "<title>B</title>")
+    # The server takes the rest of the body only once the cache keeps the page, so the progress of all that it takes,
+    # and the response, come while the page is kept.
+    reading = threading.Event()
+    server.routes["/upload"] = Route(b"ok", headers=[("Content-Type", "text/plain")], read_hold=reading)
+
+    try:
+        with _open_page(session, first) as page:
+            page.evaluate(
+                "const x = new XMLHttpRequest(); window.done = new Promise(r => x.addEventListener('loadend', r));"
+                " x.upload.addEventListener('progress', () => log.push('upload progress'));"
+                " x.upload.addEventListener('loadend', () => log.push('upload loadend'));"
+                " x.addEventListener('loadend', () => log.push('loadend ' + x.status)); x.open('POST', '/upload');"
+                " x.send(new Uint8Array(8000000)); setTimeout(() => { window.marker = 1; location.href = '/b'; }, 100);"
+                " 0"
+            )
+            assert _next_document(page).url == second
+            reading.set()
+            assert server.wait_for_path("/upload")
+            _wait(page, 300)
+            page.evaluate("history.back()")
+            assert _next_document(page) == PageNavigation(url=first, status=200, restored=True)
+            page.evaluate("done.then(() => 0)")
+            marker, log = page.evaluate("[window.marker, log]")
+    finally:
+        reading.set()
+    # What came of the upload while the page was kept comes once it shows again, as in Chrome.
+    after = log[log.index("pageshow:true") + 1 :]
+    assert marker == 1
+    assert "upload progress" in after
+    assert after[-2:] == ["upload loadend", "loadend 200"]
+    assert set(after[:-2]) == {"upload progress"}
 
 
 def test_the_performance_timeline_has_the_visibility_of_a_kept_page(
@@ -1313,25 +1642,34 @@ def test_a_kept_page_goes_once_the_next_page_asks_for_its_lock(
 
 
 @pytest.mark.parametrize(
-    ("event", "other_site", "restored"),
+    ("event", "next_page", "restored"),
     [
         # What a page asks before Chrome's browser has it in the cache waits for its own lock as ever.
-        pytest.param("pagehide", False, True, id="pagehide"),
-        pytest.param("visibilitychange", False, True, id="visibilitychange"),
-        # The browser has a page that another site's takes the place of in the cache first, and any page that freezes.
-        pytest.param("pagehide", True, False, id="pagehide-for-another-site"),
-        pytest.param("freeze", False, False, id="freeze"),
+        pytest.param("pagehide", "same-origin", True, id="pagehide"),
+        pytest.param("visibilitychange", "same-origin", True, id="visibilitychange"),
+        # So in a page of its site at another port, which Chrome commits in its process.
+        pytest.param("pagehide", "other-origin", True, id="pagehide-for-another-origin"),
+        # The browser has a page in the cache first where another process takes its place, as another site's, an
+        # origin's own or a sandboxed document's takes it, and any page that freezes.
+        pytest.param("pagehide", "other-site", False, id="pagehide-for-another-site"),
+        pytest.param("pagehide", "origin-keyed", False, id="pagehide-for-an-origin-keyed-page"),
+        pytest.param("pagehide", "sandboxed", False, id="pagehide-for-a-sandboxed-page"),
+        pytest.param("freeze", "same-origin", False, id="freeze"),
     ],
 )
 def test_a_page_that_asks_for_its_own_lock_as_it_leaves(
-    session: mitto.Session, server: RecordingServer, event: str, *, other_site: bool, restored: bool
+    session: mitto.Session, server: RecordingServer, event: str, next_page: str, *, restored: bool
 ) -> None:
     first = server.page("/a", "<title>A</title>" + _LOGGING)
-    second = server.page("/b", "<title>B</title>")
-    if other_site:
+    sandbox = [("Content-Security-Policy", "sandbox allow-scripts")] if next_page == "sandboxed" else []
+    second = server.page("/b", "<title>B</title>", sandbox)
+    if next_page == "other-site":
         second = second.replace("127.0.0.1", "localhost")
 
-    with _open_page(session, first) as page:
+    with RecordingServer() as other, _open_page(session, first) as page:
+        if next_page in ("other-origin", "origin-keyed"):
+            headers = [("Origin-Agent-Cluster", "?1")] if next_page == "origin-keyed" else []
+            second = other.page("/b", "<title>B</title>", headers)
         page.evaluate(
             "navigator.locks.request('x', () => new Promise(resolve => { window.letGo = resolve; }));"
             f" {'window' if event == 'pagehide' else 'document'}.addEventListener('{event}', () => {{"

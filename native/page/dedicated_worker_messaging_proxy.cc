@@ -8,6 +8,7 @@
 #include "base/time/time.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/dom/blob_url_registry.h"
+#include "mitto/dom/content_security_policy.h"
 #include "mitto/dom/data_url.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/error_event.h"
@@ -17,9 +18,14 @@
 #include "mitto/dom/local_scheme_fetch.h"
 #include "mitto/dom/message_port.h"
 #include "mitto/dom/performance.h"
+#include "mitto/dom/public_url_manager.h"
+#include "mitto/dom/storage_key.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_task.h"
 #include "mitto/dom/worker.h"
+#include "mitto/dom/worker_global_scope.h"
+#include "mitto/page/page_fetcher.h"
+#include "mitto/url_user_info.h"
 #include "url/origin.h"
 #include "url/url_constants.h"
 #include "v8/include/v8-isolate.h"
@@ -153,20 +159,36 @@ DedicatedWorkerMessagingProxy::DedicatedWorkerMessagingProxy(
   // GlobalScopeCreationParams: what the worker takes of its creator.
   params_.origin = context.GetSecurityOrigin();
   params_.outside_origin = context.GetSecurityOrigin();
+  params_.outside_https_state_modern = context.HttpsStateModern();
+  params_.outside_insecure_request_policy = context.InsecureRequestPolicy();
+  params_.outside_url = GURL(context.Url());
+  params_.agent_cluster_origin = context.AgentClusterOrigin();
+  params_.agent_cluster_origin_keyed = context.AgentClusterOriginKeyed();
+  params_.isolated_by_document_policy = context.IsolatedByDocumentPolicy();
+  params_.process =
+      context.IsWindow()
+          ? static_cast<const Window&>(context).Process()
+          : static_cast<const WorkerGlobalScope&>(context).Process();
+  params_.storage_key = context.StorageKey();
   params_.name = options.name;
   params_.script_url = url;
   params_.module = options.module;
   params_.credentials = options.credentials;
-  if (context.IsWindow()) {
-    params_.referrer_policy =
-        static_cast<Window&>(context).GetDocument().GetReferrerPolicy();
-  }
+  params_.referrer_policy = context.GetReferrerPolicy();
   params_.strict_mime_type = !context.IsWindow();
   params_.secure_context = context.IsSecureContext();
   // DedicatedWorkerGlobalScope: the creator's capability, which a worker of a
   // data: URL never has.
   params_.cross_origin_isolated = context.CrossOriginIsolatedCapability() &&
                                   !url.SchemeIs(url::kDataScheme);
+  // Blink's GlobalScopeCreationParams::worker_permissions_policy, which
+  // inherits for the creator's origin, even in a worker of an opaque one: a
+  // feature of default * as the creator has it.
+  params_.allows_high_entropy_values =
+      context.IsWindow()
+          ? static_cast<Window&>(context).GetDocument().IsFeatureEnabled(
+                "ch-ua-high-entropy-values")
+          : context.AllowsHighEntropyValues();
   params_.begin_frames = context.IsWindow();
   params_.start = context.Start();
   params_.connection = context.Connection();
@@ -177,6 +199,7 @@ DedicatedWorkerMessagingProxy::DedicatedWorkerMessagingProxy(
   // opaque origin.
   if (url.SchemeIs(url::kDataScheme)) {
     params_.origin = url::Origin();
+    params_.storage_key = SerializeStorageKey(params_.origin, /*ancestors=*/{});
     std::optional<DataUrlResponse> data_url = ParseDataUrl(url);
     if (!data_url) {
       EventLoop::Get()
@@ -208,12 +231,16 @@ DedicatedWorkerMessagingProxy::DedicatedWorkerMessagingProxy(
   }
   // A blob: URL's script comes from the blob that it names now, as Blink
   // resolves the URL to a token when the Worker is made, which the browser's
-  // BlobURLLoader then reads, so revoking the URL after does not stop it. A
-  // blob:null URL's worker, of an opaque origin, is a Known Gap.
+  // BlobURLLoader then reads, so revoking the URL after does not stop it. The
+  // worker has its creator's origin and storage key, as Blink's takes the
+  // starter's url::Origin, nonce and all, so that a blob:null URL, which only
+  // a context of an opaque origin may read, gives a worker of that origin.
   if (url.SchemeIsBlob()) {
     std::optional<BlobUrlRegistry::Entry> entry =
-        BlobUrlRegistry::Get().ResolveEntry(url);
-    if (!entry || !entry->blob || url::Origin::Create(url).opaque()) {
+        PublicUrlManager::Resolve(context, url);
+    if (!entry || !entry->blob ||
+        (url::Origin::Create(url).opaque() &&
+         !context.GetSecurityOrigin().opaque())) {
       EventLoop::Get()
           ->TaskRunner(TaskType::kInternalLoading)
           ->PostTask(FROM_HERE,
@@ -254,11 +281,16 @@ DedicatedWorkerMessagingProxy::DedicatedWorkerMessagingProxy(
     return;
   }
   // The browser's WorkerScriptFetcher: destination worker, mode same-origin,
-  // the credentials of `new Worker()`'s options, and the entry that
-  // WorkerMainScriptLoader adds to the creator's Performance Timeline.
+  // the credentials of `new Worker()`'s options, the creator's referrer policy,
+  // redirects upgraded under the creator's upgrade-insecure-requests, and the
+  // entry that WorkerMainScriptLoader adds to the creator's Performance
+  // Timeline.
   PageRequest request;
   request.kind = PageRequestKind::kWorker;
   request.url = url.spec();
+  request.referrer_policy = ToPageReferrerPolicy(params_.referrer_policy);
+  request.upgrade_if_insecure =
+      (params_.outside_insecure_request_policy & kUpgradeInsecureRequests) != 0;
   switch (options.credentials) {
     case FetchCredentialsMode::kOmit:
       request.credentials = PageCredentialsMode::kOmit;
@@ -269,8 +301,12 @@ DedicatedWorkerMessagingProxy::DedicatedWorkerMessagingProxy(
       request.credentials = PageCredentialsMode::kInclude;
       break;
   }
-  script_request_ =
-      creator_.requests->StartWorkerScript(std::move(request), *this);
+  // WorkerMainScriptLoader starts with the URL of a module's request for a
+  // module worker, which has no user nor password, and times the script by
+  // it.
+  script_request_ = creator_.requests->StartWorkerScript(
+      std::move(request), *this,
+      (options.module ? WithoutUserInfo(url) : url).spec());
   script_requested_ = true;
 }
 
@@ -335,6 +371,9 @@ void DedicatedWorkerMessagingProxy::OnResponseStarted(
   }
   response_started_ = true;
   response_.url = GURL(response.url);
+  if (options_.module && !response.redirected) {
+    response_.url = WithoutUserInfo(response_.url);
+  }
   response_.status = response.status;
   response_.headers = response.headers;
   // DedicatedWorkerHost::DidStartScriptLoad(): the worker starts, and the
@@ -345,6 +384,13 @@ void DedicatedWorkerMessagingProxy::OnResponseStarted(
   started.module = options_.module;
   started.request = script_request_;
   StartThread(std::move(started));
+  GiveOutsideContentSecurityPolicies();
+}
+
+void DedicatedWorkerMessagingProxy::GiveOutsideContentSecurityPolicies() {
+  thread_->SetOutsideContentSecurityPolicies(
+      context_ ? context_->GetContentSecurityPolicy()->GetParsedPolicies()
+               : std::vector<network::ContentSecurityPolicy>());
 }
 
 void DedicatedWorkerMessagingProxy::StartThread(PageWorkerStarted started) {
@@ -381,6 +427,12 @@ void DedicatedWorkerMessagingProxy::OnResponseEnded(int net_error) {
     return;
   }
   response_.net_error = net_error;
+  // A local URL's script, whose load starts as the browser hands its response
+  // over, from this later task.
+  if (response_.url.SchemeIsBlob() ||
+      response_.url.SchemeIs(url::kDataScheme)) {
+    GiveOutsideContentSecurityPolicies();
+  }
   thread_->RunClassicScript(std::move(response_));
 }
 

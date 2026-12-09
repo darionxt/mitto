@@ -1,0 +1,1 @@
+- A Page, whose API stays private, retargets the `source` of a `CommandEvent` and an `InterestEvent` as Chrome 157 does, so that a shadow tree's source shows as its host outside it and after the dispatch, where it gave the element that the init dictionary named ([runtime.md](docs/runtime.md#shadow-trees)).

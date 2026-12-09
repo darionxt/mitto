@@ -111,6 +111,10 @@ class SessionSender final : public base::RefCountedThreadSafe<SessionSender> {
       uint64_t replaced,
       base::FunctionRef<std::string(uint64_t id)> encode);
 
+  // Whether the Page has named `context` to the Session, gone or not. Any
+  // thread.
+  bool Named(uint64_t context);
+
   // Says that `context` has gone, unless the Session has forgotten it, and
   // forgets it and the contexts under it, which the Session forgets with it.
   // Any thread.

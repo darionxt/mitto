@@ -2,6 +2,7 @@
 
 import http.server
 import threading
+import time
 from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Any, cast
@@ -44,6 +45,8 @@ class RedirectServer(LocalHTTPServer):
     def __init__(self) -> None:
         super().__init__(("127.0.0.1", 0), RedirectHandler)
         self.received: list[ReceivedRequest] = []
+        # When each request of /hold/MS arrived, on time.monotonic().
+        self.held_at: list[float] = []
 
     @property
     def url(self) -> str:
@@ -51,7 +54,8 @@ class RedirectServer(LocalHTTPServer):
 
 
 class RedirectHandler(http.server.BaseHTTPRequestHandler):
-    """Answers /status/CODE?to=URL with a redirect, /chain/COUNT with that many redirects, and anything else with a body."""
+    """Answers /status/CODE?to=URL with a redirect, /chain/COUNT with that many redirects, /hold/MS with a body after that
+    many milliseconds, and anything else with a body."""
 
     protocol_version = "HTTP/1.1"
 
@@ -70,6 +74,11 @@ class RedirectHandler(http.server.BaseHTTPRequestHandler):
             self.send(302, b"", location=f"/chain/{int(parts[2]) - 1}")
         elif parts[1] == "loop":
             self.send(302, b"", location="/loop")
+        elif parts[1] == "hold":
+            # Answers after that many milliseconds.
+            server.held_at.append(time.monotonic())
+            time.sleep(int(parts[2]) / 1000)
+            self.send(200, FINAL_BODY)
         else:
             self.send(200, FINAL_BODY)
 

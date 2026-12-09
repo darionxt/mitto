@@ -1,0 +1,135 @@
+{
+  "chrome": "157.0.8103.79",
+  "how": "headless Chrome for Testing on macOS, on a page at ORIGIN/, the same twice",
+  "record": {
+    "addedByRemovedFrame": {
+      "after": [
+        2,
+        1
+      ],
+      "before": [
+        1,
+        1
+      ]
+    },
+    "adoptedDuringDispatch": {
+      "order": [
+        "first"
+      ],
+      "returned": true
+    },
+    "callbackOfRemovedFrame": {
+      "after": {
+        "function": 1,
+        "handler": 1,
+        "object": 1
+      },
+      "before": {
+        "function": 1,
+        "handler": 1,
+        "object": 1
+      },
+      "returned": true
+    },
+    "documentNavigatedAway": {
+      "counts": {
+        "doc": 0,
+        "p": 0
+      },
+      "load": "load",
+      "returned": false,
+      "sameWindow": true
+    },
+    "documentOfReusedWindow": {
+      "before": 1,
+      "count": 1,
+      "load": "load",
+      "newDocument": true,
+      "returned": false
+    },
+    "filterGivenByRemovedFrame": {
+      "before": 1,
+      "calls": 1,
+      "result": [
+        "threw",
+        "Error",
+        "Failed to execute 'nextSibling' on 'TreeWalker': The provided callback is no longer runnable.",
+        true
+      ]
+    },
+    "filterOfRemovedFrame": {
+      "calls": 2,
+      "callsBefore": 2,
+      "iterator": [
+        "threw",
+        "Error",
+        "Failed to execute 'nextNode' on 'NodeIterator': The provided callback is no longer runnable.",
+        false,
+        true
+      ],
+      "walker": [
+        "threw",
+        "Error",
+        "Failed to execute 'firstChild' on 'TreeWalker': The provided callback is no longer runnable.",
+        false,
+        true
+      ]
+    },
+    "markupReplacesHandler": {
+      "frameHandler": 0,
+      "markup": 1
+    },
+    "nodesOfRemovedFrame": {
+      "after": {
+        "currentTarget": null,
+        "defaultPrevented": false,
+        "phase": 0,
+        "target": false
+      },
+      "counts": {
+        "div": 0,
+        "doc": 0,
+        "onclick": 0,
+        "window": 0
+      },
+      "returned": false,
+      "windowAfter": {
+        "currentTarget": null,
+        "defaultPrevented": false,
+        "phase": 0,
+        "target": true
+      },
+      "windowReturned": true
+    },
+    "portMovedToRemovedFrame": {
+      "before": 1,
+      "count": 1,
+      "returned": false
+    },
+    "removedDuringDispatch": {
+      "order": [
+        "first"
+      ],
+      "order2": [
+        "capture"
+      ],
+      "returned": true
+    },
+    "signalOfRemovedFrame": {
+      "aborted": true,
+      "count": 0
+    },
+    "targetOfRemovedFrame": {
+      "after": {
+        "currentTarget": null,
+        "defaultPrevented": false,
+        "phase": 0,
+        "target": false
+      },
+      "before": false,
+      "count": 1,
+      "countBefore": 1,
+      "returned": false
+    }
+  }
+}

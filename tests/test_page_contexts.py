@@ -9,6 +9,7 @@ local servers, on hosts of two sites, record what each request carried.
 import http.server
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import textwrap
@@ -31,7 +32,6 @@ pytestmark = [
 _TIMEOUT_SECONDS = 60
 
 # The version of the messages of native/page_messages.h.
-_PROTOCOL_VERSION = 36
 
 _FAKE_PAGE = textwrap.dedent(
     """\
@@ -59,14 +59,20 @@ _FAKE_PAGE = textwrap.dedent(
         pending = pending[8 + size :]
         return message_type, payload
 
+    def hello():
+        # The library's hello comes first: speak its version back, as a Page of the same tree does.
+        message_type, payload = receive()
+        assert message_type == 1, message_type
+        send(1, payload)
+
     def sized(data):
         return struct.pack("<I", len(data)) + data
 
     def request(document, number, kind, url, target=0):
         return (
             struct.pack("<QQBB", document, number, kind, 0)
-            + struct.pack("<BBBBBQ", 0, 0, 0, 0, 0, target)
-            + sized(url.encode()) + sized(b"GET") + sized(b"") + sized(b"") + b"\\x00"
+            + struct.pack("<BBBBBBBQ", 0, 0, 0, 0, 0, 0, 0, target)
+            + sized(url.encode()) + sized(b"GET") + sized(b"") + sized(b"") + b"\\x00" + bytes(15) + b"\\x00"
         )
 
     def wait_for_end(number):
@@ -75,10 +81,10 @@ _FAKE_PAGE = textwrap.dedent(
             if message_type == 15 and struct.unpack_from("<Q", payload)[0] == number:
                 return
 
-    send(1, struct.pack("<I", {version}))
-    send(70, struct.pack("<QBQ", 1, 0, 0))
+    hello()
+    send(70, struct.pack("<QBBQ", 1, 0, 0, 0))
     wait_for_end(0)
-    send(70, struct.pack("<QBQQ", 2, 1, 0, 0))
+    send(70, struct.pack("<QBBQQ", 2, 1, 0, 0, 0))
     send(12, struct.pack("<Q", 2))
     while True:
         message_type, payload = receive()
@@ -86,10 +92,10 @@ _FAKE_PAGE = textwrap.dedent(
             call = struct.unpack_from("<Q", payload)[0]
             break
     # The frame's initial about:blank, then its navigation, of Kind iframe, whose document takes its place.
-    send(70, struct.pack("<QBQ", 3, 0, 2))
+    send(70, struct.pack("<QBBQ", 3, 0, 0, 2))
     send(8, request(2, 1, 11, "{frame}", target=3))
     wait_for_end(1)
-    send(70, struct.pack("<QBQQ", 4, 1, 2, 1))
+    send(70, struct.pack("<QBBQQ", 4, 1, 0, 2, 1))
     send(8, request(4, 2, 2, "{frame_fetch}"))
     wait_for_end(2)
     # A worker of the top-level document, from its script's response, which fetches.
@@ -100,7 +106,7 @@ _FAKE_PAGE = textwrap.dedent(
     wait_for_end(4)
     # A frame's initial about:blank, of the top-level document's origin, whose CookieStore listens beside the
     # top-level document's. Each hears of a change, until the frame goes.
-    send(70, struct.pack("<QBQ", 6, 0, 2))
+    send(70, struct.pack("<QBBQ", 6, 0, 0, 2))
     send(21, struct.pack("<QB", 2, 1))
     send(21, struct.pack("<QB", 6, 1))
     changes = []
@@ -127,18 +133,272 @@ _FAKE_PAGE = textwrap.dedent(
 )
 
 # The helpers of the fake Page above, before its first message.
-_FAKE_PAGE_HELPERS = _FAKE_PAGE[: _FAKE_PAGE.index('send(1, struct.pack("<I", {version}))')]
+_FAKE_PAGE_HELPERS = _FAKE_PAGE[: _FAKE_PAGE.index("\nhello()\n") + 1]
+
+# A worker that posts as it ends: its request and its end go in one write, so the library reads both at once, as it
+# can on a busy machine.
+_FAKE_PAGE_OF_A_WORKER_THAT_POSTS_AS_IT_ENDS = _FAKE_PAGE_HELPERS + textwrap.dedent(
+    """\
+    hello()
+    send(70, struct.pack("<QBBQ", 1, 0, 0, 0))
+    wait_for_end(0)
+    send(70, struct.pack("<QBBQQ", 2, 1, 0, 0, 0))
+    send(12, struct.pack("<Q", 2))
+    while True:
+        message_type, payload = receive()
+        if message_type == 4:
+            call = struct.unpack_from("<Q", payload)[0]
+            break
+    send(8, request(2, 1, 9, "{worker}"))
+    wait_for_end(1)
+    send(100, struct.pack("<QQBBQ", 3, 2, 1, 0, 1))
+    post = (
+        struct.pack("<QQBB", 3, 2, 2, 0)
+        + struct.pack("<BBBBBBBQ", 0, 0, 0, 0, 0, 0, 0, 0)
+        + sized("{beacon}".encode())
+        + sized(b"POST")
+        + sized(b"Content-Type: text/plain;charset=UTF-8\\n")
+        + sized(b"")
+        + b"\\x00" + bytes(15) + b"\\x01kept"
+    )
+    gone = struct.pack("<Q", 3)
+    channel.sendall(struct.pack("<II", len(post), 8) + post + struct.pack("<II", len(gone), 101) + gone)
+    send(5, struct.pack("<QB", call, 0) + b"0")
+    while channel.recv(65536):
+        pass
+    """
+)
+
+# A top-level document that asks the Session to hold two deferred requests of 1,000 KiB, past three times what Blink's
+# quotas let a document queue, and then to send both.
+_FAKE_PAGE_OF_TOO_MANY_DEFERRED_BYTES = _FAKE_PAGE_HELPERS + textwrap.dedent(
+    """\
+    def deferred(number, url):
+        return (
+            struct.pack("<QQBB", 2, number, 2, 136)
+            + struct.pack("<BBBBBBBQ", 0, 0, 0, 0, 0, 0, 0, 0)
+            + sized(url.encode()) + sized(b"POST") + sized(b"") + sized(b"")
+            + b"\\x00" + bytes(15) + b"\\x01" + b"a" * (1000 * 1024)
+        )
+
+    hello()
+    send(70, struct.pack("<QBBQ", 1, 0, 0, 0))
+    wait_for_end(0)
+    send(70, struct.pack("<QBBQQ", 2, 1, 0, 0, 0))
+    send(12, struct.pack("<Q", 2))
+    while True:
+        message_type, payload = receive()
+        if message_type == 4:
+            call = struct.unpack_from("<Q", payload)[0]
+            break
+    send(8, deferred(1, "{first}"))
+    send(8, deferred(2, "{second}"))
+    send(220, struct.pack("<Q", 2))
+    send(220, struct.pack("<Q", 1))
+    send(5, struct.pack("<QB", call, 0) + b"0")
+    while channel.recv(65536):
+        pass
+    """
+)
+
+# A fake Page's start, its top-level document, whose call it waits for, and form_post(), a form's POST of that document
+# as Request 8, of `number` to `url`.
+_FORM_POST = textwrap.dedent(
+    """\
+    def form_post(number, url):
+        return (
+            struct.pack("<QQBB", 2, number, 3, 0)
+            + struct.pack("<BBBBBBBQ", 0, 0, 0, 0, 0, 0, 0, 0)
+            + sized(url.encode()) + sized(b"POST")
+            + sized(b"Content-Type: application/x-www-form-urlencoded\\n") + sized(b"")
+            + b"\\x00" + bytes(15) + b"\\x01" + b"a=1"
+        )
+
+    hello()
+    send(70, struct.pack("<QBBQ", 1, 0, 0, 0))
+    wait_for_end(0)
+    send(70, struct.pack("<QBBQQ", 2, 1, 0, 0, 0))
+    send(12, struct.pack("<Q", 2))
+    while True:
+        message_type, payload = receive()
+        if message_type == 4:
+            call = struct.unpack_from("<Q", payload)[0]
+            break
+    """
+)
+
+# A form's POST whose response comes whole but which the Page makes no document of, then requests that the server at
+# {held} never answers, one more than the Page may have at once beside the POST.
+_FAKE_PAGE_OF_A_POST_THAT_IT_HOLDS = (
+    _FAKE_PAGE_HELPERS
+    + _FORM_POST
+    + textwrap.dedent(
+        """\
+        send(8, form_post(1, "{post}"))
+        wait_for_end(1)
+        for number in range(2, 2702):
+            send(8, request(2, number, 2, "{held}"))
+        send(5, struct.pack("<QB", call, 0) + b"1")
+        while channel.recv(65536):
+            pass
+        """
+    )
+)
+
+# Forms' POSTs, a hundred at a time, each of whose responses comes whole, but which the Page makes no document of, more
+# than it may have requests at once.
+_FAKE_PAGE_OF_POSTS_THAT_IT_PILES_UP = (
+    _FAKE_PAGE_HELPERS
+    + _FORM_POST
+    + textwrap.dedent(
+        """\
+        for first in range(1, 3001, 100):
+            for number in range(first, first + 100):
+                send(8, form_post(number, "{post}"))
+            ended = set()
+            while len(ended) < 100:
+                message_type, payload = receive()
+                if message_type == 15:
+                    ended.add(struct.unpack_from("<Q", payload)[0])
+        send(5, struct.pack("<QB", call, 0) + b"1")
+        while channel.recv(65536):
+            pass
+        """
+    )
+)
 
 # A frame's about:blank, of the top-level document's HTTP origin, that says a navigation within it gave it an HTTP URL of
 # that origin, which no about:blank may take.
 _FAKE_PAGE_OF_A_LOCAL_URL = _FAKE_PAGE_HELPERS + textwrap.dedent(
     """\
-    send(1, struct.pack("<I", {version}))
-    send(70, struct.pack("<QBQ", 1, 0, 0))
+    hello()
+    send(70, struct.pack("<QBBQ", 1, 0, 0, 0))
     wait_for_end(0)
-    send(70, struct.pack("<QBQQ", 2, 1, 0, 0))
-    send(70, struct.pack("<QBQ", 3, 0, 2))
+    send(70, struct.pack("<QBBQQ", 2, 1, 0, 0, 0))
+    send(70, struct.pack("<QBBQ", 3, 0, 0, 2))
     send(71, struct.pack("<Q", 3) + b"{other}")
+    while channel.recv(65536):
+        pass
+    """
+)
+
+# A top-level document that starts a navigation to a blob: URL, or commits a blob: URL's document, as `steps` say.
+_FAKE_PAGE_OF_A_BLOB_URL = _FAKE_PAGE_HELPERS + textwrap.dedent(
+    """\
+    hello()
+    send(70, struct.pack("<QBBQ", 1, 0, 0, 0))
+    wait_for_end(0)
+    send(70, struct.pack("<QBBQQ", 2, 1, 0, 0, 0))
+    {steps}
+    while channel.recv(65536):
+        pass
+    """
+)
+_BLOB_START = 'send(72, struct.pack("<QQBI", 2, 2, 3, 0) + b"{url}")'
+_BLOB_COMMIT = 'send(70, struct.pack("<QBBQQQ", 3, 6, 0, 0, 2, 2) + b"{url}")'
+
+# A frame with an embedder policy, under a top-level document with none, and a frame under it whose document, of `source`,
+# the top-level document starts, with no policy to take.
+_FAKE_PAGE_OF_A_BLOCKED_DOCUMENT = _FAKE_PAGE_HELPERS + textwrap.dedent(
+    """\
+    hello()
+    send(70, struct.pack("<QBBQ", 1, 0, 0, 0))
+    wait_for_end(0)
+    send(70, struct.pack("<QBBQQ", 2, 1, 0, 0, 0))
+    send(12, struct.pack("<Q", 2))
+    send(70, struct.pack("<QBBQ", 3, 0, 0, 2))
+    send(8, request(2, 1, 11, "{frame}", target=3))
+    wait_for_end(1)
+    send(70, struct.pack("<QBBQQ", 4, 1, 0, 2, 1))
+    send(70, struct.pack("<QBBQ", 5, 0, 0, 4))
+    send(72, struct.pack("<QQBI", 5, {initiator}, {kind}, 0))
+    send(70, struct.pack("<QBBQQQ", 6, {source}, 0, 4, {initiator}, 5) + b"{url}")
+    while channel.recv(65536):
+        pass
+    """
+)
+
+# A top-level document, its initial about:blank with the flags of `top`, and then what `steps` does with its frames'
+# documents' credentialless bits and attributes.
+_FAKE_PAGE_OF_CREDENTIALLESS_DOCUMENTS = _FAKE_PAGE_HELPERS + textwrap.dedent(
+    """\
+    hello()
+    send(70, struct.pack("<QBBQ", 1, 0, {top}, 0))
+    wait_for_end(0)
+    send(70, struct.pack("<QBBQQ", 2, 1, 0, 0, 0))
+    send(12, struct.pack("<Q", 2))
+    {steps}
+    while channel.recv(65536):
+        pass
+    """
+)
+
+# A frame in a sandbox without allow-same-origin, whose document of the top-level document's URL's origin fetches, asks for
+# its cookies, and then for storage, which it has none of.
+_FAKE_PAGE_OF_A_SANDBOX = _FAKE_PAGE_HELPERS + textwrap.dedent(
+    """\
+    hello()
+    send(70, struct.pack("<QBBQ", 1, 0, 0, 0))
+    wait_for_end(0)
+    send(70, struct.pack("<QBBQQ", 2, 1, 0, 0, 0))
+    send(12, struct.pack("<Q", 2))
+    while True:
+        message_type, payload = receive()
+        if message_type == 4:
+            call = struct.unpack_from("<Q", payload)[0]
+            break
+    send(70, struct.pack("<QBBQ", 3, 0, 1, 2))
+    send(8, request(2, 1, 11, "{frame}", target=3))
+    wait_for_end(1)
+    send(70, struct.pack("<QBBQQ", 4, 1, 1, 2, 1))
+    send(8, request(4, 2, 2, "{fetch}"))
+    wait_for_end(2)
+    answers = []
+    for document in (2, 4):
+        send(10, struct.pack("<QQ", document, document))
+        while True:
+            message_type, payload = receive()
+            if message_type == 16:
+                answers.append('"' + payload[8:].decode() + '"')
+                break
+    send(5, struct.pack("<QB", call, 0) + ("[" + ",".join(answers) + "]").encode())
+    if {bind}:
+        send(27, struct.pack("<QQBQ", 4, 1, 1, 1))
+    while channel.recv(65536):
+        pass
+    """
+)
+
+# The top-level document opens a cache of the Cache API, whose keys a frame's initial about:blank of its origin then asks.
+_FAKE_PAGE_OF_ANOTHER_CONTEXTS_CACHE = _FAKE_PAGE_HELPERS + textwrap.dedent(
+    """\
+    hello()
+    send(70, struct.pack("<QBBQ", 1, 0, 0, 0))
+    wait_for_end(0)
+    send(70, struct.pack("<QBBQQ", 2, 1, 0, 0, 0))
+    send(12, struct.pack("<Q", 2))
+    send(70, struct.pack("<QBBQ", 3, 0, 0, 2))
+    calls = []
+
+    def wait_for_answer():
+        while True:
+            message_type, payload = receive()
+            if message_type == 41:
+                return
+            if message_type == 4:
+                calls.append(struct.unpack_from("<Q", payload)[0])
+
+    name = "c".encode("utf-16-le")
+    send(40, struct.pack("<QBQQI", 2, 1, 1, 0, 1) + name)
+    wait_for_answer()
+    send(40, {call})
+    # The keys come back to the opener, and the Page then answers the caller's script.
+    wait_for_answer()
+    while not calls:
+        message_type, payload = receive()
+        if message_type == 4:
+            calls.append(struct.unpack_from("<Q", payload)[0])
+    send(5, struct.pack("<QB", calls[0], 0) + b"1")
     while channel.recv(65536):
         pass
     """
@@ -157,6 +417,20 @@ _SESSION_OF_AN_ENDED_PAGE = textwrap.dedent(
                 page.evaluate("1", timeout=60)
         except Exception as error:
             print(error)
+    """
+)
+
+# Opens a Page at the URL in argv[1], asks it for something, and then, while the Page is open, waits at the URL in argv[2]
+# for the server's word.
+_SESSION_THAT_WAITS = textwrap.dedent(
+    """\
+    import sys
+
+    import mitto
+
+    with mitto.Session() as session, session._open_page(sys.argv[1], timeout=60) as page:
+        page.evaluate("1", timeout=60)
+        print(session.get(sys.argv[2]).text)
     """
 )
 
@@ -181,6 +455,9 @@ class _Server:
     def __init__(self, host: str) -> None:
         self.host = host
         self.requests: list[tuple[str, list[tuple[str, str]]]] = []
+        # The path and body of each POST, and whether one has come.
+        self.posted: list[tuple[str, bytes]] = []
+        self.post_came = threading.Event()
         self.lock = threading.Lock()
         server = self
 
@@ -191,13 +468,26 @@ class _Server:
                 with server.lock:
                     server.requests.append((self.path, list(self.headers.items())))
                 body = b"<p>page</p>"
+                if self.path == "/wait-post":
+                    body = b"posted" if server.post_came.wait(_TIMEOUT_SECONDS) else b"nothing"
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html" if self.path.endswith("page") else "text/javascript")
                 if self.path == "/set":
                     self.send_header("Set-Cookie", "f=1")
+                if self.path == "/coep-page":
+                    self.send_header("Cross-Origin-Embedder-Policy", "require-corp")
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
                 self.wfile.write(body)
+
+            def do_POST(self) -> None:
+                body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+                with server.lock:
+                    server.posted.append((self.path, body))
+                server.post_came.set()
+                self.send_response(200)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
 
             def log_message(self, format: str, *args: Any) -> None:
                 pass
@@ -242,7 +532,6 @@ def _run_page(tmp_path: Path, top: _Server, frame_site: _Server) -> str:
     """Run the fake Page in a Session of its own, and return what its call gave, as Python prints it."""
     program = _FAKE_PAGE.format(
         python=sys.executable,
-        version=_PROTOCOL_VERSION,
         frame=frame_site.url("/frame-page"),
         frame_fetch=frame_site.url("/frame-fetch"),
         worker=top.url("/worker.js"),
@@ -298,6 +587,19 @@ def test_a_frames_requests_have_its_place_in_the_frame_tree(tmp_path: Path, top:
     assert _value(frame_site.headers_of("/frame-fetch")[-1], "Cookie") == "f=1"
 
 
+def test_a_request_that_a_worker_sends_as_it_ends_goes_out(tmp_path: Path, top: _Server) -> None:
+    # Chrome ends a worker's loaders with it, but that end reaches its network service only after the worker's thread has
+    # gone, when a request that has started is on the wire: Chrome 157 sent a POST that a worker made as it closed each
+    # time. The worker's end, read with the request, ends it only once //net has sent it.
+    program = _FAKE_PAGE_OF_A_WORKER_THAT_POSTS_AS_IT_ENDS.format(
+        python=sys.executable, worker=top.url("/worker.js"), beacon=top.url("/beacon")
+    )
+    printed = _run_fake_page(tmp_path, program, _SESSION_THAT_WAITS, top.url("/page"), top.url("/wait-post"))
+
+    assert printed == "posted"
+    assert top.posted == [("/beacon", b"kept")]
+
+
 def test_a_workers_requests_send_no_client_hints_and_its_script_as_referrer(
     tmp_path: Path, top: _Server, frame_site: _Server
 ) -> None:
@@ -328,10 +630,307 @@ def test_each_documents_cookie_store_listens_on_its_own_and_a_blob_worker_speaks
 def test_an_about_blank_takes_no_http_url_from_a_navigation_within_it(tmp_path: Path, top: _Server) -> None:
     # Its origin is the top-level document's, but its URL may only change to another about:blank one, as the
     # renderer's own check has it.
-    program = _FAKE_PAGE_OF_A_LOCAL_URL.format(
-        python=sys.executable, version=_PROTOCOL_VERSION, other=top.url("/other-page")
-    )
+    program = _FAKE_PAGE_OF_A_LOCAL_URL.format(python=sys.executable, other=top.url("/other-page"))
 
     printed = _run_fake_page(tmp_path, program, _SESSION_OF_AN_ENDED_PAGE, top.url("/page"))
 
     assert printed == "the library refused a message from the Page: a same-document navigation to another origin"
+
+
+@pytest.mark.parametrize(
+    ("steps", "printed"),
+    [
+        pytest.param(
+            [_BLOB_START.format(url="blob:http://example.test/1")],
+            "a blob: navigation to a URL of another origin than its initiator's",
+            id="another-origin",
+        ),
+        pytest.param(
+            [_BLOB_START.format(url="{plain}")],
+            "a blob: navigation to a URL that is not a blob: one",
+            id="not-blob",
+        ),
+        pytest.param(
+            [_BLOB_COMMIT.format(url="{own}")],
+            "a blob: URL's document whose navigation did not start",
+            id="no-start",
+        ),
+        pytest.param(
+            [_BLOB_START.format(url="{own}"), _BLOB_COMMIT.format(url="{own}2")],
+            "a blob: URL's document whose navigation did not start",
+            id="another-url",
+        ),
+    ],
+)
+def test_a_blob_urls_document_is_tied_to_a_navigation_of_its_initiators_origin(
+    tmp_path: Path, top: _Server, steps: list[str], printed: str
+) -> None:
+    # The Page answers a blob: URL from its own Blob, so the library holds the URL to its initiator's origin as the
+    # navigation starts, as for a worker of a blob: URL, and the document to the navigation, before it takes the URL's
+    # origin.
+    plain = top.url("/1")
+    own = plain.replace("http://", "blob:http://")
+    program = _FAKE_PAGE_OF_A_BLOB_URL.format(
+        python=sys.executable,
+        steps="\n".join(step.replace("{own}", own).replace("{plain}", plain) for step in steps),
+    )
+
+    output = _run_fake_page(tmp_path, program, _SESSION_OF_AN_ENDED_PAGE, top.url("/page"))
+
+    assert output == f"the library refused a message from the Page: {printed}"
+
+
+def test_a_worker_of_a_blob_null_url_is_refused_to_a_creator_of_a_tuple_origin(tmp_path: Path, top: _Server) -> None:
+    # A blob:null URL is of an opaque origin, which only a context of an opaque origin makes, and whose worker takes
+    # that context's origin, but the top-level document is of the server's.
+    program = _FAKE_PAGE_OF_A_BLOB_URL.format(
+        python=sys.executable, steps='send(100, struct.pack("<QQBBQ", 3, 2, 2, 0, 0) + b"blob:null/1")'
+    )
+
+    output = _run_fake_page(tmp_path, program, _SESSION_OF_AN_ENDED_PAGE, top.url("/page"))
+
+    assert output == (
+        "the library refused a message from the Page: a worker of a blob: URL of another origin than its creator's"
+    )
+
+
+def test_a_deferred_request_past_what_the_session_holds_goes_nowhere(tmp_path: Path, top: _Server) -> None:
+    # A document queues no more than the 512 KiB that Blink's quota gives a top-level control document, counted as
+    # FetchLaterUtil counts each request, a string body by its UTF-16 length, so the Session holds no more than three
+    # times that for it, as UTF-8 may take, and drops one more without a word: a send of it sends nothing.
+    program = _FAKE_PAGE_OF_TOO_MANY_DEFERRED_BYTES.format(
+        python=sys.executable, first=top.url("/later-first"), second=top.url("/later-second")
+    )
+
+    printed = _run_fake_page(tmp_path, program, _SESSION_THAT_WAITS, top.url("/page"), top.url("/wait-post"))
+
+    assert printed == "posted"
+    assert [path for path, _ in top.posted] == ["/later-first"]
+
+
+def test_a_post_whose_document_the_page_has_not_made_counts_among_its_requests(tmp_path: Path, top: _Server) -> None:
+    # The library holds a navigation's POST for the record of the document that the Page makes of its response, so the
+    # POST counts as one of the Page's requests until the Page makes it or lets it go, and the Page holds no more of
+    # their bodies at once than of the 2700 requests that Chrome's network service allows a renderer process.
+    with socket.create_server(("127.0.0.1", 0), backlog=64) as held:
+        program = _FAKE_PAGE_OF_A_POST_THAT_IT_HOLDS.format(
+            python=sys.executable, post=top.url("/post"), held=f"http://127.0.0.1:{held.getsockname()[1]}/held"
+        )
+
+        printed = _run_fake_page(tmp_path, program, _SESSION_OF_AN_ENDED_PAGE, top.url("/page"))
+
+    assert printed == "the library refused a message from the Page: more than 2700 requests at once"
+    assert [path for path, _ in top.posted] == ["/post"]
+
+
+def test_a_page_that_piles_up_posts_whose_documents_it_has_not_made_is_refused(tmp_path: Path, top: _Server) -> None:
+    # A hundred POSTs at once count no more than 200 with their bodies, so the Page reaches the bound with the bodies of
+    # those whose responses came whole.
+    program = _FAKE_PAGE_OF_POSTS_THAT_IT_PILES_UP.format(python=sys.executable, post=top.url("/post"))
+
+    printed = _run_fake_page(tmp_path, program, _SESSION_OF_AN_ENDED_PAGE, top.url("/page"))
+
+    assert printed == "the library refused a message from the Page: more than 2700 requests at once"
+    assert 2500 <= len(top.posted) <= 2700
+
+
+@pytest.mark.parametrize(
+    ("kind", "source", "url"),
+    [pytest.param(0, 2, "", id="about-blank"), pytest.param(1, 5, "data:,a", id="data-url")],
+)
+def test_a_frames_local_document_with_no_embedder_policy_is_refused_under_a_parent_that_has_one(
+    tmp_path: Path, top: _Server, kind: int, source: int, url: str
+) -> None:
+    # The Page commits Chrome's error page in place of a document that NavigationRequest::CheckResponseAdherenceToCoep()
+    # blocks, so a Page that commits it all the same is refused.
+    program = _FAKE_PAGE_OF_A_BLOCKED_DOCUMENT.format(
+        python=sys.executable,
+        frame=top.url("/coep-page"),
+        initiator=2,
+        kind=kind,
+        source=source,
+        url=url,
+    )
+
+    printed = _run_fake_page(tmp_path, program, _SESSION_OF_AN_ENDED_PAGE, top.url("/page"))
+
+    assert printed == "the library refused a message from the Page: a document that its parent's embedder policy blocks"
+
+
+def test_a_sandboxed_documents_requests_and_cookies_are_an_opaque_origins(tmp_path: Path, top: _Server) -> None:
+    program = _FAKE_PAGE_OF_A_SANDBOX.format(
+        python=sys.executable,
+        frame=top.url("/frame-page"),
+        fetch=top.url("/frame-fetch"),
+        bind=False,
+    )
+
+    printed = _run_fake_page(tmp_path, program, _SESSION, top.url("/page"), top.url("/set"))
+
+    # The top-level document reads its cookie, and the frame's, of the same URL's origin, none.
+    assert printed == "['f=1', '']"
+    (navigation,) = top.headers_of("/frame-page")
+    assert _value(navigation, "Cookie") == "f=1"
+    (fetched,) = top.headers_of("/frame-fetch")
+    assert (_value(fetched, "Origin"), _value(fetched, "Sec-Fetch-Site")) == ("null", "cross-site")
+    assert (_value(fetched, "Cookie"), _value(fetched, "Referer")) == (None, None)
+
+
+def test_a_sandboxed_document_binds_no_storage(tmp_path: Path, top: _Server) -> None:
+    program = _FAKE_PAGE_OF_A_SANDBOX.format(
+        python=sys.executable,
+        frame=top.url("/frame-page"),
+        fetch=top.url("/frame-fetch"),
+        bind=True,
+    )
+    session = _SESSION_OF_AN_ENDED_PAGE.replace(
+        'page.evaluate("1"', 'page.evaluate("1", timeout=60); page.evaluate("2"'
+    )
+
+    printed = _run_fake_page(tmp_path, program, session, top.url("/page"))
+
+    assert (
+        printed == "the library refused a message from the Page: a storage area of a document that has no storage key"
+    )
+
+
+_FRAME = 'send(70, struct.pack("<QBBQ", 3, 0, {flags}, 2))'
+_ATTRIBUTES = 'send(250, struct.pack("<QB", {document}, {attributes}))'
+_NAVIGATE = 'send(8, request(2, 1, 11, "{frame}", target=3))'
+_COMMIT = 'wait_for_end(1); send(70, struct.pack("<QBBQQ", 4, 1, {flags}, 2, 1))'
+_UNDER = 'send(70, struct.pack("<QBBQ", 5, 0, 0, 4))'
+_ABOUT_BLANK = 'send(72, struct.pack("<QQBI", 3, 2, 0, 0))'
+_BLANK_COMMIT = 'send(70, struct.pack("<QBBQQQ", 4, 2, {flags}, 2, 2, 3))'
+_CREDENTIALLESS = (
+    "the library refused a message from the Page: a document that is not credentialless under a credentialless one"
+)
+_OF_THE_TOP = "the library refused a message from the Page: a frame's attributes of the top-level document"
+
+
+@pytest.mark.parametrize(
+    ("top_flags", "steps", "printed"),
+    [
+        pytest.param(
+            2,
+            [],
+            "the library refused a message from the Page: a top-level document that is credentialless",
+            id="top-level",
+        ),
+        pytest.param(
+            0,
+            [_FRAME.format(flags=0), _NAVIGATE, _COMMIT.format(flags=2)],
+            "the library refused a message from the Page: a document whose flags its source does not take",
+            id="bit-on-a-response",
+        ),
+        pytest.param(
+            0,
+            [
+                _FRAME.format(flags=0),
+                _ATTRIBUTES.format(document=3, attributes=1),
+                _ABOUT_BLANK,
+                _BLANK_COMMIT.format(flags=2),
+                _UNDER,
+            ],
+            _CREDENTIALLESS,
+            id="under-a-credentialless-document",
+        ),
+        pytest.param(
+            0,
+            [
+                _FRAME.format(flags=2),
+                'send(70, struct.pack("<QBBQ", 4, 0, 0, 3))',
+                _ATTRIBUTES.format(document=2, attributes=0),
+            ],
+            _OF_THE_TOP,
+            id="under-a-credentialless-initial-about-blank",
+        ),
+        pytest.param(0, [_ATTRIBUTES.format(document=2, attributes=1)], _OF_THE_TOP, id="attributes-of-the-top"),
+        pytest.param(
+            0,
+            [_FRAME.format(flags=0), _ATTRIBUTES.format(document=3, attributes=4)],
+            "the library refused a message from the Page: a frame's attributes that are not valid",
+            id="attributes-not-valid",
+        ),
+        pytest.param(
+            0,
+            [
+                _FRAME.format(flags=0),
+                _ATTRIBUTES.format(document=3, attributes=1),
+                _NAVIGATE,
+                _COMMIT.format(flags=0),
+                _UNDER,
+            ],
+            _CREDENTIALLESS,
+            id="attribute-as-the-navigation-starts",
+        ),
+        pytest.param(
+            0,
+            [_FRAME.format(flags=0), _ABOUT_BLANK, _BLANK_COMMIT.format(flags=2)],
+            "the library refused a message from the Page: a document that is not as credentialless as its navigation",
+            id="about-blank-unlike-its-start",
+        ),
+        pytest.param(
+            0,
+            [
+                _FRAME.format(flags=0),
+                _ATTRIBUTES.format(document=3, attributes=1),
+                _ABOUT_BLANK,
+                _ATTRIBUTES.format(document=3, attributes=0),
+                _BLANK_COMMIT.format(flags=2),
+                _ATTRIBUTES.format(document=2, attributes=0),
+            ],
+            _OF_THE_TOP,
+            id="about-blank-as-it-started",
+        ),
+        pytest.param(
+            0,
+            [
+                _FRAME.format(flags=0),
+                _NAVIGATE,
+                _ATTRIBUTES.format(document=3, attributes=1),
+                _COMMIT.format(flags=0),
+                _UNDER,
+                _ATTRIBUTES.format(document=2, attributes=0),
+            ],
+            _OF_THE_TOP,
+            id="attribute-after-the-navigation-starts",
+        ),
+    ],
+)
+def test_the_library_holds_a_pages_credentialless_documents_to_their_frames(
+    tmp_path: Path, top: _Server, top_flags: int, steps: list[str], printed: str
+) -> None:
+    # A navigation's response is credentialless as its frame's element was when it started, as the Page last said with
+    # message 250, or as its parent is, which the library works out itself; a document of no network says so, and none
+    # under a credentialless one, or at the top, may say otherwise, as Chrome's RenderFrameHostImpl has them. The last
+    # case ends with a refusal of its own, which shows that nothing before it was refused.
+    program = _FAKE_PAGE_OF_CREDENTIALLESS_DOCUMENTS.format(
+        python=sys.executable,
+        top=top_flags,
+        steps="\n".join(steps).replace("{frame}", top.url("/frame-page")),
+    )
+
+    assert _run_fake_page(tmp_path, program, _SESSION_OF_AN_ENDED_PAGE, top.url("/page")) == printed
+
+
+_KEYS = 'struct.pack("<QBQQBB", {document}, 8, 2, 1, 0, 0)'
+_RELEASE = 'struct.pack("<QBQ", {document}, 14, 1)'
+_REFUSED = "the library refused a message from the Page: a Cache API call of cache 1, which another context opened"
+
+
+@pytest.mark.parametrize(
+    ("call", "printed"),
+    [
+        pytest.param(_KEYS.format(document=3), _REFUSED, id="keys-of-another-context"),
+        pytest.param(_RELEASE.format(document=3), _REFUSED, id="release-of-another-context"),
+        pytest.param(_KEYS.format(document=2), "", id="keys-of-its-opener"),
+    ],
+)
+def test_a_cache_answers_the_context_that_opened_it_alone(
+    tmp_path: Path, top: _Server, call: str, printed: str
+) -> None:
+    # Chrome's CacheImpl is bound to the pipe of the context that opened it, whose embedder policy its matches are held
+    # to, so a Page that calls or releases a cache from another context is refused.
+    program = _FAKE_PAGE_OF_ANOTHER_CONTEXTS_CACHE.format(python=sys.executable, call=call)
+
+    assert _run_fake_page(tmp_path, program, _SESSION_OF_AN_ENDED_PAGE, top.url("/page")) == printed

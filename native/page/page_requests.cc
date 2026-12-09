@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <deque>
+#include <optional>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -31,6 +32,11 @@
 #include "v8/include/v8-local-handle.h"
 
 namespace mitto {
+
+bool PageRequests::Client::AllowsRedirect(const GURL& new_url,
+                                          bool insecure_scheme_was_upgraded) {
+  return true;
+}
 
 namespace {
 
@@ -103,10 +109,10 @@ uint64_t PageRequests::Start(PageRequestKind kind,
   return Start(std::move(request), client, render_blocking);
 }
 
-uint64_t PageRequests::Start(PageRequest request,
-                             Client& client,
-                             bool render_blocking,
-                             std::u16string initiator_type) {
+// static
+PageRequests::Timed PageRequests::TimedFor(const PageRequest& request,
+                                           bool render_blocking,
+                                           std::u16string initiator_type) {
   // ResourceFetcher::RecordResourceTimingInfo(), when the page asks.
   Timed timed;
   timed.start_time = base::TimeTicks::Now();
@@ -125,16 +131,39 @@ uint64_t PageRequests::Start(PageRequest request,
   timed.initiator_type = std::move(initiator_type);
   timed.url = base::UTF8ToUTF16(request.url);
   timed.render_blocking = render_blocking;
+  timed.follows_redirects = request.redirect_mode == PageRedirectMode::kFollow;
   ExecutionContext& context = ExecutionContext::Current();
   timed.execution_context = &context;
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
   timed.context.Reset(isolate, isolate->GetCurrentContext());
+  return timed;
+}
+
+void PageRequests::AddBlockedResourceTiming(const PageRequest& request,
+                                            bool render_blocking,
+                                            std::u16string initiator_type) {
+  Timed timed = TimedFor(request, render_blocking, std::move(initiator_type));
+  AddResourceTiming(timed, timed.start_time, /*ended=*/nullptr);
+}
+
+uint64_t PageRequests::Start(PageRequest request,
+                             Client& client,
+                             bool render_blocking,
+                             std::u16string initiator_type) {
+  Timed timed = TimedFor(request, render_blocking, std::move(initiator_type));
   // The Session works out the Initiator from the context that asks.
-  const uint64_t number = Send(context.ContextId(), request);
+  const bool deferred = request.deferred;
+  const uint64_t number =
+      Send(ExecutionContext::Current().ContextId(), request);
   Open& open = open_[number];
   open.client = &client;
   open.streams_body = request.streams_body;
-  open.timed = std::move(timed);
+  open.reports_upload = request.reports_upload;
+  // fetchLater()'s request goes around the document's ResourceFetcher, so the
+  // Performance Timeline has no entry of it, as in Chrome.
+  if (!deferred) {
+    open.timed = std::move(timed);
+  }
   // The favicon that Chrome's renderer fetches for the browser, which a
   // ThreadableLoader loads as a script's request. A fetch() marks its
   // context itself (FetchLoader), as one that a link preloaded does not.
@@ -142,24 +171,39 @@ uint64_t PageRequests::Start(PageRequest request,
   return number;
 }
 
-uint64_t PageRequests::StartWorkerScript(PageRequest request, Client& client) {
+void PageRequests::DropResourceTiming(uint64_t number) {
+  if (std::optional<Timed>& timed = open_[number].timed) {
+    timed->no_entry = true;
+  }
+}
+
+uint64_t PageRequests::StartWorkerScript(PageRequest request,
+                                         Client& client,
+                                         std::string_view entry_url) {
   const uint64_t number = Start(std::move(request), client,
                                 /*render_blocking=*/false, u"other");
-  open_[number].timed->worker_script = true;
+  Timed& timed = *open_[number].timed;
+  timed.worker_script = true;
+  timed.url = base::UTF8ToUTF16(entry_url);
   return number;
 }
 
-uint64_t PageRequests::StartNavigation(uint64_t initiator,
-                                       PageRequest request,
-                                       Client& client) {
+uint64_t PageRequests::StartNavigation(
+    uint64_t initiator,
+    PageRequest request,
+    Client& client,
+    std::optional<uint64_t> frame_browsing_instance) {
   const uint64_t number = Send(initiator, request);
   open_[number].client = &client;
   open_[number].navigation = true;
+  open_[number].frame_browsing_instance = frame_browsing_instance;
   return number;
 }
 
-uint64_t PageRequests::StartTraversal(PageTraversalRequest traversal,
-                                      Client& client) {
+uint64_t PageRequests::StartTraversal(
+    PageTraversalRequest traversal,
+    Client& client,
+    std::optional<uint64_t> frame_browsing_instance) {
   const uint64_t context = Window::Current().DocumentId();
   const uint64_t number = sender_->SendRequest(
       context,
@@ -172,6 +216,7 @@ uint64_t PageRequests::StartTraversal(PageTraversalRequest traversal,
   // of first, as of any navigation, or which it answers with a restore.
   open_[number].client = &client;
   open_[number].navigation = true;
+  open_[number].frame_browsing_instance = frame_browsing_instance;
   open_[number].may_restore = traversal.stored_document != kNoDocument;
   return number;
 }
@@ -231,21 +276,83 @@ class SynchronousResponse
   base::WaitableEvent arrived_{base::WaitableEvent::ResetPolicy::AUTOMATIC};
 };
 
+// How a wait for a synchronous request's response ends.
+enum class SynchronousWait { kArrived, kAborted, kTimedOut };
+
+// net::ERR_TIMED_OUT, which the Page program, with no //net, cannot name.
+constexpr int kTimedOut = -7;
+// net::ERR_BLOCKED_BY_CLIENT, what a redirect that an access check refuses
+// ends with, as ResourceError::CancelledDueToAccessCheckError().
+constexpr int kBlockedByClient = -20;
+
+// How often a wait that has both an end and a deadline looks at the first.
+constexpr base::TimeDelta kAbortCheckInterval = base::Milliseconds(10);
+
+// Waits for more of `response`, until `abort`, if there is one, is signaled or
+// `deadline` has passed.
+SynchronousWait WaitForSynchronous(SynchronousResponse& response,
+                                   base::WaitableEvent* abort,
+                                   base::TimeTicks deadline) {
+  base::WaitableEvent& arrived = response.arrived();
+  if (deadline.is_max()) {
+    if (!abort) {
+      arrived.Wait();
+      return SynchronousWait::kArrived;
+    }
+    base::WaitableEvent* events[] = {&arrived, abort};
+    return base::WaitableEvent::WaitMany(events) == 0
+               ? SynchronousWait::kArrived
+               : SynchronousWait::kAborted;
+  }
+  while (true) {
+    const base::TimeDelta left = deadline - base::TimeTicks::Now();
+    if (!left.is_positive()) {
+      return SynchronousWait::kTimedOut;
+    }
+    if (arrived.TimedWait(abort ? std::min(left, kAbortCheckInterval) : left)) {
+      return SynchronousWait::kArrived;
+    }
+    if (abort && abort->IsSignaled()) {
+      return SynchronousWait::kAborted;
+    }
+  }
+}
+
 }  // namespace
 
-void PageRequests::StartSynchronous(PageRequest request,
-                                    Client& client,
-                                    base::WaitableEvent& abort) {
+void PageRequests::StartSynchronous(
+    PageRequest request,
+    Client& client,
+    base::TimeDelta timeout,
+    std::optional<std::u16string> initiator_type) {
   auto response = base::MakeRefCounted<SynchronousResponse>();
+  std::optional<Timed> timed;
+  if (initiator_type) {
+    timed = TimedFor(request, /*render_blocking=*/false,
+                     *std::move(initiator_type));
+  }
   const uint64_t number =
       Send(ExecutionContext::Current().ContextId(), request,
            base::BindRepeating(&SynchronousResponse::Add, response));
   open_[number].client = &client;
+  open_[number].timed = std::move(timed);
+  const base::TimeTicks deadline = timeout.is_zero()
+                                       ? base::TimeTicks::Max()
+                                       : base::TimeTicks::Now() + timeout;
   while (open_.contains(number)) {
-    base::WaitableEvent* events[] = {&response->arrived(), &abort};
-    if (base::WaitableEvent::WaitMany(events) == 1) {
-      Cancel(number);
-      return;
+    switch (
+        WaitForSynchronous(*response, abort_synchronous_requests_, deadline)) {
+      case SynchronousWait::kArrived:
+        break;
+      case SynchronousWait::kAborted:
+        Cancel(number);
+        return;
+      case SynchronousWait::kTimedOut:
+        Cancel(number);
+        // What still comes of it goes to `response`, which nothing reads.
+        open_.erase(number);
+        client.OnResponseEnded(kTimedOut);
+        return;
     }
     for (FrameFromSession& frame : response->Take()) {
       switch (frame.type) {
@@ -261,6 +368,17 @@ void PageRequests::StartSynchronous(PageRequest request,
         }
         case PageMessage::kResponseEnded:
           OnResponseEnded(frame.ended);
+          break;
+        // A synchronous request has neither, so both are refused.
+        case PageMessage::kRequestBodyCredit:
+          OnRequestBodyCredit(frame.request_body_credit);
+          break;
+        case PageMessage::kUploadProgress:
+          OnUploadProgress(frame.upload_progress);
+          break;
+        // A redirect waits for this thread's answer.
+        case PageMessage::kRedirect:
+          OnRedirect(frame.redirect);
           break;
         default:
           NOTREACHED();
@@ -312,6 +430,28 @@ void PageRequests::SendLoaded(uint64_t document) {
   sender_->SendFromContext(document, EncodeLoaded(document));
 }
 
+void PageRequests::Detach(uint64_t number) {
+  const auto found = open_.find(number);
+  if (found == open_.end() || !found->second.client) {
+    return;
+  }
+  Open& open = found->second;
+  if (open.timed) {
+    if (!open.timed->worker_script) {
+      AddResourceTiming(*open.timed, base::TimeTicks::Now(), nullptr);
+    }
+    open.timed.reset();
+  }
+  open.client = nullptr;
+  open.drains = true;
+  // What came that its client had not taken takes credit now.
+  if (open.untaken > 0) {
+    const size_t untaken = std::exchange(open.untaken, 0);
+    SendCredit(number, untaken);
+  }
+  DeliverHeld(number);
+}
+
 void PageRequests::LetGo(uint64_t number) {
   const auto found = open_.find(number);
   if (found == open_.end()) {
@@ -322,12 +462,29 @@ void PageRequests::LetGo(uint64_t number) {
   DeliverHeld(number);
 }
 
+void PageRequests::SendDeferred(uint64_t number) {
+  if (open_.erase(number)) {
+    sender_->SendForRequest(number, EncodeSendDeferredRequest(number));
+  }
+}
+
+void PageRequests::CancelDeferred(uint64_t number) {
+  if (open_.erase(number)) {
+    sender_->SendForRequest(number, EncodeCancel(number));
+  }
+}
+
+void PageRequests::ForgetDeferred(uint64_t number) {
+  open_.erase(number);
+}
+
 // static
 void PageRequests::AddResourceTiming(Timed& timed,
                                      base::TimeTicks response_end,
                                      const PageResponseEnded* ended) {
   ExecutionContext* const execution_context = timed.execution_context.Get();
-  if (!execution_context || !execution_context->HasContext()) {
+  if (timed.no_entry || !execution_context ||
+      !execution_context->HasContext()) {
     return;
   }
   // A request can end outside any context, as when the garbage collector takes
@@ -477,6 +634,10 @@ void PageRequests::DeliverHeld(uint64_t number) {
       ProcessResponseBody(std::move(*body), /*held=*/true);
     } else if (auto* const ended = std::get_if<PageResponseEnded>(&message)) {
       ProcessResponseEnded(*ended);
+    } else if (auto* const upload = std::get_if<PageUploadProgress>(&message)) {
+      ProcessUploadProgress(*upload);
+    } else if (auto* const redirect = std::get_if<PageRedirect>(&message)) {
+      ProcessRedirect(*redirect);
     } else {
       ProcessRequestBodyCredit(std::get<PageCredit>(message));
     }
@@ -584,7 +745,8 @@ void PageRequests::OnRestore(uint64_t number) {
   if (!open) {
     return;
   }
-  if (!open->may_restore || open->started || open->isolation_said) {
+  if (!open->may_restore || open->started || open->agent_cluster_said ||
+      open->isolation_said || open->policy_said) {
     refuse_.Run(base::StrCat(
         {"a restore of request ", base::NumberToString(number),
          ", which is no traversal to a document that the back/forward cache "
@@ -599,21 +761,88 @@ void PageRequests::OnRestore(uint64_t number) {
   }
 }
 
+void PageRequests::OnAgentClusterRequest(
+    const PageAgentClusterRequest& request) {
+  Open* const open = Find(request.navigation, "an agent cluster request");
+  if (!open) {
+    return;
+  }
+  // It comes first, once, of a final response that has yet to start.
+  if (!open->navigation || open->started || open->agent_cluster_said ||
+      open->isolation_said || open->policy_said) {
+    refuse_.Run(base::StrCat(
+        {"an agent cluster request of request ",
+         base::NumberToString(request.navigation),
+         ", which is not a navigation whose response has yet to start and "
+         "has said nothing yet"}));
+    return;
+  }
+  const GURL url(request.url);
+  if (!url.is_valid() || !url.SchemeIsHTTPOrHTTPS()) {
+    refuse_.Run(base::StrCat({"an agent cluster request of request ",
+                              base::NumberToString(request.navigation),
+                              " at a URL that is not valid"}));
+    return;
+  }
+  open->agent_cluster_said = true;
+  open->agent_cluster_url = request.url;
+  open->agent_cluster_requested = request.requested;
+  open->refused_after_frame_host_picked =
+      request.refused_after_frame_host_picked;
+  // Chrome's browser took it in, whatever became of the frame since, and of a
+  // frame's response that it refused, it had picked the frame host. The
+  // top-level frame keeps its document where Chrome would commit its error
+  // page, and so its browsing instance.
+  if (agent_cluster_recorder_) {
+    agent_cluster_recorder_.Run(url, request.requested);
+  }
+  if (request.refused_after_frame_host_picked &&
+      open->frame_browsing_instance && agent_cluster_registrar_) {
+    agent_cluster_registrar_.Run(url, request.requested,
+                                 *open->frame_browsing_instance);
+  }
+  if (open->client) {
+    open->client->OnAgentClusterRequest(url, request.requested);
+  }
+}
+
 void PageRequests::OnIsolation(const PageIsolation& isolation) {
   Open* const open = Find(isolation.navigation, "a cross-origin isolation");
   if (!open) {
     return;
   }
-  if (!open->navigation || open->started || open->isolation_said) {
+  if (!open->navigation || open->started || open->isolation_said ||
+      !open->agent_cluster_said || open->refused_after_frame_host_picked) {
     refuse_.Run(base::StrCat(
         {"a cross-origin isolation of request ",
          base::NumberToString(isolation.navigation),
-         ", which is not a navigation whose response has yet to start"}));
+         ", which is not a navigation whose response has yet to start, that "
+         "the Session has not refused, after its agent cluster request"}));
     return;
   }
   open->isolation_said = true;
   if (open->client) {
-    open->client->OnIsolation(isolation.isolation);
+    open->client->OnIsolation(isolation);
+  }
+}
+
+void PageRequests::OnPermissionsPolicy(PagePermissionsPolicy policy) {
+  Open* const open = Find(policy.navigation, "a permissions policy");
+  if (!open) {
+    return;
+  }
+  if (!open->navigation || open->started || open->policy_said ||
+      !open->agent_cluster_said || open->refused_after_frame_host_picked) {
+    refuse_.Run(base::StrCat(
+        {"a permissions policy of request ",
+         base::NumberToString(policy.navigation),
+         ", which is not a navigation whose response has yet to start, that "
+         "the Session has not refused, after its agent cluster request"}));
+    return;
+  }
+  open->policy_said = true;
+  if (open->client) {
+    open->client->OnPermissionsPolicy(std::move(policy.headers));
   }
 }
 
@@ -635,7 +864,28 @@ void PageRequests::ProcessResponseStarted(const PageResponseStarted& response) {
                               base::NumberToString(response.number)}));
     return;
   }
+  // A navigation's response comes after its agent cluster request, at its
+  // URL, and none comes of one that the Session refused.
+  if (open->navigation &&
+      (!open->agent_cluster_said || open->refused_after_frame_host_picked ||
+       response.url != open->agent_cluster_url)) {
+    refuse_.Run(base::StrCat(
+        {"a response of navigation ", base::NumberToString(response.number),
+         !open->agent_cluster_said ? " before its agent cluster request"
+         : open->refused_after_frame_host_picked
+             ? ", which the Session said it refused"
+             : " at another URL than its agent cluster request's"}));
+    return;
+  }
   open->started = true;
+  // SelectFrameHostForOnResponseStarted() picked the frame host of a frame's
+  // response that the Session passed, whatever became of the frame since.
+  if (open->navigation && open->frame_browsing_instance &&
+      agent_cluster_registrar_) {
+    agent_cluster_registrar_.Run(GURL(open->agent_cluster_url),
+                                 open->agent_cluster_requested,
+                                 *open->frame_browsing_instance);
+  }
   // ThreadableLoader::ResponseReceived(): a script's request that gets a
   // response with Cache-Control: no-store keeps a no-store page of its
   // context out of the back/forward cache.
@@ -645,7 +895,11 @@ void PageRequests::ProcessResponseStarted(const PageResponseStarted& response) {
     open->timed->execution_context->DidReceiveNoStoreForScriptRequest();
   }
   if (open->timed) {
-    open->timed->response = response;
+    // A redirect that is not followed ends the load, as Blink's
+    // WillFollowRedirect() cancels it, so its entry tells nothing of it.
+    if (open->timed->follows_redirects || !IsRedirect(response)) {
+      open->timed->response = response;
+    }
     // WorkerMainScriptLoader starts once the browser hands the response over.
     // Chrome's starts once the worker's thread has, which often puts a small
     // script's end before its start: a Known Gap.
@@ -683,7 +937,11 @@ void PageRequests::ProcessResponseBody(PageResponseBody body, bool held) {
     return;
   }
   if (!open->client) {
-    // Cancelled: the Session needs no credit for what it sent meanwhile.
+    // Cancelled: the Session needs no credit for what it sent meanwhile,
+    // but a request that goes on without its client reads on.
+    if (open->drains && !held) {
+      SendCredit(body.number, body.bytes.size());
+    }
     return;
   }
   if (open->timed) {
@@ -730,6 +988,101 @@ void PageRequests::ProcessRequestBodyCredit(const PageCredit& credit) {
         isolate, open->timed ? &open->timed->context : nullptr);
     open->client->OnRequestBodyCredit();
   }
+}
+
+void PageRequests::OnUploadProgress(const PageUploadProgress& progress) {
+  Open* const open = Find(progress.number, "upload progress");
+  if (!open) {
+    return;
+  }
+  if (!open->reports_upload || open->started) {
+    refuse_.Run(base::StrCat({"upload progress of request ",
+                              base::NumberToString(progress.number),
+                              ", which hears of none"}));
+    return;
+  }
+  // MojoURLLoaderClient::OnUploadProgress() acknowledges it at once, and stores
+  // it for a frozen window with what else of the request waits.
+  const bool held = ShouldHold(progress.number);
+  if (open->client) {
+    sender_->SendForRequest(progress.number,
+                            EncodeUploadProgressTaken(progress.number));
+  }
+  if (held) {
+    HoldMessage(progress.number, progress);
+    return;
+  }
+  ProcessUploadProgress(progress);
+}
+
+void PageRequests::OnRedirect(const PageRedirect& redirect) {
+  Open* const open = Find(redirect.number, "a redirect");
+  if (!open) {
+    return;
+  }
+  if (open->navigation || open->started) {
+    refuse_.Run(base::StrCat({"a redirect of request ",
+                              base::NumberToString(redirect.number),
+                              ", which follows none"}));
+    return;
+  }
+  // A frozen window's waits with what else of the request waits, as Blink's
+  // loader defers it.
+  if (ShouldHold(redirect.number)) {
+    HoldMessage(redirect.number, redirect);
+    return;
+  }
+  ProcessRedirect(redirect);
+}
+
+void PageRequests::ProcessRedirect(const PageRedirect& redirect) {
+  const auto found = open_.find(redirect.number);
+  if (found == open_.end()) {
+    return;
+  }
+  Open& open = found->second;
+  if (!open.client) {
+    // A keepalive request that window.stop() let go of goes on in the
+    // Session, as Chrome's browser takes it over, and follows its redirect
+    // with no check of the document's, a Known Gap. Any other that the Page
+    // has let go of ends without an answer: from its cancel, with its worker,
+    // or, for a keepalive one whose document has gone, by the Session's
+    // following it once it hears that the document went.
+    if (open.drains) {
+      sender_->SendForRequest(redirect.number,
+                              EncodeFollowRedirect(redirect.number));
+    }
+    return;
+  }
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  const v8::HandleScope handle_scope(isolate);
+  const RequestContextScope context_scope(
+      isolate, open.timed ? &open.timed->context : nullptr);
+  Client* const client = open.client;
+  if (client->AllowsRedirect(GURL(redirect.new_url),
+                             redirect.insecure_scheme_was_upgraded)) {
+    sender_->SendForRequest(redirect.number,
+                            EncodeFollowRedirect(redirect.number));
+    return;
+  }
+  // ResourceLoader::CancelForRedirectAccessCheckError(): the request fails
+  // now, as an access check fails it, and its entry comes as of now, as
+  // ResourceFetcher::HandleLoaderError() adds it.
+  Cancel(redirect.number);
+  client->OnResponseEnded(kBlockedByClient);
+}
+
+void PageRequests::ProcessUploadProgress(const PageUploadProgress& progress) {
+  const auto found = open_.find(progress.number);
+  if (found == open_.end() || !found->second.client) {
+    return;
+  }
+  Open& open = found->second;
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  const v8::HandleScope handle_scope(isolate);
+  const RequestContextScope context_scope(
+      isolate, open.timed ? &open.timed->context : nullptr);
+  open.client->OnUploadProgress(progress.position, progress.size);
 }
 
 void PageRequests::OnResponseEnded(const PageResponseEnded& ended) {

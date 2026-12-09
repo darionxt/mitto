@@ -1,5 +1,6 @@
 #include "mitto/dom/xml_dom_builder.h"
 
+#include <optional>
 #include <utility>
 
 #include "base/check.h"
@@ -8,12 +9,19 @@
 #include "mitto/bindings/exception_state.h"
 #include "mitto/dom/cdata_section.h"
 #include "mitto/dom/comment.h"
+#include "mitto/dom/custom_element_definition.h"
+#include "mitto/dom/custom_element_reactions.h"
+#include "mitto/dom/custom_element_registry.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/document_fragment.h"
 #include "mitto/dom/document_type.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/html_elements.h"
+#include "mitto/dom/html_input_element.h"
+#include "mitto/dom/html_link_element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_script_element.h"
+#include "mitto/dom/html_style_element.h"
 #include "mitto/dom/html_template_element.h"
 #include "mitto/dom/html_tree_builder.h"
 #include "mitto/dom/processing_instruction.h"
@@ -21,10 +29,20 @@
 #include "mitto/dom/svg_elements.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/xml_tree_viewer.h"
+#include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-exception.h"
 #include "v8/include/v8-isolate.h"
+#include "v8/include/v8-microtask-queue.h"
 
 namespace mitto {
+
+bool IsCapAlertNamespace(std::u16string_view uri) {
+  static constexpr std::u16string_view kCapNamespace =
+      u"urn:oasis:names:tc:emergency:cap";
+  return uri == kCapNamespace ||
+         (uri.starts_with(kCapNamespace) &&
+          uri.substr(kCapNamespace.size()).starts_with(u':'));
+}
 
 namespace {
 
@@ -161,21 +179,22 @@ void XmlDomBuilder::ProcessingInstruction(const std::u16string& target,
   if (!pi) {
     return;
   }
-  current_node_->ParserAppendChild(pi);
-  // ProcessingInstruction::CheckStyleSheet(): a style sheet's processing
-  // instruction in the document of a frame is CSS, or XSLT for an XML type,
-  // either of which keeps the XML tree viewer away. Neither loads yet.
-  if (target == u"xml-stylesheet" && !fragment_ && document().DefaultView() &&
-      pi->ParentNode() == &document()) {
-    const std::u16string type = pi->GetAttribute(u"type").value_or(u"");
-    if (type.empty() || type == u"text/css") {
-      saw_css_ = true;
-    } else if (type == u"text/xml" || type == u"text/xsl" ||
-               type == u"application/xml" || type == u"application/xhtml+xml" ||
-               type == u"application/rss+xml" ||
-               type == u"application/atom+xml") {
-      saw_xsl_ = true;
-    }
+  current_node_->ParserAppendChild(pi, /*from_parser=*/true);
+  // A style sheet's processing instruction in the document of a frame, as
+  // ProcessingInstruction::CheckStyleSheet() found it as it went in: one of
+  // CSS keeps the XML tree viewer away, and one of XSLT before the root
+  // element stops the parse, but in a transform's result, whose source the
+  // parser keeps for the transform. Neither keeps the viewer away after the
+  // root element, as Blink's saw_xsl_transform_ says.
+  if (fragment_) {
+    return;
+  }
+  if (pi->IsCSS()) {
+    saw_css_ = true;
+  }
+  saw_xsl_transform_ = !saw_first_element_ && pi->IsXSL();
+  if (saw_xsl_transform_ && !document().IsXsltResult()) {
+    StopParsing();
   }
 }
 
@@ -188,6 +207,15 @@ void XmlDomBuilder::StartElement(
     MarkupPosition position) {
   if (stopped_ || !UpdateLeafTextNode()) {
     return;
+  }
+  const bool is_first_element = !saw_first_element_;
+  saw_first_element_ = true;
+  // A document whose first element is a CAP alert, for XSLT's banner. Every
+  // Persona has XSLT, so no processing instruction needs another look, as
+  // Blink's EnableXSLTForCAPAlerts gives one where XSLT is off.
+  if (!fragment_ && is_first_element && local_name == u"alert" &&
+      namespace_uri && IsCapAlertNamespace(*namespace_uri)) {
+    document().SetIsCapAlert();
   }
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
 
@@ -252,45 +280,167 @@ void XmlDomBuilder::StartElement(
     prefixed_attributes.push_back({std::move(*parsed), attribute.value});
   }
 
+  // The token's is attribute, and whether it has a customelementregistry
+  // attribute, both of no namespace.
+  std::optional<std::u16string> is;
+  bool no_registry = false;
+  for (const Element::Attribute& attribute : prefixed_attributes) {
+    if (attribute.name.namespace_uri || attribute.name.prefix) {
+      continue;
+    }
+    if (attribute.name.local_name == u"is") {
+      is = attribute.value;
+    } else if (attribute.name.local_name == u"customelementregistry") {
+      no_registry = true;
+    }
+  }
+  // The element's registry is its parent element's, or the document's, and
+  // none for one with a customelementregistry attribute, as Blink's
+  // StartElementNs() reads it from the parent each time: a script may have
+  // moved the parent into a shadow tree of another registry.
+  CustomElementRegistry* registry = nullptr;
+  if (!no_registry) {
+    registry = current_node_->IsElementNode()
+                   ? static_cast<Element*>(current_node_.get())
+                         ->CustomElementRegistry()
+                   : current_node_->GetDocument().CustomElementRegistry();
+  }
+  const bool prefix_without_namespace =
+      prefix && !prefix->empty() && !adjusted_uri;
+
+  // A document's parser constructs a defined element as it makes it, with
+  // the steps of HTMLConstructionSite::CreateElement(): document.open() and
+  // write() throw, the microtasks run, and the reactions queued go in an
+  // element queue of their own, which runs once the element is in place.
+  CustomElementDefinition* definition = nullptr;
+  std::optional<ThrowOnDynamicMarkupInsertionCountIncrementer>
+      throw_on_insertion;
+  std::optional<CEReactionsScope> reactions;
+  if (!fragment_ && registry && !prefix_without_namespace &&
+      adjusted_uri == html_names::kXhtmlNamespace) {
+    definition = registry->DefinitionFor(is ? *is : local_name, local_name);
+    if (definition) {
+      throw_on_insertion.emplace(document());
+      v8::MicrotasksScope::PerformCheckpoint(isolate);
+      reactions.emplace(isolate);
+    }
+  }
+  const cppgc::Persistent<CustomElementDefinition> held_definition(definition);
+  // The parent's document after the checkpoint, whose observers may have
+  // moved the parent.
   Document& node_document = current_node_->GetDocument();
+  const std::optional<std::u16string> element_prefix =
+      prefix && !prefix->empty() ? prefix : std::optional<std::u16string>();
+
+  // CreateElementFlags::ByParser() or ByFragmentParser(): a script element is
+  // the parser's, of the parser's document, already started where its
+  // scripts never run, and its text begins where the reader is, and a style
+  // element's too, before a constructor may insert it.
+  const auto make_parser_script = [&](Element& created) {
+    if (IsHtmlScript(created)) {
+      auto& script = static_cast<HTMLScriptElement&>(created);
+      script.SetCreatedByParser(document());
+      if (scripts_already_started_) {
+        script.SetAlreadyStarted();
+      }
+      script.SetStartPosition(position.line, position.column);
+    } else if (IsSvgScript(created)) {
+      auto& script = static_cast<SVGScriptElement&>(created);
+      script.SetCreatedByParser(document());
+      if (scripts_already_started_) {
+        script.SetAlreadyStarted();
+      }
+      script.SetStartPosition(position.line, position.column);
+    } else if (created.HasHTMLTagName(u"style")) {
+      // A style element makes its sheet of all of its text, which starts
+      // where the reader is, though its sheet blocks nothing, as this parser
+      // does not wait for style sheets.
+      static_cast<HTMLStyleElement&>(created).SetCreatedByXmlParser();
+    } else if (created.HasHTMLTagName(u"link")) {
+      static_cast<HTMLLinkElement&>(created).SetCreatedByXmlParser();
+    }
+  };
+
   Element* element = nullptr;
-  if (prefix && !prefix->empty() && !adjusted_uri) {
+  bool made_parser_script = false;
+  if (definition && !definition->IsAutonomous()) {
+    // A customized built-in element, which its constructor upgrades, has the
+    // parser's flags before then, as Blink's CreateRawElement() gives them,
+    // the rest as CustomElementDefinition::CreateElement() makes one. The
+    // document makes it, as it counts the elements of known namespaces.
+    Element* const built_in =
+        node_document.CreateElement(adjusted_uri, element_prefix, local_name);
+    built_in->SetCustomElementState(CustomElementState::kUndefined);
+    built_in->SetIsValue(definition->GetName());
+    make_parser_script(*built_in);
+    made_parser_script = true;
+    definition->Upgrade(*built_in);
+    element = built_in;
+  } else if (definition) {
+    element =
+        definition->CreateElement(node_document,
+                                  QualifiedName{.prefix = element_prefix,
+                                                .local_name = local_name,
+                                                .namespace_uri = adjusted_uri},
+                                  /*asynchronous=*/false);
+  } else if (prefix_without_namespace) {
     // A prefix with no namespace is part of the local name.
     element = node_document.CreateElement(std::nullopt, std::nullopt,
-                                          *prefix + u":" + local_name);
+                                          *prefix + u":" + local_name,
+                                          std::nullopt, registry);
   } else {
-    element = node_document.CreateElement(
-        adjusted_uri,
-        prefix && !prefix->empty() ? prefix : std::optional<std::u16string>(),
-        local_name);
+    element = node_document.CreateElement(adjusted_uri, element_prefix,
+                                          local_name, is, registry);
   }
+  const cppgc::Persistent<Element> held(element);
+  // A constructor may have stopped the parse, as a removal of its document's
+  // frame detaches the parser.
+  if (stopped_) {
+    return;
+  }
+  // The is value of an element of another namespace, which Blink's
+  // CreateUncustomizedOrUndefinedElement() gives any element.
+  if (is && !element->IsValue() &&
+      element->TagQName().namespace_uri != html_names::kXhtmlNamespace) {
+    element->SetIsValue(*is);
+  }
+  // An input's type waits for all of its attributes, as
+  // CreateElementFlags::ByParser() and Element::ParserSetAttributes() have
+  // it, unless a constructor has run, which may have set its value or some of
+  // its attributes.
+  HTMLInputElement* const parser_input =
+      !definition && element->HasHTMLTagName(u"input") &&
+              !element->HasAttributes()
+          ? static_cast<HTMLInputElement*>(element)
+          : nullptr;
+  if (parser_input) {
+    parser_input->SetCreatedByParser();
+  }
+  // An object loads nothing until the parser has put in its children, as
+  // Blink's BeginParsingChildren() and CreateElementFlags::ByParser() have
+  // it.
+  if (element->HasHTMLTagName(u"object")) {
+    static_cast<HTMLObjectElement*>(element)->SetCreatedByParser();
+  }
+  // The attributes go on after a constructor, which may have set some, one
+  // by one, so that observed ones queue attributeChangedCallback.
   for (const Element::Attribute& attribute : prefixed_attributes) {
     element->SetAttributeWithoutValidation(attribute.name, attribute.value);
+  }
+  if (parser_input) {
+    parser_input->ParserDidSetAttributes();
   }
   if (fragment_ && encountered_namespace_reset &&
       !ancestor_resetting_namespace_) {
     ancestor_resetting_namespace_ = element;
     references_->Keep(element);
   }
-  // CreateElementFlags::ByParser() or ByFragmentParser(): a script element is
-  // the parser's, already started where its scripts never run, and its text
-  // begins where the reader is.
-  if (IsHtmlScript(*element)) {
-    auto* const script = static_cast<HTMLScriptElement*>(element);
-    script->SetCreatedByParser(node_document);
-    if (scripts_already_started_) {
-      script->SetAlreadyStarted();
-    }
-    script->SetStartPosition(position.line, position.column);
-  } else if (IsSvgScript(*element)) {
-    auto* const script = static_cast<SVGScriptElement*>(element);
-    script->SetCreatedByParser(node_document);
-    if (scripts_already_started_) {
-      script->SetAlreadyStarted();
-    }
-    script->SetStartPosition(position.line, position.column);
+  if (!made_parser_script) {
+    make_parser_script(*element);
   }
-  current_node_->ParserAppendChild(element);
+  // A constructor may have put the element somewhere, which it leaves as
+  // ParserAppendChild() takes it.
+  current_node_->ParserAppendChild(element, /*from_parser=*/true);
   if (stopped_) {
     return;
   }
@@ -325,6 +475,19 @@ Element* XmlDomBuilder::EndElement() {
   }
   auto* const element = static_cast<Element*>(node);
   PopCurrentNode();
+  // XMLDocumentParser::EndElementNs(): FinishParsingChildren(), which an
+  // object and a style element wait for too.
+  if (IsHtmlScript(*element)) {
+    static_cast<HTMLScriptElement*>(element)->FinishParsingChildren();
+  } else if (IsSvgScript(*element)) {
+    static_cast<SVGScriptElement*>(element)->FinishParsingChildren();
+  } else if (element->HasHTMLTagName(u"object")) {
+    static_cast<HTMLObjectElement*>(element)->FinishParsingChildren();
+  } else if (element->HasHTMLTagName(u"style")) {
+    static_cast<HTMLStyleElement*>(element)->FinishParsingChildren();
+  } else if (element->HasHTMLTagName(u"link")) {
+    static_cast<HTMLLinkElement*>(element)->FinishParsingChildren();
+  }
   // A script runs only where scripts run, and only while it is connected;
   // the parser processes it before it reads on.
   if (scripts_already_started_ || !element->IsConnected()) {
@@ -346,7 +509,8 @@ void XmlDomBuilder::CData(const std::u16string& data) {
     return;
   }
   current_node_->ParserAppendChild(
-      CDATASection::Create(current_node_->GetDocument(), data));
+      CDATASection::Create(current_node_->GetDocument(), data),
+      /*from_parser=*/true);
 }
 
 void XmlDomBuilder::Comment(const std::u16string& data) {
@@ -354,7 +518,8 @@ void XmlDomBuilder::Comment(const std::u16string& data) {
     return;
   }
   current_node_->ParserAppendChild(
-      mitto::Comment::Create(current_node_->GetDocument(), data));
+      mitto::Comment::Create(current_node_->GetDocument(), data),
+      /*from_parser=*/true);
 }
 
 void XmlDomBuilder::DocType(const std::u16string& name,
@@ -374,7 +539,7 @@ void XmlDomBuilder::EndDocument() {
 void XmlDomBuilder::End() {
   // DoEnd(): a document that showed no error, no style sheet and no XSLT,
   // with no element that a known namespace styles, gets the XML tree viewer.
-  if (!fragment_ && !saw_error_ && !saw_css_ && !saw_xsl_ &&
+  if (!fragment_ && !saw_error_ && !saw_css_ && !saw_xsl_transform_ &&
       HasNoStyleInformation(document())) {
     TransformDocumentToXmlTreeView(document());
   }
@@ -442,7 +607,7 @@ void XmlDomBuilder::CreateLeafTextNodeIfNeeded() {
   DCHECK(buffered_text_.empty());
   leaf_text_node_ = Text::Create(current_node_->GetDocument(), u"");
   references_->Keep(leaf_text_node_);
-  current_node_->ParserAppendChild(leaf_text_node_);
+  current_node_->ParserAppendChild(leaf_text_node_, /*from_parser=*/true);
 }
 
 bool XmlDomBuilder::UpdateLeafTextNode() {
@@ -452,7 +617,8 @@ bool XmlDomBuilder::UpdateLeafTextNode() {
   if (!leaf_text_node_) {
     return true;
   }
-  leaf_text_node_->AppendData(std::exchange(buffered_text_, std::u16string()));
+  leaf_text_node_->ParserAppendData(
+      std::exchange(buffered_text_, std::u16string()));
   leaf_text_node_ = nullptr;
   return !stopped_;
 }

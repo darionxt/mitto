@@ -6,11 +6,15 @@
 #include <libxml/parserInternals.h>
 #include <libxml/xmlIO.h>
 #include <libxml/xmlerror.h>
+#include <libxslt/xslt.h>
 #include <stdarg.h>
 #include <stdio.h>
 
+#include <algorithm>
 #include <climits>
 #include <cstring>
+#include <optional>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -30,8 +34,11 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_tree_builder.h"
 #include "mitto/dom/text.h"
+#include "mitto/dom/xml_document_parser_scope.h"
 #include "mitto/dom/xml_errors.h"
+#include "mitto/dom/xsl_style_sheet_resource.h"
 #include "mitto/html/html_entity_table.h"
+#include "url/gurl.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-exception.h"
 #include "v8/include/v8-isolate.h"
@@ -108,39 +115,77 @@ bool IsFeatureEnabled(bindings::RuntimeFeature feature) {
   return features && features->IsEnabled(feature);
 }
 
-// libxml2 asks these for each external resource, which a Page never loads:
-// every one is empty, as Blink's descriptor of a refused load is.
+// libxml2 asks these for each external resource. Only an XSLT parse, whose
+// XmlDocumentParserScope names a document, loads one, through that document's
+// window, as Blink's OpenFunc() does; every other is empty, as Blink's
+// descriptor of a refused load is. The parsers of documents never ask
+// (XMLNoExternalEntities).
 int g_global_descriptor = 0;
 
-int MatchFunc(const char*) {
-  return 1;
+// What a load gave, which libxml2 reads in pieces, as Blink's
+// SharedBufferReader holds it.
+class ExternalResourceReader {
+ public:
+  explicit ExternalResourceReader(std::string data) : data_(std::move(data)) {}
+
+  int Read(char* buffer, int length) {
+    const size_t taken =
+        std::min(data_.size() - offset_, base::checked_cast<size_t>(length));
+    UNSAFE_TODO(memcpy(buffer, data_.data() + offset_, taken));
+    offset_ += taken;
+    return base::checked_cast<int>(taken);
+  }
+
+ private:
+  const std::string data_;
+  size_t offset_ = 0;
+};
+
+// Every URI is this port's to answer, loaded or refused, so that none reaches
+// libxml2's own callback, which opens it as a file. libxml2 tells that one by
+// its address alone, and its matcher answers 1 to anything: a matcher of the
+// same code gets the same address from identical code folding, as lld's
+// --icf=all gave it on Linux, where libxml2 then took this one for its own.
+// libxml2 never asks about a null URI.
+int MatchFunc(const char* uri) {
+  return uri != nullptr;
 }
 
-void* OpenFunc(const char*) {
+void* OpenFunc(const char* uri) {
+  Document* const document = XmlDocumentParserScope::CurrentDocument();
+  if (!document) {
+    return &g_global_descriptor;
+  }
+  std::optional<std::string> data =
+      FetchXmlExternalResourceSynchronously(*document, GURL(uri));
+  if (!data) {
+    return &g_global_descriptor;
+  }
+  return new ExternalResourceReader(std::move(*data));
+}
+
+// libxslt writes nothing, whose security preferences forbid it, so no output
+// loads anything.
+void* OpenOutputFunc(const char*) {
   return &g_global_descriptor;
 }
 
-int ReadFunc(void*, char*, int) {
-  return 0;
+int ReadFunc(void* context, char* buffer, int length) {
+  if (context == &g_global_descriptor) {
+    return 0;
+  }
+  return static_cast<ExternalResourceReader*>(context)->Read(buffer, length);
 }
 
 int WriteFunc(void*, const char*, int) {
   return 0;
 }
 
-int CloseFunc(void*) {
-  return 0;
-}
-
-void EnsureLibxmlInitialized() {
-  static bool did_init = false;
-  if (did_init) {
-    return;
+int CloseFunc(void* context) {
+  if (context != &g_global_descriptor) {
+    delete static_cast<ExternalResourceReader*>(context);
   }
-  xmlInitParser();
-  xmlRegisterInputCallbacks(MatchFunc, OpenFunc, ReadFunc, CloseFunc);
-  xmlRegisterOutputCallbacks(MatchFunc, OpenFunc, WriteFunc, CloseFunc);
-  did_init = true;
+  return 0;
 }
 
 // Each piece goes in as UTF-16, whose encoding libxml2 is told before it
@@ -258,6 +303,10 @@ void NormalErrorHandler(void* closure, const char* message, ...) {
   EnqueueError(closure, XmlErrors::Type::kNonFatal, message, args);
   va_end(args);
 }
+
+// What takes the errors of a parse that Blink does not report, its ErrorFunc.
+PRINTF_FORMAT(2, 3)
+void IgnoreGenericError(void*, const char*, ...) {}
 
 // An XHTML DTD's entity, which libxml2 parses as markup, in a buffer that
 // Blink shares between them.
@@ -381,6 +430,40 @@ void ExternalSubsetHandler(void* closure,
 void IgnorableWhitespaceHandler(void*, const xmlChar*, int) {}
 
 }  // namespace
+
+void EnsureLibxmlInitialized() {
+  static bool did_init = false;
+  if (did_init) {
+    return;
+  }
+  xmlInitParser();
+  xmlRegisterInputCallbacks(MatchFunc, OpenFunc, ReadFunc, CloseFunc);
+  xmlRegisterOutputCallbacks(MatchFunc, OpenOutputFunc, WriteFunc, CloseFunc);
+  did_init = true;
+}
+
+xmlDocPtr XmlDocPtrForString(Document* document,
+                             std::u16string_view source,
+                             const std::string& url) {
+  if (source.empty()) {
+    return nullptr;
+  }
+  EnsureLibxmlInitialized();
+  // The errors go nowhere, as Blink's ErrorFunc takes them.
+  const XmlDocumentParserScope scope(document, IgnoreGenericError, nullptr,
+                                     nullptr);
+  const auto bytes = base::as_chars(base::span(source));
+  return xmlReadMemory(bytes.data(), base::checked_cast<int>(bytes.size()),
+                       url.c_str(), Utf16EncodingName(),
+                       XSLT_PARSE_OPTIONS | XML_PARSE_HUGE);
+}
+
+const char* Utf16EncodingName() {
+  const char16_t kBom = 0xFEFF;
+  const unsigned char bom_high_byte =
+      *reinterpret_cast<const unsigned char*>(&kBom);
+  return bom_high_byte == 0xFF ? "UTF-16LE" : "UTF-16BE";
+}
 
 LibxmlTreeBuilder::LibxmlTreeBuilder(HtmlTreeBuilderReferences& references,
                                      bool scripts_already_started)
@@ -506,6 +589,18 @@ MarkupPosition LibxmlTreeBuilder::ContextPosition() const {
 
 MarkupPosition LibxmlTreeBuilder::TextPosition() const {
   return events_.empty() ? ContextPosition() : position_;
+}
+
+bool LibxmlTreeBuilder::SawFirstElement() const {
+  return builder_.saw_first_element();
+}
+
+bool LibxmlTreeBuilder::SawXslTransform() const {
+  return builder_.saw_xsl_transform();
+}
+
+void LibxmlTreeBuilder::Detach() {
+  builder_.Detach();
 }
 
 Element* LibxmlTreeBuilder::Pump() {

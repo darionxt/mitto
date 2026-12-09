@@ -352,16 +352,20 @@ bool GetIteratorMethod(v8::Isolate* isolate,
                        v8::Local<v8::Object> object,
                        v8::Local<v8::Function>* method);
 
-// Web IDL's conversion of `value` to a record: calls `each` with the key and
-// the value of each own enumerable property, in the order of
-// [[OwnPropertyKeys]], until `each` returns false. Throws a TypeError naming
-// `type_name` if `value` is not an object, and returns false if anything threw.
+// Gets the value of a record's key, which may throw, and then returns false.
+using RecordValueGetter = base::FunctionRef<bool(v8::Local<v8::Value>*)>;
+
+// Web IDL's conversion of `value` to a record: calls `each` with the key of
+// each own enumerable property, in the order of [[OwnPropertyKeys]], and what
+// gets its value, once `each` has converted the key, until `each` returns
+// false. Throws a TypeError naming `type_name` if `value` is not an object, and
+// returns false if anything threw.
 bool IterateRecord(
     v8::Isolate* isolate,
     v8::Local<v8::Value> value,
     ExceptionState& exception_state,
     std::string_view type_name,
-    base::FunctionRef<bool(v8::Local<v8::Value>, v8::Local<v8::Value>)> each);
+    base::FunctionRef<bool(v8::Local<v8::Value>, RecordValueGetter)> each);
 
 v8::Local<v8::String> ToV8String(v8::Isolate* isolate,
                                  std::u16string_view text);
@@ -476,6 +480,20 @@ void ReportException(v8::Isolate* isolate, v8::Local<v8::Value> exception);
 // Blink's CallbackFunctionBase::InvokeAndReportException() reports it with
 // the callback's relevant ScriptState: a frame's callback that another
 // frame's requestAnimationFrame() or timer runs reports in its own frame.
+// IsCallbackFunctionRunnable() as the embedder answers it: whether a page's
+// callback whose relevant realm is `relevant`, and which a script of
+// `incumbent` gave, may still run. The Page program sets it once, before any
+// context; without it, every callback may.
+using CallbackRunnableCheck = bool (*)(v8::Isolate* isolate,
+                                       v8::Local<v8::Context> relevant,
+                                       v8::Local<v8::Context> incumbent);
+void SetCallbackRunnableCheck(CallbackRunnableCheck check);
+// Before a call of `callback`, which a script of `incumbent` gave: whether it
+// may run, and if not, throws an Error of its relevant realm, as Blink's
+// generated callbacks do, "The provided callback is no longer runnable.".
+bool CheckCallbackRunnable(v8::Isolate* isolate,
+                           v8::Local<v8::Function> callback,
+                           v8::Local<v8::Context> incumbent);
 void ReportExceptionInCallbackRealm(v8::Isolate* isolate,
                                     v8::Local<v8::Object> callback,
                                     const v8::TryCatch& try_catch);

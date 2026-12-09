@@ -237,7 +237,6 @@ void ClassicPendingScript::Trace(cppgc::Visitor* visitor) const {
 }
 
 void ClassicPendingScript::StartFetch(const FetchParameters& params) {
-  fetch_url_ = params.url;
   Document* const document = original_element_document();
   Resource* const resource = document && original_window()
                                  ? document->Fetcher().RequestResource(params)
@@ -249,6 +248,7 @@ void ClassicPendingScript::StartFetch(const FetchParameters& params) {
     return;
   }
   resource_ = resource;
+  fetch_url_ = resource->Url();
   // A resource that has ended tells the script at once.
   resource->AddClient(this);
 }
@@ -319,6 +319,13 @@ void ClassicPendingScript::NotifyFinished(Resource& resource) {
     AdvanceReadyState(State::kErrorOccurred);
     return;
   }
+  // ClassicPendingScript::NotifyFinished() sends the resource's integrity
+  // report before it decides, each script that takes the resource again, and
+  // whatever its status, which names the URL that the resource was requested
+  // at.
+  for (const std::string& message : resource.IntegrityReport()) {
+    window->AddConsoleMessage(ConsoleLevel::kError, message);
+  }
   // The HTML Standard's fetch a classic script: a response with an ok status
   // and all of its body.
   if (resource.ErrorOccurred() || status < 200 || status > 299) {
@@ -326,15 +333,13 @@ void ClassicPendingScript::NotifyFinished(Resource& resource) {
     return;
   }
   // Subresource Integrity, then what the Fetch Standard blocks for its MIME
-  // type, are network errors too, and the console says why.
-  std::vector<std::string> messages;
+  // type, are network errors too. A script honours the resource's result if
+  // it has metadata of its own, which a resource that it takes has too, or if
+  // the resource forces it, as a link preload's and one with digests do, even
+  // for a script of none that shares it.
   const bool integrity_failed =
-      !integrity_.empty() &&
-      !CheckSubresourceIntegrity(integrity_, body, ElidedUrl(response_url),
-                                 !opaque, headers, messages);
-  for (std::string& message : messages) {
-    window->AddConsoleMessage(ConsoleLevel::kError, std::move(message));
-  }
+      (!integrity_.empty() || resource.ForceIntegrityChecks()) &&
+      !resource.PassedIntegrityChecks();
   std::optional<std::string> refused = RefusedAsScript(response_url, headers);
   if (refused) {
     window->AddConsoleMessage(ConsoleLevel::kError, *std::move(refused));

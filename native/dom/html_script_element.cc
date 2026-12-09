@@ -4,13 +4,13 @@
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/dictionaries.h"
+#include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_html_script_element.h"
-#include "mitto/dom/child_list_mutation_scope.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/script_loader.h"
-#include "mitto/dom/text.h"
+#include "mitto/dom/trusted_types_util.h"
 #include "url/gurl.h"
 
 namespace mitto {
@@ -36,6 +36,8 @@ HTMLScriptElement::HTMLScriptElement(Document& document)
     : HTMLElement(document, u"script"),
       loader_(bindings::MakeGarbageCollected<ScriptLoader>(*this)) {}
 
+HTMLScriptElement::~HTMLScriptElement() = default;
+
 const bindings::WrapperTypeInfo* HTMLScriptElement::GetWrapperTypeInfo() const {
   return &bindings::V8HTMLScriptElement::kWrapperTypeInfo;
 }
@@ -59,8 +61,16 @@ std::u16string HTMLScriptElement::Src() const {
   return url.is_valid() ? base::UTF8ToUTF16(url.spec()) : *value;
 }
 
-void HTMLScriptElement::SetSrc(const std::u16string& src,
+void HTMLScriptElement::SetSrc(const bindings::TrustedString& trusted_src,
                                bindings::ExceptionState& exception_state) {
+  std::u16string compliant;
+  const std::u16string& src = TrustedTypesCheckFor(
+      bindings::TrustedString::Type::kScriptURL, trusted_src,
+      TrustedTypesContextOf(GetDocument()), "HTMLScriptElement", "src",
+      compliant, exception_state);
+  if (exception_state.HadException()) {
+    return;
+  }
   SetAttributeWithoutValidation(u"src", src);
 }
 
@@ -73,14 +83,26 @@ void HTMLScriptElement::SetAsync(bool async) {
   loader_->HandleAsyncAttribute();
 }
 
-void HTMLScriptElement::SetText(const std::u16string& text,
+void HTMLScriptElement::SetText(const bindings::TrustedString& trusted_text,
                                 bindings::ExceptionState& exception_state) {
-  // The DOM standard's "string replace all", one record for observers.
-  const ChildListMutationScope mutation(*this);
-  RemoveChildren();
-  if (!text.empty()) {
-    ParserAppendChild(mitto::Text::Create(GetDocument(), text));
+  std::u16string compliant;
+  const std::u16string& text = TrustedTypesCheckFor(
+      bindings::TrustedString::Type::kScript, trusted_text,
+      TrustedTypesContextOf(GetDocument()), "HTMLScriptElement", "text",
+      compliant, exception_state);
+  if (exception_state.HadException()) {
+    return;
   }
+  SetTextContent(text);
+}
+
+void HTMLScriptElement::SetTextContent(const std::u16string& text) {
+  // https://w3c.github.io/trusted-types/dist/spec/#setting-slot-values
+  // "On setting [.. textContent ..]: Set [[ScriptText]] internal slot value
+  // to the stringified attribute value. Perform the usual attribute setter
+  // steps."
+  SetScriptText(text);
+  Node::SetTextContent(text);
 }
 
 std::optional<std::u16string> HTMLScriptElement::ScriptTextContentForBinding()
@@ -89,9 +111,20 @@ std::optional<std::u16string> HTMLScriptElement::ScriptTextContentForBinding()
 }
 
 void HTMLScriptElement::SetScriptTextContentForBinding(
-    const std::optional<std::u16string>& value,
+    const std::optional<bindings::TrustedString>& value,
     bindings::ExceptionState& exception_state) {
-  SetTextContentForBinding(value, exception_state);
+  // Null is checked as the empty string, as Blink's
+  // TrustedTypesCheckForScript() takes it.
+  const bindings::TrustedString empty;
+  std::u16string compliant;
+  const std::u16string& text = TrustedTypesCheckFor(
+      bindings::TrustedString::Type::kScript, value ? *value : empty,
+      TrustedTypesContextOf(GetDocument()), "HTMLScriptElement", "textContent",
+      compliant, exception_state);
+  if (exception_state.HadException()) {
+    return;
+  }
+  SetTextContent(text);
 }
 
 // static
@@ -102,6 +135,36 @@ bool HTMLScriptElement::Supports(const std::u16string& type) {
 
 void HTMLScriptElement::SetCreatedByParser(Document& parser_document) {
   loader_->SetCreatedByParser(parser_document);
+}
+
+void HTMLScriptElement::SetScriptText(const std::u16string& text) {
+  // A script that has started reads the slot no more.
+  if (loader_->AlreadyStarted()) {
+    ReleaseScriptText();
+    return;
+  }
+  script_text_ = text;
+}
+
+void HTMLScriptElement::ReleaseScriptText() {
+  std::u16string().swap(script_text_);
+}
+
+bool HTMLScriptElement::ChildTextIsScriptText(
+    const std::u16string& child_text) const {
+  return child_text == script_text_;
+}
+
+std::string_view HTMLScriptElement::InterfaceName() const {
+  return "HTMLScriptElement";
+}
+
+void HTMLScriptElement::FinishParsingChildren() {
+  // A script whose children the API changed keeps the slot that the API gave
+  // it, and one that has started, as a fragment's has, reads it no more.
+  if (!children_changed_by_api_ && !loader_->AlreadyStarted()) {
+    script_text_ = ChildTextContent();
+  }
 }
 
 void HTMLScriptElement::SetAlreadyStarted() {
@@ -243,6 +306,7 @@ void HTMLScriptElement::ChildrenChanged(ChildrenChangeType type,
                                         Node& child,
                                         bool by_parser) {
   HTMLElement::ChildrenChanged(type, child, by_parser);
+  children_changed_by_api_ |= !by_parser;
   // A child that moveBefore() moves in or out prepares nothing.
   if (!GetDocument().StatePreservingAtomicMoveInProgress()) {
     loader_->ChildrenChanged(type == ChildrenChangeType::kElementInserted ||

@@ -1,13 +1,19 @@
 #include "mitto/dom/character_data.h"
 
+#include "base/check.h"
+#include "base/check_op.h"
 #include "base/functional/function_ref.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/dom/attached_traversals.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/fragment_parser.h"
+#include "mitto/dom/html_stream.h"
 #include "mitto/dom/mutation_observer.h"
 #include "mitto/dom/mutation_record.h"
+#include "mitto/dom/trusted_types_util.h"
+#include "mitto/dom/window.h"
 #include "v8/include/cppgc/persistent.h"
 
 namespace mitto {
@@ -85,6 +91,132 @@ void CharacterData::ReplaceData(uint32_t offset,
   ReplaceDataInternal(offset, real_count, data);
 }
 
+void CharacterData::BeforeHTML(const std::u16string& html,
+                               const bindings::SetHTMLOptions& options,
+                               bindings::ExceptionState& exception_state) {
+  InsertHTMLAt(*this, HtmlPosition::kBefore, html,
+               SanitizerConfiguration::Mode::kSafe, HtmlSettingOptions(options),
+               exception_state);
+}
+
+void CharacterData::BeforeHTMLUnsafe(
+    const bindings::TrustedString& trusted_html,
+    const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+    bindings::ExceptionState& exception_state) {
+  HtmlSettingOptions resolved_options = HtmlSettingOptions(options);
+  std::u16string compliant_html;
+  const std::u16string& html = TrustedTypesCheckForFragment(
+      trusted_html, resolved_options, TrustedTypesContextOf(GetDocument()),
+      "Node", "beforeHTMLUnsafe", /*is_xml_document=*/false, compliant_html,
+      exception_state);
+  if (exception_state.HadException()) {
+    return;
+  }
+  InsertHTMLAt(*this, HtmlPosition::kBefore, html,
+               SanitizerConfiguration::Mode::kUnsafe, resolved_options,
+               exception_state);
+}
+
+void CharacterData::AfterHTML(const std::u16string& html,
+                              const bindings::SetHTMLOptions& options,
+                              bindings::ExceptionState& exception_state) {
+  InsertHTMLAt(*this, HtmlPosition::kAfter, html,
+               SanitizerConfiguration::Mode::kSafe, HtmlSettingOptions(options),
+               exception_state);
+}
+
+void CharacterData::AfterHTMLUnsafe(
+    const bindings::TrustedString& trusted_html,
+    const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+    bindings::ExceptionState& exception_state) {
+  HtmlSettingOptions resolved_options = HtmlSettingOptions(options);
+  std::u16string compliant_html;
+  const std::u16string& html = TrustedTypesCheckForFragment(
+      trusted_html, resolved_options, TrustedTypesContextOf(GetDocument()),
+      "Node", "afterHTMLUnsafe", /*is_xml_document=*/false, compliant_html,
+      exception_state);
+  if (exception_state.HadException()) {
+    return;
+  }
+  InsertHTMLAt(*this, HtmlPosition::kAfter, html,
+               SanitizerConfiguration::Mode::kUnsafe, resolved_options,
+               exception_state);
+}
+
+void CharacterData::ReplaceWithHTML(const std::u16string& html,
+                                    const bindings::SetHTMLOptions& options,
+                                    bindings::ExceptionState& exception_state) {
+  InsertHTMLAt(*this, HtmlPosition::kReplaceWith, html,
+               SanitizerConfiguration::Mode::kSafe, HtmlSettingOptions(options),
+               exception_state);
+}
+
+void CharacterData::ReplaceWithHTMLUnsafe(
+    const bindings::TrustedString& trusted_html,
+    const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+    bindings::ExceptionState& exception_state) {
+  HtmlSettingOptions resolved_options = HtmlSettingOptions(options);
+  std::u16string compliant_html;
+  const std::u16string& html = TrustedTypesCheckForFragment(
+      trusted_html, resolved_options, TrustedTypesContextOf(GetDocument()),
+      "Node", "replaceWithHTMLUnsafe", /*is_xml_document=*/false,
+      compliant_html, exception_state);
+  if (exception_state.HadException()) {
+    return;
+  }
+  InsertHTMLAt(*this, HtmlPosition::kReplaceWith, html,
+               SanitizerConfiguration::Mode::kUnsafe, resolved_options,
+               exception_state);
+}
+
+WritableStream* CharacterData::StreamBeforeHTML(
+    const bindings::SetHTMLOptions& options,
+    bindings::ExceptionState& exception_state) {
+  return StreamHTMLAt(*this, HtmlStreamPosition::kBefore,
+                      SanitizerConfiguration::Mode::kSafe,
+                      HtmlSettingOptions(options), exception_state);
+}
+
+WritableStream* CharacterData::StreamBeforeHTMLUnsafe(
+    const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+    bindings::ExceptionState& exception_state) {
+  return StreamHTMLAt(*this, HtmlStreamPosition::kBefore,
+                      SanitizerConfiguration::Mode::kUnsafe,
+                      HtmlSettingOptions(options), exception_state);
+}
+
+WritableStream* CharacterData::StreamAfterHTML(
+    const bindings::SetHTMLOptions& options,
+    bindings::ExceptionState& exception_state) {
+  return StreamHTMLAt(*this, HtmlStreamPosition::kAfter,
+                      SanitizerConfiguration::Mode::kSafe,
+                      HtmlSettingOptions(options), exception_state);
+}
+
+WritableStream* CharacterData::StreamAfterHTMLUnsafe(
+    const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+    bindings::ExceptionState& exception_state) {
+  return StreamHTMLAt(*this, HtmlStreamPosition::kAfter,
+                      SanitizerConfiguration::Mode::kUnsafe,
+                      HtmlSettingOptions(options), exception_state);
+}
+
+WritableStream* CharacterData::StreamReplaceWithHTML(
+    const bindings::SetHTMLOptions& options,
+    bindings::ExceptionState& exception_state) {
+  return StreamHTMLAt(*this, HtmlStreamPosition::kReplaceWith,
+                      SanitizerConfiguration::Mode::kSafe,
+                      HtmlSettingOptions(options), exception_state);
+}
+
+WritableStream* CharacterData::StreamReplaceWithHTMLUnsafe(
+    const bindings::SetHTMLUnsafeOptionsOrTrustedHTMLParserOptions& options,
+    bindings::ExceptionState& exception_state) {
+  return StreamHTMLAt(*this, HtmlStreamPosition::kReplaceWith,
+                      SanitizerConfiguration::Mode::kUnsafe,
+                      HtmlSettingOptions(options), exception_state);
+}
+
 void CharacterData::SetNodeValue(const std::optional<std::u16string>& value,
                                  bindings::ExceptionState& exception_state) {
   SetData(value.value_or(std::u16string()));
@@ -98,13 +230,29 @@ void CharacterData::AppendData(const std::u16string& data) {
   ReplaceDataInternal(Length(), 0, data);
 }
 
+void CharacterData::ParserAppendData(const std::u16string& data) {
+  ReplaceDataInternal(Length(), 0, data, /*by_parser=*/true);
+}
+
 void CharacterData::SetDataWithoutUpdate(const std::u16string& data) {
+  // Counted as Blink's DidModifyData() counts it through the parent, and its
+  // SetDataFromAttributeChange() counts a processing instruction's.
+  GetDocument().IncDOMTreeVersion();
   ModifyData([&data](std::u16string& current) { current = data; });
+}
+
+void CharacterData::TruncateParentlessDataWithoutUpdate(uint32_t length) {
+  CHECK(!ParentNode());
+  CHECK_LE(length, Length());
+  ModifyData([length](std::u16string& current) { current.resize(length); });
 }
 
 void CharacterData::ReplaceDataInternal(uint32_t offset,
                                         uint32_t count,
-                                        const std::u16string& data) {
+                                        const std::u16string& data,
+                                        bool by_parser) {
+  // Blink's SetDataAndUpdate() counts each change.
+  GetDocument().IncDOMTreeVersion();
   ModifyData([offset, count, &data](std::u16string& current) {
     current.replace(offset, count, data);
   });
@@ -117,8 +265,7 @@ void CharacterData::ReplaceDataInternal(uint32_t offset,
   // CharacterData::DidModifyData(): the parent hears of it, as a style
   // element reads its text again.
   if (Node* const parent = ParentNode()) {
-    parent->ChildrenChanged(ChildrenChangeType::kTextChanged, *this,
-                            /*by_parser=*/false);
+    parent->ChildrenChanged(ChildrenChangeType::kTextChanged, *this, by_parser);
   }
 }
 

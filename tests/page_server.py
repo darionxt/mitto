@@ -38,23 +38,32 @@ def png(width: int, height: int) -> bytes:
 
 @dataclass
 class Route:
-    """What the server answers for one path. With `hold`, it answers only once that is set."""
+    """What the server answers for one path. With `hold`, it answers only once that is set. With `read_hold`, it reads the
+    first 64 KiB of a request's body, and the rest only once that is set. With `bodies`, each request takes the next of
+    them, in the order the requests came, and `body` once none is left. It sets `written` once it has written a body
+    whole."""
 
     body: bytes = b""
     status: int = 200
     headers: list[tuple[str, str]] = field(default_factory=list[tuple[str, str]])
     hold: threading.Event | None = None
+    read_hold: threading.Event | None = None
+    bodies: list[bytes] = field(default_factory=list[bytes])
+    written: threading.Event | None = None
 
 
 class RecordingServer:
     """A local server that records the header lines of each request it gets, in order, by path.
 
-    A path without a route gets a 404 of text.
+    A path without a route gets a 404 of text. A CORS preflight, an OPTIONS, is refused, and its path recorded in
+    `preflights`.
     """
 
     def __init__(self) -> None:
         self.routes: dict[str, Route] = {}
         self.requests: list[tuple[str, list[tuple[str, str]]]] = []
+        self.preflights: list[str] = []
+        self.client_ports: list[tuple[str, int]] = []
         self.requested = threading.Condition()
         server = self
 
@@ -64,16 +73,40 @@ class RecordingServer:
             def do_GET(self) -> None:
                 with server.requested:
                     server.requests.append((self.path, list(self.headers.items())))
+                    server.client_ports.append((self.path, self.client_address[1]))
                     server.requested.notify_all()
-                route = server.routes.get(self.path, Route(b"not here", 404, [("Content-Type", "text/plain")]))
+                    route = server.routes.get(self.path, Route(b"not here", 404, [("Content-Type", "text/plain")]))
+                    body = route.bodies.pop(0) if route.bodies else route.body
                 if route.hold is not None:
                     route.hold.wait(TIMEOUT_SECONDS)
                 self.send_response(route.status)
                 for name, value in route.headers:
                     self.send_header(name, value)
-                self.send_header("Content-Length", str(len(route.body)))
+                self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
-                self.wfile.write(route.body)
+                self.wfile.write(body)
+                if route.written is not None:
+                    route.written.set()
+
+            def do_POST(self) -> None:
+                # The body is read before the answer, which is as for a GET.
+                left = int(self.headers.get("Content-Length") or 0)
+                route = server.routes.get(self.path)
+                first = True
+                while left > 0:
+                    left -= len(self.rfile.read(min(left, 65536))) or left
+                    if first and route is not None and route.read_hold is not None:
+                        route.read_hold.wait(TIMEOUT_SECONDS)
+                    first = False
+                self.do_GET()
+
+            def do_OPTIONS(self) -> None:
+                with server.requested:
+                    server.preflights.append(self.path)
+                    server.requested.notify_all()
+                self.send_response(405)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
 
             def log_message(self, format: str, *args: Any) -> None:
                 pass
@@ -109,6 +142,15 @@ class RecordingServer:
         """Return whether a request for `path` has come, waiting up to `timeout` for one."""
         with self.requested:
             return self.requested.wait_for(lambda: any(requested == path for requested, _ in self.requests), timeout)
+
+    def connections_of(self, paths: Iterable[str]) -> list[int]:
+        """Return which connection each request for one of `paths` came on, in the order they came, each numbered by when
+        its first request came."""
+        wanted = set(paths)
+        with self.requested:
+            ports = [port for path, port in self.client_ports if path in wanted]
+        numbers: dict[int, int] = {}
+        return [numbers.setdefault(port, len(numbers)) for port in ports]
 
     def paths(self) -> list[str]:
         """Return the path of each request, in the order they came."""

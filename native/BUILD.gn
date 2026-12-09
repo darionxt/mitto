@@ -49,6 +49,8 @@ source_set("header_rules") {
   sources = [
     "header_rules.cc",
     "header_rules.h",
+    "http_byte_range.cc",
+    "http_byte_range.h",
   ]
   deps = [ "//base" ]
 }
@@ -63,6 +65,16 @@ source_set("string_hasher") {
   deps = [ "//base" ]
 }
 
+# The user and the password of a URL, and what Blink makes of a subresource's,
+# which a Page's DOM and the library both check.
+source_set("url_user_info") {
+  sources = [
+    "url_user_info.cc",
+    "url_user_info.h",
+  ]
+  public_deps = [ "//url" ]
+}
+
 # Which MIME types Chrome shows as a document, which the library and the Page
 # program both decide navigations by.
 source_set("mime_types") {
@@ -73,28 +85,133 @@ source_set("mime_types") {
   deps = [ "//base" ]
 }
 
-source_set("page_channel") {
+# The files that define the bytes of each message between a Page and its
+# Session. A file that writes or reads a payload belongs here, so that a change
+# to it changes the version below.
+_page_message_sources = [
+  "cache_storage_messages.cc",
+  "cache_storage_messages.h",
+  "indexed_db_key.cc",
+  "indexed_db_key.h",
+  "indexed_db_messages.cc",
+  "indexed_db_messages.h",
+  "message_coding.h",
+  "page_messages.cc",
+  "page_messages.h",
+  "policy_allowlist.h",
+  "storage_bucket_messages.cc",
+  "storage_bucket_messages.h",
+]
+
+# The files that each end builds on its own but that must agree byte for byte
+# with the other end's, because what one writes into a message the other
+# compares with what it works out itself: the storage key that the library puts
+# into each broadcast for a Page, which a Page matches against its contexts'
+# own.
+_page_message_counterparts = [
+  "dom/storage_key.cc",
+  "dom/storage_key.h",
+  "storage/storage_key.cc",
+  "storage/storage_key.h",
+]
+
+# The version of the messages that both ends speak in their hello: a fingerprint
+# of the files above, so that a Page and a library built from trees whose
+# messages differ refuse each other, and no one keeps the number by hand.
+action("page_protocol_version") {
+  script = "page_protocol_version.py"
+  inputs = _page_message_sources + _page_message_counterparts
+  outputs = [ "$target_gen_dir/page_protocol_version.h" ]
+  args = [
+           rebase_path(".", root_build_dir),
+           rebase_path(outputs[0], root_build_dir),
+         ] + inputs
+}
+
+# The allowlists of permissions policies, which the Page reads and the library
+# for what it decides by them.
+source_set("policy_allowlist") {
   sources = [
-    "cache_storage_messages.cc",
-    "cache_storage_messages.h",
-    "indexed_db_key.cc",
-    "indexed_db_key.h",
-    "indexed_db_messages.cc",
-    "indexed_db_messages.h",
-    "message_coding.h",
-    "page_channel.h",
-    "page_messages.cc",
-    "page_messages.h",
-    "storage_bucket_messages.cc",
-    "storage_bucket_messages.h",
+    "policy_allowlist.cc",
+    "policy_allowlist.h",
   ]
+  deps = [ "//base" ]
+  public_deps = [ "//url" ]
+}
+
+# A Content-Security-Policy as Chrome's network service parses and matches it,
+# which the library holds a frame's response to and the Page its documents,
+# with the sandbox flags that its sandbox directive withholds, whether a URL is
+# potentially trustworthy and the address space that its host names. The Page
+# program links no more of //net.
+source_set("content_security_policy") {
+  sources = [
+    "content_security_policy.cc",
+    "content_security_policy.h",
+    "csp_source.cc",
+    "csp_source.h",
+    "csp_source_list.cc",
+    "csp_source_list.h",
+    "dom/sandbox_flags.cc",
+    "dom/sandbox_flags.h",
+    "ip_address_space.cc",
+    "ip_address_space.h",
+    "is_potentially_trustworthy.cc",
+    "is_potentially_trustworthy.h",
+  ]
+  deps = [
+    "//base",
+    "//net/base:registry_controlled_domains",
+  ]
+  public_deps = [ "//url" ]
+}
+
+# The Content-Security-Policy checks that Chrome's browser holds a frame's
+# navigations to, which the library makes of a Page's and the Page of those to
+# data: and blob: URLs, which it answers itself.
+source_set("navigation_csp") {
+  sources = [
+    "navigation_csp.cc",
+    "navigation_csp.h",
+  ]
+  deps = [ "//base" ]
+  public_deps = [
+    ":content_security_policy",
+    "//url",
+  ]
+}
+
+# Opaque Response Blocking, as Chrome's network service holds a renderer's
+# requests of mode no-cors to it, which the library holds a Page's to.
+source_set("orb") {
+  sources = [
+    "orb.cc",
+    "orb.h",
+    "orb_mimetypes.cc",
+    "orb_mimetypes.h",
+    "orb_sniffers.cc",
+    "orb_sniffers.h",
+  ]
+  deps = [
+    "//base",
+    "//net",
+  ]
+  public_deps = [ "//url" ]
+}
+
+source_set("page_channel") {
+  sources = _page_message_sources + [ "page_channel.h" ]
   if (is_win) {
     sources += [ "page_channel_win.cc" ]
   } else {
     sources += [ "page_channel_posix.cc" ]
   }
-  public_deps = [ ":header_rules" ]
+  public_deps = [
+    ":header_rules",
+    ":policy_allowlist",
+  ]
   deps = [
+    ":page_protocol_version",
     "//base",
     "//url",
   ]
@@ -132,6 +249,8 @@ shared_library("mitto_core") {
     "feature_list.h",
     "fetch_rules.cc",
     "fetch_rules.h",
+    "frame_ancestors.cc",
+    "frame_ancestors.h",
     "http_header_map.cc",
     "http_header_map.h",
     "ignore_errors_cert_verifier.cc",
@@ -165,21 +284,34 @@ shared_library("mitto_core") {
     "page_storage_buckets.h",
     "page_host.cc",
     "page_host.h",
+    "permissions_policy_header.cc",
+    "permissions_policy_header.h",
     "page_launcher.cc",
     "page_launcher.h",
     "preconnect_manager.cc",
     "preconnect_manager.h",
+    "range_after_cache.cc",
+    "range_after_cache.h",
     "ready_requests.cc",
     "ready_requests.h",
     "request_channel.cc",
     "request_channel.h",
+    "request_client.cc",
     "request_client.h",
     "request_options.cc",
     "request_options.h",
+    "response_padding.cc",
+    "response_padding.h",
     "sec_header_helpers.cc",
     "sec_header_helpers.h",
     "session_settings.cc",
     "session_settings.h",
+    "sri_message_signatures.cc",
+    "sri_message_signatures.h",
+    "unencoded_digests.cc",
+    "unencoded_digests.h",
+    "upload_progress_tracker.cc",
+    "upload_progress_tracker.h",
     "socks5_auth_exchange.cc",
     "socks5_auth_exchange.h",
     "socks5_auth_socket_factory.cc",
@@ -221,10 +353,14 @@ shared_library("mitto_core") {
   # Makes MITTO_EXPORT export the C API, where Windows needs to know.
   defines = [ "MITTO_IMPLEMENTATION" ]
   deps = [
+    ":content_security_policy",
     ":icu_data",
     ":mime_types",
+    ":navigation_csp",
+    ":orb",
     ":page_channel",
     ":string_hasher",
+    ":url_user_info",
     "//base",
     "//crypto",
     "//net",
@@ -282,6 +418,31 @@ executable("mitto_core_test") {
   }
 }
 
+# Runs the cases of the network service's Content-Security-Policy tests
+# against the parser and matching that the library and the Page share.
+executable("content_security_policy_test") {
+  sources = [ "test/content_security_policy_test.cc" ]
+  deps = [
+    ":content_security_policy",
+    ":icu_data",
+    "//base",
+    "//url",
+  ]
+}
+
+# Runs the cases of the network service's Opaque Response Blocking tests
+# against the library's.
+executable("orb_test") {
+  sources = [ "test/orb_test.cc" ]
+  deps = [
+    ":icu_data",
+    ":orb",
+    "//base",
+    "//net",
+    "//url",
+  ]
+}
+
 # Only the fuzz build loads this, so that no other build reads //testing.
 if (use_libfuzzer) {
   import("//testing/libfuzzer/fuzzer_test.gni")
@@ -321,6 +482,31 @@ if (use_libfuzzer) {
     ]
   }
 
+  fuzzer_test("content_security_policy_fuzzer") {
+    # How the library and the Page read a Content-Security-Policy, which a
+    # server's response or a page's meta element writes.
+    sources = [ "test/content_security_policy_fuzzer.cc" ]
+    deps = [
+      ":content_security_policy",
+      ":icu_data",
+      "//base",
+      "//url",
+    ]
+  }
+
+  fuzzer_test("orb_fuzzer") {
+    # How the library reads the first bytes of a response to a Page's request
+    # of mode no-cors, which a server writes.
+    sources = [ "test/orb_fuzzer.cc" ]
+    deps = [
+      ":icu_data",
+      ":orb",
+      "//base",
+      "//net",
+      "//url",
+    ]
+  }
+
   fuzzer_test("page_messages_fuzzer") {
     # How the library reads what a Page sends, which may be hostile.
     sources = [ "test/page_messages_fuzzer.cc" ]
@@ -328,6 +514,26 @@ if (use_libfuzzer) {
       ":icu_data",
       ":page_channel",
       "//base",
+    ]
+  }
+
+  fuzzer_test("sri_message_signatures_fuzzer") {
+    # How the library reads a response's signatures and digests, which come
+    # from a server.
+    sources = [
+      "sri_message_signatures.cc",
+      "sri_message_signatures.h",
+      "test/sri_message_signatures_fuzzer.cc",
+      "unencoded_digests.cc",
+      "unencoded_digests.h",
+    ]
+    deps = [
+      ":icu_data",
+      ":page_channel",
+      "//base",
+      "//net",
+      "//third_party/boringssl",
+      "//url",
     ]
   }
 
@@ -393,19 +599,24 @@ if (use_libfuzzer) {
 group("mitto") {
   testonly = use_libfuzzer
   deps = [
+    ":content_security_policy_test",
     ":mitto_core",
     ":mitto_core_test",
+    ":orb_test",
     "css",
     "html",
   ]
   if (use_libfuzzer) {
     deps += [
       ":client_hints_fuzzer",
+      ":content_security_policy_fuzzer",
       ":cookies_fuzzer",
+      ":orb_fuzzer",
       ":page_messages_fuzzer",
       ":request_options_fuzzer",
       ":session_settings_fuzzer",
       ":socks5_auth_fuzzer",
+      ":sri_message_signatures_fuzzer",
     ]
   }
 }

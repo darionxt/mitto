@@ -39,6 +39,9 @@ struct LinkRelAttribute {
   bool is_style_sheet = false;
   bool is_alternate = false;
   bool is_icon = false;
+  // apple-touch-icon or apple-touch-icon-precomposed, an icon of a touch
+  // type, which Chrome's favicon service does not ask for.
+  bool is_touch_icon = false;
   bool is_link_prefetch = false;
   bool is_dns_prefetch = false;
   bool is_preconnect = false;
@@ -87,6 +90,18 @@ class HTMLLinkElement final : public HTMLElement,
 
   // The parser made it, which makes its style sheet block scripts.
   void SetCreatedByParser() { created_by_parser_ = true; }
+  // The parser has put the link in, as a self-closing element, so that a
+  // later change of it is no longer the parser's, as Blink's
+  // FinishParsingChildren() has it.
+  void FinishParsingChildren() {
+    created_by_parser_ = false;
+    created_by_xml_parser_ = false;
+  }
+  // The XML parser made the link, as Blink's CreateElementFlags::ByParser()
+  // marks it, which a preload's parser metadata takes until its end tag,
+  // though its sheet blocks nothing, as that parser does not wait for style
+  // sheets.
+  void SetCreatedByXmlParser() { created_by_xml_parser_ = true; }
 
  private:
   class ModulePreloadClient;
@@ -162,6 +177,7 @@ class HTMLLinkElement final : public HTMLElement,
   // an import that ends during the parse tells the link nothing yet.
   bool loading_ = false;
   bool created_by_parser_ = false;
+  bool created_by_xml_parser_ = false;
   // Whether Process() is adding the resource as a client, which hears of a
   // resource that has ended at once.
   bool adding_client_ = false;

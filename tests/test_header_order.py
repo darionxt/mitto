@@ -165,11 +165,21 @@ def test_a_no_cors_fetch_orders_only_the_lines_that_a_script_may_set(server: Cap
 def test_a_callers_lines_on_another_kind_follow_the_personas(server: CaptureServer, kind: RequestKind) -> None:
     run = _run(HTTP1)
     body: dict[str, Any] = {"method": "POST", "data": "text"} if kind is RequestKind.BEACON else {}
+    # A ping is always Chrome's POST of PING, which says where its link goes.
+    ping_to = {"Ping-To": "https://a.test/next"} if kind is RequestKind.PING else {}
+    if kind is RequestKind.PING:
+        body = {"method": "POST"}
 
     with _session(server, run) as session:
-        plain = _ask(session, server, run, "plain", kind, **body)
+        plain = _ask(session, server, run, "plain", kind, headers=ping_to, **body)
         lines = _ask(
-            session, server, run, "lines", kind, headers={"X-Gamma": "3", "Accept": "a/b", "X-Alpha": "1"}, **body
+            session,
+            server,
+            run,
+            "lines",
+            kind,
+            headers={**ping_to, "X-Gamma": "3", "Accept": "a/b", "X-Alpha": "1"},
+            **body,
         )
 
     net = next(index for index, name in enumerate(plain) if name.lower() in _NET_LINES)

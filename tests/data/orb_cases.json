@@ -1,0 +1,572 @@
+{
+ "chrome": "Chrome for Testing 157.0.8103.79, headless, twice the same",
+ "record": {
+  "img-matrix": {
+   "value": {
+    "img": {
+     "html": "error",
+     "html-nosniff": "error",
+     "json-nosniff": "error",
+     "json": "error",
+     "json-breaker": "error",
+     "zip": "error",
+     "gif": "load",
+     "gif-as-plain": "load",
+     "gif-as-html": "load",
+     "svg": "load",
+     "xml": "error",
+     "html-404": "error",
+     "empty-html": "error",
+     "css": "error"
+    },
+    "timing": {
+     "/r/html": [
+      0,
+      0,
+      0,
+      false,
+      true,
+      ""
+     ],
+     "/r/html-nosniff": [
+      0,
+      0,
+      0,
+      false,
+      true,
+      ""
+     ],
+     "/r/json-nosniff": [
+      0,
+      0,
+      0,
+      false,
+      true,
+      ""
+     ],
+     "/r/json": [
+      0,
+      0,
+      0,
+      false,
+      true,
+      ""
+     ],
+     "/r/json-breaker": [
+      0,
+      0,
+      0,
+      false,
+      true,
+      ""
+     ],
+     "/r/zip": [
+      0,
+      0,
+      0,
+      false,
+      true,
+      ""
+     ],
+     "/r/gif": [
+      0,
+      43,
+      43,
+      true,
+      true,
+      "http/1.1"
+     ],
+     "/r/gif-as-plain": [
+      0,
+      43,
+      43,
+      true,
+      true,
+      "http/1.1"
+     ],
+     "/r/gif-as-html": [
+      0,
+      43,
+      43,
+      true,
+      true,
+      "http/1.1"
+     ],
+     "/r/svg": [
+      0,
+      62,
+      62,
+      true,
+      true,
+      "http/1.1"
+     ],
+     "/r/xml": [
+      0,
+      0,
+      0,
+      false,
+      true,
+      ""
+     ],
+     "/r/html-404": [
+      0,
+      0,
+      0,
+      false,
+      true,
+      ""
+     ],
+     "/r/empty-html": [
+      0,
+      0,
+      0,
+      true,
+      true,
+      "http/1.1"
+     ],
+     "/r/css": [
+      0,
+      19,
+      19,
+      true,
+      true,
+      "http/1.1"
+     ],
+     "/favicon.ico": [
+      200,
+      43,
+      43,
+      true,
+      true,
+      "http/1.0"
+     ]
+    }
+   },
+   "console": [],
+   "uncaught": [],
+   "requests": [
+    "/r/html",
+    "/r/html-nosniff",
+    "/r/json-nosniff",
+    "/r/json",
+    "/r/json-breaker",
+    "/r/zip",
+    "/r/gif",
+    "/r/gif-as-plain",
+    "/r/gif-as-html",
+    "/r/svg",
+    "/r/xml",
+    "/r/html-404",
+    "/r/empty-html",
+    "/r/css"
+   ],
+   "closed_after": [
+    "/r/html",
+    "/r/html-404",
+    "/r/html-nosniff",
+    "/r/json",
+    "/r/json-breaker",
+    "/r/json-nosniff",
+    "/r/xml",
+    "/r/zip"
+   ]
+  },
+  "script-matrix": {
+   "value": {
+    "script": {
+     "js": "load",
+     "js-as-plain": "load",
+     "js-as-html": "load",
+     "html": "error",
+     "json": "error",
+     "json-breaker": "error",
+     "breaker-as-js": "error",
+     "zip": "error",
+     "css": "load",
+     "html-nosniff": "error"
+    },
+    "ran": "js plain html ",
+    "timing": {
+     "/r/js": [
+      0,
+      40,
+      40,
+      true,
+      true,
+      "http/1.1"
+     ],
+     "/r/js-as-plain": [
+      0,
+      43,
+      43,
+      true,
+      true,
+      "http/1.1"
+     ],
+     "/r/js-as-html": [
+      0,
+      42,
+      42,
+      true,
+      true,
+      "http/1.1"
+     ],
+     "/r/html": [
+      0,
+      0,
+      0,
+      false,
+      true,
+      ""
+     ],
+     "/r/json": [
+      0,
+      0,
+      0,
+      false,
+      true,
+      ""
+     ],
+     "/r/json-breaker": [
+      0,
+      0,
+      0,
+      false,
+      true,
+      ""
+     ],
+     "/r/breaker-as-js": [
+      0,
+      0,
+      0,
+      false,
+      true,
+      ""
+     ],
+     "/r/zip": [
+      0,
+      0,
+      0,
+      false,
+      true,
+      ""
+     ],
+     "/r/css": [
+      0,
+      19,
+      19,
+      true,
+      true,
+      "http/1.1"
+     ],
+     "/r/html-nosniff": [
+      0,
+      0,
+      0,
+      false,
+      true,
+      ""
+     ]
+    }
+   },
+   "console": [],
+   "uncaught": [
+    "Uncaught SyntaxError: Unexpected token '{'"
+   ],
+   "requests": [
+    "/r/js",
+    "/r/js-as-plain",
+    "/r/js-as-html",
+    "/r/html",
+    "/r/json",
+    "/r/json-breaker",
+    "/r/breaker-as-js",
+    "/r/zip",
+    "/r/css",
+    "/r/html-nosniff"
+   ],
+   "closed_after": [
+    "/r/breaker-as-js",
+    "/r/html",
+    "/r/json",
+    "/r/json-breaker",
+    "/r/zip"
+   ]
+  },
+  "fetch-matrix": {
+   "value": {
+    "fetch": {
+     "html": [
+      "opaque",
+      0,
+      0
+     ],
+     "html-nosniff": [
+      "opaque",
+      0,
+      0
+     ],
+     "json-nosniff": [
+      "opaque",
+      0,
+      0
+     ],
+     "zip": [
+      "opaque",
+      0,
+      0
+     ],
+     "gif": [
+      "opaque",
+      0,
+      0
+     ],
+     "js": [
+      "opaque",
+      0,
+      0
+     ],
+     "html-404": [
+      "opaque",
+      0,
+      0
+     ],
+     "range": [
+      "opaque",
+      0
+     ]
+    },
+    "timing": {
+     "/r/html": [
+      0,
+      0,
+      0,
+      false,
+      true,
+      ""
+     ],
+     "/r/html-nosniff": [
+      0,
+      0,
+      0,
+      false,
+      true,
+      ""
+     ],
+     "/r/json-nosniff": [
+      0,
+      0,
+      0,
+      false,
+      true,
+      ""
+     ],
+     "/r/zip": [
+      0,
+      0,
+      0,
+      false,
+      true,
+      ""
+     ],
+     "/r/gif": [
+      0,
+      43,
+      43,
+      true,
+      true,
+      "http/1.1"
+     ],
+     "/r/js": [
+      0,
+      40,
+      40,
+      true,
+      true,
+      "http/1.1"
+     ],
+     "/r/html-404": [
+      0,
+      0,
+      0,
+      false,
+      true,
+      ""
+     ],
+     "/r/range": [
+      0,
+      0,
+      0,
+      false,
+      true,
+      ""
+     ]
+    }
+   },
+   "console": [],
+   "uncaught": [],
+   "requests": [
+    "/r/html",
+    "/r/html-nosniff",
+    "/r/json-nosniff",
+    "/r/zip",
+    "/r/gif",
+    "/r/js",
+    "/r/html-404",
+    "/r/range"
+   ],
+   "closed_after": [
+    "/r/html",
+    "/r/html-404",
+    "/r/html-nosniff",
+    "/r/json-nosniff",
+    "/r/zip"
+   ]
+  },
+  "sequential": {
+   "value": {
+    "seq": [
+     "gif load",
+     "html error",
+     "gif2 load",
+     "zip error",
+     "js error"
+    ]
+   },
+   "console": [],
+   "uncaught": [],
+   "requests": [
+    "/r/gif",
+    "/r/html",
+    "/r/gif2",
+    "/r/zip",
+    "/r/js"
+   ],
+   "closed_after": [
+    "/r/html",
+    "/r/zip"
+   ]
+  },
+  "img-404": {
+   "value": {
+    "r": "error"
+   },
+   "console": [],
+   "uncaught": [],
+   "requests": [
+    "/r/html-404"
+   ],
+   "closed_after": []
+  },
+  "fetch-404": {
+   "value": {
+    "r": [
+     "opaque",
+     0
+    ]
+   },
+   "console": [],
+   "uncaught": [],
+   "requests": [
+    "/r/html-404"
+   ],
+   "closed_after": []
+  },
+  "img-404-gif": {
+   "value": {
+    "r": "load"
+   },
+   "console": [],
+   "uncaught": [],
+   "requests": [
+    "/r/gif-404"
+   ],
+   "closed_after": []
+  },
+  "cached-html": {
+   "value": {
+    "r": [
+     [
+      "opaque",
+      0
+     ],
+     [
+      "opaque",
+      0
+     ],
+     [
+      "opaque",
+      0
+     ],
+     [
+      "opaque",
+      0
+     ],
+     [
+      "opaque",
+      0
+     ]
+    ]
+   },
+   "console": [],
+   "uncaught": [],
+   "requests": [
+    "/r/cached-html",
+    "/r/cached-html",
+    "/r/cached-html",
+    "/r/cached-html",
+    "/r/cached-html"
+   ],
+   "closed_after": [
+    "/r/cached-html",
+    "/r/cached-html",
+    "/r/cached-html",
+    "/r/cached-html"
+   ]
+  },
+  "cached-gif": {
+   "value": {
+    "r": [
+     [
+      "opaque",
+      0
+     ],
+     [
+      "opaque",
+      0
+     ],
+     [
+      "opaque",
+      0
+     ],
+     [
+      "opaque",
+      0
+     ],
+     [
+      "opaque",
+      0
+     ]
+    ]
+   },
+   "console": [],
+   "uncaught": [],
+   "requests": [
+    "/r/cached-gif"
+   ],
+   "closed_after": []
+  },
+  "keepalive-detached": {
+   "location": "/second",
+   "console": [],
+   "requests": [
+    "/r/held-css",
+    "/r/held-png",
+    "/r/held-zip"
+   ],
+   "closed": [
+    "/r/held-zip"
+   ]
+  }
+ }
+}

@@ -3,10 +3,13 @@
 // own, and a blob: URL, which the browser's BlobURLLoader answers from the
 // blob's bytes, after a hop to the browser and back, a data pipe's worth at a
 // time. A Page holds the blobs itself, so it posts the same tasks. Neither
-// adds an entry to the Performance Timeline, as in Chrome.
+// adds an entry to the Performance Timeline, as in Chrome. It also fails a
+// fetch() that its context refused before it went, from a task, as Blink's
+// Resource posts the failure of a raw resource that failed as it started.
 //
 // Upstream: third_party/blink/renderer/core/fetch/fetch_manager.cc
 // Upstream: third_party/blink/renderer/platform/loader/fetch/resource_loader.cc
+// Upstream: third_party/blink/renderer/platform/loader/fetch/resource.cc
 // Upstream: storage/browser/blob/blob_url_loader.cc
 // Upstream: storage/browser/blob/mojo_blob_reader.cc
 
@@ -67,6 +70,8 @@ class LocalSchemeFetch final : public FetchController {
   // the URL's bytes and type, with no body for HEAD, or ERR_INVALID_URL for a
   // URL that does not parse.
   static Answer AnswerDataUrl(const GURL& url, std::string_view method);
+  // The same with the URL decoded now, for a synchronous request.
+  static Answer DecodeDataUrl(const GURL& url, std::string_view method);
   // What the browser's BlobURLLoader gives for `url`, which names `blob`, or
   // nothing that the Request found when it was made: ERR_FILE_NOT_FOUND for
   // no blob, ERR_METHOD_NOT_SUPPORTED for any method but GET, and for a Range
@@ -80,6 +85,9 @@ class LocalSchemeFetch final : public FetchController {
 
   // ERR_FAILED, as a blob: URL of another origin gives.
   static Answer AnswerRefusedBlobUrl();
+  // ERR_ABORTED, as ResourceFetcher::ResourceForBlockedRequest() fails a
+  // request that the context refused.
+  static Answer AnswerBlocked();
 
   // Answers `client` with `answer`, from tasks of `context`. It owns itself
   // until the client's end, or until the context goes, which destroys the
@@ -97,9 +105,6 @@ class LocalSchemeFetch final : public FetchController {
   void Cancel() override;
 
  private:
-  // What AnswerDataUrl() gives once the URL is decoded.
-  static Answer DecodeDataUrl(const GURL& url, std::string_view method);
-
   LocalSchemeFetch(Answer answer,
                    std::unique_ptr<FetchClient> client,
                    ExecutionContext& context);
@@ -107,6 +112,8 @@ class LocalSchemeFetch final : public FetchController {
   // The context's going, which cancels the fetch, once any call to the
   // client has returned.
   void OnContextDestroyed();
+  // The context's frame goes: a client that ends then hears ERR_ABORTED.
+  void OnStopLoading();
   // After a call to the client: whether the fetch goes on, or was cancelled
   // under the call, which destroys it now.
   bool ReturnedFromClient();
@@ -116,6 +123,8 @@ class LocalSchemeFetch final : public FetchController {
   void PostRespond();
   void Respond();
   void SendResponseBody();
+  // Tells the client of the end, and destroys both.
+  void End(int net_error);
   size_t BodySize() const {
     return answer_.blob ? answer_.blob_length : answer_.body.size();
   }
@@ -124,6 +133,7 @@ class LocalSchemeFetch final : public FetchController {
   std::unique_ptr<FetchClient> client_;
   cppgc::WeakPersistent<ExecutionContext> context_;
   uint64_t context_destroyed_callback_ = 0;
+  uint64_t stop_loading_callback_ = 0;
   size_t body_sent_ = 0;
   // The bytes of a blob that the client has been given and not taken, at most
   // the pipe's capacity, and whether a piece waits for room.

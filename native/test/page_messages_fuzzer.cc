@@ -83,32 +83,113 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
           break;
         case mitto::PageMessage::kRequest:
           CHECK_NE(frame->request.number, mitto::kNavigationRequest);
-          // Only a navigation has a navigation's flags, only a fetch or a
-          // beacon outlives its document, and only a frame's navigation names
-          // a target.
+          // Only a navigation has a navigation's flags, only a fetch, a beacon
+          // or a ping outlives its document, and only a frame's navigation
+          // names a target.
           CHECK((!frame->request.user_activation && !frame->request.reload) ||
                 frame->request.kind == mitto::PageRequestKind::kNavigation ||
-                frame->request.kind == mitto::PageRequestKind::kIframe);
+                mitto::IsFrameNavigationKind(frame->request.kind));
           CHECK(!frame->request.keepalive ||
                 frame->request.kind == mitto::PageRequestKind::kFetch ||
-                frame->request.kind == mitto::PageRequestKind::kBeacon);
+                frame->request.kind == mitto::PageRequestKind::kBeacon ||
+                frame->request.kind == mitto::PageRequestKind::kPing);
           CHECK((frame->request.target != 0) ==
-                (frame->request.kind == mitto::PageRequestKind::kIframe));
+                mitto::IsFrameNavigationKind(frame->request.kind));
           CHECK(!frame->request.no_referrer || frame->request.referrer.empty());
+          // Only a fetch has a cache mode or a redirect mode of its own.
+          CHECK((frame->request.cache_mode == mitto::PageCacheMode::kDefault &&
+                 frame->request.redirect_mode ==
+                     mitto::PageRedirectMode::kFollow) ||
+                frame->request.kind == mitto::PageRequestKind::kFetch);
+          // Only an XMLHttpRequest forces a preflight, and only an asynchronous
+          // one with a body reports its upload.
+          CHECK(!frame->request.force_preflight ||
+                frame->request.kind == mitto::PageRequestKind::kXhr);
+          CHECK(!frame->request.reports_upload ||
+                (frame->request.kind == mitto::PageRequestKind::kXhr &&
+                 frame->request.body && !frame->request.synchronous));
           // Only a fetch's body streams, and then none comes with it.
           CHECK(!frame->request.streams_body ||
                 (frame->request.kind == mitto::PageRequestKind::kFetch &&
                  !frame->request.body));
+          // A navigation's request has a method, lines or a body only as a
+          // form's POST of a body of the top-level frame or of an iframe.
+          CHECK((frame->request.kind != mitto::PageRequestKind::kNavigation &&
+                 !mitto::IsFrameNavigationKind(frame->request.kind)) ||
+                (frame->request.method == "GET" &&
+                 frame->request.headers.empty() && !frame->request.body) ||
+                ((frame->request.kind == mitto::PageRequestKind::kNavigation ||
+                  frame->request.kind == mitto::PageRequestKind::kIframe) &&
+                 frame->request.method == "POST" && frame->request.body));
+          // An object's or an embed's image goes as an image element's: in
+          // mode no-cors with credentials, or in mode cors with them or with
+          // those of the same origin.
+          CHECK((frame->request.kind != mitto::PageRequestKind::kObjectImage &&
+                 frame->request.kind != mitto::PageRequestKind::kEmbedImage) ||
+                (frame->request.mode == mitto::PageRequestMode::kCors
+                     ? frame->request.credentials !=
+                           mitto::PageCredentialsMode::kOmit
+                     : ((frame->request.mode ==
+                             mitto::PageRequestMode::kKindDefault ||
+                         frame->request.mode ==
+                             mitto::PageRequestMode::kNoCors) &&
+                        (frame->request.credentials ==
+                             mitto::PageCredentialsMode::kKindDefault ||
+                         frame->request.credentials ==
+                             mitto::PageCredentialsMode::kInclude))));
+          // Only a fetch of mode same-origin asks the cache alone.
+          CHECK(frame->request.cache_mode !=
+                    mitto::PageCacheMode::kOnlyIfCached ||
+                frame->request.mode == mitto::PageRequestMode::kSameOrigin);
           CHECK(base::IsStringUTF8AllowingNoncharacters(frame->request.url));
-          CHECK(base::IsStringUTF8AllowingNoncharacters(
-              frame->request.referrer));
+          CHECK(
+              base::IsStringUTF8AllowingNoncharacters(frame->request.referrer));
           CHECK(mitto::IsHttpToken(frame->request.method));
           CHECK(!mitto::IsForbiddenMethod(frame->request.method));
-          CHECK_EQ(frame->request.url.size() + frame->request.method.size() +
-                       frame->request.headers.size() +
-                       frame->request.referrer.size() +
-                       frame->request.body.value_or("").size() + 48,
-                   payload.size());
+          // Only a kind whose fetch has integrity metadata carries expected
+          // public keys: each of 32 bytes, none twice, and at most one empty
+          // entry for keys of another size.
+          CHECK(frame->request.expected_public_keys.empty() ||
+                frame->request.kind == mitto::PageRequestKind::kScript ||
+                frame->request.kind == mitto::PageRequestKind::kFetch ||
+                frame->request.kind == mitto::PageRequestKind::kStyle ||
+                frame->request.kind == mitto::PageRequestKind::kFont ||
+                frame->request.kind == mitto::PageRequestKind::kModule ||
+                frame->request.kind == mitto::PageRequestKind::kModuleJson);
+          CHECK_LE(frame->request.expected_public_keys.size(),
+                   mitto::kMaxExpectedPublicKeys);
+          CHECK_LE(std::ranges::count_if(
+                       frame->request.expected_public_keys,
+                       [](const std::string& key) { return key.empty(); }),
+                   1);
+          for (const std::string& key : frame->request.expected_public_keys) {
+            CHECK(key.empty() || key.size() == mitto::kEd25519PublicKeySize);
+          }
+          // Only a navigation submits a form or says where it started.
+          CHECK(!frame->request.form_submission ||
+                frame->request.kind == mitto::PageRequestKind::kNavigation ||
+                mitto::IsFrameNavigationKind(frame->request.kind));
+          CHECK((frame->request.source_url.empty() &&
+                 frame->request.source_line == 0 &&
+                 frame->request.source_column == 0) ||
+                frame->request.kind == mitto::PageRequestKind::kNavigation ||
+                mitto::IsFrameNavigationKind(frame->request.kind));
+          CHECK(base::IsStringUTF8AllowingNoncharacters(
+              frame->request.source_url));
+          // A navigation's redirects are the Session's to upgrade.
+          CHECK(!frame->request.upgrade_if_insecure ||
+                (frame->request.kind != mitto::PageRequestKind::kNavigation &&
+                 !mitto::IsFrameNavigationKind(frame->request.kind)));
+          // Only a ping says whether it sends Ping-From.
+          CHECK(!frame->request.ping_from ||
+                frame->request.kind == mitto::PageRequestKind::kPing);
+          // Read back, it is the same frame.
+          CHECK_EQ(mitto::EncodeRequest(frame->document, frame->request)
+                       .substr(mitto::kFrameHeaderSize),
+                   payload);
+          break;
+        case mitto::PageMessage::kUploadProgressTaken:
+          CHECK_EQ(payload.size(), 8u);
           break;
         case mitto::PageMessage::kCredit:
           CHECK_GT(frame->credit.bytes, 0u);
@@ -124,6 +205,8 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
           CHECK_EQ(payload.size(), 8u);
           break;
         case mitto::PageMessage::kCancel:
+        case mitto::PageMessage::kSendDeferredRequest:
+        case mitto::PageMessage::kFollowRedirect:
           CHECK_EQ(payload.size(), 8u);
           break;
         case mitto::PageMessage::kKnownGap:
@@ -176,9 +259,20 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
           break;
         case mitto::PageMessage::kAboutBlankNavigation:
           CHECK_EQ(frame->about_blank_initiator == mitto::kNoDocument,
-                   frame->local_navigation_kind ==
-                       mitto::PageLocalNavigationKind::kEnded);
-          CHECK_EQ(payload.size(), 17u);
+                   mitto::LocalNavigationEnded(frame->local_navigation_kind));
+          CHECK_EQ(mitto::LocalNavigationNamesUrl(frame->local_navigation_kind),
+                   !frame->local_navigation_url.empty());
+          CHECK(base::IsStringUTF8AllowingNoncharacters(
+              frame->local_navigation_url));
+          CHECK_EQ(payload.size(), 21u + frame->local_navigation_url.size());
+          // Read back, it is the same frame.
+          CHECK_EQ(mitto::EncodeAboutBlankNavigation(
+                       frame->document, frame->about_blank_initiator,
+                       frame->local_navigation_kind,
+                       frame->local_navigation_policy_count,
+                       frame->local_navigation_url)
+                       .substr(mitto::kFrameHeaderSize),
+                   payload);
           break;
         case mitto::PageMessage::kDocumentOpened:
           CHECK_NE(frame->opener, mitto::kNoDocument);
@@ -196,27 +290,47 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
           const mitto::PageDocumentCommitted& committed = frame->committed;
           CHECK_NE(committed.document, mitto::kNoDocument);
           CHECK_NE(committed.document, committed.parent);
+          // The byte of flags.
+          CHECK_EQ(payload[9], (committed.sandboxed_origin ? 1 : 0) |
+                                   (committed.credentialless ? 2 : 0) |
+                                   (committed.downloads_sandboxed ? 4 : 0) |
+                                   (committed.holds_record ? 8 : 0));
+          // Only an error page's entry holds it as its record.
+          CHECK(!committed.holds_record ||
+                committed.source == mitto::PageDocumentSource::kErrorPage);
           // A navigation's response, a srcdoc and an error page name one more
           // ID, the number of the navigation or the document that it
           // replaces, and an about:blank, a data: or a blob: URL's document
           // two, its initiator and what it replaces.
           switch (committed.source) {
             case mitto::PageDocumentSource::kInitialEmpty:
-              CHECK_EQ(payload.size(), 17u);
+              CHECK_EQ(payload.size(), 18u);
               break;
             case mitto::PageDocumentSource::kNavigationResponse:
             case mitto::PageDocumentSource::kSrcdoc:
             case mitto::PageDocumentSource::kErrorPage:
-              CHECK_EQ(payload.size(), 25u);
+              CHECK_EQ(payload.size(), 26u);
               break;
             case mitto::PageDocumentSource::kAboutBlank:
-              CHECK_EQ(payload.size(), 33u);
+              CHECK_EQ(payload.size(), 34u);
               break;
             // A data: or blob: URL's document names its URL after them.
             case mitto::PageDocumentSource::kDataUrl:
             case mitto::PageDocumentSource::kBlob:
-              CHECK_GT(payload.size(), 33u);
-              CHECK_EQ(committed.url.size(), payload.size() - 33u);
+              CHECK_GT(payload.size(), 34u);
+              CHECK_EQ(committed.url.size(), payload.size() - 34u);
+              break;
+            // A replacement names the document that it replaces, its reason,
+            // a transform's result or a javascript: URL's string, and its URL.
+            case mitto::PageDocumentSource::kReplacement:
+              CHECK_GT(payload.size(), 27u);
+              CHECK_EQ(static_cast<uint8_t>(payload[26]),
+                       static_cast<uint8_t>(committed.reason));
+              CHECK(committed.reason ==
+                        mitto::PageReplacementReason::kXsltResult ||
+                    committed.reason ==
+                        mitto::PageReplacementReason::kJavaScriptUrlResult);
+              CHECK_EQ(committed.url.size(), payload.size() - 27u);
               break;
           }
           break;
@@ -249,6 +363,25 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
           CHECK_EQ(mitto::EncodeRecordsReleased(frame->released_records)
                        .substr(mitto::kFrameHeaderSize),
                    payload);
+          break;
+        case mitto::PageMessage::kPolicyAdded:
+          CHECK(base::IsStringUTF8AllowingNoncharacters(frame->policy_added));
+          CHECK_EQ(
+              mitto::EncodePolicyAdded(frame->document, frame->policy_added)
+                  .substr(mitto::kFrameHeaderSize),
+              payload);
+          break;
+        case mitto::PageMessage::kFrameAttributes:
+          CHECK(base::IsStringASCII(frame->frame_csp_attribute));
+          CHECK(mitto::IsValidHeaderValue(frame->frame_csp_attribute));
+          CHECK_LE(frame->frame_csp_attribute.size(),
+                   mitto::kMaxCspAttributeSize);
+          CHECK_EQ(
+              mitto::EncodeFrameAttributes(
+                  frame->document, frame->frame_credentialless,
+                  frame->frame_downloads_sandboxed, frame->frame_csp_attribute)
+                  .substr(mitto::kFrameHeaderSize),
+              payload);
           break;
         case mitto::PageMessage::kDocumentStored:
         case mitto::PageMessage::kDocumentRestored:
@@ -323,8 +456,14 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
         case mitto::PageMessage::kIndexedDbCallback:
         case mitto::PageMessage::kStorageBucketsAnswer:
         case mitto::PageMessage::kRequestBodyCredit:
+        case mitto::PageMessage::kUploadProgress:
+        case mitto::PageMessage::kPermissionsPolicy:
         case mitto::PageMessage::kIsolation:
+        case mitto::PageMessage::kAgentClusterRequest:
         case mitto::PageMessage::kRestore:
+        case mitto::PageMessage::kRedirect:
+        case mitto::PageMessage::kViolation:
+        case mitto::PageMessage::kMixedContentFound:
           // Only a Session sends these.
           NOTREACHED();
       }

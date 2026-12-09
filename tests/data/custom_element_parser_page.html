@@ -1,0 +1,50 @@
+<!DOCTYPE html><html><head><title>t</title><script>
+window.parserLog = [];
+const log = (entry) => parserLog.push(entry);
+addEventListener("error", (e) => { log("error " + e.message); e.preventDefault(); });
+const describe = (element) =>
+  `attributes=${element.attributes.length} children=${element.childNodes.length} parent=${element.parentNode ? element.parentNode.nodeName : null} connected=${element.isConnected}`;
+customElements.define("x-parsed", class extends HTMLElement {
+  static observedAttributes = ["a", "b"];
+  constructor() { super(); log("constructor " + describe(this)); }
+  connectedCallback() { log("connected " + describe(this)); }
+  attributeChangedCallback(name, oldValue, newValue) { log(`attribute ${name} ${oldValue} ${newValue}`); }
+});
+customElements.define("x-sets", class extends HTMLElement {
+  static observedAttributes = ["a"];
+  constructor() { super(); this.setAttribute("a", "from constructor"); log("x-sets constructor"); }
+  attributeChangedCallback(name, oldValue, newValue) { log(`x-sets attribute ${name} ${oldValue} ${newValue}`); }
+});
+customElements.define("x-microtask", class extends HTMLElement {
+  constructor() {
+    super();
+    log("x-microtask constructor " + this.id);
+    Promise.resolve().then(() => log("microtask after " + this.id));
+  }
+});
+customElements.define("x-write", class extends HTMLElement {
+  constructor() {
+    super();
+    for (const [name, call] of [["write", () => document.write("<p>")], ["writeln", () => document.writeln("<p>")],
+                                ["open", () => document.open()], ["close", () => document.close()]]) {
+      try { call(); log(name + " ok"); } catch (e) { log(name + " " + e.name + ": " + e.message); }
+    }
+  }
+});
+customElements.define("x-throws", class extends HTMLElement { constructor() { super(); throw new Error("boom"); } });
+customElements.define("x-other", class extends HTMLElement { constructor() { super(); return document.createElement("span"); } });
+customElements.define("x-removes", class extends HTMLElement {
+  constructor() { super(); const previous = document.getElementById("before-removes"); if (previous) previous.remove(); log("x-removes constructor"); }
+});
+</script></head><body>
+<x-parsed a="1" c="2">text<span></span></x-parsed>
+<x-sets a="from markup"></x-sets>
+<x-microtask id="m1"></x-microtask><x-microtask id="m2"></x-microtask>
+<x-write></x-write>
+<script>log("inline before write"); document.write('<x-parsed b="3"></x-parsed><x-microtask id="w1"></x-microtask>'); log("inline after write");</script>
+<x-throws id="throws"></x-throws>
+<x-other id="other"></x-other>
+<div id="before-removes"></div><x-removes></x-removes>
+<template id="template"><x-parsed a="in template"></x-parsed></template>
+<script>log("end of body");</script>
+</body></html>

@@ -26,9 +26,13 @@ namespace mitto::bindings {
 
 class ScriptFunction;
 
-// A promise of the current context, and the means to settle it. Settling it
-// again does nothing, and its promise stays reachable once it has settled, as
-// Blink's resolver keeps it.
+// A promise of the context that it is made in, and the means to settle it,
+// which settles it in that context. Settling it again does nothing, and its
+// promise stays reachable once it has settled, as Blink's resolver keeps it.
+// Once the execution context of its context has gone (IsContextGone() in
+// per_context_data.h), it settles nothing, as Blink's resolver finds no
+// ExecutionContext of its ScriptState then, so that its promise stays
+// pending.
 class ScriptPromiseResolver final
     : public cppgc::GarbageCollected<ScriptPromiseResolver> {
  public:
@@ -47,6 +51,10 @@ class ScriptPromiseResolver final
   void Trace(cppgc::Visitor* visitor) const;
 
  private:
+  // The context to settle the promise in, the one that it was made in, or an
+  // empty handle if its execution context has gone.
+  v8::Local<v8::Context> ContextToSettleIn(v8::Isolate* isolate) const;
+
   v8::TracedReference<v8::Promise::Resolver> resolver_;
   bool settled_ = false;
 };

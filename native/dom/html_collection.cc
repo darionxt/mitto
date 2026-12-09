@@ -1,15 +1,73 @@
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+// Copyright (C) 2003-2008, 2011, 2012, 2014 Apple Inc. All rights reserved.
+// Copyright (C) 2014 Samsung Electronics. All rights reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+//           (C) 2000 Stefan Schimanski (1Stein@gmx.de)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2011 Apple Inc. All rights
+// reserved.
+// Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
+// Copyright 2016 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// Upstream: third_party/blink/renderer/core/html/html_collection.cc
+// Upstream: third_party/blink/renderer/core/html/html_object_element.cc
+// Upstream: third_party/blink/renderer/platform/network/mime/mime_type_registry.cc
+
 #include "mitto/dom/html_collection.h"
 
 #include <algorithm>
+#include <string_view>
 #include <utility>
+#include <vector>
 
+#include "base/notreached.h"
 #include "base/strings/string_util.h"
 #include "mitto/bindings/v8_html_collection.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/dom_tree_version.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/html_form_element.h"
+#include "mitto/dom/html_option_element.h"
+#include "mitto/dom/html_select_element.h"
+#include "mitto/dom/listed_element.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/qualified_name.h"
+#include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
 
 namespace mitto {
 
@@ -17,6 +75,98 @@ namespace {
 
 bool IsHTMLSpace(char16_t c) {
   return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f';
+}
+
+// MIMETypeRegistry::IsJavaAppletMIMEType(): one of these, compared without
+// case, which the versions of a JVM may follow.
+bool IsJavaAppletMIMEType(std::u16string_view mime_type) {
+  return base::StartsWith(mime_type, u"application/x-java-applet",
+                          base::CompareCase::INSENSITIVE_ASCII) ||
+         base::StartsWith(mime_type, u"application/x-java-bean",
+                          base::CompareCase::INSENSITIVE_ASCII) ||
+         base::StartsWith(mime_type, u"application/x-java-vm",
+                          base::CompareCase::INSENSITIVE_ASCII);
+}
+
+// HTMLObjectElement::ContainsJavaApplet(): whether an object's type is a Java
+// applet's, or the value of a param child that a name of "type" names, or
+// whether an object child contains one, which `containing` holds once its
+// object children have been decided.
+bool ContainsJavaApplet(const Element& object,
+                        const absl::flat_hash_set<const Element*>& containing) {
+  if (const std::u16string* type = object.FindAttribute(u"type");
+      type && IsJavaAppletMIMEType(*type)) {
+    return true;
+  }
+  for (Node* node = object.FirstChild(); node; node = node->NextSibling()) {
+    if (!node->IsElementNode()) {
+      continue;
+    }
+    const Element& child = *static_cast<Element*>(node);
+    if (child.HasHTMLTagName(u"param")) {
+      const std::u16string* name = child.FindAttribute(u"name");
+      const std::u16string* value = child.FindAttribute(u"value");
+      if (name && base::EqualsCaseInsensitiveASCII(*name, u"type") && value &&
+          IsJavaAppletMIMEType(*value)) {
+        return true;
+      }
+    }
+    if (child.HasHTMLTagName(u"object") && containing.contains(&child)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The objects under `root` that contain a Java applet, in tree order, as
+// Blink's ElementMatches() takes them for document.applets. An object's
+// object children come after it in tree order, so going back over the objects
+// from the last decides each after them. That reads each child once and
+// recurses nowhere, where Blink's ContainsJavaApplet() asks each object's
+// object children again, so that the work grows with the square of their
+// depth, as does the stack.
+// kFormControls: a form's listed elements that its elements collection lists,
+// all but its image buttons, as Blink's HTMLFormControlsCollection reads
+// them, or the listed elements under a fieldset, as Blink's ElementMatches()
+// of kFormControls takes them.
+void AppendFormControls(Node& root, HeapVector<Element>& elements) {
+  if (root.IsElementNode() &&
+      static_cast<Element&>(root).HasHTMLTagName(u"form")) {
+    for (ListedElement* const listed :
+         static_cast<HTMLFormElement&>(root).ListedElements().ToVector()) {
+      if (listed->IsEnumeratable()) {
+        elements.push_back(&listed->ToHTMLElement());
+      }
+    }
+    return;
+  }
+  for (Node* node = root.FirstChild(); node; node = node->NextInTree(&root)) {
+    if (node->IsElementNode() &&
+        ListedElement::From(static_cast<Element&>(*node))) {
+      elements.push_back(static_cast<Element*>(node));
+    }
+  }
+}
+
+void AppendJavaAppletObjects(Node& root, HeapVector<Element>& elements) {
+  std::vector<Element*> objects;
+  for (Node* node = root.FirstChild(); node; node = node->NextInTree(&root)) {
+    if (node->IsElementNode() &&
+        static_cast<Element*>(node)->HasHTMLTagName(u"object")) {
+      objects.push_back(static_cast<Element*>(node));
+    }
+  }
+  absl::flat_hash_set<const Element*> containing;
+  for (auto object = objects.rbegin(); object != objects.rend(); ++object) {
+    if (ContainsJavaApplet(**object, containing)) {
+      containing.insert(*object);
+    }
+  }
+  for (Element* object : objects) {
+    if (containing.contains(object)) {
+      elements.push_back(object);
+    }
+  }
 }
 
 // The classes of a class attribute or of getElementsByClassName()'s
@@ -176,8 +326,13 @@ void HTMLCollection::Trace(cppgc::Visitor* visitor) const {
 bool HTMLCollection::Matches(const Element& element) const {
   switch (type_) {
     case Type::kEmpty:
-    case Type::kDocApplets:
       return false;
+    case Type::kDocApplets:
+      // Elements() finds them itself, each object after its object children.
+      NOTREACHED();
+    case Type::kFormControls:
+      // Elements() finds them itself, from the form's listed elements.
+      NOTREACHED();
     case Type::kDocImages:
       return element.HasHTMLTagName(u"img");
     case Type::kDocEmbeds:
@@ -201,6 +356,16 @@ bool HTMLCollection::Matches(const Element& element) const {
       return element.HasHTMLTagName(u"tr");
     case Type::kRowCells:
       return element.HasHTMLTagName(u"td") || element.HasHTMLTagName(u"th");
+    case Type::kSelectOptions:
+      // Elements() finds them itself, from the select's option list.
+      NOTREACHED();
+    case Type::kDataListOptions:
+      return element.HasHTMLTagName(u"option");
+    case Type::kSelectedOptions:
+      return element.HasHTMLTagName(u"option") &&
+             static_cast<const HTMLOptionElement&>(element).Selected() &&
+             static_cast<const HTMLOptionElement&>(element)
+                     .OwnerSelectElement() == root_.Get();
     case Type::kTagCollection:
       return name_ == u"*" || name_ == element.TagQName().ToString();
     case Type::kHTMLTagCollection:
@@ -287,11 +452,29 @@ const HeapVector<Element>& HTMLCollection::Elements() const {
   }
   elements_.clear();
   elements_version_ = DomTreeVersion();
-  if (!root_ || type_ == Type::kEmpty || type_ == Type::kDocApplets) {
+  if (!root_ || type_ == Type::kEmpty) {
     return elements_;
   }
   if (type_ == Type::kTableRows) {
     AppendTableRows(*root_, elements_);
+    return elements_;
+  }
+  if (type_ == Type::kDocApplets) {
+    AppendJavaAppletObjects(*root_, elements_);
+    return elements_;
+  }
+  if (type_ == Type::kFormControls) {
+    AppendFormControls(*root_, elements_);
+    return elements_;
+  }
+  if (type_ == Type::kSelectOptions) {
+    // HTMLOptionsCollection::ElementMatches() takes the options that belong
+    // to the select, which its option list walks to, skipping the subtrees
+    // that hold none of them.
+    for (HTMLOptionElement& option :
+         static_cast<HTMLSelectElement&>(*root_).GetOptionList()) {
+      elements_.push_back(&option);
+    }
     return elements_;
   }
   if (type_ == Type::kChildren || type_ == Type::kTBodies ||
@@ -311,6 +494,11 @@ const HeapVector<Element>& HTMLCollection::Elements() const {
     }
   }
   return elements_;
+}
+
+void HTMLCollection::InvalidateCache() const {
+  elements_.clear();
+  elements_version_.reset();
 }
 
 uint32_t HTMLCollection::Length() const {

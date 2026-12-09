@@ -1,7 +1,7 @@
 // The DOM's AbstractRange: two boundary points, each a node and an offset in
-// it, which Range keeps live and StaticRange keeps as they were given. The
-// objects of OpaqueRange, which has no class, inherit from it, so it is not
-// final.
+// it, which Range keeps live and StaticRange keeps as they were given, or two
+// offsets in the value of a text control, which OpaqueRange keeps live and
+// has no nodes for, as Blink's AbstractRange leaves its offsets to each.
 //
 // Upstream: third_party/blink/renderer/core/dom/abstract_range.cc
 
@@ -20,11 +20,6 @@ class Node;
 
 class AbstractRange : public bindings::ScriptWrappable {
  public:
-  // One collapsed at the start of the current window's document, for a
-  // Known Gap that gives one.
-  static bindings::ScriptWrappable* CreateForKnownGap(
-      const bindings::WrapperTypeInfo& info);
-
   AbstractRange(Node* start_container,
                 uint32_t start_offset,
                 Node* end_container,
@@ -34,14 +29,12 @@ class AbstractRange : public bindings::ScriptWrappable {
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
   void Trace(cppgc::Visitor* visitor) const override;
 
-  // The members of the interface.
+  // The members of the interface. An OpaqueRange has no containers.
   Node* StartContainer() const { return start_container_.Get(); }
-  uint32_t StartOffset() const { return start_offset_; }
+  virtual uint32_t StartOffset() const;
   Node* EndContainer() const { return end_container_.Get(); }
-  uint32_t EndOffset() const { return end_offset_; }
-  bool Collapsed() const {
-    return start_container_ == end_container_ && start_offset_ == end_offset_;
-  }
+  virtual uint32_t EndOffset() const;
+  virtual bool Collapsed() const;
 
   // The DOM standard's length of a node: its data's or its children's.
   static uint32_t LengthOfContents(const Node& node);

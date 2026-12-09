@@ -63,6 +63,9 @@ class XmlTreeBuilder final : public XmlReader, public xml_ffi::XmlCallbacks {
 
   // Where the reader's last event began, zero-based.
   MarkupPosition TextPosition() const override;
+  bool SawFirstElement() const override;
+  bool SawXslTransform() const override;
+  void Detach() override;
 
   // xml_ffi::XmlCallbacks:
   void StartDocument(rust::Str version,

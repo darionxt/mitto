@@ -24,6 +24,7 @@
 #include "mitto/dom/performance_measure.h"
 #include "mitto/dom/performance_navigation.h"
 #include "mitto/dom/performance_navigation_timing.h"
+#include "mitto/dom/performance_observer.h"
 #include "mitto/dom/performance_resource_timing.h"
 #include "mitto/dom/performance_timing.h"
 #include "mitto/dom/serialized_script_value.h"
@@ -183,6 +184,8 @@ void Performance::Trace(cppgc::Visitor* visitor) const {
   marks_.Trace(visitor);
   measures_.Trace(visitor);
   visibility_state_buffer_.Trace(visitor);
+  observers_.Trace(visitor);
+  active_observers_.Trace(visitor);
   EventTarget::Trace(visitor);
 }
 
@@ -240,6 +243,12 @@ Performance::EntryList Performance::EntriesOfType(
         ConsoleLevel::kWarning, "Deprecated API for given entry type.");
     return EntryList();
   }
+  return EntriesOfKind(kind, name);
+}
+
+Performance::EntryList Performance::EntriesOfKind(
+    uint32_t kind,
+    const std::optional<std::u16string>& name) {
   EntryList entries;
   switch (kind) {
     case PerformanceEntry::kResource:
@@ -324,6 +333,7 @@ PerformanceMark* Performance::Mark(
       PerformanceMark::Create(mark_name, mark_options, exception_state);
   if (mark) {
     InsertEntryIntoSortedBuffer(marks_, *mark);
+    NotifyObserversOfEntry(*mark);
   }
   return mark;
 }
@@ -480,6 +490,7 @@ PerformanceMeasure* Performance::MeasureWithDetail(
           measure_name, start_time, end_time, std::move(serialized),
           navigation_id_);
   InsertEntryIntoSortedBuffer(measures_, *measure);
+  NotifyObserversOfEntry(*measure);
   return measure;
 }
 
@@ -518,12 +529,17 @@ void Performance::AddResourceTiming(ResourceTimingInfo info,
       bindings::MakeGarbageCollected<PerformanceResourceTiming>(
           std::move(info), initiator_type, time_origin_, navigation_id_,
           cross_origin_isolated_capability_);
+  // The observers get it before the buffers, as in Blink.
+  NotifyObserversOfEntry(*entry);
   // https://w3c.github.io/resource-timing/#dfn-add-a-performanceresourcetiming-entry
   if (CanAddResourceTimingEntry() &&
       !resource_timing_buffer_full_event_pending_) {
     InsertEntryIntoSortedBuffer(resource_timing_buffer_, *entry);
     return;
   }
+  // A buffered observer gets only the primary buffer's, so one that goes to
+  // the secondary buffer counts as dropped.
+  ++dropped_resource_entries_;
   if (!resource_timing_buffer_full_event_pending_) {
     resource_timing_buffer_full_event_pending_ = true;
     v8::Isolate* const isolate = v8::Isolate::GetCurrent();
@@ -601,16 +617,108 @@ double Performance::ClampTimeResolution(base::TimeDelta time,
 }
 
 void Performance::AddVisibilityStateEntry(bool visible) {
-  if (visibility_state_buffer_.size() >= kMaxVisibilityStateEntries) {
-    return;
-  }
-  visibility_state_buffer_.push_back(
+  VisibilityStateEntry* const entry =
       bindings::MakeGarbageCollected<VisibilityStateEntry>(
           visible ? u"visible" : u"hidden",
           MonotonicTimeToDOMHighResTimeStamp(time_origin_,
                                              base::TimeTicks::Now(),
                                              cross_origin_isolated_capability_),
-          navigation_id_));
+          navigation_id_);
+  // Its observers get it even once the buffer is full.
+  if (HasObserverFor(PerformanceEntry::kVisibilityState)) {
+    NotifyObserversOfEntry(*entry);
+  }
+  if (visibility_state_buffer_.size() < kMaxVisibilityStateEntries) {
+    visibility_state_buffer_.push_back(entry);
+  }
+}
+
+void Performance::RegisterPerformanceObserver(PerformanceObserver& observer) {
+  // An observer registers once, until it disconnects.
+  observer_filter_options_ |= observer.FilterOptions();
+  observers_.push_back(&observer);
+}
+
+void Performance::UnregisterPerformanceObserver(PerformanceObserver& observer) {
+  observers_.EraseIf(
+      [&observer](PerformanceObserver* item) { return item == &observer; });
+  UpdatePerformanceObserverFilterOptions();
+}
+
+void Performance::UpdatePerformanceObserverFilterOptions() {
+  observer_filter_options_ = PerformanceEntry::kInvalid;
+  for (PerformanceObserver* const observer : observers_.ToVector()) {
+    observer_filter_options_ |= observer->FilterOptions();
+  }
+}
+
+bool Performance::HasObserverFor(uint32_t kind) const {
+  return (observer_filter_options_ & kind) != 0;
+}
+
+void Performance::NotifyObserversOfEntry(PerformanceEntry& entry) {
+  // Over a copy, though no observer registers or goes as it takes an entry.
+  for (PerformanceObserver* const observer : observers_.ToVector()) {
+    if ((observer->FilterOptions() & entry.GetKind()) &&
+        observer->CanObserve(entry)) {
+      observer->EnqueuePerformanceEntry(entry);
+    }
+  }
+}
+
+void Performance::ActivateObserver(PerformanceObserver& observer) {
+  // Blink's deliver_observations_timer_, which starts as the first observer
+  // begins to wait, runs on the performance timeline task source, in the
+  // observers' context, which is this Performance's. The task waits while the
+  // back/forward cache keeps the window, as Blink suspends the observers of a
+  // frozen frame, and one whose context has gone runs nothing.
+  if (active_observers_.empty()) {
+    PostTaskInContext(observer.GetExecutionContext(),
+                      TaskType::kPerformanceTimeline,
+                      base::BindOnce(
+                          [](cppgc::Persistent<Performance> performance) {
+                            performance->DeliverObservations();
+                          },
+                          cppgc::Persistent<Performance>(this)));
+  }
+  // A linked set: one that already waits keeps its place.
+  if (!observer.IsActive()) {
+    observer.SetActive(true);
+    active_observers_.push_back(&observer);
+  }
+}
+
+void Performance::DeliverObservations() {
+  // Those that begin to wait during a callback wait for the next task. They
+  // stay held while the callbacks run, which can run the collector.
+  std::vector<cppgc::Persistent<PerformanceObserver>> observers;
+  for (PerformanceObserver* const observer : active_observers_.ToVector()) {
+    observer->SetActive(false);
+    observers.emplace_back(observer);
+  }
+  active_observers_.clear();
+  for (const cppgc::Persistent<PerformanceObserver>& observer : observers) {
+    observer->Deliver(observer->RequiresDroppedEntries()
+                          ? std::optional<uint64_t>(GetDroppedEntriesForTypes(
+                                observer->FilterOptions()))
+                          : std::nullopt);
+  }
+}
+
+uint64_t Performance::GetDroppedEntriesForTypes(uint32_t types) const {
+  // Blink counts its droppable types, of which a Page makes only resources.
+  return (types & PerformanceEntry::kResource) ? dropped_resource_entries_ : 0;
+}
+
+std::vector<PerformanceEntry*> Performance::GetBufferedEntriesByType(
+    uint32_t kind) {
+  return EntriesOfKind(kind, std::nullopt);
+}
+
+void Performance::NotifyNavigationTimingToObservers() {
+  if (PerformanceNavigationTiming* const navigation = NavigationTiming()) {
+    NotifyObserversOfEntry(*navigation);
+  }
 }
 
 // static

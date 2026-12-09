@@ -1,3 +1,33 @@
+/*
+ * Copyright (C) 2010 Google, Inc. All Rights Reserved.
+ * Copyright (C) 2011, 2014 Apple Inc. All rights reserved.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions
+ * are met:
+ * 1. Redistributions of source code must retain the above copyright
+ *    notice, this list of conditions and the following disclaimer.
+ * 2. Redistributions in binary form must reproduce the above copyright
+ *    notice, this list of conditions and the following disclaimer in the
+ *    documentation and/or other materials provided with the distribution.
+ *
+ * THIS SOFTWARE IS PROVIDED BY GOOGLE INC. ``AS IS'' AND ANY
+ * EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+ * IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+ * PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL GOOGLE INC. OR
+ * CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+ * EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+ * PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+ * PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
+ * OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+ * (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+ * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ */
+
+// Copyright 2026 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
 // The tree construction stage of the HTML Standard's parser, on the HTML
 // tokenizer, as Blink's HTMLTreeBuilder and HTMLConstructionSite have it:
 // https://html.spec.whatwg.org/multipage/parsing.html#tree-construction
@@ -6,14 +36,14 @@
 // elements with the adoption agency algorithm, framesets, and SVG and MathML
 // elements, templates with their contents, and parses fragments for any
 // context element, with the scripting flag on or off, processing instructions,
-// and the patching of `<template for>`. Where the DOM lacks what a rule needs,
-// such as a declarative shadow root, the builder goes on as near Chrome's tree
-// as it can and records the rule, which tests read to tell such a rule from a
-// wrong tree.
+// declarative shadow roots, and the patching of `<template for>`. A parse with
+// a sanitizer sanitizes each node as it inserts it, as Blink's
+// StreamingSanitizer does.
 //
 // Upstream: third_party/blink/renderer/core/html/parser/html_tree_builder.h
 // Upstream: third_party/blink/renderer/core/html/parser/html_tree_builder.cc
 // Upstream: third_party/blink/renderer/core/html/parser/html_construction_site.cc
+// Upstream: third_party/blink/renderer/core/html/parser/fragment_parser.cc
 // Upstream: third_party/blink/renderer/core/html/parser/html_element_stack.cc
 // Upstream: third_party/blink/renderer/core/html/parser/html_formatting_element_list.cc
 // Upstream: third_party/blink/renderer/core/html/parser/html_parser_options.cc
@@ -28,6 +58,7 @@
 #include <vector>
 
 #include "base/functional/callback.h"
+#include "base/memory/raw_ptr.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/markup_position.h"
 #include "mitto/dom/node.h"
@@ -38,11 +69,13 @@
 
 namespace mitto {
 
+class CustomElementRegistry;
 class Document;
 class Element;
 class HtmlTokenizer;
 struct HtmlToken;
 class HtmlTreeBuilder;
+struct StreamingSanitizer;
 
 // What Blink's HTMLParserOptions holds of a parse.
 struct HtmlParserOptions {
@@ -55,10 +88,21 @@ struct HtmlParserOptions {
   // The HTML Standard's scripting flag. On, noscript holds raw text. Off, its
   // contents are markup, with the "in head noscript" insertion mode.
   bool scripting_flag = false;
-  // Whether a document's template with a shadowrootmode attaches a
-  // declarative shadow root, which a document that DOMParser makes refuses,
-  // as Blink's HTMLDocumentParser reads its DeclarativeShadowRootAllowState.
+  // Whether a template with a shadowrootmode attaches a declarative shadow
+  // root: a document's does, but one's that DOMParser makes, as Blink's
+  // HTMLDocumentParser reads its DeclarativeShadowRootAllowState, and a
+  // fragment's does only for setHTMLUnsafe() (FragmentParserOptions()).
   bool include_shadow_roots = true;
+  // A fragment's custom element registry, which its elements look their
+  // definitions up in and keep, unless what they go in has another, as
+  // Blink's FragmentParserConfig gives HTMLConstructionSite one: the
+  // context's (FragmentParserOptions()), or that of the shadow root whose
+  // children it parses. What holds the context holds it.
+  raw_ptr<CustomElementRegistry> fragment_registry = nullptr;
+  // The sanitizer of setHTML() and of the HTML-setting methods' options that
+  // name one, which the builder asks about each node as it inserts it, as
+  // Blink's HTMLConstructionSite does, or none. It outlives the parse.
+  raw_ptr<const StreamingSanitizer> sanitizer = nullptr;
 };
 
 // What a tree builder refers to: its document and every node that it holds,
@@ -140,10 +184,6 @@ class HtmlDocumentParser {
   // piece.
   void StartTextDocument();
 
-  // The rules the tree builder could not follow so far, each once, in the
-  // order it first met them.
-  const std::vector<std::string>& skipped_rules() const;
-
  private:
   base::RepeatingCallback<bool()> should_pause_;
   const cppgc::Persistent<HtmlTreeBuilderReferences> own_references_;
@@ -151,18 +191,63 @@ class HtmlDocumentParser {
   std::unique_ptr<HtmlTreeBuilder> tree_builder_;
 };
 
-// Parses all of `markup` into `document`, which must have no children, and
-// returns the rules the tree builder could not follow. The options are the
-// document's, HtmlParserOptions::ForDocument(), unless given.
-std::vector<std::string> ParseHtmlDocument(Document& document,
-                                           std::u16string_view markup);
-std::vector<std::string> ParseHtmlDocument(Document& document,
-                                           std::u16string_view markup,
-                                           const HtmlParserOptions& options);
+// Parses a fragment's markup into a container as the markup arrives, as
+// Blink's HTMLDocumentParser does for a fragment with a
+// ParserRootInsertionPoint, which the stream methods make (html_stream.h):
+// the markup is parsed for `context` as the fragment parsing algorithm parses
+// it, but what the fragment's root would take goes straight into `target`,
+// before `ref_node` while that is still its child, or at its end. Each piece
+// is parsed as soon as its owner pumps the parser, as kForceSynchronousParsing
+// has it. The fragment is made in `target`'s document, and its script
+// elements are the parser's and already started, unless its owner runs them.
+class HtmlStreamParser {
+ public:
+  // What the tree builder refers to stays in `references`, which outlives
+  // this and was made for `target`'s document.
+  HtmlStreamParser(HtmlTreeBuilderReferences& references,
+                   Element& context,
+                   Node& target,
+                   Node* ref_node,
+                   const HtmlParserOptions& options);
+  HtmlStreamParser(const HtmlStreamParser&) = delete;
+  HtmlStreamParser& operator=(const HtmlStreamParser&) = delete;
+  ~HtmlStreamParser();
+
+  // For runScripts: the script elements are the parser's but not already
+  // started (HtmlTreeBuilder's SetScriptsMarkedAsParserInserted()).
+  void SetScriptsMarkedAsParserInserted();
+  // Adds `markup` at the end of the input, unless the parse stopped.
+  void Append(std::u16string_view markup);
+  // Ends the input, unless the parse stopped.
+  void Finish();
+  // Builds the tree from the input so far. Returns the script element whose
+  // end tag it reached, where the stream's script runner prepares it, or
+  // null once it needs more input or, after Finish(), has reached the end.
+  // Call it again to go on. Nothing happens once the parse stopped.
+  Element* Pump();
+  // Blink's StopParsing(): parses nothing more, an open script element has
+  // already started, and every open element leaves the stack.
+  void Stop();
+  bool IsStopped() const { return stopped_; }
+
+ private:
+
+  bool stopped_ = false;
+  std::unique_ptr<HtmlTokenizer> tokenizer_;
+  std::unique_ptr<HtmlTreeBuilder> tree_builder_;
+};
+
+// Parses all of `markup` into `document`, which must have no children. The
+// options are the document's, HtmlParserOptions::ForDocument(), unless given.
+void ParseHtmlDocument(Document& document, std::u16string_view markup);
+void ParseHtmlDocument(Document& document,
+                       std::u16string_view markup,
+                       const HtmlParserOptions& options);
 
 // The options of a fragment parse for `context`, as Blink's fragment parser
 // gives them: those of the document that the fragment is made in, which for a
-// template is the template's contents' document.
+// template is the template's contents' document, without declarative shadow
+// roots.
 HtmlParserOptions FragmentParserOptions(const Element& context);
 
 // What a fragment's script elements are, as Blink's ParserContentPolicy has
@@ -174,18 +259,16 @@ enum class FragmentScripts { kAlreadyStarted, kRunnable };
 
 // The HTML Standard's fragment parsing algorithm for `context`, of any
 // namespace, which innerHTML, outerHTML and insertAdjacentHTML() use: the nodes
-// that `markup` makes, with no parent. `skipped_rules`, if not null, gets the
-// rules the tree builder could not follow. The options are
+// that `markup` makes, with no parent. The options are
 // FragmentParserOptions(context), unless given, and the scripts already
-// started, unless `scripts` says otherwise.
-NodeVector ParseHtmlFragment(Element& context,
-                             std::u16string_view markup,
-                             std::vector<std::string>* skipped_rules = nullptr);
+// started, unless `scripts` says otherwise. A parse with a sanitizer goes into
+// the template document of the context's document, as Blink's
+// ForceInertTemplate has it.
+NodeVector ParseHtmlFragment(Element& context, std::u16string_view markup);
 NodeVector ParseHtmlFragment(
     Element& context,
     std::u16string_view markup,
     const HtmlParserOptions& options,
-    std::vector<std::string>* skipped_rules = nullptr,
     FragmentScripts scripts = FragmentScripts::kAlreadyStarted);
 
 // Blink's IsForeignContentBreakoutStartTag(): whether a start tag ends

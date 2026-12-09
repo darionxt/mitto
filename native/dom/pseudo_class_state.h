@@ -4,9 +4,11 @@
 //
 // Each answer comes from the element's tag name, attributes and tree, as
 // Blink's classes of form controls, links and media work it out until a
-// script changes their state, since the Runtime has no such classes yet.
-// When the forms of the HTML Standard come (roadmap, M8), each function here
-// asks the element instead.
+// script changes their state, where the Runtime has no such classes yet; an
+// input's checkedness, form owner and value, an option's selectedness and
+// disabledness, and a select's missing value come from those elements
+// themselves. As the forms of the HTML Standard come (roadmap, M8), each
+// function here asks the element instead.
 //
 // Upstream: third_party/blink/renderer/core/dom/element.cc
 // Upstream: third_party/blink/renderer/core/html/html_element.cc
@@ -21,6 +23,7 @@
 #define MITTO_DOM_PSEUDO_CLASS_STATE_H_
 
 #include <string>
+#include <string_view>
 
 namespace mitto {
 
@@ -43,9 +46,12 @@ bool IsOptional(const Element& element);
 bool IsReadWrite(const Element& element);
 bool IsReadOnly(const Element& element);
 bool IsPlaceholderShown(const Element& element);
-// :valid and :invalid. An element may be neither.
+// :valid and :invalid, by the element's constraint validation
+// (listed_element.h). An element may be neither.
 bool IsValid(const Element& element);
 bool IsInvalid(const Element& element);
+bool IsUserInvalid(const Element& element);
+bool IsUserValid(const Element& element);
 // :in-range and :out-of-range. An element may be neither.
 bool IsInRange(const Element& element);
 bool IsOutOfRange(const Element& element);

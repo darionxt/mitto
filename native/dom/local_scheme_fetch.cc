@@ -13,8 +13,8 @@
 #include "mitto/dom/data_url.h"
 #include "mitto/dom/event_loop.h"
 #include "mitto/dom/execution_context.h"
-#include "mitto/dom/http_byte_range.h"
 #include "mitto/dom/window_task.h"
+#include "mitto/http_byte_range.h"
 #include "url/gurl.h"
 
 namespace mitto {
@@ -22,6 +22,7 @@ namespace {
 
 // The net errors that the Page program, with no //net, names by number.
 constexpr int kFailed = -2;
+constexpr int kAborted = -3;
 constexpr int kFileNotFound = -6;
 constexpr int kInvalidUrl = -300;
 constexpr int kMethodNotSupported = -322;
@@ -88,6 +89,7 @@ LocalSchemeFetch::Answer LocalSchemeFetch::DecodeDataUrl(
   if (method != "HEAD") {
     answer.body = std::move(data->body);
   }
+  answer.head.expected_length = answer.body.size();
   return answer;
 }
 
@@ -170,6 +172,13 @@ LocalSchemeFetch::Answer LocalSchemeFetch::AnswerRefusedBlobUrl() {
 }
 
 // static
+LocalSchemeFetch::Answer LocalSchemeFetch::AnswerBlocked() {
+  Answer answer;
+  answer.net_error = kAborted;
+  return answer;
+}
+
+// static
 void LocalSchemeFetch::Start(Answer answer,
                              std::unique_ptr<FetchClient> client,
                              ExecutionContext& context) {
@@ -181,6 +190,9 @@ void LocalSchemeFetch::Start(Answer answer,
   fetch->context_destroyed_callback_ = context.AddContextDestroyedCallback(
       base::BindOnce(&LocalSchemeFetch::OnContextDestroyed,
                      fetch->weak_factory_.GetWeakPtr()));
+  // A frame that goes fails a fetch() of it first, as Chrome does.
+  fetch->stop_loading_callback_ = context.AddStopLoadingCallback(base::BindOnce(
+      &LocalSchemeFetch::OnStopLoading, fetch->weak_factory_.GetWeakPtr()));
   if (fetch->answer_.from_browser) {
     // The browser hears of the request from one task, and answers in another.
     fetch->Post(&LocalSchemeFetch::PostRespond);
@@ -199,6 +211,7 @@ LocalSchemeFetch::LocalSchemeFetch(Answer answer,
 LocalSchemeFetch::~LocalSchemeFetch() {
   if (ExecutionContext* const context = context_.Get()) {
     context->RemoveContextDestroyedCallback(context_destroyed_callback_);
+    context->RemoveStopLoadingCallback(stop_loading_callback_);
   }
 }
 
@@ -215,6 +228,31 @@ void LocalSchemeFetch::Cancel() {
 
 void LocalSchemeFetch::OnContextDestroyed() {
   Cancel();
+}
+
+void LocalSchemeFetch::OnStopLoading() {
+  stop_loading_callback_ = 0;
+  // window.stop() ends any, an XMLHttpRequest's among them.
+  ExecutionContext* const context = context_.Get();
+  const bool stopping_for_window = context && context->StoppingForWindow();
+  if (!client_->EndsAsFrameGoes() && !stopping_for_window) {
+    return;
+  }
+  if (calling_client_) {
+    // window.stop() under a call to the client fails the fetch at once, as a
+    // request of the Session's hears of it, and the fetch goes once the call
+    // has returned.
+    cancel_pending_ = true;
+    if (stopping_for_window) {
+      client_->OnResponseEnded(kAborted);
+    }
+    return;
+  }
+  calling_client_ = true;
+  client_->OnResponseEnded(kAborted);
+  if (ReturnedFromClient()) {
+    delete this;
+  }
 }
 
 bool LocalSchemeFetch::ReturnedFromClient() {
@@ -240,10 +278,7 @@ void LocalSchemeFetch::Respond() {
     answer_ = DecodeDataUrl(*answer_.data_url, answer_.method);
   }
   if (answer_.net_error) {
-    const std::unique_ptr<FetchClient> client = std::move(client_);
-    const int net_error = answer_.net_error;
-    delete this;
-    client->OnResponseEnded(net_error);
+    End(answer_.net_error);
     return;
   }
   const base::WeakPtr<LocalSchemeFetch> weak = weak_factory_.GetWeakPtr();
@@ -296,10 +331,15 @@ void LocalSchemeFetch::SendResponseBody() {
       return;
     }
   }
-  // The client goes after its end, as a Fetcher's does.
-  const std::unique_ptr<FetchClient> client = std::move(client_);
+  End(0);
+}
+
+void LocalSchemeFetch::End(int net_error) {
+  // The client goes after its end, as a Fetcher's does, and this after it,
+  // since page code that the end runs may abort the fetch.
+  calling_client_ = true;
+  client_->OnResponseEnded(net_error);
   delete this;
-  client->OnResponseEnded(0);
 }
 
 }  // namespace mitto

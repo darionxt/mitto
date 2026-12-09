@@ -265,19 +265,30 @@ def on_the_wire(server: AnyMethodServer, persona_name: str, kind: RequestKind) -
     //net, after Referer.
     """
     persona = load_persona(persona_name)
-    fetch = persona.request_defaults(kind)["fetch"]
+    # A ping is Chrome's POST of PING, which says where its link goes, and that it comes from that page too, and which
+    # has no Referer.
+    is_ping = kind == RequestKind.PING
+    defaults = persona.request_defaults(kind, with_body=is_ping)
+    fetch = defaults["fetch"]
     keeps_origin = fetch.mode == "cors" and fetch.destination != "empty"
     origin = server.url.removesuffix("/")
+    values = {"Origin": origin, "Content-Type": "text/ping", "Ping-To": server.url, "Ping-From": server.url}
     lines = [
-        (name, origin if name == "Origin" else value)
-        for name, value in until_a_server_asks(persona.request_defaults(kind)["headers"])
-        if name != "Origin" or keeps_origin
+        (name, values.get(name, value))
+        for name, value in until_a_server_asks(defaults["headers"])
+        if name != "Origin" or keeps_origin or is_ping
     ]
+    # An EventSource's cache mode is no-store, whose lines //net sends first, and its Last-Event-ID goes only where a
+    # caller gives it.
+    lines = [(name, value) for name, value in lines if name != "Last-Event-ID"]
+    no_store = [("Pragma", "no-cache"), ("Cache-Control", "no-cache")] if kind == RequestKind.EVENT_SOURCE else []
     return [
         ("Host", server.authority),
         ("Connection", "keep-alive"),
+        *([("Content-Length", "4")] if is_ping else []),
+        *no_store,
         *lines,
-        *([("Referer", server.url)] if kind != RequestKind.NAVIGATION else []),
+        *([("Referer", server.url)] if kind not in {RequestKind.NAVIGATION, RequestKind.PING} else []),
         *([("User-Agent", persona.user_agent)] if kind == RequestKind.WORKER else []),
         ACCEPT_ENCODING,
         ("Accept-Language", persona.accept_language),
@@ -354,7 +365,10 @@ def test_a_session_presents_its_persona_and_the_kind_it_is_given(
     server: AnyMethodServer, persona: str, kind: RequestKind
 ) -> None:
     with mitto.Session(persona=persona) as session:
-        session.get(server.url, kind=kind)
+        if kind == RequestKind.PING:
+            session.post(server.url, kind=kind, headers={"Ping-To": server.url})
+        else:
+            session.get(server.url, kind=kind)
 
     assert server.received[0].headers == on_the_wire(server, persona, kind)
 
@@ -603,7 +617,7 @@ def test_get_takes_the_arguments_of_a_sessions_get(server: AnyMethodServer) -> N
 
 
 @pytest.mark.usefixtures("native_library")
-def test_get_sends_what_a_default_session_sends(server: AnyMethodServer) -> None:
+def test_get_sends_what_a_new_session_sends(server: AnyMethodServer) -> None:
     mitto.get(server.url)
     with mitto.Session() as session:
         session.get(server.url)
@@ -785,6 +799,14 @@ def test_a_session_goes_on_after_an_argument_of_the_wrong_type(server: AnyMethod
         session.get(server.url, params={"page": "2"})
 
     assert [request.path for request in server.received] == ["/?page=2"]
+
+
+@pytest.mark.usefixtures("native_library")
+def test_get_takes_no_option_that_would_leave_the_body_unread(server: AnyMethodServer) -> None:
+    with pytest.raises(TypeError, match="'stream'"):
+        mitto.get(server.url, stream=True)  # pyright: ignore[reportCallIssue]
+
+    assert server.received == []
 
 
 @pytest.mark.usefixtures("native_library")

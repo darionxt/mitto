@@ -137,7 +137,7 @@ with mitto.Session(proxy="http://user:password@proxy.example.test:8080") as sess
 
 #### `cache=`
 
-Where to keep responses, which `//net` then answers from and revalidates as Chrome's HTTP cache does, split by the top-level site of the page a request comes from. The default keeps none, where a real Chrome always has a cache, so a server sees each request.
+Where to keep responses, which `//net` then answers from and revalidates as Chrome's HTTP cache does, split by the top-level site of the page a request comes from. The default keeps none, where a real Chrome always has a cache, so a server sees each request, though a `Range` line still goes where that cache puts it ([`headers=`](#headers)).
 
 | The value | What it does |
 | --- | --- |
@@ -225,10 +225,21 @@ Send a request of that method, as `request()` does. Each takes the same argument
 get(url: str, **options: Unpack[RequestOptions]) -> Response
 ```
 
-Send a `GET` on a default Session, which presents the Engine Release's Persona, claims a Machine drawn for it and stays open until the process exits, so its cookies and connections carry over from one call to the next. It takes the arguments of `Session.get()`, with a navigation as the default kind. It raises what `Session.request()` does, and a `NativeLibraryError` if the native library cannot be used. No other method has a shortcut, and nothing else about this Session can be set.
+Send a `GET` on a Session of its own, which presents the Engine Release's Persona, claims a Machine drawn for it and keeps no responses, and close that Session before returning or raising. So `get()` keeps nothing between calls: each starts with no cookies, opens its own connections and claims a new Machine, and many calls look to a server like many new browsers. The whole response has arrived when it returns, as with `Session.get()`, so it stays whole once the Session has closed. It takes the arguments of `Session.get()`, with a navigation as the default kind. It raises what `Session.request()` does, and a `NativeLibraryError` if the native library cannot be used. No other method has a shortcut, and nothing else about this Session can be set.
 
 ```python
 assert mitto.get("https://example.test/").status == 200
+
+mitto.get("https://example.test/set-cookie?visited=yes")
+assert "Cookie" not in mitto.get("https://example.test/echo").json()["headers"]
+```
+
+A caller who wants cookies, connections or one Machine across requests makes a Session, which keeps them until it closes:
+
+```python
+with mitto.Session() as session:
+    session.get("https://example.test/set-cookie?visited=yes")
+    assert session.get("https://example.test/echo").json()["headers"]["Cookie"] == "visited=yes"
 ```
 
 ## Machine
@@ -423,6 +434,7 @@ Changes the Persona's lines for this request, by name in any case. [persona.md](
 | `Referer` | Goes as given to every hop or, with `None`, goes from every hop, in place of what `initiator=` would make of it. `//net` still decides where it goes. A NUL character or a lone surrogate in it raises a `ValueError` that names it |
 | A line the native core sets, such as `Origin`, `Sec-Fetch-Site` or `sec-ch-ua` | Stays as given or, with `None`, stays gone on each hop. `//net` still changes an `Origin` on a redirect, as it does in Chrome |
 | `Cookie` | Goes only if the Session holds no cookie for the URL, because `//net` writes over it otherwise |
+| `Range` of one valid range, on a `GET` | Goes after what `//net` adds, such as `Accept-Language` and `Cookie`, written as Chrome's HTTP cache writes it, such as `bytes=0-1` for `bytes = 00-01`, as that cache puts it back, with a [`cache=`](#cache) or without one. With `If-Range`, `If-Match`, `If-Unmodified-Since`, `If-None-Match` or `If-Modified-Since`, which the cache does not take with a range, it stays as above |
 
 **The order on a `fetch` and an `xhr`.** Chrome holds the lines that a page's script sets on `fetch()` or `XMLHttpRequest` in one table with `sec-ch-ua`, the other client hints, `User-Agent` and `Content-Type`, and sends them in the table's order, which follows from the names alone. So on a request of the kind `fetch` or `xhr`, `headers=` sets the lines, and the table their order: the names of `headers=` that a page's script may set, an `Accept` among them, go among those lines, over HTTP/1.1, HTTP/2 and HTTP/3, as Chrome sends them for the same names ([parity.md](parity.md#the-order-of-a-subresources-lines)). The order of `headers=` matters only on an `xhr` with names that share a place in the table. A name that a script may not set, such as `Cookie` or `Accept-Encoding`, or in mode `no-cors` any but the CORS-safelisted ones, keeps the place of the table above, and so does every line on a request of another kind. Chrome's table also holds `User-Agent`, `Content-Type` and the client hints, whoever gives them: a hint of the caller's goes there by itself, and a `User-Agent`, or a `Content-Type` that a script may not set, once another line of the caller's does.
 
@@ -475,10 +487,17 @@ A string enum, so that `kind="fetch"` and `kind=mitto.RequestKind.FETCH` are the
 | `RequestKind.XHR` | `"xhr"` | A page's `XMLHttpRequest` that does not set `withCredentials`, so `same-origin`, as a `fetch` |
 | `RequestKind.WORKER` | `"worker"` | The script of a dedicated worker, which the browser asks for, with no client hints and with `User-Agent` after `Referer`. Its mode is `same-origin`, so one that starts at or a redirect that goes to another origin than its page's fails with `ERR_FAILED` and sends nothing there |
 | `RequestKind.BEACON` | `"beacon"` | A page's `navigator.sendBeacon()`, in mode `no-cors` with credentials, so it sends `Origin` with its `POST` |
-| `RequestKind.IFRAME` | `"iframe"` | The navigation of an `<iframe>` whose parent is the page of `initiator=`, which has no body. Its cookies are those of a frame of that page, so a frame of another site gets no `SameSite` `Strict` or `Lax` cookie, and the origin it goes to keeps none of the client hints it asks for |
+| `RequestKind.IFRAME` | `"iframe"` | The navigation of an `<iframe>` whose parent is the page of `initiator=`, which has no body but for a form's POST into the frame, whose `Content-Type` and body go as a form's do in Chrome. Its cookies are those of a frame of that page, so a frame of another site gets no `SameSite` `Strict` or `Lax` cookie, and the origin it goes to keeps none of the client hints it asks for |
+| `RequestKind.OBJECT` | `"object"` | The navigation of an `<object>`'s frame, as `RequestKind.IFRAME` but with `Sec-Fetch-Dest: object`, and never a body |
+| `RequestKind.EMBED` | `"embed"` | The navigation of an `<embed>`'s frame, as `RequestKind.IFRAME` but with `Sec-Fetch-Dest: embed`, and never a body |
+| `RequestKind.OBJECT_IMAGE` | `"object_image"` | The image of an `<object>` whose type is an image's, which Chrome loads as an `<img>`'s, with no frame: as `RequestKind.IMAGE` but with `Accept: */*` and `Sec-Fetch-Dest: object`. A page's `crossorigin` sends it in mode `cors` |
+| `RequestKind.EMBED_IMAGE` | `"embed_image"` | The image of an `<embed>` whose type is an image's, as `RequestKind.OBJECT_IMAGE` but with `Sec-Fetch-Dest: embed` |
 | `RequestKind.FAVICON` | `"favicon"` | A page's icon, which the browser asks for at a higher priority than an image's |
 | `RequestKind.MODULE_JSON` | `"module_json"` | A JSON module that a module imports with `with {type: "json"}`, as a module but with `Accept: application/json,*/*;q=0.5` and `Sec-Fetch-Dest: json` |
-| `RequestKind.PREFETCH` | `"prefetch"` | What a page's `<link rel="prefetch">` asks for, at the lowest priority, in mode `no-cors` with credentials, with `Sec-Purpose: prefetch`, the `Accept` of a navigation and `Sec-Fetch-Dest: empty` |
+| `RequestKind.PREFETCH` | `"prefetch"` | What a page's `<link rel="prefetch">` asks for, at the lowest priority, in mode `no-cors` with credentials, with `Sec-Purpose: prefetch`, the `Accept` of a navigation and `Sec-Fetch-Dest: empty`. In mode `cors` it sends `Origin` first, to its own origin too, as Blink gives an element's, and the shorter `Accept` that Chrome gives a prefetch in that mode, `application/signed-exchange;v=b3;q=0.7,*/*;q=0.8`, which CORS safelists |
+| `RequestKind.EVENT_SOURCE` | `"event_source"` | An `EventSource`'s GET of its event stream, with `Accept: text/event-stream`, in mode `cors`, of cache mode `no-store`, so that `Pragma: no-cache` and `Cache-Control: no-cache` go first, as Chrome's. A reconnection says the last event's ID with `headers={"Last-Event-ID": id.encode("utf-8").decode("latin-1")}`, since Chrome sends the ID's UTF-8 bytes and `headers` are Latin-1, which goes after `Origin`, and which goes nowhere without that. That line never needs a CORS preflight, but another line that a caller adds may. Another mode raises a `ValueError` |
+| `RequestKind.PING` | `"ping"` | A hyperlink's ping, which a followed link with a `ping` attribute sends to each of its URLs: `session.post(url, kind="ping", initiator=page, headers={"Ping-To": link})`, a POST whose body, `PING` as `text/ping`, the Session makes itself, with `Cache-Control: max-age=0`, in mode `no-cors` with credentials, with no `Referer`, at the lowest priority. `Ping-To` says where the link goes, and the Session adds `Ping-From`, the URL of the page of `initiator=`, from an `http:` page or to a URL of the page's origin, as Chrome does. Another method, a body of the caller's, no `Ping-To` or another mode raises a `ValueError` |
+| `RequestKind.XSLT` | `"xslt"` | An XSLT style sheet that an `<?xml-stylesheet type="text/xsl"?>`, an `xsl:import` or an `xsl:include` asks for, which has no body, in mode `same-origin` with credentials, with `Accept: text/css,*/*;q=0.1` and `Sec-Fetch-Dest: xslt`. Its mode is `same-origin`, so one that starts at or a redirect that goes to another origin than its page's fails with `ERR_FAILED` and sends nothing there, as the script of a worker |
 
 ### `initiator=`
 

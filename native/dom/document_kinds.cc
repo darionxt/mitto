@@ -67,16 +67,18 @@ Element& BuildJsonDocument(Document& document) {
 }
 
 void BuildImageDocument(Document& document, Resource& content) {
-  Element* const html = Make(document, u"html", {{u"style", u"height: 100%;"}});
+  // CreateDocumentStructure() sets the root's and the body's style as
+  // properties, and the image's by its attribute.
+  Element* const html = Make(document, u"html");
+  html->SetInlineStyleProperties(u"height: 100%;");
   Append(document, html);
   Element* const head = Make(document, u"head");
   Append(*head, Make(document, u"meta",
                      {{u"name", u"viewport"},
                       {u"content", u"width=device-width, minimum-scale=0.1"}}));
-  Element* const body = Make(
-      document, u"body",
-      {{u"style",
-        u"margin: 0px; height: 100%; background-color: rgb(14, 14, 14);"}});
+  Element* const body = Make(document, u"body");
+  body->SetInlineStyleProperties(
+      u"margin: 0px; height: 100%; background-color: rgb(14, 14, 14);");
   document.WillInsertBody();
   // UpdateImageStyle() before the image's size is known, for a frame that
   // shrinks it to fit with the desktop's mode.

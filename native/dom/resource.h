@@ -5,12 +5,16 @@
 // Upstream: third_party/blink/renderer/platform/loader/fetch/resource.h
 // Upstream: third_party/blink/renderer/platform/loader/fetch/resource.cc
 // Upstream: third_party/blink/renderer/core/loader/resource/image_resource.cc
+// Upstream: third_party/blink/renderer/core/loader/resource/svg_document_resource.cc
 
 #ifndef MITTO_DOM_RESOURCE_H_
 #define MITTO_DOM_RESOURCE_H_
 
+#include <stdint.h>
+
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "base/functional/callback.h"
 #include "mitto/dom/fetcher.h"
@@ -27,6 +31,11 @@ namespace mitto {
 class Resource;
 class ResourceFetcher;
 
+// net::ERR_BLOCKED_BY_CLIENT, which the Page program, with no //net, cannot
+// name: what a request that an access check refuses ends with, or that one of
+// its redirects does, as ResourceError::CancelledDueToAccessCheckError().
+inline constexpr int kBlockedByClient = -20;
+
 // Blink's ResourceType, of those a Page fetches through its ResourceFetcher.
 enum class ResourceType {
   kImage,
@@ -37,6 +46,12 @@ enum class ResourceType {
   kRaw,
   // What a link with rel prefetch asks for.
   kLinkPrefetch,
+  // An XSLT style sheet that an xml-stylesheet processing instruction asks
+  // for, of the Request Kind xslt.
+  kXSLStyleSheet,
+  // The other document that an SVG use element names, an image's request in
+  // mode same-origin.
+  kSVGDocument,
 };
 
 // Blink's ResourceStatus.
@@ -83,12 +98,37 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   bool IsLoaded() const { return status_ != ResourceStatus::kPending; }
   bool ErrorOccurred() const {
     return status_ == ResourceStatus::kLoadError ||
-           status_ == ResourceStatus::kDecodeError;
+           status_ == ResourceStatus::kDecodeError || failed_by_import_;
   }
   // Whether it failed on its way, as a CORS check does, not in its body.
   bool LoadFailed() const { return status_ == ResourceStatus::kLoadError; }
   // The net error it failed with, 0 for none.
   int NetError() const { return net_error_; }
+  // Whether its body, once it has all come, matched every digest that its
+  // response's Unencoded-Digest line asserts, as
+  // Resource::CheckResourceIntegrity() checks them first; true without any.
+  bool PassedUnencodedDigests() const { return passed_unencoded_digests_; }
+  // Resource::CheckResourceIntegrity(), once its body has all come: whether
+  // it passed those digests and then the integrity metadata that its request
+  // captured, and the console errors of the check, which name the URL that it
+  // was requested at. A load that failed passes nothing and reports nothing.
+  // Each element that takes it decides whether to send the report and to
+  // honour the result, as Blink's IntegrityReport goes to each.
+  bool PassedIntegrityChecks() const { return passed_integrity_checks_; }
+  const std::vector<std::string>& IntegrityReport() const {
+    return integrity_report_;
+  }
+  // Resource::ForceIntegrityChecks(): whether every element that takes it
+  // honours its result, even with no metadata of its own: a link preload's,
+  // and one whose response asserts digests.
+  bool ForceIntegrityChecks() const {
+    return is_link_preload_ || !response_.unencoded_digests.empty();
+  }
+  // StyleRuleImport::NotifyFinished(): an import that its integrity failed
+  // sets its status to a load error, which each element that takes it sees,
+  // but which leaves it in the memory cache, where a load that failed on its
+  // way would not stay (LoadFailed()).
+  void SetFailedByImport() { failed_by_import_ = true; }
 
   // The response, once it has started: its head, its MIME type essence in
   // lower case, and its body, which an image does not keep.
@@ -128,6 +168,24 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   // once a request takes it.
   bool IsLinkPreload() const { return is_link_preload_; }
   void SetIsLinkPreload(bool link_preload) { is_link_preload_ = link_preload; }
+  // Whether its request skipped service workers, as a plugin element's image
+  // does, which Blink's Resource::CanReuse() asks to match.
+  bool SkipsServiceWorker() const { return skips_service_worker_; }
+  void SetSkipsServiceWorker(bool skips) { skips_service_worker_ = skips; }
+  // Whether the memory cache still has it, as Blink's MemoryCache keeps one
+  // resource of a URL: a link preload whose place a newer resource of its URL
+  // took is handed over once, by MatchPreload(), but no request after that
+  // takes it.
+  bool InMemoryCache() const { return in_memory_cache_; }
+  void RemoveFromMemoryCache() { in_memory_cache_ = false; }
+  // When its fetcher's document last asked for it, counted in requests, as
+  // Blink's cached_resources_map_ keeps the last resource of each URL.
+  uint64_t LastAsked() const { return last_asked_; }
+  void SetLastAsked(uint64_t asked) { last_asked_ = asked; }
+  // For a blob: URL, how many revokes from another partition it had had as
+  // the load started (BlobUrlRegistry::Entry::revokes_from_other_partitions).
+  uint32_t BlobUrlRevokes() const { return blob_url_revokes_; }
+  void SetBlobUrlRevokes(uint32_t revokes) { blob_url_revokes_ = revokes; }
 
   void AddClient(ResourceClient* client);
   // Removes one of `client`. A load that loses its last client is cancelled
@@ -143,6 +201,11 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   }
   base::OnceClosure TakeCancelLoad() { return std::move(cancel_load_); }
 
+  // Ends it before its request goes, with kBlockedByClient, and whether it
+  // ended so, where one that a redirect ended with that has had a request.
+  void Block();
+  bool IsBlocked() const { return blocked_; }
+
   // What the fetch hears, in order.
   void ResponseReceived(FetchResponseHead head, std::string mime_type);
   void AppendData(const std::string& bytes);
@@ -156,6 +219,10 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   const FetchCredentialsMode credentials_;
   ResourceStatus status_ = ResourceStatus::kPending;
   int net_error_ = 0;
+  bool passed_unencoded_digests_ = true;
+  bool passed_integrity_checks_ = true;
+  bool failed_by_import_ = false;
+  std::vector<std::string> integrity_report_;
   FetchResponseHead response_;
   std::string mime_type_;
   std::string body_;
@@ -165,6 +232,11 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   FetchReferrerPolicy referrer_policy_ = FetchReferrerPolicy::kDefault;
   bool is_unused_preload_ = false;
   bool is_link_preload_ = false;
+  bool skips_service_worker_ = false;
+  bool in_memory_cache_ = true;
+  uint64_t last_asked_ = 0;
+  uint32_t blob_url_revokes_ = 0;
+  bool blocked_ = false;
   WeakHeapVector<ResourceClient> clients_;
   cppgc::WeakMember<ResourceFetcher> fetcher_;
   base::OnceClosure cancel_load_;

@@ -3,6 +3,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 
 #include "base/containers/span.h"
@@ -23,6 +24,7 @@
 #include "mitto/header_rules.h"
 #include "mitto/mime_types.h"
 #include "mitto/page/favicon_loader.h"
+#include "mitto/page/page_fetcher.h"
 #include "mitto/page/page_frame.h"
 #include "mitto/page/resource_timing.h"
 
@@ -65,21 +67,103 @@ void DocumentLoader::TookBody(size_t size) {
   }
 }
 
-void DocumentLoader::OnIsolation(PageCrossOriginIsolation isolation) {
-  cross_origin_isolated_ = isolation != PageCrossOriginIsolation::kNone;
+void DocumentLoader::OnAgentClusterRequest(const GURL& url,
+                                           OriginAgentClusterValue requested) {
+  // The response that starts, if one does, is at the same URL.
+  url_ = url;
+  agent_cluster_said_ = true;
+  // The document commits with it, as the top-level frame has recorded it.
+  origin_agent_cluster_ = requested;
+}
+
+bool DocumentLoader::HasCommittingOrigin(const url::Origin& origin) const {
+  return agent_cluster_said_ && !response_started_ &&
+         origin == url::Origin::Create(url_);
+}
+
+void DocumentLoader::OnIsolation(const PageIsolation& isolation) {
+  isolation_ = isolation.isolation;
+  embedder_policy_isolates_ =
+      isolation.embedder_policy != PageEmbedderPolicy::kNone;
 }
 
 void DocumentLoader::OnRestore() {
   frame_->RestoreDocument(*this);
 }
 
+void DocumentLoader::OnPermissionsPolicy(PermissionsPolicyHeaders headers) {
+  policy_headers_ = std::move(headers);
+}
+
 void DocumentLoader::OnResponseStarted(const PageResponseStarted& response) {
+  // Chrome's network service holds back a navigation's response whose MIME
+  // type it sniffs until the first bytes of its body, or its end, have come,
+  // and the browser commits it then, with them in the body's pipe, which the
+  // document reads in the commit's task (NavigationBodyLoader::
+  // StartLoadingBody()). The Session holds such a response back as long, and
+  // sends what came right after it, so an XML document of one commits with
+  // that, whose parser parses it at once, and no other task sees it empty.
+  if (CommitsWithFirstPiece(response)) {
+    waiting_start_ = response;
+    // The browser picked the frame host as the response started, by the page
+    // as it was then.
+    picked_browsing_instance_ =
+        frame_->PickBrowsingInstance(*this, GURL(response.url));
+    return;
+  }
+  CommitResponse(response);
+}
+
+bool DocumentLoader::CommitsWithFirstPiece(
+    const PageResponseStarted& response) const {
+  // ShouldSniffContent() of the Session, for the MIME types of XML that
+  // net::ShouldSniffMimeType() sniffs, as servers send them for XHTML and
+  // feeds, of an HTTP or HTTPS URL, unless the first value of
+  // X-Content-Type-Options is nosniff. A data: or blob: URL is not sniffed.
+  // Upstream: net/base/mime_sniffer.cc
+  if (answered_by_page_ || !GURL(response.url).SchemeIsHTTPOrHTTPS()) {
+    return false;
+  }
+  // The type that the Session sniffed, which it sends only for a response that
+  // it held back: one of XML, such as text/xml for a response of no type that
+  // starts with <?xml, commits with what came first.
+  if (!response.sniffed_mime_type.empty()) {
+    const DocumentKind kind = DocumentKindOf(response.sniffed_mime_type);
+    return kind == DocumentKind::kXhtml || kind == DocumentKind::kSvg ||
+           kind == DocumentKind::kXml;
+  }
+  const std::string mime_type =
+      GetMimeTypeAndCharset(HeaderField(response.headers, "content-type"))
+          .mime_type;
+  if (mime_type != "text/xml" && mime_type != "application/xml") {
+    return false;
+  }
+  const std::string options =
+      HeaderField(response.headers, "x-content-type-options");
+  return !base::EqualsCaseInsensitiveASCII(
+      base::TrimWhitespaceASCII(
+          std::string_view(options).substr(0, options.find(',')),
+          base::TRIM_ALL),
+      "nosniff");
+}
+
+bool DocumentLoader::CommitWaitingResponse() {
+  const PageResponseStarted response = *std::move(waiting_start_);
+  waiting_start_.reset();
+  CommitResponse(response);
+  // The frame may have gone as its old document unloaded, which lets the
+  // request go, and this from a later task.
+  return document_.Get() != nullptr;
+}
+
+void DocumentLoader::CommitResponse(const PageResponseStarted& response) {
   const v8::Context::Scope context_scope(frame_->context());
   response_started_ = true;
   // A restart for a critical client hint counts as one, as Chrome's
   // NavigationRequest takes it.
   redirected_ = response.redirected || response.restarted_for_critical_ch;
   status_ = response.status;
+  posted_ = response.posted;
   // DocumentLoader::CommitNavigation() registers the sticky
   // kMainResourceHasCacheControlNoStore for such a response.
   no_store_ = CacheControlContainsNoStore(
@@ -91,14 +175,57 @@ void DocumentLoader::OnResponseStarted(const PageResponseStarted& response) {
   url_ = GURL(response.url);
   const MimeTypeAndCharset content_type =
       GetMimeTypeAndCharset(HeaderField(response.headers, "content-type"));
+  // The type that the network service sniffed, which the response's head
+  // gives in place of the Content-Type line's, as it does a document of
+  // */* that holds text the type text/plain.
   std::string mime_type =
-      content_type.mime_type.empty() ? "text/html" : content_type.mime_type;
+      !response.sniffed_mime_type.empty() ? response.sniffed_mime_type
+      : content_type.mime_type.empty()    ? "text/html"
+                                          : content_type.mime_type;
   // URLLoader::StartReading(): Chrome's network service gives a feed's
   // response as text/plain, which a data: URL's, which the browser answers
-  // itself, does not go through.
-  if (!answered_by_page_ && (mime_type == "application/rss+xml" ||
-                             mime_type == "application/atom+xml")) {
+  // itself, does not go through, nor a type that DidRead() sniffed.
+  if (!answered_by_page_ && response.sniffed_mime_type.empty() &&
+      (mime_type == "application/rss+xml" ||
+       mime_type == "application/atom+xml")) {
     mime_type = "text/plain";
+  }
+  // DocumentLoader::CreateCSP(): the Content-Security-Policies of the policy
+  // container that the browser gives the document as it commits, those of
+  // the initiator's for a local URL's document, which a Page answers, and
+  // otherwise those that the network service parsed from the response's
+  // header lines, 'self' being the response's origin, which the frame gives
+  // the document as it shows it.
+  if (!answered_by_page_) {
+    network::AddContentSecurityPolicyFromHeaders(response.headers, url_,
+                                                 content_security_policies_);
+  }
+  // NavigationRequest::CheckCSPEmbeddedEnforcement(), which the Session held
+  // the response to: the document enforces the policy that its frame's parent
+  // requires of it where it lets the parent, a local URL's after those that
+  // it inherits, and another's, whose Allow-CSP-From names the parent's
+  // origin or *, before its own, as NavigationPolicyContainerBuilder adds
+  // them. The required policy's 'self' is the parent's origin or the
+  // response's.
+  if (required_csp_) {
+    const std::string allow_csp_from =
+        answered_by_page_ ? std::string()
+                          : HeaderField(response.headers, "allow-csp-from");
+    const std::optional<network::OriginOrWildcardHeaderValue> parsed =
+        network::ParseAllowCSPFromHeader(
+            allow_csp_from.empty()
+                ? std::nullopt
+                : std::optional<std::string>(allow_csp_from));
+    if (network::AllowsBlanketEnforcementOfRequiredCSP(
+            frame_->ParentOrigin(), url_, parsed ? &*parsed : nullptr,
+            *required_csp_)) {
+      if (url_.SchemeIsLocal()) {
+        content_security_policies_.push_back(*required_csp_);
+      } else {
+        content_security_policies_.insert(content_security_policies_.begin(),
+                                          *required_csp_);
+      }
+    }
   }
   const DocumentKind document_kind = DocumentKindOf(mime_type);
   // An XML, XHTML or SVG response makes an XMLDocument of its MIME type, as
@@ -106,11 +233,16 @@ void DocumentLoader::OnResponseStarted(const PageResponseStarted& response) {
   const bool xml = document_kind == DocumentKind::kXhtml ||
                    document_kind == DocumentKind::kSvg ||
                    document_kind == DocumentKind::kXml;
-  // The Session's base::TimeTicks, which the Page's clock shares.
+  // The document takes what it has of them.
+  const PermissionsPolicyHeaders policy_headers = std::move(policy_headers_);
+  // The frame's start of the navigation, or else the response's, on the
+  // Session's base::TimeTicks, which the Page's clock shares.
   Document* const document = frame_->CommitNavigation(
       *this, url_,
-      base::TimeTicks() + base::Microseconds(response.navigation_start),
-      response.connection, cross_origin_isolated_,
+      navigation_start_.is_null()
+          ? base::TimeTicks() + base::Microseconds(response.navigation_start)
+          : navigation_start_,
+      response.connection, isolation_, policy_headers, origin_agent_cluster_,
       xml ? std::optional<std::u16string>(base::ASCIIToUTF16(mime_type))
           : std::nullopt);
   // The frame went as its old document unloaded, and this goes from a later
@@ -120,6 +252,7 @@ void DocumentLoader::OnResponseStarted(const PageResponseStarted& response) {
   }
   document_ = document;
   document_id_ = document_->DefaultView()->DocumentId();
+  document_->SetEmbedderPolicyIsolates(embedder_policy_isolates_);
   // The Referer that the navigation's last hop sent, as //net kept it through
   // its redirects.
   document_->SetReferrer(base::UTF8ToUTF16(response.referrer));
@@ -171,13 +304,14 @@ void DocumentLoader::OnResponseStarted(const PageResponseStarted& response) {
   // type is HTML here, as the parser reads it, where Chrome's network service
   // sniffs one.
   // A frame's takes its parent's encoding as its default where the parent's
-  // origin can reach its own, and as the detector's hint where the parent's
-  // detector found it, as Blink's BuildTextResourceDecoder() does.
+  // window can reach its own, of its origin and agent cluster, and as the
+  // detector's hint where the parent's detector found it, as Blink's
+  // BuildTextResourceDecoder() does with a local parent alone.
   std::optional<ParentFrameEncoding> parent_encoding;
   if (const Frame* const parent = frame_->Parent()) {
     const Window* const parent_window = parent->DomWindow();
     if (parent_window && parent_window->HasDocument() &&
-        parent_window->GetSecurityOrigin().IsSameOriginWith(url_)) {
+        Window::CanAccess(*parent_window, *document_->DefaultView())) {
       const Document& parent_document = parent_window->GetDocument();
       parent_encoding = ParentFrameEncoding{
           base::UTF16ToUTF8(parent_document.CharacterSet()),
@@ -223,6 +357,9 @@ void DocumentLoader::OnResponseStarted(const PageResponseStarted& response) {
   }
   // Document::OpenForNavigation(), with the document loading.
   parser_ = &document_->OpenForNavigation(*this, parser_kind);
+  if (parser_kind == DocumentParser::Kind::kImage) {
+    parser_->SetImageUnencodedDigests(UnencodedDigestsOf(response));
+  }
   // DocumentLoader::DidCommitNavigation(): the first language of the
   // response's Content-Language, without HTML spaces. A header's value is
   // Latin-1.
@@ -238,21 +375,6 @@ void DocumentLoader::OnResponseStarted(const PageResponseStarted& response) {
       latin1.push_back(static_cast<unsigned char>(c));
     }
     document_->SetContentLanguage(std::move(latin1));
-  }
-  // Whether the response delivered a Content Security Policy: a policy for
-  // each part of either header between commas that is not empty, as the
-  // network service parses them, which hides nonces.
-  if (inherited_header_csp_) {
-    document_->SetHasHeaderDeliveredContentSecurityPolicy(true);
-  }
-  for (const char* const name :
-       {"content-security-policy", "content-security-policy-report-only"}) {
-    const std::string policies = HeaderField(response.headers, name);
-    if (!base::SplitStringPiece(policies, ",", base::TRIM_WHITESPACE,
-                                base::SPLIT_WANT_NONEMPTY)
-             .empty()) {
-      document_->SetHasHeaderDeliveredContentSecurityPolicy(true);
-    }
   }
   // The response's Referrer-Policy, which the browser's policy container
   // gives the document as it commits, or else the initiator's for a local
@@ -297,6 +419,10 @@ void DocumentLoader::AppendDecoded(std::u16string text) {
 }
 
 void DocumentLoader::OnResponseBody(std::string bytes) {
+  // A response that waits commits with the first of what follows it.
+  if (waiting_start_ && !CommitWaitingResponse()) {
+    return;
+  }
   const v8::Context::Scope context_scope(frame_->context());
   body_bytes_ += bytes.size();
   if (!parser_) {
@@ -309,6 +435,9 @@ void DocumentLoader::OnResponseBody(std::string bytes) {
 }
 
 void DocumentLoader::OnResponseTotals(const PageResponseEnded& ended) {
+  if (waiting_start_ && !CommitWaitingResponse()) {
+    return;
+  }
   const v8::Context::Scope context_scope(frame_->context());
   // WindowPerformance::OnBodyLoadFinished() and FinishedLoading(): the body's
   // sizes, which the navigation's entry shows, and when it ended.
@@ -324,6 +453,9 @@ void DocumentLoader::OnResponseTotals(const PageResponseEnded& ended) {
 }
 
 void DocumentLoader::OnResponseEnded(int net_error) {
+  if (waiting_start_ && !CommitWaitingResponse()) {
+    return;
+  }
   const v8::Context::Scope context_scope(frame_->context());
   if (!response_started_) {
     // No document: a 204, a download, a failure, or another navigation that

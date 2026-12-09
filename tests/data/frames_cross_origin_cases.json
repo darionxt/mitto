@@ -1,0 +1,1567 @@
+{
+ "chrome": "157.0.8103.79",
+ "how": "headless Chrome for Testing on macOS, on the server of tests/test_page_cross_origin_windows.py, recorded twice alike",
+ "record": {
+  "page": {
+   "originAgentCluster": true,
+   "length": 0
+  },
+  "same origin": {
+   "0": "object",
+   "1": "undefined",
+   "document": "object",
+   "name": "",
+   "origin": "ORIGIN",
+   "localStorage": "object",
+   "alert": "function alert/0",
+   "location": "object",
+   "location.href": "ORIGIN/child",
+   "window": "frame",
+   "self": "frame",
+   "frames": "frame",
+   "closed": false,
+   "length": 1,
+   "top": "page",
+   "parent": "page",
+   "opener": null,
+   "postMessage": "function postMessage/1",
+   "close": "function close/0",
+   "focus": "function focus/0",
+   "blur": "function blur/0",
+   "then": "undefined",
+   "@@toStringTag": "Window",
+   "@@hasInstance": "undefined",
+   "@@isConcatSpreadable": "undefined",
+   "@@iterator": "undefined",
+   "@@toPrimitive": "undefined",
+   "toString": "function toString/0",
+   "__proto__": "object",
+   "constructor": "function Window/0",
+   "-1": "undefined",
+   "4294967295": "undefined",
+   "inner": "object",
+   "inner is 0": true,
+   "inner's parent": "frame"
+  },
+  "site reads": {
+   "0": "object",
+   "1": "threw DOMException SecurityError 18: Failed to read an indexed property [1] from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "document": "threw DOMException SecurityError 18: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "name": "threw DOMException SecurityError 18: Failed to read a named property 'name' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "origin": "threw DOMException SecurityError 18: Failed to read a named property 'origin' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "localStorage": "threw DOMException SecurityError 18: Failed to read a named property 'localStorage' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "alert": "threw DOMException SecurityError 18: Failed to read a named property 'alert' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "location": "object",
+   "location.href": "threw DOMException SecurityError 18: Failed to read a named property 'href' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "window": "frame",
+   "self": "frame",
+   "frames": "frame",
+   "closed": false,
+   "length": 1,
+   "top": "page",
+   "parent": "page",
+   "opener": null,
+   "postMessage": "function postMessage/1",
+   "close": "function close/0",
+   "focus": "function focus/0",
+   "blur": "function blur/0",
+   "then": "undefined",
+   "@@toStringTag": "undefined",
+   "@@hasInstance": "undefined",
+   "@@isConcatSpreadable": "undefined",
+   "@@iterator": "threw DOMException SecurityError 18: Failed to read a named property '[Symbol.iterator]' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "@@toPrimitive": "threw DOMException SecurityError 18: Failed to read a named property from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "toString": "threw DOMException SecurityError 18: Failed to read a named property 'toString' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "__proto__": "threw DOMException SecurityError 18: Failed to read a named property '__proto__' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "constructor": "threw DOMException SecurityError 18: Failed to read a named property 'constructor' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "-1": "threw DOMException SecurityError 18: Failed to read a named property '-1' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "4294967295": "threw DOMException SecurityError 18: Failed to read a named property '4294967295' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "inner": "object",
+   "inner is 0": true,
+   "inner's parent": "frame"
+  },
+  "site writes": {
+   "name =": "threw DOMException SecurityError 18: Failed to set a named property 'name' on 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "foo =": "threw DOMException SecurityError 18: Failed to set a named property 'foo' on 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "closed =": "threw DOMException SecurityError 18: Failed to set a named property 'closed' on 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "opener =": "threw DOMException SecurityError 18: Failed to set a named property 'opener' on 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "postMessage =": "threw DOMException SecurityError 18: Failed to set a named property 'postMessage' on 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "then =": "threw DOMException SecurityError 18: Failed to set a named property 'then' on 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "0 =": "threw DOMException SecurityError 18: Failed to set an indexed property [0] on 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "delete foo": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "delete postMessage": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "delete then": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "delete 0": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "define foo": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "Reflect.define foo": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "define postMessage": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "define 0": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "setPrototypeOf null": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "setPrototypeOf {}": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "Object.setPrototypeOf {}": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "__proto__ =": "threw DOMException SecurityError 18: Failed to set a named property '__proto__' on 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "preventExtensions": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "Object.preventExtensions": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame."
+  },
+  "site descriptors": {
+   "0": "{\"value\":\"object\",\"writable\":false,\"enumerable\":true,\"configurable\":true}",
+   "1": "threw DOMException SecurityError 18: Failed to read an indexed property [1] from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "window": "{\"get\":\"function get window/0\",\"set\":\"undefined\",\"enumerable\":false,\"configurable\":true}",
+   "self": "{\"get\":\"function get self/0\",\"set\":\"undefined\",\"enumerable\":false,\"configurable\":true}",
+   "location": "{\"get\":\"function get location/0\",\"set\":\"function set location/1\",\"enumerable\":false,\"configurable\":true}",
+   "closed": "{\"get\":\"function get closed/0\",\"set\":\"undefined\",\"enumerable\":false,\"configurable\":true}",
+   "frames": "{\"get\":\"function get frames/0\",\"set\":\"undefined\",\"enumerable\":false,\"configurable\":true}",
+   "length": "{\"get\":\"function get length/0\",\"set\":\"undefined\",\"enumerable\":false,\"configurable\":true}",
+   "top": "{\"get\":\"function get top/0\",\"set\":\"undefined\",\"enumerable\":false,\"configurable\":true}",
+   "opener": "{\"get\":\"function get opener/0\",\"set\":\"undefined\",\"enumerable\":false,\"configurable\":true}",
+   "parent": "{\"get\":\"function get parent/0\",\"set\":\"undefined\",\"enumerable\":false,\"configurable\":true}",
+   "close": "{\"value\":\"function close/0\",\"writable\":false,\"enumerable\":false,\"configurable\":true}",
+   "focus": "{\"value\":\"function focus/0\",\"writable\":false,\"enumerable\":false,\"configurable\":true}",
+   "blur": "{\"value\":\"function blur/0\",\"writable\":false,\"enumerable\":false,\"configurable\":true}",
+   "postMessage": "{\"value\":\"function postMessage/1\",\"writable\":false,\"enumerable\":false,\"configurable\":true}",
+   "then": "{\"value\":\"undefined\",\"writable\":false,\"enumerable\":false,\"configurable\":true}",
+   "Symbol(Symbol.toStringTag)": "{\"value\":\"undefined\",\"writable\":false,\"enumerable\":false,\"configurable\":true}",
+   "Symbol(Symbol.hasInstance)": "{\"value\":\"undefined\",\"writable\":false,\"enumerable\":false,\"configurable\":true}",
+   "Symbol(Symbol.isConcatSpreadable)": "{\"value\":\"undefined\",\"writable\":false,\"enumerable\":false,\"configurable\":true}",
+   "Symbol(Symbol.iterator)": "threw DOMException SecurityError 18: Failed to read a named property '[Symbol.iterator]' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "document": "threw DOMException SecurityError 18: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "name": "threw DOMException SecurityError 18: Failed to read a named property 'name' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "inner": "{\"value\":\"object\",\"writable\":false,\"enumerable\":false,\"configurable\":true}"
+  },
+  "site object": {
+   "getPrototypeOf": null,
+   "isExtensible": true,
+   "ownKeys": "0,window,self,location,closed,frames,length,top,opener,parent,blur,close,focus,postMessage,then,Symbol(Symbol.toStringTag),Symbol(Symbol.hasInstance),Symbol(Symbol.isConcatSpreadable)",
+   "getOwnPropertyNames": "0,window,self,location,closed,frames,length,top,opener,parent,blur,close,focus,postMessage,then",
+   "keys": "0",
+   "for in": "",
+   "spread": "0",
+   "toString.call": "[object Object]",
+   "String": "threw DOMException SecurityError 18: Failed to read a named property from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "JSON": "threw DOMException SecurityError 18: Failed to read a named property 'toJSON' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "instanceof Window": false,
+   "instanceof Object": false,
+   "in postMessage": true,
+   "in document": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "in then": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "in 0": true,
+   "in 1": "threw DOMException SecurityError 18: Failed to read an indexed property [1] from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "in inner": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "hasOwn document": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "hasOwn postMessage": true
+  },
+  "site functions": {
+   "same postMessage": true,
+   "same focus": true,
+   "same getter": true,
+   "page's postMessage": false,
+   "page's getter": false,
+   "of the page's realm": true,
+   "getter of the page's realm": true,
+   "getter": "function get parent/0",
+   "location setter": "function set location/1",
+   "source": "function postMessage() { [native code] }",
+   "getter on it": false,
+   "getter on the page": false,
+   "getter on an object": "threw TypeError TypeError : Illegal invocation",
+   "postMessage on an object": "threw TypeError TypeError : Illegal invocation",
+   "page's closed getter on it": false,
+   "page's length getter on it": 1,
+   "page's document getter on it": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "page's name getter on it": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "page's name setter on it": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "page's addEventListener on it": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "page's setTimeout on it": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame."
+  },
+  "site of its parent": [
+   "direct",
+   {
+    "direct": "undefined",
+    "document": "threw DOMException SecurityError 18: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"OTHER\" from accessing a cross-origin frame.",
+    "name": "threw DOMException SecurityError 18: Failed to read a named property 'name' from 'Window': Blocked a frame with origin \"OTHER\" from accessing a cross-origin frame.",
+    "location": "threw DOMException SecurityError 18: Failed to read a named property 'href' from 'Location': Blocked a frame with origin \"OTHER\" from accessing a cross-origin frame.",
+    "length": 1,
+    "top is parent": true,
+    "frames is parent": true,
+    "parent of parent": "parent",
+    "postMessage": "function postMessage/1",
+    "own postMessage": false,
+    "ownKeys": "0,window,self,location,closed,frames,length,top,opener,parent,blur,close,focus,postMessage,then,Symbol(Symbol.toStringTag),Symbol(Symbol.hasInstance),Symbol(Symbol.isConcatSpreadable)",
+    "name =": "threw DOMException SecurityError 18: Failed to set a named property 'name' on 'Window': Blocked a frame with origin \"OTHER\" from accessing a cross-origin frame.",
+    "getPrototypeOf": null
+   }
+  ],
+  "site answers": {
+   "sent": "undefined",
+   "events": [
+    [
+     [
+      "echo",
+      "ORIGIN"
+     ],
+     "OTHER"
+    ]
+   ]
+  },
+  "site removed": {
+   "0": "threw DOMException SecurityError 18: Failed to read an indexed property [0] from 'Window': An attempt was made to break through the security policy of the user agent.",
+   "closed": true,
+   "length": 0,
+   "top": null,
+   "parent": null,
+   "window": null,
+   "document": "threw DOMException SecurityError 18: Failed to read a named property 'document' from 'Window': An attempt was made to break through the security policy of the user agent.",
+   "postMessage": "function postMessage/1",
+   "then": "undefined",
+   "ownKeys": "window,self,location,closed,frames,length,top,opener,parent,blur,close,focus,postMessage,then,Symbol(Symbol.toStringTag),Symbol(Symbol.hasInstance),Symbol(Symbol.isConcatSpreadable)",
+   "name =": "threw DOMException SecurityError 18: Failed to set a named property 'name' on 'Window': An attempt was made to break through the security policy of the user agent.",
+   "postMessage to it": "undefined"
+  },
+  "origin reads": {
+   "0": "object",
+   "1": "threw DOMException SecurityError 18: Failed to read an indexed property [1] from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "document": "threw DOMException SecurityError 18: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "name": "threw DOMException SecurityError 18: Failed to read a named property 'name' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "origin": "threw DOMException SecurityError 18: Failed to read a named property 'origin' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "localStorage": "threw DOMException SecurityError 18: Failed to read a named property 'localStorage' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "alert": "threw DOMException SecurityError 18: Failed to read a named property 'alert' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "location": "object",
+   "location.href": "threw DOMException SecurityError 18: Failed to read a named property 'href' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "window": "frame",
+   "self": "frame",
+   "frames": "frame",
+   "closed": false,
+   "length": 1,
+   "top": "page",
+   "parent": "page",
+   "opener": null,
+   "postMessage": "function postMessage/1",
+   "close": "function close/0",
+   "focus": "function focus/0",
+   "blur": "function blur/0",
+   "then": "undefined",
+   "@@toStringTag": "undefined",
+   "@@hasInstance": "undefined",
+   "@@isConcatSpreadable": "undefined",
+   "@@iterator": "threw DOMException SecurityError 18: Failed to read a named property '[Symbol.iterator]' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "@@toPrimitive": "threw DOMException SecurityError 18: Failed to read a named property from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "toString": "threw DOMException SecurityError 18: Failed to read a named property 'toString' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "__proto__": "threw DOMException SecurityError 18: Failed to read a named property '__proto__' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "constructor": "threw DOMException SecurityError 18: Failed to read a named property 'constructor' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "-1": "threw DOMException SecurityError 18: Failed to read a named property '-1' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "4294967295": "threw DOMException SecurityError 18: Failed to read a named property '4294967295' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "inner": "object",
+   "inner is 0": true,
+   "inner's parent": "frame"
+  },
+  "origin writes": {
+   "name =": "threw DOMException SecurityError 18: Failed to set a named property 'name' on 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "foo =": "threw DOMException SecurityError 18: Failed to set a named property 'foo' on 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "closed =": "threw DOMException SecurityError 18: Failed to set a named property 'closed' on 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "opener =": "threw DOMException SecurityError 18: Failed to set a named property 'opener' on 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "postMessage =": "threw DOMException SecurityError 18: Failed to set a named property 'postMessage' on 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "then =": "threw DOMException SecurityError 18: Failed to set a named property 'then' on 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "0 =": "threw DOMException SecurityError 18: Failed to set an indexed property [0] on 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "delete foo": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "delete postMessage": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "delete then": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "delete 0": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "define foo": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "Reflect.define foo": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "define postMessage": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "define 0": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "setPrototypeOf null": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "setPrototypeOf {}": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "Object.setPrototypeOf {}": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "__proto__ =": "threw DOMException SecurityError 18: Failed to set a named property '__proto__' on 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "preventExtensions": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "Object.preventExtensions": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame."
+  },
+  "origin descriptors": {
+   "0": "{\"value\":\"object\",\"writable\":false,\"enumerable\":true,\"configurable\":true}",
+   "1": "threw DOMException SecurityError 18: Failed to read an indexed property [1] from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "window": "{\"get\":\"function get window/0\",\"set\":\"undefined\",\"enumerable\":false,\"configurable\":true}",
+   "self": "{\"get\":\"function get self/0\",\"set\":\"undefined\",\"enumerable\":false,\"configurable\":true}",
+   "location": "{\"get\":\"function get location/0\",\"set\":\"function set location/1\",\"enumerable\":false,\"configurable\":true}",
+   "closed": "{\"get\":\"function get closed/0\",\"set\":\"undefined\",\"enumerable\":false,\"configurable\":true}",
+   "frames": "{\"get\":\"function get frames/0\",\"set\":\"undefined\",\"enumerable\":false,\"configurable\":true}",
+   "length": "{\"get\":\"function get length/0\",\"set\":\"undefined\",\"enumerable\":false,\"configurable\":true}",
+   "top": "{\"get\":\"function get top/0\",\"set\":\"undefined\",\"enumerable\":false,\"configurable\":true}",
+   "opener": "{\"get\":\"function get opener/0\",\"set\":\"undefined\",\"enumerable\":false,\"configurable\":true}",
+   "parent": "{\"get\":\"function get parent/0\",\"set\":\"undefined\",\"enumerable\":false,\"configurable\":true}",
+   "close": "{\"value\":\"function close/0\",\"writable\":false,\"enumerable\":false,\"configurable\":true}",
+   "focus": "{\"value\":\"function focus/0\",\"writable\":false,\"enumerable\":false,\"configurable\":true}",
+   "blur": "{\"value\":\"function blur/0\",\"writable\":false,\"enumerable\":false,\"configurable\":true}",
+   "postMessage": "{\"value\":\"function postMessage/1\",\"writable\":false,\"enumerable\":false,\"configurable\":true}",
+   "then": "{\"value\":\"undefined\",\"writable\":false,\"enumerable\":false,\"configurable\":true}",
+   "Symbol(Symbol.toStringTag)": "{\"value\":\"undefined\",\"writable\":false,\"enumerable\":false,\"configurable\":true}",
+   "Symbol(Symbol.hasInstance)": "{\"value\":\"undefined\",\"writable\":false,\"enumerable\":false,\"configurable\":true}",
+   "Symbol(Symbol.isConcatSpreadable)": "{\"value\":\"undefined\",\"writable\":false,\"enumerable\":false,\"configurable\":true}",
+   "Symbol(Symbol.iterator)": "threw DOMException SecurityError 18: Failed to read a named property '[Symbol.iterator]' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "document": "threw DOMException SecurityError 18: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "name": "threw DOMException SecurityError 18: Failed to read a named property 'name' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "inner": "{\"value\":\"object\",\"writable\":false,\"enumerable\":false,\"configurable\":true}"
+  },
+  "origin object": {
+   "getPrototypeOf": null,
+   "isExtensible": true,
+   "ownKeys": "0,window,self,location,closed,frames,length,top,opener,parent,blur,close,focus,postMessage,then,Symbol(Symbol.toStringTag),Symbol(Symbol.hasInstance),Symbol(Symbol.isConcatSpreadable)",
+   "getOwnPropertyNames": "0,window,self,location,closed,frames,length,top,opener,parent,blur,close,focus,postMessage,then",
+   "keys": "0",
+   "for in": "",
+   "spread": "0",
+   "toString.call": "[object Object]",
+   "String": "threw DOMException SecurityError 18: Failed to read a named property from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "JSON": "threw DOMException SecurityError 18: Failed to read a named property 'toJSON' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "instanceof Window": false,
+   "instanceof Object": false,
+   "in postMessage": true,
+   "in document": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "in then": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "in 0": true,
+   "in 1": "threw DOMException SecurityError 18: Failed to read an indexed property [1] from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "in inner": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "hasOwn document": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "hasOwn postMessage": true
+  },
+  "origin functions": {
+   "same postMessage": true,
+   "same focus": true,
+   "same getter": true,
+   "page's postMessage": false,
+   "page's getter": false,
+   "of the page's realm": true,
+   "getter of the page's realm": true,
+   "getter": "function get parent/0",
+   "location setter": "function set location/1",
+   "source": "function postMessage() { [native code] }",
+   "getter on it": false,
+   "getter on the page": false,
+   "getter on an object": "threw TypeError TypeError : Illegal invocation",
+   "postMessage on an object": "threw TypeError TypeError : Illegal invocation",
+   "page's closed getter on it": false,
+   "page's length getter on it": 1,
+   "page's document getter on it": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "page's name getter on it": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "page's name setter on it": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "page's addEventListener on it": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "page's setTimeout on it": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame."
+  },
+  "origin of its parent": [
+   "direct",
+   {
+    "direct": "undefined",
+    "document": "threw DOMException SecurityError 18: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"SAME_SITE\" from accessing a cross-origin frame.",
+    "name": "threw DOMException SecurityError 18: Failed to read a named property 'name' from 'Window': Blocked a frame with origin \"SAME_SITE\" from accessing a cross-origin frame.",
+    "location": "threw DOMException SecurityError 18: Failed to read a named property 'href' from 'Location': Blocked a frame with origin \"SAME_SITE\" from accessing a cross-origin frame.",
+    "length": 1,
+    "top is parent": true,
+    "frames is parent": true,
+    "parent of parent": "parent",
+    "postMessage": "function postMessage/1",
+    "own postMessage": false,
+    "ownKeys": "0,window,self,location,closed,frames,length,top,opener,parent,blur,close,focus,postMessage,then,Symbol(Symbol.toStringTag),Symbol(Symbol.hasInstance),Symbol(Symbol.isConcatSpreadable)",
+    "name =": "threw DOMException SecurityError 18: Failed to set a named property 'name' on 'Window': Blocked a frame with origin \"SAME_SITE\" from accessing a cross-origin frame.",
+    "getPrototypeOf": null
+   }
+  ],
+  "origin answers": {
+   "sent": "undefined",
+   "events": [
+    [
+     [
+      "echo",
+      "ORIGIN"
+     ],
+     "SAME_SITE"
+    ]
+   ]
+  },
+  "origin removed": {
+   "0": "threw DOMException SecurityError 18: Failed to read an indexed property [0] from 'Window': An attempt was made to break through the security policy of the user agent.",
+   "closed": true,
+   "length": 0,
+   "top": null,
+   "parent": null,
+   "window": null,
+   "document": "threw DOMException SecurityError 18: Failed to read a named property 'document' from 'Window': An attempt was made to break through the security policy of the user agent.",
+   "postMessage": "function postMessage/1",
+   "then": "undefined",
+   "ownKeys": "window,self,location,closed,frames,length,top,opener,parent,blur,close,focus,postMessage,then,Symbol(Symbol.toStringTag),Symbol(Symbol.hasInstance),Symbol(Symbol.isConcatSpreadable)",
+   "name =": "threw DOMException SecurityError 18: Failed to set a named property 'name' on 'Window': An attempt was made to break through the security policy of the user agent.",
+   "postMessage to it": "undefined"
+  },
+  "sandboxed reads": {
+   "0": "object",
+   "1": "threw DOMException SecurityError 18: Failed to read an indexed property [1] from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "document": "threw DOMException SecurityError 18: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "name": "threw DOMException SecurityError 18: Failed to read a named property 'name' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "origin": "threw DOMException SecurityError 18: Failed to read a named property 'origin' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "localStorage": "threw DOMException SecurityError 18: Failed to read a named property 'localStorage' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "alert": "threw DOMException SecurityError 18: Failed to read a named property 'alert' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "location": "object",
+   "location.href": "threw DOMException SecurityError 18: Failed to read a named property 'href' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "window": "frame",
+   "self": "frame",
+   "frames": "frame",
+   "closed": false,
+   "length": 1,
+   "top": "page",
+   "parent": "page",
+   "opener": null,
+   "postMessage": "function postMessage/1",
+   "close": "function close/0",
+   "focus": "function focus/0",
+   "blur": "function blur/0",
+   "then": "undefined",
+   "@@toStringTag": "undefined",
+   "@@hasInstance": "undefined",
+   "@@isConcatSpreadable": "undefined",
+   "@@iterator": "threw DOMException SecurityError 18: Failed to read a named property '[Symbol.iterator]' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "@@toPrimitive": "threw DOMException SecurityError 18: Failed to read a named property from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "toString": "threw DOMException SecurityError 18: Failed to read a named property 'toString' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "__proto__": "threw DOMException SecurityError 18: Failed to read a named property '__proto__' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "constructor": "threw DOMException SecurityError 18: Failed to read a named property 'constructor' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "-1": "threw DOMException SecurityError 18: Failed to read a named property '-1' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "4294967295": "threw DOMException SecurityError 18: Failed to read a named property '4294967295' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "inner": "object",
+   "inner is 0": true,
+   "inner's parent": "frame"
+  },
+  "sandboxed writes": {
+   "name =": "threw DOMException SecurityError 18: Failed to set a named property 'name' on 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "foo =": "threw DOMException SecurityError 18: Failed to set a named property 'foo' on 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "closed =": "threw DOMException SecurityError 18: Failed to set a named property 'closed' on 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "opener =": "threw DOMException SecurityError 18: Failed to set a named property 'opener' on 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "postMessage =": "threw DOMException SecurityError 18: Failed to set a named property 'postMessage' on 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "then =": "threw DOMException SecurityError 18: Failed to set a named property 'then' on 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "0 =": "threw DOMException SecurityError 18: Failed to set an indexed property [0] on 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "delete foo": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "delete postMessage": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "delete then": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "delete 0": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "define foo": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "Reflect.define foo": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "define postMessage": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "define 0": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "setPrototypeOf null": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "setPrototypeOf {}": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "Object.setPrototypeOf {}": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "__proto__ =": "threw DOMException SecurityError 18: Failed to set a named property '__proto__' on 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "preventExtensions": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "Object.preventExtensions": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame."
+  },
+  "sandboxed descriptors": {
+   "0": "{\"value\":\"object\",\"writable\":false,\"enumerable\":true,\"configurable\":true}",
+   "1": "threw DOMException SecurityError 18: Failed to read an indexed property [1] from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "window": "{\"get\":\"function get window/0\",\"set\":\"undefined\",\"enumerable\":false,\"configurable\":true}",
+   "self": "{\"get\":\"function get self/0\",\"set\":\"undefined\",\"enumerable\":false,\"configurable\":true}",
+   "location": "{\"get\":\"function get location/0\",\"set\":\"function set location/1\",\"enumerable\":false,\"configurable\":true}",
+   "closed": "{\"get\":\"function get closed/0\",\"set\":\"undefined\",\"enumerable\":false,\"configurable\":true}",
+   "frames": "{\"get\":\"function get frames/0\",\"set\":\"undefined\",\"enumerable\":false,\"configurable\":true}",
+   "length": "{\"get\":\"function get length/0\",\"set\":\"undefined\",\"enumerable\":false,\"configurable\":true}",
+   "top": "{\"get\":\"function get top/0\",\"set\":\"undefined\",\"enumerable\":false,\"configurable\":true}",
+   "opener": "{\"get\":\"function get opener/0\",\"set\":\"undefined\",\"enumerable\":false,\"configurable\":true}",
+   "parent": "{\"get\":\"function get parent/0\",\"set\":\"undefined\",\"enumerable\":false,\"configurable\":true}",
+   "close": "{\"value\":\"function close/0\",\"writable\":false,\"enumerable\":false,\"configurable\":true}",
+   "focus": "{\"value\":\"function focus/0\",\"writable\":false,\"enumerable\":false,\"configurable\":true}",
+   "blur": "{\"value\":\"function blur/0\",\"writable\":false,\"enumerable\":false,\"configurable\":true}",
+   "postMessage": "{\"value\":\"function postMessage/1\",\"writable\":false,\"enumerable\":false,\"configurable\":true}",
+   "then": "{\"value\":\"undefined\",\"writable\":false,\"enumerable\":false,\"configurable\":true}",
+   "Symbol(Symbol.toStringTag)": "{\"value\":\"undefined\",\"writable\":false,\"enumerable\":false,\"configurable\":true}",
+   "Symbol(Symbol.hasInstance)": "{\"value\":\"undefined\",\"writable\":false,\"enumerable\":false,\"configurable\":true}",
+   "Symbol(Symbol.isConcatSpreadable)": "{\"value\":\"undefined\",\"writable\":false,\"enumerable\":false,\"configurable\":true}",
+   "Symbol(Symbol.iterator)": "threw DOMException SecurityError 18: Failed to read a named property '[Symbol.iterator]' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "document": "threw DOMException SecurityError 18: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "name": "threw DOMException SecurityError 18: Failed to read a named property 'name' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "inner": "{\"value\":\"object\",\"writable\":false,\"enumerable\":false,\"configurable\":true}"
+  },
+  "sandboxed object": {
+   "getPrototypeOf": null,
+   "isExtensible": true,
+   "ownKeys": "0,window,self,location,closed,frames,length,top,opener,parent,blur,close,focus,postMessage,then,Symbol(Symbol.toStringTag),Symbol(Symbol.hasInstance),Symbol(Symbol.isConcatSpreadable)",
+   "getOwnPropertyNames": "0,window,self,location,closed,frames,length,top,opener,parent,blur,close,focus,postMessage,then",
+   "keys": "0",
+   "for in": "",
+   "spread": "0",
+   "toString.call": "[object Object]",
+   "String": "threw DOMException SecurityError 18: Failed to read a named property from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "JSON": "threw DOMException SecurityError 18: Failed to read a named property 'toJSON' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "instanceof Window": false,
+   "instanceof Object": false,
+   "in postMessage": true,
+   "in document": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "in then": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "in 0": true,
+   "in 1": "threw DOMException SecurityError 18: Failed to read an indexed property [1] from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "in inner": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "hasOwn document": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "hasOwn postMessage": true
+  },
+  "sandboxed functions": {
+   "same postMessage": true,
+   "same focus": true,
+   "same getter": true,
+   "page's postMessage": false,
+   "page's getter": false,
+   "of the page's realm": true,
+   "getter of the page's realm": true,
+   "getter": "function get parent/0",
+   "location setter": "function set location/1",
+   "source": "function postMessage() { [native code] }",
+   "getter on it": false,
+   "getter on the page": false,
+   "getter on an object": "threw TypeError TypeError : Illegal invocation",
+   "postMessage on an object": "threw TypeError TypeError : Illegal invocation",
+   "page's closed getter on it": false,
+   "page's length getter on it": 1,
+   "page's document getter on it": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "page's name getter on it": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "page's name setter on it": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "page's addEventListener on it": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "page's setTimeout on it": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame."
+  },
+  "sandboxed of its parent": [
+   "direct",
+   {
+    "direct": "undefined",
+    "document": "threw DOMException SecurityError 18: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"null\" from accessing a cross-origin frame.",
+    "name": "threw DOMException SecurityError 18: Failed to read a named property 'name' from 'Window': Blocked a frame with origin \"null\" from accessing a cross-origin frame.",
+    "location": "threw DOMException SecurityError 18: Failed to read a named property 'href' from 'Location': Blocked a frame with origin \"null\" from accessing a cross-origin frame.",
+    "length": 1,
+    "top is parent": true,
+    "frames is parent": true,
+    "parent of parent": "parent",
+    "postMessage": "function postMessage/1",
+    "own postMessage": false,
+    "ownKeys": "0,window,self,location,closed,frames,length,top,opener,parent,blur,close,focus,postMessage,then,Symbol(Symbol.toStringTag),Symbol(Symbol.hasInstance),Symbol(Symbol.isConcatSpreadable)",
+    "name =": "threw DOMException SecurityError 18: Failed to set a named property 'name' on 'Window': Blocked a frame with origin \"null\" from accessing a cross-origin frame.",
+    "getPrototypeOf": null
+   }
+  ],
+  "sandboxed answers": {
+   "sent": "undefined",
+   "events": [
+    [
+     [
+      "echo",
+      "ORIGIN"
+     ],
+     "null"
+    ]
+   ]
+  },
+  "sandboxed removed": {
+   "0": "threw DOMException SecurityError 18: Failed to read an indexed property [0] from 'Window': An attempt was made to break through the security policy of the user agent.",
+   "closed": true,
+   "length": 0,
+   "top": null,
+   "parent": null,
+   "window": null,
+   "document": "threw DOMException SecurityError 18: Failed to read a named property 'document' from 'Window': An attempt was made to break through the security policy of the user agent.",
+   "postMessage": "function postMessage/1",
+   "then": "undefined",
+   "ownKeys": "window,self,location,closed,frames,length,top,opener,parent,blur,close,focus,postMessage,then,Symbol(Symbol.toStringTag),Symbol(Symbol.hasInstance),Symbol(Symbol.isConcatSpreadable)",
+   "name =": "threw DOMException SecurityError 18: Failed to set a named property 'name' on 'Window': An attempt was made to break through the security policy of the user agent.",
+   "postMessage to it": "undefined"
+  },
+  "data reads": {
+   "0": "object",
+   "1": "threw DOMException SecurityError 18: Failed to read an indexed property [1] from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "document": "threw DOMException SecurityError 18: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "name": "threw DOMException SecurityError 18: Failed to read a named property 'name' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "origin": "threw DOMException SecurityError 18: Failed to read a named property 'origin' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "localStorage": "threw DOMException SecurityError 18: Failed to read a named property 'localStorage' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "alert": "threw DOMException SecurityError 18: Failed to read a named property 'alert' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "location": "object",
+   "location.href": "threw DOMException SecurityError 18: Failed to read a named property 'href' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "window": "frame",
+   "self": "frame",
+   "frames": "frame",
+   "closed": false,
+   "length": 1,
+   "top": "page",
+   "parent": "page",
+   "opener": null,
+   "postMessage": "function postMessage/1",
+   "close": "function close/0",
+   "focus": "function focus/0",
+   "blur": "function blur/0",
+   "then": "undefined",
+   "@@toStringTag": "undefined",
+   "@@hasInstance": "undefined",
+   "@@isConcatSpreadable": "undefined",
+   "@@iterator": "threw DOMException SecurityError 18: Failed to read a named property '[Symbol.iterator]' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "@@toPrimitive": "threw DOMException SecurityError 18: Failed to read a named property from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "toString": "threw DOMException SecurityError 18: Failed to read a named property 'toString' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "__proto__": "threw DOMException SecurityError 18: Failed to read a named property '__proto__' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "constructor": "threw DOMException SecurityError 18: Failed to read a named property 'constructor' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "-1": "threw DOMException SecurityError 18: Failed to read a named property '-1' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "4294967295": "threw DOMException SecurityError 18: Failed to read a named property '4294967295' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "inner": "object",
+   "inner is 0": true,
+   "inner's parent": "frame"
+  },
+  "data writes": {
+   "name =": "threw DOMException SecurityError 18: Failed to set a named property 'name' on 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "foo =": "threw DOMException SecurityError 18: Failed to set a named property 'foo' on 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "closed =": "threw DOMException SecurityError 18: Failed to set a named property 'closed' on 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "opener =": "threw DOMException SecurityError 18: Failed to set a named property 'opener' on 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "postMessage =": "threw DOMException SecurityError 18: Failed to set a named property 'postMessage' on 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "then =": "threw DOMException SecurityError 18: Failed to set a named property 'then' on 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "0 =": "threw DOMException SecurityError 18: Failed to set an indexed property [0] on 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "delete foo": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "delete postMessage": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "delete then": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "delete 0": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "define foo": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "Reflect.define foo": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "define postMessage": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "define 0": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "setPrototypeOf null": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "setPrototypeOf {}": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "Object.setPrototypeOf {}": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "__proto__ =": "threw DOMException SecurityError 18: Failed to set a named property '__proto__' on 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "preventExtensions": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "Object.preventExtensions": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame."
+  },
+  "data descriptors": {
+   "0": "{\"value\":\"object\",\"writable\":false,\"enumerable\":true,\"configurable\":true}",
+   "1": "threw DOMException SecurityError 18: Failed to read an indexed property [1] from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "window": "{\"get\":\"function get window/0\",\"set\":\"undefined\",\"enumerable\":false,\"configurable\":true}",
+   "self": "{\"get\":\"function get self/0\",\"set\":\"undefined\",\"enumerable\":false,\"configurable\":true}",
+   "location": "{\"get\":\"function get location/0\",\"set\":\"function set location/1\",\"enumerable\":false,\"configurable\":true}",
+   "closed": "{\"get\":\"function get closed/0\",\"set\":\"undefined\",\"enumerable\":false,\"configurable\":true}",
+   "frames": "{\"get\":\"function get frames/0\",\"set\":\"undefined\",\"enumerable\":false,\"configurable\":true}",
+   "length": "{\"get\":\"function get length/0\",\"set\":\"undefined\",\"enumerable\":false,\"configurable\":true}",
+   "top": "{\"get\":\"function get top/0\",\"set\":\"undefined\",\"enumerable\":false,\"configurable\":true}",
+   "opener": "{\"get\":\"function get opener/0\",\"set\":\"undefined\",\"enumerable\":false,\"configurable\":true}",
+   "parent": "{\"get\":\"function get parent/0\",\"set\":\"undefined\",\"enumerable\":false,\"configurable\":true}",
+   "close": "{\"value\":\"function close/0\",\"writable\":false,\"enumerable\":false,\"configurable\":true}",
+   "focus": "{\"value\":\"function focus/0\",\"writable\":false,\"enumerable\":false,\"configurable\":true}",
+   "blur": "{\"value\":\"function blur/0\",\"writable\":false,\"enumerable\":false,\"configurable\":true}",
+   "postMessage": "{\"value\":\"function postMessage/1\",\"writable\":false,\"enumerable\":false,\"configurable\":true}",
+   "then": "{\"value\":\"undefined\",\"writable\":false,\"enumerable\":false,\"configurable\":true}",
+   "Symbol(Symbol.toStringTag)": "{\"value\":\"undefined\",\"writable\":false,\"enumerable\":false,\"configurable\":true}",
+   "Symbol(Symbol.hasInstance)": "{\"value\":\"undefined\",\"writable\":false,\"enumerable\":false,\"configurable\":true}",
+   "Symbol(Symbol.isConcatSpreadable)": "{\"value\":\"undefined\",\"writable\":false,\"enumerable\":false,\"configurable\":true}",
+   "Symbol(Symbol.iterator)": "threw DOMException SecurityError 18: Failed to read a named property '[Symbol.iterator]' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "document": "threw DOMException SecurityError 18: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "name": "threw DOMException SecurityError 18: Failed to read a named property 'name' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "inner": "{\"value\":\"object\",\"writable\":false,\"enumerable\":false,\"configurable\":true}"
+  },
+  "data object": {
+   "getPrototypeOf": null,
+   "isExtensible": true,
+   "ownKeys": "0,window,self,location,closed,frames,length,top,opener,parent,blur,close,focus,postMessage,then,Symbol(Symbol.toStringTag),Symbol(Symbol.hasInstance),Symbol(Symbol.isConcatSpreadable)",
+   "getOwnPropertyNames": "0,window,self,location,closed,frames,length,top,opener,parent,blur,close,focus,postMessage,then",
+   "keys": "0",
+   "for in": "",
+   "spread": "0",
+   "toString.call": "[object Object]",
+   "String": "threw DOMException SecurityError 18: Failed to read a named property from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "JSON": "threw DOMException SecurityError 18: Failed to read a named property 'toJSON' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "instanceof Window": false,
+   "instanceof Object": false,
+   "in postMessage": true,
+   "in document": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "in then": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "in 0": true,
+   "in 1": "threw DOMException SecurityError 18: Failed to read an indexed property [1] from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "in inner": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "hasOwn document": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "hasOwn postMessage": true
+  },
+  "data functions": {
+   "same postMessage": true,
+   "same focus": true,
+   "same getter": true,
+   "page's postMessage": false,
+   "page's getter": false,
+   "of the page's realm": true,
+   "getter of the page's realm": true,
+   "getter": "function get parent/0",
+   "location setter": "function set location/1",
+   "source": "function postMessage() { [native code] }",
+   "getter on it": false,
+   "getter on the page": false,
+   "getter on an object": "threw TypeError TypeError : Illegal invocation",
+   "postMessage on an object": "threw TypeError TypeError : Illegal invocation",
+   "page's closed getter on it": false,
+   "page's length getter on it": 1,
+   "page's document getter on it": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "page's name getter on it": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "page's name setter on it": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "page's addEventListener on it": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "page's setTimeout on it": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame."
+  },
+  "data of its parent": [
+   "direct",
+   {
+    "direct": "undefined",
+    "document": "threw DOMException SecurityError 18: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"null\" from accessing a cross-origin frame.",
+    "name": "threw DOMException SecurityError 18: Failed to read a named property 'name' from 'Window': Blocked a frame with origin \"null\" from accessing a cross-origin frame.",
+    "location": "threw DOMException SecurityError 18: Failed to read a named property 'href' from 'Location': Blocked a frame with origin \"null\" from accessing a cross-origin frame.",
+    "length": 1,
+    "top is parent": true,
+    "frames is parent": true,
+    "parent of parent": "parent",
+    "postMessage": "function postMessage/1",
+    "own postMessage": false,
+    "ownKeys": "0,window,self,location,closed,frames,length,top,opener,parent,blur,close,focus,postMessage,then,Symbol(Symbol.toStringTag),Symbol(Symbol.hasInstance),Symbol(Symbol.isConcatSpreadable)",
+    "name =": "threw DOMException SecurityError 18: Failed to set a named property 'name' on 'Window': Blocked a frame with origin \"null\" from accessing a cross-origin frame.",
+    "getPrototypeOf": null
+   }
+  ],
+  "data answers": {
+   "sent": "undefined",
+   "events": [
+    [
+     [
+      "echo",
+      "ORIGIN"
+     ],
+     "null"
+    ]
+   ]
+  },
+  "data removed": {
+   "0": "threw DOMException SecurityError 18: Failed to read an indexed property [0] from 'Window': An attempt was made to break through the security policy of the user agent.",
+   "closed": true,
+   "length": 0,
+   "top": null,
+   "parent": null,
+   "window": null,
+   "document": "threw DOMException SecurityError 18: Failed to read a named property 'document' from 'Window': An attempt was made to break through the security policy of the user agent.",
+   "postMessage": "function postMessage/1",
+   "then": "undefined",
+   "ownKeys": "window,self,location,closed,frames,length,top,opener,parent,blur,close,focus,postMessage,then,Symbol(Symbol.toStringTag),Symbol(Symbol.hasInstance),Symbol(Symbol.isConcatSpreadable)",
+   "name =": "threw DOMException SecurityError 18: Failed to set a named property 'name' on 'Window': An attempt was made to break through the security policy of the user agent.",
+   "postMessage to it": "undefined"
+  },
+  "named children": {
+   "length": 4,
+   "location": "object",
+   "location descriptor": "{\"get\":\"function get location/0\",\"set\":\"function set location/1\",\"enumerable\":false,\"configurable\":true}",
+   "close": "function close/0",
+   "close descriptor": "{\"value\":\"function close/0\",\"writable\":false,\"enumerable\":false,\"configurable\":true}",
+   "then": "child 2",
+   "then descriptor": "{\"value\":\"child 2\",\"writable\":false,\"enumerable\":false,\"configurable\":true}",
+   "document": "child 3",
+   "document descriptor": "{\"value\":\"child 3\",\"writable\":false,\"enumerable\":false,\"configurable\":true}"
+  },
+  "detached caller": {
+   "site": "threw foreign SecurityError 18: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "origin": "threw foreign SecurityError 18: Failed to read a named property 'document' from 'Window': Blocked a restricted frame with origin \"ORIGIN\" from accessing another frame.",
+   "sandboxed": "threw foreign SecurityError 18: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "data": "threw foreign SecurityError 18: Failed to read a named property 'document' from 'Window': Blocked a restricted frame with origin \"ORIGIN\" from accessing another frame."
+  },
+  "navigates": {
+   "same document": "object",
+   "same proxy": true,
+   "other document": "threw DOMException SecurityError 18: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "other closed": false,
+   "back document": "child",
+   "kept getter": false,
+   "kept postMessage": "undefined",
+   "back keys": true
+  }
+ },
+ "location": {
+  "site reads": {
+   "0": "threw DOMException SecurityError 18: Failed to read an indexed property [0] from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "href": "threw DOMException SecurityError 18: Failed to read a named property 'href' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "host": "threw DOMException SecurityError 18: Failed to read a named property 'host' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "origin": "threw DOMException SecurityError 18: Failed to read a named property 'origin' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "hash": "threw DOMException SecurityError 18: Failed to read a named property 'hash' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "ancestorOrigins": "threw DOMException SecurityError 18: Failed to read a named property 'ancestorOrigins' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "replace": "function replace/1",
+   "assign": "threw DOMException SecurityError 18: Failed to read a named property 'assign' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "reload": "threw DOMException SecurityError 18: Failed to read a named property 'reload' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "toString": "threw DOMException SecurityError 18: Failed to read a named property 'toString' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "valueOf": "threw DOMException SecurityError 18: Failed to read a named property 'valueOf' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "then": "undefined",
+   "@@toStringTag": "undefined",
+   "@@hasInstance": "undefined",
+   "@@isConcatSpreadable": "undefined",
+   "@@toPrimitive": "threw DOMException SecurityError 18: Failed to read a named property from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "__proto__": "threw DOMException SecurityError 18: Failed to read a named property '__proto__' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "constructor": "threw DOMException SecurityError 18: Failed to read a named property 'constructor' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame."
+  },
+  "site descriptors": {
+   "0": "threw DOMException SecurityError 18: Failed to read an indexed property [0] from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "href": "{\"get\":\"undefined\",\"set\":\"function set href/1\",\"enumerable\":false,\"configurable\":true}",
+   "replace": "{\"value\":\"function replace/1\",\"writable\":false,\"enumerable\":false,\"configurable\":true}",
+   "then": "{\"value\":\"undefined\",\"writable\":false,\"enumerable\":false,\"configurable\":true}",
+   "Symbol(Symbol.toStringTag)": "{\"value\":\"undefined\",\"writable\":false,\"enumerable\":false,\"configurable\":true}",
+   "Symbol(Symbol.hasInstance)": "{\"value\":\"undefined\",\"writable\":false,\"enumerable\":false,\"configurable\":true}",
+   "Symbol(Symbol.isConcatSpreadable)": "{\"value\":\"undefined\",\"writable\":false,\"enumerable\":false,\"configurable\":true}",
+   "assign": "threw DOMException SecurityError 18: Failed to read a named property 'assign' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "host": "threw DOMException SecurityError 18: Failed to read a named property 'host' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "toString": "threw DOMException SecurityError 18: Failed to read a named property 'toString' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "valueOf": "threw DOMException SecurityError 18: Failed to read a named property 'valueOf' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame."
+  },
+  "site object": {
+   "getPrototypeOf": null,
+   "isExtensible": true,
+   "ownKeys": "href,replace,then,Symbol(Symbol.toStringTag),Symbol(Symbol.hasInstance),Symbol(Symbol.isConcatSpreadable)",
+   "getOwnPropertyNames": "href,replace,then",
+   "keys": "",
+   "for in": "",
+   "toString.call": "[object Object]",
+   "String": "threw DOMException SecurityError 18: Failed to read a named property from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "concatenated": "threw DOMException SecurityError 18: Failed to read a named property from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "JSON": "threw DOMException SecurityError 18: Failed to read a named property 'toJSON' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "instanceof Location": false,
+   "instanceof Object": false,
+   "in href": true,
+   "in replace": true,
+   "in assign": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "in then": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "hasOwn href": true,
+   "hasOwn assign": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame."
+  },
+  "site writes": {
+   "host =": "threw DOMException SecurityError 18: Failed to set a named property 'host' on 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "foo =": "threw DOMException SecurityError 18: Failed to set a named property 'foo' on 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "replace =": "threw DOMException SecurityError 18: Failed to set a named property 'replace' on 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "then =": "threw DOMException SecurityError 18: Failed to set a named property 'then' on 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "delete foo": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "delete href": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "delete replace": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "define foo": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "define href": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "setPrototypeOf null": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "setPrototypeOf {}": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "Object.setPrototypeOf null": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "Object.setPrototypeOf {}": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "__proto__ = {}": "threw DOMException SecurityError 18: Failed to set a named property '__proto__' on 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "preventExtensions": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "Object.preventExtensions": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame."
+  },
+  "site functions": {
+   "same location": true,
+   "same replace": true,
+   "same href setter": true,
+   "same location getter": true,
+   "page's replace": false,
+   "page's href setter": false,
+   "of the page's realm": true,
+   "href setter of the page's realm": true,
+   "href setter": "function set href/1",
+   "href getter": "undefined",
+   "source": "function replace() { [native code] }",
+   "replace on an object": "threw TypeError TypeError : Illegal invocation",
+   "href setter on an object": "threw TypeError TypeError : Illegal invocation",
+   "replace with no argument": "threw TypeError TypeError : Failed to execute 'replace' on 'Location': 1 argument required, but only 0 present.",
+   "page's location getter on it": true,
+   "page's href getter on it": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "page's assign on it": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "page's toString on it": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "page's host setter on it": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame."
+  },
+  "site removed": {
+   "location": "object",
+   "same location": true,
+   "href": "threw DOMException SecurityError 18: Failed to read a named property 'href' from 'Location': An attempt was made to break through the security policy of the user agent.",
+   "replace": "function replace/1",
+   "ownKeys": "href,replace,then,Symbol(Symbol.toStringTag),Symbol(Symbol.hasInstance),Symbol(Symbol.isConcatSpreadable)",
+   "getPrototypeOf": null,
+   "replace it": "undefined",
+   "href =": "undefined"
+  },
+  "origin reads": {
+   "0": "threw DOMException SecurityError 18: Failed to read an indexed property [0] from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "href": "threw DOMException SecurityError 18: Failed to read a named property 'href' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "host": "threw DOMException SecurityError 18: Failed to read a named property 'host' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "origin": "threw DOMException SecurityError 18: Failed to read a named property 'origin' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "hash": "threw DOMException SecurityError 18: Failed to read a named property 'hash' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "ancestorOrigins": "threw DOMException SecurityError 18: Failed to read a named property 'ancestorOrigins' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "replace": "function replace/1",
+   "assign": "threw DOMException SecurityError 18: Failed to read a named property 'assign' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "reload": "threw DOMException SecurityError 18: Failed to read a named property 'reload' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "toString": "threw DOMException SecurityError 18: Failed to read a named property 'toString' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "valueOf": "threw DOMException SecurityError 18: Failed to read a named property 'valueOf' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "then": "undefined",
+   "@@toStringTag": "undefined",
+   "@@hasInstance": "undefined",
+   "@@isConcatSpreadable": "undefined",
+   "@@toPrimitive": "threw DOMException SecurityError 18: Failed to read a named property from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "__proto__": "threw DOMException SecurityError 18: Failed to read a named property '__proto__' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "constructor": "threw DOMException SecurityError 18: Failed to read a named property 'constructor' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame."
+  },
+  "origin descriptors": {
+   "0": "threw DOMException SecurityError 18: Failed to read an indexed property [0] from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "href": "{\"get\":\"undefined\",\"set\":\"function set href/1\",\"enumerable\":false,\"configurable\":true}",
+   "replace": "{\"value\":\"function replace/1\",\"writable\":false,\"enumerable\":false,\"configurable\":true}",
+   "then": "{\"value\":\"undefined\",\"writable\":false,\"enumerable\":false,\"configurable\":true}",
+   "Symbol(Symbol.toStringTag)": "{\"value\":\"undefined\",\"writable\":false,\"enumerable\":false,\"configurable\":true}",
+   "Symbol(Symbol.hasInstance)": "{\"value\":\"undefined\",\"writable\":false,\"enumerable\":false,\"configurable\":true}",
+   "Symbol(Symbol.isConcatSpreadable)": "{\"value\":\"undefined\",\"writable\":false,\"enumerable\":false,\"configurable\":true}",
+   "assign": "threw DOMException SecurityError 18: Failed to read a named property 'assign' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "host": "threw DOMException SecurityError 18: Failed to read a named property 'host' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "toString": "threw DOMException SecurityError 18: Failed to read a named property 'toString' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "valueOf": "threw DOMException SecurityError 18: Failed to read a named property 'valueOf' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame."
+  },
+  "origin object": {
+   "getPrototypeOf": null,
+   "isExtensible": true,
+   "ownKeys": "href,replace,then,Symbol(Symbol.toStringTag),Symbol(Symbol.hasInstance),Symbol(Symbol.isConcatSpreadable)",
+   "getOwnPropertyNames": "href,replace,then",
+   "keys": "",
+   "for in": "",
+   "toString.call": "[object Object]",
+   "String": "threw DOMException SecurityError 18: Failed to read a named property from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "concatenated": "threw DOMException SecurityError 18: Failed to read a named property from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "JSON": "threw DOMException SecurityError 18: Failed to read a named property 'toJSON' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "instanceof Location": false,
+   "instanceof Object": false,
+   "in href": true,
+   "in replace": true,
+   "in assign": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "in then": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "hasOwn href": true,
+   "hasOwn assign": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame."
+  },
+  "origin writes": {
+   "host =": "threw DOMException SecurityError 18: Failed to set a named property 'host' on 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "foo =": "threw DOMException SecurityError 18: Failed to set a named property 'foo' on 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "replace =": "threw DOMException SecurityError 18: Failed to set a named property 'replace' on 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "then =": "threw DOMException SecurityError 18: Failed to set a named property 'then' on 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "delete foo": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "delete href": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "delete replace": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "define foo": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "define href": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "setPrototypeOf null": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "setPrototypeOf {}": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "Object.setPrototypeOf null": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "Object.setPrototypeOf {}": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "__proto__ = {}": "threw DOMException SecurityError 18: Failed to set a named property '__proto__' on 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "preventExtensions": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "Object.preventExtensions": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame."
+  },
+  "origin functions": {
+   "same location": true,
+   "same replace": true,
+   "same href setter": true,
+   "same location getter": true,
+   "page's replace": false,
+   "page's href setter": false,
+   "of the page's realm": true,
+   "href setter of the page's realm": true,
+   "href setter": "function set href/1",
+   "href getter": "undefined",
+   "source": "function replace() { [native code] }",
+   "replace on an object": "threw TypeError TypeError : Illegal invocation",
+   "href setter on an object": "threw TypeError TypeError : Illegal invocation",
+   "replace with no argument": "threw TypeError TypeError : Failed to execute 'replace' on 'Location': 1 argument required, but only 0 present.",
+   "page's location getter on it": true,
+   "page's href getter on it": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "page's assign on it": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "page's toString on it": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "page's host setter on it": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame."
+  },
+  "origin removed": {
+   "location": "object",
+   "same location": true,
+   "href": "threw DOMException SecurityError 18: Failed to read a named property 'href' from 'Location': An attempt was made to break through the security policy of the user agent.",
+   "replace": "function replace/1",
+   "ownKeys": "href,replace,then,Symbol(Symbol.toStringTag),Symbol(Symbol.hasInstance),Symbol(Symbol.isConcatSpreadable)",
+   "getPrototypeOf": null,
+   "replace it": "undefined",
+   "href =": "undefined"
+  },
+  "sandboxed reads": {
+   "0": "threw DOMException SecurityError 18: Failed to read an indexed property [0] from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "href": "threw DOMException SecurityError 18: Failed to read a named property 'href' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "host": "threw DOMException SecurityError 18: Failed to read a named property 'host' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "origin": "threw DOMException SecurityError 18: Failed to read a named property 'origin' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "hash": "threw DOMException SecurityError 18: Failed to read a named property 'hash' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "ancestorOrigins": "threw DOMException SecurityError 18: Failed to read a named property 'ancestorOrigins' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "replace": "function replace/1",
+   "assign": "threw DOMException SecurityError 18: Failed to read a named property 'assign' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "reload": "threw DOMException SecurityError 18: Failed to read a named property 'reload' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "toString": "threw DOMException SecurityError 18: Failed to read a named property 'toString' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "valueOf": "threw DOMException SecurityError 18: Failed to read a named property 'valueOf' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "then": "undefined",
+   "@@toStringTag": "undefined",
+   "@@hasInstance": "undefined",
+   "@@isConcatSpreadable": "undefined",
+   "@@toPrimitive": "threw DOMException SecurityError 18: Failed to read a named property from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "__proto__": "threw DOMException SecurityError 18: Failed to read a named property '__proto__' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "constructor": "threw DOMException SecurityError 18: Failed to read a named property 'constructor' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame."
+  },
+  "sandboxed descriptors": {
+   "0": "threw DOMException SecurityError 18: Failed to read an indexed property [0] from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "href": "{\"get\":\"undefined\",\"set\":\"function set href/1\",\"enumerable\":false,\"configurable\":true}",
+   "replace": "{\"value\":\"function replace/1\",\"writable\":false,\"enumerable\":false,\"configurable\":true}",
+   "then": "{\"value\":\"undefined\",\"writable\":false,\"enumerable\":false,\"configurable\":true}",
+   "Symbol(Symbol.toStringTag)": "{\"value\":\"undefined\",\"writable\":false,\"enumerable\":false,\"configurable\":true}",
+   "Symbol(Symbol.hasInstance)": "{\"value\":\"undefined\",\"writable\":false,\"enumerable\":false,\"configurable\":true}",
+   "Symbol(Symbol.isConcatSpreadable)": "{\"value\":\"undefined\",\"writable\":false,\"enumerable\":false,\"configurable\":true}",
+   "assign": "threw DOMException SecurityError 18: Failed to read a named property 'assign' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "host": "threw DOMException SecurityError 18: Failed to read a named property 'host' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "toString": "threw DOMException SecurityError 18: Failed to read a named property 'toString' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "valueOf": "threw DOMException SecurityError 18: Failed to read a named property 'valueOf' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame."
+  },
+  "sandboxed object": {
+   "getPrototypeOf": null,
+   "isExtensible": true,
+   "ownKeys": "href,replace,then,Symbol(Symbol.toStringTag),Symbol(Symbol.hasInstance),Symbol(Symbol.isConcatSpreadable)",
+   "getOwnPropertyNames": "href,replace,then",
+   "keys": "",
+   "for in": "",
+   "toString.call": "[object Object]",
+   "String": "threw DOMException SecurityError 18: Failed to read a named property from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "concatenated": "threw DOMException SecurityError 18: Failed to read a named property from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "JSON": "threw DOMException SecurityError 18: Failed to read a named property 'toJSON' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "instanceof Location": false,
+   "instanceof Object": false,
+   "in href": true,
+   "in replace": true,
+   "in assign": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "in then": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "hasOwn href": true,
+   "hasOwn assign": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame."
+  },
+  "sandboxed writes": {
+   "host =": "threw DOMException SecurityError 18: Failed to set a named property 'host' on 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "foo =": "threw DOMException SecurityError 18: Failed to set a named property 'foo' on 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "replace =": "threw DOMException SecurityError 18: Failed to set a named property 'replace' on 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "then =": "threw DOMException SecurityError 18: Failed to set a named property 'then' on 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "delete foo": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "delete href": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "delete replace": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "define foo": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "define href": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "setPrototypeOf null": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "setPrototypeOf {}": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "Object.setPrototypeOf null": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "Object.setPrototypeOf {}": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "__proto__ = {}": "threw DOMException SecurityError 18: Failed to set a named property '__proto__' on 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "preventExtensions": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "Object.preventExtensions": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame."
+  },
+  "sandboxed functions": {
+   "same location": true,
+   "same replace": true,
+   "same href setter": true,
+   "same location getter": true,
+   "page's replace": false,
+   "page's href setter": false,
+   "of the page's realm": true,
+   "href setter of the page's realm": true,
+   "href setter": "function set href/1",
+   "href getter": "undefined",
+   "source": "function replace() { [native code] }",
+   "replace on an object": "threw TypeError TypeError : Illegal invocation",
+   "href setter on an object": "threw TypeError TypeError : Illegal invocation",
+   "replace with no argument": "threw TypeError TypeError : Failed to execute 'replace' on 'Location': 1 argument required, but only 0 present.",
+   "page's location getter on it": true,
+   "page's href getter on it": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "page's assign on it": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "page's toString on it": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "page's host setter on it": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame."
+  },
+  "sandboxed removed": {
+   "location": "object",
+   "same location": true,
+   "href": "threw DOMException SecurityError 18: Failed to read a named property 'href' from 'Location': An attempt was made to break through the security policy of the user agent.",
+   "replace": "function replace/1",
+   "ownKeys": "href,replace,then,Symbol(Symbol.toStringTag),Symbol(Symbol.hasInstance),Symbol(Symbol.isConcatSpreadable)",
+   "getPrototypeOf": null,
+   "replace it": "undefined",
+   "href =": "undefined"
+  },
+  "data reads": {
+   "0": "threw DOMException SecurityError 18: Failed to read an indexed property [0] from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "href": "threw DOMException SecurityError 18: Failed to read a named property 'href' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "host": "threw DOMException SecurityError 18: Failed to read a named property 'host' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "origin": "threw DOMException SecurityError 18: Failed to read a named property 'origin' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "hash": "threw DOMException SecurityError 18: Failed to read a named property 'hash' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "ancestorOrigins": "threw DOMException SecurityError 18: Failed to read a named property 'ancestorOrigins' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "replace": "function replace/1",
+   "assign": "threw DOMException SecurityError 18: Failed to read a named property 'assign' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "reload": "threw DOMException SecurityError 18: Failed to read a named property 'reload' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "toString": "threw DOMException SecurityError 18: Failed to read a named property 'toString' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "valueOf": "threw DOMException SecurityError 18: Failed to read a named property 'valueOf' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "then": "undefined",
+   "@@toStringTag": "undefined",
+   "@@hasInstance": "undefined",
+   "@@isConcatSpreadable": "undefined",
+   "@@toPrimitive": "threw DOMException SecurityError 18: Failed to read a named property from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "__proto__": "threw DOMException SecurityError 18: Failed to read a named property '__proto__' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "constructor": "threw DOMException SecurityError 18: Failed to read a named property 'constructor' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame."
+  },
+  "data descriptors": {
+   "0": "threw DOMException SecurityError 18: Failed to read an indexed property [0] from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "href": "{\"get\":\"undefined\",\"set\":\"function set href/1\",\"enumerable\":false,\"configurable\":true}",
+   "replace": "{\"value\":\"function replace/1\",\"writable\":false,\"enumerable\":false,\"configurable\":true}",
+   "then": "{\"value\":\"undefined\",\"writable\":false,\"enumerable\":false,\"configurable\":true}",
+   "Symbol(Symbol.toStringTag)": "{\"value\":\"undefined\",\"writable\":false,\"enumerable\":false,\"configurable\":true}",
+   "Symbol(Symbol.hasInstance)": "{\"value\":\"undefined\",\"writable\":false,\"enumerable\":false,\"configurable\":true}",
+   "Symbol(Symbol.isConcatSpreadable)": "{\"value\":\"undefined\",\"writable\":false,\"enumerable\":false,\"configurable\":true}",
+   "assign": "threw DOMException SecurityError 18: Failed to read a named property 'assign' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "host": "threw DOMException SecurityError 18: Failed to read a named property 'host' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "toString": "threw DOMException SecurityError 18: Failed to read a named property 'toString' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "valueOf": "threw DOMException SecurityError 18: Failed to read a named property 'valueOf' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame."
+  },
+  "data object": {
+   "getPrototypeOf": null,
+   "isExtensible": true,
+   "ownKeys": "href,replace,then,Symbol(Symbol.toStringTag),Symbol(Symbol.hasInstance),Symbol(Symbol.isConcatSpreadable)",
+   "getOwnPropertyNames": "href,replace,then",
+   "keys": "",
+   "for in": "",
+   "toString.call": "[object Object]",
+   "String": "threw DOMException SecurityError 18: Failed to read a named property from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "concatenated": "threw DOMException SecurityError 18: Failed to read a named property from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "JSON": "threw DOMException SecurityError 18: Failed to read a named property 'toJSON' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "instanceof Location": false,
+   "instanceof Object": false,
+   "in href": true,
+   "in replace": true,
+   "in assign": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "in then": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "hasOwn href": true,
+   "hasOwn assign": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame."
+  },
+  "data writes": {
+   "host =": "threw DOMException SecurityError 18: Failed to set a named property 'host' on 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "foo =": "threw DOMException SecurityError 18: Failed to set a named property 'foo' on 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "replace =": "threw DOMException SecurityError 18: Failed to set a named property 'replace' on 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "then =": "threw DOMException SecurityError 18: Failed to set a named property 'then' on 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "delete foo": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "delete href": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "delete replace": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "define foo": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "define href": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "setPrototypeOf null": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "setPrototypeOf {}": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "Object.setPrototypeOf null": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "Object.setPrototypeOf {}": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "__proto__ = {}": "threw DOMException SecurityError 18: Failed to set a named property '__proto__' on 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "preventExtensions": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "Object.preventExtensions": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame."
+  },
+  "data functions": {
+   "same location": true,
+   "same replace": true,
+   "same href setter": true,
+   "same location getter": true,
+   "page's replace": false,
+   "page's href setter": false,
+   "of the page's realm": true,
+   "href setter of the page's realm": true,
+   "href setter": "function set href/1",
+   "href getter": "undefined",
+   "source": "function replace() { [native code] }",
+   "replace on an object": "threw TypeError TypeError : Illegal invocation",
+   "href setter on an object": "threw TypeError TypeError : Illegal invocation",
+   "replace with no argument": "threw TypeError TypeError : Failed to execute 'replace' on 'Location': 1 argument required, but only 0 present.",
+   "page's location getter on it": true,
+   "page's href getter on it": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "page's assign on it": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "page's toString on it": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "page's host setter on it": "threw DOMException SecurityError 18: Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame."
+  },
+  "data removed": {
+   "location": "object",
+   "same location": true,
+   "href": "threw DOMException SecurityError 18: Failed to read a named property 'href' from 'Location': An attempt was made to break through the security policy of the user agent.",
+   "replace": "function replace/1",
+   "ownKeys": "href,replace,then,Symbol(Symbol.toStringTag),Symbol(Symbol.hasInstance),Symbol(Symbol.isConcatSpreadable)",
+   "getPrototypeOf": null,
+   "replace it": "undefined",
+   "href =": "undefined"
+  },
+  "site navigates": {
+   "location =": {
+    "step": "undefined",
+    "arrived": [
+     "at OTHER/echo#location%20="
+    ]
+   },
+   "href =": {
+    "step": "undefined",
+    "arrived": [
+     "at OTHER/echo#href%20="
+    ]
+   },
+   "replace": {
+    "step": "undefined",
+    "arrived": [
+     "at OTHER/echo#replace"
+    ]
+   },
+   "same origin href =": {
+    "step": "undefined",
+    "arrived": [
+     "at ORIGIN/echo#same%20origin%20href%20="
+    ]
+   },
+   "relative href =": {
+    "step": "undefined",
+    "arrived": [
+     "at ORIGIN/echo#relative%20href%20="
+    ]
+   },
+   "kept href setter": {
+    "step": "undefined",
+    "arrived": [
+     "at OTHER/echo#kept%20href%20setter"
+    ]
+   },
+   "kept location setter": {
+    "step": "undefined",
+    "arrived": [
+     "at OTHER/echo#kept%20location%20setter"
+    ]
+   },
+   "page's href setter on it": {
+    "step": "undefined",
+    "arrived": [
+     "at OTHER/echo#page's%20href%20setter%20on%20it"
+    ]
+   },
+   "page's replace on it": {
+    "step": "undefined",
+    "arrived": [
+     "at OTHER/echo#page's%20replace%20on%20it"
+    ]
+   },
+   "page's location setter on it": {
+    "step": "undefined",
+    "arrived": [
+     "at OTHER/echo#page's%20location%20setter%20on%20it"
+    ]
+   },
+   "href = on an object of it": {
+    "step": "undefined",
+    "arrived": [
+     "at OTHER/echo#href%20=%20on%20an%20object%20of%20it"
+    ]
+   },
+   "invalid href =": {
+    "step": "threw DOMException SyntaxError 12: Failed to set a named property 'href' on 'Location': 'http://[x/' is not a valid URL.",
+    "arrived": []
+   },
+   "invalid replace": {
+    "step": "threw DOMException SyntaxError 12: Failed to execute 'replace' on 'Location': 'http://[x/' is not a valid URL.",
+    "arrived": []
+   },
+   "javascript: href =": {
+    "step": "threw DOMException SecurityError 18: Failed to set a named property 'href' on 'Location': The current window does not have permission to navigate the target frame to 'javascript:parent.postMessage(['ran'], '*')'.",
+    "arrived": []
+   },
+   "javascript: location =": {
+    "step": "threw DOMException SecurityError 18: Failed to set a named property 'href' on 'Location': The current window does not have permission to navigate the target frame to 'javascript:parent.postMessage(['ran'], '*')'.",
+    "arrived": []
+   },
+   "javascript: replace": {
+    "step": "threw DOMException SecurityError 18: Failed to execute 'replace' on 'Location': The current window does not have permission to navigate the target frame to 'javascript:parent.postMessage(['ran'], '*')'.",
+    "arrived": []
+   }
+  },
+  "origin navigates": {
+   "location =": {
+    "step": "undefined",
+    "arrived": [
+     "at OTHER/echo#location%20="
+    ]
+   },
+   "href =": {
+    "step": "undefined",
+    "arrived": [
+     "at OTHER/echo#href%20="
+    ]
+   },
+   "replace": {
+    "step": "undefined",
+    "arrived": [
+     "at OTHER/echo#replace"
+    ]
+   },
+   "same origin href =": {
+    "step": "undefined",
+    "arrived": [
+     "at ORIGIN/echo#same%20origin%20href%20="
+    ]
+   },
+   "relative href =": {
+    "step": "undefined",
+    "arrived": [
+     "at ORIGIN/echo#relative%20href%20="
+    ]
+   },
+   "kept href setter": {
+    "step": "undefined",
+    "arrived": [
+     "at OTHER/echo#kept%20href%20setter"
+    ]
+   },
+   "kept location setter": {
+    "step": "undefined",
+    "arrived": [
+     "at OTHER/echo#kept%20location%20setter"
+    ]
+   },
+   "page's href setter on it": {
+    "step": "undefined",
+    "arrived": [
+     "at OTHER/echo#page's%20href%20setter%20on%20it"
+    ]
+   },
+   "page's replace on it": {
+    "step": "undefined",
+    "arrived": [
+     "at OTHER/echo#page's%20replace%20on%20it"
+    ]
+   },
+   "page's location setter on it": {
+    "step": "undefined",
+    "arrived": [
+     "at OTHER/echo#page's%20location%20setter%20on%20it"
+    ]
+   },
+   "href = on an object of it": {
+    "step": "undefined",
+    "arrived": [
+     "at OTHER/echo#href%20=%20on%20an%20object%20of%20it"
+    ]
+   },
+   "invalid href =": {
+    "step": "threw DOMException SyntaxError 12: Failed to set a named property 'href' on 'Location': 'http://[x/' is not a valid URL.",
+    "arrived": []
+   },
+   "invalid replace": {
+    "step": "threw DOMException SyntaxError 12: Failed to execute 'replace' on 'Location': 'http://[x/' is not a valid URL.",
+    "arrived": []
+   },
+   "javascript: href =": {
+    "step": "threw DOMException SecurityError 18: Failed to set a named property 'href' on 'Location': The current window does not have permission to navigate the target frame to 'javascript:parent.postMessage(['ran'], '*')'.",
+    "arrived": []
+   },
+   "javascript: location =": {
+    "step": "threw DOMException SecurityError 18: Failed to set a named property 'href' on 'Location': The current window does not have permission to navigate the target frame to 'javascript:parent.postMessage(['ran'], '*')'.",
+    "arrived": []
+   },
+   "javascript: replace": {
+    "step": "threw DOMException SecurityError 18: Failed to execute 'replace' on 'Location': The current window does not have permission to navigate the target frame to 'javascript:parent.postMessage(['ran'], '*')'.",
+    "arrived": []
+   }
+  },
+  "sandboxed navigates": {
+   "location =": {
+    "step": "undefined",
+    "arrived": [
+     "at OTHER/echo#location%20="
+    ]
+   },
+   "href =": {
+    "step": "undefined",
+    "arrived": [
+     "at OTHER/echo#href%20="
+    ]
+   },
+   "replace": {
+    "step": "undefined",
+    "arrived": [
+     "at OTHER/echo#replace"
+    ]
+   },
+   "same origin href =": {
+    "step": "undefined",
+    "arrived": [
+     "at ORIGIN/echo#same%20origin%20href%20="
+    ]
+   },
+   "relative href =": {
+    "step": "undefined",
+    "arrived": [
+     "at ORIGIN/echo#relative%20href%20="
+    ]
+   },
+   "kept href setter": {
+    "step": "undefined",
+    "arrived": [
+     "at OTHER/echo#kept%20href%20setter"
+    ]
+   },
+   "kept location setter": {
+    "step": "undefined",
+    "arrived": [
+     "at OTHER/echo#kept%20location%20setter"
+    ]
+   },
+   "page's href setter on it": {
+    "step": "undefined",
+    "arrived": [
+     "at OTHER/echo#page's%20href%20setter%20on%20it"
+    ]
+   },
+   "page's replace on it": {
+    "step": "undefined",
+    "arrived": [
+     "at OTHER/echo#page's%20replace%20on%20it"
+    ]
+   },
+   "page's location setter on it": {
+    "step": "undefined",
+    "arrived": [
+     "at OTHER/echo#page's%20location%20setter%20on%20it"
+    ]
+   },
+   "href = on an object of it": {
+    "step": "undefined",
+    "arrived": [
+     "at OTHER/echo#href%20=%20on%20an%20object%20of%20it"
+    ]
+   },
+   "invalid href =": {
+    "step": "threw DOMException SyntaxError 12: Failed to set a named property 'href' on 'Location': 'http://[x/' is not a valid URL.",
+    "arrived": []
+   },
+   "invalid replace": {
+    "step": "threw DOMException SyntaxError 12: Failed to execute 'replace' on 'Location': 'http://[x/' is not a valid URL.",
+    "arrived": []
+   },
+   "javascript: href =": {
+    "step": "threw DOMException SecurityError 18: Failed to set a named property 'href' on 'Location': The current window does not have permission to navigate the target frame to 'javascript:parent.postMessage(['ran'], '*')'.",
+    "arrived": []
+   },
+   "javascript: location =": {
+    "step": "threw DOMException SecurityError 18: Failed to set a named property 'href' on 'Location': The current window does not have permission to navigate the target frame to 'javascript:parent.postMessage(['ran'], '*')'.",
+    "arrived": []
+   },
+   "javascript: replace": {
+    "step": "threw DOMException SecurityError 18: Failed to execute 'replace' on 'Location': The current window does not have permission to navigate the target frame to 'javascript:parent.postMessage(['ran'], '*')'.",
+    "arrived": []
+   }
+  },
+  "data navigates": {
+   "location =": {
+    "step": "undefined",
+    "arrived": [
+     "at OTHER/echo#location%20="
+    ]
+   },
+   "href =": {
+    "step": "undefined",
+    "arrived": [
+     "at OTHER/echo#href%20="
+    ]
+   },
+   "replace": {
+    "step": "undefined",
+    "arrived": [
+     "at OTHER/echo#replace"
+    ]
+   },
+   "same origin href =": {
+    "step": "undefined",
+    "arrived": [
+     "at ORIGIN/echo#same%20origin%20href%20="
+    ]
+   },
+   "relative href =": {
+    "step": "undefined",
+    "arrived": [
+     "at ORIGIN/echo#relative%20href%20="
+    ]
+   },
+   "kept href setter": {
+    "step": "undefined",
+    "arrived": [
+     "at OTHER/echo#kept%20href%20setter"
+    ]
+   },
+   "kept location setter": {
+    "step": "undefined",
+    "arrived": [
+     "at OTHER/echo#kept%20location%20setter"
+    ]
+   },
+   "page's href setter on it": {
+    "step": "undefined",
+    "arrived": [
+     "at OTHER/echo#page's%20href%20setter%20on%20it"
+    ]
+   },
+   "page's replace on it": {
+    "step": "undefined",
+    "arrived": [
+     "at OTHER/echo#page's%20replace%20on%20it"
+    ]
+   },
+   "page's location setter on it": {
+    "step": "undefined",
+    "arrived": [
+     "at OTHER/echo#page's%20location%20setter%20on%20it"
+    ]
+   },
+   "href = on an object of it": {
+    "step": "undefined",
+    "arrived": [
+     "at OTHER/echo#href%20=%20on%20an%20object%20of%20it"
+    ]
+   },
+   "invalid href =": {
+    "step": "threw DOMException SyntaxError 12: Failed to set a named property 'href' on 'Location': 'http://[x/' is not a valid URL.",
+    "arrived": []
+   },
+   "invalid replace": {
+    "step": "threw DOMException SyntaxError 12: Failed to execute 'replace' on 'Location': 'http://[x/' is not a valid URL.",
+    "arrived": []
+   },
+   "javascript: href =": {
+    "step": "threw DOMException SecurityError 18: Failed to set a named property 'href' on 'Location': The current window does not have permission to navigate the target frame to 'javascript:parent.postMessage(['ran'], '*')'.",
+    "arrived": []
+   },
+   "javascript: location =": {
+    "step": "threw DOMException SecurityError 18: Failed to set a named property 'href' on 'Location': The current window does not have permission to navigate the target frame to 'javascript:parent.postMessage(['ran'], '*')'.",
+    "arrived": []
+   },
+   "javascript: replace": {
+    "step": "threw DOMException SecurityError 18: Failed to execute 'replace' on 'Location': The current window does not have permission to navigate the target frame to 'javascript:parent.postMessage(['ran'], '*')'.",
+    "arrived": []
+   }
+  },
+  "kept across navigations": {
+   "same origin href": "ORIGIN/child",
+   "same location": false,
+   "kept href": "ORIGIN/child",
+   "kept replace": "function replace/1",
+   "kept ownKeys": "valueOf,ancestorOrigins,href,origin,protocol,host,hostname,port,pathname,search,hash,assign,reload,replace,toString,Symbol(Symbol.toPrimitive)",
+   "other href": "threw DOMException SecurityError 18: Failed to read a named property 'href' from 'Location': Blocked a frame with origin \"ORIGIN\" from accessing a cross-origin frame.",
+   "back same location": false,
+   "back other location": false,
+   "back href": "ORIGIN/child",
+   "kept href back": "ORIGIN/child",
+   "other href back": "threw DOMException SecurityError 18: Failed to read a named property 'href' from 'Location': An attempt was made to break through the security policy of the user agent."
+  }
+ },
+ "uncaught": [
+  "Uncaught (in promise) SecurityError: Failed to read a named property 'name' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a frame with origin \"OTHER\". Protocols, domains, and ports must match.",
+  "Uncaught (in promise) SecurityError: Failed to read a named property 'name' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a frame with origin \"SAME_SITE\". Protocols, domains, and ports must match.",
+  "Uncaught (in promise) SecurityError: Failed to read a named property 'name' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a frame with origin \"null\".  The frame requesting access has a protocol of \"http\", the frame being accessed has a protocol of \"data\". Protocols must match.",
+  "Uncaught (in promise) SecurityError: Failed to read a named property 'name' from 'Window': Blocked a frame with origin \"OTHER\" from accessing a frame with origin \"ORIGIN\". Protocols, domains, and ports must match.",
+  "Uncaught (in promise) SecurityError: Failed to read a named property 'name' from 'Window': Blocked a frame with origin \"SAME_SITE\" from accessing a frame with origin \"ORIGIN\". Protocols, domains, and ports must match.",
+  "Uncaught (in promise) SecurityError: Failed to read a named property 'name' from 'Window': Blocked a frame with origin \"null\" from accessing a frame with origin \"ORIGIN\".  The frame requesting access has a protocol of \"data\", the frame being accessed has a protocol of \"http\". Protocols must match.",
+  "Uncaught (in promise) SecurityError: Failed to read a named property 'name' from 'Window': Sandbox access violation: Blocked a frame at \"ORIGIN\" from accessing a frame at \"ORIGIN\".  The frame requesting access is sandboxed and lacks the \"allow-same-origin\" flag.",
+  "Uncaught (in promise) SecurityError: Failed to read a named property 'name' from 'Window': Sandbox access violation: Blocked a frame at \"ORIGIN\" from accessing a frame at \"null\".  The frame being accessed is sandboxed and lacks the \"allow-same-origin\" flag.",
+  "Uncaught SecurityError: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a frame with origin \"OTHER\". Protocols, domains, and ports must match.",
+  "Uncaught SecurityError: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a frame with origin \"OTHER\". Protocols, domains, and ports must match.",
+  "Uncaught SecurityError: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a frame with origin \"SAME_SITE\". Protocols, domains, and ports must match.",
+  "Uncaught SecurityError: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a frame with origin \"SAME_SITE\". The document-access policy denied access.",
+  "Uncaught SecurityError: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a frame with origin \"null\".  The frame requesting access has a protocol of \"http\", the frame being accessed has a protocol of \"data\". Protocols must match.",
+  "Uncaught SecurityError: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"ORIGIN\" from accessing a frame with origin \"null\".  The frame requesting access has a protocol of \"http\", the frame being accessed has a protocol of \"data\". Protocols must match.",
+  "Uncaught SecurityError: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"OTHER\" from accessing a frame with origin \"ORIGIN\". Protocols, domains, and ports must match.",
+  "Uncaught SecurityError: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"SAME_SITE\" from accessing a frame with origin \"ORIGIN\". Protocols, domains, and ports must match.",
+  "Uncaught SecurityError: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"null\" from accessing a frame with origin \"ORIGIN\".  The frame requesting access has a protocol of \"data\", the frame being accessed has a protocol of \"http\". Protocols must match.",
+  "Uncaught SecurityError: Failed to read a named property 'document' from 'Window': Sandbox access violation: Blocked a frame at \"ORIGIN\" from accessing a frame at \"ORIGIN\".  The frame requesting access is sandboxed and lacks the \"allow-same-origin\" flag.",
+  "Uncaught SecurityError: Failed to read a named property 'document' from 'Window': Sandbox access violation: Blocked a frame at \"ORIGIN\" from accessing a frame at \"null\".  The frame being accessed is sandboxed and lacks the \"allow-same-origin\" flag.",
+  "Uncaught SecurityError: Failed to read a named property 'document' from 'Window': Sandbox access violation: Blocked a frame at \"ORIGIN\" from accessing a frame at \"null\".  The frame being accessed is sandboxed and lacks the \"allow-same-origin\" flag."
+ ]
+}
