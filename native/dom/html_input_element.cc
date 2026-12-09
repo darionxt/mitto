@@ -919,26 +919,34 @@ Node* HTMLInputElement::CloneWithoutChildren(Document& document) const {
   // That asks the copy's bloom filter first, to which the loop adds the bits
   // of each attribute's name, and then of a class attribute's class names, in
   // turn, so it finds a value attribute that came before the type attribute,
-  // and one that came after only when the bits so far cover its name's.
+  // and one that came after only when the bits so far cover its name's. The
+  // bits count only up to the type attribute of a copy that may warn, which
+  // UpdateType()'s last branch gives one with a value attribute, as the copy's
+  // value is not dirty yet, and a value mode of value other than text's.
   const std::u16string* const value = input->FindAttribute(u"value");
+  const bool may_warn =
+      value && input->GetInputType().FormControlTypeAsString() != u"text" &&
+      input->GetInputType().GetValueMode() == InputType::ValueMode::kValue;
   uint32_t bloom = 0;
   bool type_seen = false;
   for (const Attribute& attribute : input->attributes()) {
-    bloom |= FilterForString(base::ToUpperASCII(attribute.name.local_name));
+    const bool counts = may_warn && !type_seen;
+    if (counts) {
+      bloom |= FilterForString(base::ToUpperASCII(attribute.name.local_name));
+    }
     if (attribute.name.namespace_uri) {
       continue;
     }
     if (attribute.name.local_name == u"type") {
       type_seen = true;
-      // UpdateType()'s last branch, as the copy's value is not dirty yet.
       const uint32_t value_filter = FilterForString(u"VALUE");
-      if (value && (bloom & value_filter) == value_filter &&
-          input->GetInputType().FormControlTypeAsString() != u"text" &&
-          input->GetInputType().GetValueMode() ==
-              InputType::ValueMode::kValue) {
+      if (counts && (bloom & value_filter) == value_filter) {
         input->GetInputType().WarnIfValueIsInvalid(*value);
       }
     } else if (attribute.name.local_name == u"class") {
+      if (!counts) {
+        continue;
+      }
       // Element::ClassAttributeChanged(), whose class names a document in
       // quirks mode folds to lower case.
       const std::u16string folded = input->GetDocument().InQuirksMode()
