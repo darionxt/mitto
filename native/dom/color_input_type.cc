@@ -33,6 +33,7 @@
 #include "base/strings/string_util.h"
 #include "mitto/css/color.h"
 #include "mitto/css/css_parser.h"
+#include "mitto/dom/html_input_element.h"
 
 namespace mitto {
 
@@ -70,6 +71,20 @@ std::u16string ColorInputType::SanitizeValue(
         Color::FromRGBA32(color.MakeOpaque().Rgb()).SerializeAsCanvasColor());
   }
   return kFallbackColorValue;
+}
+
+// A valid CSS color that is not in the form #rrggbb, such as red, warns too.
+// Blink gives the message of #rrggbb only with InputTypeColorEnhancements and
+// ColorInputAcceptsCSSColors both off, and the latter is on in Chrome 157.
+void ColorInputType::WarnIfValueIsInvalid(std::u16string_view value) const {
+  if (base::EqualsCaseInsensitiveASCII(value,
+                                       GetElement().SanitizeValue(value))) {
+    return;
+  }
+  AddWarningToConsole(
+      "The specified value {} does not conform to the required format.  The "
+      "value must be a valid CSS color.",
+      value);
 }
 
 bool ColorInputType::SupportsRequired() const {

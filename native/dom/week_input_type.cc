@@ -58,6 +58,16 @@ StepRange WeekInputType::CreateStepRange(
       Decimal::FromDouble(DateComponents::MaximumWeek()), step_description);
 }
 
+void WeekInputType::WarnIfValueIsInvalid(std::u16string_view value) const {
+  if (value != GetElement().SanitizeValue(value)) {
+    AddWarningToConsole(
+        "The specified value {} does not conform to the required format.  The "
+        "format is \"yyyy-Www\" where yyyy is year in four or more digits, and "
+        "ww is 01-53.",
+        value);
+  }
+}
+
 bool WeekInputType::ParseToDateComponentsInternal(std::u16string_view string,
                                                   DateComponents* out) const {
   DCHECK(out);
