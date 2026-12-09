@@ -31,6 +31,18 @@ void SessionStorageBuckets::Ask(PageStorageBucketCall call, Answer answer) {
   if (host_ == 0) {
     return;
   }
+  // What a kept document asks from a task that ran after it froze, as
+  // StorageBucketManager's open(), keys() and delete() post, waits until it
+  // comes back, as that task waits in Chrome's frozen queue, since the library
+  // leaves a kept document's questions unheard.
+  if (frozen_) {
+    frozen_->HoldTaskOf(
+        runner_,
+        base::BindOnce(&SessionStorageBuckets::Ask, weak_factory_.GetWeakPtr(),
+                       std::move(call), std::move(answer)),
+        /*delayed=*/false);
+    return;
+  }
   // A StorageBucket is what a document holds of it.
   used_ |= call.op == StorageBucketCallOp::kOpen;
   const uint64_t question =

@@ -284,6 +284,11 @@ void SessionCacheStorage::HandleAnswer(PageCacheStorageAnswer answer) {
       call.body = answer.body;
       call.bytes = bytes.substr(0, size);
       bytes.erase(0, size);
+      // Once its last part has gone, its bytes go too, though the put's
+      // promise, which drops it, may wait for a kept document to come back.
+      if (bytes.empty()) {
+        std::string().swap(bytes);
+      }
       Send(call);
       return;
     }

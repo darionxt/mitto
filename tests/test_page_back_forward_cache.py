@@ -1563,6 +1563,7 @@ def test_a_page_that_used_its_storage_is_kept_and_uses_it_again(
             "document.addEventListener('freeze', () => {"
             " navigator.storage.estimate().then(() => log.push('estimated'));"
             " caches.open('d').then(() => log.push('opened'));"
+            " navigator.storageBuckets.open('e').then(() => log.push('bucket'));"
             " cache.put('/y', new Response('y')).then(() => log.push('put')); });"
             " window.marker = 1; location.href = '/b'; 0"
         )
@@ -1575,11 +1576,12 @@ def test_a_page_that_used_its_storage_is_kept_and_uses_it_again(
         )
         page.evaluate("history.back()")
         assert _next_document(page) == PageNavigation(url=first, status=200, restored=True)
-        _poll(page, "log.length >= 10")
+        _poll(page, "log.length >= 11")
         marker, log = page.evaluate("[window.marker, log]")
         assert marker == 1
         assert log[: len(_KEPT_AND_BACK)] == _KEPT_AND_BACK
-        assert sorted(log[len(_KEPT_AND_BACK) :]) == ["estimated", "opened", "put"]
+        # A bucket's open goes from a task that waits for the page to come back, as the task waits in Chrome.
+        assert sorted(log[len(_KEPT_AND_BACK) :]) == ["bucket", "estimated", "opened", "put"]
         assert page.evaluate("cache.match('/y').then(response => response.text())") == "y"
         assert page.evaluate("bucket.estimate().then(estimate => typeof estimate.usage)") == "number"
 
