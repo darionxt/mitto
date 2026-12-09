@@ -753,6 +753,8 @@ source_set("dom") {
     "referrer_script_info.h",
     "remote_window.cc",
     "remote_window.h",
+    "render_blocking_resource_manager.cc",
+    "render_blocking_resource_manager.h",
     "request.cc",
     "request.h",
     "reset_input_type.cc",

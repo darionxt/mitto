@@ -22,6 +22,7 @@
 #include "mitto/dom/module_pending_script.h"
 #include "mitto/dom/module_script.h"
 #include "mitto/dom/pending_import_map.h"
+#include "mitto/dom/render_blocking_resource_manager.h"
 #include "mitto/dom/resource_fetcher.h"
 #include "mitto/dom/script_element_base.h"
 #include "mitto/dom/script_fetch_options.h"
@@ -450,8 +451,10 @@ PendingScript* ScriptLoader::PrepareScript(ParserBlockingInlineOption option) {
       case ScriptTypeAtPrepare::kModule: {
         // Step 31.7: block rendering on el.
         if (potentially_render_blocking) {
-          element_document.AddPendingRenderBlockingScript(
-              ScriptElement().AsElement());
+          if (RenderBlockingResourceManager* const manager =
+                  element_document.GetRenderBlockingResourceManager()) {
+            manager->AddPendingScript(ScriptElement().AsElement());
+          }
         }
         // Step 31.11.B: fetch an external module script graph, whose
         // integrity metadata is the import map's for the URL without an
@@ -475,8 +478,10 @@ PendingScript* ScriptLoader::PrepareScript(ParserBlockingInlineOption option) {
         // Step 31.7: block rendering on el, which Blink does ahead of the
         // steps of each type.
         if (potentially_render_blocking) {
-          element_document.AddPendingRenderBlockingScript(
-              ScriptElement().AsElement());
+          if (RenderBlockingResourceManager* const manager =
+                  element_document.GetRenderBlockingResourceManager()) {
+            manager->AddPendingScript(ScriptElement().AsElement());
+          }
         }
         // Chrome's intervention against a script of another site that
         // blocks the parser and that document.write() inserted.
@@ -543,8 +548,10 @@ PendingScript* ScriptLoader::PrepareScript(ParserBlockingInlineOption option) {
             params, modulator, options, start_line, start_column);
         // Step 31.7: block rendering on el.
         if (potentially_render_blocking) {
-          element_document.AddPendingRenderBlockingScript(
-              ScriptElement().AsElement());
+          if (RenderBlockingResourceManager* const manager =
+                  element_document.GetRenderBlockingResourceManager()) {
+            manager->AddPendingScript(ScriptElement().AsElement());
+          }
         }
         auto* const module_tree_client =
             bindings::MakeGarbageCollected<ModulePendingScriptTreeClient>();
