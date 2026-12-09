@@ -544,8 +544,9 @@ def _kind_error(suffix: str, text: str) -> str | None:
     or it is of a kind that holds no notice but has a copyright line."""
     if suffix in _NO_NOTICES:
         for line in text.splitlines():
-            content = re.sub(r"^[\s{}#*/!<>%-]+", "", line)
-            if _starts_notice(content) or content.lower().startswith("copyright"):
+            if re.match(r"\W*copyright\b", line, re.IGNORECASE) or _starts_notice(
+                re.sub(r"^[\s{}#*/!<>%\"'-]+", "", line)
+            ):
                 return f"a {suffix} file holds no notice, but this one has a copyright line"
         return None
     if _marker(suffix) is None and suffix not in _XML_COMMENTS | _PLAIN_TEXT:
@@ -868,7 +869,8 @@ def write(record: Record, files: Sequence[upstream.PortFile], root: Path = upstr
     """Puts the notices of their upstream files into each port that lacks one of them, and returns those ports.
 
     Raises:
-        NoticeError: If a port names an upstream file that the record does not hold, or its notices cannot be replaced.
+        NoticeError: If a port names an upstream file that the record does not hold, its notices do not start it, as
+            check wants them to, or they cannot be replaced.
     """
     written: list[PurePosixPath] = []
     for port, paths in sources(files).items():
@@ -878,9 +880,12 @@ def write(record: Record, files: Sequence[upstream.PortFile], root: Path = upstr
         file = root / port
         text = file.read_text(encoding="utf-8")
         notices = [notice for path in paths for notice in record.notices[path]]
-        if not _missing(text, port.suffix, notices):
-            continue
         try:
+            titles = [_title(notice.lines) for notice in notices]
+            if error := _misplaced(text, _found_in(_comment_lines(text, port.suffix)), titles):
+                raise NoticeError(error)
+            if not _missing(text, port.suffix, notices):
+                continue
             new_text = with_notices(text, port.suffix, notices)
         except NoticeError as error:
             raise NoticeError(f"{port}:{error}") from None

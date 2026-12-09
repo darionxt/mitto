@@ -513,6 +513,7 @@ def test_record_reads_an_inc_file(tmp_path: Path) -> None:
         ("a/b.txt", "Copyright 2020 Someone\n", "cannot read the notices of a .txt file"),
         ("a/b.tmpl", "{# Copyright 2020 Someone #}\n", "holds no notice, but this one has a copyright line"),
         ("a/b.tmpl", "{# (c) 2020 Example Corp. #}\n", "holds no notice, but this one has a copyright line"),
+        ("a/b.csv", '"Copyright 2020 Example Corp.",x\n', "holds no notice, but this one has a copyright line"),
     ],
 )
 def test_record_refuses_a_file_whose_notices_it_cannot_read(tmp_path: Path, path: str, text: str, error: str) -> None:
@@ -911,6 +912,18 @@ def test_write_puts_the_notices_into_the_ports_that_lack_them(tmp_path: Path) ->
     assert upstream_notices.write(record, files, tmp_path) == [PurePosixPath("a.h")]
     assert upstream_notices.problems(record, files, tmp_path) == []
     assert upstream_notices.write(record, files, tmp_path) == []
+
+
+def test_write_refuses_a_port_whose_notices_do_not_start_it_though_it_lacks_none(tmp_path: Path) -> None:
+    text = line_comments(
+        *chromium(2014).lines, *CHROMIUM_LICENCE, "", "What this file does.", "", *BSD.lines, "", *BSD.text
+    )
+    (tmp_path / "a.h").write_text(text, encoding="utf-8")
+    record = Record("1", {"net/a.h": (chromium(2014), BSD)})
+
+    with pytest.raises(NoticeError, match="no upstream notice has the title"):
+        upstream_notices.write(record, [port("a.h", "net/a.h")], tmp_path)
+    assert (tmp_path / "a.h").read_text(encoding="utf-8") == text
 
 
 def test_write_refuses_an_upstream_file_that_the_record_lacks(tmp_path: Path) -> None:
