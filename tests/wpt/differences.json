@@ -4502,7 +4502,6 @@
 {"test": "fetch/metadata/generated/serviceworker.https.sub.html", "subtest": "sec-fetch-user - no options - updating", "chrome": "PASS", "mitto": "FAIL: promise_test: Unhandled rejection with value: object \"Error: Failed to query for recorded headers.\"", "owner": "out"},
 {"test": "fetch/metadata/paint-worklet.https.html", "subtest": null, "chrome": "5 subtests", "mitto": "1 subtests", "owner": "M9"},
 {"test": "fetch/metadata/paint-worklet.https.html", "subtest": "The fetch metadata for paint worklet", "chrome": "PASS", "mitto": "FAIL: assert_not_equals: got disallowed value \"No header has been recorded\"", "owner": "M9"},
-{"test": "fetch/metadata/preload.https.sub.html", "subtest": null, "chrome": "OK", "mitto": "TIMEOUT", "owner": "#615"},
 {"test": "fetch/metadata/report.https.sub.html", "subtest": null, "chrome": "OK", "mitto": "TIMEOUT", "owner": "out"},
 {"test": "fetch/metadata/serviceworker-accessors.https.sub.html", "subtest": null, "chrome": "5 subtests", "mitto": "1 subtests", "owner": "out"},
 {"test": "fetch/metadata/serviceworker-accessors.https.sub.html", "subtest": "Sec-Fetch headers in Service Worker fetch handler.", "chrome": "PASS", "mitto": "FAIL: promise_test: Unhandled rejection with value: object \"Error: wait_for_state needs a ServiceWorker object to be passed.\"", "owner": "out"},
