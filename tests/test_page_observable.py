@@ -4,14 +4,23 @@ Both have behaviour, Blink's, in native/dom: the constructor, subscribe() with a
 a Subscriber's next(), error(), complete(), addTeardown(), active and signal, errors reported to the window, and a
 subscription that later subscribe() calls join while it is active. Each expected value is what Chrome for Testing
 157.0.8103.79 gave for the same script. These run where MITTO_PAGE_PROGRAM names the Page program, as
-tests/test_page_program.py does.
+tests/test_page_program.py does, but for those across realms, which run on a Page that a Session opens and so need the
+native library beside the Page program.
 """
 
+import http.server
 import os
 import subprocess
+import threading
+from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
+
+import mitto
+from mitto import _native
+from tests.local_server import QuietServer
 
 _PROGRAM_ENV_VAR = "MITTO_PAGE_PROGRAM"
 _TIMEOUT_SECONDS = 60
@@ -233,3 +242,62 @@ AFTER_A_COLLECTION = {
 @pytest.mark.parametrize(("script", "chrome"), list(AFTER_A_COLLECTION.values()), ids=list(AFTER_A_COLLECTION))
 def test_a_collection_does_to_a_subscription_what_chrome_does(program: Path, script: str, chrome: str) -> None:
     assert _evaluate(program, script, "--js-flags=--expose-gc") == chrome
+
+
+# A frame's Observable subscribed to with the page's subscribe(): the producer gets a Subscriber of its own realm, whatever
+# the receiver's. A frame needs a document that a Session loads, so these run on a Page that a Session opens at
+# 127.0.0.1, which serves the document of the recording.
+_DOCUMENT = b"<!doctype html><title>t</title><body>"
+ACROSS_REALMS = {
+    "the producer gets a Subscriber of its own realm, whatever the receiver's": (
+        "const frame = document.createElement('iframe'); frame.srcdoc = '';"
+        " await new Promise((resolve) => { frame.onload = resolve; document.body.append(frame); });"
+        " const w = frame.contentWindow;"
+        " let ours; Observable.prototype.subscribe.call(new w.Observable((s) => { ours = s; }));"
+        " let theirs; const make = w.eval('(f) => (s) => f(s)');"
+        " Observable.prototype.subscribe.call(new w.Observable(make((s) => { theirs = s; })));"
+        " return [ours instanceof Subscriber, ours instanceof w.Subscriber, theirs instanceof Subscriber,"
+        " theirs instanceof w.Subscriber].join()",
+        "value: true,false,false,true",
+    ),
+}
+
+
+@pytest.fixture
+def page_url() -> Iterator[str]:
+    """Serve the document of the recording at 127.0.0.1, and return its URL."""
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(_DOCUMENT)))
+            self.end_headers()
+            self.wfile.write(_DOCUMENT)
+
+        def log_message(self, format: str, *args: Any) -> None:
+            pass
+
+    server = QuietServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{server.server_port}/"
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+@pytest.mark.parametrize(("script", "chrome"), list(ACROSS_REALMS.values()), ids=list(ACROSS_REALMS))
+def test_an_observable_across_realms_does_what_chrome_does(
+    native_library: Any, page_url: str, script: str, chrome: str
+) -> None:
+    library_path = _native.find_library()
+    assert library_path is not None
+    if not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
+        pytest.skip("no Page program beside the library")
+    with (
+        mitto.Session() as session,
+        session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page,  # pyright: ignore[reportPrivateUsage]
+    ):
+        assert page.evaluate(wrap(script)) == chrome

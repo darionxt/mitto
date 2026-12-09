@@ -10,6 +10,7 @@
 #include <variant>
 
 #include "base/check.h"
+#include "mitto/bindings/per_context_data.h"
 #include "mitto/bindings/v8_observable.h"
 #include "mitto/dom/abort_signal.h"
 #include "mitto/dom/execution_context.h"
@@ -188,7 +189,8 @@ void Observable::SubscribeInternal(ExecutionContext* script_state,
     subscribe_delegate_->OnSubscribe(subscriber, script_state);
     return;
   }
-  // The subscriber, of the callback's relevant realm.
+  // The subscriber, wrapped in the callback's relevant realm, as Blink
+  // converts a callback's arguments, whatever the receiver's realm.
   v8::Local<v8::Context> relevant;
   if (!subscribe_callback_->RelevantContext(isolate).ToLocal(&relevant)) {
     return;
@@ -196,6 +198,7 @@ void Observable::SubscribeInternal(ExecutionContext* script_state,
   v8::Local<v8::Value> arguments[1];
   {
     const v8::Context::Scope relevant_scope(relevant);
+    const bindings::ReceiverRealmScope subscriber_realm(isolate, relevant);
     arguments[0] = subscriber->ToV8(isolate);
   }
   // InvokeAndCatch(): what the subscribe callback throws goes to the
