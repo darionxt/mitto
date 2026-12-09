@@ -9,6 +9,7 @@
 #include "mitto/bindings/v8_html_script_element.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/event.h"
+#include "mitto/dom/render_blocking_resource_manager.h"
 #include "mitto/dom/script_loader.h"
 #include "mitto/dom/trusted_types_util.h"
 #include "url/gurl.h"
@@ -293,8 +294,10 @@ void HTMLScriptElement::RemovedFrom(Node& insertion_point) {
   // Blink's RemovedFrom(), while the element is still its document's, before
   // another document adopts it. A script that moveBefore() moves keeps
   // blocking.
-  if (!GetDocument().StatePreservingAtomicMoveInProgress()) {
-    GetDocument().RemovePendingRenderBlockingScript(*this);
+  RenderBlockingResourceManager* const manager =
+      GetDocument().GetRenderBlockingResourceManager();
+  if (manager && !GetDocument().StatePreservingAtomicMoveInProgress()) {
+    manager->RemovePendingScript(*this);
   }
 }
 
@@ -326,8 +329,12 @@ void HTMLScriptElement::AttributeChanged(const QualifiedName& name,
     loader_->HandleSourceAttribute(new_value ? *new_value : std::u16string());
   } else if (name.local_name == u"async") {
     loader_->HandleAsyncAttribute();
-  } else if (name.local_name == u"blocking" && !IsPotentiallyRenderBlocking()) {
-    GetDocument().RemovePendingRenderBlockingScript(*this);
+  } else if (name.local_name == u"blocking") {
+    RenderBlockingResourceManager* const manager =
+        GetDocument().GetRenderBlockingResourceManager();
+    if (manager && !IsPotentiallyRenderBlocking()) {
+      manager->RemovePendingScript(*this);
+    }
   }
 }
 

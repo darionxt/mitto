@@ -282,6 +282,53 @@ _CASES["render_blocking_adopted"] = Case(
         "/r.js": _js("log('r ' + current());", hold="go"),
     }
 )
+# What script.blocking reflects and supports, and that a script that a script inserts before the body with blocking
+# set to render through it holds back the first frame as the parser's does: a classic one, an external module and an
+# inline module until the module it imports has run, each released 100 ms after the one before.
+_INSERT_BLOCKING = (
+    "function insert(attributes, text) { const s = document.createElement('script');"
+    " Object.assign(s, attributes); s.blocking = 'render'; if (text) s.textContent = text;"
+    " document.head.append(s); return s; }"
+)
+_FRAME_AFTER_BODY = (
+    "<body><p>text</p><script>log('body');"
+    " requestAnimationFrame(() => { log('frame'); setTimeout(() => finish(logged), 300); });"
+    " setTimeout(() => mark('go'), 200);</script>"
+)
+_CASES["render_blocking_inserted"] = Case(
+    {
+        "/": _page(
+            f"<script>{_INSERT_BLOCKING}"
+            "const s = insert({id: 'r', src: '/r.js'});"
+            "log(s.blocking.value + ' ' + s.getAttribute('blocking') + ' ' + s.blocking.supports('render') + ' '"
+            " + s.blocking.supports('asdf'));"
+            "insert({id: 'm', type: 'module', src: '/m.js'});"
+            "insert({type: 'module'}, \"import '/i.js'; log('inline ' + current());\");"
+            f"</script>{_FRAME_AFTER_BODY}"
+        ),
+        "/r.js": _js("log('r ' + current()); setTimeout(() => mark('m'), 100);", hold="go"),
+        "/m.js": _js("log('m ' + current()); setTimeout(() => mark('i'), 100);", hold="m"),
+        "/i.js": _js("log('i ' + current());", hold="i"),
+    }
+)
+# Setting script.blocking to the empty string lets the first frame go, and one that a script inserts in the body
+# holds back nothing.
+_CASES["render_blocking_inserted_dropped"] = Case(
+    {
+        "/": _page(
+            f"<script>{_INSERT_BLOCKING}"
+            "insert({id: 'r', src: '/r.js'}).blocking = '';"
+            "insert({type: 'module'}, \"import '/i.js'; log('inline ' + current());\").blocking.remove('render');"
+            "</script>"
+            "<body><p>text</p><script>log('body'); insert({id: 'b', src: '/b.js'});"
+            " requestAnimationFrame(() => { log('frame'); mark('go'); setTimeout(() => finish(logged), 300); });"
+            "</script>"
+        ),
+        "/r.js": _js("log('r ' + current()); mark('r');", hold="go"),
+        "/b.js": _js("log('b ' + current()); mark('b');", hold="r"),
+        "/i.js": _js("log('i ' + current());", hold="b"),
+    }
+)
 
 # Which types and languages run, nomodule, event and for, and HTMLScriptElement.supports().
 _TYPES = [
@@ -682,6 +729,23 @@ _CHROME: dict[str, list[str]] = {
         "pagereveal",
         "frame",
         "r r",
+    ],
+    "render_blocking_inserted": [
+        "render render true false",
+        "body",
+        "r r",
+        "m null",
+        "i null",
+        "inline null",
+        "frame",
+    ],
+    "render_blocking_inserted_dropped": [
+        "body",
+        "frame",
+        "r r",
+        "b b",
+        "i null",
+        "inline null",
     ],
     "script_types": [
         "no type",
