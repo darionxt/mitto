@@ -1361,6 +1361,9 @@ class Document : public Node {
   cppgc::Member<DocumentLoadTiming> load_timing_;
   base::RepeatingClosure did_dispatch_load_event_;
   base::RepeatingClosure update_favicon_url_;
+  // Whether the load event has been dispatched and its listeners have run,
+  // which a load that stops does not do, though it finishes.
+  bool load_event_dispatched_ = false;
   // A document that no parser loads has finished parsing and loading, as
   // Blink's starts.
   ParsingState parsing_state_ = ParsingState::kFinishedParsing;

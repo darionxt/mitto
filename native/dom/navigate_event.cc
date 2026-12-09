@@ -404,6 +404,8 @@ void NavigateEvent::MaybeCommitImmediately() {
     CommitNow();
     return;
   }
+  // The frame's progress starts for the precommit handlers.
+  progress_started_ = window_->GetFrame() && !window_->GetFrame()->IsLoading();
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
   std::vector<v8::TracedReference<v8::Function>> handlers;
   handlers.swap(precommit_handlers_);
@@ -441,7 +443,9 @@ void NavigateEvent::CommitNow() {
     return;
   }
   intercept_state_ = InterceptState::kCommitted;
-  progress_started_ = window_->GetFrame() && !window_->GetFrame()->IsLoading();
+  // DocumentLoader::UpdateForSameDocumentNavigation() starts it otherwise.
+  progress_started_ = progress_started_ || (window_->GetFrame() &&
+                                            !window_->GetFrame()->IsLoading());
   Navigation* const navigation = window_->Navigation();
   // popstate for a traversal, and for a navigation to a fragment that no
   // navigate() asked for.
@@ -507,13 +511,18 @@ void NavigateEvent::ReactDone(bool fulfilled, v8::Local<v8::Value> reason) {
   } else {
     Abort(reason);
   }
-  // FrameLoader::DidFinishNavigation(): the progress that the commit started
-  // completes once nothing else loads, which tells the browser of the icons
-  // again.
+  // FrameLoader::DidFinishNavigation(): the progress that the navigation
+  // started completes once nothing else loads.
   if (progress_started_ && window_ && window_->HasContext() &&
       window_->GetFrame() && !window_->GetFrame()->IsLoading()) {
-    window_->GetDocument().UpdateFaviconURL();
+    CompleteProgress();
   }
+}
+
+void NavigateEvent::CompleteProgress() {
+  // ProgressTracker::ProgressCompleted() tells the browser of the icons again.
+  progress_started_ = false;
+  window_->GetDocument().UpdateFaviconURL();
 }
 
 void NavigateEvent::Abort(v8::Local<v8::Value> reason) {
@@ -525,6 +534,16 @@ void NavigateEvent::Abort(v8::Local<v8::Value> reason) {
   controller_->Abort(reason);
   if (navigation->OngoingNavigateEvent() == previous) {
     navigation->ClearOngoingNavigateEvent(previous);
+  }
+  // The frame's progress completes for a navigation that committed, or that
+  // its precommit handlers hold, unless a listener canceled it.
+  if (!DefaultPrevented() && window_->HasContext()) {
+    const Frame* const frame = window_->GetFrame();
+    if (intercept_state_ == InterceptState::kCommitted ||
+        (intercept_state_ == InterceptState::kIntercepted &&
+         (progress_started_ || (frame && frame->IsLoading())))) {
+      CompleteProgress();
+    }
   }
   navigation->DidAbort(reason);
 }

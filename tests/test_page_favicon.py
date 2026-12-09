@@ -221,6 +221,8 @@ def test_a_touch_icon_and_an_icon_for_other_media_ask_for_nothing(
 
     with _open_page(session, url) as page:
         assert server.wait_for_path("/icons/a.png", _ICON_SECONDS)
+        # Once its download has ended, which a new list would otherwise drop.
+        _settle(page, 0.5)
         _run(page, "add('/icons/t.png', 'apple-touch-icon'); add('/icons/b.png', 'icon', 'print')")
         _settle(page)
 
@@ -367,6 +369,58 @@ def test_an_intercepted_navigation_tells_of_the_icons_again_as_it_finishes(
         _settle(page)
 
     assert _icons(server) == ["/icons/a.png", "/icons/a.png"]
+
+
+@pytest.mark.parametrize(
+    ("abort", "count"),
+    [
+        # The navigation that the first one is waiting on when window.stop() ends it.
+        pytest.param("window.stop()", 2, id="stopped"),
+        # Another, whose listener cancels it, ends the first as it starts.
+        pytest.param("location.hash = 'next'", 2, id="superseded"),
+        pytest.param("", 1, id="ongoing"),
+    ],
+)
+def test_an_intercepted_navigation_that_ends_once_it_committed_tells_of_the_icons_again(
+    session: mitto.Session, server: RecordingServer, abort: str, count: int
+) -> None:
+    held = _held_icon(server, "/icons/a.png")
+    url = server.page("/", "<head><link rel=icon href=/icons/a.png></head><p>icon</p>")
+
+    with _open_page(session, url) as page:
+        assert server.wait_for_path("/icons/a.png", _ICON_SECONDS)
+        # The first navigation commits and never finishes, and any after it is canceled.
+        _run(
+            page,
+            "let first = true; navigation.addEventListener('navigate', event => {"
+            " if (first) { first = false; event.intercept({handler: () => new Promise(() => {})}); }"
+            " else { event.preventDefault(); } });"
+            " navigation.navigate('/other').finished.catch(() => {})",
+        )
+        _settle(page, 0.5)
+        _run(page, abort)
+        _settle(page, 0.5)
+        held.set()
+        assert _wait_for_count(server, "/icons/a.png", count)
+        _settle(page)
+
+    assert _icons(server) == ["/icons/a.png"] * count
+
+
+def test_a_page_that_stopped_its_own_load_asks_for_no_icon_it_adds_later(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    server.image("/favicon.ico", png(16, 16))
+    server.image("/icons/a.png", png(16, 16))
+    url = server.page("/", "<p>before</p><script>window.stop()</script><p>after</p>")
+
+    # Chrome's browser never hears that its load event was dispatched, which it waits for.
+    with _open_page(session, url) as page:
+        _settle(page, 0.5)
+        _run(page, "add('/icons/a.png')")
+        _settle(page)
+
+    assert _icons(server) == []
 
 
 def test_an_icon_link_added_in_a_frame_asks_for_nothing(session: mitto.Session, server: RecordingServer) -> None:

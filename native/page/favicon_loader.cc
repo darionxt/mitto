@@ -494,6 +494,10 @@ void UpdateFaviconURL(Document& document) {
                      std::move(favicons), size_t{0}));
 }
 
+void DidCommitNavigation(Document& document) {
+  StartOver(document);
+}
+
 void DidNavigateWithinDocument(Document& document) {
   // FetchFavicon() leaves alone a navigation within the document that keeps
   // its URL.

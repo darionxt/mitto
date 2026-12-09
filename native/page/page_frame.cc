@@ -3644,6 +3644,10 @@ void PageFrame::RestoreDocument(DocumentLoader& loader) {
   window.SetNavigationClient(this);
   window.SetBackForwardCacheEviction(base::RepeatingClosure());
   runner_->sender()->SendDocumentRestored(window.DocumentId());
+  // ContentFaviconDriver::DidFinishNavigation() of the top-level frame.
+  if (!parent_) {
+    DidCommitNavigation(window.GetDocument());
+  }
   // The Session's storage answers the restored document again, as its hosts
   // had followed the one before it.
   SetStorageDocument(window.DocumentId());

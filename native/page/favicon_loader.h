@@ -31,9 +31,14 @@ class Document;
 // image comes of it. A data: icon fetches nothing.
 void UpdateFaviconURL(Document& document);
 
-// FaviconHandler::FetchFavicon() for a navigation within the top-level
-// frame's `document` to another URL: the search starts over, and drops what
-// the one before would still bring, as the next list counts as new.
+// FaviconHandler::FetchFavicon() for a navigation of the top-level frame to
+// `document`, a new one or one that the back/forward cache kept: the search
+// starts over, and drops what the one before would still bring, as the next
+// list counts as new.
+void DidCommitNavigation(Document& document);
+
+// The same for a navigation within the top-level frame's `document` to
+// another URL.
 void DidNavigateWithinDocument(Document& document);
 
 }  // namespace mitto

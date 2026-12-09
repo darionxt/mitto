@@ -325,8 +325,9 @@ void DocumentLoader::CommitResponse(const PageResponseStarted& response) {
   document_->SetDidDispatchLoadEvent(base::BindRepeating(
       &DocumentLoader::DidDispatchLoadEvent, weak_factory_.GetWeakPtr()));
   // The top-level document tells the browser of its icons as they change, as
-  // a frame's has no favicon.
+  // a frame's has no favicon, and the browser's favicon driver starts over.
   if (!frame_->Parent()) {
+    DidCommitNavigation(*document_);
     document_->SetUpdateFaviconURL(base::BindRepeating(
         [](const cppgc::WeakPersistent<Document>& document) {
           if (document) {
