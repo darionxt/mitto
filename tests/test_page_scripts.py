@@ -318,11 +318,11 @@ _CASES["render_blocking_inserted_dropped"] = Case(
         "/": _page(
             f"<script>{_INSERT_BLOCKING}"
             "insert({id: 'r', src: '/r.js'}).blocking = '';"
-            "insert({type: 'module'}, \"import '/i.js'; log('inline ' + current());\").blocking.remove('render');"
+            "insert({type: 'module'}, \"import '/i.js'; log('inline ' + current()); finish(logged);\")"
+            ".blocking.remove('render');"
             "</script>"
             "<body><p>text</p><script>log('body'); insert({id: 'b', src: '/b.js'});"
-            " requestAnimationFrame(() => { log('frame'); mark('go'); setTimeout(() => finish(logged), 300); });"
-            "</script>"
+            " requestAnimationFrame(() => { log('frame'); mark('go'); });</script>"
         ),
         "/r.js": _js("log('r ' + current()); mark('r');", hold="go"),
         "/b.js": _js("log('b ' + current()); mark('b');", hold="r"),

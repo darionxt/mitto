@@ -255,8 +255,9 @@ bool HTMLScriptElement::NomoduleAttributeValue() const {
 }
 
 bool HTMLScriptElement::IsPotentiallyRenderBlocking() const {
-  if (const std::optional<std::u16string> blocking =
-          GetAttribute(u"blocking")) {
+  // The attribute of no namespace that `blocking` reflects, as Blink's
+  // BlockingAttribute::HasRenderToken() reads it.
+  if (const std::u16string* const blocking = FindAttribute(u"blocking")) {
     for (const std::u16string_view token :
          base::SplitStringPiece(*blocking, u" \t\n\f\r", base::KEEP_WHITESPACE,
                                 base::SPLIT_WANT_NONEMPTY)) {

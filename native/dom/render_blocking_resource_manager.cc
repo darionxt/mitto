@@ -4,6 +4,9 @@
 
 #include "mitto/dom/render_blocking_resource_manager.h"
 
+#include <stddef.h>
+
+#include "base/check.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 
@@ -11,11 +14,12 @@ namespace mitto {
 
 namespace {
 
-// Whether `items` holds `element`, and so whether Blink's set would.
+// Whether `items` holds `element`, and so whether Blink's set would. Nothing
+// here allocates, so the collector cannot run while it reads.
 bool HoldsElement(const WeakHeapVector<Element>& items,
                   const Element& element) {
-  for (const Element* const item : items.ToVector()) {
-    if (item == &element) {
+  for (size_t i = 0; i < items.size(); ++i) {
+    if (items[i] == &element) {
       return true;
     }
   }
@@ -25,8 +29,8 @@ bool HoldsElement(const WeakHeapVector<Element>& items,
 // Whether `items` holds an element that the collector has not taken, as
 // Blink's set of weak members drops those.
 bool HoldsAny(const WeakHeapVector<Element>& items) {
-  for (const Element* const item : items.ToVector()) {
-    if (item) {
+  for (size_t i = 0; i < items.size(); ++i) {
+    if (items[i]) {
       return true;
     }
   }
@@ -70,9 +74,9 @@ bool RenderBlockingResourceManager::AddPendingStylesheet(Element& owner) {
   if (document_->Body()) {
     return false;
   }
-  if (!HoldsElement(pending_stylesheet_owner_nodes_, owner)) {
-    pending_stylesheet_owner_nodes_.push_back(&owner);
-  }
+  // The owner's pending sheet type lets it add its sheet once.
+  DCHECK(!HoldsElement(pending_stylesheet_owner_nodes_, owner));
+  pending_stylesheet_owner_nodes_.push_back(&owner);
   return true;
 }
 
@@ -86,9 +90,11 @@ bool RenderBlockingResourceManager::RemovePendingStylesheet(
 }
 
 void RenderBlockingResourceManager::AddPendingScript(Element& script) {
-  if (document_->Body() || HoldsElement(pending_scripts_, script)) {
+  if (document_->Body()) {
     return;
   }
+  // A script is prepared once, which adds it at most once.
+  DCHECK(!HoldsElement(pending_scripts_, script));
   pending_scripts_.push_back(&script);
 }
 
