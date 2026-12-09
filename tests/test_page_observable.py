@@ -244,8 +244,8 @@ def test_a_collection_does_to_a_subscription_what_chrome_does(program: Path, scr
     assert _evaluate(program, script, "--js-flags=--expose-gc") == chrome
 
 
-# A frame's Observable subscribed to with the page's subscribe(): the producer gets a Subscriber of its own realm, whatever
-# the receiver's. A frame needs a document that a Session loads, so these run on a Page that a Session opens at
+# A frame's Observable and Subscriber with the page's methods: the producer gets a Subscriber of its own realm, whatever
+# the receiver's, and the AbortError that closes a subscription is of the realm of the call that closes it. A frame needs a document that a Session loads, so these run on a Page that a Session opens at
 # 127.0.0.1, which serves the document of the recording.
 _DOCUMENT = b"<!doctype html><title>t</title><body>"
 ACROSS_REALMS = {
@@ -259,6 +259,14 @@ ACROSS_REALMS = {
         " return [ours instanceof Subscriber, ours instanceof w.Subscriber, theirs instanceof Subscriber,"
         " theirs instanceof w.Subscriber].join()",
         "value: true,false,false,true",
+    ),
+    "the AbortError of the page's complete() on a frame's Subscriber is the page's": (
+        "const frame = document.createElement('iframe'); frame.srcdoc = '';"
+        " await new Promise((resolve) => { frame.onload = resolve; document.body.append(frame); });"
+        " const w = frame.contentWindow;"
+        " let sub; new w.Observable((s) => { sub = s; }).subscribe(); Subscriber.prototype.complete.call(sub);"
+        " return [sub.signal.reason instanceof DOMException, sub.signal.reason instanceof w.DOMException].join()",
+        "value: true,false",
     ),
 }
 
