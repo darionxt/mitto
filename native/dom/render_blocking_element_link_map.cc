@@ -1,6 +1,8 @@
 // Copyright 2025 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
+//
+// Upstream: third_party/blink/renderer/core/loader/render_blocking_element_link_map.cc
 
 #include "mitto/dom/render_blocking_element_link_map.h"
 
@@ -15,6 +17,7 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/html_link_element.h"
 #include "url/url_util.h"
+#include "v8/include/cppgc/liveness-broker.h"
 
 namespace mitto {
 
@@ -37,7 +40,14 @@ RenderBlockingElementLinkMap::Entry::Entry(std::u16string id)
 RenderBlockingElementLinkMap::Entry::~Entry() = default;
 
 void RenderBlockingElementLinkMap::Entry::Trace(cppgc::Visitor* visitor) const {
-  links_.Trace(visitor);
+  visitor->RegisterWeakCallbackMethod<Entry, &Entry::ProcessLinks>(this);
+}
+
+void RenderBlockingElementLinkMap::Entry::ProcessLinks(
+    const cppgc::LivenessBroker& broker) {
+  absl::erase_if(links_, [&broker](HTMLLinkElement* link) {
+    return !broker.IsHeapObjectAlive(link);
+  });
 }
 
 RenderBlockingElementLinkMap::RenderBlockingElementLinkMap() = default;
@@ -83,13 +93,7 @@ void RenderBlockingElementLinkMap::AddLinkWithTargetElement(
     index_.emplace(id, entries_.size());
     entries_.push_back(entry);
   }
-  WeakHeapVector<HTMLLinkElement>& links = entry->links();
-  for (size_t i = 0; i < links.size(); ++i) {
-    if (links[i] == &link) {
-      return;
-    }
-  }
-  links.push_back(&link);
+  entry->links().insert(&link);
 }
 
 bool RenderBlockingElementLinkMap::RemoveTargetElement(
@@ -115,8 +119,7 @@ bool RenderBlockingElementLinkMap::RemoveLinkWithTargetElement(
   if (!entry) {
     return false;
   }
-  entry->links().EraseIf(
-      [&link](const HTMLLinkElement* item) { return item == &link || !item; });
+  entry->links().erase(&link);
   if (entry->links().empty()) {
     EraseId(id);
   }
@@ -126,11 +129,8 @@ bool RenderBlockingElementLinkMap::RemoveLinkWithTargetElement(
 std::vector<HTMLLinkElement*> RenderBlockingElementLinkMap::Links() const {
   std::vector<HTMLLinkElement*> links;
   for (size_t i = 0; i < entries_.size(); ++i) {
-    for (HTMLLinkElement* const link : entries_[i]->links().ToVector()) {
-      if (link) {
-        links.push_back(link);
-      }
-    }
+    links.insert(links.end(), entries_[i]->links().begin(),
+                 entries_[i]->links().end());
   }
   return links;
 }

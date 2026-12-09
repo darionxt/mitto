@@ -781,9 +781,11 @@ Node::InsertionNotificationRequest Element::InsertedInto(
   // A link of rel=expect that waits for its ID waits no more, if the parser
   // has put in all of its children, as for any element that the HTML parser
   // inserts, which begins its children only once it is in.
-  if (const std::u16string* found = FindAttribute(u"id")) {
-    const std::u16string id = *found;
-    ProcessElementRenderBlocking(&id);
+  if (GetDocument().HasPendingExpectLinkElements()) {
+    if (const std::u16string* found = FindAttribute(u"id")) {
+      const std::u16string id = *found;
+      ProcessElementRenderBlocking(&id);
+    }
   }
   return InsertionNotificationRequest::kInsertionDone;
 }

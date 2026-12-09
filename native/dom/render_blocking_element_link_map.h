@@ -22,8 +22,13 @@
 #include <vector>
 
 #include "mitto/dom/heap_vector.h"
+#include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/visitor.h"
+
+namespace cppgc {
+class LivenessBroker;
+}  // namespace cppgc
 
 namespace mitto {
 
@@ -73,12 +78,19 @@ class RenderBlockingElementLinkMap final {
     void Trace(cppgc::Visitor* visitor) const;
 
     const std::u16string& id() const { return id_; }
-    WeakHeapVector<HTMLLinkElement>& links() { return links_; }
-    const WeakHeapVector<HTMLLinkElement>& links() const { return links_; }
+    absl::flat_hash_set<HTMLLinkElement*>& links() { return links_; }
+    const absl::flat_hash_set<HTMLLinkElement*>& links() const {
+      return links_;
+    }
 
    private:
+    // The collector's weak callback: drops the links that it found dead.
+    void ProcessLinks(const cppgc::LivenessBroker& broker);
+
     const std::u16string id_;
-    WeakHeapVector<HTMLLinkElement> links_;
+    // Untraced, so held weakly, in the set's order, as Blink's are in its
+    // hash set's.
+    absl::flat_hash_set<HTMLLinkElement*> links_;
   };
 
   Entry* Find(const std::u16string& id) const;

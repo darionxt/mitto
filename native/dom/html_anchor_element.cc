@@ -117,9 +117,11 @@ Node::InsertionNotificationRequest HTMLAnchorElementBase::InsertedInto(
     Node& insertion_point) {
   const InsertionNotificationRequest request =
       HTMLElement::InsertedInto(insertion_point);
-  if (const std::u16string* found = FindAttribute(u"name")) {
-    const std::u16string name = *found;
-    ProcessElementRenderBlocking(&name);
+  if (GetDocument().HasPendingExpectLinkElements()) {
+    if (const std::u16string* found = FindAttribute(u"name")) {
+      const std::u16string name = *found;
+      ProcessElementRenderBlocking(&name);
+    }
   }
   return request;
 }
