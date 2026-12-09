@@ -25,6 +25,7 @@
 #ifndef MITTO_DOM_ABORT_SIGNAL_H_
 #define MITTO_DOM_ABORT_SIGNAL_H_
 
+#include <stddef.h>
 #include <stdint.h>
 
 #include <memory>
@@ -192,6 +193,11 @@ class AbortSignal : public EventTarget {
   v8::TracedReference<v8::Value> abort_reason_;
   bool settled_ = false;
   bool running_abort_steps_ = false;
+  // How many entries of weakly held algorithms the list has, and had after the
+  // last drop of those whose handles had gone.
+  static constexpr size_t kWeakEntriesBeforeSweep = 16;
+  size_t weak_entries_ = 0;
+  size_t weak_entries_after_sweep_ = 0;
   // The abort algorithms, and a source's dependents and a composite signal's
   // sources, each as a list of objects on the C++ heap, which cppgc can trace
   // while scripts run.

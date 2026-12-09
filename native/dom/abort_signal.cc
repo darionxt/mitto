@@ -1,5 +1,6 @@
 #include "mitto/dom/abort_signal.h"
 
+#include <algorithm>
 #include <memory>
 #include <string_view>
 #include <utility>
@@ -217,13 +218,20 @@ AbortSignal::AlgorithmHandle* AbortSignal::AddWeakAlgorithm(
     return nullptr;
   }
   CHECK(!running_abort_steps_);
-  DropGoneWeakAlgorithms();
+  // The entries of handles that have gone are dropped once the weakly held
+  // entries have doubled since the last time, so that adding stays cheap
+  // however many live ones the signal has.
+  if (weak_entries_ >=
+      std::max(2 * weak_entries_after_sweep_, kWeakEntriesBeforeSweep)) {
+    DropGoneWeakAlgorithms();
+  }
   AlgorithmHandle* const handle =
       bindings::MakeGarbageCollected<AlgorithmHandle>(algorithm);
   WeakAlgorithmEntry* const entry =
       bindings::MakeGarbageCollected<WeakAlgorithmEntry>(handle);
   handle->entry_ = entry;
   AppendAlgorithm(entry);
+  ++weak_entries_;
   return handle;
 }
 
@@ -233,6 +241,9 @@ void AbortSignal::RemoveWeakAlgorithm(AlgorithmHandle* handle) {
   }
   CHECK(!running_abort_steps_);
   RemoveAlgorithm(handle->entry_.Get());
+  if (weak_entries_ > 0) {
+    --weak_entries_;
+  }
 }
 
 void AbortSignal::AppendAlgorithm(Algorithm* algorithm) {
@@ -246,9 +257,14 @@ void AbortSignal::AppendAlgorithm(Algorithm* algorithm) {
 
 void AbortSignal::DropGoneWeakAlgorithms() {
   Algorithm* previous = nullptr;
+  weak_entries_ = 0;
   for (Algorithm* current = first_algorithm_.Get(); current;) {
     Algorithm* const next = current->next_.Get();
-    if (current->Target()) {
+    if (Algorithm* const target = current->Target()) {
+      // A weakly held one's entry runs another algorithm.
+      if (target != current) {
+        ++weak_entries_;
+      }
       previous = current;
     } else {
       if (previous) {
@@ -261,6 +277,7 @@ void AbortSignal::DropGoneWeakAlgorithms() {
     current = next;
   }
   last_algorithm_ = previous;
+  weak_entries_after_sweep_ = weak_entries_;
 }
 
 void AbortSignal::RemoveAlgorithm(Algorithm* algorithm) {
@@ -435,6 +452,8 @@ void AbortSignal::Settle() {
   settled_ = true;
   first_algorithm_ = nullptr;
   last_algorithm_ = nullptr;
+  weak_entries_ = 0;
+  weak_entries_after_sweep_ = 0;
   // A composite signal's sources no longer keep it.
   for (SourceLink* link = first_source_.Get(); link; link = link->next) {
     if (DependentLink* const dependent_link = link->link.Get()) {
