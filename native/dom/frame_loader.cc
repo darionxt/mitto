@@ -1076,6 +1076,9 @@ void UpdateForSameDocumentNavigation(
     FrameLoadType type,
     bool fire_popstate) {
   Document& document = window.GetDocument();
+  // Whether the frame loads, in which case its progress neither starts nor
+  // completes for the navigation, as Blink's was_loading has it.
+  const bool was_loading = !window.GetFrame() || window.GetFrame()->IsLoading();
   // A new entry of the initial about:blank replaces it.
   if (type == FrameLoadType::kStandard && document.IsInitialEmptyDocument()) {
     type = FrameLoadType::kReplaceCurrentItem;
@@ -1125,6 +1128,13 @@ void UpdateForSameDocumentNavigation(
   document.SetUrlKeepingOrigin(base::UTF8ToUTF16(url.spec()));
   if (NavigationClient* const client = window.GetNavigationClient()) {
     client->DidCommitSameDocumentNavigation(item, type);
+  }
+  // ProgressTracker::ProgressCompleted() tells the browser of the icons
+  // again, but for an intercepted navigation, whose progress completes as it
+  // finishes (NavigateEvent::ReactDone()).
+  if (!was_loading &&
+      navigation_type != SameDocumentNavigationType::kNavigationApiIntercept) {
+    document.UpdateFaviconURL();
   }
   window.Navigation()->UpdateForNavigation(item, type);
   if (!fire_popstate || !window.HasContext()) {

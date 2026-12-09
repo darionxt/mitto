@@ -163,6 +163,10 @@ class NavigateEvent final : public Event {
   v8::TracedReference<v8::Value> info_;
   cppgc::Member<AbortController> controller_;
   InterceptState intercept_state_ = InterceptState::kNone;
+  // Whether the frame's progress started as the navigation committed, as it
+  // does where the frame loads nothing then, so that it completes as the
+  // navigation finishes.
+  bool progress_started_ = false;
   std::optional<std::u16string> focus_reset_;
   std::optional<std::u16string> scroll_behavior_;
   std::vector<v8::TracedReference<v8::Function>> handlers_;

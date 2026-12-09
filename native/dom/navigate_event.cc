@@ -21,6 +21,7 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/form_data.h"
+#include "mitto/dom/frame.h"
 #include "mitto/dom/navigation.h"
 #include "mitto/dom/navigation_destination.h"
 #include "mitto/dom/navigation_precommit_controller.h"
@@ -440,6 +441,7 @@ void NavigateEvent::CommitNow() {
     return;
   }
   intercept_state_ = InterceptState::kCommitted;
+  progress_started_ = window_->GetFrame() && !window_->GetFrame()->IsLoading();
   Navigation* const navigation = window_->Navigation();
   // popstate for a traversal, and for a navigation to a fragment that no
   // navigate() asked for.
@@ -504,6 +506,13 @@ void NavigateEvent::ReactDone(bool fulfilled, v8::Local<v8::Value> reason) {
     navigation->DidFinishOngoingNavigation();
   } else {
     Abort(reason);
+  }
+  // FrameLoader::DidFinishNavigation(): the progress that the commit started
+  // completes once nothing else loads, which tells the browser of the icons
+  // again.
+  if (progress_started_ && window_ && window_->HasContext() &&
+      window_->GetFrame() && !window_->GetFrame()->IsLoading()) {
+    window_->GetDocument().UpdateFaviconURL();
   }
 }
 

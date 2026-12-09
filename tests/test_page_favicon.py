@@ -1,10 +1,13 @@
-"""Tests of the icon that a Page asks for once its document has loaded, as Chrome's favicon driver does, through
-Session._open_page() and AsyncSession._open_page(), which stay private until M10.
+"""Tests of the icon that a Page asks for once its document has loaded, and again as its icon links change, as Chrome's
+favicon driver does, through Session._open_page() and AsyncSession._open_page(), which stay private until M10.
 
 A local server stands for the page's origin and records each request. Each test needs a native library with the Page
-program beside it.
+program beside it. What the tests of icon links that change expect is what headless Chrome for Testing 157.0.8103.79
+asked for on the same pages, each in a profile of its own, with icons of 16 and 32 pixels, which it takes as the best
+it can have.
 """
 
+import threading
 from collections.abc import Iterator
 from typing import Any
 
@@ -13,7 +16,7 @@ import pytest
 import mitto
 from mitto import _native
 from mitto._page import Page
-from tests.page_server import TIMEOUT_SECONDS, RecordingServer, png
+from tests.page_server import PNG, TIMEOUT_SECONDS, RecordingServer, Route, png
 
 pytestmark = pytest.mark.usefixtures("both_apis")
 
@@ -38,8 +41,46 @@ def session(native_library: Any) -> Iterator[mitto.Session]:
         yield session
 
 
+# What the page's script uses to add an icon link to its head.
+_ADD = (
+    "window.add = (href, rel = 'icon', media = '') => {"
+    " const link = document.createElement('link'); link.rel = rel; link.href = href;"
+    " if (media) link.media = media; document.head.append(link); return link; };"
+)
+
+
 def _open_page(session: mitto.Session, url: str) -> Page:
     return session._open_page(url, timeout=TIMEOUT_SECONDS)  # pyright: ignore[reportPrivateUsage]
+
+
+def _run(page: Page, script: str) -> None:
+    """Run `script` in the page, after _ADD."""
+    page.evaluate(f"{_ADD} {{ {script} }} null", timeout=TIMEOUT_SECONDS)
+
+
+def _settle(page: Page, seconds: float = 1.0) -> None:
+    """Let `seconds` pass in the page, longer than a Page takes to ask for an icon after a change."""
+    page.evaluate(f"new Promise(resolve => setTimeout(resolve, {seconds * 1000}))", timeout=TIMEOUT_SECONDS)
+
+
+def _wait_for_count(server: RecordingServer, path: str, count: int) -> bool:
+    """Return whether `count` requests for `path` have come, waiting for them up to _ICON_SECONDS."""
+    with server.requested:
+        return server.requested.wait_for(
+            lambda: sum(requested == path for requested, _ in server.requests) >= count, _ICON_SECONDS
+        )
+
+
+def _icons(server: RecordingServer) -> list[str]:
+    """Return the path of each request for an icon, in the order they came."""
+    return [path for path in server.paths() if path.startswith("/icons/") or path == "/favicon.ico"]
+
+
+def _held_icon(server: RecordingServer, path: str) -> threading.Event:
+    """Serve an icon at `path` that the server answers only once the returned event is set."""
+    held = threading.Event()
+    server.routes[path] = Route(png(16, 16), headers=[("Content-Type", PNG)], hold=held)
+    return held
 
 
 def test_a_document_with_no_icon_asks_for_its_origins_favicon(session: mitto.Session, server: RecordingServer) -> None:
@@ -115,3 +156,232 @@ def test_a_data_icon_asks_for_nothing_and_an_icon_is_asked_for_once(
     # The favicon service keeps what it fetched, so the second load of the page asks for it no more.
     assert "/favicon.ico" not in server.paths()
     assert server.paths().count("/icon.png") == 1
+
+
+def test_an_icon_link_added_after_load_is_asked_for(session: mitto.Session, server: RecordingServer) -> None:
+    server.image("/favicon.ico", png(16, 16))
+    server.image("/icons/a.png", png(16, 16))
+    url = server.page("/", "<p>no icon yet</p>")
+
+    with _open_page(session, url) as page:
+        assert server.wait_for_path("/favicon.ico", _ICON_SECONDS)
+        _run(page, "add('/icons/a.png')")
+        assert server.wait_for_path("/icons/a.png", _ICON_SECONDS)
+
+    assert _icons(server) == ["/favicon.ico", "/icons/a.png"]
+
+
+def test_the_last_of_two_icon_links_added_in_one_task_is_asked_for_alone(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    server.image("/favicon.ico", png(16, 16))
+    server.image("/icons/a.png", png(16, 16))
+    server.image("/icons/b.png", png(16, 16))
+    url = server.page("/", "<p>no icon yet</p>")
+
+    with _open_page(session, url) as page:
+        assert server.wait_for_path("/favicon.ico", _ICON_SECONDS)
+        # The favicon service answers from another thread, so the search of the first list never starts.
+        _run(page, "add('/icons/a.png'); add('/icons/b.png')")
+        assert server.wait_for_path("/icons/b.png", _ICON_SECONDS)
+        _settle(page)
+
+    assert _icons(server) == ["/favicon.ico", "/icons/b.png"]
+
+
+def test_a_changed_href_asks_for_the_new_icon_and_the_same_icons_again_for_nothing(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    server.image("/icons/a.png", png(16, 16))
+    server.image("/icons/b.png", png(16, 16))
+    url = server.page("/", "<head><link id=icon rel=icon href=/icons/a.png></head><p>icon</p>")
+
+    with _open_page(session, url) as page:
+        assert server.wait_for_path("/icons/a.png", _ICON_SECONDS)
+        _settle(page)
+        # The same list asks for nothing, and one whose first icon the favicon service has, nothing either.
+        _run(page, "document.getElementById('icon').remove(); add('/icons/a.png').id = 'icon'")
+        _run(page, "window.extra = add('/icons/a.png')")
+        _settle(page)
+        _run(page, "extra.remove()")
+        assert _icons(server) == ["/icons/a.png"]
+        _run(page, "document.getElementById('icon').href = '/icons/b.png'")
+        assert server.wait_for_path("/icons/b.png", _ICON_SECONDS)
+
+    assert _icons(server) == ["/icons/a.png", "/icons/b.png"]
+
+
+def test_a_touch_icon_and_an_icon_for_other_media_ask_for_nothing(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    server.image("/icons/a.png", png(16, 16))
+    server.image("/icons/b.png", png(16, 16))
+    server.image("/icons/t.png", png(16, 16))
+    url = server.page("/", "<head><link rel=icon href=/icons/a.png></head><p>icon</p>")
+
+    with _open_page(session, url) as page:
+        assert server.wait_for_path("/icons/a.png", _ICON_SECONDS)
+        _run(page, "add('/icons/t.png', 'apple-touch-icon'); add('/icons/b.png', 'icon', 'print')")
+        _settle(page)
+
+    # A desktop Chrome takes favicons alone.
+    assert _icons(server) == ["/icons/a.png"]
+
+
+def test_the_next_icon_link_after_the_last_favicon_link_went_asks_for_the_origins_favicon(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    server.image("/favicon.ico", png(16, 16))
+    server.image("/icons/a.png", png(16, 16))
+    server.image("/icons/b.png", png(16, 16))
+    url = server.page("/", "<head><link id=icon rel=icon href=/icons/a.png></head><p>icon</p>")
+
+    with _open_page(session, url) as page:
+        assert server.wait_for_path("/icons/a.png", _ICON_SECONDS)
+        # A link that goes tells the browser of nothing.
+        _run(page, "document.getElementById('icon').remove()")
+        _settle(page)
+        assert _icons(server) == ["/icons/a.png"]
+        # One that comes does, though its own media leaves it out of the list.
+        _run(page, "add('/icons/b.png', 'icon', 'print')")
+        assert server.wait_for_path("/favicon.ico", _ICON_SECONDS)
+        _settle(page)
+
+    assert _icons(server) == ["/icons/a.png", "/favicon.ico"]
+
+
+def test_an_icon_whose_list_changed_while_it_loaded_is_asked_for_again(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    server.image("/favicon.ico", png(16, 16))
+    server.image("/icons/b.png", png(16, 16))
+    held = _held_icon(server, "/icons/a.png")
+    url = server.page("/", "<p>no icon yet</p>")
+
+    with _open_page(session, url) as page:
+        assert server.wait_for_path("/favicon.ico", _ICON_SECONDS)
+        _run(page, "add('/icons/a.png')")
+        assert server.wait_for_path("/icons/a.png", _ICON_SECONDS)
+        _run(page, "window.b = add('/icons/b.png')")
+        assert server.wait_for_path("/icons/b.png", _ICON_SECONDS)
+        # The favicon service heard nothing of the first download, whose answer comes after a new list.
+        held.set()
+        _settle(page)
+        _run(page, "b.remove(); add('/icons/a.png')")
+        assert _wait_for_count(server, "/icons/a.png", 2)
+        _settle(page)
+
+    assert _icons(server) == ["/favicon.ico", "/icons/a.png", "/icons/b.png", "/icons/a.png"]
+
+
+@pytest.mark.parametrize(
+    ("path", "count"),
+    [
+        # An answer of no image is tried again, as each of the two links with its URL.
+        pytest.param("/icons/text", 3, id="no-image"),
+        # One of 404 the favicon service is unable to download from then on.
+        pytest.param("/icons/missing.png", 1, id="not-found"),
+    ],
+)
+def test_an_icon_that_gives_no_image_is_asked_for_again_unless_it_was_not_found(
+    session: mitto.Session, server: RecordingServer, path: str, count: int
+) -> None:
+    server.route("/icons/text", b"not an image", "text/plain")
+    server.image("/icons/b.png", png(16, 16))
+    url = server.page("/", "<p>no icon yet</p>")
+
+    with _open_page(session, url) as page:
+        assert server.wait_for_path("/favicon.ico", _ICON_SECONDS)
+        _run(page, f"add('{path}')")
+        assert server.wait_for_path(path, _ICON_SECONDS)
+        _settle(page, 0.5)
+        _run(page, "window.b = add('/icons/b.png')")
+        assert server.wait_for_path("/icons/b.png", _ICON_SECONDS)
+        _settle(page, 0.5)
+        _run(page, f"b.remove(); add('{path}')")
+        assert _wait_for_count(server, path, count)
+        _settle(page)
+
+    assert server.paths().count(path) == count
+
+
+def test_a_navigation_within_the_document_to_another_url_drops_the_download_in_flight(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    held = _held_icon(server, "/icons/a.png")
+    url = server.page("/", "<head><link rel=icon href=/icons/a.png></head><p>icon</p>")
+
+    with _open_page(session, url) as page:
+        assert server.wait_for_path("/icons/a.png", _ICON_SECONDS)
+        # One that keeps the URL leaves the search alone, and its list is the same.
+        _run(page, "history.replaceState(null, '', location.href)")
+        _settle(page, 0.5)
+        _run(page, "history.pushState(null, '', '/other')")
+        # The second request may wait for the first, whose answer the HTTP cache waits for.
+        _settle(page, 0.5)
+        held.set()
+        assert _wait_for_count(server, "/icons/a.png", 2)
+        _settle(page)
+
+    assert _icons(server) == ["/icons/a.png", "/icons/a.png"]
+
+
+def test_a_navigation_within_the_document_once_the_icon_came_asks_for_nothing(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    server.image("/icons/a.png", png(16, 16))
+    url = server.page("/", "<head><link rel=icon href=/icons/a.png></head><p>icon</p>")
+
+    with _open_page(session, url) as page:
+        assert server.wait_for_path("/icons/a.png", _ICON_SECONDS)
+        _settle(page, 0.5)
+        _run(page, "history.pushState(null, '', '/other')")
+        _settle(page)
+
+    assert _icons(server) == ["/icons/a.png"]
+
+
+@pytest.mark.parametrize(
+    "handler",
+    [
+        pytest.param("new Promise(resolve => setTimeout(resolve, 300))", id="fulfilled"),
+        pytest.param("new Promise((_, reject) => setTimeout(() => reject(new Error('no')), 300))", id="rejected"),
+    ],
+)
+def test_an_intercepted_navigation_tells_of_the_icons_again_as_it_finishes(
+    session: mitto.Session, server: RecordingServer, handler: str
+) -> None:
+    held = _held_icon(server, "/icons/a.png")
+    url = server.page("/", "<head><link rel=icon href=/icons/a.png></head><p>icon</p>")
+
+    with _open_page(session, url) as page:
+        assert server.wait_for_path("/icons/a.png", _ICON_SECONDS)
+        _run(
+            page,
+            f"navigation.addEventListener('navigate', event => event.intercept({{handler: () => {handler}}}));"
+            " navigation.navigate('/other').finished.catch(() => {})",
+        )
+        _settle(page)
+        held.set()
+        assert _wait_for_count(server, "/icons/a.png", 2)
+        _settle(page)
+
+    assert _icons(server) == ["/icons/a.png", "/icons/a.png"]
+
+
+def test_an_icon_link_added_in_a_frame_asks_for_nothing(session: mitto.Session, server: RecordingServer) -> None:
+    server.image("/icons/a.png", png(16, 16))
+    server.image("/icons/b.png", png(16, 16))
+    server.page("/child", "<p>child</p>")
+    url = server.page("/", "<head><link rel=icon href=/icons/a.png></head><iframe src=/child></iframe>")
+
+    with _open_page(session, url) as page:
+        assert server.wait_for_path("/icons/a.png", _ICON_SECONDS)
+        _run(
+            page,
+            "const child = frames[0].document; const link = child.createElement('link'); link.rel = 'icon';"
+            " link.href = '/icons/b.png'; child.head.append(link)",
+        )
+        _settle(page)
+
+    assert _icons(server) == ["/icons/a.png"]

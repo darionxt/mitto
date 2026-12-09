@@ -1,39 +1,40 @@
-// What Chrome's favicon driver fetches once the top-level document has
-// loaded: the icon candidates that Blink's Document::IconURLs() gives for the
-// favicon, of which the browser's FaviconHandler downloads the first, through
+// What Chrome's favicon driver fetches of the top-level document: the icons
+// that Blink's Document::IconURLs() gives, which LocalFrame::UpdateFaviconURL()
+// sends the browser once the document's load event is done, and again each
+// time an icon link changes and at the end of a navigation within the
+// document. The browser's FaviconHandler starts over from the best candidate
+// for each list that differs from the one before, and downloads it through
 // the renderer's ImageDownloader, as a request of the kind favicon, and the
 // next if no image comes of it. The favicon service keeps what it fetched, so
 // the Page fetches an icon URL once.
 //
 // Upstream: third_party/blink/renderer/core/dom/document.cc
 // Upstream: third_party/blink/renderer/core/dom/icon_url.cc
+// Upstream: third_party/blink/renderer/core/frame/local_frame.cc
+// Upstream: third_party/blink/renderer/platform/exported/web_icon_sizes_parser.cc
 // Upstream: components/favicon/core/favicon_handler.cc
 // Upstream: components/favicon/content/content_favicon_driver.cc
 
 #ifndef MITTO_PAGE_FAVICON_LOADER_H_
 #define MITTO_PAGE_FAVICON_LOADER_H_
 
-#include <vector>
-
-#include "url/gurl.h"
-
 namespace mitto {
 
 class Document;
 
-// Document::IconURLs() for the favicon, best first: the last link with an
-// icon of the favicon type among the head's children, with an href and media
-// that matches, then the others from the last; or, for a document of HTTP or
-// HTTPS with none, its origin's /favicon.ico, which `is_default`, if not
-// null, says.
-std::vector<GURL> FaviconCandidates(const Document& document,
-                                    bool* is_default = nullptr);
+// LocalFrame::UpdateFaviconURL() of the top-level frame's `document`, which
+// has dispatched its load event, and what the browser's FaviconHandler does
+// with its icons: a list that differs from the last one drops what the search
+// before it would still bring, and the first favicon candidate that the Page
+// has not fetched yet goes, from a later task, as the favicon service answers
+// from another thread, as a request of the kind favicon, and the next if no
+// image comes of it. A data: icon fetches nothing.
+void UpdateFaviconURL(Document& document);
 
-// ContentFaviconDriver::DocumentOnLoadCompletedInPrimaryMainFrame(): the
-// first candidate of `document` that the Page has not fetched yet goes as a
-// request of the kind favicon, and the next if no image comes of it. A data:
-// icon fetches nothing.
-void FetchFavicon(Document& document);
+// FaviconHandler::FetchFavicon() for a navigation within the top-level
+// frame's `document` to another URL: the search starts over, and drops what
+// the one before would still bring, as the next list counts as new.
+void DidNavigateWithinDocument(Document& document);
 
 }  // namespace mitto
 

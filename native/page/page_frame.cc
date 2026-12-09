@@ -1003,14 +1003,23 @@ void PageFrame::CommitReplacement(std::u16string source,
   }
   replacement_has_record_ = has_record;
   // The Session hears of its load as of any document's that a loader made,
-  // and the top-level one's favicon loads then, as the browser's driver
-  // fetches it.
+  // and the top-level one tells the browser of its icons then, and as they
+  // change.
+  if (!parent_) {
+    document->SetUpdateFaviconURL(base::BindRepeating(
+        [](const cppgc::WeakPersistent<Document>& document) {
+          if (document) {
+            UpdateFaviconURL(*document);
+          }
+        },
+        cppgc::WeakPersistent<Document>(document)));
+  }
   document->SetDidDispatchLoadEvent(base::BindRepeating(
       [](ScriptRunner* runner, const cppgc::WeakPersistent<Document>& document,
          uint64_t id, bool top_level) {
         runner->requests().SendLoaded(id);
         if (top_level && document) {
-          FetchFavicon(*document);
+          UpdateFaviconURL(*document);
         }
       },
       base::Unretained(&runner_.get()),
@@ -2317,6 +2326,10 @@ void PageFrame::DidCommitSameDocumentNavigation(const HistoryItem& item,
   if (spec.size() <= kMaxPayloadSize - 8) {
     runner_->send().Run(
         EncodeSameDocumentNavigation(window_->DocumentId(), spec));
+  }
+  // ContentFaviconDriver::DidFinishNavigation() of the top-level frame.
+  if (!parent_) {
+    DidNavigateWithinDocument(window_->GetDocument());
   }
   if (deferred_frames_follow) {
     PostHistoryTask(base::BindOnce(&PageFrame::RunDeferredFrameTraversals,

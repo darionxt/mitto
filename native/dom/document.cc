@@ -2686,6 +2686,14 @@ void Document::DispatchLoadEventAndFinalize() {
   }
 }
 
+void Document::UpdateFaviconURL() {
+  // Blink sends no list before the document has finished parsing, and
+  // Chrome's ContentFaviconDriver takes none before its load event is done.
+  if (LoadEventFinished() && !update_favicon_url_.is_null()) {
+    update_favicon_url_.Run();
+  }
+}
+
 namespace {
 
 // Node::RemoveAllEventListenersRecursively(): in place, as removing a listener

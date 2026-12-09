@@ -141,9 +141,11 @@ LinkRelAttribute::LinkRelAttribute(std::u16string_view rel) {
       // that the relations name is the link's, as Blink keeps one.
       is_icon = true;
       is_touch_icon = false;
+      is_touch_precomposed_icon = false;
     } else if (link_type == u"apple-touch-icon" ||
                link_type == u"apple-touch-icon-precomposed") {
       is_touch_icon = true;
+      is_touch_precomposed_icon = link_type == u"apple-touch-icon-precomposed";
       is_icon = false;
     } else if (link_type == u"prefetch") {
       is_link_prefetch = true;
@@ -299,6 +301,7 @@ void HTMLLinkElement::Process(bool media_change) {
               url, url, ContentSecurityPolicy::RedirectStatus::kNoRedirect)) {
         return;
       }
+      GetDocument().UpdateFaviconURL();
     }
   }
   // LinkLoader::LoadLink(), unless the link has a sheet: what it preloaded

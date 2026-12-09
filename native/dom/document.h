@@ -910,6 +910,16 @@ class Document : public Node {
   void SetDidDispatchLoadEvent(base::RepeatingClosure did_dispatch) {
     did_dispatch_load_event_ = std::move(did_dispatch);
   }
+  // What tells Chrome's browser of the document's icons, as
+  // LocalFrame::UpdateFaviconURL() sends them, which the Page program gives
+  // the top-level frame's document alone.
+  void SetUpdateFaviconURL(base::RepeatingClosure update) {
+    update_favicon_url_ = std::move(update);
+  }
+  // LocalFrame::UpdateFaviconURL(): runs that once the load event is done,
+  // as an icon link that changes and the end of a navigation within the
+  // document ask.
+  void UpdateFaviconURL();
   // What runs once, just before the window's next load event, as the XML
   // tree viewer's isolated world's onload does in Blink.
   void RunBeforeLoadEvent(base::OnceClosure closure) {
@@ -1350,6 +1360,7 @@ class Document : public Node {
   cppgc::Member<DocumentParser> parser_;
   cppgc::Member<DocumentLoadTiming> load_timing_;
   base::RepeatingClosure did_dispatch_load_event_;
+  base::RepeatingClosure update_favicon_url_;
   // A document that no parser loads has finished parsing and loading, as
   // Blink's starts.
   ParsingState parsing_state_ = ParsingState::kFinishedParsing;
