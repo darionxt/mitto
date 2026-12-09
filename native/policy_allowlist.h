@@ -1,3 +1,10 @@
+// Copyright 2026 The Chromium Authors
+// Copyright 2017 The Chromium Authors
+// Copyright 2022 The Chromium Authors
+// Copyright 2019 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The allowlists of permissions policies, as an allow attribute and a
 // response's headers say them, which the Page and the library both read: what
 // Blink's PermissionsPolicyParser makes of each feature's, and

@@ -1,3 +1,8 @@
+// Copyright 2023 The Chromium Authors
+// Copyright 2023 The Chromium Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The asynchronous iterator of an interface with an async iterable declaration
 // whose class has its behaviour, such as ReadableStream's: an object of the
 // iterator's interface, which the bindings make, with an iteration source of

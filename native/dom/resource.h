@@ -1,3 +1,31 @@
+// Copyright (C) 1998 Lars Knoll (knoll@mpi-hd.mpg.de)
+// Copyright (C) 2001 Dirk Mueller <mueller@kde.org>
+// Copyright (C) 2006 Samuel Weinig (sam.weinig@gmail.com)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
+// rights reserved.
+// Copyright (C) 2001 Dirk Mueller (mueller@kde.org)
+// Copyright (C) 2002 Waldo Bastian (bastian@kde.org)
+// Copyright (C) 2004, 2005, 2006, 2007 Apple Inc. All rights reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
+// Copyright 2024 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // What a document fetches for its elements, as Blink's Resource holds it: the
 // request, the response and its body, and the clients that wait for its end.
 // A document's ResourceFetcher makes each and keeps it for reuse.

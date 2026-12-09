@@ -1,3 +1,7 @@
+// Copyright 2018 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The bytes of a body that a BodyLoader brings as it loads, a fetch's from the
 // Session or a stored one of the Cache API's, as Blink's DataPipeBytesConsumer
 // reads the data pipe that the network service fills: what has come waits

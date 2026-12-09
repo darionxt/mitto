@@ -1,3 +1,8 @@
+// Copyright 2018 The Chromium Authors
+// Copyright 2016 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The Keyboard Map API's KeyboardLayoutMap, which keyboard.getLayoutMap()
 // gives: what each writing system key of the keyboard's layout writes with no
 // modifier. Every Persona's locale is en-US, whose layout Windows sets up, so

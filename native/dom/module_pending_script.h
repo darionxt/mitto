@@ -1,3 +1,7 @@
+// Copyright 2017 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // A module script that a script element has prepared: its graph, which its
 // tree client hears of, until it has been fetched and linked, and then
 // running it, as Blink's ModulePendingScript does. It is never the current

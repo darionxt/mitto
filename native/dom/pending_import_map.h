@@ -1,3 +1,7 @@
+// Copyright 2019 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // An import map that a script element of type importmap gives, as Blink's
 // PendingImportMap has it: its parse result, which is registered at once, as
 // Chrome takes only inline import maps. Registering reports the parse's error

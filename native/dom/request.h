@@ -1,3 +1,7 @@
+// Copyright 2014 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The Fetch Standard's Request, with what fetch() sends: its URL, method,
 // header lines and a body, its mode, credentials mode, referrer, referrer
 // policy, priority and keepalive flag, and the signal that aborts it, which

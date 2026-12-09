@@ -1,3 +1,7 @@
+// Copyright 2014 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // One cache of the Cache API: its entries in a disk_cache backend of its own,
 // the simple backend in a directory, or the memory backend without one, as
 // Chrome's browser keeps a cache. Each entry's key is its request's URL

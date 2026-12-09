@@ -1,3 +1,7 @@
+// Copyright 2021 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The HTML Standard's NavigationTransition, navigation.transition while an
 // intercepted navigation goes on: its type, the entry it comes from, its
 // destination, and promises of its commit and its end. The end's is marked as

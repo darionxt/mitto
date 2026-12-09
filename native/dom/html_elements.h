@@ -1,3 +1,7 @@
+// Copyright 2026 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The elements of the HTML Standard whose classes have little of their own
 // beyond their interface: their reflected attributes, with those that Blink's
 // classes read by hand, such as a form control's formAction and a meter's

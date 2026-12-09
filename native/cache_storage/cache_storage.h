@@ -1,3 +1,8 @@
+// Copyright 2014 The Chromium Authors
+// Copyright 2016 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The caches of one storage key, which `caches` gives each document and
 // worker of that key: their names in the order they were made, each cache
 // with its own backend, and what a page asks of them all, as Chrome's

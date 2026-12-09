@@ -1,3 +1,7 @@
+// Copyright 2019 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The DOM's MathMLElement: every element of the MathML namespace, whatever its
 // name, as Chrome gives them all this interface. Blink's subclasses of it,
 // such as MathMLRowElement, hold what layout needs, and MathMLAnchorElement

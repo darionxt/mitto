@@ -1,3 +1,7 @@
+// Copyright 2020 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // Blink's PageDismissalScope: while one is on the stack, the events of a page
 // that is left run, beforeunload, pagehide, visibilitychange or unload of any
 // document of the Page, during which no synchronous XMLHttpRequest may be sent.

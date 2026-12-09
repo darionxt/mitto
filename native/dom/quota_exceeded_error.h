@@ -1,3 +1,7 @@
+// Copyright 2025 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // Web IDL's QuotaExceededError, the DOMException that says how much was
 // asked for and how much there is, which Chrome throws once
 // QuotaExceededErrorUpdate is on, as it is for stable, where a DOMException

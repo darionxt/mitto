@@ -1,3 +1,7 @@
+// Copyright 2021 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The HTML Standard's NavigateEvent, which the window's navigation fires as a
 // navigation that its document starts begins, as Blink's NavigationApi
 // dispatches it: canceling it stops the navigation, and intercept() makes one

@@ -1,3 +1,9 @@
+// Copyright 2014 The Chromium Authors
+// Copyright 2017 The Chromium Authors
+// Copyright 2015 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // A dedicated worker's thread scheduler, its event loop, as Blink's
 // WorkerThreadScheduler and WorkerSchedulerImpl make it: a SequenceManager
 // that the creator's thread makes, so that it can post to the worker at once,

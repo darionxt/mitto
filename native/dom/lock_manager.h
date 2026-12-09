@@ -1,3 +1,7 @@
+// Copyright 2017 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // navigator.locks: the Web Locks API of a window or a worker, as Blink's
 // LockManager runs it over the Page's LockService. A request checks its
 // options, waits for the first answer about storage access, which the browser

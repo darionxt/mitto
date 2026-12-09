@@ -1,3 +1,8 @@
+// Copyright 2015 The Chromium Authors
+// Copyright 2014 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The idle periods of the Page's main thread, as Blink's IdleHelper runs them:
 // while the Page begins no frames, long idle periods, each of which lasts until
 // the next delayed task is due, and at most 50 milliseconds, and between the

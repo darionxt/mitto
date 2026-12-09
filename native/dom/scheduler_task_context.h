@@ -1,3 +1,10 @@
+// Copyright 2025 The Chromium Authors
+// Copyright 2024 The Chromium Authors
+// Copyright 2023 The Chromium Authors
+// Copyright 2022 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The state that scheduler.yield() inherits, as Blink's task attribution
 // carries it: a scheduler.postTask() callback runs with its signal and
 // priority, and an idle callback with the background priority, and V8 hands

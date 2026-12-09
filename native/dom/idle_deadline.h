@@ -1,3 +1,7 @@
+// Copyright 2015 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // requestIdleCallback()'s IdleDeadline: how long the idle period that runs a
 // callback has left, coarsened as every time that a page reads is, and
 // whether the callback ran for its timeout instead.

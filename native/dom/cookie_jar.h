@@ -1,3 +1,7 @@
+// Copyright 2012 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // What a document's cookie attribute reads and writes: the cookies of the
 // Session that loaded the document, for its URL. The Page program gives a
 // document that its Session loaded one, as Blink gives a document of a frame
