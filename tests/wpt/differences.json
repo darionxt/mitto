@@ -4538,8 +4538,6 @@
 {"test": "fetch/metadata/generated/css-font-face.sub.tentative.html", "subtest": "sec-fetch-user - Not sent to non-trustworthy same-site destination", "chrome": "PASS", "mitto": "FAIL: promise_test: Unhandled rejection with value: object \"Error: Failed to query for recorded headers.\"", "owner": "M9"},
 {"test": "fetch/metadata/generated/element-audio.https.sub.html", "subtest": null, "chrome": "OK", "mitto": "TIMEOUT", "owner": "out"},
 {"test": "fetch/metadata/generated/element-audio.sub.html", "subtest": null, "chrome": "OK", "mitto": "TIMEOUT", "owner": "out"},
-{"test": "fetch/metadata/generated/element-link-icon.https.sub.html", "subtest": null, "chrome": "OK", "mitto": "TIMEOUT", "owner": "#615"},
-{"test": "fetch/metadata/generated/element-link-icon.sub.html", "subtest": null, "chrome": "OK", "mitto": "TIMEOUT", "owner": "#615"},
 {"test": "fetch/metadata/generated/element-video-poster.sub.html", "subtest": null, "chrome": "OK", "mitto": "TIMEOUT", "owner": "M9"},
 {"test": "fetch/metadata/generated/element-video.https.sub.html", "subtest": null, "chrome": "OK", "mitto": "TIMEOUT", "owner": "out"},
 {"test": "fetch/metadata/generated/element-video.sub.html", "subtest": null, "chrome": "OK", "mitto": "TIMEOUT", "owner": "out"},
