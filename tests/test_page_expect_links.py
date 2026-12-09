@@ -24,9 +24,10 @@ _TIMEOUT_SECONDS = 30.0
 
 _HTML = "text/html; charset=utf-8"
 
-# `log()`, `finish()`, which settles `done` with what was logged, an end after 8 s of a case that never got there, a
-# mark that sends the next piece 200 ms later, one that sends it once the first frame has come, and the first frame,
-# which logs whether the target is there. A case whose frame comes before the next piece asks for it from the frame, so
+# `log()`, `finish()`, which settles `done` with what was logged, an end after 8 s of a case that never got there, which
+# sends the mark that waits for the first frame so that the rest can come and the page load, a mark that sends the next
+# piece 200 ms later, one that sends it once the first frame has come, and the first frame, which logs whether the
+# target is there. A case whose frame comes before the next piece asks for it from the frame, so
 # that a busy runner cannot reorder them. The case ends once the first frame and the last piece have both come,
 # whichever comes first.
 _SCRIPT = (
@@ -34,14 +35,15 @@ _SCRIPT = (
     "window.logged = []; function log(x) { logged.push(String(x)); }"
     "window.done = new Promise(resolve => { window.finish = resolve; });"
     "done.then(l => fetch('/result', {method: 'POST', body: JSON.stringify(l)}));"
-    "setTimeout(() => { log('gave up'); finish(logged); }, 8000);"
     "function mark(name) { fetch('/mark/' + name); }"
     "function next(name) { setTimeout(() => mark(name), 200); }"
     "window.framed = false; window.queued = null;"
     "function afterFrame(name) { if (framed) mark(name); else queued = name; }"
+    "function sendQueued() { const name = queued; queued = null; if (name) mark(name); }"
+    "setTimeout(() => { log('gave up'); finish(logged); sendQueued(); }, 8000);"
     "window.parts = 2; function part() { if (--parts == 0) setTimeout(() => finish(logged), 50); }"
     "requestAnimationFrame(() => {"
-    " log('frame, target ' + !!document.getElementById('target')); framed = true; if (queued) mark(queued); part(); });"
+    " log('frame, target ' + !!document.getElementById('target')); framed = true; sendQueued(); part(); });"
     "</script>"
 )
 _PRELUDE = "<!doctype html>" + _SCRIPT
