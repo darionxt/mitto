@@ -68,6 +68,10 @@ class HTMLScriptElement final : public HTMLElement, public ScriptElementBase {
       bindings::ExceptionState& exception_state);
   // HTMLScriptElement.supports(): the script types Chrome runs.
   static bool Supports(const std::u16string& type);
+  DOMTokenList* Blocking() {
+    return EnsureTokenList(u"blocking",
+                           DOMTokenList::SupportedTokens::kBlocking);
+  }
 
   // What the parser tells a script element before it inserts it, as Blink's
   // CreateElementFlags and ScriptLoader keep it.

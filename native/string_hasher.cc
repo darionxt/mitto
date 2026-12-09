@@ -48,6 +48,29 @@
 // the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
 // Boston, MA 02110-1301, USA.
 //
+// Copyright (C) 2010 Apple Inc. All Rights Reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+// 1. Redistributions of source code must retain the above copyright
+//    notice, this list of conditions and the following disclaimer.
+// 2. Redistributions in binary form must reproduce the above copyright
+//    notice, this list of conditions and the following disclaimer in the
+//    documentation and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE INC. ``AS IS'' AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+// PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL APPLE INC. OR
+// CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+// EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+// PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+// PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
+// OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
 // The hash below is rapidhash, Copyright 2024 Nicolas De Carli, under the BSD
 // 2-Clause license in third_party/rapidhash/LICENSE of Chromium's source tree.
 // The readers follow third_party/blink/renderer/platform/wtf, under the license
@@ -56,12 +79,15 @@
 // Upstream: third_party/rapidhash/rapidhash.h
 // Upstream: third_party/blink/renderer/platform/wtf/text/string_hasher.h
 // Upstream: third_party/blink/renderer/platform/wtf/text/case_folding_hash.h
+// Upstream: third_party/blink/renderer/platform/wtf/text/string_statics.cc
 
 #include "mitto/string_hasher.h"
 
 #include <stddef.h>
 #include <stdint.h>
 
+#include <algorithm>
+#include <string>
 #include <string_view>
 #include <tuple>
 #include <utility>
@@ -70,6 +96,7 @@
 #include "base/containers/span.h"
 #include "base/numerics/byte_conversions.h"
 #include "base/strings/string_util.h"
+#include "base/strings/string_view_util.h"
 
 namespace mitto {
 namespace {
@@ -238,6 +265,17 @@ uint32_t HashString24(std::string_view data) {
 
 uint32_t CaseFoldingHashString24(std::string_view name) {
   return HashString24WithReader<CaseFoldingHashReader>(name);
+}
+
+uint32_t HashWideString24(std::u16string_view data) {
+  // ConvertTo8BitHashReader gives what PlainHashReader gives the 8-bit form.
+  if (std::ranges::all_of(data, [](char16_t c) { return c <= 0xFF; })) {
+    std::string latin1(data.size(), '\0');
+    std::ranges::transform(data, latin1.begin(),
+                           [](char16_t c) { return static_cast<char>(c); });
+    return HashString24(latin1);
+  }
+  return HashString24(base::as_string_view(base::as_byte_span(data)));
 }
 
 }  // namespace mitto

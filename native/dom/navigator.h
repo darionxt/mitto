@@ -222,6 +222,16 @@ class Navigator final : public bindings::ScriptWrappable {
               ReadableStreamOrBlobOrArrayBufferOrArrayBufferViewOrFormDataOrURLSearchParamsOrUSVString>&
           data,
       bindings::ExceptionState& exception_state);
+  // NavigatorContentUtils: the navigator's window's checks of the scheme and
+  // the URL, each refusal thrown as Chrome throws it
+  // (navigator_content_utils.h). A call that passes asks Chrome's browser for
+  // what the page never sees, so it does nothing more.
+  void RegisterProtocolHandler(const std::u16string& scheme,
+                               const std::u16string& url,
+                               bindings::ExceptionState& exception_state);
+  void UnregisterProtocolHandler(const std::u16string& scheme,
+                                 const std::u16string& url,
+                                 bindings::ExceptionState& exception_state);
 
  private:
   const cppgc::Member<Window> window_;

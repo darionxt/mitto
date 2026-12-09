@@ -139,6 +139,7 @@ class NodeIterator;
 class PermissionsPolicy;
 class ProcessingInstruction;
 class Range;
+class RenderBlockingResourceManager;
 class SVGSVGElement;
 class Text;
 class TransformSource;
@@ -950,17 +951,16 @@ class Document : public Node {
   // that waited for it start, and a document with something to show begins
   // rendering, once no script blocks it.
   void WillInsertBody();
-  // RenderBlockingResourceManager's pending scripts: a potentially
-  // render-blocking script that is fetched before the body blocks the
-  // rendering of a document of a window, as the HTML Standard's
-  // render-blocking element set has it, until it runs or its fetch goes.
-  // Removing the last one begins rendering if the body is there.
-  void AddPendingRenderBlockingScript(Element& script);
-  void RemovePendingRenderBlockingScript(Element& script);
-  // RenderBlockingResourceManager::AddPendingStylesheet(): whether a style
-  // sheet that `owner` loads blocks rendering, which one before the body
-  // does, as a script does.
-  bool AddPendingRenderBlockingSheet(Element& owner);
+  // The render-blocking element set of an HTML document of a window, as
+  // Blink's RenderBlockingResourceManager keeps it, and null for any other
+  // document, which nothing blocks the rendering of.
+  RenderBlockingResourceManager* GetRenderBlockingResourceManager() const {
+    return render_blocking_resource_manager_.Get();
+  }
+  // Document::RenderBlockingResourceUnblocked(), as an element leaves the
+  // set: the document begins rendering if its body is there and nothing else
+  // blocks it.
+  void RenderBlockingResourceUnblocked();
   // Document::CheckCompleted(): complete, and the window's load event, once
   // parsing has finished and nothing holds the load event back.
   void CheckCompleted();
@@ -1183,6 +1183,9 @@ class Document : public Node {
   // Document::HaveRenderBlockingStylesheetsLoaded(): no style sheet that
   // blocks rendering is left to load.
   bool HaveRenderBlockingStylesheetsLoaded() const;
+  // Document::HaveRenderBlockingResourcesLoaded(): nothing that blocks
+  // rendering is left.
+  bool HaveRenderBlockingResourcesLoaded() const;
 
   // The open popovers of the auto and hint types, the topmost last, as
   // Blink's PopoverAutoStack() and PopoverHintStack() keep them, and the
@@ -1277,7 +1280,7 @@ class Document : public Node {
   // Timeline, and visibilitychange.
   void DidChangePageVisibility();
   // Document::BeginLifecycleUpdatesIfRenderingReady(): the window begins
-  // rendering once no script blocks it.
+  // rendering once nothing blocks it.
   void BeginLifecycleUpdatesIfRenderingReady();
   // write(), once the strings are one.
   void Write(const std::u16string& text,
@@ -1382,6 +1385,8 @@ class Document : public Node {
   cppgc::Member<DOMImplementation> implementation_;
   cppgc::Member<AttachedTraversals> traversals_;
   cppgc::Member<PluginUpdates> plugin_updates_;
+  cppgc::Member<RenderBlockingResourceManager>
+      render_blocking_resource_manager_;
   cppgc::Member<Document> template_document_;
   // The document whose template document this is.
   cppgc::Member<Document> template_document_host_;
@@ -1402,7 +1407,6 @@ class Document : public Node {
   bool credentialless_partition_ = false;
   mutable std::optional<base::UnguessableToken> credentialless_nonce_;
   HeapVector<Element> current_script_stack_;
-  WeakHeapVector<Element> pending_render_blocking_scripts_;
   int load_event_delay_count_ = 0;
   int pending_script_blocking_stylesheets_ = 0;
   int pending_parser_blocking_stylesheets_ = 0;

@@ -53,6 +53,7 @@ class RangeInputType final : public InputType {
   ValueMode GetValueMode() const override;
   bool SupportsRequired() const override;
   std::u16string SanitizeValue(std::u16string_view proposed) const override;
+  void WarnIfValueIsInvalid(std::u16string_view value) const override;
   void SanitizeValueInResponseToMinOrMaxAttributeChange() override;
   void StepAttributeChanged() override;
   StepRange CreateStepRange(AnyStepHandling any_step_handling) const override;

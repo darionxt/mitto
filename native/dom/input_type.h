@@ -175,6 +175,16 @@ class InputType : public cppgc::GarbageCollected<InputType> {
   // The value that a proposed value becomes, by the HTML Standard's value
   // sanitization algorithm of the type.
   virtual std::u16string SanitizeValue(std::u16string_view proposed) const;
+  // Adds the type's warning to the console of the element's document's window
+  // for a value of its value content attribute, or one that a script sets,
+  // that does not conform to the type, as Blink's WarnIfValueIsInvalid() does.
+  // Only the types of numbers, colors, dates and times have one.
+  virtual void WarnIfValueIsInvalid(std::u16string_view value) const;
+  // Blink's WarnIfValueIsInvalidAndElementIsVisible(), for a value that a
+  // script sets and a value content attribute that changes: the warning only
+  // for an element with a computed style that is not visibility: hidden,
+  // which a Page has none of until style comes (roadmap, M9), so it adds none.
+  void WarnIfValueIsInvalidAndElementIsVisible(std::u16string_view value) const;
   // The value in the filename mode.
   virtual std::u16string ValueInFilenameValueMode() const;
   // Whether a script may set the value to `value`.
@@ -315,6 +325,10 @@ class InputType : public cppgc::GarbageCollected<InputType> {
   std::u16string ValidationMessage() const;
 
  protected:
+  // Blink's AddWarningToConsole(): `format` with the value, as Blink's
+  // JSONValue::QuoteString() quotes it, in place of its "{}".
+  void AddWarningToConsole(std::string_view format,
+                           std::u16string_view value) const;
   // The parts of the messages that a type gives, as Blink's InputType has
   // them.
   virtual std::u16string BadInputText() const;
