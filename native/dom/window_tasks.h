@@ -45,7 +45,8 @@ class WindowTasks {
   void Stop() { weak_factory_.InvalidateWeakPtrs(); }
 
   // FrameScheduler's frozen queues, as the back/forward cache freezes a
-  // window: a task whose turn comes while frozen does not run, and Resume()
+  // window: a task whose turn comes while frozen does not run, but for one of
+  // the frame's lifecycle control, whose queue does not freeze, and Resume()
   // posts each again, in the order their turns came, as a frozen queue keeps
   // its tasks until it thaws, and ResumeDelayed() the delayed ones, after what
   // the page's resume and pageshow listeners post.

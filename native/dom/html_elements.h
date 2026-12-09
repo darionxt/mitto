@@ -117,6 +117,11 @@ class HTMLFrameSetElement final : public HTMLElement {
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
 
+  // Node: a frameset that a window's document gains takes the place of its
+  // body, as the frameset is the body for the window, so the document does
+  // what it does as a body comes (Document::WillInsertBody()).
+  InsertionNotificationRequest InsertedInto(Node& insertion_point) override;
+
  protected:
   // HTMLElement's: the window's handlers of Blink's
   // HTMLFrameSetElement::ParseAttribute().

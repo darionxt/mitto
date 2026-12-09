@@ -2458,6 +2458,10 @@ void Document::WillInsertBody() {
   if (window_) {
     Fetcher().LoosenLoadThrottlingPolicy();
   }
+  if (RenderBlockingResourceManager* const manager =
+          render_blocking_resource_manager_.Get()) {
+    manager->WillInsertDocumentBody();
+  }
   BeginLifecycleUpdatesIfRenderingReady();
 }
 

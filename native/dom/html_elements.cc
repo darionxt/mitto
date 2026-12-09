@@ -230,6 +230,15 @@ std::u16string_view HTMLFrameSetElement::WindowEventNameForAttributeName(
   return FrameSetWindowEventNameForAttributeName(name);
 }
 
+// Upstream: third_party/blink/renderer/core/html/html_frame_set_element.cc
+Node::InsertionNotificationRequest HTMLFrameSetElement::InsertedInto(
+    Node& insertion_point) {
+  if (insertion_point.IsConnected() && GetDocument().DefaultView()) {
+    GetDocument().WillInsertBody();
+  }
+  return HTMLElement::InsertedInto(insertion_point);
+}
+
 // static
 HTMLHRElement* HTMLHRElement::Create(Document& document) {
   return bindings::MakeGarbageCollected<HTMLHRElement>(document);

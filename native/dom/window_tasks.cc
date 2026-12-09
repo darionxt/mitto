@@ -54,7 +54,10 @@ void WindowTasks::ResumeDelayed() {
 }
 
 void WindowTasks::Run(TaskType type, bool delayed, base::OnceClosure task) {
-  if (frozen_) {
+  // The frame's lifecycle control runs on a queue that FrameScheduler does
+  // not freeze, as UnpausableTaskQueueTraits() can be frozen no more than
+  // paused.
+  if (frozen_ && type != TaskType::kInternalFrameLifecycleControl) {
     (delayed ? held_delayed_ : held_).emplace_back(type, std::move(task));
     return;
   }

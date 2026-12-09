@@ -91,7 +91,8 @@ WorkerScheduler::WorkerQueue QueueOf(TaskType type) {
     case TaskType::kInternalNavigationAssociated:
       return WorkerQueue::kPausable;
     case TaskType::kMainThreadTaskQueueCompositor:
-      // A main thread's alone.
+    case TaskType::kInternalFrameLifecycleControl:
+      // A main thread's alone, or a frame's.
       NOTREACHED();
   }
 }

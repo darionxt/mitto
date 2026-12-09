@@ -886,9 +886,9 @@ class Document : public Node {
   // Document::FinishedParsing(), once the parser is done: DOMContentLoaded,
   // a microtask checkpoint, then CheckCompleted() for a document of a window.
   void FinishedParsing();
-  // Document::WillInsertBody(), as the parser inserts the body: the fetches
-  // that waited for it start, and a document with something to show begins
-  // rendering, once no script blocks it.
+  // Document::WillInsertBody(), as the parser inserts the body, or a frameset
+  // comes in its place: the fetches that waited for it start, and a document
+  // with something to show begins rendering, once nothing blocks it.
   void WillInsertBody();
   // The render-blocking element set of an HTML document of a window, as
   // Blink's RenderBlockingResourceManager keeps it, and null for any other
