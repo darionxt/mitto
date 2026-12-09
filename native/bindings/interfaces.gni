@@ -1342,6 +1342,7 @@ mitto_bindings_interfaces = [
       "text",
       "supports",
       "textContent",
+      "blocking",
     ]
   },
   {
@@ -1767,13 +1768,8 @@ mitto_bindings_interfaces = [
     file = "navigate_event"
     made_by_known_gaps = true
 
-    # Only the Page makes one: the constructor, which FormData (#463) no
-    # longer holds back, waits for #628, and deferPageSwap() is not on in
-    # Chrome 157.
-    missing = [
-      "constructor",
-      "deferPageSwap",
-    ]
+    # deferPageSwap() is not on in Chrome 157.
+    missing = [ "deferPageSwap" ]
   },
   {
     name = "Navigation"

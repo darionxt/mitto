@@ -262,6 +262,10 @@ _CASES["form-post"] = (
     "<script>document.forms[0].submit();</script>",
     1200,
 )
+# The lines of a case that may swap places with each other, as Chrome's come in either order. The form's task, which
+# starts the frame's navigation, races the end of the page's parsing, in Chrome as in a Page: once it runs first, the
+# page's load waits for the frame's.
+_EITHER_ORDER = {"form-post": frozenset({"parent load", "frame load f cross"})}
 # A srcdoc whose required policy sandboxes its origin has an opaque origin, which an Allow-CSP-From of the page's
 # origin does not name, so its frame, which takes its required policy, is blocked. The srcdoc's own origin, which a Page
 # leaves the page's (Known Gap), is not looked at.
@@ -370,6 +374,11 @@ def page_program(native_library: Any) -> None:
         pytest.skip("no Page program beside the library")
 
 
+def _in_either_order(lines: list[str], either: frozenset[str]) -> tuple[list[str | None], list[str]]:
+    """`lines` with a blank for each line of `either`, which may take another's place, and those lines, sorted."""
+    return [None if line in either else line for line in lines], sorted(line for line in lines if line in either)
+
+
 @contextlib.contextmanager
 def _page_of(name: str) -> Generator[tuple[Any, _Server]]:
     """Open the case `name` and give its Page and the server."""
@@ -396,7 +405,9 @@ def test_a_frame_s_csp_attribute_is_held_to_as_chrome_holds_it(name: str) -> Non
         said = [server.clean(line) for line in page.evaluate("said", timeout=_TIMEOUT_SECONDS)]
         console = sorted(server.clean(message.text) for message in page.console_messages)
         # What a child or a frame under one says comes before or after its frame's load event, as its own load ends.
-        assert [line for line in said if not line.startswith(("child ran", "via "))] == expected["said"]
+        either = _EITHER_ORDER.get(name, frozenset[str]())
+        page_said = [line for line in said if not line.startswith(("child ran", "via "))]
+        assert _in_either_order(page_said, either) == _in_either_order(expected["said"], either)
         assert sorted(line for line in said if line.startswith(("child ran", "via "))) == expected["ran"]
         assert server.asked == expected["asked"]
         assert console == expected["console"]

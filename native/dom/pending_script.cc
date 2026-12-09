@@ -7,6 +7,7 @@
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/render_blocking_resource_manager.h"
 #include "mitto/dom/script_element_base.h"
 #include "mitto/dom/window.h"
 #include "v8/include/v8-context.h"
@@ -127,7 +128,10 @@ void PendingScript::Dispose() {
   // Rendering is no longer blocked on the element, as Blink's Dispose()
   // unblocks it, which running the script does first.
   if (Element* const element = element_.Get()) {
-    element->GetDocument().RemovePendingRenderBlockingScript(*element);
+    if (RenderBlockingResourceManager* const manager =
+            element->GetDocument().GetRenderBlockingResourceManager()) {
+      manager->RemovePendingScript(*element);
+    }
   }
   element_ = nullptr;
 }
