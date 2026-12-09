@@ -874,6 +874,10 @@ void Element::ProcessElementRenderBlocking(const std::u16string* id_or_name) {
 }
 
 void Element::IdChangedForRenderBlocking(const std::u16string* new_value) {
+  // Nothing to do, and no ID to scan, while no link of rel=expect waits.
+  if (!GetDocument().HasPendingExpectLinkElements()) {
+    return;
+  }
   if (new_value && GetDocument().InQuirksMode() &&
       std::ranges::any_of(*new_value, base::IsAsciiUpper<char16_t>)) {
     const std::u16string lowercase_id = base::ToLowerASCII(*new_value);
