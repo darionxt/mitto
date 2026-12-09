@@ -471,7 +471,7 @@ def _licence_file_reference(text: Sequence[str]) -> tuple[int, re.Match[str]] | 
     naming which, one or two as the words may wrap, and the match of those lines."""
     if text and (match := _LICENSE_FILE.match(text[-1])):
         return 1, match
-    if len(text) > 1 and text[-2] and (match := _LICENSE_FILE.match(f"{text[-2]} {text[-1]}")):
+    if len(text) > 1 and text[-2] and (match := _LICENSE_FILE.match(f"{text[-2].rstrip()} {text[-1].strip()}")):
         return 2, match
     return None
 
@@ -543,8 +543,10 @@ def _kind_error(suffix: str, text: str) -> str | None:
     """Says why the notices of a kind of file cannot be read, if they cannot: the script knows no comments of its kind,
     or it is of a kind that holds no notice but has a copyright line."""
     if suffix in _NO_NOTICES:
-        if re.search(r"^\W*copyright\b", text, re.IGNORECASE | re.MULTILINE):
-            return f"a {suffix} file holds no notice, but this one has a copyright line"
+        for line in text.splitlines():
+            content = re.sub(r"^[\s{}#*/!<>%-]+", "", line)
+            if _starts_notice(content) or content.lower().startswith("copyright"):
+                return f"a {suffix} file holds no notice, but this one has a copyright line"
         return None
     if _marker(suffix) is None and suffix not in _XML_COMMENTS | _PLAIN_TEXT:
         return f"the script cannot read the notices of a {suffix or 'suffixless'} file"
@@ -674,8 +676,8 @@ def problems(record: Record, files: Sequence[upstream.PortFile], root: Path = up
             lines.append(f"{port}: its notices cannot be read: {error}")
         else:
             titles = [_title(notice.lines) for path in paths for notice in record.notices.get(path, ())]
-            if found and not _start_port(text, found[0], titles):
-                lines.append(f"{port}: its notices do not start it")
+            if error := _misplaced(text, found, titles):
+                lines.append(f"{port}: its notices do not start it: {error}")
         for path in paths:
             if path not in record.notices:
                 lines.append(f"{port} names {path}, whose notice the record does not hold")
@@ -686,12 +688,22 @@ def problems(record: Record, files: Sequence[upstream.PortFile], root: Path = up
     return lines
 
 
-def _start_port(text: str, first: _Found, titles: Iterable[Sequence[str]]) -> bool:
-    """Says whether a port's first notice starts it, after a #! line, with no title but one of `titles`."""
-    if first.first != (1 if text.startswith("#!") else 0):
-        return False
-    title = _normal(" ".join(_title(first.notice.lines)))
-    return not title or title in {_normal(" ".join(other)) for other in titles}
+def _misplaced(text: str, found: Sequence[_Found], titles: Iterable[Sequence[str]]) -> str | None:
+    """Says how a port's notices do not start it, if they do not.
+
+    The first starts it, after a #! line, and none has a title but one of `titles`, those of its upstream notices: a
+    description above a notice would read as its title.
+    """
+    if not found:
+        return None
+    if found[0].first != (1 if text.startswith("#!") else 0):
+        return f"line {found[0].first + 1}: the notices do not start the file"
+    known = {_normal(" ".join(title)) for title in titles}
+    for item in found:
+        title = _title(item.notice.lines)
+        if title and _normal(" ".join(title)) not in known:
+            return f"line {item.first + 1}: no upstream notice has the title '{title[0]}'"
+    return None
 
 
 def compose(notices: Iterable[Notice]) -> list[str]:
@@ -790,8 +802,9 @@ def _items(lines: Sequence[str]) -> list[tuple[str, ...]]:
 def with_notices(text: str, suffix: str, notices: Sequence[Notice]) -> str:
     """Returns a file's text starting with its own notices and `notices`, in line comments, as compose puts them.
 
-    The file's own notices must start it, and they keep every line they have. A comment that follows is kept apart
-    from the notices by an empty comment line, and code by a blank line.
+    The file's own notices must start it, with no title but one of `notices`, as check wants them, and they keep every
+    line they have. A comment that follows is kept apart from the notices by an empty comment line, and code by a
+    blank line.
 
     Raises:
         NoticeError: If the file's notices do not start it, code follows their comment on its last line, a line of the
@@ -803,14 +816,16 @@ def with_notices(text: str, suffix: str, notices: Sequence[Notice]) -> str:
     lines = text.splitlines(keepends=True)
     first = 1 if lines and lines[0].startswith("#!") else 0
     end = first
-    found = _found_in(_comment_lines(text, suffix))
+    comment = _comment_lines(text, suffix)
+    found = _found_in(comment)
+    if error := _misplaced(text, found, [_title(notice.lines) for notice in notices]):
+        raise NoticeError(error)
     if found:
-        if found[0].first != first:
-            raise NoticeError(f"line {found[0].first + 1}: the notices do not start the file")
         if found[-1].tail:
             raise NoticeError(f"line {found[-1].last + 1}: the comment of the notices goes on after them")
         end = found[-1].last + 1
-        if not lines[end - 1].lstrip().startswith(marker) and _code_after(lines[end - 1]):
+        enclosed = any(line.enclosed for line in comment if line.number == end - 1)
+        if enclosed and _code_after(lines[end - 1]):
             raise NoticeError(f"line {end}: code follows the comment of the notices on its last line")
     merged = _merged([item.notice for item in found], notices)
     block = compose(merged)
