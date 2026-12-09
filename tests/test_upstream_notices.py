@@ -484,6 +484,44 @@ def test_record_refuses_a_notice_that_a_port_could_not_hold(tmp_path: Path) -> N
         upstream_notices.read_upstream(src, ["a/b.cc"])
 
 
+def test_record_names_a_licence_file_whose_reference_wraps(tmp_path: Path) -> None:
+    src = chromium_src(tmp_path, engine_release())
+    add(src, "LICENSE", "Chromium\n")
+    add(
+        src,
+        "net/a.cc",
+        "// Copyright 2014 The Chromium Authors\n"
+        "// Use of this source code is governed by a BSD-style license that can be found in the LICENSE\n"
+        "// file.\n",
+    )
+
+    (notice,) = upstream_notices.read_upstream(src, ["net/a.cc"]).notices["net/a.cc"]
+
+    assert notice.text[-1].endswith("found in the LICENSE file of Chromium's source tree.")
+
+
+def test_record_reads_an_inc_file(tmp_path: Path) -> None:
+    src = chromium_src(tmp_path, engine_release())
+    add(src, "base/a.inc", CHROMIUM_FILE)
+
+    assert upstream_notices.read_upstream(src, ["base/a.inc"]).notices["base/a.inc"] == (chromium(2014),)
+
+
+@pytest.mark.parametrize(
+    ("path", "text", "error"),
+    [
+        ("a/b.txt", "Copyright 2020 Someone\n", "cannot read the notices of a .txt file"),
+        ("a/b.tmpl", "{# Copyright 2020 Someone #}\n", "holds no notice, but this one has a copyright line"),
+    ],
+)
+def test_record_refuses_a_file_whose_notices_it_cannot_read(tmp_path: Path, path: str, text: str, error: str) -> None:
+    src = chromium_src(tmp_path, engine_release())
+    add(src, path, text)
+
+    with pytest.raises(NoticeError, match=error):
+        upstream_notices.read_upstream(src, [path])
+
+
 def test_record_refuses_a_checkout_at_another_version(tmp_path: Path) -> None:
     src = chromium_src(tmp_path, "1.0.0.0")
 
@@ -596,6 +634,20 @@ def test_a_copyright_line_under_another_licence_does_not_count(tmp_path: Path) -
     assert check(tmp_path, text, notice) == [
         "a.cc lacks the notice of net/a.cc: Copyright (C) 2010 Google Inc. All rights reserved."
     ]
+
+
+@pytest.mark.parametrize("gap", ["//\n", "\n"], ids=["same comment", "comment of its own"])
+def test_a_port_whose_notices_follow_its_description_fails(tmp_path: Path, gap: str) -> None:
+    notice = line_comments(*chromium(2014).lines, *CHROMIUM_LICENCE)
+    text = "// What this file does.\n" + gap + "// Upstream: net/a.cc\n" + gap + notice
+
+    assert check(tmp_path, text, chromium(2014)) == ["a.cc: its notices do not start it"]
+
+
+def test_a_port_may_start_with_the_title_of_an_upstream_notice(tmp_path: Path) -> None:
+    text = line_comments(*THEMED.lines, "", *THEMED.text) + "\n#include <a>\n"
+
+    assert check(tmp_path, text, THEMED) == []
 
 
 def test_a_copyright_line_counts_only_as_a_whole_line(tmp_path: Path) -> None:
@@ -715,8 +767,24 @@ def test_an_own_notice_of_v8_takes_the_wording_of_its_licence_file_from_upstream
     assert upstream_notices.notices_in(written, ".cc") == (upstream,)
 
 
-def test_code_after_the_comment_of_the_notices_is_not_dropped() -> None:
-    text = BSD_FILE.replace(" */\n", " */ int a;\n", 1)
+def test_an_own_notice_that_names_its_licence_file_keeps_it() -> None:
+    own = Notice(
+        ("Copyright 2014 Google Inc.",),
+        (CHROMIUM_LICENCE[0], "found in the file skia/LICENSE of Chromium's source tree."),
+    )
+    upstream = Notice(
+        own.lines, (CHROMIUM_LICENCE[0], "found in the file skia/skcms/LICENSE of Chromium's source tree.")
+    )
+    text = upstream_notices.with_notices("#include <a>\n", ".cc", [own])
+
+    written = upstream_notices.with_notices(text, ".cc", [upstream])
+
+    assert upstream_notices.notices_in(written, ".cc") == (own, upstream)
+
+
+@pytest.mark.parametrize("code", [" int a;", " int a; /* note */"])
+def test_code_after_the_comment_of_the_notices_is_not_dropped(code: str) -> None:
+    text = BSD_FILE.replace(" */\n", f" */{code}\n", 1)
 
     with pytest.raises(NoticeError, match="code follows the comment"):
         upstream_notices.with_notices(text, ".h", [chromium(2014)])
