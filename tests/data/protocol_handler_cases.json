@@ -1,0 +1,1007 @@
+{
+ "record": {
+  "interface": {
+   "register in navigator": true,
+   "unregister in navigator": true,
+   "register.length": 2,
+   "unregister.length": 2
+  },
+  "schemes": [
+   [
+    "\"about\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'about' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'about' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"attachment\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'attachment' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'attachment' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"blob\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'blob' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'blob' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"chrome\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'chrome' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'chrome' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"cid\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'cid' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'cid' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"data\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'data' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'data' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"file\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'file' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'file' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"http\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'http' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'http' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"https\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'https' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'https' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"javascript\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'javascript' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'javascript' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"livescript\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'livescript' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'livescript' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"mid\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'mid' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'mid' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"mocha\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'mocha' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'mocha' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"moz-icon\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'moz-icon' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'moz-icon' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"opera\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'opera' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'opera' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"operamail\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'operamail' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'operamail' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"res\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'res' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'res' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"resource\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'resource' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'resource' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"shttp\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'shttp' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'shttp' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"tcl\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'tcl' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'tcl' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"vbscript\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'vbscript' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'vbscript' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"view-source\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'view-source' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'view-source' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"ws\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'ws' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'ws' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"wss\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'wss' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'wss' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"wyciwyg\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'wyciwyg' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'wyciwyg' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"unrecognized\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'unrecognized' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'unrecognized' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"mаilto\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'mаilto' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'mаilto' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"mailto:\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme name 'mailto:' is not allowed by URI syntax (RFC3986).",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme name 'mailto:' is not allowed by URI syntax (RFC3986)."
+   ],
+   [
+    "\"mailto://\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme name 'mailto://' is not allowed by URI syntax (RFC3986).",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme name 'mailto://' is not allowed by URI syntax (RFC3986)."
+   ],
+   [
+    "\"mailto\\u0000\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme name 'mailto\u0000' is not allowed by URI syntax (RFC3986).",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme name 'mailto\u0000' is not allowed by URI syntax (RFC3986)."
+   ],
+   [
+    "\"mailtoo\\b\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme name 'mailtoo\b' is not allowed by URI syntax (RFC3986).",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme name 'mailtoo\b' is not allowed by URI syntax (RFC3986)."
+   ],
+   [
+    "\"mailto\\n\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme name 'mailto\n' is not allowed by URI syntax (RFC3986).",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme name 'mailto\n' is not allowed by URI syntax (RFC3986)."
+   ],
+   [
+    "\"http://\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme name 'http://' is not allowed by URI syntax (RFC3986).",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme name 'http://' is not allowed by URI syntax (RFC3986)."
+   ],
+   [
+    "\"ssh:/\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme name 'ssh:/' is not allowed by URI syntax (RFC3986).",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme name 'ssh:/' is not allowed by URI syntax (RFC3986)."
+   ],
+   [
+    "\"magnet:+\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme name 'magnet:+' is not allowed by URI syntax (RFC3986).",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme name 'magnet:+' is not allowed by URI syntax (RFC3986)."
+   ],
+   [
+    "\"tel:sip\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme name 'tel:sip' is not allowed by URI syntax (RFC3986).",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme name 'tel:sip' is not allowed by URI syntax (RFC3986)."
+   ],
+   [
+    "\"foo\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'foo' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'foo' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"fweb+oo\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'fweb+oo' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'fweb+oo' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"web+\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme name 'web+' is not allowed. Schemes starting with 'web+' must be followed by one or more ASCII letters.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme name 'web+' is not allowed. Schemes starting with 'web+' must be followed by one or more ASCII letters."
+   ],
+   [
+    "\"web+1\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme name 'web+1' is not allowed. Schemes starting with 'web+1' must be followed by one or more ASCII letters.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme name 'web+1' is not allowed. Schemes starting with 'web+1' must be followed by one or more ASCII letters."
+   ],
+   [
+    "\"web+namewithid123\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme name 'web+namewithid123' is not allowed. Schemes starting with 'web+namewithid123' must be followed by one or more ASCII letters.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme name 'web+namewithid123' is not allowed. Schemes starting with 'web+namewithid123' must be followed by one or more ASCII letters."
+   ],
+   [
+    "\"web+namewithtrailingspace \"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme name 'web+namewithtrailingspace ' is not allowed by URI syntax (RFC3986).",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme name 'web+namewithtrailingspace ' is not allowed by URI syntax (RFC3986)."
+   ],
+   [
+    "\"web+préfixewithaccent\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme name 'web+préfixewithaccent' is not allowed by URI syntax (RFC3986).",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme name 'web+préfixewithaccent' is not allowed by URI syntax (RFC3986)."
+   ],
+   [
+    "\"web+Kelvinsign\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme name 'web+Kelvinsign' is not allowed by URI syntax (RFC3986).",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme name 'web+Kelvinsign' is not allowed by URI syntax (RFC3986)."
+   ],
+   [
+    "\"web+latinsmallletterlongſ\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme name 'web+latinsmallletterlongſ' is not allowed by URI syntax (RFC3986).",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme name 'web+latinsmallletterlongſ' is not allowed by URI syntax (RFC3986)."
+   ],
+   [
+    "\"web+dots.are.forbidden\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme name 'web+dots.are.forbidden' is not allowed. Schemes starting with 'web+dots.are.forbidden' must be followed by one or more ASCII letters.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme name 'web+dots.are.forbidden' is not allowed. Schemes starting with 'web+dots.are.forbidden' must be followed by one or more ASCII letters."
+   ],
+   [
+    "\"web+dashes-are-forbidden\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme name 'web+dashes-are-forbidden' is not allowed. Schemes starting with 'web+dashes-are-forbidden' must be followed by one or more ASCII letters.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme name 'web+dashes-are-forbidden' is not allowed. Schemes starting with 'web+dashes-are-forbidden' must be followed by one or more ASCII letters."
+   ],
+   [
+    "\"web+underscores_are_forbidden\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme name 'web+underscores_are_forbidden' is not allowed by URI syntax (RFC3986).",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme name 'web+underscores_are_forbidden' is not allowed by URI syntax (RFC3986)."
+   ],
+   [
+    "\"web+spaces are forbidden\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme name 'web+spaces are forbidden' is not allowed by URI syntax (RFC3986).",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme name 'web+spaces are forbidden' is not allowed by URI syntax (RFC3986)."
+   ],
+   [
+    "\"web+non*alpha*are*forbidden\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme name 'web+non*alpha*are*forbidden' is not allowed by URI syntax (RFC3986).",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme name 'web+non*alpha*are*forbidden' is not allowed by URI syntax (RFC3986)."
+   ],
+   [
+    "\"web+digits123areforbidden\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme name 'web+digits123areforbidden' is not allowed. Schemes starting with 'web+digits123areforbidden' must be followed by one or more ASCII letters.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme name 'web+digits123areforbidden' is not allowed. Schemes starting with 'web+digits123areforbidden' must be followed by one or more ASCII letters."
+   ],
+   [
+    "\"\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme name '' is not allowed by URI syntax (RFC3986).",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme name '' is not allowed by URI syntax (RFC3986)."
+   ],
+   [
+    "\"bitcoin\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid."
+   ],
+   [
+    "\"ftp\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid."
+   ],
+   [
+    "\"ftps\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid."
+   ],
+   [
+    "\"geo\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid."
+   ],
+   [
+    "\"im\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid."
+   ],
+   [
+    "\"irc\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid."
+   ],
+   [
+    "\"ircs\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid."
+   ],
+   [
+    "\"magnet\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid."
+   ],
+   [
+    "\"mailto\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid."
+   ],
+   [
+    "\"matrix\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid."
+   ],
+   [
+    "\"mms\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid."
+   ],
+   [
+    "\"news\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid."
+   ],
+   [
+    "\"nntp\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid."
+   ],
+   [
+    "\"openpgp4fpr\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid."
+   ],
+   [
+    "\"sftp\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid."
+   ],
+   [
+    "\"sip\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid."
+   ],
+   [
+    "\"sms\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid."
+   ],
+   [
+    "\"smsto\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid."
+   ],
+   [
+    "\"ssh\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid."
+   ],
+   [
+    "\"tel\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid."
+   ],
+   [
+    "\"urn\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid."
+   ],
+   [
+    "\"webcal\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid."
+   ],
+   [
+    "\"wtai\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid."
+   ],
+   [
+    "\"xmpp\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid."
+   ],
+   [
+    "\"BitcoIn\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid."
+   ],
+   [
+    "\"Irc\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid."
+   ],
+   [
+    "\"MagneT\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid."
+   ],
+   [
+    "\"Matrix\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid."
+   ],
+   [
+    "\"SmsTo\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid."
+   ],
+   [
+    "\"TEL\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid."
+   ],
+   [
+    "\"teL\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid."
+   ],
+   [
+    "\"WebCAL\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid."
+   ],
+   [
+    "\"WTAI\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid."
+   ],
+   [
+    "\"web+myprotocol\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid."
+   ],
+   [
+    "\"web+abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid."
+   ],
+   [
+    "\"web+UpperCasedIsLowercased\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid."
+   ],
+   [
+    "\"WEB+seeabove\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid."
+   ],
+   [
+    "\"WeB+SeEaBoVe\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid."
+   ],
+   [
+    "\"cabal\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid."
+   ],
+   [
+    "\"dat\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid."
+   ],
+   [
+    "\"did\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid."
+   ],
+   [
+    "\"dweb\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid."
+   ],
+   [
+    "\"ethereum\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid."
+   ],
+   [
+    "\"hyper\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid."
+   ],
+   [
+    "\"ipfs\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid."
+   ],
+   [
+    "\"ipns\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid."
+   ],
+   [
+    "\"ssb\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid."
+   ],
+   [
+    "\"doi\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid."
+   ],
+   [
+    "\"payto\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'payto' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'payto' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"ext+foo\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'ext+foo' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'ext+foo' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"EXT+foo\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'EXT+foo' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'EXT+foo' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\" tel\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme name ' tel' is not allowed by URI syntax (RFC3986).",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme name ' tel' is not allowed by URI syntax (RFC3986)."
+   ],
+   [
+    "\"tel \"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme name 'tel ' is not allowed by URI syntax (RFC3986).",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme name 'tel ' is not allowed by URI syntax (RFC3986)."
+   ],
+   [
+    "\"š\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'š' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'š' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"xš\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'xš' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'xš' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"teŬ\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'teŬ' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'teŬ' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"Łtel\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'Łtel' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'Łtel' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"web+š\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme name 'web+š' is not allowed. Schemes starting with 'web+š' must be followed by one or more ASCII letters.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme name 'web+š' is not allowed. Schemes starting with 'web+š' must be followed by one or more ASCII letters."
+   ],
+   [
+    "\"šeb+abc\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'šeb+abc' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'šeb+abc' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"webīabc\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'webīabc' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'webīabc' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"tİl\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'tİl' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'tİl' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ]
+  ],
+  "urls": [
+   [
+    "\"%s\"",
+    "ok",
+    "ok",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"foo/%s\"",
+    "ok",
+    "ok",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"%shttp://127.0.0.1:{A}/app/page?{B}\"",
+    "ok",
+    "ok",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"h%sttp://127.0.0.1:{A}/app/page?{B}\"",
+    "ok",
+    "ok",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"http:%s//127.0.0.1:{A}/app/page?{B}\"",
+    "ok",
+    "ok",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"http://127.0.0.1:{A}/app/page?{B}/%s\"",
+    "ok",
+    "ok",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"http://127.0.0.1:{A}/app/page?{B}#%s\"",
+    "ok",
+    "ok",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"http://127.0.0.1:{A}/app/page?{B}?foo=%s\"",
+    "ok",
+    "ok",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"http://127.0.0.1:{A}/app/page?{B}?foo=%s&bar\"",
+    "ok",
+    "ok",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"http://127.0.0.1:{A}/app/page?{B}/%s/bar/baz/\"",
+    "ok",
+    "ok",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"http://127.0.0.1:{A}/app/page?{B}/%s/bar/baz/?foo=1337&bar#baz\"",
+    "ok",
+    "ok",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"http://127.0.0.1:{A}/app/page?{B}/%s/foo/%s/\"",
+    "ok",
+    "ok",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The url provided ('') does not contain '%s'.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The url provided ('') does not contain '%s'.",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"%S\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The url provided ('%S') does not contain '%s'.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The url provided ('%S') does not contain '%s'.",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"http://%s.com\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"http://%s.example.com\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"http://%s127.0.0.1:{A}/app/page?{B}\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"http://127.0.0.1:%s{A}/app/page?{B}\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"http://127.0.0.1:{A}/app/page?{B}/%\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The url provided ('http://127.0.0.1:{A}/app/page?{B}/%') does not contain '%s'.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The url provided ('http://127.0.0.1:{A}/app/page?{B}/%') does not contain '%s'.",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"http://127.0.0.1:{A}/app/page?{B}/%a\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The url provided ('http://127.0.0.1:{A}/app/page?{B}/%a') does not contain '%s'.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The url provided ('http://127.0.0.1:{A}/app/page?{B}/%a') does not contain '%s'.",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"http://example.com\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The url provided ('http://example.com') does not contain '%s'.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The url provided ('http://example.com') does not contain '%s'.",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"http://[v8.:::]//url=%s\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"https://test:test/\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"http://example.com/%s\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme of the url provided must be HTTP(S).",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme of the url provided must be HTTP(S).",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"https://example.com/%s\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': Can only register custom handler in the document's origin.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': Can only register custom handler in the document's origin.",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"http://foobar.example.com/%s\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme of the url provided must be HTTP(S).",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme of the url provided must be HTTP(S).",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"mailto:%s@example.com\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme of the url provided must be HTTP(S).",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme of the url provided must be HTTP(S).",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"mailto:%s\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme of the url provided must be HTTP(S).",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme of the url provided must be HTTP(S).",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"chrome://127.0.0.1:{A}/%s\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme of the url provided must be HTTP(S).",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme of the url provided must be HTTP(S).",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"foo://127.0.0.1:{A}/%s\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme of the url provided must be HTTP(S).",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme of the url provided must be HTTP(S).",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"about:blank#%s\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme of the url provided must be HTTP(S).",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme of the url provided must be HTTP(S).",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"javascript:%s\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme of the url provided must be HTTP(S).",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme of the url provided must be HTTP(S).",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"data:text/html,%s\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme of the url provided must be HTTP(S).",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme of the url provided must be HTTP(S).",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"ftp://127.0.0.1:{A}/%s\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme of the url provided must be HTTP(S).",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme of the url provided must be HTTP(S).",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"https://127.0.0.1:{A}/%s\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': Can only register custom handler in the document's origin.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': Can only register custom handler in the document's origin.",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"http://localhost:{A}/%s\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': Can only register custom handler in the document's origin.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': Can only register custom handler in the document's origin.",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"http://127.0.0.1:{B}/%s\"",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': Can only register custom handler in the document's origin.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': Can only register custom handler in the document's origin.",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"HTTP://127.0.0.1:{A}/%s\"",
+    "ok",
+    "ok",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"http://user:pass@127.0.0.1:{A}/%s\"",
+    "ok",
+    "ok",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"%%s\"",
+    "ok",
+    "ok",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"\\t%s \"",
+    "ok",
+    "ok",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"%\\ns\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The url provided ('%\ns') does not contain '%s'.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The url provided ('%\ns') does not contain '%s'.",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"x\\ud800\"",
+    "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The url provided ('x�') does not contain '%s'.",
+    "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The url provided ('x�') does not contain '%s'.",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"x\\ud800%s\"",
+    "ok",
+    "ok",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"%sé\"",
+    "ok",
+    "ok",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "\"/%s?é\"",
+    "ok",
+    "ok",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   [
+    "a blob: URL with #%s",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme of the url provided must be HTTP(S).",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme of the url provided must be HTTP(S).",
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ]
+  ],
+  "fragment": [
+   "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}#fragment' is invalid.",
+   "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}#fragment' is invalid."
+  ],
+  "conversion": {
+   "order": [
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "scheme",
+    "url"
+   ],
+   "no arguments": "TypeError TypeError: Failed to execute 'registerProtocolHandler' on 'Navigator': 2 arguments required, but only 0 present.",
+   "one argument": "TypeError TypeError: Failed to execute 'registerProtocolHandler' on 'Navigator': 2 arguments required, but only 1 present.",
+   "unregister, one argument": "TypeError TypeError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': 2 arguments required, but only 1 present.",
+   "a Symbol scheme": "TypeError TypeError: Failed to execute 'registerProtocolHandler' on 'Navigator': Cannot convert a Symbol value to a string",
+   "a Symbol URL": "TypeError TypeError: Failed to execute 'registerProtocolHandler' on 'Navigator': Cannot convert a Symbol value to a string",
+   "a scheme that throws": "RangeError RangeError: scheme",
+   "null and undefined": [
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'null' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'.",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'null' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   ],
+   "a number scheme": [
+    "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme name '1' is not allowed by URI syntax (RFC3986).",
+    "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme name '1' is not allowed by URI syntax (RFC3986)."
+   ],
+   "another receiver": "TypeError TypeError: Illegal invocation",
+   "unregister, another receiver": "TypeError TypeError: Illegal invocation",
+   "a third argument": [
+    "ok",
+    "ok",
+    false
+   ],
+   "the order after": [
+    "scheme",
+    "url"
+   ]
+  },
+  "frame": {
+   "borrowed, %s": "ok",
+   "borrowed, bad URL": "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/blank/frame?q#here' is invalid. [top]",
+   "borrowed, bad scheme": "DOMException (18) SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'. [top]",
+   "its own, bad URL": "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/blank/frame?q#here' is invalid. [frame]",
+   "its own, missing %s": "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The url provided ('') does not contain '%s'. [frame]",
+   "its own, no arguments": "TypeError TypeError: Failed to execute 'registerProtocolHandler' on 'Navigator': 2 arguments required, but only 0 present. [frame]"
+  },
+  "base": {
+   "other origin, %s": "DOMException (18) SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': Can only register custom handler in the document's origin.",
+   "other origin, bad URL": "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{B}/base/' is invalid.",
+   "other origin, absolute": "ok",
+   "same origin, %s": "ok",
+   "same origin, bad URL": "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/elsewhere/dir/' is invalid."
+  },
+  "initial": {
+   "about:blank, %s": "ok",
+   "about:blank, bad URL": "DOMException (12) SyntaxError: Failed to execute 'registerProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid.",
+   "srcdoc, %s": "ok",
+   "srcdoc, bad URL": "DOMException (12) SyntaxError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': The custom handler URL created by removing '%s' and prepending 'http://127.0.0.1:{A}/app/page?{B}' is invalid."
+  },
+  "gone": {
+   "removed, bad scheme": "ok",
+   "removed, bad URL": "ok",
+   "removed, borrowed": "ok",
+   "removed, no arguments": "TypeError TypeError: Failed to execute 'registerProtocolHandler' on 'Navigator': 2 arguments required, but only 0 present. [removed]",
+   "removed, a Symbol": "TypeError TypeError: Failed to execute 'registerProtocolHandler' on 'Navigator': Cannot convert a Symbol value to a string [removed]",
+   "replaced, bad scheme": "ok",
+   "replaced, other origin": "ok",
+   "replaced, borrowed": "ok"
+  },
+  "probes": {
+   "sandboxed": {
+    "register in navigator": "true",
+    "isSecureContext": "true",
+    "%s": "DOMException SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': Can only register custom handler in the document's origin.",
+    "its URL's origin": "DOMException SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': Can only register custom handler in the document's origin.",
+    "unregister %s": "DOMException SecurityError: Failed to execute 'unregisterProtocolHandler' on 'Navigator': Can only register custom handler in the document's origin.",
+    "bad scheme": "DOMException SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   },
+   "sandboxed with its origin": {
+    "register in navigator": "true",
+    "isSecureContext": "true",
+    "%s": "ok",
+    "its URL's origin": "ok",
+    "unregister %s": "ok",
+    "bad scheme": "DOMException SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   },
+   "another origin": {
+    "register in navigator": "true",
+    "isSecureContext": "true",
+    "%s": "ok",
+    "its URL's origin": "ok",
+    "unregister %s": "ok",
+    "bad scheme": "DOMException SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+   }
+  }
+ },
+ "console": [
+  "An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing."
+ ],
+ "uncaught": [
+  "Uncaught SecurityError: Failed to execute 'registerProtocolHandler' on 'Navigator': The scheme 'x' doesn't belong to the scheme allowlist. Please prefix non-allowlisted schemes with the string 'web+'."
+ ]
+}
