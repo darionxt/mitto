@@ -78,6 +78,11 @@ class NavigateEvent final : public Event {
                                const Fields& fields,
                                v8::Local<v8::Value> info,
                                AbortController* controller);
+  // `new NavigateEvent(type, init)`: an untrusted event of the current
+  // window, as Blink's [CallWith=ExecutionContext] constructor makes it, with
+  // each member from `init`, the signal among them, and no controller.
+  static NavigateEvent* Create(const std::u16string& type,
+                               const bindings::NavigateEventInit& init);
   // One of no window, for a Known Gap that gives one, as a page's own
   // constructor does.
   static bindings::ScriptWrappable* CreateForKnownGap(
@@ -87,6 +92,9 @@ class NavigateEvent final : public Event {
                 const Fields& fields,
                 v8::Local<v8::Value> info,
                 AbortController* controller);
+  NavigateEvent(Window* window,
+                const std::u16string& type,
+                const bindings::NavigateEventInit& init);
   ~NavigateEvent() override;
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
@@ -96,17 +104,18 @@ class NavigateEvent final : public Event {
   const std::u16string& NavigationType() const { return navigation_type_; }
   NavigationDestination* Destination() const { return destination_.Get(); }
   bool CanIntercept() const { return can_intercept_; }
-  // No user activates a Page.
-  bool UserInitiated() const { return false; }
+  // False for an event that the window fires, as no user activates a Page.
+  bool UserInitiated() const { return user_initiated_; }
   bool HashChange() const { return hash_change_; }
-  AbortSignal* Signal() const;
+  AbortSignal* Signal() const { return signal_.Get(); }
   // A POST form's data, which only a form's navigation has.
   mitto::FormData* FormData() const { return form_data_.Get(); }
   const std::optional<std::u16string>& DownloadRequest() const {
     return download_request_;
   }
   v8::Local<v8::Value> Info() const;
-  bool HasUAVisualTransition() const { return false; }
+  // False for an event that the window fires, as a Page shows no transition.
+  bool HasUAVisualTransition() const { return has_ua_visual_transition_; }
   Element* SourceElement() const { return source_element_.Get(); }
   void Intercept(const bindings::NavigationInterceptOptions& options,
                  bindings::ExceptionState& exception_state);
@@ -155,7 +164,9 @@ class NavigateEvent final : public Event {
   const std::u16string navigation_type_;
   cppgc::Member<NavigationDestination> destination_;
   const bool can_intercept_;
+  const bool user_initiated_;
   const bool hash_change_;
+  const bool has_ua_visual_transition_;
   const std::optional<std::u16string> download_request_;
   cppgc::Member<Element> source_element_;
   cppgc::Member<mitto::FormData> form_data_;
@@ -165,7 +176,10 @@ class NavigateEvent final : public Event {
   const scoped_refptr<const SharedSerializedScriptValue> state_object_;
   const std::optional<HistoryItem> destination_item_;
   v8::TracedReference<v8::Value> info_;
+  // The controller that aborts the signal of an event that the window fires,
+  // and none for a page's own.
   cppgc::Member<AbortController> controller_;
+  cppgc::Member<AbortSignal> signal_;
   InterceptState intercept_state_ = InterceptState::kNone;
   std::optional<std::u16string> focus_reset_;
   std::optional<std::u16string> scroll_behavior_;

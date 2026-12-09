@@ -55,6 +55,7 @@
 //
 // Upstream: third_party/blink/renderer/platform/wtf/text/string_hasher.h
 // Upstream: third_party/blink/renderer/platform/wtf/text/case_folding_hash.h
+// Upstream: third_party/blink/renderer/platform/wtf/text/string_statics.cc
 // Upstream: third_party/rapidhash/rapidhash.h
 
 #ifndef MITTO_STRING_HASHER_H_
@@ -75,6 +76,11 @@ uint32_t HashString24(std::string_view data);
 // UTF-16 code unit after case folding, which a header name only needs for
 // ASCII.
 uint32_t CaseFoldingHashString24(std::string_view name);
+
+// HashWideString24(): what StringImpl::GetHash() gives a string of UTF-16 code
+// units, such as an attribute's name. One of Latin-1 characters hashes as its
+// 8-bit form does, and any other as the bytes of its UTF-16.
+uint32_t HashWideString24(std::u16string_view data);
 
 }  // namespace mitto
 

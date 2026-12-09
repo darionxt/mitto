@@ -48,12 +48,14 @@
 #include "mitto/dom/color_input_type.h"
 #include "mitto/dom/date_input_type.h"
 #include "mitto/dom/date_time_local_input_type.h"
+#include "mitto/dom/document.h"
 #include "mitto/dom/email_input_type.h"
 #include "mitto/dom/file_input_type.h"
 #include "mitto/dom/form_data.h"
 #include "mitto/dom/hidden_input_type.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/image_input_type.h"
+#include "mitto/dom/json_values.h"
 #include "mitto/dom/month_input_type.h"
 #include "mitto/dom/number_input_type.h"
 #include "mitto/dom/password_input_type.h"
@@ -68,6 +70,7 @@
 #include "mitto/dom/time_input_type.h"
 #include "mitto/dom/url_input_type.h"
 #include "mitto/dom/week_input_type.h"
+#include "mitto/dom/window.h"
 #include "v8/include/v8-isolate.h"
 
 namespace mitto {
@@ -246,6 +249,33 @@ bool InputType::IsAutoDirectionalityFormAssociated() const {
 
 std::u16string InputType::SanitizeValue(std::u16string_view proposed) const {
   return std::u16string(proposed);
+}
+
+void InputType::WarnIfValueIsInvalid(std::u16string_view value) const {}
+
+void InputType::WarnIfValueIsInvalidAndElementIsVisible(
+    std::u16string_view value) const {
+  // Blink: "Don't warn if the value is set in Modernizr." It warns only once
+  // the element has a computed style that is not visibility: hidden, which
+  // only a style recalc gives.
+}
+
+void InputType::AddWarningToConsole(std::string_view format,
+                                    std::u16string_view value) const {
+  // Document::AddConsoleMessage(): nothing for a document without a window,
+  // as a template's contents, DOMParser's and createHTMLDocument()'s have,
+  // and LocalDOMWindow::AddConsoleMessageImpl(): nothing for a window whose
+  // frame was removed.
+  Window* const window = GetElement().GetDocument().DefaultView();
+  if (!window || window->LostFrame()) {
+    return;
+  }
+  const size_t placeholder = format.find("{}");
+  DCHECK_NE(placeholder, std::string_view::npos);
+  std::string text(format.substr(0, placeholder));
+  text += QuoteString(value);
+  text += format.substr(placeholder + 2);
+  window->AddConsoleMessage(ConsoleLevel::kWarning, std::move(text));
 }
 
 std::u16string InputType::ValueInFilenameValueMode() const {

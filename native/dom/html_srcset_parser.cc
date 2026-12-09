@@ -40,6 +40,7 @@
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/dom/html_parser_idioms.h"
+#include "mitto/dom/json_values.h"
 
 namespace mitto {
 namespace {
@@ -288,49 +289,6 @@ bool ParseDescriptors(std::u16string_view attribute,
     return false;
   }
   return true;
-}
-
-// JSONValue::QuoteString(): in quotation marks, with Blink's JSON escapes,
-// and <, > and control characters as \u escapes.
-std::string QuoteString(std::u16string_view text) {
-  std::u16string quoted = u"\"";
-  for (const char16_t c : text) {
-    switch (c) {
-      case '\b':
-        quoted += u"\\b";
-        break;
-      case '\f':
-        quoted += u"\\f";
-        break;
-      case '\n':
-        quoted += u"\\n";
-        break;
-      case '\r':
-        quoted += u"\\r";
-        break;
-      case '\t':
-        quoted += u"\\t";
-        break;
-      case '\\':
-        quoted += u"\\\\";
-        break;
-      case '"':
-        quoted += u"\\\"";
-        break;
-      default:
-        if (c < 32 || c == '<' || c == '>') {
-          constexpr char16_t kHexDigits[] = u"0123456789ABCDEF";
-          quoted += u"\\u";
-          for (int shift = 12; shift >= 0; shift -= 4) {
-            quoted += kHexDigits[(c >> shift) & 0xF];
-          }
-        } else {
-          quoted += c;
-        }
-    }
-  }
-  quoted += '"';
-  return base::UTF16ToUTF8(quoted);
 }
 
 // SrcsetSelectionMatchesImageSet, stable in Chrome 157: the first candidate
