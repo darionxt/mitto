@@ -214,6 +214,23 @@ class Navigation final : public EventTarget {
   // NavigationApi::HasNonDroppedOngoingNavigation(): whether an intercepted
   // navigation is ongoing, which holds the frame's progress back.
   bool HasNonDroppedOngoingNavigation() const;
+  // The frame's progress, as Blink's ProgressTracker has it for what the
+  // Navigation API starts: an intercepted navigation starts it as it commits,
+  // or for its precommit handlers, unless the frame loads, and it completes
+  // as the navigation finishes, ends after its commit, or the frame stops,
+  // which tells the browser of the document's icons again.
+  bool HoldsProgress() const { return holds_progress_; }
+  // ProgressTracker::ProgressStarted(), where the frame loads nothing.
+  void StartProgress();
+  // ProgressTracker::ProgressCompleted().
+  void CompleteProgress();
+  // FrameLoader::DidFinishNavigation(): the progress completes once the frame
+  // loads nothing and no intercepted navigation is ongoing.
+  void DidFinishNavigation();
+  // FrameLoader::DidFinishNavigation() as the document's load completes:
+  // returns whether its progress completes now, rather than once the
+  // intercepted navigation that is ongoing finishes, which holds it then.
+  bool DidFinishLoad();
   bool HasOngoingTracker() const;
   int64_t GetIndexFor(const NavigationHistoryEntry* entry) const;
   // The document's sequence number, which an entry of it shares.
@@ -276,6 +293,7 @@ class Navigation final : public EventTarget {
   std::vector<std::u16string> upcoming_traverse_keys_;
   HeapVector<NavigationApiMethodTracker> upcoming_traverse_trackers_;
   bool has_dropped_navigation_ = false;
+  bool holds_progress_ = false;
 };
 
 }  // namespace mitto

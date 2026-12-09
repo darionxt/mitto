@@ -526,7 +526,7 @@ void DocumentLoader::DidDispatchLoadEvent() {
   // event is done, and a frame's document has none.
   if (!favicon_fetched_ && document_ && !frame_->Parent()) {
     favicon_fetched_ = true;
-    UpdateFaviconURL(*document_);
+    DidFinishLoad(*document_);
   }
 }
 

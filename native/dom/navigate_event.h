@@ -126,10 +126,6 @@ class NavigateEvent final : public Event {
   // Aborts the navigation with `reason`: its signal aborts, and the window's
   // Navigation says so.
   void Abort(v8::Local<v8::Value> reason);
-  // FrameLoader::DidFinishNavigation(), as the navigation finishes or the
-  // frame's StopAllLoaders() ends: the progress that the navigation started,
-  // and that its abort left, as a scrolled one's, completes.
-  void DidFinishNavigation();
   // NavigationPrecommitController::addHandler().
   void AddHandler(v8::Local<v8::Function> handler,
                   bindings::ExceptionState& exception_state);
@@ -150,8 +146,6 @@ class NavigateEvent final : public Event {
                            bindings::ExceptionState& exception_state);
   void CommitNow();
   void ReactDone(bool fulfilled, v8::Local<v8::Value> reason);
-  // The end of the frame's progress, which tells the browser of the icons.
-  void CompleteProgress();
 
   cppgc::Member<Window> window_;
   const std::u16string navigation_type_;
@@ -169,10 +163,6 @@ class NavigateEvent final : public Event {
   v8::TracedReference<v8::Value> info_;
   cppgc::Member<AbortController> controller_;
   InterceptState intercept_state_ = InterceptState::kNone;
-  // Whether the frame's progress started for the precommit handlers or as the
-  // navigation committed, as it does where the frame loads nothing then, so
-  // that it completes as the navigation finishes.
-  bool progress_started_ = false;
   std::optional<std::u16string> focus_reset_;
   std::optional<std::u16string> scroll_behavior_;
   std::vector<v8::TracedReference<v8::Function>> handlers_;

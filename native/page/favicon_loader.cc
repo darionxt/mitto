@@ -28,6 +28,7 @@
 #include "mitto/dom/image_header.h"
 #include "mitto/dom/media_query_list.h"
 #include "mitto/dom/mixed_content_checker.h"
+#include "mitto/dom/navigation.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
 #include "mitto/encoding/content_type.h"
@@ -239,10 +240,15 @@ std::vector<IconURL> IconURLs(const Document& document) {
           !MediaAttributeMatches(document, *media)) {
         continue;
       }
-      // One that is no valid URL holds its place, which the browser asks
-      // nothing of.
-      if (GURL url = document.CompleteUrl(stripped); url.is_valid()) {
+      // Blink's KURL keeps the text that resolving gave, so one that gave
+      // none, as a relative URL against an opaque base does, counts as no
+      // href, and other text that is no valid URL holds its place, which the
+      // browser asks nothing of.
+      GURL url = document.CompleteUrl(stripped);
+      if (url.is_valid()) {
         icon.url = std::move(url);
+      } else if (document.UnresolvedUrlSpec(stripped).empty()) {
+        continue;
       }
       if (const std::u16string* sizes = link->FindAttribute(u"sizes")) {
         icon.sizes = ParseIconSizes(*sizes);
@@ -492,6 +498,14 @@ void UpdateFaviconURL(Document& document) {
       base::BindOnce(&FetchFrom, cppgc::WeakPersistent<Window>(window),
                      cppgc::WeakPersistent<Document>(&document), search,
                      std::move(favicons), size_t{0}));
+}
+
+void DidFinishLoad(Document& document) {
+  Window* const window = document.DefaultView();
+  if (window && !window->Navigation()->DidFinishLoad()) {
+    return;
+  }
+  UpdateFaviconURL(document);
 }
 
 void DidCommitNavigation(Document& document) {

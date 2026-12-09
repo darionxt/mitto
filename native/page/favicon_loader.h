@@ -31,6 +31,12 @@ class Document;
 // image comes of it. A data: icon fetches nothing.
 void UpdateFaviconURL(Document& document);
 
+// FrameLoader::DidFinishNavigation() as the top-level `document`'s load
+// completes: ProgressTracker::ProgressCompleted() tells the browser of its
+// icons, as UpdateFaviconURL() does, unless an intercepted navigation is
+// ongoing, which holds the frame's progress until it finishes.
+void DidFinishLoad(Document& document);
+
 // FaviconHandler::FetchFavicon() for a navigation of the top-level frame to
 // `document`, a new one or one that the back/forward cache kept: the search
 // starts over, and drops what the one before would still bring, as the next

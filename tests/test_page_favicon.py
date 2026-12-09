@@ -432,6 +432,75 @@ def test_a_scrolled_intercepted_navigation_that_window_stop_ends_tells_of_the_ic
     assert _icons(server) == ["/icons/a.png", "/icons/a.png"]
 
 
+def test_a_scrolled_intercepted_navigation_that_another_ends_leaves_the_icons_to_window_stop(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    held = _held_icon(server, "/icons/a.png")
+    url = server.page("/", "<head><link rel=icon href=/icons/a.png></head><p>icon</p>")
+
+    with _open_page(session, url) as page:
+        assert server.wait_for_path("/icons/a.png", _ICON_SECONDS)
+        # The second navigation, which its listener cancels, aborts the first, which leaves the frame's progress.
+        _run(
+            page,
+            "let first = true; navigation.addEventListener('navigate', event => {"
+            " if (first) { first = false; event.intercept({scroll: 'manual',"
+            " handler: () => { event.scroll(); return new Promise(() => {}); }}); }"
+            " else { event.preventDefault(); } });"
+            " navigation.navigate('/other').finished.catch(() => {})",
+        )
+        _settle(page, 0.3)
+        _run(page, "location.hash = 'next'")
+        _settle(page, 0.3)
+        _run(page, "window.stop()")
+        _settle(page, 0.5)
+        held.set()
+        assert _wait_for_count(server, "/icons/a.png", 2)
+        _settle(page)
+
+    assert _icons(server) == ["/icons/a.png", "/icons/a.png"]
+
+
+@pytest.mark.parametrize(
+    ("handler", "icons"),
+    [
+        pytest.param("", ["/icons/a.png"], id="kept"),
+        pytest.param("document.getElementById('icon').remove();", ["/favicon.ico"], id="removed"),
+    ],
+)
+def test_an_intercepted_navigation_that_the_load_event_starts_holds_the_icons_until_it_finishes(
+    session: mitto.Session, server: RecordingServer, handler: str, icons: list[str]
+) -> None:
+    server.image("/favicon.ico", png(16, 16))
+    server.image("/icons/a.png", png(16, 16))
+    url = server.page(
+        "/",
+        "<head><link id=icon rel=icon href=/icons/a.png></head><p>icon</p><script>onload = () => {"
+        " navigation.addEventListener('navigate', event => event.intercept({handler: () => {"
+        f" {handler} return new Promise(resolve => setTimeout(resolve, 500)); }}}}));"
+        " navigation.navigate('/other'); };</script>",
+    )
+
+    with _open_page(session, url) as page:
+        assert server.wait_for_path(icons[0], _ICON_SECONDS)
+        _settle(page)
+
+    assert _icons(server) == icons
+
+
+def test_a_relative_icon_url_against_an_opaque_base_counts_as_no_icon_link(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    server.image("/favicon.ico", png(16, 16))
+    url = server.page("/", "<head><base href='mailto:icons@example.test'><link rel=icon href=icon.png></head>")
+
+    with _open_page(session, url) as page:
+        assert server.wait_for_path("/favicon.ico", _ICON_SECONDS)
+        _settle(page, 0.5)
+
+    assert _icons(server) == ["/favicon.ico"]
+
+
 def test_an_icon_link_whose_url_may_be_dangling_markup_tells_of_nothing(
     session: mitto.Session, server: RecordingServer
 ) -> None:

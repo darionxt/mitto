@@ -1076,9 +1076,12 @@ void UpdateForSameDocumentNavigation(
     FrameLoadType type,
     bool fire_popstate) {
   Document& document = window.GetDocument();
-  // Whether the frame loads, in which case its progress neither starts nor
-  // completes for the navigation, as Blink's was_loading has it.
-  const bool was_loading = !window.GetFrame() || window.GetFrame()->IsLoading();
+  // Whether the frame loads, or the Navigation API holds its progress, in
+  // which case its progress neither starts nor completes for the navigation,
+  // as Blink's was_loading has it.
+  const bool was_loading = !window.GetFrame() ||
+                           window.GetFrame()->IsLoading() ||
+                           window.Navigation()->HoldsProgress();
   // A new entry of the initial about:blank replaces it.
   if (type == FrameLoadType::kStandard && document.IsInitialEmptyDocument()) {
     type = FrameLoadType::kReplaceCurrentItem;
