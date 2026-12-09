@@ -7,6 +7,7 @@
 #include "base/location.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
+#include "mitto/dom/cache_storage_answers.h"
 #include "mitto/page_messages.h"
 
 namespace mitto {
@@ -242,12 +243,13 @@ void SessionCacheStorage::OnAnswer(uint64_t host,
     // An answer to a document before, which has gone.
     return;
   }
-  // A batch's put bodies go as its answer comes, as Cache::PutAll() drops
-  // them then, though its promise may wait for a kept document to come back:
-  // a put that still runs as an error ends the batch then asks in vain, as it
-  // does for an active document.
+  // A batch that its quota refused ran none of its puts, so its bodies go as
+  // its answer comes, though its promise, which drops them, may wait for a
+  // kept document to come back. After a put's own error, the puts after it
+  // still run, each in turn, and read their bodies.
   if (answer.op == CacheStorageAnswerOp::kBatchDone) {
-    if (auto batch = batch_bodies_.extract(answer.question)) {
+    if (auto batch = batch_bodies_.extract(answer.question);
+        batch && answer.error == kCacheStorageErrorQuotaExceeded) {
       for (const uint64_t body : batch.mapped()) {
         DropPutBody(body);
       }
