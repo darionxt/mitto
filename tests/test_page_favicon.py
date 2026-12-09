@@ -477,15 +477,46 @@ def test_an_intercepted_navigation_that_the_load_event_starts_holds_the_icons_un
         "/",
         "<head><link id=icon rel=icon href=/icons/a.png></head><p>icon</p><script>onload = () => {"
         " navigation.addEventListener('navigate', event => event.intercept({handler: () => {"
-        f" {handler} return new Promise(resolve => setTimeout(resolve, 500)); }}}}));"
+        f" {handler} return new Promise(resolve => {{ window.finish = resolve; }}); }}}}));"
         " navigation.navigate('/other'); };</script>",
     )
 
     with _open_page(session, url) as page:
+        _settle(page, 0.5)
+        assert _icons(server) == []
+        _run(page, "finish()")
         assert server.wait_for_path(icons[0], _ICON_SECONDS)
         _settle(page)
 
     assert _icons(server) == icons
+
+
+def test_an_intercepted_navigation_that_the_load_event_starts_tells_of_the_icons_once_the_next_one_is_dropped(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    server.image("/icons/a.png", png(16, 16))
+    no_content = threading.Event()
+    server.routes["/no-content"] = Route(status=204, hold=no_content)
+    # The intercepted navigation finishes while the one that its navigatesuccess starts waits for its 204.
+    url = server.page(
+        "/",
+        "<head><link rel=icon href=/icons/a.png></head><p>icon</p><script>onload = () => {"
+        " navigation.addEventListener('navigate', event => { if (event.destination.url.endsWith('/other'))"
+        " event.intercept({handler: () => new Promise(resolve => { window.finish = resolve; })}); });"
+        " navigation.addEventListener('navigatesuccess', () => { location.href = '/no-content'; }, {once: true});"
+        " navigation.navigate('/other'); };</script>",
+    )
+
+    with _open_page(session, url) as page:
+        _run(page, "finish()")
+        assert server.wait_for_path("/no-content", _ICON_SECONDS)
+        _settle(page, 0.5)
+        assert _icons(server) == []
+        no_content.set()
+        assert server.wait_for_path("/icons/a.png", _ICON_SECONDS)
+        _settle(page)
+
+    assert _icons(server) == ["/icons/a.png"]
 
 
 def test_a_relative_icon_url_against_an_opaque_base_counts_as_no_icon_link(

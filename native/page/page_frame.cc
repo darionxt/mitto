@@ -2196,6 +2196,7 @@ void PageFrame::AnswerLocalUrl(uint64_t number) {
     // document does.
     traversal_item_.reset();
     traversal_record_.reset();
+    CompleteNavigationProgress();
     LetParentCheckCompleted();
     return;
   }
@@ -2366,7 +2367,9 @@ void PageFrame::DidDropNavigation() {
   // browser hears DidStopLoading(), which the Session hears of as of the
   // document's load, unless it heard that before. One that still loads, as
   // one whose traversal, which Chrome's browser drives and drops, went to the
-  // network, loads on to its load event.
+  // network, loads on to its load event. The frame's progress that an
+  // intercepted navigation held while the dropped one waited completes now.
+  CompleteNavigationProgress();
   if (parent_ || !window_ || !window_->HasDocument()) {
     return;
   }
@@ -3270,13 +3273,7 @@ void PageFrame::StopAllLoaders(bool reopens) {
   }
   // DidFinishNavigation(): the frame's progress completes, and the parent
   // checks at once whether it has loaded.
-  if (window_ && window_->HasContext()) {
-    const v8::Context::Scope context_scope(context());
-    window_->Navigation()->DidFinishNavigation();
-    if (!self || detaching_) {
-      return;
-    }
-  }
+  CompleteNavigationProgress();
   LetParentCheckCompleted();
 }
 
@@ -4241,6 +4238,16 @@ void PageFrame::RenderFallbackContent(uint64_t number) {
     }
   }
   LetParentCheckCompleted();
+}
+
+void PageFrame::CompleteNavigationProgress() {
+  if (!window_ || !window_->HasContext()) {
+    return;
+  }
+  v8::Isolate* const isolate = runner_->isolate();
+  const v8::HandleScope handle_scope(isolate);
+  const v8::Context::Scope context_scope(context());
+  window_->Navigation()->DidFinishNavigation();
 }
 
 void PageFrame::LetParentCheckCompleted() {
