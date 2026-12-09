@@ -4,6 +4,7 @@
 // Copyright (C) 2004, 2005, 2006, 2007 Apple Inc. All rights reserved.
 // Copyright (C) 2006 Alexey Proskuryakov (ap@webkit.org)
 //           (C) 2007, 2008 Nikolas Zimmermann <zimmermann@kde.org>
+// Copyright (C) 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
 //
 // Redistribution and use in source and binary forms, with or without
 // modification, are permitted provided that the following conditions
@@ -25,6 +26,10 @@
 // OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright 2022 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
 
 #include "mitto/dom/event_target.h"
 

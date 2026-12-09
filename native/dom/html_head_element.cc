@@ -3,6 +3,7 @@
 //           (C) 2000 Simon Hausmann (hausmann@kde.org)
 //           (C) 2001 Dirk Mueller (mueller@kde.org)
 // Copyright (C) 2004, 2006, 2010 Apple Inc. All rights reserved.
+//           (C) 2000 Simon Hausmann <hausmann@kde.org>
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public

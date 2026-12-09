@@ -2,6 +2,17 @@
 //           (C) 1999 Antti Koivisto (koivisto@kde.org)
 //           (C) 2000 Stefan Schimanski (1Stein@gmx.de)
 // Copyright (C) 2004, 2005, 2006 Apple Computer, Inc.
+// Copyright (C) 1998, 1999 Torben Weis <weis@kde.org>
+//                     1999 Lars Knoll <knoll@kde.org>
+//                     1999 Antti Koivisto <koivisto@kde.org>
+//                     2000 Dirk Mueller <mueller@kde.org>
+// Copyright (C) 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
+//           (C) 2006 Graham Dennis (graham.dennis@gmail.com)
+//           (C) 2006 Alexey Proskuryakov (ap@nypop.com)
+// Copyright (C) 2009 Google Inc. All rights reserved.
+//           (C) 2000 Simon Hausmann <hausmann@kde.org>
+// Copyright (C) 2004, 2005, 2006, 2008, 2009, 2010 Apple Inc.
+//               All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public

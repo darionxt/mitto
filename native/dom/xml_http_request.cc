@@ -3,6 +3,9 @@
 // Copyright (C) 2007, 2008 Julien Chaffraix <jchaffraix@webkit.org>
 // Copyright (C) 2008, 2011 Google Inc. All rights reserved.
 // Copyright (C) 2012 Intel Corporation
+// Copyright (C) 2003, 2006, 2008 Apple Inc. All rights reserved.
+// Copyright (C) 2005, 2006 Alexey Proskuryakov <ap@nypop.com>
+// Copyright (C) 2011 Google Inc. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Lesser General Public

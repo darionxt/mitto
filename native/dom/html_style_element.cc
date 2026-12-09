@@ -3,6 +3,17 @@
 //           (C) 2001 Dirk Mueller (mueller@kde.org)
 // Copyright (C) 2003, 2010 Apple Inc. All rights reserved.
 //           (C) 2007 Rob Buis (buis@kde.org)
+// Copyright (C) 2003, 2010 Apple Inc. ALl rights reserved.
+// Copyright (C) 2006, 2007 Rob Buis
+// Copyright (C) 2008 Apple, Inc. All rights reserved.
+//           (C) 2006 Alexey Proskuryakov (ap@webkit.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2011, 2012 Apple Inc. All
+// rights reserved.
+// Copyright (C) 2008, 2009 Torch Mobile Inc. All rights reserved.
+// (http://www.torchmobile.com/)
+// Copyright (C) 2008, 2009, 2011, 2012 Google Inc. All rights reserved.
+// Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies)
+// Copyright (C) Research In Motion Limited 2010-2011. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public

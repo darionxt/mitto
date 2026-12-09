@@ -2,6 +2,8 @@
 // Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2012 Apple Inc. All
 // rights reserved.
 // Copyright (C) 2005, 2006, 2007 Alexey Proskuryakov (ap@nypop.com)
+// Copyright (C) 2006 Alexey Proskuryakov (ap@nypop.com)
+// Copyright (C) 2006, 2008 Apple Inc. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -17,6 +19,10 @@
 // along with this library; see the file COPYING.LIB.  If not, write to
 // the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
 // Boston, MA 02110-1301, USA.
+//
+// Copyright 2017 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
 
 #include "mitto/encoding/text_resource_decoder.h"
 
