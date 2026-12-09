@@ -900,6 +900,19 @@ class Document : public Node {
   // set: the document begins rendering if its body is there and nothing else
   // blocks it.
   void RenderBlockingResourceUnblocked();
+  // Whether a link of rel=expect waits for an element to be parsed, which the
+  // render-blocking element set says, as Blink's
+  // HasPendingExpectLinkElements() reads it before it asks the set.
+  bool HasPendingExpectLinkElements() const {
+    return has_render_blocking_expect_link_elements_;
+  }
+  void SetHasRenderBlockingExpectLinkElements(bool flag) {
+    has_render_blocking_expect_link_elements_ = flag;
+  }
+  // Document::OnPrepareToStopParsing(), as the HTML parser is about to stop,
+  // once the document is interactive: the links of rel=expect that still
+  // wait wait no more.
+  void OnPrepareToStopParsing();
   // Document::CheckCompleted(): complete, and the window's load event, once
   // parsing has finished and nothing holds the load event back.
   void CheckCompleted();
@@ -1377,6 +1390,7 @@ class Document : public Node {
   // The HTML Standard's active parser was aborted.
   bool ignore_opens_and_writes_for_abort_ = false;
   bool parser_aborted_ = false;
+  bool has_render_blocking_expect_link_elements_ = false;
   // Whether the back/forward cache keeps the page, which is hidden then.
   bool page_hidden_ = false;
   // Whether its freeze event runs.

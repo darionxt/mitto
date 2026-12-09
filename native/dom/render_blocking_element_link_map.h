@@ -1,0 +1,89 @@
+// Copyright 2025 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// The elements that links of rel=expect wait for, as Blink's
+// RenderBlockingElementLinkMap keeps them: for each ID that such a link's URL
+// names, the links that wait for an element of it to be parsed. Blink keeps
+// them for each blocking level, of which Chrome 157 has one, render, so this
+// keeps that one alone. The IDs keep the order they came in, where the order
+// of Blink's map is its hash table's.
+//
+// Upstream: third_party/blink/renderer/core/loader/render_blocking_element_link_map.h
+// Upstream: third_party/blink/renderer/core/loader/render_blocking_element_link_map.cc
+
+#ifndef MITTO_DOM_RENDER_BLOCKING_ELEMENT_LINK_MAP_H_
+#define MITTO_DOM_RENDER_BLOCKING_ELEMENT_LINK_MAP_H_
+
+#include <string>
+#include <vector>
+
+#include "mitto/dom/heap_vector.h"
+#include "v8/include/cppgc/garbage-collected.h"
+#include "v8/include/cppgc/visitor.h"
+
+namespace mitto {
+
+class HTMLLinkElement;
+
+// It lives in an object on the heap, which traces it, as a HeapVector does.
+class RenderBlockingElementLinkMap final {
+ public:
+  RenderBlockingElementLinkMap();
+  RenderBlockingElementLinkMap(const RenderBlockingElementLinkMap&) = delete;
+  RenderBlockingElementLinkMap& operator=(const RenderBlockingElementLinkMap&) =
+      delete;
+  ~RenderBlockingElementLinkMap();
+
+  void Trace(cppgc::Visitor* visitor) const;
+
+  // AddLinkWithTargetElement(): `link` waits for an element of `id`, unless
+  // `id` is empty.
+  void AddLinkWithTargetElement(const std::u16string& id,
+                                HTMLLinkElement& link);
+  // RemoveTargetElement(): an element of `id` has been parsed, so the links
+  // that wait for it, or for `id` with the escapes that a URL's fragment
+  // has, wait no more. Whether that leaves none waiting, which Blink tells
+  // its callback of.
+  bool RemoveTargetElement(const std::u16string& id);
+  // RemoveLinkWithTargetElement(): `link` waits for `id` no more, and `id`
+  // goes once no link waits for it. Whether that leaves none waiting.
+  bool RemoveLinkWithTargetElement(const std::u16string& id,
+                                   const HTMLLinkElement& link);
+  // ForEach()'s links, on the stack, where the collector finds them.
+  std::vector<HTMLLinkElement*> Links() const;
+  // Clear(): no link waits any more.
+  void Clear();
+  // HasElement(): whether a link waits.
+  bool HasElement() const { return !entries_.empty(); }
+
+ private:
+  // An ID, with the links that wait for it, as Blink's set of weak members:
+  // the collector takes a link that only this holds.
+  class Entry final : public cppgc::GarbageCollected<Entry> {
+   public:
+    explicit Entry(std::u16string id);
+    Entry(const Entry&) = delete;
+    Entry& operator=(const Entry&) = delete;
+    ~Entry();
+
+    void Trace(cppgc::Visitor* visitor) const;
+
+    const std::u16string& id() const { return id_; }
+    WeakHeapVector<HTMLLinkElement>& links() { return links_; }
+    const WeakHeapVector<HTMLLinkElement>& links() const { return links_; }
+
+   private:
+    const std::u16string id_;
+    WeakHeapVector<HTMLLinkElement> links_;
+  };
+
+  Entry* Find(const std::u16string& id) const;
+  void EraseId(const std::u16string& id);
+
+  HeapVector<Entry> entries_;
+};
+
+}  // namespace mitto
+
+#endif  // MITTO_DOM_RENDER_BLOCKING_ELEMENT_LINK_MAP_H_

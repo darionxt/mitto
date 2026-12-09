@@ -438,6 +438,9 @@ void XmlDomBuilder::StartElement(
   if (!made_parser_script) {
     make_parser_script(*element);
   }
+  // Blink's begins its children before it goes in, where the HTML parser
+  // begins them after.
+  element->BeginParsingChildren();
   // A constructor may have put the element somewhere, which it leaves as
   // ParserAppendChild() takes it.
   current_node_->ParserAppendChild(element, /*from_parser=*/true);
@@ -475,18 +478,24 @@ Element* XmlDomBuilder::EndElement() {
   }
   auto* const element = static_cast<Element*>(node);
   PopCurrentNode();
-  // XMLDocumentParser::EndElementNs(): FinishParsingChildren(), which an
-  // object and a style element wait for too.
-  if (IsHtmlScript(*element)) {
-    static_cast<HTMLScriptElement*>(element)->FinishParsingChildren();
-  } else if (IsSvgScript(*element)) {
-    static_cast<SVGScriptElement*>(element)->FinishParsingChildren();
-  } else if (element->HasHTMLTagName(u"object")) {
-    static_cast<HTMLObjectElement*>(element)->FinishParsingChildren();
-  } else if (element->HasHTMLTagName(u"style")) {
+  // XMLDocumentParser::EndElementNs(): FinishParsingChildren(), Element's
+  // and the element's own, which an object and a style element wait for
+  // too, in the order that its override has them. A template's is never
+  // called, as its contents are the current node.
+  if (element->HasHTMLTagName(u"style")) {
     static_cast<HTMLStyleElement*>(element)->FinishParsingChildren();
-  } else if (element->HasHTMLTagName(u"link")) {
-    static_cast<HTMLLinkElement*>(element)->FinishParsingChildren();
+    element->FinishParsingChildren();
+  } else {
+    element->FinishParsingChildren();
+    if (IsHtmlScript(*element)) {
+      static_cast<HTMLScriptElement*>(element)->FinishParsingChildren();
+    } else if (IsSvgScript(*element)) {
+      static_cast<SVGScriptElement*>(element)->FinishParsingChildren();
+    } else if (element->HasHTMLTagName(u"object")) {
+      static_cast<HTMLObjectElement*>(element)->FinishParsingChildren();
+    } else if (element->HasHTMLTagName(u"link")) {
+      static_cast<HTMLLinkElement*>(element)->FinishParsingChildren();
+    }
   }
   // A script runs only where scripts run, and only while it is connected;
   // the parser processes it before it reads on.

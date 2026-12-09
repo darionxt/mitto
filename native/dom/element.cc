@@ -40,6 +40,7 @@
 #include "mitto/dom/markup_serializer.h"
 #include "mitto/dom/mutation_observer.h"
 #include "mitto/dom/named_node_map.h"
+#include "mitto/dom/render_blocking_resource_manager.h"
 #include "mitto/dom/script_values.h"
 #include "mitto/dom/selector_query.h"
 #include "mitto/dom/shadow_root.h"
@@ -393,6 +394,9 @@ void Element::AppendAttributeInternal(const QualifiedName& name,
   ForgetExplicitlySetElements(added.name);
   SlotAttributeChanged(*this, added.name, nullptr, &added.value);
   AttributeChanged(added.name, nullptr, &added.value);
+  if (IsIdAttribute(added.name)) {
+    IdChangedForRenderBlocking(&added.value);
+  }
   StyleAttributeChanged(added.name, nullptr, added.value);
   if (record) {
     GetDocument().IncDOMTreeVersion();
@@ -440,6 +444,9 @@ void Element::SetAttributeValueInternal(size_t index,
   ForgetExplicitlySetElements(changed.name);
   SlotAttributeChanged(*this, changed.name, &old_value, &changed.value);
   AttributeChanged(changed.name, &old_value, &changed.value);
+  if (IsIdAttribute(changed.name)) {
+    IdChangedForRenderBlocking(&changed.value);
+  }
   StyleAttributeChanged(changed.name, &old_value, changed.value);
   if (record) {
     GetDocument().IncDOMTreeVersion();
@@ -480,6 +487,9 @@ void Element::RemoveAttributeInternal(size_t index, bool record) {
   ForgetExplicitlySetElements(removed.name);
   SlotAttributeChanged(*this, removed.name, &removed.value, nullptr);
   AttributeChanged(removed.name, &removed.value, nullptr);
+  if (IsIdAttribute(removed.name)) {
+    IdChangedForRenderBlocking(nullptr);
+  }
   if (record) {
     GetDocument().IncDOMTreeVersion();
   }
@@ -768,6 +778,13 @@ Node::InsertionNotificationRequest Element::InsertedInto(
     const std::u16string name = *found;
     UpdateName(nullptr, &name);
   }
+  // A link of rel=expect that waits for its ID waits no more, if the parser
+  // has put in all of its children, as for any element that the HTML parser
+  // inserts, which begins its children only once it is in.
+  if (const std::u16string* found = FindAttribute(u"id")) {
+    const std::u16string id = *found;
+    ProcessElementRenderBlocking(&id);
+  }
   return InsertionNotificationRequest::kInsertionDone;
 }
 
@@ -824,6 +841,50 @@ void Element::UpdateName(const std::u16string* old_value,
   const NamedItemType type = GetNamedItemType();
   if (type != NamedItemType::kNone) {
     UpdateNamedItemRegistration(type, old_value, new_value);
+  }
+}
+
+void Element::FinishParsingChildren() {
+  finished_parsing_children_ = true;
+  DidFinishParsingChildren();
+  AfterFinishParsingChildren();
+}
+
+void Element::DidFinishParsingChildren() {
+  if (!GetDocument().HasPendingExpectLinkElements()) {
+    return;
+  }
+  if (const std::u16string* found = FindAttribute(u"id")) {
+    const std::u16string id = *found;
+    GetDocument()
+        .GetRenderBlockingResourceManager()
+        ->RemovePendingParsingElement(id, *this);
+  }
+}
+
+void Element::ProcessElementRenderBlocking(const std::u16string* id_or_name) {
+  if (!GetDocument().HasPendingExpectLinkElements() || !IsConnected() ||
+      !IsFinishedParsingChildren() || !id_or_name || id_or_name->empty()) {
+    return;
+  }
+  GetDocument().GetRenderBlockingResourceManager()->RemovePendingParsingElement(
+      *id_or_name, *this);
+}
+
+void Element::IdChangedForRenderBlocking(const std::u16string* new_value) {
+  if (new_value && GetDocument().InQuirksMode() &&
+      std::ranges::any_of(*new_value, base::IsAsciiUpper<char16_t>)) {
+    const std::u16string lowercase_id = base::ToLowerASCII(*new_value);
+    ProcessElementRenderBlocking(&lowercase_id);
+  } else {
+    ProcessElementRenderBlocking(new_value);
+  }
+  if (GetDocument().HasPendingExpectLinkElements() &&
+      IsFinishedParsingChildren()) {
+    const std::u16string* const found = FindAttribute(u"id");
+    GetDocument()
+        .GetRenderBlockingResourceManager()
+        ->RemovePendingParsingElement(found ? *found : std::u16string(), *this);
   }
 }
 

@@ -1,0 +1,133 @@
+// Copyright 2025 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
+#include "mitto/dom/render_blocking_element_link_map.h"
+
+#include <stddef.h>
+
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "base/strings/string_util.h"
+#include "base/strings/utf_string_conversions.h"
+#include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/html_link_element.h"
+#include "url/url_util.h"
+
+namespace mitto {
+
+namespace {
+
+// KURL's EncodeWithUrlEscapeSequences(): `text` in UTF-8, with the escapes
+// of a URI component, but for the slash, which it keeps.
+std::u16string EncodeWithUrlEscapeSequences(const std::u16string& text) {
+  const std::string utf8 = base::UTF16ToUTF8(text);
+  std::string escaped(url::UriComponentEncoder(utf8).view());
+  base::ReplaceSubstringsAfterOffset(&escaped, 0, "%2F", "/");
+  return base::UTF8ToUTF16(escaped);
+}
+
+}  // namespace
+
+RenderBlockingElementLinkMap::Entry::Entry(std::u16string id)
+    : id_(std::move(id)) {}
+
+RenderBlockingElementLinkMap::Entry::~Entry() = default;
+
+void RenderBlockingElementLinkMap::Entry::Trace(cppgc::Visitor* visitor) const {
+  links_.Trace(visitor);
+}
+
+RenderBlockingElementLinkMap::RenderBlockingElementLinkMap() = default;
+
+RenderBlockingElementLinkMap::~RenderBlockingElementLinkMap() = default;
+
+void RenderBlockingElementLinkMap::Trace(cppgc::Visitor* visitor) const {
+  entries_.Trace(visitor);
+}
+
+RenderBlockingElementLinkMap::Entry* RenderBlockingElementLinkMap::Find(
+    const std::u16string& id) const {
+  for (size_t i = 0; i < entries_.size(); ++i) {
+    if (entries_[i]->id() == id) {
+      return entries_[i];
+    }
+  }
+  return nullptr;
+}
+
+void RenderBlockingElementLinkMap::EraseId(const std::u16string& id) {
+  entries_.EraseIf([&id](const Entry* entry) { return entry->id() == id; });
+}
+
+void RenderBlockingElementLinkMap::AddLinkWithTargetElement(
+    const std::u16string& id,
+    HTMLLinkElement& link) {
+  // We don't add empty ids.
+  if (id.empty()) {
+    return;
+  }
+  Entry* entry = Find(id);
+  if (!entry) {
+    entry = bindings::MakeGarbageCollected<Entry>(id);
+    entries_.push_back(entry);
+  }
+  WeakHeapVector<HTMLLinkElement>& links = entry->links();
+  for (size_t i = 0; i < links.size(); ++i) {
+    if (links[i] == &link) {
+      return;
+    }
+  }
+  links.push_back(&link);
+}
+
+bool RenderBlockingElementLinkMap::RemoveTargetElement(
+    const std::u16string& id) {
+  // RemoveTargetElementFromElementLinkMap(): nothing for an empty ID, or
+  // when no link waits.
+  if (id.empty() || entries_.empty()) {
+    return false;
+  }
+  EraseId(id);
+  EraseId(EncodeWithUrlEscapeSequences(id));
+  return entries_.empty();
+}
+
+bool RenderBlockingElementLinkMap::RemoveLinkWithTargetElement(
+    const std::u16string& id,
+    const HTMLLinkElement& link) {
+  // We don't add empty ids.
+  if (id.empty()) {
+    return false;
+  }
+  Entry* const entry = Find(id);
+  if (!entry) {
+    return false;
+  }
+  entry->links().EraseIf(
+      [&link](const HTMLLinkElement* item) { return item == &link || !item; });
+  if (entry->links().empty()) {
+    EraseId(id);
+  }
+  return entries_.empty();
+}
+
+std::vector<HTMLLinkElement*> RenderBlockingElementLinkMap::Links() const {
+  std::vector<HTMLLinkElement*> links;
+  for (size_t i = 0; i < entries_.size(); ++i) {
+    for (HTMLLinkElement* const link : entries_[i]->links().ToVector()) {
+      if (link) {
+        links.push_back(link);
+      }
+    }
+  }
+  return links;
+}
+
+void RenderBlockingElementLinkMap::Clear() {
+  entries_.clear();
+}
+
+}  // namespace mitto

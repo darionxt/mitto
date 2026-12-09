@@ -645,7 +645,32 @@ class Element : public Node {
   InsertionNotificationRequest InsertedInto(Node& insertion_point) override;
   void RemovedFrom(Node& insertion_point) override;
 
+  // Blink's IsFinishedParsingChildren(): whether the parser has put in all of
+  // the element's children, as one that no parser made always has. The HTML
+  // and XML parsers call BeginParsingChildren() on each element that they
+  // insert, the first once it is in its parent, the second before, and
+  // FinishParsingChildren() as it leaves their stack of open elements, or at
+  // once for one that the HTML parser inserts closed.
+  bool IsFinishedParsingChildren() const { return finished_parsing_children_; }
+  void BeginParsingChildren() { finished_parsing_children_ = false; }
+  // Element::FinishParsingChildren(), as every element has it, which the
+  // parsers call beside an element's own, if it has one.
+  void FinishParsingChildren();
+  // Element::DidFinishParsingChildren(), once the parser has put in all of
+  // the children, or a patch has: a link of rel=expect that waits for the
+  // element's ID waits no more.
+  void DidFinishParsingChildren();
+
  protected:
+  // What an override of Blink's FinishParsingChildren() does after
+  // Element's, as HTMLAnchorElementBase's does.
+  virtual void AfterFinishParsingChildren() {}
+  // Blink's ProcessElementRenderBlocking(): a link of rel=expect that waits
+  // for `id_or_name`, the element's ID or an anchor's name, null for none,
+  // waits no more, once the parser has put in all of the element's children,
+  // if it is connected.
+  void ProcessElementRenderBlocking(const std::u16string* id_or_name);
+
   // Node's: a copy of the registry that Blink's Element::Clone() gives it,
   // its own or the clone's fallback (CloneFallbackRegistryScope), a
   // window's becoming the effective global registry of `document`.
@@ -704,6 +729,12 @@ class Element : public Node {
                   const std::u16string* new_value);
   void UpdateId(const std::u16string* old_value,
                 const std::u16string* new_value);
+  // Element::AttributeChanged() for an ID that changes to `new_value`, null
+  // for none: a link of rel=expect that waits for it waits no more, in ASCII
+  // lowercase in quirks mode for one with an upper-case letter, as Blink
+  // passes the ID that style resolution uses, and then for the ID as it is,
+  // once the parser has put in all of the element's children.
+  void IdChangedForRenderBlocking(const std::u16string* new_value);
   // UpdateNamedItemRegistration() and UpdateIdNamedItemRegistration().
   void UpdateNamedItemRegistration(NamedItemType type,
                                    const std::u16string* old_name,
@@ -761,6 +792,7 @@ class Element : public Node {
   bool keeps_custom_element_registry_ = false;
   std::optional<std::u16string> nonce_;
   bool has_duplicate_attribute_ = false;
+  bool finished_parsing_children_ = true;
   // The nodes of the attributes that a page has asked for, as Blink's
   // AttrNodeList.
   HeapVector<Attr> attr_nodes_;

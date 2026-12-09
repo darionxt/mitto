@@ -6,12 +6,17 @@
 
 #include <stddef.h>
 
+#include <string>
+
 #include "base/functional/bind.h"
+#include "base/strings/strcat.h"
+#include "base/strings/utf_string_conversions.h"
 #include "base/time/time.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/document_load_timing.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/event_loop.h"
+#include "mitto/dom/html_link_element.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
 #include "v8/include/cppgc/persistent.h"
@@ -65,12 +70,14 @@ void RenderBlockingResourceManager::Trace(cppgc::Visitor* visitor) const {
   pending_stylesheet_owner_nodes_.Trace(visitor);
   pending_scripts_.Trace(visitor);
   pending_font_preloads_.Trace(visitor);
+  element_render_blocking_links_.Trace(visitor);
   visitor->Trace(document_);
 }
 
 bool RenderBlockingResourceManager::HasNonFontRenderBlockingResources() const {
   return HoldsAny(pending_stylesheet_owner_nodes_) ||
-         HoldsAny(pending_scripts_);
+         HoldsAny(pending_scripts_) ||
+         element_render_blocking_links_.HasElement();
 }
 
 bool RenderBlockingResourceManager::HasRenderBlockingFonts() const {
@@ -132,6 +139,62 @@ void RenderBlockingResourceManager::RemovePendingFontPreload(
   if (!RemoveElement(pending_font_preloads_, link)) {
     return;
   }
+  RenderBlockingResourceUnblocked();
+}
+
+void RenderBlockingResourceManager::AddPendingParsingElementLink(
+    const std::u16string& id,
+    HTMLLinkElement& link) {
+  // We can only add resources until the body element is parsed.
+  // Also we need a valid id.
+  if (document_->Body() || id.empty()) {
+    return;
+  }
+  element_render_blocking_links_.AddLinkWithTargetElement(id, link);
+  document_->SetHasRenderBlockingExpectLinkElements(true);
+}
+
+void RenderBlockingResourceManager::RemovePendingParsingElement(
+    const std::u16string& id,
+    const Element& element) {
+  if (element.IsInShadowTree() || !element.IsConnected()) {
+    return;
+  }
+  if (element_render_blocking_links_.RemoveTargetElement(id)) {
+    OnRenderBlockingElementLinkEmpty();
+  }
+}
+
+void RenderBlockingResourceManager::RemovePendingParsingElementLink(
+    const std::u16string& id,
+    const HTMLLinkElement& link) {
+  if (element_render_blocking_links_.RemoveLinkWithTargetElement(id, link)) {
+    OnRenderBlockingElementLinkEmpty();
+  }
+}
+
+void RenderBlockingResourceManager::ClearPendingParsingElements() {
+  if (!element_render_blocking_links_.HasElement()) {
+    return;
+  }
+  if (Window* const window = document_->DefaultView()) {
+    for (const HTMLLinkElement* const link :
+         element_render_blocking_links_.Links()) {
+      const std::u16string* const href = link->FindAttribute(u"href");
+      window->AddConsoleMessage(
+          ConsoleLevel::kWarning,
+          base::StrCat({"Did not find element expected to be parsed from: "
+                        "<link rel=expect href=\"",
+                        href ? base::UTF16ToUTF8(*href) : std::string(),
+                        "\">"}));
+    }
+  }
+  element_render_blocking_links_.Clear();
+  OnRenderBlockingElementLinkEmpty();
+}
+
+void RenderBlockingResourceManager::OnRenderBlockingElementLinkEmpty() {
+  document_->SetHasRenderBlockingExpectLinkElements(false);
   RenderBlockingResourceUnblocked();
 }
 

@@ -30,6 +30,7 @@
 #include "mitto/dom/window_tasks.h"
 #include "mitto/encoding/text_encoding_registry.h"
 #include "mitto/mime_types.h"
+#include "url/gurl.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-isolate.h"
 
@@ -191,6 +192,19 @@ void HTMLLinkElement::AttributeChanged(const QualifiedName& name,
   if (name.namespace_uri) {
     return;
   }
+  // HTMLLinkElement::ParseAttribute() keeps the links of rel=expect in the
+  // render-blocking element set first, whatever the value was. A link whose
+  // rel was expect leaves it before its new rel puts it back.
+  if (name.local_name == u"rel") {
+    if (old_value && LinkRelAttribute(*old_value).is_expect) {
+      RemovePendingParsingElementLink(nullptr);
+    }
+    AddExpectRenderBlockingLinkIfNeeded();
+  } else if (name.local_name == u"href") {
+    HandleExpectHrefChanges(old_value, new_value);
+  } else if (name.local_name == u"media") {
+    HandleExpectMediaChanges();
+  }
   // The attributes that HTMLLinkElement::ParseAttribute() processes the link
   // anew for, unless the value stays the same, as
   // HTMLLinkElementAttributeValueChanges, stable, has it.
@@ -206,6 +220,14 @@ void HTMLLinkElement::AttributeChanged(const QualifiedName& name,
             Document::PendingSheetType::kDynamicRenderBlocking) {
       GetDocument().RemovePendingBlockingSheet(*this, pending_sheet_type_);
       pending_sheet_type_ = Document::PendingSheetType::kNonBlocking;
+    }
+    // HandleExpectBlockingChanges().
+    if (IsExpectLink()) {
+      if (HasRenderToken()) {
+        AddExpectRenderBlockingLinkIfNeeded();
+      } else {
+        RemoveExpectRenderBlockingLink();
+      }
     }
     return;
   }
@@ -226,6 +248,11 @@ Node::InsertionNotificationRequest HTMLLinkElement::InsertedInto(
   HTMLElement::InsertedInto(insertion_point);
   if (insertion_point.IsConnected()) {
     Process();
+    // Blink's returns before this for a link in a shadow tree that does not
+    // load, as one of rel=expect never does.
+    if (!IsInShadowTree()) {
+      AddExpectRenderBlockingLinkIfNeeded();
+    }
   }
   return InsertionNotificationRequest::kInsertionDone;
 }
@@ -242,6 +269,7 @@ void HTMLLinkElement::RemovedFrom(Node& insertion_point) {
     if (sheet_) {
       ClearSheet();
     }
+    RemoveExpectRenderBlockingLink();
   }
 }
 
@@ -489,6 +517,12 @@ bool HTMLLinkElement::LoadStylesheetIfNeeded() {
 }
 
 bool HTMLLinkElement::IsPotentiallyRenderBlocking() const {
+  return HasRenderToken() ||
+         (created_by_parser_ &&
+          LinkRelAttribute(AttributeOrEmpty(*this, u"rel")).is_style_sheet);
+}
+
+bool HTMLLinkElement::HasRenderToken() const {
   for (const std::u16string_view token : base::SplitStringPiece(
            AttributeOrEmpty(*this, u"blocking"), u" \t\n\f\r",
            base::KEEP_WHITESPACE, base::SPLIT_WANT_NONEMPTY)) {
@@ -496,8 +530,90 @@ bool HTMLLinkElement::IsPotentiallyRenderBlocking() const {
       return true;
     }
   }
-  return created_by_parser_ &&
-         LinkRelAttribute(AttributeOrEmpty(*this, u"rel")).is_style_sheet;
+  return false;
+}
+
+bool HTMLLinkElement::IsExpectLink() const {
+  return LinkRelAttribute(AttributeOrEmpty(*this, u"rel")).is_expect;
+}
+
+bool HTMLLinkElement::MediaQueryMatches() const {
+  Window* const window = ActiveWindowOf(GetDocument());
+  return !window || PreloadMediaMatches(*window);
+}
+
+void HTMLLinkElement::HandleExpectHrefChanges(const std::u16string* old_value,
+                                              const std::u16string* new_value) {
+  if (!IsExpectLink()) {
+    return;
+  }
+  RemoveExpectRenderBlockingLink(old_value);
+  AddExpectRenderBlockingLinkIfNeeded(new_value);
+}
+
+void HTMLLinkElement::HandleExpectMediaChanges() {
+  if (!IsExpectLink()) {
+    return;
+  }
+  if (MediaQueryMatches()) {
+    AddExpectRenderBlockingLinkIfNeeded(nullptr,
+                                        /*media_known_to_match=*/true);
+  } else {
+    RemoveExpectRenderBlockingLink();
+  }
+}
+
+std::u16string HTMLLinkElement::ParseSameDocumentIdFromHref(
+    const std::u16string* href) const {
+  const std::u16string* const actual_href =
+      href ? href : FindAttribute(u"href");
+  if (!actual_href || actual_href->empty()) {
+    return std::u16string();
+  }
+  const GURL url = GetDocument().CompleteUrl(*actual_href);
+  if (!url.is_valid() || !url.has_ref()) {
+    return std::u16string();
+  }
+  // EqualIgnoringFragmentIdentifier().
+  const GURL document_url(GetDocument().url());
+  if (!document_url.is_valid() ||
+      url.GetWithoutRef() != document_url.GetWithoutRef()) {
+    return std::u16string();
+  }
+  return base::UTF8ToUTF16(url.ref());
+}
+
+void HTMLLinkElement::AddExpectRenderBlockingLinkIfNeeded(
+    const std::u16string* href,
+    bool media_known_to_match) {
+  if (!IsExpectLink()) {
+    return;
+  }
+  const bool media_matches = media_known_to_match || MediaQueryMatches();
+  if (!media_matches || !HasRenderToken() || !IsConnected()) {
+    return;
+  }
+  if (RenderBlockingResourceManager* const manager =
+          GetDocument().GetRenderBlockingResourceManager()) {
+    manager->AddPendingParsingElementLink(ParseSameDocumentIdFromHref(href),
+                                          *this);
+  }
+}
+
+void HTMLLinkElement::RemoveExpectRenderBlockingLink(
+    const std::u16string* href) {
+  if (IsExpectLink()) {
+    RemovePendingParsingElementLink(href);
+  }
+}
+
+void HTMLLinkElement::RemovePendingParsingElementLink(
+    const std::u16string* href) {
+  if (RenderBlockingResourceManager* const manager =
+          GetDocument().GetRenderBlockingResourceManager()) {
+    manager->RemovePendingParsingElementLink(ParseSameDocumentIdFromHref(href),
+                                             *this);
+  }
 }
 
 void HTMLLinkElement::StyleSheetFinished(Resource& resource) {
