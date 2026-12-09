@@ -1,6 +1,5 @@
 #include "mitto/dom/abort_signal.h"
 
-#include <algorithm>
 #include <memory>
 #include <string_view>
 #include <utility>
@@ -18,8 +17,10 @@
 #include "mitto/dom/event.h"
 #include "mitto/dom/event_loop.h"
 #include "mitto/dom/execution_context.h"
+#include "v8/include/cppgc/liveness-broker.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
+#include "v8/include/cppgc/visitor.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-isolate.h"
 #include "v8/include/v8-persistent-handle.h"
@@ -84,6 +85,11 @@ AbortSignal::Algorithm* AbortSignal::Algorithm::Target() {
   return this;
 }
 
+bool AbortSignal::Algorithm::IsGoneWeakEntry(
+    const cppgc::LivenessBroker& broker) const {
+  return false;
+}
+
 AbortSignal::AlgorithmHandle::AlgorithmHandle(Algorithm* algorithm)
     : algorithm_(algorithm) {
   CHECK(algorithm);
@@ -112,6 +118,12 @@ class AbortSignal::WeakAlgorithmEntry final : public AbortSignal::Algorithm {
   Algorithm* Target() override {
     AlgorithmHandle* const handle = handle_.Get();
     return handle ? handle->algorithm() : nullptr;
+  }
+
+  bool IsGoneWeakEntry(const cppgc::LivenessBroker& broker) const override {
+    // The broker takes a null pointer as alive.
+    const AlgorithmHandle* const handle = handle_.Get();
+    return !handle || !broker.IsHeapObjectAlive(handle);
   }
 
   const cppgc::WeakMember<AlgorithmHandle> handle_;
@@ -153,6 +165,9 @@ void AbortSignal::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(first_dependent_);
   visitor->Trace(last_dependent_);
   visitor->Trace(first_source_);
+  visitor->RegisterWeakCallbackMethod<AbortSignal,
+                                      &AbortSignal::CountGoneWeakAlgorithms>(
+      this);
 }
 
 // static
@@ -218,11 +233,11 @@ AbortSignal::AlgorithmHandle* AbortSignal::AddWeakAlgorithm(
     return nullptr;
   }
   CHECK(!running_abort_steps_);
-  // The entries of handles that have gone are dropped once the weakly held
-  // entries have doubled since the last time, so that adding stays cheap
-  // however many live ones the signal has.
-  if (weak_entries_ >=
-      std::max(2 * weak_entries_after_sweep_, kWeakEntriesBeforeSweep)) {
+  // The entries of handles that have gone are dropped once the last
+  // collection found half of the weakly held entries gone, so that adding
+  // stays cheap however many live ones the signal has, and the dead ones never
+  // outnumber the live ones for long.
+  if (gone_weak_entries_ > 0 && 2 * gone_weak_entries_ >= weak_entries_) {
     DropGoneWeakAlgorithms();
   }
   AlgorithmHandle* const handle =
@@ -277,7 +292,23 @@ void AbortSignal::DropGoneWeakAlgorithms() {
     current = next;
   }
   last_algorithm_ = previous;
-  weak_entries_after_sweep_ = weak_entries_;
+  gone_weak_entries_ = 0;
+}
+
+void AbortSignal::CountGoneWeakAlgorithms(const cppgc::LivenessBroker& broker) {
+  // It only reads: the list changes in AddWeakAlgorithm(), not while the
+  // collector runs.
+  if (weak_entries_ == 0) {
+    return;
+  }
+  size_t gone = 0;
+  for (const Algorithm* current = first_algorithm_.Get(); current;
+       current = current->next_.Get()) {
+    if (current->IsGoneWeakEntry(broker)) {
+      ++gone;
+    }
+  }
+  gone_weak_entries_ = gone;
 }
 
 void AbortSignal::RemoveAlgorithm(Algorithm* algorithm) {
@@ -453,7 +484,7 @@ void AbortSignal::Settle() {
   first_algorithm_ = nullptr;
   last_algorithm_ = nullptr;
   weak_entries_ = 0;
-  weak_entries_after_sweep_ = 0;
+  gone_weak_entries_ = 0;
   // A composite signal's sources no longer keep it.
   for (SourceLink* link = first_source_.Get(); link; link = link->next) {
     if (DependentLink* const dependent_link = link->link.Get()) {

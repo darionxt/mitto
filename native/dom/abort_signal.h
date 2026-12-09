@@ -48,6 +48,10 @@ namespace base {
 class DeadlineTimer;
 }  // namespace base
 
+namespace cppgc {
+class LivenessBroker;
+}  // namespace cppgc
+
 namespace v8 {
 class Context;
 }  // namespace v8
@@ -81,6 +85,9 @@ class AbortSignal : public EventTarget {
     // The algorithm to run, or null for none: itself, or for an entry of a
     // weakly held one, what its handle holds while the handle lives.
     virtual Algorithm* Target();
+    // Whether this is the entry of a weakly held one whose handle the
+    // collector found dead, as it asks in a weak callback.
+    virtual bool IsGoneWeakEntry(const cppgc::LivenessBroker& broker) const;
 
     // The next algorithm of the signal, in the order they were added.
     cppgc::Member<Algorithm> next_;
@@ -168,6 +175,10 @@ class AbortSignal : public EventTarget {
   // Drops the entries of weakly held algorithms whose handles have gone, as
   // Blink's weak set of handles loses them.
   void DropGoneWeakAlgorithms();
+  // The collector's weak callback: counts the entries of weakly held
+  // algorithms whose handles it found dead, which the next AddWeakAlgorithm()
+  // drops once they are half of them.
+  void CountGoneWeakAlgorithms(const cppgc::LivenessBroker& broker);
   // Sets the reason, an AbortError for undefined.
   void SetAbortReason(v8::Local<v8::Value> reason);
   // Runs the abort algorithms in order, then fires `abort`.
@@ -193,11 +204,10 @@ class AbortSignal : public EventTarget {
   v8::TracedReference<v8::Value> abort_reason_;
   bool settled_ = false;
   bool running_abort_steps_ = false;
-  // How many entries of weakly held algorithms the list has, and had after the
-  // last drop of those whose handles had gone.
-  static constexpr size_t kWeakEntriesBeforeSweep = 16;
+  // How many entries of weakly held algorithms the list has, and how many of
+  // them the last collection found gone.
   size_t weak_entries_ = 0;
-  size_t weak_entries_after_sweep_ = 0;
+  size_t gone_weak_entries_ = 0;
   // The abort algorithms, and a source's dependents and a composite signal's
   // sources, each as a list of objects on the C++ heap, which cppgc can trace
   // while scripts run.

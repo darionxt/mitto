@@ -221,8 +221,9 @@ def test_an_observable_does_what_chrome_does(program: Path, script: str, chrome:
 
 
 # What a collection does to a subscription, as in Chrome: one that no script reaches goes, though the signal of its
-# observer could still abort it, so the next subscribe() runs the producer anew; one that a script holds stays. gc() is
-# V8's, which --expose-gc gives the Page program, and Chrome too for the recording.
+# observer could still abort it, so the next subscribe() runs the producer anew; one that a script holds stays, and the
+# signal still aborts it once many that shared the signal have gone. gc() is V8's, which --expose-gc gives the Page
+# program, and Chrome too for the recording.
 AFTER_A_COLLECTION = {
     "a subscription that no script reaches goes": (
         "let runs = 0; const c = new AbortController(); const o = new Observable(() => { runs++; });"
@@ -235,6 +236,17 @@ AFTER_A_COLLECTION = {
         " o.subscribe({}, { signal: c.signal }); await tick(); gc(); await tick(); o.subscribe();"
         " return [runs, sub.active].join()",
         "value: 1,true",
+    ),
+    "a signal still aborts those held once many that shared it have gone": (
+        "const c = new AbortController();"
+        " for (let i = 0; i < 100; i++) new Observable(() => {}).subscribe({}, { signal: c.signal });"
+        " let held; new Observable((s) => { held = s; s.addTeardown(() => log.push('held')); })"
+        ".subscribe({}, { signal: c.signal });"
+        " await tick(); gc(); await tick();"
+        " let later; new Observable((s) => { later = s; s.addTeardown(() => log.push('later')); })"
+        ".subscribe({}, { signal: c.signal });"
+        " c.abort(); return [log, held.active, later.active].join()",
+        "value: held,later,false,false",
     ),
 }
 
@@ -308,4 +320,4 @@ def test_an_observable_across_realms_does_what_chrome_does(
         mitto.Session() as session,
         session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page,  # pyright: ignore[reportPrivateUsage]
     ):
-        assert page.evaluate(wrap(script)) == chrome
+        assert page.evaluate(wrap(script), timeout=_TIMEOUT_SECONDS) == chrome
