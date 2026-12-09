@@ -599,6 +599,8 @@ source_set("dom") {
     "navigation_transition.h",
     "navigator.cc",
     "navigator.h",
+    "navigator_content_utils.cc",
+    "navigator_content_utils.h",
     "navigator_ua_data.cc",
     "navigator_ua_data.h",
     "network_information.cc",

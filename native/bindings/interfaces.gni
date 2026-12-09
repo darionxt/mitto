@@ -1868,6 +1868,8 @@ mitto_bindings_interfaces = [
       "mediaDevices",
       "credentials",
       "sendBeacon",
+      "registerProtocolHandler",
+      "unregisterProtocolHandler",
     ]
   },
   {
