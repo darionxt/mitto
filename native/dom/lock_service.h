@@ -163,9 +163,11 @@ class LockService {
                      base::RepeatingClosure evict);
   void DoSetActive(const std::string& client_id,
                    const scoped_refptr<LockStay>& stay);
-  std::pair<std::vector<Info>, std::vector<Info>> Snapshot(
-      const std::string& group) const;
-  void EvictInactiveHolders(const std::vector<Info>& held);
+  // The waiting requests and the held locks of `group`, as QueryState() gives
+  // them, whose holders in the back/forward cache go from it in the same step,
+  // as the browser's one sequence has it.
+  std::pair<std::vector<Info>, std::vector<Info>> SnapshotAndEvict(
+      const std::string& group);
 
   mutable base::Lock lock_;
   std::map<std::string, std::unique_ptr<LockGroupState>> lock_groups_

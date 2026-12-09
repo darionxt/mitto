@@ -217,8 +217,7 @@ void LockService::QueryState(
       [](LockService* service, const std::string& group,
          base::OnceCallback<void(std::vector<Info>, std::vector<Info>)>
              answer) {
-        auto [pending, held] = service->Snapshot(group);
-        service->EvictInactiveHolders(held);
+        auto [pending, held] = service->SnapshotAndEvict(group);
         Post(base::BindOnce(std::move(answer), std::move(pending),
                             std::move(held)));
       },
@@ -289,16 +288,6 @@ void LockService::DoSetActive(const std::string& client_id,
   }
 }
 
-void LockService::EvictInactiveHolders(const std::vector<Info>& held) {
-  const base::AutoLock locked(lock_);
-  for (const Info& info : held) {
-    if (const auto inactive = inactive_clients_.find(info.client_id);
-        inactive != inactive_clients_.end()) {
-      Evict(inactive->second);
-    }
-  }
-}
-
 void LockService::ReleaseLockNow(const std::string& group, int64_t lock_id) {
   DoReleaseLock(group, lock_id);
 }
@@ -336,13 +325,20 @@ void LockService::DoReleaseLock(std::string group, int64_t lock_id) {
 }
 
 std::pair<std::vector<LockService::Info>, std::vector<LockService::Info>>
-LockService::Snapshot(const std::string& group) const {
+LockService::SnapshotAndEvict(const std::string& group) {
   const base::AutoLock locked(lock_);
   const auto it = lock_groups_.find(group);
   if (it == lock_groups_.end()) {
     return {};
   }
-  return it->second->Snapshot();
+  auto snapshot = it->second->Snapshot();
+  for (const Info& info : snapshot.second) {
+    if (const auto inactive = inactive_clients_.find(info.client_id);
+        inactive != inactive_clients_.end()) {
+      Evict(inactive->second);
+    }
+  }
+  return snapshot;
 }
 
 }  // namespace mitto

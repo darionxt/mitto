@@ -77,7 +77,6 @@
 #include "mitto/page/session_indexed_db.h"
 #include "mitto/page/session_sender.h"
 #include "mitto/page/session_storage_buckets.h"
-#include "net/base/registry_controlled_domains/registry_controlled_domain.h"
 #include "url/gurl.h"
 #include "url/origin.h"
 #include "url/url_constants.h"
@@ -121,15 +120,6 @@ constexpr base::TimeDelta kLoadingGracePeriod = base::Seconds(60);
 // with no document and no failure.
 constexpr int kNetOk = 0;
 constexpr int kNetErrorAborted = -3;
-
-// IsNavigationSameSite(): whether a page of `url` is of the site of `origin`,
-// its scheme and its registrable domain, or its host where it has none.
-bool IsSameSite(const url::Origin& origin, const GURL& url) {
-  return url.SchemeIs(origin.scheme()) &&
-         net::registry_controlled_domains::SameDomainOrHost(
-             url, origin,
-             net::registry_controlled_domains::INCLUDE_PRIVATE_REGISTRIES);
-}
 
 bool IsOriginSandboxed(SandboxFlags sandbox) {
   return (sandbox & SandboxFlags::kOrigin) != SandboxFlags::kNone;
@@ -3394,6 +3384,11 @@ Document* PageFrame::CommitNavigation(
   const OriginAgentClusterIsolation agent_cluster = DecideOriginAgentCluster(
       committing_origin, origin_agent_cluster, agent_browsing_instance);
   const bool may_store = CanStoreDocument(old_document, next_browsing_instance);
+  // The next document's process, as CommitDocument() gives it a window, which
+  // Chrome commits it in as the response starts.
+  const RendererProcess next_process{
+      committing_origin, /*sandboxed=*/false,
+      IsolatesByDocumentPolicy(isolation), agent_cluster.origin_keyed_process};
   // A document that the back/forward cache takes has pagehide, persisted,
   // and visibilitychange in place of its unload events, as Chrome's renderer
   // dispatches them for the old page as the new one commits, and keeps
@@ -3404,8 +3399,9 @@ Document* PageFrame::CommitNavigation(
       LeaveForBackForwardCache(
           old_document, next_browsing_instance, Leaving::kStays,
           // The next document commits in the old one's process, as Chrome
-          // has it for a page of its site and of its isolation.
-          /*hides_active=*/IsSameSite(old_document.GetOrigin(), url) &&
+          // has it for a page of its site, or of its origin where either has
+          // a process of its origin's own, and of its isolation.
+          /*hides_active=*/IsInSameProcess(window_->Process(), next_process) &&
               window_->AgentCrossOriginIsolated() ==
                   IsolatesAgentCluster(isolation));
   // What the old document's unload listeners do to its URL and entries goes

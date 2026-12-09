@@ -1557,25 +1557,32 @@ def test_a_kept_page_goes_once_the_next_page_asks_for_its_lock(
 
 
 @pytest.mark.parametrize(
-    ("event", "other_site", "restored"),
+    ("event", "next_page", "restored"),
     [
         # What a page asks before Chrome's browser has it in the cache waits for its own lock as ever.
-        pytest.param("pagehide", False, True, id="pagehide"),
-        pytest.param("visibilitychange", False, True, id="visibilitychange"),
-        # The browser has a page that another site's takes the place of in the cache first, and any page that freezes.
-        pytest.param("pagehide", True, False, id="pagehide-for-another-site"),
-        pytest.param("freeze", False, False, id="freeze"),
+        pytest.param("pagehide", "same-origin", True, id="pagehide"),
+        pytest.param("visibilitychange", "same-origin", True, id="visibilitychange"),
+        # So in a page of its site at another port, which Chrome commits in its process.
+        pytest.param("pagehide", "other-origin", True, id="pagehide-for-another-origin"),
+        # The browser has a page in the cache first where another process takes its place, as another site's or an
+        # origin's own takes it, and any page that freezes.
+        pytest.param("pagehide", "other-site", False, id="pagehide-for-another-site"),
+        pytest.param("pagehide", "origin-keyed", False, id="pagehide-for-an-origin-keyed-page"),
+        pytest.param("freeze", "same-origin", False, id="freeze"),
     ],
 )
 def test_a_page_that_asks_for_its_own_lock_as_it_leaves(
-    session: mitto.Session, server: RecordingServer, event: str, *, other_site: bool, restored: bool
+    session: mitto.Session, server: RecordingServer, event: str, next_page: str, *, restored: bool
 ) -> None:
     first = server.page("/a", "<title>A</title>" + _LOGGING)
     second = server.page("/b", "<title>B</title>")
-    if other_site:
+    if next_page == "other-site":
         second = second.replace("127.0.0.1", "localhost")
 
-    with _open_page(session, first) as page:
+    with RecordingServer() as other, _open_page(session, first) as page:
+        if next_page in ("other-origin", "origin-keyed"):
+            headers = [("Origin-Agent-Cluster", "?1")] if next_page == "origin-keyed" else []
+            second = other.page("/b", "<title>B</title>", headers)
         page.evaluate(
             "navigator.locks.request('x', () => new Promise(resolve => { window.letGo = resolve; }));"
             f" {'window' if event == 'pagehide' else 'document'}.addEventListener('{event}', () => {{"
