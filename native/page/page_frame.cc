@@ -2189,16 +2189,18 @@ void PageFrame::AnswerLocalUrl(uint64_t number) {
   // No document for a download, as for a response: no document of the URL
   // commits, so the Session forgets what it took of the initiator.
   if (download) {
+    // Whether the frame started the navigation that the browser drops, as
+    // NavigationEndedWithoutDocument() has it.
+    const bool started = !traversal_item_ && !request.from_another_process;
     EndLocalNavigation(answer->blob ? PageLocalNavigationKind::kDownloaded
                                     : PageLocalNavigationKind::kEnded);
     forget_request();
     // A traversal that ends so goes nowhere, as a response's that is no
     // document does. The browser drops the navigation, as it drops one whose
     // response is no document.
-    const bool traverses = traversal_item_.has_value();
     traversal_item_.reset();
     traversal_record_.reset();
-    if (!traverses) {
+    if (started) {
       window_->Navigation()->DidDropNavigation();
     }
     CompleteNavigationProgress();
@@ -2365,16 +2367,6 @@ void PageFrame::DidOpenDocument(const Window& opener) {
 }
 
 void PageFrame::DidDropNavigation() {
-  // FrameLoader::CancelClientNavigation(): the Navigation API hears that the
-  // frame's own navigation was dropped, which a traversal, which Chrome's
-  // browser drives, or the Session's navigation, is not.
-  if (window_) {
-    window_->Navigation()->DidDropNavigation();
-  }
-  EndDroppedNavigation();
-}
-
-void PageFrame::EndDroppedNavigation() {
   // FrameLoader::DidDropNavigation() and DidFinishNavigation(): the top-level
   // document that a navigation's start aborted before its load event, as
   // CancelProvisionalLoaderForNewNavigation() does, or whose parse a form's
@@ -4173,8 +4165,11 @@ void PageFrame::EndRestore() {
 void PageFrame::NavigationEndedWithoutDocument(DocumentLoader& loader,
                                                int net_error) {
   const bool opening = opening_.get() == &loader;
-  // A navigation that the frame started, rather than a traversal.
-  const bool started = provisional_.get() == &loader && !traversal_item_;
+  // A navigation that the frame started, which Blink's FrameLoader keeps as
+  // its client navigation, rather than a traversal, which Chrome's browser
+  // drives, the Session's, or one that a frame of another process started.
+  const bool started = provisional_.get() == &loader && !traversal_item_ &&
+                       !provisional_request_.from_another_process;
   // The entry of the traversal that failed, which its error page takes.
   scoped_refptr<FrameNavigationEntry> traversed_entry;
   std::optional<size_t> traversed_index;
@@ -4219,11 +4214,11 @@ void PageFrame::NavigationEndedWithoutDocument(DocumentLoader& loader,
     if (opening && window_->GetDocument().IsInitialEmptyDocument()) {
       window_->GetDocument().SetUrlIsNull();
     }
-    if (started) {
-      DidDropNavigation();
-    } else {
-      EndDroppedNavigation();
+    // CancelClientNavigation() tells the Navigation API that it was dropped.
+    if (started && window_) {
+      window_->Navigation()->DidDropNavigation();
     }
+    DidDropNavigation();
   }
   LetParentCheckCompleted();
 }

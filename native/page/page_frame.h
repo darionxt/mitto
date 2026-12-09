@@ -847,9 +847,6 @@ class PageFrame final : public NavigationClient, public Frame {
   // the Navigation API holds once the frame loads nothing, which tells of the
   // top-level document's icons again.
   void CompleteNavigationProgress();
-  // The end of a navigation that the browser dropped, whether or not the
-  // frame started it, which DidDropNavigation() is for.
-  void EndDroppedNavigation();
   // NavigationRequest::RenderFallbackContentForObjectTag(): from a later task,
   // as the parent's renderer hears it, the frame's element shows its fallback
   // content, while the frame still loads.

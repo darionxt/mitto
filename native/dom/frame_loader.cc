@@ -975,6 +975,10 @@ void StartNavigation(Window& window,
             std::vector<network::ContentSecurityPolicy>()));
     if (result == NavigationCspResult::kAborted) {
       if (window.GetNavigationClient() == client) {
+        // CancelClientNavigation(), for a navigation that the frame started.
+        if (!navigation.from_another_process) {
+          window.Navigation()->DidDropNavigation();
+        }
         client->DidDropNavigation();
       }
       return;
