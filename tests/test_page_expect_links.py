@@ -25,8 +25,10 @@ _TIMEOUT_SECONDS = 30.0
 _HTML = "text/html; charset=utf-8"
 
 # `log()`, `finish()`, which settles `done` with what was logged, an end after 8 s of a case that never got there, a
-# mark that sends the next piece 200 ms later, and the first frame, which logs whether the target is there. The case
-# ends once the first frame and the last piece have both come, whichever comes first.
+# mark that sends the next piece 200 ms later, one that sends it once the first frame has come, and the first frame,
+# which logs whether the target is there. A case whose frame comes before the next piece asks for it from the frame, so
+# that a busy runner cannot reorder them. The case ends once the first frame and the last piece have both come,
+# whichever comes first.
 _SCRIPT = (
     "<script>"
     "window.logged = []; function log(x) { logged.push(String(x)); }"
@@ -35,19 +37,23 @@ _SCRIPT = (
     "setTimeout(() => { log('gave up'); finish(logged); }, 8000);"
     "function mark(name) { fetch('/mark/' + name); }"
     "function next(name) { setTimeout(() => mark(name), 200); }"
+    "window.framed = false; window.queued = null;"
+    "function afterFrame(name) { if (framed) mark(name); else queued = name; }"
     "window.parts = 2; function part() { if (--parts == 0) setTimeout(() => finish(logged), 50); }"
-    "requestAnimationFrame(() => { log('frame, target ' + !!document.getElementById('target')); part(); });"
+    "requestAnimationFrame(() => {"
+    " log('frame, target ' + !!document.getElementById('target')); framed = true; if (queued) mark(queued); part(); });"
     "</script>"
 )
 _PRELUDE = "<!doctype html>" + _SCRIPT
 _EXPECT = "<link rel=expect href=#target blocking=render>"
-# The body, which asks for the next piece, t.
+# The body, which asks for the next piece, t, or for it once the first frame has come.
 _BODY = "<body><p>text</p><script>log('body'); next('t');</script>"
+_BODY_AFTER_FRAME = "<body><p>text</p><script>log('body'); afterFrame('t');</script>"
 
 
-def _case(head: str, *pieces: tuple[str | None, str]) -> Case:
-    """Return a case whose page is `head`, then the body, then `pieces`."""
-    return Case({"/": Route(content_type=_HTML, pieces=[(None, head + _BODY), *pieces])})
+def _case(head: str, *pieces: tuple[str | None, str], body: str = _BODY) -> Case:
+    """Return a case whose page is `head`, then `body`, then `pieces`."""
+    return Case({"/": Route(content_type=_HTML, pieces=[(None, head + body), *pieces])})
 
 
 _CASES: dict[str, Case] = {}
@@ -56,7 +62,7 @@ _CASES: dict[str, Case] = {}
 # its children.
 _CASES["start_tag"] = _case(
     _PRELUDE + _EXPECT,
-    ("t", "<div id=target><script>log('in target'); next('end');</script>"),
+    ("t", "<div id=target><script>log('in target'); afterFrame('end');</script>"),
     ("end", "</div><script>log('after target'); part();</script>"),
 )
 # A target that never comes holds it until the parser is about to stop, once the document is interactive, before
@@ -72,7 +78,7 @@ _CASES["id_set"] = _case(
     (
         "t",
         "<div id=other></div><script>log('other'); setTimeout(() => {"
-        " document.getElementById('other').id = 'target'; log('set'); next('end'); }, 100);</script>",
+        " document.getElementById('other').id = 'target'; log('set'); afterFrame('end'); }, 100);</script>",
     ),
     ("end", "<script>log('end'); part();</script>"),
 )
@@ -83,14 +89,14 @@ _CASES["quirks_id_set"] = _case(
     (
         "t",
         "<div id=other></div><script>log(document.compatMode); setTimeout(() => {"
-        " document.getElementById('other').id = 'TARGET'; log('set'); next('end'); }, 100);</script>",
+        " document.getElementById('other').id = 'TARGET'; log('set'); afterFrame('end'); }, 100);</script>",
     ),
     ("end", "<script>log('end'); part();</script>"),
 )
 # And an anchor whose name is the target's, as the parser inserts it.
 _CASES["anchor_name"] = _case(
     _PRELUDE + _EXPECT,
-    ("t", "<a name=target>x</a><script>log('anchor'); next('end');</script>"),
+    ("t", "<a name=target>x</a><script>log('anchor'); afterFrame('end');</script>"),
     ("end", "<script>log('end'); part();</script>"),
 )
 # An element of a shadow root does not, even one that a declarative shadow root puts in the document.
@@ -110,7 +116,7 @@ _CASES["in_body"] = Case(
         "/": Route(
             content_type=_HTML,
             pieces=[
-                (None, _PRELUDE + "<body><p>text</p>" + _EXPECT + "<script>log('body'); next('t');</script>"),
+                (None, _PRELUDE + "<body><p>text</p>" + _EXPECT + "<script>log('body'); afterFrame('t');</script>"),
                 ("t", "<p id=target>x</p><script>log('target'); part();</script>"),
             ],
         )
@@ -120,10 +126,19 @@ _CASES["in_body"] = Case(
 _CASES["other_document"] = _case(
     _PRELUDE + "<link rel=expect href='/other#target' blocking=render>",
     ("t", "<p id=target>x</p><script>log('target'); part();</script>"),
+    body=_BODY_AFTER_FRAME,
+)
+# A link that leaves the tree is found by its URL as it resolves then, so one whose base URL has since moved to another
+# document's still holds the frame, as Blink's does.
+_CASES["base_changed"] = _case(
+    _PRELUDE + _EXPECT + "<base href='/elsewhere/'>",
+    ("t", "<script>document.querySelector('link').remove(); log('removed'); next('end');</script>"),
+    ("end", "<p id=target>x</p><script>log('target'); part();</script>"),
 )
 
 _CHROME: dict[str, list[str]] = {
     "anchor_name": ["body", "anchor", "frame, target false", "end"],
+    "base_changed": ["body", "removed", "target", "frame, target true"],
     "id_set": ["body", "other", "set", "frame, target true", "end"],
     "in_body": ["body", "frame, target false", "target"],
     "missing": ["body", "end", "interactive", "DOMContentLoaded", "complete", "frame, target false"],
