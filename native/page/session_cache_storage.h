@@ -18,6 +18,7 @@
 #include <memory>
 #include <set>
 #include <string>
+#include <vector>
 
 #include "base/functional/callback.h"
 #include "base/memory/scoped_refptr.h"
@@ -116,6 +117,8 @@ class SessionCacheStorage final : public CacheStorageHost {
   uint64_t host_ = 0;
   std::map<uint64_t, Answer> questions_;
   std::map<uint64_t, std::string> put_bodies_;
+  // The put bodies of each batch that waits for its answer, by its question.
+  std::map<uint64_t, std::vector<uint64_t>> batch_bodies_;
   std::map<uint64_t, StoredBody> stored_bodies_;
   // The caches that the Session opened for the context.
   std::set<uint64_t> caches_;

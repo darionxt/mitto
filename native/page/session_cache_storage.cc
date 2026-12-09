@@ -97,6 +97,17 @@ void SessionCacheStorage::Ask(PageCacheStorageCall call, Answer answer) {
         return EncodeCacheStorage(document_, call);
       });
   questions_.emplace(question, std::move(answer));
+  if (call.op == CacheStorageCallOp::kCacheBatch) {
+    std::vector<uint64_t> bodies;
+    for (const PageCacheOperation& operation : call.operations) {
+      if (operation.put && operation.response.body != 0) {
+        bodies.push_back(operation.response.body);
+      }
+    }
+    if (!bodies.empty()) {
+      batch_bodies_.emplace(question, std::move(bodies));
+    }
+  }
 }
 
 void SessionCacheStorage::AnswerTooLarge(Answer answer,
@@ -199,6 +210,7 @@ void SessionCacheStorage::DocumentGone() {
   }
   questions_.clear();
   put_bodies_.clear();
+  batch_bodies_.clear();
   stored_bodies_.clear();
   caches_.clear();
 }
@@ -229,6 +241,19 @@ void SessionCacheStorage::OnAnswer(uint64_t host,
   if (host != host_) {
     // An answer to a document before, which has gone.
     return;
+  }
+  // A batch's answer ends it, done or failed, so its put bodies' bytes go at
+  // once, though its promise, which drops them, may wait for a kept document
+  // to come back.
+  if (answer.op == CacheStorageAnswerOp::kBatchDone) {
+    if (auto batch = batch_bodies_.extract(answer.question)) {
+      for (const uint64_t body : batch.mapped()) {
+        if (const auto found = put_bodies_.find(body);
+            found != put_bodies_.end()) {
+          std::string().swap(found->second);
+        }
+      }
+    }
   }
   if (answer.op != CacheStorageAnswerOp::kBodyWanted &&
       (frozen_ || held_ > 0)) {
