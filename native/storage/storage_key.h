@@ -1,3 +1,7 @@
+// Copyright 2021 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // What a page's storage is keyed by, as Chrome keys it: blink::StorageKey,
 // without Mojo and the parts that only fenced frames use. A credentialless
 // frame's, of a nonce, is only ever serialized, by SerializeWithNonce().

@@ -117,6 +117,19 @@ StepRange DateTimeLocalInputType::CreateStepRange(
       Decimal::FromDouble(DateComponents::MaximumDateTime()), step_description);
 }
 
+// A value that sanitization normalizes, such as one with a space for its T,
+// does not warn.
+void DateTimeLocalInputType::WarnIfValueIsInvalid(
+    std::u16string_view value) const {
+  if (!value.empty() && GetElement().SanitizeValue(value).empty()) {
+    AddWarningToConsole(
+        "The specified value {} does not conform to the required format.  The "
+        "format is \"yyyy-MM-ddThh:mm\" followed by optional \":ss\" or "
+        "\":ss.SSS\".",
+        value);
+  }
+}
+
 bool DateTimeLocalInputType::ParseToDateComponentsInternal(
     std::u16string_view string,
     DateComponents* out) const {

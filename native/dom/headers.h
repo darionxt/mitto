@@ -1,3 +1,7 @@
+// Copyright 2014 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The Fetch Standard's Headers: a header list and its guard, as Blink keeps
 // them. Iterating over it goes over the list sorted and combined, which an
 // iterator takes again after each change, keeping its place, as Blink's

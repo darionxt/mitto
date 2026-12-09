@@ -1,3 +1,7 @@
+// Copyright 2016 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // What a document's IndexedDB asks of the Session, and hears back, as Blink's
 // IDBFactory, IDBDatabase, IDBTransaction and IDBCursor ask the browser over
 // blink.mojom's interfaces, and hear through IDBFactoryClient and

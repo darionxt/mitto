@@ -1,4 +1,65 @@
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+//           (C) 2001 Dirk Mueller (mueller@kde.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
+// rights reserved.
+//           (C) 2006 Alexey Proskuryakov (ap@nypop.com)
+// Copyright (C) 2007 Samuel Weinig (sam@webkit.org)
+// Copyright (C) 2010 Google Inc. All rights reserved.
+// Copyright (C) 2008 Torch Mobile Inc. All rights reserved.
+// (http://www.torchmobile.com/)
+// Copyright (C) 2012 Samsung Electronics. All rights reserved.
+//           (C) 2000 Dirk Mueller (mueller@kde.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2010 Apple Inc. All rights reserved.
+// Copyright (C) 2005, 2011 Apple Inc. All rights reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
+// Copyright (C) 2010 Google Inc. All rights reserved.
+// Copyright (C) 2011 Apple Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
 #include "mitto/dom/html_input_element.h"
+
+#include <stdint.h>
 
 #include <algorithm>
 #include <cmath>
@@ -10,6 +71,7 @@
 
 #include "base/notreached.h"
 #include "base/strings/strcat.h"
+#include "base/strings/string_split.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_state.h"
@@ -33,6 +95,7 @@
 #include "mitto/dom/input_type.h"
 #include "mitto/dom/listed_element.h"
 #include "mitto/dom/window.h"
+#include "mitto/string_hasher.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/cppgc/visitor.h"
@@ -46,6 +109,14 @@
 namespace mitto {
 
 namespace {
+
+// Element::FilterForString(): the two bits that a string sets in an element's
+// 32-bit bloom filter of its attributes' names and its class names, from
+// non-overlapping parts of its hash.
+uint32_t FilterForString(std::u16string_view string) {
+  const uint32_t hash = HashWideString24(string);
+  return (1u << (hash & 31)) | (1u << ((hash >> 5) & 31));
+}
 
 // What a click's legacy-pre-activation behaviour hands to the rest of it, as
 // Blink's ClickHandlingState: the checkedness and the indeterminate flag
@@ -119,10 +190,13 @@ void HTMLInputElement::ParserDidSetAttributes() {
   DCHECK(!input_type_);
   input_type_ = InputType::Create(
       *this, InputType::NormalizeTypeName(FindAttribute(u"type")));
+  const std::u16string* const default_value = FindAttribute(u"value");
   if (input_type_->GetValueMode() == InputType::ValueMode::kValue) {
-    const std::u16string* const default_value = FindAttribute(u"value");
     non_attribute_value_ = ConvertSanitizedValueToStateValue(
         SanitizeValue(default_value ? *default_value : std::u16string()));
+  }
+  if (default_value) {
+    input_type_->WarnIfValueIsInvalid(*default_value);
   }
   // Element::ParserSetAttributes() then tells the element of each attribute,
   // after the type is made, which the parser here did as it set each one;
@@ -297,6 +371,7 @@ void HTMLInputElement::StepDown(int32_t n,
 
 void HTMLInputElement::SetValue(const std::u16string& value,
                                 TextControlSetValueSelection selection) {
+  GetInputType().WarnIfValueIsInvalidAndElementIsVisible(value);
   if (!GetInputType().CanSetValue(value)) {
     return;
   }
@@ -491,14 +566,16 @@ void HTMLInputElement::ValueAttributeChanged(const QualifiedName& name) {
     return;
   }
   if (name.local_name == u"value") {
+    const std::u16string* const value = FindAttribute(u"value");
     // We only need to setChanged if the form is looking at the default value
     // right now.
     if (!HasDirtyValue() &&
         GetInputType().GetValueMode() == InputType::ValueMode::kValue) {
-      const std::u16string* const value = FindAttribute(u"value");
       non_attribute_value_ = ConvertSanitizedValueToStateValue(
           SanitizeValue(value ? *value : std::u16string()));
     }
+    GetInputType().WarnIfValueIsInvalidAndElementIsVisible(
+        value ? *value : std::u16string());
   } else if (name.local_name == u"min" || name.local_name == u"max") {
     GetInputType().SanitizeValueInResponseToMinOrMaxAttributeChange();
   } else if (name.local_name == u"multiple") {
@@ -555,6 +632,9 @@ void HTMLInputElement::UpdateType() {
   else if (old_value_mode != InputType::ValueMode::kValue &&
            new_value_mode == InputType::ValueMode::kValue) {
     const std::u16string* const value_string = FindAttribute(u"value");
+    // For none too: a color's warns of "".
+    GetInputType().WarnIfValueIsInvalid(value_string ? *value_string
+                                                     : std::u16string());
     non_attribute_value_ = ConvertSanitizedValueToStateValue(
         SanitizeValue(value_string ? *value_string : std::u16string()));
     has_dirty_value_ = false;
@@ -569,6 +649,11 @@ void HTMLInputElement::UpdateType() {
     has_dirty_value_ = false;
   } else {
     // ValueMode wasn't changed, or kDefault <-> kDefaultOn.
+    if (!HasDirtyValue()) {
+      if (const std::u16string* const default_value = FindAttribute(u"value")) {
+        GetInputType().WarnIfValueIsInvalid(*default_value);
+      }
+    }
     if (new_value_mode == InputType::ValueMode::kValue) {
       std::u16string new_value = SanitizeValue(non_attribute_value_);
       if (!HasDirtyValue()) {
@@ -887,19 +972,52 @@ Node* HTMLInputElement::CloneWithoutChildren(Document& document) const {
   input->input_type_ = InputType::Create(
       *input, InputType::NormalizeTypeName(input->FindAttribute(u"type")));
   // The copy's src changes as it is copied, which loads an image only when
-  // the type attribute came before it and made the copy an image button.
+  // the type attribute came before it and made the copy an image button. The
+  // type attribute changes the copy's type from text as UpdateType() does,
+  // which warns of the value content attribute that FastGetAttribute() finds.
+  // That asks the copy's bloom filter first, to which the loop adds the bits
+  // of each attribute's name, and then of a class attribute's class names, in
+  // turn, so it finds a value attribute that came before the type attribute,
+  // and one that came after only when the bits so far cover its name's. The
+  // bits count only up to the type attribute of a copy that may warn, which
+  // UpdateType()'s last branch gives one with a value attribute, as the copy's
+  // value is not dirty yet, and a value mode of value other than text's.
+  const std::u16string* const value = input->FindAttribute(u"value");
+  const bool may_warn =
+      value && input->GetInputType().FormControlTypeAsString() != u"text" &&
+      input->GetInputType().GetValueMode() == InputType::ValueMode::kValue;
+  uint32_t bloom = 0;
   bool type_seen = false;
   for (const Attribute& attribute : input->attributes()) {
+    const bool counts = may_warn && !type_seen;
+    if (counts) {
+      bloom |= FilterForString(base::ToUpperASCII(attribute.name.local_name));
+    }
     if (attribute.name.namespace_uri) {
       continue;
     }
     if (attribute.name.local_name == u"type") {
       type_seen = true;
-    } else if (attribute.name.local_name == u"src") {
-      if (type_seen) {
-        input->GetInputType().SrcAttributeChanged();
+      const uint32_t value_filter = FilterForString(u"VALUE");
+      if (counts && (bloom & value_filter) == value_filter) {
+        input->GetInputType().WarnIfValueIsInvalid(*value);
       }
-      break;
+    } else if (attribute.name.local_name == u"class") {
+      if (!counts) {
+        continue;
+      }
+      // Element::ClassAttributeChanged(), whose class names a document in
+      // quirks mode folds to lower case.
+      const std::u16string folded = input->GetDocument().InQuirksMode()
+                                        ? base::ToLowerASCII(attribute.value)
+                                        : attribute.value;
+      for (std::u16string_view class_name :
+           base::SplitStringPiece(folded, u"\t\n\f\r ", base::KEEP_WHITESPACE,
+                                  base::SPLIT_WANT_NONEMPTY)) {
+        bloom |= FilterForString(class_name);
+      }
+    } else if (attribute.name.local_name == u"src" && type_seen) {
+      input->GetInputType().SrcAttributeChanged();
     }
   }
   input->non_attribute_value_ = non_attribute_value_;

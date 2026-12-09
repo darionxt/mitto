@@ -1,3 +1,7 @@
+// Copyright 2017 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // A result of an IndexedDB request that waits in its transaction's queue, so
 // that the requests' events fire in the order the requests were made, as
 // Blink's IDBRequestQueueItem holds one. In Chrome a result can wait for its

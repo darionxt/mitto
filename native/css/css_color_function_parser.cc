@@ -1,13 +1,8 @@
 // Copyright 2023 The Chromium Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file.
-//
 // Copyright 2017 The Chromium Authors
+// Copyright 2024 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file.
-//
-// Copyright 2024 The Chromium Authors Use of this source code is governed by a
-// BSD-style license that can be found in the LICENSE file.
+// found in the LICENSE file of Chromium's source tree.
 //
 // Upstream: third_party/blink/renderer/core/css/properties/css_color_function_parser.cc
 // Upstream: third_party/blink/renderer/core/css/properties/css_parsing_utils.cc

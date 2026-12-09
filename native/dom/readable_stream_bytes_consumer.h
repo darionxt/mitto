@@ -1,3 +1,7 @@
+// Copyright 2016 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The bytes of a ReadableStream that a script made, read with a default reader
 // of its own, as Blink's ReadableStreamBytesConsumer reads a body made from a
 // stream: each chunk must be a Uint8Array, and anything else errors it.

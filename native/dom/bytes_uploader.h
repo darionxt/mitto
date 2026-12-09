@@ -1,3 +1,7 @@
+// Copyright 2020 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The upload of a fetch()'s body that streams, as Blink's BytesUploader: it
 // reads the body's BytesConsumer from when the Session starts reading the
 // body, only as fast as the Session takes it, and ends the body, or fails it,

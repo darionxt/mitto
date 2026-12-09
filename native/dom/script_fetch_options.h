@@ -1,3 +1,7 @@
+// Copyright 2017 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The HTML Standard's script fetch options, as Blink's ScriptFetchOptions has
 // them: what a script element's attributes ask of its fetch, which a module
 // script keeps and passes on to the modules that it imports, and the import()

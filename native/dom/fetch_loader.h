@@ -1,3 +1,7 @@
+// Copyright 2014 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // One fetch() of a page's: it settles fetch()'s promise with a Response once
 // the response starts, or rejects it, and then brings the Response its body,
 // whose bytes wait in a BodyLoaderBytesConsumer until they are read, as in a

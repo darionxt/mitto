@@ -1,3 +1,8 @@
+// Copyright 2014 The Chromium Authors
+// Copyright 2024 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The Fetch Standard's fetchLater(): a keepalive fetch that the Session holds
 // until the page's timer asks for it, its document goes, the back/forward
 // cache takes it or its Page ends, within the quota of deferred bytes that

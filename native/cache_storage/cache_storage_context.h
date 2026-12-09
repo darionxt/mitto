@@ -1,3 +1,7 @@
+// Copyright 2014 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // A Session's Cache API: the caches of each bucket of each storage key, which
 // every Page of the Session shares, as Chrome's CacheStorageManager keeps a
 // profile's. Each bucket goes by the key that BucketKey() gives it, which is

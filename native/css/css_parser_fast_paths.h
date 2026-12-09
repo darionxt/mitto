@@ -1,6 +1,6 @@
 // Copyright 2014 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file.
+// found in the LICENSE file of Chromium's source tree.
 //
 // The color fast path of Blink's CSSParserFastPaths, which parses the
 // simplest colors, hex colors and rgb(), rgba(), hsl() and hsla() of plain

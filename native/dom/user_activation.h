@@ -1,3 +1,7 @@
+// Copyright 2018 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The HTML Standard's UserActivation: whether a window has had a user's
 // activation, and whether it has one now. A Page takes no input until M9, so
 // both are false, as Chrome gives a page that nobody has touched: for

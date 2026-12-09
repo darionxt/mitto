@@ -1,3 +1,8 @@
+// Copyright 2014 The Chromium Authors
+// Copyright 2025 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
 #include "mitto/dom/navigator.h"
 
 #include <limits>
@@ -28,6 +33,7 @@
 #include "mitto/dom/media_devices.h"
 #include "mitto/dom/mime_type_array.h"
 #include "mitto/dom/mixed_content_checker.h"
+#include "mitto/dom/navigator_content_utils.h"
 #include "mitto/dom/navigator_ua_data.h"
 #include "mitto/dom/network_information.h"
 #include "mitto/dom/parsed_content_type.h"
@@ -588,6 +594,29 @@ bool Navigator::SendBeacon(const std::u16string& url_string,
   auto failed = base::MakeRefCounted<base::RefCountedData<bool>>(false);
   fetcher->Fetch(std::move(request), std::make_unique<BeaconClient>(failed));
   return !failed->data;
+}
+
+// NavigatorContentUtils::registerProtocolHandler(), on the navigator's own
+// window, as Blink's DomWindow(), so that a call borrowed from another window
+// checks against this one's base URL and origin. Once the checks pass, Blink
+// asks the browser, which for a page without user activation, as a Page always
+// is, keeps the handler as pending behind an icon of the address bar and
+// prompts nobody: nothing that the page sees.
+void Navigator::RegisterProtocolHandler(
+    const std::u16string& scheme,
+    const std::u16string& url,
+    bindings::ExceptionState& exception_state) {
+  VerifyProtocolHandlerArguments(window_.Get(), scheme, url, exception_state);
+}
+
+// NavigatorContentUtils::unregisterProtocolHandler(): the same checks, and
+// then the browser removes the handler from the profile's registry, which held
+// none that the page sees.
+void Navigator::UnregisterProtocolHandler(
+    const std::u16string& scheme,
+    const std::u16string& url,
+    bindings::ExceptionState& exception_state) {
+  VerifyProtocolHandlerArguments(window_.Get(), scheme, url, exception_state);
 }
 
 }  // namespace mitto

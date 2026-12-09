@@ -1,0 +1,1 @@
+- A Page, whose API stays private, constructs a `NavigateEvent` as Chrome 157 does, with each member of its dictionary, where `new NavigateEvent()` gave an object with nothing behind it and reported a Known Gap ([runtime.md](docs/runtime.md#navigations-a-page-starts)).

@@ -1,3 +1,7 @@
+// Copyright 2012 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The MIME type and charset of a response, from its Content-Type, as //net
 // works them out for the renderer, which takes the charset as the encoding the
 // response names. The Page does not link //net, so this ports what it needs.

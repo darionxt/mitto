@@ -1,3 +1,9 @@
+// Copyright 2019 The Chromium Authors
+// Copyright 2021 The Chromium Authors
+// Copyright 2016 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // Import maps as Chrome parses, merges and resolves them: the JSON text of a
 // <script type="importmap"> made into its imports, scopes and integrity, with
 // the console warnings Blink gives for each entry it ignores and the error it

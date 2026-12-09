@@ -1,3 +1,8 @@
+// Copyright 2025 The Chromium Authors
+// Copyright 2013 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // What IndexedDB keeps for one storage key, as Chrome's on-disk store keeps
 // it: every database of the key in one ordered store, each object store's
 // records by key, the blobs of each that has any by its key, each index's

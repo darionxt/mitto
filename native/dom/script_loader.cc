@@ -1,3 +1,29 @@
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+//           (C) 2001 Dirk Mueller (mueller@kde.org)
+// Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights
+// reserved.
+// Copyright (C) 2008 Nikolas Zimmermann <zimmermann@kde.org>
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
+// Copyright 2015 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
 #include "mitto/dom/script_loader.h"
 
 #include <optional>
@@ -22,6 +48,7 @@
 #include "mitto/dom/module_pending_script.h"
 #include "mitto/dom/module_script.h"
 #include "mitto/dom/pending_import_map.h"
+#include "mitto/dom/render_blocking_resource_manager.h"
 #include "mitto/dom/resource_fetcher.h"
 #include "mitto/dom/script_element_base.h"
 #include "mitto/dom/script_fetch_options.h"
@@ -450,8 +477,10 @@ PendingScript* ScriptLoader::PrepareScript(ParserBlockingInlineOption option) {
       case ScriptTypeAtPrepare::kModule: {
         // Step 31.7: block rendering on el.
         if (potentially_render_blocking) {
-          element_document.AddPendingRenderBlockingScript(
-              ScriptElement().AsElement());
+          if (RenderBlockingResourceManager* const manager =
+                  element_document.GetRenderBlockingResourceManager()) {
+            manager->AddPendingScript(ScriptElement().AsElement());
+          }
         }
         // Step 31.11.B: fetch an external module script graph, whose
         // integrity metadata is the import map's for the URL without an
@@ -475,8 +504,10 @@ PendingScript* ScriptLoader::PrepareScript(ParserBlockingInlineOption option) {
         // Step 31.7: block rendering on el, which Blink does ahead of the
         // steps of each type.
         if (potentially_render_blocking) {
-          element_document.AddPendingRenderBlockingScript(
-              ScriptElement().AsElement());
+          if (RenderBlockingResourceManager* const manager =
+                  element_document.GetRenderBlockingResourceManager()) {
+            manager->AddPendingScript(ScriptElement().AsElement());
+          }
         }
         // Chrome's intervention against a script of another site that
         // blocks the parser and that document.write() inserted.
@@ -543,8 +574,10 @@ PendingScript* ScriptLoader::PrepareScript(ParserBlockingInlineOption option) {
             params, modulator, options, start_line, start_column);
         // Step 31.7: block rendering on el.
         if (potentially_render_blocking) {
-          element_document.AddPendingRenderBlockingScript(
-              ScriptElement().AsElement());
+          if (RenderBlockingResourceManager* const manager =
+                  element_document.GetRenderBlockingResourceManager()) {
+            manager->AddPendingScript(ScriptElement().AsElement());
+          }
         }
         auto* const module_tree_client =
             bindings::MakeGarbageCollected<ModulePendingScriptTreeClient>();

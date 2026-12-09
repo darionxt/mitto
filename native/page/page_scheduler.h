@@ -1,3 +1,11 @@
+// Copyright 2023 The Chromium Authors
+// Copyright 2014 The Chromium Authors
+// Copyright 2015 The Chromium Authors
+// Copyright 2018 The Chromium Authors
+// Copyright 2019 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The Page's main thread scheduler: its event loop, a SequenceManager on the
 // main thread with Blink's eleven task priorities. A page's tasks go to the
 // queues that Blink's frame scheduler makes for the traits of each task type,
