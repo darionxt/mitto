@@ -3201,6 +3201,8 @@ void PageFrame::StopAllLoaders(bool reopens) {
     return;
   }
   const base::WeakPtr<PageFrame> self = weak_factory_.GetWeakPtr();
+  // The navigation that the stop aborts, whose progress it completes.
+  cppgc::Persistent<NavigateEvent> ongoing;
   {
     const v8::Context::Scope context_scope(context());
     // The parse stops, with no DOMContentLoaded, load or pageshow after it,
@@ -3223,6 +3225,7 @@ void PageFrame::StopAllLoaders(bool reopens) {
     if (!self || detaching_ || !window_) {
       return;
     }
+    ongoing = window_->Navigation()->OngoingNavigateEvent();
     window_->Navigation()->InformAboutCanceledNavigation();
     if (!self || detaching_ || !window_) {
       return;
@@ -3268,7 +3271,15 @@ void PageFrame::StopAllLoaders(bool reopens) {
   if (window_) {
     window_->CancelFormSubmission();
   }
-  // DidFinishNavigation(): the parent checks at once whether it has loaded.
+  // DidFinishNavigation(): the frame's progress completes, and the parent
+  // checks at once whether it has loaded.
+  if (ongoing && window_ && window_->HasContext()) {
+    const v8::Context::Scope context_scope(context());
+    ongoing->DidFinishNavigation();
+    if (!self || detaching_) {
+      return;
+    }
+  }
   LetParentCheckCompleted();
 }
 

@@ -407,6 +407,54 @@ def test_an_intercepted_navigation_that_ends_once_it_committed_tells_of_the_icon
     assert _icons(server) == ["/icons/a.png"] * count
 
 
+def test_a_scrolled_intercepted_navigation_that_window_stop_ends_tells_of_the_icons_again(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    held = _held_icon(server, "/icons/a.png")
+    url = server.page("/", "<head><link rel=icon href=/icons/a.png></head><p>icon</p>")
+
+    with _open_page(session, url) as page:
+        assert server.wait_for_path("/icons/a.png", _ICON_SECONDS)
+        # Its abort leaves the progress of a navigation that scrolled, which the end of the stop completes.
+        _run(
+            page,
+            "navigation.addEventListener('navigate', event => event.intercept({scroll: 'manual',"
+            " handler: () => { event.scroll(); return new Promise(() => {}); }}));"
+            " navigation.navigate('/other').finished.catch(() => {})",
+        )
+        _settle(page, 0.5)
+        _run(page, "window.stop()")
+        _settle(page, 0.5)
+        held.set()
+        assert _wait_for_count(server, "/icons/a.png", 2)
+        _settle(page)
+
+    assert _icons(server) == ["/icons/a.png", "/icons/a.png"]
+
+
+def test_an_icon_link_whose_url_may_be_dangling_markup_tells_of_nothing(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    server.image("/favicon.ico", png(16, 16))
+    server.image("/icons/a.png", png(16, 16))
+    url = server.page("/", "<head><link id=icon rel=icon href=/icons/a.png></head><p>icon</p>")
+    # A link in the body is in no list, but tells of the head's.
+    in_body = (
+        "const link = document.createElement('link'); link.rel = 'icon'; link.href = {href}; document.body.append(link)"
+    )
+
+    with _open_page(session, url) as page:
+        assert server.wait_for_path("/icons/a.png", _ICON_SECONDS)
+        _run(page, "document.getElementById('icon').remove()")
+        _run(page, in_body.format(href="'/icons/x\\n<y.png'"))
+        _settle(page)
+        assert _icons(server) == ["/icons/a.png"]
+        _run(page, in_body.format(href="'/icons/y.png'"))
+        assert server.wait_for_path("/favicon.ico", _ICON_SECONDS)
+
+    assert _icons(server) == ["/icons/a.png", "/favicon.ico"]
+
+
 def test_a_page_that_stopped_its_own_load_asks_for_no_icon_it_adds_later(
     session: mitto.Session, server: RecordingServer
 ) -> None:

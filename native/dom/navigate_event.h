@@ -126,6 +126,10 @@ class NavigateEvent final : public Event {
   // Aborts the navigation with `reason`: its signal aborts, and the window's
   // Navigation says so.
   void Abort(v8::Local<v8::Value> reason);
+  // FrameLoader::DidFinishNavigation(), as the navigation finishes or the
+  // frame's StopAllLoaders() ends: the progress that the navigation started,
+  // and that its abort left, as a scrolled one's, completes.
+  void DidFinishNavigation();
   // NavigationPrecommitController::addHandler().
   void AddHandler(v8::Local<v8::Function> handler,
                   bindings::ExceptionState& exception_state);

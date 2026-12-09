@@ -511,10 +511,16 @@ void NavigateEvent::ReactDone(bool fulfilled, v8::Local<v8::Value> reason) {
   } else {
     Abort(reason);
   }
+  DidFinishNavigation();
+}
+
+void NavigateEvent::DidFinishNavigation() {
   // FrameLoader::DidFinishNavigation(): the progress that the navigation
-  // started completes once nothing else loads.
+  // started completes once nothing else loads, and no other intercepted
+  // navigation is ongoing, which completes it as it finishes.
   if (progress_started_ && window_ && window_->HasContext() &&
-      window_->GetFrame() && !window_->GetFrame()->IsLoading()) {
+      window_->GetFrame() && !window_->GetFrame()->IsLoading() &&
+      !window_->Navigation()->HasNonDroppedOngoingNavigation()) {
     CompleteProgress();
   }
 }

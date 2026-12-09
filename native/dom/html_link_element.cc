@@ -288,7 +288,9 @@ void HTMLLinkElement::Process(bool media_change) {
         StripHTMLSpaces(AttributeOrEmpty(*this, u"href"));
     const GURL url = href.empty() ? GURL() : GetDocument().CompleteUrl(href);
     if (url.is_valid()) {
-      if (!ShouldLoadLink()) {
+      // HTMLLinkElement::ShouldLoadLink() also refuses a URL that may be
+      // dangling markup.
+      if (!ShouldLoadLink() || ExecutionContext::BlocksDanglingMarkup(url)) {
         return;
       }
       Window* const window = GetDocument().ExecutionContextWindow();

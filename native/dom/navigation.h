@@ -211,6 +211,9 @@ class Navigation final : public EventTarget {
     return ongoing_navigate_event_.Get();
   }
   void ClearOngoingNavigateEvent(NavigateEvent* event);
+  // NavigationApi::HasNonDroppedOngoingNavigation(): whether an intercepted
+  // navigation is ongoing, which holds the frame's progress back.
+  bool HasNonDroppedOngoingNavigation() const;
   bool HasOngoingTracker() const;
   int64_t GetIndexFor(const NavigationHistoryEntry* entry) const;
   // The document's sequence number, which an entry of it shares.

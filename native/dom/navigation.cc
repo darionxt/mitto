@@ -1104,6 +1104,12 @@ void Navigation::ClearOngoingNavigateEvent(NavigateEvent* event) {
   }
 }
 
+bool Navigation::HasNonDroppedOngoingNavigation() const {
+  return ongoing_navigate_event_ &&
+         ongoing_navigate_event_->HasNavigationActions() &&
+         !has_dropped_navigation_;
+}
+
 bool Navigation::HasOngoingTracker() const {
   return ongoing_tracker_;
 }
