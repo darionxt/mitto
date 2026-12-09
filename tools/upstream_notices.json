@@ -535,6 +535,9 @@
 "third_party/blink/common/client_hints":{
 "client_hints.cc":[["0a940c1a","Copyright 2017 The Chromium Authors"]]
 },
+"third_party/blink/common/custom_handlers":{
+"protocol_handler_utils.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]]
+},
 "third_party/blink/common/device_memory":{
 "approximated_device_memory.cc":[["0a940c1a","Copyright 2017 The Chromium Authors"]]
 },
@@ -1297,6 +1300,8 @@
 "pending_link_preload.cc":[["0a940c1a","Copyright 2022 The Chromium Authors"]],
 "ping_loader.cc":[["62026297","Copyright (C) 2010 Google Inc. All rights reserved."]],
 "preload_helper.cc":[["0a940c1a","Copyright 2018 The Chromium Authors"]],
+"render_blocking_resource_manager.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
+"render_blocking_resource_manager.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "threadable_loader.cc":[["62026297","Copyright (C) 2011, 2012 Google Inc. All rights reserved.","Copyright (C) 2013, Intel Corporation"]],
 "threadable_loader.h":[["62026297","Copyright (C) 2009, 2012 Google Inc. All rights reserved.","Copyright (C) 2013, Intel Corporation"]],
 "worker_fetch_context.cc":[["0a940c1a","Copyright 2017 The Chromium Authors"]]
@@ -1829,6 +1834,10 @@
 "media_device_info.cc":[["e5fe46f7","Copyright (C) 2014 Google Inc. All rights reserved."]],
 "media_devices.cc":[["0a940c1a","Copyright 2015 The Chromium Authors"]]
 },
+"third_party/blink/renderer/modules/navigatorcontentutils":{
+"navigator_content_utils.cc":[["c35b3934","Copyright (C) 2011, Google Inc. All rights reserved.","Copyright (C) 2014, Samsung Electronics. All rights reserved."]],
+"navigator_content_utils.h":[["c35b3934","Copyright (C) 2011, Google Inc. All rights reserved.","Copyright (C) 2012, Samsung Electronics. All rights reserved."]]
+},
 "third_party/blink/renderer/modules/netinfo":{
 "network_information.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]]
 },
@@ -1942,7 +1951,8 @@
 "image_decoder.cc":[["874c456c","Copyright (C) Research In Motion Limited 2009-2010. All rights reserved."]]
 },
 "third_party/blink/renderer/platform/json":{
-"json_parser.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]]
+"json_parser.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
+"json_values.cc":[["62026297","Copyright (C) 2010 Google Inc. All rights reserved."]]
 },
 "third_party/blink/renderer/platform/loader":{
 "allowed_by_nosniff.cc":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
@@ -2055,6 +2065,7 @@
 "line_ending.cc":[["62026297","Copyright (C) 2005, 2006, 2008 Apple Inc. All rights reserved.","Copyright (C) 2010 Google Inc. All rights reserved."]],
 "string_builder.h":[["490846d7","Copyright (C) 2009, 2010, 2012, 2013 Apple Inc. All rights reserved.","Copyright (C) 2012 Google Inc. All rights reserved."]],
 "string_hasher.h":[["874c456c","Copyright (C) 2005, 2006, 2008, 2010, 2013 Apple Inc. All rights reserved.","Copyright (C) 2010 Patrick Gansterer <paroga@paroga.com>"]],
+"string_statics.cc":[["490846d7","Copyright (C) 2010 Apple Inc. All Rights Reserved."]],
 "string_to_number.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
 "text_codec.cc":[["69563e15","Copyright (C) 2004, 2006 Apple Computer, Inc.  All rights reserved.","Copyright (C) 2006 Alexey Proskuryakov <ap@nypop.com>"]],
 "text_codec.h":[["69563e15","Copyright (C) 2004, 2006 Apple Computer, Inc.  All rights reserved.","Copyright (C) 2006 Alexey Proskuryakov <ap@nypop.com>"]],
