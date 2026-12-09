@@ -1564,10 +1564,11 @@ def test_a_kept_page_goes_once_the_next_page_asks_for_its_lock(
         pytest.param("visibilitychange", "same-origin", True, id="visibilitychange"),
         # So in a page of its site at another port, which Chrome commits in its process.
         pytest.param("pagehide", "other-origin", True, id="pagehide-for-another-origin"),
-        # The browser has a page in the cache first where another process takes its place, as another site's or an
-        # origin's own takes it, and any page that freezes.
+        # The browser has a page in the cache first where another process takes its place, as another site's, an
+        # origin's own or a sandboxed document's takes it, and any page that freezes.
         pytest.param("pagehide", "other-site", False, id="pagehide-for-another-site"),
         pytest.param("pagehide", "origin-keyed", False, id="pagehide-for-an-origin-keyed-page"),
+        pytest.param("pagehide", "sandboxed", False, id="pagehide-for-a-sandboxed-page"),
         pytest.param("freeze", "same-origin", False, id="freeze"),
     ],
 )
@@ -1575,7 +1576,8 @@ def test_a_page_that_asks_for_its_own_lock_as_it_leaves(
     session: mitto.Session, server: RecordingServer, event: str, next_page: str, *, restored: bool
 ) -> None:
     first = server.page("/a", "<title>A</title>" + _LOGGING)
-    second = server.page("/b", "<title>B</title>")
+    sandbox = [("Content-Security-Policy", "sandbox allow-scripts")] if next_page == "sandboxed" else []
+    second = server.page("/b", "<title>B</title>", sandbox)
     if next_page == "other-site":
         second = second.replace("127.0.0.1", "localhost")
 

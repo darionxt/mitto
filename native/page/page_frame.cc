@@ -3375,19 +3375,21 @@ Document* PageFrame::CommitNavigation(
       parent_ ? Top().browsing_instance_ : next_browsing_instance;
   RegisterOriginAgentClusterResponse(url, origin_agent_cluster,
                                      agent_browsing_instance);
+  const SandboxFlags committing_sandbox =
+      SandboxToCommit(parent_ ? provisional_sandbox_ : SandboxFlags::kNone,
+                      committing->content_security_policies());
   const url::Origin committing_origin = SandboxedOrigin(
       parent_ && url.SchemeIs(url::kDataScheme)
           ? url::Origin::Resolve(url, provisional_request_.initiator_origin)
           : url::Origin::Create(url),
-      SandboxToCommit(parent_ ? provisional_sandbox_ : SandboxFlags::kNone,
-                      committing->content_security_policies()));
+      committing_sandbox);
   const OriginAgentClusterIsolation agent_cluster = DecideOriginAgentCluster(
       committing_origin, origin_agent_cluster, agent_browsing_instance);
   const bool may_store = CanStoreDocument(old_document, next_browsing_instance);
   // The next document's process, as CommitDocument() gives it a window, which
   // Chrome commits it in as the response starts.
   const RendererProcess next_process{
-      committing_origin, /*sandboxed=*/false,
+      committing_origin, IsOriginSandboxed(committing_sandbox),
       IsolatesByDocumentPolicy(isolation), agent_cluster.origin_keyed_process};
   // A document that the back/forward cache takes has pagehide, persisted,
   // and visibilitychange in place of its unload events, as Chrome's renderer
