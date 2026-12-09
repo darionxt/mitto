@@ -2,8 +2,8 @@
 
 A file that ports code from Chromium names each file it comes from on an Upstream line (tools/workspace/upstream.py)
 and starts with each of those files' notices, word for word: the copyright lines and the licence that the file has. A
-.cc or .mm file without Upstream lines of its own, beside a .h that has them, ports the upstream file of its own name,
-or the .h's upstream files if none has its name. tools/upstream_notices.json records the notice of every upstream file
+.cc or .mm file without Upstream lines of its own, beside a .h that has them, takes the notices of all the .h's
+upstream files, as it may port code from any of them. tools/upstream_notices.json records the notice of every upstream file
 that a port names, as Chromium's source holds it at the Engine Release, so that a test can check every port without a
 checkout of Chromium, which CI does not have:
 
@@ -615,16 +615,15 @@ def parse_record(text: str) -> Record:
 
 def sources(files: Sequence[upstream.PortFile]) -> dict[PurePosixPath, tuple[str, ...]]:
     """Returns each port's upstream files, by its path: those its Upstream lines name, or for a .cc or .mm file without
-    any beside a .h that has them, the upstream file of its own name, or the .h's if none has it."""
+    any beside a .h that has them, the .h's, the one of its own name first, so that its notice reads as upstream."""
     named = {port.path: port.upstream for port in files if port.upstream}
     result = dict(named)
     for port in files:
         if port.upstream or port.path.suffix not in _IMPLEMENTATION_SUFFIXES:
             continue
-        header = named.get(port.path.with_suffix(".h"))
-        if header:
+        if header := named.get(port.path.with_suffix(".h")):
             own = tuple(path for path in header if PurePosixPath(path).name == port.path.name)
-            result[port.path] = own or header
+            result[port.path] = (*own, *(path for path in header if path not in own))
     return dict(sorted(result.items()))
 
 

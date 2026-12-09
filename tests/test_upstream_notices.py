@@ -560,7 +560,7 @@ def test_a_notice_that_names_a_missing_text_is_an_error() -> None:
 # Checking the ports.
 
 
-def test_a_cc_file_beside_a_ported_header_ports_the_file_of_its_own_name() -> None:
+def test_a_cc_file_beside_a_ported_header_takes_all_its_upstream_files_its_own_first() -> None:
     files = [
         port("native/a.h", "third_party/blink/a.h", "third_party/blink/a.cc", "third_party/blink/b.cc"),
         port("native/a.cc"),
@@ -571,7 +571,7 @@ def test_a_cc_file_beside_a_ported_header_ports_the_file_of_its_own_name() -> No
     ]
 
     assert upstream_notices.sources(files) == {
-        PurePosixPath("native/a.cc"): ("third_party/blink/a.cc",),
+        PurePosixPath("native/a.cc"): ("third_party/blink/a.cc", "third_party/blink/a.h", "third_party/blink/b.cc"),
         PurePosixPath("native/a.h"): ("third_party/blink/a.h", "third_party/blink/a.cc", "third_party/blink/b.cc"),
         PurePosixPath("native/b.cc"): ("net/x.h",),
         PurePosixPath("native/b.h"): ("net/x.h",),
