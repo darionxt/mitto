@@ -20,7 +20,6 @@
 
 #include "base/check.h"
 #include "base/check_op.h"
-#include "base/containers/span.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/abort_signal.h"
 #include "mitto/dom/execution_context.h"
@@ -31,7 +30,6 @@
 #include "third_party/abseil-cpp/absl/functional/overload.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
-#include "v8/include/v8-exception.h"
 #include "v8/include/v8-isolate.h"
 #include "v8/include/v8-local-handle.h"
 #include "v8/include/v8-primitive.h"
@@ -39,32 +37,6 @@
 namespace mitto {
 
 namespace {
-
-// What Blink's InvokeAndCatch() gives: what the callback returned, or what it
-// threw.
-struct CallbackResult {
-  bool threw;
-  v8::Local<v8::Value> value;
-};
-
-// Blink's InvokeAndCatch(): calls `callback` with `arguments`. Gives nothing
-// when a worker's forced termination stopped it, which then unwinds.
-std::optional<CallbackResult> InvokeAndCatch(
-    v8::Isolate* isolate,
-    ObservableCallback* callback,
-    base::span<v8::Local<v8::Value>> arguments = {}) {
-  v8::TryCatch try_catch(isolate);
-  v8::Local<v8::Value> result;
-  if (callback->Invoke(isolate, arguments).ToLocal(&result)) {
-    return CallbackResult{.threw = false, .value = result};
-  }
-  if (!try_catch.HasCaught() || !try_catch.CanContinue()) {
-    return std::nullopt;
-  }
-  const v8::Local<v8::Value> exception = try_catch.Exception();
-  try_catch.Reset();
-  return CallbackResult{.threw = true, .value = exception};
-}
 
 // The index that map() and filter() give their callbacks: an unsigned long
 // long, as a JavaScript number.
@@ -76,19 +48,12 @@ bool IsContextValid(ExecutionContext* script_state) {
   return !ValidContextOf(v8::Isolate::GetCurrent(), script_state).IsEmpty();
 }
 
-ObservableCallback* CallbackOrNull(
-    v8::Isolate* isolate,
-    const std::optional<v8::Local<v8::Function>>& function) {
-  return function ? bindings::MakeGarbageCollected<ObservableCallback>(
-                        isolate, *function)
-                  : nullptr;
+ObservableCallback* MakeCallback(v8::Isolate* isolate,
+                                 v8::Local<v8::Function> function) {
+  return bindings::MakeGarbageCollected<ObservableCallback>(isolate, function);
 }
 
-ObservableCallback* MakeCallback(v8::Local<v8::Function> function) {
-  return bindings::MakeGarbageCollected<ObservableCallback>(
-      v8::Isolate::GetCurrent(), function);
-}
-
+// The subscribe steps of the Observable that drop() gives.
 class OperatorDropSubscribeDelegate final
     : public Observable::SubscribeDelegate {
  public:
@@ -153,6 +118,7 @@ class OperatorDropSubscribeDelegate final
   const uint64_t number_to_drop_;
 };
 
+// The subscribe steps of the Observable that take() gives.
 class OperatorTakeSubscribeDelegate final
     : public Observable::SubscribeDelegate {
  public:
@@ -225,6 +191,7 @@ class OperatorTakeSubscribeDelegate final
   const uint64_t number_to_take_;
 };
 
+// The subscribe steps of the Observable that filter() gives.
 class OperatorFilterSubscribeDelegate final
     : public Observable::SubscribeDelegate {
  public:
@@ -267,18 +234,17 @@ class OperatorFilterSubscribeDelegate final
 
       v8::Isolate* const isolate = v8::Isolate::GetCurrent();
       v8::Local<v8::Value> arguments[] = {value, IndexValue(isolate, idx_++)};
-      const std::optional<CallbackResult> matches =
-          InvokeAndCatch(isolate, predicate_.Get(), arguments);
+      const auto matches = predicate_->InvokeAndCatch(isolate, arguments);
       if (!matches) {
         return;
       }
-      if (matches->threw) {
-        subscriber_->Error(script_state_.Get(), matches->value);
+      if (!matches->has_value()) {
+        subscriber_->Error(script_state_.Get(), matches->error());
         return;
       }
 
       // The predicate's value, as a boolean, which converting cannot throw.
-      if (matches->value->BooleanValue(isolate)) {
+      if (matches->value()->BooleanValue(isolate)) {
         subscriber_->Next(value);
       }
     }
@@ -306,6 +272,7 @@ class OperatorFilterSubscribeDelegate final
   const cppgc::Member<ObservableCallback> predicate_;
 };
 
+// The subscribe steps of the Observable that map() gives.
 class OperatorMapSubscribeDelegate final
     : public Observable::SubscribeDelegate {
  public:
@@ -348,17 +315,16 @@ class OperatorMapSubscribeDelegate final
 
       v8::Isolate* const isolate = v8::Isolate::GetCurrent();
       v8::Local<v8::Value> arguments[] = {value, IndexValue(isolate, idx_++)};
-      const std::optional<CallbackResult> mapped_value =
-          InvokeAndCatch(isolate, mapper_.Get(), arguments);
+      const auto mapped_value = mapper_->InvokeAndCatch(isolate, arguments);
       if (!mapped_value) {
         return;
       }
-      if (mapped_value->threw) {
-        subscriber_->Error(script_state_.Get(), mapped_value->value);
+      if (!mapped_value->has_value()) {
+        subscriber_->Error(script_state_.Get(), mapped_value->error());
         return;
       }
 
-      subscriber_->Next(mapped_value->value);
+      subscriber_->Next(mapped_value->value());
     }
     void Error(ExecutionContext*, v8::Local<v8::Value> error) override {
       subscriber_->Error(script_state_.Get(), error);
@@ -572,13 +538,13 @@ class OperatorInspectSubscribeDelegate final
         return;
       }
 
-      const std::optional<CallbackResult> result =
-          InvokeAndCatch(v8::Isolate::GetCurrent(), subscribe_callback_.Get());
+      const auto result =
+          subscribe_callback_->InvokeAndCatch(v8::Isolate::GetCurrent());
       if (!result) {
         return;
       }
-      if (result->threw) {
-        subscriber->Error(script_state, result->value);
+      if (!result->has_value()) {
+        subscriber->Error(script_state, result->error());
         return;
       }
     }
@@ -682,15 +648,15 @@ class OperatorInspectSubscribeDelegate final
       // The callback may detach the context, but nothing below relies on a
       // valid context.
       v8::Local<v8::Value> arguments[] = {value};
-      const std::optional<CallbackResult> result = InvokeAndCatch(
-          v8::Isolate::GetCurrent(), next_callback_.Get(), arguments);
+      const auto result =
+          next_callback_->InvokeAndCatch(v8::Isolate::GetCurrent(), arguments);
       if (!result) {
         return;
       }
-      if (result->threw) {
+      if (!result->has_value()) {
         // See Error() for why.
         ResetAbortAlgorithm();
-        subscriber_->Error(script_state_.Get(), result->value);
+        subscriber_->Error(script_state_.Get(), result->error());
       }
 
       subscriber_->Next(value);
@@ -712,13 +678,13 @@ class OperatorInspectSubscribeDelegate final
       }
 
       v8::Local<v8::Value> arguments[] = {error};
-      const std::optional<CallbackResult> result = InvokeAndCatch(
-          v8::Isolate::GetCurrent(), error_callback_.Get(), arguments);
+      const auto result =
+          error_callback_->InvokeAndCatch(v8::Isolate::GetCurrent(), arguments);
       if (!result) {
         return;
       }
-      if (result->threw) {
-        subscriber_->Error(script_state_.Get(), result->value);
+      if (!result->has_value()) {
+        subscriber_->Error(script_state_.Get(), result->error());
       }
 
       subscriber_->Error(script_state_.Get(), error);
@@ -736,13 +702,13 @@ class OperatorInspectSubscribeDelegate final
         return;
       }
 
-      const std::optional<CallbackResult> result =
-          InvokeAndCatch(v8::Isolate::GetCurrent(), complete_callback_.Get());
+      const auto result =
+          complete_callback_->InvokeAndCatch(v8::Isolate::GetCurrent());
       if (!result) {
         return;
       }
-      if (result->threw) {
-        subscriber_->Error(script_state_.Get(), result->value);
+      if (!result->has_value()) {
+        subscriber_->Error(script_state_.Get(), result->error());
       }
 
       subscriber_->Complete(script_state_.Get());
@@ -791,13 +757,13 @@ Observable* Observable::TakeUntil(Observable* notifier) {
 Observable* Observable::Map(v8::Local<v8::Function> mapper) {
   return bindings::MakeGarbageCollected<Observable>(
       nullptr, bindings::MakeGarbageCollected<OperatorMapSubscribeDelegate>(
-                   this, MakeCallback(mapper)));
+                   this, MakeCallback(v8::Isolate::GetCurrent(), mapper)));
 }
 
 Observable* Observable::Filter(v8::Local<v8::Function> predicate) {
   return bindings::MakeGarbageCollected<Observable>(
       nullptr, bindings::MakeGarbageCollected<OperatorFilterSubscribeDelegate>(
-                   this, MakeCallback(predicate)));
+                   this, MakeCallback(v8::Isolate::GetCurrent(), predicate)));
 }
 
 Observable* Observable::Take(uint64_t number_to_take) {
@@ -823,7 +789,7 @@ Observable* Observable::Inspect(
   std::visit(
       absl::Overload{
           [&](v8::Local<v8::Function> next) {
-            next_callback = MakeCallback(next);
+            next_callback = MakeCallback(isolate, next);
           },
           [&](const bindings::ObservableInspector& inspector) {
             subscribe_callback = CallbackOrNull(isolate, inspector.subscribe);
@@ -844,7 +810,7 @@ Observable* Observable::Inspect(
 Observable* Observable::Finally(v8::Local<v8::Function> callback) {
   return bindings::MakeGarbageCollected<Observable>(
       nullptr, bindings::MakeGarbageCollected<OperatorFinallySubscribeDelegate>(
-                   this, MakeCallback(callback)));
+                   this, MakeCallback(v8::Isolate::GetCurrent(), callback)));
 }
 
 }  // namespace mitto

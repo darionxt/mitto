@@ -21,7 +21,10 @@
 #ifndef MITTO_DOM_OBSERVABLE_CALLBACK_H_
 #define MITTO_DOM_OBSERVABLE_CALLBACK_H_
 
+#include <optional>
+
 #include "base/containers/span.h"
+#include "base/types/expected.h"
 #include "mitto/dom/execution_context.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/visitor.h"
@@ -63,10 +66,24 @@ class ObservableCallback final
       v8::Isolate* isolate,
       base::span<v8::Local<v8::Value>> arguments = {});
 
+  // InvokeAndCatch(): Invoke(), giving what it returned or, as unexpected,
+  // what it threw, which it catches. Gives nothing once a worker's forced
+  // termination has stopped it, so that the caller does nothing more while it
+  // unwinds.
+  std::optional<base::expected<v8::Local<v8::Value>, v8::Local<v8::Value>>>
+  InvokeAndCatch(v8::Isolate* isolate,
+                 base::span<v8::Local<v8::Value>> arguments = {});
+
  private:
   v8::TracedReference<v8::Function> function_;
   const CallbackRealms realms_;
 };
+
+// A callback for `function`, or null for a member of a dictionary that the
+// page left out.
+ObservableCallback* CallbackOrNull(
+    v8::Isolate* isolate,
+    const std::optional<v8::Local<v8::Function>>& function);
 
 }  // namespace mitto
 

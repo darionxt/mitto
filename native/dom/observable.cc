@@ -82,14 +82,6 @@ class KnownGapSubscribeDelegate final : public Observable::SubscribeDelegate {
                    ExecutionContext* script_state) override {}
 };
 
-ObservableCallback* CallbackOrNull(
-    v8::Isolate* isolate,
-    const std::optional<v8::Local<v8::Function>>& function) {
-  return function ? bindings::MakeGarbageCollected<ObservableCallback>(
-                        isolate, *function)
-                  : nullptr;
-}
-
 }  // namespace
 
 Observable::SubscribeDelegate::~SubscribeDelegate() = default;
