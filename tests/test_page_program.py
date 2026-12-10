@@ -2978,6 +2978,43 @@ def test_a_page_sends_no_local_traversal_for_a_blob_url_revoked_since(session: _
     assert local_navigations[3][21:-8] == b"data:text/html,b"
 
 
+def test_a_page_moves_the_history_to_the_entry_that_a_frame_is_at_already(session: _Session) -> None:
+    # The traversal back to the entry that document.open() and replaceState() moved to the parent's URL goes nowhere,
+    # and the history moves there while the frame stays at data:,z. The traversal forward to data:,z, the entry that the
+    # frame is at already, commits nothing and moves the history there, as Chrome's controller does a redundant
+    # traversal's, so the next one back goes nowhere again, and never on to data:,start, whose kind 7 would follow.
+    session.start()
+    _loaded(session)
+    script = """
+      (async () => {
+        const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+        window.f = document.createElement('iframe');
+        document.body.append(f);
+        f.src = 'data:text/html,start';
+        await wait(200);
+        f.src = 'about:blank';
+        await wait(200);
+        f.contentDocument.open();
+        f.contentDocument.close();
+        f.contentWindow.history.replaceState(null, '', f.contentWindow.location.href + '#r');
+        f.contentWindow.location.href = 'data:text/html,z';
+        await wait(200);
+        for (const delta of [-1, 1, -1]) {
+          history.go(delta);
+          await wait(200);
+        }
+        return history.length;
+      })()
+    """
+    result, seen = _messages_until(session, 1, script)
+
+    assert result == "3"
+    assert _LOCAL_TRAVERSAL not in _local_navigation_kinds(seen)
+    assert _TRAVERSAL_REQUEST not in [message_type for message_type, _ in seen]
+    # The frame keeps the data: URL's document, the last that the Page told of.
+    assert session.documents[-1][34:] == b"data:text/html,z"
+
+
 def test_a_page_sends_no_traversal_request_for_an_entry_of_a_document_that_it_made(session: _Session) -> None:
     # An about:blank that document.open() gave the opener's URL, whose fragment then made an entry of that URL: the
     # Session has no request of the document to repeat, so the frame's traversal to that entry goes nowhere, with no

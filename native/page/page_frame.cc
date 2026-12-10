@@ -3127,12 +3127,18 @@ bool PageFrame::BeginFrameTraversal(scoped_refptr<FrameNavigationEntry> entry,
   const HistoryItem* const current = window.CurrentHistoryItem();
   if (current &&
       target.document_sequence_number == current->document_sequence_number) {
+    // The entry that the frame is at already, where a traversal that went
+    // nowhere left it as the history moved on, which commits nothing: the
+    // history moves there, as Chrome's controller does for a traversal that
+    // changes no frame.
+    if (target.item_sequence_number == current->item_sequence_number) {
+      return false;
+    }
     // FrameTreeNode::TakeNavigationRequest(): the traversal's navigation,
     // within the document too, takes the place of the frame's own that has
     // not committed, which it resets with ERR_ABORTED, if that began before
     // the page asked for the traversal.
-    if (target.item_sequence_number != current->item_sequence_number &&
-        navigation_began_at_ask_ < Top().running_traversal_ask_ &&
+    if (navigation_began_at_ask_ < Top().running_traversal_ask_ &&
         (HasProvisionalNavigation() || Traverses())) {
       CancelProvisionalNavigation();
       CheckParentLoadSoon();
