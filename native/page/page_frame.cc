@@ -1492,7 +1492,10 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
     }
   }
   // The Session hears of the document before anything of it: whether it goes
-  // on with the document sequence of the entry before it.
+  // on with the document sequence of the entry before it. Not for a srcdoc's
+  // traversal, which names its parent, not the entry's record
+  // (BeginSrcdocTraversal()), so that the Session knows of no entry that it
+  // goes on from, and would take the document that it replaces for it.
   const std::optional<int64_t> sequence_before =
       navigation.traversal_item
           ? std::optional(navigation.traversal_item->document_sequence_number)
@@ -1500,7 +1503,9 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
           ? std::optional(old_history_item->document_sequence_number)
           : std::nullopt;
   committed.continues_document_sequence =
-      item.document_sequence_number == sequence_before;
+      item.document_sequence_number == sequence_before &&
+      !(navigation.traversal_item &&
+        committed.source == PageDocumentSource::kSrcdoc);
   const RendererProcess old_process = window_->Process();
   origin_sandboxed_ = navigation.origin_sandboxed;
   response_sandboxed_ = navigation.response_sandboxed;

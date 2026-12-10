@@ -444,6 +444,45 @@ def test_a_frame_s_about_blank_made_again_in_a_sandbox_leaves_its_entry_of_the_p
     assert _evaluate(origin, script) == ["cross-origin SecurityError", "cross-origin SecurityError", [], 4]
 
 
+@pytest.mark.usefixtures("page_program")
+def test_a_frame_s_srcdoc_made_again_by_a_traversal_has_history_bases_of_its_own(origin: str) -> None:
+    # The frame goes from its srcdoc to /next, whose document seven blob: URLs' documents open one after another in a
+    # second frame, which gives it eight classes of URL. The frame goes back to the srcdoc's entry, which a traversal
+    # makes again, a new document whose history bases are its own, not those of the document that it replaces, so an
+    # eighth blob: URL's document opens it too, and the Page goes on, as in Chrome.
+    script = """
+      const i = document.createElement('iframe');
+      i.id = 'target';
+      i.srcdoc = '<p>a';
+      document.body.append(i);
+      await wait(400);
+      i.contentWindow.location = location.origin + '/next';
+      await wait(400);
+      const opener = (n) => URL.createObjectURL(new Blob(['<script>'
+          + 'const d = parent.document.getElementById("target").contentDocument; d.open(); d.close();'
+          + 'parent.postMessage("opened ' + n + '", "*");</scr' + 'ipt>'], {type: 'text/html'}));
+      const o = document.createElement('iframe');
+      o.src = opener(1);
+      document.body.append(o);
+      await wait(400);
+      for (let n = 2; n <= 7; n++) {
+        o.contentWindow.location.replace(opener(n));
+        await wait(300);
+      }
+      history.back();
+      await wait(800);
+      const back = i.contentDocument.URL;
+      o.contentWindow.location.replace(opener(8));
+      await wait(400);
+      return [back, messages, history.length];
+    """
+    assert _evaluate(origin, script) == [
+        "about:srcdoc",
+        ["next loaded", *[f"opened {n}" for n in range(1, 9)]],
+        2,
+    ]
+
+
 # A document of the page's origin in a second frame, a blob: URL's, which opens the first frame's document when the
 # page asks, so that document.open() gives that document the blob: URL.
 _OPEN_FROM_A_BLOB_URL = """
