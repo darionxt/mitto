@@ -72,7 +72,7 @@ def page_program(native_library: Any) -> None:
 
 @pytest.fixture
 def origin() -> Iterator[str]:
-    """The origin of a server on 127.0.0.1 with the page, /next, /self-blank and the image."""
+    """The origin of a server on 127.0.0.1 with the page, /next, /pushed, /self-blank and the image."""
 
     class Handler(http.server.BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -84,8 +84,9 @@ def origin() -> Iterator[str]:
                 body, content_type = b"<!doctype html><title>t</title><body>", "text/html"
                 if "csp" in urllib.parse.parse_qs(path.query, keep_blank_values=True):
                     headers["Content-Security-Policy"] = "img-src 'none'"
-            elif path.path == "/next":
-                body = b"<!doctype html><script>parent.postMessage('next loaded', '*');</script>"
+            elif path.path in ("/next", "/pushed"):
+                name = path.path.removeprefix("/").encode()
+                body = b"<!doctype html><script>parent.postMessage('" + name + b" loaded', '*');</script>"
                 content_type = "text/html"
             elif path.path == "/self-blank":
                 body = (
@@ -346,9 +347,9 @@ def test_a_frame_s_blob_url_comes_back_out_of_its_sandbox_and_on_to_the_query_th
     # In the frame's sandbox, the blob: URL's document has an opaque origin, which lets it give itself a query with the
     # history API. The frame leaves the sandbox, goes to /next and back to the document's first entry, which loads the
     # blob: URL again, of the page's origin now, as in Chrome, and the Page goes on. The traversal on to the entry at
-    # the query, of the opaque origin, which the Navigation API of the document of another origin leaves out, goes
-    # nowhere, where Chrome's browser, as the two entries' origins differ, loads its URL as another document, which no
-    # Blob answers, a Known Gap.
+    # the query, of the opaque origin, is to another document, as the two entries' origins differ, which the Page
+    # cannot make again at that URL, so it goes nowhere, where Chrome's browser loads its URL as another document,
+    # which no Blob answers, a Known Gap.
     script = """
       const url = URL.createObjectURL(new Blob(['<script>' +
           'onmessage = () => { history.pushState(null, "", location.href + "?q"); parent.postMessage("at " + location.href, "*"); };' +
@@ -410,6 +411,37 @@ def test_a_frame_s_older_about_blank_entry_goes_on_within_its_document_to_the_ur
       return [older, frame.contentDocument.URL, frame.contentWindow.kept === true, history.length];
     """
     assert _evaluate(origin, script) == ["about:blank#f", "ORIGIN/page#r", True, 4]
+
+
+@pytest.mark.usefixtures("page_program")
+def test_a_frame_s_about_blank_made_again_in_a_sandbox_leaves_its_entry_of_the_parent_s_origin_for_another_document(
+    origin: str,
+) -> None:
+    # The parent opens the frame's about:blank, which moves it to the parent's URL, and it adds an entry at /pushed
+    # with the history API. The frame goes on to /next, a sandbox comes to it, and it goes back to the about:blank's
+    # entry, which a traversal makes again with the opaque origin of that sandbox. The entry at /pushed is of the
+    # document's sequence, but of another origin than the document's now, so the traversal forward to it does not stay
+    # within the document, and the Page goes on. Chrome's browser loads its URL as another document, where the Page
+    # goes nowhere, as the about:blank made again could not be at that URL, a Known Gap.
+    script = """
+      const frame = await frameAt('/next', null);
+      frame.src = 'about:blank';
+      await wait(400);
+      frame.contentDocument.open();
+      frame.contentDocument.close();
+      frame.contentWindow.history.pushState(null, '', '/pushed');
+      frame.contentWindow.location = location.origin + '/next';
+      await wait(400);
+      frame.sandbox = 'allow-scripts';
+      history.go(-2);
+      await wait(800);
+      const back = access(frame);
+      messages = [];
+      history.forward();
+      await wait(800);
+      return [back, access(frame), messages, history.length];
+    """
+    assert _evaluate(origin, script) == ["cross-origin SecurityError", "cross-origin SecurityError", [], 4]
 
 
 # A document of the page's origin in a second frame, a blob: URL's, which opens the first frame's document when the
@@ -486,9 +518,8 @@ def test_a_frame_s_document_reloaded_at_its_own_entry_goes_on_within_itself_to_t
 @pytest.mark.usefixtures("page_program")
 def test_a_frame_s_data_url_reloaded_at_its_own_entry_goes_on_to_the_query_that_it_gave_itself(origin: str) -> None:
     # The data: URL's document gives itself a query with the history API, goes back within itself and reloads, and
-    # then goes forward to the entry at the query, and the Page goes on, as in Chrome. The Page takes the entry within
-    # the document, where Chrome's browser, as the reload gave the document another opaque origin than the entry's,
-    # loads its URL as another document, a Known Gap.
+    # then goes forward to the entry at the query, which the reload left of another opaque origin than the document's,
+    # so it loads that URL as another document, and the Page goes on, as in Chrome.
     script = """
       const url = 'data:text/html,' + encodeURIComponent(`<script>
         parent.postMessage('load ' + location.href, '*');
@@ -509,7 +540,7 @@ def test_a_frame_s_data_url_reloaded_at_its_own_entry_goes_on_to_the_query_that_
       await wait(600);
       return [...messages, history.length].map((value) => String(value).replace(url, 'DATA'));
     """
-    assert _evaluate(origin, script) == ["load DATA", "pop DATA", "load DATA", "pop DATA?q", "2"]
+    assert _evaluate(origin, script) == ["load DATA", "pop DATA", "load DATA", "load DATA?q", "2"]
 
 
 # What a frame's about:blank and data: URL's document say of an image of the page's origin, from the parent.

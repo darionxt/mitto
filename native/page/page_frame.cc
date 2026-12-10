@@ -3135,8 +3135,14 @@ bool PageFrame::BeginFrameTraversal(scoped_refptr<FrameNavigationEntry> entry,
   const HistoryItem target = entry->item();
   const url::Origin target_origin = entry->origin();
   const HistoryItem* const current = window.CurrentHistoryItem();
+  // NavigationControllerImpl::FindFramesToNavigate(): within the document only
+  // for an entry of its document sequence and of its origin, which one that a
+  // traversal or a reload made again of another origin, such as an opaque one
+  // that a sandbox gave it since, does not have.
   if (current &&
-      target.document_sequence_number == current->document_sequence_number) {
+      target.document_sequence_number == current->document_sequence_number &&
+      (target.item_sequence_number == current->item_sequence_number ||
+       target_origin.IsSameOriginWith(document.GetOrigin()))) {
     // The entry that the frame is at already, where a traversal that went
     // nowhere left it as the history moved on, which commits nothing: the
     // history moves there, as Chrome's controller does for a traversal that
