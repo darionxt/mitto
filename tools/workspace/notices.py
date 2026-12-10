@@ -124,13 +124,16 @@ class NoticesError(Exception):
 class Dependency:
     """What a README.chromium says of one dependency: its name, where it comes from and which files hold its licence.
 
-    A licence file is named from the top of the source tree, as in GN, such as //LICENSE.
+    A licence file is named from the top of the source tree, as in GN, such as //LICENSE. A special case may also name
+    source files whose notice the licence file does not hold, which the entry then carries: the comment each file
+    starts with, its copyright lines and what it says of where its code comes from.
     """
 
     name: str
     url: str
     licence: str
     licence_files: tuple[str, ...]
+    notice_files: tuple[str, ...] = ()
 
 
 @dataclasses.dataclass(frozen=True)
@@ -155,7 +158,9 @@ class Entry:
 # Directories whose licence no README.chromium names. V8 lies outside third_party, and as Chromium's licenses.py has
 # it, its code also carries the licences of the Strongtalk assembler and of fdlibm, which parts of it come from. Its
 # Array.prototype.sort is Torque code ported from Python's list sort, under Python's licence. That code reaches a
-# binary only as generated code, which the walk of the build graph does not see, so it comes with V8 here too.
+# binary only as generated code, which the walk of the build graph does not see, so it comes with V8 here too, with the
+# comment that the file which ports it starts with: the copyright line and the summary of what changed, which the
+# licence asks a derived work to keep and to give.
 SPECIAL_CASES = {
     "": (Dependency("The Chromium Project", "https://www.chromium.org", "BSD-3-Clause", ("//LICENSE",)),),
     RUST_LIBRARY: (
@@ -175,6 +180,7 @@ SPECIAL_CASES = {
             "https://www.python.org/",
             "PSF-2.0",
             ("//v8/third_party/v8/builtins/LICENSE",),
+            ("//v8/third_party/v8/builtins/array-sort.tq",),
         ),
     ),
 }
@@ -294,9 +300,10 @@ def dependencies_of(src: Path, project: str) -> list[Dependency]:
     """
     if project in SPECIAL_CASES:
         for dependency in SPECIAL_CASES[project]:
-            missing = [path for path in dependency.licence_files if not (src / path.removeprefix("//")).is_file()]
+            files = (*dependency.licence_files, *dependency.notice_files)
+            missing = [path for path in files if not (src / path.removeprefix("//")).is_file()]
             if missing:
-                raise NoticesError(f"{', '.join(missing)} is missing, which holds the licence of {dependency.name}")
+                raise NoticesError(f"{', '.join(missing)} is missing, which holds the notice of {dependency.name}")
         return list(SPECIAL_CASES[project])
     readme = src / project / README_CHROMIUM
     if not readme.is_file():
@@ -376,9 +383,32 @@ def entry_body(src: Path, dependency: Dependency) -> str:
     lines = [f"URL: {dependency.url}"] if dependency.url else []
     if dependency.licence:
         lines.append(f"Licence: {dependency.licence}")
+    for file in dependency.notice_files:
+        lines += ["", f"Notice in {file}:", "", *leading_comment(src / file.removeprefix("//"))]
     for file in dependency.licence_files:
         lines += ["", f"Licence file: {file}", "", licence_text(src / file.removeprefix("//"))]
     return "\n".join(lines) + "\n"
+
+
+def leading_comment(file: Path) -> list[str]:
+    """Returns the line comments and blank lines that a source file starts with, without the comment marks.
+
+    Raises:
+        NoticesError: If the file does not start with a copyright line, or a line of the comment could be taken for the
+            line between two entries.
+    """
+    lines: list[str] = []
+    for line in file.read_text(encoding="utf-8").splitlines():
+        if line.strip() and not line.startswith("//"):
+            break
+        lines.append(line.removeprefix("//").removeprefix(" ").rstrip())
+    while lines and not lines[-1]:
+        lines.pop()
+    if not lines or not lines[0].startswith("Copyright"):
+        raise NoticesError(f"{file} does not start with a copyright line")
+    if SEPARATOR in lines:
+        raise NoticesError(f"{file} holds a line that separates two entries of the notices")
+    return lines
 
 
 def licence_text(file: Path) -> str:

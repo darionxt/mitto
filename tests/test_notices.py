@@ -155,6 +155,12 @@ def tree(tmp_path: Path) -> Path:
     write(tmp_path, "v8/LICENSE.strongtalk", "Strongtalk's licence")
     write(tmp_path, "v8/LICENSE.fdlibm", "fdlibm's licence")
     write(tmp_path, "v8/third_party/v8/builtins/LICENSE", "Python's licence")
+    write(
+        tmp_path,
+        "v8/third_party/v8/builtins/array-sort.tq",
+        "// Copyright (c) 2001, 2002,\n// 2026 Python Software Foundation; All Rights Reserved\n\n// A merge sort,\n"
+        "//\n//   ported from Python.\n\n#include 'sort.h'\n// Not part of the notice.\n",
+    )
     write(tmp_path, "v8/third_party/siphash/README.chromium", "Name: siphash\n")
     write(tmp_path, "v8/third_party/siphash/LICENSE", "siphash's licence")
     library = f"{notices.RUST_LIBRARY}"
@@ -248,6 +254,25 @@ def test_v8_s_code_carries_the_licences_of_the_code_it_comes_from(tree: Path) ->
         ("fdlibm", ("//v8/LICENSE.fdlibm",)),
         ("Python's list sort, in V8's Array.prototype.sort", ("//v8/third_party/v8/builtins/LICENSE",)),
     ]
+
+
+def test_an_entry_keeps_the_notice_of_the_file_that_ports_its_code(tree: Path) -> None:
+    sort = notices.dependencies_of(tree, "v8")[-1]
+
+    assert notices.entry_body(tree, sort) == (
+        "URL: https://www.python.org/\nLicence: PSF-2.0\n\n"
+        "Notice in //v8/third_party/v8/builtins/array-sort.tq:\n\n"
+        "Copyright (c) 2001, 2002,\n2026 Python Software Foundation; All Rights Reserved\n\n"
+        "A merge sort,\n\n  ported from Python.\n\n"
+        "Licence file: //v8/third_party/v8/builtins/LICENSE\n\nPython's licence\n"
+    )
+
+
+def test_a_file_named_for_its_copyright_must_start_with_one(tree: Path) -> None:
+    write(tree, "v8/third_party/v8/builtins/array-sort.tq", "// A merge sort.\n")
+
+    with pytest.raises(notices.NoticesError, match="does not start with a copyright line"):
+        notices.entry_body(tree, notices.dependencies_of(tree, "v8")[-1])
 
 
 def test_a_missing_licence_of_a_special_case_stops_the_notices(tmp_path: Path) -> None:

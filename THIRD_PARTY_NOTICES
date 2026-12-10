@@ -9756,6 +9756,23 @@ Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://www.python.org/
 Licence: PSF-2.0
 
+Notice in //v8/third_party/v8/builtins/array-sort.tq:
+
+Copyright (c) 2001, 2002, 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010,
+2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023,
+2024, 2025, 2026 Python Software Foundation; All Rights Reserved
+
+This file implements a stable, adaptive merge sort variant called PowerSort.
+
+It was first implemented in python and this Torque implementation
+is based on the current version:
+
+https://github.com/python/cpython/blob/master/Objects/listobject.c
+
+Detailed analysis and a description of the algorithm can be found at:
+
+https://github.com/python/cpython/blob/master/Objects/listsort.txt
+
 Licence file: //v8/third_party/v8/builtins/LICENSE
 
 A. HISTORY OF THE SOFTWARE
