@@ -188,6 +188,9 @@ class HTMLLinkElement final : public HTMLElement,
   bool IsAlternate() const;
   // A blocking=render link, or a style sheet's that the parser made.
   bool IsPotentiallyRenderBlocking() const;
+  // BlockingAttribute::HasRenderToken(): whether blocking has the token
+  // render.
+  bool HasRenderToken() const;
   // LinkStyle's pending sheet, which the document counts.
   void AddPendingSheet(Document::PendingSheetType type);
   void RemovePendingSheet();
@@ -209,6 +212,31 @@ class HTMLLinkElement final : public HTMLElement,
   // PreloadHelper's MediaMatches(): whether the link's media, if it has one,
   // matches the Machine of `window`.
   bool PreloadMediaMatches(Window& window) const;
+  // MediaQueryMatches(): whether the link's media matches, as it does for
+  // none, or in a document that no window shows.
+  bool MediaQueryMatches() const;
+  // The links of rel=expect, of HandleExpectBlockingChanges(),
+  // HandleExpectHrefChanges() and HandleExpectMediaChanges(): each change of
+  // blocking, href or media takes the link out of the elements that the
+  // render-blocking element set waits for, or puts it back.
+  void HandleExpectHrefChanges(const std::u16string* old_value,
+                               const std::u16string* new_value);
+  void HandleExpectMediaChanges();
+  // ParseSameDocumentIdFromHref(): the ID that `href`, or the link's href for
+  // null, names in its URL's fragment, if that URL is the document's but for
+  // its fragment, and "" for none.
+  std::u16string ParseSameDocumentIdFromHref(const std::u16string* href) const;
+  // AddExpectRenderBlockingLinkIfNeeded(): a connected link of rel=expect,
+  // whose media matches and whose blocking has render, waits for the element
+  // that `href`, or its href for null, names.
+  void AddExpectRenderBlockingLinkIfNeeded(const std::u16string* href = nullptr,
+                                           bool media_known_to_match = false);
+  // RemoveExpectRenderBlockingLink(): a link of rel=expect waits no more for
+  // the element that `href`, or its href for null, names.
+  void RemoveExpectRenderBlockingLink(const std::u16string* href = nullptr);
+  // The same for a link whose rel was expect, whatever it is now.
+  void RemovePendingParsingElementLink(const std::u16string* href);
+  bool IsExpectLink() const;
   // PreloadHelper::DnsPrefetchIfNeeded() and PreconnectIfNeeded(): the
   // hints that a link of rel dns-prefetch or preconnect gives the Session.
   void HintIfNeeded();

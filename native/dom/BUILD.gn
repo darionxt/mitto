@@ -762,6 +762,8 @@ source_set("dom") {
     "referrer_script_info.h",
     "remote_window.cc",
     "remote_window.h",
+    "render_blocking_element_link_map.cc",
+    "render_blocking_element_link_map.h",
     "render_blocking_resource_manager.cc",
     "render_blocking_resource_manager.h",
     "request.cc",

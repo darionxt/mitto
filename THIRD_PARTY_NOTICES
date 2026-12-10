@@ -15700,6 +15700,7 @@ Files:
   native/dom/navigator_content_utils.cc
   native/dom/navigator_content_utils.h
   native/dom/pending_script.cc
+  native/dom/render_blocking_element_link_map.cc
   native/dom/resolved_url.cc
   native/dom/resolved_url.h
   native/encoding/url_with_encoding.cc
