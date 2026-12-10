@@ -563,24 +563,16 @@ void CookieStore::StartObserving() {
     return;
   }
   observing_ = true;
+  ++subscription_;
+  held_changes_ = 0;
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
   auto context = std::make_shared<v8::Global<v8::Context>>(
       isolate, isolate->GetCurrentContext());
   jar->ListenForCookieStore(
       window->DocumentId(),
-      base::BindRepeating(
-          [](cppgc::WeakPersistent<CookieStore> store, v8::Isolate* isolate,
-             const std::shared_ptr<v8::Global<v8::Context>>& context,
-             const PageCookieStoreChange& change) {
-            if (!store) {
-              return;
-            }
-            RunInContext(isolate, *context, [&](v8::Local<v8::Context>) {
-              store->OnCookieChange(change);
-            });
-          },
-          cppgc::WeakPersistent<CookieStore>(this), isolate,
-          std::move(context)));
+      base::BindRepeating(&CookieStore::DeliverChange,
+                          cppgc::WeakPersistent<CookieStore>(this),
+                          subscription_, isolate, std::move(context)));
   if (!stops_with_context_) {
     stops_with_context_ = true;
     window->AddContextDestroyedCallback(base::BindOnce(
@@ -604,6 +596,65 @@ void CookieStore::StopObserving() {
     jar->ListenForCookieStore(window->DocumentId(),
                               CookieJar::ChangeListener());
   }
+}
+
+// static
+void CookieStore::DeliverChange(
+    const cppgc::WeakPersistent<CookieStore>& store,
+    uint64_t subscription,
+    v8::Isolate* isolate,
+    const std::shared_ptr<v8::Global<v8::Context>>& context,
+    const PageCookieStoreChange& change) {
+  // What waited while the window was frozen goes unheard once the store has
+  // stopped listening, as it goes with Blink's pipe.
+  if (!store || !store->observing_ || store->subscription_ != subscription) {
+    return;
+  }
+  const v8::HandleScope handle_scope(isolate);
+  ExecutionContext* const frozen =
+      FrozenContext(isolate, context->Get(isolate));
+  if (frozen || store->held_changes_ > 0) {
+    ++store->held_changes_;
+    base::OnceClosure held =
+        base::BindOnce(&CookieStore::DeliverHeldChange, store, subscription,
+                       base::Unretained(isolate), context, change);
+    if (frozen) {
+      frozen->HoldTask(TaskType::kDOMManipulation, std::move(held));
+    } else {
+      EventLoop::Get()
+          ->TaskRunner(TaskType::kDOMManipulation)
+          ->PostTask(FROM_HERE, std::move(held));
+    }
+    return;
+  }
+  RunInContext(isolate, *context,
+               [&](v8::Local<v8::Context>) { store->OnCookieChange(change); });
+}
+
+// static
+void CookieStore::DeliverHeldChange(
+    const cppgc::WeakPersistent<CookieStore>& store,
+    uint64_t subscription,
+    v8::Isolate* isolate,
+    const std::shared_ptr<v8::Global<v8::Context>>& context,
+    const PageCookieStoreChange& change) {
+  if (!store || !store->observing_ || store->subscription_ != subscription) {
+    return;
+  }
+  {
+    const v8::HandleScope handle_scope(isolate);
+    if (ExecutionContext* const frozen =
+            FrozenContext(isolate, context->Get(isolate))) {
+      frozen->HoldTask(
+          TaskType::kDOMManipulation,
+          base::BindOnce(&CookieStore::DeliverHeldChange, store, subscription,
+                         base::Unretained(isolate), context, change));
+      return;
+    }
+  }
+  --store->held_changes_;
+  RunInContext(isolate, *context,
+               [&](v8::Local<v8::Context>) { store->OnCookieChange(change); });
 }
 
 // CookieStore::OnCookieChange() and CookieChangeEvent::ToEventInfo().

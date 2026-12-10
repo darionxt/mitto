@@ -297,6 +297,47 @@ _FAKE_PAGE_OF_A_BLOB_URL = _FAKE_PAGE_HELPERS + textwrap.dedent(
 _BLOB_START = 'send(72, struct.pack("<QQBI", 2, 2, 3, 0) + b"{url}")'
 _BLOB_COMMIT = 'send(70, struct.pack("<QBBQQQ", 3, 6, 0, 0, 2, 2) + b"{url}")'
 
+# A top-level document with two frames: the first goes to about:blank twice, as the top-level document starts each, so
+# that the library keeps a record of each of documents 4 and 5, and the second, document 6, stays at its first. Then
+# what `steps` does, where answer(number) waits for the library's end of a local traversal and writes its net error to
+# `answers`.
+_FAKE_PAGE_OF_LOCAL_TRAVERSALS = _FAKE_PAGE_HELPERS + textwrap.dedent(
+    """\
+    def answer(number):
+        while True:
+            message_type, payload = receive()
+            if message_type == 13 and struct.unpack_from("<Q", payload)[0] == number:
+                raise AssertionError("a response of a local traversal")
+            if message_type == 15 and struct.unpack_from("<Q", payload)[0] == number:
+                with open("{answers}", "a") as answers:
+                    answers.write(str(struct.unpack_from("<i", payload, 8)[0]) + "\\n")
+                return
+
+    hello()
+    send(70, struct.pack("<QBBQ", 1, 0, 0, 0))
+    wait_for_end(0)
+    send(70, struct.pack("<QBBQQ", 2, 1, 0, 0, 0))
+    send(70, struct.pack("<QBBQ", 3, 0, 0, 2))
+    send(72, struct.pack("<QQBI", 3, 2, 0, 0))
+    send(70, struct.pack("<QBBQQQ", 4, 2, 0, 2, 2, 3))
+    send(72, struct.pack("<QQBI", 4, 2, 0, 0))
+    send(70, struct.pack("<QBBQQQ", 5, 2, 0, 2, 2, 4))
+    send(70, struct.pack("<QBBQ", 6, 0, 0, 2))
+    {steps}
+    while channel.recv(65536):
+        pass
+    """
+)
+
+
+def _local_traversal(document: int, record: int, url: str = "about:blank", policies: int = 0, number: int = 1) -> str:
+    """The step of a fake Page that sends document `document`'s frame to the entry of document `record` at `url`, as
+    the traversal numbered `number`."""
+    return (
+        f'send(72, struct.pack("<QQBI", {document}, {record}, 7, {policies}) + b"{url}" + struct.pack("<Q", {number}))'
+    )
+
+
 # A frame with an embedder policy, under a top-level document with none, and a frame under it whose document, of `source`,
 # the top-level document starts, with no policy to take.
 _FAKE_PAGE_OF_A_BLOCKED_DOCUMENT = _FAKE_PAGE_HELPERS + textwrap.dedent(
@@ -635,6 +676,137 @@ def test_an_about_blank_takes_no_http_url_from_a_navigation_within_it(tmp_path: 
     printed = _run_fake_page(tmp_path, program, _SESSION_OF_AN_ENDED_PAGE, top.url("/page"))
 
     assert printed == "the library refused a message from the Page: a same-document navigation to another origin"
+
+
+@pytest.mark.parametrize(
+    ("steps", "printed"),
+    [
+        pytest.param(
+            [
+                _local_traversal(5, 4),
+                "answer(1)",
+                'send(70, struct.pack("<QBBQQQ", 7, 2, 0, 2, 4, 5))',
+                _local_traversal(7, 9, number=2),
+            ],
+            "a local traversal to a document that the library has no record of",
+            id="heard-then-no-record",
+        ),
+        pytest.param(
+            [_local_traversal(5, 4, number=0)],
+            "a local traversal numbered 0, after a request numbered 0",
+            id="number-not-larger",
+        ),
+        pytest.param(
+            [_local_traversal(5, 9)],
+            "a local traversal to a document that the library has no record of",
+            id="no-record",
+        ),
+        pytest.param([_local_traversal(5, 2)], "a local traversal to a document that the network gave", id="network"),
+        pytest.param([_local_traversal(6, 4)], "a local traversal to a document of another frame", id="another-frame"),
+        pytest.param(
+            [_local_traversal(2, 4)], "a local traversal to a document of another frame", id="top-level-frame"
+        ),
+        pytest.param(
+            [_local_traversal(5, 4, "data:,a")],
+            "a local traversal to another URL than its document's",
+            id="another-url",
+        ),
+        pytest.param(
+            [_local_traversal(5, 4), 'send(70, struct.pack("<QBBQQQ", 7, 5, 0, 2, 4, 5) + b"data:,a")'],
+            "a local traversal's document of another source than its record's",
+            id="another-source",
+        ),
+        pytest.param(
+            ['send(100, struct.pack("<QQBBQ", 8, 2, 2, 0, 0) + b"{own}")', _local_traversal(8, 4)],
+            "message type 72 of a worker, which only a document sends",
+            id="worker",
+        ),
+        pytest.param(
+            [_local_traversal(5, 4, policies=1)], "a local traversal that takes policies", id="takes-policies"
+        ),
+        pytest.param(
+            ['send(280, struct.pack("<QQQQBB", 5, 1, 4, 0, 0, 0) + b"http://example.test/")'],
+            "a traversal through the Session to a document that the Page made",
+            id="through-the-session",
+        ),
+        pytest.param(
+            ['send(72, struct.pack("<QQBI", 5, 4, 7, 0) + struct.pack("<Q", 1))'],
+            "a about:blank navigation of 21 bytes",
+            id="no-url",
+        ),
+    ],
+)
+def test_a_frames_local_traversal_takes_only_a_record_that_the_library_kept_for_its_frame(
+    tmp_path: Path, top: _Server, steps: list[str], printed: str
+) -> None:
+    # A frame's traversal to the entry of an about:blank, a data: or a blob: URL commits a document with what the
+    # library kept of that document's navigation, so the library holds it to a record of a document that the Page made,
+    # of the same frame, at the same URL, and the document that it commits to that one's source.
+    own = top.url("/1").replace("http://", "blob:http://")
+    answers = tmp_path / "answers"
+    program = _FAKE_PAGE_OF_LOCAL_TRAVERSALS.format(
+        python=sys.executable, answers=answers, steps="\n".join(step.replace("{own}", own) for step in steps)
+    )
+
+    output = _run_fake_page(tmp_path, program, _SESSION_OF_AN_ENDED_PAGE, top.url("/page"))
+
+    assert output == f"the library refused a message from the Page: {printed}"
+    # The one that the library heard it answered, with net::OK.
+    assert (answers.read_text() if answers.exists() else "") == ("0\n" if "answer(1)" in steps else "")
+
+
+@pytest.mark.parametrize(
+    ("steps", "answered"),
+    [
+        pytest.param(
+            [
+                "for document in range(7, 117):",
+                '    send(72, struct.pack("<QQBI", document - 1 if document > 7 else 5, 2, 0, 0))',
+                '    send(70, struct.pack("<QBBQQQ", document, 2, 0, 2, 2, document - 1 if document > 7 else 5))',
+                _local_traversal(116, 4),
+                "answer(1)",
+                _local_traversal(116, 115, number=2),
+                "answer(2)",
+            ],
+            "-3\n0\n",
+            id="evicted-record",
+        ),
+        pytest.param(
+            [
+                'send(72, struct.pack("<QQBI", 5, 2, 1, 0))',
+                'send(70, struct.pack("<QBBQQQ", 7, 5, 0, 2, 2, 5) + b"data:,a")',
+                "for fragment in range(201):",
+                '    send(71, struct.pack("<Q", 7) + b"data:,a#" + str(fragment).encode())',
+                'send(72, struct.pack("<QQBI", 7, 2, 0, 0))',
+                'send(70, struct.pack("<QBBQQQ", 8, 2, 0, 2, 2, 7))',
+                _local_traversal(8, 7, "data:,a#0"),
+                "answer(1)",
+                _local_traversal(8, 7, "data:,a#200", number=2),
+                "answer(2)",
+            ],
+            "-3\n0\n",
+            id="dropped-url",
+        ),
+    ],
+)
+def test_a_frames_local_traversal_to_what_the_library_let_go_of_goes_nowhere(
+    tmp_path: Path, top: _Server, steps: list[str], answered: str
+) -> None:
+    # The library keeps 100 records and the last 200 URLs that navigations within a document gave it, as for
+    # traversals through the Session, and answers a local traversal to a record or a URL that it let go of with
+    # ERR_ABORTED, so that it goes nowhere, where the Page lives on and its next traversal is heard.
+    answers = tmp_path / "answers"
+    program = _FAKE_PAGE_OF_LOCAL_TRAVERSALS.format(
+        python=sys.executable, answers=answers, steps="\n".join([*steps, _local_traversal(6, 999, number=3)])
+    )
+
+    output = _run_fake_page(tmp_path, program, _SESSION_OF_AN_ENDED_PAGE, top.url("/page"))
+
+    assert answers.read_text() == answered
+    # Then one to a record that the library never kept is refused, as the Page still runs.
+    assert output == (
+        "the library refused a message from the Page: a local traversal to a document that the library has no record of"
+    )
 
 
 @pytest.mark.parametrize(

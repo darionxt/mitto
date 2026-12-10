@@ -860,7 +860,7 @@ _DATA_WORKER = "send(100, struct.pack('<QQBBQ', 2, 1, 3, 0, 0))"
         ),
         pytest.param(
             "local-navigation-of-no-kind",
-            f"{_HELLO}\nsend(70, struct.pack('<QBBQ', 2, 0, 0, 1))\nsend(72, struct.pack('<QQBI', 2, 1, 7, 0))",
+            f"{_HELLO}\nsend(70, struct.pack('<QBBQ', 2, 0, 0, 1))\nsend(72, struct.pack('<QQBI', 2, 1, 8, 0))",
             "the library refused a message from the Page: a local navigation of no kind",
             id="local-navigation-of-no-kind",
         ),

@@ -158,7 +158,6 @@
 namespace mitto {
 
 class AnimationFrameController;
-class CacheStorageHost;
 struct ChromeObjectData;
 class DOMTimerCoordinator;
 class Document;
@@ -168,14 +167,10 @@ class FrameNavigationEntry;
 class IdleTaskController;
 class PageFetcher;
 class HTMLFrameOwnerElement;
-class IndexedDbHost;
+class PageStorageHosts;
 class PageWorkerStarter;
 class ScriptRunner;
-class SessionCacheStorage;
 class SessionHistory;
-class SessionIndexedDb;
-class SessionStorageBuckets;
-class StorageBucketHost;
 class Window;
 class WindowTasks;
 
@@ -335,6 +330,11 @@ class PageFrame final : public NavigationClient, public Frame {
   // its place, thaws, and shows again, as Chrome's browser restores a page
   // from its BackForwardCacheImpl. `loader` goes.
   void RestoreDocument(DocumentLoader& loader);
+  // The Session asks for the stored document `document` to go, as another of
+  // its documents waits for what that one holds, or as the traversal that
+  // waits to restore it gets a response instead. One that is back, or has
+  // gone, is not stored.
+  void OnEvictDocument(uint64_t document);
   // The microtasks of the documents that the back/forward cache keeps wait from
   // now, at a task's end, until they come back.
   void PauseStoredMicrotasks();
@@ -411,10 +411,11 @@ class PageFrame final : public NavigationClient, public Frame {
   // document's canceled it, which cancels the frames' traversals too.
   bool GoToIndex(size_t index);
   // A traversal of this child frame to `entry`, of entry `index`: within the
-  // document for one of the document's, else as BeginTraversal() for another
-  // document whose navigation the Session made. Returns whether it started;
-  // an entry of a document that the Page made itself, such as a srcdoc's,
-  // starts nothing, a Known Gap.
+  // document for one of the document's, a srcdoc's as BeginSrcdocTraversal()
+  // says, else as BeginTraversal() for another document whose navigation the
+  // Session made. Returns whether it started; an entry of another document
+  // that the Page made itself, such as an about:blank's, starts nothing, a
+  // Known Gap.
   bool BeginFrameTraversal(scoped_refptr<FrameNavigationEntry> entry,
                            size_t index);
   // Starts the traversals of the frames of `frames` to their entries, of
@@ -689,23 +690,15 @@ class PageFrame final : public NavigationClient, public Frame {
   // is made of, and returns its ID, before anything that it sends. What the
   // document before asked of the Session's storage goes with it.
   uint64_t SendDocumentCommitted(PageDocumentCommitted committed);
-  // Has the frame's storage, the Session's for the top-level frame, ask as
-  // document `document` from now on: what the one before it asked goes
-  // unheard.
-  void SetStorageDocument(uint64_t document);
   // What goes with the current window's context: its timers, idle callbacks,
   // animation frames, fetches, tasks and workers, and the inspector's and
   // window.chrome's hold on it. What runs them stops, and goes with the frame
   // or once the next window's takes its place, as one of them may be what
   // ended the context.
   void DetachWindow();
-  // The frame's Cache API, IndexedDB and Storage Buckets: its own for a child
-  // frame, the runner's for the top-level frame.
-  CacheStorageHost* cache_storage_host() const;
-  IndexedDbHost* indexed_db_host() const;
-  StorageBucketHost* storage_bucket_host() const;
-  // Gives `document`, of an HTTP or HTTPS origin, the frame's storage.
-  void GiveStorage(Document& document) const;
+  // The storage of a document of `window` that the frame no longer has goes,
+  // but for what its objects may still call.
+  void DropStorage(Window& window, std::unique_ptr<PageStorageHosts> storage);
   // The frame's children go, each as Detach() has it, when the frame goes or
   // its document goes and its elements with it.
   void DetachChildren();
@@ -847,6 +840,13 @@ class PageFrame final : public NavigationClient, public Frame {
     // session history's entry.
     scoped_refptr<FrameNavigationEntry> traversed_entry;
     std::optional<size_t> traversed_index;
+    // For a traversal to the entry of a srcdoc's or an about:blank's
+    // document, the frame's item in that entry, which the document commits
+    // in, of the entry at `traversed_index`.
+    std::optional<HistoryItem> traversal_item;
+    // For an about:blank's, its request as it started, which its entry keeps
+    // for a traversal to start again.
+    std::optional<NavigationRequest> request;
   };
   // Commits `navigation` from a later task, as Chrome's browser commits it,
   // unless a newer navigation of the frame takes its place first.
@@ -927,17 +927,81 @@ class PageFrame final : public NavigationClient, public Frame {
   // upgrade-insecure-requests takes it to, as the Session takes it, which its
   // csp attribute and an error page of it are held to, else none.
   GURL UpgradedByParent(const GURL& url) const;
+  // A child frame's navigation to its srcdoc or to about:blank, which
+  // commits without the network from a later task, as Chrome's browser
+  // commits it; for a traversal, in `traversed`, the frame's entry in the
+  // entry at `traversed_index`.
+  void BeginLocalDocumentNavigation(
+      const NavigationRequest& request,
+      scoped_refptr<FrameNavigationEntry> traversed,
+      std::optional<size_t> traversed_index);
+  // A traversal of this child frame to `entry`, a srcdoc's, of entry `index`,
+  // which its parent starts, as its element would. Returns whether it
+  // started.
+  bool BeginSrcdocTraversal(scoped_refptr<FrameNavigationEntry> entry,
+                            size_t index);
+  // A traversal of this child frame to `entry`, of entry `index`, an
+  // about:blank's, a data: URL's or a blob: URL's that the Page made, whose
+  // record the Session keeps, which starts the navigation again from the
+  // request that the entry kept, as Chrome's browser does from the
+  // FrameNavigationEntry, with type 72 of kind 7, once the Session answers
+  // it. Returns whether it started.
+  bool BeginLocalTraversal(scoped_refptr<FrameNavigationEntry> entry,
+                           size_t index);
+  // A frame's traversal to the entry of a data: URL's or a blob: URL's
+  // document: the frame's entry and the index of its entry.
+  struct LocalTraversal {
+    scoped_refptr<FrameNavigationEntry> entry;
+    size_t index = 0;
+  };
   // A child frame's navigation to a data: URL, which the Page answers itself
-  // from a later task, through a DocumentLoader as a response.
-  void BeginDataUrlNavigation(const NavigationRequest& request);
+  // from a later task, through a DocumentLoader as a response, or for
+  // `traversal`, to that entry again.
+  void BeginDataUrlNavigation(const NavigationRequest& request,
+                              const LocalTraversal* traversal);
   // A navigation to a blob: URL, which the Page answers itself from a later
   // task, through a DocumentLoader as a response, from the Blob that the URL
   // names now, if its initiator's origin made it, as Chrome's browser answers
   // it from the Blob of the token that the renderer takes as the navigation
-  // starts. Only the top-level frame's comes here yet; a frame's is #285's to
-  // send here. Returns whether it holds such a Blob: otherwise the navigation
-  // ends at once with ERR_FILE_NOT_FOUND and the frame keeps its document.
-  bool BeginBlobUrlNavigation(const NavigationRequest& request);
+  // starts, or for a frame's `traversal`, from the Blob that the URL names
+  // now, as Chrome's browser resolves it again. Returns whether it holds
+  // such a Blob: otherwise the navigation ends at once with
+  // ERR_FILE_NOT_FOUND and the top-level frame keeps its document, while a
+  // frame commits an error page, in the traversal's entry for one.
+  bool BeginBlobUrlNavigation(const NavigationRequest& request,
+                              const LocalTraversal* traversal);
+  // Sends the type 72 of kind 7 of a traversal of this frame to `entry`,
+  // whose record the Session keeps, and runs `commit` once the Session
+  // answers that it commits. One to a record that the Session let go of
+  // goes nowhere, with the navigation that waits for the answer.
+  void SendLocalTraversal(const FrameNavigationEntry& entry,
+                          base::OnceClosure commit);
+  // The Session's answer to the local traversal that waits, of net error
+  // `net_error`.
+  void OnLocalTraversalAnswered(int net_error);
+  // Lets the local traversal that waits for the Session's answer go, as a
+  // newer navigation takes its place: the answer goes nowhere.
+  void CancelLocalTraversalAnswer();
+  // Makes `navigation` the one that waits to commit without the network,
+  // and returns its number.
+  uint64_t QueueLocalNavigation(LocalNavigation navigation);
+  // Commits the navigation numbered `number` without the network from a
+  // later task, if it still waits then.
+  void PostCommitWithoutNetwork(uint64_t number);
+  // Answers the data: or blob: URL's navigation numbered `number` from a
+  // later task, if it still waits then.
+  void PostAnswerLocalUrl(uint64_t number);
+  // Makes `traversal` the traversal of the data: or blob: URL that waits.
+  void KeepLocalTraversal(const LocalTraversal& traversal);
+  // The frame's entry that a traversal went to, and the index of its entry,
+  // none for no traversal.
+  struct TraversedEntry {
+    scoped_refptr<FrameNavigationEntry> entry;
+    std::optional<size_t> index;
+  };
+  // Takes the entry of the traversal of a data: or blob: URL that waits,
+  // which its error page commits in.
+  TraversedEntry TakeTraversalEntry();
   // Gives the loader of the data: or blob: URL's navigation numbered
   // `number`, if it still waits, its response.
   void AnswerLocalUrl(uint64_t number);
@@ -999,6 +1063,12 @@ class PageFrame final : public NavigationClient, public Frame {
   // and the answer that waits, if any.
   uint64_t last_local_url_answer_ = 0;
   std::unique_ptr<LocalUrlAnswer> pending_local_url_answer_;
+  // The traversal to the entry of a document that the Page made that waits
+  // for the Session's answer, if any, whose navigation waits meanwhile as
+  // the one that commits without the network or as the data: or blob: URL's
+  // answer, with no task yet.
+  class LocalTraversalAnswer;
+  std::unique_ptr<LocalTraversalAnswer> local_traversal_answer_;
   // The number of the last fallback that the frame asked its element for,
   // and the one that waits, if any, 0 for none.
   uint64_t last_fallback_ = 0;
@@ -1014,12 +1084,9 @@ class PageFrame final : public NavigationClient, public Frame {
   std::unique_ptr<PageFetcher> fetcher_;
   std::unique_ptr<WindowTasks> window_tasks_;
   std::unique_ptr<PageWorkerStarter> worker_starter_;
-  // A child frame's own Cache API, IndexedDB and Storage Buckets, which ask
-  // the Session as the frame's current document, as each of Blink's frames
-  // has remotes of its own. The top-level frame's are the runner's.
-  std::unique_ptr<SessionCacheStorage> own_cache_storage_;
-  std::unique_ptr<SessionIndexedDb> own_indexed_db_;
-  std::unique_ptr<SessionStorageBuckets> own_storage_buckets_;
+  // The frame's Cache API, IndexedDB and Storage Buckets, which ask the
+  // Session as the frame's current document.
+  std::unique_ptr<PageStorageHosts> storage_;
   // What window.chrome of the current window reads, which the runner keeps
   // as long as the Page, for a callback of a window that has gone.
   raw_ptr<ChromeObjectData> chrome_object_data_ = nullptr;

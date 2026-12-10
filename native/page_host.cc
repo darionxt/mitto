@@ -231,6 +231,27 @@ bool CanChangeToUrlForHistoryApi(const GURL& url,
 // record for each of its frames, and the Page releases what none holds.
 constexpr size_t kMaxNavigationRecords = 100;
 
+// The source of the document that a navigation of type 72 of `kind` commits,
+// one that starts a document: about:blank, a data: or blob: URL or a srcdoc.
+PageDocumentSource LocalSourceOf(PageLocalNavigationKind kind) {
+  switch (kind) {
+    case PageLocalNavigationKind::kAboutBlank:
+      return PageDocumentSource::kAboutBlank;
+    case PageLocalNavigationKind::kDataUrl:
+      return PageDocumentSource::kDataUrl;
+    case PageLocalNavigationKind::kBlobUrl:
+      return PageDocumentSource::kBlob;
+    case PageLocalNavigationKind::kSrcdoc:
+      return PageDocumentSource::kSrcdoc;
+    case PageLocalNavigationKind::kEnded:
+    case PageLocalNavigationKind::kDownloaded:
+    case PageLocalNavigationKind::kBlobUrlNotFound:
+    case PageLocalNavigationKind::kTraversal:
+      break;
+  }
+  NOTREACHED();
+}
+
 // FormSubmission's GenerateFormDataIdentifier(): a new identifier for a form's
 // POST, from a count that starts at the time, so that one is unlikely to meet
 // one that an earlier run left in a cache on disk, and that each Page of the
@@ -4782,6 +4803,23 @@ void PageHost::OnBroadcast(const PageBroadcast& broadcast,
 void PageHost::OnCacheStorage(PageCacheStorageCall call,
                               uint64_t context_id,
                               const GURL& document_url) {
+  // A document that the back/forward cache keeps only goes on with what it
+  // began before: the parts of a put's body, and its stored bodies' and
+  // caches' credit and release. What else it asks goes unheard, as its frozen
+  // scripts ask nothing, so that the Page of another origin by now reaches no
+  // more of its storage.
+  if (stored_documents_.contains(context_id)) {
+    switch (call.op) {
+      case CacheStorageCallOp::kBodyPart:
+      case CacheStorageCallOp::kReadBody:
+      case CacheStorageCallOp::kBodyCredit:
+      case CacheStorageCallOp::kReleaseBody:
+      case CacheStorageCallOp::kReleaseCache:
+        break;
+      default:
+        return;
+    }
+  }
   if (!cache_storage_) {
     cache_storage_ = std::make_unique<PageCacheStorage>(
         network_->cache_storage(), network_->storage_quota(),
@@ -4798,10 +4836,11 @@ void PageHost::OnCacheStorage(PageCacheStorageCall call,
                 host->Refuse(std::move(why));
               }
             },
-            weak_factory_.GetWeakPtr()),
-        next_cache_storage_number_);
+            weak_factory_.GetWeakPtr()));
   }
-  const Context& context = contexts_.at(context_id);
+  // A kept document's policy stays its own while it is kept, as its pipe's
+  // does in Chrome, for what it began before.
+  const Context& context = *FindContext(context_id);
   cache_storage_->SetContextPolicy(context_id, context.origin, context.coep,
                                    context.dip);
   std::optional<std::string> storage_key =
@@ -4862,6 +4901,11 @@ std::optional<PageStorageBuckets::Target> PageHost::LocateBucket(
 void PageHost::OnStorageBuckets(PageStorageBucketCall call,
                                 uint64_t context_id,
                                 const GURL& document_url) {
+  // The same for its buckets, whose release only goes on.
+  if (stored_documents_.contains(context_id) &&
+      call.op != StorageBucketCallOp::kRelease) {
+    return;
+  }
   if (!storage_buckets_) {
     storage_buckets_ = std::make_unique<PageStorageBuckets>(
         network_->storage_quota(),
@@ -4887,6 +4931,14 @@ void PageHost::OnStorageBuckets(PageStorageBucketCall call,
 void PageHost::OnIndexedDb(PageIndexedDbCall call,
                            uint64_t context_id,
                            const GURL& document_url) {
+  // A document that the back/forward cache keeps only lets go of its
+  // connections and cursors, as its collector does; what else it asks goes
+  // unheard, as for its Cache API.
+  if (stored_documents_.contains(context_id) &&
+      call.op != IndexedDbCallOp::kCloseConnection &&
+      call.op != IndexedDbCallOp::kCloseCursor) {
+    return;
+  }
   if (!indexed_db_) {
     indexed_db_ = std::make_unique<PageIndexedDb>(
         network_->indexed_db(),
@@ -4902,6 +4954,11 @@ void PageHost::OnIndexedDb(PageIndexedDbCall call,
               if (host && !host->refused_by_library_) {
                 host->Refuse(std::move(why));
               }
+            },
+            weak_factory_.GetWeakPtr()),
+        base::BindRepeating(
+            [](base::WeakPtr<PageHost> host, uint64_t context) {
+              return host && host->DisallowInactiveContext(context);
             },
             weak_factory_.GetWeakPtr()));
   }
@@ -4932,6 +4989,15 @@ void PageHost::OnIndexedDb(PageIndexedDbCall call,
 }
 
 std::optional<std::string> PageHost::ContextSerializedStorageKey(uint64_t id) {
+  // A document that the back/forward cache keeps is a top-level one.
+  if (const auto stored = stored_documents_.find(id);
+      stored != stored_documents_.end()) {
+    const Context& context = stored->second.context;
+    if (!DocumentHasCookies(ContextUrl(context)) || context.origin.opaque()) {
+      return std::nullopt;
+    }
+    return StorageKey::CreateFirstParty(context.origin).Serialize();
+  }
   const Context& context = contexts_.at(id);
   if (!DocumentHasCookies(ContextUrl(context)) || context.origin.opaque()) {
     return std::nullopt;
@@ -5298,6 +5364,18 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
       failed_navigation = std::move(failed.mapped());
     }
   }
+  // A traversal to the entry of a document that the Page made commits one of
+  // that document's source.
+  if (const auto started = about_blank_navigations_.find(committed.replaces);
+      started != about_blank_navigations_.end() && started->second.traversal &&
+      (committed.source == PageDocumentSource::kAboutBlank ||
+       committed.source == PageDocumentSource::kSrcdoc ||
+       committed.source == PageDocumentSource::kDataUrl ||
+       committed.source == PageDocumentSource::kBlob) &&
+      committed.source != LocalSourceOf(started->second.kind)) {
+    Refuse("a local traversal's document of another source than its record's");
+    return;
+  }
   switch (committed.source) {
     case PageDocumentSource::kInitialEmpty:
       if (top_level) {
@@ -5440,6 +5518,7 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
         Refuse("a document that is not as credentialless as its navigation");
         return;
       }
+      record = LocalRecordOf(started->second, committed.parent);
       context.url = url;
       context.origin = started->second.origin;
       context.coep = started->second.coep;
@@ -5510,6 +5589,7 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
           Refuse("a document that is not as credentialless as its navigation");
           return;
         }
+        record = LocalRecordOf(started->second, committed.parent);
         context.origin = started->second.origin;
         context.coep = started->second.coep;
         context.dip = started->second.dip;
@@ -5579,6 +5659,7 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
           Refuse("a document that is not as credentialless as its navigation");
           return;
         }
+        record = LocalRecordOf(started->second, committed.parent);
         context.origin = url::Origin::Resolve(url, started->second.origin);
         context.coep = started->second.coep;
         context.dip = started->second.dip;
@@ -5831,18 +5912,8 @@ void PageHost::ReplaceTopLevelDocument(uint64_t id, Context context) {
   about_blank_navigations_.clear();
   worker_scripts_.clear();
   AddContext(id, std::move(context));
-  // The old document's Cache API goes with it, as its pipes go with its
-  // context in Chrome: its puts that wait for a body fail, and what it held
-  // is let go. The new document's numbers go on from its.
-  if (cache_storage_) {
-    next_cache_storage_number_ = cache_storage_->NextNumber();
-    cache_storage_.reset();
-  }
-  // Its IndexedDB's connections close, as a renderer's context closes them
-  // when it goes.
-  indexed_db_.reset();
-  // The old document's CookieStore listened over a pipe that went with it.
-  cookie_store_listeners_.clear();
+  // A stored document's storage stays its own.
+  ForgetStorageOf(going);
   // Only the top-level document and the stored ones stay watched.
   std::erase_if(no_store_watches_, [this, id](const auto& entry) {
     return entry.first != id && !stored_documents_.contains(entry.first);
@@ -5867,6 +5938,30 @@ void PageHost::OnDocumentStored(uint64_t document) {
   stored.context = std::move(found->second);
   stored.status = top_level_status_;
   contexts_.erase(found);
+  if (indexed_db_) {
+    indexed_db_->DidBecomeInactive(document);
+  }
+}
+
+bool PageHost::DisallowInactiveContext(uint64_t id) {
+  const auto found = stored_documents_.find(id);
+  if (found == stored_documents_.end() ||
+      (pending_restore_ && pending_restore_->document == id)) {
+    return true;
+  }
+  if (!found->second.evicting) {
+    found->second.evicting = true;
+    if (channel_) {
+      channel_->Send(EncodeEvictDocument(id));
+    }
+    // Who waits for its storage does not wait for the Page. From a task of its
+    // own, as what asks may be of what goes.
+    base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE,
+        base::BindOnce(&PageHost::ForgetStorageOf, weak_factory_.GetWeakPtr(),
+                       std::set<uint64_t>{id}));
+  }
+  return false;
 }
 
 void PageHost::OnDocumentRestored(uint64_t document) {
@@ -5894,6 +5989,7 @@ void PageHost::OnDocumentEvicted(uint64_t document) {
   // hears that they ended.
   const std::set<uint64_t> gone = {document};
   LetKeepaliveRequestsGo(&gone);
+  ForgetStorageOf(gone);
   if (pending_restore_ && pending_restore_->document == document) {
     pending_restore_.reset();
   }
@@ -6054,6 +6150,124 @@ void PageHost::OnAboutBlankNavigation(uint64_t document,
                                      contexts_.at(frame.parent).credentialless);
 }
 
+void PageHost::OnLocalTraversal(uint64_t document,
+                                uint64_t record_id,
+                                const std::string& url_spec,
+                                uint64_t number) {
+  // NavigationRequest of a traversal to a FrameNavigationEntry of a local
+  // URL: it takes the entry's initiator origin and the policy container that
+  // the entry kept (NavigationPolicyContainerBuilder::ComputeFinalPolicies()),
+  // its CSP Embedded Enforcement's too, whatever the frame's element says
+  // now, and only what the library kept, never what the Page names. Its
+  // sandbox is the frame's now, as the Page commits it, and whether it is
+  // credentialless, as Chrome 157 does. The library answers its number with
+  // the end of a request alone, as one that goes nowhere through the
+  // Session ends, and the Page commits only once it hears net::OK.
+  // Only a document sends type 72, which the dispatch holds it to.
+  if (number <= last_request_number_) {
+    Refuse(base::StrCat({"a local traversal numbered ",
+                         base::NumberToString(number),
+                         ", after a request numbered ",
+                         base::NumberToString(last_request_number_)}));
+    return;
+  }
+  last_request_number_ = number;
+  const auto answer = [this, number](int net_error) {
+    PageResponseEnded ended;
+    ended.number = number;
+    ended.net_error = net_error;
+    channel_->Send(EncodeResponseEnded(ended));
+  };
+  const Context& context = contexts_.at(document);
+  const auto found = records_.find(record_id);
+  if (found == records_.end()) {
+    // One that the bound let go of, though the Page holds it, goes nowhere,
+    // as a traversal through the Session to such a record does.
+    if (evicted_records_.contains(record_id)) {
+      answer(net::ERR_ABORTED);
+      return;
+    }
+    Refuse("a local traversal to a document that the library has no record of");
+    return;
+  }
+  const NavigationRecord& record = found->second;
+  if (!record.local) {
+    Refuse("a local traversal to a document that the network gave");
+    return;
+  }
+  // Only of the same frame's, as the record of each document that its frame
+  // showed is, under the parent that the frame has always had.
+  if (record.frame != context.frame || record.parent != context.parent) {
+    Refuse("a local traversal to a document of another frame");
+    return;
+  }
+  // To the document's URL, or one that a navigation within it gave it, an
+  // about:blank's at any fragment, as the library keeps about:blank alone.
+  // One that the library may have let go of since goes nowhere, as a
+  // traversal through the Session to it does.
+  const GURL url(url_spec);
+  const bool at_url =
+      record.local->kind == PageLocalNavigationKind::kAboutBlank
+          ? url.IsAboutBlank()
+          : url == record.url ||
+                std::ranges::find(record.same_document_urls, url) !=
+                    record.same_document_urls.end();
+  if (!at_url) {
+    if (record.same_document_urls_dropped) {
+      answer(net::ERR_ABORTED);
+      return;
+    }
+    Refuse("a local traversal to another URL than its document's");
+    return;
+  }
+  const NavigationRecord::LocalDocument& local = *record.local;
+  error_page_console_.erase(document);
+  failed_frame_navigations_.erase(document);
+  AboutBlankNavigation& started = about_blank_navigations_[document];
+  started = AboutBlankNavigation();
+  started.kind = local.kind;
+  started.initiator = record_id;
+  started.url = local.kind == PageLocalNavigationKind::kBlobUrl ? url : GURL();
+  started.origin = local.origin;
+  started.coep = local.coep;
+  started.dip = local.dip;
+  started.cookie_url = local.cookie_url;
+  started.response_sandboxed_origin = local.response_sandboxed_origin;
+  started.policies = local.policies;
+  started.required_csp = local.required_csp;
+  started.traversal = true;
+  // What withholds a blob: URL's download now: the frame's element's sandbox
+  // and its parent's.
+  started.downloads_withheld =
+      context.frame_downloads_sandboxed ||
+      ContextWithholdsDownloads(contexts_.at(context.parent));
+  // IsDocumentToCommitAnonymous(), as the traversal starts.
+  started.credentialless = context.frame_credentialless ||
+                           contexts_.at(context.parent).credentialless;
+  answer(net::OK);
+}
+
+// static
+std::optional<PageHost::NavigationRecord> PageHost::LocalRecordOf(
+    const AboutBlankNavigation& started,
+    uint64_t parent) {
+  if (parent == kNoDocument) {
+    return std::nullopt;
+  }
+  NavigationRecord record;
+  record.parent = parent;
+  NavigationRecord::LocalDocument& local = record.local.emplace();
+  local.kind = started.kind;
+  local.origin = started.origin;
+  local.coep = started.coep;
+  local.dip = started.dip;
+  local.cookie_url = started.cookie_url;
+  local.response_sandboxed_origin = started.response_sandboxed_origin;
+  local.policies = started.policies;
+  local.required_csp = started.required_csp;
+  return record;
+}
+
 void PageHost::OnDocumentOpened(uint64_t document, uint64_t opener_id) {
   // DidOpenDocumentInputStream(): a document that one of another window and
   // of its origin opened takes the opener's URL, without its fragment, as the
@@ -6145,6 +6359,7 @@ void PageHost::OnSameDocumentNavigation(uint64_t document,
       record.same_document_url_bytes -=
           record.same_document_urls.front().spec().size();
       record.same_document_urls.erase(record.same_document_urls.begin());
+      record.same_document_urls_dropped = true;
     }
   }
   // The Page's URL is its top-level document's.
@@ -6204,6 +6419,15 @@ void PageHost::OnTraversalRequest(const PageTraversalRequest& traversal,
     Refuse("a frame's traversal to a stored document");
     return;
   }
+  // A document that the Page made has no request to repeat, and the Page
+  // asks for none: it traverses to its entry with type 72 of kind 7 where the
+  // document may take each of its entries' URLs within itself, and not at all
+  // where document.open() and a navigation within the document gave one
+  // another URL.
+  if (found->second.local) {
+    Refuse("a traversal through the Session to a document that the Page made");
+    return;
+  }
   // An entry of the navigation goes with the policy of its own request, which
   // the record keeps, whatever document asks.
   if (!traversal.same_document_entry &&
@@ -6251,7 +6475,8 @@ void PageHost::OnTraversalRequest(const PageTraversalRequest& traversal,
   // request, and the Page lets the document go.
   // The document was at the entry's URL as it was stored, so one of another
   // URL is another entry's.
-  if (stored != stored_documents_.end() && stored->second.context.url == url) {
+  if (stored != stored_documents_.end() && !stored->second.evicting &&
+      stored->second.context.url == url) {
     const auto watch = no_store_watches_.find(traversal.stored_document);
     if (watch == no_store_watches_.end() || !watch->second.cookie_changed) {
       pending_restore_ = PendingRestore{.number = traversal.number,
@@ -6259,6 +6484,11 @@ void PageHost::OnTraversalRequest(const PageTraversalRequest& traversal,
       channel_->Send(EncodeRestore(traversal.number));
       return;
     }
+  }
+  // GetOrEvictEntry() evicts it as the traversal starts, rather than once its
+  // response comes.
+  if (stored != stored_documents_.end() && !stored->second.evicting) {
+    DisallowInactiveContext(traversal.stored_document);
   }
   // NavigationControllerImpl::CreateNavigationRequestFromEntry(): the
   // entry's own Initiator, referrer and user activation, whichever document
@@ -6438,6 +6668,10 @@ void PageHost::KeepRecord(uint64_t document,
   const Context& context = contexts_.at(document);
   record->frame = context.frame;
   record->origin = context.origin;
+  // A local document's is at the URL that it committed at.
+  if (record->local) {
+    record->url = context.url;
+  }
   records_.insert_or_assign(document, *std::move(record));
   while (records_.size() > kMaxNavigationRecords) {
     evicted_records_.insert(records_.begin()->first);
@@ -6551,9 +6785,16 @@ PageHost::Context* PageHost::FindContext(uint64_t id) {
 const PageHost::Context* PageHost::ContextOf(uint64_t id, uint32_t type) {
   const auto found = contexts_.find(id);
   // What a document that the back/forward cache keeps sends while it is
-  // stored goes unheard, as Chrome's frozen page could send nothing.
-  if (found == contexts_.end() && stored_documents_.contains(id)) {
-    return nullptr;
+  // stored goes unheard, as Chrome's frozen page could send nothing, but for
+  // what it asks of the Session's storage, which Chrome's browser hears.
+  if (const auto stored = stored_documents_.find(id);
+      found == contexts_.end() && stored != stored_documents_.end()) {
+    const bool of_storage =
+        type == static_cast<uint32_t>(PageMessage::kCacheStorage) ||
+        type == static_cast<uint32_t>(PageMessage::kIndexedDb) ||
+        type == static_cast<uint32_t>(PageMessage::kStorageBuckets);
+    return of_storage && !stored->second.evicting ? &stored->second.context
+                                                  : nullptr;
   }
   if (found == contexts_.end()) {
     Refuse(base::StrCat({"message type ", base::NumberToString(type),
@@ -6599,12 +6840,28 @@ void PageHost::ForgetContexts(const std::set<uint64_t>& ids) {
   LetKeepaliveRequestsGo(&ids);
   for (const uint64_t id : ids) {
     contexts_.erase(id);
-    // Its CookieStore listened over a pipe that went with it.
-    cookie_store_listeners_.erase(id);
     // Its frame's about:blank that waits commits in the place of no document,
     // and so does an error page.
     about_blank_navigations_.erase(id);
     error_page_console_.erase(id);
+  }
+  ForgetStorageOf(ids);
+  std::erase_if(frame_navigation_responses_, [&ids](const auto& entry) {
+    return ids.contains(entry.second.parent) ||
+           ids.contains(entry.second.target);
+  });
+  std::erase_if(failed_frame_navigations_, [&ids](const auto& entry) {
+    return ids.contains(entry.first) || ids.contains(entry.second.parent);
+  });
+  std::erase_if(worker_scripts_, [&ids](const auto& entry) {
+    return ids.contains(entry.second.creator);
+  });
+}
+
+void PageHost::ForgetStorageOf(const std::set<uint64_t>& ids) {
+  for (const uint64_t id : ids) {
+    // Its CookieStore listened over a pipe that went with it.
+    cookie_store_listeners_.erase(id);
   }
   // Its Cache API's puts that wait for a body fail, and its caches and stored
   // bodies are let go, as its pipes go with it in Chrome, so that none holds
@@ -6621,16 +6878,6 @@ void PageHost::ForgetContexts(const std::set<uint64_t>& ids) {
   if (storage_buckets_) {
     storage_buckets_->ForgetContexts(ids);
   }
-  std::erase_if(frame_navigation_responses_, [&ids](const auto& entry) {
-    return ids.contains(entry.second.parent) ||
-           ids.contains(entry.second.target);
-  });
-  std::erase_if(failed_frame_navigations_, [&ids](const auto& entry) {
-    return ids.contains(entry.first) || ids.contains(entry.second.parent);
-  });
-  std::erase_if(worker_scripts_, [&ids](const auto& entry) {
-    return ids.contains(entry.second.creator);
-  });
 }
 
 bool PageHost::IsOfWorker(const Request& request) const {
@@ -7120,6 +7367,12 @@ void PageHost::OnFrame(uint32_t type, std::string payload) {
       OnSameDocumentNavigation(frame->document, frame->same_document_url);
       return;
     case PageMessage::kAboutBlankNavigation:
+      if (frame->local_navigation_kind == PageLocalNavigationKind::kTraversal) {
+        OnLocalTraversal(frame->document, frame->about_blank_initiator,
+                         frame->local_navigation_url,
+                         frame->local_traversal_number);
+        return;
+      }
       OnAboutBlankNavigation(frame->document, frame->about_blank_initiator,
                              frame->local_navigation_kind,
                              frame->local_navigation_policy_count,
@@ -7199,6 +7452,7 @@ void PageHost::OnFrame(uint32_t type, std::string payload) {
     case PageMessage::kIsolation:
     case PageMessage::kAgentClusterRequest:
     case PageMessage::kRestore:
+    case PageMessage::kEvictDocument:
     case PageMessage::kRedirect:
     case PageMessage::kViolation:
     case PageMessage::kMixedContentFound:

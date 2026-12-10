@@ -136,26 +136,6 @@ void CancelPendingLazyLoad(const Window& window) {
   }
 }
 
-// Document::OutgoingReferrer(): none for a document of an opaque origin, and
-// otherwise the URL of the window's document, or for a srcdoc document of its
-// parent's, up to one that is none, stripped for use as a referrer.
-GURL OutgoingReferrer(const Window& window) {
-  if (window.GetSecurityOrigin().opaque()) {
-    return GURL();
-  }
-  const Window* source = &window;
-  while (GURL(source->GetDocument().UrlForBinding()).IsAboutSrcdoc()) {
-    const Frame* const frame = source->GetFrame();
-    const Frame* const parent = frame ? frame->Parent() : nullptr;
-    if (!parent || !parent->DomWindow() ||
-        !parent->DomWindow()->HasDocument()) {
-      break;
-    }
-    source = parent->DomWindow();
-  }
-  return GURL(source->GetDocument().UrlForBinding()).GetAsReferrer();
-}
-
 // KURL::ElidedString(): a URL longer than 1024 characters keeps its first
 // 511 and its last 510, with "..." between them.
 std::string Elided(std::string_view spec) {
@@ -650,6 +630,26 @@ NavigationCspResult CheckLocalNavigationCsp(
 }
 
 }  // namespace
+
+// Document::OutgoingReferrer(): none for a document of an opaque origin, and
+// otherwise the URL of the window's document, or for a srcdoc document of its
+// parent's, up to one that is none, stripped for use as a referrer.
+GURL OutgoingReferrer(const Window& window) {
+  if (window.GetSecurityOrigin().opaque()) {
+    return GURL();
+  }
+  const Window* source = &window;
+  while (GURL(source->GetDocument().UrlForBinding()).IsAboutSrcdoc()) {
+    const Frame* const frame = source->GetFrame();
+    const Frame* const parent = frame ? frame->Parent() : nullptr;
+    if (!parent || !parent->DomWindow() ||
+        !parent->DomWindow()->HasDocument()) {
+      break;
+    }
+    source = parent->DomWindow();
+  }
+  return GURL(source->GetDocument().UrlForBinding()).GetAsReferrer();
+}
 
 // FrameLoader::ShouldClose(): beforeunload at the window's document, then at
 // each document of its frames, the frames under them among them, in tree

@@ -93,6 +93,10 @@ class IndexedDbDatabaseCallbacks {
                      IndexedDbException code,
                      const std::u16string& message) = 0;
   virtual void Complete(uint64_t transaction_id) = 0;
+  // Whether the client is active. One that the back/forward cache keeps is
+  // not, and goes from the cache, as the browser's
+  // IsInactiveAndDisallowActivation() evicts it.
+  virtual bool DisallowInactiveClient() = 0;
   // What the Page sent of this connection is not what a renderer sends.
   virtual void BadMessage(const std::string& why) = 0;
 };
@@ -202,6 +206,10 @@ class IndexedDbTransaction {
   }
   // The locks are held: tasks may run.
   void Start();
+  // Whether another client waits for a lock that this holds, once it started.
+  bool IsBlockingOtherClients();
+  // A client in the back/forward cache that blocks others goes from it.
+  void DontAllowInactiveClientToBlockOthers();
   void Abort(IndexedDbException code, std::u16string message);
   void SetCommitFlag();
   void Commit(int64_t num_errors_handled);
@@ -230,8 +238,8 @@ class IndexedDbTransaction {
   void IncrementNumErrorsSent() { ++num_errors_sent_; }
   void RegisterOpenCursor(IndexedDbCursor* cursor);
   void UnregisterOpenCursor(IndexedDbCursor* cursor);
-  // The IDs of the locks it holds.
-  std::vector<IndexedDbLockId> lock_ids() const;
+  // The IDs of the locks it asks for, which it holds once it has started.
+  const std::vector<IndexedDbLockId>& lock_ids() const;
 
  private:
   bool HasPendingTasks() const;
@@ -266,11 +274,13 @@ class IndexedDbTransaction {
   base::queue<Operation> task_queue_;
   base::queue<Operation> preemptive_task_queue_;
   IndexedDbLockHolder locks_holder_;
+  std::vector<IndexedDbLockId> lock_ids_;
   std::unique_ptr<IndexedDbBackingStore::Transaction> backing_store_;
   // The metadata before an upgrade, which an abort brings back.
   std::optional<IndexedDbDatabaseMetadata> metadata_before_;
   std::set<raw_ptr<IndexedDbCursor>> open_cursors_;
-  base::OneShotTimer timeout_timer_;
+  // Chrome's InactivityTimer, which goes on while the transaction waits.
+  base::RepeatingTimer timeout_timer_;
   base::WeakPtrFactory<IndexedDbTransaction> weak_factory_{this};
 };
 
@@ -278,7 +288,7 @@ class IndexedDbConnection {
  public:
   IndexedDbConnection(IndexedDbDatabase& database,
                       std::unique_ptr<IndexedDbDatabaseCallbacks> callbacks,
-                      uintptr_t client_token);
+                      const IndexedDbClientToken& client_token);
   IndexedDbConnection(const IndexedDbConnection&) = delete;
   IndexedDbConnection& operator=(const IndexedDbConnection&) = delete;
   // Closes the connection, as dropping its remote does.
@@ -287,7 +297,7 @@ class IndexedDbConnection {
   bool IsConnected() const { return callbacks_ != nullptr; }
   IndexedDbDatabase& database() { return *database_; }
   IndexedDbDatabaseCallbacks* callbacks() { return callbacks_.get(); }
-  uintptr_t client_token() const { return client_token_; }
+  const IndexedDbClientToken& client_token() const { return client_token_; }
   const std::map<uint64_t, std::unique_ptr<IndexedDbTransaction>>&
   transactions() const {
     return transactions_;
@@ -370,13 +380,32 @@ class IndexedDbConnection {
                    std::u16string new_name);
   void Abort(uint64_t transaction_id);
 
+  // Asks whether the client is active, as IndexedDbDatabaseCallbacks says, and
+  // calls `done` with the answer from a task of its own.
+  enum class DisallowInactiveReason { kVersionChange, kTransaction };
+  void DisallowInactiveClient(DisallowInactiveReason reason,
+                              base::OnceCallback<void(bool was_active)> done);
+  // The back/forward cache took the client: one whose transactions others wait
+  // for goes from it again.
+  void DidBecomeInactive();
+  // Whether the client has been told of a version change, which keeps it out
+  // of the back/forward cache: kIndexedDBEvent.
+  bool KeepsClientActive() const {
+    return keeps_client_active_ && IsConnected();
+  }
+
   void RemoveTransaction(uint64_t id);
+  // What a transaction that has just finished leaves of the handles that keep
+  // the client active: Chrome keeps them while another transaction blocks
+  // other clients.
+  void TransactionFinished();
   void AbortAllTransactions(IndexedDbException code,
                             const std::u16string& message);
   // Aborts the transactions and closes, and returns the callbacks, which go.
   std::unique_ptr<IndexedDbDatabaseCallbacks> AbortTransactionsAndClose(
       const std::string& message);
   void CloseAndReportForceClose(const std::string& message);
+  // `lock_ids` is sorted.
   bool IsHoldingLocks(const std::vector<IndexedDbLockId>& lock_ids) const;
   // Refuses the Page: what it sent is not what a renderer sends.
   void ReportBadMessage(const std::string& why);
@@ -396,7 +425,8 @@ class IndexedDbConnection {
   // The database, which outlives the connection while it is connected.
   const base::WeakPtr<IndexedDbDatabase> database_;
   std::unique_ptr<IndexedDbDatabaseCallbacks> callbacks_;
-  const uintptr_t client_token_;
+  const IndexedDbClientToken client_token_;
+  bool keeps_client_active_ = false;
   std::map<uint64_t, std::unique_ptr<IndexedDbTransaction>> transactions_;
   base::OnceClosure on_close_during_upgrade_;
   base::WeakPtrFactory<IndexedDbConnection> weak_factory_{this};
@@ -481,7 +511,7 @@ class IndexedDbDatabase {
   void ScheduleOpenConnection(
       std::unique_ptr<IndexedDbFactoryClient> client,
       std::unique_ptr<IndexedDbDatabaseCallbacks> callbacks,
-      uintptr_t client_token,
+      const IndexedDbClientToken& client_token,
       int64_t version,
       uint64_t transaction_id);
   void ScheduleDeleteDatabase(std::unique_ptr<IndexedDbFactoryClient> client);
@@ -492,7 +522,7 @@ class IndexedDbDatabase {
 
   std::unique_ptr<IndexedDbConnection> CreateConnection(
       std::unique_ptr<IndexedDbDatabaseCallbacks> callbacks,
-      uintptr_t client_token);
+      const IndexedDbClientToken& client_token);
   // `forward_on_close` runs unless every connection is closing.
   void ConnectionClosed(IndexedDbConnection& connection,
                         base::OnceClosure forward_on_close);
@@ -600,6 +630,11 @@ class IndexedDbDatabase {
   void OnNoConnections();
   void OnUpgradeTransactionStarted(int64_t old_version);
   void OnUpgradeTransactionFinished(bool committed);
+  // The clients in the back/forward cache whose transactions hold what
+  // `requests` of `transaction` wait for go from it.
+  void RequireBlockingClientsToBeActive(
+      IndexedDbTransaction& transaction,
+      const std::vector<IndexedDbLockManager::LockRequest>& requests);
 
   const std::u16string name_;
   const raw_ref<IndexedDbBucket> bucket_;
@@ -635,7 +670,7 @@ class IndexedDbBucket {
   void Open(std::u16string name,
             int64_t version,
             uint64_t transaction_id,
-            uintptr_t client_token,
+            const IndexedDbClientToken& client_token,
             std::unique_ptr<IndexedDbFactoryClient> client,
             std::unique_ptr<IndexedDbDatabaseCallbacks> callbacks);
   void DeleteDatabase(std::u16string name,

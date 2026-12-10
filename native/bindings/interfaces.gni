@@ -1963,11 +1963,19 @@ mitto_bindings_interfaces = [
     name = "Observable"
     file = "observable"
 
-    # Its operators, still Known Gaps, give one that never emits.
+    # Its other operators, still Known Gaps, give one that never emits.
     made_by_known_gaps = true
     implemented = [
       "constructor",
+      "drop",
+      "filter",
+      "finally",
+      "from",
+      "inspect",
+      "map",
       "subscribe",
+      "take",
+      "takeUntil",
     ]
   },
   {
