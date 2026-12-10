@@ -73,6 +73,7 @@
 // Upstream: third_party/blink/renderer/core/loader/link_loader.cc
 // Upstream: third_party/blink/renderer/core/loader/preload_helper.cc
 // Upstream: third_party/blink/renderer/core/loader/pending_link_preload.cc
+// Upstream: third_party/blink/renderer/platform/network/mime/mime_type_registry.cc
 
 #ifndef MITTO_DOM_HTML_LINK_ELEMENT_H_
 #define MITTO_DOM_HTML_LINK_ELEMENT_H_
