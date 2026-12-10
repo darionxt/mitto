@@ -627,6 +627,7 @@
 "script_function.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
 "script_function.h":[["62026297","Copyright (C) 2013 Google Inc. All rights reserved."]],
 "script_iterator.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
+"script_iterator.h":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
 "script_promise.h":[["62026297","Copyright (C) 2013 Google Inc. All rights reserved."]],
 "script_promise_resolver.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
 "script_promise_resolver.h":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
