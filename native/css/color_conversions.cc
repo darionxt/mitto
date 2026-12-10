@@ -1,15 +1,12 @@
 // Copyright 2012 The Chromium Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file.
-//
 // Copyright 2025 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file.
+// found in the LICENSE file of Chromium's source tree.
 //
 // Copyright 2018 Google Inc.
-//
 // Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file.
+// found in the file third_party/skia/modules/skcms/LICENSE of Chromium's source
+// tree.
 //
 // Upstream: ui/gfx/color_conversions.cc
 // Upstream: skia/ext/skcms_ext.cc

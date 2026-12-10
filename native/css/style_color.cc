@@ -1,6 +1,7 @@
 // Copyright 2015 The Chromium Authors
+// Copyright 2020 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file.
+// found in the LICENSE file of Chromium's source tree.
 //
 // This file is part of the theme implementation for form controls in WebCore.
 //
@@ -20,10 +21,6 @@
 // along with this library; see the file COPYING.LIB.  If not, write to
 // the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
 // Boston, MA 02110-1301, USA.
-//
-// Copyright 2020 The Chromium Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file.
 //
 // Upstream: third_party/blink/renderer/core/css/style_color.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_theme.cc

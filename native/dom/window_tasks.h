@@ -6,14 +6,13 @@
 #ifndef MITTO_DOM_WINDOW_TASKS_H_
 #define MITTO_DOM_WINDOW_TASKS_H_
 
-#include <utility>
-#include <vector>
-
 #include "base/functional/callback.h"
 #include "base/location.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
 #include "mitto/dom/event_loop.h"
+#include "mitto/dom/execution_context.h"
+#include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-forward.h"
 #include "v8/include/v8-persistent-handle.h"
 
@@ -44,24 +43,20 @@ class WindowTasks {
   // that waits runs.
   void Stop() { weak_factory_.InvalidateWeakPtrs(); }
 
-  // FrameScheduler's frozen queues, as the back/forward cache freezes a
-  // window: a task whose turn comes while frozen does not run, but for one of
-  // the frame's lifecycle control, whose queue does not freeze, and Resume()
-  // posts each again, in the order their turns came, as a frozen queue keeps
-  // its tasks until it thaws, and ResumeDelayed() the delayed ones, after what
-  // the page's resume and pageshow listeners post.
-  void Freeze() { frozen_ = true; }
+  // FrameScheduler's frozen queues, as the back/forward cache freezes
+  // `window`: a task whose turn comes while frozen does not run, and waits
+  // among the window's held tasks until it comes back, but for one of the
+  // frame's lifecycle control, whose queue does not freeze.
+  void Freeze(ExecutionContext& window);
   void Resume();
-  void ResumeDelayed();
 
  private:
   void Run(TaskType type, bool delayed, base::OnceClosure task);
 
   const raw_ptr<v8::Isolate> isolate_;
   const v8::Global<v8::Context> context_;
-  bool frozen_ = false;
-  std::vector<std::pair<TaskType, base::OnceClosure>> held_;
-  std::vector<std::pair<TaskType, base::OnceClosure>> held_delayed_;
+  // The window that the back/forward cache keeps frozen, or null.
+  cppgc::WeakPersistent<ExecutionContext> frozen_;
   base::WeakPtrFactory<WindowTasks> weak_factory_{this};
 };
 

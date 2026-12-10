@@ -1,3 +1,7 @@
+// Copyright 2019 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // What ByteLengthQueuingStrategy and CountQueuingStrategy share: the size
 // function, which each global object makes once. Blink caches it on the global
 // proxy; here an object of the context's own keeps it, as a context that its

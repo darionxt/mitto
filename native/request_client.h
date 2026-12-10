@@ -1,3 +1,7 @@
+// Copyright 2023 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // What a request on the network thread and whoever asked for it say to each
 // other. A caller of the C API asks through a RequestChannel, and a Page
 // through its PageHost; the request itself, its rules and its hops, are the

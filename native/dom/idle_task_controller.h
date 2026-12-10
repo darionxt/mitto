@@ -1,3 +1,8 @@
+// Copyright 2026 The Chromium Authors
+// Copyright 2015 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The idle callbacks of a window's context: requestIdleCallback() and
 // cancelIdleCallback() as Chrome runs them. Each is an idle task of the event
 // loop, which runs in the next idle period and gets the period's end as its

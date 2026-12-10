@@ -1,3 +1,7 @@
+// Copyright 2023 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The prototype of a window's prototype: the HTML Standard's named properties
 // object, which finds elements of the window's document by name and ID. The
 // bindings put its interceptors on WindowProperties' prototype object, as

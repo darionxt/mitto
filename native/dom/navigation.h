@@ -1,3 +1,7 @@
+// Copyright 2021 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The HTML Standard's Navigation, the window's navigation, as Blink's
 // NavigationApi has it: the document's entries of its tab's session history,
 // the ones before it of its origin that the Page carries from the document
@@ -207,10 +211,35 @@ class Navigation final : public EventTarget {
   // loading, which aborts the ongoing navigation, if the entries and events
   // are on.
   void InformAboutCanceledNavigation();
+  // InformAboutCanceledNavigation() for a navigation that the frame started,
+  // its FrameLoader's client navigation, and that the browser dropped: the
+  // ongoing navigation stays ongoing, but no longer holds the frame's
+  // progress.
+  void DidDropNavigation() { has_dropped_navigation_ = true; }
   NavigateEvent* OngoingNavigateEvent() const {
     return ongoing_navigate_event_.Get();
   }
   void ClearOngoingNavigateEvent(NavigateEvent* event);
+  // NavigationApi::HasNonDroppedOngoingNavigation(): whether an intercepted
+  // navigation is ongoing, which holds the frame's progress back.
+  bool HasNonDroppedOngoingNavigation() const;
+  // The frame's progress, as Blink's ProgressTracker has it for what the
+  // Navigation API starts: an intercepted navigation starts it as it commits,
+  // or for its precommit handlers, unless the frame loads, and it completes
+  // as the navigation finishes, ends after its commit, or the frame stops,
+  // which tells the browser of the document's icons again.
+  bool HoldsProgress() const { return holds_progress_; }
+  // ProgressTracker::ProgressStarted(), where the frame loads nothing.
+  void StartProgress();
+  // ProgressTracker::ProgressCompleted().
+  void CompleteProgress();
+  // FrameLoader::DidFinishNavigation(): the progress completes once the frame
+  // loads nothing and no intercepted navigation is ongoing.
+  void DidFinishNavigation();
+  // FrameLoader::DidFinishNavigation() as the document's load completes:
+  // returns whether its progress completes now, rather than once the
+  // intercepted navigation that is ongoing finishes, which holds it then.
+  bool DidFinishLoad();
   bool HasOngoingTracker() const;
   int64_t GetIndexFor(const NavigationHistoryEntry* entry) const;
   // The document's sequence number, which an entry of it shares.
@@ -273,6 +302,7 @@ class Navigation final : public EventTarget {
   std::vector<std::u16string> upcoming_traverse_keys_;
   HeapVector<NavigationApiMethodTracker> upcoming_traverse_trackers_;
   bool has_dropped_navigation_ = false;
+  bool holds_progress_ = false;
 };
 
 }  // namespace mitto

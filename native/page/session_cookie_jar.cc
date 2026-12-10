@@ -1,3 +1,7 @@
+// Copyright 2010 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
 #include "mitto/page/session_cookie_jar.h"
 
 #include <utility>
@@ -110,6 +114,10 @@ void SessionCookieJar::ListenForCookieStore(uint64_t document,
                                             ChangeListener listener) {
   if (listener.is_null()) {
     if (cookie_store_listeners_.erase(document) > 0) {
+      {
+        base::AutoLock lock(lock_);
+        cookie_store_subscriptions_.erase(document);
+      }
       send_.Run(EncodeCookieStoreListen(document, /*listen=*/false));
     }
     return;
@@ -117,6 +125,10 @@ void SessionCookieJar::ListenForCookieStore(uint64_t document,
   const bool listened = cookie_store_listeners_.contains(document);
   cookie_store_listeners_.insert_or_assign(document, std::move(listener));
   if (!listened) {
+    {
+      base::AutoLock lock(lock_);
+      cookie_store_subscriptions_[document] = ++last_cookie_store_subscription_;
+    }
     send_.Run(EncodeCookieStoreListen(document, /*listen=*/true));
   }
 }
@@ -170,16 +182,36 @@ void SessionCookieJar::CookieStoreChanged(PageCookieStoreChange change) {
   // A change may come after the CookieStore stopped listening, while its
   // message to stop was on the way, or after its document went, and then
   // nothing hears of it.
+  uint64_t subscription = 0;
+  {
+    base::AutoLock lock(lock_);
+    const auto found = cookie_store_subscriptions_.find(change.document);
+    if (found == cookie_store_subscriptions_.end()) {
+      return;
+    }
+    subscription = found->second;
+  }
   main_thread_->PostTask(
-      FROM_HERE, base::BindOnce(
-                     [](SessionCookieJar* jar, PageCookieStoreChange change) {
-                       const auto found =
-                           jar->cookie_store_listeners_.find(change.document);
-                       if (found != jar->cookie_store_listeners_.end()) {
-                         found->second.Run(change);
-                       }
-                     },
-                     base::Unretained(this), std::move(change)));
+      FROM_HERE,
+      base::BindOnce(
+          [](SessionCookieJar* jar, uint64_t subscription,
+             PageCookieStoreChange change) {
+            {
+              base::AutoLock lock(jar->lock_);
+              const auto found =
+                  jar->cookie_store_subscriptions_.find(change.document);
+              if (found == jar->cookie_store_subscriptions_.end() ||
+                  found->second != subscription) {
+                return;
+              }
+            }
+            const auto found =
+                jar->cookie_store_listeners_.find(change.document);
+            if (found != jar->cookie_store_listeners_.end()) {
+              found->second.Run(change);
+            }
+          },
+          base::Unretained(this), subscription, std::move(change)));
 }
 
 }  // namespace mitto

@@ -26,6 +26,10 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
+// Copyright 2016 the V8 project authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the file v8/LICENSE of Chromium's source tree.
+//
 // Upstream: third_party/blink/renderer/core/frame/csp/content_security_policy.cc
 // Upstream: third_party/blink/renderer/core/frame/csp/csp_directive_list.cc
 // Upstream: third_party/blink/renderer/core/frame/csp/csp_source.cc

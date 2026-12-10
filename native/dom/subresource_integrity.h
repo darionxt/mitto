@@ -1,3 +1,8 @@
+// Copyright 2014 The Chromium Authors
+// Copyright 2024 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // Subresource Integrity as Blink checks it for a script that an element
 // fetches: the integrity attribute's metadata, and the check of a response's
 // body against it, with Blink's console errors.

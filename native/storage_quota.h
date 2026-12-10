@@ -1,3 +1,8 @@
+// Copyright 2016 The Chromium Authors
+// Copyright 2013 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The quota of a Session's storage, as Chrome's QuotaManager enforces it and
 // reports it: the buckets of each storage key, what IndexedDB and the Cache
 // API hold in each bucket, which a write may not take past the bucket's quota

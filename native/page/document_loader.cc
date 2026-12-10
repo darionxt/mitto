@@ -1,3 +1,7 @@
+// Copyright 2012 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
 #include "mitto/page/document_loader.h"
 
 #include <memory>
@@ -324,6 +328,18 @@ void DocumentLoader::CommitResponse(const PageResponseStarted& response) {
                                parent_encoding ? &*parent_encoding : nullptr);
   document_->SetDidDispatchLoadEvent(base::BindRepeating(
       &DocumentLoader::DidDispatchLoadEvent, weak_factory_.GetWeakPtr()));
+  // The top-level document tells the browser of its icons as they change, as
+  // a frame's has no favicon, and the browser's favicon driver starts over.
+  if (!frame_->Parent()) {
+    DidCommitNavigation(*document_);
+    document_->SetUpdateFaviconURL(base::BindRepeating(
+        [](const cppgc::WeakPersistent<Document>& document) {
+          if (document) {
+            UpdateFaviconURL(*document);
+          }
+        },
+        cppgc::WeakPersistent<Document>(document_.Get())));
+  }
   // DocumentInit::CreateDocument(): the kind of document of the MIME type,
   // whose contentType it is. A text, JSON, image or media document stays in
   // no-quirks mode.
@@ -510,11 +526,11 @@ void DocumentLoader::DidDispatchLoadEvent() {
   // A frame whose element a load listener removed has had its document
   // forgotten, and the Session hears no more of it.
   requests_->SendLoaded(document_id_);
-  // The browser's favicon driver fetches the icon once the top-level
-  // document's load event is done, and a frame's document has none.
+  // The top-level document tells the browser of its icons once its load
+  // event is done, and a frame's document has none.
   if (!favicon_fetched_ && document_ && !frame_->Parent()) {
     favicon_fetched_ = true;
-    FetchFavicon(*document_);
+    DidFinishLoad(*document_);
   }
 }
 

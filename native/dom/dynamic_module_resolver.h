@@ -1,3 +1,7 @@
+// Copyright 2017 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // import(), as Blink's DynamicModuleResolver runs it: resolving the specifier
 // against the base URL of the script that calls it, or of the window where
 // there is none, fetching the graph with that script's fetch options, and

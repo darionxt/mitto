@@ -1,3 +1,7 @@
+// Copyright 2017 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
 #include "mitto/dom/lock_manager.h"
 
 #include <set>
@@ -643,6 +647,19 @@ v8::Local<v8::Promise> LockManager::Query(
       connection_, group_,
       v8::Global<v8::Promise::Resolver>(isolate, resolver)));
   return resolver->GetPromise();
+}
+
+void LockManager::SetInactive(scoped_refptr<LockStay> stay,
+                              base::RepeatingClosure evict) {
+  LockService::Get().SetInactive(client_id_, std::move(stay), std::move(evict));
+}
+
+void LockManager::SetActive(scoped_refptr<LockStay> stay) {
+  LockService::Get().SetActive(client_id_, std::move(stay));
+}
+
+bool LockManager::Reactivate(LockStay& stay) {
+  return LockService::Get().Reactivate(client_id_, stay);
 }
 
 // LockManager::ContextDestroyed(): the requests are cancelled, and the locks

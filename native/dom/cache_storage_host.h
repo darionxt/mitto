@@ -1,3 +1,7 @@
+// Copyright 2017 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // What a document's Cache API asks of the Session that loaded it, as Blink's
 // CacheStorage and Cache ask Chrome's browser over Mojo. The Page program
 // gives a document that the Session loaded over HTTP or HTTPS one, and the DOM
@@ -65,10 +69,6 @@ class CacheStorageHost {
   // before it: what that one asked, held or opened goes, as its Mojo pipes go
   // with its context, and nothing of it reaches the Session from here on.
   virtual void DocumentCommitted(uint64_t document) = 0;
-  // Whether the document that committed last has asked, held or opened anything
-  // of the Session here, which the back/forward cache cannot keep yet: its
-  // document unloads (a Known Gap).
-  virtual bool UsedByDocument() const = 0;
 
  protected:
   virtual ~CacheStorageHost() = default;

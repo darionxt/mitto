@@ -1,3 +1,29 @@
+// Copyright 2017 The Chromium Authors
+// Copyright 2018 The Chromium Authors
+// Copyright 2024 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// Copyright (C) 2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013 Apple Inc. All
+// Rights Reserved.
+// Copyright (C) 2008 Torch Mobile Inc. All rights reserved.
+// (http://www.torchmobile.com/)
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
 // The library's side of a Page: its process and its end of the channel, on the
 // network thread, and the events that wait for whichever thread holds the
 // Page's handle.
@@ -593,7 +619,8 @@ class PageHost final : public PageChannel::Delegate {
   Context* FindContext(uint64_t id);
   // Context `id`, or null after refusing a message of `type` that names a
   // context that is not the Page's. A message of a document that the
-  // back/forward cache keeps goes unheard.
+  // back/forward cache keeps goes unheard, but for its storage's messages,
+  // which go on only with what it began.
   const Context* ContextOf(uint64_t id, uint32_t type);
   // The URL that what a context asks for is judged by: its own, or its
   // origin's for a frame's initial about:blank or a worker of a blob: URL.
@@ -609,6 +636,8 @@ class PageHost final : public PageChannel::Delegate {
   // Forgets `ids`, which go, with what waits for them, and lets their
   // keepalive requests go on without them.
   void ForgetContexts(const std::set<uint64_t>& ids);
+  // Lets go of what `ids`, which go, hold of the Session's storage.
+  void ForgetStorageOf(const std::set<uint64_t>& ids);
   // Only a document's keepalive request goes on without it in Chrome, in the
   // browser's KeepAliveURLLoaderService. The network service ends a worker's
   // once its thread has ended.
@@ -1412,11 +1441,9 @@ class PageHost final : public PageChannel::Delegate {
   bool ended_ = false;
   // The calls in progress, which the Page answers in any order.
   std::set<uint64_t> calls_;
-  // The document's Cache API, from its first call.
+  // The Cache API of the Page's contexts, from its first call until the Page
+  // goes.
   std::unique_ptr<PageCacheStorage> cache_storage_;
-  // The first number that the next document's Cache API gives a cache or a
-  // stored body, past those of the documents before.
-  uint64_t next_cache_storage_number_ = 1;
   // The document's IndexedDB, from its first call until the Page goes.
   std::unique_ptr<PageIndexedDb> indexed_db_;
   // The Storage Buckets API of the Page's contexts, from its first call until

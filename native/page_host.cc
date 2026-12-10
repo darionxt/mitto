@@ -1,3 +1,69 @@
+// Copyright (C) 2009 Google Inc. All rights reserved.
+// Copyright (C) 2010 Google Inc. All rights reserved.
+// Copyright (C) 2013 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright 2018 The Chromium Authors
+// Copyright 2019 The Chromium Authors
+// Copyright 2020 The Chromium Authors
+// Copyright 2014 The Chromium Authors
+// Copyright 2017 The Chromium Authors
+// Copyright 2023 The Chromium Authors
+// Copyright 2012 The Chromium Authors
+// Copyright 2021 The Chromium Authors
+// Copyright 2013 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// Copyright (C) 2008 Apple Inc. All Rights Reserved.
+// Copyright (C) 2009, 2011 Google Inc. All Rights Reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+// 1. Redistributions of source code must retain the above copyright
+//    notice, this list of conditions and the following disclaimer.
+// 2. Redistributions in binary form must reproduce the above copyright
+//    notice, this list of conditions and the following disclaimer in the
+//    documentation and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE COMPUTER, INC. ``AS IS'' AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+// PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL APPLE COMPUTER, INC. OR
+// CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+// EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+// PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+// PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
+// OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
 #include "mitto/page_host.h"
 
 #include <algorithm>
@@ -4697,6 +4763,23 @@ void PageHost::OnBroadcast(const PageBroadcast& broadcast,
 void PageHost::OnCacheStorage(PageCacheStorageCall call,
                               uint64_t context_id,
                               const GURL& document_url) {
+  // A document that the back/forward cache keeps only goes on with what it
+  // began before: the parts of a put's body, and its stored bodies' and
+  // caches' credit and release. What else it asks goes unheard, as its frozen
+  // scripts ask nothing, so that the Page of another origin by now reaches no
+  // more of its storage.
+  if (stored_documents_.contains(context_id)) {
+    switch (call.op) {
+      case CacheStorageCallOp::kBodyPart:
+      case CacheStorageCallOp::kReadBody:
+      case CacheStorageCallOp::kBodyCredit:
+      case CacheStorageCallOp::kReleaseBody:
+      case CacheStorageCallOp::kReleaseCache:
+        break;
+      default:
+        return;
+    }
+  }
   if (!cache_storage_) {
     cache_storage_ = std::make_unique<PageCacheStorage>(
         network_->cache_storage(), network_->storage_quota(),
@@ -4713,10 +4796,11 @@ void PageHost::OnCacheStorage(PageCacheStorageCall call,
                 host->Refuse(std::move(why));
               }
             },
-            weak_factory_.GetWeakPtr()),
-        next_cache_storage_number_);
+            weak_factory_.GetWeakPtr()));
   }
-  const Context& context = contexts_.at(context_id);
+  // A kept document's policy stays its own while it is kept, as its pipe's
+  // does in Chrome, for what it began before.
+  const Context& context = *FindContext(context_id);
   cache_storage_->SetContextPolicy(context_id, context.origin, context.coep,
                                    context.dip);
   std::optional<std::string> storage_key =
@@ -4777,6 +4861,11 @@ std::optional<PageStorageBuckets::Target> PageHost::LocateBucket(
 void PageHost::OnStorageBuckets(PageStorageBucketCall call,
                                 uint64_t context_id,
                                 const GURL& document_url) {
+  // The same for its buckets, whose release only goes on.
+  if (stored_documents_.contains(context_id) &&
+      call.op != StorageBucketCallOp::kRelease) {
+    return;
+  }
   if (!storage_buckets_) {
     storage_buckets_ = std::make_unique<PageStorageBuckets>(
         network_->storage_quota(),
@@ -4847,6 +4936,15 @@ void PageHost::OnIndexedDb(PageIndexedDbCall call,
 }
 
 std::optional<std::string> PageHost::ContextSerializedStorageKey(uint64_t id) {
+  // A document that the back/forward cache keeps is a top-level one.
+  if (const auto stored = stored_documents_.find(id);
+      stored != stored_documents_.end()) {
+    const Context& context = stored->second.context;
+    if (!DocumentHasCookies(ContextUrl(context)) || context.origin.opaque()) {
+      return std::nullopt;
+    }
+    return StorageKey::CreateFirstParty(context.origin).Serialize();
+  }
   const Context& context = contexts_.at(id);
   if (!DocumentHasCookies(ContextUrl(context)) || context.origin.opaque()) {
     return std::nullopt;
@@ -5746,18 +5844,11 @@ void PageHost::ReplaceTopLevelDocument(uint64_t id, Context context) {
   about_blank_navigations_.clear();
   worker_scripts_.clear();
   AddContext(id, std::move(context));
-  // The old document's Cache API goes with it, as its pipes go with its
-  // context in Chrome: its puts that wait for a body fail, and what it held
-  // is let go. The new document's numbers go on from its.
-  if (cache_storage_) {
-    next_cache_storage_number_ = cache_storage_->NextNumber();
-    cache_storage_.reset();
-  }
-  // Its IndexedDB's connections close, as a renderer's context closes them
-  // when it goes.
+  // A stored document's storage stays its own.
+  ForgetStorageOf(going);
+  // The old document's IndexedDB connections close, as a renderer's context
+  // closes them when it goes.
   indexed_db_.reset();
-  // The old document's CookieStore listened over a pipe that went with it.
-  cookie_store_listeners_.clear();
   // Only the top-level document and the stored ones stay watched.
   std::erase_if(no_store_watches_, [this, id](const auto& entry) {
     return entry.first != id && !stored_documents_.contains(entry.first);
@@ -5809,6 +5900,7 @@ void PageHost::OnDocumentEvicted(uint64_t document) {
   // hears that they ended.
   const std::set<uint64_t> gone = {document};
   LetKeepaliveRequestsGo(&gone);
+  ForgetStorageOf(gone);
   if (pending_restore_ && pending_restore_->document == document) {
     pending_restore_.reset();
   }
@@ -6466,9 +6558,14 @@ PageHost::Context* PageHost::FindContext(uint64_t id) {
 const PageHost::Context* PageHost::ContextOf(uint64_t id, uint32_t type) {
   const auto found = contexts_.find(id);
   // What a document that the back/forward cache keeps sends while it is
-  // stored goes unheard, as Chrome's frozen page could send nothing.
-  if (found == contexts_.end() && stored_documents_.contains(id)) {
-    return nullptr;
+  // stored goes unheard, as Chrome's frozen page could send nothing, but for
+  // what it asks of the Session's storage, which Chrome's browser hears.
+  if (const auto stored = stored_documents_.find(id);
+      found == contexts_.end() && stored != stored_documents_.end()) {
+    const bool of_storage =
+        type == static_cast<uint32_t>(PageMessage::kCacheStorage) ||
+        type == static_cast<uint32_t>(PageMessage::kStorageBuckets);
+    return of_storage ? &stored->second.context : nullptr;
   }
   if (found == contexts_.end()) {
     Refuse(base::StrCat({"message type ", base::NumberToString(type),
@@ -6514,12 +6611,28 @@ void PageHost::ForgetContexts(const std::set<uint64_t>& ids) {
   LetKeepaliveRequestsGo(&ids);
   for (const uint64_t id : ids) {
     contexts_.erase(id);
-    // Its CookieStore listened over a pipe that went with it.
-    cookie_store_listeners_.erase(id);
     // Its frame's about:blank that waits commits in the place of no document,
     // and so does an error page.
     about_blank_navigations_.erase(id);
     error_page_console_.erase(id);
+  }
+  ForgetStorageOf(ids);
+  std::erase_if(frame_navigation_responses_, [&ids](const auto& entry) {
+    return ids.contains(entry.second.parent) ||
+           ids.contains(entry.second.target);
+  });
+  std::erase_if(failed_frame_navigations_, [&ids](const auto& entry) {
+    return ids.contains(entry.first) || ids.contains(entry.second.parent);
+  });
+  std::erase_if(worker_scripts_, [&ids](const auto& entry) {
+    return ids.contains(entry.second.creator);
+  });
+}
+
+void PageHost::ForgetStorageOf(const std::set<uint64_t>& ids) {
+  for (const uint64_t id : ids) {
+    // Its CookieStore listened over a pipe that went with it.
+    cookie_store_listeners_.erase(id);
   }
   // Its Cache API's puts that wait for a body fail, and its caches and stored
   // bodies are let go, as its pipes go with it in Chrome, so that none holds
@@ -6536,16 +6649,6 @@ void PageHost::ForgetContexts(const std::set<uint64_t>& ids) {
   if (storage_buckets_) {
     storage_buckets_->ForgetContexts(ids);
   }
-  std::erase_if(frame_navigation_responses_, [&ids](const auto& entry) {
-    return ids.contains(entry.second.parent) ||
-           ids.contains(entry.second.target);
-  });
-  std::erase_if(failed_frame_navigations_, [&ids](const auto& entry) {
-    return ids.contains(entry.first) || ids.contains(entry.second.parent);
-  });
-  std::erase_if(worker_scripts_, [&ids](const auto& entry) {
-    return ids.contains(entry.second.creator);
-  });
 }
 
 bool PageHost::IsOfWorker(const Request& request) const {

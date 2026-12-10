@@ -1,3 +1,9 @@
+// Copyright 2017 The Chromium Authors
+// Copyright 2021 The Chromium Authors
+// Copyright 2018 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // A CORS preflight, as Chrome's network service makes one for a request in
 // cors mode that needs it: when it needs one, what it sends, what its response
 // has to say, and the Session's cache of what earlier preflights allowed. The

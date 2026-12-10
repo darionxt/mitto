@@ -1,3 +1,7 @@
+// Copyright 2016 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // Brings a Response that the Cache API matched its stored body, which Blink
 // reads from the blob that the browser hands over with the response. Nothing
 // of it comes until something reads the body, and then it comes as the reader

@@ -1,3 +1,7 @@
+// Copyright 2021 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // What a context's storage is keyed by, serialized as blink::StorageKey
 // serializes it, which the areas of localStorage and sessionStorage, the
 // BroadcastChannels and the lock group of the context go by. The library works

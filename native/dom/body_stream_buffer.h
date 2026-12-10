@@ -1,3 +1,7 @@
+// Copyright 2014 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The body of a Response or a Request, as Blink's BodyStreamBuffer: a byte
 // stream over a BytesConsumer, the stream's underlying source, which reads as
 // the stream is pulled, or a stream that a script made. text(), json() and

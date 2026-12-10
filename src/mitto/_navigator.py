@@ -1,3 +1,9 @@
+# Copyright 2019 The Chromium Authors
+# Copyright 2021 The Chromium Authors
+# Copyright 2020 The Chromium Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file of Chromium's source tree.
+
 """What a page's navigator reads of its browser: the user agent, the user agent client hints as data, and the languages.
 
 Chrome's browser hands each renderer one UserAgentMetadata, from which it writes the user agent client hints and from

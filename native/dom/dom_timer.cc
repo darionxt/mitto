@@ -1,3 +1,60 @@
+// Copyright (C) 2008 Apple Inc. All Rights Reserved.
+// Copyright (C) 2006, 2008 Apple Inc. All rights reserved.
+// Copyright (C) 2009 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+// 1. Redistributions of source code must retain the above copyright
+//    notice, this list of conditions and the following disclaimer.
+// 2. Redistributions in binary form must reproduce the above copyright
+//    notice, this list of conditions and the following disclaimer in the
+//    documentation and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE COMPUTER, INC. ``AS IS'' AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+// PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL APPLE COMPUTER, INC. OR
+// CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+// EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+// PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+// PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
+// OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright (C) 2007-2009 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright 2018 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
 #include "mitto/dom/dom_timer.h"
 
 #include <algorithm>
@@ -98,6 +155,7 @@ class DOMTimerCoordinator::DOMTimer {
       : coordinator_(coordinator),
         id_(id),
         action_(std::move(action)),
+        task_type_(schedule.task_type),
         nesting_level_(schedule.nesting_level),
         delay_policy_(schedule.precise
                           ? base::subtle::DelayPolicy::kPrecise
@@ -125,28 +183,17 @@ class DOMTimerCoordinator::DOMTimer {
 
   void Stop() { timer_.Stop(); }
 
-  // Runs the timer's task as soon as it can, as a task that waited in a
-  // frozen queue does once the queue thaws, without moving its next time.
-  void RunSoon() {
-    timer_.Start(FROM_HERE, base::TimeTicks(),
-                 base::BindOnce(&DOMTimer::Fired, base::Unretained(this)),
-                 delay_policy_);
-  }
-
- private:
-  void Arm() {
-    timer_.Start(FROM_HERE, next_fire_time_,
-                 base::BindOnce(&DOMTimer::Fired, base::Unretained(this)),
-                 delay_policy_);
-  }
-
   // Blink's TimerBase::RunInternal() and DOMTimer::Fired().
   void Fired() {
     DOMTimerCoordinator& coordinator = *coordinator_;
-    if (coordinator.frozen_) {
-      (next_fire_time_.is_null() ? coordinator.held_
-                                 : coordinator.held_delayed_)
-          .push_back(id_);
+    if (ExecutionContext* const frozen = coordinator.frozen_.Get()) {
+      EventLoop* const event_loop = EventLoop::Get();
+      CHECK(event_loop);
+      frozen->HoldTaskOf(
+          event_loop->TaskRunner(task_type_),
+          base::BindOnce(&DOMTimerCoordinator::RunHeld,
+                         coordinator.weak_factory_.GetWeakPtr(), id_),
+          /*delayed=*/!next_fire_time_.is_null());
       return;
     }
     coordinator.timer_nesting_level_ = nesting_level_;
@@ -185,9 +232,17 @@ class DOMTimerCoordinator::DOMTimer {
     coordinator.clearing_.clear();
   }
 
+ private:
+  void Arm() {
+    timer_.Start(FROM_HERE, next_fire_time_,
+                 base::BindOnce(&DOMTimer::Fired, base::Unretained(this)),
+                 delay_policy_);
+  }
+
   const raw_ref<DOMTimerCoordinator> coordinator_;
   const int32_t id_;
   const std::unique_ptr<Action> action_;
+  const TaskType task_type_;
   int nesting_level_;
   const base::subtle::DelayPolicy delay_policy_;
   std::optional<base::TimeDelta> repeat_interval_;
@@ -279,6 +334,7 @@ void DOMTimerCoordinator::Clear(int32_t id) {
 }
 
 void DOMTimerCoordinator::Stop() {
+  weak_factory_.InvalidateWeakPtrs();
   for (const auto& [id, timer] : timers_) {
     timer->Stop();
   }
@@ -287,20 +343,17 @@ void DOMTimerCoordinator::Stop() {
   }
 }
 
+void DOMTimerCoordinator::Freeze(ExecutionContext& window) {
+  frozen_ = &window;
+}
+
 void DOMTimerCoordinator::Resume() {
-  frozen_ = false;
-  RunSoon(std::exchange(held_, {}));
+  frozen_.Clear();
 }
 
-void DOMTimerCoordinator::ResumeDelayed() {
-  RunSoon(std::exchange(held_delayed_, {}));
-}
-
-void DOMTimerCoordinator::RunSoon(const std::vector<int32_t>& ids) {
-  for (const int32_t id : ids) {
-    if (const auto found = timers_.find(id); found != timers_.end()) {
-      found->second->RunSoon();
-    }
+void DOMTimerCoordinator::RunHeld(int32_t id) {
+  if (const auto found = timers_.find(id); found != timers_.end()) {
+    found->second->Fired();
   }
 }
 

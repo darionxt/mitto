@@ -1,3 +1,7 @@
+// Copyright 2016 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // One storage area in the Session, as Chrome's storage service keeps it: the
 // map of an area of localStorage or sessionStorage, which every Page that has
 // it open shares. It checks the quota, tells each observer of every change,

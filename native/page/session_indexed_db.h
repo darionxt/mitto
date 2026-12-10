@@ -1,3 +1,29 @@
+// Copyright (C) 2010 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+//
+// 1.  Redistributions of source code must retain the above copyright
+//     notice, this list of conditions and the following disclaimer.
+// 2.  Redistributions in binary form must reproduce the above copyright
+//     notice, this list of conditions and the following disclaimer in the
+//     documentation and/or other materials provided with the distribution.
+// 3.  Neither the name of Apple Computer, Inc. ("Apple") nor the names of
+//     its contributors may be used to endorse or promote products derived
+//     from this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE AND ITS CONTRIBUTORS "AS IS" AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+// WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+// DISCLAIMED. IN NO EVENT SHALL APPLE OR ITS CONTRIBUTORS BE LIABLE FOR ANY
+// DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+// (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+// LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+// ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
+// THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
 // The IndexedDB of a context through the Page's Session: of the Page's
 // documents on the main thread, one after another, or of a dedicated worker on
 // its thread. Each call goes over the channel with a number that the
@@ -48,7 +74,15 @@ class SessionIndexedDb final : public IndexedDbHost {
   void ListenToConnection(uint64_t connection, Answer listener) override;
   void StopListening(uint64_t connection) override;
   void DocumentCommitted(uint64_t document) override;
-  bool UsedByDocument() const override;
+
+  // The document has gone: what it asked and opened goes unheard, and nothing
+  // that its objects still ask reaches the Session.
+  void DocumentGone();
+  // Whether a document, this one or one before it, has asked anything here, so
+  // that objects of it may still call this.
+  bool Used() const;
+  // Whether the document that committed last has.
+  bool UsedByDocument() const { return used_by_document_; }
 
   // From a task of its own: what the Session sent the document or worker
   // that `host` stands for, which goes unheard once another has its place.
@@ -67,8 +101,10 @@ class SessionIndexedDb final : public IndexedDbHost {
   // The document or worker, which every call names, and the sender's number
   // of its host.
   uint64_t document_ = kNoDocument;
-  // Whether the document has asked anything here.
+  // Whether a document has asked anything here.
   bool used_ = false;
+  bool used_by_document_ = false;
+  // 0 while no document is there.
   uint64_t host_ = 0;
   // A number the Page took when the document committed: what names the
   // connections, transactions and cursors of the documents before, whose

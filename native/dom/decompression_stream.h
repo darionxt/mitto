@@ -1,3 +1,7 @@
+// Copyright 2019 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The Compression Standard's DecompressionStream, as Blink's: a TransformStream of an InflateTransformer.
 //
 // Upstream: third_party/blink/renderer/modules/compression/decompression_stream.h

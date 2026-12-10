@@ -1,4 +1,5 @@
 // Copyright (C) 2010 Google Inc. All rights reserved.
+// Copyright (C) 2011 Apple Inc. All rights reserved.
 //
 // Redistribution and use in source and binary forms, with or without
 // modification, are permitted provided that the following conditions are
@@ -49,6 +50,7 @@ class NumberInputType final : public TextFieldInputType {
 
   // InputType:
   std::u16string SanitizeValue(std::u16string_view proposed) const override;
+  void WarnIfValueIsInvalid(std::u16string_view value) const override;
   bool SupportsPlaceholder() const override;
   StepRange CreateStepRange(AnyStepHandling any_step_handling) const override;
   Decimal ParseToNumber(std::u16string_view value,

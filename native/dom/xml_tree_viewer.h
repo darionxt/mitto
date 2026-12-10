@@ -1,3 +1,8 @@
+// Copyright 2016 The Chromium Authors
+// Copyright 2014 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // Blink's XML tree viewer, which shows an XML document of a top-level frame
 // that has no style information: the document's own nodes go into a hidden
 // container under an HTML document with Blink's style sheet and a header, and

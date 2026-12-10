@@ -1,3 +1,7 @@
+// Copyright 2014 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The sizes attribute of an img or source element, as Blink's
 // SizesAttributeParser parses it: a list of a media condition and a length,
 // whose first match gives the source size that srcset's width descriptors

@@ -1,3 +1,7 @@
+// Copyright 2010 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // document.cookie through the Session. A read asks over the channel and waits
 // on the main thread for the answer, which the I/O thread hands over, as
 // Blink's CookieJar waits for the browser in a synchronous call. A write goes
@@ -84,6 +88,11 @@ class SessionCookieJar final : public CookieJar {
   std::map<uint64_t, StoredAnswer> cookie_store_sets_;
   // The listener of each document that listens, by the document's ID.
   std::map<uint64_t, ChangeListener> cookie_store_listeners_;
+  // The subscription of each document whose CookieStore listens, by a number
+  // that no other has had, so that a change that came for an earlier one goes
+  // unheard, as it goes with Blink's pipe.
+  std::map<uint64_t, uint64_t> cookie_store_subscriptions_ GUARDED_BY(lock_);
+  uint64_t last_cookie_store_subscription_ = 0;
   uint64_t last_cookie_store_question_ = 0;
   std::set<uint64_t> cookie_store_questions_ GUARDED_BY(lock_);
 };

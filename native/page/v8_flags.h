@@ -1,3 +1,8 @@
+// Copyright 2012 The Chromium Authors
+// Copyright 2013 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The V8 flags that a Page sets before V8 starts, as Chrome's renderer sets
 // them. V8's flags are the process's, and each Page is a process of its own,
 // so each Page can have flags of its own (docs/building.md, "V8's flags").
