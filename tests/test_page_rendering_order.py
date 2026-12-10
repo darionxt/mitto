@@ -183,6 +183,26 @@ _CASES["top_waits"] = Case(
     }
 )
 
+# A document that comes into the window of its frame's initial about:blank, which stayed while a response that never
+# came was awaited, has a clock of its own from its navigation's start, though the page's frames went on timing that
+# window: its first callback's time is no more than the time since its frame's src was set, by the parent's clock.
+_CASES["reused_window_clock"] = _page(
+    _PRELUDE + "<body><script>"
+    "const frame = document.createElement('iframe'); frame.src = '/never'; document.body.append(frame);"
+    "frames(20, () => { window.navigated = performance.now(); frame.src = '/child'; });"
+    "</script>",
+    {
+        "/never": Route(body="never", content_type=_HTML, hold="never"),
+        "/child": Route(
+            body="<!doctype html><body><script>"
+            "requestAnimationFrame(t => {"
+            " parent.log('within ' + (t <= parent.performance.now() - parent.navigated + 1)); parent.finish(); });"
+            "</script>",
+            content_type=_HTML,
+        ),
+    },
+)
+
 # A document that window.stop() stops before its body never gets a frame, whatever holds its rendering or nothing,
 # while the frames of its parent's document go on.
 _CASES["stop_child_before_body"] = Case(
@@ -224,6 +244,7 @@ _CHROME: dict[str, list[str]] = {
     "events_first": ["parent close", "child close", "parent frame", "child frame"],
     "made_order": ["parent", "second", "first"],
     "page_reveal_first": ["child pagereveal", "parent frame", "child frame"],
+    "reused_window_clock": ["within true"],
     "same_frame": ["parent 1", "a in 1", "b in 1", "parent 2", "asked by a in 2", "parent 3"],
     "stop_before_body": ["stopped", "end"],
     "stop_child_before_body": ["child stopped", "parent 3 frames"],

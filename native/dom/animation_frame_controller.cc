@@ -285,6 +285,12 @@ void AnimationFrameController::UpdateAnimationTime(base::TimeTicks frame_time) {
   const v8::Context::Scope context_scope(context_->Get(isolate_));
   const base::TimeTicks zero_time =
       Window::Current().GetDocumentLoadTiming().navigation_start;
+  // A new document in a window that its frame keeps, whose timing starts
+  // again, has a clock of its own, as each of Blink's documents has.
+  if (zero_time != animation_zero_time_) {
+    animation_zero_time_ = zero_time;
+    animation_time_ = base::TimeDelta();
+  }
   if (frame_time > zero_time) {
     animation_time_ =
         std::max(animation_time_,

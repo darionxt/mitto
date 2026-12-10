@@ -200,8 +200,10 @@ class AnimationFrameController {
   bool frame_requested_ = false;
   bool lifecycle_updates_deferred_ = false;
   bool frozen_ = false;
-  // The document's animation clock, from its zero, which never goes back.
+  // The document's animation clock, from its zero, which never goes back,
+  // and that zero, the start of the navigation that loaded it.
   base::TimeDelta animation_time_;
+  base::TimeTicks animation_zero_time_;
   base::WeakPtrFactory<AnimationFrameController> weak_factory_{this};
 };
 
