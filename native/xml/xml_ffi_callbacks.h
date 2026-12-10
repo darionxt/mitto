@@ -1,3 +1,7 @@
+// Copyright 2025 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // What the Rust xml crate's reader calls back as it reads, through the cxx
 // bridge in xml_ffi.rs, as Blink's XmlCallbacks has it: the parser that
 // builds a document implements it.

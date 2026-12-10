@@ -1,3 +1,7 @@
+// Copyright 2019 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // Splits a body's bytes into two consumers that each read all of them, as
 // Blink's BytesConsumerTee() does for clone(): a blob that nothing has read
 // goes to both as a blob, bytes that a script gave whole as those bytes, and

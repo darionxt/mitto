@@ -1,3 +1,8 @@
+// Copyright 2015 The Chromium Authors
+// Copyright 2012 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // Which MIME types Chrome shows as a document, and which it downloads: what a
 // navigation's response and a data: URL that a page navigates to are decided
 // by, in the library and in the Page program both.

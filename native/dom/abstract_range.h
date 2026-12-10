@@ -1,3 +1,7 @@
+// Copyright 2021 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The DOM's AbstractRange: two boundary points, each a node and an offset in
 // it, which Range keeps live and StaticRange keeps as they were given, or two
 // offsets in the value of a text control, which OpaqueRange keeps live and

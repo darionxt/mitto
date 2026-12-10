@@ -129,6 +129,15 @@ std::u16string RangeInputType::SanitizeValue(
   return SerializeForNumberType(step_range.ClampValue(proposed_numeric_value));
 }
 
+// Its sanitization never empties a value, so it never warns, as in Chrome.
+void RangeInputType::WarnIfValueIsInvalid(std::u16string_view value) const {
+  if (value.empty() || !GetElement().SanitizeValue(value).empty()) {
+    return;
+  }
+  AddWarningToConsole(
+      "The specified value {} cannot be parsed, or is out of range.", value);
+}
+
 double RangeInputType::ValueAsDouble() const {
   return ParseToDoubleForNumberType(GetElement().Value());
 }

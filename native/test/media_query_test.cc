@@ -1,3 +1,7 @@
+// Copyright 2014 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // Runs the cases of Blink's media_query_set_test.cc and
 // media_query_evaluator_test.cc that need no layout against the media query
 // parser and evaluator in native/css:

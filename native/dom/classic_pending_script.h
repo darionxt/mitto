@@ -1,3 +1,7 @@
+// Copyright 2017 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // A classic script that a script element has prepared: its source text, or
 // its fetch through its document's ResourceFetcher and the checks that Blink
 // makes of what comes, until it is ready, and then running it, as Blink's

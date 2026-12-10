@@ -1,3 +1,7 @@
+// Copyright 2022 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // What the Runtime's own byte source gives a byte stream, such as a response's
 // body: its pull and its cancel, as Blink's UnderlyingByteSourceBase, after
 // the Streams Standard's underlying source. It signals an error by throwing or

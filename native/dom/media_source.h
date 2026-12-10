@@ -1,3 +1,7 @@
+// Copyright 2020 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // Media Source Extensions' MediaSource: what a page reads of it without
 // making one, its static canConstructInDedicatedWorker. Its constructor and
 // other members are Known Gaps. ManagedMediaSource, which has no class,

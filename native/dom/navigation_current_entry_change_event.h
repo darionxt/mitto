@@ -1,3 +1,7 @@
+// Copyright 2026 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The HTML Standard's NavigationCurrentEntryChangeEvent, which the window's
 // navigation fires once a navigation within the document has changed its
 // current entry, with the entry it came from. Its navigationType, a nullable

@@ -1,3 +1,7 @@
+// Copyright 2018 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The Encoding Standard's TextEncoderStream, as Blink's: a TransformStream
 // that encodes each string chunk as UTF-8, and keeps a high surrogate at the
 // end of a chunk for the next.

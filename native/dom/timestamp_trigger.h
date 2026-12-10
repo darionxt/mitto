@@ -1,3 +1,7 @@
+// Copyright 2019 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // Notification Triggers' TimestampTrigger, which a Page has only with the
 // NotificationTriggers feature on: the object alone, so that a notification's
 // showTrigger converts as Blink converts it. Its constructor and timestamp are

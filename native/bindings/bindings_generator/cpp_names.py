@@ -1,3 +1,8 @@
+# Copyright 2019 The Chromium Authors
+# Copyright 2017 The Chromium Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file of Chromium's source tree.
+
 """How the generator names C++ files, classes, functions and members after Web IDL names."""
 
 # Upstream: third_party/blink/renderer/bindings/scripts/bind_gen/name_style.py

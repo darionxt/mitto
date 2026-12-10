@@ -1,3 +1,7 @@
+# Copyright 2014 The Chromium Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file of Chromium's source tree.
+#
 # The Page program, which runs a Page's scripts in a process of its own, on the
 # Engine Release's V8 with the settings Chrome builds it with. It stands alone:
 # the library does not link V8, and this program does not link the library.

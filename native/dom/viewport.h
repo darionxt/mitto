@@ -1,3 +1,7 @@
+// Copyright 2024 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // CSS Viewport's Viewport, the window's viewport: its segments are the one of
 // a window on one display, which is the whole viewport, a new array of a new
 // DOMRect on each read, as Blink makes them, and null in a frame or a window

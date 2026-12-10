@@ -1,3 +1,7 @@
+// Copyright 2026 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // Runs a Page's scripts on V8, on the Page program's main thread, and sends
 // what each returns as JSON, with what they write to the console and the
 // errors that they leave uncaught. It holds what is the isolate's, and the
@@ -52,7 +56,7 @@ bool GenerateEntropy(unsigned char* buffer, size_t size);
 // Standard's potentially trustworthy origin, as Chrome decides it with no
 // allowlist. An opaque origin is not one, such as that of a tab's first
 // about:blank, which has no creator to take an origin from, or of a data: URL.
-// Upstream: services/network/public/cpp/is_potentially_trustworthy.cc
+// Upstream: net/base/is_potentially_trustworthy.cc
 bool IsOriginPotentiallyTrustworthy(const url::Origin& origin);
 
 // The main thread is the Page's event loop: each Session frame, each step of a

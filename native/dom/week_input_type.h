@@ -51,6 +51,7 @@ class WeekInputType final : public BaseTemporalInputType {
 
   // InputType:
   StepRange CreateStepRange(AnyStepHandling any_step_handling) const override;
+  void WarnIfValueIsInvalid(std::u16string_view value) const override;
 
   // BaseTemporalInputType:
   bool SetMillisecondToDateComponents(double value,

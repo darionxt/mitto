@@ -1,3 +1,7 @@
+// Copyright 2014 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The Fetch Standard's Response, whose body is a byte stream, as Blink's:
 // the bytes of a fetch's response as the Session hands them over, or of a body
 // that the Cache API stored, or what a script gave its constructor, a stream

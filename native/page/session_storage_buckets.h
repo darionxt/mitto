@@ -1,3 +1,7 @@
+// Copyright 2020 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The Storage Buckets API of a context through the Page's Session: of the
 // Page's documents on the main thread, one after another, or of a dedicated
 // worker on its thread. Each question goes over the channel with a number that

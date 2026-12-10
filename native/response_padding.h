@@ -1,3 +1,7 @@
+// Copyright 2019 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // Chrome's padding of an opaque response, which the Cache API counts beside
 // its size, so that the usage that a page reads tells nothing of another
 // origin's response.
