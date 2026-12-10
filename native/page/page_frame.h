@@ -1,3 +1,97 @@
+// Copyright (C) 1998, 1999 Torben Weis <weis@kde.org>
+//                     1999 Lars Knoll <knoll@kde.org>
+//                     1999 Antti Koivisto <koivisto@kde.org>
+//                     2000 Simon Hausmann <hausmann@kde.org>
+//                     2000 Stefan Schimanski <1Stein@gmx.de>
+//                     2001 George Staikos <staikos@kde.org>
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
+// rights reserved.
+// Copyright (C) 2005 Alexey Proskuryakov <ap@nypop.com>
+// Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
+// Copyright (C) 2008 Eric Seidel <eric@webkit.org>
+// Copyright (C) 2008 Google Inc.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
+// Copyright (C) 2008, 2009, 2011 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright (C) 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All rights
+// reserved.
+// Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
+// Copyright (C) 2008, 2009 Torch Mobile Inc. All rights reserved.
+// (http://www.torchmobile.com/)
+// Copyright (C) 2008 Alp Toker <alp@atoker.com>
+// Copyright (C) Research In Motion Limited 2009. All rights reserved.
+// Copyright (C) 2011 Kris Jordan <krisjordan@gmail.com>
+// Copyright (C) 2011 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+//
+// 1.  Redistributions of source code must retain the above copyright
+//     notice, this list of conditions and the following disclaimer.
+// 2.  Redistributions in binary form must reproduce the above copyright
+//     notice, this list of conditions and the following disclaimer in the
+//     documentation and/or other materials provided with the distribution.
+// 3.  Neither the name of Apple Computer, Inc. ("Apple") nor the names of
+//     its contributors may be used to endorse or promote products derived
+//     from this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE AND ITS CONTRIBUTORS "AS IS" AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+// WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+// DISCLAIMED. IN NO EVENT SHALL APPLE OR ITS CONTRIBUTORS BE LIABLE FOR ANY
+// DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+// (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+// LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+// ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
+// THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright 2013 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // A frame of a Page, on the Page program's main thread: its window's context,
 // with what the window runs in it, and the loader of its document and that of
 // the navigation that waits for its response, as Blink's LocalFrame,
@@ -47,6 +141,7 @@
 #include "mitto/dom/fetcher.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/history_item.h"
+#include "mitto/dom/lock_service.h"
 #include "mitto/dom/navigation_client.h"
 #include "mitto/dom/navigation_rate_limiter.h"
 #include "mitto/dom/permissions_policy_state.h"
@@ -405,12 +500,20 @@ class PageFrame final : public NavigationClient, public Frame {
   // Runs the events of the current document, `document`, as the cache takes
   // it and the next one commits in `next_browsing_instance`, where the browser
   // has it as `leaving` says while it hides and in the cache while it freezes.
-  // Returns whether it goes into the cache: a listener may keep it out after
-  // all, which unloads it with no more events, as Chrome evicts it once it has
-  // stored it.
+  // Its Web Locks have it in the cache as it hides unless `hides_active`, as
+  // Chrome's browser has it but for a new page of the same site, which commits
+  // in the same process. Returns whether it goes into the cache: a listener
+  // may keep it out after all, which unloads it with no more events, as Chrome
+  // evicts it once it has stored it.
   bool LeaveForBackForwardCache(Document& document,
                                 uint64_t next_browsing_instance,
-                                Leaving leaving);
+                                Leaving leaving,
+                                bool hides_active);
+  // The back/forward cache keeps the document of `window`, or no longer does:
+  // once it does, who asks for a lock that the window holds evicts it.
+  // `stay` is its stay as the lock service has it.
+  void SetLocksInactive(Window& window, scoped_refptr<LockStay> stay);
+  static void SetLocksActive(Window& window, scoped_refptr<LockStay> stay);
   // Whether the browser ignores what the old document asks as it leaves, which
   // lets it go if the cache has it already.
   bool IgnoresLeavingDocument();
@@ -473,6 +576,8 @@ class PageFrame final : public NavigationClient, public Frame {
   void EndRestore();
   // Freezes what runs in `stored`'s context, which waits until it thaws.
   static void Freeze(StoredDocument& stored);
+  // Frames come again to the restored document `document`.
+  void ResumeAnimationFrames(uint64_t document);
 
   // Makes a new context, whose window has an empty document at `url`, the
   // response of navigation `navigation`, in place of the current one, tells
@@ -1035,6 +1140,9 @@ class PageFrame final : public NavigationClient, public Frame {
   bool replacement_has_record_ = false;
   // The records that the Session keeps for the history.
   std::set<uint64_t> held_records_;
+  // The stay of the document that LeaveForBackForwardCache() leaves, as the
+  // lock service has it, which StoreDocument() takes.
+  scoped_refptr<LockStay> leaving_lock_stay_;
   // The documents that the back/forward cache keeps, the newest first, and
   // the one that the traversal that waits may restore, which stays until
   // the traversal ends.

@@ -1,3 +1,9 @@
+// Copyright 2015 The Chromium Authors
+// Copyright 2016 The Chromium Authors
+// Copyright 2017 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // Media Capture and Streams' MediaDevices, navigator.mediaDevices:
 // enumerateDevices() as Chrome answers a page with no permission to capture,
 // one entry of each kind of device that the Machine has. Capturing and its

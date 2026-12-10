@@ -1,3 +1,7 @@
+// Copyright 2019 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // Cross-Origin-Resource-Policy, as Chrome's network service checks it on each
 // response and redirect of a request of mode no-cors from another origin, with
 // the embedder policy and the document isolation policy of the document or

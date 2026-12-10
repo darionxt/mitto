@@ -1,3 +1,7 @@
+// Copyright 2026 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // PermissionsPolicyParser: the parser of an iframe's allow attribute, which
 // reads Feature Policy's syntax, and of what the library has read of a
 // response's headers.

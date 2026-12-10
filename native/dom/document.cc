@@ -1,3 +1,30 @@
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+//           (C) 2001 Dirk Mueller (mueller@kde.org)
+//           (C) 2006 Alexey Proskuryakov (ap@webkit.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2011, 2012 Apple Inc. All
+// rights reserved.
+// Copyright (C) 2008, 2009 Torch Mobile Inc. All rights reserved.
+// (http://www.torchmobile.com/)
+// Copyright (C) 2008, 2009, 2011, 2012 Google Inc. All rights reserved.
+// Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies)
+// Copyright (C) Research In Motion Limited 2010-2011. All rights reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+
 #include "mitto/dom/document.h"
 
 #include <algorithm>
@@ -76,6 +103,7 @@
 #include "mitto/dom/processing_instruction.h"
 #include "mitto/dom/qualified_name.h"
 #include "mitto/dom/range.h"
+#include "mitto/dom/render_blocking_resource_manager.h"
 #include "mitto/dom/resource_fetcher.h"
 #include "mitto/dom/sanitizer.h"
 #include "mitto/dom/script_forbidden_scope.h"
@@ -313,12 +341,12 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(script_runner_);
   visitor->Trace(fetcher_);
   current_script_stack_.Trace(visitor);
-  pending_render_blocking_scripts_.Trace(visitor);
   visitor->Trace(template_document_);
   visitor->Trace(template_document_host_);
   visitor->Trace(implementation_);
   visitor->Trace(traversals_);
   visitor->Trace(plugin_updates_);
+  visitor->Trace(render_blocking_resource_manager_);
   visitor->Trace(parser_);
   visitor->Trace(load_timing_);
   popover_auto_stack_.Trace(visitor);
@@ -637,6 +665,12 @@ void Document::SetWindow(Window* window) {
   }
   window_ = window;
   creator_ = nullptr;
+  // Blink makes the manager with an HTML document of a window, which a
+  // Page's document is from when it is first given its window.
+  if (window && is_html_ && !render_blocking_resource_manager_) {
+    render_blocking_resource_manager_ =
+        bindings::MakeGarbageCollected<RenderBlockingResourceManager>(*this);
+  }
 }
 
 mitto::CustomElementRegistry* Document::WindowCustomElementRegistry() const {
@@ -2454,38 +2488,17 @@ void Document::WillInsertBody() {
   BeginLifecycleUpdatesIfRenderingReady();
 }
 
-void Document::AddPendingRenderBlockingScript(Element& script) {
-  // Blink makes the manager for an HTML document of a window, which takes
-  // scripts until the body is there.
-  if (!window_ || !is_html_ || Body()) {
-    return;
-  }
-  pending_render_blocking_scripts_.push_back(&script);
-}
-
-void Document::RemovePendingRenderBlockingScript(Element& script) {
-  bool found = false;
-  pending_render_blocking_scripts_.EraseIf([&script, &found](Element* item) {
-    found |= item == &script;
-    // One that the collector took has gone too, as from Blink's set.
-    return item == &script || !item;
-  });
-  // Document::RenderBlockingResourceUnblocked().
-  if (found && Body()) {
+void Document::RenderBlockingResourceUnblocked() {
+  if (Body()) {
     BeginLifecycleUpdatesIfRenderingReady();
   }
 }
 
-bool Document::AddPendingRenderBlockingSheet(Element& owner) {
-  if (!window_ || !is_html_ || Body()) {
-    return false;
-  }
-  pending_render_blocking_scripts_.push_back(&owner);
-  return true;
-}
-
 void Document::AddPendingBlockingSheet(Element& owner, PendingSheetType type) {
-  const bool is_render_blocking = AddPendingRenderBlockingSheet(owner);
+  RenderBlockingResourceManager* const manager =
+      render_blocking_resource_manager_.Get();
+  const bool is_render_blocking =
+      manager && manager->AddPendingStylesheet(owner);
   if (type != PendingSheetType::kBlocking) {
     return;
   }
@@ -2503,18 +2516,10 @@ void Document::AddPendingBlockingSheet(Element& owner, PendingSheetType type) {
 
 void Document::RemovePendingBlockingSheet(Element& owner,
                                           PendingSheetType type) {
-  bool was_render_blocking = false;
-  pending_render_blocking_scripts_.EraseIf(
-      [&owner, &was_render_blocking](Element* item) {
-        if (item != &owner || was_render_blocking) {
-          return !item;
-        }
-        was_render_blocking = true;
-        return true;
-      });
-  if (was_render_blocking && Body()) {
-    BeginLifecycleUpdatesIfRenderingReady();
-  }
+  RenderBlockingResourceManager* const manager =
+      render_blocking_resource_manager_.Get();
+  const bool was_render_blocking =
+      manager && manager->RemovePendingStylesheet(owner);
   if (type != PendingSheetType::kBlocking) {
     return;
   }
@@ -2549,25 +2554,20 @@ void Document::RemovePendingBlockingSheet(Element& owner,
 }
 
 bool Document::HaveRenderBlockingStylesheetsLoaded() const {
-  // The list holds the scripts that block rendering too, which the style
-  // sheets' owners, link and style elements, are told from.
-  for (const Element* const item :
-       pending_render_blocking_scripts_.ToVector()) {
-    if (item && !item->HasHTMLTagName(u"script")) {
-      return false;
-    }
-  }
-  return true;
+  return !render_blocking_resource_manager_ ||
+         !render_blocking_resource_manager_->HasPendingStylesheets();
+}
+
+bool Document::HaveRenderBlockingResourcesLoaded() const {
+  return !render_blocking_resource_manager_ ||
+         !render_blocking_resource_manager_->HasRenderBlockingResources();
 }
 
 void Document::BeginLifecycleUpdatesIfRenderingReady() {
-  if (!window_) {
+  if (!window_ || !HaveRenderBlockingResourcesLoaded()) {
     return;
   }
-  pending_render_blocking_scripts_.EraseIf([](Element* item) { return !item; });
-  if (pending_render_blocking_scripts_.empty()) {
-    window_->BeginLifecycleUpdates();
-  }
+  window_->BeginLifecycleUpdates();
 }
 
 void Document::CheckCompleted() {

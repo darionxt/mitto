@@ -1,3 +1,7 @@
+// Copyright 2021 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The HTML Standard's Navigation, the window's navigation, as Blink's
 // NavigationApi has it: the document's entries of its tab's session history,
 // the ones before it of its origin that the Page carries from the document

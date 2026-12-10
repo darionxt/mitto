@@ -1,3 +1,31 @@
+// Copyright (C) 2008 Apple Inc. All Rights Reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+// 1. Redistributions of source code must retain the above copyright
+//    notice, this list of conditions and the following disclaimer.
+// 2. Redistributions in binary form must reproduce the above copyright
+//    notice, this list of conditions and the following disclaimer in the
+//    documentation and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE COMPUTER, INC. ``AS IS'' AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+// PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL APPLE COMPUTER, INC. OR
+// CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+// EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+// PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+// PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
+// OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright 2018 The Chromium Authors
+// Copyright 2013 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
 #include "mitto/dom/message_port.h"
 
 #include <array>
@@ -500,6 +528,7 @@ void MessagePort::Entangle(MessagePortChannel channel,
 MessagePortChannel MessagePort::Disentangle() {
   ++generation_;
   pending_dispatch_tasks_ = 0;
+  dispatches_waiting_ = 0;
   if (MessagePort* const entangled = initially_entangled_port_.Get()) {
     entangled->OnEntangledPortDisconnected();
   }
@@ -625,14 +654,11 @@ void MessagePort::RunReadTask(
   if (counted) {
     --port->pending_dispatch_tasks_;
   }
-  // The messages of a window that the back/forward cache keeps wait until it
-  // comes back, as the tasks of Blink's frozen frame do.
+  // A port reads on while the back/forward cache keeps its window, as Blink's
+  // does on TaskType::kBackForwardCachePostedMessage, and runs no script.
   if (ExecutionContext* const context = port->context_.Get();
       context && context->IsInBackForwardCache()) {
-    context->HoldTask(TaskType::kPostedMessage,
-                      base::BindOnce(&MessagePort::RunReadTask,
-                                     std::move(port_handle), generation,
-                                     /*counted=*/false));
+    port->ReadAvailableMessage();
     return;
   }
   RunInContext(port->context_.Get(), [&] { port->ReadAvailableMessage(); });
@@ -654,7 +680,7 @@ void MessagePort::ReadAvailableMessage() {
     return;
   }
   const uint64_t generation = generation_;
-  DispatchMessageEvent(*std::move(message));
+  Accept(*std::move(message));
   // A listener may have closed or transferred the port.
   if (generation != generation_ || !IsEntangled()) {
     return;
@@ -669,6 +695,31 @@ void MessagePort::ReadAvailableMessage() {
     PostReadTask(cppgc::subtle::WeakCrossThreadPersistent<MessagePort>(this),
                  generation_, /*counted=*/true);
   }
+}
+
+// Accept(): a message that comes while the back/forward cache keeps the window
+// is posted again, to the queue that waits with it.
+void MessagePort::Accept(TransferableMessage message) {
+  ExecutionContext* const context = context_.Get();
+  if (!context ||
+      (!context->IsInBackForwardCache() && dispatches_waiting_ == 0)) {
+    DispatchMessageEvent(std::move(message));
+    return;
+  }
+  ++dispatches_waiting_;
+  PostTaskInContext(context, TaskType::kPostedMessage,
+                    base::BindOnce(
+                        [](const cppgc::WeakPersistent<MessagePort>& port,
+                           uint64_t generation, TransferableMessage message) {
+                          // None if the port has been closed or transferred
+                          // since.
+                          if (port && port->generation_ == generation) {
+                            --port->dispatches_waiting_;
+                            port->DispatchMessageEvent(std::move(message));
+                          }
+                        },
+                        cppgc::WeakPersistent<MessagePort>(this), generation_,
+                        std::move(message)));
 }
 
 // CreateMessageEvent(): a messageerror event for a value that this context may

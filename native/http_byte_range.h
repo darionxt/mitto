@@ -1,3 +1,9 @@
+// Copyright 2011 The Chromium Authors
+// Copyright 2009 The Chromium Authors
+// Copyright 2012 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // A range of bytes that a Range header asks for, as //net's HttpByteRange
 // holds it, and the Fetch Standard's single-range parser, as //net's
 // HttpUtil::ParseFetchSingleRange() runs it for a blob: URL's loader in

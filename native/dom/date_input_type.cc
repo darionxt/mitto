@@ -58,6 +58,15 @@ StepRange DateInputType::CreateStepRange(
       Decimal::FromDouble(DateComponents::MaximumDate()), step_description);
 }
 
+void DateInputType::WarnIfValueIsInvalid(std::u16string_view value) const {
+  if (value != GetElement().SanitizeValue(value)) {
+    AddWarningToConsole(
+        "The specified value {} does not conform to the required format, "
+        "\"yyyy-MM-dd\".",
+        value);
+  }
+}
+
 bool DateInputType::ParseToDateComponentsInternal(std::u16string_view string,
                                                   DateComponents* out) const {
   DCHECK(out);

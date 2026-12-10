@@ -1,3 +1,9 @@
+// Copyright 2013 The Chromium Authors
+// Copyright 2026 The Chromium Authors
+// Copyright 2019 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
 #include "mitto/page/script_runner.h"
 
 #include <array>
@@ -104,7 +110,7 @@ bool GenerateEntropy(unsigned char* buffer, size_t size) {
   return true;
 }
 
-// Upstream: services/network/public/cpp/is_potentially_trustworthy.cc
+// Upstream: net/base/is_potentially_trustworthy.cc
 bool IsOriginPotentiallyTrustworthy(const url::Origin& origin) {
   if (origin.opaque()) {
     return false;

@@ -1,3 +1,7 @@
+// Copyright 2024 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // IndexedDB's IDBRecord, as Blink's: a record that getAllRecords() of an
 // object store or an index gives, with its primary key, its value, and its
 // key, which is the index key of an index's record and the primary key of an

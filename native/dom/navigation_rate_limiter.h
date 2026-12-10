@@ -1,3 +1,7 @@
+// Copyright 2018 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // Blink's NavigationRateLimiter: at most 200 navigations of a frame in 10
 // seconds, which location's setters, the history API and the Navigation API
 // share, and a warning in the console for the first one past that in each

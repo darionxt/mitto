@@ -1,3 +1,7 @@
+// Copyright 2020 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // Event Timing's EventCounts, performance.eventCounts: how many events of each
 // type that it counts the document has dispatched, which for a Page is none of
 // each, since nothing dispatches input. Its entries come in the order Blink's

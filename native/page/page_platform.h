@@ -1,3 +1,8 @@
+// Copyright 2014 The Chromium Authors
+// Copyright 2017 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The Page program's v8::Platform, as gin's V8Platform is Chrome's renderers':
 // V8's tasks for the main thread are tasks of the Page's event loop, on the
 // main thread's task runner, those for a dedicated worker's isolate tasks of

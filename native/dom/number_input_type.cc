@@ -84,6 +84,14 @@ std::u16string NumberInputType::SanitizeValue(
              : std::u16string();
 }
 
+void NumberInputType::WarnIfValueIsInvalid(std::u16string_view value) const {
+  if (value.empty() || !GetElement().SanitizeValue(value).empty()) {
+    return;
+  }
+  AddWarningToConsole(
+      "The specified value {} cannot be parsed, or is out of range.", value);
+}
+
 bool NumberInputType::SupportsPlaceholder() const {
   return true;
 }

@@ -1,3 +1,7 @@
+// Copyright 2017 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // navigator.locks: the Web Locks API of a window or a worker, as Blink's
 // LockManager runs it over the Page's LockService. A request checks its
 // options, waits for the first answer about storage access, which the browser
@@ -61,6 +65,14 @@ class LockManager final : public bindings::ScriptWrappable {
 
   // `lock` no longer holds its lock.
   void OnLockReleased(Lock* lock);
+
+  // The back/forward cache keeps the window for its stay `stay`, and `evict`
+  // lets it go, on any thread, once a client asks for a lock that it holds,
+  // until SetActive(), or until Reactivate() takes it back unless a request
+  // has evicted it already, which it returns.
+  void SetInactive(scoped_refptr<LockStay> stay, base::RepeatingClosure evict);
+  void SetActive(scoped_refptr<LockStay> stay);
+  bool Reactivate(LockStay& stay);
 
  private:
   class Connection;

@@ -1,3 +1,14 @@
+// Copyright 2014 The Chromium Authors
+// Copyright 2024 The Chromium Authors
+// Copyright 2017 The Chromium Authors
+// Copyright 2019 The Chromium Authors
+// Copyright 2023 The Chromium Authors
+// Copyright 2020 The Chromium Authors
+// Copyright 2018 The Chromium Authors
+// Copyright 2021 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The Credential Management API's CredentialsContainer, navigator.credentials,
 // whose get() gives what Chrome gives a top-level document of a new profile:
 // no saved password or passkey, no phone that forwards texts, and no user

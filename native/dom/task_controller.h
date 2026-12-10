@@ -1,3 +1,7 @@
+// Copyright 2019 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // Prioritized Task Scheduling's TaskController, as Blink's DOMTaskController:
 // an AbortController whose signal is a TaskSignal of the priority it is made
 // with. setPriority() is a Known Gap.

@@ -1,3 +1,7 @@
+# Copyright 2018 The Chromium Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file of Chromium's source tree.
+
 """What each member whose behaviour the Runtime lacks does: the rules of docs/runtime.md, "What a Known Gap does".
 
 A Known Gap runs Chrome's checks and converts its arguments, tells the Session, and gives its type's default. The

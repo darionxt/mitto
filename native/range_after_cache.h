@@ -1,3 +1,7 @@
+// Copyright 2012 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
 #ifndef MITTO_RANGE_AFTER_CACHE_H_
 #define MITTO_RANGE_AFTER_CACHE_H_
 

@@ -1,3 +1,7 @@
+// Copyright 2020 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // What the sandbox of a frame withholds from its documents:
 // network::mojom::WebSandboxFlags, a bit for each, and the parser of an
 // iframe's sandbox attribute, whose tokens each allow what they name.

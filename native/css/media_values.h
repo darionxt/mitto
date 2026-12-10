@@ -1,3 +1,7 @@
+// Copyright 2014 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // What a media query's features read of the page, its window and its
 // machine, as Blink's MediaValues gives it to the evaluator. Blink reads a
 // frame's view and settings; a Page fills this from its start message, which

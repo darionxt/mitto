@@ -1,3 +1,25 @@
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+//           (C) 2001 Dirk Mueller (mueller@kde.org)
+// Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights
+// reserved.
+// Copyright (C) 2008 Nikolas Zimmermann <zimmermann@kde.org>
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+
 #include "mitto/dom/html_script_element.h"
 
 #include "base/strings/string_split.h"
@@ -9,6 +31,7 @@
 #include "mitto/bindings/v8_html_script_element.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/event.h"
+#include "mitto/dom/render_blocking_resource_manager.h"
 #include "mitto/dom/script_loader.h"
 #include "mitto/dom/trusted_types_util.h"
 #include "url/gurl.h"
@@ -254,8 +277,9 @@ bool HTMLScriptElement::NomoduleAttributeValue() const {
 }
 
 bool HTMLScriptElement::IsPotentiallyRenderBlocking() const {
-  if (const std::optional<std::u16string> blocking =
-          GetAttribute(u"blocking")) {
+  // The attribute of no namespace that `blocking` reflects, as Blink's
+  // BlockingAttribute::HasRenderToken() reads it.
+  if (const std::u16string* const blocking = FindAttribute(u"blocking")) {
     for (const std::u16string_view token :
          base::SplitStringPiece(*blocking, u" \t\n\f\r", base::KEEP_WHITESPACE,
                                 base::SPLIT_WANT_NONEMPTY)) {
@@ -293,8 +317,10 @@ void HTMLScriptElement::RemovedFrom(Node& insertion_point) {
   // Blink's RemovedFrom(), while the element is still its document's, before
   // another document adopts it. A script that moveBefore() moves keeps
   // blocking.
-  if (!GetDocument().StatePreservingAtomicMoveInProgress()) {
-    GetDocument().RemovePendingRenderBlockingScript(*this);
+  RenderBlockingResourceManager* const manager =
+      GetDocument().GetRenderBlockingResourceManager();
+  if (manager && !GetDocument().StatePreservingAtomicMoveInProgress()) {
+    manager->RemovePendingScript(*this);
   }
 }
 
@@ -326,8 +352,12 @@ void HTMLScriptElement::AttributeChanged(const QualifiedName& name,
     loader_->HandleSourceAttribute(new_value ? *new_value : std::u16string());
   } else if (name.local_name == u"async") {
     loader_->HandleAsyncAttribute();
-  } else if (name.local_name == u"blocking" && !IsPotentiallyRenderBlocking()) {
-    GetDocument().RemovePendingRenderBlockingScript(*this);
+  } else if (name.local_name == u"blocking") {
+    RenderBlockingResourceManager* const manager =
+        GetDocument().GetRenderBlockingResourceManager();
+    if (manager && !IsPotentiallyRenderBlocking()) {
+      manager->RemovePendingScript(*this);
+    }
   }
 }
 
