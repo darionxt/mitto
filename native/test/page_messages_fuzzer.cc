@@ -108,6 +108,11 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
           CHECK(!frame->request.reports_upload ||
                 (frame->request.kind == mitto::PageRequestKind::kXhr &&
                  frame->request.body && !frame->request.synchronous));
+          // Only a subresource's GET may take a stale response.
+          CHECK(!frame->request.allows_stale ||
+                (frame->request.method == "GET" &&
+                 frame->request.kind != mitto::PageRequestKind::kNavigation &&
+                 !mitto::IsFrameNavigationKind(frame->request.kind)));
           // Only a fetch's body streams, and then none comes with it.
           CHECK(!frame->request.streams_body ||
                 (frame->request.kind == mitto::PageRequestKind::kFetch &&

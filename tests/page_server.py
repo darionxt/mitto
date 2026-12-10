@@ -41,7 +41,7 @@ class Route:
     """What the server answers for one path. With `hold`, it answers only once that is set. With `read_hold`, it reads the
     first 64 KiB of a request's body, and the rest only once that is set. With `bodies`, each request takes the next of
     them, in the order the requests came, and `body` once none is left. It sets `written` once it has written a body
-    whole."""
+    whole. With `etag`, it sends that ETag, and answers a request whose If-None-Match names it with a 304 and no body."""
 
     body: bytes = b""
     status: int = 200
@@ -50,6 +50,7 @@ class Route:
     read_hold: threading.Event | None = None
     bodies: list[bytes] = field(default_factory=list[bytes])
     written: threading.Event | None = None
+    etag: str | None = None
 
 
 class RecordingServer:
@@ -76,13 +77,17 @@ class RecordingServer:
                     server.client_ports.append((self.path, self.client_address[1]))
                     server.requested.notify_all()
                     route = server.routes.get(self.path, Route(b"not here", 404, [("Content-Type", "text/plain")]))
-                    body = route.bodies.pop(0) if route.bodies else route.body
+                    not_modified = route.etag is not None and self.headers.get("If-None-Match") == route.etag
+                    body = b"" if not_modified else route.bodies.pop(0) if route.bodies else route.body
                 if route.hold is not None:
                     route.hold.wait(TIMEOUT_SECONDS)
-                self.send_response(route.status)
+                self.send_response(304 if not_modified else route.status)
                 for name, value in route.headers:
                     self.send_header(name, value)
-                self.send_header("Content-Length", str(len(body)))
+                if route.etag is not None:
+                    self.send_header("ETag", route.etag)
+                if not not_modified:
+                    self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
                 self.wfile.write(body)
                 if route.written is not None:

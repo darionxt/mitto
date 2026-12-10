@@ -100,6 +100,7 @@
 #include <string_view>
 #include <vector>
 
+#include "base/functional/callback.h"
 #include "base/time/time.h"
 #include "mitto/dom/content_security_policy.h"
 #include "mitto/dom/subresource_integrity.h"
@@ -359,6 +360,11 @@ struct FetchRequestData {
   // Whether the Session upgrades its redirects to http: URLs, as
   // MixedContentChecker::UpgradeInsecureRequest() said.
   bool upgrade_if_insecure = false;
+  // Whether its response's body goes to the page as a stream, as fetch()'s
+  // does (ResourceRequest's UseStreamOnResponse()), which a stale
+  // revalidation, whose request is a copy of it, then never reads: it never
+  // ends, and adds no entry to the Performance Timeline.
+  bool use_stream_on_response = false;
 };
 
 // What a redirect of a request is held to, which its fetcher keeps from its
@@ -461,6 +467,12 @@ class FetchController {
   virtual ~FetchController() = default;
 };
 
+// What sends the stale revalidation of a request, as Blink's
+// ResourceFetcher::RevalidateStaleResource() does, from a later task, and runs
+// `ended` once the revalidation has ended, as StaleRevalidationResourceClient
+// hears it finish, though not for one that never ends, such as fetch()'s.
+using StaleRevalidator = base::OnceCallback<void(base::OnceClosure ended)>;
+
 // Hears how one request goes. The Fetcher owns it, and destroys it after its
 // end or on Cancel().
 class FetchClient {
@@ -493,6 +505,12 @@ class FetchClient {
   // Whether it is a preload that nothing has used yet, as Blink's
   // Resource::IsUnusedPreload() says, whose redirects report no violation.
   virtual bool IsUnusedPreload() const;
+  // For a request that allowed a stale response, once all of its body has
+  // come, just before OnResponseEnded(0): what sends its stale revalidation,
+  // and whether the HTTP cache answered it, or a redirect on its way, with a
+  // stale response and asks for one. The default sends it then, as
+  // ResourceFetcher::HandleLoaderFinish() schedules it.
+  virtual void OnStaleRevalidator(StaleRevalidator revalidator, bool requested);
 };
 
 class Fetcher {

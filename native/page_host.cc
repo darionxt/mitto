@@ -1824,6 +1824,11 @@ class PageHost::Request final : public RequestClient {
   }
   uint32_t redirect_count() const { return redirect_count_; }
   bool cross_origin_redirect() const { return cross_origin_redirect_; }
+  // Whether the HTTP cache answered a redirect that it followed with a stale
+  // response, and asks for a revalidation.
+  bool async_revalidation_requested() const {
+    return async_revalidation_requested_;
+  }
   base::TimeTicks last_redirect_end() const { return last_redirect_end_; }
   const RequestTotals& totals() const { return totals_; }
 
@@ -1875,6 +1880,8 @@ class PageHost::Request final : public RequestClient {
     }
     cross_origin_redirect_ =
         cross_origin_redirect_ || !url::IsSameOriginWith(from, to);
+    async_revalidation_requested_ =
+        async_revalidation_requested_ || event.async_revalidation_requested;
     last_redirect_end_ = event.load_timing.receive_headers_end;
     // CrossOriginOpenerPolicyStatus::SanitizeResponse() drops the COOP of
     // each of a navigation's responses at a URL that is not potentially
@@ -2212,6 +2219,7 @@ class PageHost::Request final : public RequestClient {
   bool timing_tainted_ = false;
   uint32_t redirect_count_ = 0;
   bool cross_origin_redirect_ = false;
+  bool async_revalidation_requested_ = false;
   int coop_ignored_ = 0;
   base::TimeTicks last_redirect_end_;
   RequestTotals totals_;
@@ -2767,6 +2775,12 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
   options.fetch->has_user_activation = asked.user_activation;
   options.cache_load_flags = asked.reload ? net::LOAD_VALIDATE_CACHE
                                           : CacheLoadFlags(asked.cache_mode);
+  // GetLoadFlagsForWebUrlRequest(): a request that allows a stale response
+  // lets the HTTP cache answer it with one that its stale-while-revalidate
+  // allows, and ask for the revalidation, which the Page sends.
+  if (asked.allows_stale) {
+    options.cache_load_flags |= net::LOAD_SUPPORT_ASYNC_REVALIDATION;
+  }
   // UpdateLoadFlagsWithCacheFlags(): a navigation's POST validates what the
   // cache holds too.
   if (has_body && (asked.kind == PageRequestKind::kNavigation ||
@@ -4194,6 +4208,10 @@ bool PageHost::StartResponse(Request& request,
     response.redirect_count = request.redirect_count();
     response.cross_origin_redirect = request.cross_origin_redirect();
     response.restarted_for_critical_ch = event.restarted_for_critical_ch;
+    // Resource::StaleRevalidationRequested() reads each hop.
+    response.async_revalidation_requested =
+        event.async_revalidation_requested ||
+        request.async_revalidation_requested();
     response.first_request_start = Microseconds(event.first_request_start);
     response.last_redirect_end = Microseconds(request.last_redirect_end());
     response.critical_ch_restart = Microseconds(event.critical_ch_restart);

@@ -73,6 +73,7 @@
 #include <utility>
 
 #include "base/containers/span.h"
+#include "base/time/time.h"
 
 namespace mitto {
 
@@ -149,9 +150,18 @@ bool IsCorsSafelistedResponseHeaderName(std::string_view name);
 // once. `headers` holds a line feed after each "name: value".
 std::string HeaderField(std::string_view headers, std::string_view name);
 
-// Whether a response's Cache-Control value, `raw_value`, has the directive
-// no-store, as Blink's ParseCacheControlDirectives() finds it.
+// What Blink's ParseCacheControlDirectives() finds of a response's
+// Cache-Control value, `raw_value`: whether it has the directive no-store,
+// and the first max-age and stale-while-revalidate that parse, in seconds,
+// which may be negative.
 // Upstream: third_party/blink/renderer/platform/network/http_parsers.cc
+struct CacheControlDirectives {
+  bool contains_no_store = false;
+  std::optional<base::TimeDelta> max_age;
+  std::optional<base::TimeDelta> stale_while_revalidate;
+};
+CacheControlDirectives ParseCacheControlDirectives(std::string_view raw_value);
+// Whether `raw_value` has the directive no-store.
 bool CacheControlContainsNoStore(std::string_view raw_value);
 
 // Whether one of the lines of `headers` has a Location to go to, which

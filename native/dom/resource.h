@@ -27,12 +27,37 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
+// Copyright (C) 2006, 2008 Apple Inc. All rights reserved.
+// Copyright (C) 2009 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+// 1. Redistributions of source code must retain the above copyright
+//    notice, this list of conditions and the following disclaimer.
+// 2. Redistributions in binary form must reproduce the above copyright
+//    notice, this list of conditions and the following disclaimer in the
+//    documentation and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE COMPUTER, INC. ``AS IS'' AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+// PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL APPLE COMPUTER, INC. OR
+// CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+// EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+// PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+// PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
+// OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
 // What a document fetches for its elements, as Blink's Resource holds it: the
 // request, the response and its body, and the clients that wait for its end.
 // A document's ResourceFetcher makes each and keeps it for reuse.
 //
 // Upstream: third_party/blink/renderer/platform/loader/fetch/resource.h
 // Upstream: third_party/blink/renderer/platform/loader/fetch/resource.cc
+// Upstream: third_party/blink/renderer/platform/loader/fetch/resource_response.cc
 // Upstream: third_party/blink/renderer/core/loader/resource/image_resource.cc
 // Upstream: third_party/blink/renderer/core/loader/resource/svg_document_resource.cc
 // Upstream: third_party/blink/renderer/core/loader/preload_helper.cc
@@ -47,6 +72,7 @@
 #include <vector>
 
 #include "base/functional/callback.h"
+#include "base/time/time.h"
 #include "mitto/dom/fetcher.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/image_header.h"
@@ -167,6 +193,8 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   // lower case, and its body, which an image does not keep.
   const FetchResponseHead& Response() const { return response_; }
   int HttpStatus() const { return response_.status; }
+  // When the response came, as Blink's response_timestamp_ keeps it.
+  base::Time ResponseTime() const { return response_time_; }
   const std::string& MimeType() const { return mime_type_; }
   const std::string& Body() const { return body_; }
 
@@ -215,6 +243,22 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   // Blink's cached_resources_map_ keeps the last resource of each URL.
   uint64_t LastAsked() const { return last_asked_; }
   void SetLastAsked(uint64_t asked) { last_asked_ = asked; }
+  // Resource::ShouldRevalidateStaleResponse(), which a request that uses it
+  // asks: whether its response has outlived its freshness, by Blink's own
+  // reckoning of its age now, and says that stale-while-revalidate lets it be
+  // used, as Blink asks of each response of its redirect chain too, which a
+  // resource here does not keep.
+  bool ShouldRevalidateStaleResponse() const;
+  // Whether its stale revalidation has started, which it has at most once,
+  // and what sends it, once a load that allowed a stale response has ended.
+  bool StaleRevalidationStarted() const { return stale_revalidation_started_; }
+  void SetStaleRevalidationStarted() { stale_revalidation_started_ = true; }
+  void SetStaleRevalidator(StaleRevalidator revalidator) {
+    stale_revalidator_ = std::move(revalidator);
+  }
+  StaleRevalidator TakeStaleRevalidator() {
+    return std::move(stale_revalidator_);
+  }
   // For a blob: URL, how many revokes from another partition it had had as
   // the load started (BlobUrlRegistry::Entry::revokes_from_other_partitions).
   uint32_t BlobUrlRevokes() const { return blob_url_revokes_; }
@@ -257,6 +301,7 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   bool failed_by_import_ = false;
   std::vector<std::string> integrity_report_;
   FetchResponseHead response_;
+  base::Time response_time_;
   std::string mime_type_;
   std::string body_;
   std::optional<ImageHeader> image_;
@@ -270,6 +315,8 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   uint64_t last_asked_ = 0;
   uint32_t blob_url_revokes_ = 0;
   bool blocked_ = false;
+  bool stale_revalidation_started_ = false;
+  StaleRevalidator stale_revalidator_;
   WeakHeapVector<ResourceClient> clients_;
   cppgc::WeakMember<ResourceFetcher> fetcher_;
   base::OnceClosure cancel_load_;

@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "base/memory/raw_ref.h"
+#include "base/memory/weak_ptr.h"
 #include "base/time/time.h"
 #include "mitto/dom/fetcher.h"
 #include "mitto/page/page_requests.h"
@@ -87,6 +88,18 @@ class PageFetcher final : public Fetcher {
   void PrefetchDns(const GURL& url) override;
   void Preconnect(const GURL& url, bool allow_credentials) override;
 
+  // What sends the stale revalidation of `request`, which went with
+  // allows_stale and whose redirects `checks` held, through this fetcher, as
+  // Blink's ResourceFetcher::RevalidateStaleResource() copies the stale
+  // resource's request: at the lowest priority, taking no stale response, and
+  // held to the context's enforced policies again, which report nothing. With
+  // `reads_body`, it adds an entry of initiator type "other" to the
+  // Performance Timeline and ends once all of its body has come; without, as
+  // for a copy of fetch()'s, whose stream nothing reads, neither.
+  StaleRevalidator StaleRevalidatorFor(PageRequest request,
+                                       const FetchRedirectChecks& checks,
+                                       bool reads_body);
+
  private:
   class Request;
 
@@ -96,6 +109,17 @@ class PageFetcher final : public Fetcher {
 
   // Destroys request `number` and its client.
   void Finished(uint64_t number);
+
+  // ScheduleStaleRevalidate(): the revalidation goes from a later task of the
+  // context's networking task runner, and RevalidateStaleResource() sends it.
+  void ScheduleStaleRevalidation(PageRequest request,
+                                 FetchRedirectChecks checks,
+                                 bool reads_body,
+                                 base::OnceClosure ended);
+  void RevalidateStale(PageRequest request,
+                       FetchRedirectChecks checks,
+                       bool reads_body,
+                       base::OnceClosure ended);
 
   const raw_ref<PageRequests> requests_;
   std::map<uint64_t, std::unique_ptr<Request>> open_;
@@ -108,6 +132,7 @@ class PageFetcher final : public Fetcher {
   // The final URLs of the responses that have come whole, as the Session
   // keeps them for the document.
   std::set<std::string, std::less<>> finished_responses_;
+  base::WeakPtrFactory<PageFetcher> weak_factory_{this};
 };
 
 }  // namespace mitto

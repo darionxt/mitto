@@ -300,6 +300,17 @@ class ResourceFetcher::ResourceLoader final : public FetchClient {
     resource_->ResponseReceived(head, std::move(mime_type));
   }
   bool IsUnusedPreload() const override { return resource_->IsUnusedPreload(); }
+  void OnStaleRevalidator(StaleRevalidator revalidator,
+                          bool requested) override {
+    // The resource keeps it for a later request that uses it.
+    // HandleLoaderFinish() sends it now only if the network asked, not by how
+    // fresh the response is by now, which a response of max-age=0 never is.
+    resource_->SetStaleRevalidator(std::move(revalidator));
+    ResourceFetcher* const fetcher = fetcher_.Get();
+    if (requested && fetcher) {
+      fetcher->ScheduleStaleRevalidate(*resource_);
+    }
+  }
   void OnResponseBody(std::string bytes) override {
     resource_->AppendData(bytes);
     // A resource's body is taken as it comes.
@@ -523,6 +534,10 @@ Resource* ResourceFetcher::MatchPreload(const FetchParameters& params) {
   resource->SetIsUnusedPreload(false);
   if (resource->HttpStatus() == 304) {
     return nullptr;
+  }
+  // RevalidationPolicy::kUse, as for any request that a preload answers.
+  if (resource->ShouldRevalidateStaleResponse()) {
+    ScheduleStaleRevalidate(*resource);
   }
   return resource;
 }
@@ -748,6 +763,11 @@ Resource* ResourceFetcher::RequestUpgradedResource(
       // link preload's, whose integrity result each element honours, but not
       // the scanner's own request for a link, which it returns first.
       existing->SetIsLinkPreload(true);
+    }
+    // RevalidationPolicy::kUse: a resource whose response has gone stale,
+    // though stale-while-revalidate lets it be used, is revalidated.
+    if (existing->ShouldRevalidateStaleResponse()) {
+      ScheduleStaleRevalidate(*existing);
     }
     existing->SetLastAsked(++asks_);
     return existing;
@@ -1044,6 +1064,27 @@ void ResourceFetcher::LoadFinished(Resource& resource) {
   if (was_blocking && document) {
     document->DecrementLoadEventDelayCount();
   }
+}
+
+void ResourceFetcher::ScheduleStaleRevalidate(Resource& resource) {
+  if (resource.StaleRevalidationStarted()) {
+    return;
+  }
+  resource.SetStaleRevalidationStarted();
+  // A resource that the Session did not fetch, such as a blob: URL's, has
+  // none.
+  StaleRevalidator revalidator = resource.TakeStaleRevalidator();
+  if (!revalidator) {
+    return;
+  }
+  std::move(revalidator)
+      .Run(base::BindOnce(
+          [](const cppgc::WeakPersistent<Resource>& stale) {
+            if (stale) {
+              stale->RemoveFromMemoryCache();
+            }
+          },
+          cppgc::WeakPersistent<Resource>(&resource)));
 }
 
 FetchPriority ResourceFetcher::ComputeLoadPriority(

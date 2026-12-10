@@ -26,19 +26,49 @@
 // Copyright 2018 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
+//
+// Copyright (C) 2006, 2008 Apple Inc. All rights reserved.
+// Copyright (C) 2009 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+// 1. Redistributions of source code must retain the above copyright
+//    notice, this list of conditions and the following disclaimer.
+// 2. Redistributions in binary form must reproduce the above copyright
+//    notice, this list of conditions and the following disclaimer in the
+//    documentation and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE COMPUTER, INC. ``AS IS'' AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+// PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL APPLE COMPUTER, INC. OR
+// CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+// EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+// PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+// PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
+// OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "mitto/dom/resource.h"
 
 #include <algorithm>
+#include <optional>
+#include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 #include "base/check.h"
+#include "base/strings/string_number_conversions.h"
+#include "base/time/time.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/bindings/runtime_features.h"
 #include "mitto/dom/pending_script.h"
 #include "mitto/dom/resource_fetcher.h"
+#include "mitto/header_rules.h"
 #include "v8/include/v8-isolate.h"
 
 namespace mitto {
@@ -90,6 +120,73 @@ bool SameMetadata(const std::vector<IntegrityMetadata>& a,
          std::ranges::all_of(b, [&a](const IntegrityMetadata& item) {
            return HasMetadata(a, item);
          });
+}
+
+// ParseDateValueInHeader(): the date of header `name`, by the formats of RFC
+// 2616, where an Expires of "0" has expired.
+std::optional<base::Time> DateHeader(const FetchResponseHead& response,
+                                     std::string_view name) {
+  const std::string value = HeaderField(response.headers, name);
+  if (value.empty()) {
+    return std::nullopt;
+  }
+  if (name == "expires" && value == "0") {
+    return base::Time::Min();
+  }
+  base::Time date;
+  if (!base::Time::FromUTCString(value.c_str(), &date) || date.is_max()) {
+    return std::nullopt;
+  }
+  return date;
+}
+
+// RFC 2616's 13.2.3, as Blink's CurrentAge() reckons it, with no allowance for
+// latency.
+base::TimeDelta CurrentAge(const FetchResponseHead& response,
+                           base::Time response_time) {
+  const std::optional<base::Time> date = DateHeader(response, "date");
+  base::TimeDelta apparent_age;
+  if (date && response_time >= *date) {
+    apparent_age = response_time - *date;
+  }
+  double age_seconds = 0;
+  const std::string age = HeaderField(response.headers, "age");
+  const base::TimeDelta corrected_received_age =
+      base::StringToDouble(age, &age_seconds)
+          ? std::max(apparent_age, base::Seconds(age_seconds))
+          : apparent_age;
+  return corrected_received_age + (base::Time::Now() - response_time);
+}
+
+// RFC 2616's 13.2.4, as Blink's FreshnessLifetime() reckons it.
+base::TimeDelta FreshnessLifetime(const FetchResponseHead& response,
+                                  const CacheControlDirectives& cache_control,
+                                  base::Time response_time) {
+  const GURL url(response.url);
+  // On desktop, local files should be reloaded in case they change.
+  if (url.SchemeIsFile()) {
+    return base::TimeDelta();
+  }
+  // Cache other non-http / non-filesystem resources liberally.
+  if (!url.SchemeIsHTTPOrHTTPS() && !url.SchemeIsFileSystem()) {
+    return base::TimeDelta::Max();
+  }
+  if (cache_control.max_age) {
+    return *cache_control.max_age;
+  }
+  const std::optional<base::Time> expires = DateHeader(response, "expires");
+  const std::optional<base::Time> date = DateHeader(response, "date");
+  const base::Time creation_time = date.value_or(response_time);
+  if (expires) {
+    return *expires - creation_time;
+  }
+  if (const std::optional<base::Time> last_modified =
+          DateHeader(response, "last-modified")) {
+    return (creation_time - *last_modified) * 0.1;
+  }
+  // If no cache headers are present, the specification leaves the decision to
+  // the UA. Other browsers seem to opt for 0.
+  return base::TimeDelta();
 }
 
 }  // namespace
@@ -158,6 +255,7 @@ void Resource::Block() {
 }
 
 void Resource::ResponseReceived(FetchResponseHead head, std::string mime_type) {
+  response_time_ = base::Time::Now();
   response_ = std::move(head);
   mime_type_ = std::move(mime_type);
   for (ResourceClient* client : clients_.ToVector()) {
@@ -165,6 +263,18 @@ void Resource::ResponseReceived(FetchResponseHead head, std::string mime_type) {
       client->ResponseReceived(*this);
     }
   }
+}
+
+bool Resource::ShouldRevalidateStaleResponse() const {
+  const CacheControlDirectives cache_control = ParseCacheControlDirectives(
+      HeaderField(response_.headers, "cache-control"));
+  // CacheControlStaleWhileRevalidate(): none, or a negative one, is 0.
+  if (!cache_control.stale_while_revalidate ||
+      !cache_control.stale_while_revalidate->is_positive()) {
+    return false;
+  }
+  return CurrentAge(response_, response_time_) >
+         FreshnessLifetime(response_, cache_control, response_time_);
 }
 
 void Resource::AppendData(const std::string& bytes) {

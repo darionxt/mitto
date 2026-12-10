@@ -237,6 +237,12 @@ class ResourceFetcher final : public cppgc::GarbageCollected<ResourceFetcher> {
   // The fetch of `resource` has ended, and lets the load event go if it held
   // it back.
   void LoadFinished(Resource& resource);
+  // ScheduleStaleRevalidate(): sends the stale revalidation of `resource`, once
+  // at most, after which it leaves the memory cache, as
+  // StaleRevalidationResourceClient removes it, so the next request of its URL
+  // goes to the Session, whose HTTP cache the revalidation has brought up to
+  // date.
+  void ScheduleStaleRevalidate(Resource& resource);
   // MakePreloadedResourceBlockIfNeeded(): a link preload that a request of
   // a load-blocking type takes while it loads holds the load event back.
   void MakePreloadedResourceBlockIfNeeded(Resource& resource,

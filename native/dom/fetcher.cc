@@ -88,6 +88,7 @@
 #include <algorithm>
 #include <utility>
 
+#include "base/functional/callback_helpers.h"
 #include "base/notreached.h"
 #include "base/strings/string_split.h"
 #include "base/strings/string_util.h"
@@ -409,6 +410,13 @@ bool FetchClient::IsUnusedPreload() const {
 
 bool FetchClient::EndsAsFrameGoes() const {
   return false;
+}
+
+void FetchClient::OnStaleRevalidator(StaleRevalidator revalidator,
+                                     bool requested) {
+  if (requested) {
+    std::move(revalidator).Run(base::DoNothing());
+  }
 }
 
 }  // namespace mitto
