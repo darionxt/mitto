@@ -621,6 +621,7 @@ class TypeMapper:
     def _register_union(self, idl_type: IdlType, where: str) -> None:
         handled = (
             TypeKind.BOOLEAN,
+            TypeKind.CALLBACK_FUNCTION,
             TypeKind.DICTIONARY,
             TypeKind.FLOATING_POINT,
             TypeKind.INTEGER,
@@ -686,6 +687,9 @@ class TypeMapper:
         if member.kind is TypeKind.BUFFER_SOURCE:
             # The buffer or the view, as the call reads it.
             return f"v8::Local<v8::{member.name}>"
+        if member.kind is TypeKind.CALLBACK_FUNCTION:
+            # The function that a page gave, as Blink's union holds its callback function's object.
+            return "v8::Local<v8::Function>"
         if member.kind in (TypeKind.SEQUENCE, TypeKind.RECORD):
             return self.value_type(member, "a union")
         return member.name

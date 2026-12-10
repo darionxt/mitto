@@ -199,9 +199,11 @@ LinkRelAttribute::LinkRelAttribute(std::u16string_view rel) {
       // that the relations name is the link's, as Blink keeps one.
       is_icon = true;
       is_touch_icon = false;
+      is_touch_precomposed_icon = false;
     } else if (link_type == u"apple-touch-icon" ||
                link_type == u"apple-touch-icon-precomposed") {
       is_touch_icon = true;
+      is_touch_precomposed_icon = link_type == u"apple-touch-icon-precomposed";
       is_icon = false;
     } else if (link_type == u"prefetch") {
       is_link_prefetch = true;
@@ -344,7 +346,9 @@ void HTMLLinkElement::Process(bool media_change) {
         StripHTMLSpaces(AttributeOrEmpty(*this, u"href"));
     const GURL url = href.empty() ? GURL() : GetDocument().CompleteUrl(href);
     if (url.is_valid()) {
-      if (!ShouldLoadLink()) {
+      // HTMLLinkElement::ShouldLoadLink() also refuses a URL that may be
+      // dangling markup.
+      if (!ShouldLoadLink() || ExecutionContext::BlocksDanglingMarkup(url)) {
         return;
       }
       Window* const window = GetDocument().ExecutionContextWindow();
@@ -357,6 +361,7 @@ void HTMLLinkElement::Process(bool media_change) {
               url, url, ContentSecurityPolicy::RedirectStatus::kNoRedirect)) {
         return;
       }
+      GetDocument().UpdateFaviconURL();
     }
   }
   // LinkLoader::LoadLink(), unless the link has a sheet: what it preloaded

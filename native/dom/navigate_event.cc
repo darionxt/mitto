@@ -25,6 +25,7 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/form_data.h"
+#include "mitto/dom/frame.h"
 #include "mitto/dom/navigation.h"
 #include "mitto/dom/navigation_destination.h"
 #include "mitto/dom/navigation_precommit_controller.h"
@@ -440,6 +441,8 @@ void NavigateEvent::MaybeCommitImmediately() {
     CommitNow();
     return;
   }
+  // The frame's progress starts for the precommit handlers.
+  window_->Navigation()->StartProgress();
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
   std::vector<v8::TracedReference<v8::Function>> handlers;
   handlers.swap(precommit_handlers_);
@@ -478,6 +481,8 @@ void NavigateEvent::CommitNow() {
   }
   intercept_state_ = InterceptState::kCommitted;
   Navigation* const navigation = window_->Navigation();
+  // DocumentLoader::UpdateForSameDocumentNavigation() starts it otherwise.
+  navigation->StartProgress();
   // popstate for a traversal, and for a navigation to a fragment that no
   // navigate() asked for.
   const bool traverse = load_type_ == FrameLoadType::kBackForward;
@@ -542,6 +547,10 @@ void NavigateEvent::ReactDone(bool fulfilled, v8::Local<v8::Value> reason) {
   } else {
     Abort(reason);
   }
+  // FrameLoader::DidFinishNavigation(), which completes the frame's progress.
+  if (window_ && window_->HasContext()) {
+    window_->Navigation()->DidFinishNavigation();
+  }
 }
 
 void NavigateEvent::Abort(v8::Local<v8::Value> reason) {
@@ -553,6 +562,17 @@ void NavigateEvent::Abort(v8::Local<v8::Value> reason) {
   controller_->Abort(reason);
   if (navigation->OngoingNavigateEvent() == previous) {
     navigation->ClearOngoingNavigateEvent(previous);
+  }
+  // The frame's progress completes for a navigation that committed, or that
+  // its precommit handlers hold, unless a listener canceled it; a scrolled
+  // one leaves it to the frame.
+  if (!DefaultPrevented() && window_->HasContext()) {
+    const Frame* const frame = window_->GetFrame();
+    if (intercept_state_ == InterceptState::kCommitted ||
+        (intercept_state_ == InterceptState::kIntercepted &&
+         (navigation->HoldsProgress() || (frame && frame->IsLoading())))) {
+      navigation->CompleteProgress();
+    }
   }
   navigation->DidAbort(reason);
 }

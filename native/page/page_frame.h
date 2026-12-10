@@ -935,6 +935,10 @@ class PageFrame final : public NavigationClient, public Frame {
   // Has the parent check whether all of its frames have loaded, once this
   // frame no longer loads.
   void LetParentCheckCompleted();
+  // FrameLoader::DidFinishNavigation(): completes the frame's progress that
+  // the Navigation API holds once the frame loads nothing, which tells of the
+  // top-level document's icons again.
+  void CompleteNavigationProgress();
   // NavigationRequest::RenderFallbackContentForObjectTag(): from a later task,
   // as the parent's renderer hears it, the frame's element shows its fallback
   // content, while the frame still loads.
