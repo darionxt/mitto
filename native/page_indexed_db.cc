@@ -239,7 +239,7 @@ class PageIndexedDb::DatabaseCallbacks final
     PageIndexedDbCallback callback;
     callback.op = IndexedDbCallbackOp::kAbort;
     callback.transaction = transaction_id;
-    callback.keeps_client_active = KeepsClientActiveWithout(transaction_id);
+    callback.keeps_client_active = KeepsClientActive();
     callback.error = code;
     callback.message = message;
     Send(std::move(callback));
@@ -252,7 +252,7 @@ class PageIndexedDb::DatabaseCallbacks final
     PageIndexedDbCallback callback;
     callback.op = IndexedDbCallbackOp::kComplete;
     callback.transaction = transaction_id;
-    callback.keeps_client_active = KeepsClientActiveWithout(transaction_id);
+    callback.keeps_client_active = KeepsClientActive();
     Send(std::move(callback));
   }
 
@@ -272,16 +272,15 @@ class PageIndexedDb::DatabaseCallbacks final
   }
 
  private:
-  // What the engine's RemoveTransaction() leaves of the version change's hold
-  // as the transaction goes, just after this: a transaction that started
-  // after a wait only starts in a later task, so nothing changes it between.
-  bool KeepsClientActiveWithout(uint64_t transaction) const {
+  // What the engine left of the version change's hold as the transaction
+  // finished, just before this.
+  bool KeepsClientActive() const {
     if (!Owned()) {
       return false;
     }
     const auto found = host_->connections_.find(connection_);
     return found != host_->connections_.end() && found->second &&
-           found->second->KeepsClientActiveWithout(transaction);
+           found->second->KeepsClientActive();
   }
 
   // Whether the Page still has the connection: its numbers are its open's,

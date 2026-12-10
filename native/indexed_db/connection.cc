@@ -401,24 +401,25 @@ void IndexedDbConnection::DidBecomeInactive() {
 }
 
 void IndexedDbConnection::RemoveTransaction(uint64_t id) {
-  if (transactions_.erase(id) == 0 || !keeps_client_active_) {
+  transactions_.erase(id);
+}
+
+void IndexedDbConnection::TransactionFinished() {
+  if (!keeps_client_active_) {
     return;
   }
   // Chrome lets go of the handles that keep a client active, the version
   // change's among them, once a transaction goes and none left blocks others.
-  keeps_client_active_ = KeepsClientActiveWithout(id);
-}
-
-bool IndexedDbConnection::KeepsClientActiveWithout(uint64_t id) {
-  if (!KeepsClientActive()) {
-    return false;
-  }
-  for (const auto& [left, transaction] : transactions_) {
-    if (left != id && transaction->IsBlockingOtherClients()) {
-      return true;
+  // It does so as it drops the transaction, which for an abort is a task
+  // after the one that tells the client; the library decides in the task
+  // that tells the Page, so that the Page holds what the library does. A
+  // finished transaction blocks no one, the one that called this included.
+  for (const auto& [id, transaction] : transactions_) {
+    if (transaction->IsBlockingOtherClients()) {
+      return;
     }
   }
-  return false;
+  keeps_client_active_ = false;
 }
 
 void IndexedDbConnection::AbortAllTransactions(IndexedDbException code,

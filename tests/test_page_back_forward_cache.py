@@ -1759,8 +1759,10 @@ def test_a_page_that_heard_of_an_upgrade_and_then_ended_a_transaction_is_kept(
         assert page.evaluate("window.marker") == 1
 
 
+# A transaction that the page aborts ends outside the engine's run of its queue, which drops it a task later.
+@pytest.mark.parametrize("ending", ["complete", "abort"])
 def test_a_page_that_heard_of_an_upgrade_stays_out_while_another_of_its_transactions_blocks_another_page(
-    session: mitto.Session, server: RecordingServer
+    session: mitto.Session, server: RecordingServer, ending: str
 ) -> None:
     kept = [server.page(f"/k{number}", f"<title>K{number}</title>") for number in range(6)]
     first = server.page("/a", "<title>A</title>" + _LOGGING)
@@ -1788,7 +1790,13 @@ def test_a_page_that_heard_of_an_upgrade_stays_out_while_another_of_its_transact
         _poll(other, "log.includes('blocked')")
         # Another transaction that ends keeps the page out all the same, as Chrome keeps its handle while one
         # of the connection's transactions blocks another client.
-        assert page.evaluate(_transaction("s", "readonly"), timeout=TIMEOUT_SECONDS) == "complete"
+        ends = (
+            _transaction("s", "readonly")
+            if ending == "complete"
+            else "new Promise(resolve => { const t = db.transaction('s');"
+            " t.onabort = () => resolve('abort'); t.abort(); })"
+        )
+        assert page.evaluate(ends, timeout=TIMEOUT_SECONDS) == ending
         assert other.evaluate("log") == ["blocked"]
         page.evaluate("location.href = '/b'; 0")
         assert _next_document(page).url == second

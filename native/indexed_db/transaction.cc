@@ -179,6 +179,7 @@ void IndexedDbTransaction::Abort(IndexedDbException code,
     database().metadata() = std::move(*metadata_before_);
     metadata_before_.reset();
   }
+  connection_->TransactionFinished();
   if (IndexedDbDatabaseCallbacks* const callbacks = connection_->callbacks()) {
     callbacks->Abort(id_, code, message);
   }
@@ -253,6 +254,7 @@ bool IndexedDbTransaction::CommitPhaseTwo() {
   CloseOpenCursors();
   locks_holder_.locks.clear();
   metadata_before_.reset();
+  connection_->TransactionFinished();
   if (committed) {
     if (used_) {
       database().bucket().UpdateUsage();
