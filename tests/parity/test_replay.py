@@ -104,14 +104,11 @@ def test_a_page_replays_its_navigations_traversal_forms_workers_requests_and_wha
     through = {name for name, replay in REPLAYS.items() if replay.through_page}
     # The forms that the page's script submits into frames, with no user activation, as a Page's does.
     iframe_forms = {"iframe_form_urlencoded", "iframe_form_multipart", "iframe_form_text", "iframe_form_cross_site"}
-    # The favicon is the browser's, after the document's load event, and the prefetches and the text tracks' preloads
-    # come from links that the document's script adds then.
-    markup = {
-        case.name
-        for case in DOCUMENT_CASES
-        if case.name.startswith("document_")
-        or case.name in {"favicon", "prefetch", "prefetch_cross_site", "preload_track", "preload_track_cross_site"}
-    }
+    # The favicon is the browser's, after the document's load event, and the prefetches, the text tracks' preloads and
+    # the stale revalidations come from what the document's script adds then.
+    after_load = {"favicon", "prefetch", "prefetch_cross_site", "preload_track", "preload_track_cross_site"}
+    after_load |= {"stale_revalidation_script", "stale_revalidation_image"}
+    markup = {case.name for case in DOCUMENT_CASES if case.name.startswith("document_") or case.name in after_load}
 
     assert through == {
         "navigation_location",
