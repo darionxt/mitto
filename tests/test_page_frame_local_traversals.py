@@ -6,7 +6,8 @@ Each test holds a frame's documents to what headless Chrome for Testing 157.0.81
 same page: an about:blank keeps the origin and the policies that it took of the document that started it and takes
 the frame's sandbox as it is now, a data: or blob: URL loads again, from the Blob that the URL names now, and a srcdoc
 loads the iframe's srcdoc with its parent's policies as they are now and the base URL that its entry kept. One table
-holds each traversal among a frame's entries to committing or going nowhere, with the Page running, as Chrome's do.
+holds each traversal among a frame's local entries to committing, as in Chrome, or, where document.open() moved the
+document, to going nowhere, a Known Gap, with the Page running.
 """
 
 import base64
@@ -385,32 +386,48 @@ def test_a_frame_s_about_blank_comes_back_with_the_policy_that_its_csp_attribute
     ]
 
 
-# The first entry of a frame's document that the Page made, by the frame's navigation.
+# The first entry of a frame's document that the Page made, by the frame's navigation. A data: URL's document, whose
+# origin is opaque, tells its parent its URL, as the parent cannot read it, and changes its own URL when the parent asks.
 _LOCAL_DOCUMENTS = {
     "about-blank": "i.src = 'about:blank';",
     "srcdoc": "i.srcdoc = '<p>a';",
-    # Its origin is opaque, so it changes its own URL when its parent asks.
-    "data-url": (
-        "i.src = 'data:text/html,<script>onmessage = (e) => e.data === %22fragment%22 ? location.hash = %22x%22 :"
-        " history.pushState(null, %22%22, location.href + %22%3Fq%22)</scr' + 'ipt>';"
-    ),
+    "data-url": """i.src = 'data:text/html,' + encodeURIComponent(`<script>
+      const report = () => parent.postMessage(location.href, '*');
+      onhashchange = report;
+      onpopstate = report;
+      onmessage = (e) => {
+        if (e.data === 'fragment') {
+          location.hash = 'x';
+        } else {
+          history.pushState(null, '', location.href + '?q');
+          report();
+        }
+      };
+      report();
+    </scr` + 'ipt>');""",
     "blob-url": "i.src = URL.createObjectURL(new Blob(['<p>a'], {type: 'text/html'}));",
 }
-# What makes a second entry of that document: a fragment, the history API, at a query where the document's origin
-# lets it, the opaque one of a data: URL's, and else at a fragment, and document.open() from the parent with a
-# fragment then, which moves the document to its parent's URL.
+# What makes a second entry of that document, or changes its first: a fragment, the history API, at a query where
+# the document's origin lets it, the opaque one of a data: URL's, and else at a fragment, and document.open() from the
+# parent, which moves the document to its parent's URL, with a fragment then or a replaceState() of its entry.
 _CHANGES = {
     "none": "",
     "fragment": "i.contentWindow.location.hash = 'x';",
     # An absolute URL, as about:blank and a srcdoc resolve a relative one against their parent's base URL.
     "push-state": "i.contentWindow.history.pushState(null, '', i.contentWindow.location.href + '#p');",
     "opened": "i.contentDocument.open(); i.contentDocument.close(); i.contentWindow.location.hash = 'x';",
+    "opened-replaced": (
+        "i.contentDocument.open(); i.contentDocument.close();"
+        " i.contentWindow.history.replaceState(null, '', i.contentWindow.location.href + '#r');"
+    ),
 }
 _DATA_URL_CHANGES = {
     "none": "",
     "fragment": "i.contentWindow.postMessage('fragment', '*');",
     "push-state": "i.contentWindow.postMessage('query', '*');",
 }
+# The changes that leave each entry at a URL that the document may take again, whose traversals each commit.
+_CHANGES_WITHIN = ("none", "fragment", "push-state")
 
 
 @pytest.mark.parametrize(
@@ -419,12 +436,15 @@ _DATA_URL_CHANGES = {
         *[
             pytest.param(document, change, "page", id=f"{document}-{change}")
             for document in _LOCAL_DOCUMENTS
-            for change in ("none", "fragment", "push-state")
+            for change in _CHANGES_WITHIN
         ],
         # A data: URL's document is cross-origin to every other, so none opens it.
         *[
-            pytest.param(document, "opened", parent, id=f"{document}-opened-by-{parent}")
-            for document in ("about-blank", "srcdoc", "blob-url")
+            pytest.param(document, change, parent, id=f"{document}-{change}-by-{parent}")
+            for document in _LOCAL_DOCUMENTS
+            if document != "data-url"
+            for change in _CHANGES
+            if change not in _CHANGES_WITHIN
             for parent in ("page", "blob-url")
         ],
     ],
@@ -435,18 +455,29 @@ def test_a_frame_s_traversals_among_its_local_entries_commit_or_go_nowhere(
 ) -> None:
     # The frame, in the page or in a blob: URL's document, goes to data:,start, then to its local document, which may
     # make a second entry of itself, and then to data:,z, and then back and forward from each of those entries to each
-    # other. A traversal commits its entry or goes nowhere, and the Page goes on.
+    # other. The Page goes on, and each traversal commits its entry, as Chrome's does, or, where document.open() moved
+    # the document, goes nowhere, a Known Gap.
     changes = _DATA_URL_CHANGES if document == "data-url" else _CHANGES
     run = f"""
       async function run() {{
         const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
         const i = document.createElement('iframe');
         document.body.append(i);
+        // What the frame's document is: its URL, or the one that a data: URL's document told last.
+        let reported = null;
+        addEventListener('message', (e) => {{
+          if (e.source === i.contentWindow) {{
+            reported = e.data;
+          }}
+        }});
         const state = () => {{
           const d = i.contentDocument;
-          return d ? d.URL.replace(location.href.split('#')[0], 'PARENT') : 'cross-origin';
+          return d ? d.URL.replace(location.href.split('#')[0], 'PARENT') : reported;
         }};
-        i.src = 'data:text/html,start';
+        const data = (text) =>
+            'data:text/html,' + encodeURIComponent(
+                '<script>parent.postMessage(location.href, "*")</scr' + 'ipt>' + text);
+        i.src = data('start');
         await wait(300);
         {_LOCAL_DOCUMENTS[document]}
         await wait(300);
@@ -456,8 +487,10 @@ def test_a_frame_s_traversals_among_its_local_entries_commit_or_go_nowhere(
         await wait(300);
         if (history.length > length) {{
           states.push(state());
+        }} else {{
+          states[0] = state();
         }}
-        i.contentWindow.location.href = 'data:text/html,z';
+        i.contentWindow.location.href = data('z');
         await wait(300);
         states.push(state());
         let at = states.length - 1;
@@ -491,10 +524,14 @@ def test_a_frame_s_traversals_among_its_local_entries_commit_or_go_nowhere(
     result = _evaluate(origin, script)
 
     assert isinstance(result, list)
-    states, seen = cast(list[list[str]], result)
-    # Each change but none made a second entry of the document.
-    assert len(states) == (2 if change == "none" else 3), states
+    states, seen = cast(list[list[Any]], result)
+    # Each change that adds an entry made a second one of the document.
+    assert len(states) == (2 if change in {"none", "opened-replaced"} else 3), states
+    assert None not in states, states
     before = states[-1]
-    for at, observed in cast(list[tuple[int, str]], seen):
-        assert observed in (before, states[at]), (at, observed, before, states)
+    for at, observed in seen:
+        if change in _CHANGES_WITHIN:
+            assert observed == states[at], (at, observed, states)
+        else:
+            assert observed in (before, states[at]), (at, observed, before, states)
         before = observed

@@ -298,10 +298,10 @@ bool MayLocalDocumentTakeEntries(const SessionHistory& history,
   if (!MayLocalDocumentTakeUrl(navigated, target.url)) {
     return false;
   }
-  const int length = history.Counts().length;
-  for (int index = 0; index < length; ++index) {
+  const size_t length = static_cast<size_t>(history.Counts().length);
+  for (size_t index = 0; index < length; ++index) {
     const FrameNavigationEntry* const entry =
-        history.FrameEntryAt(static_cast<size_t>(index), frame_id);
+        history.FrameEntryAt(index, frame_id);
     if (entry &&
         entry->item().document_sequence_number ==
             target.document_sequence_number &&
