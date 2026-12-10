@@ -3,9 +3,9 @@
 Both have behaviour, Blink's, in native/dom: the constructor, subscribe() with an observer or a function and a signal,
 a Subscriber's next(), error(), complete(), addTeardown(), active and signal, errors reported to the window, a
 subscription that later subscribe() calls join while it is active, Observable.from() of an Observable, an async
-iterable, an iterable and a promise, and the operators takeUntil(), map(), filter(), take(), drop(), inspect() and
-finally(). Each expected value is what Chrome for Testing
-157.0.8103.79 gave for the same script. These run where MITTO_PAGE_PROGRAM names the Page program, as
+iterable, an iterable and a promise, and the operators takeUntil(), map(), filter(), take(), drop(), flatMap(), switchMap(),
+inspect(), catch() and finally(). Each expected value is what Chrome for Testing 157.0.8103.79 gave for the same
+script. These run where MITTO_PAGE_PROGRAM names the Page program, as
 tests/test_page_program.py does, but for those across realms and those that the window reports, which run on a Page
 that a Session opens and so need the native library beside the Page program.
 """
@@ -611,6 +611,158 @@ def test_the_operators_do_what_chrome_does(program: Path, script: str, chrome: s
     assert _evaluate(program, script) == chrome
 
 
+# A subscription's outcome as a string, once it completes or errors: its values, then "complete" or its error.
+_OUTCOME = (
+    "const outcome = (o) => new Promise((resolve) => { const got = []; o.subscribe({ next: (v) => got.push(v),"
+    " error: (e) => { got.push('error ' + e); resolve(got.join()); },"
+    " complete: () => { got.push('complete'); resolve(got.join()); } }); });"
+)
+FLATTENING = {
+    "flatMap(), switchMap() and catch() are the prototype's, and take what Blink's bindings take": (
+        _MESSAGE + " const o = new Observable(() => {}); const names = ['flatMap', 'switchMap', 'catch'];"
+        " log.push(names.map((n) => typeof o[n] + o[n].length).join());"
+        " log.push([o.flatMap((x) => x), o.switchMap((x) => x), o.catch(() => [])]"
+        ".every((r) => r instanceof Observable && r !== o));"
+        " log.push(message(() => o.flatMap()), message(() => o.switchMap(5)), message(() => o.catch({})),"
+        " message(() => o.catch()));"
+        " return log.join('|')",
+        (
+            "value: function1,function1,function1|true|TypeError: Failed to execute 'flatMap' on 'Observable': "
+            "1 argument required, but only 0 present.|TypeError: Failed to execute 'switchMap' on 'Observable':"
+            " parameter 1 is not of type 'Function'.|TypeError: Failed to execute 'catch' on 'Observable': para"
+            "meter 1 is not of type 'Function'.|TypeError: Failed to execute 'catch' on 'Observable': 1 argumen"
+            "t required, but only 0 present."
+        ),
+    ),
+    "flatMap() subscribes to one inner Observable at a time, and queues the values that come meanwhile": (
+        "let source; const inners = {};"
+        " const inner = (name) => new Observable((s) => { inners[name] = s; log.push('sub ' + name);"
+        " s.addTeardown(() => log.push('down ' + name)); });"
+        " new Observable((s) => { source = s; }).flatMap((v, i) => { log.push('map ' + v + ' ' + i);"
+        " if (v === 'b') source.next('d'); return inner(v); })"
+        ".subscribe({ next: (v) => log.push('next ' + v), complete: () => log.push('complete') });"
+        " source.next('a'); source.next('b'); source.next('c');"
+        " inners.a.next('a1'); inners.a.complete(); inners.b.next('b1'); source.complete(); inners.b.complete();"
+        " inners.c.next('c1'); inners.c.complete(); log.push('d done'); inners.d.complete();"
+        " return log.join('|')",
+        (
+            "value: map a 1|sub a|next a1|down a|map b 2|sub b|next b1|down b|map c 3|sub c|next c1|down c|map "
+            "d 4|sub d|d done|down d|complete"
+        ),
+    ),
+    "flatMap() gives a queue of 300 values in order, once the inner Observable before them completes": (
+        "let source; let first; const got = [];"
+        " new Observable((s) => { source = s; }).flatMap((v) => (v === 0 ? new Observable((s) => { first = s; }) : [v]))"
+        ".subscribe({ next: (v) => got.push(v), complete: () => got.push('complete') });"
+        " source.next(0); for (let i = 1; i <= 300; i++) source.next(i); source.complete(); log.push(got.length);"
+        " first.complete();"
+        " return [log, got.length, got.slice(0, -1).every((v, i) => v === i + 1), got.at(-1)].join('|')",
+        "value: 0|301|true|complete",
+    ),
+    "flatMap() and switchMap() convert what the mapper gives as from() does": (
+        _OUTCOME + " const run = async (op) => [await outcome(Observable.from([1, 2])[op]((v, i) => [v, v * 10, i])),"
+        " await outcome(Observable.from([1, 2])[op]((v) => Promise.resolve(v + 'p'))),"
+        " await outcome(Observable.from([1, 2])[op]((v) => ({ *[Symbol.iterator]() { yield v; } }))),"
+        " await outcome(Observable.from([1, 2])[op]((v) => new Observable((s) => s.error('inner ' + v)))),"
+        " await outcome(Observable.from([1])[op](() => 5)),"
+        " await outcome(Observable.from([1])[op](() => ({ [Symbol.iterator]: 5 }))),"
+        " await outcome(Observable.from([1])[op](() => ({ get [Symbol.iterator]() { throw new Error('getter'); } }))),"
+        " await outcome(Observable.from([1, 2])[op](() => { throw new Error('mapper'); }))].join(' / ');"
+        " return [await run('flatMap'), await run('switchMap')].join(' || ')",
+        (
+            "value: 1,10,1,2,20,2,complete / 1p,2p,complete / 1,2,complete / error inner 1 / error TypeError: F"
+            "ailed to execute 'flatMap' on 'Observable': Failed to execute 'subscribe' on 'Observable': Cannot "
+            "convert value to an Observable. Input value must be an Observable, async iterable, iterable, or Pr"
+            "omise. / error TypeError: Failed to execute 'flatMap' on 'Observable': Failed to execute 'subscrib"
+            "e' on 'Observable': @@iterator must be a callable. / error Error: Failed to execute 'flatMap' on '"
+            "Observable': getter / error Error: mapper || 1,10,1,2,20,2,complete / 2p,complete / 1,2,complete /"
+            " error inner 1 / error TypeError: Failed to execute 'map' on 'Observable': Failed to execute 'subs"
+            "cribe' on 'Observable': Cannot convert value to an Observable. Input value must be an Observable, "
+            "async iterable, iterable, or Promise. / error TypeError: Failed to execute 'map' on 'Observable': "
+            "Failed to execute 'subscribe' on 'Observable': @@iterator must be a callable. / error Error: Faile"
+            "d to execute 'map' on 'Observable': getter / error Error: mapper"
+        ),
+    ),
+    "switchMap() unsubscribes from the inner Observable of the value before as each value comes": (
+        "let source; const inners = {};"
+        " const inner = (name) => new Observable((s) => { inners[name] = s; log.push('sub ' + name);"
+        " s.signal.addEventListener('abort', () => log.push('abort ' + name + ' ' + s.signal.reason.name + ' '"
+        " + s.signal.reason.message)); s.addTeardown(() => log.push('down ' + name)); });"
+        " new Observable((s) => { source = s; }).switchMap((v, i) => { log.push('map ' + v + ' ' + i); return inner(v); })"
+        ".subscribe({ next: (v) => log.push('next ' + v), complete: () => log.push('complete') });"
+        " source.next('a'); inners.a.next('a1'); source.next('b'); inners.a.next('a2'); inners.b.next('b1');"
+        " inners.b.complete(); source.next('c'); source.complete(); inners.c.next('c1'); log.push('c done');"
+        " inners.c.complete();"
+        " let second; new Observable((s) => { second = s; }).switchMap(() => [])"
+        ".subscribe({ complete: () => log.push('second complete') }); second.next(1); log.push('then');"
+        " second.complete(); return log.join('|')",
+        (
+            "value: map a 1|sub a|next a1|abort a AbortError signal is aborted without reason|down a|map b 2|su"
+            "b b|next b1|abort b AbortError signal is aborted without reason|down b|map c 3|sub c|next c1|c don"
+            "e|abort c AbortError signal is aborted without reason|down c|complete|then|second complete"
+        ),
+    ),
+    "switchMap() re-entered by its mapper subscribes to both inner Observables, under the later value's controller": (
+        "let source; const inners = {}; const inner = (n) => new Observable((s) => { inners[n] = s; log.push('sub ' + n);"
+        " s.addTeardown(() => log.push('down ' + n)); });"
+        " new Observable((s) => { source = s; }).switchMap((v) => { log.push('map ' + v); if (v === 1) source.next(2);"
+        " return inner(v); }).subscribe({ next: (v) => log.push('next ' + v), complete: () => log.push('complete') });"
+        " source.next(1); inners[1].next('x1'); inners[2].next('x2'); source.next(3); inners[1].next('y1');"
+        " inners[2].next('y2'); return log.join('|')",
+        "value: map 1|map 2|sub 2|sub 1|next x1|next x2|down 2|down 1|map 3|sub 3",
+    ),
+    "catch() mirrors the Observable that its callback gives for the source's error": (
+        _OUTCOME + " const failing = (v) => new Observable((s) => { s.next(v); s.error(new Error('source ' + v)); });"
+        " log.push(await outcome(failing(1).catch((e) => { log.push('caught ' + e.message); return [2, 3]; })));"
+        " log.push(await outcome(failing(1).catch(() => Promise.resolve('p'))));"
+        " log.push(await outcome(failing(1).catch(() => { throw new Error('callback'); })));"
+        " log.push(await outcome(failing(1).catch(() => 5)));"
+        " log.push(await outcome(failing(1).catch(() => ({ get [Symbol.asyncIterator]() { throw new Error('getter'); } }))));"
+        " log.push(await outcome(Observable.from([1, 2]).catch(() => { log.push('never'); return []; })));"
+        " log.push(await outcome(failing(1).catch((e) => failing(2)).catch((e) => [e.message])));"
+        " return log.join('|')",
+        (
+            "value: caught source 1|1,2,3,complete|1,p,complete|1,error Error: callback|1,error TypeError: Fail"
+            "ed to execute 'catch' on 'Observable': Failed to execute 'error' on 'Subscriber': Cannot convert v"
+            "alue to an Observable. Input value must be an Observable, async iterable, iterable, or Promise.|1,"
+            "error Error: Failed to execute 'catch' on 'Observable': getter|1,2,complete|1,2,source 2,complete"
+        ),
+    ),
+    "an inner subscription ends with the outer one": (
+        "const c = new AbortController();"
+        " const inner = (name) => new Observable((s) => { s.addTeardown(() => log.push('down ' + name + ' '"
+        " + s.signal.reason.name + ' ' + (s.signal.reason === c.signal.reason))); });"
+        " const source = (name) => new Observable((s) => { s.next(1); s.addTeardown(() => log.push('down ' + name)); });"
+        " source('flatMap source').flatMap(() => inner('flatMap')).subscribe({}, { signal: c.signal });"
+        " source('switchMap source').switchMap(() => inner('switchMap')).subscribe({}, { signal: c.signal });"
+        " new Observable((s) => s.error(1)).catch(() => inner('catch')).subscribe({}, { signal: c.signal });"
+        " c.abort(); return log.join('|')",
+        (
+            "value: down flatMap source|down flatMap AbortError true|down switchMap source|down switchMap Abort"
+            "Error true|down catch AbortError true"
+        ),
+    ),
+}
+
+
+@pytest.mark.parametrize(("script", "chrome"), list(FLATTENING.values()), ids=list(FLATTENING))
+def test_flat_map_switch_map_and_catch_do_what_chrome_does(program: Path, script: str, chrome: str) -> None:
+    assert _evaluate(program, script) == chrome
+
+
+def test_switch_map_subscribes_to_nothing_for_a_value_that_its_mapper_superseded(program: Path) -> None:
+    # Chrome 157's renderer crashes here, as Blink reads the controller that the later value's inner Observable cleared
+    # as it completed, within the earlier value's mapper. The Page goes on, and subscribes to nothing for the earlier
+    # value, which the later one has superseded.
+    script = (
+        "let source;"
+        " new Observable((s) => { source = s; }).switchMap((v) => { log.push('map ' + v); if (v === 1) source.next(2);"
+        " return [v]; }).subscribe({ next: (v) => log.push('next ' + v), complete: () => log.push('complete') });"
+        " source.next(1); log.push('after'); source.next(3); source.complete(); return log.join('|')"
+    )
+    assert _evaluate(program, script) == "value: map 1|map 2|next 2|after|map 3|next 3|complete"
+
+
 # What a collection does to a subscription, as in Chrome: one that no script reaches goes, though the signal of its
 # observer could still abort it, so the next subscribe() runs the producer anew; one that a script holds stays, and the
 # signal still aborts it once many that shared the signal have gone. gc() is V8's, which --expose-gc gives the Page
@@ -638,6 +790,15 @@ AFTER_A_COLLECTION = {
         ".subscribe({}, { signal: c.signal });"
         " c.abort(); return [log, held.active, later.active].join()",
         "value: held,later,false,false",
+    ),
+    "flatMap()'s queue keeps the values that only it holds": (
+        "let source; let first; const got = [];"
+        " new Observable((s) => { source = s; }).flatMap((v) => (v === 0 ? new Observable((s) => { first = s; }) : [v]))"
+        ".subscribe({ next: (v) => got.push(v) });"
+        " source.next(0); for (let i = 1; i <= 50; i++) source.next({ i, text: 'v' + i });"
+        " await tick(); gc(); await tick(); first.complete();"
+        " return [got.length, got.every((v, k) => v.i === k + 1 && v.text === 'v' + (k + 1))].join()",
+        "value: 50,true",
     ),
     "inspect()'s abort callback goes with a subscription that no script reaches": (
         "const c = new AbortController(); const source = new Observable(() => {});"
@@ -755,6 +916,29 @@ ACROSS_REALMS = {
         "ours.take(1), () => {});"
         " return log.join('|')",
         "value: false|true|true|false|their source page|our source page|our source page",
+    ),
+    "the errors of flatMap(), switchMap() and catch() are of the realms that Chrome gives them": (
+        "const frame = document.createElement('iframe'); frame.srcdoc = '';"
+        " await new Promise((resolve) => { frame.onload = resolve; document.body.append(frame); });"
+        " const w = frame.contentWindow; const realm = (e) => (e instanceof Error ? 'page' : '')"
+        " + (e instanceof w.Error ? 'frame' : '');"
+        " const producers = { page: (s) => { s.next(1); s.error(2); }, frame: w.eval('(s) => { s.next(1); s.error(2); }') };"
+        " const subscribes = { page: Observable.prototype.subscribe, frame: w.Observable.prototype.subscribe };"
+        " for (const op of ['flatMap', 'switchMap', 'catch']) for (const p in producers) for (const s in subscribes)"
+        " subscribes[s].call(new Observable(producers[p])[op](() => 5), { error: (e) => log.push(op + ' '"
+        " + p + ' producer ' + s + ' subscribe ' + realm(e)) });"
+        " const twice = w.eval('(s) => { s.next(1); s.next(2); }');"
+        " new Observable(twice).switchMap(() => new Observable((s) => { s.signal.addEventListener('abort',"
+        " () => log.push('inner abort ' + realm(s.signal.reason))); })).subscribe();"
+        " return log.join('|')",
+        (
+            "value: flatMap page producer page subscribe page|flatMap page producer frame subscribe page|flatMa"
+            "p frame producer page subscribe frame|flatMap frame producer frame subscribe frame|switchMap page "
+            "producer page subscribe page|switchMap page producer frame subscribe page|switchMap frame producer"
+            " page subscribe frame|switchMap frame producer frame subscribe frame|catch page producer page subs"
+            "cribe page|catch page producer frame subscribe page|catch frame producer page subscribe page|catch"
+            " frame producer frame subscribe page|inner abort frame"
+        ),
     ),
 }
 

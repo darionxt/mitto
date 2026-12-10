@@ -86,8 +86,15 @@ class Observable final : public bindings::ScriptWrappable {
   Observable* Filter(v8::Local<v8::Function> predicate);
   Observable* Take(uint64_t number_to_take);
   Observable* Drop(uint64_t number_to_drop);
+  Observable* FlatMap(v8::Local<v8::Function> mapper,
+                      bindings::ExceptionState& exception_state);
+  Observable* SwitchMap(v8::Local<v8::Function> mapper,
+                        bindings::ExceptionState& exception_state);
   Observable* Inspect(
       const bindings::ObserverCallbackOrObservableInspector& inspect_observer);
+  // catch(), which is a keyword in C++.
+  Observable* CatchImpl(v8::Local<v8::Function> callback,
+                        bindings::ExceptionState& exception_state);
   Observable* Finally(v8::Local<v8::Function> callback);
 
   // subscribe() with the Page's own `observer`, in the realm of
