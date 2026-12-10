@@ -406,12 +406,19 @@ void IndexedDbConnection::RemoveTransaction(uint64_t id) {
   }
   // Chrome lets go of the handles that keep a client active, the version
   // change's among them, once a transaction goes and none left blocks others.
+  keeps_client_active_ = KeepsClientActiveWithout(id);
+}
+
+bool IndexedDbConnection::KeepsClientActiveWithout(uint64_t id) {
+  if (!KeepsClientActive()) {
+    return false;
+  }
   for (const auto& [left, transaction] : transactions_) {
-    if (transaction->IsBlockingOtherClients()) {
-      return;
+    if (left != id && transaction->IsBlockingOtherClients()) {
+      return true;
     }
   }
-  keeps_client_active_ = false;
+  return false;
 }
 
 void IndexedDbConnection::AbortAllTransactions(IndexedDbException code,

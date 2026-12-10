@@ -345,11 +345,12 @@ void SessionIndexedDb::HandleCallback(PageIndexedDbCallback callback) {
         return;
       }
       // kIndexedDBEvent: an open connection that heard of a version change,
-      // until it closes or one of its transactions ends, as Chrome lets go of
+      // until it closes, or until one of its transactions ends and the
+      // library says that none left keeps it active, as Chrome lets go of
       // the handle then.
       if (callback.op == IndexedDbCallbackOp::kVersionChange) {
         version_changes_.insert(callback.connection);
-      } else {
+      } else if (!callback.keeps_client_active) {
         version_changes_.erase(callback.connection);
       }
       found->second.Run(std::move(callback));

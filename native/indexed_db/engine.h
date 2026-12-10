@@ -395,6 +395,9 @@ class IndexedDbConnection {
   }
 
   void RemoveTransaction(uint64_t id);
+  // Whether the client is still kept active once transaction `id` has gone:
+  // Chrome keeps the handles while another transaction blocks other clients.
+  bool KeepsClientActiveWithout(uint64_t id);
   void AbortAllTransactions(IndexedDbException code,
                             const std::u16string& message);
   // Aborts the transactions and closes, and returns the callbacks, which go.

@@ -1759,6 +1759,50 @@ def test_a_page_that_heard_of_an_upgrade_and_then_ended_a_transaction_is_kept(
         assert page.evaluate("window.marker") == 1
 
 
+def test_a_page_that_heard_of_an_upgrade_stays_out_while_another_of_its_transactions_blocks_another_page(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    kept = [server.page(f"/k{number}", f"<title>K{number}</title>") for number in range(6)]
+    first = server.page("/a", "<title>A</title>" + _LOGGING)
+    second = server.page("/b", "<title>B</title>")
+    third = server.page("/c", "<title>C</title>" + _LOGGING)
+
+    with _open_page(session, kept[0]) as page, _open_page(session, third) as other:
+        # Six kept pages fill the cache.
+        for number in range(1, 7):
+            page.evaluate(f"window.marker = 1; location.href = '{'/a' if number == 6 else f'/k{number}'}'; 0")
+            assert _next_document(page).url == (first if number == 6 else kept[number])
+        page.evaluate(_open_database(1, "db.onversionchange = () => log.push('versionchange')"))
+        other.evaluate(f"log.length = 0; {_open_database(1, 'db.onversionchange = () => db.close()')}")
+        # A transaction of the page's that goes on, which another page's waits for.
+        page.evaluate(
+            "const t = db.transaction('t', 'readwrite');"
+            " const go = () => { t.objectStore('t').get('k').onsuccess = go; }; go(); 0"
+        )
+        other.evaluate(f"{_transaction('t', 'readwrite')}.then(() => log.push('complete')); 0")
+        other.evaluate(
+            "const request = indexedDB.open('d', 2); request.onblocked = () => log.push('blocked');"
+            " request.onsuccess = () => log.push('upgraded'); 0"
+        )
+        _poll(page, "log.includes('versionchange')")
+        _poll(other, "log.includes('blocked')")
+        # Another transaction that ends keeps the page out all the same, as Chrome keeps its handle while one
+        # of the connection's transactions blocks another client.
+        assert page.evaluate(_transaction("s", "readonly"), timeout=TIMEOUT_SECONDS) == "complete"
+        assert other.evaluate("log") == ["blocked"]
+        page.evaluate("location.href = '/b'; 0")
+        assert _next_document(page).url == second
+        # The page unloads once it has frozen rather than going into the cache, so no kept page goes for it.
+        _poll(other, "log.includes('upgraded')")
+        assert other.evaluate("log") == ["blocked", "complete", "upgraded"]
+        page.evaluate("history.go(-7)")
+        assert _next_document(page) == PageNavigation(url=kept[0], status=200, restored=True)
+        assert page.evaluate("window.marker") == 1
+        page.evaluate("history.go(6)")
+        assert _next_document(page) == PageNavigation(url=first, status=200)
+        assert page.evaluate("window.marker ?? null") is None
+
+
 def test_a_page_left_with_a_transaction_that_another_page_waits_for_is_not_kept(
     session: mitto.Session, server: RecordingServer
 ) -> None:
