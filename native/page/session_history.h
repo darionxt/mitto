@@ -90,7 +90,8 @@ class FrameNavigationEntry final
       url::Origin origin,
       uint64_t record,
       bool same_document_entry,
-      PageReferrerPolicy referrer_policy = PageReferrerPolicy::kDocument);
+      PageReferrerPolicy referrer_policy = PageReferrerPolicy::kDocument,
+      GURL about_base_url = GURL());
 
   FrameNavigationEntry(const FrameNavigationEntry&) = delete;
   FrameNavigationEntry& operator=(const FrameNavigationEntry&) = delete;
@@ -111,6 +112,10 @@ class FrameNavigationEntry final
   // The policy that the record's Referer goes with for the entry: for one
   // that a navigation within the document made, the document's policy then.
   PageReferrerPolicy referrer_policy() const { return referrer_policy_; }
+  // The about base URL of an about:blank's or a srcdoc's document, which a
+  // traversal to the entry gives the document again, as Chrome's
+  // FrameNavigationEntry keeps its initiator_base_url: empty for any other.
+  const GURL& about_base_url() const { return about_base_url_; }
 
   // UpdateEntry(): a commit that adds no entry changes the entry where it is,
   // so that each entry that shares it shows the change, as Chrome's
@@ -120,7 +125,8 @@ class FrameNavigationEntry final
               url::Origin origin,
               uint64_t record,
               bool same_document_entry,
-              PageReferrerPolicy referrer_policy);
+              PageReferrerPolicy referrer_policy,
+              GURL about_base_url);
 
  private:
   friend class base::RefCounted<FrameNavigationEntry>;
@@ -132,6 +138,7 @@ class FrameNavigationEntry final
   uint64_t record_;
   bool same_document_entry_;
   PageReferrerPolicy referrer_policy_;
+  GURL about_base_url_;
 };
 
 class SessionHistory final {
@@ -272,7 +279,8 @@ class SessionHistory final {
       int64_t traversed_item_sequence_number,
       std::optional<size_t> traversed_index,
       bool from_initial_empty_document,
-      const GURL& url);
+      const GURL& url,
+      const GURL& about_base_url);
   // DidCommitSameDocumentNavigation() for the document of frame `frame_id`.
   void DidCommitFrameSameDocumentNavigation(
       uint64_t frame_id,
@@ -282,7 +290,8 @@ class SessionHistory final {
       FrameLoadType type,
       uint64_t record,
       PageReferrerPolicy referrer_policy,
-      std::optional<size_t> traversed_index);
+      std::optional<size_t> traversed_index,
+      const GURL& about_base_url);
   // Frame `frame_id` committed Chrome's error page for its traversal to
   // `entry`, of the entry at `traversed_index`, or else of the entry that
   // holds `entry`'s item, whose request failed: that entry becomes the

@@ -406,10 +406,11 @@ class PageFrame final : public NavigationClient, public Frame {
   // document's canceled it, which cancels the frames' traversals too.
   bool GoToIndex(size_t index);
   // A traversal of this child frame to `entry`, of entry `index`: within the
-  // document for one of the document's, else as BeginTraversal() for another
-  // document whose navigation the Session made. Returns whether it started;
-  // an entry of a document that the Page made itself, such as a srcdoc's,
-  // starts nothing, a Known Gap.
+  // document for one of the document's, a srcdoc's as BeginSrcdocTraversal()
+  // says, else as BeginTraversal() for another document whose navigation the
+  // Session made. Returns whether it started; an entry of another document
+  // that the Page made itself, such as an about:blank's, starts nothing, a
+  // Known Gap.
   bool BeginFrameTraversal(scoped_refptr<FrameNavigationEntry> entry,
                            size_t index);
   // Starts the traversals of the frames of `frames` to their entries, of
@@ -834,6 +835,10 @@ class PageFrame final : public NavigationClient, public Frame {
     // session history's entry.
     scoped_refptr<FrameNavigationEntry> traversed_entry;
     std::optional<size_t> traversed_index;
+    // For a traversal to the entry of a srcdoc's or an about:blank's
+    // document, the frame's item in that entry, which the document commits
+    // in, of the entry at `traversed_index`.
+    std::optional<HistoryItem> traversal_item;
   };
   // Commits `navigation` from a later task, as Chrome's browser commits it,
   // unless a newer navigation of the frame takes its place first.
@@ -914,6 +919,18 @@ class PageFrame final : public NavigationClient, public Frame {
   // upgrade-insecure-requests takes it to, as the Session takes it, which its
   // csp attribute and an error page of it are held to, else none.
   GURL UpgradedByParent(const GURL& url) const;
+  // A child frame's navigation to its srcdoc or to about:blank, which
+  // commits without the network from a later task, as Chrome's browser
+  // commits it; for a traversal, in `traversed`, the frame's entry in the
+  // entry at `traversed_index`.
+  void BeginLocalDocumentNavigation(const NavigationRequest& request,
+                                    const FrameNavigationEntry* traversed,
+                                    std::optional<size_t> traversed_index);
+  // A traversal of this child frame to `entry`, a srcdoc's, of entry `index`,
+  // which its parent starts, as its element would. Returns whether it
+  // started.
+  bool BeginSrcdocTraversal(scoped_refptr<FrameNavigationEntry> entry,
+                            size_t index);
   // A child frame's navigation to a data: URL, which the Page answers itself
   // from a later task, through a DocumentLoader as a response.
   void BeginDataUrlNavigation(const NavigationRequest& request);
