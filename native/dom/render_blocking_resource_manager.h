@@ -9,9 +9,16 @@
 // elements until then. Removing one that was taken lets the document begin
 // rendering, once its body is there and nothing else blocks it.
 //
+// It holds the font preloads before the body too, as Blink's does, so that a
+// preloaded font has a chance to be used by the first frame, though for a
+// short time only: at most until 1500 ms after the navigation started, and
+// once the body is there and nothing but fonts block rendering, at most 100
+// ms more.
+//
 // A Page's document has one when it is an HTML document of a window, as Blink
-// makes one then. Font preloads and the elements that links of rel=expect
-// wait for, the other things that Blink's holds, are not kept.
+// makes one then. The fonts that FontFace loads, which come with M9, and the
+// elements that links of rel=expect wait for, the other things that Blink's
+// holds, are not kept.
 //
 // Upstream: third_party/blink/renderer/core/loader/render_blocking_resource_manager.h
 // Upstream: third_party/blink/renderer/core/loader/render_blocking_resource_manager.cc
@@ -19,6 +26,7 @@
 #ifndef MITTO_DOM_RENDER_BLOCKING_RESOURCE_MANAGER_H_
 #define MITTO_DOM_RENDER_BLOCKING_RESOURCE_MANAGER_H_
 
+#include "base/time/time.h"
 #include "mitto/dom/heap_vector.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
@@ -41,10 +49,15 @@ class RenderBlockingResourceManager final
   void Trace(cppgc::Visitor* visitor) const;
 
   bool HasRenderBlockingResources() const {
-    return HasNonFontRenderBlockingResources();
+    return HasNonFontRenderBlockingResources() || HasRenderBlockingFonts();
   }
   bool HasNonFontRenderBlockingResources() const;
+  bool HasRenderBlockingFonts() const;
   bool HasPendingStylesheets() const;
+
+  // As the parser inserts the body: if only fonts block rendering, they block
+  // it for 100 ms more at most.
+  void WillInsertDocumentBody();
 
   // Whether the style sheet that `owner`, a link or a style element, loads is
   // taken as one that blocks rendering, which it is before the body.
@@ -56,14 +69,35 @@ class RenderBlockingResourceManager final
   void AddPendingScript(Element& script);
   void RemovePendingScript(const Element& script);
 
+  // The font that `link`, of rel=preload and as=font, preloads, which blocks
+  // rendering until it has loaded or failed, or the link lets it go, if it
+  // starts before the body and before either cap has passed.
+  void AddPendingFontPreload(Element& link);
+  void RemovePendingFontPreload(const Element& link);
+
  private:
   void RenderBlockingResourceUnblocked();
+  // The timers, each started once: one until 1500 ms after the navigation
+  // started, and one of 100 ms. The first to fire lets every font go, and no
+  // font blocks rendering after that.
+  void EnsureStartFontPreloadMaxBlockingTimer();
+  void EnsureStartFontPreloadMaxFCPDelayTimer();
+  // Whether FontPreloadingTimerFired() is to run once `delay` has passed,
+  // which it does unless the collector has taken the manager by then, as it
+  // may once its document has gone though the window's tasks go on. It is
+  // not without a window to run it.
+  bool StartFontPreloadingTimer(base::TimeDelta delay);
+  void FontPreloadingTimerFired();
 
   // The elements that block rendering, of which Blink keeps hash sets of weak
   // members: each at most once, and none that the collector took.
   WeakHeapVector<Element> pending_stylesheet_owner_nodes_;
   WeakHeapVector<Element> pending_scripts_;
+  WeakHeapVector<Element> pending_font_preloads_;
   const cppgc::Member<Document> document_;
+  bool font_preload_max_blocking_timer_started_ = false;
+  bool font_preload_max_fcp_delay_timer_started_ = false;
+  bool font_preload_timer_has_fired_ = false;
 };
 
 }  // namespace mitto

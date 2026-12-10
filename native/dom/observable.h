@@ -9,8 +9,9 @@
 // producer again. The Observable holds it weakly, so that once no script
 // reaches it, the next subscribe() runs the producer anew.
 //
-// Its operators are Known Gaps still, and the object that one of them gives
-// never emits.
+// Observable.from() gives one whose subscribe steps are the Page's
+// (observable_from.cc). Its operators are Known Gaps still, and the object
+// that one of them gives never emits.
 //
 // Upstream: third_party/blink/renderer/core/dom/observable.h
 // Upstream: third_party/blink/renderer/core/dom/observable.cc
@@ -25,8 +26,13 @@
 #include "v8/include/cppgc/visitor.h"
 #include "v8/include/v8-function.h"
 #include "v8/include/v8-local-handle.h"
+#include "v8/include/v8-value.h"
 
 namespace mitto {
+
+namespace bindings {
+class ExceptionState;
+}  // namespace bindings
 
 class AbortSignal;
 class ExecutionContext;
@@ -48,6 +54,11 @@ class Observable final : public bindings::ScriptWrappable {
   };
 
   static Observable* Create(v8::Local<v8::Function> callback);
+  // Observable.from(): `value` itself if it is an Observable, or else one
+  // that converts it, an async iterable, an iterable or a promise, on each
+  // subscription. Throws a TypeError for anything else.
+  static Observable* From(v8::Local<v8::Value> value,
+                          bindings::ExceptionState& exception_state);
   // An Observable that never emits, as a Known Gap gives one.
   static bindings::ScriptWrappable* CreateForKnownGap(
       const bindings::WrapperTypeInfo& info);

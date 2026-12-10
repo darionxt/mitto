@@ -387,6 +387,11 @@ struct PageIndexedDbCallback {
   uint64_t transaction = 0;
   IndexedDbException error = IndexedDbException::kNoError;
   std::u16string message;
+  // kComplete's and kAbort's: whether the connection still keeps its client
+  // out of the back/forward cache once the transaction has gone, as Chrome
+  // keeps the version change's handle while another of its transactions
+  // blocks another client.
+  bool keeps_client_active = false;
   int64_t old_version = 0;
   int64_t new_version = 0;
   bool data_loss = false;

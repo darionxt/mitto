@@ -90,6 +90,8 @@
 
 namespace mitto {
 
+class Window;
+
 // Blink's LinkRelAttribute: the link types of rel, in any case.
 struct LinkRelAttribute {
   explicit LinkRelAttribute(std::u16string_view rel);
@@ -201,6 +203,12 @@ class HTMLLinkElement final : public HTMLElement,
   // LinkLoader::Abort(): lets go of the resource that it waits for, and of
   // an event that a task will fire for one that has ended.
   void Abort();
+  // LinkLoader::LoadLink() on a media change: whether the link is a preload
+  // that is pending and whose media still matches, which stays.
+  bool KeepsPendingPreload() const;
+  // PreloadHelper's MediaMatches(): whether the link's media, if it has one,
+  // matches the Machine of `window`.
+  bool PreloadMediaMatches(Window& window) const;
   // PreloadHelper::DnsPrefetchIfNeeded() and PreconnectIfNeeded(): the
   // hints that a link of rel dns-prefetch or preconnect gives the Session.
   void HintIfNeeded();
@@ -215,6 +223,9 @@ class HTMLLinkElement final : public HTMLElement,
   // for, as a request of the kind prefetch, at the lowest priority, which
   // holds nothing back and fires load or error at the link.
   Resource* PrefetchIfNeeded();
+  // PendingLinkPreload::UnblockRendering(): the font that the link preloads
+  // blocks rendering no more.
+  void UnblockRendering();
   // HTMLLinkElement::LinkLoaded() and LinkLoadingErrored().
   void DispatchLinkEvent(bool loaded);
 

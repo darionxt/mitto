@@ -1967,6 +1967,7 @@ mitto_bindings_interfaces = [
     made_by_known_gaps = true
     implemented = [
       "constructor",
+      "from",
       "subscribe",
     ]
   },

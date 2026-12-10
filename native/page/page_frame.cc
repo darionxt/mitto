@@ -4273,8 +4273,10 @@ bool PageFrame::LeaveForBackForwardCache(Document& document,
     document.DispatchFreezeEvent();
   }
   // A feature that is not sticky counts only now, as the browser asks once the
-  // page has frozen: kWebAuthentication.
+  // page has frozen: kWebAuthentication and kIndexedDBEvent. The library
+  // evicts a page whose version change it has sent meanwhile.
   if (window_ && !left_page_evicted_ && !window_->HasPublicKeyRequest() &&
+      !storage_->KeepsDocumentActive() &&
       CanStoreDocument(document, next_browsing_instance)) {
     return true;
   }
@@ -4365,11 +4367,9 @@ bool PageFrame::CanStoreDocument(const Document& document,
                                   ->dom_content_loaded_event_end.is_null()) {
     return false;
   }
-  // Known Gaps: the cache keeps no frames and freezes no workers yet, and
-  // evicts no document for a database that another waits for.
+  // Known Gaps: the cache keeps no frames and freezes no workers yet.
   return children_.empty() &&
-         !(worker_starter_ && worker_starter_->HasStarted()) &&
-         !storage_->UsedIndexedDb();
+         !(worker_starter_ && worker_starter_->HasStarted());
 }
 
 std::optional<uint64_t> PageFrame::FrameBrowsingInstance() {
@@ -4695,6 +4695,19 @@ void PageFrame::Drop(v8::Isolate* isolate,
   if (stored->microtasks) {
     stored->microtasks->PerformCheckpoint(isolate);
   }
+}
+
+void PageFrame::OnEvictDocument(uint64_t document) {
+  // One that a traversal waited to restore goes now, which the Session will
+  // not restore.
+  if (document == restore_document_) {
+    if (provisional_) {
+      runner_->requests().ForbidRestore(provisional_->number());
+    }
+    EndRestore();
+    return;
+  }
+  EvictDocument(document);
 }
 
 void PageFrame::EvictBrowsingInstance(uint64_t browsing_instance) {

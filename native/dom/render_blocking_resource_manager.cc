@@ -6,8 +6,15 @@
 
 #include <stddef.h>
 
+#include "base/functional/bind.h"
+#include "base/time/time.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/document_load_timing.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/event_loop.h"
+#include "mitto/dom/window.h"
+#include "mitto/dom/window_tasks.h"
+#include "v8/include/cppgc/persistent.h"
 
 namespace mitto {
 
@@ -57,12 +64,17 @@ RenderBlockingResourceManager::~RenderBlockingResourceManager() = default;
 void RenderBlockingResourceManager::Trace(cppgc::Visitor* visitor) const {
   pending_stylesheet_owner_nodes_.Trace(visitor);
   pending_scripts_.Trace(visitor);
+  pending_font_preloads_.Trace(visitor);
   visitor->Trace(document_);
 }
 
 bool RenderBlockingResourceManager::HasNonFontRenderBlockingResources() const {
   return HoldsAny(pending_stylesheet_owner_nodes_) ||
          HoldsAny(pending_scripts_);
+}
+
+bool RenderBlockingResourceManager::HasRenderBlockingFonts() const {
+  return HoldsAny(pending_font_preloads_);
 }
 
 bool RenderBlockingResourceManager::HasPendingStylesheets() const {
@@ -106,7 +118,94 @@ void RenderBlockingResourceManager::RemovePendingScript(const Element& script) {
   RenderBlockingResourceUnblocked();
 }
 
+void RenderBlockingResourceManager::AddPendingFontPreload(Element& link) {
+  if (font_preload_timer_has_fired_ || document_->Body() ||
+      HoldsElement(pending_font_preloads_, link)) {
+    return;
+  }
+  pending_font_preloads_.push_back(&link);
+  EnsureStartFontPreloadMaxBlockingTimer();
+}
+
+void RenderBlockingResourceManager::RemovePendingFontPreload(
+    const Element& link) {
+  if (!RemoveElement(pending_font_preloads_, link)) {
+    return;
+  }
+  RenderBlockingResourceUnblocked();
+}
+
+void RenderBlockingResourceManager::WillInsertDocumentBody() {
+  if (!HasNonFontRenderBlockingResources() && HasRenderBlockingFonts()) {
+    EnsureStartFontPreloadMaxFCPDelayTimer();
+  }
+}
+
 void RenderBlockingResourceManager::RenderBlockingResourceUnblocked() {
+  document_->RenderBlockingResourceUnblocked();
+  if (!HasNonFontRenderBlockingResources() && HasRenderBlockingFonts() &&
+      document_->Body()) {
+    EnsureStartFontPreloadMaxFCPDelayTimer();
+  }
+}
+
+void RenderBlockingResourceManager::EnsureStartFontPreloadMaxBlockingTimer() {
+  if (font_preload_timer_has_fired_ ||
+      font_preload_max_blocking_timer_started_) {
+    return;
+  }
+  Window* const window = document_->DefaultView();
+  if (!window) {
+    return;
+  }
+  // DocumentLoader::RemainingTimeToRenderBlockingFontMaxBlockingTime().
+  static constexpr base::TimeDelta kMaxBlockingTimeForRenderBlockingFonts =
+      base::Milliseconds(1500);
+  const base::TimeTicks max_blocking_time =
+      window->GetDocumentLoadTiming().navigation_start +
+      kMaxBlockingTimeForRenderBlockingFonts;
+  const base::TimeTicks now = base::TimeTicks::Now();
+  font_preload_max_blocking_timer_started_ = StartFontPreloadingTimer(
+      now < max_blocking_time ? max_blocking_time - now : base::TimeDelta());
+}
+
+void RenderBlockingResourceManager::EnsureStartFontPreloadMaxFCPDelayTimer() {
+  if (font_preload_timer_has_fired_ ||
+      font_preload_max_fcp_delay_timer_started_) {
+    return;
+  }
+  static constexpr base::TimeDelta kMaxFCPDelay = base::Milliseconds(100);
+  font_preload_max_fcp_delay_timer_started_ =
+      StartFontPreloadingTimer(kMaxFCPDelay);
+}
+
+bool RenderBlockingResourceManager::StartFontPreloadingTimer(
+    base::TimeDelta delay) {
+  Window* const window = document_->DefaultView();
+  WindowTasks* const tasks = window ? window->GetTasks() : nullptr;
+  if (!tasks) {
+    return false;
+  }
+  tasks->PostDelayedTask(
+      TaskType::kInternalFrameLifecycleControl,
+      base::BindOnce(
+          [](const cppgc::WeakPersistent<RenderBlockingResourceManager>&
+                 manager) {
+            if (manager) {
+              manager->FontPreloadingTimerFired();
+            }
+          },
+          cppgc::WeakPersistent<RenderBlockingResourceManager>(this)),
+      delay);
+  return true;
+}
+
+void RenderBlockingResourceManager::FontPreloadingTimerFired() {
+  if (font_preload_timer_has_fired_) {
+    return;
+  }
+  font_preload_timer_has_fired_ = true;
+  pending_font_preloads_.clear();
   document_->RenderBlockingResourceUnblocked();
 }
 

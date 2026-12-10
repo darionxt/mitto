@@ -319,6 +319,10 @@ enum class PageMessage : uint32_t {
   // To the Session: the ID of a document that the back/forward cache kept
   // and that goes, a 64-bit number.
   kDocumentEvicted = 285,
+  // To the Page: the ID of a document that the back/forward cache keeps, a
+  // 64-bit number, which goes from it, as another document of the Session
+  // waits for what it holds.
+  kEvictDocument = 286,
   // To the Session: the attributes of the frame whose document it names, as
   // Chrome's renderer reports an iframe's with DidChangeIframeAttributes() and
   // its frame policy with DidChangeFramePolicy(): a byte of flags, 1 for
@@ -1777,6 +1781,8 @@ struct FrameFromSession {
   PageAgentClusterRequest agent_cluster_request;
   // kRestore: the number of the traversal request.
   uint64_t restore = 0;
+  // kEvictDocument: the document.
+  uint64_t evicted_document = kNoDocument;
   // kRedirect.
   PageRedirect redirect;
   // kViolation.
@@ -1914,6 +1920,7 @@ std::string EncodeDocumentStored(uint64_t document);
 std::string EncodeRestore(uint64_t number);
 std::string EncodeDocumentRestored(uint64_t document);
 std::string EncodeDocumentEvicted(uint64_t document);
+std::string EncodeEvictDocument(uint64_t document);
 // `policy_count` is how many of the initiator's policies the document takes,
 // and `url` a blob: one's, for a kind that names it, and empty for another.
 std::string EncodeAboutBlankNavigation(uint64_t document,

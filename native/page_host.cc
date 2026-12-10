@@ -4912,6 +4912,14 @@ void PageHost::OnStorageBuckets(PageStorageBucketCall call,
 void PageHost::OnIndexedDb(PageIndexedDbCall call,
                            uint64_t context_id,
                            const GURL& document_url) {
+  // A document that the back/forward cache keeps only lets go of its
+  // connections and cursors, as its collector does; what else it asks goes
+  // unheard, as for its Cache API.
+  if (stored_documents_.contains(context_id) &&
+      call.op != IndexedDbCallOp::kCloseConnection &&
+      call.op != IndexedDbCallOp::kCloseCursor) {
+    return;
+  }
   if (!indexed_db_) {
     indexed_db_ = std::make_unique<PageIndexedDb>(
         network_->indexed_db(),
@@ -4927,6 +4935,11 @@ void PageHost::OnIndexedDb(PageIndexedDbCall call,
               if (host && !host->refused_by_library_) {
                 host->Refuse(std::move(why));
               }
+            },
+            weak_factory_.GetWeakPtr()),
+        base::BindRepeating(
+            [](base::WeakPtr<PageHost> host, uint64_t context) {
+              return host && host->DisallowInactiveContext(context);
             },
             weak_factory_.GetWeakPtr()));
   }
@@ -5882,9 +5895,6 @@ void PageHost::ReplaceTopLevelDocument(uint64_t id, Context context) {
   AddContext(id, std::move(context));
   // A stored document's storage stays its own.
   ForgetStorageOf(going);
-  // The old document's IndexedDB connections close, as a renderer's context
-  // closes them when it goes.
-  indexed_db_.reset();
   // Only the top-level document and the stored ones stay watched.
   std::erase_if(no_store_watches_, [this, id](const auto& entry) {
     return entry.first != id && !stored_documents_.contains(entry.first);
@@ -5909,6 +5919,30 @@ void PageHost::OnDocumentStored(uint64_t document) {
   stored.context = std::move(found->second);
   stored.status = top_level_status_;
   contexts_.erase(found);
+  if (indexed_db_) {
+    indexed_db_->DidBecomeInactive(document);
+  }
+}
+
+bool PageHost::DisallowInactiveContext(uint64_t id) {
+  const auto found = stored_documents_.find(id);
+  if (found == stored_documents_.end() ||
+      (pending_restore_ && pending_restore_->document == id)) {
+    return true;
+  }
+  if (!found->second.evicting) {
+    found->second.evicting = true;
+    if (channel_) {
+      channel_->Send(EncodeEvictDocument(id));
+    }
+    // Who waits for its storage does not wait for the Page. From a task of its
+    // own, as what asks may be of what goes.
+    base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE,
+        base::BindOnce(&PageHost::ForgetStorageOf, weak_factory_.GetWeakPtr(),
+                       std::set<uint64_t>{id}));
+  }
+  return false;
 }
 
 void PageHost::OnDocumentRestored(uint64_t document) {
@@ -6422,7 +6456,8 @@ void PageHost::OnTraversalRequest(const PageTraversalRequest& traversal,
   // request, and the Page lets the document go.
   // The document was at the entry's URL as it was stored, so one of another
   // URL is another entry's.
-  if (stored != stored_documents_.end() && stored->second.context.url == url) {
+  if (stored != stored_documents_.end() && !stored->second.evicting &&
+      stored->second.context.url == url) {
     const auto watch = no_store_watches_.find(traversal.stored_document);
     if (watch == no_store_watches_.end() || !watch->second.cookie_changed) {
       pending_restore_ = PendingRestore{.number = traversal.number,
@@ -6430,6 +6465,11 @@ void PageHost::OnTraversalRequest(const PageTraversalRequest& traversal,
       channel_->Send(EncodeRestore(traversal.number));
       return;
     }
+  }
+  // GetOrEvictEntry() evicts it as the traversal starts, rather than once its
+  // response comes.
+  if (stored != stored_documents_.end() && !stored->second.evicting) {
+    DisallowInactiveContext(traversal.stored_document);
   }
   // NavigationControllerImpl::CreateNavigationRequestFromEntry(): the
   // entry's own Initiator, referrer and user activation, whichever document
@@ -6732,8 +6772,10 @@ const PageHost::Context* PageHost::ContextOf(uint64_t id, uint32_t type) {
       found == contexts_.end() && stored != stored_documents_.end()) {
     const bool of_storage =
         type == static_cast<uint32_t>(PageMessage::kCacheStorage) ||
+        type == static_cast<uint32_t>(PageMessage::kIndexedDb) ||
         type == static_cast<uint32_t>(PageMessage::kStorageBuckets);
-    return of_storage ? &stored->second.context : nullptr;
+    return of_storage && !stored->second.evicting ? &stored->second.context
+                                                  : nullptr;
   }
   if (found == contexts_.end()) {
     Refuse(base::StrCat({"message type ", base::NumberToString(type),
@@ -7391,6 +7433,7 @@ void PageHost::OnFrame(uint32_t type, std::string payload) {
     case PageMessage::kIsolation:
     case PageMessage::kAgentClusterRequest:
     case PageMessage::kRestore:
+    case PageMessage::kEvictDocument:
     case PageMessage::kRedirect:
     case PageMessage::kViolation:
     case PageMessage::kMixedContentFound:

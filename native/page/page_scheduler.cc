@@ -95,6 +95,7 @@ PageScheduler::FrameQueue QueueOf(TaskType type) {
       return FrameQueue::kFreezable;
     case TaskType::kInternalTest:
     case TaskType::kWebLocks:
+    case TaskType::kInternalFrameLifecycleControl:
       return FrameQueue::kUnpausable;
     case TaskType::kInternalInspector:
       return FrameQueue::kInspector;

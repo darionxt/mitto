@@ -280,6 +280,9 @@ class PageRequests {
   void OnIsolation(const PageIsolation& isolation);
   void OnAgentClusterRequest(const PageAgentClusterRequest& request);
   void OnRestore(uint64_t number);
+  // The traversal request `number` may no longer be restored: the document
+  // that it named has gone, and only its response comes.
+  void ForbidRestore(uint64_t number);
   void OnPermissionsPolicy(PagePermissionsPolicy policy);
   // Answers each redirect, as its client's AllowsRedirect() says.
   void OnRedirect(const PageRedirect& redirect);

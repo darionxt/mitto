@@ -1499,6 +1499,26 @@ def _poll(page: Page, condition: str) -> None:
     )
 
 
+def _open_database(version: int = 1, opened: str = "0") -> str:
+    """Return a script that opens the database `d` as `db`, with the stores `s` and `t`, and runs `opened` then."""
+    return (
+        f"new Promise((resolve, reject) => {{ const request = indexedDB.open('d', {version});"
+        " request.onupgradeneeded = event => { if (event.oldVersion === 0) {"
+        " request.result.createObjectStore('s'); request.result.createObjectStore('t'); } };"
+        f" request.onsuccess = () => {{ window.db = request.result; {opened}; resolve(0); }};"
+        " request.onblocked = () => log.push('blocked'); request.onerror = () => reject(request.error); })"
+    )
+
+
+def _transaction(store: str, mode: str) -> str:
+    """Return a script that ends once a transaction of `mode` on `store` of `db` is complete."""
+    request = "put(2, 'k')" if mode == "readwrite" else "get('k')"
+    return (
+        f"new Promise(resolve => {{ const t = db.transaction('{store}', '{mode}');"
+        f" t.objectStore('{store}').{request}; t.oncomplete = () => resolve('complete'); }})"
+    )
+
+
 def test_a_kept_page_hears_of_cookie_changes_once_it_comes_back(
     session: mitto.Session, server: RecordingServer
 ) -> None:
@@ -1559,6 +1579,7 @@ def test_a_page_that_used_its_storage_is_kept_and_uses_it_again(
             "caches.open('c').then(c => { window.cache = c; return c.put('/x', new Response('x')); })"
             ".then(() => navigator.storageBuckets.open('b')).then(b => { window.bucket = b; return 0; })"
         )
+        page.evaluate(_open_database())
         page.evaluate(
             "document.addEventListener('freeze', () => {"
             " navigator.storage.estimate().then(() => log.push('estimated'));"
@@ -1584,6 +1605,264 @@ def test_a_page_that_used_its_storage_is_kept_and_uses_it_again(
         assert sorted(log[len(_KEPT_AND_BACK) :]) == ["bucket", "estimated", "opened", "put"]
         assert page.evaluate("cache.match('/y').then(response => response.text())") == "y"
         assert page.evaluate("bucket.estimate().then(estimate => typeof estimate.usage)") == "number"
+        assert page.evaluate(_transaction("s", "readwrite")) == "complete"
+
+
+_WRITES = "const t = db.transaction('s', 'readwrite'); t.objectStore('s').put(1, 'k');"
+_READS = "const t = db.transaction('s'); t.objectStore('s').get('k');"
+
+
+@pytest.mark.parametrize(
+    ("freezing", "next_page", "restored"),
+    [
+        # An upgrade or a deletion of the database, whose versionchange the kept page does not hear.
+        pytest.param("", [_open_database(2)], False, id="upgrade"),
+        pytest.param(
+            "",
+            [
+                "new Promise(resolve => { const request = indexedDB.deleteDatabase('d');"
+                " request.onblocked = () => log.push('blocked'); request.onsuccess = () => resolve(0); })"
+            ],
+            False,
+            id="deletion",
+        ),
+        # A transaction that waits for one of the kept page's, which ends only once the page comes back.
+        pytest.param(_WRITES, [_open_database(), _transaction("s", "readwrite")], False, id="write"),
+        pytest.param(_WRITES, [_open_database(), _transaction("s", "readonly")], False, id="read"),
+        # What waits for nothing of the kept page's.
+        pytest.param(_WRITES, [_open_database()], True, id="open"),
+        pytest.param(_WRITES, [_open_database(), _transaction("t", "readonly")], True, id="read-another-store"),
+        pytest.param(_READS, [_open_database(), _transaction("s", "readonly")], True, id="read-beside-a-read"),
+    ],
+)
+def test_a_kept_page_goes_once_the_next_page_waits_for_its_database(
+    session: mitto.Session, server: RecordingServer, freezing: str, next_page: list[str], *, restored: bool
+) -> None:
+    first = server.page("/a", "<title>A</title>" + _LOGGING)
+    second = server.page("/b", "<title>B</title>" + _LOGGING)
+
+    with _open_page(session, first) as page:
+        page.evaluate(_open_database())
+        page.evaluate(
+            f"document.addEventListener('freeze', () => {{ {freezing} }}); window.marker = 1; location.href = '/b'; 0"
+        )
+        assert _next_document(page).url == second
+        for script in next_page:
+            page.evaluate(script, timeout=TIMEOUT_SECONDS)
+        assert page.evaluate("log.includes('blocked')") is False
+        page.evaluate("history.back()")
+        assert _next_document(page) == PageNavigation(url=first, status=200, restored=restored)
+        assert page.evaluate("window.marker ?? null") == (1 if restored else None)
+        if restored:
+            # What its freeze listener started goes on, and its connection is open still.
+            assert page.evaluate(_transaction("s", "readwrite"), timeout=TIMEOUT_SECONDS) == "complete"
+
+
+def test_what_a_freeze_listener_asks_of_its_database_is_answered_once_its_page_comes_back(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    first = server.page("/a", "<title>A</title>" + _LOGGING)
+    second = server.page("/b", "<title>B</title>" + _LOGGING)
+
+    with _open_page(session, first) as page:
+        page.evaluate(_open_database())
+        page.evaluate(
+            "document.addEventListener('freeze', () => { const t = db.transaction('s');"
+            " const get = t.objectStore('s').get('k');"
+            " get.onerror = event => { log.push('get:' + get.error.name); event.preventDefault(); };"
+            " t.onabort = () => log.push('abort'); t.abort();"
+            " const open = indexedDB.open('n', 1);"
+            " open.onupgradeneeded = () => { open.result.createObjectStore('s'); log.push('upgrade'); };"
+            " open.onsuccess = () => log.push('opened'); }); window.marker = 1; location.href = '/b'; 0"
+        )
+        assert _next_document(page).url == second
+        # The kept page's upgrade waits for it, and so does an open behind it, as in Chrome.
+        assert (
+            page.evaluate(
+                "new Promise(resolve => { const open = indexedDB.open('n', 1);"
+                " open.onsuccess = () => resolve('opened'); setTimeout(() => resolve('waits'), 1500); })",
+                timeout=TIMEOUT_SECONDS,
+            )
+            == "waits"
+        )
+        page.evaluate("history.back()")
+        assert _next_document(page) == PageNavigation(url=first, status=200, restored=True)
+        _poll(page, "log.includes('opened')")
+        assert page.evaluate("[window.marker, log]") == [
+            1,
+            [*_KEPT_AND_BACK, "get:AbortError", "abort", "upgrade", "opened"],
+        ]
+
+
+def test_a_kept_page_goes_once_another_page_of_the_session_upgrades_its_database(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    first = server.page("/a", "<title>A</title>" + _LOGGING)
+    second = server.page("/b", "<title>B</title>")
+    third = server.page("/c", "<title>C</title>" + _LOGGING)
+
+    with _open_page(session, first) as page, _open_page(session, third) as other:
+        page.evaluate(_open_database())
+        page.evaluate("window.marker = 1; location.href = '/b'; 0")
+        assert _next_document(page).url == second
+        other.evaluate("log.length = 0; 0")
+        other.evaluate(_open_database(2, "log.push('upgraded')"), timeout=TIMEOUT_SECONDS)
+        assert other.evaluate("log") == ["upgraded"]
+        page.evaluate("history.back()")
+        assert _next_document(page) == PageNavigation(url=first, status=200)
+        assert page.evaluate("window.marker ?? null") is None
+
+
+def test_a_page_that_heard_of_an_upgrade_and_kept_its_connection_is_not_kept(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    first = server.page("/a", "<title>A</title>" + _LOGGING)
+    second = server.page("/b", "<title>B</title>")
+    third = server.page("/c", "<title>C</title>" + _LOGGING)
+
+    with _open_page(session, first) as page, _open_page(session, third) as other:
+        page.evaluate(_open_database(1, "db.onversionchange = () => log.push('versionchange')"))
+        other.evaluate("log.length = 0; 0")
+        other.evaluate(f"{_open_database(2, "log.push('upgraded')")}; 0")
+        # The connection that stays open blocks the upgrade, until its page goes.
+        _poll(page, "log.includes('versionchange')")
+        _poll(other, "log.includes('blocked')")
+        page.evaluate("window.marker = 1; location.href = '/b'; 0")
+        assert _next_document(page).url == second
+        _poll(other, "log.includes('upgraded')")
+        assert other.evaluate("log") == ["blocked", "upgraded"]
+        page.evaluate("history.back()")
+        assert _next_document(page) == PageNavigation(url=first, status=200)
+        assert page.evaluate("window.marker ?? null") is None
+
+
+def test_a_page_that_heard_of_an_upgrade_and_then_ended_a_transaction_is_kept(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    first = server.page("/a", "<title>A</title>" + _LOGGING)
+    second = server.page("/b", "<title>B</title>")
+    third = server.page("/c", "<title>C</title>" + _LOGGING)
+
+    with _open_page(session, first) as page, _open_page(session, third) as other:
+        page.evaluate(_open_database(1, "db.onversionchange = () => log.push('versionchange')"))
+        other.evaluate("log.length = 0; 0")
+        other.evaluate(f"{_open_database(2, "log.push('upgraded')")}; 0")
+        _poll(page, "log.includes('versionchange')")
+        # A transaction that ends lets go of what kept the page out, as in Chrome, whose upgrade then waits.
+        assert page.evaluate(_transaction("s", "readwrite"), timeout=TIMEOUT_SECONDS) == "complete"
+        page.evaluate("window.marker = 1; location.href = '/b'; 0")
+        assert _next_document(page).url == second
+        _wait(page, 300)
+        assert other.evaluate("log") == ["blocked"]
+        page.evaluate("history.back()")
+        assert _next_document(page) == PageNavigation(url=first, status=200, restored=True)
+        assert page.evaluate("window.marker") == 1
+
+
+# A transaction that the page aborts ends outside the engine's run of its queue, which drops it a task later.
+@pytest.mark.parametrize("ending", ["complete", "abort"])
+def test_a_page_that_heard_of_an_upgrade_stays_out_while_another_of_its_transactions_blocks_another_page(
+    session: mitto.Session, server: RecordingServer, ending: str
+) -> None:
+    kept = [server.page(f"/k{number}", f"<title>K{number}</title>") for number in range(6)]
+    first = server.page("/a", "<title>A</title>" + _LOGGING)
+    second = server.page("/b", "<title>B</title>")
+    third = server.page("/c", "<title>C</title>" + _LOGGING)
+
+    with _open_page(session, kept[0]) as page, _open_page(session, third) as other:
+        # Six kept pages fill the cache.
+        for number in range(1, 7):
+            page.evaluate(f"window.marker = 1; location.href = '{'/a' if number == 6 else f'/k{number}'}'; 0")
+            assert _next_document(page).url == (first if number == 6 else kept[number])
+        page.evaluate(_open_database(1, "db.onversionchange = () => log.push('versionchange')"))
+        other.evaluate(f"log.length = 0; {_open_database(1, 'db.onversionchange = () => db.close()')}")
+        # A transaction of the page's that goes on, which another page's waits for.
+        page.evaluate(
+            "const t = db.transaction('t', 'readwrite');"
+            " const go = () => { t.objectStore('t').get('k').onsuccess = go; }; go(); 0"
+        )
+        other.evaluate(f"{_transaction('t', 'readwrite')}.then(() => log.push('complete')); 0")
+        other.evaluate(
+            "const request = indexedDB.open('d', 2); request.onblocked = () => log.push('blocked');"
+            " request.onsuccess = () => log.push('upgraded'); 0"
+        )
+        _poll(page, "log.includes('versionchange')")
+        _poll(other, "log.includes('blocked')")
+        # Another transaction that ends keeps the page out all the same, as Chrome keeps its handle while one
+        # of the connection's transactions blocks another client.
+        ends = (
+            _transaction("s", "readonly")
+            if ending == "complete"
+            else "new Promise(resolve => { const t = db.transaction('s');"
+            " t.onabort = () => resolve('abort'); t.abort(); })"
+        )
+        assert page.evaluate(ends, timeout=TIMEOUT_SECONDS) == ending
+        assert other.evaluate("log") == ["blocked"]
+        page.evaluate("location.href = '/b'; 0")
+        assert _next_document(page).url == second
+        # The page unloads once it has frozen rather than going into the cache, so no kept page goes for it.
+        _poll(other, "log.includes('upgraded')")
+        assert other.evaluate("log") == ["blocked", "complete", "upgraded"]
+        page.evaluate("history.go(-7)")
+        assert _next_document(page) == PageNavigation(url=kept[0], status=200, restored=True)
+        assert page.evaluate("window.marker") == 1
+        page.evaluate("history.go(6)")
+        assert _next_document(page) == PageNavigation(url=first, status=200)
+        assert page.evaluate("window.marker ?? null") is None
+
+
+def test_a_page_left_with_a_transaction_that_another_page_waits_for_is_not_kept(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    first = server.page("/a", "<title>A</title>" + _LOGGING)
+    second = server.page("/b", "<title>B</title>")
+    third = server.page("/c", "<title>C</title>" + _LOGGING)
+
+    with _open_page(session, first) as page, _open_page(session, third) as other:
+        page.evaluate(_open_database())
+        other.evaluate(f"log.length = 0; {_open_database()}")
+        page.evaluate(
+            "window.marker = 1; const t = db.transaction('s', 'readwrite');"
+            " const go = () => { t.objectStore('s').get('k').onsuccess = go; }; go(); 0"
+        )
+        other.evaluate(f"{_transaction('s', 'readwrite')}.then(() => log.push('complete')); 0")
+        _wait(other, 200)
+        assert other.evaluate("log") == []
+        page.evaluate("location.href = '/b'; 0")
+        assert _next_document(page).url == second
+        _poll(other, "log.includes('complete')")
+        page.evaluate("history.back()")
+        assert _next_document(page) == PageNavigation(url=first, status=200)
+        assert page.evaluate("window.marker ?? null") is None
+
+
+def test_a_kept_page_goes_once_its_transaction_starts_as_another_waits_for_it(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    first = server.page("/a", "<title>A</title>" + _LOGGING)
+    second = server.page("/b", "<title>B</title>")
+    third = server.page("/c", "<title>C</title>" + _LOGGING)
+
+    with _open_page(session, first) as page, _open_page(session, third) as other:
+        page.evaluate(_open_database())
+        other.evaluate(f"log.length = 0; {_open_database()}")
+        # The other page's transaction comes first, the kept page's waits for it, and another for that one.
+        other.evaluate(
+            "const t = db.transaction('s', 'readwrite'); window.stop = false;"
+            " const go = () => { if (!stop) { t.objectStore('s').get('k').onsuccess = go; } }; go();"
+            " t.oncomplete = () => log.push('first'); 0"
+        )
+        page.evaluate(
+            "window.marker = 1; const u = db.transaction('s', 'readwrite'); u.objectStore('s').put(1, 'k');"
+            " location.href = '/b'; 0"
+        )
+        assert _next_document(page).url == second
+        other.evaluate(f"{_transaction('s', 'readwrite')}.then(() => log.push('third')); stop = true; 0")
+        _poll(other, "log.includes('third')")
+        assert other.evaluate("log") == ["first", "third"]
+        page.evaluate("history.back()")
+        assert _next_document(page) == PageNavigation(url=first, status=200)
+        assert page.evaluate("window.marker ?? null") is None
 
 
 def test_a_kept_page_holds_what_its_cache_gives_to_its_own_embedder_policy(

@@ -96,6 +96,13 @@ IndexedDbTransaction::IndexedDbTransaction(uint64_t id,
       backing_store_(std::make_unique<IndexedDbBackingStore::Transaction>(
           connection.database().bucket().backing_store(),
           connection.database().id())) {
+  locks_holder_.client_token = connection.client_token();
+  // Chrome's lock_ids_: what it asks for, which it may not hold yet.
+  for (const IndexedDbLockManager::LockRequest& request :
+       connection.database().BuildLockRequests(mode_, scope_)) {
+    lock_ids_.push_back(request.id);
+  }
+  std::ranges::sort(lock_ids_);
   if (mode_ == IndexedDbTransactionMode::kVersionChange) {
     metadata_before_ = connection.database().metadata();
   }
@@ -133,7 +140,23 @@ void IndexedDbTransaction::Start() {
   }
   CHECK_EQ(state_, kCreated);
   state_ = kStarted;
+  // The transaction of a client in the back/forward cache would never end.
+  DontAllowInactiveClientToBlockOthers();
   database().bucket().QueueRunTasks();
+}
+
+bool IndexedDbTransaction::IsBlockingOtherClients() {
+  return state_ == kStarted && !database().OnlyHasOneClient() &&
+         database().lock_manager().IsBlockingAnyRequest(
+             lock_ids(), connection_->client_token());
+}
+
+void IndexedDbTransaction::DontAllowInactiveClientToBlockOthers() {
+  if (IsBlockingOtherClients()) {
+    connection_->DisallowInactiveClient(
+        IndexedDbConnection::DisallowInactiveReason::kTransaction,
+        base::DoNothing());
+  }
 }
 
 void IndexedDbTransaction::Abort(IndexedDbException code,
@@ -156,6 +179,7 @@ void IndexedDbTransaction::Abort(IndexedDbException code,
     database().metadata() = std::move(*metadata_before_);
     metadata_before_.reset();
   }
+  connection_->TransactionFinished();
   if (IndexedDbDatabaseCallbacks* const callbacks = connection_->callbacks()) {
     callbacks->Abort(id_, code, message);
   }
@@ -230,6 +254,7 @@ bool IndexedDbTransaction::CommitPhaseTwo() {
   CloseOpenCursors();
   locks_holder_.locks.clear();
   metadata_before_.reset();
+  connection_->TransactionFinished();
   if (committed) {
     if (used_) {
       database().bucket().UpdateUsage();
@@ -287,16 +312,15 @@ bool IndexedDbTransaction::RunTasks() {
     }
     timeout_timer_.Start(
         FROM_HERE, kInactivityTimeout,
-        base::BindOnce(&IndexedDbTransaction::OnInactivityTimeout,
-                       weak_factory_.GetWeakPtr()));
+        base::BindRepeating(&IndexedDbTransaction::OnInactivityTimeout,
+                            weak_factory_.GetWeakPtr()));
   }
   return true;
 }
 
 void IndexedDbTransaction::OnInactivityTimeout() {
   // Only one that holds what another client waits for times out.
-  if (state_ != kStarted || database().OnlyHasOneClient() ||
-      !database().lock_manager().IsBlockingAnyRequest(lock_ids())) {
+  if (!IsBlockingOtherClients()) {
     return;
   }
   Abort(IndexedDbException::kTimeoutError,
@@ -319,12 +343,8 @@ void IndexedDbTransaction::CloseOpenCursors() {
   }
 }
 
-std::vector<IndexedDbLockId> IndexedDbTransaction::lock_ids() const {
-  std::vector<IndexedDbLockId> ids;
-  for (const IndexedDbLock& lock : locks_holder_.locks) {
-    ids.push_back(lock.id());
-  }
-  return ids;
+const std::vector<IndexedDbLockId>& IndexedDbTransaction::lock_ids() const {
+  return lock_ids_;
 }
 
 void IndexedDbTransaction::CreateObjectStore(int64_t object_store_id,

@@ -114,6 +114,10 @@ enum class TaskType {
   // next deferred script, at a very high priority.
   kInternalContinueScriptLoading,
   kInternalNavigationAssociated,
+  // What starts or stops a frame's lifecycle updates, such as the timers
+  // that cap how long font preloads block rendering, on a queue that nothing
+  // pauses.
+  kInternalFrameLifecycleControl,
   // The main thread's compositor queue, where a frame's rendering steps
   // begin, at the normal priority while rendering is not starved.
   kMainThreadTaskQueueCompositor,

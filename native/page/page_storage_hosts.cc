@@ -46,17 +46,15 @@ void PageStorageHosts::TakeFrom(Document& document) {
   document.SetStorageBucketHost(nullptr);
 }
 
-bool PageStorageHosts::UsedIndexedDb() const {
-  return indexed_db_.UsedByDocument();
-}
-
 void PageStorageHosts::Freeze(ExecutionContext& window) {
   cache_storage_.Freeze(window);
+  indexed_db_.Freeze(window);
   storage_buckets_.Freeze(window);
 }
 
 void PageStorageHosts::Resume() {
   cache_storage_.Resume();
+  indexed_db_.Resume();
   storage_buckets_.Resume();
 }
 
@@ -64,6 +62,10 @@ void PageStorageHosts::DocumentGone() {
   cache_storage_.DocumentGone();
   indexed_db_.DocumentGone();
   storage_buckets_.DocumentGone();
+}
+
+bool PageStorageHosts::KeepsDocumentActive() const {
+  return indexed_db_.HeardVersionChange();
 }
 
 bool PageStorageHosts::Used() const {

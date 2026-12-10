@@ -223,7 +223,7 @@ bool IsKnown(uint32_t type) {
           type <= static_cast<uint32_t>(PageMessage::kStorageBucketsAnswer)) ||
          type == static_cast<uint32_t>(PageMessage::kSendDeferredRequest) ||
          (type >= static_cast<uint32_t>(PageMessage::kTraversalRequest) &&
-          type <= static_cast<uint32_t>(PageMessage::kDocumentEvicted)) ||
+          type <= static_cast<uint32_t>(PageMessage::kEvictDocument)) ||
          type == static_cast<uint32_t>(PageMessage::kFrameAttributes) ||
          type == static_cast<uint32_t>(PageMessage::kPermissionsPolicy) ||
          (type >= static_cast<uint32_t>(PageMessage::kIsolation) &&
@@ -3084,6 +3084,10 @@ std::string EncodeDocumentEvicted(uint64_t document) {
   return EncodeFrame(PageMessage::kDocumentEvicted, EncodeUint64(document));
 }
 
+std::string EncodeEvictDocument(uint64_t document) {
+  return EncodeFrame(PageMessage::kEvictDocument, EncodeUint64(document));
+}
+
 std::string EncodeFrameAttributes(uint64_t document,
                                   bool credentialless,
                                   bool downloads_sandboxed,
@@ -3760,6 +3764,7 @@ base::expected<FrameFromPage, std::string> ReadFrameFromPage(
     case PageMessage::kIsolation:
     case PageMessage::kAgentClusterRequest:
     case PageMessage::kRestore:
+    case PageMessage::kEvictDocument:
     case PageMessage::kRedirect:
     case PageMessage::kViolation:
     case PageMessage::kMixedContentFound:
@@ -3966,6 +3971,15 @@ base::expected<FrameFromSession, std::string> ReadFrameFromSession(
         return base::unexpected(WrongSize("restore", payload.size()));
       }
       frame.restore = DecodeUint64(payload);
+      return frame;
+    case PageMessage::kEvictDocument:
+      if (payload.size() != 8) {
+        return base::unexpected(WrongSize("eviction", payload.size()));
+      }
+      frame.evicted_document = DecodeUint64(payload);
+      if (frame.evicted_document == kNoDocument) {
+        return base::unexpected("an eviction of document 0");
+      }
       return frame;
     case PageMessage::kRedirect:
       if (payload.size() <= 9 || !IsText(payload.substr(9))) {

@@ -103,6 +103,7 @@ class ScriptRunner final : public base::TaskObserver {
   void OnIsolation(PageIsolation isolation);
   void OnAgentClusterRequest(PageAgentClusterRequest request);
   void OnRestore(uint64_t number);
+  void OnEvictDocument(uint64_t document);
   void OnPermissionsPolicy(PagePermissionsPolicy policy);
   // LocalFrameMojoHandler::ReportContentSecurityPolicyViolation(): the window
   // whose document the violation names reports it, while it is its frame's.
