@@ -20,6 +20,7 @@
 
 #include "base/check.h"
 #include "base/check_op.h"
+#include "base/types/expected.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/abort_signal.h"
 #include "mitto/dom/execution_context.h"
@@ -46,11 +47,6 @@ v8::Local<v8::Value> IndexValue(v8::Isolate* isolate, uint64_t index) {
 
 bool IsContextValid(ExecutionContext* script_state) {
   return !ValidContextOf(v8::Isolate::GetCurrent(), script_state).IsEmpty();
-}
-
-ObservableCallback* MakeCallback(v8::Isolate* isolate,
-                                 v8::Local<v8::Function> function) {
-  return bindings::MakeGarbageCollected<ObservableCallback>(isolate, function);
 }
 
 // The subscribe steps of the Observable that drop() gives.
@@ -350,6 +346,7 @@ class OperatorMapSubscribeDelegate final
   const cppgc::Member<ObservableCallback> mapper_;
 };
 
+// The subscribe steps of the Observable that takeUntil() gives.
 class OperatorTakeUntilSubscribeDelegate final
     : public Observable::SubscribeDelegate {
  public:
@@ -757,13 +754,15 @@ Observable* Observable::TakeUntil(Observable* notifier) {
 Observable* Observable::Map(v8::Local<v8::Function> mapper) {
   return bindings::MakeGarbageCollected<Observable>(
       nullptr, bindings::MakeGarbageCollected<OperatorMapSubscribeDelegate>(
-                   this, MakeCallback(v8::Isolate::GetCurrent(), mapper)));
+                   this, bindings::MakeGarbageCollected<ObservableCallback>(
+                             v8::Isolate::GetCurrent(), mapper)));
 }
 
 Observable* Observable::Filter(v8::Local<v8::Function> predicate) {
   return bindings::MakeGarbageCollected<Observable>(
       nullptr, bindings::MakeGarbageCollected<OperatorFilterSubscribeDelegate>(
-                   this, MakeCallback(v8::Isolate::GetCurrent(), predicate)));
+                   this, bindings::MakeGarbageCollected<ObservableCallback>(
+                             v8::Isolate::GetCurrent(), predicate)));
 }
 
 Observable* Observable::Take(uint64_t number_to_take) {
@@ -789,7 +788,8 @@ Observable* Observable::Inspect(
   std::visit(
       absl::Overload{
           [&](v8::Local<v8::Function> next) {
-            next_callback = MakeCallback(isolate, next);
+            next_callback = bindings::MakeGarbageCollected<ObservableCallback>(
+                isolate, next);
           },
           [&](const bindings::ObservableInspector& inspector) {
             subscribe_callback = CallbackOrNull(isolate, inspector.subscribe);
@@ -810,7 +810,8 @@ Observable* Observable::Inspect(
 Observable* Observable::Finally(v8::Local<v8::Function> callback) {
   return bindings::MakeGarbageCollected<Observable>(
       nullptr, bindings::MakeGarbageCollected<OperatorFinallySubscribeDelegate>(
-                   this, MakeCallback(v8::Isolate::GetCurrent(), callback)));
+                   this, bindings::MakeGarbageCollected<ObservableCallback>(
+                             v8::Isolate::GetCurrent(), callback)));
 }
 
 }  // namespace mitto

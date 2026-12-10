@@ -5,6 +5,7 @@
 //
 // Upstream: third_party/blink/renderer/platform/bindings/callback_function_base.cc
 // Upstream: third_party/blink/renderer/bindings/core/v8/callback_invoke_helper.cc
+// Upstream: third_party/blink/renderer/bindings/scripts/bind_gen/callback_function.py
 
 #include "mitto/dom/observable_callback.h"
 

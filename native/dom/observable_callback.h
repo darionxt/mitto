@@ -17,6 +17,7 @@
 //
 // Upstream: third_party/blink/renderer/platform/bindings/callback_function_base.h
 // Upstream: third_party/blink/renderer/bindings/core/v8/callback_invoke_helper.cc
+// Upstream: third_party/blink/renderer/bindings/scripts/bind_gen/callback_function.py
 
 #ifndef MITTO_DOM_OBSERVABLE_CALLBACK_H_
 #define MITTO_DOM_OBSERVABLE_CALLBACK_H_
@@ -67,10 +68,12 @@ class ObservableCallback final
       base::span<v8::Local<v8::Value>> arguments = {});
 
   // InvokeAndCatch(): Invoke(), giving what it returned or, as unexpected,
-  // what it threw, which it catches. Gives nothing once a worker's forced
-  // termination has stopped it, so that the caller does nothing more while it
-  // unwinds.
-  std::optional<base::expected<v8::Local<v8::Value>, v8::Local<v8::Value>>>
+  // what it threw, which it catches. Gives nothing when it threw nothing that
+  // a page could catch: once a worker's forced termination has stopped it, so
+  // that the caller does nothing more while it unwinds, or when its function
+  // has no context left to run in.
+  [[nodiscard]] std::optional<
+      base::expected<v8::Local<v8::Value>, v8::Local<v8::Value>>>
   InvokeAndCatch(v8::Isolate* isolate,
                  base::span<v8::Local<v8::Value>> arguments = {});
 

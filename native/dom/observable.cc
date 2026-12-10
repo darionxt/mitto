@@ -10,6 +10,7 @@
 #include <variant>
 
 #include "base/check.h"
+#include "base/types/expected.h"
 #include "mitto/bindings/per_context_data.h"
 #include "mitto/bindings/v8_observable.h"
 #include "mitto/dom/abort_signal.h"
@@ -19,7 +20,6 @@
 #include "mitto/dom/subscriber.h"
 #include "third_party/abseil-cpp/absl/functional/overload.h"
 #include "v8/include/v8-context.h"
-#include "v8/include/v8-exception.h"
 #include "v8/include/v8-isolate.h"
 
 namespace mitto {
@@ -197,13 +197,11 @@ void Observable::SubscribeInternal(ExecutionContext* script_state,
   // subscription's error steps while it is active, and so to the observer's
   // error callback or the default error algorithm, and is reported once it has
   // closed. subscribe() itself never throws.
-  v8::TryCatch try_catch(isolate);
-  if (!subscribe_callback_->Invoke(isolate, arguments).IsEmpty() ||
-      !try_catch.HasCaught() || !try_catch.CanContinue()) {
+  const auto result = subscribe_callback_->InvokeAndCatch(isolate, arguments);
+  if (!result || result->has_value()) {
     return;
   }
-  const v8::Local<v8::Value> exception = try_catch.Exception();
-  try_catch.Reset();
+  const v8::Local<v8::Value> exception = result->error();
   // The latest subscription, which the callback may have replaced by closing
   // its own and subscribing again, as Blink reads its member again here.
   Subscriber* const latest = weak_subscriber_.Get();
