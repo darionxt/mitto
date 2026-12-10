@@ -1,3 +1,10 @@
+// Copyright 2021 The Chromium Authors
+// Copyright 2015 The Chromium Authors
+// Copyright 2014 The Chromium Authors
+// Copyright 2020 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // What the DOM's classes hand a page as Blink makes it: frozen arrays, plain
 // objects of a dictionary's members, and promises that a task of their own
 // settles.
@@ -54,6 +61,12 @@ void ResolveFromTaskWith(
     v8::Isolate* isolate,
     v8::Local<v8::Promise::Resolver> resolver,
     base::OnceCallback<v8::Local<v8::Value>(v8::Isolate*)> make_value);
+
+// Rejects `resolver` in the same way, with what `make_reason` gives.
+void RejectFromTaskWith(
+    v8::Isolate* isolate,
+    v8::Local<v8::Promise::Resolver> resolver,
+    base::OnceCallback<v8::Local<v8::Value>(v8::Isolate*)> make_reason);
 
 // Rejects `resolver` from a task of its own, as ResolveFromTask() resolves,
 // with a DOMException of `name` and `message` that the task makes, so that its

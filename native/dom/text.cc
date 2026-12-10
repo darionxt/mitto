@@ -1,3 +1,23 @@
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+// Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc. All rights
+// reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+
 #include "mitto/dom/text.h"
 
 #include "base/strings/strcat.h"
@@ -43,10 +63,24 @@ Text* Text::SplitText(uint32_t offset,
   Text* const next = CloneWithData(GetDocument(), Data().substr(offset));
   Node* const parent = ParentNode();
   if (!parent) {
-    DeleteData(offset, Length() - offset, exception_state);
+    // Blink's SetDataWithoutUpdate() and DidModifyData(), which leave the
+    // change out of the document's tree version with no parent, and its
+    // Document::DidRemoveText(), which moves the live ranges past the offset
+    // back to it, as the DOM standard's "replace data" moves them.
+    const uint32_t length = Length();
+    TruncateParentlessDataWithoutUpdate(offset);
+    if (AttachedTraversals* const traversals =
+            GetDocument().ExistingTraversals()) {
+      traversals->DidReplaceText(*this, offset, length - offset,
+                                 /*added=*/0);
+    }
     return next;
   }
   SetDataWithoutUpdate(Data().substr(0, offset));
+  // DidModifyData(): the parent hears of the shorter data before the new node
+  // goes in, as a textarea's value clamps its selection to it.
+  parent->ChildrenChanged(ChildrenChangeType::kTextChanged, *this,
+                          /*by_parser=*/false);
   if (Node* const sibling = NextSibling()) {
     parent->ParserInsertBefore(next, *sibling);
   } else {

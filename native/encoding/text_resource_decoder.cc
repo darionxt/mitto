@@ -1,3 +1,29 @@
+// Copyright (C) 1999 Lars Knoll (knoll@mpi-hd.mpg.de)
+// Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2012 Apple Inc. All
+// rights reserved.
+// Copyright (C) 2005, 2006, 2007 Alexey Proskuryakov (ap@nypop.com)
+// Copyright (C) 2006 Alexey Proskuryakov (ap@nypop.com)
+// Copyright (C) 2006, 2008 Apple Inc. All rights reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
+// Copyright 2017 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
 #include "mitto/encoding/text_resource_decoder.h"
 
 #include <algorithm>
@@ -373,9 +399,10 @@ std::u16string TextResourceDecoder::Decode(base::span<const uint8_t> data) {
     codec_ = NewTextCodec(encoding_);
   }
   // An XML document stops at the first byte that its encoding cannot decode.
-  std::u16string result =
-      codec_->Decode(data_for_decode, FlushBehavior::kDoNotFlush,
-                     content_type == ContentType::kXml, saw_error_);
+  std::u16string result = codec_->Decode(
+      data_for_decode, FlushBehavior::kDoNotFlush,
+      content_type == ContentType::kXml && !options_.use_lenient_xml_decoding,
+      saw_error_);
   buffer_.clear();
   return result;
 }
@@ -398,9 +425,10 @@ std::u16string TextResourceDecoder::Flush() {
   if (!codec_) {
     codec_ = NewTextCodec(encoding_);
   }
-  std::u16string result =
-      codec_->Decode(buffer_, FlushBehavior::kFetchEof,
-                     content_type == ContentType::kXml, saw_error_);
+  std::u16string result = codec_->Decode(
+      buffer_, FlushBehavior::kFetchEof,
+      content_type == ContentType::kXml && !options_.use_lenient_xml_decoding,
+      saw_error_);
   buffer_.clear();
   codec_.reset();
   // A byte order mark goes again when the body is decoded again.

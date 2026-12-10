@@ -1,3 +1,7 @@
+// Copyright 2012 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
 #include "mitto/indexed_db/indexed_db_context.h"
 
 #include <optional>
@@ -168,7 +172,7 @@ void IndexedDbContext::DeleteBucketData(const std::string& bucket_key,
 }
 
 bool IndexedDbContext::KeptInFile(const std::string& storage_key) const {
-  return file_ && !IsSerializedUnderOpaqueTop(storage_key);
+  return file_ && !IsSerializedForOneTopDocument(storage_key);
 }
 
 IndexedDbBucket& IndexedDbContext::AddBucket(const std::string& storage_key,

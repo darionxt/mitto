@@ -1,3 +1,7 @@
+// Copyright 2012 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The MIME type and charset of a response, from its Content-Type, as //net
 // works them out for the renderer, which takes the charset as the encoding the
 // response names. The Page does not link //net, so this ports what it needs.
@@ -27,6 +31,11 @@ struct MimeTypeAndCharset {
 // HttpUtil::ParseContentType() in turn: a later media type replaces an earlier
 // one, and keeps its charset only if it names the same type.
 MimeTypeAndCharset GetMimeTypeAndCharset(std::string_view content_type);
+
+// Blink's ResourceResponse::HttpContentType(), of a response with the header
+// lines `headers`: the MIME type that its Content-Type says, in lower case,
+// without parameters, which no sniffing rewrites.
+std::string HttpContentType(std::string_view headers);
 
 }  // namespace mitto
 

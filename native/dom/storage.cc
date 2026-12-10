@@ -1,3 +1,26 @@
+// Copyright (C) 2008 Apple Inc. All Rights Reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+// 1. Redistributions of source code must retain the above copyright
+//    notice, this list of conditions and the following disclaimer.
+// 2. Redistributions in binary form must reproduce the above copyright
+//    notice, this list of conditions and the following disclaimer in the
+//    documentation and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE INC. ``AS IS'' AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+// PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL APPLE INC. OR
+// CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+// EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+// PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+// PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
+// OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
 #include "mitto/dom/storage.h"
 
 #include <utility>
@@ -15,6 +38,7 @@
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
 #include "v8/include/cppgc/persistent.h"
+#include "v8/include/v8-isolate.h"
 
 namespace mitto {
 
@@ -114,6 +138,8 @@ void Storage::Clear(bindings::ExceptionState& exception_state) {
 std::vector<std::u16string> Storage::NamedPropertyEnumerator() const {
   std::vector<std::u16string> names;
   if (!CanAccessStorage()) {
+    bindings::ExceptionState exception_state(v8::Isolate::GetCurrent());
+    ThrowAccessDenied(exception_state);
     return names;
   }
   const unsigned length = cached_area_->GetLength();
@@ -125,7 +151,12 @@ std::vector<std::u16string> Storage::NamedPropertyEnumerator() const {
 }
 
 bool Storage::NamedPropertyQuery(const std::u16string& name) const {
-  if (name == u"length" || !CanAccessStorage()) {
+  if (name == u"length") {
+    return false;
+  }
+  if (!CanAccessStorage()) {
+    bindings::ExceptionState exception_state(v8::Isolate::GetCurrent());
+    ThrowAccessDenied(exception_state);
     return false;
   }
   return cached_area_->GetItem(name).has_value();
@@ -167,8 +198,10 @@ bool Storage::EnqueueStorageEvent(
 
 bool Storage::CanAccessStorage() const {
   // StorageController::CanAccessStorageArea(): no content setting blocks a
-  // Page's storage, so only a window that has gone loses it.
-  return window_.Get() != nullptr;
+  // Page's storage, so only a window that has gone loses it, as one whose
+  // frame was removed or shows another document has.
+  const Window* const window = window_.Get();
+  return window && window->HasContext();
 }
 
 }  // namespace mitto

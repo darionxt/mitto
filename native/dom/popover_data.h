@@ -1,8 +1,12 @@
+// Copyright 2022 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The popover state of an HTML element whose popover attribute makes it a
 // popover: its type, whether it shows, the element that showed it, and its
 // queued toggle event.
 //
-// Upstream: third_party/blink/renderer/core/html/popover_data.h
+// Upstream: third_party/blink/renderer/core/dom/popover_data.h
 
 #ifndef MITTO_DOM_POPOVER_DATA_H_
 #define MITTO_DOM_POPOVER_DATA_H_

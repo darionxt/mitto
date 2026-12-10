@@ -55,11 +55,6 @@ class ScriptBaseline:
     case: str
     form: dict[str, RecordValue]
 
-    @property
-    def in_a_page(self) -> bool:
-        """Whether a Page can run its Recording Case: a Page has no frames yet, so a check skips those."""
-        return _RUNS[self.case].in_a_page
-
 
 @dataclass(frozen=True, slots=True)
 class ScriptRecording:
@@ -178,12 +173,10 @@ def _no_record(run: ScriptRun, console: Iterable[object], uncaught: Iterable[str
 
 
 def find_script_gaps(baselines: Iterable[ScriptBaseline], recorder: ScriptRecorder = record_script) -> list[ScriptGap]:
-    """Run the Recording Case of each Baseline that a Page can run in a Page, and return every gap, in the order of the
-    Baselines.
+    """Run the Recording Case of each Baseline in a Page, and return every gap, in the order of the Baselines.
 
     The Page's Normal Form is compared with the Baseline's, and each value at a place that both hide as <machine> is held
-    to what Chrome gives for the Page's Machine. A Baseline whose Recording Case a Page cannot run yet, in a frame, is
-    skipped.
+    to what Chrome gives for the Page's Machine.
 
     Raises:
         BaselineError: No Persona presents the Chrome Release of a Baseline.
@@ -192,8 +185,6 @@ def find_script_gaps(baselines: Iterable[ScriptBaseline], recorder: ScriptRecord
     """
     gaps: list[ScriptGap] = []
     for baseline in baselines:
-        if not baseline.in_a_page:
-            continue
         places = _RUNS[baseline.case].machine_places
         recording = recorder(baseline)
         form = script_normal_form(recording.record, recording.url, places)

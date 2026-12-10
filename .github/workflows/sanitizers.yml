@@ -17,22 +17,125 @@ on:
     paths:
       - .github/workflows/sanitizers.yml
       - native/**
+      - tests/button_command_cases.js
+      - tests/constraint_validation_cases.js
+      - tests/constraint_validation_message_cases.js
+      - tests/custom_element_cases.js
+      - tests/custom_element_reaction_cases.js
+      - tests/data/button_command_cases.json
+      - tests/data/button_command_page.html
+      - tests/data/constraint_validation_cases.json
+      - tests/data/constraint_validation_message_cases.json
+      - tests/data/constraint_validation_page.html
+      - tests/data/custom_element_cases.json
+      - tests/data/custom_element_reaction_cases.json
+      - tests/data/declarative_shadow_dom_cases.json
       - tests/data/document_encodings.json
+      - tests/data/file_list_cases.json
+      - tests/data/file_list_page.html
+      - tests/data/form_associated_cases.json
+      - tests/data/form_associated_page.html
+      - tests/data/form_data_set_cases.json
+      - tests/data/form_data_set_page.html
+      - tests/data/form_owner_cases.json
+      - tests/data/form_owner_page.html
+      - tests/data/form_post_cases.json
+      - tests/data/form_post_page.html
+      - tests/data/form_submission_cases.json
+      - tests/data/form_submission_page.html
+      - tests/data/input_color_cases.json
+      - tests/data/input_color_page.html
+      - tests/data/input_image_cases.json
+      - tests/data/input_image_page.html
+      - tests/data/input_temporal_cases.json
+      - tests/data/input_temporal_page.html
+      - tests/data/input_value_cases.json
+      - tests/data/input_value_page.html
+      - tests/data/input_value_warnings_cases.json
+      - tests/data/input_value_warnings_page.html
+      - tests/data/label_activation_cases.json
+      - tests/data/label_activation_page.html
       - tests/data/page_cases.json
+      - tests/data/parse_html_cases.json
+      - tests/data/positional_html_cases.json
+      - tests/data/sanitizer_cases.json
+      - tests/data/select_option_cases.json
+      - tests/data/select_option_page.html
+      - tests/data/selected_content_cases.json
+      - tests/data/selected_content_page.html
+      - tests/data/set_html_cases.json
+      - tests/data/shadow_dom_cases.json
+      - tests/data/shadow_event_cases.json
+      - tests/data/slot_cases.json
+      - tests/data/stream_html_cases.json
+      - tests/data/stream_script_cases.json
+      - tests/data/trusted_types_cases.json
+      - tests/declarative_shadow_dom_cases.js
+      - tests/file_list_cases.js
+      - tests/form_associated_cases.js
+      - tests/form_data_set_cases.js
+      - tests/form_owner_cases.js
+      - tests/form_post_cases.js
+      - tests/form_submission_cases.js
+      - tests/input_color_cases.js
+      - tests/input_image_cases.js
+      - tests/input_temporal_cases.js
+      - tests/input_value_cases.js
+      - tests/input_value_warnings_cases.js
+      - tests/label_activation_cases.js
       - tests/page_cases.js
+      - tests/parse_html_cases.js
+      - tests/positional_html_cases.js
+      - tests/page_protocol.py
+      - tests/sanitizer_cases.js
+      - tests/select_option_cases.js
+      - tests/selected_content_cases.js
+      - tests/set_html_cases.js
+      - tests/shadow_dom_cases.js
+      - tests/shadow_event_cases.js
+      - tests/slot_cases.js
+      - tests/stream_html_cases.js
+      - tests/stream_script_cases.js
+      - tests/trusted_types_cases.js
       - tests/test_core_test_program.py
       - tests/test_page_abort.py
       - tests/test_page_bindings.py
+      - tests/test_page_button_commands.py
       - tests/test_page_common_members.py
+      - tests/test_page_constraint_validation.py
+      - tests/test_page_custom_elements.py
       - tests/test_page_document.py
       - tests/test_page_document_encodings.py
+      - tests/test_page_file_lists.py
+      - tests/test_page_form_associated.py
+      - tests/test_page_form_data_set.py
+      - tests/test_page_form_owners.py
+      - tests/test_page_form_post.py
+      - tests/test_page_form_submission.py
+      - tests/test_page_input_colors.py
+      - tests/test_page_input_image.py
+      - tests/test_page_input_temporal.py
+      - tests/test_page_input_value_warnings.py
+      - tests/test_page_input_values.py
       - tests/test_page_known_gaps.py
+      - tests/test_page_label_activation.py
       - tests/test_page_media.py
+      - tests/test_page_observable.py
+      - tests/test_page_parse_html.py
       - tests/test_page_performance.py
+      - tests/test_page_positional_html.py
       - tests/test_page_probe.py
       - tests/test_page_program.py
       - tests/test_page_reachable_objects.py
+      - tests/test_page_sanitizer.py
+      - tests/test_page_select_options.py
+      - tests/test_page_selected_content.py
+      - tests/test_page_set_html.py
+      - tests/test_page_shadow_dom.py
+      - tests/test_page_stream_html.py
+      - tests/test_page_text_controls.py
       - tests/test_page_text_encoding.py
+      - tests/test_page_trusted_types.py
       - tools/capture/probe.js
       - tools/capture/probe.py
       - tools/workspace/**
@@ -81,14 +184,17 @@ jobs:
           while read -r file; do
             case "$file" in
               # The tree builder and the tokenizer that it runs, the XML parsers, with the bridge to the Rust xml crate
-              # and the code that builds their trees, both fuzz targets with their dictionaries and seeds, and the
-              # export, which pins V8, libxml2 and the Rust xml crate. Not native/dom/BUILD.gn, which nearly every
-              # change to the Runtime touches.
+              # and the code that builds their trees, XPath, the code that drives libxslt, the fuzz targets with their
+              # dictionaries and seeds, and the export, which pins V8, libxml2, libxslt and the Rust xml crate. Not
+              # native/dom/BUILD.gn, which nearly every change to the Runtime touches.
               native/dom/html_tree_builder.* | native/html/* | \
                 native/dom/libxml_tree_builder.* | native/dom/xml_tree_builder.* | native/dom/xml_dom_builder.* | \
                 native/dom/xml_errors.* | native/xml/* | \
                 native/test/html_tree_builder_fuzzer.* | native/test/html_tree_builder_corpus/* | \
                 native/test/xml_parser_fuzzer.* | native/test/xml_parser_corpus/* | \
+                native/dom/xpath_* | native/test/xpath_fuzzer.* | native/test/xpath_corpus/* | \
+                native/dom/xsl_style_sheet.* | native/dom/xslt_* | native/dom/xml_document_parser_scope.* | \
+                native/test/xslt_fuzzer.* | native/test/xslt_corpus/* | \
                 tools/workspace/*)
                 echo "$file changes what runtime-fuzz fuzzes."
                 runtime_fuzz=true
@@ -113,13 +219,13 @@ jobs:
           # What the job runs, and the libraries that each of those loads.
           - config: asan
             tests: library
-            files: mitto_core_test libmitto_core.so html_tokenizer_test media_query_test libsanitizer_shared_hooks.so
+            files: mitto_core_test libmitto_core.so html_tokenizer_test media_query_test content_security_policy_test orb_test libsanitizer_shared_hooks.so
           - config: ubsan
             tests: library
-            files: mitto_core_test libmitto_core.so html_tokenizer_test media_query_test
+            files: mitto_core_test libmitto_core.so html_tokenizer_test media_query_test content_security_policy_test orb_test
           - config: fuzz
             tests: fuzz
-            files: client_hints_fuzzer cookies_fuzzer page_messages_fuzzer request_options_fuzzer session_settings_fuzzer socks5_auth_fuzzer html_tokenizer_fuzzer media_query_fuzzer css_selector_fuzzer libsanitizer_shared_hooks.so
+            files: client_hints_fuzzer content_security_policy_fuzzer cookies_fuzzer orb_fuzzer page_messages_fuzzer request_options_fuzzer session_settings_fuzzer socks5_auth_fuzzer sri_message_signatures_fuzzer html_tokenizer_fuzzer media_query_fuzzer css_selector_fuzzer libsanitizer_shared_hooks.so
     env:
       UV_LOCKED: "1"
       CONFIG: ${{ matrix.config }}
@@ -198,9 +304,23 @@ jobs:
         env:
           ASAN_OPTIONS: detect_leaks=1:external_symbolizer_path=${{ runner.temp }}/native-core/llvm-symbolizer
           UBSAN_OPTIONS: external_symbolizer_path=${{ runner.temp }}/native-core/llvm-symbolizer
+      - name: Run the network service's Content-Security-Policy tests
+        if: env.TESTS == 'library'
+        run: |
+          "$RUNNER_TEMP/native-core/content_security_policy_test"
+        env:
+          ASAN_OPTIONS: detect_leaks=1:external_symbolizer_path=${{ runner.temp }}/native-core/llvm-symbolizer
+          UBSAN_OPTIONS: external_symbolizer_path=${{ runner.temp }}/native-core/llvm-symbolizer
+      - name: Run the network service's Opaque Response Blocking tests
+        if: env.TESTS == 'library'
+        run: |
+          "$RUNNER_TEMP/native-core/orb_test"
+        env:
+          ASAN_OPTIONS: detect_leaks=1:external_symbolizer_path=${{ runner.temp }}/native-core/llvm-symbolizer
+          UBSAN_OPTIONS: external_symbolizer_path=${{ runner.temp }}/native-core/llvm-symbolizer
       - name: Run the Page program's tests
         if: env.TESTS == 'page'
-        run: uv run pytest tests/test_page_program.py tests/test_page_abort.py tests/test_page_bindings.py tests/test_page_common_members.py tests/test_page_document.py tests/test_page_document_encodings.py tests/test_page_known_gaps.py tests/test_page_media.py tests/test_page_performance.py tests/test_page_probe.py tests/test_page_reachable_objects.py tests/test_page_text_encoding.py -rs
+        run: uv run pytest tests/test_page_program.py -rs tests/test_page_abort.py tests/test_page_bindings.py tests/test_page_button_commands.py tests/test_page_common_members.py tests/test_page_constraint_validation.py tests/test_page_custom_elements.py tests/test_page_document.py tests/test_page_document_encodings.py tests/test_page_file_lists.py tests/test_page_form_associated.py tests/test_page_form_data_set.py tests/test_page_form_owners.py tests/test_page_form_post.py tests/test_page_form_submission.py tests/test_page_input_colors.py tests/test_page_input_image.py tests/test_page_input_temporal.py tests/test_page_input_value_warnings.py tests/test_page_input_values.py tests/test_page_known_gaps.py tests/test_page_label_activation.py tests/test_page_media.py tests/test_page_observable.py tests/test_page_parse_html.py tests/test_page_performance.py tests/test_page_positional_html.py tests/test_page_probe.py tests/test_page_reachable_objects.py tests/test_page_sanitizer.py tests/test_page_select_options.py tests/test_page_selected_content.py tests/test_page_set_html.py tests/test_page_shadow_dom.py tests/test_page_stream_html.py tests/test_page_text_controls.py tests/test_page_text_encoding.py tests/test_page_trusted_types.py
         env:
           MITTO_PAGE_PROGRAM: ${{ runner.temp }}/native-core/mitto_page
           ASAN_OPTIONS: detect_leaks=1:external_symbolizer_path=${{ runner.temp }}/native-core/llvm-symbolizer
@@ -212,11 +332,11 @@ jobs:
         env:
           ASAN_OPTIONS: detect_leaks=1:external_symbolizer_path=${{ runner.temp }}/native-core/llvm-symbolizer
           UBSAN_OPTIONS: external_symbolizer_path=${{ runner.temp }}/native-core/llvm-symbolizer
-      - name: Fuzz the code that reads a Session's settings, a request's options, cookies, a SOCKS5 proxy's answers, client hints, HTML, media queries, selectors and what a Page sends
+      - name: Fuzz the code that reads a Session's settings, a request's options, cookies, a SOCKS5 proxy's answers, client hints, a response's signatures, a Content-Security-Policy, what Opaque Response Blocking sniffs, HTML, media queries, selectors and what a Page sends
         if: env.TESTS == 'fuzz'
         run: |
           mkdir "$RUNNER_TEMP/crashes"
-          for target in session_settings request_options cookies socks5_auth client_hints html_tokenizer media_query css_selector page_messages; do
+          for target in session_settings request_options cookies socks5_auth client_hints sri_message_signatures content_security_policy orb html_tokenizer media_query css_selector page_messages; do
             mkdir "$RUNNER_TEMP/corpus-$target"
             "$RUNNER_TEMP/native-core/${target}_fuzzer" \
               -max_total_time="$FUZZ_SECONDS" \
@@ -228,11 +348,11 @@ jobs:
           ASAN_OPTIONS: detect_leaks=1:external_symbolizer_path=${{ runner.temp }}/native-core/llvm-symbolizer
           # A pull request only checks that new code does not fail quickly. main and the nightly run look harder.
           FUZZ_SECONDS: ${{ github.event_name == 'pull_request' && 60 || 300 }}
-      - name: Fuzz the tree builder and the XML parsers
+      - name: Fuzz the tree builder, the XML parsers, XPath and XSLT
         if: env.TESTS == 'runtime-fuzz'
         run: |
           mkdir "$RUNNER_TEMP/crashes"
-          for target in html_tree_builder xml_parser; do
+          for target in html_tree_builder xml_parser xpath xslt; do
             mkdir "$RUNNER_TEMP/corpus-$target"
             "$RUNNER_TEMP/native-core/${target}_fuzzer" \
               -max_total_time="$FUZZ_SECONDS" \
@@ -276,8 +396,8 @@ jobs:
       FILES: mitto_page html_tree_builder_test
     steps: *steps
 
-  # The tree builder's and the XML parsers' fuzz targets, which build with V8, as the Page program does. A pull request
-  # runs them only when it changes what they fuzz.
+  # The tree builder's, the XML parsers', XPath's and XSLT's fuzz targets, which build with V8, as the Page program
+  # does. A pull request runs them only when it changes what they fuzz.
   runtime-fuzz:
     name: Native core, runtime-fuzz
     needs: changes
@@ -289,5 +409,5 @@ jobs:
       UV_LOCKED: "1"
       CONFIG: runtime-fuzz
       TESTS: runtime-fuzz
-      FILES: html_tree_builder_fuzzer xml_parser_fuzzer libsanitizer_shared_hooks.so
+      FILES: html_tree_builder_fuzzer xml_parser_fuzzer xpath_fuzzer xslt_fuzzer libsanitizer_shared_hooks.so
     steps: *steps

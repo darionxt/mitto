@@ -1,3 +1,7 @@
+// Copyright 2012 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
 #include "mitto/encoding/content_type.h"
 
 #include <algorithm>
@@ -6,6 +10,7 @@
 
 #include "base/strings/string_tokenizer.h"
 #include "base/strings/string_util.h"
+#include "mitto/header_rules.h"
 
 namespace mitto {
 
@@ -144,6 +149,10 @@ MimeTypeAndCharset GetMimeTypeAndCharset(std::string_view content_type) {
     ParseContentType(value, result.mime_type, result.charset, had_charset);
   }
   return result;
+}
+
+std::string HttpContentType(std::string_view headers) {
+  return GetMimeTypeAndCharset(HeaderField(headers, "content-type")).mime_type;
 }
 
 }  // namespace mitto

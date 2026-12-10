@@ -1,3 +1,7 @@
+// Copyright 2016 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The bytes of a body that a script gave whole, such as a string or an
 // ArrayBuffer, as Blink's FormDataBytesConsumer holds a body of data only.
 //
@@ -25,6 +29,8 @@ class FormDataBytesConsumer final : public BytesConsumer {
   Result BeginRead(base::span<const char>& buffer) override;
   Result EndRead(size_t read_size) override;
   std::optional<std::string> DrainAsBytes() override;
+  // A blob of the bytes, as Blink's gives one for a tee.
+  scoped_refptr<BlobDataHandle> DrainAsBlobDataHandle() override;
   void SetClient(BytesConsumer::Client* client) override;
   void ClearClient() override;
   void Cancel() override;

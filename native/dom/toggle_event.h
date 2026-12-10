@@ -1,3 +1,7 @@
+// Copyright 2022 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The HTML Standard's ToggleEvent, which a details element fires once it
 // opens or closes, with the state before and after.
 //
@@ -42,8 +46,12 @@ class ToggleEvent final : public Event {
   // The members of the interface.
   const std::u16string& OldState() const { return old_state_; }
   const std::u16string& NewState() const { return new_state_; }
-  // The element that caused it, which no shadow tree hides yet.
-  Element* Source() const { return source_.Get(); }
+  // The element that caused it, as the current target's tree sees it, which
+  // a shadow tree hides behind its host, as Blink's source() does.
+  Element* Source() const;
+
+  // Event's.
+  EventTarget* ReferenceSource() const override;
 
  private:
   const std::u16string old_state_;

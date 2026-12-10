@@ -82,9 +82,11 @@ _NOT_FROM_THE_PERSONA = {
     "sec-fetch-storage-access",
 }
 
-# The native core gives this line its value, from the Initiator, and the Parity Checks show that value. The line still has
-# to be in its place here.
-_VALUE_FROM_THE_NATIVE_CORE = "sec-fetch-site"
+# The native core gives these lines their values, from the Initiator, or a caller or a Page gives them, as a ping's Ping-To,
+# and the Parity Checks show those values. The lines still have to be in their places here.
+_VALUES_FROM_ELSEWHERE = frozenset({"sec-fetch-site", "ping-to", "ping-from", "last-event-id"})
+_LAST_EVENT_ID_PLACEHOLDER = "<last-event-id>"
+_FROM_LOAD_FLAGS = frozenset({"pragma", "cache-control"})
 
 # What the native core leaves of the Persona's lines, for a GET that a kind makes without a body or an Initiator.
 _NOT_ON_A_GET = "Origin"
@@ -184,14 +186,25 @@ def _without_user_agent_after_referer(lines: list[tuple[str, str]]) -> list[tupl
 @pytest.mark.parametrize("baseline", NEW_KIND_BASELINES, ids=_name)
 def test_the_lines_of_a_kind_of_a_page_are_those_of_its_baseline_in_their_order(baseline: Baseline) -> None:
     replay = REPLAYS[baseline.case]
-    built = build_request(PERSONAS[baseline.release], replay.method, _ANY_URL, kind=_kind(baseline), **replay.body)
+    # A ping is built as Chrome's, with its body and a Ping-To.
+    headers = {"Ping-To": _ANY_URL} if _kind(baseline) is RequestKind.PING else None
+    built = build_request(
+        PERSONAS[baseline.release], replay.method, _ANY_URL, kind=_kind(baseline), headers=headers, **replay.body
+    )
+    # The native core sends an EventSource's Last-Event-ID only where it is given, as on a reconnection.
     lines = [
         (name, value)
         for name, value in until_a_server_asks(built["headers"])
-        if name.lower() != "origin" or _keeps_origin(baseline)
+        if (name.lower() != "origin" or _keeps_origin(baseline)) and value != _LAST_EVENT_ID_PLACEHOLDER
     ]
 
-    recorded = [(name, value) for name, _, value in (line.partition(": ") for line in _header_lines(baseline))]
+    # //net adds an EventSource's Pragma and Cache-Control from its load flags of cache mode no-store.
+    from_load_flags = _FROM_LOAD_FLAGS if _kind(baseline) is RequestKind.EVENT_SOURCE else frozenset[str]()
+    recorded = [
+        (name, value)
+        for name, _, value in (line.partition(": ") for line in _header_lines(baseline))
+        if name.lower() not in from_load_flags
+    ]
 
     assert _from_the_persona(lines) == _from_the_persona(_without_user_agent_after_referer(recorded))
 
@@ -236,7 +249,12 @@ def test_the_priority_gives_the_http3_priority_update_of_the_baseline(baseline: 
         (RequestKind.WORKER, FetchParams("same-origin", "worker", "same-origin")),
         (RequestKind.BEACON, FetchParams("no-cors", "empty", "include")),
         (RequestKind.IFRAME, FetchParams("navigate", "iframe", "include")),
+        (RequestKind.OBJECT, FetchParams("navigate", "object", "include")),
+        (RequestKind.EMBED, FetchParams("navigate", "embed", "include")),
+        (RequestKind.OBJECT_IMAGE, FetchParams("no-cors", "object", "include")),
+        (RequestKind.EMBED_IMAGE, FetchParams("no-cors", "embed", "include")),
         (RequestKind.FAVICON, FetchParams("no-cors", "image", "include")),
+        (RequestKind.XSLT, FetchParams("same-origin", "xslt", "include")),
     ],
 )
 def test_a_kind_says_what_chrome_says_of_such_a_request(release: str, kind: RequestKind, fetch: FetchParams) -> None:
@@ -300,7 +318,7 @@ def _from_the_persona(lines: list[tuple[str, str]]) -> list[tuple[str, str]]:
         lower_name = name.lower()
         if lower_name in _NOT_FROM_THE_PERSONA or lower_name.startswith(":"):
             continue
-        found.append((lower_name, "" if lower_name == _VALUE_FROM_THE_NATIVE_CORE else value))
+        found.append((lower_name, "" if lower_name in _VALUES_FROM_ELSEWHERE else value))
     return found
 
 

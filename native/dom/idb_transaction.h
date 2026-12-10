@@ -1,3 +1,30 @@
+// Copyright (C) 2010 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+//
+// 1.  Redistributions of source code must retain the above copyright
+//     notice, this list of conditions and the following disclaimer.
+// 2.  Redistributions in binary form must reproduce the above copyright
+//     notice, this list of conditions and the following disclaimer in the
+//     documentation and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE AND ITS CONTRIBUTORS "AS IS" AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+// WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+// DISCLAIMED. IN NO EVENT SHALL APPLE OR ITS CONTRIBUTORS BE LIABLE FOR ANY
+// DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+// (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+// LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+// ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
+// THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright 2019 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // IndexedDB's IDBTransaction, as Blink's: active while the task or the event
 // that made it runs, inactive after, and committing once it is inactive with
 // no request pending, or when commit() says so; aborting through abort(), an
@@ -180,11 +207,11 @@ class IDBTransaction final : public EventTarget {
                          const IDBKeyPath& key_path,
                          bool auto_increment);
   void DeleteObjectStore(int64_t object_store_id);
-  // Puts `value`, as SerializedScriptValue wrote it, with `primary_key` and
-  // its index keys, and hands the answer to `request`'s OnPut(), or an error
-  // at once for a put too large for the Session to take.
+  // Puts `value` with `primary_key` and its index keys, and hands the answer
+  // to `request`'s OnPut(), or an error at once for a put too large for the
+  // Session to take.
   void Put(int64_t object_store_id,
-           std::string value,
+           IndexedDbValue value,
            IDBKey primary_key,
            IndexedDbPutMode put_mode,
            std::vector<IndexedDbIndexKeys> index_keys,

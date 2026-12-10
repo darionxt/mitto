@@ -1,3 +1,37 @@
+// Copyright 2013 The Chromium Authors
+// Copyright 2015 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// Copyright (C) 2006, 2007, 2008, 2009 Apple Inc. All rights reserved.
+// Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
+// Copyright (C) 2008, 2009 Torch Mobile Inc. All rights reserved.
+//     (http://www.torchmobile.com/)
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+//
+// 1.  Redistributions of source code must retain the above copyright
+//     notice, this list of conditions and the following disclaimer.
+// 2.  Redistributions in binary form must reproduce the above copyright
+//     notice, this list of conditions and the following disclaimer in the
+//     documentation and/or other materials provided with the distribution.
+// 3.  Neither the name of Apple Computer, Inc. ("Apple") nor the names of
+//     its contributors may be used to endorse or promote products derived
+//     from this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE AND ITS CONTRIBUTORS "AS IS" AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+// WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+// DISCLAIMED. IN NO EVENT SHALL APPLE OR ITS CONTRIBUTORS BE LIABLE FOR ANY
+// DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+// (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+// LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+// ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
+// THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
 // The session history of a Page's tab, on the Page program's main thread, as
 // Chrome's browser keeps it in its NavigationController: a list of entries,
 // at most 50, each a tree of frame entries, one per frame, with the
@@ -10,8 +44,11 @@
 // the document whose navigation the Session made, which a traversal to it
 // repeats, as the Session never takes the Page's word for an Initiator or a
 // Referer. The root matches the top-level frame by its place, and a child
-// matches a frame by its unique name, as Chrome's TreeNode::MatchesFrame()
-// has it; until frames have entries of their own, each entry has a root only.
+// matches a frame by the frame's ID in the Page, as Chrome's
+// TreeNode::MatchesFrame() matches a FrameTreeNode ID first; a frame made
+// anew, such as under a parent that reloaded, takes no entry of the frame
+// that it replaces, which Chrome finds by the frame's unique name, a Known
+// Gap.
 //
 // Upstream: content/browser/renderer_host/navigation_controller_impl.cc
 // Upstream: content/browser/renderer_host/navigation_entry_impl.cc
@@ -23,9 +60,11 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <map>
 #include <optional>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "base/memory/ref_counted.h"
@@ -35,6 +74,7 @@
 #include "mitto/dom/navigation.h"
 #include "mitto/dom/navigation_client.h"
 #include "mitto/page_messages.h"
+#include "url/gurl.h"
 #include "url/origin.h"
 
 namespace mitto {
@@ -72,16 +112,26 @@ class FrameNavigationEntry final
   // that a navigation within the document made, the document's policy then.
   PageReferrerPolicy referrer_policy() const { return referrer_policy_; }
 
+  // UpdateEntry(): a commit that adds no entry changes the entry where it is,
+  // so that each entry that shares it shows the change, as Chrome's
+  // AddOrUpdateFrameEntry() updates a FrameNavigationEntry in place for
+  // UpdatePolicy::kUpdate.
+  void Update(HistoryItem item,
+              url::Origin origin,
+              uint64_t record,
+              bool same_document_entry,
+              PageReferrerPolicy referrer_policy);
+
  private:
   friend class base::RefCounted<FrameNavigationEntry>;
   ~FrameNavigationEntry();
 
   const std::string unique_name_;
   HistoryItem item_;
-  const url::Origin origin_;
-  const uint64_t record_;
-  const bool same_document_entry_;
-  const PageReferrerPolicy referrer_policy_;
+  url::Origin origin_;
+  uint64_t record_;
+  bool same_document_entry_;
+  PageReferrerPolicy referrer_policy_;
 };
 
 class SessionHistory final {
@@ -98,6 +148,22 @@ class SessionHistory final {
 
   ~SessionHistory();
 
+  // What a traversal to an entry navigates, as FindFramesToNavigate() works
+  // it out: the top-level frame, whose entry differs, and each frame whose
+  // entry differs, topmost first, by the frame's ID, with the entry that it
+  // goes to, but none under a frame that loads another document. None for an
+  // entry that differs only for frames that are gone.
+  struct FramesToNavigate {
+    FramesToNavigate();
+    FramesToNavigate(FramesToNavigate&&);
+    FramesToNavigate& operator=(FramesToNavigate&&);
+    ~FramesToNavigate();
+
+    bool root = false;
+    std::vector<std::pair<uint64_t, scoped_refptr<FrameNavigationEntry>>>
+        frames;
+  };
+
   // Where the history is: the current entry's index and how many there are.
   HistoryCounts Counts() const;
   // The top-level frame's entry at `index`, which must be one.
@@ -113,19 +179,40 @@ class SessionHistory final {
   // The index of the entry whose top-level frame entry is the item of
   // sequence number `item_sequence_number`, if one still is.
   std::optional<size_t> IndexOfItem(int64_t item_sequence_number) const;
+  // The ID of the entry at `index`, which no other entry ever has, as
+  // Chrome's NavigationEntry::GetUniqueID(), and the index of the entry of
+  // ID `id`, if it is still one.
+  uint64_t IdAt(size_t index) const;
+  std::optional<size_t> IndexOfId(uint64_t id) const;
+
+  // The entry of frame `frame_id`, a child frame's ID, at the entry at
+  // `index`, or the current one, or null where the frame has none.
+  const FrameNavigationEntry* FrameEntryAt(size_t index,
+                                           uint64_t frame_id) const;
+  const FrameNavigationEntry* CurrentFrameEntry(uint64_t frame_id) const;
+  // IndexOfKey() for the entries of frame `frame_id`, from its entry at
+  // `from`, as Chrome's controller finds a frame's key among its frame
+  // entries.
+  std::optional<size_t> IndexOfFrameKey(uint64_t frame_id,
+                                        const std::u16string& key,
+                                        size_t from) const;
+  // What a traversal to the entry at `index` navigates.
+  FramesToNavigate FramesToNavigateTo(size_t index) const;
 
   // The top-level frame committed a new document of `item`, the response of
   // the navigation that made document `record`: a new entry, in place of
   // forward ones, for kStandard, unless the current one is the initial
-  // entry, for kBackForward the entry of item `traversed_item_sequence_number`
-  // that the traversal went to, which takes `item` and `record`, and
+  // entry, for kBackForward the entry at `traversed_index` that the traversal
+  // went to, if it is still the one of item `traversed_item_sequence_number`,
+  // or else the entry of that item, which takes `item` and `record`, and
   // otherwise the current one replaced. Returns the entries that the new
   // document's Navigation API starts with.
   Navigation::EntryArrays DidCommitNavigation(
       const HistoryItem& item,
       FrameLoadType type,
       uint64_t record,
-      int64_t traversed_item_sequence_number = 0);
+      int64_t traversed_item_sequence_number = 0,
+      std::optional<size_t> traversed_index = std::nullopt);
   // The current entry's frame entry of the top-level frame.
   scoped_refptr<FrameNavigationEntry> CurrentRootRef() const;
   // The back/forward cache restored the document that left at entry `entry`,
@@ -133,50 +220,163 @@ class SessionHistory final {
   // meanwhile, comes after the current one, as Chrome ends. Returns the
   // entries that the document's Navigation API takes again.
   Navigation::EntryArrays DidRestoreDocument(
-      scoped_refptr<FrameNavigationEntry> entry);
+      scoped_refptr<FrameNavigationEntry> entry,
+      std::optional<size_t> traversed_index = std::nullopt);
   // The top-level frame's document, document `record`, committed a
-  // navigation within itself to `item`: a new entry for kStandard, the
-  // current one replaced for kReplaceCurrentItem and kReload, and for
-  // kBackForward the entry of its item became the current one.
-  void DidCommitSameDocumentNavigation(const HistoryItem& item,
-                                       const url::Origin& origin,
-                                       FrameLoadType type,
-                                       uint64_t record,
-                                       PageReferrerPolicy referrer_policy);
+  // navigation within itself to `item`: a new entry for kStandard, which
+  // keeps the entries of its frames, the current one replaced for
+  // kReplaceCurrentItem and kReload, and for kBackForward the entry at
+  // `traversed_index`, if it has the item, or else the entry of the item,
+  // became the current one.
+  void DidCommitSameDocumentNavigation(
+      const HistoryItem& item,
+      const url::Origin& origin,
+      FrameLoadType type,
+      uint64_t record,
+      PageReferrerPolicy referrer_policy,
+      std::optional<size_t> traversed_index = std::nullopt);
   // The current entry's item changed in place.
   void UpdateCurrentItem(const HistoryItem& item);
-  // The Navigation API keys of the entries dropped past kMaxEntries since the
-  // last call, which no entry has any more, for the documents that still show
-  // them, as RemovedEntriesTracker collects them.
-  std::vector<std::u16string> TakeRemovedKeys();
+  // The current entry's frame entry of frame `frame_id`, 0 for the top-level
+  // frame, whose document a replacement took the place of, stays one that a
+  // navigation within the document of its record made, with that document's
+  // `referrer_policy` then, as the replaced document's entry was: Chrome's
+  // browser hears of the replacement as a commit at the entry's URL, which a
+  // traversal to it loads again.
+  void KeepSameDocumentEntry(uint64_t frame_id,
+                             PageReferrerPolicy referrer_policy);
+
+  // A child frame, of ID `frame_id`, under the frame of ID `parent_id`, 0 for
+  // the top-level frame, committed a new document of `item` and `origin`,
+  // that of navigation `record`, 0 for one that the Session did not make:
+  // for kStandard a new entry, a copy of the current one with the frame's
+  // entry in place of its old one and of its frames', as
+  // RendererDidNavigateNewSubframe() clones it, in place of forward ones;
+  // for kBackForward the entry at `traversed_index`, if the frame's entry
+  // there is still the item of `traversed_item_sequence_number`, which a
+  // redirect gives the new document no part of, became the current one, and
+  // takes it; and otherwise, and for the frame's first, the current entry
+  // takes it, as for an auto subframe navigation, in place of the frame's
+  // entry where `url`, the URL that Chrome's commit carries, which for an
+  // error page is the one that failed, is another than that entry's, from a
+  // document that is not `from_initial_empty_document`, and otherwise as an
+  // update of that entry, which the entries that share it show too. Returns
+  // the entries that the new document's Navigation API starts with.
+  Navigation::EntryArrays DidCommitFrameNavigation(
+      uint64_t frame_id,
+      uint64_t parent_id,
+      const HistoryItem& item,
+      const url::Origin& origin,
+      FrameLoadType type,
+      uint64_t record,
+      int64_t traversed_item_sequence_number,
+      std::optional<size_t> traversed_index,
+      bool from_initial_empty_document,
+      const GURL& url);
+  // DidCommitSameDocumentNavigation() for the document of frame `frame_id`.
+  void DidCommitFrameSameDocumentNavigation(
+      uint64_t frame_id,
+      uint64_t parent_id,
+      const HistoryItem& item,
+      const url::Origin& origin,
+      FrameLoadType type,
+      uint64_t record,
+      PageReferrerPolicy referrer_policy,
+      std::optional<size_t> traversed_index);
+  // Frame `frame_id` committed Chrome's error page for its traversal to
+  // `entry`, of the entry at `traversed_index`, or else of the entry that
+  // holds `entry`'s item, whose request failed: that entry becomes the
+  // current one and keeps the frame's entry, whose URL a later traversal asks
+  // for again, as Chrome's entry keeps the URL that failed. If a new entry
+  // pruned it meanwhile, the current entry's frame entry takes `entry`'s
+  // place where it is, as Chrome's controller updates the last committed
+  // entry's. Returns the entries of the error page's Navigation API, which
+  // has none.
+  Navigation::EntryArrays DidFailFrameTraversal(
+      uint64_t frame_id,
+      const scoped_refptr<FrameNavigationEntry>& entry,
+      std::optional<size_t> traversed_index);
+  // The current entry's item of frame `frame_id` changed in place.
+  void UpdateCurrentFrameItem(uint64_t frame_id, const HistoryItem& item);
+  // Makes the entry at `index` the current one, for a traversal that found
+  // no frame to navigate.
+  void SetCurrentIndex(size_t index);
+  // Frame `frame_id` went: its entry, and its frames', leave the current
+  // entry, as Chrome's controller removes a removed frame's entry from its
+  // last committed one, while other entries keep theirs.
+  void RemoveCurrentFrameNode(uint64_t frame_id);
+  // The Navigation API keys of the entries that new entries pruned since the
+  // last call, those ahead of the current one and the oldest past
+  // kMaxEntries, which no entry has any more, by the ID of the frame whose
+  // entries they were, 0 for the top-level frame, for the documents that
+  // still show them, as RemovedEntriesTracker collects them.
+  std::map<uint64_t, std::vector<std::u16string>> TakeRemovedKeys();
   // The records that the entries hold.
   std::set<uint64_t> RecordsHeld() const;
 
  private:
+  // What one frame shows at an entry, and its frames' nodes, as Chrome's
+  // NavigationEntryImpl::TreeNode: the root's frame ID is 0, the top-level
+  // frame's place.
+  struct Node {
+    Node();
+    Node(const Node&);
+    Node& operator=(const Node&);
+    ~Node();
+
+    uint64_t frame_id = 0;
+    scoped_refptr<FrameNavigationEntry> entry;
+    std::vector<Node> children;
+  };
   struct Entry {
     Entry();
     Entry(const Entry&);
     Entry& operator=(const Entry&);
     ~Entry();
 
-    scoped_refptr<FrameNavigationEntry> root;
+    Node root;
+    uint64_t id = 0;
     // The tab's first entry, which no navigation made.
     bool initial = false;
   };
 
+  // A new entry of `root` alone, with an ID of its own.
+  Entry MakeEntry(scoped_refptr<FrameNavigationEntry> root);
+  // A copy of the current entry, with an ID of its own.
+  Entry CopyCurrentEntry();
   // InsertOrReplaceEntry(): a new entry after the current one, in place of
   // the forward ones, dropping the oldest past kMaxEntries.
   void PushEntry(Entry entry);
-  // The entries of the top-level frame of `origin` right before and after
+  // The node of frame `frame_id` in `node`'s tree, 0 for the root, or null.
+  static Node* FindNode(Node& node, uint64_t frame_id);
+  static const Node* FindNode(const Node& node, uint64_t frame_id);
+  // That node in `entry`, or a new one under the node of `parent_id`, or
+  // null where the parent has none.
+  static Node* FindOrAddNode(Entry& entry,
+                             uint64_t frame_id,
+                             uint64_t parent_id);
+  // The entry of `frame_id` at `index`, or null.
+  const FrameNavigationEntry* EntryOfFrame(size_t index,
+                                           uint64_t frame_id) const;
+  // Makes the entry at `traversed_index` the current one if frame
+  // `frame_id`'s entry there is the item of `item_sequence_number`, or else
+  // the nearest entry whose frame entry is that item. Returns whether one
+  // was.
+  bool MoveToTraversedEntry(uint64_t frame_id,
+                            int64_t item_sequence_number,
+                            std::optional<size_t> traversed_index);
+  // The entries of frame `frame_id` of `origin` right before and after
   // `index`, earliest first, skipping those of the same item as the one next
   // to them, as GetNavigationApiHistoryEntryVectors() gives them.
   void FillApiEntries(size_t index,
+                      uint64_t frame_id,
                       const url::Origin& origin,
                       Navigation::EntryArrays& arrays) const;
 
   std::vector<Entry> entries_;
   size_t current_ = 0;
-  std::vector<std::u16string> removed_keys_;
+  uint64_t last_entry_id_ = 0;
+  std::map<uint64_t, std::vector<std::u16string>> removed_keys_;
 };
 
 }  // namespace mitto

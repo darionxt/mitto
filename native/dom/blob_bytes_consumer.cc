@@ -1,3 +1,8 @@
+// Copyright 2016 The Chromium Authors
+// Copyright 2018 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
 #include "mitto/dom/blob_bytes_consumer.h"
 
 #include <algorithm>
@@ -100,6 +105,14 @@ std::optional<std::string> BlobBytesConsumer::DrainAsBytes() {
   state_ = PublicState::kClosed;
   handle_ = nullptr;
   return bytes;
+}
+
+scoped_refptr<BlobDataHandle> BlobBytesConsumer::DrainAsBlobDataHandle() {
+  if (started_ || state_ != PublicState::kReadableOrWaiting) {
+    return nullptr;
+  }
+  state_ = PublicState::kClosed;
+  return std::move(handle_);
 }
 
 void BlobBytesConsumer::SetClient(BytesConsumer::Client* client) {

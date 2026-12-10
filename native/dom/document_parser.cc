@@ -1,3 +1,56 @@
+// Copyright (C) 2010 Google, Inc. All Rights Reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+// 1. Redistributions of source code must retain the above copyright
+//    notice, this list of conditions and the following disclaimer.
+// 2. Redistributions in binary form must reproduce the above copyright
+//    notice, this list of conditions and the following disclaimer in the
+//    documentation and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE INC. ``AS IS'' AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+// PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL APPLE INC. OR
+// CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+// EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+// PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+// PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
+// OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright 2022 The Chromium Authors
+// Copyright 2016 The Chromium Authors
+// Copyright 2017 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// Copyright (C) 2000 Peter Kelly (pmk@post.com)
+// Copyright (C) 2005, 2006, 2008, 2014 Apple Inc. All rights reserved.
+// Copyright (C) 2006 Alexey Proskuryakov (ap@webkit.org)
+// Copyright (C) 2007 Samuel Weinig (sam@webkit.org)
+// Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
+// Copyright (C) 2008 Holger Hans Peter Freyther
+// Copyright (C) 2008 Torch Mobile Inc. All rights reserved.
+// (http://www.torchmobile.com/)
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+
 #include "mitto/dom/document_parser.h"
 
 #include <algorithm>
@@ -27,6 +80,7 @@
 #include "mitto/dom/script_element_base.h"
 #include "mitto/dom/script_loader.h"
 #include "mitto/dom/text.h"
+#include "mitto/dom/transform_source.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
 #include "mitto/dom/xml_tree_builder.h"
@@ -126,10 +180,13 @@ DocumentParser::DocumentParser(Document& document, Client* client, Kind kind)
     }
   }
   // The tree stops after the token that added a style sheet that blocks the
-  // parser, which owns it.
+  // parser, which owns it, or that stopped the parser, as a custom element's
+  // callback that calls document.open() does, as Blink's pump checks
+  // IsStopped() after each token.
   tree_->SetShouldPause(base::BindRepeating(
       [](const DocumentParser* parser) {
-        return parser->added_pending_parser_blocking_stylesheet_;
+        return parser->added_pending_parser_blocking_stylesheet_ ||
+               parser->IsStopped();
       },
       base::Unretained(this)));
 }
@@ -161,6 +218,25 @@ void DocumentParser::DidReceiveData() {
     while (!IsStopped() && IsPaused() && client_->FeedParser()) {
     }
   }
+  // XMLDocumentParser::Append(): the XML parser parses each piece as it
+  // comes, and so does its end, which may run its scripts and end the parse.
+  // While it waits for a script, what came is its pending source, which it
+  // parses once the script has run; within a pump or a script that it runs,
+  // what came waits for the pump on the stack, or the one after the script.
+  if (xml_) {
+    if (!IsStopped() && !IsPaused() && !InPumpSession() &&
+        !IsExecutingScript()) {
+      const HeldParser protect(this);
+      const ScopedCounter should_complete(should_complete_);
+      PumpTokenizerIfPossible();
+    }
+    return;
+  }
+  // A parser forced to be synchronous takes it at once.
+  if (force_synchronous_ && !InPumpSession()) {
+    PumpTokenizerIfPossible();
+    return;
+  }
   SchedulePumpTokenizer();
 }
 
@@ -188,6 +264,7 @@ void DocumentParser::AppendBytes(const std::string& bytes) {
     // The response's type and URL; an image takes no notice of its status.
     FetchResponseHead head;
     head.url = base::UTF16ToUTF8(document_->UrlForBinding());
+    head.unencoded_digests = std::move(image_unencoded_digests_);
     image_resource_->ResponseReceived(
         std::move(head), base::UTF16ToUTF8(document_->ContentType()));
   }
@@ -226,7 +303,16 @@ void DocumentParser::AppendData(std::u16string_view text) {
     case Kind::kXml:
       // DecodedDataDocumentParser gives the parser no empty piece.
       if (!text.empty()) {
-        xml_->Append(text);
+        // XMLDocumentParser::Append(): the source as it comes until the first
+        // element, and all of it after an xml-stylesheet processing
+        // instruction of XSLT before that, whose transform reads it, and
+        // which the reader reads no more of.
+        if (xml_->SawXslTransform() || !xml_->SawFirstElement()) {
+          original_source_for_transform_.append(text);
+        }
+        if (!xml_->SawXslTransform()) {
+          xml_->Append(text);
+        }
       }
       return;
     case Kind::kJson:
@@ -389,6 +475,10 @@ void DocumentParser::Detach() {
   insertion_scanner_.reset();
   queued_preloads_.clear();
   document_ = nullptr;
+  // An XML reader that a pump on the stack uses builds nothing more.
+  if (xml_) {
+    xml_->Detach();
+  }
   // The tokenizer and the tree builder go now, unless a pump or a script that
   // is still on the stack uses them, in which case they go with the parser.
   if (!InPumpSession() && !IsExecutingScript() && !tree_->HasInsertionPoint()) {
@@ -578,7 +668,8 @@ void DocumentParser::ResumeParsingAfterPause() {
     return;
   }
   insertion_scanner_.reset();
-  if (!IsSynchronous() && !ShouldComplete() && !InPumpSession()) {
+  // XMLDocumentParser::ResumeParsing() goes on at once.
+  if (!xml_ && !IsSynchronous() && !ShouldComplete() && !InPumpSession()) {
     SchedulePumpTokenizer();
     return;
   }
@@ -638,6 +729,15 @@ void DocumentParser::PrepareToStopParsing() {
   // the errors, before the document is interactive.
   if (xml_) {
     xml_->End();
+    document->SetWellFormed(!xml_->SawError());
+    // XMLDocumentParser::DoEnd(): that source, parsed whole, is the tree that
+    // the transform reads, which DOMContentLoaded may start.
+    if (xml_->SawXslTransform()) {
+      document->SetTransformSource(std::make_unique<TransformSource>(
+          XmlDocPtrForString(document.Get(), original_source_for_transform_,
+                             base::UTF16ToUTF8(document->UrlForBinding()))));
+      original_source_for_transform_.clear();
+    }
   }
   document->SetReadiness(Document::Readiness::kInteractive);
   // Its readystatechange may have detached the parser.
@@ -779,6 +879,14 @@ void DocumentParser::PendingScriptFinished() {
   if (IsDetached()) {
     return;
   }
+  // XMLParserScriptRunner::PendingScriptFinished(): the XML parser runs the
+  // script that it waits for once it is ready, in that task, and goes on
+  // (XMLDocumentParser::NotifyScriptExecuted()).
+  if (xml_) {
+    const HeldParser protect(this);
+    NotifyScriptLoaded();
+    return;
+  }
   // The script that the parser waits for is ready: the parser goes on from a
   // task of a very high priority, as Blink posts NotifyScriptLoaded().
   PostTask(TaskType::kInternalContinueScriptLoading,
@@ -795,7 +903,7 @@ void DocumentParser::NotifyScriptLoaded() {
     return;
   }
   ExecuteParsingBlockingScripts();
-  // The parser goes on from a later task.
+  // The HTML parser goes on from a later task, the XML parser at once.
   if (!IsPaused()) {
     ResumeParsingAfterPause();
   }

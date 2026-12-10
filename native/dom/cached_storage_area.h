@@ -1,3 +1,7 @@
+// Copyright 2018 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // A Page's side of one storage area, as Blink's CachedStorageArea is: the whole
 // map of the area, loaded on first use with one call that waits for the
 // Session, each change sent to the Session on its own, and the changes that the

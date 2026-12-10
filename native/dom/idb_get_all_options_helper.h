@@ -1,3 +1,7 @@
+// Copyright 2025 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // What getAll() and getAllKeys() of an object store or an index ask for, as
 // Blink's IDBGetAllOptionsHelper reads it: their first argument is a query,
 // a key or a key range, with the count as their second, or an

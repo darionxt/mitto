@@ -1,3 +1,31 @@
+// Copyright 2017 The Chromium Authors
+// Copyright 2022 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// Copyright (C) 2009 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+// 1. Redistributions of source code must retain the above copyright
+//    notice, this list of conditions and the following disclaimer.
+// 2. Redistributions in binary form must reproduce the above copyright
+//    notice, this list of conditions and the following disclaimer in the
+//    documentation and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE INC. AND ITS CONTRIBUTORS ``AS IS''
+// AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO,
+// THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+// PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL APPLE INC. OR ITS CONTRIBUTORS
+// BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+// CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+// SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+// INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+// CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+// ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
+// THE POSSIBILITY OF SUCH DAMAGE.
+
 #include "mitto/dom/modulator.h"
 
 #include <tuple>
@@ -9,6 +37,8 @@
 #include "base/notreached.h"
 #include "base/strings/strcat.h"
 #include "base/strings/utf_string_conversions.h"
+#include "mitto/bindings/per_context_data.h"
+#include "mitto/bindings/script_function.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_conversions.h"
 #include "mitto/dom/document.h"
@@ -43,33 +73,45 @@ std::vector<std::u16string> FindUrlPrefixes(const std::u16string& specifier) {
   return result;
 }
 
-// ModuleImportMeta::Resolve: import.meta.resolve(), whose data is the
-// module's base URL.
-void ImportMetaResolve(const v8::FunctionCallbackInfo<v8::Value>& info) {
-  v8::Isolate* const isolate = info.GetIsolate();
-  std::u16string specifier;
-  if (!bindings::FromV8String(isolate, info[0], &specifier)) {
-    return;
+// ModuleImportMeta::Resolve: import.meta.resolve(), which keeps the module's
+// Modulator and base URL, so that it still resolves once its window's frame
+// has gone, as a removed frame's.
+class ImportMetaResolve final : public bindings::ScriptFunction {
+ public:
+  ImportMetaResolve(Modulator* modulator, GURL url)
+      : modulator_(modulator), url_(std::move(url)) {}
+
+  void CallRaw(const v8::FunctionCallbackInfo<v8::Value>& info) override {
+    v8::Isolate* const isolate = info.GetIsolate();
+    std::u16string specifier;
+    if (!bindings::FromV8String(isolate, info[0], &specifier)) {
+      return;
+    }
+    std::string failure_reason = "Unknown failure";
+    const GURL result =
+        modulator_->ResolveModuleSpecifier(specifier, url_, &failure_reason);
+    if (!result.is_valid()) {
+      isolate->ThrowException(v8::Exception::TypeError(bindings::ToV8String(
+          isolate,
+          base::StrCat({u"Failed to resolve module specifier ", specifier,
+                        u": ", base::UTF8ToUTF16(failure_reason)}))));
+      return;
+    }
+    info.GetReturnValue().Set(
+        bindings::ToV8StringFromUtf8(isolate, result.spec()));
   }
-  Modulator* const modulator = Modulator::From(isolate->GetCurrentContext());
-  if (!modulator) {
-    return;
+
+  int Length() const override { return 1; }
+
+  void Trace(cppgc::Visitor* visitor) const override {
+    visitor->Trace(modulator_);
+    bindings::ScriptFunction::Trace(visitor);
   }
-  std::u16string base_url;
-  bindings::FromV8String(isolate, info.Data(), &base_url);
-  std::string failure_reason = "Unknown failure";
-  const GURL result = modulator->ResolveModuleSpecifier(
-      specifier, GURL(base_url), &failure_reason);
-  if (!result.is_valid()) {
-    isolate->ThrowException(v8::Exception::TypeError(bindings::ToV8String(
-        isolate,
-        base::StrCat({u"Failed to resolve module specifier ", specifier, u": ",
-                      base::UTF8ToUTF16(failure_reason)}))));
-    return;
-  }
-  info.GetReturnValue().Set(
-      bindings::ToV8StringFromUtf8(isolate, result.spec()));
-}
+
+ private:
+  const cppgc::Member<Modulator> modulator_;
+  const GURL url_;
+};
 
 }  // namespace
 
@@ -139,12 +181,13 @@ void HostInitializeImportMetaObject(v8::Local<v8::Context> context,
   const GURL url = modulator->ImportMetaUrl(module);
   const v8::Local<v8::String> url_value =
       bindings::ToV8StringFromUtf8(isolate, url.possibly_invalid_spec());
-  v8::Local<v8::Function> resolve;
-  if (!v8::Function::New(context, &ImportMetaResolve, url_value, /*length=*/1,
-                         v8::ConstructorBehavior::kThrow)
-           .ToLocal(&resolve)) {
-    return;
-  }
+  // Of the module's realm, whatever call of another realm's receiver runs
+  // as the module first reads import.meta.
+  const v8::Context::Scope context_scope(context);
+  const bindings::ReceiverRealmScope module_realm(isolate, context);
+  const v8::Local<v8::Function> resolve =
+      bindings::MakeGarbageCollected<ImportMetaResolve>(modulator, url)
+          ->ToV8Function(isolate);
   const v8::Local<v8::String> resolve_key =
       v8::String::NewFromUtf8Literal(isolate, "resolve");
   resolve->SetName(resolve_key);

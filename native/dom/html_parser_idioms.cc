@@ -1,3 +1,26 @@
+// Copyright (C) 2010 Apple Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+// 1. Redistributions of source code must retain the above copyright
+//    notice, this list of conditions and the following disclaimer.
+// 2. Redistributions in binary form must reproduce the above copyright
+//    notice, this list of conditions and the following disclaimer in the
+//    documentation and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE INC. AND ITS CONTRIBUTORS ``AS IS''
+// AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO,
+// THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+// PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL APPLE INC. OR ITS CONTRIBUTORS
+// BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+// CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+// SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+// INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+// CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+// ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
+// THE POSSIBILITY OF SUCH DAMAGE.
+
 #include "mitto/dom/html_parser_idioms.h"
 
 #include <algorithm>
@@ -5,7 +28,10 @@
 #include <limits>
 #include <string>
 
+#include "base/strings/string_number_conversions.h"
+#include "base/strings/utf_string_conversions.h"
 #include "base/third_party/double_conversion/double-conversion/double-conversion.h"
+#include "mitto/dom/decimal.h"
 
 namespace mitto {
 
@@ -151,6 +177,14 @@ std::optional<double> ParseHTMLFloatingPointNumber(std::u16string_view value) {
   return number == 0 ? 0 : number;
 }
 
+std::u16string SerializeForNumberType(const Decimal& number) {
+  if (number.IsZero()) {
+    // Decimal::toString appends exponent, e.g. "0e-18"
+    return number.IsNegative() ? u"-0" : u"0";
+  }
+  return number.ToString();
+}
+
 std::u16string SerializeForNumberType(double value) {
   char buffer[128];
   double_conversion::StringBuilder builder(buffer, sizeof(buffer));
@@ -158,6 +192,83 @@ std::u16string SerializeForNumberType(double value) {
       value == 0 ? 0 : value, &builder);
   const std::string text(builder.Finalize());
   return std::u16string(text.begin(), text.end());
+}
+
+Decimal ParseToDecimalForNumberType(std::u16string_view string,
+                                    const Decimal& fallback_value) {
+  // http://www.whatwg.org/specs/web-apps/current-work/#floating-point-numbers
+  // and parseToDoubleForNumberType String::toDouble() accepts leading + and
+  // whitespace characters, which are not valid here.
+  // WTF's String gives 0 for a character past its end.
+  const char16_t first_character = string.empty() ? 0 : string[0];
+  if (first_character != '-' && first_character != '.' &&
+      !IsAsciiDigit(first_character)) {
+    return fallback_value;
+  }
+
+  const Decimal value = Decimal::FromString(string);
+  if (!value.IsFinite()) {
+    return fallback_value;
+  }
+
+  // Numbers are considered finite IEEE 754 Double-precision floating point
+  // values.
+  const Decimal double_max =
+      Decimal::FromDouble(std::numeric_limits<double>::max());
+  if (value < -double_max || value > double_max) {
+    return fallback_value;
+  }
+
+  // We return +0 for -0 case.
+  return value.IsZero() ? Decimal(0) : value;
+}
+
+static double CheckDoubleValue(double value,
+                               bool valid,
+                               double fallback_value) {
+  if (!valid) {
+    return fallback_value;
+  }
+
+  // NaN and infinity are considered valid by String::toDouble, but not valid
+  // here.
+  if (!std::isfinite(value)) {
+    return fallback_value;
+  }
+
+  // Numbers are considered finite IEEE 754 Double-precision floating point
+  // values.
+  if (-std::numeric_limits<double>::max() > value ||
+      value > std::numeric_limits<double>::max()) {
+    return fallback_value;
+  }
+
+  // The following expression converts -0 to +0.
+  return value ? value : 0;
+}
+
+double ParseToDoubleForNumberType(std::u16string_view string,
+                                  double fallback_value) {
+  // http://www.whatwg.org/specs/web-apps/current-work/#floating-point-numbers
+  // String::toDouble() accepts leading + and whitespace characters, which are
+  // not valid here.
+  // WTF's String gives 0 for a character past its end.
+  const char16_t first_character = string.empty() ? 0 : string[0];
+  if (first_character != '-' && first_character != '.' &&
+      !IsAsciiDigit(first_character)) {
+    return fallback_value;
+  }
+  if (string.ends_with(u'.')) {
+    return fallback_value;
+  }
+
+  // base::StringToDouble() takes what WTF's StringToDouble() takes, the
+  // leading spaces that the first character rules out aside, but fails for a
+  // number beyond a double, which WTF's gives as an infinity and
+  // CheckDoubleValue() turns into the fallback all the same.
+  double value = 0;
+  const bool valid = base::StringToDouble(base::UTF16ToUTF8(string), &value);
+  return CheckDoubleValue(value, valid, fallback_value);
 }
 
 }  // namespace mitto

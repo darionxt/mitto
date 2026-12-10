@@ -1,3 +1,57 @@
+// Copyright 2014 The Chromium Authors
+// Copyright 2017 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// Copyright (C) 2006, 2007, 2010, 2011 Apple Inc. All rights reserved.
+//           (C) 2007 Graham Dennis (graham.dennis@gmail.com)
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+//
+// 1.  Redistributions of source code must retain the above copyright
+//     notice, this list of conditions and the following disclaimer.
+// 2.  Redistributions in binary form must reproduce the above copyright
+//     notice, this list of conditions and the following disclaimer in the
+//     documentation and/or other materials provided with the distribution.
+// 3.  Neither the name of Apple Computer, Inc. ("Apple") nor the names of
+//     its contributors may be used to endorse or promote products derived
+//     from this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE AND ITS CONTRIBUTORS "AS IS" AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+// WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+// DISCLAIMED. IN NO EVENT SHALL APPLE OR ITS CONTRIBUTORS BE LIABLE FOR ANY
+// DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+// (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+// LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+// ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
+// THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright (C) 1998 Lars Knoll (knoll@mpi-hd.mpg.de)
+// Copyright (C) 2001 Dirk Mueller (mueller@kde.org)
+// Copyright (C) 2002 Waldo Bastian (bastian@kde.org)
+// Copyright (C) 2006 Samuel Weinig (sam.weinig@gmail.com)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
+// rights reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+
 #include "mitto/dom/local_scheme_fetch.h"
 
 #include <algorithm>
@@ -13,8 +67,8 @@
 #include "mitto/dom/data_url.h"
 #include "mitto/dom/event_loop.h"
 #include "mitto/dom/execution_context.h"
-#include "mitto/dom/http_byte_range.h"
 #include "mitto/dom/window_task.h"
+#include "mitto/http_byte_range.h"
 #include "url/gurl.h"
 
 namespace mitto {
@@ -22,6 +76,7 @@ namespace {
 
 // The net errors that the Page program, with no //net, names by number.
 constexpr int kFailed = -2;
+constexpr int kAborted = -3;
 constexpr int kFileNotFound = -6;
 constexpr int kInvalidUrl = -300;
 constexpr int kMethodNotSupported = -322;
@@ -88,6 +143,7 @@ LocalSchemeFetch::Answer LocalSchemeFetch::DecodeDataUrl(
   if (method != "HEAD") {
     answer.body = std::move(data->body);
   }
+  answer.head.expected_length = answer.body.size();
   return answer;
 }
 
@@ -170,6 +226,13 @@ LocalSchemeFetch::Answer LocalSchemeFetch::AnswerRefusedBlobUrl() {
 }
 
 // static
+LocalSchemeFetch::Answer LocalSchemeFetch::AnswerBlocked() {
+  Answer answer;
+  answer.net_error = kAborted;
+  return answer;
+}
+
+// static
 void LocalSchemeFetch::Start(Answer answer,
                              std::unique_ptr<FetchClient> client,
                              ExecutionContext& context) {
@@ -181,6 +244,9 @@ void LocalSchemeFetch::Start(Answer answer,
   fetch->context_destroyed_callback_ = context.AddContextDestroyedCallback(
       base::BindOnce(&LocalSchemeFetch::OnContextDestroyed,
                      fetch->weak_factory_.GetWeakPtr()));
+  // A frame that goes fails a fetch() of it first, as Chrome does.
+  fetch->stop_loading_callback_ = context.AddStopLoadingCallback(base::BindOnce(
+      &LocalSchemeFetch::OnStopLoading, fetch->weak_factory_.GetWeakPtr()));
   if (fetch->answer_.from_browser) {
     // The browser hears of the request from one task, and answers in another.
     fetch->Post(&LocalSchemeFetch::PostRespond);
@@ -199,6 +265,7 @@ LocalSchemeFetch::LocalSchemeFetch(Answer answer,
 LocalSchemeFetch::~LocalSchemeFetch() {
   if (ExecutionContext* const context = context_.Get()) {
     context->RemoveContextDestroyedCallback(context_destroyed_callback_);
+    context->RemoveStopLoadingCallback(stop_loading_callback_);
   }
 }
 
@@ -215,6 +282,31 @@ void LocalSchemeFetch::Cancel() {
 
 void LocalSchemeFetch::OnContextDestroyed() {
   Cancel();
+}
+
+void LocalSchemeFetch::OnStopLoading() {
+  stop_loading_callback_ = 0;
+  // window.stop() ends any, an XMLHttpRequest's among them.
+  ExecutionContext* const context = context_.Get();
+  const bool stopping_for_window = context && context->StoppingForWindow();
+  if (!client_->EndsAsFrameGoes() && !stopping_for_window) {
+    return;
+  }
+  if (calling_client_) {
+    // window.stop() under a call to the client fails the fetch at once, as a
+    // request of the Session's hears of it, and the fetch goes once the call
+    // has returned.
+    cancel_pending_ = true;
+    if (stopping_for_window) {
+      client_->OnResponseEnded(kAborted);
+    }
+    return;
+  }
+  calling_client_ = true;
+  client_->OnResponseEnded(kAborted);
+  if (ReturnedFromClient()) {
+    delete this;
+  }
 }
 
 bool LocalSchemeFetch::ReturnedFromClient() {
@@ -240,10 +332,7 @@ void LocalSchemeFetch::Respond() {
     answer_ = DecodeDataUrl(*answer_.data_url, answer_.method);
   }
   if (answer_.net_error) {
-    const std::unique_ptr<FetchClient> client = std::move(client_);
-    const int net_error = answer_.net_error;
-    delete this;
-    client->OnResponseEnded(net_error);
+    End(answer_.net_error);
     return;
   }
   const base::WeakPtr<LocalSchemeFetch> weak = weak_factory_.GetWeakPtr();
@@ -296,10 +385,15 @@ void LocalSchemeFetch::SendResponseBody() {
       return;
     }
   }
-  // The client goes after its end, as a Fetcher's does.
-  const std::unique_ptr<FetchClient> client = std::move(client_);
+  End(0);
+}
+
+void LocalSchemeFetch::End(int net_error) {
+  // The client goes after its end, as a Fetcher's does, and this after it,
+  // since page code that the end runs may abort the fetch.
+  calling_client_ = true;
+  client_->OnResponseEnded(net_error);
   delete this;
-  client->OnResponseEnded(0);
 }
 
 }  // namespace mitto

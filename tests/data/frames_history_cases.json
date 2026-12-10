@@ -1,0 +1,680 @@
+{
+  "chrome": "157.0.8103.79",
+  "how": "headless Chrome for Testing on macOS, on a page at ORIGIN/, the same twice",
+  "record": {
+    "entries": {
+      "inserted": 0,
+      "first": [
+        0,
+        "?a",
+        [
+          [
+            "?a"
+          ],
+          0
+        ]
+      ],
+      "second": [
+        1,
+        "?b",
+        [
+          [
+            "?a",
+            "?b"
+          ],
+          1
+        ]
+      ],
+      "third": [
+        2,
+        "?c",
+        [
+          [
+            "?a",
+            "?b",
+            "?c"
+          ],
+          2
+        ]
+      ],
+      "back": [
+        2,
+        "?b",
+        [
+          [
+            "?a",
+            "?b",
+            "?c"
+          ],
+          1
+        ],
+        ""
+      ],
+      "frameBack": [
+        2,
+        "?a",
+        [
+          [
+            "?a",
+            "?b",
+            "?c"
+          ],
+          0
+        ]
+      ],
+      "forward": [
+        2,
+        "?b",
+        [
+          [
+            "?a",
+            "?b",
+            "?c"
+          ],
+          1
+        ]
+      ],
+      "go": [
+        2,
+        "?c",
+        [
+          [
+            "?a",
+            "?b",
+            "?c"
+          ],
+          2
+        ],
+        7
+      ]
+    },
+    "replaced": {
+      "blank": 0,
+      "first": 0,
+      "replaced": [
+        0,
+        "?replaced"
+      ],
+      "sameUrl": [
+        0,
+        "?replaced"
+      ],
+      "srcdoc": 1,
+      "beforeLoad": [
+        1,
+        "?before-load",
+        [
+          [
+            "?replaced",
+            "?before-load"
+          ],
+          1
+        ]
+      ]
+    },
+    "withinDocument": {
+      "added": [
+        2,
+        "?doc#three",
+        [
+          [
+            "?doc",
+            "?doc#one",
+            "?doc#three"
+          ],
+          2
+        ],
+        {
+          "n": 3
+        }
+      ],
+      "back": [
+        2,
+        "?doc#one",
+        null
+      ],
+      "backAgain": [
+        2,
+        "?doc",
+        null,
+        [
+          [
+            "?doc",
+            "?doc#one",
+            "?doc#three"
+          ],
+          0
+        ]
+      ],
+      "forward": [
+        2,
+        "?doc#three",
+        {
+          "n": 3
+        },
+        [
+          "popstate null",
+          "hashchange #one",
+          "popstate null",
+          "hashchange #one",
+          "popstate null",
+          "hashchange ",
+          "popstate {\"n\":3}",
+          "hashchange #three"
+        ],
+        1
+      ]
+    },
+    "nested": {
+      "inserted": 0,
+      "navigated": [
+        1,
+        "?inner-b",
+        [
+          [
+            "?inner-a",
+            "?inner-b"
+          ],
+          1
+        ]
+      ],
+      "back": [
+        1,
+        "?outer",
+        "?inner-a",
+        1,
+        [
+          [
+            "?inner-a",
+            "?inner-b"
+          ],
+          0
+        ]
+      ]
+    },
+    "twoFrames": {
+      "navigated": [
+        1,
+        "?first-b",
+        "?second-b"
+      ],
+      "back": [
+        "?first-b",
+        "?second-a"
+      ],
+      "backAgain": [
+        "?first-a",
+        "?second-a",
+        [
+          [
+            "?first-a",
+            "?first-b"
+          ],
+          0
+        ],
+        [
+          [
+            "?second-a",
+            "?second-b"
+          ],
+          0
+        ]
+      ],
+      "go": [
+        1,
+        "?first-b",
+        "?second-b",
+        4,
+        4
+      ]
+    },
+    "navigationApi": {
+      "navigated": [
+        2,
+        [
+          [
+            "?api-a",
+            "?api-b",
+            "?api-c"
+          ],
+          2
+        ]
+      ],
+      "back": [
+        2,
+        "?api-b",
+        [
+          [
+            "?api-a",
+            "?api-b",
+            "?api-c"
+          ],
+          1
+        ]
+      ],
+      "traverseTo": [
+        2,
+        "?api-a",
+        [
+          [
+            "?api-a",
+            "?api-b",
+            "?api-c"
+          ],
+          0
+        ]
+      ],
+      "pruned": [
+        1,
+        "?api-d",
+        [
+          [
+            "?api-a",
+            "?api-d"
+          ],
+          1
+        ],
+        9
+      ]
+    },
+    "disposed": {
+      "pushed": [
+        2,
+        [
+          [
+            "",
+            "#disposed-1",
+            "#disposed-2"
+          ],
+          1,
+          true
+        ]
+      ],
+      "pageAhead": [
+        2,
+        [
+          [
+            "",
+            "#disposed-1"
+          ],
+          1,
+          false
+        ],
+        [
+          [
+            "?disposed-a",
+            "?disposed-b"
+          ],
+          1
+        ],
+        [
+          "page"
+        ]
+      ],
+      "back": [
+        2,
+        "?disposed-a",
+        [
+          [
+            "?disposed-a",
+            "?disposed-b"
+          ],
+          0
+        ],
+        true
+      ],
+      "siblingAhead": [
+        2,
+        "?disposed-a",
+        [
+          [
+            "?disposed-a"
+          ],
+          0
+        ],
+        false,
+        [
+          [
+            "?disposed-x",
+            "?disposed-y"
+          ],
+          1
+        ],
+        [
+          [
+            "",
+            "#disposed-1"
+          ],
+          1,
+          false
+        ],
+        [
+          "page",
+          "first"
+        ]
+      ]
+    },
+    "canceled": {
+      "navigated": [
+        2,
+        "#cancel-1",
+        "?cancel-b",
+        2
+      ],
+      "canceled": [
+        2,
+        "#cancel-1",
+        "?cancel-b",
+        2,
+        2,
+        [
+          [
+            "?cancel-a",
+            "?cancel-b"
+          ],
+          1
+        ],
+        [
+          [
+            "traverse",
+            true,
+            "#disposed-1"
+          ]
+        ]
+      ],
+      "traversed": [
+        2,
+        "#disposed-1",
+        "?cancel-a",
+        3,
+        1
+      ]
+    },
+    "precommit": {
+      "rejected": [
+        0,
+        "#pre-1",
+        "?pre-b",
+        2,
+        2,
+        [
+          [
+            "reject",
+            "traverse",
+            "#disposed-1",
+            "?pre-b"
+          ],
+          [
+            "rejecting",
+            "#pre-1",
+            "?pre-b"
+          ],
+          [
+            "navigateerror",
+            "#pre-1",
+            "?pre-b"
+          ]
+        ]
+      ],
+      "resolved": [
+        0,
+        "#disposed-1",
+        "?pre-a",
+        3,
+        1,
+        [
+          [
+            "resolve",
+            "traverse",
+            "#disposed-1",
+            "?pre-b"
+          ],
+          [
+            "resolving",
+            "#pre-1",
+            "?pre-b"
+          ]
+        ]
+      ]
+    },
+    "childTraverse": {
+      "back": [
+        "?child-a",
+        [
+          [
+            "?child-a",
+            "?child-b"
+          ],
+          0
+        ],
+        [
+          [
+            "traverse",
+            false,
+            "?child-a",
+            "InvalidStateError: Failed to execute 'intercept' on 'NavigateEvent': intercept() may only be called with a precommitHandler when thenavigate event is cancelable.",
+            false
+          ]
+        ]
+      ],
+      "intercepted": [
+        "?child-b",
+        [
+          [
+            "?child-a",
+            "?child-b"
+          ],
+          1
+        ],
+        [
+          [
+            "traverse",
+            false
+          ]
+        ]
+      ]
+    },
+    "reloadFailed": {
+      "before": [
+        [
+          1,
+          "#disposed-1",
+          true
+        ],
+        true
+      ],
+      "failed": [
+        [
+          1,
+          "#disposed-1",
+          true
+        ],
+        false,
+        2
+      ],
+      "forward": [
+        [
+          1,
+          "#reload-1",
+          false
+        ],
+        false,
+        2
+      ]
+    },
+    "sharedReload": {
+      "reloaded": [
+        1,
+        "#reload-1",
+        "?shared-reload",
+        2
+      ],
+      "forward": [
+        1,
+        "#shared-reload",
+        "?shared-reload",
+        2
+      ]
+    },
+    "sharedPageReplace": {
+      "back": [
+        1,
+        "#page-replace",
+        0,
+        "?page-replace-a",
+        3
+      ]
+    },
+    "sharedFrameReplace": {
+      "forward": [
+        0,
+        "#frame-replace",
+        "?frame-replace-b",
+        0,
+        1
+      ],
+      "restored": [
+        1,
+        "#frame-replace",
+        "?frame-replace-b",
+        3
+      ],
+      "back": [
+        1,
+        "#page-replace",
+        "?frame-replace-b",
+        3
+      ]
+    },
+    "replaceUrls": {
+      "same": [
+        -1,
+        "#replace",
+        "?replace-a",
+        2
+      ],
+      "other": [
+        -1,
+        "#page-replace",
+        "?replace-b",
+        3
+      ],
+      "forward": [
+        -1,
+        "#replace",
+        "?replace-a",
+        4
+      ]
+    },
+    "firstDocument": {
+      "forward": [
+        1,
+        "#first",
+        "?first",
+        2
+      ],
+      "back": [
+        1,
+        "#replace",
+        "?first",
+        2
+      ]
+    },
+    "traversalFailed": {
+      "navigated": [
+        [
+          0,
+          true,
+          false
+        ],
+        "?traversal-b"
+      ],
+      "failed": [
+        [
+          0,
+          true,
+          false
+        ],
+        false,
+        3
+      ],
+      "forward": [
+        [
+          0,
+          true,
+          false
+        ],
+        "?traversal-b",
+        4
+      ],
+      "again": [
+        [
+          0,
+          true,
+          false
+        ],
+        false,
+        5
+      ]
+    },
+    "blankFirst": {
+      "replaced": [
+        0,
+        "#replace",
+        "?blank-first",
+        [
+          [
+            "?blank-first"
+          ],
+          0
+        ]
+      ],
+      "forward": [
+        0,
+        "#blank",
+        "?blank-first",
+        2
+      ]
+    },
+    "replaceFailed": {
+      "failed": [
+        1,
+        "#blank",
+        false,
+        2
+      ],
+      "forward": [
+        1,
+        "#replace-fail",
+        false,
+        2
+      ]
+    },
+    "traversalPruned": {
+      "failed": [
+        1,
+        "#pruned",
+        false,
+        4
+      ],
+      "back": [
+        2,
+        "#pruned",
+        false,
+        6
+      ]
+    },
+    "pagehidePrunes": {
+      "failed": [
+        "#pagehide",
+        false,
+        4
+      ],
+      "back": [
+        "#pagehide",
+        false,
+        6
+      ]
+    }
+  }
+}

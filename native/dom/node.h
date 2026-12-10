@@ -1,3 +1,38 @@
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+//           (C) 2001 Dirk Mueller (mueller@kde.org)
+// Copyright (C) 2004-2011, 2014 Apple Inc. All rights reserved.
+// Copyright (C) 2008, 2009 Torch Mobile Inc. All rights reserved.
+// (http://www.torchmobile.com/)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
+// rights reserved.
+// Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
+// Copyright (C) 2009 Torch Mobile Inc. All rights reserved.
+// (http://www.torchmobile.com/)
+// Copyright (C) 2004, 2005, 2006, 2007, 2009, 2010, 2011, 2013 Apple Inc. All
+// rights reserved.
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2013 Apple Inc. All rights
+// reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
+// Copyright 2019 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The DOM's Node: a node of a document's tree, with its parent, children and
 // siblings, and the DOM standard's algorithms that change a tree.
 //
@@ -24,10 +59,13 @@
 #include <vector>
 
 #include "mitto/bindings/dictionaries.h"
+#include "mitto/bindings/trusted_string.h"
 #include "mitto/dom/event_target.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/cppgc/visitor.h"
+#include "v8/include/v8-context.h"
+#include "v8/include/v8-local-handle.h"
 
 namespace mitto {
 
@@ -35,15 +73,18 @@ namespace bindings {
 class ExceptionState;
 }  // namespace bindings
 
+class CustomElementRegistry;
 class Document;
 class Element;
 class Event;
 class EventDispatchHandlingState;
 class HTMLCollection;
+class HTMLSlotElement;
 class Node;
 class NodeList;
 class NodeListsNodeData;
 class NodeMutationObserverData;
+class ShadowRoot;
 
 // Nodes that C++ holds between allocations. A vector's buffer is not on the
 // C++ heap, where the collector would see its members, so each is persistent.
@@ -80,6 +121,8 @@ class Node : public EventTarget {
   // The members of the interface.
   virtual uint16_t GetNodeType() const = 0;
   virtual std::u16string NodeName() const = 0;
+  // Whether its shadow-including root is a document, so that a node of a
+  // shadow tree is connected when its host is.
   bool IsConnected() const;
   Document* OwnerDocument() const;
   Node* ParentNode() const { return parent_.Get(); }
@@ -93,9 +136,16 @@ class Node : public EventTarget {
   virtual void SetNodeValue(const std::optional<std::u16string>& value,
                             bindings::ExceptionState& exception_state);
   virtual std::optional<std::u16string> TextContentForBinding() const;
+  // A TrustedScript gives its data, as any other string, as Blink's
+  // setTextContentForBinding() takes it.
   virtual void SetTextContentForBinding(
-      const std::optional<std::u16string>& value,
+      const std::optional<bindings::TrustedString>& value,
       bindings::ExceptionState& exception_state);
+  // Blink's setTextContent() of an element or a document fragment: its
+  // children replaced by a Text node of `text`, none for the empty string,
+  // but for a sole Text child of the same text while the document has had no
+  // mutation observer, which stays.
+  void SetTextContent(const std::u16string& text);
   Node* GetRootNode(const bindings::GetRootNodeOptions& options);
   void Normalize();
   Node* CloneNode(bool deep, bindings::ExceptionState& exception_state);
@@ -145,6 +195,11 @@ class Node : public EventTarget {
               bindings::ExceptionState& exception_state);
   void ReplaceChildren(const std::vector<bindings::NodeOrDOMString>& nodes,
                        bindings::ExceptionState& exception_state);
+  // The same for `nodes` that hold each node once, as Blink's
+  // ContainerNode::ReplaceChildren() of a VectorOf<Node> is: what
+  // replaceChildren() does once it has converted its arguments.
+  void ReplaceChildren(const NodeVector& nodes,
+                       bindings::ExceptionState& exception_state);
   void Before(const std::vector<bindings::NodeOrDOMString>& nodes,
               bindings::ExceptionState& exception_state);
   void After(const std::vector<bindings::NodeOrDOMString>& nodes,
@@ -190,12 +245,54 @@ class Node : public EventTarget {
     return IsDocumentNode() || IsElementNode() || IsDocumentFragmentNode();
   }
 
-  // The topmost ancestor, or this node.
+  // The topmost ancestor, or this node: the root of its tree, which is a
+  // shadow root for a node of a shadow tree.
   Node& TreeRoot() const;
+  // The root of its tree, and then of its host's, and so on, as the DOM
+  // standard's shadow-including root.
+  Node& ShadowIncludingRoot() const;
+  // Whether it is a shadow root, which a DocumentFragment may be.
+  virtual bool IsShadowRoot() const;
+  // The shadow root whose tree holds it, or null, as Blink's
+  // ContainingShadowRoot().
+  ShadowRoot* ContainingShadowRoot() const;
+  bool IsInShadowTree() const { return ContainingShadowRoot(); }
+  // Whether its tree is a document's, as Blink's IsInDocumentTree(): a node
+  // of a shadow tree is connected but not in a document tree.
+  bool IsInDocumentTree() const { return TreeRoot().IsDocumentNode(); }
+  // The parent, or a shadow root's host, as Blink's ParentOrShadowHostNode().
+  Node* ParentOrShadowHostNode() const;
+  // The parent element, or the host of the shadow root that is the parent,
+  // as Blink's ParentOrShadowHostElement().
+  Element* ParentOrShadowHostElement() const;
+  // The host of the shadow root whose tree holds it, or null.
+  Element* OwnerShadowHost() const;
+  // Blink's FlatTreeTraversal::Parent() and ParentElement(): a host's child
+  // goes up to the slot that takes it, and is in no flat tree if none does; a
+  // slot's own child, to the slot, unless the slot is in a shadow tree and
+  // takes slottables; a shadow root's child, to the host.
+  Node* FlatTreeParent() const;
+  Element* FlatTreeParentElement() const;
+  // Whether the insertion or removing steps that run now are those of the
+  // nodes of a shadow tree that moves with its host, which are in no document
+  // tree, so that a node need not walk up to learn it.
+  static bool IsNotifyingShadowTree();
+  // Appends this node, each node inside it, and each node of the shadow
+  // trees that they host, in shadow-including tree order.
+  void CollectShadowIncludingInclusiveDescendants(NodeVector& nodes);
   bool IsInclusiveAncestorOf(const Node& node) const;
+  // The same, through the hosts of shadow roots.
+  bool IsShadowIncludingInclusiveAncestorOf(const Node& node) const;
   // The same, going from a template's contents to the template: the DOM
   // standard's host-including inclusive ancestor, which insertion checks.
   bool IsHostIncludingInclusiveAncestorOf(const Node& node) const;
+  // The slot that takes it as a slottable, if its parent's shadow tree is
+  // open: assignedSlot (slot_assignment.h).
+  HTMLSlotElement* AssignedSlotForBinding() const;
+  // The slot whose assign() last took it, for manual slot assignment, which
+  // holds it weakly, as Blink's FlatTreeNodeData does.
+  HTMLSlotElement* ManuallyAssignedSlot() const;
+  void SetManuallyAssignedSlot(HTMLSlotElement* slot);
   // The next node in tree order that is `stay_within` or inside it, or null.
   Node* NextInTree(const Node* stay_within) const;
   // The same, past this node's children.
@@ -208,14 +305,24 @@ class Node : public EventTarget {
   std::u16string ChildTextContent() const;
 
   // Appends `child`, which has no parent and may come from another document,
-  // as the parser and the DOM's own algorithms do, without a page's checks.
-  void ParserAppendChild(Node* child);
-  // Inserts `child`, which has no parent, before `next`, a child of this node.
-  void ParserInsertBefore(Node* child, Node& next);
+  // as the parser and the DOM's own algorithms do, without a page's checks,
+  // but for what a document holds: a child that a document cannot hold goes
+  // nowhere (CheckParserAcceptChild()). `from_parser` says that the HTML or
+  // XML parser inserts it, whose slot checks go in the order of Blink's
+  // ContainerNode::ParserAppendChild(), and which this node hears of as the
+  // parser's (ChildrenChanged()).
+  void ParserAppendChild(Node* child, bool from_parser = false);
+  // Inserts `child`, which has no parent, before `next`, a child of this node,
+  // as ParserAppendChild() appends it.
+  void ParserInsertBefore(Node* child, Node& next, bool from_parser = false);
   // Takes `child` out of this node's children.
   void ParserRemoveChild(Node& child);
   // Takes out every child.
   void RemoveChildren();
+  // Whether RemoveChildren() is taking out this node's children, all of
+  // which Blink takes out before it tells the node, once, by ChildrenChanged()
+  // of kAllChildrenRemoved.
+  bool IsRemovingAllChildren() const { return removing_all_children_; }
 
   // The DOM standard's "ensure pre-insertion validity" of `node` before
   // `next`, with Blink's checks and messages, as Range's insertNode() runs it.
@@ -224,8 +331,19 @@ class Node : public EventTarget {
       const Node* next,
       bindings::ExceptionState& exception_state) const;
 
-  // A copy of this node, in `document`, with its children if `deep`.
-  Node* Clone(Document& document, bool deep) const;
+  // A copy of this node, in `document`, with its children if `deep`. A copy
+  // of an element of no custom element registry takes `fallback_registry`,
+  // and a copy of a document a scoped one, as Blink's Clone() does.
+  Node* Clone(Document& document,
+              bool deep,
+              CustomElementRegistry* fallback_registry = nullptr) const;
+  // The same, appended to `parent` before its children are copied into it,
+  // as Blink's Clone() with an append_to does, so that the insertion steps
+  // of each copy, slots' among them, run in Blink's order.
+  Node* CloneInto(Document& document,
+                  bool deep,
+                  Node* parent,
+                  CustomElementRegistry* fallback_registry = nullptr) const;
 
   // EventTarget:
   Node* ToNode() override;
@@ -252,9 +370,16 @@ class Node : public EventTarget {
   // target fires DOMActivate there, and one that a listener cancels marks
   // the click as handled.
   virtual void DefaultEventHandler(Event& event);
+  // Runs its listeners for an event that its place in the path has reached,
+  // as Blink's Node::HandleLocalEvents() does; a form stops a descendant's
+  // submit and reset events there.
+  virtual void HandleLocalEvents(Event& event);
   // Fires the click of the HTML Standard's click(), as Blink's
-  // DispatchSimulatedClick() does for a script.
+  // DispatchSimulatedClick() does for a script, and the click that the user
+  // agent fires for `underlying_event`, as a label does at its control
+  // (event_dispatcher.h).
   void DispatchSimulatedClick();
+  void DispatchSimulatedClick(Event& underlying_event);
 
   // The registrations of the MutationObservers that observe the node
   // (mutation_observer.h), null until the first.
@@ -299,6 +424,10 @@ class Node : public EventTarget {
   // Called on this node and each node inside it once it has left
   // `insertion_point`, its old parent or an ancestor of it.
   virtual void RemovedFrom(Node& insertion_point) {}
+  // Called on the node that MoveBefore() moved, and not on the nodes inside
+  // it, once the move is done, with the parent it left, as Blink's
+  // MovedFrom() is.
+  virtual void MovedFrom(Node& old_parent) {}
   // Called once `child` has been inserted into this node's children or
   // removed from them, by the parser if `by_parser`, or once its character
   // data has changed.
@@ -312,6 +441,10 @@ class Node : public EventTarget {
   explicit Node(Document* document);
 
   void SetDocumentToSelf(Document* document);
+  // Gives this node alone `document` as its node document, with none of the
+  // rest of SetTreeDocument(), as a node of Blink whose tree scope moved to
+  // another document has it.
+  void SetDocumentWithoutAdopting(Document& document) { document_ = &document; }
 
   // A copy of this node alone, in `document`.
   virtual Node* CloneWithoutChildren(Document& document) const = 0;
@@ -337,6 +470,10 @@ class Node : public EventTarget {
       bindings::ExceptionState& exception_state) const;
   // Whether a node of `type` may be a child of this one.
   bool ChildTypeAllowed(uint16_t type) const;
+  // ContainerNode::CheckParserAcceptChild(): whether the parser's insertion
+  // of `child` goes in, which into a document holds it to the document's
+  // children, so that a second element or doctype, or a text, is dropped.
+  bool CheckParserAcceptChild(const Node& child) const;
   // Inserts `nodes`, which are valid here, before `next`, or at the end. A
   // document fragment among them gives its children, which leave it, as the
   // DOM standard's insert does. Their record goes to observers before their
@@ -365,14 +502,28 @@ class Node : public EventTarget {
   void LinkChild(Node& child, Node* next);
   void UnlinkChild(Node& child);
   // Blink's ContainerNode::NotifyNodeInserted(): InsertedInto() for `child`
-  // and each node inside it, which collects into `post_connection` those that
-  // ask for their post-connection steps.
+  // and each node inside it, and inside the shadow trees that they host,
+  // which collects into `post_connection` those that ask for their
+  // post-connection steps.
   void NotifyNodeInserted(Node& child, NodeVector& post_connection);
+  // The same with Blink's ContainerNode::NotifyNodeRemoved(): RemovedFrom()
+  // for `child`, which has left this node's children, and each node inside it
+  // and the shadow trees that they host, its leaves too if `tell_leaves`.
+  // `in_shadow_tree` says whether `child` is a shadow root that moves with
+  // its host (IsNotifyingShadowTree()).
+  void NotifyNodeRemoved(Node& child, bool tell_leaves, bool in_shadow_tree);
+  void NotifyNodeInsertedInternal(Node& root,
+                                  bool tell_leaves,
+                                  bool in_shadow_tree,
+                                  NodeVector& post_connection);
   // Blink's ContainerNode::DidInsertNodeVector(): the children changed steps
   // of each of `children`, then the post-connection steps.
   void DidInsertNodes(const NodeVector& children,
                       const NodeVector& post_connection,
                       bool by_parser);
+  // ParserRemoveChild(), whose slot checks of `child` before it leaves
+  // RemoveChildren() runs for every child first.
+  void RemoveChildChecking(Node& child, bool check_slot_change);
 
   cppgc::Member<Node> parent_;
   cppgc::Member<Node> first_child_;
@@ -384,7 +535,20 @@ class Node : public EventTarget {
   cppgc::Member<HTMLCollection> children_;
   cppgc::Member<NodeListsNodeData> node_lists_;
   cppgc::Member<NodeMutationObserverData> mutation_observer_data_;
+  cppgc::WeakMember<HTMLSlotElement> manually_assigned_slot_;
+  bool removing_all_children_ = false;
 };
+
+// [NodeWrapInOwnContext]: the context in which a binding wraps a node whose
+// realm is that of `node`'s document, as bind_gen picks the ScriptState for
+// it: `context`, unless the document is of another window, whose context it
+// is then, while that window is its frame's, and none after for a document
+// that the window made, where Blink gives null.
+// Upstream: third_party/blink/renderer/bindings/scripts/bind_gen/interface.py
+// Upstream: third_party/blink/renderer/bindings/scripts/bind_gen/blink_v8_bridge.py
+v8::MaybeLocal<v8::Context> NodeWrapContext(v8::Isolate* isolate,
+                                            const Node& node,
+                                            v8::Local<v8::Context> context);
 
 }  // namespace mitto
 

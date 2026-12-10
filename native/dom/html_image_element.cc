@@ -1,3 +1,25 @@
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2010 Apple Inc. All rights
+// reserved.
+// Copyright (C) 2010 Google Inc. All rights reserved.
+// Copyright (C) 2004, 2008, 2010 Apple Inc. All rights reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+
 #include "mitto/dom/html_image_element.h"
 
 #include <utility>
@@ -16,6 +38,7 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/html_elements.h"
+#include "mitto/dom/html_form_element.h"
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/html_srcset_parser.h"
 #include "mitto/dom/media_query_list.h"
@@ -101,6 +124,10 @@ HTMLImageElement::HTMLImageElement(Document& document)
 
 HTMLImageElement::~HTMLImageElement() = default;
 
+bool HTMLImageElement::IsInteractiveContent() const {
+  return FindAttribute(u"usemap");
+}
+
 const bindings::WrapperTypeInfo* HTMLImageElement::GetWrapperTypeInfo() const {
   return &bindings::V8HTMLImageElement::kWrapperTypeInfo;
 }
@@ -108,6 +135,7 @@ const bindings::WrapperTypeInfo* HTMLImageElement::GetWrapperTypeInfo() const {
 void HTMLImageElement::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(image_loader_);
   visitor->Trace(source_);
+  visitor->Trace(form_);
   HTMLElement::Trace(visitor);
 }
 
@@ -278,8 +306,47 @@ void HTMLImageElement::ImageAttributeChanged(const QualifiedName& name,
   }
 }
 
+Element* HTMLImageElement::FormOwner() const {
+  return form_.Get();
+}
+
+void HTMLImageElement::AssociateByParser(HTMLFormElement* form) {
+  // AssociateWith().
+  if (form && form->IsConnected()) {
+    form_ = form;
+    form_was_set_by_parser_ = true;
+    form_->Associate(*this);
+    form_->DidAssociateByParser();
+  }
+}
+
+void HTMLImageElement::FormRemovedFromTree(const Node& form_root) {
+  if (&HighestAncestorOrSelf(*this) != &form_root) {
+    ResetFormOwner();
+  }
+}
+
+void HTMLImageElement::ResetFormOwner() {
+  form_was_set_by_parser_ = false;
+  HTMLFormElement* const nearest_form = FindFormAncestor();
+  if (form_) {
+    if (nearest_form == form_.Get()) {
+      return;
+    }
+    form_->Disassociate(*this);
+  }
+  form_ = nearest_form;
+  if (nearest_form) {
+    nearest_form->Associate(*this);
+  }
+}
+
 Node::InsertionNotificationRequest HTMLImageElement::InsertedInto(
     Node& insertion_point) {
+  if (!form_was_set_by_parser_ || &HighestAncestorOrSelf(insertion_point) !=
+                                      &HighestAncestorOrSelf(*form_)) {
+    ResetFormOwner();
+  }
   // An img that goes into a picture picks its source anew.
   Node* const parent = ParentNode();
   if (parent && parent == &insertion_point &&
@@ -293,6 +360,10 @@ Node::InsertionNotificationRequest HTMLImageElement::InsertedInto(
 }
 
 void HTMLImageElement::RemovedFrom(Node& insertion_point) {
+  if (!form_ ||
+      &HighestAncestorOrSelf(*form_) != &HighestAncestorOrSelf(*this)) {
+    ResetFormOwner();
+  }
   // One that leaves its picture picks its source anew.
   if (!ParentNode() &&
       AsHtmlElement<HTMLPictureElement>(&insertion_point, u"picture")) {
@@ -387,7 +458,7 @@ float HTMLImageElement::SourceSize(Element& element) {
   if (!sizes && &element != this && AllowAutoSizes()) {
     sizes = u"auto";
   }
-  MediaValues values = MediaValuesFor(window->Start());
+  MediaValues values = MediaValuesFor(*window);
   values.strict_mode = !GetDocument().InQuirksMode();
   const MediaQueryFeatures features = MediaQueryFeaturesFor(
       bindings::PerIsolateData::From(v8::Isolate::GetCurrent())->features());

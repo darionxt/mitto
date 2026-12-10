@@ -1,3 +1,10 @@
+// Copyright 2017 The Chromium Authors
+// Copyright 2020 The Chromium Authors
+// Copyright 2019 The Chromium Authors
+// Copyright 2012 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // Ported from the parts of Chromium that decide which client hints a request
 // has, with the upstream names kept:
 // services/network/public/cpp/client_hints.cc,
@@ -63,6 +70,9 @@ struct ParsedClientHintsHeaders {
 
 ParsedClientHintsHeaders ParseClientHintsHeaders(
     const net::HttpResponseHeaders& headers);
+
+// ParsedClientHintsHeaders::clears_client_hints alone.
+bool ClearsClientHints(const net::HttpResponseHeaders& headers);
 
 // What the origins of a Session have asked for: client_hints::ClientHints,
 // which keeps it in a content setting that Chrome saves. A Session keeps it for

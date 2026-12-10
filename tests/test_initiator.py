@@ -43,13 +43,27 @@ ERR_UNKNOWN_URL_SCHEME = -302
 TIMEOUT_SECONDS = 30.0
 
 WORKER = mitto.RequestKind.WORKER
-# A worker's script never goes to another origin, which its own tests below cover, so the rest leave it out.
-ALL_KINDS = [kind for kind in mitto.RequestKind if kind is not WORKER]
-EVERY_KIND = list(mitto.RequestKind)
+XSLT = mitto.RequestKind.XSLT
+# A worker's script and an XSLT style sheet never go to another origin, which their own tests below cover, so the rest
+# leave them out.
+PING = mitto.RequestKind.PING
+# A ping is always a POST of PING with a Ping-To, and sends no Referer, which its own tests below cover.
+ALL_KINDS = [kind for kind in mitto.RequestKind if kind not in {WORKER, XSLT, PING}]
+REFERRING_KINDS = ALL_KINDS
+EVERY_KIND = [kind for kind in mitto.RequestKind if kind is not PING]
+# What a ping says of where its link goes.
+PING_TO = {"Ping-To": "https://a.test/next"}
+# The kinds whose redirects the tests follow, a ping included, which _request() sends as Chrome does.
+REDIRECTED_KINDS = [*ALL_KINDS, PING]
 SUBRESOURCES = [mitto.RequestKind.FETCH, mitto.RequestKind.SCRIPT, mitto.RequestKind.IMAGE]
 NO_CORS = [mitto.RequestKind.SCRIPT, mitto.RequestKind.IMAGE]
 # The kinds whose hints go in a navigation's order, which the browser adds.
-NAVIGATIONS = [mitto.RequestKind.NAVIGATION, mitto.RequestKind.IFRAME]
+NAVIGATIONS = [
+    mitto.RequestKind.NAVIGATION,
+    mitto.RequestKind.IFRAME,
+    mitto.RequestKind.OBJECT,
+    mitto.RequestKind.EMBED,
+]
 
 CLIENT_HINTS = ["sec-ch-ua", "sec-ch-ua-mobile", "sec-ch-ua-platform"]
 FETCH_METADATA = {kind: ["Sec-Fetch-Site", "Sec-Fetch-Mode", "Sec-Fetch-Dest"] for kind in mitto.RequestKind} | {
@@ -231,16 +245,17 @@ def test_another_scheme_on_the_same_name_is_cross_site(servers: Servers) -> None
     assert servers.received[0].header("Sec-Fetch-Site") == "cross-site"
 
 
-@pytest.mark.parametrize("kind", ALL_KINDS)
+@pytest.mark.parametrize("kind", REDIRECTED_KINDS)
 def test_sec_fetch_site_is_the_furthest_the_chain_has_been(servers: Servers, kind: mitto.RequestKind) -> None:
     page = servers.https(HOST, "/page")
     with new_session() as session:
-        session.get(
+        _request(
+            session,
             chain(
                 servers.https(HOST), servers.https(SAME_SITE), servers.https(CROSS_SITE), servers.https(HOST, "/end")
             ),
-            kind=kind,
-            initiator=page,
+            kind,
+            page,
         )
 
     assert [received.header("Sec-Fetch-Site") for received in servers.received] == [
@@ -261,7 +276,7 @@ def test_sec_fetch_site_stays_none_through_a_redirect_when_the_browser_started_i
 # Referer
 
 
-@pytest.mark.parametrize("kind", ALL_KINDS)
+@pytest.mark.parametrize("kind", REFERRING_KINDS)
 def test_the_referer_is_the_whole_page_on_the_same_origin(servers: Servers, kind: mitto.RequestKind) -> None:
     page = f"https://user:secret@{HOST}:{servers.secure.server_port}/page?a=b#fragment"
     with new_session() as session:
@@ -270,7 +285,7 @@ def test_the_referer_is_the_whole_page_on_the_same_origin(servers: Servers, kind
     assert servers.received[0].header("Referer") == servers.https(path="/page?a=b")
 
 
-@pytest.mark.parametrize("kind", ALL_KINDS)
+@pytest.mark.parametrize("kind", REFERRING_KINDS)
 @pytest.mark.parametrize("host", [SAME_SITE, CROSS_SITE])
 def test_the_referer_is_the_origin_of_the_page_on_another_origin(
     servers: Servers, kind: mitto.RequestKind, host: str
@@ -281,7 +296,7 @@ def test_the_referer_is_the_origin_of_the_page_on_another_origin(
     assert servers.received[0].header("Referer") == servers.https(HOST)
 
 
-@pytest.mark.parametrize("kind", ALL_KINDS)
+@pytest.mark.parametrize("kind", REFERRING_KINDS)
 def test_no_referer_goes_from_https_to_http(servers: Servers, kind: mitto.RequestKind) -> None:
     with new_session() as session:
         session.get(servers.http(), kind=kind, initiator=servers.https(HOST, "/page"))
@@ -289,7 +304,7 @@ def test_no_referer_goes_from_https_to_http(servers: Servers, kind: mitto.Reques
     assert servers.plain.received[0].header("Referer") is None
 
 
-@pytest.mark.parametrize("kind", ALL_KINDS)
+@pytest.mark.parametrize("kind", REFERRING_KINDS)
 def test_a_referer_goes_from_http_to_https_as_an_origin(servers: Servers, kind: mitto.RequestKind) -> None:
     with new_session() as session:
         session.get(servers.https(), kind=kind, initiator=servers.http(HOST, "/page"))
@@ -297,7 +312,7 @@ def test_a_referer_goes_from_http_to_https_as_an_origin(servers: Servers, kind: 
     assert servers.received[0].header("Referer") == servers.http(HOST)
 
 
-@pytest.mark.parametrize("kind", ALL_KINDS)
+@pytest.mark.parametrize("kind", REFERRING_KINDS)
 def test_the_referer_shrinks_at_the_first_other_origin_and_stays_small(
     servers: Servers, kind: mitto.RequestKind
 ) -> None:
@@ -313,6 +328,64 @@ def test_the_referer_shrinks_at_the_first_other_origin_and_stays_small(
         servers.https(HOST),
         servers.https(HOST),
     ]
+
+
+@pytest.mark.parametrize("host", [HOST, CROSS_SITE])
+def test_a_ping_sends_no_referer(servers: Servers, host: str) -> None:
+    with new_session() as session:
+        session.post(servers.https(host), kind="ping", initiator=servers.https(HOST, "/page"), headers=PING_TO)
+
+    assert servers.received[0].header("Referer") is None
+
+
+def test_a_ping_from_https_says_where_it_was_followed_from_only_to_its_pages_origin(servers: Servers) -> None:
+    with new_session() as session:
+        for host in (HOST, SAME_SITE, CROSS_SITE):
+            session.post(
+                servers.https(host), kind="ping", initiator=servers.https(HOST, "/page?a=b#c"), headers=PING_TO
+            )
+
+    assert [received.header("Ping-From") for received in servers.received] == [
+        servers.https(HOST, "/page?a=b#c"),
+        None,
+        None,
+    ]
+
+
+def test_a_ping_from_http_says_where_it_was_followed_from_to_any_origin(servers: Servers) -> None:
+    with new_session() as session:
+        session.post(servers.https(CROSS_SITE), kind="ping", initiator=servers.http(HOST, "/page"), headers=PING_TO)
+
+    assert servers.received[0].header("Ping-From") == servers.http(HOST, "/page")
+
+
+def test_a_callers_ping_from_and_referer_go_as_given(servers: Servers) -> None:
+    with new_session() as session:
+        session.post(
+            servers.https(CROSS_SITE),
+            kind="ping",
+            initiator=servers.https(HOST, "/page"),
+            headers={**PING_TO, "Ping-From": "https://a.test/", "Referer": "https://b.test/"},
+        )
+
+    assert servers.received[0].header("Ping-From") == "https://a.test/"
+    assert servers.received[0].header("Referer") == "https://b.test/"
+
+
+@pytest.mark.parametrize(
+    ("host", "relation"),
+    [(HOST, "same-origin"), (SAME_SITE, "same-site"), (CROSS_SITE, "cross-site")],
+)
+def test_a_pings_sec_fetch_site_says_how_the_url_relates_to_the_initiator(
+    servers: Servers, host: str, relation: str
+) -> None:
+    with new_session() as session:
+        session.post(servers.https(host), kind="ping", initiator=servers.https(HOST, "/page"), headers=PING_TO)
+
+    assert servers.received[0].header("Sec-Fetch-Site") == relation
+    assert servers.received[0].header("Sec-Fetch-Mode") == "no-cors"
+    assert servers.received[0].header("Origin") == servers.https(HOST).removesuffix("/")
+    assert not [line for line in servers.received[0].headers if line[1].startswith("<")]
 
 
 def test_the_referer_goes_at_a_redirect_from_https_to_http(servers: Servers) -> None:
@@ -544,6 +617,27 @@ def test_a_workers_script_does_not_follow_a_redirect_to_another_origin(servers: 
     assert [received.path.partition("?")[0] for received in servers.received] == ["/worker.js"]
 
 
+@pytest.mark.parametrize("host", [SAME_SITE, CROSS_SITE])
+def test_an_xslt_style_sheet_to_another_origin_fails_and_sends_nothing(servers: Servers, host: str) -> None:
+    with new_session() as session, pytest.raises(RequestError) as caught:
+        session.get(servers.https(host, "/sheet.xsl"), kind="xslt", initiator=servers.https(HOST, "/page"))
+
+    assert caught.value.net_error == ERR_FAILED
+    assert servers.received == []
+
+
+def test_an_xslt_style_sheet_does_not_follow_a_redirect_to_another_origin(servers: Servers) -> None:
+    with new_session() as session, pytest.raises(RequestError) as caught:
+        session.get(
+            redirect(servers.https(HOST, "/sheet.xsl"), servers.https(SAME_SITE, "/sheet.xsl")),
+            kind="xslt",
+            initiator=servers.https(HOST, "/page"),
+        )
+
+    assert caught.value.net_error == ERR_FAILED
+    assert [received.path.partition("?")[0] for received in servers.received] == ["/sheet.xsl"]
+
+
 def test_a_workers_script_follows_a_redirect_within_its_origin(servers: Servers) -> None:
     with new_session() as session:
         session.get(
@@ -695,9 +789,10 @@ def test_a_cross_site_navigation_says_nothing_of_storage_access_because_it_becom
     assert servers.received[0].header("Sec-Fetch-Storage-Access") is None
 
 
-def test_a_cross_site_frame_says_its_storage_access(servers: Servers) -> None:
+@pytest.mark.parametrize("kind", ["iframe", "object", "embed"])
+def test_a_cross_site_frame_says_its_storage_access(servers: Servers, kind: str) -> None:
     with new_session() as session:
-        session.get(servers.https(CROSS_SITE), kind="iframe", initiator=servers.https(HOST, "/page"))
+        session.get(servers.https(CROSS_SITE), kind=kind, initiator=servers.https(HOST, "/page"))
 
     assert servers.received[0].header("Sec-Fetch-Storage-Access") == "active"
     names = servers.received[0].names
@@ -780,6 +875,13 @@ def test_plain_http_to_a_local_host_is_potentially_trustworthy(
     ]
 
 
+def _request(session: mitto.Session, url: str, kind: mitto.RequestKind, initiator: str) -> mitto.Response:
+    """Send a request of `kind` from `initiator`: a ping as the POST that Chrome sends, any other kind as a GET."""
+    if kind is PING:
+        return session.post(url, kind=kind, initiator=initiator, headers=PING_TO)
+    return session.get(url, kind=kind, initiator=initiator)
+
+
 def _persona_order(kind: mitto.RequestKind) -> list[str]:
     if kind in NAVIGATIONS:
         return [*CLIENT_HINTS, *FETCH_METADATA[kind]]
@@ -788,10 +890,10 @@ def _persona_order(kind: mitto.RequestKind) -> list[str]:
     return ["sec-ch-ua-platform", "sec-ch-ua", "sec-ch-ua-mobile", *FETCH_METADATA[kind]]
 
 
-@pytest.mark.parametrize("kind", ALL_KINDS)
+@pytest.mark.parametrize("kind", REDIRECTED_KINDS)
 def test_a_redirect_from_https_to_http_takes_them_away(servers: Servers, kind: mitto.RequestKind) -> None:
     with new_session() as session:
-        session.get(redirect(servers.https(), servers.http()), kind=kind, initiator=servers.https(HOST, "/page"))
+        _request(session, redirect(servers.https(), servers.http()), kind, servers.https(HOST, "/page"))
 
     assert _sec_names(servers.plain.received[0]) == []
     assert servers.plain.received[0].header("User-Agent") == servers.received[0].header("User-Agent")
@@ -1003,9 +1105,12 @@ def _cookie_names(received: Received) -> set[str]:
         ("beacon", CROSS_SITE, {"none"}),
         ("favicon", CROSS_SITE, {"none"}),
         ("worker", HOST, {"strict", "lax", "none"}),
-        # A frame stays in its page, so a frame of another site gets no cookie that keeps to its site.
+        # A frame stays in its page, so a frame of another site gets no cookie that keeps to its site, whichever
+        # element holds it.
         ("iframe", SAME_SITE, {"strict", "lax", "none"}),
         ("iframe", CROSS_SITE, {"none"}),
+        ("object", CROSS_SITE, {"none"}),
+        ("embed", CROSS_SITE, {"none"}),
     ],
 )
 def test_which_samesite_cookies_a_request_sends(servers: Servers, kind: str, host: str, expected: set[str]) -> None:
@@ -1058,6 +1163,8 @@ def test_a_navigation_the_browser_started_sends_every_cookie(servers: Servers) -
         ("fetch", CROSS_SITE, set[str]()),
         ("iframe", SAME_SITE, {"strict", "lax", "none"}),
         ("iframe", CROSS_SITE, {"none"}),
+        ("object", CROSS_SITE, {"none"}),
+        ("embed", CROSS_SITE, {"none"}),
     ],
 )
 def test_which_samesite_cookies_a_response_sets(servers: Servers, kind: str, host: str, expected: set[str]) -> None:

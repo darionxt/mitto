@@ -390,6 +390,42 @@
         "Accept-Language: en-US,en;q=0.9"
       ]
     },
+    "svg_fe_image": {
+      "request_line": "GET /case/svg-fe-image HTTP/1.1",
+      "headers": [
+        "Host: <authority>",
+        "Connection: keep-alive",
+        "sec-ch-ua-platform: \"Windows\"",
+        "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36",
+        "sec-ch-ua: \"Not-A.Brand\";v=\"99\", \"Google Chrome\";v=\"157\", \"Chromium\";v=\"157\"",
+        "sec-ch-ua-mobile: ?0",
+        "Accept: image/jxl,image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
+        "Sec-Fetch-Site: same-origin",
+        "Sec-Fetch-Mode: no-cors",
+        "Sec-Fetch-Dest: image",
+        "Referer: <origin>/case/documents-start",
+        "Accept-Encoding: gzip, deflate, br, zstd",
+        "Accept-Language: en-US,en;q=0.9"
+      ]
+    },
+    "svg_use": {
+      "request_line": "GET /case/svg-use HTTP/1.1",
+      "headers": [
+        "Host: <authority>",
+        "Connection: keep-alive",
+        "sec-ch-ua-platform: \"Windows\"",
+        "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36",
+        "sec-ch-ua: \"Not-A.Brand\";v=\"99\", \"Google Chrome\";v=\"157\", \"Chromium\";v=\"157\"",
+        "sec-ch-ua-mobile: ?0",
+        "Accept: image/jxl,image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
+        "Sec-Fetch-Site: same-origin",
+        "Sec-Fetch-Mode: same-origin",
+        "Sec-Fetch-Dest: image",
+        "Referer: <origin>/case/documents-start",
+        "Accept-Encoding: gzip, deflate, br, zstd",
+        "Accept-Language: en-US,en;q=0.9"
+      ]
+    },
     "xhr_get": {
       "request_line": "GET /case/xhr-get HTTP/1.1",
       "headers": [
@@ -488,6 +524,60 @@
         "Accept-Language: en-US,en;q=0.9"
       ],
       "body": "text body"
+    },
+    "xslt_import": {
+      "request_line": "GET /case/xslt-import HTTP/1.1",
+      "headers": [
+        "Host: <authority>",
+        "Connection: keep-alive",
+        "sec-ch-ua-platform: \"Windows\"",
+        "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36",
+        "Accept: text/css,*/*;q=0.1",
+        "sec-ch-ua: \"Not-A.Brand\";v=\"99\", \"Google Chrome\";v=\"157\", \"Chromium\";v=\"157\"",
+        "sec-ch-ua-mobile: ?0",
+        "Sec-Fetch-Site: same-origin",
+        "Sec-Fetch-Mode: same-origin",
+        "Sec-Fetch-Dest: xslt",
+        "Referer: <origin>/case/documents-start",
+        "Accept-Encoding: gzip, deflate, br, zstd",
+        "Accept-Language: en-US,en;q=0.9"
+      ]
+    },
+    "xslt_include": {
+      "request_line": "GET /case/xslt-include HTTP/1.1",
+      "headers": [
+        "Host: <authority>",
+        "Connection: keep-alive",
+        "sec-ch-ua-platform: \"Windows\"",
+        "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36",
+        "Accept: text/css,*/*;q=0.1",
+        "sec-ch-ua: \"Not-A.Brand\";v=\"99\", \"Google Chrome\";v=\"157\", \"Chromium\";v=\"157\"",
+        "sec-ch-ua-mobile: ?0",
+        "Sec-Fetch-Site: same-origin",
+        "Sec-Fetch-Mode: same-origin",
+        "Sec-Fetch-Dest: xslt",
+        "Referer: <origin>/case/documents-start",
+        "Accept-Encoding: gzip, deflate, br, zstd",
+        "Accept-Language: en-US,en;q=0.9"
+      ]
+    },
+    "xslt_document": {
+      "request_line": "GET /case/xslt-document HTTP/1.1",
+      "headers": [
+        "Host: <authority>",
+        "Connection: keep-alive",
+        "sec-ch-ua-platform: \"Windows\"",
+        "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36",
+        "sec-ch-ua: \"Not-A.Brand\";v=\"99\", \"Google Chrome\";v=\"157\", \"Chromium\";v=\"157\"",
+        "sec-ch-ua-mobile: ?0",
+        "Accept: */*",
+        "Sec-Fetch-Site: same-origin",
+        "Sec-Fetch-Mode: same-origin",
+        "Sec-Fetch-Dest: empty",
+        "Referer: <origin>/case/documents-start",
+        "Accept-Encoding: gzip, deflate, br, zstd",
+        "Accept-Language: en-US,en;q=0.9"
+      ]
     },
     "worker": {
       "request_line": "GET /case/worker HTTP/1.1",
@@ -785,6 +875,108 @@
         "Accept-Language: en-US,en;q=0.9"
       ]
     },
+    "event_source": {
+      "request_line": "GET /case/event-source HTTP/1.1",
+      "headers": [
+        "Host: <authority>",
+        "Connection: keep-alive",
+        "Pragma: no-cache",
+        "Cache-Control: no-cache",
+        "sec-ch-ua-platform: \"Windows\"",
+        "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36",
+        "Accept: text/event-stream",
+        "sec-ch-ua: \"Not-A.Brand\";v=\"99\", \"Google Chrome\";v=\"157\", \"Chromium\";v=\"157\"",
+        "sec-ch-ua-mobile: ?0",
+        "Sec-Fetch-Site: same-origin",
+        "Sec-Fetch-Mode: cors",
+        "Sec-Fetch-Dest: empty",
+        "Referer: <origin>/case/documents-start",
+        "Accept-Encoding: gzip, deflate, br, zstd",
+        "Accept-Language: en-US,en;q=0.9"
+      ]
+    },
+    "event_source_cross_site": {
+      "request_line": "GET /case/event-source-cross-site HTTP/1.1",
+      "headers": [
+        "Host: <cross-site-authority>",
+        "Connection: keep-alive",
+        "Pragma: no-cache",
+        "Cache-Control: no-cache",
+        "sec-ch-ua-platform: \"Windows\"",
+        "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36",
+        "Accept: text/event-stream",
+        "sec-ch-ua: \"Not-A.Brand\";v=\"99\", \"Google Chrome\";v=\"157\", \"Chromium\";v=\"157\"",
+        "sec-ch-ua-mobile: ?0",
+        "Origin: <origin>",
+        "Sec-Fetch-Site: cross-site",
+        "Sec-Fetch-Mode: cors",
+        "Sec-Fetch-Dest: empty",
+        "Referer: <origin>/",
+        "Accept-Encoding: gzip, deflate, br, zstd",
+        "Accept-Language: en-US,en;q=0.9"
+      ]
+    },
+    "event_source_reconnect": {
+      "request_line": "GET /case/event-source-cross-site HTTP/1.1",
+      "headers": [
+        "Host: <cross-site-authority>",
+        "Connection: keep-alive",
+        "Pragma: no-cache",
+        "Cache-Control: no-cache",
+        "sec-ch-ua-platform: \"Windows\"",
+        "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36",
+        "Accept: text/event-stream",
+        "sec-ch-ua: \"Not-A.Brand\";v=\"99\", \"Google Chrome\";v=\"157\", \"Chromium\";v=\"157\"",
+        "sec-ch-ua-mobile: ?0",
+        "Origin: <origin>",
+        "Last-Event-ID: mitto",
+        "Sec-Fetch-Site: cross-site",
+        "Sec-Fetch-Mode: cors",
+        "Sec-Fetch-Dest: empty",
+        "Referer: <origin>/",
+        "Accept-Encoding: gzip, deflate, br, zstd",
+        "Accept-Language: en-US,en;q=0.9"
+      ]
+    },
+    "event_source_credentials": {
+      "request_line": "GET /case/event-source-credentials HTTP/1.1",
+      "headers": [
+        "Host: <same-site-authority>",
+        "Connection: keep-alive",
+        "Pragma: no-cache",
+        "Cache-Control: no-cache",
+        "sec-ch-ua-platform: \"Windows\"",
+        "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36",
+        "Accept: text/event-stream",
+        "sec-ch-ua: \"Not-A.Brand\";v=\"99\", \"Google Chrome\";v=\"157\", \"Chromium\";v=\"157\"",
+        "sec-ch-ua-mobile: ?0",
+        "Origin: <origin>",
+        "Sec-Fetch-Site: same-site",
+        "Sec-Fetch-Mode: cors",
+        "Sec-Fetch-Dest: empty",
+        "Referer: <origin>/",
+        "Accept-Encoding: gzip, deflate, br, zstd",
+        "Accept-Language: en-US,en;q=0.9",
+        "Cookie: mitto=1"
+      ]
+    },
+    "worker_event_source": {
+      "request_line": "GET /case/worker-event-source HTTP/1.1",
+      "headers": [
+        "Host: <authority>",
+        "Connection: keep-alive",
+        "Pragma: no-cache",
+        "Cache-Control: no-cache",
+        "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36",
+        "Accept: text/event-stream",
+        "Sec-Fetch-Site: same-origin",
+        "Sec-Fetch-Mode: cors",
+        "Sec-Fetch-Dest: empty",
+        "Referer: <origin>/case/worker",
+        "Accept-Encoding: gzip, deflate, br, zstd",
+        "Accept-Language: en-US,en;q=0.9"
+      ]
+    },
     "navigation_location": {
       "request_line": "GET /case/navigation-location HTTP/1.1",
       "headers": [
@@ -822,6 +1014,54 @@
         "Accept-Encoding: gzip, deflate, br, zstd",
         "Accept-Language: en-US,en;q=0.9"
       ]
+    },
+    "ping": {
+      "request_line": "POST /case/ping HTTP/1.1",
+      "headers": [
+        "Host: <authority>",
+        "Connection: keep-alive",
+        "Content-Length: 4",
+        "sec-ch-ua-platform: \"Windows\"",
+        "Cache-Control: max-age=0",
+        "sec-ch-ua: \"Not-A.Brand\";v=\"99\", \"Google Chrome\";v=\"157\", \"Chromium\";v=\"157\"",
+        "sec-ch-ua-mobile: ?0",
+        "Ping-To: <origin>/case/navigation-click",
+        "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36",
+        "Content-Type: text/ping",
+        "Ping-From: <origin>/case/navigation-location",
+        "Accept: */*",
+        "Origin: <origin>",
+        "Sec-Fetch-Site: same-origin",
+        "Sec-Fetch-Mode: no-cors",
+        "Sec-Fetch-Dest: empty",
+        "Accept-Encoding: gzip, deflate, br, zstd",
+        "Accept-Language: en-US,en;q=0.9"
+      ],
+      "body": "PING"
+    },
+    "ping_cross_site": {
+      "request_line": "POST /case/ping-cross-site HTTP/1.1",
+      "headers": [
+        "Host: <cross-site-authority>",
+        "Connection: keep-alive",
+        "Content-Length: 4",
+        "sec-ch-ua-platform: \"Windows\"",
+        "Cache-Control: max-age=0",
+        "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36",
+        "sec-ch-ua: \"Not-A.Brand\";v=\"99\", \"Google Chrome\";v=\"157\", \"Chromium\";v=\"157\"",
+        "Content-Type: text/ping",
+        "sec-ch-ua-mobile: ?0",
+        "Ping-To: <origin>/case/navigation-click",
+        "Accept: */*",
+        "Origin: <origin>",
+        "Sec-Fetch-Site: cross-site",
+        "Sec-Fetch-Mode: no-cors",
+        "Sec-Fetch-Dest: empty",
+        "Sec-Fetch-Storage-Access: active",
+        "Accept-Encoding: gzip, deflate, br, zstd",
+        "Accept-Language: en-US,en;q=0.9"
+      ],
+      "body": "PING"
     },
     "navigation_meta_refresh": {
       "request_line": "GET /case/navigation-meta-refresh HTTP/1.1",
@@ -938,6 +1178,120 @@
         "Accept-Language: en-US,en;q=0.9"
       ]
     },
+    "frame_object": {
+      "request_line": "GET /case/frame-object HTTP/1.1",
+      "headers": [
+        "Host: <authority>",
+        "Connection: keep-alive",
+        "sec-ch-ua: \"Not-A.Brand\";v=\"99\", \"Google Chrome\";v=\"157\", \"Chromium\";v=\"157\"",
+        "sec-ch-ua-mobile: ?0",
+        "sec-ch-ua-platform: \"Windows\"",
+        "Upgrade-Insecure-Requests: 1",
+        "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36",
+        "Accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+        "Sec-Fetch-Site: same-origin",
+        "Sec-Fetch-Mode: navigate",
+        "Sec-Fetch-Dest: object",
+        "Referer: <origin>/case/documents-frames",
+        "Accept-Encoding: gzip, deflate, br, zstd",
+        "Accept-Language: en-US,en;q=0.9"
+      ]
+    },
+    "frame_object_cross_site": {
+      "request_line": "GET /case/frame-object-cross-site HTTP/1.1",
+      "headers": [
+        "Host: <cross-site-authority>",
+        "Connection: keep-alive",
+        "sec-ch-ua: \"Not-A.Brand\";v=\"99\", \"Google Chrome\";v=\"157\", \"Chromium\";v=\"157\"",
+        "sec-ch-ua-mobile: ?0",
+        "sec-ch-ua-platform: \"Windows\"",
+        "Upgrade-Insecure-Requests: 1",
+        "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36",
+        "Accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+        "Sec-Fetch-Site: cross-site",
+        "Sec-Fetch-Mode: navigate",
+        "Sec-Fetch-Dest: object",
+        "Sec-Fetch-Storage-Access: active",
+        "Referer: <origin>/",
+        "Accept-Encoding: gzip, deflate, br, zstd",
+        "Accept-Language: en-US,en;q=0.9"
+      ]
+    },
+    "frame_embed": {
+      "request_line": "GET /case/frame-embed HTTP/1.1",
+      "headers": [
+        "Host: <authority>",
+        "Connection: keep-alive",
+        "sec-ch-ua: \"Not-A.Brand\";v=\"99\", \"Google Chrome\";v=\"157\", \"Chromium\";v=\"157\"",
+        "sec-ch-ua-mobile: ?0",
+        "sec-ch-ua-platform: \"Windows\"",
+        "Upgrade-Insecure-Requests: 1",
+        "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36",
+        "Accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+        "Sec-Fetch-Site: same-origin",
+        "Sec-Fetch-Mode: navigate",
+        "Sec-Fetch-Dest: embed",
+        "Referer: <origin>/case/documents-frames",
+        "Accept-Encoding: gzip, deflate, br, zstd",
+        "Accept-Language: en-US,en;q=0.9"
+      ]
+    },
+    "frame_embed_cross_site": {
+      "request_line": "GET /case/frame-embed-cross-site HTTP/1.1",
+      "headers": [
+        "Host: <cross-site-authority>",
+        "Connection: keep-alive",
+        "sec-ch-ua: \"Not-A.Brand\";v=\"99\", \"Google Chrome\";v=\"157\", \"Chromium\";v=\"157\"",
+        "sec-ch-ua-mobile: ?0",
+        "sec-ch-ua-platform: \"Windows\"",
+        "Upgrade-Insecure-Requests: 1",
+        "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36",
+        "Accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+        "Sec-Fetch-Site: cross-site",
+        "Sec-Fetch-Mode: navigate",
+        "Sec-Fetch-Dest: embed",
+        "Sec-Fetch-Storage-Access: active",
+        "Referer: <origin>/",
+        "Accept-Encoding: gzip, deflate, br, zstd",
+        "Accept-Language: en-US,en;q=0.9"
+      ]
+    },
+    "object_image": {
+      "request_line": "GET /case/object-image HTTP/1.1",
+      "headers": [
+        "Host: <authority>",
+        "Connection: keep-alive",
+        "sec-ch-ua-platform: \"Windows\"",
+        "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36",
+        "sec-ch-ua: \"Not-A.Brand\";v=\"99\", \"Google Chrome\";v=\"157\", \"Chromium\";v=\"157\"",
+        "sec-ch-ua-mobile: ?0",
+        "Accept: */*",
+        "Sec-Fetch-Site: same-origin",
+        "Sec-Fetch-Mode: no-cors",
+        "Sec-Fetch-Dest: object",
+        "Referer: <origin>/case/documents-frames",
+        "Accept-Encoding: gzip, deflate, br, zstd",
+        "Accept-Language: en-US,en;q=0.9"
+      ]
+    },
+    "embed_image": {
+      "request_line": "GET /case/embed-image HTTP/1.1",
+      "headers": [
+        "Host: <authority>",
+        "Connection: keep-alive",
+        "sec-ch-ua-platform: \"Windows\"",
+        "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36",
+        "sec-ch-ua: \"Not-A.Brand\";v=\"99\", \"Google Chrome\";v=\"157\", \"Chromium\";v=\"157\"",
+        "sec-ch-ua-mobile: ?0",
+        "Accept: */*",
+        "Sec-Fetch-Site: same-origin",
+        "Sec-Fetch-Mode: no-cors",
+        "Sec-Fetch-Dest: embed",
+        "Referer: <origin>/case/documents-frames",
+        "Accept-Encoding: gzip, deflate, br, zstd",
+        "Accept-Language: en-US,en;q=0.9"
+      ]
+    },
     "frame_script": {
       "request_line": "GET /case/frame-script HTTP/1.1",
       "headers": [
@@ -1033,6 +1387,24 @@
         "Accept-Encoding: gzip, deflate, br, zstd",
         "Accept-Language: en-US,en;q=0.9",
         "Cookie: none=1"
+      ]
+    },
+    "xslt_processing_instruction": {
+      "request_line": "GET /case/xslt-processing-instruction HTTP/1.1",
+      "headers": [
+        "Host: <authority>",
+        "Connection: keep-alive",
+        "sec-ch-ua-platform: \"Windows\"",
+        "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36",
+        "Accept: text/css,*/*;q=0.1",
+        "sec-ch-ua: \"Not-A.Brand\";v=\"99\", \"Google Chrome\";v=\"157\", \"Chromium\";v=\"157\"",
+        "sec-ch-ua-mobile: ?0",
+        "Sec-Fetch-Site: same-origin",
+        "Sec-Fetch-Mode: same-origin",
+        "Sec-Fetch-Dest: xslt",
+        "Referer: <origin>/case/xslt-frame",
+        "Accept-Encoding: gzip, deflate, br, zstd",
+        "Accept-Language: en-US,en;q=0.9"
       ]
     },
     "document_style": {
@@ -1272,6 +1644,103 @@
         "Accept-Encoding: gzip, deflate, br, zstd",
         "Accept-Language: en-US,en;q=0.9"
       ]
+    },
+    "iframe_form_urlencoded": {
+      "request_line": "POST /case/iframe-form-urlencoded HTTP/1.1",
+      "headers": [
+        "Host: <authority>",
+        "Connection: keep-alive",
+        "Content-Length: 30",
+        "Cache-Control: max-age=0",
+        "sec-ch-ua: \"Not-A.Brand\";v=\"99\", \"Google Chrome\";v=\"157\", \"Chromium\";v=\"157\"",
+        "sec-ch-ua-mobile: ?0",
+        "sec-ch-ua-platform: \"Windows\"",
+        "Upgrade-Insecure-Requests: 1",
+        "Content-Type: application/x-www-form-urlencoded",
+        "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36",
+        "Origin: <origin>",
+        "Accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+        "Sec-Fetch-Site: same-origin",
+        "Sec-Fetch-Mode: navigate",
+        "Sec-Fetch-Dest: iframe",
+        "Referer: <origin>/case/iframe-forms",
+        "Accept-Encoding: gzip, deflate, br, zstd",
+        "Accept-Language: en-US,en;q=0.9"
+      ],
+      "body": "name=mitto&a+b%26c=d+e%26f%2Bg"
+    },
+    "iframe_form_multipart": {
+      "request_line": "POST /case/iframe-form-multipart HTTP/1.1",
+      "headers": [
+        "Host: <authority>",
+        "Connection: keep-alive",
+        "Content-Length: 402",
+        "Cache-Control: max-age=0",
+        "sec-ch-ua: \"Not-A.Brand\";v=\"99\", \"Google Chrome\";v=\"157\", \"Chromium\";v=\"157\"",
+        "sec-ch-ua-mobile: ?0",
+        "sec-ch-ua-platform: \"Windows\"",
+        "Upgrade-Insecure-Requests: 1",
+        "Content-Type: multipart/form-data; boundary=----WebKitFormBoundary<random>",
+        "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36",
+        "Origin: <origin>",
+        "Accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+        "Sec-Fetch-Site: same-origin",
+        "Sec-Fetch-Mode: navigate",
+        "Sec-Fetch-Dest: iframe",
+        "Referer: <origin>/case/iframe-forms",
+        "Accept-Encoding: gzip, deflate, br, zstd",
+        "Accept-Language: en-US,en;q=0.9"
+      ],
+      "body": "------WebKitFormBoundary<random>\r\nContent-Disposition: form-data; name=\"name\"\r\n\r\nmitto\r\n------WebKitFormBoundary<random>\r\nContent-Disposition: form-data; name=\"a %22b%22\"\r\n\r\nd e&f+g\r\n------WebKitFormBoundary<random>\r\nContent-Disposition: form-data; name=\"file\"; filename=\"file %22name%22.txt\"\r\nContent-Type: text/plain\r\n\r\nfile text\n\r\n------WebKitFormBoundary<random>--\r\n"
+    },
+    "iframe_form_text": {
+      "request_line": "POST /case/iframe-form-text HTTP/1.1",
+      "headers": [
+        "Host: <authority>",
+        "Connection: keep-alive",
+        "Content-Length: 27",
+        "Cache-Control: max-age=0",
+        "sec-ch-ua: \"Not-A.Brand\";v=\"99\", \"Google Chrome\";v=\"157\", \"Chromium\";v=\"157\"",
+        "sec-ch-ua-mobile: ?0",
+        "sec-ch-ua-platform: \"Windows\"",
+        "Upgrade-Insecure-Requests: 1",
+        "Content-Type: text/plain",
+        "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36",
+        "Origin: <origin>",
+        "Accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+        "Sec-Fetch-Site: same-origin",
+        "Sec-Fetch-Mode: navigate",
+        "Sec-Fetch-Dest: iframe",
+        "Referer: <origin>/case/iframe-forms",
+        "Accept-Encoding: gzip, deflate, br, zstd",
+        "Accept-Language: en-US,en;q=0.9"
+      ],
+      "body": "name=mitto\r\na b&c=d e&f+g\r\n"
+    },
+    "iframe_form_cross_site": {
+      "request_line": "POST /case/iframe-form-cross-site HTTP/1.1",
+      "headers": [
+        "Host: <cross-site-authority>",
+        "Connection: keep-alive",
+        "Content-Length: 30",
+        "Cache-Control: max-age=0",
+        "sec-ch-ua: \"Not-A.Brand\";v=\"99\", \"Google Chrome\";v=\"157\", \"Chromium\";v=\"157\"",
+        "sec-ch-ua-mobile: ?0",
+        "sec-ch-ua-platform: \"Windows\"",
+        "Upgrade-Insecure-Requests: 1",
+        "Content-Type: application/x-www-form-urlencoded",
+        "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36",
+        "Origin: <origin>",
+        "Accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+        "Sec-Fetch-Site: cross-site",
+        "Sec-Fetch-Mode: navigate",
+        "Sec-Fetch-Dest: iframe",
+        "Sec-Fetch-Storage-Access: active",
+        "Referer: <origin>/",
+        "Accept-Encoding: gzip, deflate, br, zstd",
+        "Accept-Language: en-US,en;q=0.9"
+      ],
+      "body": "name=mitto&a+b%26c=d+e%26f%2Bg"
     },
     "navigation_form_get": {
       "request_line": "GET /case/navigation-form-get?name=mitto&a+b%26c=d+e%26f%2Bg HTTP/1.1",

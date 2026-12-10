@@ -1,3 +1,26 @@
+// Copyright (C) 2010 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+//
+// 1.  Redistributions of source code must retain the above copyright
+//     notice, this list of conditions and the following disclaimer.
+// 2.  Redistributions in binary form must reproduce the above copyright
+//     notice, this list of conditions and the following disclaimer in the
+//     documentation and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE AND ITS CONTRIBUTORS "AS IS" AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+// WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+// DISCLAIMED. IN NO EVENT SHALL APPLE OR ITS CONTRIBUTORS BE LIABLE FOR ANY
+// DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+// (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+// LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+// ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
+// THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
 #include "mitto/dom/idb_object_store.h"
 
 #include <limits>
@@ -6,8 +29,10 @@
 #include "base/check.h"
 #include "base/check_op.h"
 #include "base/memory/ref_counted.h"
+#include "base/numerics/safe_conversions.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/v8_idb_object_store.h"
+#include "mitto/dom/blob_data.h"
 #include "mitto/dom/dom_string_list.h"
 #include "mitto/dom/idb_any.h"
 #include "mitto/dom/idb_cursor.h"
@@ -87,6 +112,23 @@ class IndexPopulator final : public IDBRequest::NativeSuccessListener {
   const scoped_refptr<const IDBObjectStoreMetadata> store_metadata_;
   const scoped_refptr<const IDBIndexMetadata> index_metadata_;
 };
+
+// What a put hands the Session: the value's bytes, and the blobs that they
+// name.
+IndexedDbValue IDBValueOf(const SerializedScriptValue& serialized) {
+  IndexedDbValue value;
+  const std::vector<uint8_t>& wire_data = serialized.wire_data();
+  value.bits.assign(wire_data.begin(), wire_data.end());
+  for (const auto& [uuid, handle] : serialized.blob_data_handles()) {
+    IndexedDbBlob& blob = value.blobs.emplace_back();
+    blob.uuid = uuid;
+    blob.type = handle->GetType();
+    blob.storage = handle->storage();
+    blob.offset = handle->offset();
+    blob.size = base::checked_cast<size_t>(handle->size());
+  }
+  return value;
+}
 
 }  // namespace
 
@@ -433,10 +475,8 @@ IDBRequest* IDBObjectStore::DoPut(IndexedDbPutMode put_mode,
   IDBRequest* const request = IDBRequest::Create(source, transaction_.Get());
   // Chrome's IDBValueWrapper wraps a value over 64 KiB into a Blob here; the
   // Session takes values whole.
-  const std::vector<uint8_t>& wire_data = serialized->wire_data();
-  transaction_->Put(Id(), std::string(wire_data.begin(), wire_data.end()),
-                    key ? *key : IDBKey(), put_mode, std::move(index_keys),
-                    request);
+  transaction_->Put(Id(), IDBValueOf(*serialized), key ? *key : IDBKey(),
+                    put_mode, std::move(index_keys), request);
   return request;
 }
 

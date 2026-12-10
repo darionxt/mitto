@@ -1,3 +1,7 @@
+# Copyright 2018 The Chromium Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file of Chromium's source tree.
+
 """Building a request: what a caller's arguments and a Persona make of it, with no I/O but asking a file for its size.
 
 Building is apart from waiting, so that every API that makes requests shares it. See docs/persona.md for what comes from
@@ -44,6 +48,11 @@ _CONTENT_LENGTH = "content-length"
 _SEC_FETCH_MODE = "Sec-Fetch-Mode"
 _ORIGIN = "Origin"
 _ORIGIN_PLACEHOLDER = "<origin>"
+_ACCEPT = "Accept"
+# PrefetchURLLoader's Accept for a prefetch in mode cors, in Chrome 155 to 157, in place of the frame's, which is longer
+# than CORS safelists, so that it needs no preflight.
+# Upstream: content/browser/loader/prefetch_url_loader.cc
+_CORS_PREFETCH_ACCEPT = "application/signed-exchange;v=b3;q=0.7,*/*;q=0.8"
 
 _CREDENTIALS = frozenset({"omit", "same-origin", "include"})
 _MODES = frozenset({"cors", "no-cors", "same-origin"})
@@ -58,7 +67,12 @@ _NO_CORS_METHODS = frozenset({"GET", "HEAD", "POST"})
 _NO_CORS_CONTENT_TYPES = frozenset({"application/x-www-form-urlencoded", "multipart/form-data", "text/plain"})
 
 # The kinds that navigate, whose mode is navigate and whose credentials are always included.
-_NAVIGATIONS = frozenset({RequestKind.NAVIGATION, RequestKind.IFRAME})
+_NAVIGATIONS = frozenset({RequestKind.NAVIGATION, RequestKind.IFRAME, RequestKind.OBJECT, RequestKind.EMBED})
+
+# What a hyperlink's ping always is, as Blink's PingLoader makes it: a POST of this text, which says where its link goes.
+_PING_METHOD = "POST"
+_PING_BODY = "PING"
+_PING_TO = "ping-to"
 
 
 class BodyOptions(TypedDict, total=False):
@@ -115,8 +129,9 @@ class RequestOptions(BodyOptions, total=False):
         credentials: "omit", "same-origin" or "include", as fetch()'s `credentials` says whether cookies go and are kept,
             in place of the kind's own. A navigation's are always included, so it takes only "include".
         mode: "cors", "no-cors" or "same-origin", as fetch()'s `mode` says, in place of the kind's own, which Sec-Fetch-Mode
-            says. An element in cors mode, as `crossorigin` puts it, sends Origin as a font does. A navigation takes none,
-            a worker's script only "same-origin", and "no-cors" only GET, HEAD and POST.
+            says. An element in cors mode, as `crossorigin` puts it, sends Origin as a font does, and a prefetch in cors
+            mode the shorter Accept that Chrome gives one. A navigation takes none, a worker's script only
+            "same-origin", and "no-cors" only GET, HEAD and POST.
     """
 
     params: QueryParams | None
@@ -218,7 +233,8 @@ def build_request(
             NUL character or cannot be encoded as UTF-8, or `timeout` is not a positive number of at most 2,000,000
             seconds. Also if the arguments of a body do not go together, `json` holds a NaN or an infinity, a body goes with
             GET or HEAD or with a Request Kind that Chrome sends none with, or the `Content-Length` of a stream is not a
-            number of bytes. Also if `credentials` or `mode` is none of its values, or one that the kind cannot have.
+            number of bytes. Also if `credentials` or `mode` is none of its values, or one that the kind cannot have. Also
+            if a ping is not a POST, has a body of the caller's, or has no Ping-To in `headers`.
     """
     require_type("method", method, str, "text")
     require_type("url", url, str, "text")
@@ -232,13 +248,17 @@ def build_request(
     if kind is None:
         kind = RequestKind.NAVIGATION if method == "GET" else RequestKind.FETCH
     request_kind = RequestKind(kind)
-    body = encode_body(data, json, files)
+    changes = _changes_by_name(headers)
+    if request_kind is RequestKind.PING:
+        # Before any body is encoded, so that a caller's stream or file is left as it was.
+        body = _ping_body(method, changes, refused=(data, json, files))
+    else:
+        body = encode_body(data, json, files)
     if body is not None and method in _METHODS_WITHOUT_A_BODY:
         raise ValueError(f"Fetch refuses a body with {method}, so Chrome never sends one")
     defaults = _with_fetch(
         persona.request_defaults(request_kind, with_body=body is not None), request_kind, method, credentials, mode
     )
-    changes = _changes_by_name(headers)
     if isinstance(body, StreamBody):
         body = _with_size_from_headers(body, changes)
     fetch = dataclasses.replace(defaults["fetch"], initiator=initiator, fixed_headers=tuple(changes))
@@ -269,12 +289,33 @@ def build_request(
     )
 
 
+def _ping_body(method: str, changes: dict[str, tuple[str, str | None]], refused: tuple[object, ...]) -> EncodedBody:
+    """Return the body of a ping, PING as text, which the Session makes itself.
+
+    Args:
+        method: The request's method.
+        changes: A caller's header lines by lower-case name, as _changes_by_name() returns them.
+        refused: The caller's data, json and files, each None where not given.
+
+    Raises:
+        ValueError: If the method is not POST, the caller gives a body, or `changes` holds no Ping-To.
+    """
+    if method != _PING_METHOD:
+        raise ValueError(f"a ping is a {_PING_METHOD}, not {method}")
+    if any(argument is not None for argument in refused):
+        raise ValueError("a ping's body is PING, which the Session makes itself, so it takes no data, json or files")
+    if changes.get(_PING_TO, (_PING_TO, None))[1] is None:
+        raise ValueError("a ping says where its link goes, so headers needs a Ping-To")
+    return EncodedBody(_PING_BODY.encode(), BodyEncoding.TEXT)
+
+
 def _with_fetch(
     defaults: RequestDefaults, kind: RequestKind, method: str, credentials: str | None, mode: str | None
 ) -> RequestDefaults:
     """Return what a kind sends with the credentials mode and the mode that a caller gives in place of the kind's own.
 
-    A mode keeps its line's place, and an element in cors mode gets the Origin that Blink puts first in its map.
+    A mode keeps its line's place, and an element in cors mode gets the Origin that Blink puts first in its map. A
+    prefetch in cors mode gets PrefetchURLLoader's Accept in the place of the Persona's.
 
     Raises:
         ValueError: If `credentials` or `mode` is none of its values, or one that `kind` or `method` cannot have.
@@ -287,6 +328,12 @@ def _with_fetch(
         raise ValueError(f"a request of the kind {kind.value!r} navigates, with credentials, and takes no mode")
     if kind is RequestKind.WORKER and mode not in {None, _SAME_ORIGIN}:
         raise ValueError("the script of a worker goes in mode same-origin")
+    if kind is RequestKind.XSLT and mode not in {None, _SAME_ORIGIN}:
+        raise ValueError("an XSLT style sheet goes in mode same-origin")
+    if kind is RequestKind.PING and mode not in {None, _NO_CORS}:
+        raise ValueError("a ping goes in mode no-cors")
+    if kind is RequestKind.EVENT_SOURCE and mode not in {None, _CORS}:
+        raise ValueError("an EventSource's request goes in mode cors")
     if mode == _NO_CORS and method not in _NO_CORS_METHODS:
         raise ValueError(f"Fetch refuses mode no-cors with {method}, so Chrome never sends it")
     fetch = defaults["fetch"]
@@ -294,8 +341,13 @@ def _with_fetch(
         lines = defaults["headers"]
     else:
         lines = tuple((name, mode if name == _SEC_FETCH_MODE else value) for name, value in defaults["headers"])
-        if mode == _CORS and fetch.destination != "empty" and all(name != _ORIGIN for name, _ in lines):
+        # A prefetch is a link's, which Blink gives an Origin as it gives any element's, though its destination is
+        # empty as that of a fetch(), which gets none here.
+        element = fetch.destination != "empty" or kind is RequestKind.PREFETCH
+        if mode == _CORS and element and all(name != _ORIGIN for name, _ in lines):
             lines = ((_ORIGIN, _ORIGIN_PLACEHOLDER), *lines)
+    if kind is RequestKind.PREFETCH and (mode or fetch.mode) == _CORS:
+        lines = tuple((name, _CORS_PREFETCH_ACCEPT if name == _ACCEPT else value) for name, value in lines)
     return RequestDefaults(
         headers=lines,
         priority=defaults["priority"],

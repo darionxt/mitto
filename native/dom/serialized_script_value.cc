@@ -1,3 +1,36 @@
+// Copyright (C) 2010 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright 2016 The Chromium Authors
+// Copyright 2022 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
 #include "mitto/dom/serialized_script_value.h"
 
 #include <stdlib.h>
@@ -28,6 +61,7 @@
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/idl_member_installer.h"
 #include "mitto/bindings/interfaces_without_class.h"
+#include "mitto/bindings/per_context_data.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/bindings/runtime_features.h"
@@ -38,6 +72,7 @@
 #include "mitto/bindings/v8_dom_rect.h"
 #include "mitto/bindings/v8_dom_rect_read_only.h"
 #include "mitto/bindings/v8_file.h"
+#include "mitto/bindings/v8_file_list.h"
 #include "mitto/bindings/v8_message_port.h"
 #include "mitto/bindings/v8_quota_exceeded_error.h"
 #include "mitto/bindings/v8_readable_stream.h"
@@ -50,6 +85,7 @@
 #include "mitto/dom/dom_rect_read_only.h"
 #include "mitto/dom/execution_context.h"
 #include "mitto/dom/file.h"
+#include "mitto/dom/file_list.h"
 #include "mitto/dom/message_port.h"
 #include "mitto/dom/quota_exceeded_error.h"
 #include "mitto/dom/readable_stream.h"
@@ -73,6 +109,7 @@ constexpr uint8_t kTrailerRequiresInterfacesTag = 0xA0;
 constexpr uint8_t kMessagePortTag = 'M';
 constexpr uint8_t kBlobTag = 'b';
 constexpr uint8_t kFileTag = 'f';
+constexpr uint8_t kFileListTag = 'l';
 constexpr uint8_t kDOMRectTag = 'E';
 constexpr uint8_t kDOMRectReadOnlyTag = 'R';
 constexpr uint8_t kDOMExceptionTag = 'x';
@@ -95,7 +132,8 @@ constexpr size_t kTrailerOffsetSize = sizeof(uint64_t) + sizeof(uint32_t);
 // Runtime without their class has with nothing behind them, each with the tag
 // that Blink requires the receiving context to expose, each before those it
 // inherits from. Its copy is another such object. Giving one of them a class
-// means writing what Blink writes.
+// means writing what Blink writes, and its place here stays for what a Runtime
+// without the class stored, as FileList's does.
 struct CopiedWithoutClass {
   // RAW_PTR_EXCLUSION: #global-scope, as WrapperTypeInfo's own.
   RAW_PTR_EXCLUSION const bindings::WrapperTypeInfo* info;
@@ -162,6 +200,8 @@ void ThrowDOMException(v8::Isolate* isolate,
                        std::string_view message) {
   const bindings::PerIsolateData::DOMExceptionHooks& hooks =
       bindings::PerIsolateData::From(isolate)->dom_exception_hooks();
+  // Of the current realm, as ExceptionState throws them.
+  const bindings::ReceiverRealmScope current_realm(isolate);
   isolate->ThrowException(hooks.create(isolate, name, message));
 }
 
@@ -477,6 +517,18 @@ class Serializer final : public v8::ValueSerializer::Delegate {
     if (info == &bindings::V8File::kWrapperTypeInfo) {
       WriteAndRequireInterfaceTag(kFileTag);
       WriteFile(static_cast<const File&>(wrappable));
+      return true;
+    }
+    if (info == &bindings::V8FileList::kWrapperTypeInfo) {
+      // This does not presently deduplicate a File object and its entry in a
+      // FileList, which is non-standard behavior.
+      const auto& file_list = static_cast<const FileList&>(wrappable);
+      const uint32_t length = file_list.Length();
+      WriteAndRequireInterfaceTag(kFileListTag);
+      serializer_.WriteUint32(length);
+      for (uint32_t i = 0; i < length; ++i) {
+        WriteFile(*file_list.Item(i));
+      }
       return true;
     }
     if (info == &bindings::V8DOMRect::kWrapperTypeInfo ||
@@ -805,6 +857,8 @@ const bindings::WrapperTypeInfo* InterfaceOfTag(uint8_t tag) {
       return &bindings::V8Blob::kWrapperTypeInfo;
     case kFileTag:
       return &bindings::V8File::kWrapperTypeInfo;
+    case kFileListTag:
+      return &bindings::V8FileList::kWrapperTypeInfo;
     case kDOMRectTag:
       return &bindings::V8DOMRect::kWrapperTypeInfo;
     case kDOMRectReadOnlyTag:
@@ -972,8 +1026,9 @@ class Deserializer final : public v8::ValueDeserializer::Delegate {
     return BlobDataHandle::Create(std::string(), Blob::NormalizeType(type));
   }
 
-  // V8ScriptValueDeserializer::ReadFile(), of the version the Runtime writes.
-  v8::MaybeLocal<v8::Object> ReadFile() {
+  // V8ScriptValueDeserializer::ReadFile(), of the version the Runtime writes:
+  // a new File, or null for data that holds none.
+  File* ReadFileObject() {
     std::u16string path;
     std::u16string name;
     std::u16string relative_path;
@@ -985,13 +1040,13 @@ class Deserializer final : public v8::ValueDeserializer::Delegate {
     if (!ReadUTF8String(path) || !ReadUTF8String(name) ||
         !ReadUTF8String(relative_path) || !ReadUTF8String(uuid) ||
         !ReadUTF8String(type) || !deserializer_.ReadUint32(&has_snapshot)) {
-      return {};
+      return nullptr;
     }
     if (has_snapshot) {
       double last_modified_ms = 0;
       if (!deserializer_.ReadUint64(&size) ||
           !deserializer_.ReadDouble(&last_modified_ms)) {
-        return {};
+        return nullptr;
       }
       if (std::isfinite(last_modified_ms)) {
         last_modified =
@@ -1000,11 +1055,37 @@ class Deserializer final : public v8::ValueDeserializer::Delegate {
     }
     uint32_t is_user_visible = 0;
     if (!deserializer_.ReadUint32(&is_user_visible)) {
+      return nullptr;
+    }
+    return File::Create(std::move(name), std::move(relative_path),
+                        last_modified, BlobDataHandleOf(uuid, type));
+  }
+
+  v8::MaybeLocal<v8::Object> ReadFile() {
+    File* const file = ReadFileObject();
+    if (!file) {
       return {};
     }
-    return NewWrapper(File::Create(std::move(name), std::move(relative_path),
-                                   last_modified,
-                                   BlobDataHandleOf(uuid, type)));
+    return NewWrapper(file);
+  }
+
+  // The FileList of the kFileListTag case of ReadDOMObject().
+  v8::MaybeLocal<v8::Object> ReadFileList() {
+    // This does not presently deduplicate a File object and its entry in a
+    // FileList, which is non-standard behavior.
+    uint32_t length = 0;
+    if (!deserializer_.ReadUint32(&length)) {
+      return {};
+    }
+    auto* const file_list = bindings::MakeGarbageCollected<FileList>();
+    for (uint32_t i = 0; i < length; ++i) {
+      File* const file = ReadFileObject();
+      if (!file) {
+        return {};
+      }
+      file_list->Append(file);
+    }
+    return NewWrapper(file_list);
   }
 
   // A new object of the interface `info`, whose interface object the context
@@ -1047,6 +1128,8 @@ class Deserializer final : public v8::ValueDeserializer::Delegate {
       }
       case kFileTag:
         return ReadFile();
+      case kFileListTag:
+        return ReadFileList();
       case kDOMRectTag:
       case kDOMRectReadOnlyTag: {
         double x = 0;
@@ -1171,6 +1254,11 @@ class Deserializer final : public v8::ValueDeserializer::Delegate {
         const auto& interfaces = CopiedWithoutClassInterfaces();
         if (!deserializer_.ReadUint32(&index) || index >= interfaces.size()) {
           return {};
+        }
+        // A FileList that a Runtime without its class stored, as IndexedDB
+        // keeps one, which was always empty: an empty FileList now.
+        if (interfaces[index].info == &bindings::V8FileList::kWrapperTypeInfo) {
+          return NewWrapper(bindings::MakeGarbageCollected<FileList>());
         }
         // An object of the interface with nothing behind it, as
         // NewObjectOfInterface() makes one, from the template alone.
@@ -1349,6 +1437,15 @@ SerializedScriptValue SerializedScriptValue::FromWireData(
   serialized.data_ = std::move(data);
   serialized.blob_data_handles_ = std::move(blob_data_handles);
   return serialized;
+}
+
+SerializedScriptValue SerializedScriptValue::WireDataOnly() && {
+  return FromWireData(std::move(data_), std::move(blob_data_handles_));
+}
+
+const std::vector<MessagePortChannel>* SerializedScriptValue::stream_channels()
+    const {
+  return streams_ ? &streams_->channels : nullptr;
 }
 
 SerializedScriptValue::SerializedScriptValue() = default;

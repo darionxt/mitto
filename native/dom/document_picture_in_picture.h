@@ -1,3 +1,7 @@
+// Copyright 2022 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // Document Picture-in-Picture's DocumentPictureInPicture, the window's
 // documentPictureInPicture, which has opened no window. requestWindow() is a
 // Known Gap.

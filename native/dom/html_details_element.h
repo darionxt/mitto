@@ -1,3 +1,20 @@
+// Copyright (C) 2010, 2011 Nokia Corporation and/or its subsidiary(-ies)
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
 // The HTML Standard's details element: opening or closing it fires a toggle
 // event in a task, a click on its first summary opens or closes it, and
 // opening one of a name closes the others of that name in its tree, as
@@ -32,6 +49,8 @@ class HTMLDetailsElement final : public HTMLElement {
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
   void Trace(cppgc::Visitor* visitor) const override;
+  // HTMLElement's: details are interactive content.
+  bool IsInteractiveContent() const override;
 
   // Whether it has the open attribute.
   bool IsOpen() const;

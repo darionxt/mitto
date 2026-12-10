@@ -1,3 +1,7 @@
+// Copyright 2019 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The Streams Standard's TransformStreamDefaultController, as Blink's.
 //
 // Upstream: third_party/blink/renderer/core/streams/transform_stream_default_controller.h

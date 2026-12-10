@@ -1,3 +1,25 @@
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+// Copyright (C) 2004, 2008, 2010 Apple Inc. All rights reserved.
+// Copyright (C) 2010 Google Inc. All rights reserved.
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2010 Apple Inc. All rights
+// reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
 // The img element, which new Image() makes too. It picks its source from
 // srcset, sizes and its picture's source elements as Blink does, and loads
 // it through the document's ResourceFetcher with Blink's ImageLoader. Without
@@ -28,6 +50,7 @@ namespace bindings {
 class ExceptionState;
 }  // namespace bindings
 
+class HTMLFormElement;
 class HTMLSourceElement;
 
 class HTMLImageElement final : public HTMLElement {
@@ -58,8 +81,10 @@ class HTMLImageElement final : public HTMLElement {
   // The current request's URL: "" until it is available or broken.
   std::u16string CurrentSrc() const;
   v8::Local<v8::Promise> Decode(bindings::ExceptionState& exception_state);
-  // HTMLElement's: an image is draggable unless its attribute says "false".
+  // HTMLElement's: an image is draggable unless its attribute says "false",
+  // and interactive content with a usemap attribute.
   bool Draggable() const override;
+  bool IsInteractiveContent() const override;
   // Its ID is a named item of its document only while it has a name.
   NamedItemType GetNamedItemType() const override;
 
@@ -78,6 +103,15 @@ class HTMLImageElement final : public HTMLElement {
   // and whose src is then the document's URL, which fetches nothing.
   void StartLoadingImageDocument(Resource& content);
 
+  // Its form owner, which the form's named getter reads, as Blink's
+  // HTMLImageElement keeps it: the form that the parser associated it with,
+  // while it stays in that form's tree, else its nearest form ancestor.
+  Element* FormOwner() const override;
+  // The parser's form element pointer: the form, if connected.
+  void AssociateByParser(HTMLFormElement* form);
+  // The form that the parser associated it with left its tree.
+  void FormRemovedFromTree(const Node& form_root);
+
   // Node:
   InsertionNotificationRequest InsertedInto(Node& insertion_point) override;
   void RemovedFrom(Node& insertion_point) override;
@@ -89,6 +123,8 @@ class HTMLImageElement final : public HTMLElement {
   void DidCloneAttributes() override;
 
  private:
+  void ResetFormOwner();
+
   // The image's part of AttributeChanged(), which a clone's attributes go
   // through too.
   void ImageAttributeChanged(const QualifiedName& name,
@@ -109,6 +145,8 @@ class HTMLImageElement final : public HTMLElement {
   std::optional<std::u16string> best_fit_image_url_;
   // One over the density of the candidate that srcset chose.
   float image_device_pixel_ratio_ = 1;
+  cppgc::Member<HTMLFormElement> form_;
+  bool form_was_set_by_parser_ = false;
 };
 
 // HTMLImageElement::SupportedImageType(): no type, an empty one, or one that

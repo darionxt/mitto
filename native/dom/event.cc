@@ -1,10 +1,40 @@
+// Copyright (C) 2001 Peter Kelly (pmk@post.com)
+// Copyright (C) 2001 Tobias Anton (anton@stud.fbi.fh-darmstadt.de)
+// Copyright (C) 2006 Samuel Weinig (sam.weinig@gmail.com)
+// Copyright (C) 2003, 2005, 2006, 2008 Apple Inc. All rights reserved.
+// Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights
+// reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+
 #include "mitto/dom/event.h"
 
-#include "mitto/bindings/per_context_data.h"
+#include "mitto/bindings/interfaces_without_class.h"
+#include "mitto/bindings/known_gap.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/bindings/runtime_features.h"
+#include "mitto/bindings/v8_command_event.h"
+#include "mitto/bindings/v8_conversions.h"
 #include "mitto/bindings/v8_event.h"
+#include "mitto/bindings/v8_event_target.h"
+#include "mitto/bindings/v8_interest_event.h"
+#include "mitto/bindings/v8_toggle_event.h"
+#include "mitto/bindings/v8_submit_event.h"
+#include "mitto/dom/document.h"
 #include "mitto/dom/event_path.h"
 #include "mitto/dom/event_target.h"
 #include "mitto/dom/execution_context.h"
@@ -14,6 +44,86 @@
 #include "v8/include/v8-isolate.h"
 
 namespace mitto {
+
+Event::RelatedTargetKind Event::GetRelatedTargetKind() const {
+  // By the interface itself, as each of Blink's classes decides.
+  const bindings::WrapperTypeInfo* const info = GetWrapperTypeInfo();
+  if (info == &bindings::V8MouseEvent::kWrapperTypeInfo ||
+      info == &bindings::V8PointerEvent::kWrapperTypeInfo ||
+      info == &bindings::V8DragEvent::kWrapperTypeInfo ||
+      info == &bindings::V8WheelEvent::kWrapperTypeInfo ||
+      info == &bindings::V8FocusEvent::kWrapperTypeInfo) {
+    return RelatedTargetKind::kRelatedTarget;
+  }
+  if (info == &bindings::V8ToggleEvent::kWrapperTypeInfo ||
+      info == &bindings::V8CommandEvent::kWrapperTypeInfo ||
+      info == &bindings::V8InterestEvent::kWrapperTypeInfo ||
+      info == &bindings::V8SubmitEvent::kWrapperTypeInfo) {
+    return RelatedTargetKind::kReferenceTarget;
+  }
+  return RelatedTargetKind::kNone;
+}
+
+bool Event::ShapesPathByRelatedTarget() const {
+  return GetRelatedTargetKind() != RelatedTargetKind::kNone &&
+         GetWrapperTypeInfo() != &bindings::V8WheelEvent::kWrapperTypeInfo;
+}
+
+EventTarget* Event::ReferenceSource() const {
+  // The source of an event of an interface that has no class, whose own
+  // classes override this.
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  return bindings::ToWrappableOf<EventTarget>(
+      isolate, bindings::V8EventTarget::kWrapperTypeInfo,
+      bindings::EventOfInterfaceAttribute(isolate, const_cast<Event&>(*this),
+                                          "source"));
+}
+
+EventTarget* Event::RelatedTarget() const {
+  switch (GetRelatedTargetKind()) {
+    case RelatedTargetKind::kNone:
+      return nullptr;
+    case RelatedTargetKind::kRelatedTarget: {
+      v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+      return bindings::ToWrappableOf<EventTarget>(
+          isolate, bindings::V8EventTarget::kWrapperTypeInfo,
+          bindings::EventOfInterfaceAttribute(
+              isolate, const_cast<Event&>(*this), "relatedTarget"));
+    }
+    case RelatedTargetKind::kReferenceTarget:
+      return reference_related_target_taken_ ? reference_related_target_.Get()
+                                             : ReferenceSource();
+  }
+}
+
+void Event::SetRelatedTarget(EventTarget* target) {
+  switch (GetRelatedTargetKind()) {
+    case RelatedTargetKind::kNone:
+      return;
+    case RelatedTargetKind::kRelatedTarget: {
+      v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+      bindings::SetEventOfInterfaceAttribute(isolate, *this, "relatedTarget",
+                                             bindings::ToV8(isolate, target));
+      return;
+    }
+    case RelatedTargetKind::kReferenceTarget:
+      reference_related_target_taken_ = true;
+      reference_related_target_ = target;
+      return;
+  }
+}
+
+Node* Event::Retarget(Node* node) const {
+  if (!node) {
+    return nullptr;
+  }
+  if (current_target_) {
+    if (Node* const current = current_target_->ToNode()) {
+      return &EventPath::Retarget(EventPath::TreeScopeRootOf(*current), *node);
+    }
+  }
+  return &EventPath::Retarget(node->GetDocument(), *node);
+}
 
 // static
 Event* Event::Create(const std::u16string& type,
@@ -38,6 +148,7 @@ void Event::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(current_target_);
   visitor->Trace(underlying_event_);
   visitor->Trace(event_path_);
+  visitor->Trace(reference_related_target_);
 }
 
 EventTarget* Event::Target() const {
@@ -121,11 +232,7 @@ double Event::TimeStamp() const {
   // through that realm's performance timeline's clamp, so that it falls
   // between two calls of performance.now() around its making. A frame's event
   // read with another frame's getter counts from its own frame's time origin.
-  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
-  ExecutionContext* const relevant = ExecutionContext::From(
-      isolate, bindings::ReceiverRealmScope::CreationContext(isolate));
-  const ExecutionContext& context =
-      relevant ? *relevant : ExecutionContext::Current();
+  const ExecutionContext& context = ExecutionContext::OfReceiver();
   return Performance::MonotonicTimeToDOMHighResTimeStamp(
       context.TimeOrigin(), created_, context.CrossOriginIsolatedCapability());
 }

@@ -1,3 +1,8 @@
+// Copyright 2019 The Chromium Authors
+// Copyright 2023 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
 #include "mitto/dom/scheduler.h"
 
 #include <stdint.h>
@@ -131,13 +136,19 @@ class DOMTask final : public cppgc::GarbageCollected<DOMTask> {
         callback_(isolate, callback),
         resolver_(isolate, resolver),
         context_(context),
-        delayed_(delayed) {}
+        delayed_(delayed) {
+    const CallbackRealms realms(isolate, callback);
+    callback_relevant_ = realms.relevant();
+    callback_incumbent_ = ExecutionContext::Incumbent(isolate);
+  }
 
   void Trace(cppgc::Visitor* visitor) const {
     pending_.Trace(visitor);
     visitor->Trace(callback_);
     visitor->Trace(resolver_);
     visitor->Trace(context_);
+    visitor->Trace(callback_relevant_);
+    visitor->Trace(callback_incumbent_);
   }
 
   // The posted task, which no longer waits once it runs.
@@ -167,6 +178,10 @@ class DOMTask final : public cppgc::GarbageCollected<DOMTask> {
   v8::TracedReference<v8::Function> callback_;
   v8::TracedReference<v8::Promise::Resolver> resolver_;
   const cppgc::Member<SchedulerTaskContext> context_;
+  // The realms that the callback came from, which it runs only while both
+  // have their contexts.
+  cppgc::Member<ExecutionContext> callback_relevant_;
+  cppgc::Member<ExecutionContext> callback_incumbent_;
   const bool delayed_;
   bool started_ = false;
   bool cancelled_ = false;
@@ -191,6 +206,13 @@ void DOMTask::Invoke() {
     finished_ = true;
     return;
   }
+  // A callback of a realm whose context has gone runs nothing, and its
+  // promise never settles, as DOMTask::Invoke() returns for it.
+  if (callback_relevant_ && !callback_relevant_->HasContext()) {
+    finished_ = true;
+    callback_.Reset();
+    return;
+  }
   const v8::Context::Scope context_scope(*context);
   const SchedulerTaskScope task_scope(isolate, context_.Get());
   const v8::MicrotasksScope microtasks_scope(
@@ -199,9 +221,18 @@ void DOMTask::Invoke() {
   {
     const v8::TryCatch try_catch(isolate);
     v8::Local<v8::Value> result;
-    if (callback_.Get(isolate)
-            ->Call(*context, v8::Undefined(isolate), 0, nullptr)
-            .ToLocal(&result)) {
+    // One that a realm whose context has gone gave throws, as InvokeInternal()
+    // calls it, an Error of its own realm, which the promise rejects with.
+    const v8::Local<v8::Function> callback = callback_.Get(isolate);
+    if (callback_incumbent_ && !callback_incumbent_->HasContext()) {
+      v8::Local<v8::Context> relevant;
+      if (!callback->GetCreationContext(isolate).ToLocal(&relevant)) {
+        relevant = *context;
+      }
+      ExecutionContext::ThrowCallbackNotRunnable(isolate, relevant);
+      std::ignore = resolver->Reject(*context, try_catch.Exception());
+    } else if (callback->Call(*context, v8::Undefined(isolate), 0, nullptr)
+                   .ToLocal(&result)) {
       pending = result->IsPromise() &&
                 result.As<v8::Promise>()->State() == v8::Promise::kPending;
       std::ignore = resolver->Resolve(*context, result);

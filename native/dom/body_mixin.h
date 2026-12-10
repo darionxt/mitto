@@ -1,3 +1,7 @@
+// Copyright 2014 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The Fetch Standard's Body interface mixin, which Response and Request
 // include, as Blink's Body: a body's stream, bodyUsed, and the methods that
 // read all of a body, which wait for it through a FetchDataLoader and settle
@@ -42,7 +46,7 @@ class BodyMixin {
   ReadableStream* BodyStream() const;
 
   // Whether its body's stream is disturbed, and whether it is locked.
-  bool IsBodyUsed() const;
+  virtual bool IsBodyUsed() const;
   bool IsBodyLocked() const;
 
  protected:

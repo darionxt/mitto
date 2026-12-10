@@ -1,3 +1,55 @@
+// Copyright (C) 2011 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+//           (C) 2001 Dirk Mueller (mueller@kde.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
+// rights reserved.
+// Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
+// Copyright (C) 2009 Torch Mobile Inc. All rights reserved.
+// (http://www.torchmobile.com/)
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
 // The DOM's MutationObserver, as Blink's MutationObserver and its helpers
 // keep one: each node holds the registrations of the observers that observe
 // it, each change to a node's children, attributes or data queues a record
@@ -8,6 +60,9 @@
 // A subtree observer of a node that leaves the tree keeps hearing of changes
 // under it until it next gets records, through a transient registration on
 // the node that left, as the DOM Standard says.
+//
+// The same delivery fires the slotchange events of the slots that signalled a
+// slot change, once the observers have their records, as in Blink.
 //
 // Upstream: third_party/blink/renderer/core/dom/mutation_observer.h
 // Upstream: third_party/blink/renderer/core/dom/mutation_observer.cc
@@ -30,10 +85,10 @@
 #include "mitto/dom/qualified_name.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
+#include "v8/include/cppgc/persistent.h"
 #include "v8/include/cppgc/visitor.h"
 #include "v8/include/v8-function.h"
 #include "v8/include/v8-local-handle.h"
-#include "v8/include/v8-traced-handle.h"
 
 namespace mitto {
 
@@ -41,7 +96,10 @@ namespace bindings {
 class ExceptionState;
 }  // namespace bindings
 
+class Document;
 class Element;
+class ExecutionContext;
+class HTMLSlotElement;
 class MutationObserverRegistration;
 class MutationRecord;
 class Node;
@@ -66,9 +124,39 @@ class MutationObserver final : public bindings::ScriptWrappable {
     kCharacterDataOldValue = 1 << 6,
   };
 
-  static MutationObserver* Create(v8::Local<v8::Function> callback);
+  // What an observer hands its records to, as Blink's Delegate: a page's
+  // callback (V8DelegateImpl), or an element's own observer, such as a
+  // selected option's, which no script sees.
+  class Delegate : public cppgc::GarbageCollected<Delegate> {
+   public:
+    virtual ~Delegate() = default;
+    // The execution context that the observer delivers in, which it takes
+    // once, as it is made: none for an element of a document of no window.
+    virtual ExecutionContext* GetExecutionContext() const = 0;
+    // Whether a delivery may go on, which is asked before the observer's
+    // transient registrations go: a page's callback needs its realm's window.
+    virtual bool CanDeliver(v8::Isolate* isolate) const;
+    // Hands it the observer's records, in the order they came.
+    virtual void Deliver(
+        const std::vector<cppgc::Persistent<MutationRecord>>& records,
+        MutationObserver& observer) = 0;
+    virtual void Trace(cppgc::Visitor* visitor) const {}
+  };
+  class V8DelegateImpl;
 
-  explicit MutationObserver(v8::Local<v8::Function> callback);
+  // An observer of the DOM's own, with the next priority, as Blink's
+  // Create(Delegate*) makes one.
+  static MutationObserver* Create(Delegate* delegate);
+  // An observer whose callback a page gave, in the current execution context.
+  static MutationObserver* Create(v8::Local<v8::Function> callback);
+  // Queues `slot`'s slotchange for the next delivery, which it queues if
+  // nothing waits for it yet.
+  static void EnqueueSlotChange(HTMLSlotElement& slot);
+  // Drops the slotchange events that wait for the slots of `document`, which
+  // shuts down, as Blink's CleanSlotChangeList() does.
+  static void CleanSlotChangeList(const Document& document);
+
+  MutationObserver(ExecutionContext* execution_context, Delegate* delegate);
   ~MutationObserver() override;
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
@@ -91,9 +179,20 @@ class MutationObserver final : public bindings::ScriptWrappable {
   // Hands the observer its records, from the microtask that delivers them.
   void Deliver();
   uint32_t priority() const { return priority_; }
+  // The observer's execution context while it has one, as Blink's lifecycle
+  // observer gives it: null once its window has gone, or if it had none.
+  ExecutionContext* GetExecutionContext() const;
+  // Whether it waits for the next delivery, which takes it once, as Blink's
+  // set of active observers holds it.
+  bool IsActive() const { return active_; }
+  void SetActive(bool active) { active_ = active; }
 
  private:
-  v8::TracedReference<v8::Function> callback_;
+  cppgc::Member<Delegate> delegate_;
+  // The observer's execution context, which delivers nothing once it has
+  // gone, or if there was none. Weak, as Blink's lifecycle observer holds
+  // it, so that an option adopted from a frame keeps no window of it.
+  cppgc::WeakMember<ExecutionContext> context_;
   HeapVector<MutationRecord> records_;
   // What the last takeRecords() took, until the next.
   HeapVector<MutationRecord> taken_records_;
@@ -101,6 +200,7 @@ class MutationObserver final : public bindings::ScriptWrappable {
   WeakHeapVector<MutationObserverRegistration> registrations_;
   // The order of the observers' deliveries: the order they were made in.
   const uint32_t priority_;
+  bool active_ = false;
 };
 
 // An observer's registration on a node, with what it observes there.

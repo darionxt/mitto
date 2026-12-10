@@ -1,3 +1,7 @@
+// Copyright 2026 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // Runs a Page's scripts on V8, on the Page program's main thread, and sends
 // what each returns as JSON, with what they write to the console and the
 // errors that they leave uncaught. It holds what is the isolate's, and the
@@ -52,7 +56,7 @@ bool GenerateEntropy(unsigned char* buffer, size_t size);
 // Standard's potentially trustworthy origin, as Chrome decides it with no
 // allowlist. An opaque origin is not one, such as that of a tab's first
 // about:blank, which has no creator to take an origin from, or of a data: URL.
-// Upstream: services/network/public/cpp/is_potentially_trustworthy.cc
+// Upstream: net/base/is_potentially_trustworthy.cc
 bool IsOriginPotentiallyTrustworthy(const url::Origin& origin);
 
 // The main thread is the Page's event loop: each Session frame, each step of a
@@ -94,9 +98,17 @@ class ScriptRunner final : public base::TaskObserver {
   void OnResponseBody(PageResponseBody body);
   void OnResponseEnded(PageResponseEnded ended);
   void OnRequestBodyCredit(PageCredit credit);
+  void OnUploadProgress(PageUploadProgress progress);
+  void OnRedirect(PageRedirect redirect);
   void OnIsolation(PageIsolation isolation);
+  void OnAgentClusterRequest(PageAgentClusterRequest request);
   void OnRestore(uint64_t number);
   void OnEvictDocument(uint64_t document);
+  void OnPermissionsPolicy(PagePermissionsPolicy policy);
+  // LocalFrameMojoHandler::ReportContentSecurityPolicyViolation(): the window
+  // whose document the violation names reports it, while it is its frame's.
+  void OnViolation(PageViolation violation);
+  void OnMixedContentFound(PageMixedContent found);
 
   // Runs `task` with a handle scope, in no context: what it runs enters the
   // context it belongs to. What Blink does after each task follows once the
@@ -142,6 +154,10 @@ class ScriptRunner final : public base::TaskObserver {
   void DidProcessTask(const base::PendingTask& pending_task) override;
 
  private:
+  // OnViolation()'s task.
+  void ReportViolation(const PageViolation& found);
+  // OnMixedContentFound()'s task.
+  void ReportMixedContentFound(const PageMixedContent& found);
   // What Blink does after each task: a microtask checkpoint, then a task that
   // reports the promises rejected with no handler, and the results that the
   // tasks settled once those reports have gone, so that the Session hears of a

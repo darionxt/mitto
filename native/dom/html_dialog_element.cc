@@ -1,3 +1,30 @@
+// Copyright (C) 2012 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+//
+// 1.  Redistributions of source code must retain the above copyright
+//     notice, this list of conditions and the following disclaimer.
+// 2.  Redistributions in binary form must reproduce the above copyright
+//     notice, this list of conditions and the following disclaimer in the
+//     documentation and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE AND ITS CONTRIBUTORS "AS IS" AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+// WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+// DISCLAIMED. IN NO EVENT SHALL APPLE OR ITS CONTRIBUTORS BE LIABLE FOR ANY
+// DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+// (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+// LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+// ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
+// THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright 2021 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
 #include "mitto/dom/html_dialog_element.h"
 
 #include "base/auto_reset.h"
@@ -34,6 +61,7 @@ const bindings::WrapperTypeInfo* HTMLDialogElement::GetWrapperTypeInfo() const {
 void HTMLDialogElement::Trace(cppgc::Visitor* visitor) const {
   HTMLElement::Trace(visitor);
   visitor->Trace(pending_toggle_event_);
+  visitor->Trace(request_close_source_element_);
 }
 
 bool HTMLDialogElement::IsOpen() const {
@@ -41,7 +69,12 @@ bool HTMLDialogElement::IsOpen() const {
 }
 
 bool HTMLDialogElement::IsOpenAndActive() const {
-  return IsOpen() && IsConnected() && GetDocument().DefaultView();
+  return IsOpen() && IsConnected() && IsDocumentActive();
+}
+
+bool HTMLDialogElement::IsDocumentActive() const {
+  const Window* const window = GetDocument().DefaultView();
+  return window && window->HasContext();
 }
 
 HTMLDialogElement::ClosedByState HTMLDialogElement::ClosedByStateOf() const {
@@ -88,7 +121,8 @@ void HTMLDialogElement::Show(bindings::ExceptionState& exception_state) {
     }
     return;
   }
-  if (!DispatchToggleEvents(/*opening=*/true, /*as_modal=*/false)) {
+  if (!DispatchToggleEvents(/*opening=*/true, /*source=*/nullptr,
+                            /*as_modal=*/false)) {
     return;
   }
   SetAttributeWithoutValidation(u"open", std::u16string());
@@ -100,34 +134,41 @@ void HTMLDialogElement::Show(bindings::ExceptionState& exception_state) {
 }
 
 void HTMLDialogElement::ShowModal(bindings::ExceptionState& exception_state) {
+  ShowModalInternal(/*invoker=*/nullptr, &exception_state);
+}
+
+void HTMLDialogElement::ShowModalInternal(
+    Element* invoker,
+    bindings::ExceptionState* exception_state) {
+  const auto throw_error = [exception_state](const char* message) {
+    if (exception_state) {
+      exception_state->ThrowDOMException("InvalidStateError", message);
+    }
+  };
   if (IsOpen()) {
     if (!is_modal_) {
-      exception_state.ThrowDOMException(
-          "InvalidStateError",
+      throw_error(
           "The dialog is already open as a non-modal dialog, and therefore "
           "cannot be opened as a modal dialog.");
     }
     return;
   }
   if (!IsConnected()) {
-    exception_state.ThrowDOMException("InvalidStateError",
-                                      "The element is not in a Document.");
+    throw_error("The element is not in a Document.");
     return;
   }
   if (IsPopover() && PopoverOpen()) {
-    exception_state.ThrowDOMException(
-        "InvalidStateError",
+    throw_error(
         "The dialog is already open as a Popover, and therefore cannot be "
         "opened as a modal dialog.");
     return;
   }
-  if (!GetDocument().DefaultView()) {
-    exception_state.ThrowDOMException(
-        "InvalidStateError",
+  if (!IsDocumentActive()) {
+    throw_error(
         "Invalid for dialogs within documents that are not fully active.");
     return;
   }
-  if (!DispatchToggleEvents(/*opening=*/true, /*as_modal=*/true)) {
+  if (!DispatchToggleEvents(/*opening=*/true, invoker, /*as_modal=*/true)) {
     return;
   }
   is_modal_ = true;
@@ -141,6 +182,12 @@ void HTMLDialogElement::ShowModal(bindings::ExceptionState& exception_state) {
 
 void HTMLDialogElement::Close(
     const std::optional<std::u16string>& return_value) {
+  CloseInternal(return_value, /*invoker=*/nullptr);
+}
+
+void HTMLDialogElement::CloseInternal(
+    const std::optional<std::u16string>& return_value,
+    Element* invoker) {
   if (is_closing_) {
     return;
   }
@@ -148,7 +195,7 @@ void HTMLDialogElement::Close(
   if (!IsOpen()) {
     return;
   }
-  DispatchToggleEvents(/*opening=*/false, /*as_modal=*/false);
+  DispatchToggleEvents(/*opening=*/false, invoker, /*as_modal=*/false);
   // A beforetoggle listener may have removed the open attribute itself.
   if (!IsOpen()) {
     return;
@@ -168,11 +215,18 @@ void HTMLDialogElement::Close(
 void HTMLDialogElement::RequestClose(
     const std::optional<std::u16string>& return_value,
     bindings::ExceptionState& exception_state) {
+  RequestCloseInternal(return_value, /*invoker=*/nullptr);
+}
+
+void HTMLDialogElement::RequestCloseInternal(
+    const std::optional<std::u16string>& return_value,
+    Element* invoker) {
   if (!IsOpenAndActive() || !close_watcher_) {
     return;
   }
   close_watcher_enabled_ = true;
   request_close_return_value_ = return_value;
+  request_close_source_element_ = invoker;
   const uint64_t watcher = close_watcher_;
   if (close_watcher_dispatching_cancel_ != watcher) {
     bindings::EventInit init;
@@ -185,12 +239,89 @@ void HTMLDialogElement::RequestClose(
       DispatchEvent(cancel);
     }
     if (!cancel->DefaultPrevented() && close_watcher_ == watcher &&
-        close_watcher_enabled_ && GetDocument().DefaultView()) {
+        close_watcher_enabled_ && IsDocumentActive()) {
       DestroyCloseWatcher();
-      Close(request_close_return_value_);
+      // CloseWatcherFiredClose().
+      const cppgc::Persistent<Element> source(request_close_source_element_);
+      request_close_source_element_ = nullptr;
+      CloseInternal(request_close_return_value_, source);
     }
   }
   SetCloseWatcherEnabledState();
+}
+
+bool HTMLDialogElement::IsValidBuiltinCommand(HTMLElement& invoker,
+                                              CommandEventType command) {
+  return HTMLElement::IsValidBuiltinCommand(invoker, command) ||
+         command == CommandEventType::kShowModal ||
+         command == CommandEventType::kClose ||
+         command == CommandEventType::kRequestClose;
+}
+
+bool HTMLDialogElement::HandleCommandInternal(HTMLElement& invoker,
+                                              CommandEventType command) {
+  if (!IsValidBuiltinCommand(invoker, command)) {
+    return false;
+  }
+  if (HTMLElement::HandleCommandInternal(invoker, command)) {
+    return true;
+  }
+  Window* const window = GetDocument().DefaultView();
+  const auto add_console_message = [window](ConsoleLevel level,
+                                            const char* message) {
+    if (window) {
+      window->AddConsoleMessage(level, message);
+    }
+  };
+
+  // Dialog actions conflict with popovers. We should avoid trying do anything
+  // with a dialog that is an open popover.
+  if (IsPopover() && PopoverOpen()) {
+    add_console_message(ConsoleLevel::kError,
+                        "Dialog commands are ignored on open popovers.");
+    return false;
+  }
+
+  const bool open = IsOpenAndActive();
+  // A button's value attribute, which close() keeps as the return value only
+  // if the button has one, as a null String leaves it in Blink.
+  std::optional<std::u16string> return_value;
+  if ((command == CommandEventType::kClose ||
+       command == CommandEventType::kRequestClose) &&
+      invoker.HasHTMLTagName(u"button")) {
+    if (const std::u16string* const value = invoker.FindAttribute(u"value")) {
+      return_value = *value;
+    }
+  }
+
+  if (command == CommandEventType::kClose) {
+    if (open) {
+      CloseInternal(return_value, &invoker);
+      return true;
+    }
+    add_console_message(
+        ConsoleLevel::kWarning,
+        "A command attempted to close an already closed Dialog");
+  } else if (command == CommandEventType::kRequestClose) {
+    if (open) {
+      RequestCloseInternal(return_value, &invoker);
+      return true;
+    }
+    add_console_message(
+        ConsoleLevel::kWarning,
+        "A command attempted to request to close an already closed Dialog");
+  } else if (command == CommandEventType::kShowModal) {
+    if (IsConnected() && !open) {
+      // Blink's showModal() with ASSERT_NO_EXCEPTION, which drops what it
+      // would throw in a release build.
+      ShowModalInternal(&invoker, /*exception_state=*/nullptr);
+      return true;
+    }
+    add_console_message(
+        ConsoleLevel::kWarning,
+        "A command attempted to open an already open Dialog as a modal");
+  }
+  return false;
 }
 
 Node::InsertionNotificationRequest HTMLDialogElement::InsertedInto(
@@ -240,11 +371,16 @@ void HTMLDialogElement::AttributeChanged(const QualifiedName& name,
   }
 }
 
-bool HTMLDialogElement::DispatchToggleEvents(bool opening, bool as_modal) {
+bool HTMLDialogElement::DispatchToggleEvents(bool opening,
+                                             Element* source,
+                                             bool as_modal) {
   std::u16string old_state = opening ? u"closed" : u"open";
   const std::u16string new_state = opening ? u"open" : u"closed";
   ToggleEvent* const before_event = ToggleEvent::CreateTrusted(
-      u"beforetoggle", old_state, new_state, /*cancelable=*/opening);
+      u"beforetoggle", old_state, new_state, /*cancelable=*/opening, source);
+  // ShadowRootReferenceTarget makes a source's events composed.
+  const bool composed = source && ShadowRootReferenceTargetEnabled();
+  before_event->SetComposed(composed);
   if (!DispatchEvent(before_event)) {
     return false;
   }
@@ -255,8 +391,9 @@ bool HTMLDialogElement::DispatchToggleEvents(bool opening, bool as_modal) {
   if (pending_toggle_event_) {
     old_state = pending_toggle_event_->OldState();
   }
-  pending_toggle_event_ =
-      ToggleEvent::CreateTrusted(u"toggle", old_state, new_state);
+  pending_toggle_event_ = ToggleEvent::CreateTrusted(
+      u"toggle", old_state, new_state, /*cancelable=*/false, source);
+  pending_toggle_event_->SetComposed(composed);
   const uint64_t task = ++toggle_task_;
   WindowTasks* const tasks = GetDocument().GetTasks();
   if (!tasks) {

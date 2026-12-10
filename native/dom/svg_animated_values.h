@@ -1,3 +1,57 @@
+// Copyright (C) 2013 Google Inc. All rights reserved.
+// Copyright (C) 2014 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright 2016 The Chromium Authors
+// Copyright 2015 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// Copyright (C) 2002, 2003 The Karbon Developers
+// Copyright (C) 2006 Alexander Kellett <lypanov@kde.org>
+// Copyright (C) 2006, 2007 Rob Buis <buis@kde.org>
+// Copyright (C) 2007, 2009, 2013 Apple Inc. All rights reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
 // The SVG DOM's animated strings, booleans, enumerations, integers and
 // numbers: an SVG element's object for an attribute, whose baseVal reads the
 // attribute as Blink parses it and keeps what a page sets, writing it back as
@@ -8,6 +62,7 @@
 //
 // Upstream: third_party/blink/renderer/core/svg/properties/svg_animated_property.h
 // Upstream: third_party/blink/renderer/core/svg/svg_animated_href.cc
+// Upstream: third_party/blink/renderer/core/svg/svg_animated_string.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_animated_enumeration_base.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_number.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_number_optional_number.cc
@@ -33,6 +88,7 @@
 #include "base/memory/raw_ptr_exclusion.h"
 #include "base/memory/raw_ref.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/bindings/trusted_string.h"
 #include "mitto/dom/qualified_name.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
@@ -150,7 +206,7 @@ class SVGAnimatedString final : public SVGAnimatedPropertyBase {
 
   // The members of the interface.
   std::u16string BaseVal() const;
-  void SetBaseVal(const std::u16string& value,
+  void SetBaseVal(const bindings::TrustedString& value,
                   bindings::ExceptionState& exception_state);
   std::u16string AnimVal() const { return BaseVal(); }
 

@@ -1,3 +1,7 @@
+// Copyright 2021 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
 #include "mitto/dom/navigate_event.h"
 
 #include <stddef.h>
@@ -12,6 +16,7 @@
 #include "base/strings/strcat.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_state.h"
+#include "mitto/bindings/script_promise.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_conversions.h"
 #include "mitto/bindings/v8_navigate_event.h"
@@ -19,6 +24,8 @@
 #include "mitto/dom/abort_signal.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/form_data.h"
+#include "mitto/dom/frame.h"
 #include "mitto/dom/navigation.h"
 #include "mitto/dom/navigation_destination.h"
 #include "mitto/dom/navigation_precommit_controller.h"
@@ -30,6 +37,7 @@
 #include "v8/include/v8-exception.h"
 #include "v8/include/v8-external.h"
 #include "v8/include/v8-isolate.h"
+#include "v8/include/v8-microtask-queue.h"
 #include "v8/include/v8-primitive.h"
 #include "v8/include/v8-promise.h"
 
@@ -55,9 +63,27 @@ v8::Local<v8::Value> Invoke(v8::Isolate* isolate,
   const v8::Local<v8::Context> context = isolate->GetCurrentContext();
   const v8::TryCatch try_catch(isolate);
   v8::Local<v8::Value> result;
-  if (function->Call(context, v8::Undefined(isolate), argc, argv)
-          .ToLocal(&result)) {
-    return result;
+  // V8ScriptRunner::CallFunction(), which runs microtasks once the handler
+  // returns if nothing that runs them encloses it, and holds back those that
+  // a call inside it would run.
+  bool returned = false;
+  {
+    const v8::MicrotasksScope microtasks_scope(
+        context, v8::MicrotasksScope::kRunMicrotasks);
+    returned = function->Call(context, v8::Undefined(isolate), argc, argv)
+                   .ToLocal(&result);
+  }
+  // Web IDL converts what it returned to a promise there, with Promise
+  // Resolve, which keeps a promise as it is and reads a thenable's `then`
+  // before another handler runs, so what a later one's microtasks do to it
+  // comes too late.
+  if (returned) {
+    const v8::Local<v8::Promise> promise =
+        bindings::PromiseResolve(isolate, result);
+    if (promise.IsEmpty()) {
+      return v8::Undefined(isolate);
+    }
+    return promise;
   }
   v8::Local<v8::Promise::Resolver> rejected;
   if (!try_catch.HasCaught() || !try_catch.CanContinue() ||
@@ -88,18 +114,19 @@ class AllPromises {
     const v8::Local<v8::External> data =
         v8::External::New(isolate, waiter, v8::kExternalPointerTypeTagDefault);
     for (const v8::Local<v8::Value> value : all) {
-      v8::Local<v8::Promise::Resolver> resolver;
+      // A promise that a handler gave is reacted to as it is, as Blink's
+      // ScriptPromise::FromV8Value() keeps one, and anything else first
+      // becomes one.
+      const v8::Local<v8::Promise> promise =
+          bindings::PromiseResolve(isolate, value);
       v8::Local<v8::Function> fulfilled;
       v8::Local<v8::Function> rejected;
-      if (!v8::Promise::Resolver::New(context).ToLocal(&resolver) ||
-          resolver->Resolve(context, value).IsNothing() ||
+      if (promise.IsEmpty() ||
           !v8::Function::New(context, &AllPromises::OnFulfilled, data)
                .ToLocal(&fulfilled) ||
           !v8::Function::New(context, &AllPromises::OnRejected, data)
                .ToLocal(&rejected) ||
-          resolver->GetPromise()
-              ->Then(context, fulfilled, rejected)
-              .IsEmpty()) {
+          promise->Then(context, fulfilled, rejected).IsEmpty()) {
         // Only a context that has gone fails these, and nothing settles then.
         waiter->Settled();
       }
@@ -174,6 +201,13 @@ NavigateEvent* NavigateEvent::Create(Window* window,
 }
 
 // static
+NavigateEvent* NavigateEvent::Create(const std::u16string& type,
+                                     const bindings::NavigateEventInit& init) {
+  return bindings::MakeGarbageCollected<NavigateEvent>(&Window::Current(), type,
+                                                       init);
+}
+
+// static
 bindings::ScriptWrappable* NavigateEvent::CreateForKnownGap(
     const bindings::WrapperTypeInfo& info) {
   Fields fields;
@@ -198,17 +232,47 @@ NavigateEvent::NavigateEvent(Window* window,
       navigation_type_(fields.navigation_type),
       destination_(fields.destination),
       can_intercept_(fields.can_intercept),
+      user_initiated_(false),
       hash_change_(fields.hash_change),
+      has_ua_visual_transition_(false),
       download_request_(fields.download_request),
       source_element_(fields.source_element),
+      form_data_(fields.form_data),
       url_(fields.url),
       fragment_(fields.fragment),
       load_type_(fields.load_type),
       state_object_(fields.state_object),
       destination_item_(fields.destination_item),
-      controller_(controller) {
+      controller_(controller),
+      signal_(controller->Signal()) {
   if (!info.IsEmpty()) {
     info_.Reset(v8::Isolate::GetCurrent(), info);
+  }
+}
+
+NavigateEvent::NavigateEvent(Window* window,
+                             const std::u16string& type,
+                             const bindings::NavigateEventInit& init)
+    : Event(type, init),
+      window_(window),
+      navigation_type_(init.navigation_type),
+      // Required, so the bindings have checked that each is there.
+      destination_(*init.destination),
+      can_intercept_(init.can_intercept),
+      user_initiated_(init.user_initiated),
+      hash_change_(init.hash_change),
+      has_ua_visual_transition_(init.has_ua_visual_transition),
+      download_request_(init.download_request),
+      source_element_(init.source_element),
+      form_data_(init.form_data),
+      url_(),
+      fragment_(false),
+      load_type_(FrameLoadType::kStandard),
+      state_object_(),
+      destination_item_(),
+      signal_(*init.signal) {
+  if (init.info) {
+    info_.Reset(v8::Isolate::GetCurrent(), *init.info);
   }
 }
 
@@ -223,8 +287,10 @@ void NavigateEvent::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(window_);
   visitor->Trace(destination_);
   visitor->Trace(source_element_);
+  visitor->Trace(form_data_);
   visitor->Trace(info_);
   visitor->Trace(controller_);
+  visitor->Trace(signal_);
   for (const v8::TracedReference<v8::Function>& handler : handlers_) {
     visitor->Trace(handler);
   }
@@ -234,10 +300,6 @@ void NavigateEvent::Trace(cppgc::Visitor* visitor) const {
   for (const v8::TracedReference<v8::Value>& result : handler_results_) {
     visitor->Trace(result);
   }
-}
-
-AbortSignal* NavigateEvent::Signal() const {
-  return controller_->Signal();
 }
 
 v8::Local<v8::Value> NavigateEvent::Info() const {
@@ -379,6 +441,8 @@ void NavigateEvent::MaybeCommitImmediately() {
     CommitNow();
     return;
   }
+  // The frame's progress starts for the precommit handlers.
+  window_->Navigation()->StartProgress();
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
   std::vector<v8::TracedReference<v8::Function>> handlers;
   handlers.swap(precommit_handlers_);
@@ -417,6 +481,8 @@ void NavigateEvent::CommitNow() {
   }
   intercept_state_ = InterceptState::kCommitted;
   Navigation* const navigation = window_->Navigation();
+  // DocumentLoader::UpdateForSameDocumentNavigation() starts it otherwise.
+  navigation->StartProgress();
   // popstate for a traversal, and for a navigation to a fragment that no
   // navigate() asked for.
   const bool traverse = load_type_ == FrameLoadType::kBackForward;
@@ -481,6 +547,10 @@ void NavigateEvent::ReactDone(bool fulfilled, v8::Local<v8::Value> reason) {
   } else {
     Abort(reason);
   }
+  // FrameLoader::DidFinishNavigation(), which completes the frame's progress.
+  if (window_ && window_->HasContext()) {
+    window_->Navigation()->DidFinishNavigation();
+  }
 }
 
 void NavigateEvent::Abort(v8::Local<v8::Value> reason) {
@@ -492,6 +562,17 @@ void NavigateEvent::Abort(v8::Local<v8::Value> reason) {
   controller_->Abort(reason);
   if (navigation->OngoingNavigateEvent() == previous) {
     navigation->ClearOngoingNavigateEvent(previous);
+  }
+  // The frame's progress completes for a navigation that committed, or that
+  // its precommit handlers hold, unless a listener canceled it; a scrolled
+  // one leaves it to the frame.
+  if (!DefaultPrevented() && window_->HasContext()) {
+    const Frame* const frame = window_->GetFrame();
+    if (intercept_state_ == InterceptState::kCommitted ||
+        (intercept_state_ == InterceptState::kIntercepted &&
+         (navigation->HoldsProgress() || (frame && frame->IsLoading())))) {
+      navigation->CompleteProgress();
+    }
   }
   navigation->DidAbort(reason);
 }

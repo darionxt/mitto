@@ -1,3 +1,8 @@
+// Copyright 2019 The Chromium Authors
+// Copyright 2016 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The library's side of a Page's IndexedDB, on the network thread: it serves
 // what the Page's IDBFactory, IDBDatabase, IDBTransaction and IDBCursor ask,
 // as the browser serves a renderer over blink.mojom's interfaces, from the
@@ -134,8 +139,13 @@ class PageIndexedDb {
   // those.
   std::map<uint64_t, uint64_t> reservations_;
   uint64_t last_reservation_ = 0;
-  // The connection of each transaction that has not finished.
-  std::map<uint64_t, uint64_t> transactions_;
+  struct Transaction {
+    uint64_t connection = 0;
+    // The blobs of its next put.
+    IndexedDbBlobs put_blobs;
+  };
+  // Each transaction that has not finished.
+  std::map<uint64_t, Transaction> transactions_;
   // The cursors that the Page has, and the context that opened each.
   struct Cursor {
     uint64_t context = 0;

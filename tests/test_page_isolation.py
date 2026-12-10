@@ -663,6 +663,212 @@ def test_a_frame_of_a_data_url_is_not_isolated(session: mitto.Session, server: R
         assert server.wait_for_path("/seen/data/false/undefined")
 
 
+# A frame that says, in a request, whether it is isolated, whether it has SharedArrayBuffer and whether its worker is
+# isolated, or "none" for one of an opaque origin, whose blob: worker is a Known Gap.
+_POLICY_FRAME = """<!doctype html><script>
+const say = (worker) => fetch(`/seen/LABEL/${crossOriginIsolated}/${typeof SharedArrayBuffer}/${worker}`);
+if (WORKER) {
+    const worker = new Worker(URL.createObjectURL(new Blob(['postMessage(crossOriginIsolated)'])));
+    worker.onmessage = (event) => say(event.data);
+} else {
+    say('none');
+}
+</script>"""
+_POLICY_HEADERS: list[_Header] = [_COEP, ("Cross-Origin-Resource-Policy", "cross-origin")]
+
+
+def test_a_frame_is_isolated_where_its_permissions_policy_lets_it(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    # Each document of an isolated page is in its isolated agent cluster, and isolated where its permissions policy has
+    # the cross-origin-isolated feature, whose default allowlist is 'self': an iframe's allow gives it to a frame of
+    # another origin or of an opaque one, also in a sandbox, and 'none' or a response's Permissions-Policy take it
+    # away, as Chrome for Testing 157 gave for the same frames, localhost being another origin here.
+    frames = {
+        "fs": [],
+        "fx": [],
+        "fxa": [],
+        "fnone": [],
+        "fhdr": [("Permissions-Policy", "cross-origin-isolated=()")],
+        "fhdrx": [("Permissions-Policy", "cross-origin-isolated=*")],
+        "fn1": [],
+        "fn2": [],
+    }
+    for label, extra in frames.items():
+        body = _POLICY_FRAME.replace("LABEL", label).replace("WORKER", "true")
+        server.route(f"/{label}", body.encode(), "text/html", _POLICY_HEADERS + extra)
+    for label in ["fsb", "fsbs"]:
+        body = _POLICY_FRAME.replace("LABEL", label).replace("WORKER", "false")
+        server.route(f"/{label}", body.encode(), "text/html", _POLICY_HEADERS)
+    server.route(
+        "/nest",
+        b"<!doctype html><script>for (const src of ['/fn1', 'http://127.0.0.1:' + location.port + '/fn2']) {"
+        b" const f = document.createElement('iframe'); f.src = src; document.documentElement.appendChild(f); }"
+        b" fetch(`/seen/nest/${crossOriginIsolated}/${typeof SharedArrayBuffer}/none`);</script>",
+        "text/html",
+        _POLICY_HEADERS,
+    )
+    script = f"""(async () => {{
+        const other = 'http://localhost:' + location.port;
+        const make = (src, set) => {{
+            const frame = document.createElement('iframe');
+            if (set) set(frame);
+            frame.src = src;
+            document.documentElement.appendChild(frame);
+            return frame;
+        }};
+        make('/fs');
+        make(other + '/fx');
+        make(other + '/fxa', (f) => f.allow = 'cross-origin-isolated');
+        make('/fnone', (f) => f.allow = "cross-origin-isolated 'none'");
+        make('/fhdr');
+        make(other + '/fhdrx', (f) => f.allow = 'cross-origin-isolated');
+        make('/fsb', (f) => {{ f.sandbox = 'allow-scripts'; f.allow = 'cross-origin-isolated *'; }});
+        make('/fsbs', (f) => f.sandbox = 'allow-scripts');
+        make(other + '/nest', (f) => f.allow = 'cross-origin-isolated');
+        make("data:text/html,<script>fetch('{server.url("/seen/data/")}' + crossOriginIsolated + '/' +"
+            + " typeof SharedArrayBuffer + '/none', {{mode: 'no-cors'}}).catch(() => 0);</" + "script>",
+            (f) => f.allow = 'cross-origin-isolated *');
+        const srcdoc = make('about:srcdoc', (f) => f.srcdoc = '<p>x');
+        await new Promise((resolve) => srcdoc.onload = resolve);
+        return [crossOriginIsolated, srcdoc.contentWindow.crossOriginIsolated];
+    }})()"""
+    isolated = ["true", "function"]
+    not_isolated = ["false", "undefined"]
+    expected = {
+        "fs": [*isolated, "true"],
+        "fx": [*not_isolated, "false"],
+        "fxa": [*isolated, "true"],
+        "fnone": [*not_isolated, "false"],
+        "fhdr": [*not_isolated, "false"],
+        "fhdrx": [*isolated, "true"],
+        "fsb": [*isolated, "none"],
+        "fsbs": [*not_isolated, "none"],
+        "nest": [*isolated, "none"],
+        "fn1": [*isolated, "true"],
+        "fn2": [*not_isolated, "false"],
+        "data": [*isolated, "none"],
+    }
+    seen = {f"/seen/{label}/{'/'.join(values)}" for label, values in expected.items()}
+
+    with _open_page(session, server.page("/", _BLANK, _ISOLATING)) as page:
+        assert page.evaluate(script, timeout=TIMEOUT_SECONDS) == [True, True]
+        with server.requested:
+            assert server.requested.wait_for(
+                lambda: all(
+                    any(path.startswith(f"/seen/{label}/") for path, _ in server.requests) for label in expected
+                ),
+                TIMEOUT_SECONDS,
+            ), server.requests
+
+    assert {path for path in server.paths() if path.startswith("/seen/")} == seen
+
+
+@pytest.mark.parametrize(
+    "policy",
+    [("Permissions-Policy", "cross-origin-isolated=()"), ("Feature-Policy", "cross-origin-isolated 'none'")],
+    ids=["permissions-policy", "feature-policy"],
+)
+def test_a_page_whose_policy_takes_the_feature_is_not_isolated(
+    session: mitto.Session, server: RecordingServer, policy: _Header
+) -> None:
+    # COOP and COEP isolate its agent cluster, but its permissions policy takes the cross-origin-isolated feature from
+    # the page, its frames and its workers, as Chrome for Testing 157 has it.
+    script = """(async () => {
+        const frame = document.createElement('iframe');
+        document.documentElement.appendChild(frame);
+        const worker = new Worker(URL.createObjectURL(new Blob(['postMessage(crossOriginIsolated)'])));
+        const isolated = await new Promise((resolve) => worker.onmessage = (event) => resolve(event.data));
+        return [crossOriginIsolated, typeof SharedArrayBuffer, frame.contentWindow.crossOriginIsolated,
+                typeof frame.contentWindow.SharedArrayBuffer, isolated, typeof performance.measureUserAgentSpecificMemory];
+    })()"""
+
+    assert _evaluate(session, server.page("/", _BLANK, [*_ISOLATING, policy]), script) == [
+        False,
+        "undefined",
+        False,
+        "undefined",
+        False,
+        "undefined",
+    ]
+
+
+_KEEPS_WINDOW = """(async () => {
+    const frame = document.createElement('iframe');
+    frame.src = 'PATH';
+    document.documentElement.appendChild(frame);
+    const before = frame.contentWindow;
+    before.foo = 1;
+    await new Promise((resolve) => frame.onload = resolve);
+    const after = frame.contentWindow;
+    return [after.crossOriginIsolated, after === before, after.foo, typeof after.SharedArrayBuffer];
+})()"""
+
+
+def _route_reused_frames(server: RecordingServer) -> None:
+    server.route(
+        "/rhdr",
+        b"<!doctype html><title>r</title>",
+        "text/html",
+        [*_POLICY_HEADERS, ("Permissions-Policy", "cross-origin-isolated=()")],
+    )
+    server.route("/rplain", _BLANK.encode(), "text/html", _POLICY_HEADERS)
+
+
+@pytest.mark.parametrize(("path", "isolated"), [("/rhdr", False), ("/rplain", True)])
+def test_a_frame_s_first_document_takes_its_own_isolation(
+    session: mitto.Session, server: RecordingServer, path: str, isolated: bool
+) -> None:
+    # A same-origin frame's first document is isolated as its own permissions policy says, in the frame's WindowProxy,
+    # also where a script reached the initial about:blank's window first, and a window that no script reached has
+    # what its context makes of that isolation, SharedArrayBuffer and measureUserAgentSpecificMemory or neither, as
+    # Chrome for Testing 157 gave.
+    _route_reused_frames(server)
+    reached = _evaluate(session, server.page("/", _BLANK, _ISOLATING), _KEEPS_WINDOW.replace("PATH", path))
+    untouched = _evaluate(
+        session,
+        server.page("/untouched", _BLANK, _ISOLATING),
+        f"""(async () => {{
+            const frame = document.createElement('iframe');
+            frame.src = '{path}';
+            document.documentElement.appendChild(frame);
+            await new Promise((resolve) => frame.onload = resolve);
+            const window = frame.contentWindow;
+            return [window.crossOriginIsolated, typeof window.SharedArrayBuffer,
+                    typeof window.performance.measureUserAgentSpecificMemory];
+        }})()""",
+    )
+
+    assert reached[:2] == [isolated, True]
+    exposed = "function" if isolated else "undefined"
+    assert untouched == [isolated, exposed, exposed]
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        pytest.param(
+            "/rhdr",
+            marks=pytest.mark.xfail(
+                reason="a first document of another capability gets an inner window of its own", strict=True
+            ),
+        ),
+        "/rplain",
+    ],
+)
+def test_a_frame_keeps_its_initial_window_for_its_first_document(
+    session: mitto.Session, server: RecordingServer, path: str
+) -> None:
+    # The first document keeps the initial about:blank's inner window, with what a script set on it and the
+    # SharedArrayBuffer that its context was made with, as Blink's ShouldReuseDOMWindow() compares the agent cluster's
+    # isolation, also where the response's Permissions-Policy takes the feature (Chrome for Testing 157): a Known Gap
+    # there.
+    _route_reused_frames(server)
+    result = _evaluate(session, server.page("/", _BLANK, _ISOLATING), _KEEPS_WINDOW.replace("PATH", path))
+
+    assert result[2:] == [1, "function"]
+
+
 def test_a_frame_s_requests_are_held_to_its_own_embedder_policy(
     session: mitto.Session, server: RecordingServer
 ) -> None:
@@ -899,3 +1105,498 @@ def test_a_redirect_s_resource_policy_comes_before_its_recursion(
     with _open_page(session, server.page("/", _BLANK, _ISOLATING)) as page:
         assert page.evaluate(script, timeout=TIMEOUT_SECONDS) == "error page"
         assert server.wait_for_path("/redir")
+
+
+# A frame with an embedder policy, under a page with none, holds a frame at /inner, whose next document `starter` starts:
+# the page, the frame that holds it, or a frame beside that one.
+_LOCAL_SCRIPT = """(async ({starter, url, download}) => {
+    const add = async (src, target = document) => {
+        const frame = target.createElement('iframe');
+        frame.src = src;
+        const loaded = new Promise((resolve) => frame.onload = resolve);
+        target.documentElement.appendChild(frame);
+        await loaded;
+        return frame;
+    };
+    const middle = await add('/middle');
+    const sibling = await add('/sibling');
+    const inner = await add('/inner', middle.contentDocument);
+    const [from, target] = {
+        page: [window, 'frames[0].frames[0]'],
+        middle: [middle.contentWindow, 'frames[0]'],
+        sibling: [sibling.contentWindow, 'top.frames[0].frames[0]'],
+    }[starter];
+    const loaded = new Promise((resolve) => inner.onload = resolve);
+    from.eval(target + '.location = ' + JSON.stringify(url));
+    // A download ends its frame's navigation with no load, before the load of a frame made after it.
+    await (download ? add('/sibling') : loaded);
+    return inner.contentDocument === null ? null : inner.contentWindow.location.href;
+})"""
+
+
+def _start_local(
+    server: RecordingServer, middle: str, sibling: str, starter: str, url: str, *, download: bool = False
+) -> str:
+    """Serve the frames of _LOCAL_SCRIPT, the middle one and its sibling with an embedder policy each, and return the
+    script that gives the inner frame's URL, or null where the page cannot read its document."""
+    for path, policy in {"/middle": middle, "/sibling": sibling, "/inner": "require-corp"}.items():
+        server.route(path, b"<!doctype html><title>f</title>", "text/html", [("Cross-Origin-Embedder-Policy", policy)])
+    return f"{_LOCAL_SCRIPT}({json.dumps({'starter': starter, 'url': url, 'download': download})})"
+
+
+@pytest.mark.parametrize(
+    ("middle", "starter", "sibling", "outcome"),
+    [
+        pytest.param("require-corp", "page", "unsafe-none", None, id="page"),
+        pytest.param("credentialless", "page", "unsafe-none", None, id="page-credentialless"),
+        pytest.param("require-corp", "middle", "unsafe-none", "about:blank?a", id="middle"),
+        pytest.param("require-corp", "sibling", "unsafe-none", None, id="sibling"),
+        pytest.param("require-corp", "sibling", "credentialless", "about:blank?a", id="sibling-with-a-policy"),
+        pytest.param("unsafe-none", "page", "unsafe-none", "about:blank?a", id="parent-without-a-policy"),
+    ],
+)
+def test_an_about_blank_takes_the_embedder_policy_of_who_starts_it(
+    session: mitto.Session, server: RecordingServer, middle: str, starter: str, sibling: str, outcome: str | None
+) -> None:
+    # NavigationRequest::CheckResponseAdherenceToCoep() holds an about:blank, which has the policy of the document that
+    # starts it, to its parent's, and a frame that it blocks commits the error page, which the page cannot read (Chrome
+    # for Testing 157).
+    script = _start_local(server, middle, sibling, starter, "about:blank?a")
+
+    assert _evaluate(session, server.page("/", _BLANK), script) == outcome
+
+
+@pytest.mark.parametrize(
+    ("starter", "runs"), [pytest.param("page", False, id="page"), pytest.param("middle", True, id="middle")]
+)
+def test_a_data_url_takes_the_embedder_policy_of_who_starts_it(
+    session: mitto.Session, server: RecordingServer, starter: str, runs: bool
+) -> None:
+    # As an about:blank does (Chrome for Testing 157). Its document, which the page cannot read either, asks for a script
+    # that its load waits for.
+    server.route("/seen/data", b"", _JS, [("Cross-Origin-Resource-Policy", "cross-origin")])
+    url = f"data:text/html,<script src={server.url('/seen/data')}></script>"
+    script = _start_local(server, "require-corp", "unsafe-none", starter, url)
+
+    with _open_page(session, server.page("/", _BLANK)) as page:
+        assert page.evaluate(script, timeout=TIMEOUT_SECONDS) is None
+        assert ("/seen/data" in server.paths()) is runs
+
+
+def test_a_data_url_that_would_download_keeps_the_frame_under_an_embedder_policy(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    # The parent's policy blocks what makes a document, and a download makes none (Chrome for Testing 157).
+    url = "data:application/octet-stream,x"
+    script = _start_local(server, "require-corp", "unsafe-none", "page", url, download=True)
+
+    assert _evaluate(session, server.page("/", _BLANK), script) == server.url("/inner")
+
+
+# Document-Isolation-Policy, which isolates a document in an agent cluster of its own, of its origin, without COOP, and
+# whatever its permissions policy says, as Chrome 157 has it on (Chrome for Testing 157 gave each value below).
+_DIP: _Header = ("Document-Isolation-Policy", "isolate-and-require-corp")
+_DIP_CREDENTIALLESS: _Header = ("Document-Isolation-Policy", "isolate-and-credentialless")
+_DIP_IGNORED = (
+    "The Document-Isolation-Policy header has been ignored because the URL's origin was untrustworthy. Please deliver"
+    " the response using the HTTPS protocol. You can also use the 'localhost' origin instead. See"
+    " https://www.w3.org/TR/powerful-features/#potentially-trustworthy-origin."
+)
+# What a page reads of its isolation by the policy, with what COOP and COEP do not change.
+_DIP_ISOLATION = (
+    "[crossOriginIsolated, typeof SharedArrayBuffer, typeof performance.measureUserAgentSpecificMemory,"
+    " originAgentCluster]"
+)
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        pytest.param([_DIP], id="require-corp"),
+        pytest.param([_DIP_CREDENTIALLESS], id="credentialless"),
+        pytest.param([("Document-Isolation-Policy", 'isolate-and-require-corp;report-to="r"')], id="report-to"),
+        pytest.param([_DIP, ("Permissions-Policy", "cross-origin-isolated=()")], id="policy-takes-the-feature"),
+        pytest.param(
+            [_DIP, *_ISOLATING, ("Permissions-Policy", "cross-origin-isolated=()")], id="with-coop-coep-without-feature"
+        ),
+        pytest.param([_DIP_CREDENTIALLESS, _COEP], id="with-coep"),
+    ],
+)
+def test_document_isolation_policy_isolates_a_page_by_itself(
+    session: mitto.Session, server: RecordingServer, headers: list[_Header]
+) -> None:
+    url = server.page("/", _BLANK, headers)
+
+    assert _evaluate(session, url, _DIP_ISOLATION) == [True, "function", "function", True]
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        pytest.param("none", id="none"),
+        pytest.param("isolate", id="unknown"),
+        pytest.param('"isolate-and-require-corp"', id="string"),
+        pytest.param("isolate-and-require-corp, isolate-and-require-corp", id="twice"),
+        pytest.param("Isolate-And-Require-Corp", id="case"),
+    ],
+)
+def test_a_document_isolation_policy_that_chrome_does_not_know_does_not_isolate(
+    session: mitto.Session, server: RecordingServer, value: str
+) -> None:
+    url = server.page("/", _BLANK, [("Document-Isolation-Policy", value)])
+
+    assert _evaluate(session, url, _ISOLATION) == _NOT_ISOLATED
+
+
+def test_a_report_only_document_isolation_policy_does_not_isolate(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    url = server.page("/", _BLANK, [("Document-Isolation-Policy-Report-Only", "isolate-and-require-corp")])
+
+    assert _evaluate(session, url, _ISOLATION) == _NOT_ISOLATED
+
+
+def test_document_isolation_policy_at_an_untrustworthy_origin_is_ignored_with_chromes_console_error(
+    page_program: None, server: RecordingServer
+) -> None:
+    # Ignored whole, so the page's requests are not held to it either.
+    server.page("/", _BLANK, [_DIP])
+    server.route("/none", b"none", "text/plain")
+    port = server.origin.rsplit(":", 1)[1]
+    script = f"fetch('http://127.0.0.1:{port}/none', {{mode: 'no-cors'}}).then((r) => r.type, (e) => String(e))"
+
+    with (
+        mitto.Session(_settings=PrivateSettings(host_resolver_rules=f"MAP {_UNTRUSTWORTHY_HOST} 127.0.0.1")) as session,
+        _open_page(session, f"http://{_UNTRUSTWORTHY_HOST}:{port}/") as page,
+    ):
+        assert page.evaluate(_ISOLATION, timeout=TIMEOUT_SECONDS) == _NOT_ISOLATED
+        assert page.evaluate(script, timeout=TIMEOUT_SECONDS) == "opaque"
+        assert [(message.level, message.text) for message in page.console_messages] == [("error", _DIP_IGNORED)]
+
+
+# A frame that says, in a request, whether it is isolated and whether it has SharedArrayBuffer.
+_DIP_FRAME = (
+    b"<!doctype html><title>f</title><script>"
+    b"fetch(`/seen/LABEL/${crossOriginIsolated}/${typeof SharedArrayBuffer}`).catch(() => 0);</script>"
+)
+
+
+def _route_dip_frames(server: RecordingServer, frames: dict[str, list[_Header]]) -> None:
+    for label, headers in frames.items():
+        server.route(f"/{label}", _DIP_FRAME.replace(b"LABEL", label.encode()), "text/html", headers)
+
+
+# Makes each frame of `frames`, a label's path on `origin` (the page's own for "", localhost's for "x") with its allow,
+# waits for each to load, and gives whether the page can reach each one's document.
+_MAKE_DIP_FRAMES = """(async (frames) => {
+    const reach = {};
+    await Promise.all(frames.map(([label, origin, allow]) => new Promise((resolve) => {
+        const frame = document.createElement('iframe');
+        if (allow) frame.allow = allow;
+        frame.onload = () => { reach[label] = frame.contentDocument !== null; resolve(); };
+        frame.src = (origin === 'x' ? 'http://localhost:' + location.port : '') + '/' + label;
+        document.documentElement.appendChild(frame);
+    })));
+    return reach;
+})"""
+
+
+def _dip_frames(page: Page, server: RecordingServer, frames: list[tuple[str, str, str]]) -> Any:
+    reach = page.evaluate(f"{_MAKE_DIP_FRAMES}({json.dumps(frames)})", timeout=TIMEOUT_SECONDS)
+    labels = [label for label, _, _ in frames]
+    with server.requested:
+        assert server.requested.wait_for(
+            lambda: all(any(path.startswith(f"/seen/{label}/") for path, _ in server.requests) for label in labels),
+            TIMEOUT_SECONDS,
+        ), server.requests
+    return reach
+
+
+def test_a_frame_is_isolated_by_its_own_document_isolation_policy(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    # A frame takes its own response's policy, never its parent's, and its policy isolates it whatever its parent and
+    # its allow, in an agent cluster of its origin of its own: its parent of the same origin without the policy cannot
+    # reach its document, as Chrome has it in another process, while two documents that the policy isolates, whichever
+    # value, can (Chrome for Testing 157, localhost being another origin here).
+    _route_dip_frames(
+        server,
+        {
+            "same": [],
+            "same-dip": [_DIP],
+            "same-cl": [_DIP_CREDENTIALLESS],
+            "same-none": [_DIP],
+            "other": [],
+            "other-dip": [_DIP],
+            "under-plain": [_DIP],
+            "under-plain-x": [_DIP],
+        },
+    )
+    isolated = ["true", "function"]
+    not_isolated = ["false", "undefined"]
+
+    with _open_page(session, server.page("/", _BLANK, [_DIP])) as page:
+        reach = _dip_frames(
+            page,
+            server,
+            [
+                ("same", "", ""),
+                ("same-dip", "", ""),
+                ("same-cl", "", ""),
+                ("same-none", "", "cross-origin-isolated 'none'"),
+                ("other", "x", ""),
+                ("other-dip", "x", ""),
+            ],
+        )
+    with _open_page(session, server.page("/plain", _BLANK)) as page:
+        reach_plain = _dip_frames(page, server, [("under-plain", "", ""), ("under-plain-x", "x", "")])
+
+    assert reach == {
+        "same": False,
+        "same-dip": True,
+        "same-cl": True,
+        "same-none": True,
+        "other": False,
+        "other-dip": False,
+    }
+    assert reach_plain == {"under-plain": False, "under-plain-x": False}
+    expected = {
+        "same": not_isolated,
+        "same-dip": isolated,
+        "same-cl": isolated,
+        "same-none": isolated,
+        "other": not_isolated,
+        "other-dip": isolated,
+        "under-plain": isolated,
+        "under-plain-x": isolated,
+    }
+    assert {path for path in server.paths() if path.startswith("/seen/")} == {
+        f"/seen/{label}/{'/'.join(values)}" for label, values in expected.items()
+    }
+
+
+def test_a_frame_of_a_page_that_coop_and_coep_isolate_keeps_its_own_agent_cluster(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    # The policy gives its document an agent cluster of its own in a page that COOP and COEP isolate, and a document of
+    # such a page that it isolates keeps one of the same origin without it apart, though that one is isolated by its
+    # page (Chrome for Testing 157).
+    _route_dip_frames(server, {"coep-dip": [_COEP, _DIP], "coep": [_COEP]})
+
+    with _open_page(session, server.page("/", _BLANK, _ISOLATING)) as page:
+        reach = _dip_frames(page, server, [("coep-dip", "", "")])
+    with _open_page(session, server.page("/both", _BLANK, [*_ISOLATING, _DIP])) as page:
+        reach_both = _dip_frames(page, server, [("coep", "", "")])
+
+    assert [reach, reach_both] == [{"coep-dip": False}, {"coep": False}]
+    assert {path for path in server.paths() if path.startswith("/seen/")} == {
+        "/seen/coep-dip/true/function",
+        "/seen/coep/true/function",
+    }
+
+
+def test_frames_made_without_the_network_take_their_parent_s_document_isolation_policy(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    # A frame's initial about:blank and a srcdoc take their parent's policy, and an about:blank and a data: URL's
+    # document that it starts take it as their initiator's, also in a frame that showed a document without it, each in
+    # its agent cluster, which the page reaches (Chrome for Testing 157).
+    server.page("/same", _BLANK)
+    server.route("/seen/data/true/function", b"", "text/plain")
+    script = f"""(async () => {{
+        const isolation = (frame) => [frame.contentWindow.crossOriginIsolated,
+                                      typeof frame.contentWindow.SharedArrayBuffer];
+        const blank = document.createElement('iframe');
+        document.documentElement.appendChild(blank);
+        const srcdoc = document.createElement('iframe');
+        srcdoc.srcdoc = '<p>x';
+        let loaded = new Promise((resolve) => srcdoc.onload = resolve);
+        document.documentElement.appendChild(srcdoc);
+        await loaded;
+        const navigated = document.createElement('iframe');
+        navigated.src = '/same';
+        loaded = new Promise((resolve) => navigated.onload = resolve);
+        document.documentElement.appendChild(navigated);
+        await loaded;
+        loaded = new Promise((resolve) => navigated.onload = resolve);
+        navigated.src = 'about:blank';
+        await loaded;
+        const data = document.createElement('iframe');
+        data.src = "data:text/html,<script>fetch('{server.url("/seen/data/")}' + crossOriginIsolated + '/' +"
+            + " typeof SharedArrayBuffer, {{mode: 'no-cors'}}).catch(() => 0);</" + "script>";
+        loaded = new Promise((resolve) => data.onload = resolve);
+        document.documentElement.appendChild(data);
+        await loaded;
+        return [isolation(blank), isolation(srcdoc), isolation(navigated)];
+    }})()"""
+
+    with _open_page(session, server.page("/", _BLANK, [_DIP])) as page:
+        assert page.evaluate(script, timeout=TIMEOUT_SECONDS) == [[True, "function"]] * 3
+        assert server.wait_for_path("/seen/data/true/function")
+
+
+def test_a_shared_array_buffer_reaches_only_a_frame_of_the_same_document_isolation(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    # A frame of the page's origin that the policy does not isolate is in another agent cluster, which gets a
+    # messageerror, and one that it does shares the memory (Chrome for Testing 157). Each window posts with its own
+    # postMessage.
+    child = (
+        b"<!doctype html><script>const say = (data) => postMessage.call(parent, data, '*');"
+        b" onmessage = (e) => { if (e.data instanceof SharedArrayBuffer) { new Int32Array(e.data)[0] = 7; }"
+        b" say(['message', Object.prototype.toString.call(e.data)]); };"
+        b" onmessageerror = () => say(['messageerror']); say('ready');</script>"
+    )
+    server.route("/plain-child", child, "text/html")
+    server.route("/dip-child", child, "text/html", [_DIP])
+    script = """Promise.all(['/plain-child', '/dip-child'].map((src) => new Promise((resolve) => {
+        const frame = document.createElement('iframe');
+        const memory = new SharedArrayBuffer(4);
+        addEventListener('message', function listen(e) {
+            if (e.source !== frame.contentWindow) return;
+            if (e.data === 'ready') {
+                postMessage.call(frame.contentWindow, memory, '*');
+            } else {
+                removeEventListener('message', listen);
+                resolve([...e.data, new Int32Array(memory)[0]]);
+            }
+        });
+        frame.src = src;
+        document.documentElement.appendChild(frame);
+    })))"""
+
+    assert _evaluate(session, server.page("/", _BLANK, [_DIP]), script) == [
+        ["messageerror", 0],
+        ["message", "[object SharedArrayBuffer]", 7],
+    ]
+
+
+def test_a_worker_takes_its_creator_s_document_isolation_policy(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    # A dedicated worker is isolated where its creator is, but one of a data: URL, and its script's own policy counts
+    # for nothing (Chrome for Testing 157).
+    server.route("/bare.js", b"postMessage([crossOriginIsolated, typeof SharedArrayBuffer]);", _JS)
+    server.route("/dip.js", b"postMessage([crossOriginIsolated, typeof SharedArrayBuffer]);", _JS, [_DIP])
+    script = """(srcs) => Promise.all(srcs.map((src) => new Promise((resolve) => {
+        const worker = new Worker(src === 'blob' ? URL.createObjectURL(new Blob(
+            ['postMessage([crossOriginIsolated, typeof SharedArrayBuffer])'], {type: 'text/javascript'})) : src);
+        worker.onmessage = (e) => resolve(e.data);
+        worker.onerror = () => resolve('error');
+    })))"""
+    data = "data:text/javascript,postMessage([crossOriginIsolated, typeof SharedArrayBuffer])"
+
+    isolated_page = _evaluate(
+        session, server.page("/", _BLANK, [_DIP]), f"({script})({json.dumps(['/bare.js', 'blob', data])})"
+    )
+    plain_page = _evaluate(session, server.page("/plain", _BLANK), f"({script})(['/dip.js'])")
+
+    assert isolated_page == [[True, "function"], [True, "function"], [False, "undefined"]]
+    assert plain_page == [[False, "undefined"]]
+
+
+def test_a_window_that_document_isolation_policy_isolates_reads_clocks_of_5_microseconds(
+    sixty_hertz_session: mitto.Session, server: RecordingServer
+) -> None:
+    url = server.page("/", _BLANK, [_DIP])
+
+    clocks = _evaluate(sixty_hertz_session, url, _CLOCKS)
+
+    assert _all_fine(clocks), clocks
+    assert clocks["nowOffCoarse"] or clocks["hostCoarse"], clocks
+    assert [clocks["eventsFollowNow"], clocks["framesOffCoarse"], clocks["measure"]] == [True, True, "function"]
+
+
+def test_a_parent_s_navigation_reaches_into_a_frame_of_its_document_isolation_alone(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    # A javascript: URL that the page gives a frame of its origin runs only where the frame is in its agent cluster, and
+    # a frame of another hears no navigate event of the page's navigation of it (Chrome for Testing 157).
+    child = (
+        b"<!doctype html><title>c</title><script>const say = (data) => postMessage.call(parent, data, '*');"
+        b" navigation.onnavigate = () => say('navigate'); say('ready');</script>"
+    )
+    server.route("/plain-child", child, "text/html")
+    server.route("/dip-child", child, "text/html", [_DIP])
+    server.route("/next", b"<!doctype html><script>postMessage.call(parent, 'next', '*');</script>", "text/html")
+    script = """(src) => new Promise((resolve) => {
+        const seen = [];
+        const frame = document.createElement('iframe');
+        addEventListener('message', (e) => {
+            seen.push(e.data);
+            if (e.data === 'ready' && seen.length === 1) {
+                frame.src = "javascript:void postMessage.call(parent, 'js', '*')";
+                setTimeout(() => { frame.src = '/next'; }, 300);
+            } else if (e.data === 'next') {
+                resolve(seen);
+            }
+        });
+        frame.src = src;
+        document.documentElement.appendChild(frame);
+    })"""
+
+    with _open_page(session, server.page("/", _BLANK, [_DIP])) as page:
+        plain = page.evaluate(f"({script})('/plain-child')", timeout=TIMEOUT_SECONDS)
+        isolated = page.evaluate(f"({script})('/dip-child')", timeout=TIMEOUT_SECONDS)
+
+    assert plain == ["ready", "next"]
+    assert [isolated[:2], isolated[-1]] == [["ready", "js"], "next"]
+
+
+def test_a_frame_that_navigates_into_another_document_isolation_has_no_unload_times(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    # A document of the old one's origin has its unload times, but not one that the policy puts in another agent cluster,
+    # which Chrome commits in another process (Chrome for Testing 157).
+    say = (
+        b"<!doctype html><script>onload = () => setTimeout(() => {"
+        b" const timing = performance.getEntriesByType('navigation')[0];"
+        b" postMessage.call(parent, [location.pathname, timing.unloadEventStart > 0, timing.unloadEventEnd > 0], '*');"
+        b" }, 0);</script>"
+    )
+    server.route("/a", say, "text/html")
+    server.route("/b", say, "text/html")
+    server.route("/b-dip", say, "text/html", [_DIP])
+    script = """(next) => new Promise((resolve) => {
+        const seen = [];
+        const frame = document.createElement('iframe');
+        addEventListener('message', function listen(e) {
+            seen.push(e.data);
+            if (seen.length === 1) {
+                frame.src = next;
+            } else {
+                removeEventListener('message', listen);
+                resolve(seen[1]);
+            }
+        });
+        frame.src = '/a';
+        document.documentElement.appendChild(frame);
+    })"""
+
+    with _open_page(session, server.page("/", _BLANK)) as page:
+        same = page.evaluate(f"({script})('/b')", timeout=TIMEOUT_SECONDS)
+        other = page.evaluate(f"({script})('/b-dip')", timeout=TIMEOUT_SECONDS)
+
+    assert [same, other] == [["/b", True, True], ["/b-dip", False, False]]
+
+
+def test_a_frame_whose_response_sandboxes_it_stays_out_of_its_parent_s_document_isolation(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    # Content-Security-Policy: sandbox gives Chrome's frame document an opaque origin, isolated in an agent cluster of its
+    # own, which its parent of the URL's origin cannot reach (Chrome for Testing 157). The Page does not make that
+    # origin yet, and gives the frame no isolation, as under COOP and COEP, but keeps it out of its parent's cluster.
+    server.route(
+        "/csp",
+        b"<!doctype html><title>c</title>",
+        "text/html",
+        [_DIP, ("Content-Security-Policy", "sandbox allow-scripts")],
+    )
+    script = """new Promise((resolve) => {
+        const frame = document.createElement('iframe');
+        frame.onload = () => resolve(frame.contentDocument === null);
+        frame.src = '/csp';
+        document.documentElement.appendChild(frame);
+    })"""
+
+    assert _evaluate(session, server.page("/", _BLANK, [_DIP]), script) is True

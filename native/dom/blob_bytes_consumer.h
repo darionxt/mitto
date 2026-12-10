@@ -1,3 +1,8 @@
+// Copyright 2016 The Chromium Authors
+// Copyright 2018 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The bytes of a Blob as a BytesConsumer, which Blob's stream() and a body of
 // a Blob read, as Blink's BlobBytesConsumer. Chrome reads a blob from the
 // browser into a data pipe that holds at most 2 MiB, and its bytes come from
@@ -39,6 +44,7 @@ class BlobBytesConsumer final : public BytesConsumer {
   Result BeginRead(base::span<const char>& buffer) override;
   Result EndRead(size_t read_size) override;
   std::optional<std::string> DrainAsBytes() override;
+  scoped_refptr<BlobDataHandle> DrainAsBlobDataHandle() override;
   void SetClient(BytesConsumer::Client* client) override;
   void ClearClient() override;
   void Cancel() override;

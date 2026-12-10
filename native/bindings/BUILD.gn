@@ -1,3 +1,7 @@
+# Copyright 2019 The Chromium Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file of Chromium's source tree.
+#
 # Blink's Web IDL database: the interfaces, dictionaries and other definitions
 # of every Web IDL file that Blink exposes to pages, in one file that says
 # nothing yet about how bindings are written. The bindings generator below reads
@@ -186,6 +190,8 @@ source_set("bindings") {
   sources = [
     "async_iterable.cc",
     "async_iterable.h",
+    "cross_origin_properties.cc",
+    "cross_origin_properties.h",
     "exception_context.cc",
     "exception_context.h",
     "exception_messages.cc",
@@ -215,8 +221,11 @@ source_set("bindings") {
     "script_function.h",
     "script_promise.cc",
     "script_promise.h",
+    "script_regexp.cc",
+    "script_regexp.h",
     "script_wrappable.cc",
     "script_wrappable.h",
+    "trusted_string.h",
     "v8_conversions.cc",
     "v8_conversions.h",
     "wrapper_type_info.h",

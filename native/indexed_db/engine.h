@@ -1,3 +1,9 @@
+// Copyright 2019 The Chromium Authors
+// Copyright 2013 The Chromium Authors
+// Copyright 2016 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // IndexedDB as Chrome's browser runs it, for one Session: the databases of
 // each storage key, their connections from every Page of the Session, the
 // requests to open and delete them, with versionchange and blocked across
@@ -218,7 +224,7 @@ class IndexedDbTransaction {
                          bool auto_increment);
   void DeleteObjectStore(int64_t object_store_id);
   void Put(int64_t object_store_id,
-           std::string value,
+           IndexedDbValue value,
            IDBKey key,
            IndexedDbPutMode mode,
            std::vector<IndexedDbIndexKeys> index_keys,
@@ -243,7 +249,7 @@ class IndexedDbTransaction {
   void CloseOpenCursors();
   void OnInactivityTimeout();
   bool DoPut(int64_t object_store_id,
-             std::string value,
+             IndexedDbValue value,
              IDBKey key,
              IndexedDbPutMode mode,
              std::vector<IndexedDbIndexKeys> index_keys,

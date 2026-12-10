@@ -1,3 +1,61 @@
+// Copyright (C) 2008 Apple Inc. All Rights Reserved.
+// Copyright (C) 2009 Torch Mobile, Inc. http://www.torchmobile.com/
+// Copyright (C) 2010 Google Inc. All Rights Reserved.
+// Copyright (C) 2008, 2010 Apple Inc. All Rights Reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+// 1. Redistributions of source code must retain the above copyright
+//    notice, this list of conditions and the following disclaimer.
+// 2. Redistributions in binary form must reproduce the above copyright
+//    notice, this list of conditions and the following disclaimer in the
+//    documentation and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE INC. ``AS IS'' AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+// PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL APPLE INC. OR
+// CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+// EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+// PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+// PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
+// OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright 2015 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// Copyright (C) 2013 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
 // Chrome's preload scanner: a second tokenizer that reads the document's
 // markup ahead of the parser, for the subresources that the elements to come
 // will ask for, and fetches them through the document's ResourceFetcher, so
@@ -23,6 +81,7 @@
 #include <vector>
 
 #include "base/memory/raw_ptr.h"
+#include "mitto/content_security_policy.h"
 #include "mitto/css/media_query_parser.h"
 #include "mitto/css/media_values.h"
 #include "mitto/dom/fetcher.h"
@@ -70,6 +129,12 @@ struct PreloadRequest {
   std::optional<float> resource_width;
   std::optional<float> resource_height;
   CrossOriginAttribute cross_origin = CrossOriginAttribute::kNotSet;
+  // SetScriptType(kModule): a module script's, or a modulepreload link's,
+  // which Start() fetches as a JavaScript module whatever its `as`, in mode
+  // cors with the credentials mode that its crossorigin gives a module, as
+  // FetchParameters::SetModuleScript() marks it, so that the module loader
+  // takes it.
+  bool module_script = false;
   FetchPriorityHint priority_hint = FetchPriorityHint::kAuto;
   // Its charset attribute, for a script or a style sheet.
   std::u16string charset;
@@ -78,7 +143,13 @@ struct PreloadRequest {
   // RenderBlockingBehavior::kBlocking.
   bool render_blocking = false;
   IntegrityMetadataSet integrity;
+  // Its element's nonce, which the document's policies take for its fetch,
+  // as of a script that the parser inserted.
+  std::u16string nonce;
   bool from_insertion_scanner = false;
+  // ResourceFetcher::kImageIsImageSet, for an image that a picture picked or
+  // that has a srcset candidate.
+  bool image_set = false;
   // Its initiator's name, as InitiatorFor() gives it: the element's tag,
   // "image" for SVG's image, or "css" for an import.
   std::u16string initiator_name;
@@ -144,9 +215,9 @@ class TokenPreloadScanner {
  public:
   enum class ScannerType { kMainDocument, kInsertion };
 
-  // For `document`, whose referrer policy, media values and pixel ratio it
-  // takes now, as Blink's CachedDocumentParameters and MediaValuesCached
-  // keep them.
+  // For `document`, whose referrer policy, media values, pixel ratio and
+  // Content-Security-Policies it takes now, as Blink's
+  // CachedDocumentParameters and MediaValuesCached keep them.
   TokenPreloadScanner(Document& document, ScannerType scanner_type);
   TokenPreloadScanner(const TokenPreloadScanner&) = delete;
   TokenPreloadScanner& operator=(const TokenPreloadScanner&) = delete;
@@ -189,6 +260,9 @@ class TokenPreloadScanner {
   std::vector<ForeignContentType> foreign_content_stack_;
   PictureData picture_data_;
   GURL predicted_base_element_url_;
+  // The policies of the document's execution context, whose base-uri a
+  // predicted base URL has to pass.
+  std::vector<network::ContentSecurityPolicy> content_security_policy_;
   CssPreloadScanner css_scanner_;
 };
 
@@ -220,6 +294,7 @@ class HtmlPreloadScanner {
   Result Scan(const GURL& starting_base_url);
 
  private:
+  const bool scripting_flag_;
   std::unique_ptr<HtmlTokenizer> tokenizer_;
   TokenPreloadScanner scanner_;
 };

@@ -1,3 +1,30 @@
+// Copyright (C) 2012 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+//
+// 1.  Redistributions of source code must retain the above copyright
+//     notice, this list of conditions and the following disclaimer.
+// 2.  Redistributions in binary form must reproduce the above copyright
+//     notice, this list of conditions and the following disclaimer in the
+//     documentation and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE AND ITS CONTRIBUTORS "AS IS" AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+// WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+// DISCLAIMED. IN NO EVENT SHALL APPLE OR ITS CONTRIBUTORS BE LIABLE FOR ANY
+// DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+// (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+// LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+// ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
+// THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright 2021 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The HTML Standard's dialog element: show(), showModal(), close() and
 // requestClose() with their beforetoggle, toggle, cancel and close events, as
 // Blink's HTMLDialogElement fires them. Without layout, focus or input, a
@@ -50,6 +77,26 @@ class HTMLDialogElement final : public HTMLElement {
   void RequestClose(const std::optional<std::u16string>& return_value,
                     bindings::ExceptionState& exception_state);
 
+  // What showModal(), close() and requestClose() do for `invoker`, the
+  // element whose command runs them, or null, which their beforetoggle and
+  // toggle events take as their source, as Blink's showModal(), close() and
+  // RequestCloseInternal() take it. ShowModalInternal() throws nothing for a
+  // null `exception_state`.
+  void ShowModalInternal(Element* invoker,
+                         bindings::ExceptionState* exception_state);
+  void CloseInternal(const std::optional<std::u16string>& return_value,
+                     Element* invoker);
+  void RequestCloseInternal(const std::optional<std::u16string>& return_value,
+                            Element* invoker);
+
+  // HTMLElement's: the dialog commands, show-modal, close and request-close,
+  // as Blink's, with its console messages for those that do nothing. A
+  // command's return value is its button's value attribute.
+  bool IsValidBuiltinCommand(HTMLElement& invoker,
+                             CommandEventType command) override;
+  bool HandleCommandInternal(HTMLElement& invoker,
+                             CommandEventType command) override;
+
   // Whether it has the open attribute.
   bool IsOpen() const;
   // Whether showModal() opened it, which :modal matches, until close() or a
@@ -68,15 +115,17 @@ class HTMLDialogElement final : public HTMLElement {
   enum class ClosedByState { kAny, kCloseRequest, kNone };
 
   ClosedByState ClosedByStateOf() const;
-  // Blink's IsOpenAndActive(): open, connected and in a document that has a
-  // window, as only such a document of a Page is fully active.
+  // Blink's IsOpenAndActive(): open, connected and in an active document.
   bool IsOpenAndActive() const;
+  // Document::IsActive(): a document of a window whose context the Page still
+  // runs, which one that its frame left is not, as popovers have it.
+  bool IsDocumentActive() const;
   // Fires beforetoggle, cancelable when opening, and returns false if that
   // was canceled or, when opening, the dialog opened meanwhile or a modal one
   // left its document. Otherwise queues toggle as Blink does: in a task of
   // the DOM manipulation task source that replaces the one still to fire and
   // keeps its old state.
-  bool DispatchToggleEvents(bool opening, bool as_modal);
+  bool DispatchToggleEvents(bool opening, Element* source, bool as_modal);
   void DispatchPendingToggleEvent();
   // close fires at the next animation frame, before its callbacks, and only
   // for a document that has a window.
@@ -95,6 +144,9 @@ class HTMLDialogElement final : public HTMLElement {
 
   std::u16string return_value_;
   std::optional<std::u16string> request_close_return_value_;
+  // The invoker of the requestClose() that its close watcher runs, weak as in
+  // Blink, so that a request that a listener canceled keeps nothing alive.
+  cppgc::WeakMember<Element> request_close_source_element_;
   bool is_modal_ = false;
   // close() runs, so that removing the open attribute does nothing else.
   bool is_closing_ = false;

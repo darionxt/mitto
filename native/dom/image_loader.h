@@ -1,13 +1,42 @@
-// The loader of an img's or an SVG image's image, as Blink's ImageLoader runs
-// the HTML Standard's "update the image data": the URL it chose, a microtask
-// before the fetch unless the image is in the list of available images, the
-// document's load event held back meanwhile, load or error from a task once
-// the fetch ends, complete, and decode()'s promises. An SVG image fires its
-// events as Blink's SVGImageLoader does.
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+// Copyright (C) 2004, 2009 Apple Inc. All rights reserved.
+// Copyright (C) 2004, 2005, 2006, 2007, 2009, 2010 Apple Inc. All rights
+// reserved.
+// Copyright (C) 2005, 2005 Alexander Kellett <lypanov@kde.org>
+// Copyright (C) 2008 Rob Buis <buis@kde.org>
+// Copyright (C) 2004, 2005, 2006, 2007, 2010 Apple Inc. All rights reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
+// The loader of an img's, an SVG image's, an image input's, or an object's or
+// an embed's image, as Blink's ImageLoader runs the HTML Standard's "update
+// the image data": the URL it chose, a microtask before the fetch unless the
+// image is in the list of available images or the element is an object or an
+// embed, the document's load event held back meanwhile, load or error from a
+// task once the fetch ends, complete, and decode()'s promises. An SVG image
+// fires its events as Blink's SVGImageLoader does, and an image input tells
+// its type of the image's end as Blink's HTMLImageLoader does, which also
+// fires error at an object for a status of 400 or more, and has it show its
+// fallback content then, or load what came as its type.
 //
 // Upstream: third_party/blink/renderer/core/loader/image_loader.h
 // Upstream: third_party/blink/renderer/core/loader/image_loader.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_image_loader.cc
+// Upstream: third_party/blink/renderer/core/html/html_image_loader.cc
 
 #ifndef MITTO_DOM_IMAGE_LOADER_H_
 #define MITTO_DOM_IMAGE_LOADER_H_
@@ -36,6 +65,8 @@ class ExceptionState;
 class Document;
 class Element;
 class HTMLImageElement;
+class HTMLInputElement;
+class HTMLPlugInElement;
 class SVGImageElement;
 class Window;
 
@@ -57,6 +88,9 @@ class ImageLoader final : public cppgc::GarbageCollected<ImageLoader>,
 
   explicit ImageLoader(HTMLImageElement& element);
   explicit ImageLoader(SVGImageElement& element);
+  explicit ImageLoader(HTMLInputElement& element);
+  // An object's or an embed's.
+  explicit ImageLoader(HTMLPlugInElement& element);
   ImageLoader(const ImageLoader&) = delete;
   ImageLoader& operator=(const ImageLoader&) = delete;
   ~ImageLoader();
@@ -73,7 +107,9 @@ class ImageLoader final : public cppgc::GarbageCollected<ImageLoader>,
 
   bool ImageComplete() const { return image_complete_; }
   Resource* GetContent() const { return image_content_.Get(); }
-  bool HadError() const { return !failed_load_url_.empty(); }
+  bool HadError() const {
+    return !failed_load_url_.empty() || redirect_blocked_;
+  }
   // Whether an update, a load, a load or error event or a decode waits.
   bool HasPendingActivity() const;
   // Whether the image is available or still loading, as the HTML Standard's
@@ -93,6 +129,9 @@ class ImageLoader final : public cppgc::GarbageCollected<ImageLoader>,
     image_content_for_image_document_ = &content;
   }
 
+  // Drops the image, and the load or error event that waits.
+  void ClearImage();
+
   // ResourceClient:
   void NotifyFinished(Resource& resource) override;
   void DataReceived(Resource& resource) override;
@@ -104,6 +143,15 @@ class ImageLoader final : public cppgc::GarbageCollected<ImageLoader>,
   enum class UpdateType {
     kAsync,
     kSync,
+  };
+
+  // The element whose image it loads.
+  enum class ElementKind {
+    kImg,
+    kSvgImage,
+    kInput,
+    kObject,
+    kEmbed,
   };
 
   // Blink's LazyImageLoadState.
@@ -121,9 +169,18 @@ class ImageLoader final : public cppgc::GarbageCollected<ImageLoader>,
   void RunMicroTask(uint64_t task, UpdateFromElementBehavior behavior);
   void UpdateImageState(Resource* new_image_content);
   void SetImageWithoutConsideringPendingLoadEvent(Resource* new_image_content);
-  void ClearImage();
+  void ClearFailedUrl() {
+    failed_load_url_.clear();
+    redirect_blocked_ = false;
+  }
   GURL ImageSourceToUrl(const std::optional<std::u16string>& source) const;
   bool ShouldLoadImmediately(const GURL& url) const;
+  // CanReuseFromListOfAvailableImages(): the document has the image of `url`
+  // without an error, fetched as the element would fetch it.
+  bool IsInListOfAvailableImages(const GURL& url) const;
+  bool IsPluginElement() const {
+    return kind_ == ElementKind::kObject || kind_ == ElementKind::kEmbed;
+  }
   void QueuePendingErrorEvent();
   void QueuePendingLoadEvent();
   void CancelPendingLoadEvent();
@@ -138,11 +195,15 @@ class ImageLoader final : public cppgc::GarbageCollected<ImageLoader>,
   bool IsDocumentActive() const;
   // What the element gives, as Blink asks it of Element and of
   // HTMLImageElement: the URL srcset chose or src for an img, href for an
-  // SVG image, and the attributes of the request, which any element has.
+  // SVG image, data for an object, src for an image input and an embed, and
+  // the attributes of the request, which any element has.
   std::optional<std::u16string> ImageSourceURL() const;
   bool HasLazyLoadingAttribute() const;
   void DispatchLoadEvent();
   void DispatchErrorEvent();
+  // HTMLImageLoader::NoImageResourceToLoad(): an image input with no image to
+  // load shows its alt text, which an input always has.
+  void NoImageResourceToLoad();
   // LazyImageHelper::StartMonitoring(): a Page has no layout, so each lazy
   // image comes near the viewport at the next rendering opportunity, as the
   // owner chose.
@@ -157,8 +218,7 @@ class ImageLoader final : public cppgc::GarbageCollected<ImageLoader>,
   class ScopedKeepAliveUpdate;
 
   cppgc::Member<Element> element_;
-  // Whether the element is an SVG image, and not an img.
-  const bool svg_image_;
+  const ElementKind kind_;
   cppgc::Persistent<Element> keep_alive_;
   // The window whose context going lets the element go.
   cppgc::WeakMember<Window> keep_alive_window_;
@@ -167,6 +227,9 @@ class ImageLoader final : public cppgc::GarbageCollected<ImageLoader>,
   // The URL whose load failed an access check, which is not loaded again
   // until src changes.
   std::u16string failed_load_url_;
+  // Whether a redirect was blocked, whose target, which the Page does not
+  // hear of, is the URL that failed, so that the source loads again.
+  bool redirect_blocked_ = false;
   bool image_complete_ = true;
   LazyImageLoadState lazy_image_load_state_ = LazyImageLoadState::kNone;
   // Which monitoring is current, so that one that stopped does nothing.

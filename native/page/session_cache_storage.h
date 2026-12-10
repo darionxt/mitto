@@ -1,3 +1,7 @@
+// Copyright 2014 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The Cache API of a context through the Page's Session: of the Page's
 // documents on the main thread, one after another, or of a dedicated worker on
 // its thread. Each question goes over the channel with a number that the
@@ -18,6 +22,7 @@
 #include <memory>
 #include <set>
 #include <string>
+#include <vector>
 
 #include "base/functional/callback.h"
 #include "base/memory/scoped_refptr.h"
@@ -116,6 +121,8 @@ class SessionCacheStorage final : public CacheStorageHost {
   uint64_t host_ = 0;
   std::map<uint64_t, Answer> questions_;
   std::map<uint64_t, std::string> put_bodies_;
+  // The put bodies of each batch that waits for its answer, by its question.
+  std::map<uint64_t, std::vector<uint64_t>> batch_bodies_;
   std::map<uint64_t, StoredBody> stored_bodies_;
   // The caches that the Session opened for the context.
   std::set<uint64_t> caches_;

@@ -10,6 +10,7 @@ here stand in for the library on macOS and Linux, where the channel is a socket,
 which cannot load the library into Python. tests/test_page_process.py tests the two together on every Host.
 """
 
+import base64
 import json
 import os
 import re
@@ -24,6 +25,7 @@ from typing import Any
 import pytest
 
 from mitto._persona import ENGINE_RELEASE_PERSONA, load_persona
+from tests.page_protocol import NATIVE, hashed_files, protocol_version
 from tools.parity import BASELINES_DIRECTORY
 
 _PROGRAM_ENV_VAR = "MITTO_PAGE_PROGRAM"
@@ -117,6 +119,12 @@ def test_a_timer_that_a_later_task_sets_keeps_the_program_running(program: Path)
     assert _evaluate(program, script) == "2"
 
 
+def test_string_of_the_result_runs_while_the_window_has_its_constructs(program: Path) -> None:
+    # String() of what the script gave may run its script, before the window goes: an interface object that it reads
+    # for the first time then is still there, where it would give undefined once the window had gone.
+    assert _evaluate(program, "({toString() { return new TextEncoder().encoding; }})") == "utf-8"
+
+
 def test_a_script_that_throws_prints_what_it_threw(program: Path) -> None:
     result = _run(program, "throw new TypeError('no ' + 'good')")
 
@@ -158,7 +166,6 @@ _DOCUMENT_COMMITTED = 70
 _SAME_DOCUMENT_NAVIGATION = 71
 _DOCUMENT_STORED = 282
 _EVICT_DOCUMENT = 286
-_PROTOCOL_VERSION = 37
 _MAX_PAYLOAD_SIZE = 16 * 1024 * 1024
 _PAGE_REFUSED = 1
 # What a Machine drawn from the table and an en-US Persona start a Page with.
@@ -273,9 +280,21 @@ class _Session:
             else:
                 return message_type, payload
 
+    def page_version(self) -> int:
+        """Return the version of the messages that the Page's hello, its first message, speaks."""
+        message_type, payload = self.receive()
+        assert message_type == _HELLO
+        (version,) = struct.unpack("<I", payload)
+        return version
+
+    def hello(self) -> int:
+        """Speak the Page's version of the messages back to it, as a library of the same tree does, and return it."""
+        version = self.page_version()
+        self.send(_HELLO, struct.pack("<I", version))
+        return version
+
     def start(self, start: dict[str, object] = _DEFAULT_START) -> None:
-        assert self.receive() == (_HELLO, struct.pack("<I", _PROTOCOL_VERSION))
-        self.send(_HELLO, struct.pack("<I", _PROTOCOL_VERSION))
+        self.hello()
         self.send(_START, json.dumps(start).encode())
 
     def evaluate(self, script: str, call: int = 1) -> tuple[bool, str]:
@@ -671,13 +690,28 @@ def test_a_page_refuses_a_start_that_is_not_what_a_machine_gives(
     assert session.refusal() == why
 
 
-def test_a_page_refuses_another_version_of_the_messages(session: _Session) -> None:
-    assert session.receive()[0] == _HELLO
-    session.send(_HELLO, struct.pack("<I", 99))
+def test_a_page_speaks_the_version_that_this_trees_message_files_give(session: _Session, tmp_path: Path) -> None:
+    # The Page program under test comes from this tree, so its hello carries what the build works out from these files.
+    assert session.page_version() == protocol_version(NATIVE, hashed_files(), tmp_path)
 
-    assert (
-        session.refusal() == f"the library speaks version 99 of the messages, and the Page speaks {_PROTOCOL_VERSION}"
+
+def test_a_page_refuses_another_version_of_the_messages(session: _Session) -> None:
+    version = session.page_version()
+    other = (version + 1) % 2**32
+    session.send(_HELLO, struct.pack("<I", other))
+
+    assert session.refusal() == (
+        f"the library speaks version 0x{other:08x} of the messages, and the Page speaks 0x{version:08x}"
     )
+
+
+def test_a_page_refuses_a_second_hello(session: _Session) -> None:
+    version = session.hello()
+    session.send(_START, json.dumps(_DEFAULT_START).encode())
+
+    session.send(_HELLO, struct.pack("<I", version))
+
+    assert session.refusal() == "a second hello"
 
 
 @pytest.mark.parametrize(
@@ -687,7 +721,6 @@ def test_a_page_refuses_another_version_of_the_messages(session: _Session) -> No
         pytest.param(_EVALUATED, struct.pack("<QB", 1, 0), "message type 5 only goes to a Session", id="wrong-way"),
         pytest.param(_CONSOLE, b"\x02log", "message type 6 only goes to a Session", id="console-wrong-way"),
         pytest.param(_UNCAUGHT_ERROR, b"no", "message type 7 only goes to a Session", id="uncaught-wrong-way"),
-        pytest.param(_HELLO, struct.pack("<I", _PROTOCOL_VERSION), "a second hello", id="second-hello"),
         pytest.param(_START, b"[]", "a start that is not a JSON object", id="start-not-object"),
         pytest.param(_EVALUATE, b"\x01", "a script of 1 bytes", id="short-script"),
         pytest.param(_EVICT_DOCUMENT, struct.pack("<Q", 0), "an eviction of document 0", id="eviction-of-none"),
@@ -704,8 +737,7 @@ def test_a_page_refuses_a_message_it_does_not_know_and_says_why(
 
 
 def test_a_page_refuses_a_script_before_its_start(session: _Session) -> None:
-    assert session.receive()[0] == _HELLO
-    session.send(_HELLO, struct.pack("<I", _PROTOCOL_VERSION))
+    session.hello()
     session.send(_EVALUATE, struct.pack("<Q", 1) + b"1")
 
     assert session.refusal() == "a script came before the start"
@@ -773,7 +805,12 @@ _COOKIE_STORE_COOKIES = 22
 _COOKIE_STORE_STORED = 23
 _COOKIE_STORE_CHANGE = 24
 _BROADCAST_RECEIVED = 26
+_UPLOAD_PROGRESS = 221
+_UPLOAD_PROGRESS_TAKEN = 222
+_PERMISSIONS_POLICY = 251
 _ISOLATION = 300
+_AGENT_CLUSTER_REQUEST = 301
+_REDIRECT = 320
 _BODY_WINDOW = 64 * 1024
 _SCRIPT_KIND = 1
 _FAVICON_KIND = 12
@@ -804,19 +841,34 @@ def _request(
     referrer_policy: int = 0,
     priority: int = 0,
     referrer: str = "",
+    expected_public_keys: tuple[bytes, ...] = (),
+    source_url: str = "",
+    source_location: tuple[int, int] = (0, 0),
+    upgrade_if_insecure: bool = False,
+    ping_from: bool = False,
 ) -> bytes:
     """The payload of a Request of the navigation's document: its number, Kind, flags, mode (same-origin, `mode`, or the
-    kind's own), credentials mode, referrer policy and priority, the kind's own incremental, no target, its URL, method,
-    lines and referrer, and its body, if it has one."""
+    kind's own), credentials mode, referrer policy and priority, the kind's own incremental, the default cache and
+    redirect modes, no target, its URL, method, lines and referrer, the public keys that its integrity metadata expects,
+    each after its size, no form submission, a source location of `source_url` at `source_location`'s line and column,
+    whether the Session upgrades its redirects to `http:` URLs, whether it sends Ping-From, and its body, if it has
+    one."""
     has_body = b"\x00" if body is None else b"\x01" + body
+    keys = bytes([len(expected_public_keys)]) + b"".join(bytes([len(key)]) + key for key in expected_public_keys)
     return (
         _DOCUMENT
         + struct.pack("<QBB", number, kind, flags)
-        + struct.pack("<BBBBBQ", 2 if same_origin else mode, credentials, referrer_policy, priority, 0, 0)
+        + struct.pack("<BBBBBBBQ", 2 if same_origin else mode, credentials, referrer_policy, priority, 0, 0, 0, 0)
         + _sized(url.encode())
         + _sized(method.encode())
         + _sized(headers.encode())
         + _sized(referrer.encode())
+        + keys
+        + b"\x00"
+        + _sized(source_url.encode())
+        + struct.pack("<II", *source_location)
+        + bytes([upgrade_if_insecure])
+        + bytes([ping_from])
         + has_body
     )
 
@@ -827,11 +879,25 @@ def _timing(
     received_bytes: int = 0,
     redirect_count: int = 0,
     ends: tuple[int, int, int] = (0, 0, 0),
+    padding: int = 0,
+    *,
+    posted: int = 0,
 ) -> bytes:
     """The Performance Timeline's part of a response: //net's ten times of its last hop, its six flags (socket reused,
-    TAO passed, validated, cross-origin redirect, Critical-CH restart, opaque), the bytes that had come, its redirects,
-    and when its first hop started, its last redirect ended and the navigation restarted for Critical-CH."""
-    return struct.pack("<10q6BqI3q", *times, *flags, received_bytes, redirect_count, *ends)
+    TAO passed, validated, cross-origin redirect, Critical-CH restart, opaque) and whether its last hop was a POST, the
+    bytes that had come, its redirects, and when its first hop started, its last redirect ended and the navigation
+    restarted for Critical-CH. Then an opaque response's padding."""
+    return struct.pack("<10q7BqI3qq", *times, *flags, posted, received_bytes, redirect_count, *ends, padding)
+
+
+def _agent_cluster_request(number: int, url: str, value: int = 0) -> bytes:
+    """The payload of an Agent cluster request: the navigation, the Origin-Agent-Cluster that its response asks for in
+    the low two bits (none, ?1 or ?0), and 4 if the Session refused it after it picked the frame host, then its URL."""
+    return struct.pack("<QB", number, value) + url.encode()
+
+
+def _ask_for_agent_cluster(session: _Session, number: int, url: str, value: int = 0) -> None:
+    session.send(_AGENT_CLUSTER_REQUEST, _agent_cluster_request(number, url, value))
 
 
 def _respond(
@@ -848,9 +914,17 @@ def _respond(
     connection: tuple[int, float] = (0, 0.0),
     timing: bytes | None = None,
     referrer: str = "",
+    sniffed_mime_type: str = "",
+    navigation: bool | None = None,
+    agent_cluster: int = 0,
 ) -> None:
     """Send the start of a response: for the navigation, `connection` is the rtt and downlink of its document, and
-    `referrer` the Referer that its last hop sent."""
+    `referrer` the Referer that its last hop sent; `sniffed_mime_type` the type that the Session sniffed, if any.
+
+    A navigation's response, which request 0 is unless `navigation` says otherwise, comes after its agent cluster
+    request, whose byte is `agent_cluster`."""
+    if number == 0 if navigation is None else navigation:
+        _ask_for_agent_cluster(session, number, url, agent_cluster)
     lines = f"Content-Type: {content_type}\n{headers}".encode()
     session.send(
         _RESPONSE_STARTED,
@@ -861,6 +935,9 @@ def _respond(
         + _sized(b"http/1.1")
         + _sized(b"unknown")
         + _sized(referrer.encode())
+        + _sized(sniffed_mime_type.encode())
+        # No digests that an Unencoded-Digest line asserts.
+        + b"\x00"
         + lines,
     )
 
@@ -928,7 +1005,7 @@ def test_a_page_tells_its_session_of_each_document_before_anything_the_document_
 
     # about:blank's first, as the Page's initial document, then the navigation's, each before its own messages.
     assert session.receive()[0] == _CREDIT
-    assert session.documents == [struct.pack("<QBQ", 1, 0, 0), struct.pack("<QBQQ", 2, 1, 0, 0)]
+    assert session.documents == [struct.pack("<QBBQ", 1, 0, 0, 0), struct.pack("<QBBQQ", 2, 1, 0, 0, 0)]
     assert session.receive() == (_REQUEST, _request(1, _SCRIPT_KIND, "http://www.example.test/app.js"))
     assert session.close() == 0
 
@@ -976,6 +1053,7 @@ _FETCH_KIND = 2
 _NAVIGATION_KIND = 3
 _CANCEL = 17
 _ERR_ABORTED = -3
+_ERR_BLOCKED_BY_RESPONSE = -27
 
 
 def _loaded(session: _Session, url: str = _DOCUMENT_URL, connection: tuple[int, float] = (0, 0.0)) -> None:
@@ -1037,6 +1115,8 @@ def test_a_page_keeps_local_storage_in_its_session(session: _Session) -> None:
     assert payload == struct.pack("<Q", 1) + _storage_source(token, _DOCUMENT_URL) + _sized(_LATIN_1 + b"n") + (
         _LATIN_1 + b"\xe9"
     )
+    # A listener of storage events makes the window's Storage objects, as Blink's does, so sessionStorage's area is bound.
+    assert session.receive() == (_STORAGE_BIND, _DOCUMENT + struct.pack("<QBQ", 2, 2, 3))
     assert session.evaluated() == (2, False, '"é"')
 
     # Another Page's change reaches the window, and one for the observer that the read replaced does not.
@@ -1255,6 +1335,98 @@ def test_a_fetch_asks_the_session_for_what_its_script_gives_and_resolves_with_th
     assert session.close() == 0
 
 
+def test_a_page_takes_a_response_whose_sniffed_type_is_the_longest_that_chrome_sniffs(session: _Session) -> None:
+    # net::SniffMimeType() gives OOXML's presentation type, of 73 characters, for a held-back response.
+    session.start()
+    _loaded(session)
+    session.send(_EVALUATE, struct.pack("<Q", 1) + b"fetch('/deck').then(r => r.text())")
+    assert session.receive()[0] == _REQUEST
+    _respond(
+        session,
+        1,
+        "http://www.example.test/deck",
+        "application/octet-stream",
+        sniffed_mime_type="application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    )
+    _body(session, 1, b"PK")
+    assert session.receive() == (_CREDIT, struct.pack("<QI", 1, 2))
+    _end(session, 1)
+    assert session.evaluated() == (1, False, '"PK"')
+    assert session.close() == 0
+
+
+def test_a_document_takes_the_mime_type_that_the_session_sniffed(session: _Session) -> None:
+    # URLLoader::DidRead() gives the head the type that it sniffed, which Blink's document takes in place of the
+    # Content-Type line's: HTML, here, for text/plain.
+    session.start()
+    _respond(session, 0, _DOCUMENT_URL, "text/plain", sniffed_mime_type="text/html")
+    _body(session, 0, b"<link rel=icon href='data:,'><p>fetch</p>")
+    assert session.receive()[0] == _CREDIT
+    _end(session, 0)
+    assert session.receive() == (_LOADED, _DOCUMENT)
+    session.send(
+        _EVALUATE, struct.pack("<Q", 1) + b"document.contentType + ' ' + document.querySelector('p').localName"
+    )
+    assert session.evaluated() == (1, False, '"text/html p"')
+    assert session.close() == 0
+
+
+_WORKER_KIND = 9
+_WORKER_STARTED = 100
+_CONTEXT_GONE = 101
+
+
+def test_a_fetch_that_a_worker_starts_as_it_closes_reaches_the_session_before_the_worker_goes(
+    session: _Session,
+) -> None:
+    # Whether the network sends it before the Session lets the worker's request go is a race, in Chrome too, whose
+    # POST reached its server each time. What the Page owes is the order: the request before the worker's end.
+    session.start()
+    _loaded(session)
+    session.send(_EVALUATE, struct.pack("<Q", 1) + b"new Worker('/closing.js'); 'started'")
+    script = b"fetch('/beacon', { method: 'POST', body: 'kept' }); close();"
+    # What came of anything but the document, in order: the worker's start, its requests, any cancel and its end. A
+    # cancel before the end would let the Session abort the POST before it heard that the worker went.
+    seen: list[tuple[object, ...]] = []
+    while not seen or seen[-1][0] != "gone":
+        message_type, payload = session.receive()
+        context = payload[:8]
+        if message_type == _REQUEST and context == _DOCUMENT and payload[16] == _WORKER_KIND:
+            number = struct.unpack_from("<Q", payload, 8)[0]
+            _respond(session, number, "http://www.example.test/closing.js", "text/javascript")
+            _body(session, number, script)
+            _end(session, number)
+        elif message_type == _WORKER_STARTED:
+            seen.append(("started", context))
+        elif message_type == _REQUEST and context != _DOCUMENT:
+            # Its URL, method, lines and referrer follow its number, Kind, flags and the 15 bytes of its mode and the
+            # rest, each with its size, then its count of expected public keys, none here, no form submission, no
+            # source location, no upgrade and no Ping-From, whether it has a body, and the body.
+            fields: list[bytes] = []
+            at = 33
+            for _ in range(4):
+                size = struct.unpack_from("<I", payload, at)[0]
+                fields.append(payload[at + 4 : at + 4 + size])
+                at += 4 + size
+            number = struct.unpack_from("<Q", payload, 8)[0]
+            assert payload[at : at + 16] == bytes(16)
+            seen.append(("request", context, number, payload[16], fields[0], fields[1], payload[at + 16 :]))
+        elif message_type == _CANCEL:
+            seen.append(("cancel", struct.unpack("<Q", payload)[0]))
+        elif message_type == _CONTEXT_GONE:
+            seen.append(("gone", context))
+
+    assert [event[0] for event in seen] == ["started", "request", "gone"]
+    worker = seen[0][1]
+    number = seen[1][2]
+    assert seen == [
+        ("started", worker),
+        ("request", worker, number, _FETCH_KIND, b"http://www.example.test/beacon", b"POST", b"\x01kept"),
+        ("gone", worker),
+    ]
+    assert session.close() == 0
+
+
 @pytest.mark.parametrize("when", ["response", "end"])
 def test_a_fetch_that_page_code_aborts_while_its_promise_resolves_outlives_the_call(
     session: _Session, when: str
@@ -1379,17 +1551,23 @@ def test_a_fetchs_request_init_reaches_the_session_in_its_request(session: _Sess
     assert session.close() == 0
 
 
-def test_a_broadcast_from_another_page_reaches_only_the_channels_of_its_origin(session: _Session) -> None:
-    # The Session names the origin of the Page that sent it. A channel that it reaches fires an event, whatever its
-    # bytes read back as.
+def test_a_broadcast_from_another_page_reaches_only_the_channels_of_its_storage_key(session: _Session) -> None:
+    # The Session names the storage key of the context that sent it, which for a frame under another site's document has
+    # that site. A channel that it reaches fires an event, whatever its bytes read back as.
     session.start()
     _loaded(session)
     assert session.evaluate(
         "window.heard = []; const channel = new BroadcastChannel('news');"
         " channel.onmessage = channel.onmessageerror = (e) => heard.push(e.type); 'listening'"
     ) == (False, '"listening"')
-    for origin in (b"http://elsewhere.test", b"http://www.example.test"):
-        session.send(_BROADCAST_RECEIVED, _sized(origin) + _sized(b"news") + b"\x00" + b"not a value")
+    for key in (
+        b"http://elsewhere.test/",
+        b"http://www.example.test/^0http://elsewhere.test",
+        b"http://www.example.test/^31",
+        b"http://www.example.test",
+        b"http://www.example.test/",
+    ):
+        session.send(_BROADCAST_RECEIVED, _sized(key) + _sized(b"news") + b"\x00" + b"not a value")
 
     assert session.evaluate("new Promise((resolve) => setTimeout(() => resolve(heard.length), 50))", call=2) == (
         False,
@@ -1421,6 +1599,113 @@ def test_a_no_store_fetchs_body_gets_credit_only_once_a_script_reads_it(session:
     _end(session, 1)
     assert session.evaluated() == (2, False, str(_BODY_WINDOW + 10))
     assert session.close() == 0
+
+
+def test_a_requests_integrity_carries_its_public_keys_to_the_session(session: _Session) -> None:
+    # Each Ed25519 key of 32 bytes goes once, in its order, base64url too, and keys of any other size go as one empty
+    # entry, which asks for a signature that none can give. A hash goes as nothing.
+    key_a = bytes(range(32))
+    key_b = bytes(range(32, 64))
+    a = base64.b64encode(key_a).decode()
+    b = base64.urlsafe_b64encode(key_b).decode().rstrip("=")
+    integrity = f"ed25519-{a} sha256-abc ed25519-{a} ed25519-AAAA ed25519-{b} ed25519-AAAAAAAA"
+    session.start()
+    _loaded(session)
+    session.send(
+        _EVALUATE,
+        struct.pack("<Q", 1)
+        + f"fetch('/a', {{integrity: '{integrity}'}}).catch(() => null);"
+        f" document.body.append(Object.assign(document.createElement('script'),"
+        f" {{src: '/s.js', integrity: 'ed25519-{a}'}})); null".encode(),
+    )
+
+    assert session.receive() == (
+        _REQUEST,
+        _request(1, _FETCH_KIND, "http://www.example.test/a", expected_public_keys=(key_a, key_b, b"")),
+    )
+    assert session.receive() == (
+        _REQUEST,
+        _request(2, _SCRIPT_KIND, "http://www.example.test/s.js", priority=3, expected_public_keys=(key_a,)),
+    )
+    assert session.evaluated() == (1, False, "null")
+    for number in (1, 2):
+        _end(session, number, -2)
+    assert session.close() == 0
+
+
+def test_an_xml_http_request_hears_how_its_body_goes(session: _Session) -> None:
+    session.start()
+    _loaded(session)
+    script = """
+      window.log = [];
+      const xhr = new XMLHttpRequest();
+      for (const type of ['loadstart', 'progress', 'load', 'loadend']) {
+        xhr.upload.addEventListener(type, (e) => log.push(`${type} ${e.loaded}/${e.total}`));
+      }
+      xhr.addEventListener('progress', (e) => log.push(`response ${e.loaded}/${e.total}`));
+      xhr.open('POST', '/upload');
+      xhr.send('0123456789');
+      null
+    """
+    session.send(_EVALUATE, struct.pack("<Q", 1) + script.encode())
+    message_type, payload = session.receive()
+    # Kind xhr, with a forced preflight because the upload has listeners, and no other flag, and a body whose upload the
+    # Page hears of.
+    assert (message_type, payload[8:18]) == (_REQUEST, struct.pack("<QBB", 1, 8, 1))
+    assert payload.endswith(b"\x020123456789")
+    assert session.evaluated() == (1, False, "null")
+
+    for position in (4, 10):
+        session.send(_UPLOAD_PROGRESS, struct.pack("<QQQ", 1, position, 10))
+        assert session.receive() == (_UPLOAD_PROGRESS_TAKEN, struct.pack("<Q", 1))
+    _respond(session, 1, "http://www.example.test/upload", "text/plain", headers="Content-Length: 2\n")
+    _body(session, 1, b"ok")
+    _end(session, 1)
+    session.send(_EVALUATE, struct.pack("<Q", 2) + b"log.join()")
+
+    assert session.receive() == (_CREDIT, struct.pack("<QI", 1, 2))
+    assert session.evaluated() == (
+        2,
+        False,
+        '"loadstart 0/10,progress 4/10,progress 10/10,load 10/10,loadend 10/10,response 2/2"',
+    )
+    assert session.close() == 0
+
+
+@pytest.mark.parametrize(
+    "script",
+    [
+        pytest.param(b"fetch('/a', {method: 'POST', body: 'x'}); null", id="fetch"),
+        pytest.param(b"const xhr = new XMLHttpRequest(); xhr.open('POST', '/a'); xhr.send('x'); null", id="no upload"),
+        pytest.param(
+            b"const xhr = new XMLHttpRequest(); xhr.open('POST', '/a'); xhr.upload; xhr.send(); null", id="no body"
+        ),
+    ],
+)
+def test_a_page_refuses_the_upload_progress_of_a_request_that_asked_for_none(session: _Session, script: bytes) -> None:
+    session.start()
+    _loaded(session)
+    session.send(_EVALUATE, struct.pack("<Q", 1) + script)
+    message_type, payload = session.receive()
+    assert message_type == _REQUEST
+    assert payload.endswith((b"\x01x", b"\x00"))
+    assert session.evaluated() == (1, False, "null")
+
+    session.send(_UPLOAD_PROGRESS, struct.pack("<QQQ", 1, 1, 1))
+
+    assert session.refusal() == "upload progress of request 1, which hears of none"
+
+
+def test_a_page_refuses_the_upload_progress_of_a_synchronous_request(session: _Session) -> None:
+    session.start()
+    _loaded(session)
+    script = b"const xhr = new XMLHttpRequest(); xhr.open('POST', '/a', false); xhr.upload; xhr.send('x'); null"
+    session.send(_EVALUATE, struct.pack("<Q", 1) + script)
+    assert session.receive()[0] == _REQUEST
+
+    session.send(_UPLOAD_PROGRESS, struct.pack("<QQQ", 1, 1, 1))
+
+    assert session.refusal() == "upload progress of request 1, which hears of none"
 
 
 def test_a_fetchs_body_gets_credit_once_blink_would_buffer_it(session: _Session) -> None:
@@ -1494,17 +1779,20 @@ def test_a_fetch_whose_body_fills_a_frame_after_its_documents_id_is_sent_and_one
     _loaded(session)
     script = "fetch('/upload', {{method: 'POST', body: new Uint8Array({})}}).then(() => 'sent', error => String(error))"
 
-    # What the frame holds beside the body: the document's ID, the number, the kind, the flags, five bytes of modes,
+    # What the frame holds beside the body: the document's ID, the number, the kind, the flags, seven bytes of modes,
     # policy and priority, and the target, then the URL, the method, the header lines and the referrer, each after its
-    # size, and the byte that says a body follows.
+    # size, the count of expected public keys, none here, the form byte, the size of an empty source URL, its line and
+    # column, the upgrade byte, the Ping-From byte, and the byte that says a body follows.
     session.send(_EVALUATE, struct.pack("<Q", 1) + script.format(1).encode())
     message_type, payload = session.receive()
     assert message_type == _REQUEST
     (number,) = struct.unpack_from("<Q", payload, 8)
-    offset = 31
+    offset = 33
     for _ in range(4):
         (size,) = struct.unpack_from("<I", payload, offset)
         offset += 4 + size
+    assert payload[offset : offset + 16] == bytes(16)
+    offset += 16
     assert len(payload) == offset + 2
     room = _MAX_PAYLOAD_SIZE - offset - 1
     _end(session, number, -100)
@@ -1570,6 +1858,22 @@ def test_a_page_refuses_more_of_a_body_than_it_has_given_credit_for(session: _Se
     assert session.refusal() == "more of the body of request 0 than the Page has given credit for"
 
 
+def _started_with_digests(digests: bytes, sniffed_mime_type: bytes = b"") -> bytes:
+    """The start of a response of request 1 whose digests of an Unencoded-Digest line are `digests`, as the Session
+    writes them, after the type that it sniffed, and which has no header lines after them."""
+    return (
+        struct.pack("<QiBBBBqId", 1, 200, 0, 0, 0, 0, 0, 0, 0.0)
+        + _timing()
+        + _sized(_DOCUMENT_URL.encode())
+        + _sized(b"OK")
+        + _sized(b"http/1.1")
+        + _sized(b"unknown")
+        + _sized(b"")
+        + _sized(sniffed_mime_type)
+        + digests
+    )
+
+
 @pytest.mark.parametrize(
     ("message_type", "payload", "why"),
     [
@@ -1580,6 +1884,36 @@ def test_a_page_refuses_more_of_a_body_than_it_has_given_credit_for(session: _Se
             id="body-of-no-request",
         ),
         pytest.param(_RESPONSE_ENDED, _ended(5), "the end of request 5, which is not in progress", id="end"),
+        pytest.param(
+            _REDIRECT,
+            struct.pack("<QB", 5, 2) + b"https://a.test/",
+            "a redirect whose upgrade byte is neither 0 nor 1",
+            id="redirect-upgrade-byte-2",
+        ),
+        pytest.param(
+            _REDIRECT, struct.pack("<QB", 5, 1), "a redirect that names no URL in UTF-8", id="redirect-without-url"
+        ),
+        pytest.param(
+            _UPLOAD_PROGRESS,
+            struct.pack("<QQQ", 5, 1, 2),
+            "upload progress of request 5, which is not in progress",
+            id="upload-of-no-request",
+        ),
+        pytest.param(
+            _UPLOAD_PROGRESS,
+            struct.pack("<QQQ", 1, 3, 2),
+            "an upload past the end of its body",
+            id="upload-past-its-end",
+        ),
+        pytest.param(
+            _UPLOAD_PROGRESS, struct.pack("<QQQ", 1, 0, 0), "an upload past the end of its body", id="upload-of-nothing"
+        ),
+        pytest.param(
+            _UPLOAD_PROGRESS,
+            struct.pack("<QQ", 1, 1),
+            "a report of upload progress of 16 bytes",
+            id="upload-of-no-size",
+        ),
         pytest.param(
             _COOKIES, struct.pack("<Q", 1) + b"a=b", "cookies for question 1, which no script waits for", id="cookies"
         ),
@@ -1630,15 +1964,143 @@ def test_a_page_refuses_more_of_a_body_than_it_has_given_credit_for(session: _Se
         ),
         pytest.param(_REQUEST, struct.pack("<QB", 1, 1) + b"x", "message type 8 only goes to a Session", id="request"),
         pytest.param(
+            _PERMISSIONS_POLICY,
+            struct.pack("<QIIII", 5, 0, 0, 0, 0),
+            "a permissions policy of request 5, which is not in progress",
+            id="permissions-policy-of-no-request",
+        ),
+        pytest.param(
+            _PERMISSIONS_POLICY,
+            struct.pack("<QIIII", 5, 0, 0, 0, 1),
+            "a permissions policy that is not valid",
+            id="permissions-policy-too-short",
+        ),
+        pytest.param(
+            _PERMISSIONS_POLICY,
+            struct.pack("<QIBIIII", 5, 1, 2, 0, 0, 0, 0),
+            "a permissions policy that is not valid",
+            id="permissions-policy-of-an-unknown-level",
+        ),
+        pytest.param(
+            _PERMISSIONS_POLICY,
+            struct.pack("<QIIII", 5, 0, 0, 0, 0) + b"x",
+            "a permissions policy that is not valid",
+            id="permissions-policy-too-long",
+        ),
+        pytest.param(
+            _PERMISSIONS_POLICY,
+            struct.pack("<QIBI", 5, 1, 0, 1) + b"\xff" + struct.pack("<III", 0, 0, 0),
+            "a permissions policy that is not valid",
+            id="permissions-policy-of-a-message-not-utf-8",
+        ),
+        pytest.param(
+            _PERMISSIONS_POLICY,
+            struct.pack("<QIII", 5, 0, 1, 1) + b"\xff" + struct.pack("<III", 0, 0, 0),
+            "a permissions policy that is not valid",
+            id="permissions-policy-of-a-feature-not-utf-8",
+        ),
+        pytest.param(
+            _PERMISSIONS_POLICY,
+            struct.pack("<QIII", 5, 0, 1, 1) + b"a" + struct.pack("<II", 1, 1) + b"\xff" + struct.pack("<II", 0, 0),
+            "a permissions policy that is not valid",
+            id="permissions-policy-of-a-token-not-utf-8",
+        ),
+        pytest.param(
             _ISOLATION,
-            struct.pack("<QB", 5, 1),
+            struct.pack("<QBB", 5, 1, 2),
             "a cross-origin isolation of request 5, which is not in progress",
             id="isolation-of-no-request",
         ),
         pytest.param(
-            _ISOLATION, struct.pack("<QB", 5, 2), "an isolation of the unknown kind 2", id="isolation-of-unknown-kind"
+            _ISOLATION,
+            struct.pack("<QBB", 5, 4, 0),
+            "an isolation of the unknown kind 4",
+            id="isolation-of-unknown-kind",
         ),
-        pytest.param(_ISOLATION, struct.pack("<Q", 5), "a cross-origin isolation of 8 bytes", id="isolation-too-short"),
+        pytest.param(
+            _ISOLATION,
+            struct.pack("<QBB", 5, 0, 3),
+            "an embedder policy of the unknown kind 3",
+            id="embedder-policy-of-unknown-kind",
+        ),
+        pytest.param(
+            _ISOLATION, struct.pack("<QB", 5, 1), "a cross-origin isolation of 9 bytes", id="isolation-too-short"
+        ),
+        pytest.param(
+            _AGENT_CLUSTER_REQUEST,
+            _agent_cluster_request(5, _DOCUMENT_URL, 1),
+            "an agent cluster request of request 5, which is not in progress",
+            id="agent-cluster-request-of-no-request",
+        ),
+        *(
+            pytest.param(
+                _AGENT_CLUSTER_REQUEST,
+                _agent_cluster_request(0, _DOCUMENT_URL, value),
+                f"an agent cluster request of the unknown value {value}",
+                id=f"agent-cluster-request-of-value-{value}",
+            )
+            for value in (3, 7, 8, 0x80)
+        ),
+        pytest.param(
+            _AGENT_CLUSTER_REQUEST,
+            struct.pack("<QB", 0, 1),
+            "an agent cluster request that names no URL in UTF-8",
+            id="agent-cluster-request-without-url",
+        ),
+        pytest.param(
+            _AGENT_CLUSTER_REQUEST,
+            struct.pack("<QB", 0, 1) + b"http://\xff/",
+            "an agent cluster request that names no URL in UTF-8",
+            id="agent-cluster-request-of-a-url-not-utf-8",
+        ),
+        *(
+            pytest.param(
+                _AGENT_CLUSTER_REQUEST,
+                _agent_cluster_request(0, url, 1),
+                "an agent cluster request of request 0 at a URL that is not valid",
+                id=f"agent-cluster-request-at-{name}",
+            )
+            for name, url in (("an-invalid-url", "http://"), ("a-data-url", "data:text/html,x"), ("a-path", "/page"))
+        ),
+        pytest.param(
+            _RESPONSE_STARTED,
+            _started_with_digests(b"\x03"),
+            "a response that does not hold what it says",
+            id="three-digests",
+        ),
+        pytest.param(
+            _RESPONSE_STARTED,
+            _started_with_digests(b"\x01\x03" + bytes(32)),
+            "a response that does not hold what it says",
+            id="digest-of-unknown-algorithm",
+        ),
+        pytest.param(
+            _RESPONSE_STARTED,
+            _started_with_digests(b"\x01\x02" + bytes(32)),
+            "a response that does not hold what it says",
+            id="sha-512-digest-of-32-bytes",
+        ),
+        pytest.param(
+            _RESPONSE_STARTED,
+            _started_with_digests(b"\x02\x01" + bytes(32) + b"\x01" + bytes(32)),
+            "a response that does not hold what it says",
+            id="two-sha-256-digests",
+        ),
+        *(
+            pytest.param(
+                _RESPONSE_STARTED,
+                _started_with_digests(b"\x00", sniffed),
+                "a response whose sniffed type is not a type",
+                id=f"sniffed-type-{name}",
+            )
+            for name, sniffed in (
+                ("without-subtype", b"text"),
+                ("in-upper-case", b"Text/HTML"),
+                ("with-parameters", b"text/html; charset=utf-8"),
+                ("of-two-slashes", b"text/html/x"),
+                ("with-empty-subtype", b"text/"),
+            )
+        ),
         pytest.param(_RESPONSE_ENDED, _ended(0, 1), "the end of a response with the net error 1", id="positive-error"),
         pytest.param(
             _RESPONSE_ENDED, struct.pack("<Qi", 0, 0), "an end of a response of 12 bytes", id="end-without-totals"
@@ -1659,6 +2121,730 @@ def test_a_page_refuses_what_a_session_should_not_send_of_its_requests(
     session.send(message_type, payload)
 
     assert session.refusal() == why
+
+
+_ISOLATION_OF_NAVIGATION = struct.pack("<QBB", 0, 0, 0)
+_POLICY_OF_NAVIGATION = struct.pack("<QIIII", 0, 0, 0, 0, 0)
+_NOT_THE_FIRST_SAID = (
+    "an agent cluster request of request 0, which is not a navigation whose response has yet to start and has said "
+    "nothing yet"
+)
+_ISOLATION_OUT_OF_TURN = (
+    "a cross-origin isolation of request 0, which is not a navigation whose response has yet to start, that the "
+    "Session has not refused, after its agent cluster request"
+)
+_POLICY_OUT_OF_TURN = (
+    "a permissions policy of request 0, which is not a navigation whose response has yet to start, that the Session "
+    "has not refused, after its agent cluster request"
+)
+
+
+@pytest.mark.parametrize(
+    ("before", "message_type", "payload", "why"),
+    [
+        pytest.param(
+            [(_AGENT_CLUSTER_REQUEST, _agent_cluster_request(0, _DOCUMENT_URL))],
+            _AGENT_CLUSTER_REQUEST,
+            _agent_cluster_request(0, _DOCUMENT_URL),
+            _NOT_THE_FIRST_SAID,
+            id="second-agent-cluster-request",
+        ),
+        pytest.param(
+            [
+                (_AGENT_CLUSTER_REQUEST, _agent_cluster_request(0, _DOCUMENT_URL)),
+                (_ISOLATION, _ISOLATION_OF_NAVIGATION),
+            ],
+            _AGENT_CLUSTER_REQUEST,
+            _agent_cluster_request(0, _DOCUMENT_URL),
+            _NOT_THE_FIRST_SAID,
+            id="agent-cluster-request-after-isolation",
+        ),
+        pytest.param(
+            [
+                (_AGENT_CLUSTER_REQUEST, _agent_cluster_request(0, _DOCUMENT_URL)),
+                (_PERMISSIONS_POLICY, _POLICY_OF_NAVIGATION),
+            ],
+            _AGENT_CLUSTER_REQUEST,
+            _agent_cluster_request(0, _DOCUMENT_URL),
+            _NOT_THE_FIRST_SAID,
+            id="agent-cluster-request-after-permissions-policy",
+        ),
+        pytest.param([], _ISOLATION, _ISOLATION_OF_NAVIGATION, _ISOLATION_OUT_OF_TURN, id="isolation-before-it"),
+        *(
+            pytest.param(
+                [(_AGENT_CLUSTER_REQUEST, _agent_cluster_request(0, _DOCUMENT_URL, value))],
+                _ISOLATION,
+                _ISOLATION_OF_NAVIGATION,
+                _ISOLATION_OUT_OF_TURN,
+                id=f"isolation-after-refusal-{value}",
+            )
+            for value in (4, 5, 6)
+        ),
+        pytest.param(
+            [], _PERMISSIONS_POLICY, _POLICY_OF_NAVIGATION, _POLICY_OUT_OF_TURN, id="permissions-policy-before-it"
+        ),
+        pytest.param(
+            [(_AGENT_CLUSTER_REQUEST, _agent_cluster_request(0, _DOCUMENT_URL, 6))],
+            _PERMISSIONS_POLICY,
+            _POLICY_OF_NAVIGATION,
+            _POLICY_OUT_OF_TURN,
+            id="permissions-policy-after-refusal",
+        ),
+    ],
+)
+def test_a_page_refuses_what_a_session_says_of_a_navigation_out_of_turn(
+    session: _Session, before: list[tuple[int, bytes]], message_type: int, payload: bytes, why: str
+) -> None:
+    session.start()
+    for said in before:
+        session.send(*said)
+
+    session.send(message_type, payload)
+
+    assert session.refusal() == why
+
+
+@pytest.mark.parametrize(
+    ("value", "why"),
+    [
+        pytest.param(None, "a response of navigation 0 before its agent cluster request", id="before-it"),
+        *(
+            pytest.param(value, "a response of navigation 0, which the Session said it refused", id=f"refused-{value}")
+            for value in (4, 5, 6)
+        ),
+    ],
+)
+def test_a_page_refuses_a_navigation_response_that_its_agent_cluster_request_does_not_let_come(
+    session: _Session, value: int | None, why: str
+) -> None:
+    session.start()
+    if value is not None:
+        _ask_for_agent_cluster(session, 0, _DOCUMENT_URL, value)
+
+    _respond(session, 0, _DOCUMENT_URL, "text/html", navigation=False)
+
+    assert session.refusal() == why
+
+
+def test_a_page_refuses_an_agent_cluster_request_after_the_response(session: _Session) -> None:
+    session.start()
+    _respond(session, 0, _DOCUMENT_URL, "text/html")
+
+    session.send(_AGENT_CLUSTER_REQUEST, _agent_cluster_request(0, _DOCUMENT_URL))
+
+    assert session.refusal() == _NOT_THE_FIRST_SAID
+
+
+def test_a_page_refuses_an_agent_cluster_request_of_a_request_that_is_not_a_navigation(session: _Session) -> None:
+    session.start()
+    _loaded(session)
+    session.send(_EVALUATE, struct.pack("<Q", 1) + b"fetch('/a'); null")
+    assert session.receive()[0] == _REQUEST
+    assert session.evaluated() == (1, False, "null")
+
+    session.send(_AGENT_CLUSTER_REQUEST, _agent_cluster_request(1, "http://www.example.test/a"))
+
+    assert session.refusal() == (
+        "an agent cluster request of request 1, which is not a navigation whose response has yet to start and has "
+        "said nothing yet"
+    )
+
+
+def test_a_page_refuses_a_response_at_another_url_than_its_agent_cluster_request(session: _Session) -> None:
+    session.start()
+    _ask_for_agent_cluster(session, 0, _DOCUMENT_URL, 2)
+
+    _respond(session, 0, "http://other.example.test/page", "text/html", navigation=False)
+
+    assert session.refusal() == "a response of navigation 0 at another URL than its agent cluster request's"
+
+
+_TRAVERSAL_REQUEST = 280
+_RESTORE = 283
+
+
+def test_a_page_refuses_a_restore_after_an_agent_cluster_request(session: _Session) -> None:
+    session.start()
+    _loaded(session)
+    session.send(_EVALUATE, struct.pack("<Q", 1) + b"location.href = '/next'; 'set'")
+    assert session.receive()[0] == _REQUEST
+    assert session.evaluated() == (1, False, '"set"')
+    document = b"<title>Next</title>"
+    _respond(session, 1, "http://www.example.test/next", "text/html", navigation=True)
+    _body(session, 1, document)
+    assert session.receive() == (_DOCUMENT_STORED, _DOCUMENT)
+    assert session.receive() == (_CREDIT, struct.pack("<QI", 1, len(document)))
+    _end(session, 1)
+    assert session.receive() == (_LOADED, struct.pack("<Q", 3))
+    # A traversal back to the document that the back/forward cache keeps, which the Session may restore, until it says
+    # that a final response came.
+    session.send(_EVALUATE, struct.pack("<Q", 2) + b"history.back(); 'back'")
+    while (message := session.receive())[0] != _TRAVERSAL_REQUEST:
+        pass
+    number, _record, stored = struct.unpack("<QQQ", message[1][8:32])
+    assert stored == 2
+    _ask_for_agent_cluster(session, number, _DOCUMENT_URL)
+
+    session.send(_RESTORE, struct.pack("<Q", number))
+
+    assert session.refusal() == (
+        f"a restore of request {number}, which is no traversal to a document that the back/forward cache keeps"
+    )
+
+
+@pytest.mark.parametrize("value", [4, 5, 6])
+def test_a_page_lets_go_of_a_navigation_that_the_session_refused_after_its_agent_cluster_request(
+    session: _Session, value: int
+) -> None:
+    session.start()
+
+    # The Session refused the response after Chrome would have picked the frame host for it, and ends the navigation
+    # with the error, of which nothing comes.
+    _ask_for_agent_cluster(session, 0, _DOCUMENT_URL, value)
+    _end(session, 0, _ERR_BLOCKED_BY_RESPONSE)
+
+    assert session.evaluate("document.URL") == (False, '"about:blank"')
+    assert session.close() == 0
+
+
+@pytest.mark.parametrize(("value", "line", "expected"), [(0, "?0", "true"), (1, "?0", "true"), (2, "?1", "false")])
+def test_a_document_keys_its_agent_cluster_by_what_the_session_says_its_response_asked_for(
+    session: _Session, value: int, line: str, expected: str
+) -> None:
+    session.start()
+
+    # The Session reads Origin-Agent-Cluster, and the Page goes by what it says, not by the line, which here says
+    # otherwise. A potentially trustworthy origin that asks for nothing is origin-keyed, as in Chrome.
+    _respond(session, 0, _SECURE_URL, "text/html", headers=f"Origin-Agent-Cluster: {line}\n", agent_cluster=value)
+    _body(session, 0, b"<link rel=icon href='data:,'><p>keyed")
+    assert session.receive()[0] == _CREDIT
+    _end(session, 0)
+    assert session.receive() == (_LOADED, _DOCUMENT)
+
+    assert session.evaluate("originAgentCluster") == (False, expected)
+    assert session.close() == 0
+
+
+# A frame's document at an origin of the page's site, which tells the page its originAgentCluster.
+_FRAME_ORIGIN = "https://a.example.test"
+_TELLS_AGENT_CLUSTER = b"<script>parent.postMessage(originAgentCluster, '*')</script>"
+
+
+def _run_for_request(session: _Session, call: int, script: str) -> int:
+    """Run `script`, which starts a navigation, and return the navigation's number, once both have come."""
+    session.send(_EVALUATE, struct.pack("<Q", call) + script.encode())
+    number = None
+    evaluated = False
+    while number is None or not evaluated:
+        message_type, payload = session.receive()
+        if message_type == _REQUEST:
+            assert number is None, payload
+            (number,) = struct.unpack("<Q", payload[8:16])
+        elif message_type == _EVALUATED:
+            assert struct.unpack("<QB", payload[:9]) == (call, 0), payload
+            evaluated = True
+    return number
+
+
+def _later_frame_s_agent_cluster(session: _Session, call: int, agent_cluster: int = 0) -> str:
+    """Add a frame at _FRAME_ORIGIN whose response asks for nothing, or what the byte `agent_cluster` says, and return
+    its originAgentCluster, as JSON."""
+    number = _run_for_request(
+        session,
+        call,
+        "addEventListener('message', (event) => { window.told = event.data; });"
+        f"later = document.createElement('iframe'); later.src = '{_FRAME_ORIGIN}/later';"
+        "document.body.append(later); 'added'",
+    )
+    _respond(session, number, f"{_FRAME_ORIGIN}/later", "text/html", navigation=True, agent_cluster=agent_cluster)
+    _body(session, number, _TELLS_AGENT_CLUSTER)
+    _end(session, number)
+    session.send(
+        _EVALUATE,
+        struct.pack("<Q", call + 1)
+        + b"new Promise((resolve) => { const tell = () => window.told === undefined ? setTimeout(tell, 10) : "
+        b"resolve(window.told); tell(); })",
+    )
+    while (message := session.receive())[0] != _EVALUATED:
+        pass
+    assert struct.unpack("<QB", message[1][:9]) == (call + 1, 0), message
+    return message[1][9:].decode()
+
+
+def test_a_frame_s_response_fixes_its_agent_cluster_once_it_starts_whether_or_not_the_frame_is_there(
+    session: _Session,
+) -> None:
+    session.start()
+    _loaded(session, _SECURE_URL)
+    asking = _run_for_request(
+        session,
+        1,
+        f"asking = document.createElement('iframe'); asking.src = '{_FRAME_ORIGIN}/asks';"
+        "document.body.append(asking); 'added'",
+    )
+    session.send(_EVALUATE, struct.pack("<Q", 2) + b"asking.remove(); 'removed'")
+    assert _CANCEL in _types_until_evaluated(session, 2)
+
+    # The Session had passed the response, which asks for ?0, before it heard that the frame went: Chrome's browser
+    # picked its frame host, and its browsing instance keeps ?0 for the origin, so a later frame that asks for nothing
+    # is site-keyed.
+    _respond(session, asking, f"{_FRAME_ORIGIN}/asks", "text/html", navigation=True, agent_cluster=2)
+    _end(session, asking, _ERR_ABORTED)
+
+    assert _later_frame_s_agent_cluster(session, 3) == "false"
+    assert session.close() == 0
+
+
+def test_a_frame_s_late_refusal_fixes_its_agent_cluster_in_its_old_page_s_browsing_instance(
+    session: _Session,
+) -> None:
+    session.start()
+    _loaded(session, _SECURE_URL)
+    asking = _run_for_request(
+        session,
+        1,
+        f"asking = document.createElement('iframe'); asking.src = '{_FRAME_ORIGIN}/asks';"
+        "document.body.append(asking); 'added'",
+    )
+    # A navigation of the page to another URL, which goes to another browsing instance, as Chrome swaps it.
+    navigation = _run_for_request(session, 2, "location.href = '/next'; 'set'")
+    document = b"<title>Next</title>"
+    _respond(session, navigation, "https://www.example.test/next", "text/html", navigation=True)
+    _body(session, navigation, document)
+    _end(session, navigation)
+    while session.receive()[0] != _LOADED:
+        pass
+
+    # The Session refused the old page's frame's response, which asks for ?0, after Chrome's browser picked its frame
+    # host, before it heard that the frame went. That was in the old page's browsing instance, so a frame of the new
+    # page that asks for nothing is origin-keyed, as the origin has asked.
+    _ask_for_agent_cluster(session, asking, f"{_FRAME_ORIGIN}/asks", 6)
+    _end(session, asking, _ERR_BLOCKED_BY_RESPONSE)
+
+    assert _later_frame_s_agent_cluster(session, 3) == "true"
+    assert session.close() == 0
+
+
+@pytest.mark.parametrize(
+    ("case", "counts"),
+    [
+        pytest.param("response-waits", True, id="response-waits"),
+        pytest.param("redirected-to-the-origin", True, id="redirected-to-the-origin"),
+        pytest.param("xml-response-waits-for-its-body", True, id="xml-response-waits-for-its-body"),
+        pytest.param("redirected-away", False, id="redirected-away"),
+        pytest.param("no-response-yet", False, id="no-response-yet"),
+        pytest.param("ended-without-a-document", False, id="ended-without-a-document"),
+    ],
+)
+def test_a_frame_s_navigation_counts_for_its_response_s_origin_from_its_agent_cluster_request_until_it_commits(
+    session: _Session, case: str, counts: bool
+) -> None:
+    session.start()
+    _loaded(session, _SECURE_URL)
+    start = "https://c.example.test/start" if case == "redirected-to-the-origin" else f"{_FRAME_ORIGIN}/start"
+    waiting = _run_for_request(
+        session,
+        1,
+        f"waiting = document.createElement('iframe'); waiting.src = '{start}'; document.body.append(waiting); 'added'",
+    )
+    final = "https://c.example.test/final" if case == "redirected-away" else f"{_FRAME_ORIGIN}/final"
+    if case != "no-response-yet":
+        _ask_for_agent_cluster(session, waiting, final)
+    if case == "xml-response-waits-for-its-body":
+        _respond(session, waiting, final, "text/xml", navigation=False)
+    if case == "ended-without-a-document":
+        _end(session, waiting, _ERR_ABORTED)
+
+    # A later frame's response of _FRAME_ORIGIN asks for ?0, the origin's first request, and the walk of the frames
+    # finds the waiting frame's navigation where its response at a URL of the origin has reached Chrome's browser and
+    # has yet to commit, as NavigationRequest::HasCommittingOrigin() has it: the browsing instance keeps the default
+    # for the origin, so the later frame is origin-keyed all the same. A navigation whose response has not come, is at
+    # another origin, or made no document, does not count.
+    assert _later_frame_s_agent_cluster(session, 2, agent_cluster=2) == json.dumps(counts)
+    assert session.close() == 0
+
+
+@pytest.mark.parametrize(
+    ("script", "after", "counts"),
+    [
+        pytest.param("location.href = '{url}'", "", False, id="to-a-new-browsing-instance"),
+        pytest.param("location.replace('{url}')", "", True, id="in-the-same-browsing-instance"),
+        pytest.param(
+            "location.href = '{url}'",
+            "addEventListener('unload', () => {})",
+            False,
+            id="unload-listener-after-the-response-started",
+        ),
+    ],
+)
+def test_a_top_level_response_that_has_started_counts_in_the_browsing_instance_it_commits_in(
+    session: _Session, script: str, after: str, counts: bool
+) -> None:
+    session.start()
+    _loaded(session, _SECURE_URL)
+    url = f"{_FRAME_ORIGIN}/next"
+    navigation = _run_for_request(session, 1, script.format(url=url) + "; 'set'")
+    # The page's navigation has its response at _FRAME_ORIGIN, which asks for nothing and has started: an XML
+    # document's, which waits for the first piece of its body, where Chrome's browser has picked its frame host, by the
+    # page as it was then, whatever the page does after.
+    _respond(session, navigation, url, "text/xml", navigation=True)
+    session.send(_EVALUATE, struct.pack("<Q", 2) + (after or "'nothing'").encode())
+    _types_until_evaluated(session, 2)
+
+    # A frame that the page adds asks for ?0, the origin's first request. The navigation counts in the browsing
+    # instance of the frame host that Chrome picked: the page's own for one that replaces the entry, so the frame is
+    # origin-keyed all the same, and a new one where the browser swaps proactively, so the frame is site-keyed.
+    assert _later_frame_s_agent_cluster(session, 3, agent_cluster=2) == json.dumps(counts)
+    assert session.close() == 0
+
+
+def test_the_page_s_opening_navigation_counts_for_its_response_s_origin_until_it_commits(session: _Session) -> None:
+    session.start()
+    # The response of the navigation that opens the Page, which asks for nothing, has reached Chrome's browser at
+    # _FRAME_ORIGIN, and waits there.
+    _ask_for_agent_cluster(session, 0, f"{_FRAME_ORIGIN}/page")
+
+    # A frame that a script of the initial about:blank adds asks for ?0, the origin's first request, which the
+    # waiting navigation counts for, so the frame is origin-keyed all the same, and so is the document that the
+    # navigation commits.
+    assert _later_frame_s_agent_cluster(session, 1, agent_cluster=2) == "true"
+    _respond(session, 0, f"{_FRAME_ORIGIN}/page", "text/html", navigation=False)
+    _body(session, 0, b"<link rel=icon href='data:,'><p>opened")
+    _end(session, 0)
+    while session.receive()[0] != _LOADED:
+        pass
+    session.send(_EVALUATE, struct.pack("<Q", 3) + b"originAgentCluster")
+    while (message := session.receive())[0] != _EVALUATED:
+        pass
+    assert message[1] == struct.pack("<QB", 3, 0) + b"true"
+    assert session.close() == 0
+
+
+_ERR_CONNECTION_REFUSED = -102
+_ERR_INVALID_RESPONSE = -320
+
+
+def _add_failing_frame(session: _Session, call: int, url: str) -> int:
+    """Add a frame at `url`, whose navigation the caller fails, and return the navigation's number."""
+    return _run_for_request(
+        session,
+        call,
+        f"failing = document.createElement('iframe'); failing.src = '{url}';"
+        "failing.loaded = new Promise((resolve) => failing.addEventListener('load', resolve, { once: true }));"
+        "document.body.append(failing); 'added'",
+    )
+
+
+def _wait_for_error_page(session: _Session, call: int) -> None:
+    """Wait until the frame that _add_failing_frame() added has loaded its error page."""
+    session.send(_EVALUATE, struct.pack("<Q", call) + b"failing.loaded.then(() => 'loaded')")
+    _types_until_evaluated(session, call)
+
+
+def test_a_frame_s_error_page_comes_of_the_url_that_its_parent_s_policy_upgraded(session: _Session) -> None:
+    session.start()
+    _respond(session, 0, _SECURE_URL, "text/html", headers="Content-Security-Policy: upgrade-insecure-requests\n")
+    _body(session, 0, b"<link rel=icon href='data:,'><p>upgrades")
+    assert session.receive()[0] == _CREDIT
+    _end(session, 0)
+    assert session.receive() == (_LOADED, _DOCUMENT)
+    failing = _add_failing_frame(session, 1, f"{_FRAME_ORIGIN.replace('https:', 'http:')}/fails")
+    _end(session, failing, _ERR_CONNECTION_REFUSED)
+    _wait_for_error_page(session, 2)
+
+    # The page's policy upgraded the frame's navigation to https:, where it failed, so its error page's opaque origin
+    # comes of the https: URL, as NavigationRequest::GetURL() has it, and the walk of the frames that a later frame's
+    # request of that origin makes finds it: the later frame, which asks for ?0, is origin-keyed all the same.
+    assert _later_frame_s_agent_cluster(session, 3, agent_cluster=2) == "true"
+    assert session.close() == 0
+
+
+def test_a_frame_s_error_page_comes_of_its_final_response_s_url(session: _Session) -> None:
+    session.start()
+    _loaded(session, _SECURE_URL)
+    failing = _add_failing_frame(session, 1, "https://c.example.test/start")
+    # A redirect took the navigation to _FRAME_ORIGIN, where its response was a download that failed, which the
+    # Session refused after Chrome's browser picked the frame host.
+    _ask_for_agent_cluster(session, failing, f"{_FRAME_ORIGIN}/final", 4)
+    _end(session, failing, _ERR_INVALID_RESPONSE)
+    _wait_for_error_page(session, 2)
+
+    # The error page's opaque origin comes of the final response's URL, as NavigationRequest::GetURL() has it after
+    # the redirect, so the walk finds it there: a later frame that asks for ?0 is origin-keyed all the same.
+    assert _later_frame_s_agent_cluster(session, 3, agent_cluster=2) == "true"
+    assert session.close() == 0
+
+
+def _value_of(session: _Session, call: int, script: str) -> Any:
+    """Return the value of `script`, which succeeds, as JSON gives it; the console messages and uncaught errors before
+    it go to `reports`."""
+    session.send(_EVALUATE, struct.pack("<Q", call) + script.encode())
+    while (message := session.receive())[0] != _EVALUATED:
+        if message[0] in {_CONSOLE, _UNCAUGHT_ERROR}:
+            session.reports.append(message)
+    assert struct.unpack("<QB", message[1][:9]) == (call, 0), message
+    return json.loads(message[1][9:])
+
+
+# DOMException's default message for a SecurityError.
+_SECURITY_POLICY = "An attempt was made to break through the security policy of the user agent."
+_READ_DOCUMENT = f"SecurityError: Failed to read a named property 'document' from 'Window': {_SECURITY_POLICY}"
+
+
+def test_a_read_of_another_origin_s_frame_from_the_top_level_initial_about_blank_names_no_origin(
+    session: _Session,
+) -> None:
+    session.start()
+    # The first navigation's response was a 204, so the page keeps its initial about:blank, which Blink's
+    # FrameLoader::Init() commits with an empty URL, which a top-level document does not take.
+    _end(session, 0, _ERR_ABORTED)
+    failing = _add_failing_frame(session, 1, f"{_FRAME_ORIGIN}/fails")
+    _end(session, failing, _ERR_CONNECTION_REFUSED)
+    _wait_for_error_page(session, 2)
+    other = _run_for_request(
+        session,
+        3,
+        "other = document.createElement('iframe'); other.src = 'https://b.example.test/other';"
+        "other.loaded = new Promise((resolve) => other.addEventListener('load', resolve, { once: true }));"
+        "document.body.append(other); 'added'",
+    )
+    _respond(session, other, "https://b.example.test/other", "text/html", navigation=True)
+    _body(session, other, b"<p>other")
+    _end(session, other)
+    assert _value_of(session, 4, "other.loaded.then(() => 'loaded')") == "loaded"
+
+    # A document whose window's Url() is null gets DOMException's default message, which names no origin, for an error
+    # page and for another site's document alike, as DOMWindow::CrossDomainAccessErrorMessage() and its sanitized kin
+    # give none, and the console has no more of it, caught or not. Its history state can take no URL, as its own is
+    # null, and the message names none. Chrome for Testing 157 gave the same, twice alike.
+    read = "(frame) => { try { frame.contentWindow.document; return 'read'; } catch (e) { return `${e.name}: ${e.message}`; } }"
+    assert _value_of(session, 5, f"[location.href, document.URL, origin, ...[failing, other].map({read})]") == [
+        "about:blank",
+        "about:blank",
+        "null",
+        _READ_DOCUMENT,
+        _READ_DOCUMENT,
+    ]
+    thrown = "new Promise((resolve) => setTimeout(() => { setTimeout(resolve, 50, 'thrown'); FRAME.contentWindow.document; }))"
+    assert _value_of(session, 6, thrown.replace("FRAME", "failing")) == "thrown"
+    assert _value_of(session, 7, thrown.replace("FRAME", "other")) == "thrown"
+    assert session.reports == [(_UNCAUGHT_ERROR, f"Uncaught {_READ_DOCUMENT}".encode())] * 2
+    replace = (
+        "(args) => { try { history.replaceState(...args); return `replaced: ${location.href}`; }"
+        " catch (e) { return `${e.name}: ${e.message}`; } }"
+    )
+    refused = (
+        "SecurityError: Failed to execute 'replaceState' on 'History': A history state object with URL '{}' cannot"
+    )
+    assert _value_of(
+        session, 8, f"[[null, ''], [null, '', 'about:blank'], [null, '', 'about:blank#x']].map({replace})"
+    ) == [
+        f"{refused.format(url)} be created in a document with origin 'null' and URL ''."
+        for url in ("", "about:blank", "about:blank#x")
+    ]
+
+    # document.open() gives the document about:blank, as Document::SetURL() gives a URL that is empty, so that its
+    # history state can take that.
+    assert (
+        _value_of(session, 9, f"document.open(); document.close(); ({replace})([null, ''])") == "replaced: about:blank"
+    )
+    assert session.close() == 0
+
+
+# Mixed content that the Session found of a frame's navigation (native/page_messages.h).
+_MIXED_CONTENT_FOUND = 324
+
+
+def _mixed_content(
+    document: int,
+    navigation: int,
+    flags: int = 0,
+    mixed: int | None = None,
+    *,
+    committed: bytes | None = b"https://www.example.test/",
+) -> bytes:
+    """A message of mixed content for `document`, which document `mixed`, or its own, makes mixed content, of
+    navigation `navigation`, with `flags`, an insecure URL, the same before redirects, no source location and
+    `committed`, the URL that the browser last committed for the mixed document, unless None."""
+    url = _sized(b"http://www.example.test/frame")
+    return (
+        struct.pack("<QQQB", document, document if mixed is None else mixed, navigation, flags)
+        + url
+        + url
+        + _sized(b"")
+        + (b"" if committed is None else _sized(committed))
+        + bytes(8)
+    )
+
+
+@pytest.mark.parametrize(
+    ("payload", "why"),
+    [
+        pytest.param(_mixed_content(2, 7)[:24], "a mixed content message of 24 bytes", id="short"),
+        pytest.param(_mixed_content(2, 7, flags=4), "mixed content that does not hold what it says", id="unknown-flag"),
+        pytest.param(_mixed_content(2, 7) + b"x", "mixed content that does not hold what it says", id="trailing-byte"),
+        pytest.param(
+            _mixed_content(2, 7, committed=None),
+            "mixed content that does not hold what it says",
+            id="no-committed-url",
+        ),
+        pytest.param(
+            _mixed_content(2, 7, committed=b"not a url"),
+            "mixed content of a page whose URL is not valid",
+            id="invalid-committed-url",
+        ),
+        pytest.param(
+            _mixed_content(2, 7, committed=b""),
+            "mixed content of a page whose URL is not valid",
+            id="empty-committed-url",
+        ),
+        pytest.param(
+            _mixed_content(99, 7), "mixed content for document 99, which the Page never named", id="unknown-document"
+        ),
+        pytest.param(
+            _mixed_content(2, 7),
+            "mixed content for document 2, which document 2 does not make mixed content",
+            id="of-the-top-level-document",
+        ),
+    ],
+)
+def test_a_page_refuses_mixed_content_that_no_navigation_of_its_frame_found(
+    session: _Session, payload: bytes, why: str
+) -> None:
+    session.start()
+    _loaded(session)
+
+    session.send(_MIXED_CONTENT_FOUND, payload)
+
+    assert session.refusal() == why
+
+
+_IFRAME_KIND = 11
+
+
+@pytest.mark.parametrize("case", ["let-go", "ended", "never-a-navigation", "of-its-own-document"])
+def test_a_page_takes_mixed_content_of_a_frames_navigation_only_until_its_end(session: _Session, case: str) -> None:
+    # A frame's navigation that a second one takes the place of, which the Page lets go of: mixed content of it is
+    # dropped until its end comes, and refused after, as the Session sends it before the end, as is mixed content of a
+    # number that was never the frame's navigation, or that the frame's own document makes mixed content.
+    session.start()
+    _loaded(session)
+    numbers: list[int] = []
+    cancelled: list[int] = []
+    for call, script in enumerate(
+        (
+            "const f = document.createElement('iframe'); document.body.append(f); f.src = '/first'; 1",
+            "f.src = '/second'; 2",
+        ),
+        start=1,
+    ):
+        session.send(_EVALUATE, struct.pack("<Q", call) + script.encode())
+        # The frame's request, and the script's result, in either order.
+        answered = False
+        while len(numbers) < call or not answered:
+            message_type, payload = session.receive()
+            if message_type == _REQUEST and payload[16] == _IFRAME_KIND:
+                numbers.append(struct.unpack_from("<Q", payload, 8)[0])
+            elif message_type == _CANCEL:
+                cancelled.append(struct.unpack("<Q", payload)[0])
+            elif message_type == _EVALUATED:
+                assert struct.unpack_from("<QB", payload) == (call, 0), payload
+                answered = True
+    assert cancelled == numbers[:1]
+    # The frame's initial about:blank, whose parent is the page's document.
+    frame = next(
+        struct.unpack_from("<Q", document)[0]
+        for document in session.documents
+        if struct.unpack_from("<Q", document, 10)[0] == 2
+    )
+    if case == "ended":
+        _end(session, numbers[0], _ERR_ABORTED)
+    number = numbers[1] + 100 if case == "never-a-navigation" else numbers[0]
+
+    session.send(
+        _MIXED_CONTENT_FOUND, _mixed_content(frame, number, mixed=frame if case == "of-its-own-document" else 2)
+    )
+
+    if case == "let-go":
+        assert session.evaluate("'alive'", call=3) == (False, '"alive"')
+    elif case == "of-its-own-document":
+        assert (
+            session.refusal()
+            == f"mixed content for document {frame}, which document {frame} does not make mixed content"
+        )
+    else:
+        assert session.refusal() == (
+            f"mixed content of request {number}, which is no open navigation of the frame of document {frame}"
+        )
+
+
+def _next(session: _Session, message_type: int) -> bytes:
+    """Return the payload of the next message of `message_type`, passing over others but console messages, which go to
+    `reports`."""
+    while True:
+        received, payload = session.receive()
+        if received == message_type and (message_type != _REQUEST or payload[16] == _IFRAME_KIND):
+            return payload
+        if received == _CONSOLE:
+            session.reports.append((received, payload))
+
+
+def _frames_request_and_result(session: _Session, call: int, script: str) -> int:
+    """Evaluate `script` as `call`, which starts a frame's request, and return the request's number, whether it comes
+    before the result or after it."""
+    session.send(_EVALUATE, struct.pack("<Q", call) + script.encode())
+    number = None
+    answered = False
+    while number is None or not answered:
+        message_type, payload = session.receive()
+        if message_type == _REQUEST and payload[16] == _IFRAME_KIND:
+            number = struct.unpack_from("<Q", payload, 8)[0]
+        elif message_type == _CONSOLE:
+            session.reports.append((message_type, payload))
+        elif message_type == _EVALUATED:
+            assert struct.unpack_from("<QB", payload) == (call, 0), payload
+            answered = True
+    return number
+
+
+def test_a_page_names_an_opaque_mixed_page_of_another_process_by_no_url(session: _Session) -> None:
+    # Where an http: page's sandboxed frame of HTTPS makes its own frame's navigation mixed content, and that frame is of
+    # another site, so of another process, Chrome's browser names the sandboxed frame's document by its origin's URL,
+    # which Origin::GetURL() makes empty for an opaque origin. The page asked the browser for that navigation, which
+    # the console names a resource.
+    session.start()
+    _loaded(session)
+    middle_request = _frames_request_and_result(
+        session,
+        1,
+        "const f = document.createElement('iframe'); f.sandbox = 'allow-scripts';"
+        " f.src = 'https://www.example.test/frame'; document.body.append(f); 1",
+    )
+    _respond(session, middle_request, "https://www.example.test/frame", "text/html", navigation=True)
+    _body(session, middle_request, b"<iframe src='https://elsewhere.test/inner'></iframe>")
+    inner_request = struct.unpack_from("<Q", _next(session, _REQUEST), 8)[0]
+    _end(session, middle_request)
+    _respond(session, inner_request, "https://elsewhere.test/inner", "text/html", navigation=True)
+    _body(session, inner_request, b"<p>inner</p>")
+    _end(session, inner_request)
+    # The inner frame loads first, as its parent's load waits for it.
+    (inner,) = struct.unpack("<Q", _next(session, _LOADED))
+    (middle,) = struct.unpack("<Q", _next(session, _LOADED))
+    navigation = _frames_request_and_result(
+        session, 2, "frames[0][0].location.href = 'http://www.example.test/frame'; 2"
+    )
+
+    session.send(
+        _MIXED_CONTENT_FOUND,
+        _mixed_content(inner, navigation, mixed=middle, committed=b"https://www.example.test/frame"),
+    )
+
+    assert session.evaluate("'heard'", call=3) == (False, '"heard"')
+    assert (
+        _CONSOLE,
+        b"\x05Mixed Content: The page at '' was loaded over HTTPS, but requested an insecure resource"
+        b" 'http://www.example.test/frame'. This request has been blocked; the content must be served over HTTPS.",
+    ) in session.reports
 
 
 def test_a_page_refuses_parts_of_a_storage_event_before_another_message(session: _Session) -> None:
@@ -1698,12 +2884,49 @@ def test_a_page_refuses_a_response_whose_timing_net_cannot_give(session: _Sessio
     assert session.refusal() == "a response whose timing //net cannot give"
 
 
+@pytest.mark.parametrize(
+    "timing",
+    [
+        pytest.param(_timing(padding=1), id="of-a-response-that-is-not-opaque"),
+        pytest.param(_timing(flags=(0, 0, 0, 0, 0, 1), padding=-1), id="negative"),
+        pytest.param(_timing(flags=(0, 0, 0, 0, 0, 1), padding=14431 * 1024), id="past-chromes-range"),
+    ],
+)
+def test_a_page_refuses_a_response_whose_padding_it_cannot_have(session: _Session, timing: bytes) -> None:
+    session.start()
+
+    _respond(session, 0, _DOCUMENT_URL, "text/html", timing=timing)
+
+    assert session.refusal() == "a response whose padding it cannot have"
+
+
 def test_a_page_refuses_a_response_both_cors_and_opaque(session: _Session) -> None:
     session.start()
 
     _respond(session, 0, _DOCUMENT_URL, "text/html", cors=True, timing=_timing(flags=(0, 0, 0, 0, 0, 1)))
 
     assert session.refusal() == "a response whose timing //net cannot give"
+
+
+def test_a_document_whose_last_hop_was_a_post_loads(session: _Session) -> None:
+    # No form's POST began the navigation, so its entry keeps no body to send again, and the document loads as any
+    # other.
+    session.start()
+    _respond(session, 0, _DOCUMENT_URL, "text/html", timing=_timing(posted=1))
+    _body(session, 0, b"<p>posted</p>")
+    assert session.receive()[0] == _CREDIT
+    _end(session, 0)
+
+    assert session.receive() == (_LOADED, _DOCUMENT)
+    assert session.evaluate("document.body.innerHTML") == (False, '"<p>posted</p>"')
+
+
+def test_a_page_refuses_a_response_whose_post_flag_is_not_a_flag(session: _Session) -> None:
+    session.start()
+
+    _respond(session, 0, _DOCUMENT_URL, "text/html", timing=_timing(posted=2))
+
+    assert session.refusal() == "a response that does not hold what it says"
 
 
 def test_a_document_of_a_session_runs_in_a_context_of_its_own_and_ends_waiting_calls(session: _Session) -> None:
@@ -1885,6 +3108,37 @@ def test_the_seed_takes_unload_out_of_the_policy_of_the_pages_it_covers(
     _load_policy_page(session, "http://www.example.test:8722/")
 
     assert session.evaluate(_UNLOAD_SCRIPT) == (False, _UNLOAD_DEPRECATED if deprecated else _UNLOAD_KEPT)
+
+
+@pytest.mark.parametrize(
+    ("unload", "deprecated"),
+    [({"enabled": True, "allow_list": ["www.example.test"], "by_bucket": None}, True), ({"enabled": False}, False)],
+    ids=str,
+)
+def test_the_seed_takes_unload_out_of_the_policy_of_a_covered_pages_frames(
+    session: _Session, unload: dict[str, object], deprecated: bool
+) -> None:
+    session.start(_with_features(deprecated_unload={"allow_list": None, "by_bucket": None, **unload}))
+    _load_policy_page(session, "http://www.example.test:8722/")
+    # The listeners of the frame's window, of its nodes and of an EventTarget of its, which the page's methods add.
+    script = """((allow) => {
+      const frame = document.createElement('iframe');
+      frame.allow = allow;
+      document.documentElement.append(frame);
+      const {contentWindow, contentDocument, featurePolicy} = frame;
+      const listens = (target) => {
+        let ran = false;
+        EventTarget.prototype.addEventListener.call(target, 'unload', () => { ran = true; });
+        target.dispatchEvent(new Event('unload'));
+        return ran;
+      };
+      contentWindow.onunload = () => {};
+      return [featurePolicy.allowsFeature('unload'), contentDocument.featurePolicy.allowsFeature('unload'), contentWindow.onunload !== null,
+        listens(new contentWindow.EventTarget()), listens(contentDocument), listens(contentDocument.createElement('p'))];
+    })"""
+
+    assert json.loads(session.evaluate(f"{script}('')")[1]) == [not deprecated] * 6
+    assert json.loads(session.evaluate(f"{script}(`unload 'none'`)", call=2)[1]) == [False] * 6
 
 
 @pytest.mark.parametrize(
@@ -2129,22 +3383,115 @@ def test_a_document_starts_a_navigation_that_its_session_makes_and_whose_respons
     _loaded(session)
 
     # The navigation goes to the Session before the script's result, from the document that started it.
+    # A navigation carries where its script set the URL, in the script that the Session evaluates, which has no URL.
     session.send(_EVALUATE, struct.pack("<Q", 1) + b"location.href = '/next'; 'set'")
-    assert session.receive() == (_REQUEST, _request(1, _NAVIGATION_KIND, "http://www.example.test/next"))
+    assert session.receive() == (
+        _REQUEST,
+        _request(1, _NAVIGATION_KIND, "http://www.example.test/next", source_location=(1, 15)),
+    )
     assert session.evaluated() == (1, False, '"set"')
 
     document = b"<title>Next</title>"
-    _respond(session, 1, "http://www.example.test/next", "text/html")
+    _respond(session, 1, "http://www.example.test/next", "text/html", navigation=True)
     _body(session, 1, document)
     # The back/forward cache keeps the document that the next one takes the place of.
     assert session.receive() == (_DOCUMENT_STORED, _DOCUMENT)
     assert session.receive() == (_CREDIT, struct.pack("<QI", 1, len(document)))
-    assert session.documents[-1] == struct.pack("<QBQQ", 3, 1, 0, 1)
+    assert session.documents[-1] == struct.pack("<QBBQQ", 3, 1, 0, 0, 1)
     _end(session, 1)
     assert session.receive() == (_LOADED, struct.pack("<Q", 3))
     assert session.evaluate("[document.URL, document.title]", call=2) == (
         False,
         '["http://www.example.test/next","Next"]',
+    )
+    assert session.close() == 0
+
+
+@pytest.mark.parametrize(("past", "kept"), [(0, True), (1, False)])
+def test_a_navigation_whose_script_name_is_longer_than_a_url_goes_with_no_source_location(
+    session: _Session, past: int, kept: bool
+) -> None:
+    session.start()
+    _loaded(session)
+
+    # The script's name, from its sourceURL comment, is as long as a URL may be, 2 MiB, or one byte longer, which the
+    # navigation leaves out, with its line and column, so that its request fits in a frame, and the Page goes on.
+    size = 2 * 1024 * 1024 + past
+    script = f"eval(\"location.href = '/next'; 'set'\\n//# sourceURL=\" + 'a'.repeat({size}))"
+    session.send(_EVALUATE, struct.pack("<Q", 1) + script.encode())
+    assert session.receive() == (
+        _REQUEST,
+        _request(
+            1,
+            _NAVIGATION_KIND,
+            "http://www.example.test/next",
+            source_url="a" * size if kept else "",
+            source_location=(1, 15) if kept else (0, 0),
+        ),
+    )
+    assert session.evaluated() == (1, False, '"set"')
+    assert session.evaluate("document.URL", call=2) == (False, f'"{_DOCUMENT_URL}"')
+    assert session.close() == 0
+
+
+def _types_until_evaluated(session: _Session, call: int) -> list[int]:
+    """Return the types of the messages that come before the result of `call`, which this takes too."""
+    types: list[int] = []
+    while (message := session.receive())[0] != _EVALUATED:
+        types.append(message[0])
+    assert struct.unpack("<Q", message[1][:8]) == (call,)
+    return types
+
+
+def test_a_navigation_that_the_library_drops_while_the_document_loads_has_it_stop_loading_once(
+    session: _Session,
+) -> None:
+    session.start()
+    _respond(session, 0, _DOCUMENT_URL, "text/html")
+    _body(session, 0, b"<link rel=icon href='data:,'><p>parsing")
+    assert session.receive()[0] == _CREDIT
+
+    # The navigation's start aborts the document, which parses still, so its load event never fires, and the library
+    # ends the navigation with ERR_ABORTED, as it does one that a policy refuses: the document has stopped loading.
+    session.send(_EVALUATE, struct.pack("<Q", 1) + b"location.href = '/next'; 'set'")
+    assert session.receive()[0] == _REQUEST
+    assert session.evaluated() == (1, False, '"set"')
+    _end(session, 1, _ERR_ABORTED)
+    assert session.receive() == (_LOADED, _DOCUMENT)
+
+    # A form's submission that the Page refuses itself, of a blob: URL, goes nowhere, with no second Loaded.
+    script = (
+        "const m = document.createElement('meta'); m.httpEquiv = 'Content-Security-Policy';"
+        " m.content = \"form-action 'self'\"; document.head.append(m);"
+        " const f = document.createElement('form'); f.method = 'GET';"
+        " f.action = URL.createObjectURL(new Blob(['b'], {type: 'text/html'})); document.body.append(f); f.submit();"
+        " new Promise(r => setTimeout(() => r([document.readyState, document.URL]), 200))"
+    )
+    session.send(_EVALUATE, struct.pack("<Q", 2) + script.encode())
+    assert _LOADED not in _types_until_evaluated(session, 2)
+    assert _nothing_comes(session)
+    assert session.evaluate("document.querySelector('p').textContent", call=3) == (False, '"parsing"')
+    assert session.close() == 0
+
+
+def test_a_navigation_that_the_library_drops_after_document_open_has_the_document_stop_loading(
+    session: _Session,
+) -> None:
+    session.start()
+    _loaded(session)
+
+    # document.open() has the document load anew, and the navigation's start aborts it, so its load event never
+    # fires: once the library drops the navigation, the document has stopped loading again.
+    script = b"document.open(); document.write('<p>opened'); location.href = '/next'; 'set'"
+    session.send(_EVALUATE, struct.pack("<Q", 1) + script)
+    while session.receive()[0] != _REQUEST:
+        pass
+    assert session.evaluated() == (1, False, '"set"')
+    _end(session, 1, _ERR_ABORTED)
+    assert session.receive() == (_LOADED, _DOCUMENT)
+    assert session.evaluate("[document.readyState, document.querySelector('p').textContent]", call=2) == (
+        False,
+        '["complete","opened"]',
     )
     assert session.close() == 0
 
@@ -2168,7 +3515,7 @@ def test_a_navigation_that_ends_with_no_response_keeps_the_document(session: _Se
     assert session.evaluated() == (1, False, '"/nothing"')
     session.send(_RESPONSE_ENDED, _ended(1, _ERR_ABORTED))
     assert session.evaluate("[window.marker, document.URL]", call=2) == (False, f'["kept","{_DOCUMENT_URL}"]')
-    assert session.documents == [struct.pack("<QBQ", 1, 0, 0), struct.pack("<QBQQ", 2, 1, 0, 0)]
+    assert session.documents == [struct.pack("<QBBQ", 1, 0, 0, 0), struct.pack("<QBBQQ", 2, 1, 0, 0, 0)]
     assert session.close() == 0
 
 

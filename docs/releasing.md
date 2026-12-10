@@ -95,6 +95,16 @@ Each Chrome Release is recorded at its newest pinnable build, because that is th
    ```
 
    Review the diff of each upstream file. A change that a port must follow goes into the run's pull request. One that it need not follow is written down there, with why. If the script stops because a file is missing at the new build, find where its code went, and move the `Upstream:` line with the port.
+
+   Then [record the notices of the upstream files](building.md#the-files-mitto-ports) at the new build, and write those that changed into the ports and [the third-party notices](building.md#notices-of-ported-code), in the same pull request:
+
+   ```bash
+   uv run python -m tools.upstream_notices record $MITTO_WORKSPACE/chromium-BUILD/src
+   uv run python -m tools.upstream_notices write
+   uv run python -m tools.workspace.notices ported
+   ```
+
+   The diff of `tools/upstream_notices.json` shows each notice that the new build changed.
 6. Once the new release works, delete the old release's `chromium-<tag>` directory on each machine.
 
 Each release has its own checkout because a shallow checkout cannot move to a new release in place: gclient would fetch every branch with full history. Until the last step, the old checkout and its build output stay usable.
@@ -103,7 +113,7 @@ Each release has its own checkout because a shallow checkout cannot move to a ne
 
 [Make the source export](building.md#make-the-source-export) of the new release, with a slice from each of the workspace's three machines, publish it with the owner's OK, and write its URL and SHA-256 into [`tools/workspace/source_export.json`](../tools/workspace/source_export.json). CI and the release workflow then build the native core from it. Each slice also traces the build of [the Runtime](building.md#build-the-runtime), and the Linux slice its builds under AddressSanitizer and UndefinedBehaviorSanitizer, so the export carries the Page program's files too: V8 with the builtins profiles that step 2's bootstrap fetched for the new V8, ICU's whole data file, and Blink's Web IDL files with the scripts that build the Web IDL database. A build from the export with `--config runtime` then makes the Page program and the database with no checkout, and the slice's `-j 5` on the Mac keeps V8's compile jobs within its memory. The Windows machine's slice and its build from the archive take the Visual Studio and the Windows SDK that [step 2](#2-check-out-the-new-engine-release) checked: they stay the machine's and are not in the export, and a build from the export stops before it starts without that SDK. The Windows jobs of CI and of the release workflow install the SDK that [`.github/actions/install-windows-sdk/action.yml`](../.github/actions/install-windows-sdk/action.yml) pins, so a new SDK version goes there too, with its installer and that installer's SHA-256.
 
-On each of the three machines, [update its part of the third-party notices](building.md#third-party-notices) from a build of the new export, such as the one that checks the archive, and commit the result with the run's pull request. CI's test of the installed wheel fails on a Host whose part is wrong, and so does the release workflow's. A Host's part can also come from the run of that pull request: [merge](building.md#third-party-notices) the notices that CI's job of that Host keeps.
+On each of the three machines, [update its parts of the third-party notices](building.md#third-party-notices), the library's and the Page program's, from builds of the new export, such as the ones that check the archive, and commit the result with the run's pull request. CI's test of the installed wheel fails on a Host whose part is wrong, and the release workflow's on a Host whose library part is. A Host's parts can also come from the run of that pull request: [merge](building.md#third-party-notices) the notices that CI's job of that Host keeps.
 
 From the same build on the macOS or the Linux machine, check [ICU's data](building.md#icus-data) again. This check is for the library only: the Page program holds ICU's whole data file, which V8's `Intl` reads ([ICU's data and V8's snapshot](building.md#icus-data-and-v8s-snapshot)), so no item can be missing there. Disassemble the unstripped library with `objdump -d`, and find every call to ICU's entry points to its data, whose names end in the ICU version, such as `ures_openDirect_78`. A caller that the table of that section does not name, or a new caller of one that passes a name on, such as `base::CodepageToUTF16()`, may ask for an item that the library lacks. Read what it asks for, and add the item to [`native/make_icu_data.py`](../native/make_icu_data.py). The build stops if an item in that list is missing from ICU's new data.
 
@@ -227,13 +237,14 @@ A test whose result changed against the list is a new test, a changed test, a ch
 
 ### 10. The version
 
-Raise `version` in [`pyproject.toml`](../pyproject.toml) and run `uv lock`, which writes it into `uv.lock` too. Then read the notes of the version's GitHub release, which hold [its entry in `CHANGELOG.md`](#what-changes-for-callers):
+Raise `version` in [`pyproject.toml`](../pyproject.toml) and run `uv lock`, which writes it into `uv.lock` too. Gather the lines in `changelog.d/` into the version's entry in `CHANGELOG.md`, as [What changes for callers](#what-changes-for-callers) says, and read the notes of the version's GitHub release, which hold that entry:
 
 ```bash
+uv run python -m tools.release changelog X.Y.Z
 uv run python -m tools.release notes X.Y.Z
 ```
 
-A run adds to the entry what it changes for callers itself, such as the Persona that [step 8](#8-drop-the-oldest-chrome-release) dropped, whose name `persona=` refuses from then on. Without an entry for the version, the command stops and says so, and so do `tests/release` and the first job of the release workflow. The run's pull request then holds everything from step 2 on.
+A run adds to the entry what it changes for callers itself, such as the Persona that [step 8](#8-drop-the-oldest-chrome-release) dropped, whose name `persona=` refuses from then on. Without an entry for the version, the second command stops and says so, and so do `tests/release` and the first job of the release workflow. While `changelog.d/` still holds a file, the second command and that job stop and name it. The run's pull request then holds everything from step 2 on.
 
 ### 11. The tag
 
@@ -300,7 +311,7 @@ Measured on 2026-11-10 with the command, against the export of 157.0.8103.39, fo
 It takes the newest pinnable build of the Engine Release that the command names, and goes through fewer steps than a run:
 
 1. Write the build into `tools/workspace/chromium_tag`, as in [step 2](#2-check-out-the-new-engine-release), and make the source export of it, with the third-party notices and, if the build rolled ICU, a new check of ICU's data. First [update the pinned export on one machine](building.md#update-the-export-to-a-patch-build), from the diff between the two tags, which needs no checkout of the new build. If the script says that the diff can add a file to the build, [make the source export](#3-make-the-source-export) as in a run instead, from a new checkout and a slice on each of the workspace's three machines. Either way, build from the new archive with no checkout on each machine that made a part of it, publish it with the owner's OK, pin it, and let CI build it on every **Host**. When the export is made as in a run, a build file changed, and that can move what V8 compiles with, so also check [V8's settings](#2-check-out-the-new-engine-release) in the new checkout on each machine, as step 2.3 of a run does. The updated export cannot move them: the script stops at any change to a build file.
-2. [Compare the files that mitto ports](building.md#the-files-mitto-ports) from the engine's old build to the new one, as step 2.5 of a run does, and review them the same way: `uv run python -m tools.workspace.upstream OLD_BUILD BUILD` on the macOS or the Linux machine. A change that a port has to follow goes into the patch run's pull request.
+2. [Compare the files that mitto ports](building.md#the-files-mitto-ports) from the engine's old build to the new one, as step 2.5 of a run does, and review them the same way: `uv run python -m tools.workspace.upstream OLD_BUILD BUILD` on the macOS or the Linux machine. A change that a port has to follow goes into the patch run's pull request. The record of the upstream files' notices stays as it was read, at an earlier build of the branch, which its test allows. If a diff changes a notice, record the notices again from a checkout of the new build, as step 2.5 of a run does.
 3. Record no Baselines of the Script Fingerprint, as a patch run records none of the wire's: the owner chose this on 2026-11-13, in [#213](https://github.com/darionxt/mitto/issues/213). Until the next run, the Engine Release's Persona keeps the build of its Baselines, and the Script Fingerprint names that build too, in the `fullVersionList` and `uaFullVersion` of `getHighEntropyValues()`, so a recording of the new build alone would name a build that the Persona does not. A patch build can still change what a page sees, as 157.0.8103.39 changed Blink's runtime-enabled features ([above](#what-the-patch-builds-of-155-to-157-changed)), and that shows in two places. CI's [Parity Checks of the Script Fingerprint](parity.md#the-script-fingerprint) compare a Page of the new build with the run's Baselines, so a gap there is what the patch build changed in a page, and a decision for the owner, as on the wire.
 
    The same holds for [web-platform-tests](wpt.md): a patch run copies no tests and records none of Chrome's results, and CI's `wpt` job compares a Page of the new build with the run's, so a difference there is what the patch build changed in a page.
@@ -314,11 +325,21 @@ It takes the newest pinnable build of the Engine Release that the command names,
    ```
 
 4. Record no Baselines and write no Persona data, but what a Page of each Persona turns on and off: its lists are against the engine's runtime-enabled features, which a patch build can change. Run `uv run python -m tools.release page-features` and review its report, as [step 6](#6-write-the-persona-data) of a run does. Its seed is the day's, so the report says that the Baselines have an older one, which the next run brings together. Step 2 gives the checkout and the Baselines of the Engine Release the same build, and a patch run is the exception: until the next run, the Engine Release's Persona keeps the build of its Baselines, which `sec-ch-ua-full-version` and `sec-ch-ua-full-version-list` name, while the engine runs the new build. CI's Parity Checks still compare the engine with those Baselines, so a gap there is network code, or for the Script Fingerprint the Runtime, that the patch build changed, and a decision for the owner.
-5. Raise the patch in [the version](#10-the-version), with an entry in `CHANGELOG.md` that names each fix the build brings to exported files, with its severity and CVE from the command, and says that the Persona still names the build of its Baselines. Then [the tag](#11-the-tag) and [the publish](#12-the-publish), as in a run.
+5. Raise the patch in [the version](#10-the-version), gather `changelog.d/` into its entry as that step does, and write in the entry each fix that the build brings to exported files, with its severity and CVE from the command, and that the Persona still names the build of its Baselines. Then [the tag](#11-the-tag) and [the publish](#12-the-publish), as in a run.
 
 ## What changes for callers
 
-[`CHANGELOG.md`](../CHANGELOG.md) says what changes for callers in each version, under a heading `## X.Y.Z`, newest first: what a Session sends now, what a caller has to change, and what an older mitto cannot read any more. A change that callers will notice writes it there, in the pull request that makes the change. It goes under the version that ships it: the next minor version, whether a run makes it or [a change ships in one of its own](#when-a-run-starts), or a patch that ships before it. The notes of the version's GitHub release hold the entry after their first paragraph, which names the Supported Window and the Engine Release.
+[`CHANGELOG.md`](../CHANGELOG.md) says what changes for callers in each version, under a heading `## X.Y.Z`, newest first: what a Session sends now, what a caller has to change, and what an older mitto cannot read any more. The notes of the version's GitHub release hold the entry after their first paragraph, which names the Supported Window and the Engine Release.
+
+A change that callers will notice says so in the pull request that makes the change, in a file of its own in `changelog.d/`, named after its branch: `changelog.d/frame-storage.md` for the branch `feat/frame-storage`. The file holds the lines as the entry will: one item of its list a line, starting with `- `, with relative links from the repository's root. So two pull requests never change the same lines, where each used to add to the end of one list in `CHANGELOG.md`, and the second to merge had to merge `main` again. `tests/test_docs.py` checks the files as it checks `CHANGELOG.md`, and `tests/release` that the release can gather each one. Lines already in `CHANGELOG.md` stay where they are.
+
+The release's own pull request gathers the files into the entry of the version that ships them: the next minor version, whether a run makes it or [a change ships in one of its own](#when-a-run-starts), or a patch that ships before it. A patch's pull request gathers what its own branch holds, as a run's does:
+
+```bash
+uv run python -m tools.release changelog X.Y.Z
+```
+
+The command writes each file's lines at the end of the version's entry, after the lines that it already has, in the order that the files came to `main`, and deletes the files. A version with no entry yet gets its heading, above the newest version before it, and the pull request writes the entry's first paragraph, as before. The command reads that order from git's history, so it runs in a clone with the history of `main`: in a shallow clone, every file would seem to come in one commit, and they would go by name. Until `changelog.d/` is empty, `tools.release notes` and the first job of the release workflow, a dry run's too, stop and name the files left.
 
 Every version needs an entry, a patch too. A patch is made for its fix, and its notes are where a caller reads what it fixes and whether to take it. Without an entry, they would only say again what the notes of the version before said.
 

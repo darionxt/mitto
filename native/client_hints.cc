@@ -1,3 +1,10 @@
+// Copyright 2017 The Chromium Authors
+// Copyright 2019 The Chromium Authors
+// Copyright 2020 The Chromium Authors
+// Copyright 2012 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
 #include "mitto/client_hints.h"
 
 #include <algorithm>
@@ -101,18 +108,20 @@ ParsedClientHintsHeaders& ParsedClientHintsHeaders::operator=(
     ParsedClientHintsHeaders&&) = default;
 ParsedClientHintsHeaders::~ParsedClientHintsHeaders() = default;
 
-ParsedClientHintsHeaders ParseClientHintsHeaders(
-    const net::HttpResponseHeaders& headers) {
-  ParsedClientHintsHeaders parsed;
+bool ClearsClientHints(const net::HttpResponseHeaders& headers) {
   const std::vector<std::string> cleared = net::ClearSiteDataHeaderContents(
       headers.GetNormalizedHeader(net::kClearSiteDataHeader)
           .value_or(std::string()));
-  parsed.clears_client_hints =
-      std::ranges::any_of(cleared, [](const std::string& type) {
-        return type == net::kDatatypeCache ||
-               type == net::kDatatypeClientHints ||
-               type == net::kDatatypeCookies || type == net::kDatatypeWildcard;
-      });
+  return std::ranges::any_of(cleared, [](const std::string& type) {
+    return type == net::kDatatypeCache || type == net::kDatatypeClientHints ||
+           type == net::kDatatypeCookies || type == net::kDatatypeWildcard;
+  });
+}
+
+ParsedClientHintsHeaders ParseClientHintsHeaders(
+    const net::HttpResponseHeaders& headers) {
+  ParsedClientHintsHeaders parsed;
+  parsed.clears_client_hints = ClearsClientHints(headers);
   if (parsed.clears_client_hints) {
     return parsed;
   }

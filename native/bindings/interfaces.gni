@@ -9,11 +9,15 @@
 #
 # - `missing` names them, and the class has every other member.
 # - `implemented` names the members the class has, and every other member is a
-#   Known Gap. "get x" names the getter of attribute x alone. The generator
+#   Known Gap. "get x" names the getter of attribute x alone. "x/N" names the
+#   overload of operation x that takes N arguments alone, which the class
+#   has, while a call with more arguments goes to the Known Gap, for x's other
+#   overloads, which must all take more: so an operation's short form can
+#   have its behaviour while its longer forms stay Known Gaps. The generator
 #   writes a reflected attribute of a string, a boolean, a long, an unsigned
-#   long or a URL itself, so it needs no name. "indexed getter" and "named getter" name those operations. An
-#   indexed or named property operation that is a Known Gap is not installed
-#   at all.
+#   long or a URL itself, so it needs no name. "indexed getter" and "named
+#   getter" name those operations. An indexed or named property operation that
+#   is a Known Gap is not installed at all.
 #
 # An event handler attribute that the class lacks is not a Known Gap: the
 # bindings give it Chrome's behaviour themselves.
@@ -56,7 +60,6 @@ mitto_bindings_interfaces = [
   {
     name = "AbstractRange"
     file = "abstract_range"
-    made_by_known_gaps = true
     implemented = [
       "startContainer",
       "endContainer",
@@ -155,7 +158,23 @@ mitto_bindings_interfaces = [
       "replaceData",
       "replaceWith",
       "substringData",
+      "beforeHTML",
+      "beforeHTMLUnsafe",
+      "afterHTML",
+      "afterHTMLUnsafe",
+      "replaceWithHTML",
+      "replaceWithHTMLUnsafe",
+      "streamBeforeHTML",
+      "streamBeforeHTMLUnsafe",
+      "streamAfterHTML",
+      "streamAfterHTMLUnsafe",
+      "streamReplaceWithHTML",
+      "streamReplaceWithHTMLUnsafe",
     ]
+  },
+  {
+    name = "CommandEvent"
+    file = "command_event"
   },
   {
     name = "Comment"
@@ -203,8 +222,41 @@ mitto_bindings_interfaces = [
   {
     name = "CustomElementRegistry"
     file = "custom_element_registry"
-    made_by_known_gaps = true
-    implemented = []
+  },
+  {
+    name = "CustomStateSet"
+    file = "custom_state_set"
+    implemented = [
+      "add",
+      "setlike",
+    ]
+  },
+  {
+    # Its members of form-associated custom elements, its reflected ARIA
+    # strings and the elements of its ARIA attributes are its own.
+    name = "ElementInternals"
+    file = "element_internals"
+    implemented = [
+      "shadowRoot",
+      "states",
+      "setFormValue",
+      "form",
+      "setValidity",
+      "willValidate",
+      "validity",
+      "validationMessage",
+      "checkValidity",
+      "reportValidity",
+      "labels",
+      "ariaActiveDescendantElement",
+      "ariaActionsElements",
+      "ariaControlsElements",
+      "ariaDescribedByElements",
+      "ariaDetailsElements",
+      "ariaErrorMessageElements",
+      "ariaFlowToElements",
+      "ariaLabelledByElements",
+    ]
   },
   {
     name = "CredentialsContainer"
@@ -214,6 +266,27 @@ mitto_bindings_interfaces = [
   {
     name = "CustomEvent"
     file = "custom_event"
+  },
+  {
+    name = "DataTransfer"
+    file = "data_transfer"
+  },
+  {
+    name = "DataTransferItem"
+    file = "data_transfer_item"
+
+    # webkitGetAsEntry() and getAsFileSystemHandle() read a dropped file's
+    # file system, which comes with input (roadmap, M9).
+    implemented = [
+      "kind",
+      "type",
+      "getAsString",
+      "getAsFile",
+    ]
+  },
+  {
+    name = "DataTransferItemList"
+    file = "data_transfer_item_list"
   },
   {
     name = "DedicatedWorkerGlobalScope"
@@ -229,7 +302,7 @@ mitto_bindings_interfaces = [
     ]
   },
   {
-    # location.ancestorOrigins, a Known Gap, gives an empty one.
+    # A Known Gap that gives one gives an empty one.
     name = "DOMStringList"
     file = "dom_string_list"
     made_by_known_gaps = true
@@ -367,9 +440,12 @@ mitto_bindings_interfaces = [
       "createRange",
       "createNodeIterator",
       "createTreeWalker",
+      "createExpression",
+      "createNSResolver",
+      "evaluate",
       "currentScript",
       "implementation",
-      "get domain",
+      "domain",
       "designMode",
       "scrollingElement",
       "activeElement",
@@ -414,6 +490,8 @@ mitto_bindings_interfaces = [
       "linkColor",
       "vlinkColor",
       "alinkColor",
+      "parseHTMLUnsafe",
+      "parseHTML",
     ]
   },
   {
@@ -515,6 +593,34 @@ mitto_bindings_interfaces = [
       "ariaErrorMessageElements",
       "ariaFlowToElements",
       "ariaLabelledByElements",
+      "attachShadow",
+      "shadowRoot",
+      "customElementRegistry",
+      "assignedSlot",
+      "setHTMLUnsafe",
+      "setHTML",
+      "appendHTML",
+      "appendHTMLUnsafe",
+      "prependHTML",
+      "prependHTMLUnsafe",
+      "beforeHTML",
+      "beforeHTMLUnsafe",
+      "afterHTML",
+      "afterHTMLUnsafe",
+      "replaceWithHTML",
+      "replaceWithHTMLUnsafe",
+      "streamHTML",
+      "streamHTMLUnsafe",
+      "streamAppendHTML",
+      "streamAppendHTMLUnsafe",
+      "streamPrependHTML",
+      "streamPrependHTMLUnsafe",
+      "streamBeforeHTML",
+      "streamBeforeHTMLUnsafe",
+      "streamAfterHTML",
+      "streamAfterHTMLUnsafe",
+      "streamReplaceWithHTML",
+      "streamReplaceWithHTMLUnsafe",
     ]
   },
   {
@@ -545,16 +651,35 @@ mitto_bindings_interfaces = [
     implemented = [ "maplike" ]
   },
   {
+    name = "EventSource"
+    file = "event_source"
+
+    # The bindings run its event handler attributes.
+    missing = [
+      "onopen",
+      "onmessage",
+      "onerror",
+    ]
+  },
+  {
     name = "EventTarget"
     file = "event_target"
 
-    # It returns an Observable, which has no class yet.
+    # Its Observable adds a native event listener, which EventTarget lacks.
     missing = [ "when" ]
+  },
+  {
+    name = "FetchLaterResult"
+    file = "fetch_later_result"
   },
   {
     name = "File"
     file = "file"
     made_by_known_gaps = true
+  },
+  {
+    name = "FileList"
+    file = "file_list"
   },
   {
     name = "FileReader"
@@ -584,6 +709,10 @@ mitto_bindings_interfaces = [
     name = "FormData"
     file = "form_data"
     made_by_known_gaps = true
+  },
+  {
+    name = "FormDataEvent"
+    file = "form_data_event"
   },
   {
     name = "Geolocation"
@@ -666,14 +795,22 @@ mitto_bindings_interfaces = [
   {
     name = "HTMLButtonElement"
     file = "html_button_element"
-    header = "html_elements"
     implemented = [
+      "form",
+      "labels",
       "type",
       "formAction",
       "formEnctype",
       "formMethod",
       "command",
       "commandForElement",
+      "popoverTargetElement",
+      "willValidate",
+      "validity",
+      "validationMessage",
+      "checkValidity",
+      "reportValidity",
+      "setCustomValidity",
     ]
   },
   {
@@ -716,8 +853,9 @@ mitto_bindings_interfaces = [
   {
     name = "HTMLDataListElement"
     file = "html_data_list_element"
-    header = "html_elements"
-    implemented = []
+    implemented = [
+      "options",
+    ]
   },
   {
     name = "HTMLDetailsElement"
@@ -759,6 +897,22 @@ mitto_bindings_interfaces = [
     file = "xml_serializer"
   },
   {
+    name = "XPathEvaluator"
+    file = "xpath_evaluator"
+  },
+  {
+    name = "XPathExpression"
+    file = "xpath_expression"
+  },
+  {
+    name = "XPathResult"
+    file = "xpath_result"
+  },
+  {
+    name = "XSLTProcessor"
+    file = "xslt_processor"
+  },
+  {
     name = "HTMLElement"
     file = "html_element"
     implemented = [
@@ -778,6 +932,8 @@ mitto_bindings_interfaces = [
       "showPopover",
       "hidePopover",
       "writingSuggestions",
+      "attachInternals",
+      "autocorrect",
     ]
   },
   {
@@ -786,6 +942,9 @@ mitto_bindings_interfaces = [
     header = "html_elements"
     implemented = [
       "src",
+      "getSVGDocument",
+      "named getter",
+      "named setter",
     ]
   },
   {
@@ -797,8 +956,17 @@ mitto_bindings_interfaces = [
   {
     name = "HTMLFieldSetElement"
     file = "html_field_set_element"
-    header = "html_elements"
-    implemented = []
+    implemented = [
+      "form",
+      "type",
+      "elements",
+      "willValidate",
+      "validity",
+      "validationMessage",
+      "checkValidity",
+      "reportValidity",
+      "setCustomValidity",
+    ]
   },
   {
     name = "HTMLFontElement"
@@ -807,15 +975,32 @@ mitto_bindings_interfaces = [
     implemented = []
   },
   {
+    name = "HTMLFormControlsCollection"
+    file = "html_form_controls_collection"
+    implemented = [
+      "namedItem",
+      "named getter",
+      "indexed getter",
+    ]
+  },
+  {
     name = "HTMLFormElement"
     file = "html_form_element"
-    header = "html_elements"
     implemented = [
       "relList",
       "method",
       "enctype",
       "encoding",
       "action",
+      "elements",
+      "length",
+      "indexed getter",
+      "named getter",
+      "submit",
+      "requestSubmit",
+      "checkValidity",
+      "reportValidity",
+      "reset",
     ]
   },
   {
@@ -869,6 +1054,8 @@ mitto_bindings_interfaces = [
       "srcdoc",
       "contentDocument",
       "contentWindow",
+      "getSVGDocument",
+      "featurePolicy",
     ]
   },
   {
@@ -892,6 +1079,8 @@ mitto_bindings_interfaces = [
       "checked",
       "indeterminate",
       "type",
+      "value",
+      "files",
       "size",
       "maxLength",
       "minLength",
@@ -901,6 +1090,28 @@ mitto_bindings_interfaces = [
       "autocomplete",
       "width",
       "height",
+      "form",
+      "labels",
+      "list",
+      "showPicker",
+      "valueAsDate",
+      "valueAsNumber",
+      "stepUp",
+      "stepDown",
+      "select",
+      "selectionStart",
+      "selectionEnd",
+      "selectionDirection",
+      "setRangeText",
+      "setSelectionRange",
+      "createValueRange",
+      "popoverTargetElement",
+      "willValidate",
+      "validity",
+      "validationMessage",
+      "checkValidity",
+      "reportValidity",
+      "setCustomValidity",
     ]
   },
   {
@@ -917,14 +1128,17 @@ mitto_bindings_interfaces = [
   {
     name = "HTMLLabelElement"
     file = "html_label_element"
-    header = "html_elements"
-    implemented = []
+    implemented = [
+      "form",
+      "control",
+    ]
   },
   {
     name = "HTMLLegendElement"
     file = "html_legend_element"
-    header = "html_elements"
-    implemented = []
+    implemented = [
+      "form",
+    ]
   },
   {
     name = "HTMLLinkElement"
@@ -1001,6 +1215,7 @@ mitto_bindings_interfaces = [
       "low",
       "high",
       "optimum",
+      "labels",
     ]
   },
   {
@@ -1029,29 +1244,49 @@ mitto_bindings_interfaces = [
     implemented = [
       "data",
       "codeBase",
+      "form",
+      "contentDocument",
+      "contentWindow",
+      "getSVGDocument",
+      "named getter",
+      "named setter",
+      "willValidate",
+      "validity",
+      "validationMessage",
+      "checkValidity",
+      "reportValidity",
+      "setCustomValidity",
     ]
   },
   {
     name = "HTMLOptGroupElement"
     file = "html_opt_group_element"
-    header = "html_elements"
-    implemented = []
   },
   {
     name = "HTMLOptionElement"
     file = "html_option_element"
-    header = "html_elements"
-    implemented = [
-      "label",
-      "value",
-      "Option",
-    ]
+  },
+  {
+    name = "HTMLOptionsCollection"
+    file = "html_options_collection"
   },
   {
     name = "HTMLOutputElement"
     file = "html_output_element"
-    header = "html_elements"
-    implemented = []
+    implemented = [
+      "htmlFor",
+      "form",
+      "type",
+      "defaultValue",
+      "value",
+      "labels",
+      "willValidate",
+      "validity",
+      "validationMessage",
+      "checkValidity",
+      "reportValidity",
+      "setCustomValidity",
+    ]
   },
   {
     name = "HTMLParagraphElement"
@@ -1089,6 +1324,7 @@ mitto_bindings_interfaces = [
       "value",
       "max",
       "position",
+      "labels",
     ]
   },
   {
@@ -1106,27 +1342,45 @@ mitto_bindings_interfaces = [
       "text",
       "supports",
       "textContent",
+      "blocking",
     ]
   },
   {
     name = "HTMLSelectElement"
     file = "html_select_element"
-    header = "html_elements"
     implemented = [
       "autocomplete",
+      "form",
+      "type",
+      "options",
+      "length",
+      "item",
+      "namedItem",
+      "add",
+      "remove",
+      "indexed getter",
+      "indexed setter",
+      "selectedOptions",
+      "selectedIndex",
+      "value",
+      "labels",
+      "showPicker",
+      "willValidate",
+      "validity",
+      "validationMessage",
+      "checkValidity",
+      "reportValidity",
+      "setCustomValidity",
     ]
   },
   {
     name = "HTMLSelectedContentElement"
     file = "html_selected_content_element"
-    header = "html_elements"
     implemented = []
   },
   {
     name = "HTMLSlotElement"
     file = "html_slot_element"
-    header = "html_elements"
-    implemented = []
   },
   {
     name = "HTMLSourceElement"
@@ -1229,13 +1483,31 @@ mitto_bindings_interfaces = [
   {
     name = "HTMLTextAreaElement"
     file = "html_text_area_element"
-    header = "html_elements"
     implemented = [
       "cols",
       "rows",
       "maxLength",
       "minLength",
       "autocomplete",
+      "form",
+      "labels",
+      "type",
+      "defaultValue",
+      "value",
+      "textLength",
+      "select",
+      "selectionStart",
+      "selectionEnd",
+      "selectionDirection",
+      "setRangeText",
+      "setSelectionRange",
+      "createValueRange",
+      "willValidate",
+      "validity",
+      "validationMessage",
+      "checkValidity",
+      "reportValidity",
+      "setCustomValidity",
     ]
   },
   {
@@ -1389,6 +1661,10 @@ mitto_bindings_interfaces = [
     missing = [ "getCapabilities" ]
   },
   {
+    name = "InterestEvent"
+    file = "interest_event"
+  },
+  {
     name = "Keyboard"
     file = "keyboard"
 
@@ -1407,10 +1683,6 @@ mitto_bindings_interfaces = [
     name = "Location"
     file = "location"
     made_by_known_gaps = true
-
-    # ancestorOrigins gives the empty list of a top-level page, as a Known Gap
-    # does.
-    missing = [ "ancestorOrigins" ]
   },
   {
     name = "Lock"
@@ -1496,12 +1768,8 @@ mitto_bindings_interfaces = [
     file = "navigate_event"
     made_by_known_gaps = true
 
-    # Only the Page makes one: a page's own needs a FormData, which #281
-    # gives, and deferPageSwap() is not on in Chrome 157.
-    missing = [
-      "constructor",
-      "deferPageSwap",
-    ]
+    # deferPageSwap() is not on in Chrome 157.
+    missing = [ "deferPageSwap" ]
   },
   {
     name = "Navigation"
@@ -1595,6 +1863,9 @@ mitto_bindings_interfaces = [
       "keyboard",
       "mediaDevices",
       "credentials",
+      "sendBeacon",
+      "registerProtocolHandler",
+      "unregisterProtocolHandler",
     ]
   },
   {
@@ -1689,6 +1960,21 @@ mitto_bindings_interfaces = [
     ]
   },
   {
+    name = "Observable"
+    file = "observable"
+
+    # Its operators, still Known Gaps, give one that never emits.
+    made_by_known_gaps = true
+    implemented = [
+      "constructor",
+      "subscribe",
+    ]
+  },
+  {
+    name = "Origin"
+    file = "origin"
+  },
+  {
     name = "PageRevealEvent"
     file = "page_reveal_event"
     made_by_known_gaps = true
@@ -1697,6 +1983,16 @@ mitto_bindings_interfaces = [
     missing = [
       "constructor",
       "viewTransition",
+    ]
+  },
+  {
+    name = "OpaqueRange"
+    file = "opaque_range"
+
+    # They need layout (roadmap, M9).
+    missing = [
+      "getClientRects",
+      "getBoundingClientRect",
     ]
   },
   {
@@ -1761,8 +2057,10 @@ mitto_bindings_interfaces = [
   {
     name = "PerformanceObserver"
     file = "performance_observer"
-    made_by_known_gaps = true
-    implemented = [ "supportedEntryTypes" ]
+  },
+  {
+    name = "PerformanceObserverEntryList"
+    file = "performance_observer_entry_list"
   },
   {
     name = "PerformanceResourceTiming"
@@ -1871,6 +2169,14 @@ mitto_bindings_interfaces = [
     file = "quota_exceeded_error"
   },
   {
+    name = "RadioNodeList"
+    file = "radio_node_list"
+    implemented = [
+      "value",
+      "indexed getter",
+    ]
+  },
+  {
     name = "Range"
     file = "range"
     made_by_known_gaps = true
@@ -1925,6 +2231,19 @@ mitto_bindings_interfaces = [
       "blob",
       "bytes",
       "formData",
+      "destination",
+      "referrer",
+      "referrerPolicy",
+      "mode",
+      "credentials",
+      "cache",
+      "redirect",
+      "integrity",
+      "keepalive",
+      "targetAddressSpace",
+      "isHistoryNavigation",
+      "isReloadNavigation",
+      "clone",
     ]
   },
   {
@@ -1947,6 +2266,9 @@ mitto_bindings_interfaces = [
       "blob",
       "bytes",
       "formData",
+      "error",
+      "redirect",
+      "clone",
     ]
   },
   {
@@ -2321,7 +2643,6 @@ mitto_bindings_interfaces = [
   {
     name = "SVGFEImageElement"
     file = "svg_fe_image_element"
-    header = "svg_elements"
     implemented = [
       "href",
       "result",
@@ -2849,7 +3170,6 @@ mitto_bindings_interfaces = [
   {
     name = "SVGUseElement"
     file = "svg_use_element"
-    header = "svg_elements"
     implemented = [
       "href",
       "x",
@@ -2866,6 +3186,10 @@ mitto_bindings_interfaces = [
       "viewBox",
       "preserveAspectRatio",
     ]
+  },
+  {
+    name = "Sanitizer"
+    file = "sanitizer"
   },
   {
     name = "Scheduler"
@@ -2893,6 +3217,47 @@ mitto_bindings_interfaces = [
     # The bindings run its event handler attribute.
     missing = [
       "onchange",
+    ]
+  },
+  {
+    name = "SecurityPolicyViolationEvent"
+    file = "security_policy_violation_event"
+
+    # evalHash and urlHash are behind CSPHashesV1, which is off in stable.
+    missing = [
+      "evalHash",
+      "urlHash",
+    ]
+  },
+  {
+    # What needs style, the selection or the CSSOM waits for M9.
+    name = "ShadowRoot"
+    file = "shadow_root"
+    implemented = [
+      "mode",
+      "host",
+      "innerHTML",
+      "delegatesFocus",
+      "slotAssignment",
+      "getHTML",
+      "serializable",
+      "clonable",
+      "referenceTarget",
+      "activeElement",
+      "get fullscreenElement",
+      "customElementRegistry",
+      "setHTMLUnsafe",
+      "setHTML",
+      "appendHTML",
+      "appendHTMLUnsafe",
+      "prependHTML",
+      "prependHTMLUnsafe",
+      "streamHTML",
+      "streamHTMLUnsafe",
+      "streamAppendHTML",
+      "streamAppendHTMLUnsafe",
+      "streamPrependHTML",
+      "streamPrependHTMLUnsafe",
     ]
   },
   {
@@ -2937,6 +3302,21 @@ mitto_bindings_interfaces = [
     implemented = [ "type" ]
   },
   {
+    name = "SubmitEvent"
+    file = "submit_event"
+
+    # agentInvoked and respondWith() are DeclarativeWebMCP's, which is off.
+    # isTrusted is Event's, which each event's instance holds.
+    implemented = [
+      "submitter",
+      "isTrusted",
+    ]
+  },
+  {
+    name = "Subscriber"
+    file = "subscriber"
+  },
+  {
     name = "TaskController"
     file = "task_controller"
 
@@ -2962,6 +3342,7 @@ mitto_bindings_interfaces = [
     implemented = [
       "splitText",
       "wholeText",
+      "assignedSlot",
     ]
   },
   {
@@ -3003,16 +3384,40 @@ mitto_bindings_interfaces = [
     file = "tree_walker"
   },
   {
+    name = "TrustedHTML"
+    file = "trusted_html"
+
+    # fromLiteral() is behind TrustedTypesFromLiteral, which is not on for
+    # stable.
+    missing = [ "fromLiteral" ]
+  },
+  {
+    name = "TrustedHTMLParserOptions"
+    file = "trusted_html_parser_options"
+  },
+  {
+    name = "TrustedScript"
+    file = "trusted_script"
+
+    # fromLiteral() is behind TrustedTypesFromLiteral, which is not on for
+    # stable.
+    missing = [ "fromLiteral" ]
+  },
+  {
+    name = "TrustedScriptURL"
+    file = "trusted_script_url"
+
+    # fromLiteral() is behind TrustedTypesFromLiteral, which is not on for
+    # stable.
+    missing = [ "fromLiteral" ]
+  },
+  {
+    name = "TrustedTypePolicy"
+    file = "trusted_type_policy"
+  },
+  {
     name = "TrustedTypePolicyFactory"
     file = "trusted_type_policy_factory"
-    made_by_known_gaps = true
-    implemented = [
-      "defaultPolicy",
-      "isHTML",
-      "isScript",
-      "isScriptURL",
-      "getAttributeType",
-    ]
   },
   {
     name = "URL"
@@ -3037,6 +3442,10 @@ mitto_bindings_interfaces = [
     name = "UserActivation"
     file = "user_activation"
     made_by_known_gaps = true
+  },
+  {
+    name = "ValidityState"
+    file = "validity_state"
   },
   {
     name = "Viewport"
@@ -3068,10 +3477,37 @@ mitto_bindings_interfaces = [
     implemented = [ "setlike" ]
   },
   {
+    name = "WebSocket"
+    file = "websocket"
+
+    # The bindings run its event handler attributes. Its connection is a Known
+    # Gap that its constructor reports.
+    implemented = [
+      "url",
+      "readyState",
+    ]
+  },
+  {
+    name = "WebTransport"
+    file = "web_transport"
+
+    # Its connection is a Known Gap that its constructor reports.
+    implemented = [
+      "ready",
+      "closed",
+    ]
+  },
+  {
+    name = "WebTransportError"
+    file = "web_transport_error"
+  },
+  {
     name = "Window"
     file = "window"
     implemented = [
       "window",
+      "stop",
+      "trustedTypes",
       "caches",
       "indexedDB",
       "webkitRequestFileSystem",
@@ -3085,6 +3521,7 @@ mitto_bindings_interfaces = [
       "queueMicrotask",
       "open",
       "fetch",
+      "fetchLater",
       "navigator",
       "clientInformation",
       "screen",
@@ -3110,10 +3547,11 @@ mitto_bindings_interfaces = [
       "origin",
       "isSecureContext",
       "crossOriginIsolated",
+      "credentialless",
       "originAgentCluster",
       "offscreenBuffering",
       "crashReport",
-      "get location",
+      "location",
       "history",
       "locationbar",
       "menubar",
@@ -3199,6 +3637,7 @@ mitto_bindings_interfaces = [
       "navigator",
       "origin",
       "isSecureContext",
+      "trustedTypes",
       "crossOriginIsolated",
       "performance",
       "crypto",
@@ -3222,6 +3661,36 @@ mitto_bindings_interfaces = [
     name = "WritableStream"
     file = "writable_stream"
     made_by_known_gaps = true
+  },
+  {
+    name = "XMLHttpRequest"
+    file = "xml_http_request"
+
+    # The bindings run its event handler attribute.
+    missing = [
+      "onreadystatechange",
+      "setPrivateToken",
+      "setAttributionReporting",
+    ]
+  },
+  {
+    name = "XMLHttpRequestEventTarget"
+    file = "xml_http_request_event_target"
+
+    # The bindings run its event handler attributes.
+    missing = [
+      "onloadstart",
+      "onprogress",
+      "onabort",
+      "onerror",
+      "onload",
+      "ontimeout",
+      "onloadend",
+    ]
+  },
+  {
+    name = "XMLHttpRequestUpload"
+    file = "xml_http_request_upload"
   },
   {
     name = "WritableStreamDefaultController"

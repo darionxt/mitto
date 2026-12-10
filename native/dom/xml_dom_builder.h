@@ -1,3 +1,28 @@
+// Copyright (C) 2000 Peter Kelly (pmk@post.com)
+// Copyright (C) 2005, 2006, 2008, 2014 Apple Inc. All rights reserved.
+// Copyright (C) 2006 Alexey Proskuryakov (ap@webkit.org)
+// Copyright (C) 2007 Samuel Weinig (sam@webkit.org)
+// Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
+// Copyright (C) 2008 Holger Hans Peter Freyther
+// Copyright (C) 2008 Torch Mobile Inc. All rights reserved.
+// (http://www.torchmobile.com/)
+// Copyright (C) 2025 The Chromium Authors
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
 // What Blink's two XML parsers, XMLDocumentParser on libxml2 and
 // XMLDocumentParserRs on the Rust xml crate, do alike with what they read:
 // they make the nodes of a document or of a fragment, with Blink's checks of
@@ -30,6 +55,10 @@ class HtmlTreeBuilderReferences;
 class Node;
 class Text;
 
+// IsCAPAlertNamespace(): the Common Alerting Protocol's namespace, or one
+// under it.
+bool IsCapAlertNamespace(std::u16string_view uri);
+
 // What a document's parser asks of the tree builder of either XML reader.
 class XmlReader {
  public:
@@ -51,6 +80,16 @@ class XmlReader {
   virtual void End() = 0;
   // Where the reader is, zero-based.
   virtual MarkupPosition TextPosition() const = 0;
+  // Whether the tree has its first element, and whether it stopped at an
+  // xml-stylesheet processing instruction of XSLT before that, whose transform
+  // reads the document's source as it comes (document_xslt.h).
+  virtual bool SawFirstElement() const = 0;
+  virtual bool SawXslTransform() const = 0;
+  // The parser detached, as a custom element's constructor that removes the
+  // document's frame detaches it: nothing more is built, with no block of
+  // errors, as Blink's XMLDocumentParser, which is the document's parser,
+  // stops.
+  virtual void Detach() = 0;
 };
 
 class XmlDomBuilder {
@@ -91,6 +130,8 @@ class XmlDomBuilder {
   Document& document() const;
   bool IsStopped() const { return stopped_; }
   bool saw_error() const { return saw_error_; }
+  bool saw_first_element() const { return saw_first_element_; }
+  bool saw_xsl_transform() const { return saw_xsl_transform_; }
   bool parsing_fragment() const { return fragment_; }
 
   // An error at a zero-based position. A fatal one stops the parse.
@@ -100,6 +141,8 @@ class XmlDomBuilder {
   // StopParsing(): the block of the errors goes in, if there were any, and
   // nothing more is built.
   void StopParsing();
+  // The parser detached: nothing more is built.
+  void Detach() { stopped_ = true; }
 
   void StartDocument(const std::optional<std::u16string>& version,
                      const std::optional<std::u16string>& encoding,
@@ -162,7 +205,8 @@ class XmlDomBuilder {
   std::map<std::u16string, std::u16string> prefix_to_namespace_;
   bool saw_error_ = false;
   bool saw_css_ = false;
-  bool saw_xsl_ = false;
+  bool saw_first_element_ = false;
+  bool saw_xsl_transform_ = false;
   bool stopped_ = false;
 };
 

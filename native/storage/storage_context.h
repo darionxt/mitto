@@ -1,9 +1,14 @@
+// Copyright 2016 The Chromium Authors
+// Copyright 2017 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // A Session's storage, which its Pages share, as a profile's storage
 // partition holds it in Chrome: where it is kept, the sequence that reads and
 // writes it, and localStorage's areas. A Session with a storage directory
 // keeps localStorage in the file LocalStorage there; one without keeps it in
-// memory, as Chrome's Incognito does. sessionStorage is never written: each
-// Page has a namespace of its own, which goes with it.
+// memory until it closes, and drops it then. sessionStorage is never written:
+// each Page has a namespace of its own, which goes with it.
 //
 // IndexedDB and the Cache API hang off the same context, under the same
 // directory.

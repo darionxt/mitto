@@ -1,3 +1,24 @@
+// (C) 1999-2003 Lars Knoll (knoll@kde.org)
+// Copyright (C) 2004, 2006, 2007, 2012 Apple Inc. All rights reserved.
+// (C) 2002-2003 Dirk Mueller (mueller@kde.org)
+// Copyright (C) 2002, 2005, 2006, 2008, 2009, 2010, 2012 Apple Inc. All rights
+// reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+
 #include "mitto/dom/style_sheet_contents.h"
 
 #include <memory>
@@ -230,6 +251,7 @@ void StyleRuleImport::RequestStyleSheet() {
   params.render_blocking = root->RenderBlocking();
   // StyleRuleImport::RequestStyleSheet().
   params.initiator_name = u"css";
+  params.from_origin_dirty_style_sheet = !parent->IsOriginClean();
   Resource* const resource = document->Fetcher().RequestResource(params);
   if (!resource) {
     // A document of no window, whose null fetch context Blink gives it.
@@ -257,7 +279,22 @@ void StyleRuleImport::NotifyFinished(Resource& resource) {
   resource_ = nullptr;
   StyleSheetContents* const parent = parent_.Get();
   Document* const document = parent ? parent->GetDocument() : nullptr;
-  if (document && !resource.ErrorOccurred()) {
+  // A resource with integrity metadata, such as a link preload of a style
+  // gives it, that did not pass fails the import as a load error, for each
+  // element that takes it from then on, and sends its integrity report, as
+  // CSSResourceIntegrityEnforcement has it.
+  const bool integrity_failed =
+      !resource.Integrity().empty() && !resource.PassedIntegrityChecks();
+  if (integrity_failed) {
+    resource.SetFailedByImport();
+    Window* const window = document ? document->DefaultView() : nullptr;
+    if (window && window->HasContext() && &window->GetDocument() == document) {
+      for (const std::string& message : resource.IntegrityReport()) {
+        window->AddConsoleMessage(ConsoleLevel::kError, message);
+      }
+    }
+  }
+  if (document && !resource.ErrorOccurred() && !integrity_failed) {
     // The imported sheet's imports resolve against its response's URL and go
     // with it as referrer, under the policy that its response names. A sheet
     // of the wrong type is empty.
@@ -270,12 +307,13 @@ void StyleRuleImport::NotifyFinished(Resource& resource) {
     style_sheet_ = bindings::MakeGarbageCollected<StyleSheetContents>(
         *document, response_url, resource.Url(), std::move(referrer),
         std::move(decoded.encoding), nullptr, this);
+    style_sheet_->SetOriginClean(!resource.Response().opaque);
     style_sheet_->ParseAuthorStyleSheet(decoded.text);
   }
   loading_ = false;
   if (parent) {
     // StyleSheetContents::NotifyLoadedSheet().
-    if (resource.ErrorOccurred()) {
+    if (resource.ErrorOccurred() || integrity_failed) {
       parent->SetLoadErrorOccurred();
     }
     parent->CheckLoaded();

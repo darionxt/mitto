@@ -1,3 +1,38 @@
+// Copyright (C) 2013 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright 2016 The Chromium Authors
+// Copyright 2015 The Chromium Authors
+// Copyright 2019 The Chromium Authors
+// Copyright 2014 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
 #include "mitto/dom/notification.h"
 
 #include <tuple>
@@ -15,6 +50,7 @@
 #include "mitto/dom/execution_context.h"
 #include "mitto/dom/script_values.h"
 #include "mitto/dom/serialized_script_value.h"
+#include "mitto/dom/window.h"
 #include "mitto/dom/window_task.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-context.h"
@@ -25,6 +61,20 @@
 #include "v8/include/v8-primitive.h"
 
 namespace mitto {
+
+namespace {
+
+// Whether the browser asks about notifications of the current context, where
+// NotificationPermissionContext denies them to one that is not secure, and to a
+// frame of another origin than the top-level one's, as an opaque one is, and
+// NotificationManager to one that has gone.
+bool MayAsk() {
+  const ExecutionContext& context = ExecutionContext::Current();
+  return context.HasContext() && context.IsSecureContextForBindings() &&
+         !(context.IsWindow() && Window::Current().IsCrossOriginToTop());
+}
+
+}  // namespace
 
 // static
 Notification* Notification::Create() {
@@ -129,10 +179,13 @@ const bindings::WrapperTypeInfo* Notification::GetWrapperTypeInfo() const {
 std::u16string Notification::Permission() {
   // Blink answers "denied" in a context that is not secure without asking the
   // browser, whose answer elsewhere is the content setting's default, ask,
-  // which a context with no frame, as a worker's, also reads as "denied".
-  ExecutionContext& context = ExecutionContext::Current();
-  return context.IsSecureContextForBindings() && context.IsWindow() ? u"default"
-                                                                    : u"denied";
+  // which a context with no frame, as a worker's, also reads as "denied", as a
+  // frame of another origin than the top-level one's does, and one that may
+  // not access the top-level frame's origin, which document.domain parts.
+  return MayAsk() && ExecutionContext::Current().IsWindow() &&
+                 Window::Current().CanAccessTop()
+             ? u"default"
+             : u"denied";
 }
 
 // static
@@ -144,12 +197,12 @@ v8::Local<v8::Promise> Notification::RequestPermission(
            .ToLocal(&resolver)) {
     return v8::Local<v8::Promise>();
   }
-  if (ExecutionContext::Current().IsSecureContextForBindings()) {
+  if (MayAsk()) {
     return resolver->GetPromise();
   }
-  // A context that is not secure: the browser's permission context denies the
-  // request before any prompt, and NotificationManager calls the deprecated
-  // callback with the answer before it resolves.
+  // The browser's permission context denies the request before any prompt, and
+  // NotificationManager calls the deprecated callback with the answer before it
+  // resolves.
   v8::Global<v8::Function> callback;
   if (deprecated_callback && !deprecated_callback->IsEmpty()) {
     callback.Reset(isolate, *deprecated_callback);
@@ -160,9 +213,21 @@ v8::Local<v8::Promise> Notification::RequestPermission(
           [](v8::Global<v8::Function> callback, v8::Isolate* isolate) {
             const v8::Local<v8::Value> denied =
                 v8::String::NewFromUtf8Literal(isolate, "denied");
-            if (!callback.IsEmpty()) {
-              const v8::Local<v8::Context> context =
-                  isolate->GetCurrentContext();
+            // The callback runs in its own context, if that is there still.
+            v8::Local<v8::Context> context;
+            if (!callback.IsEmpty() &&
+                callback.Get(isolate)->GetCreationContext(isolate).ToLocal(
+                    &context)) {
+              const ExecutionContext* const owner =
+                  ExecutionContext::From(isolate, context);
+              if (!owner || !owner->HasContext()) {
+                return denied;
+              }
+              // The window that asked stays the incumbent one, as Blink's
+              // CallbackInvokeHelper keeps it.
+              const v8::Context::BackupIncumbentScope incumbent_scope(
+                  isolate->GetCurrentContext());
+              const v8::Context::Scope context_scope(context);
               // As Blink's V8ScriptRunner::CallFunction(): what the callback
               // queued runs once it returns.
               const v8::MicrotasksScope microtasks_scope(

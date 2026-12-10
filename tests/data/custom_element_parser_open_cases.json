@@ -1,0 +1,7 @@
+{
+  "chrome": "157.0.8103.79, Chrome for Testing, headless on macOS, over HTTP from 127.0.0.1",
+  "cases": {
+    "log": "x-opens connected | opened | closed",
+    "body": "<p id=\"new\">new</p>"
+  }
+}

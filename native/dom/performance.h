@@ -1,10 +1,68 @@
+// Copyright (C) 2010 Google Inc. All rights reserved.
+// Copyright (C) 2012 Intel Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright (C) 2012 Intel Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+// 1. Redistributions of source code must retain the above copyright
+//    notice, this list of conditions and the following disclaimer.
+// 2. Redistributions in binary form must reproduce the above copyright
+//    notice, this list of conditions and the following disclaimer in the
+//    documentation and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE INC. ``AS IS'' AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+// PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL APPLE INC. OR
+// CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+// EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+// PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+// PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
+// OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright 2025 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The High Resolution Time standard's Performance, a window's `performance`,
 // with now() and timeOrigin, coarsened as Chrome coarsens them, Blink's
 // memory, and the Performance Timeline as Blink keeps it for a window: the
 // navigation's entry, an entry for each of the Page's requests, User Timing's
 // marks and measures, and the legacy timing and navigation. Entries of paint,
 // input, layout and long tasks never come, since a Page paints nothing and
-// takes no input.
+// takes no input. Its PerformanceObservers get each new entry of the types
+// they observe, from a task of the performance timeline task source, as
+// Blink's do.
 //
 // Upstream: third_party/blink/renderer/core/timing/performance.h
 // Upstream: third_party/blink/renderer/core/timing/performance.cc
@@ -39,6 +97,7 @@ class PerformanceMark;
 class PerformanceMeasure;
 class PerformanceNavigation;
 class PerformanceNavigationTiming;
+class PerformanceObserver;
 class PerformanceTiming;
 
 class Performance final : public EventTarget {
@@ -123,6 +182,26 @@ class Performance final : public EventTarget {
       base::TimeTicks time,
       bool cross_origin_isolated_capability);
 
+  // What its PerformanceObservers call, as Blink's do.
+  //
+  // Each new entry of the types that `observer` observes goes to it, in the
+  // order the observers registered.
+  void RegisterPerformanceObserver(PerformanceObserver& observer);
+  void UnregisterPerformanceObserver(PerformanceObserver& observer);
+  // The types that the registered observers observe changed.
+  void UpdatePerformanceObserverFilterOptions();
+  // `observer` has entries for its callback, which the next delivery hands
+  // it; the first that waits posts that delivery.
+  void ActivateObserver(PerformanceObserver& observer);
+  // getBufferedEntriesByType(): the timeline's entries of `kind`, without
+  // the warning of getEntriesByType().
+  std::vector<PerformanceEntry*> GetBufferedEntriesByType(uint32_t kind);
+
+  // What the window's document calls once its load event has been dispatched,
+  // as Blink's LocalDOMWindow does: the navigation's entry goes to the
+  // observers of its type.
+  void NotifyNavigationTimingToObservers();
+
  private:
   using EntryList = std::vector<PerformanceEntry*>;
   // A time or the name of a mark, as User Timing takes the ends of a measure.
@@ -135,6 +214,9 @@ class Performance final : public EventTarget {
   // the entries named `name` if it has a value.
   EntryList EntriesOfFrame(const std::optional<std::u16string>& name);
   EntryList EntriesOfType(const std::u16string& entry_type,
+                          const std::optional<std::u16string>& name);
+  // getEntriesByTypeInternal(): those of a kind, which warns of nothing.
+  EntryList EntriesOfKind(uint32_t kind,
                           const std::optional<std::u16string>& name);
   PerformanceNavigationTiming* NavigationTiming();
   // UserTiming::Measure(), with the ends that MeasureInternal() worked out.
@@ -158,6 +240,13 @@ class Performance final : public EventTarget {
       v8::Isolate* isolate,
       v8::Global<v8::Context> context_handle,
       cppgc::Persistent<Performance> performance);
+  bool HasObserverFor(uint32_t kind) const;
+  // Hands `entry` to each registered observer of its type.
+  void NotifyObserversOfEntry(PerformanceEntry& entry);
+  // DeliverObservationsTimerFired(): each observer that waits, in the order
+  // they began to wait.
+  void DeliverObservations();
+  uint64_t GetDroppedEntriesForTypes(uint32_t types) const;
 
   const base::TimeTicks time_origin_;
   const bool cross_origin_isolated_capability_;
@@ -178,6 +267,15 @@ class Performance final : public EventTarget {
   HeapVector<PerformanceEntry> measures_;
   // The page's visibility, which only the first entry gives a Page.
   HeapVector<PerformanceEntry> visibility_state_buffer_;
+  // The registered observers, in the order they registered, and the types
+  // that they observe.
+  HeapVector<PerformanceObserver> observers_;
+  uint32_t observer_filter_options_ = 0;
+  // Those that wait for the next delivery, in the order they began to wait.
+  HeapVector<PerformanceObserver> active_observers_;
+  // The resource entries that went to the secondary buffer: of Blink's
+  // droppable types, the only one a Page makes.
+  uint64_t dropped_resource_entries_ = 0;
 };
 
 }  // namespace mitto

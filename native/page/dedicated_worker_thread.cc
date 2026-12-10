@@ -1,3 +1,60 @@
+// Copyright (C) 2009 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright (C) 2008 Apple Inc. All Rights Reserved.
+// Copyright (C) 2009, 2011 Google Inc. All Rights Reserved.
+// Copyright (C) 2009 Apple Inc. All Rights Reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+// 1. Redistributions of source code must retain the above copyright
+//    notice, this list of conditions and the following disclaimer.
+// 2. Redistributions in binary form must reproduce the above copyright
+//    notice, this list of conditions and the following disclaimer in the
+//    documentation and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE COMPUTER, INC. ``AS IS'' AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+// PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL APPLE COMPUTER, INC. OR
+// CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+// EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+// PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+// PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
+// OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright 2016 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
 #include "mitto/page/dedicated_worker_thread.h"
 
 #include <stddef.h>
@@ -21,21 +78,28 @@
 #include "base/time/time.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/v8_dedicated_worker_global_scope.h"
+#include "mitto/content_security_policy.h"
 #include "mitto/dom/animation_frame_controller.h"
 #include "mitto/dom/blob_url_registry.h"
 #include "mitto/dom/classic_pending_script.h"
+#include "mitto/dom/content_security_policy.h"
 #include "mitto/dom/data_url.h"
 #include "mitto/dom/dedicated_worker_global_scope.h"
 #include "mitto/dom/dom_timer.h"
 #include "mitto/dom/error_reporting.h"
 #include "mitto/dom/event_loop.h"
 #include "mitto/dom/execution_context.h"
+#include "mitto/dom/fetcher.h"
+#include "mitto/dom/frame_navigation.h"
 #include "mitto/dom/local_scheme_fetch.h"
 #include "mitto/dom/message_port.h"
+#include "mitto/dom/mixed_content_checker.h"
 #include "mitto/dom/modulator.h"
 #include "mitto/dom/module_script.h"
+#include "mitto/dom/module_script_loader.h"
 #include "mitto/dom/page_interfaces.h"
 #include "mitto/dom/pending_script.h"
+#include "mitto/dom/public_url_manager.h"
 #include "mitto/dom/referrer_script_info.h"
 #include "mitto/dom/script_fetch_options.h"
 #include "mitto/dom/serialized_script_value.h"
@@ -123,6 +187,16 @@ class DedicatedWorkerThread::Scope final : public base::TaskObserver,
   void ReceiveMessage(SerializedScriptValue message,
                       std::vector<MessagePortChannel> ports,
                       bool user_activation);
+  // WorkerGlobalScope::Initialize(): the worker's URL is its script's final
+  // one, and its referrer policy its response's.
+  void Initialize(const ScriptResponse& response);
+  // InitContentSecurityPolicyFromVector(): the worker's
+  // Content-Security-Policies, whose parser's messages its console hears.
+  void InitContentSecurityPolicy(const ScriptResponse& response);
+  // CreateOutsideSettingsFetcher(): the policies of the worker's outside
+  // settings, whose parser's messages its console hears.
+  void SetOutsideContentSecurityPolicies(
+      std::vector<network::ContentSecurityPolicy> policies);
   void RunModuleScript(ScriptResponse response);
   void OnModuleTreeFetched(ModuleScript* module_script);
   // PrepareForShutdownOnWorkerThread(): the context goes, which ends the
@@ -285,7 +359,9 @@ void DedicatedWorkerThread::Scope::Start() {
           },
           scheduler_->TaskRunner(TaskType::kNetworking),
           base::Unretained(this)));
-  fetcher_ = std::make_unique<PageFetcher>(*requests_);
+  requests_->SetAbortSynchronousRequests(thread_->abort_synchronous_load());
+  fetcher_ = std::make_unique<PageFetcher>(*requests_,
+                                           PageFetcher::Kind::kWorker, *scope_);
   scope_->SetFetcher(fetcher_.get());
   // The worker's own Cache API, IndexedDB and Storage Buckets, as its
   // creator's frame's storage key reaches them, unless its origin is opaque
@@ -324,6 +400,15 @@ void DedicatedWorkerThread::Scope::Start() {
   scope_->SetModule(params_.module);
   scope_->SetOutsideReferrerPolicy(params_.referrer_policy);
   scope_->SetOutsideOrigin(params_.outside_origin);
+  scope_->SetOutsideFetchClientSettings(params_.outside_https_state_modern,
+                                        params_.outside_insecure_request_policy,
+                                        std::move(params_.outside_url));
+  scope_->SetProcess(params_.process);
+  scope_->SetAgentClusterOrigin(params_.agent_cluster_origin);
+  scope_->SetAgentClusterOriginKeyed(params_.agent_cluster_origin_keyed);
+  scope_->SetIsolatedByDocumentPolicy(params_.isolated_by_document_policy);
+  scope_->SetStorageKey(params_.storage_key);
+  scope_->SetAllowsHighEntropyValues(params_.allows_high_entropy_values);
   scope_->SetImportedScriptLoader(this);
   // The worker's own workers, whose errors that nothing canceled go on to
   // this worker's Worker.
@@ -404,9 +489,6 @@ void DedicatedWorkerThread::Scope::Shutdown() {
     scope_->SetStorageBucketHost(nullptr);
     scope_->SetAnimationFrames(nullptr);
   }
-  // The fetcher lets its keepalive requests go before the rest are cancelled,
-  // so that they go on without the worker, as a window's do without their
-  // document.
   fetcher_.reset();
   if (requests_) {
     requests_->CancelAll();
@@ -415,6 +497,41 @@ void DedicatedWorkerThread::Scope::Shutdown() {
   if (quit_) {
     std::move(quit_).Run();
   }
+}
+
+void DedicatedWorkerThread::Scope::Initialize(const ScriptResponse& response) {
+  scope_->SetUrl(response.url);
+  scope_->SetReferrerPolicy(FetchReferrerPolicyFromHeaderValue(
+      HeaderField(response.headers, "referrer-policy")));
+}
+
+void DedicatedWorkerThread::Scope::InitContentSecurityPolicy(
+    const ScriptResponse& response) {
+  // Its creator's for a script of a local URL, as Chrome's browser gives a
+  // worker its policy container, and otherwise those of its script's
+  // response, which Blink parses from the header lines as it holds them, each
+  // byte a Latin-1 character.
+  std::vector<network::ContentSecurityPolicy> policies;
+  if (response.url.SchemeIsBlob() || response.url.SchemeIs(url::kDataScheme)) {
+    policies = scope_->OutsideContentSecurityPolicy()->GetParsedPolicies();
+  } else {
+    std::u16string lines;
+    lines.reserve(response.headers.size());
+    for (const char byte : response.headers) {
+      lines.push_back(static_cast<unsigned char>(byte));
+    }
+    network::AddContentSecurityPolicyFromHeaders(base::UTF16ToUTF8(lines),
+                                                 response.url, policies);
+  }
+  scope_->GetContentSecurityPolicy()->AddPolicies(std::move(policies));
+}
+
+void DedicatedWorkerThread::Scope::SetOutsideContentSecurityPolicies(
+    std::vector<network::ContentSecurityPolicy> policies) {
+  if (shut_down_) {
+    return;
+  }
+  scope_->SetOutsideContentSecurityPolicies(std::move(policies));
 }
 
 void DedicatedWorkerThread::Scope::RunClassicScript(ScriptResponse response) {
@@ -448,8 +565,8 @@ void DedicatedWorkerThread::Scope::RunClassicScript(ScriptResponse response) {
     scope_->Close();
     return;
   }
-  // InitializeURL(): the worker's URL is its script's final one.
-  scope_->SetUrl(response.url);
+  Initialize(response);
+  InitContentSecurityPolicy(response);
   // WorkerClassicScriptLoader decodes as UTF-8, unless the response's charset
   // or a byte order mark names another.
   const std::unique_ptr<TextResourceDecoder> decoder =
@@ -508,8 +625,15 @@ void DedicatedWorkerThread::Scope::RunModuleScript(ScriptResponse response) {
     OnModuleTreeFetched(nullptr);
     return;
   }
-  // InitializeURL(): the worker's URL is its script's final one.
-  scope_->SetUrl(response.url);
+  Initialize(response);
+  // WorkerModuleScriptFetcher::NotifyFetchFinishedSuccess() gives the worker
+  // its policies once WasModuleLoadSuccessful() takes the response, which
+  // one of a MIME type that is no module's is not.
+  std::string mime_message;
+  if (ResolveFetchedModuleType(response.headers, ModuleType::kJavaScriptOrWasm,
+                               &mime_message)) {
+    InitContentSecurityPolicy(response);
+  }
   auto main_script = std::make_shared<ModuleWorkerMainScript>();
   main_script->url = response.url;
   // A data: URL's, which no request answered.
@@ -586,15 +710,33 @@ void DedicatedWorkerThread::Scope::OnResponse(FrameFromSession frame) {
     case PageMessage::kRequestBodyCredit:
       requests_->OnRequestBodyCredit(frame.request_body_credit);
       return;
+    case PageMessage::kUploadProgress:
+      requests_->OnUploadProgress(frame.upload_progress);
+      return;
+    case PageMessage::kRedirect:
+      requests_->OnRedirect(frame.redirect);
+      return;
     default:
       NOTREACHED();
   }
 }
 
+// What the worker's Performance Timeline gives for the script of an
+// importScripts(), whose loader names no initiator.
+constexpr char16_t kImportedScriptInitiatorType[] = u"other";
+
 // What importScripts() hears of one script's request.
 class ImportedScriptClient final : public PageRequests::Client {
  public:
-  ImportedScriptClient() = default;
+  // `scope` is the worker whose policies hold its redirects, as they held
+  // its first URL, `url`.
+  ImportedScriptClient(ExecutionContext& scope, const GURL& url)
+      : scope_(&scope) {
+    redirect_checks_.request_context =
+        ContentSecurityPolicy::RequestContext::kScript;
+    redirect_checks_.url_before_redirects = url;
+    redirect_checks_.parser_disposition = ParserDisposition::kNotParserInserted;
+  }
   ImportedScriptClient(const ImportedScriptClient&) = delete;
   ImportedScriptClient& operator=(const ImportedScriptClient&) = delete;
   ~ImportedScriptClient() override = default;
@@ -612,6 +754,13 @@ class ImportedScriptClient final : public PageRequests::Client {
     net_error_ = net_error;
     ended_ = true;
   }
+  bool AllowsRedirect(const GURL& new_url,
+                      bool insecure_scheme_was_upgraded) override {
+    ExecutionContext* const scope = scope_.Get();
+    return !scope || ::mitto::AllowsRedirect(*scope, redirect_checks_, new_url,
+                                             insecure_scheme_was_upgraded,
+                                             /*unused_preload=*/false);
+  }
 
   // The script, once its response has ended with all of its body.
   std::optional<ImportedScript> Take() {
@@ -623,6 +772,8 @@ class ImportedScriptClient final : public PageRequests::Client {
   }
 
  private:
+  const cppgc::WeakPersistent<ExecutionContext> scope_;
+  FetchRedirectChecks redirect_checks_;
   ImportedScript script_;
   std::string body_;
   int net_error_ = 0;
@@ -631,8 +782,40 @@ class ImportedScriptClient final : public PageRequests::Client {
 };
 
 std::optional<ImportedScript> DedicatedWorkerThread::Scope::Load(
-    const GURL& url) {
+    const GURL& script_url) {
   if (shut_down_) {
+    return std::nullopt;
+  }
+  // WorkerFetchContext's ResourceFetcher holds it to the worker's policies
+  // again, a data: or blob: URL too, as a script that no parser inserted:
+  // the report-only ones, and then, once upgrade-insecure-requests has
+  // upgraded it, the enforced ones.
+  const RequestCSPOptions options{.parser_disposition =
+                                      ParserDisposition::kNotParserInserted};
+  scope_->CheckCSPForRequest(ContentSecurityPolicy::RequestContext::kScript,
+                             script_url, options);
+  GURL url = script_url;
+  const bool upgrade_if_insecure = MixedContentChecker::UpgradeInsecureRequest(
+      *scope_, ContentSecurityPolicy::RequestContext::kScript, url);
+  if (!scope_->AllowedByEnforcedCSP(
+          ContentSecurityPolicy::RequestContext::kScript, url, options)) {
+    scope_->AddBlockedResourceTiming(url, kImportedScriptInitiatorType,
+                                     /*render_blocking=*/false);
+    return std::nullopt;
+  }
+  // WorkerFetchContext::CanRequest(), which then blocks mixed content, a
+  // blob: URL of an opaque origin's too, which is not potentially
+  // trustworthy, though not one of another origin, which the worker may not
+  // show and which it refuses first, and last a URL that may be dangling
+  // markup.
+  if (scope_->BlocksCredentialedSubresource(url) ||
+      (CanDisplaySubresource(scope_->GetSecurityOrigin(), url) &&
+       MixedContentChecker::ShouldBlockFetch(
+           *scope_, ContentSecurityPolicy::RequestContext::kScript, url, url,
+           ContentSecurityPolicy::ReportingDisposition::kReport)) ||
+      ExecutionContext::BlocksDanglingMarkup(url)) {
+    scope_->AddBlockedResourceTiming(url, kImportedScriptInitiatorType,
+                                     /*render_blocking=*/false);
     return std::nullopt;
   }
   // A data: URL's script never reaches the network.
@@ -652,7 +835,7 @@ std::optional<ImportedScript> DedicatedWorkerThread::Scope::Load(
   // the browser's BlobURLLoader reads it.
   if (url.SchemeIsBlob()) {
     std::optional<BlobUrlRegistry::Entry> entry =
-        BlobUrlRegistry::Get().ResolveEntry(url);
+        PublicUrlManager::Resolve(*scope_, url);
     if (!entry ||
         !entry->origin.IsSameOriginWith(scope_->GetSecurityOrigin())) {
       return std::nullopt;
@@ -679,11 +862,13 @@ std::optional<ImportedScript> DedicatedWorkerThread::Scope::Load(
   PageRequest request;
   request.kind = PageRequestKind::kScript;
   request.url = url.spec();
+  request.upgrade_if_insecure = upgrade_if_insecure;
+  request.referrer_policy = ToPageReferrerPolicy(scope_->GetReferrerPolicy());
   request.priority = kHighestPriority;
   request.incremental = kIncremental;
-  ImportedScriptClient client;
-  requests_->StartSynchronous(std::move(request), client,
-                              thread_->abort_synchronous_load());
+  ImportedScriptClient client(*scope_, url);
+  requests_->StartSynchronous(std::move(request), client, base::TimeDelta(),
+                              kImportedScriptInitiatorType);
   return client.Take();
 }
 
@@ -776,6 +961,20 @@ void DedicatedWorkerThread::ThreadMain() {
     scope_ = nullptr;
   }
   scheduler.reset();
+}
+
+void DedicatedWorkerThread::SetOutsideContentSecurityPolicies(
+    std::vector<network::ContentSecurityPolicy> policies) {
+  script_runner_->PostTask(
+      FROM_HERE, base::BindOnce(
+                     [](DedicatedWorkerThread* thread,
+                        std::vector<network::ContentSecurityPolicy> policies) {
+                       if (thread->scope_) {
+                         thread->scope_->SetOutsideContentSecurityPolicies(
+                             std::move(policies));
+                       }
+                     },
+                     base::Unretained(this), std::move(policies)));
 }
 
 void DedicatedWorkerThread::RunClassicScript(ScriptResponse response) {

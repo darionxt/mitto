@@ -1,3 +1,8 @@
+// Copyright 2016 The Chromium Authors
+// Copyright 2014 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
 #include "mitto/dom/xml_tree_viewer.h"
 
 #include <string>
@@ -126,7 +131,7 @@ void AddClasses(Element& element, std::u16string_view classes) {
 
 void SetText(Node& node, const std::u16string& text) {
   bindings::ExceptionState exception_state(v8::Isolate::GetCurrent());
-  node.SetTextContentForBinding(text, exception_state);
+  node.SetTextContentForBinding(bindings::TrustedString{text}, exception_state);
 }
 
 Element* CreateLine(Document& document) {
@@ -370,7 +375,8 @@ void FillTree(const cppgc::Persistent<Element>& tree,
 }  // namespace
 
 bool HasNoStyleInformation(const Document& document) {
-  if (document.SawElementsInKnownNamespaces()) {
+  // An XSLT transform's result has the style of the sheet that made it.
+  if (document.SawElementsInKnownNamespaces() || document.IsXsltResult()) {
     return false;
   }
   // A frame's document gets none: XMLViewerForIframes is an experimental

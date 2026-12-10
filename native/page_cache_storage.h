@@ -1,3 +1,7 @@
+// Copyright 2015 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The library's side of a Page's Cache API, on the network thread: it serves
 // what the Page's CacheStorage and Caches ask, as Chrome's
 // CacheStorageDispatcherHost serves a renderer, from the Session's caches of
@@ -24,6 +28,8 @@
 #include "base/memory/weak_ptr.h"
 #include "mitto/cache_storage/cache_storage_cache.h"
 #include "mitto/cache_storage_messages.h"
+#include "mitto/cross_origin_policies.h"
+#include "url/origin.h"
 
 namespace mitto {
 
@@ -53,6 +59,13 @@ class PageCacheStorage {
               const std::optional<std::string>& storage_key,
               bool bucket_live = true);
 
+  // The origin, embedder policy and document isolation policy of the Page's
+  // context `context`, which the responses that its matches give are held to.
+  void SetContextPolicy(uint64_t context,
+                        url::Origin origin,
+                        CrossOriginEmbedderPolicy embedder_policy,
+                        DocumentIsolationPolicy document_isolation_policy);
+
   // The Page's contexts `contexts` have gone: their puts that wait for a body
   // fail, as they do when the host goes, so that none holds its cache, and
   // the caches they opened and the stored bodies they could still read are
@@ -69,6 +82,9 @@ class PageCacheStorage {
   bool Admit(uint64_t question, const std::optional<std::string>& storage_key);
   // The cache that `context` opened, or null after refusing.
   CacheStorageCache* FindCache(uint64_t cache, uint64_t context);
+  // Whether `context` opened `cache`, or no context has it open; refuses the
+  // Page otherwise.
+  bool OpenedBy(uint64_t cache, uint64_t context);
   // Whether a cache's call names a cache of a bucket that has been deleted.
   bool CacheBucketGone(const PageCacheStorageCall& call) const;
   // Answers a call of a bucket that has been deleted, or of one of its caches.
@@ -116,6 +132,14 @@ class PageCacheStorage {
   // The contexts that have called, until they go: what answers one that has
   // gone holds nothing and goes nowhere.
   std::set<uint64_t> live_contexts_;
+  // The origin and embedder policy of each context that has called, until it
+  // goes, also while the back/forward cache keeps it.
+  struct ContextPolicy {
+    url::Origin origin;
+    CrossOriginEmbedderPolicy embedder_policy;
+    DocumentIsolationPolicy document_isolation_policy;
+  };
+  std::map<uint64_t, ContextPolicy> context_policies_;
   uint64_t next_cache_ = 1;
   // The bodies of puts that wait for the Page, by the Page's numbers.
   std::map<uint64_t, PutBody*> put_bodies_;

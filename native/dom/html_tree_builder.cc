@@ -1,3 +1,33 @@
+// Copyright (C) 2010 Google, Inc. All Rights Reserved.
+// Copyright (C) 2011, 2014 Apple Inc. All rights reserved.
+// Copyright (C) 2011 Apple Inc. All rights reserved.
+// Copyright (C) 2013 Google, Inc. All Rights Reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+// 1. Redistributions of source code must retain the above copyright
+//    notice, this list of conditions and the following disclaimer.
+// 2. Redistributions in binary form must reproduce the above copyright
+//    notice, this list of conditions and the following disclaimer in the
+//    documentation and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY GOOGLE INC. ``AS IS'' AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+// PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL GOOGLE INC. OR
+// CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+// EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+// PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+// PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
+// OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright 2026 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
 #include "mitto/dom/html_tree_builder.h"
 
 #include <stddef.h>
@@ -18,25 +48,42 @@
 #include "base/notreached.h"
 #include "base/strings/string_util.h"
 #include "mitto/bindings/exception_state.h"
+#include "mitto/bindings/per_isolate_data.h"
+#include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/bindings/runtime_features.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/comment.h"
+#include "mitto/dom/custom_element_definition.h"
+#include "mitto/dom/custom_element_reactions.h"
+#include "mitto/dom/custom_element_registry.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/document_fragment.h"
+#include "mitto/dom/document_parser.h"
 #include "mitto/dom/document_type.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/html_elements.h"
+#include "mitto/dom/html_form_element.h"
+#include "mitto/dom/html_image_element.h"
+#include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_link_element.h"
 #include "mitto/dom/html_names.h"
+#include "mitto/dom/html_option_element.h"
 #include "mitto/dom/html_script_element.h"
 #include "mitto/dom/html_style_element.h"
 #include "mitto/dom/html_template_element.h"
+#include "mitto/dom/listed_element.h"
 #include "mitto/dom/processing_instruction.h"
 #include "mitto/dom/qualified_name.h"
+#include "mitto/dom/sanitizer.h"
+#include "mitto/dom/shadow_root.h"
 #include "mitto/dom/svg_elements.h"
 #include "mitto/dom/text.h"
+#include "mitto/dom/window.h"
 #include "mitto/html/html_token.h"
 #include "mitto/html/html_tokenizer.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-isolate.h"
+#include "v8/include/v8-microtask-queue.h"
 
 namespace mitto {
 
@@ -444,8 +491,8 @@ struct InsertionLocation {
 
 // The tree construction stage, as Blink's HTMLTreeBuilder and
 // HTMLConstructionSite have it, without the parts of Blink's that a Page has
-// no use for: the sanitizer, document patching, custom elements and the
-// counters of its use.
+// no use for: document patching, custom elements and the counters of its
+// use.
 bool IsForeignContentBreakoutStartTag(const HtmlToken& token) {
   if (token.name == u"font") {
     return FindTokenAttribute(token, u"color") ||
@@ -466,7 +513,9 @@ class HtmlTreeBuilder {
         document_(&references.document()),
         tokenizer_(tokenizer),
         scripting_flag_(options.scripting_flag),
-        include_shadow_roots_(options.include_shadow_roots) {}
+        include_shadow_roots_(options.include_shadow_roots),
+        registry_(references.document().CustomElementRegistry()),
+        sanitizer_(options.sanitizer) {}
 
   // For a fragment whose context is `context`, as the standard's fragment
   // parsing algorithm sets the builder up. Blink's root is the fragment
@@ -481,6 +530,8 @@ class HtmlTreeBuilder {
         tokenizer_(tokenizer),
         scripting_flag_(options.scripting_flag),
         include_shadow_roots_(options.include_shadow_roots),
+        registry_(options.fragment_registry),
+        sanitizer_(options.sanitizer),
         fragment_context_(&context),
         context_entry_{&context, IsHtmlAnnotationXml(context)} {
     references_->Keep(&context);
@@ -541,8 +592,40 @@ class HtmlTreeBuilder {
   // Blink's kAllowScriptingContentAndDoNotMarkAlreadyStarted: the script
   // elements are neither the parser's nor already started.
   void SetScriptsRunnable() { scripts_parser_inserted_ = false; }
-  const std::vector<std::string>& skipped_rules() const {
-    return skipped_rules_;
+  // Blink's kAllowScriptingContentAndMarkAsParserInserted, which a stream
+  // with runScripts parses with: the script elements of the fragment are the
+  // parser's but not already started, so that the stream's script runner
+  // runs them (html_stream.cc).
+  void SetScriptsMarkedAsParserInserted() {
+    fragment_scripts_already_started_ = false;
+  }
+  // Blink's ParserRootInsertionPoint, for a fragment that a stream parses:
+  // what the fragment's root would take goes into `target`, before
+  // `ref_node` while that is still its child, or at its end.
+  // Blink's HTMLDocumentParser::StopParsing() of a fragment: an open script
+  // element has already started, so that what is left of it never runs, and
+  // every open element leaves the stack, as the HTML Standard aborts a
+  // parser, so that a style element that a stream left open still gets its
+  // sheet.
+  void StopParsing() {
+    for (const OpenElement& entry : open_elements_) {
+      Element& element = *entry.element;
+      if (element.HasHTMLTagName(u"script")) {
+        static_cast<HTMLScriptElement&>(element).SetAlreadyStarted();
+      } else if (element.LocalName() == u"script" &&
+                 element.NamespaceURI() == html_names::kSvgNamespace) {
+        static_cast<SVGScriptElement&>(element).SetAlreadyStarted();
+      }
+    }
+    PopAll();
+  }
+  void SetRootInsertionPoint(Node& target, Node* ref_node) {
+    root_target_ = &target;
+    root_ref_ = ref_node;
+    references_->Keep(&target);
+    if (ref_node) {
+      references_->Keep(ref_node);
+    }
   }
 
  private:
@@ -577,6 +660,12 @@ class HtmlTreeBuilder {
     // an encoding that makes it an HTML integration point. Blink reads the
     // attribute from the token, which a script cannot change.
     bool html_annotation_xml = false;
+    // Where its children go, once foster parenting found where it would go
+    // and the sanitizer puts its children in its place, as Blink's
+    // HTMLStackItem::SetReplacedInsertionLocation() keeps it.
+    bool replaced_with_children = false;
+    raw_ptr<Node> replaced_parent;
+    raw_ptr<Node> replaced_next_child;
   };
 
   // An entry of the list of active formatting elements: an element, with the
@@ -633,13 +722,6 @@ class HtmlTreeBuilder {
   static bool IsSpecial(const Element& element) {
     return element.IsHTMLElement() ? IsOneOf(element.LocalName(), kSpecialNames)
                                    : IsForeignScopeMarker(element);
-  }
-
-  void Skip(const char* rule) {
-    if (std::find(skipped_rules_.begin(), skipped_rules_.end(), rule) ==
-        skipped_rules_.end()) {
-      skipped_rules_.push_back(rule);
-    }
   }
 
   bool IsFragment() const { return fragment_context_; }
@@ -978,15 +1060,23 @@ class HtmlTreeBuilder {
            static_cast<const Element&>(node).HasHTMLTagName(u"template");
   }
 
-  // Blink's OwnerDocumentForCurrentNode(): the document of what goes in the
-  // current node, which for a template is its contents' template document,
-  // or for a patching one the document of where its patch puts its children.
+  // Blink's OwnerDocumentForCurrentNode(): the document of where what the
+  // parser makes goes, the current node, or where the sanitizer or a
+  // stream's root insertion point moves it, which for a template is its
+  // contents' template document, or for a patching one the document of where
+  // its patch puts its children.
   Document& OwnerDocumentForCurrentNode() const {
     if (open_elements_.empty()) {
       return *document_;
     }
-    Node* node = &CurrentNode();
+    Node* node =
+        AdjustInsertionLocation(CurrentInsertionLocation()).parent.Get();
     while (IsTemplate(*node)) {
+      // A declarative template's children are its host's document's.
+      if (const auto target = shadow_targets_.find(static_cast<Element*>(node));
+          target != shadow_targets_.end()) {
+        return target->second->GetDocument();
+      }
       const auto it = patches_.find(static_cast<Element*>(node));
       if (it == patches_.end()) {
         return static_cast<HTMLTemplateElement*>(node)
@@ -1000,17 +1090,82 @@ class HtmlTreeBuilder {
 
   // Blink's "create an element for the token". The attributes of a foreign
   // element that "adjust foreign attributes" names go in their namespaces.
+  // With a sanitizer, an element that it does not keep is made in the
+  // template document, where it fetches nothing and no definition takes it,
+  // and the is attribute counts only where the sanitizer keeps it. A fragment
+  // that a sanitizer cleans is made in a template document, of no registry,
+  // but a stream's, which Blink's HTMLStream makes in its container's
+  // document, with the container's registry.
+  // `document_registry` takes the registry of the document of the current
+  // node, Blink's DefaultRegistry(), as its InsertScriptElement() and
+  // InsertHTMLHtmlStartTagBeforeHTML() do, in place of the intended
+  // parent's.
   Element* CreateElement(const HtmlToken& token,
-                         const char16_t* namespace_uri) {
-    Element* const element = OwnerDocumentForCurrentNode().CreateElement(
-        namespace_uri, std::nullopt, token.name);
+                         const char16_t* namespace_uri,
+                         bool document_registry = false) {
     const bool foreign = namespace_uri != html_names::kXhtmlNamespace;
+    CustomElementRegistry* const registry =
+        document_registry
+            ? OwnerDocumentForCurrentNode().CustomElementRegistry()
+            : RegistryForToken(token);
+    if (!foreign && !IsFragment() && !sanitizer_) {
+      if (CustomElementDefinition* const definition =
+              DefinitionForToken(token, registry)) {
+        return CreateDefinedElement(token, *definition);
+      }
+    }
+    std::optional<SanitizerName> sanitizer_name;
+    if (sanitizer_) {
+      sanitizer_name =
+          SanitizerName{.local_name = token.name,
+                        .namespace_uri = std::u16string(namespace_uri)};
+    }
+    // Whether the token's is attribute counts: always without a sanitizer,
+    // and with one only where it keeps the attribute, as Blink's
+    // sanitizer_allows_is_attribute has it.
+    const bool is_allowed =
+        !sanitizer_name ||
+        sanitizer_->configuration.AllowIsAttribute(*sanitizer_name);
+    // An HTML element's is value goes into its creation, which looks its
+    // definition up with it in the registry, which the element keeps, as
+    // Blink's HTMLConstructionSite does, so that a fragment's customized
+    // built-in element gets its upgrade reaction. An element that the
+    // sanitizer does not keep is made in the template document, of no
+    // registry, as Blink looks no definition up for it, so that none takes
+    // it.
+    const bool element_allowed =
+        !sanitizer_name ||
+        sanitizer_->configuration.IsElementAllowed(*sanitizer_name);
+    Document& document = OwnerDocumentForCurrentNode();
+    Element* const element =
+        (element_allowed ? document : document.EnsureTemplateDocument())
+            .CreateElement(
+                namespace_uri, std::nullopt, token.name,
+                foreign || !is_allowed ? std::nullopt : IsAttributeOf(token),
+                element_allowed ? registry : nullptr);
     // CreateElementFlags::ByParser() and ByFragmentParser(): the link and
-    // style elements that the parser makes hold scripts back.
+    // style elements that the parser makes hold scripts back, and an object
+    // loads nothing until the parser has put in its children.
     if (!foreign && token.name == u"link") {
       static_cast<HTMLLinkElement*>(element)->SetCreatedByParser();
     } else if (!foreign && token.name == u"style") {
       static_cast<HTMLStyleElement*>(element)->SetCreatedByParser();
+    } else if (element->HasHTMLTagName(u"object")) {
+      static_cast<HTMLObjectElement*>(element)->SetCreatedByParser();
+    }
+    if (!foreign) {
+      AssociateWithFormElementPointer(*element);
+    }
+    // An input's type waits for all of its attributes, as
+    // CreateElementFlags::ByParser() and Element::ParserSetAttributes() have
+    // it, unless a constructor has already given it some.
+    HTMLInputElement* const parser_input =
+        !foreign && element->HasHTMLTagName(u"input") &&
+                !element->HasAttributes()
+            ? static_cast<HTMLInputElement*>(element)
+            : nullptr;
+    if (parser_input) {
+      parser_input->SetCreatedByParser();
     }
     for (const HtmlAttribute& attribute : token.attributes) {
       if (const std::optional<QualifiedName> name =
@@ -1020,19 +1175,174 @@ class HtmlTreeBuilder {
         element->SetAttributeWithoutValidation(attribute.name, attribute.value);
       }
     }
-    // The token's is attribute gives the element its is value.
-    if (const std::u16string* const is = element->FindAttribute(u"is")) {
-      element->SetIsValue(*is);
+    if (token.has_duplicate_attribute) {
+      element->SetHasDuplicateAttribute();
+    }
+    if (parser_input) {
+      parser_input->ParserDidSetAttributes();
+    }
+    // The token's is attribute gives a foreign element its is value, where
+    // the sanitizer keeps it.
+    if (foreign && is_allowed) {
+      if (const std::u16string* const is = element->FindAttribute(u"is")) {
+        element->SetIsValue(*is);
+      }
     }
     references_->Keep(element);
     return element;
   }
 
+  // HTMLConstructionSite::CreateElement(), step 12: a form-associated
+  // element of a window's document, made while the form element pointer is
+  // set, is associated with that form, if connected, before its attributes
+  // go on, so that its form attribute then resets its form owner. Blink asks
+  // for the document's frame, which a document of no browsing context, such
+  // as a template's contents', DOMParser's or createHTMLDocument()'s, lacks,
+  // as it has no window in a Page. An element whose definition the parser
+  // runs is not associated, as in Blink.
+  void AssociateWithFormElementPointer(Element& element) {
+    if (!form_element_ || !element.IsHTMLElement() ||
+        !element.GetDocument().DefaultView()) {
+      return;
+    }
+    auto* const form = static_cast<HTMLFormElement*>(form_element_.get());
+    auto& html_element = static_cast<HTMLElement&>(element);
+    if (ListedElement* const listed = html_element.ToListedElementOrNull()) {
+      listed->AssociateByParser(form);
+    } else if (html_element.HasHTMLTagName(u"img")) {
+      static_cast<HTMLImageElement&>(html_element).AssociateByParser(form);
+    }
+  }
+
+  // The value of the token's is attribute, or nothing.
+  static std::optional<std::u16string> IsAttributeOf(const HtmlToken& token) {
+    for (const HtmlAttribute& attribute : token.attributes) {
+      if (attribute.name == u"is") {
+        return attribute.value;
+      }
+    }
+    return std::nullopt;
+  }
+
+  // HTMLConstructionSite::CreateElement()'s "look up a custom element
+  // registry given intended parent": the parser's own (registry_), but for
+  // a parent that may have another, the parent's, a template's contents
+  // having none, but a declarative template's, its shadow root's; and none
+  // for a token with a customelementregistry attribute.
+  CustomElementRegistry* RegistryForToken(const HtmlToken& token) {
+    CustomElementRegistry* registry = registry_;
+    Document& document = OwnerDocumentForCurrentNode();
+    // The intended parent is where the element would go: the current node,
+    // or with a sanitizer that puts an open element's children in its place,
+    // where that element would go, as Blink walks the stack for it. The root
+    // of a stream's fragment stays the root, so that its top-level elements
+    // take the registry that the stream began with.
+    Node* const intended_parent =
+        open_elements_.empty()
+            ? static_cast<Node*>(document_.get())
+            : AdjustForUnwrappedElements({&CurrentNode(), nullptr})
+                  .parent.Get();
+    if (open_elements_.empty() ||
+        intended_parent != open_elements_.front().element.get()) {
+      if (IsTemplate(*intended_parent)) {
+        auto* const template_element = static_cast<Element*>(intended_parent);
+        // A patch, which is never buffered, keeps the parser's.
+        if (patches_.contains(template_element)) {
+        } else if (const auto target = shadow_targets_.find(template_element);
+                   target != shadow_targets_.end()) {
+          registry = target->second->CustomElementRegistry();
+        } else {
+          registry = nullptr;
+        }
+      } else if (document.IsTemplateDocument()) {
+        registry = nullptr;
+      } else if (IsFragment() || document.ScopedCustomElementRegistryUsed() ||
+                 &document != document_) {
+        if (intended_parent->IsElementNode()) {
+          registry =
+              static_cast<Element*>(intended_parent)->CustomElementRegistry();
+        } else if (intended_parent->IsShadowRoot()) {
+          registry = static_cast<ShadowRoot*>(intended_parent)
+                         ->CustomElementRegistry();
+        }
+      }
+    }
+    if (registry && HasCustomElementRegistryAttribute(token)) {
+      document.SetScopedCustomElementRegistryUsed();
+      registry = nullptr;
+    }
+    return registry;
+  }
+
+  static bool HasCustomElementRegistryAttribute(const HtmlToken& token) {
+    for (const HtmlAttribute& attribute : token.attributes) {
+      if (attribute.name == u"customelementregistry") {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // HTMLConstructionSite::LookUpCustomElementDefinition(): the definition
+  // that `registry` has for the token's name and is attribute.
+  CustomElementDefinition* DefinitionForToken(const HtmlToken& token,
+                                              CustomElementRegistry* registry) {
+    if (!registry) {
+      return nullptr;
+    }
+    const std::optional<std::u16string> is = IsAttributeOf(token);
+    return registry->DefinitionFor(is ? *is : token.name, token.name);
+  }
+
+  // The steps that "will execute script" gives "create an element for the
+  // token", which a document's parser takes for a defined name, as Blink's
+  // HTMLConstructionSite::CreateElement() does: with document.open() and
+  // write() throwing, a microtask checkpoint if no script runs, and an element
+  // queue of its own, the constructor runs now, and the token's attributes go
+  // on with setAttribute(), as the constructor may have set some, which
+  // queues attributeChangedCallback for those observed. The queue's reactions
+  // run as the steps end.
+  Element* CreateDefinedElement(const HtmlToken& token,
+                                CustomElementDefinition& definition) {
+    Document& document = OwnerDocumentForCurrentNode();
+    const ThrowOnDynamicMarkupInsertionCountIncrementer throw_on_insertion(
+        document);
+    // Blink takes the script nesting level for the JavaScript execution
+    // context stack.
+    const DocumentParser* const parser = references_->document().Parser();
+    if (!parser || !parser->IsExecutingScript()) {
+      v8::MicrotasksScope::PerformCheckpoint(v8::Isolate::GetCurrent());
+    }
+    cppgc::Persistent<Element> element;
+    {
+      const CEReactionsScope reactions(v8::Isolate::GetCurrent());
+      element = definition.CreateElement(
+          document,
+          QualifiedName{
+              .local_name = token.name,
+              .namespace_uri = std::u16string(html_names::kXhtmlNamespace)},
+          /*asynchronous=*/false);
+      // A customized built-in object loads nothing until the parser has put
+      // in its children, as an object that the parser makes.
+      if (element->HasHTMLTagName(u"object")) {
+        static_cast<HTMLObjectElement*>(element.Get())->SetCreatedByParser();
+      }
+      for (const HtmlAttribute& attribute : token.attributes) {
+        element->SetAttributeWithoutValidation(attribute.name, attribute.value);
+      }
+      if (token.has_duplicate_attribute) {
+        element->SetHasDuplicateAttribute();
+      }
+    }
+    references_->Keep(element.Get());
+    return element.Get();
+  }
+
   // Lets go of the elements that the builder no longer refers to, once they
   // are many, so that elements that a script removed can go.
   void CompactReferences() {
-    size_t live = open_elements_.size() + formatting_elements_.size() +
-                  4 * patches_.size() + 4;
+    size_t live = 3 * open_elements_.size() + formatting_elements_.size() +
+                  4 * patches_.size() + shadow_targets_.size() + 6;
     if (references_->size() <= 2 * live + 256) {
       return;
     }
@@ -1040,6 +1350,12 @@ class HtmlTreeBuilder {
     nodes.reserve(live);
     for (const OpenElement& entry : open_elements_) {
       nodes.push_back(entry.element);
+      for (Node* const node :
+           {entry.replaced_parent.get(), entry.replaced_next_child.get()}) {
+        if (node) {
+          nodes.push_back(node);
+        }
+      }
     }
     for (const FormattingEntry& entry : formatting_elements_) {
       if (!entry.IsMarker()) {
@@ -1063,6 +1379,14 @@ class HtmlTreeBuilder {
         }
       }
     }
+    for (const auto& [template_element, shadow_root] : shadow_targets_) {
+      nodes.push_back(shadow_root);
+    }
+    for (Node* const node : {root_target_.get(), root_ref_.get()}) {
+      if (node) {
+        nodes.push_back(node);
+      }
+    }
     references_->KeepOnly(nodes);
   }
 
@@ -1082,6 +1406,13 @@ class HtmlTreeBuilder {
     }
     auto* const template_element =
         static_cast<HTMLTemplateElement*>(location.parent.Get());
+    // A declarative template's children go into its shadow root.
+    if (const auto target = shadow_targets_.find(template_element);
+        target != shadow_targets_.end()) {
+      location.parent = target->second;
+      location.next_child = nullptr;
+      return;
+    }
     if (const auto it = patches_.find(template_element); it != patches_.end()) {
       const Patch& patch = it->second;
       location.parent = patch.parent.get();
@@ -1095,28 +1426,126 @@ class HtmlTreeBuilder {
     location.next_child = nullptr;
   }
 
+  // Blink's InsertionLocation::IsValid(): the child that a node goes before is
+  // still in the parent. A script or a custom element's callback may have
+  // moved it, a stream's reference node among them.
+  static bool IsValid(const InsertionLocation& location) {
+    return !location.next_child ||
+           location.next_child->ParentNode() == location.parent.Get();
+  }
+
+  // Blink's Insert(): nothing goes in where the location is no longer valid.
   void Insert(InsertionLocation location, Node* child) {
+    if (!IsValid(location)) {
+      return;
+    }
     AdjustForTemplate(location);
+    // Blink's Insert(): an element queue of its own around the insertion, as
+    // "insert a foreign element" pushes one, so that a custom element's
+    // callbacks, of leaving where a script put it too, run before the parser
+    // goes on.
+    const CEReactionsScope reactions(v8::Isolate::GetCurrent());
     DetachFromParent(*child);
     if (location.next_child &&
         location.next_child->ParentNode() == location.parent.Get()) {
-      location.parent->ParserInsertBefore(child, *location.next_child);
+      location.parent->ParserInsertBefore(child, *location.next_child,
+                                          /*from_parser=*/true);
     } else {
-      location.parent->ParserAppendChild(child);
+      location.parent->ParserAppendChild(child, /*from_parser=*/true);
     }
   }
 
+  // The sanitizer's part of the construction site, as Blink's
+  // HTMLConstructionSite has it. DeclarativeFragment, which gives a patching
+  // template a sanitizer of its own, is experimental, so the active
+  // sanitizer is always the parse's.
+  using SanitizerAction = SanitizerConfiguration::Action;
+
+  // Blink's SanitizeAndReturnAction(): sanitizes `node`'s attributes, if it
+  // stays, and says what to do with it.
+  SanitizerAction SanitizeAndReturnAction(Node& node) const {
+    return sanitizer_ ? sanitizer_->SanitizeAndReturnAction(node)
+                      : SanitizerAction::kKeep;
+  }
+
+  // Blink's CheckSanitizerAction(): what to do with `node`, which it leaves
+  // as it is.
+  SanitizerAction CheckSanitizerAction(const Node& node) const {
+    return sanitizer_ ? sanitizer_->CheckSanitizerAction(node)
+                      : SanitizerAction::kKeep;
+  }
+
+  // Blink's ShouldInsertChild(): whether `child`, sanitized, goes in at
+  // `location`. Whatever goes in a document stays.
+  bool ShouldInsertChild(const InsertionLocation& location, Node& child) const {
+    return !sanitizer_ || location.parent->IsDocumentNode() ||
+           sanitizer_->Sanitize(child);
+  }
+
+  // Blink's IsUnwrappedBySanitizer(): whether the open element at `index`,
+  // not the root, is one whose children the sanitizer puts in its place, so
+  // that what goes in it goes where it would. A template's contents go with
+  // it.
+  bool IsUnwrappedBySanitizer(size_t index) const {
+    const Element& element = *open_elements_[index].element;
+    return index > 0 && !IsTemplate(element) &&
+           sanitizer_->CheckSanitizerAction(element) ==
+               SanitizerAction::kReplaceWithChildren;
+  }
+
+  // The sanitizer's part of Blink's AdjustInsertionLocation(): a location in
+  // an open element whose children the sanitizer puts in its place moves to
+  // where the element would go.
+  InsertionLocation AdjustForUnwrappedElements(
+      InsertionLocation location) const {
+    if (!sanitizer_ || !location.parent->IsElementNode()) {
+      return location;
+    }
+    for (std::optional<size_t> index =
+             StackIndexOf(static_cast<Element*>(location.parent.Get()));
+         index && IsUnwrappedBySanitizer(*index); index = *index - 1) {
+      const OpenElement& entry = open_elements_[*index];
+      if (entry.replaced_with_children) {
+        return {entry.replaced_parent.get(), entry.replaced_next_child.get()};
+      }
+      location.parent = open_elements_[*index - 1].element.get();
+    }
+    return location;
+  }
+
+  // Blink's AdjustInsertionLocation(): a location in an open element whose
+  // children the sanitizer puts in its place moves to where the element
+  // would go, the parent's, or where foster parenting found for it; and one
+  // in the root of a fragment that a stream parses moves to the root
+  // insertion point.
+  InsertionLocation AdjustInsertionLocation(InsertionLocation location) const {
+    location = AdjustForUnwrappedElements(std::move(location));
+    if (!root_target_ || location.parent.Get() != root_.get()) {
+      return location;
+    }
+    return {root_target_.get(), root_ref_.get()};
+  }
+
   // Blink's Attach(): inserts `child` at `location`, or beside its parent
-  // once the stack is deeper than Blink allows.
+  // once the stack is deeper than Blink allows, if the sanitizer keeps it.
   void Attach(InsertionLocation location, Node* child) {
     if (open_elements_.size() > kMaximumDomTreeDepth + 1 &&
         location.parent->ParentNode()) {
       location.parent = location.parent->ParentNode();
     }
+    location = AdjustInsertionLocation(std::move(location));
+    if (!ShouldInsertChild(location, *child)) {
+      return;
+    }
     Insert(std::move(location), child);
   }
 
+  // Blink's CurrentInsertionLocation(): in the current node, or at the root
+  // insertion point for the root of a fragment that a stream parses.
   InsertionLocation CurrentInsertionLocation() const {
+    if (root_target_ && &CurrentNode() == root_) {
+      return {root_target_.get(), root_ref_.get()};
+    }
     return {&CurrentNode(), nullptr};
   }
 
@@ -1136,6 +1565,12 @@ class HtmlTreeBuilder {
     if (!last_table) {
       return {open_elements_.front().element.get(), nullptr};
     }
+    // Step 2.5 of Blink's: a table whose children the sanitizer puts in its
+    // place stands where foster parenting found for it.
+    if (const OpenElement& entry = open_elements_[*last_table];
+        entry.replaced_with_children) {
+      return {entry.replaced_parent.get(), entry.replaced_next_child.get()};
+    }
     Element& table = *open_elements_[*last_table].element;
     if (Node* const parent = table.ParentNode()) {
       const bool is_template =
@@ -1146,7 +1581,32 @@ class HtmlTreeBuilder {
     return {open_elements_[*last_table - 1].element.get(), nullptr};
   }
 
-  void FosterParent(Node* node) { Insert(FindFosterSite(), node); }
+  // Blink's FosterParent(): inserts `node` where foster parenting puts it,
+  // if the sanitizer keeps it. An open element whose children the sanitizer
+  // puts in its place keeps that place for them.
+  void FosterParent(Node* node) {
+    const InsertionLocation location =
+        AdjustInsertionLocation(FindFosterSite());
+    if (ShouldInsertChild(location, *node)) {
+      Insert(location, node);
+      return;
+    }
+    if (!node->IsElementNode() ||
+        CheckSanitizerAction(*node) != SanitizerAction::kReplaceWithChildren) {
+      return;
+    }
+    if (const std::optional<size_t> index =
+            StackIndexOf(static_cast<Element*>(node))) {
+      OpenElement& entry = open_elements_[*index];
+      entry.replaced_with_children = true;
+      entry.replaced_parent = location.parent.Get();
+      entry.replaced_next_child = location.next_child.Get();
+      references_->Keep(location.parent.Get());
+      if (location.next_child) {
+        references_->Keep(location.next_child.Get());
+      }
+    }
+  }
 
   // Pushes `element` if `token` is not null, and inserts it where the current
   // node takes it or where foster parenting puts it.
@@ -1169,8 +1629,13 @@ class HtmlTreeBuilder {
   }
 
   void InsertSelfClosingHTMLElement(const HtmlToken& token) {
-    AttachOrFosterParent(CreateElement(token, html_names::kXhtmlNamespace),
-                         nullptr);
+    Element* const element = CreateElement(token, html_names::kXhtmlNamespace);
+    AttachOrFosterParent(element, nullptr);
+    // HTMLConstructionSite finishes a self-closing element's children as it
+    // inserts it, which ends a link's mark of the parser.
+    if (element->HasHTMLTagName(u"link")) {
+      static_cast<HTMLLinkElement*>(element)->FinishParsingChildren();
+    }
   }
 
   void InsertFormattingElement(const HtmlToken& token) {
@@ -1196,7 +1661,7 @@ class HtmlTreeBuilder {
       auto* const script = static_cast<SVGScriptElement*>(element);
       if (scripts_parser_inserted_) {
         script->SetCreatedByParser(*document_);
-        if (IsFragment()) {
+        if (IsFragment() && fragment_scripts_already_started_) {
           script->SetAlreadyStarted();
         }
       }
@@ -1234,35 +1699,67 @@ class HtmlTreeBuilder {
     document_->WillInsertBody();
   }
 
+  // Blink's InsertHTMLHtmlStartTagBeforeHTML(): the root goes in the
+  // document. A sanitizer asks nothing of it as it goes in: it is made in the
+  // document itself, as Blink makes it, and the sanitizer's
+  // DidParseDocument() acts on it once the parse ends. A document of no
+  // window, as parseHTML()'s, has no definition for its is value.
   void InsertHTMLHtmlElement(const HtmlToken& token) {
     HtmlToken html = token;
     html.name = u"html";
-    Element* const element = CreateElement(html, html_names::kXhtmlNamespace);
+    Element* element = nullptr;
+    if (sanitizer_) {
+      element =
+          document_->CreateElement(html_names::kXhtmlNamespace, std::nullopt,
+                                   u"html", IsAttributeOf(html));
+      for (const HtmlAttribute& attribute : html.attributes) {
+        element->SetAttributeWithoutValidation(attribute.name, attribute.value);
+      }
+      references_->Keep(element);
+    } else {
+      element = CreateElement(html, html_names::kXhtmlNamespace,
+                              /*document_registry=*/true);
+    }
     document_->ParserAppendChild(element);
     Push(element);
   }
 
-  // Blink's InsertHTMLTemplateElement(). A template with a shadowrootmode in
-  // a document attaches a declarative shadow root to the current node, which
-  // shadow trees will do; until then the template goes in as Blink puts one
-  // whose root cannot attach, and does not patch, as one whose root attached
-  // would not. A template whose for attribute names markers that a patch
-  // finds goes nowhere: its children go where the markers are.
+  // Blink's InsertHTMLTemplateElement(). A template with a shadowrootmode,
+  // where the parse takes declarative shadow roots, attaches one to the
+  // current node: the template stays on the stack of open elements, its
+  // children go into the root, and it goes nowhere. One whose root cannot
+  // attach goes in as an ordinary template. A template whose for attribute
+  // names markers that a patch finds goes nowhere either: its children go
+  // where the markers are.
+  //
+  // With a sanitizer, a template that would attach a root or patch is
+  // sanitized first: one that goes, or loses its shadowrootmode or for
+  // attribute, does neither. No root attaches to an element whose children
+  // the sanitizer puts in its place.
   void InsertHTMLTemplateElement(const HtmlToken& token) {
     Element* const element = CreateElement(token, html_names::kXhtmlNamespace);
-    const std::u16string* const mode =
-        FindTokenAttribute(token, u"shadowrootmode");
-    const bool attaches_shadow_root =
-        !IsFragment() && include_shadow_roots_ && mode &&
-        (base::EqualsCaseInsensitiveASCII(*mode, u"open") ||
-         base::EqualsCaseInsensitiveASCII(*mode, u"closed"));
-    if (attaches_shadow_root) {
-      Skip("declarative shadow roots");
+    bool may_attach = true;
+    bool may_patch = true;
+    if (sanitizer_ && (HasDeclarativeShadowRootMode(*element) ||
+                       element->FindAttribute(u"for"))) {
+      const bool kept = sanitizer_->Sanitize(*element);
+      may_attach = kept && element->FindAttribute(u"shadowrootmode");
+      may_patch = kept && element->FindAttribute(u"for");
+    }
+    if (may_attach && CheckSanitizerAction(CurrentNode()) !=
+                          SanitizerAction::kReplaceWithChildren) {
+      if (ShadowRoot* const shadow_root =
+              AttachDeclarativeShadowRoot(*element)) {
+        references_->Keep(shadow_root);
+        shadow_targets_.emplace(element, shadow_root);
+        Push(element, &token);
+        return;
+      }
     }
     const InsertionLocation location = CurrentInsertionLocation();
     Push(element, &token);
-    if (const std::u16string* const target = element->FindAttribute(u"for");
-        target && !attaches_shadow_root) {
+    if (const std::u16string* const target =
+            may_patch ? element->FindAttribute(u"for") : nullptr) {
       if (const std::optional<Patch> patch =
               PreparePatch(location.parent.Get(), *target)) {
         patches_.emplace(element, *patch);
@@ -1278,6 +1775,74 @@ class HtmlTreeBuilder {
     Attach(location, element);
   }
 
+  // Blink's DeclarativeShadowRootModeFromToken() and the attachment of
+  // InsertHTMLTemplateElement(): the shadow root that `template_element`'s
+  // shadowrootmode attaches to the current node, with what its other
+  // attributes say, or null. A parse that takes none logs Blink's warning.
+  ShadowRoot* AttachDeclarativeShadowRoot(Element& template_element) {
+    const std::u16string* const mode =
+        template_element.FindAttribute(u"shadowrootmode");
+    if (!mode) {
+      return nullptr;
+    }
+    if (!include_shadow_roots_) {
+      if (Window* const window = OwnerDocumentForCurrentNode().DefaultView()) {
+        window->AddConsoleMessage(
+            ConsoleLevel::kWarning,
+            "Found declarative shadowrootmode attribute on a template, but "
+            "declarative Shadow DOM is not being parsed. Use setHTMLUnsafe() "
+            "or parseHTMLUnsafe() instead.");
+      }
+      return nullptr;
+    }
+    // At the top of a fragment, whose root Blink's stack holds as the
+    // fragment itself, there is no host to try.
+    if (IsFragment() && &CurrentNode() == root_) {
+      return nullptr;
+    }
+    const auto has = [&template_element](std::u16string_view name) {
+      return template_element.FindAttribute(name) != nullptr;
+    };
+    // Any slot assignment but "manual" is named.
+    const std::u16string* const slotting =
+        template_element.FindAttribute(u"shadowrootslotassignment");
+    const bool manual =
+        IsFeatureEnabled(bindings::RuntimeFeature::kShadowRootSlotAssignment) &&
+        slotting && base::EqualsCaseInsensitiveASCII(*slotting, u"manual");
+    std::optional<std::u16string> reference_target;
+    if (IsFeatureEnabled(
+            bindings::RuntimeFeature::kShadowRootReferenceTarget)) {
+      if (const std::u16string* const target =
+              template_element.FindAttribute(u"shadowrootreferencetarget")) {
+        reference_target = *target;
+      }
+    }
+    Element& host = CurrentNode();
+    if (!host.AttachDeclarativeShadowRoot(
+            *mode, has(u"shadowrootdelegatesfocus"),
+            manual ? SlotAssignmentMode::kManual : SlotAssignmentMode::kNamed,
+            has(u"shadowrootserializable"), has(u"shadowrootclonable"),
+            reference_target, has(u"shadowrootcustomelementregistry"))) {
+      return nullptr;
+    }
+    return host.GetShadowRoot();
+  }
+
+  // Whether Blink's DeclarativeShadowRootModeFromToken() gives
+  // `template_element` a mode, of any value: a shadowrootmode where the parse
+  // takes declarative shadow roots.
+  bool HasDeclarativeShadowRootMode(const Element& template_element) const {
+    return include_shadow_roots_ &&
+           template_element.FindAttribute(u"shadowrootmode");
+  }
+
+  static bool IsFeatureEnabled(bindings::RuntimeFeature feature) {
+    v8::Isolate* const isolate = v8::Isolate::TryGetCurrent();
+    const bindings::RuntimeFeatureSet* const features =
+        isolate ? bindings::PerIsolateData::FeaturesOf(isolate) : nullptr;
+    return features && features->IsEnabled(feature);
+  }
+
   // Blink's Patch::Prepare() for `<template for=marker_name>`, whose children
   // would go in `scope`: the markers named so in the nearest scope that is no
   // template, the document's element for the body. A <?marker name=…> patch
@@ -1288,6 +1853,12 @@ class HtmlTreeBuilder {
   std::optional<Patch> PreparePatch(Node* scope,
                                     const std::u16string& marker_name) {
     while (IsTemplate(*scope)) {
+      if (const auto target =
+              shadow_targets_.find(static_cast<Element*>(scope));
+          target != shadow_targets_.end()) {
+        scope = target->second;
+        break;
+      }
       const auto it = patches_.find(static_cast<Element*>(scope));
       scope = it != patches_.end()
                   ? it->second.parent.get()
@@ -1371,7 +1942,18 @@ class HtmlTreeBuilder {
   void FinishParsingChildren(Element& element) {
     if (element.HasHTMLTagName(u"style")) {
       static_cast<HTMLStyleElement&>(element).FinishParsingChildren();
+    } else if (element.HasHTMLTagName(u"form")) {
+      static_cast<HTMLFormElement&>(element).FinishParsingChildren();
+    } else if (element.HasHTMLTagName(u"object")) {
+      static_cast<HTMLObjectElement&>(element).FinishParsingChildren();
+    } else if (element.HasHTMLTagName(u"option")) {
+      static_cast<HTMLOptionElement&>(element).FinishParsingChildren();
+    } else if (element.HasHTMLTagName(u"script")) {
+      static_cast<HTMLScriptElement&>(element).FinishParsingChildren();
+    } else if (IsSvgElementNamed(element, {u"script"})) {
+      static_cast<SVGScriptElement&>(element).FinishParsingChildren();
     }
+    shadow_targets_.erase(&element);
     const auto it = patches_.find(&element);
     if (it == patches_.end()) {
       return;
@@ -1385,11 +1967,19 @@ class HtmlTreeBuilder {
     DetachFromParent(element);
   }
 
+  // Blink's MergeAttributesFromTokenIntoElement(), which sanitizes the
+  // element once the attributes are in.
   void MergeAttributes(Element& element, const HtmlToken& token) {
+    if (token.attributes.empty()) {
+      return;
+    }
     for (const HtmlAttribute& attribute : token.attributes) {
       if (!element.FindAttribute(attribute.name)) {
         element.SetAttributeWithoutValidation(attribute.name, attribute.value);
       }
+    }
+    if (sanitizer_) {
+      sanitizer_->Sanitize(element);
     }
   }
 
@@ -1399,14 +1989,17 @@ class HtmlTreeBuilder {
     if (text.empty()) {
       return;
     }
-    InsertionLocation location =
-        ShouldFosterParent() ? FindFosterSite() : CurrentInsertionLocation();
+    InsertionLocation location = AdjustInsertionLocation(
+        ShouldFosterParent() ? FindFosterSite() : CurrentInsertionLocation());
+    if (!IsValid(location)) {
+      return;
+    }
     AdjustForTemplate(location);
     Node* const previous = location.next_child
                                ? location.next_child->PreviousSibling()
                                : location.parent->LastChild();
     if (previous && previous->IsTextNode()) {
-      static_cast<Text*>(previous)->AppendData(std::u16string(text));
+      static_cast<Text*>(previous)->ParserAppendData(std::u16string(text));
       return;
     }
     Document& document = location.parent->GetDocument();
@@ -1419,43 +2012,58 @@ class HtmlTreeBuilder {
   }
 
   // Blink's RemoveChildIfValidForRemoval(): a node that cannot go in
-  // `parent`, because it holds `parent` or `parent` is a document that has
-  // its element, is taken out and goes nowhere.
+  // `parent`, because it holds `parent`, through a template's contents or a
+  // shadow root's host too, as Blink's ContainsIncludingHostElements(), or
+  // `parent` is a document that has its element, is taken out and goes
+  // nowhere.
   static bool RemoveIfCannotInsert(Node& parent, Node& child) {
     if ((parent.IsDocumentNode() &&
          static_cast<Document&>(parent).DocumentElement()) ||
-        child.IsInclusiveAncestorOf(parent)) {
+        child.IsHostIncludingInclusiveAncestorOf(parent)) {
       DetachFromParent(child);
       return true;
     }
     return false;
   }
 
-  // Blink's Reparent(): moves `child` to the end of `new_parent`.
+  // Blink's Reparent(): moves `child` to the end of `new_parent`, if the
+  // sanitizer keeps it.
   void Reparent(Element& new_parent, Node& child) {
     if (RemoveIfCannotInsert(new_parent, child)) {
       return;
     }
-    Insert({&new_parent, nullptr}, &child);
+    const InsertionLocation location =
+        AdjustInsertionLocation({&new_parent, nullptr});
+    if (!ShouldInsertChild(location, child)) {
+      return;
+    }
+    Insert(location, &child);
   }
 
-  // Blink's InsertAlreadyParsedChild().
+  // Blink's InsertAlreadyParsedChild() and FosterParentAlreadyParsedChild().
   void InsertAlreadyParsedChild(Element& new_parent, Node& child) {
     if (IsHTMLElementNamed(new_parent, kFosterParentingNames)) {
-      InsertionLocation location = FindFosterSite();
-      if (RemoveIfCannotInsert(*location.parent, child)) {
+      const InsertionLocation site = FindFosterSite();
+      if (RemoveIfCannotInsert(*site.parent, child)) {
         return;
       }
-      Insert(std::move(location), &child);
+      const InsertionLocation location = AdjustInsertionLocation(site);
+      if (!ShouldInsertChild(location, child)) {
+        return;
+      }
+      Insert(location, &child);
       return;
     }
     Reparent(new_parent, child);
   }
 
+  // Blink's TakeAllChildren(): to where the sanitizer puts what goes in
+  // `new_parent`.
   void TakeAllChildren(Element& new_parent, Element& old_parent) {
+    Node& parent = *AdjustInsertionLocation({&new_parent, nullptr}).parent;
     while (Node* const child = old_parent.FirstChild()) {
       old_parent.ParserRemoveChild(*child);
-      new_parent.ParserAppendChild(child);
+      parent.ParserAppendChild(child, /*from_parser=*/true);
     }
   }
 
@@ -2047,11 +2655,11 @@ class HtmlTreeBuilder {
     const HtmlTokenizer::ZeroBasedPosition position =
         tokenizer_->TextPosition();
     mode_ = Mode::kText;
-    auto* const script = static_cast<HTMLScriptElement*>(
-        CreateElement(token, html_names::kXhtmlNamespace));
+    auto* const script = static_cast<HTMLScriptElement*>(CreateElement(
+        token, html_names::kXhtmlNamespace, /*document_registry=*/true));
     if (scripts_parser_inserted_) {
       script->SetCreatedByParser(*document_);
-      if (IsFragment()) {
+      if (IsFragment() && fragment_scripts_already_started_) {
         script->SetAlreadyStarted();
       }
     }
@@ -2113,7 +2721,15 @@ class HtmlTreeBuilder {
         return;
       }
       frameset_ok_ = false;
-      MergeAttributes(*open_elements_[1].element, token);
+      Element& body = *open_elements_[1].element;
+      MergeAttributes(body, token);
+      // InsertHTMLBodyStartTagInBody(): a customelementregistry attribute
+      // leaves the body waiting for a scoped registry, as it would one that
+      // the token made.
+      if (HasCustomElementRegistryAttribute(token)) {
+        body.SetCustomElementRegistry(RegistryAssignment::kWait, nullptr);
+        document_->SetScopedCustomElementRegistryUsed();
+      }
       return;
     }
     if (name == u"frameset") {
@@ -2766,7 +3382,12 @@ class HtmlTreeBuilder {
       cppgc::Persistent<Element> node = furthest_block;
       cppgc::Persistent<Element> next_node =
           open_elements_[*StackIndexOf(node.Get()) - 1].element.get();
+      // The sanitizer's actions, as Blink's: what it does not keep as it is
+      // moves nowhere.
       cppgc::Persistent<Element> last_node = furthest_block;
+      if (SanitizeAndReturnAction(*last_node) != SanitizerAction::kKeep) {
+        last_node = nullptr;
+      }
       int inner_loop_counter = 0;
       while (true) {
         ++inner_loop_counter;
@@ -2789,16 +3410,33 @@ class HtmlTreeBuilder {
             CreateElement(formatting_elements_[entry_index].token,
                           html_names::kXhtmlNamespace);
         formatting_elements_[entry_index].element = new_element;
-        open_elements_[*StackIndexOf(node.Get())].element = new_element;
+        open_elements_[*StackIndexOf(node.Get())] = {new_element};
         node = new_element;
         if (last_node == furthest_block) {
           bookmark = node;
           bookmark_moved = true;
         }
-        Reparent(*node, *last_node);
-        last_node = node;
+        switch (SanitizeAndReturnAction(*node)) {
+          case SanitizerAction::kKeep:
+          case SanitizerAction::kKeepElement:
+            if (last_node) {
+              Reparent(*node, *last_node);
+            }
+            last_node = node;
+            break;
+          case SanitizerAction::kDrop:
+            if (last_node) {
+              DetachFromParent(*last_node);
+            }
+            last_node = nullptr;
+            break;
+          case SanitizerAction::kReplaceWithChildren:
+            break;
+        }
       }
-      InsertAlreadyParsedChild(*common_ancestor, *last_node);
+      if (last_node) {
+        InsertAlreadyParsedChild(*common_ancestor, *last_node);
+      }
       if (!StackContains(formatting_element.Get()) ||
           !StackContains(furthest_block.Get())) {
         return;
@@ -2810,6 +3448,7 @@ class HtmlTreeBuilder {
           formatting_elements_[*entry_index].token;
       Element* const new_element =
           CreateElement(formatting_token, html_names::kXhtmlNamespace);
+      const SanitizerAction action = SanitizeAndReturnAction(*new_element);
       // Blink's SwapTo().
       if (!bookmark_moved) {
         formatting_elements_[*entry_index].element = new_element;
@@ -2827,8 +3466,20 @@ class HtmlTreeBuilder {
       open_elements_.insert(
           open_elements_.begin() + static_cast<ptrdiff_t>(furthest_index) + 1,
           {new_element, false});
-      TakeAllChildren(*new_element, *furthest_block);
-      Reparent(*furthest_block, *new_element);
+      switch (action) {
+        case SanitizerAction::kReplaceWithChildren:
+          // The children stay in the furthest block.
+          break;
+        case SanitizerAction::kDrop:
+          // They go with the new element, which goes nowhere.
+          TakeAllChildren(*new_element, *furthest_block);
+          break;
+        case SanitizerAction::kKeep:
+        case SanitizerAction::kKeepElement:
+          TakeAllChildren(*new_element, *furthest_block);
+          Reparent(*furthest_block, *new_element);
+          break;
+      }
     }
   }
 
@@ -3245,12 +3896,21 @@ class HtmlTreeBuilder {
   const raw_ref<HtmlTokenizer> tokenizer_;
   const bool scripting_flag_;
   const bool include_shadow_roots_;
+  // HTMLConstructionSite's custom element registry: the document's, or the
+  // fragment's. What holds the document or the fragment's context holds it.
+  const raw_ptr<CustomElementRegistry> registry_;
+  const raw_ptr<const StreamingSanitizer> sanitizer_;
   const raw_ptr<Element> fragment_context_;
-  // Whether the script elements it makes are the parser's.
+  // Whether the script elements it makes are the parser's, and whether, in a
+  // fragment, they have already started.
   bool scripts_parser_inserted_ = true;
+  bool fragment_scripts_already_started_ = true;
   // The context element as the adjusted current node of a fragment takes it.
   const OpenElement context_entry_;
   raw_ptr<Element> root_;
+  // The root insertion point of a fragment that a stream parses, if any.
+  raw_ptr<Node> root_target_;
+  raw_ptr<Node> root_ref_;
   Mode mode_ = Mode::kInitial;
   Mode original_mode_ = Mode::kInitial;
   std::vector<Mode> template_modes_;
@@ -3265,7 +3925,9 @@ class HtmlTreeBuilder {
   raw_ptr<Element> ended_script_;
   // The patch of each patching template that is still open.
   base::flat_map<Element*, Patch> patches_;
-  std::vector<std::string> skipped_rules_;
+  // The shadow root that each declarative template that is still open
+  // attached, where its children go, as Blink's override insertion target.
+  base::flat_map<Element*, ShadowRoot*> shadow_targets_;
 };
 
 namespace {
@@ -3299,15 +3961,30 @@ void HtmlTreeBuilderReferences::KeepOnly(const std::vector<Node*>& nodes) {
 
 HtmlParserOptions HtmlParserOptions::ForDocument(const Document& document) {
   HtmlParserOptions options;
-  options.scripting_flag = document.DefaultView() != nullptr;
+  Window* const window = document.DefaultView();
+  options.scripting_flag =
+      window && window->CanExecuteScripts(/*about_to_execute=*/false);
   options.include_shadow_roots = document.AllowsDeclarativeShadowRoots();
   return options;
 }
 
+namespace {
+
+// The options of a document's parser: the document's, with the sanitizer of
+// the SetContent() that opens it, as Blink's HTMLDocumentParser takes the
+// document's.
+HtmlParserOptions DocumentParserOptions(const Document& document) {
+  HtmlParserOptions options = HtmlParserOptions::ForDocument(document);
+  options.sanitizer = document.ContentSanitizer();
+  return options;
+}
+
+}  // namespace
+
 HtmlDocumentParser::HtmlDocumentParser(Document& document,
                                        HtmlTreeBuilderReferences* references)
     : HtmlDocumentParser(document,
-                         HtmlParserOptions::ForDocument(document),
+                         DocumentParserOptions(document),
                          references) {}
 
 HtmlDocumentParser::HtmlDocumentParser(Document& document,
@@ -3398,53 +4075,119 @@ void HtmlDocumentParser::StartTextDocument() {
   tokenizer_->SetState(HtmlTokenizer::State::kPlaintext);
 }
 
-const std::vector<std::string>& HtmlDocumentParser::skipped_rules() const {
-  return tree_builder_->skipped_rules();
+void ParseHtmlDocument(Document& document, std::u16string_view markup) {
+  ParseHtmlDocument(document, markup, HtmlParserOptions::ForDocument(document));
 }
 
-std::vector<std::string> ParseHtmlDocument(Document& document,
-                                           std::u16string_view markup) {
-  return ParseHtmlDocument(document, markup,
-                           HtmlParserOptions::ForDocument(document));
-}
-
-std::vector<std::string> ParseHtmlDocument(Document& document,
-                                           std::u16string_view markup,
-                                           const HtmlParserOptions& options) {
+void ParseHtmlDocument(Document& document,
+                       std::u16string_view markup,
+                       const HtmlParserOptions& options) {
   HtmlDocumentParser parser(document, options);
   parser.Append(markup);
   parser.Finish();
   while (parser.Pump()) {
   }
-  return parser.skipped_rules();
+}
+
+HtmlStreamParser::HtmlStreamParser(HtmlTreeBuilderReferences& references,
+                                   Element& context,
+                                   Node& target,
+                                   Node* ref_node,
+                                   const HtmlParserOptions& options)
+    : tokenizer_(std::make_unique<HtmlTokenizer>(TokenizerOptions())),
+      tree_builder_(std::make_unique<HtmlTreeBuilder>(references,
+                                                      context,
+                                                      *tokenizer_,
+                                                      options)) {
+  CHECK_EQ(&references.document(), &target.GetDocument());
+  tree_builder_->SetRootInsertionPoint(target, ref_node);
+}
+
+HtmlStreamParser::~HtmlStreamParser() = default;
+
+void HtmlStreamParser::SetScriptsMarkedAsParserInserted() {
+  tree_builder_->SetScriptsMarkedAsParserInserted();
+}
+
+void HtmlStreamParser::Append(std::u16string_view markup) {
+  if (stopped_) {
+    return;
+  }
+  tokenizer_->Append(markup);
+}
+
+void HtmlStreamParser::Finish() {
+  if (stopped_) {
+    return;
+  }
+  tokenizer_->Finish();
+}
+
+void HtmlStreamParser::Stop() {
+  if (stopped_) {
+    return;
+  }
+  stopped_ = true;
+  tree_builder_->StopParsing();
+}
+
+Element* HtmlStreamParser::Pump() {
+  HtmlToken token;
+  while (!stopped_ && tokenizer_->NextToken(token)) {
+    if (Element* const script = tree_builder_->ProcessToken(token)) {
+      return script;
+    }
+  }
+  return nullptr;
 }
 
 HtmlParserOptions FragmentParserOptions(const Element& context) {
   // ParseHTMLFragmentInternal() makes a template's fragment in the template's
-  // contents' document, which has no window.
-  if (context.HasHTMLTagName(u"template")) {
-    return HtmlParserOptions();
-  }
-  return HtmlParserOptions::ForDocument(context.GetDocument());
+  // contents' document, which has no window. A fragment attaches no
+  // declarative shadow roots, but setHTMLUnsafe()'s.
+  HtmlParserOptions options =
+      context.HasHTMLTagName(u"template")
+          ? HtmlParserOptions()
+          : HtmlParserOptions::ForDocument(context.GetDocument());
+  options.include_shadow_roots = false;
+  // A template's fragment goes in a fragment of no window, of no registry,
+  // as Blink's CustomElementRegistryForInnerHTML() gives.
+  options.fragment_registry = context.HasHTMLTagName(u"template")
+                                  ? nullptr
+                                  : context.CustomElementRegistry();
+  return options;
 }
 
-NodeVector ParseHtmlFragment(Element& context,
-                             std::u16string_view markup,
-                             std::vector<std::string>* skipped_rules) {
-  return ParseHtmlFragment(context, markup, FragmentParserOptions(context),
-                           skipped_rules);
+NodeVector ParseHtmlFragment(Element& context, std::u16string_view markup) {
+  return ParseHtmlFragment(context, markup, FragmentParserOptions(context));
 }
 
 NodeVector ParseHtmlFragment(Element& context,
                              std::u16string_view markup,
                              const HtmlParserOptions& options,
-                             std::vector<std::string>* skipped_rules,
                              FragmentScripts scripts) {
+  // Blink's ParseHTMLFragmentInternal(): a template's fragment is made in its
+  // contents' document, and so is one with a sanitizer (ForceInertTemplate),
+  // so that what the sanitizer takes out fetches nothing and runs no
+  // constructor, with that document's options: it has no window, so the
+  // scripting flag is off. The document that the fragment is made in keeps
+  // whether this parse took declarative shadow roots, for the parser that its
+  // next document.open() starts.
+  Document& document =
+      context.HasHTMLTagName(u"template")
+          ? static_cast<HTMLTemplateElement&>(context).Content()->GetDocument()
+      : options.sanitizer ? context.GetDocument().EnsureTemplateDocument()
+                          : context.GetDocument();
+  HtmlParserOptions document_options = options;
+  if (options.sanitizer) {
+    document_options.scripting_flag = false;
+  }
+  document.SetAllowDeclarativeShadowRoots(options.include_shadow_roots);
   HtmlTokenizer tokenizer(TokenizerOptions());
   const cppgc::Persistent<HtmlTreeBuilderReferences> references =
-      bindings::MakeGarbageCollected<HtmlTreeBuilderReferences>(
-          context.GetDocument());
-  HtmlTreeBuilder tree_builder(*references, context, tokenizer, options);
+      bindings::MakeGarbageCollected<HtmlTreeBuilderReferences>(document);
+  HtmlTreeBuilder tree_builder(*references, context, tokenizer,
+                               document_options);
   if (scripts == FragmentScripts::kRunnable) {
     tree_builder.SetScriptsRunnable();
   }
@@ -3453,9 +4196,6 @@ NodeVector ParseHtmlFragment(Element& context,
   HtmlToken token;
   while (tokenizer.NextToken(token)) {
     tree_builder.ProcessToken(token);
-  }
-  if (skipped_rules) {
-    *skipped_rules = tree_builder.skipped_rules();
   }
   Element* const root = tree_builder.fragment_root();
   NodeVector nodes;

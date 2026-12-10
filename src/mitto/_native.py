@@ -828,7 +828,9 @@ class PageUrlChanged:
 
 @dataclass(frozen=True, slots=True)
 class PageLoaded:
-    """The window's load event has been dispatched: the document and its classic scripts have loaded and run."""
+    """The top-level document has stopped loading, as Chrome's browser hears it: its window's load event has been
+    dispatched, as the document and its classic scripts have loaded and run, or window.stop(), or a navigation that it
+    started and that Chrome's browser dropped, ended its loading first."""
 
 
 NativePageEvent = (
@@ -942,6 +944,10 @@ class FetchParams:
             A name that the headers do not hold stays out of them.
         header_order: "fetch" or "xhr", for the order in which Blink sends the headers of a page's fetch() or XMLHttpRequest
             once `fixed_headers` names some of them, or None for the order they are in.
+        request_context: "ping", for the rules of a hyperlink's ping: the order of its own lines, Ping-From from the
+            Initiator, and no Referer; "event-source", for those of an EventSource's request: the order of its Accept,
+            cache mode no-store, no CORS preflight, and a Last-Event-ID only where given; "prefetch", for that of a link's
+            prefetch: the Origin that Blink sets in cors mode, as for an element's; or None for none.
     """
 
     mode: str
@@ -951,6 +957,7 @@ class FetchParams:
     initiator: str | None = None
     fixed_headers: tuple[str, ...] = ()
     header_order: str | None = None
+    request_context: str | None = None
 
     def to_option(self) -> dict[str, object]:
         """Return the "fetch" option of mitto_request_start().
@@ -970,6 +977,8 @@ class FetchParams:
             option["initiator"] = self.initiator
         if self.header_order is not None:
             option["header_order"] = self.header_order
+        if self.request_context is not None:
+            option["request_context"] = self.request_context
         return option
 
 
@@ -1373,7 +1382,7 @@ class Session:
                 no responses.
             storage: The absolute path of a directory where the native core keeps what this Session's Pages store, as
                 Chrome's storage service does for a profile, for later Sessions too. None keeps it in memory until this
-                Session closes, as Chrome's Incognito mode does.
+                Session closes, with a normal window's quota and rules.
             network_quality: What the rtt and downlink of a request made for a page are worked out from on each hop, with
                 Chrome's noise for its host. None leaves them as the request's headers say.
 

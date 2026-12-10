@@ -1,9 +1,34 @@
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+//           (C) 2001 Peter Kelly (pmk@post.com)
+//           (C) 2001 Dirk Mueller (mueller@kde.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2009, 2010, 2012 Apple Inc. All rights
+// reserved.
+// Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc. All rights
+// reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+
 #include "mitto/dom/attr.h"
 
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_attr.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/shadow_root.h"
 
 namespace mitto {
 
@@ -34,6 +59,7 @@ const bindings::WrapperTypeInfo* Attr::GetWrapperTypeInfo() const {
 void Attr::Trace(cppgc::Visitor* visitor) const {
   Node::Trace(visitor);
   visitor->Trace(element_);
+  visitor->Trace(detached_scope_);
 }
 
 std::u16string Attr::Value() const {
@@ -46,10 +72,8 @@ std::u16string Attr::Value() const {
 
 void Attr::SetValue(const std::u16string& value,
                     bindings::ExceptionState& exception_state) {
-  // Blink's Element::SetAttributeWithValidation(), with no trusted types to
-  // check.
   if (element_) {
-    element_->SetAttributeWithoutValidation(name_, value);
+    element_->SetAttributeWithValidation(*this, value, exception_state);
     return;
   }
   standalone_value_ = value;
@@ -76,18 +100,46 @@ std::optional<std::u16string> Attr::TextContentForBinding() const {
   return Value();
 }
 
-void Attr::SetTextContentForBinding(const std::optional<std::u16string>& value,
-                                    bindings::ExceptionState& exception_state) {
-  SetNodeValue(value, exception_state);
+void Attr::SetTextContentForBinding(
+    const std::optional<bindings::TrustedString>& value,
+    bindings::ExceptionState& exception_state) {
+  // A TrustedScript gives its data, as any other string, as Blink's does.
+  SetNodeValue(
+      value ? std::optional<std::u16string>(value->value) : std::nullopt,
+      exception_state);
 }
 
 void Attr::AttachToElement(Element& element) {
   element_ = &element;
+  MoveToDocumentScope();
 }
 
 void Attr::DetachFromElementWithValue(const std::u16string& value) {
   standalone_value_ = value;
+  // Already detached: script in an attribute change hook of
+  // setAttributeNode(), which Blink's does not check again either, gave it
+  // to a second element too, which let it go first. It keeps its scope, as
+  // Blink's does.
+  if (!element_) {
+    return;
+  }
+  // Blink adopts an Attr into its element's tree scope when the element makes
+  // it or takes it, and moves it with the element, so it leaves in the scope
+  // that the element is in now.
+  Node& root = element_->TreeRoot();
   element_ = nullptr;
+  MoveToDocumentScope();
+  if (root.IsShadowRoot()) {
+    detached_scope_ = static_cast<ShadowRoot*>(&root);
+    detached_scope_->AddDetachedAttr(*this);
+  }
+}
+
+void Attr::MoveToDocumentScope() {
+  if (detached_scope_) {
+    detached_scope_->RemoveDetachedAttr(*this);
+    detached_scope_ = nullptr;
+  }
 }
 
 Node* Attr::CloneWithoutChildren(Document& document) const {

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml"><head><title>t</title><script><![CDATA[
+window.xmlLog = [];
+const log = (s) => window.xmlLog.push(s);
+const records = [];
+new MutationObserver((list) => { for (const r of list) records.push(r.addedNodes.length); })
+  .observe(document.documentElement, {childList: true, subtree: true});
+class Made extends HTMLElement {
+  static observedAttributes = ["a"];
+  constructor() {
+    super();
+    log(`constructor ${this.localName} attributes=${this.attributes.length} parent=${this.parentNode ? this.parentNode.localName : "none"} children=${this.childNodes.length} records=${records.length}`);
+    let wrote;
+    try { document.write("<p>no</p>"); wrote = "wrote"; } catch (e) { wrote = e.name; }
+    log("write in constructor: " + wrote);
+    Promise.resolve().then(() => log("microtask of " + this.id));
+  }
+  attributeChangedCallback(name, oldValue, newValue) { log(`attributeChanged ${this.id || "?"} ${name} ${oldValue} ${newValue}`); }
+  connectedCallback() { log(`connected ${this.id} parent=${this.parentNode.localName} children=${this.childNodes.length}`); }
+}
+customElements.define("x-made", Made);
+customElements.define("x-para", class extends HTMLParagraphElement {
+  constructor() { super(); log("constructor p is=x-para parent=" + (this.parentNode ? this.parentNode.localName : "none")); }
+}, {extends: "p"});
+customElements.define("x-moving-para", class extends HTMLParagraphElement {
+  constructor() { super(); document.getElementById("holder").appendChild(this); window.movingPara = this; log("x-moving-para put itself in " + this.parentNode.id); }
+}, {extends: "p"});
+customElements.define("x-moves", class extends HTMLElement {
+  constructor() { super(); document.getElementById("elsewhere").appendChild(this); log("x-moves put itself in " + this.parentNode.id); }
+});
+]]></script></head><body><div id="elsewhere"></div><div id="holder"></div><x-made id="first" a="1" b="2"><span>child</span></x-made><x-made id="second"/><p is="x-para" id="para"/><p is="x-moving-para" id="moving-para"/><x-moves id="mover"/><x-made id="noreg" customelementregistry=""/></body></html>

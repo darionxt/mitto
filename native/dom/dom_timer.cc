@@ -1,7 +1,65 @@
+// Copyright (C) 2008 Apple Inc. All Rights Reserved.
+// Copyright (C) 2006, 2008 Apple Inc. All rights reserved.
+// Copyright (C) 2009 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+// 1. Redistributions of source code must retain the above copyright
+//    notice, this list of conditions and the following disclaimer.
+// 2. Redistributions in binary form must reproduce the above copyright
+//    notice, this list of conditions and the following disclaimer in the
+//    documentation and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE COMPUTER, INC. ``AS IS'' AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+// PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL APPLE COMPUTER, INC. OR
+// CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+// EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+// PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+// PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
+// OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright (C) 2007-2009 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright 2018 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
 #include "mitto/dom/dom_timer.h"
 
 #include <algorithm>
 #include <limits>
+#include <optional>
 #include <utility>
 
 #include "base/check.h"
@@ -13,6 +71,8 @@
 #include "base/timer/timer.h"
 #include "mitto/bindings/v8_conversions.h"
 #include "mitto/dom/error_reporting.h"
+#include "mitto/dom/execution_context.h"
+#include "mitto/dom/window.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-exception.h"
 #include "v8/include/v8-function.h"
@@ -77,6 +137,9 @@ base::TimeDelta RepeatIntervalAt(int nesting_level, base::TimeDelta interval) {
 
 struct DOMTimerCoordinator::Action {
   v8::Global<v8::Function> function;
+  // The realms that a function came from, which it runs only while both have
+  // their contexts.
+  CallbackRealms realms;
   std::vector<v8::Global<v8::Value>> arguments;
   std::u16string code;
 };
@@ -199,9 +262,14 @@ int32_t DOMTimerCoordinator::SetTimeout(
     int32_t timeout,
     const std::vector<v8::Local<v8::Value>>& arguments) {
   auto action = std::make_unique<Action>();
-  action->function.Reset(isolate_, handler);
-  for (const v8::Local<v8::Value> argument : arguments) {
-    action->arguments.emplace_back(isolate_, argument);
+  // A handler that the entered window may not reach is dropped, and the timer
+  // runs nothing, as ScheduledAction leaves its function null.
+  if (EnteredMayAccess()) {
+    action->function.Reset(isolate_, handler);
+    action->realms = CallbackRealms(isolate_, handler);
+    for (const v8::Local<v8::Value> argument : arguments) {
+      action->arguments.emplace_back(isolate_, argument);
+    }
   }
   return Install(std::move(action), timeout, /*single_shot=*/true);
 }
@@ -213,7 +281,9 @@ int32_t DOMTimerCoordinator::SetTimeout(const std::u16string& handler,
     return 0;
   }
   auto action = std::make_unique<Action>();
-  action->code = handler;
+  if (EnteredMayAccess()) {
+    action->code = handler;
+  }
   return Install(std::move(action), timeout, /*single_shot=*/true);
 }
 
@@ -222,9 +292,12 @@ int32_t DOMTimerCoordinator::SetInterval(
     int32_t timeout,
     const std::vector<v8::Local<v8::Value>>& arguments) {
   auto action = std::make_unique<Action>();
-  action->function.Reset(isolate_, handler);
-  for (const v8::Local<v8::Value> argument : arguments) {
-    action->arguments.emplace_back(isolate_, argument);
+  if (EnteredMayAccess()) {
+    action->function.Reset(isolate_, handler);
+    action->realms = CallbackRealms(isolate_, handler);
+    for (const v8::Local<v8::Value> argument : arguments) {
+      action->arguments.emplace_back(isolate_, argument);
+    }
   }
   return Install(std::move(action), timeout, /*single_shot=*/false);
 }
@@ -235,8 +308,18 @@ int32_t DOMTimerCoordinator::SetInterval(const std::u16string& handler,
     return 0;
   }
   auto action = std::make_unique<Action>();
-  action->code = handler;
+  if (EnteredMayAccess()) {
+    action->code = handler;
+  }
   return Install(std::move(action), timeout, /*single_shot=*/false);
+}
+
+bool DOMTimerCoordinator::EnteredMayAccess() const {
+  const v8::HandleScope handle_scope(isolate_);
+  const Window* const target = Window::From(isolate_, context_->Get(isolate_));
+  const Window* const entered = Window::Entered();
+  return !target || !entered || entered == target || !target->HasDocument() ||
+         !entered->HasDocument() || Window::CanAccess(*entered, *target);
 }
 
 void DOMTimerCoordinator::Clear(int32_t id) {
@@ -316,46 +399,82 @@ void DOMTimerCoordinator::Execute(const Action& action) {
   const v8::HandleScope handle_scope(isolate_);
   const v8::Local<v8::Context> context = context_->Get(isolate_);
   const v8::Context::Scope context_scope(context);
-  const v8::MicrotasksScope microtasks_scope(
-      context, v8::MicrotasksScope::kRunMicrotasks);
-  const v8::TryCatch try_catch(isolate_);
+  // ScheduledAction::Execute().
+  Window* const window = Window::From(isolate_, context);
+  if (window && !window->CanExecuteScripts(/*about_to_execute=*/true)) {
+    return;
+  }
+  // InvokeAndReportException(): a function of a realm, or given by one,
+  // whose context has gone runs nothing, and throws an Error that no script
+  // threw, which reaches no listener.
+  if (!action.function.IsEmpty() && !action.realms.IsRunnable()) {
+    return;
+  }
+  // Nor one whose handler ScheduledAction dropped.
+  if (action.function.IsEmpty() && action.code.empty()) {
+    return;
+  }
   if (!action.function.IsEmpty()) {
     std::vector<v8::Local<v8::Value>> arguments;
     arguments.reserve(action.arguments.size());
     for (const v8::Global<v8::Value>& argument : action.arguments) {
       arguments.push_back(argument.Get(isolate_));
     }
-    std::ignore = action.function.Get(isolate_)->Call(
-        context, context->Global(), base::checked_cast<int>(arguments.size()),
-        arguments.data());
-  } else {
-    // Blink's ScheduledAction: a classic script of no URL whose errors are
-    // not muted (kDoNotSanitize), even when a script of another origin set
-    // it, so that an error reports the document's URL and its error object.
-    v8::Local<v8::String> source;
-    v8::Local<v8::Script> script;
-    v8::ScriptOrigin origin = ClassicScriptOrigin(v8::String::Empty(isolate_),
-                                                  /*muted_errors=*/false);
-    if (action.code.size() <= static_cast<size_t>(v8::String::kMaxLength) &&
-        v8::String::NewFromTwoByte(
-            isolate_, reinterpret_cast<const uint16_t*>(action.code.data()),
-            v8::NewStringType::kNormal,
-            base::checked_cast<int>(action.code.size()))
-            .ToLocal(&source) &&
-        v8::Script::Compile(context, source, &origin).ToLocal(&script)) {
-      std::ignore = script->Run(context);
+    // CallbackInvokeHelper: the realm that set the timer is the backup
+    // incumbent, and the function runs in its own realm, the entry of what it
+    // calls, as a listener does, with the window for `this`.
+    std::optional<v8::Context::BackupIncumbentScope> incumbent_scope;
+    if (v8::Local<v8::Context> incumbent_context;
+        ExecutionContext::V8ContextOf(isolate_, action.realms.incumbent())
+            .ToLocal(&incumbent_context)) {
+      incumbent_scope.emplace(incumbent_context);
     }
+    const v8::Local<v8::Function> function = action.function.Get(isolate_);
+    v8::Local<v8::Context> function_context;
+    if (!function->GetCreationContext(isolate_).ToLocal(&function_context)) {
+      function_context = context;
+    }
+    const v8::Context::Scope function_scope(function_context);
+    // V8ScriptRunner::CallFunction() runs the microtasks once the function
+    // returns, while the incumbent is still backed up, so that a promise job
+    // with no script of a page's on the stack takes it. After the TryCatch,
+    // so that what the function threw is reported first, as Blink's verbose
+    // TryCatch reports it as it is thrown.
+    const v8::MicrotasksScope microtasks_scope(
+        context, v8::MicrotasksScope::kRunMicrotasks);
+    const v8::TryCatch try_catch(isolate_);
+    std::ignore = function->Call(function_context, context->Global(),
+                                 base::checked_cast<int>(arguments.size()),
+                                 arguments.data());
+    // A function's exception goes to the function's realm.
+    if (try_catch.HasCaught() && try_catch.CanContinue()) {
+      bindings::ReportExceptionInCallbackRealm(isolate_, function, try_catch);
+    }
+    return;
   }
-  // A function's exception goes to the function's realm, and a string's to
-  // the timer's window.
+  // Blink's ScheduledAction: a classic script of no URL whose errors are not
+  // muted (kDoNotSanitize), even when a script of another origin set it, so
+  // that an error reports the document's URL and its error object, which go
+  // to the timer's window.
+  const v8::MicrotasksScope microtasks_scope(
+      context, v8::MicrotasksScope::kRunMicrotasks);
+  const v8::TryCatch try_catch(isolate_);
+  v8::Local<v8::String> source;
+  v8::Local<v8::Script> script;
+  v8::ScriptOrigin origin = ClassicScriptOrigin(v8::String::Empty(isolate_),
+                                                /*muted_errors=*/false);
+  if (action.code.size() <= static_cast<size_t>(v8::String::kMaxLength) &&
+      v8::String::NewFromTwoByte(
+          isolate_, reinterpret_cast<const uint16_t*>(action.code.data()),
+          v8::NewStringType::kNormal,
+          base::checked_cast<int>(action.code.size()))
+          .ToLocal(&source) &&
+      v8::Script::Compile(context, source, &origin).ToLocal(&script)) {
+    std::ignore = script->Run(context);
+  }
   if (try_catch.HasCaught() && try_catch.CanContinue()) {
-    if (!action.function.IsEmpty()) {
-      bindings::ReportExceptionInCallbackRealm(
-          isolate_, action.function.Get(isolate_), try_catch);
-    } else {
-      bindings::ReportException(isolate_, try_catch.Exception(),
-                                try_catch.Message());
-    }
+    bindings::ReportException(isolate_, try_catch.Exception(),
+                              try_catch.Message());
   }
 }
 

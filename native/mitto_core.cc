@@ -1,3 +1,36 @@
+// Copyright 2024 The Chromium Authors
+// Copyright 2017 The Chromium Authors
+// Copyright 2018 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// Copyright (C) 2006, 2007, 2010, 2011 Apple Inc. All rights reserved.
+//           (C) 2007 Graham Dennis (graham.dennis@gmail.com)
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+//
+// 1.  Redistributions of source code must retain the above copyright
+//     notice, this list of conditions and the following disclaimer.
+// 2.  Redistributions in binary form must reproduce the above copyright
+//     notice, this list of conditions and the following disclaimer in the
+//     documentation and/or other materials provided with the distribution.
+// 3.  Neither the name of Apple Computer, Inc. ("Apple") nor the names of
+//     its contributors may be used to endorse or promote products derived
+//     from this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE AND ITS CONTRIBUTORS "AS IS" AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+// WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+// DISCLAIMED. IN NO EVENT SHALL APPLE OR ITS CONTRIBUTORS BE LIABLE FOR ANY
+// DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+// (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+// LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+// ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
+// THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
 #include <stdint.h>
 #include <stdlib.h>
 
@@ -39,7 +72,6 @@
 #include "base/strings/string_util.h"
 #include "base/synchronization/lock.h"
 #include "base/synchronization/waitable_event.h"
-#include "base/system/sys_info.h"
 #include "base/task/sequenced_task_runner.h"
 #include "base/task/single_thread_task_runner.h"
 #include "base/task/thread_pool.h"
@@ -68,21 +100,25 @@
 #include "mitto/page_launcher.h"
 #include "mitto/page_messages.h"
 #include "mitto/preconnect_manager.h"
+#include "mitto/range_after_cache.h"
 #include "mitto/ready_requests.h"
 #include "mitto/request_channel.h"
 #include "mitto/request_client.h"
 #include "mitto/request_options.h"
 #include "mitto/session_settings.h"
 #include "mitto/socks5_auth_socket_factory.h"
+#include "mitto/sri_message_signatures.h"
 #include "mitto/ssl_config_service_mojo.h"
 #include "mitto/storage/storage_context.h"
 #include "mitto/storage_quota.h"
 #include "mitto/stub_resolver_config_reader.h"
+#include "mitto/upload_progress_tracker.h"
 #include "net/base/auth.h"
 #include "net/base/completion_once_callback.h"
 #include "net/base/elements_upload_data_stream.h"
 #include "net/base/io_buffer.h"
 #include "net/base/load_flags.h"
+#include "net/base/load_states.h"
 #include "net/base/net_errors.h"
 #include "net/base/network_anonymization_key.h"
 #include "net/base/network_change_notifier.h"
@@ -95,6 +131,7 @@
 #include "net/cert/cert_verifier.h"
 #include "net/cert/cert_verify_proc.h"
 #include "net/cert/coalescing_cert_verifier.h"
+#include "net/cert/x509_certificate.h"
 #include "net/cert_net/cert_net_fetcher_url_request.h"
 #include "net/cookies/canonical_cookie.h"
 #include "net/cookies/cookie_access_result.h"
@@ -121,6 +158,7 @@
 #include "net/quic/quic_context.h"
 #include "net/socket/client_socket_factory.h"
 #include "net/ssl/ssl_info.h"
+#include "net/ssl/ssl_private_key.h"
 #include "net/traffic_annotation/network_traffic_annotation.h"
 #include "net/url_request/redirect_info.h"
 #include "net/url_request/redirect_util.h"
@@ -171,7 +209,7 @@ struct MittoSession final : public mitto::PageNetwork {
   }
   const mitto::NetworkQuality* GetNetworkQuality() const override;
   void BroadcastFromPage(const mitto::PageHost& from,
-                         const url::Origin& origin,
+                         const mitto::StorageKey& storage_key,
                          const mitto::PageBroadcast& broadcast) override;
   mitto::CacheStorageContext& cache_storage() override;
   mitto::StorageQuota& storage_quota() override;
@@ -265,6 +303,22 @@ constexpr base::TimeDelta kDelayInitialDohProbeTimeout = base::Seconds(5);
 // How long the first Session waits for the system's DNS settings. Reading them
 // takes milliseconds, and a machine where it fails never answers.
 constexpr base::TimeDelta kSystemDnsConfigTimeout = base::Seconds(1);
+
+// When a request that a worker's end abandoned first looks whether //net has
+// sent it yet, which it ends once it has, each look after that waiting twice
+// as long up to the longest wait, so that a sent request soon lets its socket
+// go to one that waits, and how long it may wait: Chrome's end of a worker's
+// loaders reaches its network service after the worker's thread has gone, so
+// a request that a socket held back is not sent there.
+constexpr base::TimeDelta kFirstSentCheck = base::Milliseconds(1);
+constexpr base::TimeDelta kLongestSentCheck = base::Milliseconds(16);
+constexpr base::TimeDelta kAbandonedSendGrace = base::Seconds(1);
+
+// What the body's pipe of Chrome's URLLoader holds on a 64-bit desktop, which
+// it reads into until its loader goes, and the reads that take it in here.
+// Upstream: services/network/public/cpp/loading_params.cc
+constexpr int kBodyPipeSize = 2 * 1024 * 1024;
+constexpr int kBodyBucketSize = 64 * 1024;
 
 // The subdirectory of a Session's cache directory that //net owns, with the name
 // that PopulateHttpCacheDirectories() in //content gives it.
@@ -436,7 +490,7 @@ class RequestJob final : public net::URLRequest::Delegate,
                                     request_->referrer_policy()))) {
       return;
     }
-    request_->Start();
+    StartRequest();
   }
 
   // RunningRequest:
@@ -477,17 +531,76 @@ class RequestJob final : public net::URLRequest::Delegate,
     Finish(net::ERR_ABORTED);
   }
 
-  void Detach(base::RepeatingCallback<int(const RequestEvent&)> check_response)
-      override {
+  void AbandonAfterReading() override {
+    client_ = nullptr;
+    // What has come is read into a pipe of Chrome's size. A read under way
+    // waits already, and a full pipe leaves //net to drain or close what is
+    // left, as it does for Chrome's.
+    if (request_ && response_started_ && !read_in_progress_) {
+      const auto bucket =
+          base::MakeRefCounted<net::IOBufferWithSize>(kBodyBucketSize);
+      for (int read = 0; read < kBodyPipeSize;) {
+        const int result = request_->Read(bucket.get(), bucket->size());
+        if (result <= 0) {
+          break;
+        }
+        read += result;
+      }
+    }
+    Finish(net::ERR_ABORTED);
+  }
+
+  void AbortAndCloseConnection() override {
+    client_ = nullptr;
+    if (request_) {
+      request_->AbortAndCloseConnection();
+    }
+    Finish(net::ERR_ABORTED);
+  }
+
+  void AbandonOnceSent(base::ScopedClosureRunner on_end) override {
+    client_ = nullptr;
+    on_abandoned_end_ = std::move(on_end);
+    if (body_stream_ || preflight_ || IsSent()) {
+      Finish(net::ERR_ABORTED);
+      return;
+    }
+    abandon_once_sent_ = true;
+    send_deadline_ = base::TimeTicks::Now() + kAbandonedSendGrace;
+    // //net tells of no write, so the request's load state says when.
+    CheckSentAfter(kFirstSentCheck);
+  }
+
+  void Detach(base::RepeatingCallback<int(const RequestEvent&)> check_response,
+              int held_redirect_error) override {
     owned_detached_client_ =
         std::make_unique<DetachedClient>(*this, std::move(check_response));
     client_ = owned_detached_client_.get();
+    // A redirect that its client held goes on with no client to check it, and
+    // the response of the hop that it leads to is read once it starts, unless
+    // the checks that it was held to refuse it.
+    if (held_redirect_) {
+      if (held_redirect_error != net::OK) {
+        RefuseRedirect(held_redirect_error);
+        return;
+      }
+      read_wanted_ = true;
+      FollowRedirect();
+      return;
+    }
     ReadBody();
   }
 
   void Cancel() { Finish(net::ERR_ABORTED); }
 
   void FailBody() override { Finish(net::ERR_FAILED); }
+
+  // RunningRequest:
+  void UploadProgressTaken() override {
+    if (upload_progress_tracker_) {
+      upload_progress_tracker_->OnAckReceived();
+    }
+  }
 
   // BodyStream::Delegate:
   void OnBodyWanted() override { client_->OnBodyWanted(); }
@@ -501,6 +614,7 @@ class RequestJob final : public net::URLRequest::Delegate,
   int OnConnected(net::URLRequest* request,
                   const net::TransportInfo& info,
                   net::CompletionOnceCallback callback) override {
+    over_quic_ = info.negotiated_protocol == net::NextProto::kProtoQUIC;
     connect_timer_.Stop();
     StartReadTimer();
     // A stream cannot go twice, so a request with one goes on as it is.
@@ -536,6 +650,11 @@ class RequestJob final : public net::URLRequest::Delegate,
   void OnReceivedRedirect(net::URLRequest* request,
                           const net::RedirectInfo& redirect_info,
                           bool* defer_redirect) override {
+    // An abandoned request follows no redirect.
+    if (abandon_once_sent_) {
+      Finish(net::ERR_ABORTED);
+      return;
+    }
     // //net is still in the read that brought these headers. Over HTTP/2 it has
     // yet to see the END_STREAM of their frame, so going on from here would
     // cancel a stream that is about to end. Chrome's answer to a redirect comes
@@ -583,14 +702,45 @@ class RequestJob final : public net::URLRequest::Delegate,
     request->CancelWithError(net_error);
   }
 
+  void OnCertificateRequested(
+      net::URLRequest* request,
+      net::SSLCertRequestInfo* cert_request_info) override {
+    // A Persona holds no client certificate, so the request goes on without
+    // one, as Chrome's does when its store has none to choose from. The
+    // default would end it with ERR_SSL_CLIENT_AUTH_CERT_NEEDED.
+    request->ContinueWithCertificate(nullptr, nullptr);
+  }
+
   void OnResponseStarted(net::URLRequest* request, int net_error) override {
     if (net_error != net::OK) {
       Finish(net_error);
       return;
     }
+    if (abandon_once_sent_) {
+      Finish(net::ERR_ABORTED);
+      return;
+    }
+    CompleteUpload();
     // A response from a cache comes with no connection.
     connect_timer_.Stop();
     read_timer_.Stop();
+    // NetworkServiceNetworkDelegate::OnHeadersReceived() comes first.
+    if (fetch_rules_) {
+      fetch_rules_->OnHeadersReceived(*request_);
+    }
+    // URLLoader::OnResponseStarted(): every final response is held to its
+    // message signatures, and to the keys that a page's integrity metadata
+    // expects, before the CORS check and anything the browser decides, and
+    // one that they block closes its connection.
+    if (IsBlockedBySriMessageSignature(
+            request_->url(), request_->method(),
+            request_->extra_request_headers(), request_->response_headers(),
+            fetch_rules_ ? fetch_rules_->params().expected_public_keys
+                         : std::vector<std::vector<uint8_t>>())) {
+      request_->AbortAndCloseConnection();
+      Finish(net::ERR_BLOCKED_BY_RESPONSE);
+      return;
+    }
     if (fetch_rules_) {
       if (std::optional<FetchRules::Restart> restart =
               fetch_rules_->OnResponseHeaders(*request_);
@@ -606,6 +756,12 @@ class RequestJob final : public net::URLRequest::Delegate,
     if (const int error =
             client_->CheckResponse(ResponseEvent(MITTO_EVENT_RESPONSE_STARTED));
         error != net::OK) {
+      // URLLoader::BlockResponseForOrb() closes the connection of a response
+      // that Opaque Response Blocking blocks, rather than letting //net drain
+      // it for the next request.
+      if (error == net::ERR_BLOCKED_BY_ORB) {
+        request_->AbortAndCloseConnection();
+      }
       Finish(error);
       return;
     }
@@ -665,16 +821,21 @@ class RequestJob final : public net::URLRequest::Delegate,
     request->SetPriorityIncremental(options_.priority_incremental);
     // A reload validates what the cache holds, as NavigationRequest's
     // LoadFlagsForNavigation() has it, so //net sends Cache-Control:
-    // max-age=0 once it goes to the network.
-    if (options_.validate_cache) {
-      request->SetLoadFlags(request->load_flags() | net::LOAD_VALIDATE_CACHE);
-    }
+    // max-age=0 once it goes to the network, and a fetch()'s cache mode has
+    // the flags that Blink gives it.
+    request->SetLoadFlags(request->load_flags() | options_.cache_load_flags);
     // A history traversal takes what the cache holds, stale or not, as
     // UpdateLoadFlagsWithCacheFlags() has it for HISTORY_DIFFERENT_DOCUMENT.
     if (options_.skip_cache_validation) {
       request->SetLoadFlags(request->load_flags() |
                             net::LOAD_SKIP_CACHE_VALIDATION);
     }
+    if (options_.ignore_limits) {
+      request->SetLoadFlags(request->load_flags() | net::LOAD_IGNORE_LIMITS);
+    }
+    // URLLoader's constructor.
+    // Upstream: services/network/url_loader.cc
+    request->set_upgrade_if_insecure(options_.upgrade_if_insecure);
     return request;
   }
 
@@ -690,9 +851,11 @@ class RequestJob final : public net::URLRequest::Delegate,
   // the Content-Length from it, and rewinds it for a redirect or a retry. The
   // job outlives the request, and a restart needs the body again.
   void SetBody() {
-    request_->set_upload(net::ElementsUploadDataStream::CreateWithReader(
-        std::make_unique<net::UploadBytesElementReader>(
-            base::as_byte_span(*body_))));
+    std::vector<std::unique_ptr<net::UploadElementReader>> readers;
+    readers.push_back(std::make_unique<net::UploadBytesElementReader>(
+        base::as_byte_span(*body_)));
+    request_->set_upload(std::make_unique<net::ElementsUploadDataStream>(
+        std::move(readers), options_.upload_identifier));
   }
 
   std::string_view AcceptCHFrame(const net::TransportInfo& info) const {
@@ -708,6 +871,7 @@ class RequestJob final : public net::URLRequest::Delegate,
   // navigation's, whose rules have said what it goes on with.
   void RestartRequest(FetchRules::Restart restart) {
     const bool for_critical_ch = restart.for_critical_ch;
+    upload_progress_tracker_.reset();
     std::unique_ptr<net::URLRequest> old_request = std::move(request_);
     const bool has_body = old_request->has_upload();
     request_ =
@@ -727,7 +891,7 @@ class RequestJob final : public net::URLRequest::Delegate,
       critical_ch_restart_ = base::TimeTicks::Now();
       restarted_for_critical_ch_ = true;
     }
-    request_->Start();
+    StartRequest();
   }
 
   // What a preflight for this request asks about, where it is about to go.
@@ -739,7 +903,7 @@ class RequestJob final : public net::URLRequest::Delegate,
     PreflightRequest preflight;
     preflight.url = url;
     preflight.method = method;
-    preflight.headers = headers;
+    preflight.headers = fetch_rules_->HeadersForCors(headers);
     preflight.referrer = referrer;
     preflight.referrer_policy = referrer_policy;
     preflight.initiator = *request_->initiator();
@@ -803,7 +967,31 @@ class RequestJob final : public net::URLRequest::Delegate,
                                        redirect.modified_headers);
       return;
     }
+    StartRequest();
+  }
+
+  // Starts the request, whose client hears of its upload if it asked to.
+  void StartRequest() {
+    if (options_.report_upload_progress) {
+      upload_progress_tracker_ = std::make_unique<UploadProgressTracker>(
+          *request_, base::BindRepeating(&RequestJob::OnUploadProgress,
+                                         base::Unretained(this)));
+    }
     request_->Start();
+  }
+
+  void OnUploadProgress(const net::UploadProgress& progress) {
+    if (client_) {
+      client_->OnUploadProgress(progress.position(), progress.size());
+    }
+  }
+
+  // The response has started, or the request ends.
+  void CompleteUpload() {
+    if (upload_progress_tracker_) {
+      upload_progress_tracker_->OnUploadCompleted();
+      upload_progress_tracker_.reset();
+    }
   }
 
   // Pushes an event of `type` that describes the response so far.
@@ -834,6 +1022,8 @@ class RequestJob final : public net::URLRequest::Delegate,
         static_cast<int64_t>(request_->GetTotalReceivedBytes().InBytes());
     event.validated = response_info.cache_entry_status ==
                       net::HttpResponseInfo::CacheEntryStatus::ENTRY_VALIDATED;
+    event.response_time = response_info.response_time;
+    event.method = options_.method;
     event.first_request_start = first_request_start_;
     event.critical_ch_restart = critical_ch_restart_;
     event.restarted_for_critical_ch = restarted_for_critical_ch_;
@@ -846,6 +1036,7 @@ class RequestJob final : public net::URLRequest::Delegate,
   // the job, so nothing may touch it afterwards.
   void ContinueAfterRedirect(const net::RedirectInfo& redirect_info) {
     if (fetch_rules_) {
+      fetch_rules_->OnHeadersReceived(*request_);
       if (std::optional<FetchRules::Restart> restart =
               fetch_rules_->OnResponseHeaders(*request_);
           restart && !options_.stream_body) {
@@ -854,6 +1045,14 @@ class RequestJob final : public net::URLRequest::Delegate,
       }
     }
     if (!options_.follow_redirects) {
+      // The redirect is the response, which a Page's checks see as any other,
+      // as CorsURLLoader checks a redirect that Blink does not follow.
+      if (const int error = client_->CheckResponse(
+              ResponseEvent(MITTO_EVENT_RESPONSE_STARTED));
+          error != net::OK) {
+        Finish(error);
+        return;
+      }
       PushResponseEvent(MITTO_EVENT_RESPONSE_STARTED);
       // //net does not read the body of a redirect, so this is all there is.
       Finish(net::OK);
@@ -870,6 +1069,8 @@ class RequestJob final : public net::URLRequest::Delegate,
     RequestEvent redirect = ResponseEvent(MITTO_EVENT_REDIRECT_FOLLOWED);
     redirect.new_url = redirect_info.new_url.spec();
     redirect.new_method = redirect_info.new_method;
+    redirect.insecure_scheme_was_upgraded =
+        redirect_info.insecure_scheme_was_upgraded;
     if (const int error = client_->CheckResponse(redirect); error != net::OK) {
       Finish(error);
       return;
@@ -879,7 +1080,39 @@ class RequestJob final : public net::URLRequest::Delegate,
     // ThrottlingURLLoader carries the restart's time on the redirect that it
     // makes, and not on the ones after it.
     critical_ch_restart_ = base::TimeTicks();
+    // A Page checks a redirect of its own request before the request follows
+    // it, as Chrome's network service waits for the renderer's
+    // FollowRedirect(). Any other client lets it go on at once.
+    if (client_->HoldsRedirect(redirect_info.new_url,
+                               redirect_info.insecure_scheme_was_upgraded)) {
+      held_redirect_.emplace(redirect_info);
+      return;
+    }
+    GoOnFromRedirect(redirect_info);
+  }
 
+  // RunningRequest:
+  void FollowRedirect() override {
+    if (!held_redirect_) {
+      return;
+    }
+    const net::RedirectInfo redirect_info = *std::move(held_redirect_);
+    held_redirect_.reset();
+    GoOnFromRedirect(redirect_info);
+  }
+
+  void RefuseRedirect(int net_error) override {
+    if (!held_redirect_) {
+      return;
+    }
+    held_redirect_.reset();
+    Finish(net_error);
+  }
+
+  // Goes on from a redirect that its client has let go, as the network
+  // service does once the renderer follows it. This may delete the job, so
+  // nothing may touch it afterwards.
+  void GoOnFromRedirect(const net::RedirectInfo& redirect_info) {
     // Step 13 of https://fetch.spec.whatwg.org/#http-redirect-fetch, which
     // Chrome does in ResourceLoader::WillFollowRedirect() in Blink. The header
     // stays gone if a later hop comes back to this origin. Fetch does not name
@@ -955,6 +1188,40 @@ class RequestJob final : public net::URLRequest::Delegate,
     Finish(net::ERR_TIMED_OUT);
   }
 
+  // Whether //net has put the request on the wire: it waits for the response,
+  // or has its headers. A QUIC stream takes headers that flow control holds
+  // back, all or in part, as written, so only its response says so.
+  bool IsSent() const {
+    if (!request_ || request_->response_headers()) {
+      return true;
+    }
+    if (over_quic_) {
+      return false;
+    }
+    const net::LoadState state = request_->GetLoadState().state;
+    return (state == net::LOAD_STATE_WAITING_FOR_RESPONSE ||
+            state == net::LOAD_STATE_READING_RESPONSE) &&
+           request_->GetTotalSentBytes().InBytes() > 0;
+  }
+
+  void CheckSentAfter(base::TimeDelta delay) {
+    sent_timer_.Start(FROM_HERE, delay,
+                      base::BindOnce(&RequestJob::FinishOnceSent,
+                                     base::Unretained(this), delay));
+  }
+
+  // Ends the abandoned request once //net has sent it, or once it has waited
+  // as long as it may, else looks again after twice `delay`.
+  void FinishOnceSent(base::TimeDelta delay) {
+    const base::TimeTicks now = base::TimeTicks::Now();
+    if (IsSent() || now >= send_deadline_) {
+      Finish(net::ERR_ABORTED);
+      return;
+    }
+    CheckSentAfter(
+        std::min({2 * delay, kLongestSentCheck, send_deadline_ - now}));
+  }
+
   // `result` is net::OK when the body ended, otherwise a net error. This deletes
   // the job, so nothing may touch it afterwards.
   void Finish(int result) {
@@ -967,6 +1234,7 @@ class RequestJob final : public net::URLRequest::Delegate,
       totals.received_bytes =
           static_cast<int64_t>(request_->GetTotalReceivedBytes().InBytes());
     }
+    CompleteUpload();
     // Deleting the request from its delegate's callback is allowed.
     preflight_.reset();
     request_.reset();
@@ -1032,11 +1300,16 @@ class RequestJob final : public net::URLRequest::Delegate,
     net::HttpRequestHeaders modified_headers;
   };
   std::optional<DeferredRedirect> deferred_redirect_;
+  // A redirect that the client holds until it lets the request follow it
+  // (RequestClient::HoldsRedirect()).
+  std::optional<net::RedirectInfo> held_redirect_;
   // What to send as the body, which `request_` reads from.
   std::optional<std::vector<char>> body_;
   // The stream body, which `request_` owns and drops on a 303.
   base::WeakPtr<BodyStream> body_stream_;
   std::unique_ptr<net::URLRequest> request_;
+  // Of `request_`, which outlives it.
+  std::unique_ptr<UploadProgressTracker> upload_progress_tracker_;
   // When the first request started, and when a navigation last restarted for
   // Critical-CH, if no redirect has come since, for the navigation's timing.
   base::TimeTicks first_request_start_;
@@ -1051,6 +1324,14 @@ class RequestJob final : public net::URLRequest::Delegate,
   base::OneShotTimer connect_timer_;
   base::OneShotTimer read_timer_;
   base::OneShotTimer total_timer_;
+  // An abandoned request that waits for //net to send it, until when, what
+  // checks, and what goes once it has ended.
+  bool abandon_once_sent_ = false;
+  // Whether the request went over QUIC, as its connection said.
+  bool over_quic_ = false;
+  base::TimeTicks send_deadline_;
+  base::OneShotTimer sent_timer_;
+  base::ScopedClosureRunner on_abandoned_end_;
   base::ByteSize received_bytes_at_read_timer_start_;
   base::ByteSize sent_bytes_at_read_timer_start_;
   base::WeakPtrFactory<RequestJob> weak_ptr_factory_{this};
@@ -1119,11 +1400,11 @@ mitto::PreconnectManager& MittoSession::preconnect_manager() {
 }
 
 void MittoSession::BroadcastFromPage(const mitto::PageHost& from,
-                                     const url::Origin& origin,
+                                     const mitto::StorageKey& storage_key,
                                      const mitto::PageBroadcast& broadcast) {
   for (const std::unique_ptr<mitto::PageHost>& page : pages) {
     if (page.get() != &from) {
-      page->DeliverBroadcast(origin, broadcast);
+      page->DeliverBroadcast(storage_key, broadcast);
     }
   }
 }
@@ -1213,6 +1494,10 @@ void ConfigureHttpCache(net::URLRequestContextBuilder& builder,
                         const SessionSettings& settings) {
   if (!settings.http_cache_in_memory && !settings.http_cache_directory) {
     builder.DisableHttpCache();
+    // What Chrome's cache does to a request's Range line, which no Session
+    // without one would do.
+    builder.set_network_delegate(
+        std::make_unique<NoHttpCacheNetworkDelegate>());
     return;
   }
   net::URLRequestContextBuilder::HttpCacheParams params;
@@ -1242,13 +1527,13 @@ std::unique_ptr<MittoSession> CreateSessionOnNetworkThread(
     base::TimeTicks doh_probes_start_time) {
   auto session = std::make_unique<MittoSession>();
   session->http_cache_directory_lock = std::move(http_cache_directory_lock);
-  // In the Session's storage directory, or in memory, with Incognito's quota,
-  // without one.
+  // In the Session's storage directory, or in memory without one, with a
+  // profile's quota either way, from the disk that holds the directory or the
+  // user's home folder, as a normal window has it.
   session->storage = std::make_unique<StorageContext>(
       settings.storage_directory, std::move(storage_directory_lock));
   session->quota_manager = std::make_unique<StorageQuota>(
       settings.storage_directory,
-      base::SysInfo::AmountOfTotalPhysicalMemory().InBytes(),
       base::ThreadPool::CreateSequencedTaskRunner({base::MayBlock()}),
       session->storage->blocking_task_runner());
   session->cache_storage_context = std::make_unique<CacheStorageContext>(

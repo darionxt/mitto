@@ -1,3 +1,7 @@
+// Copyright 2014 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
 #include "mitto/dom/headers.h"
 
 #include <algorithm>
@@ -75,6 +79,12 @@ Headers* Headers::Create(Guard guard) {
   return bindings::MakeGarbageCollected<Headers>(guard);
 }
 
+Headers* Headers::Clone() const {
+  Headers* const headers = Create(guard_);
+  headers->list_ = list_;
+  return headers;
+}
+
 Headers::Headers(Guard guard) : guard_(guard) {}
 
 Headers::~Headers() = default;
@@ -143,6 +153,7 @@ void Headers::Append(const std::string& name,
     return;
   }
   AppendLine(name, std::string(normalized));
+  RemovePrivilegedNoCorsLines();
 }
 
 void Headers::Remove(const std::string& name,
@@ -165,10 +176,13 @@ void Headers::Remove(const std::string& name,
   if (guard_ == Guard::kResponse && IsForbiddenResponseHeaderName(name)) {
     return;
   }
-  std::erase_if(list_, [&name](const auto& line) {
-    return base::EqualsCaseInsensitiveASCII(line.first, name);
-  });
+  if (!std::erase_if(list_, [&name](const auto& line) {
+        return base::EqualsCaseInsensitiveASCII(line.first, name);
+      })) {
+    return;
+  }
   DidChangeList();
+  RemovePrivilegedNoCorsLines();
 }
 
 std::optional<std::string> Headers::Get(
@@ -244,6 +258,16 @@ void Headers::Set(const std::string& name,
     list_.emplace_back(name, std::string(normalized));
   }
   DidChangeList();
+  RemovePrivilegedNoCorsLines();
+}
+
+void Headers::RemovePrivilegedNoCorsLines() {
+  if (guard_ != Guard::kRequestNoCors) {
+    return;
+  }
+  std::erase_if(list_, [](const auto& line) {
+    return IsPrivilegedNoCorsHeaderName(line.first);
+  });
 }
 
 bindings::PairIterationSource* Headers::CreateIterationSource() {

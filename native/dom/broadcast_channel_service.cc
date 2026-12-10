@@ -1,3 +1,7 @@
+// Copyright 2016 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
 #include "mitto/dom/broadcast_channel_service.h"
 
 #include <algorithm>
@@ -14,7 +18,6 @@
 #include "mitto/dom/event_loop.h"
 #include "mitto/dom/execution_context.h"
 #include "mitto/dom/serialized_script_value.h"
-#include "url/gurl.h"
 #include "url/origin.h"
 
 namespace mitto {
@@ -35,14 +38,14 @@ BroadcastChannelService::Connection::Connection(
     uint64_t id,
     std::string key,
     bool opaque,
-    const ExecutionContext* context,
+    bool isolated_by_document_policy,
     scoped_refptr<base::SingleThreadTaskRunner> runner,
     std::string name,
     BroadcastChannel* channel)
     : id(id),
       key(std::move(key)),
       opaque(opaque),
-      context(context),
+      isolated_by_document_policy(isolated_by_document_policy),
       runner(std::move(runner)),
       name(std::move(name)),
       channel(channel) {}
@@ -68,8 +71,6 @@ void BroadcastChannelService::SetSessionSender(SessionSender sender) {
 uint64_t BroadcastChannelService::Connect(BroadcastChannel* channel,
                                           ExecutionContext& context,
                                           const std::u16string& name) {
-  const url::Origin origin =
-      url::Origin::Create(GURL(base::UTF16ToUTF8(context.Url())));
   const scoped_refptr<base::SingleThreadTaskRunner> runner = CurrentRunner();
   const base::AutoLock lock(lock_);
   // Dispose(): the connections of this thread's channels that the collector
@@ -79,8 +80,10 @@ uint64_t BroadcastChannelService::Connect(BroadcastChannel* channel,
   });
   const uint64_t id = ++next_connection_;
   // Mojo carries the name as UTF-8, with a lone surrogate as U+FFFD.
-  connections_.emplace_back(id, origin.Serialize(), origin.opaque(), &context,
-                            runner, base::UTF16ToUTF8(name), channel);
+  connections_.emplace_back(id, context.StorageKey(),
+                            context.GetSecurityOrigin().opaque(),
+                            context.IsolatedByDocumentPolicy(), runner,
+                            base::UTF16ToUTF8(name), channel);
   return id;
 }
 
@@ -92,12 +95,19 @@ void BroadcastChannelService::Disconnect(uint64_t connection) {
 }
 
 void BroadcastChannelService::Post(uint64_t connection,
+                                   uint64_t context_id,
                                    const SerializedScriptValue& message) {
   const bool locked = message.IsLockedToAgentCluster();
   // The connections that the message finds once it reaches the service, which
-  // are those that connected before it was posted.
-  std::vector<std::pair<uint64_t, scoped_refptr<base::SingleThreadTaskRunner>>>
-      recipients;
+  // are those that connected before it was posted, and whether each is of the
+  // sender's agent cluster: of one key, which holds the origin, and of the
+  // same isolation by Document-Isolation-Policy.
+  struct Recipient {
+    uint64_t id;
+    scoped_refptr<base::SingleThreadTaskRunner> runner;
+    bool same_agent_cluster;
+  };
+  std::vector<Recipient> recipients;
   {
     const base::AutoLock lock(lock_);
     const auto from = std::find_if(
@@ -107,36 +117,38 @@ void BroadcastChannelService::Post(uint64_t connection,
       return;
     }
     for (const Connection& c : connections_) {
-      if (c.id != from->id && c.key == from->key && c.name == from->name &&
-          (!from->opaque || c.context == from->context)) {
-        recipients.emplace_back(c.id, c.runner);
+      if (c.id != from->id && c.key == from->key && c.name == from->name) {
+        recipients.push_back({c.id, c.runner,
+                              c.isolated_by_document_policy ==
+                                  from->isolated_by_document_policy});
       }
     }
     if (session_sender_ && !from->opaque) {
-      session_sender_.Run(from->name, locked, message.wire_data());
+      session_sender_.Run(context_id, from->name, locked, message.wire_data());
     }
   }
   // The hop to the service and the one back, each a task of the recipient's
   // thread, so that a sender that closes in the same task loses none, as a
   // message that has gone into Blink's pipe stays there.
-  for (auto& [recipient, runner] : recipients) {
-    runner->PostTask(
-        FROM_HERE, base::BindOnce(
-                       [](BroadcastChannelService* service, uint64_t recipient,
-                          scoped_refptr<base::SingleThreadTaskRunner> runner,
-                          bool locked, std::vector<uint8_t> data,
-                          BlobDataHandleMap blob_data_handles) {
-                         service->Deliver(recipient, std::move(runner), locked,
-                                          /*same_agent_cluster=*/true,
-                                          std::move(data),
-                                          std::move(blob_data_handles));
-                       },
-                       base::Unretained(this), recipient, runner, locked,
-                       message.wire_data(), message.blob_data_handles()));
+  for (Recipient& recipient : recipients) {
+    recipient.runner->PostTask(
+        FROM_HERE,
+        base::BindOnce(
+            [](BroadcastChannelService* service, uint64_t recipient,
+               scoped_refptr<base::SingleThreadTaskRunner> runner, bool locked,
+               bool same_agent_cluster, std::vector<uint8_t> data,
+               BlobDataHandleMap blob_data_handles) {
+              service->Deliver(recipient, std::move(runner), locked,
+                               same_agent_cluster, std::move(data),
+                               std::move(blob_data_handles));
+            },
+            base::Unretained(this), recipient.id, recipient.runner, locked,
+            recipient.same_agent_cluster, message.wire_data(),
+            message.blob_data_handles()));
   }
 }
 
-void BroadcastChannelService::OnSessionMessage(const std::string& origin,
+void BroadcastChannelService::OnSessionMessage(const std::string& storage_key,
                                                const std::string& name,
                                                bool locked,
                                                std::vector<uint8_t> data) {
@@ -145,7 +157,7 @@ void BroadcastChannelService::OnSessionMessage(const std::string& origin,
   {
     const base::AutoLock lock(lock_);
     for (const Connection& c : connections_) {
-      if (!c.opaque && c.key == origin && c.name == name) {
+      if (!c.opaque && c.key == storage_key && c.name == name) {
         recipients.emplace_back(c.id, c.runner);
       }
     }

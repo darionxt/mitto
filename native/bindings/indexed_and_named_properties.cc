@@ -1,3 +1,9 @@
+// Copyright 2019 The Chromium Authors
+// Copyright 2016 The Chromium Authors
+// Copyright 2020 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
 #include "mitto/bindings/indexed_and_named_properties.h"
 
 #include <string>
@@ -102,6 +108,11 @@ v8::Intercepted NamedSetter(v8::Local<v8::Name> name,
     // Web IDL's [[Set]], step 2: the named property setter, for any string.
     properties.named_setter(isolate, info.Holder(), StringOf(isolate, name),
                             value);
+    // An abused one intercepts nothing that it did not throw for.
+    if ((properties.flags & kNamedPropertiesAbused) &&
+        !isolate->HasPendingException()) {
+      return v8::Intercepted::kNo;
+    }
     return v8::Intercepted::kYes;
   }
   // Web IDL's [[Set]] of a legacy platform object without a named property
@@ -153,7 +164,11 @@ v8::Intercepted NamedDeleter(
     return v8::Intercepted::kYes;
   }
   // Web IDL's [[Delete]]: without a named property deleter, false for a
-  // visible named property.
+  // visible named property. For a [NotEnumerable] named getter, bind_gen
+  // cannot tell whether one is visible and leaves it to an ordinary delete.
+  if (!properties.names) {
+    return v8::Intercepted::kNo;
+  }
   if (!properties.has_name(isolate, info.Holder(), StringOf(isolate, name))) {
     return v8::Intercepted::kNo;
   }
@@ -167,6 +182,9 @@ void NamedEnumerator(const v8::PropertyCallbackInfo<v8::Array>& info) {
   v8::Isolate* const isolate = info.GetIsolate();
   const std::vector<std::u16string> names =
       PropertiesOf(info).names(isolate, info.Holder());
+  if (isolate->HasPendingException()) {
+    return;
+  }
   info.GetReturnValue().Set(ToV8StringArray(isolate, names).As<v8::Array>());
 }
 
@@ -175,6 +193,11 @@ v8::Intercepted NamedDefiner(
     const v8::PropertyDescriptor& descriptor,
     const v8::PropertyCallbackInfo<v8::Boolean>& info) {
   v8::Isolate* const isolate = info.GetIsolate();
+  // OrdinaryDefineOwnProperty(), with nothing intercepted, for an interface
+  // that abuses named properties.
+  if (PropertiesOf(info).flags & kNamedPropertiesAbused) {
+    return v8::Intercepted::kNo;
+  }
   if (PropertiesOf(info).named_setter) {
     // Web IDL's [[DefineOwnProperty]], step 2.2.2: false for an accessor,
     // and otherwise the named property setter with the value.
@@ -492,9 +515,12 @@ void InstallIndexedAndNamedProperties(
     if (!(properties.flags & kNamedGetterHasSideEffects)) {
       flags |= static_cast<int>(v8::PropertyHandlerFlags::kHasNoSideEffect);
     }
+    // A [NotEnumerable] named getter, which gives no names, has neither a
+    // query nor an enumerator, as bind_gen leaves them out.
     instance_template->SetHandler(v8::NamedPropertyHandlerConfiguration(
-        &NamedGetter, &NamedSetter, &NamedQuery, &NamedDeleter,
-        &NamedEnumerator, &NamedDefiner, &NamedDescriptor, data,
+        &NamedGetter, &NamedSetter, properties.names ? &NamedQuery : nullptr,
+        &NamedDeleter, properties.names ? &NamedEnumerator : nullptr,
+        &NamedDefiner, &NamedDescriptor, data,
         static_cast<v8::PropertyHandlerFlags>(flags)));
   }
   const bool indexed_has_no_side_effect =

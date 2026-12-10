@@ -1,11 +1,48 @@
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+//           (C) 2001 Dirk Mueller (mueller@kde.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
+// rights reserved.
+// Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
+// Copyright (C) 2009 Torch Mobile Inc. All rights reserved.
+// (http://www.torchmobile.com/)
+// Copyright (C) 2004-2011, 2014 Apple Inc. All rights reserved.
+// Copyright (C) 2008, 2009 Torch Mobile Inc. All rights reserved.
+// (http://www.torchmobile.com/)
+// Copyright (C) 2004, 2005, 2006, 2007, 2009, 2010, 2011, 2013 Apple Inc. All
+// rights reserved.
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2013 Apple Inc. All rights
+// reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
+// Copyright 2019 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
 #include "mitto/dom/node.h"
 
 #include <algorithm>
 #include <utility>
 #include <variant>
 
+#include "base/auto_reset.h"
 #include "base/check.h"
 #include "base/check_op.h"
+#include "base/memory/raw_ptr_exclusion.h"
 #include "base/strings/strcat.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_state.h"
@@ -15,6 +52,8 @@
 #include "mitto/dom/attr.h"
 #include "mitto/dom/character_data.h"
 #include "mitto/dom/child_list_mutation_scope.h"
+#include "mitto/dom/custom_element.h"
+#include "mitto/dom/custom_element_registry.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/document_fragment.h"
 #include "mitto/dom/document_type.h"
@@ -23,14 +62,18 @@
 #include "mitto/dom/event.h"
 #include "mitto/dom/event_dispatcher.h"
 #include "mitto/dom/html_collection.h"
+#include "mitto/dom/html_slot_element.h"
 #include "mitto/dom/mutation_observer.h"
 #include "mitto/dom/node_list.h"
 #include "mitto/dom/node_lists_node_data.h"
 #include "mitto/dom/objects_behind.h"
 #include "mitto/dom/processing_instruction.h"
 #include "mitto/dom/selector_query.h"
+#include "mitto/dom/shadow_root.h"
+#include "mitto/dom/slot_assignment.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/window.h"
+#include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-isolate.h"
 #include "v8/include/v8-object.h"
@@ -44,6 +87,33 @@ constexpr char kHierarchyRequestError[] = "HierarchyRequestError";
 constexpr char kNotFoundError[] = "NotFoundError";
 constexpr char kUnsupportedMethod[] =
     "This node type does not support this method.";
+
+// The walk of the insertion or removing steps that runs now, innermost
+// first: each says whether its nodes are of a shadow tree that moves with its
+// host, so that a script that runs during one, such as a frame's pagehide,
+// whose own steps walk a tree of their own, never takes the flag of another.
+// The DOM runs on one thread of each isolate.
+struct NotificationWalk {
+  // On the stack, as each walk is.
+  RAW_PTR_EXCLUSION const NotificationWalk* outer;
+  bool in_shadow_tree;
+};
+thread_local const NotificationWalk* g_notification_walk = nullptr;
+
+// While it lives, its walk is the one that runs.
+class NotificationWalkScope {
+ public:
+  explicit NotificationWalkScope(bool in_shadow_tree)
+      : walk_{g_notification_walk, in_shadow_tree} {
+    g_notification_walk = &walk_;
+  }
+  NotificationWalkScope(const NotificationWalkScope&) = delete;
+  NotificationWalkScope& operator=(const NotificationWalkScope&) = delete;
+  ~NotificationWalkScope() { g_notification_walk = walk_.outer; }
+
+ private:
+  const NotificationWalk walk_;
+};
 
 bool IsNodeInNodes(const Node* node,
                    const std::vector<bindings::NodeOrDOMString>& nodes) {
@@ -271,6 +341,7 @@ void Node::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(children_);
   visitor->Trace(node_lists_);
   visitor->Trace(mutation_observer_data_);
+  visitor->Trace(manually_assigned_slot_);
 }
 
 NodeMutationObserverData& Node::EnsureMutationObserverData() {
@@ -310,7 +381,7 @@ bool Node::IsCharacterDataNode() const {
 }
 
 bool Node::IsConnected() const {
-  return TreeRoot().IsDocumentNode();
+  return ShadowIncludingRoot().IsDocumentNode();
 }
 
 Document* Node::OwnerDocument() const {
@@ -339,23 +410,42 @@ std::optional<std::u16string> Node::TextContentForBinding() const {
   return NodeValue();
 }
 
-void Node::SetTextContentForBinding(const std::optional<std::u16string>& value,
-                                    bindings::ExceptionState& exception_state) {
+void Node::SetTextContentForBinding(
+    const std::optional<bindings::TrustedString>& value,
+    bindings::ExceptionState& exception_state) {
   if (!IsElementNode() && !IsDocumentFragmentNode()) {
-    SetNodeValue(value, exception_state);
+    SetNodeValue(
+        value ? std::optional<std::u16string>(value->value) : std::nullopt,
+        exception_state);
+    return;
+  }
+  if (value) {
+    SetTextContent(value->value);
+  } else {
+    SetTextContent(std::u16string());
+  }
+}
+
+void Node::SetTextContent(const std::u16string& text) {
+  // Blink leaves a sole Text child of the same text, not empty, as it is
+  // while no mutation observer has observed a node of the document, which
+  // could tell (crbug.com/41095015).
+  if (Node* const child = FirstChild();
+      child && !child->NextSibling() && child->IsTextNode() &&
+      static_cast<const CharacterData*>(child)->Data() == text &&
+      !text.empty() && !GetDocument().MayHaveMutationObservers()) {
     return;
   }
   // The DOM standard's "string replace all", one record for observers.
   const ChildListMutationScope mutation(*this);
   RemoveChildren();
-  if (value && !value->empty()) {
-    ParserAppendChild(Text::Create(GetDocument(), *value));
+  if (!text.empty()) {
+    ParserAppendChild(Text::Create(GetDocument(), text));
   }
 }
 
 Node* Node::GetRootNode(const bindings::GetRootNodeOptions& options) {
-  // Without shadow trees, the shadow-including root is the root.
-  return &TreeRoot();
+  return options.composed ? &ShadowIncludingRoot() : &TreeRoot();
 }
 
 void Node::Normalize() {
@@ -389,6 +479,10 @@ void Node::Normalize() {
                 GetDocument().ExistingTraversals()) {
           traversals->DidMergeText(*text, *next_text, offset);
         }
+        // Blink's DidModifyData() before the merged node goes: the parent
+        // hears of the longer data, as a textarea moves its ranges by it.
+        text->ParentNode()->ChildrenChanged(ChildrenChangeType::kTextChanged,
+                                            *text, /*by_parser=*/false);
       }
       next_text->ParentNode()->ParserRemoveChild(*next_text);
     }
@@ -397,21 +491,58 @@ void Node::Normalize() {
 }
 
 Node* Node::CloneNode(bool deep, bindings::ExceptionState& exception_state) {
+  // Blink's Node::cloneNode(): a shadow root is never cloned by itself.
+  if (IsShadowRoot()) {
+    exception_state.ThrowDOMException("NotSupportedError",
+                                      "ShadowRoot nodes are not clonable.");
+    return nullptr;
+  }
   return Clone(GetDocument(), deep);
 }
 
-Node* Node::Clone(Document& document, bool deep) const {
-  Node* const copy = CloneWithoutChildren(document);
-  if (deep && IsContainerNode()) {
-    // A document's copy is its children's node document.
-    Document& children_document =
-        copy->IsDocumentNode() ? static_cast<Document&>(*copy) : document;
-    const cppgc::Persistent<Node> held(copy);
-    for (Node* child = FirstChild(); child; child = child->NextSibling()) {
-      copy->ParserAppendChild(child->Clone(children_document, true));
-    }
+Node* Node::Clone(Document& document,
+                  bool deep,
+                  CustomElementRegistry* fallback_registry) const {
+  return CloneInto(document, deep, nullptr, fallback_registry);
+}
+
+Node* Node::CloneInto(Document& document,
+                      bool deep,
+                      Node* parent,
+                      CustomElementRegistry* fallback_registry) const {
+  // Blink's Clone(): the copy and its cloning steps, then its place in its
+  // parent, then its children, each placed before its own are copied.
+  Node* copy = nullptr;
+  {
+    const Element::CloneFallbackRegistryScope fallback(fallback_registry);
+    copy = CloneWithoutChildren(document);
+  }
+  const cppgc::Persistent<Node> held(copy);
+  // Blink's Document::Clone(): a copy of a document takes a scoped fallback
+  // registry.
+  if (copy->IsDocumentNode() && fallback_registry &&
+      !fallback_registry->IsGlobalRegistry()) {
+    static_cast<Document*>(copy)->SetCustomElementRegistry(fallback_registry);
   }
   CloningSteps(*copy, deep);
+  if (parent) {
+    parent->ParserAppendChild(copy);
+  }
+  if (deep && IsContainerNode()) {
+    // A document's copy is its children's node document. The children take
+    // the fallback that was given, not the copy's registry.
+    Document& children_document =
+        copy->IsDocumentNode() ? static_cast<Document&>(*copy) : document;
+    for (Node* child = FirstChild(); child; child = child->NextSibling()) {
+      child->CloneInto(children_document, true, copy, fallback_registry);
+    }
+  }
+  // A host's clonable shadow root, and all of its tree, whether or not the
+  // copy takes the children, as Blink's Element::Clone() copies it last.
+  if (IsElementNode()) {
+    static_cast<const Element*>(this)->CloneShadowRootInto(
+        static_cast<Element&>(*copy));
+  }
   return copy;
 }
 
@@ -640,6 +771,7 @@ void Node::LinkNodes(const NodeVector& nodes,
     LinkChild(*node, next);
     mutation.ChildAdded(*node);
     NotifyNodeInserted(*node, post_connection);
+    slot_assignment::DidInsertChild(*node, /*from_parser=*/false);
   }
 }
 
@@ -670,10 +802,11 @@ void Node::MoveBefore(Node* node,
                       Node* child,
                       bindings::ExceptionState& exception_state) {
   // A state-preserving atomic move, only if the node and the new parent are
-  // both connected or both not, in one tree, and the node is an element or
-  // character data. The rest of the checks are insertBefore()'s.
+  // both connected or both not, of one shadow-including root, so across a
+  // shadow boundary too, and the node is an element or character data. The
+  // rest of the checks are insertBefore()'s.
   if (IsConnected() != node->IsConnected() ||
-      &TreeRoot() != &node->TreeRoot() ||
+      &ShadowIncludingRoot() != &node->ShadowIncludingRoot() ||
       !(node->IsElementNode() || node->IsCharacterDataNode())) {
     exception_state.ThrowDOMException(
         kHierarchyRequestError,
@@ -683,11 +816,17 @@ void Node::MoveBefore(Node* node,
   }
   // No script runs during the move, so no move nests in another.
   Document& document = GetDocument();
+  Node* const old_parent = node->ParentNode();
   document.SetStatePreservingAtomicMoveInProgress(true);
   InsertBefore(node, child, exception_state);
   document.SetStatePreservingAtomicMoveInProgress(false);
-  // Element::MovedFrom() fixes :focus-within, which needs focus, which a Page
-  // does not have yet.
+  if (exception_state.HadException()) {
+    return;
+  }
+  DCHECK(old_parent);
+  // Element::MovedFrom()'s part that fixes :focus-within stays out, since it
+  // needs focus, which a Page does not have yet.
+  node->MovedFrom(*old_parent);
 }
 
 Node* Node::AppendChild(Node* node, bindings::ExceptionState& exception_state) {
@@ -827,11 +966,10 @@ NodeVector Node::ConvertNodeUnionsIntoNodes(
   if (result.size() > 1) {
     // Each leaves its parent once, and a node given twice keeps its last place,
     // as in Blink, which erases the first of a pair.
-    std::vector<Node*> seen;
+    absl::flat_hash_set<const Node*> seen;
     std::vector<Node*> duplicates;
     for (const cppgc::Persistent<Node>& node : result) {
-      if (std::find(seen.begin(), seen.end(), node.Get()) == seen.end()) {
-        seen.push_back(node.Get());
+      if (seen.insert(node.Get()).second) {
         if (Node* const parent = node->ParentNode()) {
           parent->ParserRemoveChild(*node);
         }
@@ -906,13 +1044,23 @@ void Node::ReplaceChildren(const std::vector<bindings::NodeOrDOMString>& nodes,
   if (exception_state.HadException()) {
     return;
   }
-  if (!EnsurePreInsertionValidity(converted, nullptr, nullptr,
-                                  exception_state)) {
+  ReplaceChildren(converted, exception_state);
+}
+
+void Node::ReplaceChildren(const NodeVector& nodes,
+                           bindings::ExceptionState& exception_state) {
+  if (!IsContainerNode()) {
+    exception_state.ThrowDOMException(kHierarchyRequestError,
+                                      kUnsupportedMethod);
     return;
   }
+  if (!EnsurePreInsertionValidity(nodes, nullptr, nullptr, exception_state)) {
+    return;
+  }
+  // 3. Replace all with node within this.
   const ChildListMutationScope mutation(*this);
   RemoveChildren();
-  InsertNodes(converted, nullptr);
+  InsertNodes(nodes, nullptr);
 }
 
 void Node::Before(const std::vector<bindings::NodeOrDOMString>& nodes,
@@ -1067,6 +1215,103 @@ Node& Node::TreeRoot() const {
   return const_cast<Node&>(*node);
 }
 
+bool Node::IsShadowRoot() const {
+  return false;
+}
+
+// static
+bool Node::IsNotifyingShadowTree() {
+  return g_notification_walk && g_notification_walk->in_shadow_tree;
+}
+
+Node& Node::ShadowIncludingRoot() const {
+  Node* root = &TreeRoot();
+  while (root->IsShadowRoot()) {
+    root = &static_cast<ShadowRoot*>(root)->Host()->TreeRoot();
+  }
+  return *root;
+}
+
+ShadowRoot* Node::ContainingShadowRoot() const {
+  Node& root = TreeRoot();
+  return root.IsShadowRoot() ? static_cast<ShadowRoot*>(&root) : nullptr;
+}
+
+void Node::CollectShadowIncludingInclusiveDescendants(NodeVector& nodes) {
+  for (Node* node = this; node; node = node->NextInTree(this)) {
+    nodes.emplace_back(node);
+    if (node->IsElementNode()) {
+      if (ShadowRoot* const shadow_root =
+              static_cast<Element*>(node)->GetShadowRoot()) {
+        shadow_root->CollectShadowIncludingInclusiveDescendants(nodes);
+      }
+    }
+  }
+}
+
+Node* Node::ParentOrShadowHostNode() const {
+  if (IsShadowRoot()) {
+    return static_cast<const ShadowRoot*>(this)->Host();
+  }
+  return ParentNode();
+}
+
+Element* Node::ParentOrShadowHostElement() const {
+  if (parent_ && parent_->IsShadowRoot()) {
+    return static_cast<const ShadowRoot*>(parent_.Get())->Host();
+  }
+  return ParentElement();
+}
+
+Node* Node::FlatTreeParent() const {
+  Node* const parent = ParentNode();
+  if (!parent) {
+    return nullptr;
+  }
+  if (parent->IsShadowRoot()) {
+    return static_cast<ShadowRoot*>(parent)->Host();
+  }
+  if (parent->IsElementNode()) {
+    auto* const element = static_cast<Element*>(parent);
+    if (element->GetShadowRoot()) {
+      return slot_assignment::FindSlot(*this);
+    }
+    if (element->HasHTMLTagName(u"slot")) {
+      auto* const slot = static_cast<HTMLSlotElement*>(element);
+      if (slot->SupportsAssignment() && !slot->AssignedNodes().empty()) {
+        return nullptr;
+      }
+    }
+  }
+  return parent;
+}
+
+HTMLSlotElement* Node::AssignedSlotForBinding() const {
+  return slot_assignment::AssignedSlotForBinding(*this);
+}
+
+HTMLSlotElement* Node::ManuallyAssignedSlot() const {
+  return manually_assigned_slot_.Get();
+}
+
+void Node::SetManuallyAssignedSlot(HTMLSlotElement* slot) {
+  if (manually_assigned_slot_ != slot) {
+    GetDocument().IncFlatTreeVersion();
+  }
+  manually_assigned_slot_ = slot;
+}
+
+Element* Node::FlatTreeParentElement() const {
+  Node* const parent = FlatTreeParent();
+  return parent && parent->IsElementNode() ? static_cast<Element*>(parent)
+                                           : nullptr;
+}
+
+Element* Node::OwnerShadowHost() const {
+  ShadowRoot* const root = ContainingShadowRoot();
+  return root ? root->Host() : nullptr;
+}
+
 bool Node::IsHostIncludingInclusiveAncestorOf(const Node& node) const {
   for (const Node* ancestor = &node; ancestor;) {
     if (ancestor == this) {
@@ -1078,6 +1323,16 @@ bool Node::IsHostIncludingInclusiveAncestorOf(const Node& node) const {
       ancestor = static_cast<const DocumentFragment*>(ancestor)->Host();
     } else {
       ancestor = nullptr;
+    }
+  }
+  return false;
+}
+
+bool Node::IsShadowIncludingInclusiveAncestorOf(const Node& node) const {
+  for (const Node* ancestor = &node; ancestor;
+       ancestor = ancestor->ParentOrShadowHostNode()) {
+    if (ancestor == this) {
+      return true;
     }
   }
   return false;
@@ -1137,10 +1392,21 @@ void Node::SetTreeDocument(Document& document) {
     return;
   }
   const cppgc::Persistent<Document> old_document(document_.Get());
-  for (Node* node = this; node; node = node->NextInTree(this)) {
+  // The node and each node inside it and the shadow trees that they host, as
+  // Blink's TreeScopeAdopter moves a host's shadow root with it.
+  NodeVector nodes;
+  CollectShadowIncludingInclusiveDescendants(nodes);
+  for (const cppgc::Persistent<Node>& node : nodes) {
     node->document_ = &document;
   }
-  for (Node* node = this; node; node = node->NextInTree(this)) {
+  for (const cppgc::Persistent<Node>& node : nodes) {
+    // Node::DidMoveToNewDocument(): the registrations of a node tell its new
+    // document of their observers.
+    if (NodeMutationObserverData* const data = node->MutationObserverData();
+        data &&
+        (!data->registry().empty() || !data->transient_registry().empty())) {
+      document.AddMutationObserver();
+    }
     node->DidMoveToNewDocument(*old_document);
   }
   if (AttachedTraversals* const traversals =
@@ -1156,11 +1422,12 @@ Node::InsertionNotificationRequest Node::InsertedInto(Node& insertion_point) {
 void Node::LinkChild(Node& child, Node* next) {
   CHECK(!child.ParentNode());
   IncrementDomTreeVersion();
-  if (!IsDocumentNode()) {
-    child.SetTreeDocument(GetDocument());
-  } else {
-    child.SetTreeDocument(static_cast<Document&>(*this));
-  }
+  GetDocument().IncDOMTreeVersion();
+  GetDocument().IncFlatTreeVersion();
+  Document& new_document =
+      IsDocumentNode() ? static_cast<Document&>(*this) : GetDocument();
+  custom_element::TreeScopeMove registries(child, new_document, this);
+  child.SetTreeDocument(new_document);
   child.parent_ = this;
   if (!next) {
     child.previous_sibling_ = last_child_;
@@ -1181,6 +1448,7 @@ void Node::LinkChild(Node& child, Node* next) {
     }
     next->previous_sibling_ = &child;
   }
+  registries.Finish();
   if (AttachedTraversals* const traversals =
           child.GetDocument().ExistingTraversals()) {
     traversals->DidInsertNode(child);
@@ -1189,7 +1457,12 @@ void Node::LinkChild(Node& child, Node* next) {
 
 void Node::UnlinkChild(Node& child) {
   CHECK_EQ(child.ParentNode(), this);
+  // Blink's RemoveBetween() adopts the child into its document's own tree.
+  custom_element::TreeScopeMove registries(child, GetDocument(),
+                                           /*new_tree=*/nullptr);
   IncrementDomTreeVersion();
+  GetDocument().IncDOMTreeVersion();
+  GetDocument().IncFlatTreeVersion();
   if (AttachedTraversals* const traversals =
           GetDocument().ExistingTraversals()) {
     traversals->NodeWillBeRemoved(child);
@@ -1207,14 +1480,24 @@ void Node::UnlinkChild(Node& child) {
   child.parent_ = nullptr;
   child.previous_sibling_ = nullptr;
   child.next_sibling_ = nullptr;
+  registries.Finish();
 }
 
 void Node::NotifyNodeInserted(Node& child, NodeVector& post_connection) {
-  const bool connected = IsConnected();
-  for (Node* node = &child; node; node = node->NextInTree(&child)) {
-    // As Blink, a leaf that goes into a tree that is not connected is not
-    // told.
-    if (!connected && !node->IsContainerNode()) {
+  // As Blink, a leaf that goes into a tree that is neither connected nor a
+  // shadow tree is not told.
+  const bool tell_leaves = IsConnected() || IsInShadowTree();
+  NotifyNodeInsertedInternal(child, tell_leaves, /*in_shadow_tree=*/false,
+                             post_connection);
+}
+
+void Node::NotifyNodeInsertedInternal(Node& root,
+                                      bool tell_leaves,
+                                      bool in_shadow_tree,
+                                      NodeVector& post_connection) {
+  const NotificationWalkScope walk(in_shadow_tree);
+  for (Node* node = &root; node; node = node->NextInTree(&root)) {
+    if (!tell_leaves && !node->IsContainerNode()) {
       continue;
     }
     // A node that moves does not run its post-insertion steps, which can run
@@ -1224,6 +1507,34 @@ void Node::NotifyNodeInserted(Node& child, NodeVector& post_connection) {
                 kInsertionShouldCallDidNotifySubtreeInsertions &&
         !GetDocument().StatePreservingAtomicMoveInProgress()) {
       post_connection.emplace_back(node);
+    }
+    if (node->IsElementNode()) {
+      if (ShadowRoot* const shadow_root =
+              static_cast<Element*>(node)->GetShadowRoot()) {
+        NotifyNodeInsertedInternal(*shadow_root, tell_leaves,
+                                   /*in_shadow_tree=*/true, post_connection);
+      }
+    }
+  }
+}
+
+void Node::NotifyNodeRemoved(Node& root,
+                             bool tell_leaves,
+                             bool in_shadow_tree) {
+  // A leaf is told only if it was connected or in a shadow tree, as Blink
+  // skips one that is in no tree scope: every node of a shadow tree is.
+  const NotificationWalkScope walk(in_shadow_tree);
+  for (Node* node = &root; node; node = node->NextInTree(&root)) {
+    if (!tell_leaves && !node->IsContainerNode()) {
+      continue;
+    }
+    node->RemovedFrom(*this);
+    if (node->IsElementNode()) {
+      if (ShadowRoot* const shadow_root =
+              static_cast<Element*>(node)->GetShadowRoot()) {
+        NotifyNodeRemoved(*shadow_root, /*tell_leaves=*/true,
+                          /*in_shadow_tree=*/true);
+      }
     }
   }
 }
@@ -1244,38 +1555,88 @@ void Node::DidInsertNodes(const NodeVector& children,
   }
 }
 
-void Node::ParserAppendChild(Node* child) {
+bool Node::CheckParserAcceptChild(const Node& child) const {
+  if (!IsDocumentNode()) {
+    return true;
+  }
+  // Document::CanAcceptChild() of an appended child, which comes after every
+  // child the document has: any comment or processing instruction, an
+  // element unless the document has one, and a doctype unless it has a
+  // doctype or an element, without counting its children for each, as a
+  // long run of them would.
+  const Document& document = static_cast<const Document&>(*this);
+  switch (child.GetNodeType()) {
+    case kCommentNode:
+    case kProcessingInstructionNode:
+      return true;
+    case kElementNode:
+      return !document.DocumentElement();
+    case kDocumentTypeNode:
+      return !document.Doctype() && !document.DocumentElement();
+    default:
+      return false;
+  }
+}
+
+void Node::ParserAppendChild(Node* child, bool from_parser) {
+  if (!CheckParserAcceptChild(*child)) {
+    return;
+  }
+  // A child that a constructor put elsewhere leaves there first, as Blink's
+  // ParserAppendChild() takes it, once the parent accepts it.
+  while (Node* const parent = child->ParentNode()) {
+    parent->ParserRemoveChild(*child);
+  }
+  // Blink's check after the child leaves its parent, as parser insertions
+  // skip the DOM's: a custom element's constructor, which a document's parser
+  // runs, may have made the child hold this node, through a shadow root's
+  // host too, and then it goes nowhere.
+  if (child->IsHostIncludingInclusiveAncestorOf(*this)) {
+    return;
+  }
   LinkChild(*child, nullptr);
   ChildListMutationScope(*this).ChildAdded(*child);
   NodeVector post_connection;
   NotifyNodeInserted(*child, post_connection);
-  DidInsertNodes({child}, post_connection, /*by_parser=*/true);
+  slot_assignment::DidInsertChild(*child, from_parser);
+  DidInsertNodes({child}, post_connection, from_parser);
 }
 
-void Node::ParserInsertBefore(Node* child, Node& next) {
+void Node::ParserInsertBefore(Node* child, Node& next, bool from_parser) {
+  if (!CheckParserAcceptChild(*child)) {
+    return;
+  }
+  // Blink's check after the child leaves its parent, as parser insertions
+  // skip the DOM's: a custom element's constructor, which a document's parser
+  // runs, may have made the child hold this node, through a shadow root's
+  // host too, and then it goes nowhere.
+  if (child->IsHostIncludingInclusiveAncestorOf(*this)) {
+    return;
+  }
   LinkChild(*child, &next);
   ChildListMutationScope(*this).ChildAdded(*child);
   NodeVector post_connection;
   NotifyNodeInserted(*child, post_connection);
-  DidInsertNodes({child}, post_connection, /*by_parser=*/true);
+  slot_assignment::DidInsertChild(*child, from_parser);
+  DidInsertNodes({child}, post_connection, from_parser);
 }
 
 void Node::ParserRemoveChild(Node& child) {
+  RemoveChildChecking(child, /*check_slot_change=*/true);
+}
+
+void Node::RemoveChildChecking(Node& child, bool check_slot_change) {
   const cppgc::Persistent<Node> held(&child);
   // Blink's ContainerNode::WillRemoveChild(): a record for observers, and
-  // the subtree observers of its ancestors follow it.
+  // the subtree observers of its ancestors follow it, and the slots that it
+  // leaves signal their changes.
   ChildListMutationScope(*this).WillRemoveChild(child);
   NotifyMutationObserversNodeWillDetach(child);
+  slot_assignment::SlotRemoval slot_removal(child, check_slot_change);
   UnlinkChild(child);
-  // Blink's ContainerNode::NotifyNodeRemoved(): the node and each node inside
-  // it, but a leaf that leaves a tree that is not connected.
-  const bool connected = IsConnected();
-  for (Node* node = &child; node; node = node->NextInTree(&child)) {
-    if (!connected && !node->IsContainerNode()) {
-      continue;
-    }
-    node->RemovedFrom(*this);
-  }
+  NotifyNodeRemoved(child, IsConnected() || IsInShadowTree(),
+                    /*in_shadow_tree=*/false);
+  slot_removal.DidRemove();
   ChildrenChanged(child.IsElementNode()
                       ? ChildrenChangeType::kElementRemoved
                       : ChildrenChangeType::kNonElementRemoved,
@@ -1283,10 +1644,14 @@ void Node::ParserRemoveChild(Node& child) {
 }
 
 void Node::RemoveChildren() {
-  // One record for all of them, as Blink's WillRemoveChildren() makes.
+  // One record for all of them, as Blink's WillRemoveChildren() makes, which
+  // checks the slots of all of them before any leaves.
   const ChildListMutationScope mutation(*this);
+  slot_assignment::WillRemoveChildren(*this);
+  const base::AutoReset<bool> removing_all_children(&removing_all_children_,
+                                                    true);
   while (Node* const child = FirstChild()) {
-    ParserRemoveChild(*child);
+    RemoveChildChecking(*child, /*check_slot_change=*/false);
   }
 }
 
@@ -1312,6 +1677,14 @@ DispatchEventResult Node::DispatchEventInternal(Event* event) {
 
 void Node::DispatchSimulatedClick() {
   EventDispatcher::DispatchSimulatedClick(*this);
+}
+
+void Node::DispatchSimulatedClick(Event& underlying_event) {
+  EventDispatcher::DispatchSimulatedClick(*this, &underlying_event);
+}
+
+void Node::HandleLocalEvents(Event& event) {
+  FireEventListeners(&event);
 }
 
 void Node::DefaultEventHandler(Event& event) {
@@ -1361,6 +1734,29 @@ void Node::DefaultEventHandler(Event& event) {
       DispatchEventResult::kNotCanceled) {
     event.SetDefaultHandled();
   }
+}
+
+v8::MaybeLocal<v8::Context> NodeWrapContext(v8::Isolate* isolate,
+                                            const Node& node,
+                                            v8::Local<v8::Context> context) {
+  // The node's execution context: its document's window, or for a document
+  // of no window the one that made it, as Blink's Document shares the
+  // execution context of the window that created it.
+  const Document& document = node.GetDocument();
+  Window* const window = document.ContextWindow();
+  if (!window || window == ExecutionContext::From(isolate, context)) {
+    return context;
+  }
+  if (!window->GetFrame()) {
+    // A window's own document has no execution context once the window has
+    // lost its frame, as Blink's shut down Document has none, while one that
+    // the window made keeps it, which ToScriptState() then finds no context
+    // of.
+    return document.DefaultView() == window ? context
+                                            : v8::MaybeLocal<v8::Context>();
+  }
+  // ToScriptState() of the window: its frame's context.
+  return window->ContextOfGlobalProxy(isolate);
 }
 
 }  // namespace mitto

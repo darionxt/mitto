@@ -1,3 +1,30 @@
+// Copyright (C) 2010 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+//
+// 1.  Redistributions of source code must retain the above copyright
+//     notice, this list of conditions and the following disclaimer.
+// 2.  Redistributions in binary form must reproduce the above copyright
+//     notice, this list of conditions and the following disclaimer in the
+//     documentation and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE AND ITS CONTRIBUTORS "AS IS" AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+// WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+// DISCLAIMED. IN NO EVENT SHALL APPLE OR ITS CONTRIBUTORS BE LIABLE FOR ANY
+// DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+// (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+// LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+// ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
+// THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright 2019 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
 #include "mitto/dom/idb_transaction.h"
 
 #include <map>
@@ -39,6 +66,40 @@ namespace {
 // blink.mojom's kIDBMaxMessageSize and kIDBMaxMessageOverhead: the most that
 // a put may estimate to send.
 constexpr size_t kMaxPutValueSize = 134217728 - 1048576;
+
+// blink.mojom's kIDBWrapThreshold: Chrome's IDBValueWrapper puts a value whose
+// wire data is longer in a Blob.
+constexpr size_t kWrapThreshold = 65536;
+
+size_t VarIntSize(uint64_t value) {
+  size_t size = 1;
+  while (value >= 0x80) {
+    value >>= 7;
+    ++size;
+  }
+  return size;
+}
+
+// What Chrome's IDBValueWrapper::MaybeStoreInBlob() leaves of a value's wire
+// data: past kWrapThreshold, kVersionTag, kRequiresProcessingSSVPseudoVersion
+// and kReplaceWithBlob, then the size and the index of the Blob that holds it.
+size_t WireDataSizeAsChromeSends(const IndexedDbValue& value) {
+  if (value.bits.size() <= kWrapThreshold) {
+    return value.bits.size();
+  }
+  return 3 + VarIntSize(value.bits.size()) + VarIntSize(value.blobs.size());
+}
+
+PageIndexedDbCallback TooLargePutAnswer(size_t estimated_size) {
+  PageIndexedDbCallback answer;
+  answer.op = IndexedDbCallbackOp::kPutResult;
+  answer.error = IndexedDbException::kUnknownError;
+  answer.message = base::UTF8ToUTF16(base::StrCat(
+      {"The serialized keys and/or value are too large (size=",
+       base::NumberToString(estimated_size),
+       " bytes, max=", base::NumberToString(kMaxPutValueSize), " bytes)."}));
+  return answer;
+}
 
 // The tasks of each isolate's next checkpoint. The Page program has one
 // isolate, on its main thread.
@@ -571,7 +632,7 @@ void IDBTransaction::DeleteObjectStore(int64_t object_store_id) {
 }
 
 void IDBTransaction::Put(int64_t object_store_id,
-                         std::string value,
+                         IndexedDbValue value,
                          IDBKey primary_key,
                          IndexedDbPutMode put_mode,
                          std::vector<IndexedDbIndexKeys> index_keys,
@@ -586,31 +647,32 @@ void IDBTransaction::Put(int64_t object_store_id,
       index_keys_size += key.SizeEstimate();
     }
   }
-  const size_t estimated_size =
-      value.size() + primary_key.SizeEstimate() + index_keys_size;
+  // Not its blobs', which Chrome's browser reads over their remotes.
+  const size_t keys_size = primary_key.SizeEstimate() + index_keys_size;
+  // Blink runs the put's callback with this at once, so that its error event
+  // fires inside put(), after which the transaction is no longer active. Only
+  // keys reach it, as Chrome wraps a value past 64 KiB in a Blob.
+  const size_t size_as_chrome_sends =
+      WireDataSizeAsChromeSends(value) + keys_size;
+  if (size_as_chrome_sends >= kMaxPutValueSize) {
+    request->OnPut(TooLargePutAnswer(size_as_chrome_sends));
+    return;
+  }
+  // A value that Chrome would wrap in a Blob goes whole here, so it fails where
+  // Chrome's goes, and its error comes from a task of its own, as the host's
+  // answer to a call too large to send does.
+  const size_t estimated_size = value.bits.size() + keys_size;
   if (estimated_size >= kMaxPutValueSize) {
-    // Blink runs the put's callback with this at once, which only a value
-    // that its wrapping in a Blob left this large reaches; here, where values
-    // go whole, it comes from a task of its own, as the host's answer to a
-    // call too large to send does, so that its error event does not fire
-    // inside put() while the transaction is active.
-    PageIndexedDbCallback answer;
-    answer.op = IndexedDbCallbackOp::kPutResult;
-    answer.error = IndexedDbException::kUnknownError;
-    answer.message = base::UTF8ToUTF16(base::StrCat(
-        {"The serialized keys and/or value are too large (size=",
-         base::NumberToString(estimated_size),
-         " bytes, max=", base::NumberToString(kMaxPutValueSize), " bytes)."}));
-    PostIDBTask(
-        execution_context_.Get(),
-        base::BindOnce(
-            [](cppgc::WeakPersistent<IDBRequest> request,
-               PageIndexedDbCallback answer) {
-              if (request) {
-                request->OnPut(answer);
-              }
-            },
-            cppgc::WeakPersistent<IDBRequest>(request), std::move(answer)));
+    PostIDBTask(execution_context_.Get(),
+                base::BindOnce(
+                    [](cppgc::WeakPersistent<IDBRequest> request,
+                       PageIndexedDbCallback answer) {
+                      if (request) {
+                        request->OnPut(answer);
+                      }
+                    },
+                    cppgc::WeakPersistent<IDBRequest>(request),
+                    TooLargePutAnswer(estimated_size)));
     return;
   }
 
@@ -623,7 +685,7 @@ void IDBTransaction::Put(int64_t object_store_id,
   call.put_mode = put_mode;
   call.index_keys = std::move(index_keys);
   // Values over 64 KiB go whole, where Chrome's IDBValueWrapper puts them in
-  // a Blob.
+  // a Blob, and blobs go with their bytes.
   database_->AskForRequest(std::move(call), request, &IDBRequest::OnPut);
 }
 

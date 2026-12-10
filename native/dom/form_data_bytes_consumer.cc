@@ -1,9 +1,14 @@
+// Copyright 2016 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
 #include "mitto/dom/form_data_bytes_consumer.h"
 
 #include <utility>
 
 #include "base/check.h"
 #include "base/check_op.h"
+#include "mitto/dom/blob_data.h"
 
 namespace mitto {
 
@@ -44,6 +49,17 @@ std::optional<std::string> FormDataBytesConsumer::DrainAsBytes() {
   std::string bytes;
   bytes.swap(bytes_);
   return bytes;
+}
+
+scoped_refptr<BlobDataHandle> FormDataBytesConsumer::DrainAsBlobDataHandle() {
+  if (flattened_ || state_ != PublicState::kReadableOrWaiting) {
+    return nullptr;
+  }
+  state_ = PublicState::kClosed;
+  flattened_ = true;
+  std::string bytes;
+  bytes.swap(bytes_);
+  return BlobDataHandle::Create(std::move(bytes), std::string());
 }
 
 void FormDataBytesConsumer::SetClient(BytesConsumer::Client* client) {

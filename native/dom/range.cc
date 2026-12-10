@@ -1,3 +1,53 @@
+// (C) 1999 Lars Knoll (knoll@kde.org)
+// (C) 2000 Gunnstein Lye (gunnstein@netcom.no)
+// (C) 2000 Frederik Holljen (frederik.holljen@hig.no)
+// (C) 2001 Peter Kelly (pmk@post.com)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
+// rights reserved.
+// Copyright (C) 2011 Motorola Mobility. All rights reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc. All rights
+// reserved.
+// Copyright (C) 2008, 2009, 2010, 2011 Google Inc. All rights reserved.
+// Copyright (C) 2011 Igalia S.L.
+// Copyright (C) 2011 Motorola Mobility. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+// 1. Redistributions of source code must retain the above copyright
+//    notice, this list of conditions and the following disclaimer.
+// 2. Redistributions in binary form must reproduce the above copyright
+//    notice, this list of conditions and the following disclaimer in the
+//    documentation and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE COMPUTER, INC. ``AS IS'' AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+// PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL APPLE COMPUTER, INC. OR
+// CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+// EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+// PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+// PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
+// OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
 #include "mitto/dom/range.h"
 
 #include <algorithm>
@@ -15,11 +65,13 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/document_fragment.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/fragment_parser.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_tree_builder.h"
 #include "mitto/dom/libxml_tree_builder.h"
 #include "mitto/dom/text.h"
+#include "mitto/dom/trusted_types_util.h"
 #include "mitto/dom/window.h"
 
 namespace mitto {
@@ -965,8 +1017,21 @@ Range* Range::CloneRange() const {
 // for none or the html element, with html, head and body elements dropped and
 // their children kept.
 DocumentFragment* Range::CreateContextualFragment(
-    const std::u16string& fragment_markup,
+    const bindings::TrustedString& trusted_fragment_markup,
     bindings::ExceptionState& exception_state) {
+  // Blink's options of a contextual fragment, whose scripts may run, which a
+  // default policy's createParserOptions() may vet.
+  HtmlSettingOptions resolved_options;
+  resolved_options.run_scripts = true;
+  std::u16string compliant_fragment_markup;
+  const std::u16string& fragment_markup = TrustedTypesCheckForFragment(
+      trusted_fragment_markup, resolved_options,
+      TrustedTypesContextOf(*owner_document_), "Range",
+      "createContextualFragment", !owner_document_->IsHTMLDocument(),
+      compliant_fragment_markup, exception_state);
+  if (exception_state.HadException()) {
+    return nullptr;
+  }
   Node* const node = start_container_.Get();
   Element* element = nullptr;
   if (!start_offset_ &&
@@ -985,8 +1050,15 @@ DocumentFragment* Range::CreateContextualFragment(
           std::u16string(html_names::kXhtmlNamespace), std::nullopt, u"body");
     }
   }
-  DocumentFragment* const fragment =
-      DocumentFragment::Create(element->GetDocument());
+  // ParseHTMLFragmentInternal() makes a template's fragment in the template
+  // document, which has no window, so its elements have no registry, and so
+  // is one that a Sanitizer of the vetted options parses, inert.
+  DocumentFragment* const fragment = DocumentFragment::Create(
+      element->HasHTMLTagName(u"template") ||
+              (element->GetDocument().IsHTMLDocument() &&
+               resolved_options.WillSanitize())
+          ? element->GetDocument().EnsureTemplateDocument()
+          : element->GetDocument());
   if (!element->GetDocument().IsHTMLDocument()) {
     // A document that is not HTML parses markup as XML, on libxml2, whose
     // fragments' scripts never run.
@@ -999,10 +1071,16 @@ DocumentFragment* Range::CreateContextualFragment(
       fragment->ParserAppendChild(child.Get());
     }
   } else {
-    // Its scripts run once they are connected, unlike innerHTML's.
-    for (const cppgc::Persistent<Node>& child : ParseHtmlFragment(
-             *element, fragment_markup, FragmentParserOptions(*element),
-             /*skipped_rules=*/nullptr, FragmentScripts::kRunnable)) {
+    // Its scripts run once they are connected, unlike innerHTML's, unless
+    // the options that a default policy vetted say otherwise.
+    const NodeVector nodes = element->ParseFragment(
+        fragment_markup, *element,
+        FragmentParserOptions(*element).fragment_registry, resolved_options,
+        exception_state);
+    if (exception_state.HadException()) {
+      return nullptr;
+    }
+    for (const cppgc::Persistent<Node>& child : nodes) {
       fragment->ParserAppendChild(child.Get());
     }
   }

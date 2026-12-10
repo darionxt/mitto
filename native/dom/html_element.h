@@ -1,3 +1,26 @@
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+// Copyright (C) 2004-2007, 2009, 2014 Apple Inc. All rights reserved.
+// Copyright (C) 2004-2008, 2013, 2014 Apple Inc. All rights reserved.
+// Copyright (C) 2009 Torch Mobile Inc. All rights reserved.
+// (http://www.torchmobile.com/)
+// Copyright (C) 2011 Motorola Mobility. All rights reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
 // The DOM's HTMLElement: an element of the HTML namespace, and the class of
 // those whose name has no interface of its own, such as section or b.
 //
@@ -19,6 +42,24 @@
 #include "v8/include/v8-value.h"
 
 namespace mitto {
+
+class ElementInternals;
+class HTMLFormElement;
+class ListedElement;
+class NodeList;
+
+// The command that a command attribute names, as Blink's CommandEventType, of
+// those that Chrome 157 enables (HTMLElement::GetCommandEventType()).
+enum class CommandEventType {
+  kNone,
+  kCustom,
+  kTogglePopover,
+  kShowPopover,
+  kHidePopover,
+  kClose,
+  kShowModal,
+  kRequestClose,
+};
 
 class HTMLElement : public Element {
  public:
@@ -112,6 +153,56 @@ class HTMLElement : public Element {
   // dialog that shows, is nested in, whose stack keeps its popovers open.
   static const HTMLElement* TopLayerElementPopoverAncestor(
       Element& top_layer_element);
+  // Blink's InvokePopover(): shows the popover for `invoker`, or makes
+  // `invoker` the element that showed it if it shows already. A Page has no
+  // interest invokers, which need hover and focus (roadmap, M9), so a
+  // command's invoker always takes over, as it does in Blink.
+  void InvokePopover(Element& invoker);
+
+  // Commands, as Blink's HTMLElement has them.
+  //
+  // Blink's GetCommandEventType(): what a command attribute's value names, in
+  // any case: a popover or dialog command, or a custom command, which starts
+  // with "--". Chrome 157 enables no other: the commands of details, select,
+  // input, media and fullscreen are behind HTMLCommandActionsV2, a test
+  // feature, and the scroll and overscroll commands behind experimental
+  // features, so their keywords name nothing.
+  static CommandEventType GetCommandEventType(const std::u16string& action);
+  // Whether it can invoke commands, as Blink's CanBeCommandInvoker() says:
+  // none but a button, of the elements that Chrome 157 enables.
+  virtual bool CanBeCommandInvoker() const;
+  // CommandInvokerElement's command, as Blink's command(): the command
+  // attribute's keyword in lower case, or its value if it is custom, of an
+  // element that can invoke commands, else "".
+  std::u16string Command() const;
+  // Blink's commandForElement(), which a command's activation reads, unlike
+  // the element reflection of the bindings: the element that commandfor
+  // names, or the one that its shadow root's reference target names, of an
+  // element in a tree that is enabled and can invoke commands, else null.
+  Element* ResolvedCommandForElement() const;
+  // Blink's HandleCommandForActivation(): for a command that its target
+  // takes, a trusted CommandEvent at the target, composed, whose source is
+  // this element, then the target's built-in command, unless the event was
+  // canceled or the command is custom. Returns whether a command ran.
+  bool HandleCommandForActivation();
+  // Blink's IsValidBuiltinCommand() and HandleCommandInternal(): the popover
+  // commands, for a popover, which show and hide it with their beforetoggle
+  // and toggle events, whose source is the invoker. A dialog adds its own.
+  // HandleCommandInternal() returns whether the command did anything.
+  virtual bool IsValidBuiltinCommand(HTMLElement& invoker,
+                                     CommandEventType command);
+  virtual bool HandleCommandInternal(HTMLElement& invoker,
+                                     CommandEventType command);
+
+  // Whether ShadowRootReferenceTarget is on, as it is in Chrome 157, which
+  // makes the events that a command's invoker causes composed.
+  static bool ShadowRootReferenceTargetEnabled();
+
+  // Whether it is interactive content, as Blink's IsInteractiveContent()
+  // says, a click inside which leaves a label's control alone: an embed and
+  // an iframe, which have no class of their own here, and the classes that
+  // say so.
+  virtual bool IsInteractiveContent() const;
 
   // Element's: the summary of its parent details, its first summary child,
   // is focusable, as Blink's HTMLSummaryElement is.
@@ -127,8 +218,40 @@ class HTMLElement : public Element {
 
   // The form element that it belongs to, whose scope an event handler that a
   // content attribute set runs in, as Blink's HTMLElement::formOwner() gives
-  // it: none but for a form-associated element.
+  // it: none but for a form-associated element, a form-associated custom
+  // element's from its ElementInternals.
   virtual Element* FormOwner() const;
+  // The listed element that it is (listed_element.h), or null: a
+  // form-associated custom element's ElementInternals.
+  virtual ListedElement* ToListedElementOrNull();
+  // Whether it is a form-associated custom element: custom, of a definition
+  // whose formAssociated is true, as Blink's IsFormAssociatedCustomElement()
+  // says. Any other element costs the check of its custom element state.
+  bool IsFormAssociatedCustomElement() const {
+    return GetCustomElementState() == CustomElementState::kCustom &&
+           HasFormAssociatedDefinition();
+  }
+  // Node's: a form-associated custom element is disabled as its
+  // ElementInternals says, as Blink's HTMLElement says.
+  bool IsDisabledFormControl() const override;
+  // Whether it is a form control, as Blink's IsFormControlElement() says,
+  // which inherits autocorrect from its form owner.
+  virtual bool IsFormControlElement() const;
+  // Its nearest form ancestor, of the HTML namespace, up to its tree's root,
+  // as Blink's FindFormAncestor() finds it.
+  HTMLFormElement* FindFormAncestor() const;
+  // Whether a label can label it, as Blink's IsLabelable() says: an element
+  // of a class that says so, or one whose shadow root's reference target
+  // names one that is, or a form-associated custom element.
+  virtual bool IsLabelable() const;
+  // The labels that label it, a live list (labels_node_list.h), or null for
+  // an element that a label cannot label, as Blink's labels() gives them.
+  NodeList* Labels();
+  // The used autocorrection state: off for a URL, email or password input,
+  // else its autocorrect attribute's, else its form owner's for a form
+  // control, else on, as Blink's autocorrect() says.
+  bool Autocorrect() const;
+  void SetAutocorrect(bool enable);
 
   // Element's: an event handler content attribute, such as onclick, sets the
   // handler, as Blink's HTMLElement::ParseAttribute() does, and the popover
@@ -138,9 +261,26 @@ class HTMLElement : public Element {
                         const std::u16string* new_value) override;
 
   // Node's: the nonce hides as the element goes into a tree, and a popover
-  // that leaves the document hides, with no event.
+  // that leaves the document hides, with no event. A form-associated custom
+  // element's ElementInternals hears of each, and of its disabled and form
+  // attributes, as a listed element.
   InsertionNotificationRequest InsertedInto(Node& insertion_point) override;
   void RemovedFrom(Node& insertion_point) override;
+  void DidMoveToNewDocument(Document& old_document) override;
+
+  // attachInternals(), with Blink's checks: a custom element of its local
+  // name's definition, which allows them, gets its ElementInternals once,
+  // from its constructor or later. The options are of a feature that is off,
+  // ElementInternalsBehaviors, and change nothing.
+  ElementInternals* AttachInternals(
+      const std::optional<bindings::AttachInternalsOptions>& options,
+      bindings::ExceptionState& exception_state);
+  // Its ElementInternals, which attachInternals() gives, or which a
+  // form-associated custom element makes for itself, or null.
+  ElementInternals* GetElementInternals() const { return internals_.Get(); }
+  // Blink's EnsureElementInternals(): made once, for attachInternals() and
+  // for a form-associated custom element.
+  ElementInternals& EnsureElementInternals();
 
   void Trace(cppgc::Visitor* visitor) const override;
 
@@ -162,6 +302,14 @@ class HTMLElement : public Element {
   // Whether it is a summary that is the first summary child of a details
   // element, as Blink's IsMainSummary() says.
   bool IsMainSummary() const;
+  // Whether its definition's formAssociated is true.
+  bool HasFormAssociatedDefinition() const;
+  // A form-associated custom element's ElementInternals hears of a change of
+  // its disabled or form attribute, as Blink's AttributeChanged() and
+  // OnFormAttrChanged() tell it.
+  void FormAssociatedAttributeChanged(const QualifiedName& name,
+                                      const std::u16string* old_value,
+                                      const std::u16string* new_value);
 
   enum class PopoverTriggerAction { kShow, kHide, kToggle };
   // Blink's IsPopoverReady(): whether it can be shown or hidden now, or else
@@ -175,6 +323,9 @@ class HTMLElement : public Element {
   void UpdatePopoverAttribute(const std::u16string* value);
 
   cppgc::Member<PopoverData> popover_data_;
+  cppgc::Member<ElementInternals> internals_;
+  // Whether attachInternals() gave the ElementInternals, which it gives once.
+  bool did_attach_internals_ = false;
 };
 
 }  // namespace mitto

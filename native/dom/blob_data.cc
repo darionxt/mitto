@@ -1,3 +1,32 @@
+// Copyright (C) 2010 Google Inc. All rights reserved.
+// Copyright (C) 2005, 2006, 2008 Apple Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
 #include "mitto/dom/blob_data.h"
 
 #include <utility>
@@ -119,11 +148,11 @@ scoped_refptr<BlobDataHandle> BlobDataHandle::Create(BlobData data) {
   if (data.elements_.size() == 1 && data.elements_[0].blob) {
     // A slice of one blob shares its bytes.
     const BlobData::Element& element = data.elements_[0];
-    return base::WrapRefCounted(new BlobDataHandle(
+    return Create(
         element.blob->storage_,
         element.blob->offset_ + base::checked_cast<size_t>(element.offset),
         base::checked_cast<size_t>(element.length),
-        std::move(data.content_type_)));
+        std::move(data.content_type_));
   }
   std::string bytes;
   bytes.reserve(base::checked_cast<size_t>(data.length()));
@@ -143,27 +172,37 @@ scoped_refptr<BlobDataHandle> BlobDataHandle::Create(BlobData data) {
 scoped_refptr<BlobDataHandle> BlobDataHandle::Create(std::string bytes,
                                                      std::string type) {
   const size_t size = bytes.size();
-  return base::WrapRefCounted(
-      new BlobDataHandle(std::make_shared<const std::string>(std::move(bytes)),
-                         0, size, std::move(type)));
+  return Create(base::MakeRefCounted<base::RefCountedString>(std::move(bytes)),
+                0, size, std::move(type));
 }
 
-BlobDataHandle::BlobDataHandle(std::shared_ptr<const std::string> storage,
-                               size_t offset,
-                               size_t size,
-                               std::string type)
+// static
+scoped_refptr<BlobDataHandle> BlobDataHandle::Create(
+    scoped_refptr<const base::RefCountedString> storage,
+    size_t offset,
+    size_t size,
+    std::string type) {
+  return base::WrapRefCounted(
+      new BlobDataHandle(std::move(storage), offset, size, std::move(type)));
+}
+
+BlobDataHandle::BlobDataHandle(
+    scoped_refptr<const base::RefCountedString> storage,
+    size_t offset,
+    size_t size,
+    std::string type)
     : uuid_(base::Uuid::GenerateRandomV4().AsLowercaseString()),
       type_(std::move(type)),
       storage_(std::move(storage)),
       offset_(offset),
       size_(size) {
-  DCHECK_LE(offset_ + size_, storage_->size());
+  DCHECK_LE(offset_ + size_, storage_->as_string().size());
 }
 
 BlobDataHandle::~BlobDataHandle() = default;
 
 base::span<const uint8_t> BlobDataHandle::Bytes() const {
-  return base::as_byte_span(*storage_).subspan(offset_, size_);
+  return base::as_byte_span(storage_->as_string()).subspan(offset_, size_);
 }
 
 }  // namespace mitto

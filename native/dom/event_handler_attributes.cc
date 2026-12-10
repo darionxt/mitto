@@ -1,3 +1,39 @@
+// Copyright 2018 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+// Copyright (C) 2004-2008, 2013, 2014 Apple Inc. All rights reserved.
+// Copyright (C) 2009 Torch Mobile Inc. All rights reserved.
+// (http://www.torchmobile.com/)
+// Copyright (C) 2011 Motorola Mobility. All rights reserved.
+//           (C) 2000 Simon Hausmann (hausmann@kde.org)
+//           (C) 2001 Dirk Mueller (mueller@kde.org)
+// Copyright (C) 2004, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
+// reserved.
+// Copyright (C) 2004, 2006, 2009, 2010 Apple Inc. All rights reserved.
+//           (C) 2001 Peter Kelly (pmk@post.com)
+//           (C) 2007 David Smith (catfish.man@gmail.com)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012, 2013 Apple Inc.
+// All rights reserved.
+//           (C) 2007 Eric Seidel (eric@webkit.org)
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+
 #include "mitto/dom/event_handler_attributes.h"
 
 #include <array>
@@ -5,9 +41,13 @@
 
 #include "base/check.h"
 #include "base/numerics/safe_conversions.h"
+#include "mitto/bindings/per_isolate_data.h"
+#include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/bindings/runtime_features.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_conversions.h"
 #include "mitto/bindings/v8_window.h"
+#include "mitto/dom/content_security_policy.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/error_reporting.h"
@@ -238,6 +278,34 @@ Window* ContextWindowOf(Element& element) {
   return Window::From(isolate, isolate->GetCurrentContext());
 }
 
+// How many CloningAttributesScopes live.
+int g_cloning_attributes = 0;
+
+// Blink's ShouldBlockInlineScriptAttributeSet(): while the Persona has
+// CheckCSPOnInlineScriptAttributeSet, which the Chrome 155 one lacks, the
+// policies of the element's execution context, its document's window or the
+// window that made its document, check the text of a handler that the parser
+// or a script sets.
+bool ShouldBlockInlineScriptAttributeSet(Element& target,
+                                         const RawEventHandler* handler) {
+  if (!handler || g_cloning_attributes > 0 ||
+      !bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
+           ->features()
+           .IsEnabled(
+               bindings::RuntimeFeature::kCheckCSPOnInlineScriptAttributeSet)) {
+    return false;
+  }
+  Window* const window = target.GetDocument().ContextWindow();
+  ContentSecurityPolicy* const csp =
+      window ? window->GetContentSecurityPolicy() : nullptr;
+  // Blink names the context's URL below the first line, which a violation
+  // reports as no place at all, so no URL needs copying.
+  return csp &&
+         !csp->AllowInline(ContentSecurityPolicy::InlineType::kScriptAttribute,
+                           &target, handler->body(), std::u16string_view(),
+                           ContentSecurityPolicy::ContextLocation());
+}
+
 // JSEventHandlerForContentAttribute::Create(): none for a removed attribute,
 // or without a window to run it in.
 RawEventHandler* CreateRawHandler(Element& element,
@@ -247,7 +315,8 @@ RawEventHandler* CreateRawHandler(Element& element,
     return nullptr;
   }
   Window* const window = ContextWindowOf(element);
-  if (!window || !window->HasContext()) {
+  if (!window || !window->HasContext() ||
+      !window->CanExecuteScripts(/*about_to_execute=*/true)) {
     return nullptr;
   }
   // The URL of the window's document, and where its parser is, if it is
@@ -300,9 +369,25 @@ v8::Local<v8::Value> RawEventHandler::Compile(v8::Isolate* isolate,
     document = &window->GetDocument();
   }
   // Step 2, as Blink's Document::AllowInlineEventHandler(): a document without
-  // a window runs no inline script.
+  // a window, one whose policies block the text, or one that a sandbox
+  // withholds scripts from, runs no inline script.
   Window* const document_window = document->DefaultView();
   if (!document_window || !document_window->HasContext()) {
+    return v8::Null(isolate);
+  }
+  // https://html.spec.whatwg.org/multipage/webappapis.html#event-handler-content-attributes
+  // Step 5.1. If the Should element's inline behavior be blocked by Content
+  // Security Policy? algorithm returns "Blocked" when executed upon element,
+  // "script attribute", and value, then return. [CSP] [spec text]
+  if (!document_window->GetContentSecurityPolicy()->AllowInline(
+          ContentSecurityPolicy::InlineType::kScriptAttribute, element, body_,
+          std::u16string_view(),
+          {.url = source_url_,
+           .line = position_.line + 1,
+           .column = position_.column + 1})) {
+    return v8::Null(isolate);
+  }
+  if (!document_window->CanExecuteScripts(/*about_to_execute=*/false)) {
     return v8::Null(isolate);
   }
   v8::Local<v8::Context> context;
@@ -386,8 +471,11 @@ void SetElementAttributeEventListenerFromScriptBody(
     std::u16string_view event_type,
     const QualifiedName& name,
     const std::u16string* value) {
-  element.SetAttributeEventListener(std::u16string(event_type),
-                                    CreateRawHandler(element, name, value));
+  RawEventHandler* const handler = CreateRawHandler(element, name, value);
+  if (ShouldBlockInlineScriptAttributeSet(element, handler)) {
+    return;
+  }
+  element.SetAttributeEventListener(std::u16string(event_type), handler);
 }
 
 void SetWindowAttributeEventListenerFromScriptBody(
@@ -396,11 +484,22 @@ void SetWindowAttributeEventListenerFromScriptBody(
     const QualifiedName& name,
     const std::u16string* value) {
   RawEventHandler* const handler = CreateRawHandler(element, name, value);
+  if (ShouldBlockInlineScriptAttributeSet(element, handler)) {
+    return;
+  }
   // Blink's Document::SetWindowAttributeEventListener(): nothing for a
   // document without a window.
   if (Window* const window = element.GetDocument().DefaultView()) {
     window->SetAttributeEventListener(std::u16string(event_type), handler);
   }
+}
+
+CloningAttributesScope::CloningAttributesScope() {
+  ++g_cloning_attributes;
+}
+
+CloningAttributesScope::~CloningAttributesScope() {
+  --g_cloning_attributes;
 }
 
 }  // namespace mitto

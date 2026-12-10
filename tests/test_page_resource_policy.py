@@ -1,9 +1,10 @@
 """Tests of Cross-Origin-Resource-Policy and credentialless requests in Pages that a Session opened, on local servers.
 
 A page on one server asks another, of another origin on the same host, for what it holds: the Session holds each response
-of a request of mode no-cors to its Cross-Origin-Resource-Policy, with the embedder policy of the document or worker that
-asked, as Chrome's network service does, and a document whose embedder policy is credentialless sends no credentials on
-such a request. What each page sees is held to what Chrome 157 gave for the same pages (docs/runtime.md, "Cross-origin
+of a request of mode no-cors to its Cross-Origin-Resource-Policy, with the embedder policy and the document isolation
+policy of the document or worker that asked, as Chrome's network service does, and a document whose embedder policy is
+credentialless, or whose document isolation policy is isolate-and-credentialless, sends no credentials on such a
+request. What each page sees is held to what Chrome 157 gave for the same pages (docs/runtime.md, "Cross-origin
 isolation").
 """
 
@@ -31,6 +32,10 @@ def _corp(value: str) -> list[_Header]:
 
 def _coep(value: str) -> _Header:
     return ("Cross-Origin-Embedder-Policy", value)
+
+
+def _dip(value: str) -> _Header:
+    return ("Document-Isolation-Policy", value)
 
 
 @pytest.fixture
@@ -154,6 +159,50 @@ def test_coep_require_corp_blocks_a_no_cors_response_with_no_policy(
     assert outcomes == [_FAILED, "opaque"]
 
 
+def test_document_isolation_policy_holds_a_no_cors_response_as_coep_does(
+    session: mitto.Session, server: RecordingServer, other: RecordingServer
+) -> None:
+    # isolate-and-require-corp holds one with no policy to same-origin, and isolate-and-credentialless sends such a
+    # request no credentials, so needs no policy of it, as Chrome for Testing 157 gave, and a page's worker is held to
+    # its creator's.
+    target = other.url("/none")
+    server.route(
+        "/worker.js",
+        f"fetch('{target}', {{mode: 'no-cors'}}).then((r) => postMessage(r.type), (e) => postMessage(String(e)));".encode(),
+        _JS,
+    )
+    worker = "new Promise((resolve) => { new Worker('/worker.js').onmessage = (e) => resolve(e.data); })"
+
+    with _open_page(session, server.page("/", _BLANK, [_dip("isolate-and-require-corp")])) as page:
+        require_corp = [_fetch(page, other.url(path)) for path in ("/none", "/cross-origin", "/same-origin")]
+        from_worker = page.evaluate(worker, timeout=TIMEOUT_SECONDS)
+    with _open_page(session, server.page("/cl", _BLANK, [_dip("isolate-and-credentialless")])) as page:
+        credentialless = [
+            _fetch(page, other.url(path), "{mode: 'no-cors', credentials: 'include'}")
+            for path in ("/none", "/same-origin")
+        ]
+
+    assert require_corp == [_FAILED, "opaque", _FAILED]
+    assert from_worker == _FAILED
+    assert credentialless == ["opaque", _FAILED]
+
+
+def test_isolate_and_credentialless_sends_no_credentials_on_a_no_cors_request_to_another_origin(
+    session: mitto.Session, server: RecordingServer, other: RecordingServer
+) -> None:
+    url = server.page("/", _BLANK, [_dip("isolate-and-credentialless"), ("Set-Cookie", "who=mitto")])
+
+    with _open_page(session, url) as page:
+        outcomes = [
+            _fetch(page, other.url("/none"), "{mode: 'no-cors', credentials: 'include'}"),
+            _fetch(page, other.url("/cors"), "{mode: 'cors', credentials: 'include'}"),
+        ]
+
+    assert outcomes == ["opaque", _FAILED]
+    assert _value(other.headers_of("/none")[0], "Cookie") is None
+    assert _value(other.headers_of("/cors")[0], "Cookie") == "who=mitto"
+
+
 def test_coep_credentialless_sends_no_credentials_on_a_no_cors_request_to_another_origin(
     session: mitto.Session, server: RecordingServer, other: RecordingServer
 ) -> None:
@@ -173,6 +222,28 @@ def test_coep_credentialless_sends_no_credentials_on_a_no_cors_request_to_anothe
     assert without_coep == "opaque"
     assert [_value(lines, "Cookie") for lines in other.headers_of("/none")] == [None, "who=mitto"]
     assert _value(other.headers_of("/cors")[0], "Cookie") == "who=mitto"
+
+
+@pytest.mark.parametrize("coep", [True, False], ids=["credentialless", "none"])
+def test_coep_credentialless_sends_no_client_certificate_on_a_no_cors_request_to_another_origin(
+    session: mitto.Session, server: RecordingServer, other: RecordingServer, coep: bool
+) -> None:
+    # Such a request may send no client certificate either, which puts it in a socket pool of its own, apart from a cors
+    # request that sends no credentials. Chrome for Testing 157 (157.0.8103.79) took the same connections. The responses
+    # have no body, so that each connection is free again by the time its response's type comes.
+    url = server.page("/", _BLANK, [_COOP, _coep("credentialless")] if coep else [])
+    other.route("/omit", b"", "text/plain", [("Access-Control-Allow-Origin", "*")])
+    other.route("/empty", b"", "text/plain")
+    paths = ["/omit", "/empty", "/omit", "/empty"]
+
+    with _open_page(session, url) as page:
+        types = [
+            _fetch(page, other.url(path), "{mode: 'no-cors'}" if path == "/empty" else "{credentials: 'omit'}")
+            for path in paths
+        ]
+
+    assert types == ["cors", "opaque", "cors", "opaque"]
+    assert other.connections_of(paths) == ([0, 1, 0, 1] if coep else [0, 0, 0, 0])
 
 
 def test_a_frame_s_srcdoc_and_about_blank_keep_their_parent_s_credentialless_policy(
@@ -227,6 +298,24 @@ def test_a_worker_holds_its_requests_to_its_own_embedder_policy(
     assert outcome == _FAILED
 
 
+def test_white_space_around_a_policy_is_spaces_and_tabs_alone(
+    session: mitto.Session, server: RecordingServer, other: RecordingServer
+) -> None:
+    # net::HttpUtil::TrimLWS() trims spaces and tabs of a header's value, so one that ends in a form feed or a vertical
+    # tab names no policy (Chrome for Testing 157).
+    policies = {"/tab": "\t cross-origin \t", "/feed": "cross-origin\x0c", "/vertical": "cross-origin\x0b"}
+    for path, policy in policies.items():
+        other.route(path, b"x", "text/plain", _corp(policy))
+
+    with _open_page(session, server.page("/", _BLANK, [_coep("require-corp")])) as page:
+        outcomes = [_fetch(page, other.url(path)) for path in policies]
+    with _open_page(session, server.page("/loose", _BLANK, [_coep("require-corp\x0c")])) as page:
+        loose = _fetch(page, other.url("/none"))
+
+    assert outcomes == ["opaque", _FAILED, _FAILED]
+    assert loose == "opaque"
+
+
 def test_same_site_holds_between_hosts_of_no_registrable_domain(page_program: None, other: RecordingServer) -> None:
     # Chrome 157 compares the registrable domains of the two origins, which a single-label host such as localhost has
     # none of, so such hosts count as one site.
@@ -241,3 +330,86 @@ def test_same_site_holds_between_hosts_of_no_registrable_domain(page_program: No
         outcomes = [_fetch(page, f"http://intranet:{port}/{policy}") for policy in ("same-site", "same-origin")]
 
     assert outcomes == ["opaque", _FAILED]
+
+
+# Matches the responses that _CACHE_STORE stored, and gives each call's outcome: a response's type, how many responses or
+# requests, or the name and message of what it threw.
+_CACHE_MATCH = """caches.open('c').then(async (cache) => {
+    const outcome = (call) => call.then(
+        (result) => result === undefined ? 'none' : Array.isArray(result) ? result.length : result.type,
+        (error) => [error.name, error.message]);
+    return {
+        none: await outcome(cache.match('/none')),
+        cross: await outcome(cache.match('/cross-origin')),
+        credentials: await outcome(cache.match('/credentials')),
+        own: await outcome(cache.match('/own')),
+        all: await outcome(cache.matchAll()),
+        allCross: await outcome(cache.matchAll('/cross-origin')),
+        storage: await outcome(caches.match('/none')),
+        storageCross: await outcome(caches.match('/cross-origin')),
+        keys: await outcome(cache.keys()),
+    };
+})"""
+
+
+@pytest.mark.parametrize(
+    "policy",
+    [
+        pytest.param(_coep("require-corp"), id="require-corp"),
+        pytest.param(_coep("credentialless"), id="credentialless"),
+        pytest.param(_dip("isolate-and-require-corp"), id="isolate-and-require-corp"),
+        pytest.param(_dip("isolate-and-credentialless"), id="isolate-and-credentialless"),
+    ],
+)
+def test_the_cache_api_holds_an_opaque_response_to_its_policy_under_an_embedder_policy(
+    session: mitto.Session, server: RecordingServer, other: RecordingServer, policy: _Header
+) -> None:
+    # CacheStorageDispatcherHost holds what Cache.match(), Cache.matchAll() and CacheStorage.match() give to the
+    # context's embedder policy, or its document isolation policy: an opaque response without a policy that lets the
+    # context have it fails the whole call, and keys() gives requests alone. Chrome takes every opaque response that it
+    # stored as one whose request sent credentials, so credentialless holds them as require-corp does (Chrome for
+    # Testing 157).
+    store = f"""caches.open('c').then(async (cache) => {{
+        for (const [key, url, init] of [
+            ['/none', '{other.url("/none")}', {{mode: 'no-cors'}}],
+            ['/cross-origin', '{other.url("/cross-origin")}', {{mode: 'no-cors'}}],
+            ['/credentials', '{other.url("/none")}', {{mode: 'no-cors', credentials: 'include'}}],
+            ['/own', '/own', {{}}],
+        ]) {{
+            await cache.put(key, await fetch(url, init));
+        }}
+        return 'stored';
+    }})"""
+    server.route("/own", b"own", "text/plain")
+    failed = {
+        method: ["TypeError", f"Failed to execute '{method}' on '{interface}'"]
+        for method, interface in (("match", "Cache"), ("matchAll", "Cache"))
+    }
+
+    # One Session keeps the caches of its Pages, as a profile keeps its tabs'.
+    plain_url = server.page("/plain", _BLANK)
+    with _open_page(session, plain_url) as page:
+        assert page.evaluate(store, timeout=TIMEOUT_SECONDS) == "stored"
+    with _open_page(session, server.page("/held", _BLANK, [policy])) as page:
+        held = page.evaluate(_CACHE_MATCH, timeout=TIMEOUT_SECONDS)
+    with _open_page(session, plain_url) as page:
+        plain = page.evaluate(_CACHE_MATCH, timeout=TIMEOUT_SECONDS)
+
+    assert held == {
+        "none": failed["match"],
+        "cross": "opaque",
+        "credentials": failed["match"],
+        "own": "basic",
+        "all": failed["matchAll"],
+        "allCross": 1,
+        "storage": ["TypeError", "Failed to execute 'match' on 'CacheStorage'"],
+        "storageCross": "opaque",
+        "keys": 4,
+    }
+    assert plain == {
+        **dict.fromkeys(("none", "cross", "credentials", "storage", "storageCross"), "opaque"),
+        "own": "basic",
+        "all": 4,
+        "allCross": 1,
+        "keys": 4,
+    }

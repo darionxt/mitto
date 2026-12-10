@@ -1,3 +1,7 @@
+// Copyright 2018 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // Reads a fetch's body as soon as it comes, after a short delay, and holds it
 // until something reads it, as Blink's BufferingBytesConsumer does, so that a
 // body that no script reads does not hold the server back. It holds at most

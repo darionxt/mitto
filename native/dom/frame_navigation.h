@@ -1,0 +1,116 @@
+// Copyright (C) Research In Motion Limited 2010. All rights reserved.
+// Copyright (C) 2006 Apple Computer, Inc.
+// Copyright (C) 1998, 1999 Torben Weis <weis@kde.org>
+//                     1999 Lars Knoll <knoll@kde.org>
+//                     1999 Antti Koivisto <koivisto@kde.org>
+//                     2000 Simon Hausmann <hausmann@kde.org>
+//                     2000 Stefan Schimanski <1Stein@gmx.de>
+//                     2001 George Staikos <staikos@kde.org>
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
+// rights reserved.
+// Copyright (C) 2005 Alexey Proskuryakov <ap@nypop.com>
+// Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
+// Copyright (C) 2008 Eric Seidel <eric@webkit.org>
+// Copyright (C) 2008 Google Inc.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
+// Copyright (C) 2006, 2007, 2008, 2010 Apple Inc. All rights reserved.
+// Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies)
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+// 1. Redistributions of source code must retain the above copyright
+//    notice, this list of conditions and the following disclaimer.
+// 2. Redistributions in binary form must reproduce the above copyright
+//    notice, this list of conditions and the following disclaimer in the
+//    documentation and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE COMPUTER, INC. ``AS IS'' AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+// PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL APPLE COMPUTER, INC. OR
+// CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+// EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+// PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+// PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
+// OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Which frame a link or window.open() names as its target, and whether a
+// frame's document may navigate it, as Blink's FrameTree and LocalFrame have
+// it.
+//
+// Upstream: third_party/blink/renderer/core/page/frame_tree.cc
+// Upstream: third_party/blink/renderer/core/page/create_window.cc
+// Upstream: third_party/blink/renderer/core/frame/local_frame.cc
+// Upstream: third_party/blink/renderer/core/frame/local_dom_window.cc
+
+#ifndef MITTO_DOM_FRAME_NAVIGATION_H_
+#define MITTO_DOM_FRAME_NAVIGATION_H_
+
+#include <string>
+#include <string_view>
+
+#include "url/gurl.h"
+#include "url/origin.h"
+
+namespace mitto {
+
+class Element;
+class Frame;
+class Window;
+
+// LocalFrame::CanNavigate(): whether the document of `source` may navigate
+// `target` to `url`, and if not, its console says why. A Page has no user
+// activation, so nothing that takes one may.
+bool CanNavigate(Frame& source, Frame& target, const GURL& url);
+
+// SecurityOrigin::CanDisplay() and SchemeRegistry::IsDirectLaunchScheme():
+// whether the document of `window` may show `url`, and if not, its console says
+// why: no file: URL, no blob: or filesystem: URL of another origin, none of
+// Chrome's own schemes, and none that starts Chrome.
+bool CanDisplay(Window& window, const GURL& url);
+// The same of a subresource of a fetch client of `origin`, which says
+// nothing: a direct-launch scheme holds navigations alone.
+bool CanDisplaySubresource(const url::Origin& origin, const GURL& url);
+
+// The script of the javascript: URL `url`: its text after the scheme, its
+// escapes decoded as UTF-8, or as Latin-1 where they are not UTF-8.
+std::u16string JavascriptUrlSource(const GURL& url);
+
+// LocalDOMWindow::AllowInlineJavascriptUrl(): whether the policies of `window`
+// let a javascript: URL whose script is `source` run, which they check as the
+// whole URL, its escapes decoded, at line 1 of the window's URL. A refusal is
+// reported at `element`, the element of the frame that it would navigate, if
+// any.
+bool AllowInlineJavascriptUrl(Window& window,
+                              std::u16string_view source,
+                              Element* element);
+
+// FrameTree::FindOrCreateFrameForNavigation(): the frame that `name` names for
+// a navigation of `source` to `url`, or null for one that it may not navigate,
+// and for a new window, which a sandbox withholds, with its error in the
+// console, or Chrome's pop-up blocker refuses.
+Frame* FindFrameForNavigation(Frame& source,
+                              std::u16string_view name,
+                              const GURL& url);
+
+}  // namespace mitto
+
+#endif  // MITTO_DOM_FRAME_NAVIGATION_H_

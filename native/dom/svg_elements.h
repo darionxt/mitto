@@ -1,16 +1,40 @@
+// Copyright (C) 2004, 2005, 2008 Nikolas Zimmermann <zimmermann@kde.org>
+// Copyright (C) 2004, 2005, 2007 Rob Buis <buis@kde.org>
+// Copyright (C) 2007 Eric Seidel <eric@webkit.org>
+// Copyright (C) 2010 Apple Inc. All rights reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
 // The elements of SVG, whose classes have their interfaces' animated values,
 // lists, rectangles, aspect ratios, angles, points and transforms: each other
 // member of theirs that is not a reflected attribute is a Known Gap. Blink's
-// classes of the same names hold what layout and animation need.
+// classes of the same names hold what layout and animation need. SVG's a
+// follows its link as Blink's does.
 //
 // Upstream: third_party/blink/renderer/core/svg/svg_tag_names.json5
+// Upstream: third_party/blink/renderer/core/svg/svg_a_element.cc
 
 #ifndef MITTO_DOM_SVG_ELEMENTS_H_
 #define MITTO_DOM_SVG_ELEMENTS_H_
 
 #include <stdint.h>
 
+#include <optional>
 #include <string>
+#include <string_view>
 
 #include "mitto/dom/script_element_base.h"
 #include "mitto/dom/svg_element.h"
@@ -132,8 +156,12 @@ class SVGAElement final : public SVGGraphicsElement {
   // The members of the interface.
   SVGAnimatedString* SvgTarget();
   int32_t DefaultTabIndex() const override;
-  // Node's: activation behaviour, href or not, as Blink's SVGAElement has.
+  // Node's: activation behaviour, href or not, as Blink's SVGAElement has,
+  // which runs nothing of its own. Its default event handler follows the
+  // link that a click activates, as Blink's DefaultEventHandler() does,
+  // after a descendant's DOMActivate, which may handle the click first.
   bool HasActivationBehavior() const override;
+  void DefaultEventHandler(Event& event) override;
   DOMTokenList* RelList() {
     return EnsureTokenList(u"rel", DOMTokenList::SupportedTokens::kRel);
   }
@@ -435,15 +463,6 @@ class SVGFEGaussianBlurElement final
   SVGAnimatedNumber* StdDeviationX();
   SVGAnimatedNumber* StdDeviationY();
   void SetStdDeviation(float std_deviation_x, float std_deviation_y);
-};
-
-class SVGFEImageElement final : public SVGFilterPrimitiveStandardAttributes {
- public:
-  static SVGFEImageElement* Create(Document& document);
-
-  explicit SVGFEImageElement(Document& document);
-
-  const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
 };
 
 class SVGFEMergeElement final : public SVGFilterPrimitiveStandardAttributes {
@@ -826,6 +845,7 @@ class SVGScriptElement final : public SVGElement, public ScriptElementBase {
   static SVGScriptElement* Create(Document& document);
 
   explicit SVGScriptElement(Document& document);
+  ~SVGScriptElement() override;
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
   void Trace(cppgc::Visitor* visitor) const override;
@@ -857,6 +877,14 @@ class SVGScriptElement final : public SVGElement, public ScriptElementBase {
   int StartColumn() const override;
   void DispatchLoadEvent() override;
   void DispatchErrorEvent() override;
+  bool ChildTextIsScriptText(const std::u16string& child_text) const override;
+  void ReleaseScriptText() override;
+  // Gives [[ScriptText]] `text`, unless the script has started and reads
+  // it no more.
+  void SetScriptText(const std::u16string& text);
+  std::string_view InterfaceName() const override;
+  // Blink's FinishParsingChildren(), as HTMLScriptElement's.
+  void FinishParsingChildren();
 
   // Node's.
   InsertionNotificationRequest InsertedInto(Node& insertion_point) override;
@@ -876,6 +904,10 @@ class SVGScriptElement final : public SVGElement, public ScriptElementBase {
   cppgc::Member<ScriptLoader> loader_;
   int start_line_ = 0;
   int start_column_ = 0;
+  // [[ScriptText]], Blink's script_text_internal_slot_, kept whether or not a
+  // policy requires Trusted Types yet, until the script starts.
+  std::u16string script_text_;
+  bool children_changed_by_api_ = false;
 };
 
 class SVGSetElement final : public SVGAnimationElement {
@@ -966,21 +998,6 @@ class SVGTitleElement final : public SVGElement {
   explicit SVGTitleElement(Document& document);
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
-};
-
-class SVGUseElement final : public SVGGraphicsElement {
- public:
-  static SVGUseElement* Create(Document& document);
-
-  explicit SVGUseElement(Document& document);
-
-  const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
-
-  // The members of the interface.
-  SVGAnimatedLength* X();
-  SVGAnimatedLength* Y();
-  SVGAnimatedLength* Width();
-  SVGAnimatedLength* Height();
 };
 
 class SVGViewElement final : public SVGElement {

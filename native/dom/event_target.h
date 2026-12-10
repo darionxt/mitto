@@ -1,3 +1,36 @@
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+//           (C) 2001 Dirk Mueller (mueller@kde.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
+// Copyright (C) 2006 Alexey Proskuryakov (ap@webkit.org)
+//           (C) 2007, 2008 Nikolas Zimmermann <zimmermann@kde.org>
+// Copyright (C) 2004, 2005, 2006, 2007 Apple Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+// 1. Redistributions of source code must retain the above copyright
+//    notice, this list of conditions and the following disclaimer.
+// 2. Redistributions in binary form must reproduce the above copyright
+//    notice, this list of conditions and the following disclaimer in the
+//    documentation and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE COMPUTER, INC. ``AS IS'' AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+// PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL APPLE COMPUTER, INC. OR
+// CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+// EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+// PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+// PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
+// OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright 2022 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The DOM's EventTarget: an object that keeps listeners and dispatches events
 // to them.
 //
@@ -35,6 +68,7 @@ class ExceptionState;
 
 class AbortSignal;
 class Event;
+class ExecutionContext;
 class Node;
 class RawEventHandler;
 class Window;
@@ -90,12 +124,30 @@ class EventListenerEntry final
     callback_.Reset(isolate, callback);
     raw_handler_ = nullptr;
   }
+  // The execution context of the incumbent realm of the call that gave the
+  // callback, which Blink's CallbackFunctionBase and CallbackInterfaceBase
+  // keep, or none for a handler that markup gave.
+  ExecutionContext* incumbent() const { return incumbent_.Get(); }
+  // And that of the callback's relevant realm as it was given, which a
+  // WindowProxy's creation context does not keep once its frame navigates.
+  ExecutionContext* relevant() const { return relevant_.Get(); }
+  // Whether the incumbent realm could access the relevant one as the callback
+  // was given, which Blink's CallbackInterfaceBase keeps the relevant realm
+  // for, whatever document.domain changes later.
+  bool incumbent_reaches_relevant() const {
+    return incumbent_reaches_relevant_;
+  }
+  // Takes both from the current call, which gave `callback`.
+  void TakeRealms(v8::Isolate* isolate, v8::Local<v8::Object> callback);
   // The raw uncompiled handler that an event handler content attribute set,
   // in place of a callback, until it is compiled.
   RawEventHandler* raw_handler() const { return raw_handler_.Get(); }
   void set_raw_handler(RawEventHandler* handler) {
     callback_.Reset();
     raw_handler_ = handler;
+    incumbent_ = nullptr;
+    relevant_ = nullptr;
+    incumbent_reaches_relevant_ = true;
   }
 
   // The next listener of the target, in the order they were added.
@@ -120,6 +172,9 @@ class EventListenerEntry final
   cppgc::Member<EventListenerEntry> next_;
   cppgc::Member<AbortSignal> signal_;
   cppgc::Member<RawEventHandler> raw_handler_;
+  cppgc::Member<ExecutionContext> incumbent_;
+  cppgc::Member<ExecutionContext> relevant_;
+  bool incumbent_reaches_relevant_ = true;
 };
 
 class EventTarget : public bindings::ScriptWrappable {
@@ -147,6 +202,17 @@ class EventTarget : public bindings::ScriptWrappable {
   // This target as a node or a window, or null.
   virtual Node* ToNode();
   virtual Window* ToWindow();
+
+  // EventTarget::GetExecutionContext(), for its events: a window's is the
+  // window itself, a node's that of its document, the document's window or
+  // the one that made it, and any other target's that of the realm that made
+  // it. A node's or another target's is none once that has been destroyed,
+  // as Blink's Document::Shutdown() and ExecutionContextClient leave none.
+  ExecutionContext* ContextOfTarget();
+  // The execution context that owns this target where that need not be the
+  // realm of its wrapper, as for a port that a message moved, which may be
+  // null once it has gone, or nullopt to take the wrapper's.
+  virtual std::optional<ExecutionContext*> OwnerContext();
 
   // Dispatches `event`, through the tree for a node, and returns whether
   // nothing canceled it.
@@ -185,6 +251,8 @@ class EventTarget : public bindings::ScriptWrappable {
 
   // Whether a listener of `type` is there, an event handler's among them.
   bool HasEventListeners(std::u16string_view type) const;
+  // Whether a listener of any type is there.
+  bool HasEventListeners() const { return first_listener_ != nullptr; }
   // Whether one of them listens in the capture phase.
   bool HasCapturingEventListeners(std::u16string_view type) const;
   // Removes the listener of `type` with `callback` and `capture`, if there is

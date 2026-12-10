@@ -1,3 +1,59 @@
+// Copyright (C) 2011 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+//
+// 1.  Redistributions of source code must retain the above copyright
+//     notice, this list of conditions and the following disclaimer.
+// 2.  Redistributions in binary form must reproduce the above copyright
+//     notice, this list of conditions and the following disclaimer in the
+//     documentation and/or other materials provided with the distribution.
+// 3.  Neither the name of Apple Computer, Inc. ("Apple") nor the names of
+//     its contributors may be used to endorse or promote products derived
+//     from this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY GOOGLE AND ITS CONTRIBUTORS "AS IS" AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+// WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+// DISCLAIMED. IN NO EVENT SHALL APPLE OR ITS CONTRIBUTORS BE LIABLE FOR ANY
+// DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+// (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+// LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+// ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
+// THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright (C) 2007, 2008 Apple Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+//
+// 1.  Redistributions of source code must retain the above copyright
+//     notice, this list of conditions and the following disclaimer.
+// 2.  Redistributions in binary form must reproduce the above copyright
+//     notice, this list of conditions and the following disclaimer in the
+//     documentation and/or other materials provided with the distribution.
+// 3.  Neither the name of Apple Computer, Inc. ("Apple") nor the names of
+//     its contributors may be used to endorse or promote products derived
+//     from this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE AND ITS CONTRIBUTORS "AS IS" AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+// WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+// DISCLAIMED. IN NO EVENT SHALL APPLE OR ITS CONTRIBUTORS BE LIABLE FOR ANY
+// DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+// (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+// LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+// ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
+// THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright 2017 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
 #include "mitto/dom/dom_exception.h"
 
 #include <array>
@@ -5,6 +61,7 @@
 
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_messages.h"
+#include "mitto/bindings/per_context_data.h"
 #include "mitto/bindings/v8_dom_exception.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-exception.h"
@@ -50,13 +107,35 @@ constexpr auto kLegacyCodes = std::to_array<LegacyCode>({
 
 // static
 DOMException* DOMException::Create(const std::u16string& message,
-                                   const std::u16string& name) {
-  return bindings::MakeGarbageCollected<DOMException>(message, name);
+                                   const std::u16string& name,
+                                   const std::u16string& unsanitized_message) {
+  return bindings::MakeGarbageCollected<DOMException>(message, name,
+                                                      unsanitized_message);
+}
+
+// static
+void DOMException::Throw(v8::Isolate* isolate,
+                         const std::u16string& name,
+                         const std::u16string& message,
+                         const std::u16string& unsanitized_message) {
+  // V8ThrowDOMException::CreateOrEmpty(): of the current realm, whatever the
+  // receiver of the call that throws it, and with the stack where it is
+  // thrown, which `new DOMException()` has not.
+  const bindings::ReceiverRealmScope current_realm(isolate);
+  const v8::Local<v8::Object> wrapper =
+      Create(message, name, unsanitized_message)->ToV8(isolate);
+  if (!isolate->IsExecutionTerminating()) {
+    v8::Exception::CaptureStackTrace(isolate->GetCurrentContext(), wrapper);
+  }
+  isolate->ThrowException(wrapper);
 }
 
 DOMException::DOMException(const std::u16string& message,
-                           const std::u16string& name)
-    : message_(message), name_(name) {}
+                           const std::u16string& name,
+                           const std::u16string& unsanitized_message)
+    : message_(message),
+      unsanitized_message_(unsanitized_message),
+      name_(name) {}
 
 DOMException::~DOMException() = default;
 
@@ -89,6 +168,12 @@ bindings::PerIsolateData::DOMExceptionHooks DOMException::BindingsHooks() {
         base::UTF8ToUTF16(bindings::ExceptionMessages::AddContextToMessage(
             context_type, class_name, property_name,
             base::UTF16ToUTF8(dom_exception->message_)));
+    if (!dom_exception->unsanitized_message_.empty()) {
+      dom_exception->unsanitized_message_ =
+          base::UTF8ToUTF16(bindings::ExceptionMessages::AddContextToMessage(
+              context_type, class_name, property_name,
+              base::UTF16ToUTF8(dom_exception->unsanitized_message_)));
+    }
     return true;
   };
   return hooks;

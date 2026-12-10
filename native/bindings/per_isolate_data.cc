@@ -1,3 +1,26 @@
+// Copyright (C) 2009 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+// 1. Redistributions of source code must retain the above copyright
+//    notice, this list of conditions and the following disclaimer.
+// 2. Redistributions in binary form must reproduce the above copyright
+//    notice, this list of conditions and the following disclaimer in the
+//    documentation and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE INC. AND ITS CONTRIBUTORS ``AS IS''
+// AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO,
+// THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+// PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL APPLE INC. OR ITS CONTRIBUTORS
+// BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+// CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+// SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+// INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+// CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+// ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
+// THE POSSIBILITY OF SUCH DAMAGE.
+
 #include "mitto/bindings/per_isolate_data.h"
 
 #include <stdint.h>
@@ -12,6 +35,7 @@
 #include "mitto/bindings/known_gap.h"
 #include "mitto/bindings/per_context_data.h"
 #include "mitto/bindings/v8_conversions.h"
+#include "v8/include/v8-context.h"
 #include "v8/include/v8-external.h"
 #include "v8/include/v8-isolate.h"
 
@@ -87,8 +111,8 @@ v8::Local<v8::ObjectTemplate> PerIsolateData::HolderTemplate(
   if (holder_template_.IsEmpty()) {
     // The instances of a function template's, which are API objects that V8
     // can wrap a C++ object in, as a plain object template's are not.
-    holder_template_.Set(isolate,
-                         v8::FunctionTemplate::New(isolate)->InstanceTemplate());
+    holder_template_.Set(
+        isolate, v8::FunctionTemplate::New(isolate)->InstanceTemplate());
   }
   return holder_template_.Get(isolate);
 }
@@ -107,6 +131,24 @@ v8::Local<v8::ObjectTemplate> PerIsolateData::NamespaceTemplate(
                      v8::Eternal<v8::Template>(isolate, namespace_template));
   info->install_interface_template(isolate, namespace_template, *info);
   return namespace_template;
+}
+
+v8::Local<v8::FunctionTemplate> PerIsolateData::FindCrossOriginFunctionTemplate(
+    v8::Isolate* isolate,
+    const void* key) const {
+  const auto found = cross_origin_function_templates_.find(key);
+  if (found == cross_origin_function_templates_.end()) {
+    return v8::Local<v8::FunctionTemplate>();
+  }
+  return found->second.Get(isolate);
+}
+
+void PerIsolateData::AddCrossOriginFunctionTemplate(
+    v8::Isolate* isolate,
+    const void* key,
+    v8::Local<v8::FunctionTemplate> function_template) {
+  cross_origin_function_templates_.emplace(
+      key, v8::Eternal<v8::FunctionTemplate>(isolate, function_template));
 }
 
 v8::Local<v8::FunctionTemplate> PerIsolateData::FactoryFunctionTemplate(
@@ -151,6 +193,12 @@ void PerIsolateData::ReportKnownGap(uint16_t number, std::string_view name) {
   }
 }
 
+void PerIsolateData::ReportKnownGapOfBehaviour(std::string_view name) {
+  if (reported_behaviour_gaps_.emplace(name).second && known_gap_reporter_) {
+    known_gap_reporter_.Run(name);
+  }
+}
+
 v8::Local<v8::Private> PerIsolateData::KnownGapPrivate(v8::Isolate* isolate,
                                                        uint16_t number) {
   if (known_gap_privates_.size() <= number) {
@@ -190,6 +238,14 @@ bool PerIsolateData::HasInstance(v8::Isolate* isolate,
          info.kind != WrapperTypeInfo::Kind::kNamespace &&
          found->second.Get(isolate).As<v8::FunctionTemplate>()->HasInstance(
              value);
+}
+
+v8::Local<v8::Context> PerIsolateData::EnsureScriptRegexpContext() {
+  if (script_regexp_context_.IsEmpty()) {
+    const v8::Local<v8::Context> context = v8::Context::New(isolate_);
+    script_regexp_context_.Reset(isolate_, context);
+  }
+  return script_regexp_context_.Get(isolate_);
 }
 
 }  // namespace mitto::bindings

@@ -1,3 +1,36 @@
+// Copyright (C) 2010 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright 2016 The Chromium Authors
+// Copyright 2022 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // A value as the HTML Standard's StructuredSerialize() writes it, which
 // StructuredDeserialize() reads back as a copy: what Blink's
 // SerializedScriptValue holds. It is V8's own serializer, as Blink's is
@@ -43,6 +76,7 @@
 namespace mitto {
 
 class MessagePort;
+class MessagePortChannel;
 class ReadableStream;
 class TransformStream;
 class WritableStream;
@@ -97,10 +131,10 @@ class SerializedScriptValue {
 
   // A value that went as its bytes, as Chrome's CloneableMessage carries
   // them, without the WebAssembly modules and the SharedArrayBuffers, which
-  // stay in their agent cluster. One from a context of the same Page has
-  // `blob_data_handles`, the blobs it carries, as Chrome's browser hands them
-  // over. One from another process has none, so its blobs read as empty: a
-  // Known Gap.
+  // stay in their agent cluster. One from a context of the same Page, or from
+  // IndexedDB, has `blob_data_handles`, the blobs it carries, as Chrome's
+  // browser hands them over. A message from another Page has none, so its
+  // blobs read as empty: a Known Gap.
   static SerializedScriptValue FromWireData(
       std::vector<uint8_t> data,
       BlobDataHandleMap blob_data_handles = BlobDataHandleMap());
@@ -122,6 +156,12 @@ class SerializedScriptValue {
 
   // The bytes, which another process reads with FromWireData().
   const std::vector<uint8_t>& wire_data() const { return data_; }
+  // The value that another process reads, FromWireData() of the bytes and the
+  // blobs that they name, which it takes from this one.
+  SerializedScriptValue WireDataOnly() &&;
+  // The other ends of the ports of the streams that it transferred, while no
+  // copy has taken them, or null.
+  const std::vector<MessagePortChannel>* stream_channels() const;
   // The blobs that the bytes name, by their UUIDs.
   const BlobDataHandleMap& blob_data_handles() const {
     return blob_data_handles_;
@@ -133,6 +173,9 @@ class SerializedScriptValue {
   bool IsLockedToAgentCluster() const {
     return !!wasm_modules_ || !shared_array_buffers_.empty();
   }
+  // Whether only a context of its own origin may read it, as Chrome has it of
+  // a WebAssembly module: SerializedScriptValue::IsOriginCheckRequired().
+  bool IsOriginCheckRequired() const { return !!wasm_modules_; }
 
  private:
   SerializedScriptValue();

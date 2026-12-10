@@ -1,3 +1,27 @@
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2009, 2010 Apple Inc. All rights
+// reserved.
+// Copyright (C) 2004, 2009 Apple Inc. All rights reserved.
+// Copyright (C) 2005, 2005 Alexander Kellett <lypanov@kde.org>
+// Copyright (C) 2008 Rob Buis <buis@kde.org>
+// Copyright (C) 2004, 2005, 2006, 2007, 2010 Apple Inc. All rights reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+
 #include "mitto/dom/image_loader.h"
 
 #include <cmath>
@@ -8,14 +32,18 @@
 #include "base/check.h"
 #include "base/functional/bind.h"
 #include "base/memory/raw_ref.h"
+#include "base/notreached.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/dom_exception.h"
 #include "mitto/dom/fetcher.h"
+#include "mitto/dom/html_elements.h"
 #include "mitto/dom/html_image_element.h"
+#include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_parser_idioms.h"
+#include "mitto/dom/html_plugin_element.h"
 #include "mitto/dom/resource_fetcher.h"
 #include "mitto/dom/svg_image_element.h"
 #include "mitto/dom/window.h"
@@ -189,10 +217,18 @@ class ImageLoader::DecodeRequest final
 };
 
 ImageLoader::ImageLoader(HTMLImageElement& element)
-    : element_(&element), svg_image_(false) {}
+    : element_(&element), kind_(ElementKind::kImg) {}
 
 ImageLoader::ImageLoader(SVGImageElement& element)
-    : element_(&element), svg_image_(true) {}
+    : element_(&element), kind_(ElementKind::kSvgImage) {}
+
+ImageLoader::ImageLoader(HTMLInputElement& element)
+    : element_(&element), kind_(ElementKind::kInput) {}
+
+ImageLoader::ImageLoader(HTMLPlugInElement& element)
+    : element_(&element),
+      kind_(element.HasHTMLTagName(u"object") ? ElementKind::kObject
+                                              : ElementKind::kEmbed) {}
 
 ImageLoader::~ImageLoader() = default;
 
@@ -217,20 +253,49 @@ bool ImageLoader::HasPendingActivity() const {
 }
 
 std::optional<std::u16string> ImageLoader::ImageSourceURL() const {
-  if (svg_image_) {
-    return static_cast<const SVGImageElement&>(*element_).ImageSourceURL();
+  switch (kind_) {
+    case ElementKind::kImg:
+      return static_cast<const HTMLImageElement&>(*element_).ImageSourceURL();
+    case ElementKind::kSvgImage:
+      return static_cast<const SVGImageElement&>(*element_).ImageSourceURL();
+    case ElementKind::kInput:
+    case ElementKind::kEmbed: {
+      // Element::ImageSourceURL(): src.
+      const std::u16string* const src = element_->FindAttribute(u"src");
+      return src ? std::optional<std::u16string>(*src) : std::nullopt;
+    }
+    case ElementKind::kObject: {
+      // HTMLObjectElement::ImageSourceURL(): data.
+      const std::u16string* const data = element_->FindAttribute(u"data");
+      return data ? std::optional<std::u16string>(*data) : std::nullopt;
+    }
   }
-  return static_cast<const HTMLImageElement&>(*element_).ImageSourceURL();
+  NOTREACHED();
 }
 
 bool ImageLoader::HasLazyLoadingAttribute() const {
   // LazyImageHelper defers an img alone.
-  return !svg_image_ && static_cast<const HTMLImageElement&>(*element_)
-                            .HasLazyLoadingAttribute();
+  return kind_ == ElementKind::kImg &&
+         static_cast<const HTMLImageElement&>(*element_)
+             .HasLazyLoadingAttribute();
 }
 
 void ImageLoader::DispatchLoadEvent() {
-  if (svg_image_) {
+  if (IsPluginElement()) {
+    // HTMLImageLoader::DispatchLoadEvent(): an object takes a status of 400
+    // or more for an error.
+    if (kind_ == ElementKind::kObject && image_content_->HttpStatus() >= 400) {
+      DispatchErrorEvent();
+      return;
+    }
+    static_cast<HTMLPlugInElement&>(*element_).DispatchLoadEvent();
+    return;
+  }
+  if (kind_ == ElementKind::kInput) {
+    static_cast<HTMLInputElement&>(*element_).DispatchLoadEvent();
+    return;
+  }
+  if (kind_ == ElementKind::kSvgImage) {
     // SVGImageLoader::DispatchLoadEvent(): error for an image that failed,
     // and SVG's load event otherwise.
     if (image_content_->ErrorOccurred()) {
@@ -245,7 +310,15 @@ void ImageLoader::DispatchLoadEvent() {
 }
 
 void ImageLoader::DispatchErrorEvent() {
-  if (svg_image_) {
+  if (IsPluginElement()) {
+    static_cast<HTMLPlugInElement&>(*element_).DispatchErrorEvent();
+    return;
+  }
+  if (kind_ == ElementKind::kInput) {
+    static_cast<HTMLInputElement&>(*element_).DispatchErrorEvent();
+    return;
+  }
+  if (kind_ == ElementKind::kSvgImage) {
     static_cast<SVGImageElement&>(*element_).DispatchErrorEvent();
     return;
   }
@@ -266,6 +339,12 @@ GURL ImageLoader::ImageSourceToUrl(
 }
 
 bool ImageLoader::ShouldLoadImmediately(const GURL& url) const {
+  // An object's and an embed's image loads at once, with no microtask, as
+  // Blink loads them and a video's poster.
+  return IsInListOfAvailableImages(url) || IsPluginElement();
+}
+
+bool ImageLoader::IsInListOfAvailableImages(const GURL& url) const {
   if (!url.is_valid()) {
     return false;
   }
@@ -366,7 +445,7 @@ void ImageLoader::UpdateFromElement(UpdateFromElementBehavior behavior) {
   const std::optional<std::u16string> source = ImageSourceURL();
   suppress_error_events_ = behavior == kUpdateSizeChanged;
   if (behavior == kUpdateIgnorePreviousError) {
-    failed_load_url_.clear();
+    ClearFailedUrl();
   }
   if (!failed_load_url_.empty() && source == failed_load_url_) {
     return;
@@ -443,6 +522,7 @@ void ImageLoader::DoUpdateFromElement(UpdateFromElementBehavior behavior,
   const std::optional<std::u16string> source = ImageSourceURL();
   const GURL url = ImageSourceToUrl(source);
   Resource* new_image_content = nullptr;
+  bool failed_in_fetcher = false;
   if (url.is_valid() && !url.is_empty() && behavior != kUpdateForcedReload &&
       lazy_image_load_state_ != LazyImageLoadState::kFullImage &&
       HasLazyLoadingAttribute() && !IsLoadedInDocument(document, url)) {
@@ -461,7 +541,7 @@ void ImageLoader::DoUpdateFromElement(UpdateFromElementBehavior behavior,
     image_content_ = nullptr;
     image_complete_ = false;
     delay_until_image_notify_finished_.reset();
-    failed_load_url_.clear();
+    ClearFailedUrl();
     lazy_image_load_state_ = LazyImageLoadState::kDeferred;
     StartMonitoring();
     return;
@@ -483,6 +563,21 @@ void ImageLoader::DoUpdateFromElement(UpdateFromElementBehavior behavior,
         break;
     }
     params.referrer_policy = ReferrerPolicyOf(*element_);
+    // An img in a picture or with a srcset, whose request context is
+    // IMAGE_SET.
+    const Node* const parent = element_->ParentNode();
+    params.image_set =
+        (parent && parent->IsElementNode() &&
+         static_cast<const Element*>(parent)->HasHTMLTagName(u"picture")) ||
+        element_->HasAttribute(u"srcset");
+    // An object's or an embed's skips service workers, and one that none of
+    // those chose has the element's destination and request context.
+    params.skip_service_worker = IsPluginElement();
+    if (!params.image_set && IsPluginElement()) {
+      params.plugin_destination = kind_ == ElementKind::kObject
+                                      ? FetchDestination::kObject
+                                      : FetchDestination::kEmbed;
+    }
     params.initiator_name = element_->LocalName();
     params.priority_hint = FetchPriorityOf(*element_);
     // A once-deferred lazy image does not hold the load event back, as
@@ -490,7 +585,7 @@ void ImageLoader::DoUpdateFromElement(UpdateFromElementBehavior behavior,
     params.load_blocking =
         lazy_image_load_state_ != LazyImageLoadState::kFullImage;
     new_image_content = document.Fetcher().RequestResource(params);
-    failed_load_url_.clear();
+    ClearFailedUrl();
   } else {
     // A src that is no URL, as one of only spaces, fires error; none does
     // not.
@@ -503,10 +598,12 @@ void ImageLoader::DoUpdateFromElement(UpdateFromElementBehavior behavior,
         const std::string unresolved = document.UnresolvedUrlSpec(stripped);
         if (!unresolved.empty()) {
           failed_load_url_ = base::UTF8ToUTF16(unresolved);
+          failed_in_fetcher = true;
         }
       }
       QueuePendingErrorEvent();
     }
+    NoImageResourceToLoad();
   }
   Resource* const old_image_content = image_content_.Get();
   if (old_image_content != new_image_content) {
@@ -525,6 +622,13 @@ void ImageLoader::DoUpdateFromElement(UpdateFromElementBehavior behavior,
   }
   if (old_image_content) {
     old_image_content->RemoveClient(this);
+  }
+  // HTMLImageLoader::ImageNotifyFinished(): the resource that the fetcher
+  // failed for a URL that does not resolve has an object show its fallback
+  // content, as any failed load does.
+  if (failed_in_fetcher && kind_ == ElementKind::kObject) {
+    static_cast<HTMLObjectElement&>(*element_).RenderFallbackContent(
+        /*dispatch_error=*/false);
   }
 }
 
@@ -572,6 +676,17 @@ void ImageLoader::ClearImage() {
   SetImageWithoutConsideringPendingLoadEvent(nullptr);
 }
 
+void ImageLoader::NoImageResourceToLoad() {
+  // HTMLImageLoader::NoImageResourceToLoad(): an input of no alt text keeps
+  // its primary content.
+  if (kind_ == ElementKind::kInput) {
+    auto& input = static_cast<HTMLInputElement&>(*element_);
+    if (!input.AltTextIsEmpty()) {
+      input.EnsureFallbackContent();
+    }
+  }
+}
+
 void ImageLoader::NotifyFinished(Resource& resource) {
   const ScopedKeepAliveUpdate keep_alive_update(*this);
   if (&resource != image_content_.Get() || image_complete_) {
@@ -581,9 +696,14 @@ void ImageLoader::NotifyFinished(Resource& resource) {
   DispatchDecodeRequestsIfComplete();
   if (resource.ErrorOccurred()) {
     CancelPendingLoadEvent();
-    // A CORS check that fails is an access check: the same URL does not load
-    // again until src changes.
-    if (resource.LoadFailed() && resource.Mode() == FetchMode::kCors) {
+    // A CORS check that fails is an access check, and so is what blocks a
+    // request: the same URL does not load again until src changes. What
+    // blocks a redirect is one too. A body that its digest contradicts
+    // passed any such check, and its URL loads again.
+    if (resource.NetError() == kBlockedByClient && !resource.IsBlocked()) {
+      redirect_blocked_ = true;
+    } else if (resource.LoadFailed() && resource.PassedUnencodedDigests() &&
+               (resource.Mode() == FetchMode::kCors || resource.IsBlocked())) {
       failed_load_url_ = base::UTF8ToUTF16(resource.Url().spec());
     }
     QueuePendingErrorEvent();
@@ -591,6 +711,25 @@ void ImageLoader::NotifyFinished(Resource& resource) {
     QueuePendingLoadEvent();
   }
   delay_until_image_notify_finished_.reset();
+  // HTMLImageLoader::ImageNotifyFinished(): an image input shows its alt text
+  // for an image that failed, and the image otherwise.
+  if (kind_ == ElementKind::kInput) {
+    auto& input = static_cast<HTMLInputElement&>(*element_);
+    if (resource.ErrorOccurred()) {
+      input.EnsureFallbackContent();
+    } else {
+      input.EnsurePrimaryContent();
+    }
+  }
+  // And an object shows its fallback content for an image that failed or
+  // whose status is 400 or more, with no error of its own: the loader's
+  // fires, unless the response's type is no image's, which the object loads
+  // as its type instead.
+  if (kind_ == ElementKind::kObject &&
+      (resource.ErrorOccurred() || resource.HttpStatus() >= 400)) {
+    static_cast<HTMLObjectElement&>(*element_).RenderFallbackContent(
+        /*dispatch_error=*/false);
+  }
 }
 
 void ImageLoader::QueuePendingErrorEvent() {
@@ -719,7 +858,7 @@ void ImageLoader::ElementDidMoveToNewDocument() {
   if (delay_until_image_notify_finished_) {
     delay_until_image_notify_finished_->DocumentChanged(document);
   }
-  failed_load_url_.clear();
+  ClearFailedUrl();
   ClearImage();
 }
 

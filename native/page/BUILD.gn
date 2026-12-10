@@ -1,3 +1,7 @@
+# Copyright 2014 The Chromium Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file of Chromium's source tree.
+#
 # The Page program, which runs a Page's scripts in a process of its own, on the
 # Engine Release's V8 with the settings Chrome builds it with. It stands alone:
 # the library does not link V8, and this program does not link the library.
@@ -69,6 +73,8 @@ executable("mitto_page") {
     "idle_helper.cc",
     "idle_helper.h",
     "mitto_page.cc",
+    "origin_agent_cluster.cc",
+    "origin_agent_cluster.h",
     "page_fetcher.cc",
     "page_fetcher.h",
     "page_frame.cc",
@@ -121,11 +127,12 @@ executable("mitto_page") {
     ":v8_snapshot",
     "//base",
     "//mitto:mime_types",
+    "//mitto:navigation_csp",
     "//mitto:page_channel",
+    "//mitto:url_user_info",
     "//mitto/dom",
     "//mitto/encoding",
     "//mitto/xml:libxml",
-    "//net/base:registry_controlled_domains",
     "//third_party/icu",
     "//url",
     "//v8",

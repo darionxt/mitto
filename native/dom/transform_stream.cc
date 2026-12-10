@@ -1,3 +1,7 @@
+// Copyright 2019 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
 #include "mitto/dom/transform_stream.h"
 
 #include <optional>
@@ -6,10 +10,12 @@
 #include "base/check_op.h"
 #include "base/containers/span.h"
 #include "mitto/bindings/exception_state.h"
+#include "mitto/bindings/per_context_data.h"
 #include "mitto/bindings/script_function.h"
 #include "mitto/bindings/script_promise.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_transform_stream.h"
+#include "mitto/dom/execution_context.h"
 #include "mitto/dom/miscellaneous_operations.h"
 #include "mitto/dom/readable_stream.h"
 #include "mitto/dom/readable_stream_controller.h"
@@ -28,12 +34,44 @@
 
 namespace mitto {
 
+namespace {
+
+// Enters the context of the realm that a TransformStreamTransformer was made
+// in, as Blink enters the transformer's ScriptState, if that realm still has
+// one, which IsValid() says.
+class TransformerRealmScope {
+ public:
+  TransformerRealmScope(v8::Isolate* isolate, ExecutionContext* realm) {
+    v8::Local<v8::Context> context;
+    if (realm && realm->HasContext() &&
+        ExecutionContext::V8ContextOf(isolate, realm).ToLocal(&context)) {
+      scope_.emplace(context);
+    }
+  }
+
+  bool IsValid() const { return scope_.has_value(); }
+
+ private:
+  std::optional<v8::Context::Scope> scope_;
+};
+
+// What the algorithm of a transformer whose realm has gone gives, as Blink's
+// TransformAlgorithm and FlushAlgorithm reject without calling it.
+v8::Local<v8::Promise> InvalidRealm(v8::Isolate* isolate) {
+  return bindings::RejectedPromise(
+      isolate, v8::Exception::TypeError(
+                   v8::String::NewFromUtf8Literal(isolate, "invalid realm")));
+}
+
+}  // namespace
+
 // A flush algorithm that delegates to a TransformStreamTransformer, for a
 // TransformStream that C++ makes.
 class TransformStream::FlushAlgorithm final : public StreamAlgorithm {
  public:
-  explicit FlushAlgorithm(TransformStreamTransformer* transformer)
-      : transformer_(transformer) {}
+  FlushAlgorithm(TransformStreamTransformer* transformer,
+                 ExecutionContext* transformer_realm)
+      : transformer_(transformer), transformer_realm_(transformer_realm) {}
 
   v8::Local<v8::Promise> Run(v8::Isolate* isolate,
                              base::span<v8::Local<v8::Value>> argv) override {
@@ -42,6 +80,13 @@ class TransformStream::FlushAlgorithm final : public StreamAlgorithm {
     v8::TryCatch try_catch(isolate);
     v8::Local<v8::Promise> promise;
     {
+      // The transformer runs in its own realm, which may differ from the
+      // stream's.
+      const TransformerRealmScope realm_scope(isolate,
+                                              transformer_realm_.Get());
+      if (!realm_scope.IsValid()) {
+        return InvalidRealm(isolate);
+      }
       bindings::ExceptionState pass_through(isolate);
       promise = transformer_->Flush(controller_, pass_through);
     }
@@ -59,20 +104,23 @@ class TransformStream::FlushAlgorithm final : public StreamAlgorithm {
 
   void Trace(cppgc::Visitor* visitor) const override {
     visitor->Trace(transformer_);
+    visitor->Trace(transformer_realm_);
     visitor->Trace(controller_);
     StreamAlgorithm::Trace(visitor);
   }
 
  private:
   cppgc::Member<TransformStreamTransformer> transformer_;
+  cppgc::Member<ExecutionContext> transformer_realm_;
   cppgc::Member<TransformStreamDefaultController> controller_;
 };
 
 // A transform algorithm that delegates to a TransformStreamTransformer.
 class TransformStream::TransformAlgorithm final : public StreamAlgorithm {
  public:
-  explicit TransformAlgorithm(TransformStreamTransformer* transformer)
-      : transformer_(transformer) {}
+  TransformAlgorithm(TransformStreamTransformer* transformer,
+                     ExecutionContext* transformer_realm)
+      : transformer_(transformer), transformer_realm_(transformer_realm) {}
 
   v8::Local<v8::Promise> Run(v8::Isolate* isolate,
                              base::span<v8::Local<v8::Value>> argv) override {
@@ -81,6 +129,14 @@ class TransformStream::TransformAlgorithm final : public StreamAlgorithm {
     v8::TryCatch try_catch(isolate);
     v8::Local<v8::Promise> promise;
     {
+      // In the transformer's realm too, as Chrome 157 runs a
+      // TextDecoderStream's, so that what it throws while a write runs it at
+      // once is of its constructor's realm, whichever realm's write() it is.
+      const TransformerRealmScope realm_scope(isolate,
+                                              transformer_realm_.Get());
+      if (!realm_scope.IsValid()) {
+        return InvalidRealm(isolate);
+      }
       bindings::ExceptionState pass_through(isolate);
       promise = transformer_->Transform(argv[0], controller_, pass_through);
     }
@@ -98,12 +154,14 @@ class TransformStream::TransformAlgorithm final : public StreamAlgorithm {
 
   void Trace(cppgc::Visitor* visitor) const override {
     visitor->Trace(transformer_);
+    visitor->Trace(transformer_realm_);
     visitor->Trace(controller_);
     StreamAlgorithm::Trace(visitor);
   }
 
  private:
   cppgc::Member<TransformStreamTransformer> transformer_;
+  cppgc::Member<ExecutionContext> transformer_realm_;
   cppgc::Member<TransformStreamDefaultController> controller_;
 };
 
@@ -133,10 +191,16 @@ TransformStream* TransformStream::Create(
     v8::Isolate* isolate,
     TransformStreamTransformer* transformer,
     bindings::ExceptionState& exception_state) {
+  // The transformer's realm is the one that its ScriptState names in Blink:
+  // the current one for a constructor's, the receiver's for a member's, as
+  // a body's textStream() gives it.
+  ExecutionContext* const transformer_realm = ExecutionContext::From(
+      isolate, bindings::ReceiverRealmScope::CreationContext(isolate));
   auto* const transform_algorithm =
-      bindings::MakeGarbageCollected<TransformAlgorithm>(transformer);
-  auto* const flush_algorithm =
-      bindings::MakeGarbageCollected<FlushAlgorithm>(transformer);
+      bindings::MakeGarbageCollected<TransformAlgorithm>(transformer,
+                                                         transformer_realm);
+  auto* const flush_algorithm = bindings::MakeGarbageCollected<FlushAlgorithm>(
+      transformer, transformer_realm);
   StrategySizeAlgorithm* const size_algorithm = CreateDefaultSizeAlgorithm();
   TransformStream* const stream = Create(
       isolate, CreateTrivialStartAlgorithm(), transform_algorithm,

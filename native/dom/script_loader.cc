@@ -1,3 +1,29 @@
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+//           (C) 2001 Dirk Mueller (mueller@kde.org)
+// Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights
+// reserved.
+// Copyright (C) 2008 Nikolas Zimmermann <zimmermann@kde.org>
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
+// Copyright 2015 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
 #include "mitto/dom/script_loader.h"
 
 #include <optional>
@@ -12,6 +38,7 @@
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/classic_pending_script.h"
+#include "mitto/dom/content_security_policy.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/document_script_runner.h"
 #include "mitto/dom/document_write_intervention.h"
@@ -21,10 +48,12 @@
 #include "mitto/dom/module_pending_script.h"
 #include "mitto/dom/module_script.h"
 #include "mitto/dom/pending_import_map.h"
+#include "mitto/dom/render_blocking_resource_manager.h"
 #include "mitto/dom/resource_fetcher.h"
 #include "mitto/dom/script_element_base.h"
 #include "mitto/dom/script_fetch_options.h"
 #include "mitto/dom/subresource_integrity.h"
+#include "mitto/dom/trusted_types_util.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
 #include "mitto/encoding/text_encoding_registry.h"
@@ -250,6 +279,25 @@ bool ScriptLoader::IsScriptForEventSupported() const {
          base::EqualsCaseInsensitiveASCII(stripped_event, u"onload()");
 }
 
+void ScriptLoader::SetAlreadyStarted() {
+  already_started_ = true;
+  ScriptElement().ReleaseScriptText();
+}
+
+std::optional<std::u16string> ScriptLoader::GetScriptText() const {
+  // Step 3 of
+  // https://w3c.github.io/trusted-types/dist/spec/#abstract-opdef-prepare-the-script-url-and-text
+  // called from § 4.1.3.3, step 4 of
+  // https://w3c.github.io/trusted-types/dist/spec/#slot-value-verification
+  std::u16string child_text_content = element_->ChildTextContent();
+  if (ScriptElement().ChildTextIsScriptText(child_text_content)) {
+    return child_text_content;
+  }
+  return GetStringForScriptExecution(
+      child_text_content, ScriptElement().InterfaceName(),
+      TrustedTypesContextOf(element_->GetDocument()));
+}
+
 PendingScript* ScriptLoader::PrepareScript(ParserBlockingInlineOption option) {
   // Step 1.
   if (already_started_) {
@@ -262,7 +310,15 @@ PendingScript* ScriptLoader::PrepareScript(ParserBlockingInlineOption option) {
     force_async_ = true;
   }
   // Steps 5 to 7.
-  const std::u16string source_text = element_->ChildTextContent();
+  //
+  // Trusted Types additionally requires:
+  // https://w3c.github.io/trusted-types/dist/spec/#slot-value-verification
+  // - Step 4: Execute the Prepare the script URL and text algorithm upon the
+  //     script element. If that algorithm threw an error, then return. The
+  //     script is not executed.
+  // - Step 5: Let source text be the element's [[ScriptText]] internal slot
+  //     value.
+  const std::u16string source_text = GetScriptText().value_or(u"");
   const std::optional<std::u16string> src =
       ScriptElement().SourceAttributeValue();
   if (!src && source_text.empty()) {
@@ -285,19 +341,52 @@ PendingScript* ScriptLoader::PrepareScript(ParserBlockingInlineOption option) {
     parser_inserted_ = true;
     force_async_ = false;
   }
-  already_started_ = true;
+  SetAlreadyStarted();
   // Step 15.
   if (parser_inserted_ && parser_document_ != &element_document) {
     return nullptr;
   }
-  // Step 16: scripting is disabled for a document without a window.
-  if (!context_window) {
+  // Step 16: scripting is disabled for a document without a window, or one
+  // that a sandbox withholds scripts from.
+  if (!context_window ||
+      !context_window->CanExecuteScripts(/*about_to_execute=*/true)) {
     return nullptr;
   }
   // Step 17.
   if (script_type_ == ScriptTypeAtPrepare::kClassic &&
       ScriptElement().NomoduleAttributeValue()) {
     return nullptr;
+  }
+  // <spec step="18">If el does not have a src content attribute, and the Should
+  // element's inline behavior be blocked by Content Security Policy? algorithm
+  // returns "Blocked" when given el, "script", and source text, then return.
+  // [CSP]</spec>
+  //
+  // The script's place, which a violation names, resets for a write, as
+  // Blink's does. Without policies, which allow everything, the document's URL,
+  // which a data: URL's document holds whole, is not copied for each script.
+  ContentSecurityPolicy* const csp = context_window->GetContentSecurityPolicy();
+  if (!src && !csp->GetParsedPolicies().empty()) {
+    ContentSecurityPolicy::ContextLocation location{
+        .url = element_document.url(), .line = 1, .column = 1};
+    if (!element_document.IsInDocumentWrite()) {
+      location.line = ScriptElement().StartLine() + 1;
+      location.column = ScriptElement().StartColumn() + 1;
+    }
+    if (!csp->AllowInline(
+            // HTMLScriptElement::AllowInlineScriptForCSP(); an SVG script's
+            // is always a script's.
+            script_type_ == ScriptTypeAtPrepare::kSpeculationRules &&
+                    element_->HasHTMLTagName(u"script")
+                ? ContentSecurityPolicy::InlineType::kScriptSpeculationRules
+                : ContentSecurityPolicy::InlineType::kScript,
+            element_.Get(), source_text,
+            ContentSecurityPolicy::IsNonceableElement(*element_)
+                ? element_->Nonce()
+                : std::u16string(),
+            location)) {
+      return nullptr;
+    }
   }
   // Step 19.
   if (!IsScriptForEventSupported()) {
@@ -333,7 +422,11 @@ PendingScript* ScriptLoader::PrepareScript(ParserBlockingInlineOption option) {
   // the parser metadata, the module script credentials mode of step 22, the
   // referrer policy and the fetch priority.
   ScriptFetchOptions options;
-  options.nonce = element_->Nonce();
+  // GetNonceForElement(): none for a script that is not nonceable, as the
+  // inline check has it.
+  if (ContentSecurityPolicy::IsNonceableElement(*element_)) {
+    options.nonce = element_->Nonce();
+  }
   options.integrity_metadata = integrity;
   options.integrity_attribute = integrity_attribute;
   options.parser_state = parser_inserted_
@@ -384,8 +477,10 @@ PendingScript* ScriptLoader::PrepareScript(ParserBlockingInlineOption option) {
       case ScriptTypeAtPrepare::kModule: {
         // Step 31.7: block rendering on el.
         if (potentially_render_blocking) {
-          element_document.AddPendingRenderBlockingScript(
-              ScriptElement().AsElement());
+          if (RenderBlockingResourceManager* const manager =
+                  element_document.GetRenderBlockingResourceManager()) {
+            manager->AddPendingScript(ScriptElement().AsElement());
+          }
         }
         // Step 31.11.B: fetch an external module script graph, whose
         // integrity metadata is the import map's for the URL without an
@@ -409,8 +504,10 @@ PendingScript* ScriptLoader::PrepareScript(ParserBlockingInlineOption option) {
         // Step 31.7: block rendering on el, which Blink does ahead of the
         // steps of each type.
         if (potentially_render_blocking) {
-          element_document.AddPendingRenderBlockingScript(
-              ScriptElement().AsElement());
+          if (RenderBlockingResourceManager* const manager =
+                  element_document.GetRenderBlockingResourceManager()) {
+            manager->AddPendingScript(ScriptElement().AsElement());
+          }
         }
         // Chrome's intervention against a script of another site that
         // blocks the parser and that document.write() inserted.
@@ -424,6 +521,10 @@ PendingScript* ScriptLoader::PrepareScript(ParserBlockingInlineOption option) {
                                 potentially_render_blocking);
         params.integrity = std::move(integrity);
         params.charset = std::move(encoding);
+        // ScriptResource::Fetch(): the options' nonce and parser metadata,
+        // which the document's policies take.
+        params.nonce = options.nonce;
+        params.parser_disposition = options.parser_state;
         prepared_pending_script_ =
             ClassicPendingScript::Fetch(ScriptElement(), params, options);
         break;
@@ -473,8 +574,10 @@ PendingScript* ScriptLoader::PrepareScript(ParserBlockingInlineOption option) {
             params, modulator, options, start_line, start_column);
         // Step 31.7: block rendering on el.
         if (potentially_render_blocking) {
-          element_document.AddPendingRenderBlockingScript(
-              ScriptElement().AsElement());
+          if (RenderBlockingResourceManager* const manager =
+                  element_document.GetRenderBlockingResourceManager()) {
+            manager->AddPendingScript(ScriptElement().AsElement());
+          }
         }
         auto* const module_tree_client =
             bindings::MakeGarbageCollected<ModulePendingScriptTreeClient>();

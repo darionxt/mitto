@@ -1,3 +1,61 @@
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+//           (C) 2001 Dirk Mueller (mueller@kde.org)
+// Copyright (C) 2003, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
+// reserved.
+// Copyright (C) 2009 Rob Buis (rwlbuis@gmail.com)
+// Copyright (C) 2011 Google Inc. All rights reserved.
+// Copyright (C) 2003, 2008, 2010 Apple Inc. All rights reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
+// Copyright (C) 2011 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright 2016 The Chromium Authors
+// Copyright 2022 The Chromium Authors
+// Copyright 2018 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
 #include "mitto/dom/html_link_element.h"
 
 #include <utility>
@@ -18,6 +76,7 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/fetcher.h"
+#include "mitto/dom/frame_navigation.h"
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/html_srcset_parser.h"
 #include "mitto/dom/media_query_list.h"
@@ -68,6 +127,8 @@ bool IsSupportedType(ResourceType type, std::u16string_view mime_type) {
       return IsSupportedFontMimeType(ascii);
     case ResourceType::kRaw:
     case ResourceType::kLinkPrefetch:
+    case ResourceType::kXSLStyleSheet:
+    case ResourceType::kSVGDocument:
       return true;
   }
 }
@@ -134,8 +195,16 @@ LinkRelAttribute::LinkRelAttribute(std::u16string_view rel) {
     } else if (link_type == u"alternate") {
       is_alternate = true;
     } else if (link_type == u"icon") {
-      // "shortcut icon" too, as "shortcut" is ignored.
+      // "shortcut icon" too, as "shortcut" is ignored. The last icon type
+      // that the relations name is the link's, as Blink keeps one.
       is_icon = true;
+      is_touch_icon = false;
+      is_touch_precomposed_icon = false;
+    } else if (link_type == u"apple-touch-icon" ||
+               link_type == u"apple-touch-icon-precomposed") {
+      is_touch_icon = true;
+      is_touch_precomposed_icon = link_type == u"apple-touch-icon-precomposed";
+      is_icon = false;
     } else if (link_type == u"prefetch") {
       is_link_prefetch = true;
     } else if (link_type == u"dns-prefetch") {
@@ -264,6 +333,36 @@ void HTMLLinkElement::Process(bool media_change) {
   if (GetDocument().StatePreservingAtomicMoveInProgress() ||
       (sheet_ && media_change)) {
     return;
+  }
+  // LinkStyle::Process(): an icon link of a URL, of any icon type, goes no
+  // further where it
+  // loads nothing, where its document has no execution context or may not
+  // show the URL, or where the
+  // window's img-src refuses the URL, which it reports, before it tells the
+  // browser of the page's icons and loads what its other relations ask for.
+  if (const LinkRelAttribute rel(AttributeOrEmpty(*this, u"rel"));
+      rel.is_icon || rel.is_touch_icon) {
+    const std::u16string_view href =
+        StripHTMLSpaces(AttributeOrEmpty(*this, u"href"));
+    const GURL url = href.empty() ? GURL() : GetDocument().CompleteUrl(href);
+    if (url.is_valid()) {
+      // HTMLLinkElement::ShouldLoadLink() also refuses a URL that may be
+      // dangling markup.
+      if (!ShouldLoadLink() || ExecutionContext::BlocksDanglingMarkup(url)) {
+        return;
+      }
+      Window* const window = GetDocument().ExecutionContextWindow();
+      if (!window || !CanDisplaySubresource(window->GetSecurityOrigin(), url)) {
+        return;
+      }
+      if (ContentSecurityPolicy* const csp = window->GetContentSecurityPolicy();
+          csp &&
+          !csp->AllowImageFromSource(
+              url, url, ContentSecurityPolicy::RedirectStatus::kNoRedirect)) {
+        return;
+      }
+      GetDocument().UpdateFaviconURL();
+    }
   }
   // LinkLoader::LoadLink(), unless the link has a sheet: what it preloaded
   // before goes.
@@ -423,8 +522,10 @@ bool HTMLLinkElement::LoadStylesheetIfNeeded() {
     params.charset = document.Encoding();
   }
   loading_ = true;
-  // LinkLoader: the element's local name.
+  // LinkLoader: the element's local name, and its nonce, which the
+  // document's policies take.
   params.initiator_name = u"link";
+  params.nonce = Nonce();
   Resource* const resource = document.Fetcher().RequestResource(params);
   if (!resource) {
     // A fetch that never starts fails at once.
@@ -463,20 +564,20 @@ void HTMLLinkElement::StyleSheetFinished(Resource& resource) {
     return;
   }
   Document& document = GetDocument();
-  // A sheet whose body does not match its integrity metadata fails, with
-  // Chrome's console errors.
-  if (!resource.ErrorOccurred() && HasAttribute(u"integrity") &&
-      !resource.Integrity().empty()) {
-    std::vector<std::string> messages;
-    const bool passed = CheckSubresourceIntegrity(
-        resource.Integrity(), resource.Body(), resource.Url().spec(),
-        !resource.Response().opaque, resource.Response().headers, messages);
+  // LinkStyle::NotifyFinished(): a sheet whose link has integrity metadata,
+  // which the resource has too, or whose resource forces a check, as a link
+  // preload's and one with digests do, sends the resource's integrity report
+  // and fails if it did not pass.
+  const std::u16string* integrity = FindAttribute(u"integrity");
+  if ((!resource.ErrorOccurred() && integrity && !integrity->empty() &&
+       !resource.Integrity().empty()) ||
+      resource.ForceIntegrityChecks()) {
     if (Window* const window = ActiveWindowOf(document)) {
-      for (std::string& message : messages) {
-        window->AddConsoleMessage(ConsoleLevel::kError, std::move(message));
+      for (const std::string& message : resource.IntegrityReport()) {
+        window->AddConsoleMessage(ConsoleLevel::kError, message);
       }
     }
-    if (!passed) {
+    if (!resource.PassedIntegrityChecks()) {
       loading_ = false;
       RemovePendingSheet();
       ScheduleEvent(/*loaded=*/false);
@@ -497,6 +598,7 @@ void HTMLLinkElement::StyleSheetFinished(Resource& resource) {
       document, GURL(resource.Response().url), resource.Url(),
       std::move(referrer), std::move(decoded.encoding), this, nullptr);
   sheet_->SetRenderBlocking(render_blocking_);
+  sheet_->SetOriginClean(!resource.Response().opaque);
   sheet_->ParseAuthorStyleSheet(decoded.text);
   loading_ = false;
   if (resource.ErrorOccurred()) {
@@ -599,7 +701,7 @@ Resource* HTMLLinkElement::PreloadIfNeeded() {
   const std::u16string_view href =
       StripHTMLSpaces(AttributeOrEmpty(*this, u"href"));
   GURL url = href.empty() ? GURL() : document.CompleteUrl(href);
-  MediaValues values = MediaValuesFor(window->Start());
+  MediaValues values = MediaValuesFor(*window);
   values.strict_mode = !document.InQuirksMode();
   const MediaQueryFeatures features = MediaQueryFeaturesFor(
       bindings::PerIsolateData::From(v8::Isolate::GetCurrent())->features());
@@ -693,6 +795,12 @@ Resource* HTMLLinkElement::PreloadIfNeeded() {
   params.charset = document.Encoding();
   params.is_link_preload = true;
   params.initiator_name = u"link";
+  // LinkLoader::LoadLink(): its nonce, and whether the parser made the link,
+  // which 'strict-dynamic' takes for a script.
+  params.nonce = Nonce();
+  params.parser_disposition = created_by_parser_ || created_by_xml_parser_
+                                  ? ParserDisposition::kParserInserted
+                                  : ParserDisposition::kNotParserInserted;
   return document.Fetcher().RequestResource(params);
 }
 
@@ -751,7 +859,7 @@ void HTMLLinkElement::ModulePreloadIfNeeded() {
   // Only if media matches.
   const std::u16string* media = FindAttribute(u"media");
   if (media && !media->empty()) {
-    MediaValues values = MediaValuesFor(window->Start());
+    MediaValues values = MediaValuesFor(*window);
     values.strict_mode = !document.InQuirksMode();
     const MediaQueryFeatures features = MediaQueryFeaturesFor(
         bindings::PerIsolateData::From(v8::Isolate::GetCurrent())->features());
@@ -865,19 +973,12 @@ void HTMLLinkElement::NotifyFinished(Resource& resource) {
   if (&resource != pending_resource_.Get()) {
     return;
   }
-  // A preload whose body does not match its integrity metadata fails too.
-  bool loaded = !resource.ErrorOccurred();
-  if (loaded && !resource.Integrity().empty()) {
-    std::vector<std::string> messages;
-    loaded = CheckSubresourceIntegrity(
-        resource.Integrity(), resource.Body(), resource.Url().spec(),
-        !resource.Response().opaque, resource.Response().headers, messages);
-    if (Window* const window = ActiveWindowOf(GetDocument())) {
-      for (std::string& message : messages) {
-        window->AddConsoleMessage(ConsoleLevel::kError, std::move(message));
-      }
-    }
-  }
+  // LinkLoader::NotifyFinished(): a preload whose resource forces a check, as
+  // a link preload's does, fails if it did not pass, and tells the console
+  // nothing, which hears of it from the element that takes the resource.
+  const bool loaded =
+      !resource.ErrorOccurred() &&
+      (!resource.ForceIntegrityChecks() || resource.PassedIntegrityChecks());
   pending_resource_ = nullptr;
   resource.RemoveClient(this);
   if (!adding_client_) {

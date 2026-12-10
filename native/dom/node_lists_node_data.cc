@@ -1,9 +1,31 @@
+// Copyright (C) 2008, 2010 Apple Inc. All rights reserved.
+// Copyright (C) 2008 David Smith <catfish.man@gmail.com>
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+
 #include "mitto/dom/node_lists_node_data.h"
 
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/html_element.h"
+#include "mitto/dom/html_form_element.h"
+#include "mitto/dom/labels_node_list.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/node_list.h"
+#include "mitto/dom/radio_node_list.h"
 
 namespace mitto {
 
@@ -120,6 +142,47 @@ NodeList* NodeListsNodeData::NameNodeList(Node& root,
     }
   }
   NodeList* const list = NodeList::CreateName(&root, name);
+  Add(nullptr, list);
+  return list;
+}
+
+NodeList* NodeListsNodeData::FindList(NodeList::Type type,
+                                      const std::u16string& name) {
+  NodeList* found = nullptr;
+  cppgc::Member<Entry>* link = &first_;
+  while (Entry* const entry = link->Get()) {
+    if (!entry->collection && !entry->list) {
+      *link = entry->next;
+      continue;
+    }
+    NodeList* const list = entry->list.Get();
+    if (!found && list && list->type() == type && list->name() == name) {
+      found = list;
+    }
+    link = &entry->next;
+  }
+  return found;
+}
+
+NodeList* NodeListsNodeData::Labels(HTMLElement& owner) {
+  if (NodeList* const found = FindList(NodeList::Type::kLabels, u"")) {
+    return found;
+  }
+  NodeList* const list = LabelsNodeList::Create(owner);
+  Add(nullptr, list);
+  return list;
+}
+
+NodeList* NodeListsNodeData::RadioNodeList(HTMLFormElement& form,
+                                           const std::u16string& name,
+                                           bool only_match_images) {
+  const NodeList::Type type =
+      only_match_images ? NodeList::Type::kRadioImg : NodeList::Type::kRadio;
+  if (NodeList* const found = FindList(type, name)) {
+    return found;
+  }
+  NodeList* const list =
+      mitto::RadioNodeList::Create(form, name, only_match_images);
   Add(nullptr, list);
   return list;
 }

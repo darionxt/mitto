@@ -1,3 +1,10 @@
+// Copyright 2015 The Chromium Authors
+// Copyright 2013 The Chromium Authors
+// Copyright 2016 The Chromium Authors
+// Copyright 2012 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // Storage's StorageManager, navigator.storage: what the Session's storage
 // holds for the document's storage key and Chrome's fixed quota beside it, or
 // for a document that its Session did not load no usage, and storage that is

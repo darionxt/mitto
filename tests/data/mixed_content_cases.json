@@ -1,0 +1,1392 @@
+{
+ "chrome": "Chrome for Testing 157.0.8103.79, headless, twice the same",
+ "record": {
+  "image": {
+   "said": [
+    "img load",
+    "load"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/pixel?n=img"
+    ]
+   ],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/image' was loaded over HTTPS, but requested an insecure element 'http://b.test:S/pixel?n=img'. This request was automatically upgraded to HTTPS, For more information see https://blog.chromium.org/2019/10/no-more-mixed-messages-about-https.html",
+    "Mixed Content: The page at 'https://a.test:S/image' was loaded over HTTPS, but requested an insecure element 'http://b.test:S/pixel?n=img'. This request was automatically upgraded to HTTPS, For more information see https://blog.chromium.org/2019/10/no-more-mixed-messages-about-https.html"
+   ]
+  },
+  "image-srcset": {
+   "said": [
+    "img error",
+    "load"
+   ],
+   "asked": [],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/image-srcset' was loaded over HTTPS, but requested an insecure image 'http://b.test:S/pixel?n=srcset'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "image-picture": {
+   "said": [
+    "img error",
+    "load"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/pixel?n=picture"
+    ]
+   ],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/image-picture' was loaded over HTTPS, but requested an insecure element 'http://b.test:S/pixel?n=picture'. This request was automatically upgraded to HTTPS, For more information see https://blog.chromium.org/2019/10/no-more-mixed-messages-about-https.html",
+    "Mixed Content: The page at 'https://a.test:S/image-picture' was loaded over HTTPS, but requested an insecure image 'http://b.test:S/pixel?n=picture'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "image-script": {
+   "said": [
+    "img load",
+    "load"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/pixel?n=script"
+    ]
+   ],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/image-script' was loaded over HTTPS, but requested an insecure element 'http://b.test:S/pixel?n=script'. This request was automatically upgraded to HTTPS, For more information see https://blog.chromium.org/2019/10/no-more-mixed-messages-about-https.html"
+   ]
+  },
+  "image-local-network": {
+   "said": [
+    "img load",
+    "load"
+   ],
+   "asked": [
+    [
+     "plain",
+     "GET",
+     "c.local:H",
+     "/pixel?n=local"
+    ]
+   ],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/image-local-network' was loaded over HTTPS, but requested an insecure element 'http://c.local:H/pixel?n=local'. This request was not upgraded to HTTPS because it is a local network request.",
+    "Mixed Content: The page at 'https://a.test:S/image-local-network' was loaded over HTTPS, but requested an insecure element 'http://c.local:H/pixel?n=local'. This request was not upgraded to HTTPS because it is a local network request.",
+    "Mixed Content: The page at 'https://a.test:S/image-local-network' was loaded over HTTPS, but requested an insecure image 'http://c.local:H/pixel?n=local'. This content should also be served over HTTPS."
+   ]
+  },
+  "image-strict": {
+   "said": [
+    "img load",
+    "load"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/pixel?n=strict"
+    ]
+   ],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/image-strict' was loaded over HTTPS, but requested an insecure element 'http://b.test:S/pixel?n=strict'. This request was automatically upgraded to HTTPS, For more information see https://blog.chromium.org/2019/10/no-more-mixed-messages-about-https.html",
+    "Mixed Content: The page at 'https://a.test:S/image-strict' was loaded over HTTPS, but requested an insecure element 'http://b.test:S/pixel?n=strict'. This request was automatically upgraded to HTTPS, For more information see https://blog.chromium.org/2019/10/no-more-mixed-messages-about-https.html"
+   ]
+  },
+  "image-redirect": {
+   "said": [
+    "img load",
+    "load"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/pixel?n=after"
+    ],
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/redirect?to=http://b.test:S/pixel%3Fn%3Dafter"
+    ]
+   ],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/image-redirect' was loaded over HTTPS, but requested an insecure element 'http://b.test:S/redirect?to=http://b.test:S/pixel%3Fn%3Dafter'. This request was automatically upgraded to HTTPS, For more information see https://blog.chromium.org/2019/10/no-more-mixed-messages-about-https.html",
+    "Mixed Content: The page at 'https://a.test:S/image-redirect' was loaded over HTTPS, but requested an insecure element 'http://b.test:S/redirect?to=http://b.test:S/pixel%3Fn%3Dafter'. This request was automatically upgraded to HTTPS, For more information see https://blog.chromium.org/2019/10/no-more-mixed-messages-about-https.html"
+   ]
+  },
+  "fetch": {
+   "said": [
+    "fetch TypeError: Failed to fetch",
+    "load"
+   ],
+   "asked": [],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/fetch' was loaded over HTTPS, but requested an insecure resource 'http://b.test:H/x?n=fetch'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "fetch-strict": {
+   "said": [
+    "fetch TypeError: Failed to fetch",
+    "load",
+    "violation block-all-mixed-content http://b.test:H/x?n=fetch enforce"
+   ],
+   "asked": [],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/fetch-strict' was loaded over HTTPS, but requested an insecure resource 'http://b.test:H/x?n=fetch'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "fetch-secure": {
+   "said": [
+    "fetch 200",
+    "load"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/x?n=fetch"
+    ]
+   ],
+   "console": []
+  },
+  "fetch-local-network": {
+   "said": [
+    "fetch 200",
+    "load"
+   ],
+   "asked": [
+    [
+     "plain",
+     "GET",
+     "c.local:H",
+     "/x?n=local"
+    ]
+   ],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/fetch-local-network' was loaded over HTTPS, but requested an insecure resource 'http://c.local:H/x?n=local'. This content should also be served over HTTPS."
+   ]
+  },
+  "fetch-redirect": {
+   "said": [
+    "fetch TypeError: Failed to fetch",
+    "load"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/redirect?to=http://b.test:H/x%3Fn%3Dafter"
+    ]
+   ],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/fetch-redirect' was loaded over HTTPS, but requested an insecure resource 'http://b.test:H/x?n=after'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "xhr": {
+   "said": [
+    "load",
+    "xhr error 0"
+   ],
+   "asked": [],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/xhr' was loaded over HTTPS, but requested an insecure XMLHttpRequest endpoint 'http://b.test:H/x?n=xhr'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "script": {
+   "said": [
+    "load",
+    "script error"
+   ],
+   "asked": [],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/script' was loaded over HTTPS, but requested an insecure script 'http://b.test:H/s.js?n=script'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "style": {
+   "said": [
+    "load",
+    "style error"
+   ],
+   "asked": [],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/style' was loaded over HTTPS, but requested an insecure stylesheet 'http://b.test:H/s.css?n=style'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "beacon": {
+   "said": [
+    "beacon false",
+    "load"
+   ],
+   "asked": [],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/beacon' was loaded over HTTPS, but requested an insecure Beacon endpoint 'http://b.test:H/b?n=beacon'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "event-source": {
+   "said": [
+    "es error 2",
+    "load"
+   ],
+   "asked": [],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/event-source' was loaded over HTTPS, but requested an insecure EventSource endpoint 'http://b.test:H/es?n=es'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "websocket": {
+   "said": [
+    "load",
+    "ws threw SecurityError: Failed to construct 'WebSocket': An insecure WebSocket connection may not be initiated from a page loaded over HTTPS."
+   ],
+   "asked": [],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/websocket' was loaded over HTTPS, but attempted to connect to the insecure WebSocket endpoint 'ws://b.test:H/ws'. This request has been blocked; this endpoint must be available over WSS."
+   ]
+  },
+  "websocket-local-network": {
+   "said": [
+    "load",
+    "ws message hi",
+    "ws open",
+    "ws url ws://c.local:H/ws"
+   ],
+   "asked": [
+    [
+     "plain",
+     "GET",
+     "c.local:H",
+     "/ws"
+    ]
+   ],
+   "console": [
+    "Connecting to a non-secure WebSocket server from a secure origin is deprecated.",
+    "Mixed Content: The page at 'https://a.test:S/websocket-local-network' was loaded over HTTPS, but attempted to connect to the insecure WebSocket endpoint 'ws://c.local:H/ws'. This endpoint should be available via WSS. Insecure access is deprecated."
+   ]
+  },
+  "object": {
+   "said": [
+    "load",
+    "object error"
+   ],
+   "asked": [],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/object' was loaded over HTTPS, but requested an insecure plugin resource 'http://b.test:H/x?n=object'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "ping": {
+   "said": [
+    "load"
+   ],
+   "asked": [],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/ping' was loaded over HTTPS, but requested an insecure hyperlink auditing endpoint 'http://b.test:H/p?n=ping'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "form": {
+   "said": [
+    "load"
+   ],
+   "asked": [],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/form' was loaded over a secure connection, but contains a form that targets an insecure endpoint 'http://b.test:H/f?n=changed'. This endpoint should be made available over a secure connection.",
+    "Mixed Content: The page at 'https://a.test:S/form' was loaded over a secure connection, but contains a form that targets an insecure endpoint 'http://b.test:H/f?n=form'. This endpoint should be made available over a secure connection."
+   ]
+  },
+  "form-upgrades": {
+   "said": [
+    "action http://b.test:H/f?n=changed",
+    "load"
+   ],
+   "asked": [],
+   "console": []
+  },
+  "upgrades": {
+   "said": [
+    "beacon true",
+    "es message hi",
+    "fetch 200",
+    "img load",
+    "load",
+    "script load",
+    "script ran",
+    "style load",
+    "xhr load 200"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/es?n=es"
+    ],
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/pixel?n=srcset"
+    ],
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/s.css?n=style"
+    ],
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/s.js?n=script"
+    ],
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/x?n=fetch"
+    ],
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/x?n=xhr"
+    ],
+    [
+     "tls",
+     "POST",
+     "b.test:S",
+     "/b?n=beacon"
+    ]
+   ],
+   "console": []
+  },
+  "upgrades-redirect": {
+   "said": [
+    "fetch 200",
+    "load"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/redirect?to=http://b.test:S/x%3Fn%3Dafter"
+    ],
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/x?n=after"
+    ]
+   ],
+   "console": []
+  },
+  "upgrades-websocket": {
+   "said": [
+    "load",
+    "ws message hi",
+    "ws open",
+    "ws url wss://b.test:S/ws"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/ws"
+    ]
+   ],
+   "console": []
+  },
+  "upgrades-form": {
+   "said": [
+    "frame load 1",
+    "frame load 2",
+    "load"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/x?n=form"
+    ]
+   ],
+   "console": []
+  },
+  "upgrades-frame": {
+   "said": [
+    "frame fetch 200",
+    "frame img load",
+    "load"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/frame?n=upgrades"
+    ],
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/pixel?n=frame-srcset"
+    ],
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/x?n=frame-fetch"
+    ]
+   ],
+   "console": []
+  },
+  "upgrades-preload": {
+   "said": [
+    "fetch 200",
+    "load"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/x?n=preload"
+    ]
+   ],
+   "console": []
+  },
+  "upgrades-xslt": {
+   "said": [
+    "load",
+    "xslt imported"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/redirect?to=http://a.test:S/s.xsl"
+    ],
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/s.xsl"
+    ]
+   ],
+   "console": [
+    "XSLTProcessor and XSLT Processing Instructions have been deprecated by all browsers. These features will be removed from this browser soon. See https://chromestatus.com/feature/4709671889534976."
+   ]
+  },
+  "upgrades-xslt-twin": {
+   "said": [
+    "import imported",
+    "load"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/s.xsl?n=import"
+    ]
+   ],
+   "console": [
+    "XSLTProcessor and XSLT Processing Instructions have been deprecated by all browsers. These features will be removed from this browser soon. See https://chromestatus.com/feature/4709671889534976."
+   ]
+  },
+  "upgrades-worker-redirect": {
+   "said": [
+    "load",
+    "worker import ran"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/redirect?to=http://a.test:S/w.js%3Fn%3Dworker"
+    ],
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/w.js?n=worker"
+    ]
+   ],
+   "console": []
+  },
+  "upgrades-redirect-report-only": {
+   "said": [
+    "img load",
+    "load",
+    "violation img-src data report",
+    "violation img-src https://a.test:S/redirect?to=http://a.test:S/pixel%3Fn%3Dreport report"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/pixel?n=report"
+    ],
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/redirect?to=http://a.test:S/pixel%3Fn%3Dreport"
+    ]
+   ],
+   "console": [
+    "Loading the image 'data:,' violates the following Content Security Policy directive: \"img-src https:\". The policy is report-only, so the violation has been logged but no further action has been taken.",
+    "Loading the image 'http://a.test:S/pixel?n=report' violates the following Content Security Policy directive: \"img-src https:\". The policy is report-only, so the violation has been logged but no further action has been taken."
+   ]
+  },
+  "upgrades-ping": {
+   "said": [
+    "load"
+   ],
+   "asked": [
+    [
+     "tls",
+     "POST",
+     "a.test:S",
+     "/p?n=own",
+     "Ping-From https://a.test:S/upgrades-ping"
+    ],
+    [
+     "tls",
+     "POST",
+     "a.test:S",
+     "/p?n=twin"
+    ]
+   ],
+   "console": []
+  },
+  "ping-document-domain": {
+   "said": [
+    "domain a.test",
+    "load"
+   ],
+   "asked": [
+    [
+     "tls",
+     "POST",
+     "a.test:S",
+     "/p?n=after"
+    ],
+    [
+     "tls",
+     "POST",
+     "a.test:S",
+     "/p?n=before",
+     "Ping-From https://a.test:S/ping-document-domain"
+    ]
+   ],
+   "console": []
+  },
+  "upgrades-ping-srcdoc": {
+   "said": [
+    "load"
+   ],
+   "asked": [
+    [
+     "tls",
+     "POST",
+     "a.test:S",
+     "/p?n=other"
+    ],
+    [
+     "tls",
+     "POST",
+     "x.test",
+     "/p?n=srcdoc",
+     "Ping-From about:srcdoc"
+    ]
+   ],
+   "console": []
+  },
+  "upgrades-connect-src": {
+   "said": [
+    "beacon false",
+    "entries beacon https://b.test:S/b?n=beacon, fetch https://b.test:S/x?n=fetch",
+    "fetch TypeError: Failed to fetch",
+    "load",
+    "violation connect-src https://b.test:S/b?n=beacon enforce",
+    "violation connect-src https://b.test:S/x?n=fetch enforce"
+   ],
+   "asked": [],
+   "console": [
+    "Connecting to 'https://b.test:S/b?n=beacon' violates the following Content Security Policy directive: \"connect-src http://b.test:S\". The action has been blocked.",
+    "Connecting to 'https://b.test:S/x?n=fetch' violates the following Content Security Policy directive: \"connect-src http://b.test:S\". The action has been blocked."
+   ]
+  },
+  "upgrades-same-origin": {
+   "said": [
+    "entries fetch https://x.test/x?n=same",
+    "fetch TypeError: Failed to fetch",
+    "load"
+   ],
+   "asked": [],
+   "console": [
+    "Unsafe attempt to load URL https://x.test/x?n=same from frame with URL http://x.test/upgrades-same-origin. Domains, protocols and ports must match.\n"
+   ]
+  },
+  "script-redirect-credentials": {
+   "said": [
+    "load",
+    "script error"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/redirect?to=http://u:p@b.test:H/s.js%3Fn%3Dcredentials"
+    ]
+   ],
+   "console": []
+  },
+  "keepalive-redirect-credentials": {
+   "said": [
+    "beacon true",
+    "fetch TypeError: Failed to fetch",
+    "load"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/redirect?to=http://u:p@b.test:H/x%3Fn%3Dfetch"
+    ],
+    [
+     "tls",
+     "POST",
+     "a.test:S",
+     "/redirect?to=http://u:p@b.test:H/b%3Fn%3Dbeacon"
+    ]
+   ],
+   "console": []
+  },
+  "upgrades-response-url": {
+   "said": [
+    "fetch http://b.test:S/x?n=url false",
+    "load",
+    "redirect https://b.test:S/x?n=after true"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/redirect?to=http://b.test:S/x%3Fn%3Dafter"
+    ],
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/x?n=after"
+    ],
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/x?n=url"
+    ]
+   ],
+   "console": []
+  },
+  "fetch-blocked-abort": {
+   "said": [
+    "dangling also",
+    "entries 2",
+    "fetch why",
+    "load"
+   ],
+   "asked": [],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/fetch-blocked-abort' was loaded over HTTPS, but requested an insecure resource 'http://b.test:H/x?n=abort'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "worker": {
+   "said": [
+    "load",
+    "worker fetch TypeError",
+    "worker import NetworkError: Failed to execute 'importScripts' on 'WorkerGlobalScope': The script at 'http://b.test:H/w.js?n=worker-import' failed to load."
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/worker.js?n=plain"
+    ]
+   ],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/worker.js?n=plain' was loaded over HTTPS, but requested an insecure resource 'http://b.test:H/x?n=worker-fetch'. This request has been blocked; the content must be served over HTTPS.",
+    "Mixed Content: The page at 'https://a.test:S/worker.js?n=plain' was loaded over HTTPS, but requested an insecure script 'http://b.test:H/w.js?n=worker-import'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "worker-upgrades": {
+   "said": [
+    "load",
+    "worker fetch 200",
+    "worker import ran"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/worker.js?n=upgrades"
+    ],
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/w.js?n=worker-import"
+    ],
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/x?n=worker-fetch"
+    ]
+   ],
+   "console": []
+  },
+  "worker-data-blob": {
+   "said": [
+    "load",
+    "worker es error 2",
+    "worker fetch TypeError",
+    "worker import NetworkError: Failed to execute 'importScripts' on 'WorkerGlobalScope': The script at 'blob:null/UUID' failed to load."
+   ],
+   "asked": [],
+   "console": [
+    "Mixed Content: The page at 'data:text/javascript,const%20u%20%3D%20URL.createObjectURL(new%20Blob(%5B'postMessage(%22import%20ran%22)%3B'%5D%2C%20%7Btype%3A%20'text%2Fjavascript'%7D))%3Bconst%20e%20%3D%20URL.createObjectURL(new%20Blob(%5B'data%3A%20hi%5Cn%5Cn'%5D%2C%20%7Btype%3A%20'text%2Fevent-stream'%7D))%3Bfetch(u).then((r)%20%3D%3E%20postMessage('fetch%20'%20%2B%20r.status)%2C%20(x)%20%3D%3E%20postMessage('fetch%20'%20%2B%20x.name))%3Bconst%20s%20%3D%20new%20EventSource(e)%3B%20s.onmessage%20%3D%20(%7Bdata%7D)%20%3D%3E%20%7B%20postMessage('es%20message%20'%20%2B%20data)%3B%20s.close()%3B%20%7D%3Bs.onerror%20%3D%20()%20%3D%3E%20%7B%20postMessage('es%20error%20'%20%2B%20s.readyState)%3B%20s.close()%3B%20%7D%3Btry%20%7B%20importScripts(u)%3B%20%7D%20catch%20(x)%20%7B%20postMessage('import%20'%20%2B%20x.name%20%2B%20'%3A%20'%20%2B%20x.message)%3B%20%7D' was loaded over HTTPS, but requested an insecure EventSource endpoint 'blob:null/UUID'. This request has been blocked; the content must be served over HTTPS.",
+    "Mixed Content: The page at 'data:text/javascript,const%20u%20%3D%20URL.createObjectURL(new%20Blob(%5B'postMessage(%22import%20ran%22)%3B'%5D%2C%20%7Btype%3A%20'text%2Fjavascript'%7D))%3Bconst%20e%20%3D%20URL.createObjectURL(new%20Blob(%5B'data%3A%20hi%5Cn%5Cn'%5D%2C%20%7Btype%3A%20'text%2Fevent-stream'%7D))%3Bfetch(u).then((r)%20%3D%3E%20postMessage('fetch%20'%20%2B%20r.status)%2C%20(x)%20%3D%3E%20postMessage('fetch%20'%20%2B%20x.name))%3Bconst%20s%20%3D%20new%20EventSource(e)%3B%20s.onmessage%20%3D%20(%7Bdata%7D)%20%3D%3E%20%7B%20postMessage('es%20message%20'%20%2B%20data)%3B%20s.close()%3B%20%7D%3Bs.onerror%20%3D%20()%20%3D%3E%20%7B%20postMessage('es%20error%20'%20%2B%20s.readyState)%3B%20s.close()%3B%20%7D%3Btry%20%7B%20importScripts(u)%3B%20%7D%20catch%20(x)%20%7B%20postMessage('import%20'%20%2B%20x.name%20%2B%20'%3A%20'%20%2B%20x.message)%3B%20%7D' was loaded over HTTPS, but requested an insecure resource 'blob:null/UUID'. This request has been blocked; the content must be served over HTTPS.",
+    "Mixed Content: The page at 'data:text/javascript,const%20u%20%3D%20URL.createObjectURL(new%20Blob(%5B'postMessage(%22import%20ran%22)%3B'%5D%2C%20%7Btype%3A%20'text%2Fjavascript'%7D))%3Bconst%20e%20%3D%20URL.createObjectURL(new%20Blob(%5B'data%3A%20hi%5Cn%5Cn'%5D%2C%20%7Btype%3A%20'text%2Fevent-stream'%7D))%3Bfetch(u).then((r)%20%3D%3E%20postMessage('fetch%20'%20%2B%20r.status)%2C%20(x)%20%3D%3E%20postMessage('fetch%20'%20%2B%20x.name))%3Bconst%20s%20%3D%20new%20EventSource(e)%3B%20s.onmessage%20%3D%20(%7Bdata%7D)%20%3D%3E%20%7B%20postMessage('es%20message%20'%20%2B%20data)%3B%20s.close()%3B%20%7D%3Bs.onerror%20%3D%20()%20%3D%3E%20%7B%20postMessage('es%20error%20'%20%2B%20s.readyState)%3B%20s.close()%3B%20%7D%3Btry%20%7B%20importScripts(u)%3B%20%7D%20catch%20(x)%20%7B%20postMessage('import%20'%20%2B%20x.name%20%2B%20'%3A%20'%20%2B%20x.message)%3B%20%7D' was loaded over HTTPS, but requested an insecure script 'blob:null/UUID'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "worker-data-blob-entries": {
+   "said": [
+    "load",
+    "worker entries fetch blob:null/UUID, other blob:null/UUID, other blob:null/UUID"
+   ],
+   "asked": [],
+   "console": [
+    "Mixed Content: The page at 'data:text/javascript,const%20u%20%3D%20URL.createObjectURL(new%20Blob(%5B'postMessage(1)%3B'%5D%2C%20%7Btype%3A%20'text%2Fjavascript'%7D))%3Bconst%20e%20%3D%20URL.createObjectURL(new%20Blob(%5B'data%3A%20hi%5Cn%5Cn'%5D%2C%20%7Btype%3A%20'text%2Fevent-stream'%7D))%3Bfetch(u).catch(()%20%3D%3E%20%7B%7D)%3B%20const%20s%20%3D%20new%20EventSource(e)%3B%20s.onerror%20%3D%20()%20%3D%3E%20s.close()%3Btry%20%7B%20importScripts(u)%3B%20%7D%20catch%20(x)%20%7B%7DsetTimeout(()%20%3D%3E%20postMessage('entries%20'%20%2B%20performance.getEntriesByType('resource').map((r)%20%3D%3E%20r.initiatorType%20%2B%20'%20'%20%2B%20r.name).join('%2C%20'))%2C%20300)%3B' was loaded over HTTPS, but requested an insecure EventSource endpoint 'blob:null/UUID'. This request has been blocked; the content must be served over HTTPS.",
+    "Mixed Content: The page at 'data:text/javascript,const%20u%20%3D%20URL.createObjectURL(new%20Blob(%5B'postMessage(1)%3B'%5D%2C%20%7Btype%3A%20'text%2Fjavascript'%7D))%3Bconst%20e%20%3D%20URL.createObjectURL(new%20Blob(%5B'data%3A%20hi%5Cn%5Cn'%5D%2C%20%7Btype%3A%20'text%2Fevent-stream'%7D))%3Bfetch(u).catch(()%20%3D%3E%20%7B%7D)%3B%20const%20s%20%3D%20new%20EventSource(e)%3B%20s.onerror%20%3D%20()%20%3D%3E%20s.close()%3Btry%20%7B%20importScripts(u)%3B%20%7D%20catch%20(x)%20%7B%7DsetTimeout(()%20%3D%3E%20postMessage('entries%20'%20%2B%20performance.getEntriesByType('resource').map((r)%20%3D%3E%20r.initiatorType%20%2B%20'%20'%20%2B%20r.name).join('%2C%20'))%2C%20300)%3B' was loaded over HTTPS, but requested an insecure resource 'blob:null/UUID'. This request has been blocked; the content must be served over HTTPS.",
+    "Mixed Content: The page at 'data:text/javascript,const%20u%20%3D%20URL.createObjectURL(new%20Blob(%5B'postMessage(1)%3B'%5D%2C%20%7Btype%3A%20'text%2Fjavascript'%7D))%3Bconst%20e%20%3D%20URL.createObjectURL(new%20Blob(%5B'data%3A%20hi%5Cn%5Cn'%5D%2C%20%7Btype%3A%20'text%2Fevent-stream'%7D))%3Bfetch(u).catch(()%20%3D%3E%20%7B%7D)%3B%20const%20s%20%3D%20new%20EventSource(e)%3B%20s.onerror%20%3D%20()%20%3D%3E%20s.close()%3Btry%20%7B%20importScripts(u)%3B%20%7D%20catch%20(x)%20%7B%7DsetTimeout(()%20%3D%3E%20postMessage('entries%20'%20%2B%20performance.getEntriesByType('resource').map((r)%20%3D%3E%20r.initiatorType%20%2B%20'%20'%20%2B%20r.name).join('%2C%20'))%2C%20300)%3B' was loaded over HTTPS, but requested an insecure script 'blob:null/UUID'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "dangling-markup": {
+   "said": [
+    "fetch TypeError: Failed to fetch",
+    "fetch-newline 200",
+    "img error",
+    "load"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/x?n=later-newline"
+    ],
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/x?n=newline"
+    ]
+   ],
+   "console": []
+  },
+  "xslt-dangling": {
+   "said": [
+    "dangling null",
+    "entries 0",
+    "load"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/s.xsl?n=dangling%3C"
+    ]
+   ],
+   "console": [
+    "XSLTProcessor and XSLT Processing Instructions have been deprecated by all browsers. These features will be removed from this browser soon. See https://chromestatus.com/feature/4709671889534976."
+   ]
+  },
+  "keepalive-redirect": {
+   "said": [
+    "beacon true",
+    "fetch TypeError: Failed to fetch",
+    "load"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/redirect?to=http://b.test:H/x%3Fn%3Dfetch"
+    ],
+    [
+     "tls",
+     "POST",
+     "a.test:S",
+     "/redirect?to=http://b.test:H/b%3Fn%3Dbeacon"
+    ]
+   ],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/keepalive-redirect' was loaded over HTTPS, but requested an insecure Beacon endpoint 'http://b.test:H/b?n=beacon'. This request has been blocked; the content must be served over HTTPS.",
+    "Mixed Content: The page at 'https://a.test:S/keepalive-redirect' was loaded over HTTPS, but requested an insecure resource 'http://b.test:H/x?n=fetch'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "fetch-later-redirect": {
+   "said": [
+    "load"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/redirect?to=http://b.test:H/x%3Fn%3Dlater"
+    ]
+   ],
+   "console": []
+  },
+  "keepalive-replaced": {
+   "said": [
+    "load"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/frame?n=keepalive-replaced"
+    ],
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/redirect?delay=1&to=http://b.test:H/x%3Fn%3Dreplaced"
+    ]
+   ],
+   "console": []
+  },
+  "form-get": {
+   "ended": {
+    "net_error": -20
+   },
+   "asked": [],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/form-get' was loaded over a secure connection, but contains a form that targets an insecure endpoint 'http://b.test:H/landing'. This endpoint should be made available over a secure connection.",
+    "Mixed Content: The page at 'https://a.test:S/form-get' was loaded over a secure connection, but contains a form that targets an insecure endpoint 'http://b.test:H/landing?n=get'. This endpoint should be made available over a secure connection."
+   ]
+  },
+  "form-post": {
+   "ended": {
+    "net_error": -20
+   },
+   "asked": [],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/form-post' was loaded over a secure connection, but contains a form that targets an insecure endpoint 'http://b.test:H/landing?n=post'. This endpoint should be made available over a secure connection.",
+    "Mixed Content: The page at 'https://a.test:S/form-post' was loaded over a secure connection, but contains a form that targets an insecure endpoint 'http://b.test:H/landing?n=post'. This endpoint should be made available over a secure connection."
+   ]
+  },
+  "form-post-307": {
+   "ended": {
+    "net_error": -20
+   },
+   "asked": [
+    [
+     "tls",
+     "POST",
+     "a.test:S",
+     "/redirect?status=307&to=http://b.test:H/landing%3Fn%3D307"
+    ]
+   ],
+   "console": []
+  },
+  "form-post-308": {
+   "ended": {
+    "net_error": -20
+   },
+   "asked": [
+    [
+     "tls",
+     "POST",
+     "a.test:S",
+     "/redirect?status=308&to=http://b.test:H/landing%3Fn%3D308"
+    ]
+   ],
+   "console": []
+  },
+  "form-post-302": {
+   "ended": {
+    "url": "http://b.test:H/landing?n=302",
+    "status": 200
+   },
+   "asked": [
+    [
+     "plain",
+     "GET",
+     "b.test:H",
+     "/landing?n=302"
+    ],
+    [
+     "tls",
+     "POST",
+     "a.test:S",
+     "/redirect?to=http://b.test:H/landing%3Fn%3D302"
+    ]
+   ],
+   "console": []
+  },
+  "form-get-307": {
+   "ended": {
+    "url": "http://b.test:H/landing?n=get307",
+    "status": 200
+   },
+   "asked": [
+    [
+     "plain",
+     "GET",
+     "b.test:H",
+     "/landing?n=get307"
+    ],
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/redirect?status=307&to=http%3A%2F%2Fb.test%3AH%2Flanding%3Fn%3Dget307"
+    ]
+   ],
+   "console": []
+  },
+  "form-post-upgraded": {
+   "ended": {
+    "url": "https://b.test:S/landing?n=upgraded",
+    "status": 200
+   },
+   "asked": [
+    [
+     "tls",
+     "POST",
+     "b.test:S",
+     "/landing?n=upgraded"
+    ]
+   ],
+   "console": []
+  },
+  "frame-src": {
+   "said": [
+    "load"
+   ],
+   "asked": [],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/frame-src' was loaded over HTTPS, but requested an insecure frame 'http://b.test:H/x?n=src'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "frame-redirect": {
+   "said": [
+    "load"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/redirect?to=http://b.test:H/x%3Fn%3Dredirect"
+    ]
+   ],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/frame-redirect' was loaded over HTTPS, but requested an insecure frame 'http://b.test:H/x?n=redirect'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "frame-strict": {
+   "said": [
+    "frame violation block-all-mixed-content http://b.test:H/x?n=strict enforce",
+    "load"
+   ],
+   "asked": [],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/frame-strict' was loaded over HTTPS, but requested an insecure frame 'http://b.test:H/x?n=strict'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "frame-location": {
+   "said": [
+    "load"
+   ],
+   "asked": [],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/frame-location' was loaded over HTTPS, but requested an insecure frame 'http://b.test:H/x?n=location'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "frame-link": {
+   "said": [
+    "load"
+   ],
+   "asked": [],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/frame-link' was loaded over HTTPS, but requested an insecure resource 'http://b.test:H/x?n=link'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "frame-form": {
+   "said": [
+    "load"
+   ],
+   "asked": [],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/frame-form' was loaded over HTTPS, but requested an insecure form action 'http://b.test:H/x?n=form'. This request has been blocked; the content must be served over HTTPS.",
+    "Mixed Content: The page at 'https://a.test:S/frame-form' was loaded over a secure connection, but contains a form that targets an insecure endpoint 'http://b.test:H/x?n=form'. This endpoint should be made available over a secure connection.",
+    "Mixed Content: The page at 'https://a.test:S/frame-form' was loaded over a secure connection, but contains a form that targets an insecure endpoint 'http://b.test:H/x?n=form'. This endpoint should be made available over a secure connection."
+   ]
+  },
+  "frame-local": {
+   "said": [
+    "frame load 1 SecurityError",
+    "load"
+   ],
+   "asked": [
+    [
+     "plain",
+     "GET",
+     "c.local:H",
+     "/x?n=local"
+    ]
+   ],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/frame-local' was loaded over HTTPS, but requested an insecure frame 'http://c.local:H/x?n=local'. This content should also be served over HTTPS."
+   ]
+  },
+  "frame-local-form-back": {
+   "said": [
+    "frame load 1 SecurityError",
+    "frame load 2 https://a.test:S/x?n=next",
+    "frame load 3 SecurityError",
+    "load"
+   ],
+   "asked": [
+    [
+     "plain",
+     "POST",
+     "c.local:H",
+     "/x?n=form"
+    ],
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/x?n=next"
+    ]
+   ],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/frame-local-form-back' was loaded over HTTPS, but requested an insecure form action 'http://c.local:H/x?n=form'. This content should also be served over HTTPS.",
+    "Mixed Content: The page at 'https://a.test:S/frame-local-form-back' was loaded over HTTPS, but requested an insecure resource 'http://c.local:H/x?n=form'. This content should also be served over HTTPS.",
+    "Mixed Content: The page at 'https://a.test:S/frame-local-form-back' was loaded over a secure connection, but contains a form that targets an insecure endpoint 'http://c.local:H/x?n=form'. This endpoint should be made available over a secure connection.",
+    "Mixed Content: The page at 'https://a.test:S/frame-local-form-back' was loaded over a secure connection, but contains a form that targets an insecure endpoint 'http://c.local:H/x?n=form'. This endpoint should be made available over a secure connection."
+   ]
+  },
+  "frame-nested": {
+   "said": [
+    "load",
+    "message inner load about:blank",
+    "outer load"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/frame?n=nest"
+    ]
+   ],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/' was loaded over HTTPS, but requested an insecure frame 'http://b.test:H/x?n=nested'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "frame-opened": {
+   "said": [
+    "load",
+    "message url https://b.test:S/frame?n=opener"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/frame?n=opened"
+    ],
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/frame?n=opener"
+    ]
+   ],
+   "console": [
+    "Mixed Content: The page at 'https://b.test:S/frame?n=opened' was loaded over HTTPS, but requested an insecure frame 'http://b.test:H/x?n=opened'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "frame-opened-replaced": {
+   "said": [
+    "load",
+    "message url https://b.test:S/frame?n=opener-replaces"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/frame?n=opened"
+    ],
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/frame?n=opener-replaces"
+    ]
+   ],
+   "console": [
+    "Mixed Content: The page at 'https://b.test:S/frame?n=opened' was loaded over HTTPS, but requested an insecure frame 'http://b.test:H/x?n=replaced'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "frame-refresh": {
+   "said": [
+    "load",
+    "message frame violation block-all-mixed-content https://a.test:S/frame?n=refresh enforce"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/frame?n=refresh"
+    ]
+   ],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/frame-refresh' was loaded over HTTPS, but requested an insecure frame 'http://b.test:H/x?n=refresh'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "frame-replace": {
+   "said": [
+    "load",
+    "message frame violation block-all-mixed-content https://a.test:S/frame?n=replace enforce"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/frame?n=replace"
+    ]
+   ],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/frame-replace' was loaded over HTTPS, but requested an insecure frame 'http://b.test:H/x?n=replace'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "frame-assign": {
+   "said": [
+    "load",
+    "message frame violation block-all-mixed-content http://b.test:H/x?n=assign enforce"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/frame?n=assign"
+    ]
+   ],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/frame-assign' was loaded over HTTPS, but requested an insecure frame 'http://b.test:H/x?n=assign'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "frame-blank-replace": {
+   "said": [
+    "frame violation block-all-mixed-content http://b.test:H/x?n=blank enforce",
+    "load"
+   ],
+   "asked": [],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/frame-blank-replace' was loaded over HTTPS, but requested an insecure frame 'http://b.test:H/x?n=blank'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "frame-sandboxed": {
+   "said": [
+    "load"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/frame?n=sandboxed"
+    ],
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/frame?n=sandboxed-inner"
+    ]
+   ],
+   "console": [
+    "Mixed Content: The page at '' was loaded over HTTPS, but requested an insecure resource 'http://b.test:H/x?n=sandboxed'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "frame-remote-replace": {
+   "said": [
+    "load",
+    "message frame violation block-all-mixed-content http://b.test:H/x?n=remote enforce"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/frame?n=remote"
+    ]
+   ],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/' was loaded over HTTPS, but requested an insecure resource 'http://b.test:H/x?n=remote'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "frame-upgraded": {
+   "said": [
+    "frame load 1 SecurityError",
+    "load"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/x?n=upgraded&referer",
+     "Referer none"
+    ]
+   ],
+   "console": []
+  },
+  "frame-upgraded-redirect": {
+   "said": [
+    "frame load 1 SecurityError",
+    "load",
+    "violation frame-src http://b.test:S report",
+    "violation frame-src http://b.test:S report"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/redirect?referer&to=http://b.test:S/x%3Fn%3Dafter%26referer",
+     "Referer none"
+    ],
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/x?n=after&referer",
+     "Referer none"
+    ]
+   ],
+   "console": [
+    "Framing 'http://b.test:S/' violates the following report-only Content Security Policy directive: \"frame-src https:\". The violation has been logged, but no further action has been taken.\n",
+    "Framing 'http://b.test:S/' violates the following report-only Content Security Policy directive: \"frame-src https:\". The violation has been logged, but no further action has been taken.\n"
+   ]
+  },
+  "frame-upgraded-self": {
+   "said": [
+    "depth 1 about:blank",
+    "load",
+    "violation frame-src http://a.test:S report"
+   ],
+   "asked": [],
+   "console": [
+    "Framing 'http://a.test:S/' violates the following report-only Content Security Policy directive: \"frame-src https:\". The violation has been logged, but no further action has been taken.\n",
+    "Framing 'http://a.test:S/' violates the following report-only Content Security Policy directive: \"frame-src https:\". The violation has been logged, but no further action has been taken.\n"
+   ]
+  },
+  "frame-traversal-self": {
+   "said": [
+    "inner https://a.test:S/x?n=b2",
+    "load"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/then-redirect?n=b1&to=https://a.test:S/frame-traversal-self"
+    ],
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/then-redirect?n=b1&to=https://a.test:S/frame-traversal-self"
+    ],
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/x?n=b2"
+    ]
+   ],
+   "console": []
+  },
+  "frame-traversal-other": {
+   "said": [
+    "inner https://a.test:S/x?n=b3",
+    "load"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/then-redirect?n=b1&to=https://a.test:S/x?n=b3"
+    ],
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/then-redirect?n=b1&to=https://a.test:S/x?n=b3"
+    ],
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/x?n=b2"
+    ],
+    [
+     "tls",
+     "GET",
+     "a.test:S",
+     "/x?n=b3"
+    ]
+   ],
+   "console": []
+  }
+ }
+}

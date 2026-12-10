@@ -1,3 +1,31 @@
+// Copyright (C) 2008 Apple Inc. All Rights Reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+// 1. Redistributions of source code must retain the above copyright
+//    notice, this list of conditions and the following disclaimer.
+// 2. Redistributions in binary form must reproduce the above copyright
+//    notice, this list of conditions and the following disclaimer in the
+//    documentation and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE COMPUTER, INC. ``AS IS'' AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+// PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL APPLE COMPUTER, INC. OR
+// CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+// EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+// PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+// PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
+// OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright 2018 The Chromium Authors
+// Copyright 2013 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
 #include "mitto/dom/message_port.h"
 
 #include <array>
@@ -22,9 +50,12 @@
 #include "mitto/dom/event_loop.h"
 #include "mitto/dom/execution_context.h"
 #include "mitto/dom/message_event.h"
+#include "mitto/dom/remote_window.h"
 #include "mitto/dom/scheduler_task_context.h"
 #include "mitto/dom/user_activation.h"
+#include "mitto/dom/window.h"
 #include "mitto/dom/window_task.h"
+#include "mitto/dom/worker_global_scope.h"
 #include "v8/include/cppgc/cross-thread-persistent.h"
 #include "v8/include/v8-isolate.h"
 #include "v8/include/v8-local-handle.h"
@@ -47,6 +78,14 @@ namespace {
 base::Lock& PipeLock() {
   static base::NoDestructor<base::Lock> lock;
   return *lock;
+}
+
+// The process that Chrome has `context` in: a window's, or the one that a
+// worker shares with its creator.
+RendererProcess ProcessOf(const ExecutionContext& context) {
+  return context.IsWindow()
+             ? static_cast<const Window&>(context).Process()
+             : static_cast<const WorkerGlobalScope&>(context).Process();
 }
 
 }  // namespace
@@ -84,6 +123,45 @@ class MessagePortChannel::Pipe
     for (const MessagePortChannel& port : message.ports) {
       if (port.pipe_) {
         port.pipe_->queued_in_[port.side_] = {this, side};
+      }
+    }
+  }
+
+  // Marks what waits in the queues of `ends` as gone from its process, with
+  // what waits for the ends that those messages carry, as mojo forwards the
+  // messages of an end to wherever the message that carries the end goes.
+  static void MarkLeftItsProcess(std::vector<std::pair<Pipe*, int>> ends)
+      EXCLUSIVE_LOCKS_REQUIRED(PipeLock()) {
+    std::set<std::pair<Pipe*, int>> marked;
+    while (!ends.empty()) {
+      const auto [pipe, side] = ends.back();
+      ends.pop_back();
+      if (!marked.insert({pipe, side}).second) {
+        continue;
+      }
+      for (TransferableMessage& message : pipe->queues_[side]) {
+        message.left_its_process = true;
+        AddCarriedEnds(message, ends);
+      }
+    }
+  }
+
+  // Adds the ends that `message` carries to `ends`: its ports', and those of
+  // the streams that its value transferred.
+  static void AddCarriedEnds(const TransferableMessage& message,
+                             std::vector<std::pair<Pipe*, int>>& ends)
+      EXCLUSIVE_LOCKS_REQUIRED(PipeLock()) {
+    for (const MessagePortChannel& port : message.ports) {
+      if (port.pipe_) {
+        ends.emplace_back(port.pipe_.get(), port.side_);
+      }
+    }
+    if (const std::vector<MessagePortChannel>* const streams =
+            message.message.stream_channels()) {
+      for (const MessagePortChannel& port : *streams) {
+        if (port.pipe_) {
+          ends.emplace_back(port.pipe_.get(), port.side_);
+        }
       }
     }
   }
@@ -163,6 +241,10 @@ class MessagePortChannel::Pipe
   // the pipe and the side whose queue holds that message.
   std::array<std::pair<Pipe*, int>, 2> queued_in_ = {
       {{nullptr, 0}, {nullptr, 0}}};
+  // The process of each side's end: that of the last port that held it, which
+  // a message that carries it on its way does not change, as mojo routes to
+  // an end through the node that it left until it arrives.
+  std::array<std::optional<RendererProcess>, 2> processes_;
 
  private:
   friend class base::RefCountedThreadSafe<Pipe>;
@@ -215,6 +297,14 @@ void MessagePortChannel::Send(TransferableMessage message) {
       not_sent.emplace(std::move(message));
     } else {
       const bool carries_ends = !message.ports.empty();
+      if (pipe_->processes_[side_] && pipe_->processes_[peer] &&
+          !IsInSameProcess(*pipe_->processes_[side_],
+                           *pipe_->processes_[peer])) {
+        message.left_its_process = true;
+        std::vector<std::pair<Pipe*, int>> ends;
+        Pipe::AddCarriedEnds(message, ends);
+        Pipe::MarkLeftItsProcess(std::move(ends));
+      }
       pipe_->MarkQueued(message, peer);
       pipe_->queues_[peer].push_back(std::move(message));
       pipe_->Notify(peer);
@@ -223,6 +313,18 @@ void MessagePortChannel::Send(TransferableMessage message) {
       }
     }
   }
+}
+
+void MessagePortChannel::SetProcess(const RendererProcess& process) {
+  if (!pipe_) {
+    return;
+  }
+  const base::AutoLock lock(PipeLock());
+  std::optional<RendererProcess>& held = pipe_->processes_[side_];
+  if (held && !IsInSameProcess(*held, process)) {
+    Pipe::MarkLeftItsProcess({{pipe_.get(), side_}});
+  }
+  held = process;
 }
 
 std::optional<TransferableMessage> MessagePortChannel::Take() {
@@ -314,6 +416,10 @@ void MessagePort::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(initially_entangled_port_);
 }
 
+std::optional<ExecutionContext*> MessagePort::OwnerContext() {
+  return context_.Get();
+}
+
 // static
 std::optional<SerializedScriptValue> MessagePort::SerializeMessageByMove(
     v8::Isolate* isolate,
@@ -366,6 +472,13 @@ void MessagePort::PostMessage(v8::Local<v8::Value> message,
   }
   TransferableMessage sent(*std::move(serialized));
   sent.ports = *std::move(ports);
+  // Only a value that some contexts may not read is checked where it comes. A
+  // port may outlive its context, whose value then no other may read.
+  if (const ExecutionContext* const context = context_.Get();
+      context && sent.message.IsLockedToAgentCluster()) {
+    sent.sender_origin = context->GetSecurityOrigin();
+    sent.sender_agent_cluster = context->AgentCluster();
+  }
   // PostMessageHelper::CreateUserActivationSnapshot(): only a window's.
   sent.user_activation =
       options.include_user_activation && ExecutionContext::Current().IsWindow();
@@ -408,6 +521,7 @@ void MessagePort::Entangle(MessagePortChannel channel,
     return;
   }
   channel_ = std::move(channel);
+  channel_.SetProcess(ProcessOf(*context));
   initially_entangled_port_ = initially_entangled_port;
 }
 
@@ -608,14 +722,36 @@ void MessagePort::Accept(TransferableMessage message) {
                         std::move(message)));
 }
 
-// DispatchMessageEvent() and CreateMessageEvent().
-void MessagePort::DispatchMessageEvent(TransferableMessage message) {
+// CreateMessageEvent(): a messageerror event for a value that this context may
+// not read, a WebAssembly module of another origin or a SharedArrayBuffer of
+// another agent cluster, wherever the port was when it was sent.
+MessageEvent* MessagePort::CreateMessageEvent(TransferableMessage& message) {
+  ExecutionContext* const context = context_.Get();
+  // Whether the sender locked it to its agent cluster, which a message that
+  // leaves its process keeps saying, as Blink's
+  // locked_to_sender_agent_cluster does.
+  const bool locked = message.message.IsLockedToAgentCluster();
+  // One that left its process came as its bytes, without what stays in its
+  // agent cluster, and reads as null, as Blink's does. The origin check is of
+  // what came, which then holds no WebAssembly module.
+  if (message.left_its_process && locked) {
+    message.message = std::move(message.message).WireDataOnly();
+  }
+  if ((message.message.IsOriginCheckRequired() &&
+       !message.sender_origin.IsSameOriginWith(context->GetSecurityOrigin())) ||
+      (locked && message.sender_agent_cluster != context->AgentCluster())) {
+    return MessageEvent::CreateError(/*origin=*/std::nullopt);
+  }
   const std::vector<cppgc::Persistent<MessagePort>> ports =
-      EntanglePorts(context_.Get(), std::move(message.ports));
-  MessageEvent* const event = MessageEvent::CreateForMessage(
+      EntanglePorts(context, std::move(message.ports));
+  return MessageEvent::CreateForMessage(
       std::move(message.message), /*origin=*/std::nullopt, /*source=*/nullptr,
       PortsOf(ports),
       message.user_activation ? UserActivation::CreateSnapshot() : nullptr);
+}
+
+void MessagePort::DispatchMessageEvent(TransferableMessage message) {
+  MessageEvent* const event = CreateMessageEvent(message);
   // The task state of a channel that schedules within the window.
   std::optional<SchedulerTaskScope> task_scope;
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();

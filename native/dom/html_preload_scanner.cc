@@ -1,3 +1,61 @@
+// Copyright (C) 2008 Apple Inc. All Rights Reserved.
+// Copyright (C) 2009 Torch Mobile, Inc. http://www.torchmobile.com/
+// Copyright (C) 2010 Google Inc. All Rights Reserved.
+// Copyright (C) 2008, 2010 Apple Inc. All Rights Reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+// 1. Redistributions of source code must retain the above copyright
+//    notice, this list of conditions and the following disclaimer.
+// 2. Redistributions in binary form must reproduce the above copyright
+//    notice, this list of conditions and the following disclaimer in the
+//    documentation and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE INC. ``AS IS'' AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+// PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL APPLE INC. OR
+// CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+// EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+// PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+// PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
+// OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright 2015 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// Copyright (C) 2013 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
 #include "mitto/dom/html_preload_scanner.h"
 
 #include <utility>
@@ -9,6 +67,7 @@
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/css/media_query_evaluator.h"
 #include "mitto/css/sizes_attribute_parser.h"
+#include "mitto/dom/content_security_policy.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/document_write_intervention.h"
 #include "mitto/dom/fetcher.h"
@@ -58,9 +117,10 @@ std::string ContentTypeType(std::u16string_view value) {
   return base::UTF16ToUTF8(base::TrimWhitespace(value, base::TRIM_ALL));
 }
 
-// HTMLTokenizer::UpdateStateFor(), with scripting on: the state that the
-// tree builder would set after a start tag.
-std::optional<HtmlTokenizer::State> StateForTag(std::u16string_view name) {
+// HTMLTokenizer::SpeculativeStateForTag(): the state that the tree builder
+// would set after a start tag.
+std::optional<HtmlTokenizer::State> StateForTag(std::u16string_view name,
+                                                bool scripting_flag) {
   if (name == u"textarea" || name == u"title") {
     return HtmlTokenizer::State::kRcdata;
   }
@@ -71,7 +131,8 @@ std::optional<HtmlTokenizer::State> StateForTag(std::u16string_view name) {
     return HtmlTokenizer::State::kScriptData;
   }
   if (name == u"style" || name == u"iframe" || name == u"xmp" ||
-      name == u"noembed" || name == u"noframes" || name == u"noscript") {
+      name == u"noembed" || name == u"noframes" ||
+      (name == u"noscript" && scripting_flag)) {
     return HtmlTokenizer::State::kRawtext;
   }
   return std::nullopt;
@@ -207,25 +268,42 @@ void PreloadRequest::Start(Document& document) const {
   params.type = resource_type;
   params.referrer_policy = referrer_policy;
   params.priority_hint = priority_hint;
-  switch (cross_origin) {
-    case CrossOriginAttribute::kNotSet:
-      break;
-    case CrossOriginAttribute::kAnonymous:
-      params.mode = FetchMode::kCors;
-      params.credentials = FetchCredentialsMode::kSameOrigin;
-      break;
-    case CrossOriginAttribute::kUseCredentials:
-      params.mode = FetchMode::kCors;
-      params.credentials = FetchCredentialsMode::kInclude;
-      break;
+  if (module_script) {
+    // ScriptLoader::ModuleScriptCredentialsMode(): same-origin but for
+    // use-credentials. A link whose rel has preload as well keeps the type
+    // that its as gives, and its destination.
+    if (resource_type == ResourceType::kScript) {
+      params.module_destination = FetchDestination::kScript;
+    }
+    params.mode = FetchMode::kCors;
+    params.credentials = cross_origin == CrossOriginAttribute::kUseCredentials
+                             ? FetchCredentialsMode::kInclude
+                             : FetchCredentialsMode::kSameOrigin;
+  } else {
+    switch (cross_origin) {
+      case CrossOriginAttribute::kNotSet:
+        break;
+      case CrossOriginAttribute::kAnonymous:
+        params.mode = FetchMode::kCors;
+        params.credentials = FetchCredentialsMode::kSameOrigin;
+        break;
+      case CrossOriginAttribute::kUseCredentials:
+        params.mode = FetchMode::kCors;
+        params.credentials = FetchCredentialsMode::kInclude;
+        break;
+    }
   }
   params.lazy = lazy;
   params.resource_width = resource_width;
   params.resource_height = resource_height;
   params.integrity = integrity;
   params.is_link_preload = request_type == RequestType::kLinkRelPreload;
-  if (resource_type == ResourceType::kScript ||
-      resource_type == ResourceType::kCSSStyleSheet) {
+  params.image_set = image_set;
+  // TextResourceDecoderOptions::CreateUTF8Decode() for a module script.
+  if (module_script) {
+    params.charset = "UTF-8";
+  } else if (resource_type == ResourceType::kScript ||
+             resource_type == ResourceType::kCSSStyleSheet) {
     const std::string named = CanonicalTextEncodingName(charset);
     params.charset = named.empty() ? document.Encoding() : named;
   }
@@ -237,6 +315,8 @@ void PreloadRequest::Start(Document& document) const {
   }
   params.render_blocking = render_blocking;
   params.initiator_name = initiator_name;
+  params.nonce = nonce;
+  params.parser_disposition = ParserDisposition::kParserInserted;
   document.Fetcher().RequestResource(params);
 }
 
@@ -482,14 +562,43 @@ class TokenPreloadScanner::StartTagScanner {
 
   bool GetMatched() const { return matched_; }
 
-  void ProcessAttributes(const std::vector<HtmlAttribute>& attributes) {
+  // `has_duplicate_attribute` says whether the tokenizer dropped an
+  // attribute of a name that the tag already had.
+  void ProcessAttributes(const std::vector<HtmlAttribute>& attributes,
+                         bool has_duplicate_attribute) {
     if (tag_.empty()) {
       return;
     }
     for (const HtmlAttribute& attribute : attributes) {
       ProcessAttribute(attribute.name, attribute.value);
     }
+    MaybeClearNonceForDanglingMarkup(attributes, has_duplicate_attribute);
     PostProcessAfterAttributes();
+  }
+
+  // Mirror the dangling-markup-injection mitigation in
+  // ContentSecurityPolicy::IsNonceableElement so the preload scanner cannot
+  // be tricked into authorizing a speculative fetch with a hijacked nonce.
+  // This is done as a separate pass after ProcessAttributes so we can skip
+  // the work entirely when no nonce is present.
+  // The tokenizer drops a repeated attribute, so its flag tells of one.
+  void MaybeClearNonceForDanglingMarkup(
+      const std::vector<HtmlAttribute>& attributes,
+      bool has_duplicate_attribute) {
+    if (nonce_.empty()) {
+      return;
+    }
+    if (has_duplicate_attribute) {
+      nonce_.clear();
+      return;
+    }
+    for (const HtmlAttribute& attribute : attributes) {
+      if (ContentSecurityPolicy::ContainsDanglingMarkupSignal(
+              attribute.name, attribute.value)) {
+        nonce_.clear();
+        return;
+      }
+    }
   }
 
   void HandlePictureSourceUrl(PictureData& picture_data) {
@@ -521,9 +630,8 @@ class TokenPreloadScanner::StartTagScanner {
           return std::nullopt;
         }
       } else if (IsLinkRelModulePreload()) {
-        // A module script's preload is the module loader's to take, which
-        // does not take it yet: a Known Gap.
-        return std::nullopt;
+        request_type = PreloadRequest::RequestType::kLinkRelPreload;
+        type = ResourceType::kScript;
       }
       if (!ShouldPreload(type)) {
         return std::nullopt;
@@ -535,6 +643,8 @@ class TokenPreloadScanner::StartTagScanner {
       source_size_set = picture_data.source_size_set;
       source_size = picture_data.source_size;
     }
+    const bool image_set =
+        picture_data.picked || !srcset_image_candidate_.IsEmpty();
     if (source_size_set) {
       // sizes overrides an explicit width.
       resource_width_ = source_size;
@@ -547,32 +657,34 @@ class TokenPreloadScanner::StartTagScanner {
         referrer_policy_ != FetchReferrerPolicy::kDefault
             ? referrer_policy_
             : document_referrer_policy;
+    // InitiatorFor(): "other" for a modulepreload link.
     std::optional<PreloadRequest> request = CreatePreloadRequestIfNeeded(
         url_to_load_, predicted_base_url, *type, referrer_policy, request_type,
-        is_svg_image_ ? std::u16string_view(u"image")
-                      : std::u16string_view(tag_));
+        is_svg_image_              ? std::u16string_view(u"image")
+        : IsLinkRelModulePreload() ? std::u16string_view(u"other")
+                                   : std::u16string_view(tag_));
     if (!request) {
       return std::nullopt;
     }
     const bool is_script = tag_ == u"script";
-    // A module script is the module loader's to take, which does not take a
-    // preload yet: a Known Gap.
-    if (is_script &&
-        ScriptType() == ScriptLoader::ScriptTypeAtPrepare::kModule) {
-      return std::nullopt;
-    }
+    // The type attribute as it is, unlike the element's, so a type of
+    // "MODULE" preloads a classic script, which the module does not take.
+    request->module_script =
+        (is_script && type_attribute_value_ == u"module") ||
+        IsLinkRelModulePreload();
     request->cross_origin = cross_origin_;
     request->priority_hint = priority_hint_;
     request->charset = Charset();
     request->lazy = lazy_;
     request->resource_width = resource_width_;
     request->resource_height = resource_height_;
-    // RenderBlockingBehavior: a link preload blocks nothing, a lazy script
-    // only with blocking=render, and a parser-blocking script or a style
-    // sheet unless it is in the body.
+    request->image_set = image_set && type == ResourceType::kImage;
+    // RenderBlockingBehavior: a link preload blocks nothing, a module or lazy
+    // script only with blocking=render, and a parser-blocking script or a
+    // style sheet unless it is in the body.
     if (request_type == PreloadRequest::RequestType::kLinkRelPreload) {
       request->render_blocking = false;
-    } else if (is_script && lazy_) {
+    } else if (is_script && (request->module_script || lazy_)) {
       request->render_blocking = HasRenderToken(blocking_attribute_value_);
     } else if (is_script || type == ResourceType::kCSSStyleSheet) {
       request->render_blocking = !treat_links_as_in_body;
@@ -589,6 +701,7 @@ class TokenPreloadScanner::StartTagScanner {
         type == ResourceType::kFont) {
       request->integrity = integrity_;
     }
+    request->nonce = nonce_;
     request->from_insertion_scanner = scanner_type_ == ScannerType::kInsertion;
     return request;
   }
@@ -663,6 +776,8 @@ class TokenPreloadScanner::StartTagScanner {
     } else if (!integrity_set_ && name == u"integrity") {
       integrity_set_ = true;
       integrity_ = ParseIntegrityAttribute(value, nullptr);
+    } else if (name == u"nonce") {
+      nonce_ = value;
     } else if (name == u"type") {
       type_attribute_value_ = value;
       type_attribute_set_ = true;
@@ -730,7 +845,8 @@ class TokenPreloadScanner::StartTagScanner {
     } else if (name == u"rel") {
       const LinkRelAttribute rel(value);
       link_is_style_sheet_ = rel.is_style_sheet && !rel.is_alternate &&
-                             !rel.is_icon && !rel.is_dns_prefetch;
+                             !rel.is_icon && !rel.is_touch_icon &&
+                             !rel.is_dns_prefetch;
       link_is_preconnect_ = rel.is_preconnect;
       link_is_preload_ = rel.is_link_preload;
       link_is_modulepreload_ = rel.is_module_preload;
@@ -747,6 +863,8 @@ class TokenPreloadScanner::StartTagScanner {
     } else if (!integrity_set_ && name == u"integrity") {
       integrity_set_ = true;
       integrity_ = ParseIntegrityAttribute(value, nullptr);
+    } else if (name == u"nonce") {
+      nonce_ = value;
     } else if (name == u"imagesrcset" && !srcset_attribute_value_) {
       srcset_attribute_value_ = value;
     } else if (name == u"imagesizes" && !source_size_set_) {
@@ -907,7 +1025,7 @@ class TokenPreloadScanner::StartTagScanner {
       }
       return true;
     }
-    return false;
+    return link_is_modulepreload_;
   }
 
   bool ShouldPreload(const std::optional<ResourceType>& type) const {
@@ -965,6 +1083,7 @@ class TokenPreloadScanner::StartTagScanner {
   bool referrer_policy_set_ = false;
   FetchReferrerPolicy referrer_policy_ = FetchReferrerPolicy::kDefault;
   bool integrity_set_ = false;
+  std::u16string nonce_;
   bool disabled_ = false;
   IntegrityMetadataSet integrity_;
   bool loading_set_ = false;
@@ -987,11 +1106,15 @@ TokenPreloadScanner::TokenPreloadScanner(Document& document,
               ->features())),
       device_pixel_ratio_(1) {
   if (Window* const window = document.DefaultView()) {
-    media_values_ = MediaValuesFor(window->Start());
+    media_values_ = MediaValuesFor(*window);
     device_pixel_ratio_ = static_cast<float>(window->DevicePixelRatio());
   }
   media_values_.strict_mode = !document.InQuirksMode();
   css_scanner_.SetReferrerPolicy(referrer_policy_);
+  if (Window* const context = document.ContextWindow()) {
+    content_security_policy_ =
+        context->GetContentSecurityPolicy()->GetParsedPolicies();
+  }
 }
 
 TokenPreloadScanner::~TokenPreloadScanner() = default;
@@ -1130,7 +1253,8 @@ void TokenPreloadScanner::Scan(const HtmlToken& token,
       StartTagScanner scanner(tag, media_values_, features_,
                               device_pixel_ratio_, scanner_type_,
                               foreign_content);
-      scanner.ProcessAttributes(token.attributes);
+      scanner.ProcessAttributes(token.attributes,
+                                token.has_duplicate_attribute);
       if (in_picture_ && media_values_.viewport_width) {
         scanner.HandlePictureSourceUrl(picture_data_);
       }
@@ -1155,11 +1279,10 @@ void TokenPreloadScanner::UpdatePredictedBaseUrl(const HtmlToken& token) {
     return;
   }
   const GURL url = document_url_.Resolve(StripHTMLSpaces(*href));
-  // A Page enforces no Content Security Policy's base-uri yet.
-  predicted_base_element_url_ =
-      url.is_valid() && !url.SchemeIs("data") && !url.SchemeIs("javascript")
-          ? url
-          : GURL();
+  const bool is_valid_base_url =
+      url.is_valid() && !url.SchemeIs("data") && !url.SchemeIs("javascript") &&
+      ContentSecurityPolicy::AllowBaseURI(url, content_security_policy_);
+  predicted_base_element_url_ = is_valid_base_url ? url : GURL();
 }
 
 HtmlPreloadScanner::Result::Result() = default;
@@ -1171,7 +1294,8 @@ HtmlPreloadScanner::Result::~Result() = default;
 HtmlPreloadScanner::HtmlPreloadScanner(
     Document& document,
     TokenPreloadScanner::ScannerType scanner_type)
-    : tokenizer_(std::make_unique<HtmlTokenizer>(HtmlTokenizer::Options())),
+    : scripting_flag_(HtmlParserOptions::ForDocument(document).scripting_flag),
+      tokenizer_(std::make_unique<HtmlTokenizer>(HtmlTokenizer::Options())),
       scanner_(document, scanner_type) {}
 
 HtmlPreloadScanner::~HtmlPreloadScanner() = default;
@@ -1191,7 +1315,7 @@ HtmlPreloadScanner::Result HtmlPreloadScanner::Scan(
   while (tokenizer_->NextToken(token)) {
     if (token.type == HtmlToken::Type::kStartTag) {
       if (const std::optional<HtmlTokenizer::State> state =
-              StateForTag(token.name)) {
+              StateForTag(token.name, scripting_flag_)) {
         tokenizer_->SetState(*state);
       }
     }

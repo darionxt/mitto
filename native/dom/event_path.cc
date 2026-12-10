@@ -1,29 +1,203 @@
+// Copyright (C) 2013 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright (C) 2014 Google Inc. All Rights Reserved.
+// Copyright (C) 2010 Google Inc. All Rights Reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+// 1. Redistributions of source code must retain the above copyright
+//    notice, this list of conditions and the following disclaimer.
+// 2. Redistributions in binary form must reproduce the above copyright
+//    notice, this list of conditions and the following disclaimer in the
+//    documentation and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE COMPUTER, INC. ``AS IS'' AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+// PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL APPLE COMPUTER, INC. OR
+// CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+// EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+// PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+// PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
+// OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
 #include "mitto/dom/event_path.h"
 
+#include <utility>
+#include <vector>
+
 #include "base/check.h"
+#include "mitto/bindings/per_isolate_data.h"
+#include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/bindings/runtime_features.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/element.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/event_target.h"
+#include "mitto/dom/html_slot_element.h"
 #include "mitto/dom/node.h"
+#include "mitto/dom/shadow_root.h"
+#include "mitto/dom/slot_assignment.h"
 #include "mitto/dom/window.h"
+#include "v8/include/cppgc/persistent.h"
+#include "v8/include/v8-isolate.h"
 
 namespace mitto {
+
+namespace {
+
+// Whether `feature` is on, or `fallback`, its setting for stable, on an
+// isolate without the bindings' data, such as the tree builder's tests make.
+bool IsFeatureEnabled(bindings::RuntimeFeature feature, bool fallback) {
+  v8::Isolate* const isolate = v8::Isolate::TryGetCurrent();
+  const bindings::RuntimeFeatureSet* const features =
+      isolate ? bindings::PerIsolateData::FeaturesOf(isolate) : nullptr;
+  return features ? features->IsEnabled(feature) : fallback;
+}
+
+// The DOM Standard's get the parent of a shadow root, as Blink's
+// GetShadowRootParent(): its host, but null for an event that is not
+// composed at the root of the tree of `target`, the node that dispatches it.
+Node* ShadowRootParent(ShadowRoot& shadow_root,
+                       const Event* event,
+                       const Node& target) {
+  if (!event || event->Composed() ||
+      &shadow_root != target.ContainingShadowRoot()) {
+    return shadow_root.Host();
+  }
+  return nullptr;
+}
+
+// What each tree of the path of a related target sees of it, by its root.
+using RelatedTargetMap = std::vector<
+    std::pair<cppgc::Persistent<Node>, cppgc::Persistent<EventTarget>>>;
+
+// Blink's FindRelatedNode(): what the tree of `root` sees of the related
+// target, that of the nearest tree that holds it and is on the related
+// target's path, which the trees between learn too.
+EventTarget* FindRelatedNode(Node& root, RelatedTargetMap& map) {
+  std::vector<cppgc::Persistent<Node>> roots;
+  EventTarget* related = nullptr;
+  for (Node* current = &root; current;
+       current = EventPath::ParentTreeScopeOf(*current)) {
+    roots.emplace_back(current);
+    for (const auto& [map_root, target] : map) {
+      if (map_root.Get() == current && target) {
+        related = target.Get();
+        break;
+      }
+    }
+    if (related) {
+      break;
+    }
+  }
+  CHECK(related);
+  for (const cppgc::Persistent<Node>& walked : roots) {
+    map.emplace_back(walked, related);
+  }
+  return related;
+}
+
+// Blink's ShouldStopEventPath(), with the roots of the trees of the event's
+// target and related target.
+bool ShouldStopEventPath(EventTarget& adjusted_target,
+                         EventTarget& adjusted_related_target,
+                         const Node& target_root,
+                         const Node& related_target_root) {
+  if (&adjusted_target != &adjusted_related_target) {
+    return false;
+  }
+  Node* const adjusted_target_node = adjusted_target.ToNode();
+  Node* const adjusted_related_node = adjusted_related_target.ToNode();
+  if (!adjusted_target_node || !adjusted_related_node) {
+    return false;
+  }
+  return &EventPath::TreeScopeRootOf(*adjusted_target_node) != &target_root ||
+         &EventPath::TreeScopeRootOf(*adjusted_related_node) !=
+             &related_target_root;
+}
+
+}  // namespace
 
 TreeScopeEventContext::TreeScopeEventContext(Node& root) : root_(&root) {}
 
 void TreeScopeEventContext::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(root_);
   visitor->Trace(target_);
+  visitor->Trace(related_target_);
+  visitor->Trace(containing_closed_shadow_tree_);
+  children_.Trace(visitor);
+}
+
+bool TreeScopeEventContext::IsUnclosedTreeOf(
+    const TreeScopeEventContext& other) const {
+  // A tree that holds `other`'s, or that no closed shadow tree holds, or that
+  // `other`'s holds with no closed shadow tree between them.
+  if (IsInclusiveAncestorOf(other) || !containing_closed_shadow_tree_) {
+    return true;
+  }
+  if (IsDescendantOf(other)) {
+    return !containing_closed_shadow_tree_->IsDescendantOf(other);
+  }
+  return false;
+}
+
+void TreeScopeEventContext::AddChild(TreeScopeEventContext& child) {
+  children_.push_back(&child);
+}
+
+int TreeScopeEventContext::CalculateTreeOrderAndSetNearestAncestorClosedTree(
+    int order_number,
+    TreeScopeEventContext* nearest_ancestor_closed_tree) {
+  pre_order_ = order_number;
+  containing_closed_shadow_tree_ =
+      root_->IsShadowRoot() && !static_cast<ShadowRoot&>(*root_).IsOpen()
+          ? this
+          : nearest_ancestor_closed_tree;
+  for (TreeScopeEventContext* const child : children_.ToVector()) {
+    order_number = child->CalculateTreeOrderAndSetNearestAncestorClosedTree(
+        order_number + 1, containing_closed_shadow_tree_.Get());
+  }
+  post_order_ = order_number + 1;
+  return order_number + 1;
 }
 
 std::vector<EventTarget*> TreeScopeEventContext::ComposedPath(
     const EventPath& path) const {
-  // Blink's TreeScopeEventContext::EnsureEventPath(). Each node of the path is
-  // in a tree that this one may see, while no tree is closed.
+  // Blink's TreeScopeEventContext::EnsureEventPath(): the nodes of the trees
+  // that this one may see.
   std::vector<EventTarget*> targets;
   targets.reserve(path.size() + 1);
   for (size_t i = 0; i < path.size(); ++i) {
-    targets.push_back(&path.at(i).GetNode());
+    const NodeEventContext& context = path.at(i);
+    if (context.GetTreeScopeEventContext().IsUnclosedTreeOf(*this)) {
+      targets.push_back(&context.GetNode());
+    }
   }
   if (path.HasWindowEventContext()) {
     if (Window* const window = path.GetWindowEventContext().GetWindow()) {
@@ -33,13 +207,14 @@ std::vector<EventTarget*> TreeScopeEventContext::ComposedPath(
   return targets;
 }
 
-NodeEventContext::NodeEventContext(Node& node)
+NodeEventContext::NodeEventContext(Node& node, Node& tree_root)
     : node_(&node),
-      // A node is in a shadow tree only once shadow trees come.
-      invocation_target_in_shadow_tree_(false) {}
+      tree_root_(&tree_root),
+      invocation_target_in_shadow_tree_(tree_root.IsShadowRoot()) {}
 
 void NodeEventContext::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(node_);
+  visitor->Trace(tree_root_);
   visitor->Trace(tree_scope_event_context_);
 }
 
@@ -48,10 +223,13 @@ bool NodeEventContext::CurrentTargetSameAsTarget() const {
 }
 
 void NodeEventContext::HandleLocalEvents(Event& event) const {
+  if (EventTarget* const related_target = RelatedTarget()) {
+    event.SetRelatedTarget(related_target);
+  }
   event.SetTarget(Target());
   event.SetCurrentTarget(node_.Get());
   event.SetInvocationTargetInShadowTree(invocation_target_in_shadow_tree_);
-  node_->FireEventListeners(&event);
+  node_->HandleLocalEvents(event);
 }
 
 WindowEventContext::WindowEventContext(Event& event,
@@ -62,17 +240,27 @@ WindowEventContext::WindowEventContext(Event& event,
   }
   // With ClearTargetOnlyIfInShadowTree, which is on for stable, Blink keeps
   // the target for a top node that is not a document too, which has no
-  // window, but is not in a shadow tree. A Page has no shadow trees yet.
+  // window, but not for one in a shadow tree; without it, for no node but a
+  // document.
   Node& node = top.GetNode();
+  const bool clear_only_in_shadow_tree =
+      IsFeatureEnabled(bindings::RuntimeFeature::kClearTargetOnlyIfInShadowTree,
+                       /*fallback=*/true);
+  if (clear_only_in_shadow_tree ? node.IsInShadowTree()
+                                : !node.IsDocumentNode()) {
+    return;
+  }
   if (node.IsDocumentNode()) {
     window_ = static_cast<Document&>(node).DefaultView();
   }
   target_ = top.Target();
+  related_target_ = top.RelatedTarget();
 }
 
 void WindowEventContext::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(window_);
   visitor->Trace(target_);
+  visitor->Trace(related_target_);
 }
 
 bool WindowEventContext::HandleLocalEvents(Event& event) const {
@@ -81,6 +269,9 @@ bool WindowEventContext::HandleLocalEvents(Event& event) const {
   }
   event.SetTarget(target_.Get());
   event.SetCurrentTarget(window_.Get());
+  if (related_target_) {
+    event.SetRelatedTarget(related_target_.Get());
+  }
   window_->FireEventListeners(&event);
   return true;
 }
@@ -88,6 +279,7 @@ bool WindowEventContext::HandleLocalEvents(Event& event) const {
 EventPath::EventPath(Node& node, Event* event) : node_(&node), event_(event) {
   CalculatePath();
   CalculateAdjustedTargets();
+  CalculateTreeOrder();
 }
 
 void EventPath::Trace(cppgc::Visitor* visitor) const {
@@ -102,22 +294,60 @@ void EventPath::Trace(cppgc::Visitor* visitor) const {
 Node& EventPath::TreeScopeRootOf(const Node& node) {
   // Blink's Node::GetTreeScope(): a node in no shadow tree is in its
   // document's, also while it is not in the document.
+  if (ShadowRoot* const shadow_root = node.ContainingShadowRoot()) {
+    return *shadow_root;
+  }
   return node.GetDocument();
 }
 
 // static
 Node* EventPath::ParentTreeScopeOf(const Node& root) {
-  return nullptr;
+  if (!root.IsShadowRoot()) {
+    return nullptr;
+  }
+  return &TreeScopeRootOf(*static_cast<const ShadowRoot&>(root).Host());
 }
 
 void EventPath::CalculatePath() {
-  // The DOM Standard's get the parent: a node's parent, and nothing past the
-  // root here; the window comes with the window's context. A shadow root's
-  // parent, its host for a composed event, comes with shadow trees.
-  for (Node* current = node_.Get(); current; current = current->ParentNode()) {
-    node_event_contexts_.push_back(
-        bindings::MakeGarbageCollected<NodeEventContext>(*current));
+  // The DOM Standard's get the parent: a host's child's slot, a shadow
+  // root's host unless ShadowRootParent() says otherwise, and any other
+  // node's parent; the window comes with the window's context. The root of
+  // each node's tree changes only where the path goes into a shadow tree or
+  // out of one, so it is worked out there alone.
+  Node* current = node_.Get();
+  Node* root = &TreeScopeRootOf(*current);
+  node_event_contexts_.push_back(
+      bindings::MakeGarbageCollected<NodeEventContext>(*current, *root));
+  while (current) {
+    if (HTMLSlotElement* const slot = slot_assignment::FindSlot(*current)) {
+      // A slot of the shadow tree of the node's parent, a host.
+      root = static_cast<Element*>(current->ParentNode())->GetShadowRoot();
+      current = slot;
+    } else if (current->IsShadowRoot()) {
+      current = ShadowRootParent(static_cast<ShadowRoot&>(*current),
+                                 event_.Get(), *node_);
+      if (current) {
+        root = &TreeScopeRootOf(*current);
+      }
+    } else {
+      current = current->ParentNode();
+    }
+    if (current) {
+      node_event_contexts_.push_back(
+          bindings::MakeGarbageCollected<NodeEventContext>(*current, *root));
+    }
   }
+}
+
+TreeScopeEventContext* EventPath::TreeScopeEventContextOf(
+    const Node& root) const {
+  for (size_t i = 0; i < tree_scope_event_contexts_.size(); ++i) {
+    TreeScopeEventContext* const context = tree_scope_event_contexts_[i];
+    if (&context->Root() == &root) {
+      return context;
+    }
+  }
+  return nullptr;
 }
 
 TreeScopeEventContext* EventPath::EnsureTreeScopeEventContext(
@@ -126,14 +356,11 @@ TreeScopeEventContext* EventPath::EnsureTreeScopeEventContext(
   if (!root) {
     return nullptr;
   }
-  for (size_t i = 0; i < tree_scope_event_contexts_.size(); ++i) {
-    TreeScopeEventContext* const context = tree_scope_event_contexts_[i];
-    if (&context->Root() == root) {
-      if (!context->Target() && current_target) {
-        context->SetTarget(*current_target);
-      }
-      return context;
+  if (TreeScopeEventContext* const context = TreeScopeEventContextOf(*root)) {
+    if (!context->Target() && current_target) {
+      context->SetTarget(*current_target);
     }
+    return context;
   }
   TreeScopeEventContext* const context =
       bindings::MakeGarbageCollected<TreeScopeEventContext>(*root);
@@ -156,13 +383,126 @@ void EventPath::CalculateAdjustedTargets() {
   for (size_t i = 0; i < node_event_contexts_.size(); ++i) {
     NodeEventContext* const context = node_event_contexts_[i];
     Node& current = context->GetNode();
-    Node& root = TreeScopeRootOf(current);
+    Node& root = context->TreeRoot();
     if (&root != last_root) {
       last_context = EnsureTreeScopeEventContext(&current, &root);
     }
     CHECK(last_context);
     context->SetTreeScopeEventContext(*last_context);
     last_root = &root;
+  }
+}
+
+void EventPath::CalculateTreeOrder() {
+  TreeScopeEventContext* root_tree = nullptr;
+  for (TreeScopeEventContext* const context :
+       tree_scope_event_contexts_.ToVector()) {
+    Node* const parent = ParentTreeScopeOf(context->Root());
+    if (!parent) {
+      CHECK(!root_tree);
+      root_tree = context;
+      continue;
+    }
+    TreeScopeEventContext* const parent_context =
+        TreeScopeEventContextOf(*parent);
+    CHECK(parent_context);
+    parent_context->AddChild(*context);
+  }
+  if (root_tree) {
+    root_tree->CalculateTreeOrderAndSetNearestAncestorClosedTree(0, nullptr);
+  }
+}
+
+void EventPath::AdjustForRelatedTarget(Node& target,
+                                       EventTarget* related_target) {
+  Node* const related_node =
+      related_target ? related_target->ToNode() : nullptr;
+  if (!related_node || &target.GetDocument() != &related_node->GetDocument()) {
+    return;
+  }
+  // Blink's RetargetRelatedTarget(): the path of an event at the related
+  // target gives what each of its trees sees of it.
+  RelatedTargetMap map;
+  {
+    EventPath* const related_path =
+        bindings::MakeGarbageCollected<EventPath>(*related_node, nullptr);
+    for (TreeScopeEventContext* const context :
+         related_path->tree_scope_event_contexts_.ToVector()) {
+      map.emplace_back(&context->Root(), context->Target());
+    }
+  }
+  for (TreeScopeEventContext* const context :
+       tree_scope_event_contexts_.ToVector()) {
+    context->SetRelatedTarget(*FindRelatedNode(context->Root(), map));
+  }
+  // Blink's ShrinkForRelatedTarget().
+  const Node& target_root = TreeScopeRootOf(target);
+  const Node& related_root = TreeScopeRootOf(*related_node);
+  for (size_t i = 0; i < size(); ++i) {
+    if (ShouldStopEventPath(*at(i).Target(), *at(i).RelatedTarget(),
+                            target_root, related_root)) {
+      Shrink(i);
+      break;
+    }
+  }
+}
+
+void EventPath::AdjustForReferenceTarget(Node& target, EventTarget* source) {
+  if (!IsFeatureEnabled(bindings::RuntimeFeature::kShadowRootReferenceTarget,
+                        /*fallback=*/true)) {
+    return;
+  }
+  EventTarget* related_target = source;
+  if (Node* const source_node = source ? source->ToNode() : nullptr;
+      source_node &&
+      &Retarget(TreeScopeRootOf(target), *source_node) == &target) {
+    related_target = &target;
+  }
+  AdjustForRelatedTarget(target, related_target);
+}
+
+// static
+Node& EventPath::Retarget(const Node& context_root, Node& target) {
+  Node& target_root = TreeScopeRootOf(target);
+  if (!target_root.IsShadowRoot()) {
+    return target;
+  }
+  // The trees from each up to the document's, compared from the top: the
+  // first of the target's that the context's lacks is the one to leave.
+  std::vector<const Node*> target_roots;
+  std::vector<const Node*> context_roots;
+  for (const Node* root = &target_root; root; root = ParentTreeScopeOf(*root)) {
+    target_roots.push_back(root);
+  }
+  for (const Node* root = &context_root; root;
+       root = ParentTreeScopeOf(*root)) {
+    context_roots.push_back(root);
+  }
+  auto target_it = target_roots.rbegin();
+  auto context_it = context_roots.rbegin();
+  while (target_it != target_roots.rend() &&
+         context_it != context_roots.rend() && *target_it == *context_it) {
+    ++target_it;
+    ++context_it;
+  }
+  // A target that the context's tree holds needs no retargeting.
+  if (target_it == target_roots.rend()) {
+    return target;
+  }
+  // The trees of two documents share none: the host of the target's
+  // outermost shadow tree, as the DOM Standard's retarget gives, where
+  // Blink takes the other document for a shadow root.
+  if (!(*target_it)->IsShadowRoot()) {
+    return *static_cast<const ShadowRoot*>(
+                target_roots[target_roots.size() - 2])
+                ->Host();
+  }
+  return *static_cast<const ShadowRoot*>(*target_it)->Host();
+}
+
+void EventPath::Shrink(size_t size) {
+  while (node_event_contexts_.size() > size) {
+    node_event_contexts_.pop_back();
   }
 }
 

@@ -1,21 +1,14 @@
+// Copyright 2021 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
 #include "mitto/dom/abstract_range.h"
 
 #include "mitto/bindings/v8_abstract_range.h"
 #include "mitto/dom/character_data.h"
-#include "mitto/dom/document.h"
 #include "mitto/dom/node.h"
-#include "mitto/dom/window.h"
 
 namespace mitto {
-
-// static
-bindings::ScriptWrappable* AbstractRange::CreateForKnownGap(
-    const bindings::WrapperTypeInfo& info) {
-  Document* const document = &Window::Current().GetDocument();
-  return bindings::MakeForKnownGap<AbstractRange>(
-      info, bindings::V8AbstractRange::kWrapperTypeInfo, document, 0u, document,
-      0u);
-}
 
 AbstractRange::AbstractRange(Node* start_container,
                              uint32_t start_offset,
@@ -30,6 +23,18 @@ AbstractRange::~AbstractRange() = default;
 
 const bindings::WrapperTypeInfo* AbstractRange::GetWrapperTypeInfo() const {
   return &bindings::V8AbstractRange::kWrapperTypeInfo;
+}
+
+uint32_t AbstractRange::StartOffset() const {
+  return start_offset_;
+}
+
+uint32_t AbstractRange::EndOffset() const {
+  return end_offset_;
+}
+
+bool AbstractRange::Collapsed() const {
+  return start_container_ == end_container_ && start_offset_ == end_offset_;
 }
 
 void AbstractRange::Trace(cppgc::Visitor* visitor) const {

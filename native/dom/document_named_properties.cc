@@ -1,3 +1,31 @@
+// Copyright (C) 2008, 2009, 2011 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
 #include "mitto/dom/document_named_properties.h"
 
 #include <string>
@@ -9,6 +37,7 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_collection.h"
+#include "mitto/dom/html_frame_owner_element.h"
 #include "mitto/dom/window.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-exception.h"
@@ -23,7 +52,7 @@ namespace mitto {
 namespace {
 
 // Blink's GetNamedProperty(): the one element of the name, or the collection
-// of them. An iframe gives its window, which comes with frames.
+// of them, where a lone iframe that holds a frame gives that frame's window.
 v8::Local<v8::Value> GetNamedProperty(v8::Isolate* isolate,
                                       Document& document,
                                       const std::u16string& name) {
@@ -36,7 +65,14 @@ v8::Local<v8::Value> GetNamedProperty(v8::Isolate* isolate,
     return v8::Local<v8::Value>();
   }
   if (length == 1) {
-    return items->Item(0)->ToV8(isolate);
+    Element* const element = items->Item(0);
+    if (element->HasHTMLTagName(u"iframe")) {
+      if (Window* const window =
+              static_cast<HTMLFrameOwnerElement*>(element)->ContentWindow()) {
+        return window->ToV8(isolate);
+      }
+    }
+    return element->ToV8(isolate);
   }
   return items->ToV8(isolate);
 }
@@ -90,13 +126,9 @@ class WindowDocumentScope {
     }
     // A window's wrapper is its context's global proxy from the start, until
     // its frame's next window takes it, whose context is not this window's.
-    v8::Local<v8::Context> context;
-    if (!window->ToV8(isolate())->GetCreationContext(isolate()).ToLocal(
-            &context) ||
-        Window::From(isolate(), context) != window) {
+    if (!window->ContextOfGlobalProxy(isolate()).ToLocal(&context_)) {
       return;
     }
-    context_ = context;
     context_->Enter();
     wrapper_ = document.ToV8(isolate());
   }

@@ -1,3 +1,26 @@
+// Copyright (C) 2013 Google, Inc. All Rights Reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+// 1. Redistributions of source code must retain the above copyright
+//    notice, this list of conditions and the following disclaimer.
+// 2. Redistributions in binary form must reproduce the above copyright
+//    notice, this list of conditions and the following disclaimer in the
+//    documentation and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE INC. ``AS IS'' AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+// PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL APPLE INC. OR
+// CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+// EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+// PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+// PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
+// OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
 // A token of the HTML Standard's tokenizer, which the tree builder consumes:
 // https://html.spec.whatwg.org/multipage/parsing.html#tokenization
 // It holds what Blink's HTMLToken holds, processing instructions included.
@@ -53,8 +76,10 @@ struct HtmlToken {
   std::u16string data;
 
   // A tag's attributes, in the order of the input. A start tag has no two of
-  // the same name: the tokenizer keeps the first.
+  // the same name: the tokenizer keeps the first, and says that it dropped
+  // one, which keeps the element's nonce from counting.
   std::vector<HtmlAttribute> attributes;
+  bool has_duplicate_attribute = false;
   bool self_closing = false;
 
   // A DOCTYPE's identifiers, missing unless it gives them, and its

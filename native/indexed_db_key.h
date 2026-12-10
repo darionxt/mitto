@@ -1,3 +1,8 @@
+// Copyright 2012 The Chromium Authors
+// Copyright 2013 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // IndexedDB's keys, key paths and key ranges, as Blink's common code has them
 // for both a renderer and the browser: a key of an array, a binary, a string,
 // a date or a number, compared as the Indexed Database API compares two keys.

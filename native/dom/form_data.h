@@ -1,9 +1,38 @@
+// Copyright (C) 2010 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
 // The XMLHttpRequest Standard's FormData: a list of entries, each a name and
 // a string or a File, as Blink's FormData keeps them. A Blob that goes in
 // becomes a File named "blob", or the name given, of the same bytes. Its
 // body is multipart/form-data, as Blink's EncodeMultiPartFormData() writes
-// it. `new FormData(form)` is a Known Gap until forms build entry lists
-// (#281): it gives an empty FormData.
+// it. `new FormData(form, submitter)` takes the entry list that the form
+// constructs (html_form_element.h), in UTF-8, the encoding that a hidden
+// input named _charset_ gives.
 //
 // Upstream: third_party/blink/renderer/core/html/forms/form_data.h
 // Upstream: third_party/blink/renderer/core/html/forms/form_data.cc
@@ -13,10 +42,13 @@
 
 #include <optional>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 #include "mitto/bindings/pair_iterable.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/form_data_encoder.h"
 #include "mitto/dom/heap_vector.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
@@ -81,11 +113,18 @@ class FormData final : public bindings::ScriptWrappable {
     std::string ContentType() const;
   };
 
-  // `new FormData(form, submitter)`.
+  // `new FormData(form, submitter)`, as Blink's Create() checks its
+  // arguments: a submitter must be a submit button whose form owner is the
+  // form, and the form must not be constructing its entry list already. It
+  // holds the entries of the list, apart from the FormData that the formdata
+  // event gave.
   static FormData* Create(const std::optional<HTMLFormElement*>& form,
                           HTMLElement* submitter,
                           bindings::ExceptionState& exception_state);
   static FormData* Create();
+  // A copy of `other`'s entries, as Blink's copy constructor makes for
+  // ElementInternals' setFormValue().
+  static FormData* CreateCopy(const FormData& other);
   // The one a Known Gap gives, such as a FormDataEvent's: empty.
   static bindings::ScriptWrappable* CreateForKnownGap(
       const bindings::WrapperTypeInfo& info);
@@ -111,10 +150,31 @@ class FormData final : public bindings::ScriptWrappable {
            const std::optional<std::u16string>& filename);
   bindings::PairIterationSource* CreateIterationSource();
 
+  // An entry of a form's entry list, as Blink's AppendFromElement() adds
+  // it, with each lone surrogate of the name and the value as U+FFFD.
+  void AppendFromElement(const std::u16string& name,
+                         const std::u16string& value);
+  void AppendFromElement(const std::u16string& name, File* file);
+  void AppendFromElement(const std::u16string& name, int value);
+  // The canonical name of the entry list's encoding, which a form's
+  // submission chooses and _charset_ gives, UTF-8 for `new FormData()`.
+  std::u16string EncodingName() const;
+  void SetEncoding(std::string encoding) { encoding_ = std::move(encoding); }
+  // Blink's Encode(): `text` in that encoding, with an XML character
+  // reference for each character that it lacks.
+  std::string Encode(std::u16string_view text) const;
+  // Blink's EncodeFormData(): the entries as an
+  // application/x-www-form-urlencoded or text/plain body, a file entry as its
+  // file's name.
+  std::string EncodeFormData(form_data_encoder::EncodingType type) const;
+
   size_t size() const { return entries_.size(); }
   const Entry* EntryAt(size_t index) const { return entries_[index]; }
 
-  // The entries as a multipart/form-data body, with a new boundary.
+  // The entries as a multipart/form-data body, with a new boundary, their
+  // names, strings and file names in the encoding, which a form's
+  // submission gives the FormData of its formdata event, and UTF-8 for any
+  // other.
   MultipartBody EncodeMultiPartFormData() const;
 
  private:
@@ -125,6 +185,7 @@ class FormData final : public bindings::ScriptWrappable {
   void SetEntry(Entry* entry);
 
   HeapVector<Entry> entries_;
+  std::string encoding_ = "UTF-8";
 };
 
 }  // namespace mitto

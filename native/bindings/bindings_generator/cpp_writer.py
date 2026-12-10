@@ -1,3 +1,8 @@
+# Copyright 2019 The Chromium Authors
+# Copyright 2020 The Chromium Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file of Chromium's source tree.
+
 """Writes the C++ of the bindings for the interfaces that have a C++ class.
 
 For each such interface it writes v8_<name>.h and .cc: a callback for each attribute, operation and constructor, which
@@ -28,7 +33,7 @@ import enum
 from collections.abc import Callable, Iterable
 
 from bindings_generator.cpp_names import file_name, function_name, member_name
-from bindings_generator.cpp_types import Site, TypeMapper, header_of, union_name
+from bindings_generator.cpp_types import TRUSTED_STRING_TYPES, Site, TypeMapper, flat_members, header_of, union_name
 from bindings_generator.errors import UnhandledError
 from bindings_generator.extended_attributes import KNOWN, Role
 from bindings_generator.install_plan import Phase, Property, plan_interface
@@ -70,9 +75,15 @@ __all__ = ["WRITTEN", "ImplementedInterface", "write_bindings"]
 #   anything reaches the object, as the navigator does its connection, which is all that Blink's pending activity adds
 #   for most classes that have it. Blink also keeps a MediaQueryList with change listeners alive while nothing reaches
 #   it, which only a WeakRef or FinalizationRegistry can see; a class with it says in its header what it keeps.
-# - CEReactions: the Runtime has no custom elements, so there are no reactions to run around a call.
-# - CachedAccessor and CachedAttribute: a page sees the same value either way; caching only saves calls.
-# - CrossOrigin: the receiver of a member that a caller of another origin may reach goes unchecked (_receiver_check()).
+# - CEReactions: a CEReactionsScope begins the callback of an operation, an attribute's setter or a named or indexed
+#   property's setter or deleter, as bind_gen's does, so that the custom element reactions that the call queues run
+#   once it returns (custom_element_reactions.h).
+# - CachedAccessor: kWindowProxy's getters are V8's cached accessors, which give what the window's global proxy holds
+#   when a script reads the property, as IDLMemberInstaller makes them (InstallWindowProxyCachedAttribute()); with any
+#   other value, as with CachedAttribute, a page sees the same value either way, and caching only saves calls.
+# - CrossOrigin: the receiver of a member that a caller of another origin may reach goes unchecked (_receiver_check()),
+#   and a window's access check gives such a caller these members alone, through its interceptors
+#   (cross_origin_properties()).
 # - NewObject: the class returns a new object, which Blink only checks.
 # - NoAllocDirectCall: the install plan puts the member where Blink does; V8's fast call itself only saves time.
 # - SameObject: the class keeps the object and returns it on every call, so the bindings keep nothing of their own.
@@ -107,6 +118,9 @@ WRITTEN = frozenset(
         "HTMLConstructor",
         # The iterator's table gives it return(), which the class's iteration source runs (async_iterable.h).
         "HasAsyncIteratorReturnAlgorithm",
+        # V8 takes an instance for code in eval() where TrustedTypesUseCodeLike is on, as a table's instance (template
+        # function).
+        "IsCodeLike",
         # The global object's install function installs the factory function, which the class's bindings write.
         "LegacyFactoryFunction",
         "LegacyFactoryFunction_RaisesException",
@@ -121,7 +135,7 @@ WRITTEN = frozenset(
         "LegacyWindowAlias",
         "NewObject",
         "NoAllocDirectCall",
-        # A Page's window has one context, which is the node's own.
+        # The node goes in the realm of its walker's root's document (_node_wrap_in_own_context()).
         "NodeWrapInOwnContext",
         "NotEnumerable",
         "PutForwards",
@@ -175,7 +189,9 @@ class ImplementedInterface:
             except a reflected attribute that the writer handles itself. "get x" names the getter of attribute x alone.
             An indexed or named property operation that is a Known Gap is not installed at all. One that the class has
             needs more of it: length() for an indexed getter, NamedPropertyEnumerator() and NamedPropertyQuery() for a
-            named one, as Blink's classes have.
+            named one, as Blink's classes have. "x/N" names the overload of operation x that takes N arguments alone:
+            the class has it, and a call with more arguments goes to the Known Gap's callback, as if x were missing, for
+            the overloads that take more, which must be all the others.
         made_by_known_gaps: whether a Known Gap may make an object of the class with nothing given, which its static
             CreateForKnownGap(const WrapperTypeInfo&) makes. Then "constructor" names the constructor in `missing` or
             `implemented` as any member, and a constructor that is a Known Gap makes the class's object that way.
@@ -198,6 +214,18 @@ class ImplementedInterface:
             return True
         return accessor == "get" and f"get {member}" in self.implemented
 
+    def overload_counts(self, member: str) -> frozenset[int]:
+        """The argument counts that "x/N" entries name for operation `member`: the overloads that the class has, while
+        its others stay Known Gaps. Empty when none names it."""
+        if self.implemented is None:
+            return frozenset()
+        counts: set[int] = set()
+        for entry in self.implemented:
+            name, slash, count = entry.rpartition("/")
+            if slash and name == member and count.isdigit():
+                counts.add(int(count))
+        return frozenset(counts)
+
 
 def _check_written(where: str, extended: ExtendedAttributes) -> None:
     for key, _ in extended.entries:
@@ -209,6 +237,16 @@ def _check_written(where: str, extended: ExtendedAttributes) -> None:
 # A call with a receiver makes the wrappers it returns in the receiver's relevant realm, as bind_gen converts a return
 # value with the receiver's ScriptState (per_context_data.h).
 _RECEIVER_REALM = ["const ReceiverRealmScope receiver_realm(isolate, info.This());"]
+# A call that another origin may make, of a member that returns no wrapper of its own, has no receiver's realm to make
+# any in, nor for the scripts that run within it, whose receiver may be a window of another origin. A constructor or a
+# static member, which has no receiver, makes its wrappers and promises in the current realm too, as bind_gen gives it
+# the current ScriptState, even while it runs within a call of another realm's receiver, as from a toString() that such
+# a call's argument conversion runs.
+_CURRENT_REALM = ["const ReceiverRealmScope current_realm(isolate);"]
+
+# The interfaces whose objects give a caller of another origin their [CrossOrigin] members through the interceptors of
+# their access check, as bind_gen's make_cross_origin_property_callbacks_and_install_node() writes them.
+_CROSS_ORIGIN_INTERFACES = frozenset({"Window", "Location"})
 
 
 def condition_test(condition: Condition, where: str) -> str | None:
@@ -453,10 +491,20 @@ class _InterfaceWriter:
         self.implemented_of = implemented_of
         self.constructs: list[ExposedConstruct] = []
         self.known_gap_rows: list[str] = []
+        # Each property's index in known_gap_rows, as member_row() numbers a new row each time it is called.
+        self.known_gap_indexes: dict[Property, int] = {}
+        # The callback that installs each property of the instance template, a getter's for an attribute, by name.
+        self.instance_callbacks: dict[str, tuple[str, Property]] = {}
+        # The setters' callbacks of the attributes that the instance holds, by name.
+        self.instance_setters: dict[str, str] = {}
+        # kCrossOriginAttributeTable, kCrossOriginOperationTable and kCrossOriginProperties, after kKnownGapMembers.
+        self.cross_origin_table: list[str] = []
         self.cls = f"mitto::{interface.name}"
         self.v8_class = f"V8{interface.name}"
         self.callbacks: list[str] = []
         self.callback_names: set[str] = set()
+        # Whether a callback begins with a CEReactionsScope, whose header the source then includes.
+        self.uses_ce_reactions = False
 
     def where(self, member: str) -> str:
         return f"{self.interface.name}.{member}"
@@ -469,14 +517,46 @@ class _InterfaceWriter:
 
     # The callbacks.
 
-    def _receiver(self) -> list[str]:
+    def _receiver(self, member: Attribute | OperationGroup | None = None) -> list[str]:
+        realm = _CURRENT_REALM if member is not None and self._has_no_receivers_realm(member) else _RECEIVER_REALM
         return [
             f"{self.cls}* const impl = ReceiverOf<{self.cls}>(info, {self.v8_class}::kWrapperTypeInfo);",
             "if (!impl) {",
             "  return;",
             "}",
-            *_RECEIVER_REALM,
+            *realm,
         ]
+
+    def _ce_reactions_scope(self, ce_reactions: bool) -> list[str]:
+        """[CEReactions]: the scope that runs the custom element reactions that the call queues once it returns."""
+        if not ce_reactions:
+            return []
+        self.uses_ce_reactions = True
+        return ["CEReactionsScope ce_reactions_scope(isolate);"]
+
+    def _node_wrap_in_own_context(
+        self, member: Attribute | Operation, idl_type: IdlType, where: str
+    ) -> tuple[list[str], list[str]]:
+        """[NodeWrapInOwnContext]: what goes before the call of a member that returns a node and what goes before its
+        result, `result`, is wrapped. Before the call, the realm of the receiver's root's document, where that is
+        another window's, and null without calling the class where that realm has no context, as bind_gen finds the
+        ScriptState of the root's execution context before its return value is defined; before the wrapping, the
+        scope of that realm. Blink names the root root(), on TreeWalker and NodeIterator, the only interfaces that use
+        it."""
+        if "NodeWrapInOwnContext" not in member.extended_attributes:
+            return [], []
+        if self.types.reduce(idl_type).name != "Node":
+            raise UnhandledError(f"{where}: [NodeWrapInOwnContext] on a member that does not return a Node")
+        before_call = [
+            "// [NodeWrapInOwnContext]",
+            "v8::Local<v8::Context> node_context;",
+            "if (!NodeWrapContext(isolate, *impl->Root(), ReceiverRealmScope::CreationContext(isolate))",
+            "         .ToLocal(&node_context)) {",
+            "  info.GetReturnValue().SetNull();",
+            "  return;",
+            "}",
+        ]
+        return before_call, ["const ReceiverRealmScope node_realm(isolate, node_context);"]
 
     def _lenient_receiver(self) -> list[str]:
         """[LegacyLenientThis]: with no signature, a receiver of another kind gets undefined and no error."""
@@ -600,14 +680,38 @@ class _InterfaceWriter:
     def _missing_promise(self, name: str, operation: str, has_receiver: bool) -> str:
         return "&KnownGapPromiseOperation"
 
-    def _known_gap_data(self, property_: Property) -> str:
-        """The data of a property's Known Gap callbacks: its MemberInfo, in this file's table of them."""
+    def _known_gap_index(self, property_: Property) -> int:
+        """The index of a property's MemberInfo in this file's table of them, kKnownGapMembers."""
+        if property_ in self.known_gap_indexes:
+            return self.known_gap_indexes[property_]
         row = member_row(self.interface, property_, self.context)
         if row is None:
             raise UnhandledError(f"{self.where(property_.name)}: a Known Gap without a member")
         if row not in self.known_gap_rows:
             self.known_gap_rows.append(row)
-        return f"DataOfMember(isolate, kKnownGapMembers[{self.known_gap_rows.index(row)}])"
+        self.known_gap_indexes[property_] = self.known_gap_rows.index(row)
+        return self.known_gap_indexes[property_]
+
+    def _reads_its_member(self, group: OperationGroup, callback: str) -> bool:
+        """Whether an operation's callback reads its member's table entry, as a Known Gap's does, and so does one whose
+        overloads that no "x/N" names go to the Known Gap's callback."""
+        return callback.startswith("&KnownGap") or bool(self.implemented.overload_counts(group.name))
+
+    def _known_gap_data(self, property_: Property) -> str:
+        """The data of a property's Known Gap callbacks: its MemberInfo, in this file's table of them."""
+        return f"DataOfMember(isolate, kKnownGapMembers[{self._known_gap_index(property_)}])"
+
+    def _has_length(self) -> bool:
+        """Whether the class has the length that an indexed getter needs: the interface's own, or that of the nearest
+        interface it inherits from that has one, such as HTMLCollection's for HTMLFormControlsCollection, whose class
+        it inherits."""
+        interface: Interface | None = self.interface
+        while interface is not None:
+            if any(attribute.name == "length" for attribute in interface.attributes):
+                implemented = self.implemented_of(interface.name)
+                return implemented is not None and implemented.has_behaviour("length", "get")
+            interface = None if interface.parent is None else self.context.interfaces[interface.parent]
+        return False
 
     def _is_element(self) -> bool:
         """Whether the interface is Element or inherits from it."""
@@ -625,7 +729,7 @@ class _InterfaceWriter:
             return attribute.name not in self.implemented.missing
         return self.implemented.has_behaviour(attribute.name, accessor)
 
-    # A read-only maplike or setlike declaration with behaviour.
+    # A read-only maplike or setlike declaration with behaviour, or a setlike with delete() and clear().
 
     def _collection_with_behaviour(self) -> CollectionLike | None:
         """The interface's maplike or setlike declaration, when its class names it: the writer writes its members, which
@@ -649,10 +753,64 @@ class _InterfaceWriter:
         if collection.kind not in (self.implemented.implemented or ()):
             return None
         if collection.kind not in ("maplike", "setlike") or collection.value_type is None:
-            raise UnhandledError(f"{where}: the C++ writer handles the behaviour of read-only maplike and setlike only")
-        if any(group.name in ("set", "add", "delete", "clear") for group in collection.operation_groups):
-            raise UnhandledError(f"{where}: the C++ writer handles the behaviour of read-only maplike and setlike only")
+            raise UnhandledError(
+                f"{where}: the C++ writer handles read-only maplike and setlike, and setlike's delete() and clear()"
+            )
+        # A setlike that defines add() itself, as CustomStateSet does, may have the delete() and clear() that it adds.
+        writable = ("set", "add") if collection.kind == "setlike" else ("set", "add", "delete", "clear")
+        if any(group.name in writable for group in collection.operation_groups):
+            raise UnhandledError(
+                f"{where}: the C++ writer handles read-only maplike and setlike, and setlike's delete() and clear()"
+            )
         return collection
+
+    @staticmethod
+    def _is_writable_setlike(collection: CollectionLike) -> bool:
+        """Whether it is a setlike with delete() and clear(), whose items change while a page iterates them."""
+        return collection.kind == "setlike" and any(
+            group.name in ("delete", "clear") for group in collection.operation_groups
+        )
+
+    def _writable_setlike_member(
+        self, collection: CollectionLike, name: str, member: Attribute | OperationGroup
+    ) -> str:
+        """The callback of one member of a setlike with delete() and clear(), as bind_gen's: size and has() read the
+        class's size() and Has(), delete() and clear() call its DeleteForBinding() and ClearForBinding(), and
+        entries(), keys(), values() and forEach() go over the class's CreateIterationSource(), which gives each value
+        as its own key and sees the changes made meanwhile, as Blink's setlike iterators do."""
+        where = f"{collection.kind} of {self.interface.name}"
+        body = self._receiver()
+        if isinstance(member, Attribute):
+            size = self.types.to_v8(member.idl_type, "static_cast<uint32_t>(impl->size())")
+            return self._add_callback(name, [*body, f"info.GetReturnValue().Set({size});"])
+        if member.name in ("entries", "keys", "values"):
+            kind = {"entries": "kKeyValue", "keys": "kKey", "values": "kValue"}[member.name]
+            assert collection.iterator is not None
+            body += [
+                "const v8::Local<v8::Context> context = ReceiverRealmScope::CreationContext(isolate);",
+                "v8::Local<v8::Value> iterator;",
+                f"if (NewPairIterator(context, V8{collection.iterator}::kWrapperTypeInfo,",
+                f"                    impl->CreateIterationSource(), PairIterationKind::{kind})",
+                "        .ToLocal(&iterator)) {",
+                "  info.GetReturnValue().Set(iterator);",
+                "}",
+            ]
+            return self._add_callback(name, body)
+        operation = member.only_overload(f"{where}: {member.name}()")
+        body.append(self._exception_state())
+        conversions, passed = self._arguments(operation.arguments[:1], f"operation {self.where(member.name)}")
+        body += conversions
+        if member.name == "forEach":
+            body.append(f"impl->CreateIterationSource()->ForEach(isolate, {passed[0]}, info[1], info.This());")
+        elif member.name == "has":
+            body.append(f"info.GetReturnValue().Set(impl->Has({passed[0]}));")
+        elif member.name == "delete":
+            body.append(f"info.GetReturnValue().Set(impl->DeleteForBinding({passed[0]}));")
+        elif member.name == "clear":
+            body.append("impl->ClearForBinding();")
+        else:
+            raise UnhandledError(f"{where}: the C++ writer does not handle {member.name}()")
+        return self._add_callback(name, body)
 
     def _collection_items(self, collection: CollectionLike, where: str) -> tuple[str, list[str], str, str]:
         """The loop over the class's items, the statements that start it, and the V8 values of each item's key and
@@ -677,8 +835,10 @@ class _InterfaceWriter:
         body = [*self._receiver(), self._exception_state()]
         conversions, passed = self._arguments(operation.arguments, f"operation {self.where(member.name)}")
         body += conversions
+        # The iterator is of the receiver's realm, as bind_gen makes it with the receiver's ScriptState, so that its
+        # steps make their promises there too.
         body += [
-            "const v8::Local<v8::Context> context = isolate->GetCurrentContext();",
+            "const v8::Local<v8::Context> context = ReceiverRealmScope::CreationContext(isolate);",
             "AsyncIterationSourceBase* const source =",
             f"    impl->CreateAsyncIterationSource({', '.join([*passed, 'exception_state'])});",
             "if (exception_state.HadException()) {",
@@ -721,7 +881,7 @@ class _InterfaceWriter:
         return self._add_callback(name, body)
 
     def _collection_member(self, collection: CollectionLike, name: str, member: Attribute | OperationGroup) -> str:
-        """The callback of one member of a read-only maplike or setlike declaration with behaviour, or of a value async
+        """The callback of one member of a maplike or setlike declaration with behaviour, or of a value async
         iterable's or a pair iterable's."""
         where = f"{collection.kind} of {self.interface.name}"
         if collection.kind == "async iterable":
@@ -730,6 +890,8 @@ class _InterfaceWriter:
         if collection.kind == "iterable":
             assert isinstance(member, OperationGroup)
             return self._pair_iterable_member(collection, name, member)
+        if self._is_writable_setlike(collection):
+            return self._writable_setlike_member(collection, name, member)
         loop, _, key, value = self._collection_items(collection, where)
         if isinstance(member, Attribute):
             # size
@@ -759,11 +921,14 @@ class _InterfaceWriter:
         conversions, passed = self._arguments(operation.arguments[:1], f"operation {self.where(member.name)}")
         body += conversions
         if member.name == "forEach":
-            # Web IDL's forEach(): the callback with the value, the key and the object, for each item in order.
+            # Web IDL's forEach(): the callback with the value, the key and the object, for each item in order, while
+            # it is still runnable, as Blink's generated callback checks it each time.
             body += [
+                "const v8::Local<v8::Context> incumbent = isolate->GetIncumbentContext();",
                 loop,
                 f"  v8::Local<v8::Value> arguments[] = {{{value}, {key}, info.This()}};",
-                f"  if ({passed[0]}->Call(context, info[1], 3, arguments).IsEmpty()) {{",
+                f"  if (!CheckCallbackRunnable(isolate, {passed[0]}, incumbent) ||",
+                f"      {passed[0]}->Call(context, info[1], 3, arguments).IsEmpty()) {{",
                 "    return;",
                 "  }",
                 "}",
@@ -820,14 +985,26 @@ class _InterfaceWriter:
             )
         cpp_name = self.method_name(attribute)
         return_type = self.types.return_type(attribute.idl_type, where)
-        receiver = self._receiver()
+        receiver = self._receiver(attribute)
         if self.types.reduce(attribute.idl_type).kind is TypeKind.PROMISE:
             # Web IDL: an error in the getter of a promise attribute rejects the promise it gives, as for an operation
             # that returns one, so a receiver of another kind gives a rejected promise, as bind_gen's getter does.
             receiver = ["ExceptionToRejectPromiseScope reject_promise_scope(info);", *self._promise_receiver()]
         raises = attribute.extended_attributes.values_of("RaisesException")
+        before_call, before_wrap = self._node_wrap_in_own_context(attribute, attribute.idl_type, where)
         if "RaisesException" not in attribute.extended_attributes or (raises and "Getter" not in raises):
             call = f"impl->{cpp_name}()"
+            if before_call:
+                return self._add_callback(
+                    name,
+                    [
+                        *receiver,
+                        *before_call,
+                        f"{return_type} result = {call};",
+                        *before_wrap,
+                        f"info.GetReturnValue().Set({self.types.to_v8(attribute.idl_type, 'result')});",
+                    ],
+                )
             return self._add_callback(
                 name, [*receiver, f"info.GetReturnValue().Set({self.types.to_v8(attribute.idl_type, call)});"]
             )
@@ -835,11 +1012,13 @@ class _InterfaceWriter:
             name,
             [
                 *receiver,
+                *before_call,
                 self._exception_state(),
                 f"{return_type} result = impl->{cpp_name}(exception_state);",
                 "if (exception_state.HadException()) {",
                 "  return;",
                 "}",
+                *before_wrap,
                 f"info.GetReturnValue().Set({self.types.to_v8(attribute.idl_type, 'result')});",
             ],
         )
@@ -853,11 +1032,12 @@ class _InterfaceWriter:
         self.types.return_type(attribute.idl_type, where)
         value = self.types.to_v8(attribute.idl_type, f"{self.cls}::{self.method_name(attribute)}()")
         if "SaveSameObject" not in attribute.extended_attributes:
-            return self._add_callback(name, [f"info.GetReturnValue().Set({value});"])
+            return self._add_callback(name, [*_CURRENT_REALM, f"info.GetReturnValue().Set({value});"])
         key = f"mitto:{self.interface.name}.{attribute.name}"
         return self._add_callback(
             name,
             [
+                *_CURRENT_REALM,
                 "const v8::Local<v8::Context> context = isolate->GetCurrentContext();",
                 "const v8::Local<v8::Private> key =",
                 f'    v8::Private::ForApi(isolate, v8::String::NewFromUtf8Literal(isolate, "{key}"));',
@@ -954,7 +1134,11 @@ class _InterfaceWriter:
         if attribute.is_readonly:
             raise UnhandledError(f"{where}: the C++ writer does not handle setters of read-only attributes")
         site = Site(fail="return;")
-        body = [*self._receiver(), self._exception_state()]
+        body = [
+            *self._ce_reactions_scope("CEReactions" in extended),
+            *self._receiver(),
+            self._exception_state(),
+        ]
         if reflected is not None and checks_setter_arguments(attribute, self._is_element()):
             body += [
                 "if (info.Length() < 1) {",
@@ -983,17 +1167,19 @@ class _InterfaceWriter:
 
     def _reachable_overloads(self, group: OperationGroup) -> list[Operation]:
         """The overloads that a call can choose: not one that needs an object of an interface without a class."""
-        return [
-            overload
-            for overload in group.overloads
-            if all(
-                argument.is_optional
-                or argument.is_variadic
-                or argument.idl_type.nullable
-                or self.types.can_hold_a_value(argument.idl_type)
-                for argument in overload.arguments
-            )
-        ]
+        return _fold_trusted_overloads(
+            [
+                overload
+                for overload in group.overloads
+                if all(
+                    argument.is_optional
+                    or argument.is_variadic
+                    or argument.idl_type.nullable
+                    or self.types.can_hold_a_value(argument.idl_type)
+                    for argument in overload.arguments
+                )
+            ]
+        )
 
     def _overloads_by_type(
         self, overloads: list[Operation], where: str, count: int | None = None
@@ -1001,7 +1187,8 @@ class _InterfaceWriter:
         """For two overloads that take the same arguments but one, which is a string in one and a callback function, as
         setTimeout() has, a dictionary, as CookieStore's get() has, a sequence, as PresentationRequest's constructor
         has, or an interface, as FormData's append() has, in the other, or a sequence in one and a dictionary in the
-        other, as MessagePort's postMessage() has, or two interfaces, as URL's createObjectURL() has: the
+        other, as MessagePort's postMessage() has, or an interface in one and a dictionary in the other, as
+        setHTMLUnsafe() has, or two interfaces, as URL's createObjectURL() has: the
         statements before the test of Web IDL's overload resolution that chooses the other overload for the value given
         there, the test, the statements after the overload it chooses, and the two overloads, the one that the test
         chooses first. With `count`, only the first `count` arguments of each are compared, for a call given that
@@ -1068,6 +1255,31 @@ class _InterfaceWriter:
                 return None
             self.types.used_interfaces.add(interface_type.name)
             chosen_kind, test = TypeKind.INTERFACE, f"V8{interface_type.name}::ToWrappable(isolate, info[{index}])"
+        elif kinds == {TypeKind.INTERFACE, TypeKind.DICTIONARY}:
+            # An object of an interface that has a class chooses it, as setHTMLUnsafe() takes a
+            # TrustedHTMLParserOptions, undefined, null and any other object the dictionary, and nothing else either,
+            # which fails overload resolution, as bind_gen's dispatcher tests them. An optional interface argument,
+            # which undefined would choose, is not handled.
+            interface_argument = next(
+                overload.arguments[index]
+                for overload in overloads
+                if self.types.reduce(overload.arguments[index].idl_type).kind is TypeKind.INTERFACE
+            )
+            interface_type = self.types.reduce(interface_argument.idl_type)
+            if (
+                interface_argument.is_optional
+                or interface_type.nullable
+                or not self.types.has_class(interface_type.name)
+            ):
+                return None
+            self.types.used_interfaces.add(interface_type.name)
+            chosen_kind, test = TypeKind.INTERFACE, f"V8{interface_type.name}::ToWrappable(isolate, info[{index}])"
+            after = [
+                f"if (!info[{index}]->IsNullOrUndefined() && !info[{index}]->IsObject()) {{",
+                '  exception_state.ThrowTypeError("Overload resolution failed.");',
+                "  return;",
+                "}",
+            ]
         elif kinds == {TypeKind.INTERFACE}:
             # Two interfaces that have classes, as URL's createObjectURL() takes a Blob or a MediaSource: an object of
             # the first chooses the first, one of the second the second, and anything else, null among it, fails
@@ -1105,9 +1317,12 @@ class _InterfaceWriter:
         if return_type == "void":
             body.append(f"{call};")
         else:
+            before_call, before_wrap = self._node_wrap_in_own_context(operation, operation.return_type, where)
+            body += before_call
             body.append(f"{return_type} result = {call};")
             if raises:
                 body += ["if (exception_state.HadException()) {", "  return;", "}"]
+            body += before_wrap
             body.append(f"info.GetReturnValue().Set({self.types.to_v8(operation.return_type, 'result')});")
         return body
 
@@ -1117,12 +1332,18 @@ class _InterfaceWriter:
         collection = self._collection_with_behaviour()
         if collection is not None and group in collection.operation_groups:
             return self._collection_member(collection, name, group)
-        if not self.implemented.has_behaviour(group.name):
+        counts = self.implemented.overload_counts(group.name)
+        if not counts and not self.implemented.has_behaviour(group.name):
             if self.returns_promise(group):
                 return self._missing_promise(name, group.name, has_receiver=not group.is_static)
             return self._missing(name, has_receiver=not group.is_static)
-        body: list[str] = []
+        body: list[str] = self._ce_reactions_scope(
+            any("CEReactions" in overload.extended_attributes for overload in group.overloads)
+        )
         overloads = self._reachable_overloads(group)
+        if counts:
+            overloads, forward = self._named_overloads(group, overloads, counts, where)
+            body += forward
         if not overloads:
             raise UnhandledError(f"{where}: no overload of {group.name}() can be called")
         # What goes after the check of how many arguments the call has, for overloads.
@@ -1135,14 +1356,47 @@ class _InterfaceWriter:
                 deferred_receiver = self._promise_receiver()
             elif not group.is_static:
                 body += self._promise_receiver()
+            else:
+                body += _CURRENT_REALM
         elif not group.is_static:
-            body += self._receiver()
+            body += self._receiver(group)
+        else:
+            body += _CURRENT_REALM
         body.append(self._exception_state())
         if len(overloads) == 1:
             body += self._call(overloads[0], where, check_length=True)
             return self._add_callback(name, body)
         body += self._dispatch(overloads, group.name, where, self._call, deferred_receiver)
         return self._add_callback(name, body)
+
+    def _named_overloads(
+        self, group: OperationGroup, overloads: list[Operation], counts: frozenset[int], where: str
+    ) -> tuple[list[Operation], list[str]]:
+        """For an operation whose "x/N" entries name some of its overloads: those overloads, and the statements that
+        send a call with more arguments to the Known Gap's callback, which resolves the other overloads, all of which
+        take more, as Web IDL's overload resolution would for that many."""
+        named = [overload for overload in overloads if len(overload.arguments) in counts]
+        others = [overload for overload in group.overloads if len(overload.arguments) not in counts]
+        most = max(counts)
+        if (
+            len(named) != len(counts)
+            or not others
+            or any(
+                argument.is_optional or argument.is_variadic for overload in named for argument in overload.arguments
+            )
+            # Each of the others needs more arguments than the named ones take, counting only what it requires.
+            or any(
+                sum(1 for argument in overload.arguments if not argument.is_optional and not argument.is_variadic)
+                <= most
+                for overload in others
+            )
+        ):
+            raise UnhandledError(
+                f"{where}: the overloads that {group.name}/N names must take fewer arguments than the rest"
+            )
+        callback = "KnownGapPromiseOperation" if self.returns_promise(group) else "KnownGapOperation"
+        forward = [f"if (info.Length() > {most}) {{", f"  {callback}(info);", "  return;", "}"]
+        return named, forward
 
     def _dispatch(
         self,
@@ -1180,15 +1434,36 @@ class _InterfaceWriter:
         by_count = self._dispatch_by_count(overloads, where, call, deferred_receiver)
         if by_count is not None:
             return by_count
-        # Web IDL's overload resolution, for overloads that differ in how many arguments they take: the one that takes
-        # the most of those given.
-        counts = [len(overload.arguments) for overload in overloads]
-        if len(set(counts)) != len(counts) or any(
+        # Web IDL's overload resolution, for overloads with no optional arguments: those that take the most of the
+        # arguments given, and of two that take as many, as setHTMLUnsafe()'s with options do, the one that the type at
+        # their distinguishing argument chooses.
+        if any(
             argument.is_optional or argument.is_variadic for overload in overloads for argument in overload.arguments
         ):
             raise UnhandledError(f"{where}: the C++ writer does not handle these overloads of {name}()")
-        ordered = sorted(overloads, key=lambda overload: len(overload.arguments), reverse=True)
-        fewest = len(ordered[-1].arguments)
+        by_length: dict[int, list[Operation]] = {}
+        for overload in overloads:
+            by_length.setdefault(len(overload.arguments), []).append(overload)
+        calls_by_length: dict[int, list[str]] = {}
+        for length, takers in by_length.items():
+            if len(takers) == 1:
+                calls_by_length[length] = call(takers[0], where, False)
+                continue
+            by_type = self._overloads_by_type(takers, where)
+            if by_type is None:
+                raise UnhandledError(f"{where}: the C++ writer does not handle these overloads of {name}()")
+            before, test, after, chosen_overload, other_overload = by_type
+            calls_by_length[length] = [
+                *before,
+                f"if ({test}) {{",
+                *_indent(call(chosen_overload, where, False)),
+                "  return;",
+                "}",
+                *after,
+                *call(other_overload, where, False),
+            ]
+        lengths = sorted(calls_by_length, reverse=True)
+        fewest = lengths[-1]
         if fewest:
             body += [
                 f"if (info.Length() < {fewest}) {{",
@@ -1197,11 +1472,11 @@ class _InterfaceWriter:
                 "}",
             ]
         body += deferred_receiver
-        for overload in ordered[:-1]:
-            body += [f"if (info.Length() >= {len(overload.arguments)}) {{"]
-            body += _indent(call(overload, where, False))
+        for length in lengths[:-1]:
+            body += [f"if (info.Length() >= {length}) {{"]
+            body += _indent(calls_by_length[length])
             body += ["  return;", "}"]
-        body += call(ordered[-1], where, False)
+        body += calls_by_length[fewest]
         return body
 
     def _dispatch_by_count(
@@ -1212,9 +1487,9 @@ class _InterfaceWriter:
         deferred_receiver: list[str],
     ) -> list[str] | None:
         """Web IDL's overload resolution for two overloads with optional arguments whose numbers of arguments overlap, as
-        Window's postMessage() has: by how many arguments the call gives, as the effective overload set has them, then
-        by type at the distinguishing argument where both take that many, as bind_gen's dispatcher does. None for any
-        other overloads."""
+        Window's postMessage() has, or leave a number between them that neither takes, as setRangeText() has: by how
+        many arguments the call gives, as the effective overload set has them, then by type at the distinguishing
+        argument where both take that many, as bind_gen's dispatcher does. None for any other overloads."""
         if len(overloads) != 2 or any(
             argument.is_variadic for overload in overloads for argument in overload.arguments
         ):
@@ -1239,7 +1514,15 @@ class _InterfaceWriter:
         for count in range(most, fewest - 1, -1):
             takers = [overload for overload in overloads if required(overload) <= count <= len(overload.arguments)]
             if not takers:
-                return None
+                # A count that neither takes, as setRangeText()'s 2 between its overloads of 1 and of 3 or 4, fails
+                # overload resolution, as bind_gen's dispatcher falls through to "Overload resolution failed.".
+                body += [
+                    f"if (info.Length() == {count}) {{",
+                    '  exception_state.ThrowTypeError("Overload resolution failed.");',
+                    "  return;",
+                    "}",
+                ]
+                continue
             if len(takers) == 1:
                 calls = call(takers[0], where, False)
             else:
@@ -1282,9 +1565,10 @@ class _InterfaceWriter:
             raise UnhandledError(f"{where}: no overload of the constructor can be called")
         if len(overloads) == 1 and "HTMLConstructor" in overloads[0].extended_attributes:
             _check_written(where, overloads[0].extended_attributes)
-            # V8HTMLConstructor::HtmlConstructor(): with no custom element defined for new.target, it throws.
-            body.append('ThrowTypeError(isolate, "Illegal constructor");')
+            # V8HTMLConstructor::HtmlConstructor(), which the DOM's custom elements answer (interface_table.h).
+            body += [*_CURRENT_REALM, f"RunHTMLConstructor(info, {self.v8_class}::kWrapperTypeInfo);"]
             return self._add_callback(name, body)
+        body += _CURRENT_REALM
         body.append(self._exception_state())
         if len(overloads) == 1:
             body += self._construct(overloads[0], where, True)
@@ -1330,6 +1614,7 @@ class _InterfaceWriter:
             "  ThrowTypeError(isolate, ExceptionMessages::ConstructorCalledAsFunction());",
             "  return;",
             "}",
+            *_CURRENT_REALM,
             self._exception_state(),
         ]
 
@@ -1434,8 +1719,7 @@ class _InterfaceWriter:
         fields = ["nullptr", "nullptr", "nullptr", "nullptr", "nullptr"]
         flags: list[str] = []
         if indexed is not None:
-            has_length = any(attribute.name == "length" for attribute in interface.attributes)
-            if not has_length or not self.implemented.has_behaviour("length", "get"):
+            if not self._has_length():
                 raise UnhandledError(f"indexed getter of {interface.name}: the C++ writer needs the class's length")
             return_type, call = self._getter_call(indexed, "index")
             self.callbacks.append(
@@ -1473,8 +1757,8 @@ class _InterfaceWriter:
                 flags.append("kIndexedGetterHasSideEffects")
         if named is not None:
             where = f"named getter of {interface.name}"
-            if "NotEnumerable" in named.operation.extended_attributes:
-                raise UnhandledError(f"{where}: the C++ writer does not handle [NotEnumerable]")
+            # A [NotEnumerable] named getter gives no names: bind_gen writes no query or enumerator for it.
+            not_enumerable = "NotEnumerable" in named.operation.extended_attributes
             return_type, call = self._getter_call(named, "name")
             reduced = self.types.reduce(return_type)
             # Blink's test of whether the class has the named property: what its getter gives says so.
@@ -1483,6 +1767,9 @@ class _InterfaceWriter:
                 reduced.kind is TypeKind.INTERFACE
                 or (reduced.kind is TypeKind.STRING and reduced.nullable)
                 or (reduced.kind is TypeKind.UNION and reduced.nullable)
+                # Blink's getter gives an empty Ret for none, as HTMLFormElement's (RadioNodeList or Element) does; the
+                # class gives null.
+                or self.types.is_union_of_classes(reduced)
             ):
                 not_found = "!result"
             elif reduced.kind is TypeKind.STRING:
@@ -1515,21 +1802,30 @@ class _InterfaceWriter:
                     ]
                 )
             )
+            names = [
+                "std::vector<std::u16string> NamedPropertyNames(v8::Isolate* isolate, v8::Local<v8::Object> holder) {",
+                "  return HolderOf(isolate, holder)->NamedPropertyEnumerator();",
+                "}",
+                "",
+            ]
             self.callbacks.append(
                 "\n".join(
                     [
-                        "std::vector<std::u16string> NamedPropertyNames(v8::Isolate* isolate, v8::Local<v8::Object> holder) {",
-                        "  return HolderOf(isolate, holder)->NamedPropertyEnumerator();",
-                        "}",
-                        "",
+                        *([] if not_enumerable else names),
                         "bool NamedPropertyQuery(v8::Isolate* isolate, v8::Local<v8::Object> holder, const std::u16string& name) {",
                         "  return HolderOf(isolate, holder)->NamedPropertyQuery(name);",
                         "}",
                     ]
                 )
             )
-            fields[2:5] = ["&NamedPropertyGetter", "&NamedPropertyNames", "&NamedPropertyQuery"]
-            if "LegacyUnenumerableNamedProperties" in interface.extended_attributes:
+            fields[2:5] = [
+                "&NamedPropertyGetter",
+                "nullptr" if not_enumerable else "&NamedPropertyNames",
+                "&NamedPropertyQuery",
+            ]
+            # Blink's is_named_property_enumerable: neither [LegacyUnenumerableNamedProperties] nor a [NotEnumerable]
+            # getter.
+            if "LegacyUnenumerableNamedProperties" in interface.extended_attributes or not_enumerable:
                 flags.append("kNamedPropertiesUnenumerable")
             if "LegacyOverrideBuiltIns" in interface.extended_attributes:
                 flags.append("kNamedPropertiesOverrideBuiltIns")
@@ -1538,6 +1834,10 @@ class _InterfaceWriter:
         setter_fields = ["nullptr", "nullptr", "nullptr"]
         if named_setter is not None:
             setter_fields[0] = self._named_setter(named_setter)
+            # bind_gen's make_named_property_setter_callback() and definer: these interfaces abuse named properties,
+            # so their setter intercepts no assignment and their definer no definition.
+            if interface.name in _ABUSING_NAMED_PROPERTIES:
+                flags.append("kNamedPropertiesAbused")
         if named_deleter is not None:
             setter_fields[1] = self._named_deleter(named_deleter)
         if indexed_setter is not None:
@@ -1576,11 +1876,13 @@ class _InterfaceWriter:
         passed = ["name", "property_value"]
         if "RaisesException" in operation.extended_attributes:
             passed.append("exception_state")
+        scope = self._ce_reactions_scope("CEReactions" in operation.extended_attributes)
         self.callbacks.append(
             "\n".join(
                 [
                     "void NamedPropertySetter(v8::Isolate* isolate, v8::Local<v8::Object> holder,",
                     "                         const std::u16string& name, v8::Local<v8::Value> value) {",
+                    *_indent(scope),
                     "  ExceptionState exception_state(isolate);",
                     *_indent(conversion),
                     f"  HolderOf(isolate, holder)->{self._special_method(special)}({', '.join(passed)});",
@@ -1602,11 +1904,13 @@ class _InterfaceWriter:
         passed = ["index", "property_value"]
         if "RaisesException" in operation.extended_attributes:
             passed.append("exception_state")
+        scope = self._ce_reactions_scope("CEReactions" in operation.extended_attributes)
         self.callbacks.append(
             "\n".join(
                 [
                     "void IndexedPropertySetter(v8::Isolate* isolate, v8::Local<v8::Object> holder,",
                     "                           uint32_t index, v8::Local<v8::Value> value) {",
+                    *_indent(scope),
                     "  ExceptionState exception_state(isolate);",
                     *_indent(conversion),
                     f"  HolderOf(isolate, holder)->{self._special_method(special)}({', '.join(passed)});",
@@ -1634,11 +1938,13 @@ class _InterfaceWriter:
             if raises
             else [f"  return {call}(name);"]
         )
+        scope = self._ce_reactions_scope("CEReactions" in special.operation.extended_attributes)
         self.callbacks.append(
             "\n".join(
                 [
                     "bool NamedPropertyDeleter(v8::Isolate* isolate, v8::Local<v8::Object> holder,",
                     "                          const std::u16string& name) {",
+                    *_indent(scope),
                     *body,
                     "}",
                 ]
@@ -1664,7 +1970,9 @@ class _InterfaceWriter:
         if isinstance(member, Attribute):
             behaviour = self._has_attribute_behaviour(member, "get")
         elif isinstance(member, OperationGroup):
-            behaviour = self.implemented.has_behaviour(member.name)
+            behaviour = self.implemented.has_behaviour(member.name) or bool(
+                self.implemented.overload_counts(member.name)
+            )
         else:
             behaviour = True
         if member is not None and not isinstance(member, ExposedConstruct) and behaviour:
@@ -1758,9 +2066,20 @@ class _InterfaceWriter:
                 # class's, rejects for a receiver of another kind, as bind_gen's make_check_receiver() and its promise
                 # scope do.
                 signature = "v8::Local<v8::Signature>()"
+            if member.extended_attributes.value_of("CachedAccessor") == "kWindowProxy":
+                if on_objects or data:
+                    raise UnhandledError(
+                        f"{self._member_where(property_)}: [CachedAccessor=kWindowProxy] per context or as a Known Gap"
+                    )
+                install = "InstallWindowProxyCachedAttribute"
+            if property_.target == "instance" and not on_objects:
+                self.instance_callbacks[member.name] = (getter, property_)
+                if property_.setter:
+                    self.instance_setters[member.name] = setter
             return [
                 f"{install}({first}, {target}, {signature}, {_quote(member.name)}, kInterfaceName, {getter}, "
-                f"{setter}, {attributes}, {side_effect}, {self._receiver_check(property_)}{data});"
+                f"{setter}, {attributes}, {side_effect}, {self._receiver_check(property_)}, "
+                f"{self._setter_check(property_)}{data});"
             ]
         if isinstance(member, Constant):
             if on_objects:
@@ -1772,9 +2091,16 @@ class _InterfaceWriter:
             return [f"InstallConstant(isolate, {target}, {_quote(member.name)}, {member.value});"]
         if isinstance(member, OperationGroup):
             callback = self.operation(member)
+            if property_.target == "instance" and not on_objects:
+                self.instance_callbacks[member.name] = (callback, property_)
             install = "InstallOperationOnObject" if on_objects else "InstallOperation"
             first = "isolate, context" if on_objects else "isolate"
-            data = f", {self._known_gap_data(property_)}" if callback.startswith("&KnownGap") else ""
+            data = f", {self._known_gap_data(property_)}" if self._reads_its_member(member, callback) else ""
+            if counts := self.implemented.overload_counts(member.name):
+                # The listing says which overloads the class has.
+                key = (self.interface.name, property_.target, property_.name)
+                taken = ", ".join(str(count) for count in sorted(counts))
+                self.context.marks[key] += f", but with {taken} argument{'s' if counts != frozenset({1}) else ''}"
             return [
                 f"{install}({first}, {target}, {signature}, {_quote(property_.name)}, kInterfaceName, {callback}, "
                 f"{property_.length}, {self._attributes(property_)}, v8::SideEffectType::kHasSideEffect, "
@@ -1787,16 +2113,244 @@ class _InterfaceWriter:
         cross_origin_check says: not for a static member, or for one that [CrossOrigin] lets another origin reach."""
         member = property_.member
         unchecked = property_.target == "interface"
-        if isinstance(member, Attribute):
-            values = member.extended_attributes.values_of("CrossOrigin")
-            unchecked |= "CrossOrigin" in member.extended_attributes and (not values or "Getter" in values)
-        elif isinstance(member, OperationGroup):
-            unchecked |= any("CrossOrigin" in overload.extended_attributes for overload in member.overloads)
-        if self.interface.name == "Window" and property_.name in ("location", "postMessage"):
-            # A Location checks no caller of its own yet, and a message names its target as its source, so a window
-            # gives either to callers of its origin alone.
-            unchecked = False
+        if isinstance(member, (Attribute, OperationGroup)):
+            unchecked |= self._is_reached_across_origins(member)
         return f"CrossOriginCheck::{'kDoNotCheck' if unchecked else 'kCheck'}"
+
+    def _setter_check(self, property_: Property) -> str:
+        """Whether V8 checks the access to the receiver of an attribute's setter, as bind_gen's cross_origin_check says
+        for one: not for a static attribute, or for one that [CrossOrigin=Setter] lets another origin set."""
+        member = property_.member
+        unchecked = property_.target == "interface" or (
+            isinstance(member, Attribute) and self._is_set_across_origins(member)
+        )
+        return f"CrossOriginCheck::{'kDoNotCheck' if unchecked else 'kCheck'}"
+
+    def _is_reached_across_origins(self, member: Attribute | OperationGroup) -> bool:
+        """Whether [CrossOrigin] lets a caller of another origin call an attribute's getter or an operation."""
+        if isinstance(member, OperationGroup):
+            return any("CrossOrigin" in overload.extended_attributes for overload in member.overloads)
+        values = member.extended_attributes.values_of("CrossOrigin")
+        return "CrossOrigin" in member.extended_attributes and (not values or "Getter" in values)
+
+    @staticmethod
+    def _is_set_across_origins(attribute: Attribute) -> bool:
+        """Whether [CrossOrigin=Setter] lets a caller of another origin set an attribute."""
+        return "Setter" in attribute.extended_attributes.values_of("CrossOrigin")
+
+    @staticmethod
+    def _wraps_in_receivers_realm(member: Attribute | OperationGroup) -> bool:
+        """Whether a member that another origin may reach gives what it returns in its receiver's relevant realm all the
+        same: a window's Location, which bind_gen's V8SetReturnValue() of kMaybeCrossOrigin wraps in the creation
+        context of the window, so that it is of the window's realm whoever reads it first, and V8 asks its access check
+        of each caller of another origin."""
+        return (
+            isinstance(member, Attribute)
+            and member.idl_type.kind is TypeKind.INTERFACE
+            and member.idl_type.name == "Location"
+        )
+
+    def _has_no_receivers_realm(self, member: Attribute | OperationGroup) -> bool:
+        """Whether a call of a member has no realm of its receiver's, which may be a window of another origin: one that
+        another origin may reach, but for one that wraps in its receiver's realm all the same."""
+        return self._is_reached_across_origins(member) and not self._wraps_in_receivers_realm(member)
+
+    def _cross_origin_getter(self, attribute: Attribute) -> str:
+        """bind_gen's attribute getter named "...CrossOrigin": what a caller of another origin's read of the property
+        calls, as a named property getter of the access check's interceptors, with the object that holds the property
+        as its receiver. It makes its wrappers in the current realm, as the getter that the caller may call does, but a
+        window's Location, in the holder's (_wraps_in_receivers_realm())."""
+        where = f"attribute {self.where(attribute.name)}"
+        name = f"{function_name(attribute.name)}AttributeGetCallbackCrossOrigin"
+        raises = attribute.extended_attributes.values_of("RaisesException")
+        if (
+            not self._has_attribute_behaviour(attribute, "get")
+            or reflected_attribute(attribute) is not None
+            or self.types.reduce(attribute.idl_type).kind is TypeKind.PROMISE
+            or "NodeWrapInOwnContext" in attribute.extended_attributes
+            or ("RaisesException" in attribute.extended_attributes and (not raises or "Getter" in raises))
+        ):
+            raise UnhandledError(f"{where}: the C++ writer reads only a plain getter of the class across origins")
+        if name in self.callback_names:
+            raise UnhandledError(f"interface {self.interface.name}: two callbacks named {name}")
+        self.callback_names.add(name)
+        call = f"impl->{self.method_name(attribute)}()"
+        realm = (
+            ["const ReceiverRealmScope receiver_realm(isolate, info.Holder());"]
+            if self._wraps_in_receivers_realm(attribute)
+            else _CURRENT_REALM
+        )
+        self.callbacks.append(
+            "\n".join(
+                [
+                    f"v8::Intercepted {name}(v8::Local<v8::Name> property,",
+                    f"{' ' * (len(name) + 17)}const v8::PropertyCallbackInfo<v8::Value>& info) {{",
+                    "  [[maybe_unused]] v8::Isolate* const isolate = info.GetIsolate();",
+                    f"  {self.cls}* const impl =",
+                    f"      ToWrappableOf<{self.cls}>(isolate, {self.v8_class}::kWrapperTypeInfo, info.Holder());",
+                    "  if (!impl) {",
+                    "    return v8::Intercepted::kNo;",
+                    "  }",
+                    *_indent(realm),
+                    f"  info.GetReturnValue().Set({self.types.to_v8(attribute.idl_type, call)});",
+                    "  return v8::Intercepted::kYes;",
+                    "}",
+                ]
+            )
+        )
+        return name
+
+    def _cross_origin_setter(self, attribute: Attribute) -> str:
+        """bind_gen's attribute setter named "...CrossOrigin": what a caller of another origin's write of the property
+        calls, as a named property setter of the access check's interceptors, with the object that holds the property
+        as its receiver: [PutForwards]'s steps (make_steps_of_put_forwards()), which set the forwarded attribute
+        through V8, or the class's setter of the value converted in the current realm."""
+        where = f"attribute {self.where(attribute.name)}"
+        name = f"{function_name(attribute.name)}AttributeSetCallbackCrossOrigin"
+        extended = attribute.extended_attributes
+        if name in self.callback_names:
+            raise UnhandledError(f"interface {self.interface.name}: two callbacks named {name}")
+        if "PutForwards" in extended:
+            forward = extended.value_of("PutForwards")
+            body = [
+                "const v8::Local<v8::Context> context = isolate->GetCurrentContext();",
+                "v8::Local<v8::Value> target;",
+                f'if (!info.Holder()->Get(context, v8::String::NewFromUtf8Literal(isolate, "{attribute.name}"))',
+                "         .ToLocal(&target)) {",
+                "  return v8::Intercepted::kYes;",
+                "}",
+                "if (!target->IsObject()) {",
+                '  ThrowTypeError(isolate, "The attribute value is not an object");',
+                "  return v8::Intercepted::kYes;",
+                "}",
+                "bool did_set;",
+                "std::ignore = target.As<v8::Object>()",
+                f'                  ->Set(context, v8::String::NewFromUtf8Literal(isolate, "{forward}"), v8_value)',
+                "                  .To(&did_set);",
+            ]
+        else:
+            if (
+                not self._has_attribute_behaviour(attribute, None)
+                or attribute.is_readonly
+                or reflected_attribute(attribute) is not None
+                or any(
+                    key in extended
+                    for key in ("Replaceable", "LegacyLenientSetter", "LegacyLenientThis", "CEReactions")
+                )
+                or self.types.reduce(attribute.idl_type).kind is TypeKind.ENUMERATION
+            ):
+                raise UnhandledError(f"{where}: the C++ writer sets only a plain setter of the class across origins")
+            site = Site(fail="return v8::Intercepted::kYes;")
+            raises = extended.values_of("RaisesException")
+            call_arguments = (
+                "value, exception_state"
+                if "RaisesException" in extended and (not raises or "Setter" in raises)
+                else "value"
+            )
+            body = [
+                f"{self.cls}* const impl =",
+                f"    ToWrappableOf<{self.cls}>(isolate, {self.v8_class}::kWrapperTypeInfo, info.Holder());",
+                "if (!impl) {",
+                "  return v8::Intercepted::kNo;",
+                "}",
+                *_CURRENT_REALM,
+                self._exception_state(),
+                *self.types.from_v8(attribute.idl_type, "v8_value", "value", site, where),
+                f"impl->Set{self.method_name(attribute)}({call_arguments});",
+            ]
+        self.callback_names.add(name)
+        self.callbacks.append(
+            "\n".join(
+                [
+                    f"v8::Intercepted {name}(v8::Local<v8::Name> property,",
+                    f"{' ' * (len(name) + 17)}v8::Local<v8::Value> v8_value,",
+                    f"{' ' * (len(name) + 17)}const v8::PropertyCallbackInfo<v8::Boolean>& info) {{",
+                    "  [[maybe_unused]] v8::Isolate* const isolate = info.GetIsolate();",
+                    *_indent(body),
+                    "  return v8::Intercepted::kYes;",
+                    "}",
+                ]
+            )
+        )
+        return name
+
+    def cross_origin_properties(self) -> None:
+        """Writes kCrossOriginProperties, which the access check's interceptors read, as bind_gen's
+        make_cross_origin_property_callbacks_and_install_node() writes its tables: the attributes with [CrossOrigin]
+        in the order of the interface, each with the callbacks of the getter and the setter that another origin may
+        reach and the "...CrossOrigin" ones that a read and a write call, the operations by name, and a window's
+        children, which its indexed and named getters give."""
+        interface = self.interface
+        attributes: list[str] = []
+        for attribute in interface.attributes:
+            if "CrossOrigin" not in attribute.extended_attributes:
+                continue
+            where = f"attribute {self.where(attribute.name)}"
+            if attribute.name not in self.instance_callbacks:
+                raise UnhandledError(f"{where}: a [CrossOrigin] member that the instance does not hold")
+            getter, _ = self.instance_callbacks[attribute.name]
+            setter = self.instance_setters.get(attribute.name, "nullptr")
+            get_function = get_value = set_function = set_value = "nullptr"
+            if self._is_reached_across_origins(attribute):
+                if getter.startswith("&KnownGap"):
+                    raise UnhandledError(f"{where}: a Known Gap's getter across origins")
+                get_function, get_value = getter, self._cross_origin_getter(attribute)
+            if self._is_set_across_origins(attribute):
+                if setter == "nullptr" or setter.startswith("&KnownGap"):
+                    raise UnhandledError(f"{where}: a Known Gap's setter, or none, across origins")
+                set_function, set_value = setter, self._cross_origin_setter(attribute)
+            attributes.append(f'    {{"{attribute.name}", {get_function}, {set_function}, {get_value}, {set_value}}},')
+        operations: list[str] = []
+        for group in sorted(interface.operation_groups, key=lambda group: group.name):
+            if not self._is_reached_across_origins(group):
+                continue
+            if group.name not in self.instance_callbacks:
+                raise UnhandledError(
+                    f"operation {self.where(group.name)}: a [CrossOrigin] member that the instance does not hold"
+                )
+            callback, property_ = self.instance_callbacks[group.name]
+            known_gap = (
+                f"&kKnownGapMembers[{self._known_gap_index(property_)}]"
+                if self._reads_its_member(group, callback)
+                else "nullptr"
+            )
+            operations.append(f'    {{"{group.name}", {callback}, {property_.length}, {known_gap}}},')
+        children = ["nullptr", "nullptr", "nullptr"]
+        # A window's children: its indexed getter's, and the child frames of its named properties object's getter.
+        if interface.name == "Window" and self._special_with_behaviour("indexed getter") is not None:
+            self.callbacks.append(
+                "\n".join(
+                    [
+                        "// The window's document-tree child navigable target name property set, which a caller of",
+                        "// another origin reaches.",
+                        "v8::Local<v8::Value> CrossOriginNamedGetter(v8::Isolate* isolate, v8::Local<v8::Object> holder,",
+                        "                                            const std::u16string& name) {",
+                        "  return HolderOf(isolate, holder)->ChildFrameNamed(name);",
+                        "}",
+                    ]
+                )
+            )
+            children = ["&IndexedPropertyLength", "&IndexedPropertyGetter", "&CrossOriginNamedGetter"]
+        # C++ has no array of no entries: an empty table is an empty span.
+        tables: list[str] = []
+        fields: list[str] = []
+        for entry, table, rows in (
+            ("CrossOriginAttributeTableEntry", "kCrossOriginAttributeTable", attributes),
+            ("CrossOriginOperationTableEntry", "kCrossOriginOperationTable", operations),
+        ):
+            if rows:
+                tables += [f"constexpr {entry} {table}[] = {{", *rows, "};", ""]
+            fields.append(f"    {table}," if rows else "    {},")
+        self.cross_origin_table = [
+            *tables,
+            "constexpr CrossOriginProperties kCrossOriginProperties = {",
+            f"    &{self.v8_class}::kWrapperTypeInfo,",
+            *fields,
+            f"    &{self.cls}::FailedAccessCheckFor,",
+            *[f"    {child}," for child in children],
+            "};",
+            "",
+        ]
 
     @staticmethod
     def _attributes(property_: Property) -> str:
@@ -1875,9 +2429,14 @@ class _InterfaceWriter:
                 "  instance_template->SetImmutableProto();",
                 "  prototype_template->SetImmutableProto();",
             ]
-        if interface.name == "Window":
-            # As bind_gen's V8Window has it: V8 asks for each access to a window whose security token is another.
-            lines.append("  instance_template->SetAccessCheckCallback(&Window::AccessCheckCallback);")
+        if interface.name in _CROSS_ORIGIN_INTERFACES:
+            # As bind_gen's V8Window and V8Location have it: V8 asks for each access to an object whose creation
+            # context's security token is another, and gives a caller that it refuses the object's [CrossOrigin]
+            # members through the interceptors.
+            lines.append(
+                f"  InstallCrossOriginProperties(isolate, instance_template, &{self.cls}::AccessCheckCallback, "
+                "kCrossOriginProperties);"
+            )
         if "Global" in interface.extended_attributes:
             # Web IDL's [[SetPrototypeOf]] of a global object and of the prototypes on its chain.
             lines += ["  instance_template->SetImmutableProto();", "  prototype_template->SetImmutableProto();"]
@@ -1896,6 +2455,15 @@ class _InterfaceWriter:
             lines.append("  InstallNamedPropertiesObject(isolate, prototype_template, kNamedPropertiesObject);")
         elif self.indexed_and_named_properties():
             lines.append("  InstallIndexedAndNamedProperties(isolate, instance_template, kIndexedAndNamedProperties);")
+        if "IsCodeLike" in interface.extended_attributes:
+            # bind_gen marks the instance code-like only under TrustedTypesUseCodeLike, as a table's does.
+            lines += [
+                "  if (features.IsEnabled(RuntimeFeature::kTrustedTypesUseCodeLike)) {",
+                "    instance_template->SetCodeLike();",
+                "  }",
+            ]
+        if interface.name in _CROSS_ORIGIN_INTERFACES:
+            self.cross_origin_properties()
         if interface.name == "HTMLAllCollection":
             # document.all: undetectable, and calling it calls item(), as a table installs it.
             item = next(property_ for property_ in template_properties if property_.name == "item")
@@ -2041,9 +2609,14 @@ class _InterfaceWriter:
             "mitto/bindings/runtime_feature_set.h",
             "mitto/bindings/runtime_features.h",
             "mitto/bindings/script_wrappable.h",
+            "mitto/bindings/trusted_string.h",
             "mitto/bindings/v8_conversions.h",
             self.implemented.header,
         }
+        if self.uses_ce_reactions:
+            includes.add("mitto/dom/custom_element_reactions.h")
+        if self.cross_origin_table:
+            includes.add("mitto/bindings/cross_origin_properties.h")
         includes |= {header_of(name) for name in self.types.used_interfaces}
         includes |= {self.class_header(name) for name in self.types.used_interfaces}
         if interface.parent is not None:
@@ -2060,7 +2633,7 @@ class _InterfaceWriter:
             includes.add(f"mitto/bindings/{TABLES_HEADER}")
             if collection.kind == "async iterable":
                 includes.add("mitto/bindings/async_iterable.h")
-            elif collection.kind == "iterable":
+            elif collection.kind == "iterable" or self._is_writable_setlike(collection):
                 includes.add("mitto/bindings/pair_iterable.h")
         source = [
             _BANNER,
@@ -2103,6 +2676,7 @@ class _InterfaceWriter:
             ]
         source += self._construct_table()
         source += self._known_gap_table()
+        source += self.cross_origin_table
         source += [*install, "", *context, "", "}  // namespace", ""]
         source += [
             f"const WrapperTypeInfo {self.v8_class}::kWrapperTypeInfo = {{",
@@ -2145,6 +2719,55 @@ def _dictionary_chain(name: str, dictionaries: dict[str, Dictionary]) -> list[Di
     return chain
 
 
+def _fold_trusted_overloads(overloads: list[Operation]) -> list[Operation]:
+    """The overloads with an overload that takes only trusted types at an argument folded into the one that takes a
+    string there, as Element's setAttribute(name, TrustedType value) into setAttribute(name, DOMString value).
+
+    Blink chooses the first for an object of a trusted type, which gives its data, and the second for anything else,
+    which converts to a string. So the string's argument becomes a union of both, which converts to a
+    bindings::TrustedString, as TypeMapper.from_v8() converts a sink of Trusted Types, so that the class knows which
+    trusted type came, as Blink's attribute check asks.
+    """
+
+    def members_of(idl_type: IdlType) -> list[IdlType]:
+        return flat_members(idl_type) if idl_type.kind is TypeKind.UNION else [idl_type]
+
+    def trusted_only(idl_type: IdlType) -> bool:
+        return not idl_type.nullable and all(
+            member.kind is TypeKind.INTERFACE and member.name in TRUSTED_STRING_TYPES for member in members_of(idl_type)
+        )
+
+    def folded(string_overload: Operation, trusted: Operation) -> Operation | None:
+        """The string's overload with the trusted one folded in, or None if the two differ but at one argument."""
+        if len(string_overload.arguments) != len(trusted.arguments):
+            return None
+        pairs = list(zip(string_overload.arguments, trusted.arguments, strict=True))
+        differing = [index for index, (mine, theirs) in enumerate(pairs) if mine != theirs]
+        if len(differing) != 1:
+            return None
+        index = differing[0]
+        string, trusted_type = pairs[index][0].idl_type, pairs[index][1].idl_type
+        if string.kind is not TypeKind.STRING or not trusted_only(trusted_type):
+            return None
+        members = (*members_of(trusted_type), string)
+        union = IdlType(TypeKind.UNION, " or ".join(member.syntax for member in members), members=members)
+        arguments = list(string_overload.arguments)
+        arguments[index] = dataclasses.replace(arguments[index], idl_type=union)
+        return dataclasses.replace(string_overload, arguments=tuple(arguments))
+
+    result = list(overloads)
+    for trusted in overloads:
+        for position, other in enumerate(result):
+            if other is trusted:
+                continue
+            fold = folded(other, trusted)
+            if fold is not None:
+                result[position] = fold
+                result.remove(trusted)
+                break
+    return result
+
+
 def _union_name_in_idl(union: IdlType) -> str:
     """The union as bind_gen's UnionNameInIDL() writes it for its errors: its members' names, sorted."""
     names = " or ".join(sorted(member.syntax for member in union.members))
@@ -2155,9 +2778,10 @@ def _write_union(name: str, union: IdlType, types: TypeMapper) -> tuple[list[str
     """The declaration of a union and its FromV8(), which converts a value as Web IDL converts it to a union.
 
     Web IDL tries the union's members in a fixed order: a dictionary for undefined and null, then an object of each
-    interface, then an ArrayBuffer and a view, then a dictionary for any other object, then a boolean for a boolean, a
-    number for a Number, and then, for what is left, a string, or else a number, or else a boolean. The number is
-    the union's one numeric member, an integer or a floating point one, which converts as its own type does.
+    interface, then an ArrayBuffer and a view, then a callback function for a callable object, then a dictionary for
+    any other object, then a boolean for a boolean, a number for a Number, and then, for what is left, a string, or
+    else a number, or else a boolean. The number is the union's one numeric member, an integer or a floating point
+    one, which converts as its own type does.
     """
     alternatives = ", ".join(types.union_alternative(member) for member in union.members)
     signature = f"bool FromV8(v8::Isolate* isolate, v8::Local<v8::Value> value, ExceptionState& exception_state, {name}* result)"
@@ -2178,7 +2802,7 @@ def _write_union(name: str, union: IdlType, types: TypeMapper) -> tuple[list[str
     number = next(
         (member for member in union.members if member.kind in (TypeKind.FLOATING_POINT, TypeKind.INTEGER)), None
     )
-    string = next((member for member in union.members if member.kind is TypeKind.STRING), None)
+    string = next((member for member in union.members if member.kind in (TypeKind.STRING, TypeKind.ENUMERATION)), None)
     convert_dictionary = [
         f"  {dictionary.name if dictionary else ''} dictionary;",
         "  if (!FromV8(isolate, value, exception_state, &dictionary)) {",
@@ -2214,6 +2838,15 @@ def _write_union(name: str, union: IdlType, types: TypeMapper) -> tuple[list[str
                 "    return true;",
                 "  }",
             ]
+    if any(member.kind is TypeKind.CALLBACK_FUNCTION for member in union.members):
+        # bind_gen's union.py takes a callable object as the callback function, before a sequence or a dictionary, as
+        # subscribe()'s (ObserverCallback or Observer) takes a function.
+        source += [
+            "  if (value->IsFunction()) {",
+            "    *result = value.As<v8::Function>();",
+            "    return true;",
+            "  }",
+        ]
     if sequence is not None or record is not None:
         # Web IDL: an object with an @@iterator converts to the sequence, and any other object to the record.
         source.append("  if (value->IsObject()) {")
@@ -2278,7 +2911,19 @@ def _write_union(name: str, union: IdlType, types: TypeMapper) -> tuple[list[str
         converted = types.from_v8(number, "value", "number", Site(fail="return false;"), f"union {union.syntax}")
         convert_number = [*_indent(converted), "  *result = number;", "  return true;"]
         source += ["  if (value->IsNumber()) {", *_indent(convert_number), "  }"]
-    if string is not None:
+    if string is not None and string.kind is TypeKind.ENUMERATION:
+        # bind_gen's union.py converts to the enumeration with its own Create(), whose TypeError names it.
+        values = ", ".join(f'u"{item}"' for item in types.enumeration_values(string, f"union {union.syntax}"))
+        source += [
+            f"  static constexpr std::u16string_view kEnumerationValues[] = {{{values}}};",
+            "  std::u16string string;",
+            f'  if (!FromV8Enumeration(isolate, value, kEnumerationValues, "{string.name}", &string)) {{',
+            "    return false;",
+            "  }",
+            "  *result = std::move(string);",
+            "  return true;",
+        ]
+    elif string is not None:
         cpp_string, convert = {
             "ByteString": ("std::string", "FromV8ByteString"),
             "USVString": ("std::u16string", "FromV8USVString"),
@@ -2476,7 +3121,9 @@ def _write_dictionary(
         test = condition_test(member.condition, member_where)
         if test is None:
             continue
-        field = member_name(member.name)
+        # Named after its [ImplementedAs], as Blink's is, so that SanitizerElementNamespace's member "namespace" has
+        # a field that is no C++ keyword.
+        field = member_name(member.extended_attributes.value_of("ImplementedAs") or member.name)
         has_class = types.can_hold_a_value(member.idl_type)
         if has_class:
             cpp_type = types.value_type(member.idl_type, member_where)
@@ -2751,10 +3398,19 @@ def _check_named_members(name: str, interface: Interface, implemented: Implement
     for missing in implemented.missing:
         if missing not in members:
             raise UnhandledError(f"{name} has no member {missing}")
+    operations = {group.name: group for group in interface.operation_groups}
     for member in implemented.implemented or ():
+        operation, slash, count = member.rpartition("/")
         if member.startswith("get "):
             if member.removeprefix("get ") not in attributes:
                 raise UnhandledError(f"{name} has no attribute {member.removeprefix('get ')}")
+        elif slash:
+            # "x/N": an overload of operation x that takes N arguments.
+            group = operations.get(operation)
+            if group is None or not count.isdigit():
+                raise UnhandledError(f"{name} has no operation {operation} for {member}")
+            if all(len(overload.arguments) != int(count) for overload in group.overloads):
+                raise UnhandledError(f"{name}.{operation} has no overload that takes {count} arguments")
         elif member not in members:
             raise UnhandledError(f"{name} has no member {member}")
 
@@ -2764,6 +3420,11 @@ def _interfaces_in(idl_type: IdlType) -> list[str]:
     if idl_type.kind is TypeKind.INTERFACE:
         return [idl_type.name]
     return [name for member in idl_type.members for name in _interfaces_in(member)]
+
+
+# The interfaces that bind_gen says abuse named properties, whose named setter runs for each assignment but
+# intercepts none, and whose definer intercepts nothing.
+_ABUSING_NAMED_PROPERTIES = frozenset({"CSSStyleDeclaration", "HTMLEmbedElement", "HTMLObjectElement"})
 
 
 # The intrinsic that an iterator's prototype inherits from, by the kind of declaration, as bind_gen's

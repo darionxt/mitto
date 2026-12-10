@@ -1,0 +1,1 @@
+- A Page, whose API stays private, has the Sanitizer API's `Sanitizer` as Chrome 157 does, where its constructor threw: the built-in default and a configuration of one's own with Chrome's checks, `get()` and each modifier, `removeUnsafe()` among them ([runtime.md](docs/runtime.md#the-sanitizer)). The HTML-setting methods that take a Sanitizer come later.

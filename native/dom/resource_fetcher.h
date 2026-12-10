@@ -1,3 +1,29 @@
+// Copyright (C) 1998 Lars Knoll (knoll@mpi-hd.mpg.de)
+// Copyright (C) 2001 Dirk Mueller (mueller@kde.org)
+// Copyright (C) 2002 Waldo Bastian (bastian@kde.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
+// rights reserved.
+// Copyright (C) 2009 Torch Mobile Inc. http://www.torchmobile.com/
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
+// Copyright 2023 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // A document's fetches for its elements and its module scripts, as Blink's
 // ResourceFetcher makes them: each request's priority, data: URLs answered in
 // the Page as Blink answers them in the renderer, and the document's
@@ -28,6 +54,7 @@
 namespace mitto {
 
 class Document;
+struct RequestCSPOptions;
 
 // Blink's FetchParameters::SpeculativePreloadType: whether the preload
 // scanner made the request, and from where.
@@ -86,6 +113,31 @@ struct FetchParameters {
   // Performance Timeline gives as its initiator type: the local name of the
   // element that asks, "link" for a link's load, or "css" for an import.
   std::u16string initiator_name;
+  // Whether a style sheet that the document may not read asks for it, which
+  // gives it no entry.
+  bool from_origin_dirty_style_sheet = false;
+  // What of a script's request the document's policies look at besides its
+  // URL, as ResourceLoaderOptions carry it: its element's nonce, and whether a
+  // parser inserted the element.
+  std::u16string nonce;
+  ParserDisposition parser_disposition = ParserDisposition::kParserInserted;
+  // Whether a srcset or a picture element chose an image's URL, as Blink's
+  // ImageLoader and preload scanner make its request context IMAGE_SET.
+  bool image_set = false;
+  // The destination of an object's or an embed's image, kObject or kEmbed,
+  // whose request context is OBJECT or EMBED, as Blink's ImageLoader sets
+  // them for an element that no srcset or picture chose for.
+  std::optional<FetchDestination> plugin_destination;
+  // Whether it skips service workers, as Blink's ImageLoader has a plugin
+  // element's image do, whatever chose its URL. A Page has no service
+  // workers, but a resource of a request that skips them serves no request
+  // that does not, nor the other way, as Resource::CanReuse() refuses with
+  // kPreventDifferentSkipServiceWorkerResourceReuse, on by default.
+  bool skip_service_worker = false;
+  // Whether the Session upgrades its redirects to http: URLs, which
+  // RequestResource() works out as Blink's
+  // PopulateResourceRequestBeforeCacheAccess() does.
+  bool upgrade_if_insecure = false;
 };
 
 // PreloadHelper::GetResourceTypeFromAsAttribute(), of what a Page fetches,
@@ -102,20 +154,34 @@ class ResourceFetcher final : public cppgc::GarbageCollected<ResourceFetcher> {
 
   void Trace(cppgc::Visitor* visitor) const;
 
-  // Blink's RequestResource(): the document's resource of the URL if Blink
-  // would reuse it, or a new one, which starts loading at once. A data: URL
-  // loads before it returns. Null for a request that never starts, such as
-  // one of a document without a Session, or a data: URL that does not parse.
+  // Blink's RequestResource(): the document's resource of the URL, after
+  // upgrade-insecure-requests or Chrome's upgrade of an image has made it
+  // https:, if Blink would reuse it, or a new one, which starts loading at
+  // once. A data: URL loads before it returns. Null for a request that never
+  // starts, such as one of a document without a Session, or a data: URL that
+  // does not parse.
   Resource* RequestResource(const FetchParameters& params);
 
   // The document's resource of `url`, an HTTP URL's fragment aside, if it has
-  // one that a request may take.
-  Resource* CachedResource(const GURL& url) const;
+  // one that a request may take, of those that Blink's memory cache keeps
+  // under the cache identifier of `type`: GetSVGCacheIdentifier() keeps an
+  // SVG document's apart from every other type's.
+  Resource* CachedResource(const GURL& url,
+                           ResourceType type = ResourceType::kImage) const;
   // Lets the resources of `url`, its fragment aside, go from those a later
   // request may take, as MemoryCache::RemoveURLFromCache() lets a revoked
   // blob: URL's go: a load that has its resource goes on, and an unused
   // preload, which Blink keeps apart, stays.
   void RemoveUrlFromCache(const GURL& url);
+  // ClearPreloads(kClearSpeculativeMarkupPreloads), once the parser has
+  // finished: the preload scanner's preloads that nothing has used go from
+  // those a later request may take, as Blink lets them go from its preloads
+  // and its memory cache, so the next request fetches again, whether or not
+  // the preload loaded, and so do the older resources of its URL, which
+  // Blink's memory cache let go once the preload took their place, but for a
+  // link preload, which one request still takes. A load that has its
+  // resource goes on.
+  void ClearSpeculativeMarkupPreloads();
 
   // Blink's MatchPreload() of a request whose response streams, as fetch()'s
   // does: the unused link preload of the URL and type, which the request now
@@ -133,8 +199,21 @@ class ResourceFetcher final : public cppgc::GarbageCollected<ResourceFetcher> {
   // waits for its turn any more.
   void LoosenLoadThrottlingPolicy() { scheduler_.LoosenThrottlingPolicy(); }
 
+  // StopFetching(), as window.stop() runs it: each load of the document
+  // fails as cancelled, those that wait for their turn too, which none of the
+  // others' ends lets start meanwhile.
+  void StopFetching();
+
  private:
   class ResourceLoader;
+
+  // The rest of RequestResource(), of the request after its upgrade, which
+  // the report-only policies have held as it was: CanRequest(), then the
+  // resource.
+  Resource* RequestUpgradedResource(
+      const FetchParameters& params,
+      ContentSecurityPolicy::RequestContext request_context,
+      const RequestCSPOptions& csp_options);
 
   // The newest link preload of `url`, its fragment aside, and `type` that
   // nothing has used, as Blink keys its preloads by both.
@@ -142,6 +221,10 @@ class ResourceFetcher final : public cppgc::GarbageCollected<ResourceFetcher> {
   // Whether Blink's DetermineRevalidationPolicy() uses `existing` for
   // `params`.
   bool CanUse(const Resource& existing, const FetchParameters& params) const;
+  // Whether `resource` is the one that the document asked for last at its
+  // URL, its fragment aside, of any type, Blink's cached_resources_map_ entry
+  // of the URL.
+  bool IsLastAsked(const Resource& resource) const;
   // Whether `resource` is of a blob: URL that a context has revoked, which a
   // later request does not take, unless it is an unused preload.
   static bool IsRevokedBlob(const Resource& resource);
@@ -173,6 +256,8 @@ class ResourceFetcher final : public cppgc::GarbageCollected<ResourceFetcher> {
   // Whether the preload scanner has asked for an image, after which it
   // lowers late scripts and style sheets.
   bool image_fetched_ = false;
+  // How many requests have taken a resource, which numbers each one's last.
+  uint64_t asks_ = 0;
   int boosted_image_count_ = 0;
   ResourceLoadScheduler scheduler_;
 };

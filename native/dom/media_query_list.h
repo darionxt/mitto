@@ -1,3 +1,20 @@
+// Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies)
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
 // CSSOM View's MediaQueryList, which matchMedia() gives: a media query list,
 // written back as Chrome writes it, whether it matches the Page's window and
 // machine, and its change listeners.
@@ -46,7 +63,7 @@ MediaQueryFeatures MediaQueryFeaturesFor(
 // Machine's display, scale, viewport and settings. The fonts that ex, ch, ic,
 // cap and lh resolve against are Blink's sizes for a document with no font
 // data, until the Runtime has fonts (roadmap, M9).
-MediaValues MediaValuesFor(const PageStart& start);
+MediaValues MediaValuesFor(Window& window);
 
 // Whether `media`, the media attribute of an element of `document`, matches
 // its window, as a MediaQueryEvaluator of the document's frame evaluates it:

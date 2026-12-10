@@ -1,3 +1,7 @@
+// Copyright 2022 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
 #include "mitto/dom/toggle_event.h"
 
 #include "mitto/bindings/script_wrappable.h"
@@ -40,6 +44,15 @@ ToggleEvent::~ToggleEvent() = default;
 
 const bindings::WrapperTypeInfo* ToggleEvent::GetWrapperTypeInfo() const {
   return &bindings::V8ToggleEvent::kWrapperTypeInfo;
+}
+
+Element* ToggleEvent::Source() const {
+  // A shadow root's host, or the source itself: an element either way.
+  return static_cast<Element*>(Retarget(source_.Get()));
+}
+
+EventTarget* ToggleEvent::ReferenceSource() const {
+  return source_.Get();
 }
 
 void ToggleEvent::Trace(cppgc::Visitor* visitor) const {

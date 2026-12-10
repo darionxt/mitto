@@ -48,13 +48,14 @@ _RECORD_EVENTS = """
 @dataclass
 class _Route:
     """What the server answers for one path: a status, header lines and a body. With `hold`, it answers once it is set,
-    and with `hold_body`, it sends the body once that is set."""
+    with `hold_body`, it sends the body once that is set, and it sets `written` once it has written the body."""
 
     body: bytes = b""
     status: int = 200
     headers: list[tuple[str, str]] = field(default_factory=list[tuple[str, str]])
     hold: threading.Event | None = None
     hold_body: threading.Event | None = None
+    written: threading.Event | None = None
 
 
 class _Server:
@@ -87,6 +88,8 @@ class _Server:
                     route.hold_body.wait(_TIMEOUT_SECONDS)
                 if route.status not in (204, 205):
                     self.wfile.write(route.body)
+                if route.written is not None:
+                    route.written.set()
 
             def log_message(self, format: str, *args: Any) -> None:
                 pass
@@ -301,6 +304,9 @@ def test_a_204_and_a_download_keep_the_document(session: mitto.Session, server: 
         b"x" * 200_000, headers=[("Content-Type", "text/html"), ("Content-Disposition", "attachment; name=file.txt")]
     )
     server.routes["/zip"] = _Route(b"PK", headers=[("Content-Type", "application/zip")])
+    server.routes["/unsniffed-file"] = _Route(
+        b"<p>no type", headers=[("Content-Disposition", "attachment"), ("X-Content-Type-Options", "nosniff")]
+    )
     url = server.page("/", "<body>still here")
 
     with _open_page(session, url) as page:
@@ -310,8 +316,57 @@ def test_a_204_and_a_download_keep_the_document(session: mitto.Session, server: 
         assert _next(page) == PageNavigation(url=server.url("/file"), status=200, kept_document=True)
         page.evaluate("location.href = '/zip'")
         assert _next(page) == PageNavigation(url=server.url("/zip"), status=200, kept_document=True)
+        # An attachment of no type that nosniff keeps from being sniffed is a download too.
+        page.evaluate("location.href = '/unsniffed-file'")
+        assert _next(page) == PageNavigation(url=server.url("/unsniffed-file"), status=200, kept_document=True)
         assert page.url == url
         assert page.evaluate("[window.marker, document.body.textContent]") == [1, "still here"]
+
+
+def test_a_download_whose_status_is_not_a_success_fails_and_keeps_the_document(
+    session: mitto.Session, server: _Server
+) -> None:
+    attachment = [("Content-Type", "text/html"), ("Content-Disposition", "attachment")]
+    server.routes["/missing-file"] = _Route(b"x" * 200_000, status=404, headers=attachment)
+    server.routes["/broken-binary"] = _Route(b"text\x00more", status=500, headers=[("Content-Type", "text/plain")])
+    server.routes["/missing-unsniffed"] = _Route(
+        b"<p>no type",
+        status=404,
+        headers=[("Content-Disposition", "attachment"), ("X-Content-Type-Options", "nosniff")],
+    )
+    server.routes["/missing-mhtml"] = _Route(
+        b"MIME-Version: 1.0\r\n\r\n", status=404, headers=[("Content-Type", "multipart/related")]
+    )
+    url = server.page("/", "<body>still here")
+
+    with _open_page(session, url) as page:
+        # NavigationRequest::OnResponseStarted(): a download whose status is not a success fails with
+        # ERR_INVALID_RESPONSE, where Chrome shows its error page, and the document stays, as for any navigation that
+        # fails.
+        page.evaluate("window.marker = 1")
+        for path in ("/missing-file", "/broken-binary", "/missing-unsniffed", "/missing-mhtml"):
+            page.evaluate(f"location.href = '{path}'")
+            with pytest.raises(mitto.RequestError, match="ERR_INVALID_RESPONSE"):
+                _next(page)
+        assert page.url == url
+        assert page.evaluate("[window.marker, document.body.textContent]") == [1, "still here"]
+
+
+def test_a_304_aborts_the_navigation_and_keeps_the_document(session: mitto.Session, server: _Server) -> None:
+    server.routes["/not-modified"] = _Route(status=304, headers=[("Content-Type", "text/html")])
+    server.routes["/not-modified-file"] = _Route(
+        status=304, headers=[("Content-Type", "text/html"), ("Content-Disposition", "attachment")]
+    )
+    url = server.page("/", "<body>still here")
+
+    with _open_page(session, url) as page:
+        # NavigationURLLoaderImpl::OnReceiveResponse(): a 304 aborts the navigation before anything decides whether it
+        # is a download, so that an attachment's fails no more than another's.
+        for path in ("/not-modified", "/not-modified-file"):
+            page.evaluate(f"location.href = '{path}'")
+            assert _next(page) == PageNavigation(url=server.url(path), status=304, kept_document=True)
+        assert page.url == url
+        assert page.evaluate("document.body.textContent") == "still here"
 
 
 def test_a_response_that_chrome_sniffs_as_binary_is_a_download(session: mitto.Session, server: _Server) -> None:
@@ -337,6 +392,29 @@ def test_a_response_that_chrome_sniffs_as_binary_is_a_download(session: mitto.Se
             assert page.url == server.url(path)
 
 
+def test_mhtml_is_a_download_and_a_document_of_any_type_takes_the_type_that_chrome_sniffs(
+    session: mitto.Session, server: _Server
+) -> None:
+    server.routes["/mhtml"] = _Route(b"MIME-Version: 1.0\r\n\r\n", headers=[("Content-Type", "multipart/related")])
+    server.routes["/rfc822"] = _Route(b"From: a\r\n\r\nb", headers=[("Content-Type", "message/rfc822")])
+    server.routes["/star"] = _Route(b"Hello World!", headers=[("Content-Type", "*/*")])
+    server.routes["/star-utf-8"] = _Route(b"Hello again!", headers=[("Content-Type", "*/*; charset=utf-8")])
+    url = server.page("/", "<body>still here")
+
+    with _open_page(session, url) as page:
+        # download_utils::MustDownload(): MHTML over HTTP is a download, as Chrome renders it nowhere.
+        for path in ("/mhtml", "/rfc822"):
+            page.evaluate(f"location.href = '{path}'")
+            assert _next(page) == PageNavigation(url=server.url(path), status=200, kept_document=True)
+        assert page.url == url
+        # The network service sniffs */*, with a charset too, and the document takes the type that it sniffed,
+        # text/plain for text.
+        for path, text in (("/star", "Hello World!"), ("/star-utf-8", "Hello again!")):
+            page.evaluate(f"location.href = '{path}'")
+            assert _next(page).url == server.url(path)
+            assert page.evaluate("[document.contentType, document.body.textContent]") == ["text/plain", text]
+
+
 def test_a_navigation_whose_response_is_held_to_be_sniffed_ends_when_another_takes_its_place(
     session: mitto.Session, server: _Server
 ) -> None:
@@ -355,6 +433,137 @@ def test_a_navigation_whose_response_is_held_to_be_sniffed_ends_when_another_tak
             _next(page)
         assert _next(page).url == fast
         held.set()
+
+
+def test_window_stop_ends_the_navigation_that_waits_and_keeps_the_document(
+    session: mitto.Session, server: _Server
+) -> None:
+    held = threading.Event()
+    server.routes["/held"] = _Route(b"<title>Held</title>", headers=[("Content-Type", "text/html")], hold=held)
+    url = server.page("/", "<title>First</title>")
+
+    with _open_page(session, url) as page:
+        # The server holds the response when window.stop() ends the navigation, as Blink's
+        # FrameLoader::StopAllLoaders() cancels the browser's, and the caller hears it as aborted.
+        page.evaluate("location.href = '/held'")
+        assert server.wait_for("/held")
+        page.evaluate("window.stop()")
+        with pytest.raises(mitto.RequestError, match="ERR_ABORTED"):
+            _next(page)
+        held.set()
+        assert page.evaluate("[document.title, history.length]") == ["First", 1]
+        assert page.url == url
+
+
+def test_a_page_that_stops_its_own_load_opens_with_no_load_event_and_no_favicon(
+    session: mitto.Session, server: _Server
+) -> None:
+    url = server.page("/", "<p>before</p><script>window.stop()</script><p>after</p>")
+
+    # The page's load event never runs, and the Page opens all the same, as Chrome's browser hears that the page
+    # stopped loading, which asks for no favicon.
+    with _open_page(session, url) as page:
+        assert page.evaluate("[document.readyState, document.querySelectorAll('p').length]") == ["complete", 1]
+        page.evaluate("new Promise((resolve) => setTimeout(resolve, 300))")
+    assert [path for path, _ in server.requests] == ["/"]
+
+
+def test_a_page_that_document_open_opens_as_it_loads_opens_once_its_new_document_has_loaded(
+    session: mitto.Session, server: _Server
+) -> None:
+    held = threading.Event()
+    server.routes["/held.png"] = _Route(b"", headers=[("Content-Type", "image/png")], hold=held)
+    # A refresh of no delay is due and an image holds the load back when a timer opens the document, which stops its
+    # loading and loads it anew until close().
+    url = server.page(
+        "/",
+        '<meta http-equiv=refresh content="0; url=/next"><img src=/held.png><script>setTimeout(() => {'
+        ' document.open(); document.write("<p>reopened</p>"); setTimeout(() => document.close(), 300); }, 100);</script>',
+    )
+
+    with _open_page(session, url) as page:
+        assert page.evaluate("[document.readyState, document.body.innerHTML]") == ["complete", "<p>reopened</p>"]
+    held.set()
+
+
+def test_window_stop_rejects_a_keepalive_fetch_whose_request_reads_its_body_to_its_end(
+    session: mitto.Session, server: _Server
+) -> None:
+    held = threading.Event()
+    written = threading.Event()
+    server.routes["/big"] = _Route(
+        b"x" * (32 * 1024 * 1024),
+        headers=[("Content-Type", "application/octet-stream")],
+        hold_body=held,
+        written=written,
+    )
+    url = server.page("/", "<title>First</title>")
+
+    with _open_page(session, url) as page:
+        page.evaluate(
+            "window.result = fetch('/big', {keepalive: true}).then((r) => r.arrayBuffer()).then(() => 'read', (e) => e.name); 0"
+        )
+        assert server.wait_for("/big")
+        page.evaluate("new Promise((resolve) => setTimeout(resolve, 200))")
+        # The fetch rejects, as Blink's loader of it fails, while its request goes on in the Session, which reads its
+        # body to its end, as Chrome's browser keeps a keepalive request.
+        page.evaluate("window.stop()")
+        assert page.evaluate("window.result") == "TypeError"
+        held.set()
+        assert written.wait(20)
+
+
+def test_window_stop_lets_a_keepalive_fetch_follow_the_redirect_that_comes_after_it(
+    session: mitto.Session, server: _Server
+) -> None:
+    held = threading.Event()
+    written = threading.Event()
+    server.routes["/keep"] = _Route(status=302, headers=[("Location", "/big")], hold=held)
+    server.routes["/big"] = _Route(
+        b"x" * (32 * 1024 * 1024), headers=[("Content-Type", "application/octet-stream")], written=written
+    )
+    url = server.page("/", "<title>First</title>")
+
+    with _open_page(session, url) as page:
+        page.evaluate("window.result = fetch('/keep', {keepalive: true}).then(() => 'ok', (e) => e.name); 0")
+        assert server.wait_for("/keep")
+        page.evaluate("window.stop()")
+        assert page.evaluate("window.result") == "TypeError"
+        # The redirect comes once the fetch has rejected: the request goes on without its client, as Chrome's browser
+        # takes it over, follows it and reads the body it leads to to its end.
+        held.set()
+        assert server.wait_for("/big")
+        assert written.wait(20)
+
+
+def test_window_stop_cancels_the_loads_that_wait_for_their_turn(session: mitto.Session, server: _Server) -> None:
+    held = threading.Event()
+    for i in range(6):
+        server.routes[f"/image-{i}"] = _Route(b"", headers=[("Content-Type", "image/png")], hold=held)
+    server.routes["/blocker.js"] = _Route(b"", headers=[("Content-Type", "text/javascript")], hold=held)
+    # A frame's document with images before its body, some of which wait for their turn while the scheduler is tight,
+    # and a script that holds its parser in the head.
+    server.page(
+        "/loading",
+        "<script>for (let i = 0; i < 6; i++) new Image().src = `/image-${i}`;</script><script src=/blocker.js></script>",
+    )
+    url = server.page("/", "<title>First</title>")
+
+    with _open_page(session, url) as page:
+        page.evaluate(
+            "const frame = document.createElement('iframe'); frame.src = '/loading'; document.body.append(frame)"
+        )
+        assert server.wait_for("/blocker.js")
+        assert server.wait_for("/image-0")
+        page.evaluate("new Promise((resolve) => setTimeout(resolve, 200))")
+        running = [path for path in server.paths() if path.startswith("/image-")]
+        assert len(running) < 6
+        page.evaluate("frames[0].stop()")
+        # The loads that waited were cancelled with the others, as Blink's ResourceFetcher::StopFetching() cancels
+        # every loader, so none starts as the cancelled ones end.
+        held.set()
+        page.evaluate("new Promise((resolve) => setTimeout(resolve, 500))")
+        assert [path for path in server.paths() if path.startswith("/image-")] == running
 
 
 def test_a_navigation_that_starts_while_the_document_loads_stops_its_parser(

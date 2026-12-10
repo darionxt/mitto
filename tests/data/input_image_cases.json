@@ -1,0 +1,298 @@
+{
+ "chrome": "Chrome/157.0.8103.79, headless on macOS, over HTTP from 127.0.0.1",
+ "cases": {
+  "markup_events_and_the_window_load": {
+   "m1": [
+    "load before window load"
+   ],
+   "m2": [
+    "load before window load"
+   ],
+   "m3": [
+    "load before window load"
+   ],
+   "m4": [],
+   "m5": [
+    "load before window load"
+   ],
+   "m6": [
+    "error before window load"
+   ],
+   "m7": [
+    "error before window load"
+   ],
+   "m8": [
+    "error before window load"
+   ],
+   "m9": [],
+   "m10": [
+    "load before window load"
+   ]
+  },
+  "markup_requests": {
+   "m1": 1,
+   "m2": 1,
+   "m3": 1,
+   "m5": 1,
+   "m9": 0,
+   "m10": 1,
+   "m6": 1
+  },
+  "markup_sizes": [
+   "m1 3x2",
+   "m2 4x5",
+   "m3 2x2",
+   "m5 7x9",
+   "m10 2x2"
+  ],
+  "src_set_after_insertion_and_a_frame": {
+   "events": [
+    "load",
+    "load"
+   ],
+   "size": "5x3",
+   "requests": 1
+  },
+  "inserted_while_loading": {
+   "events": [
+    "load"
+   ],
+   "size": "2x2",
+   "requests": 1
+  },
+  "inserted_once_loaded": {
+   "loaded": [
+    "load"
+   ],
+   "inserted": [
+    "load"
+   ],
+   "requests": 1
+  },
+  "src_set_on_a_detached_input": {
+   "events": [
+    "load"
+   ],
+   "size": "6x4",
+   "requests": 1
+  },
+  "src_then_type_on_a_detached_input_then_inserted": {
+   "detached": {
+    "events": [],
+    "requests": 0
+   },
+   "inserted": {
+    "events": [
+     "load"
+    ],
+    "size": "2x3",
+    "requests": 1
+   }
+  },
+  "src_then_type_while_connected": {
+   "events": [
+    "load"
+   ],
+   "size": "3x3",
+   "requests": 1
+  },
+  "src_then_type_while_display_none": {
+   "events": [],
+   "requests": 0
+  },
+  "type_leaves_image_while_loading": {
+   "events": [
+    "load"
+   ],
+   "size": "0x0",
+   "requests": 1
+  },
+  "src_of_an_input_that_left_image": {
+   "events": [],
+   "requests": 0
+  },
+  "type_back_to_image": {
+   "first": [
+    "load"
+   ],
+   "again": [
+    "load"
+   ],
+   "size": "2x2",
+   "requests": 1
+  },
+  "src_changes_while_loading": {
+   "events": [
+    "load"
+   ],
+   "size": "3x4",
+   "first": 1,
+   "second": 1
+  },
+  "src_removed_after_load": {
+   "first": [
+    "load"
+   ],
+   "removed": [],
+   "size": "0x0"
+  },
+  "empty_blank_and_unresolvable_src": {
+   "empty": {
+    "events": [
+     "error"
+    ],
+    "size": "0x0"
+   },
+   "blank": {
+    "events": [
+     "error"
+    ],
+    "size": "0x0"
+   },
+   "unresolvable": {
+    "events": [
+     "error"
+    ],
+    "size": "0x0"
+   }
+  },
+  "responses": {
+   "404 png": {
+    "events": [
+     "load"
+    ],
+    "size": "2x2"
+   },
+   "404 text": {
+    "events": [
+     "error"
+    ],
+    "size": "0x0"
+   },
+   "html": {
+    "events": [
+     "error"
+    ],
+    "size": "0x0"
+   }
+  },
+  "width_and_height_of_a_detached_input": {
+   "before": "10x0",
+   "loaded": [
+    "load"
+   ],
+   "after": "10x2",
+   "set": [
+    "12x2",
+    "12"
+   ],
+   "unset": "3x2"
+  },
+  "alt_changes": {
+   "first": [
+    "error"
+   ],
+   "changed": [],
+   "alt": "second",
+   "requests": 1
+  },
+  "lines_of_its_request_beside_an_img_s": {
+   "input": {
+    "accept": "image/jxl,image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
+    "dest": "image",
+    "mode": "no-cors",
+    "site": "same-origin",
+    "referer": "<origin>/page",
+    "origin": null
+   },
+   "sameAsImg": true
+  },
+  "request_attributes": {
+   "crossorigin": {
+    "events": [
+     "load"
+    ],
+    "mode": "cors",
+    "referer": "<origin>/page"
+   },
+   "referrerpolicy": {
+    "events": [
+     "load"
+    ],
+    "mode": "no-cors",
+    "referer": null
+   },
+   "lazy": {
+    "events": [
+     "load"
+    ],
+    "mode": "no-cors",
+    "referer": "<origin>/page"
+   }
+  },
+  "resource_timing": "input",
+  "copy_of_a_loaded_input": {
+   "first": [
+    "load"
+   ],
+   "copy": [
+    "load"
+   ],
+   "size": "4x4",
+   "requests": 1
+  },
+  "moved_to_another_document_while_loading": {
+   "events": [],
+   "size": "0x0",
+   "requests": 1
+  },
+  "empty_alt_text_and_src_set_after_insertion_and_a_frame": {
+   "empty alt": [
+    "load"
+   ],
+   "empty title": [
+    "load"
+   ],
+   "empty value": [
+    "load"
+   ],
+   "empty alt over a title": [
+    "load"
+   ],
+   "title": [
+    "load",
+    "load"
+   ]
+  },
+  "unslotted_input_whose_type_becomes_image": {
+   "events": [],
+   "requests": 0
+  },
+  "loaded_input_inserted_unslotted": {
+   "loaded": [
+    "load"
+   ],
+   "inserted": [],
+   "requests": 1
+  },
+  "unslotted_input_then_slotted": {
+   "events": [
+    "load"
+   ],
+   "requests": 1
+  },
+  "type_made_image_by_a_domcontentloaded_listener": {
+   "heard": [
+    "input load",
+    "window load"
+   ],
+   "requests": 1
+  },
+  "image_button_in_an_object_that_falls_back": {
+   "events": [
+    "load"
+   ],
+   "requests": 1
+  }
+ }
+}

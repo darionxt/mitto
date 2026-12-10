@@ -1,3 +1,25 @@
+// Copyright (C) 2001 Peter Kelly (pmk@post.com)
+// Copyright (C) 2001 Tobias Anton (anton@stud.fbi.fh-darmstadt.de)
+// Copyright (C) 2006 Samuel Weinig (sam.weinig@gmail.com)
+// Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights
+// reserved.
+// Copyright (C) 2003, 2005, 2006, 2008 Apple Inc. All rights reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
 // The DOM's Event, which an EventTarget dispatches to its listeners.
 //
 // It follows Blink's Event: a node's dispatch gives it a path through the tree
@@ -75,6 +97,7 @@ class Event : public bindings::ScriptWrappable {
   // The time that timeStamp counts, which is when the event was made unless
   // this says otherwise, as Blink's Event takes a platform time stamp.
   void SetPlatformTimeStamp(base::TimeTicks time) { created_ = time; }
+  base::TimeTicks PlatformTimeStamp() const { return created_; }
   void InitEvent(const std::u16string& type, bool bubbles, bool cancelable);
   EventTarget* SrcElement() const { return Target(); }
   bool LegacyReturnValue() const { return !canceled_; }
@@ -91,6 +114,10 @@ class Event : public bindings::ScriptWrappable {
   // Whether it is a BeforeUnloadEvent, whose returnValue an `onbeforeunload`
   // handler sets.
   virtual bool IsBeforeUnloadEvent() const;
+  // Where kReferenceTarget's related target starts: the source or submitter
+  // that its Known Gap attribute keeps, or the source of a class that keeps
+  // its own.
+  virtual EventTarget* ReferenceSource() const;
 
   // Blink's WasInitialized(): false for an event that createEvent() made,
   // whose type initEvent() has not set, which a page cannot dispatch, as
@@ -114,6 +141,25 @@ class Event : public bindings::ScriptWrappable {
   void SetTarget(EventTarget* target);
   void SetCurrentTarget(EventTarget* target);
   void SetPhase(Phase phase) { phase_ = phase; }
+  // How a dispatch shapes the event's path with a related target, as the
+  // DispatchEvent() of Blink's event classes do: by the relatedTarget of a
+  // MouseEvent, a PointerEvent, a DragEvent or a FocusEvent, Known Gaps that
+  // keep it, which each tree sees retargeted; or by a related target that
+  // starts as the source of a ToggleEvent, a CommandEvent or an
+  // InterestEvent, or the submitter of a SubmitEvent, which shapes the path
+  // with reference targets and which no page sees.
+  enum class RelatedTargetKind { kNone, kRelatedTarget, kReferenceTarget };
+  RelatedTargetKind GetRelatedTargetKind() const;
+  // Whether a dispatch shapes the path by it: not for a WheelEvent, whose
+  // relatedTarget a dispatch only clears, as Blink's WheelEvent does.
+  bool ShapesPathByRelatedTarget() const;
+  // That related target, if it is an EventTarget, and setting it, as a
+  // dispatch retargets it, which does nothing for kNone.
+  EventTarget* RelatedTarget() const;
+  void SetRelatedTarget(EventTarget* target);
+  // Blink's Event::Retarget(): `node` as the tree of the current target sees
+  // it, or the document's while there is none.
+  Node* Retarget(Node* node) const;
   // At the target, a dispatch runs its capturing listeners while it captures,
   // and the others while it bubbles, as Blink's EventDispatcher does.
   bool FireOnlyCaptureListenersAtTarget() const {
@@ -184,6 +230,9 @@ class Event : public bindings::ScriptWrappable {
   cppgc::Member<EventTarget> current_target_;
   cppgc::Member<const Event> underlying_event_;
   cppgc::Member<EventPath> event_path_;
+  // The related target of kReferenceTarget, once taken from the source.
+  cppgc::Member<EventTarget> reference_related_target_;
+  bool reference_related_target_taken_ = false;
 };
 
 }  // namespace mitto

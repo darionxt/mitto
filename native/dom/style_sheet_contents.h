@@ -1,3 +1,24 @@
+// (C) 1999-2003 Lars Knoll (knoll@kde.org)
+// Copyright (C) 2004, 2006, 2007, 2012 Apple Inc. All rights reserved.
+// (C) 2002-2003 Dirk Mueller (mueller@kde.org)
+// Copyright (C) 2002, 2005, 2006, 2008, 2009, 2010, 2012 Apple Inc. All rights
+// reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
 // What a Page keeps of a style sheet until M9 applies style: its @import
 // rules, each fetched through the document's ResourceFetcher with the sheet's
 // URL as referrer, as Blink's StyleRuleImport fetches one, and its imported
@@ -86,6 +107,10 @@ class StyleSheetContents final
   // Whether the top-level sheet blocks rendering, which boosts the fetch of
   // each import under it, as SetRenderBlocking() has it.
   bool RenderBlocking() const { return render_blocking_; }
+  // CSSParserContext::IsOriginClean(): whether the document may read the
+  // sheet, whose imports have no entries of their own otherwise.
+  bool IsOriginClean() const { return origin_clean_; }
+  void SetOriginClean(bool origin_clean) { origin_clean_ = origin_clean; }
   void SetRenderBlocking(bool render_blocking) {
     render_blocking_ = render_blocking;
   }
@@ -101,6 +126,7 @@ class StyleSheetContents final
   HeapVector<StyleRuleImport> imports_;
   bool did_load_error_occur_ = false;
   bool render_blocking_ = false;
+  bool origin_clean_ = true;
 };
 
 // An @import rule, and the sheet that it fetched.

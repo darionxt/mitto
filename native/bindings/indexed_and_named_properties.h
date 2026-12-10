@@ -1,3 +1,9 @@
+// Copyright 2019 The Chromium Authors
+// Copyright 2016 The Chromium Authors
+// Copyright 2020 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The indexed and named properties of an interface whose C++ class has an
 // indexed or a named property getter: what makes its objects Web IDL's legacy
 // platform objects, such as navigator.plugins, whose own properties include
@@ -28,8 +34,8 @@
 namespace mitto::bindings {
 
 // IndexedAndNamedProperties::flags.
-// [LegacyUnenumerableNamedProperties]: the named properties are not
-// enumerable.
+// [LegacyUnenumerableNamedProperties], or a [NotEnumerable] named getter: the
+// named properties are not enumerable.
 inline constexpr uint8_t kNamedPropertiesUnenumerable = 1 << 0;
 // The getters have side effects, [Affects=Everything], so V8's inspector does
 // not call them to preview an object.
@@ -38,6 +44,11 @@ inline constexpr uint8_t kNamedGetterHasSideEffects = 1 << 2;
 // [LegacyOverrideBuiltIns]: a named property hides a property of the
 // prototype chain of the same name.
 inline constexpr uint8_t kNamedPropertiesOverrideBuiltIns = 1 << 3;
+// What bind_gen does for the interfaces that it says abuse named properties,
+// HTMLEmbedElement and HTMLObjectElement among them: the named property
+// setter runs for each assignment, which it then leaves to an ordinary
+// [[Set]], and a definition is always an ordinary one.
+inline constexpr uint8_t kNamedPropertiesAbused = 1 << 4;
 
 // What the class of an interface gives: each function reads the object that
 // `holder` wraps, which is one of the interface's.
@@ -56,7 +67,8 @@ struct IndexedAndNamedProperties {
                                        v8::Local<v8::Object> holder,
                                        const std::u16string& name);
   // The supported property names, in order, as Blink's
-  // NamedPropertyEnumerator() gives them.
+  // NamedPropertyEnumerator() gives them, or null for a [NotEnumerable]
+  // named getter, which gives none.
   std::vector<std::u16string> (*names)(v8::Isolate* isolate,
                                        v8::Local<v8::Object> holder);
   // Whether `name` is a supported property name, as Blink's

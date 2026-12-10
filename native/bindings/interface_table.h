@@ -1,3 +1,9 @@
+// Copyright 2019 The Chromium Authors
+// Copyright 2020 The Chromium Authors
+// Copyright 2016 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The members of an interface, namespace or callback interface that has no C++
 // class in the Runtime, as data, and the functions that install them.
 //
@@ -40,8 +46,11 @@ inline constexpr v8::ExternalPointerTypeTag kWrapperTypeInfoTag = 3;
 // indexed_and_named_properties.h.
 inline constexpr v8::ExternalPointerTypeTag kIndexedAndNamedPropertiesTag = 4;
 
-// Whether a Page installs a member. Null for a member that it always installs.
 inline constexpr v8::ExternalPointerTypeTag kNamedPropertiesObjectTag = 5;
+// That of a CrossOriginProperties, in cross_origin_properties.h.
+inline constexpr v8::ExternalPointerTypeTag kCrossOriginPropertiesTag = 6;
+
+// Whether a Page installs a member. Null for a member that it always installs.
 using ConditionFunction = bool (*)(const PerIsolateData& data);
 
 enum class MemberKind : uint8_t {
@@ -202,6 +211,12 @@ struct InterfaceTable {
   // RAW_PTR_EXCLUSION: #global-scope, as the spans.
   RAW_PTR_EXCLUSION const char* display_name;
 };
+
+// [HTMLConstructor]'s call, which a constructor's callback has checked is
+// one with `new`: the DOM's answer through PerIsolateData::ObjectHooks, or
+// "Illegal constructor", as with no custom element defined for new.target.
+void RunHTMLConstructor(const v8::FunctionCallbackInfo<v8::Value>& info,
+                        const WrapperTypeInfo& wrapper_type_info);
 
 // The data of a member's callbacks: a v8::External of its MemberInfo.
 v8::Local<v8::External> DataOfMember(v8::Isolate* isolate,

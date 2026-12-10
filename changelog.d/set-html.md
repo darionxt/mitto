@@ -1,0 +1,1 @@
+- A Page, whose API stays private, has `setHTML()` and the forms of `setHTMLUnsafe()` with options on elements and shadow roots as Chrome 157 does, where they were Known Gaps: a Sanitizer of each kind, `runScripts`, and sanitizing as the parser builds the tree ([runtime.md](docs/runtime.md#the-sanitizer)). `Document.parseHTML()`, the positional and stream methods come later.

@@ -1,3 +1,27 @@
+// Copyright (C) 2006, 2008, 2011 Apple Inc. All rights reserved.
+// Copyright (C) 2012 Research In Motion Limited. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+// 1. Redistributions of source code must retain the above copyright
+//    notice, this list of conditions and the following disclaimer.
+// 2. Redistributions in binary form must reproduce the above copyright
+//    notice, this list of conditions and the following disclaimer in the
+//    documentation and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE COMPUTER, INC. ``AS IS'' AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+// PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL APPLE COMPUTER, INC. OR
+// CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+// EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+// PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+// PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
+// OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
 // What an entry of the session history holds for one frame, as Blink's
 // HistoryItem and the PageState that the browser keeps of it: its URL, the
 // sequence numbers that tell its document and the entry itself apart, the
@@ -17,6 +41,8 @@
 #include <optional>
 #include <string>
 
+#include "base/memory/ref_counted_memory.h"
+#include "base/memory/scoped_refptr.h"
 #include "mitto/dom/frame_loader.h"
 #include "mitto/dom/serialized_script_value.h"
 #include "url/gurl.h"
@@ -80,6 +106,13 @@ struct HistoryItem {
   // Chrome's FrameNavigationEntry::protect_url_in_navigation_api() does for an
   // entry made under a referrer policy of no-referrer or origin.
   bool protect_url_in_navigation_api = false;
+  // The form's POST that its document's loader holds as the entry commits,
+  // which a reload of the entry sends again: its body and its Content-Type,
+  // as Blink's form_data_ and form_content_type_. None for a GET. Entries
+  // share the body, as Blink's share their EncodedFormData, so a fragment's
+  // entries after a POST keep one copy of it.
+  scoped_refptr<const base::RefCountedString> form_data;
+  std::string form_content_type;
 };
 
 }  // namespace mitto

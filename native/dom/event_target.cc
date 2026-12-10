@@ -1,9 +1,44 @@
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+//           (C) 2001 Dirk Mueller (mueller@kde.org)
+// Copyright (C) 2004, 2005, 2006, 2007 Apple Inc. All rights reserved.
+// Copyright (C) 2006 Alexey Proskuryakov (ap@webkit.org)
+//           (C) 2007, 2008 Nikolas Zimmermann <zimmermann@kde.org>
+// Copyright (C) 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+// 1. Redistributions of source code must retain the above copyright
+//    notice, this list of conditions and the following disclaimer.
+// 2. Redistributions in binary form must reproduce the above copyright
+//    notice, this list of conditions and the following disclaimer in the
+//    documentation and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE COMPUTER, INC. ``AS IS'' AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+// PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL APPLE COMPUTER, INC. OR
+// CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+// EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+// PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+// PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
+// OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright 2022 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
 #include "mitto/dom/event_target.h"
 
+#include <optional>
 #include <tuple>
 #include <variant>
 
 #include "base/check.h"
+#include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/runtime_feature_set.h"
@@ -20,7 +55,6 @@
 #include "mitto/dom/execution_context.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/node.h"
-#include "mitto/dom/permissions_policy.h"
 #include "mitto/dom/window.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
@@ -34,6 +68,19 @@
 namespace mitto {
 
 namespace {
+
+bool InvocationTargetInShadowTree(const Event& event) {
+  v8::Isolate* const isolate = v8::Isolate::TryGetCurrent();
+  const bindings::RuntimeFeatureSet* const features =
+      isolate ? bindings::PerIsolateData::FeaturesOf(isolate) : nullptr;
+  if (!features ||
+      features->IsEnabled(
+          bindings::RuntimeFeature::kTargetInShadowDeterminedBeforeListener)) {
+    return event.InvocationTargetInShadowTree();
+  }
+  Node* const target = event.Target() ? event.Target()->ToNode() : nullptr;
+  return target && target->IsInShadowTree();
+}
 
 // The DOM standard's "flatten" of addEventListener()'s options.
 struct FlatOptions {
@@ -210,18 +257,23 @@ void CallListener(v8::Isolate* isolate,
     function = callback.As<v8::Function>();
   } else {
     v8::Local<v8::Value> handle_event;
-    if (!callback
-             ->Get(context,
-                   v8::String::NewFromUtf8Literal(isolate, "handleEvent"))
-             .ToLocal(&handle_event)) {
-      if (try_catch.HasCaught()) {
-        event_object->LegacySetDidListenersThrowFlag();
+    {
+      // Blink looks handleEvent up in the verbose TryCatch of
+      // JSBasedEventListener::Invoke(), so V8 hands its message listeners
+      // what a script threw, as a getter of handleEvent, which fires the error
+      // event of the listener's realm, and nothing that it threw itself
+      // without running one, as a get from a revoked proxy.
+      v8::TryCatch lookup(isolate);
+      lookup.SetVerbose(true);
+      if (!callback
+               ->Get(context,
+                     v8::String::NewFromUtf8Literal(isolate, "handleEvent"))
+               .ToLocal(&handle_event)) {
+        if (lookup.HasCaught()) {
+          event_object->LegacySetDidListenersThrowFlag();
+        }
+        return;
       }
-      if (try_catch.CanContinue()) {
-        bindings::ReportException(isolate, try_catch.Exception(),
-                                  try_catch.Message());
-      }
-      return;
     }
     if (!handle_event->IsFunction()) {
       // Blink's CallbackInvokeHelper throws this from C++ into the verbose
@@ -255,19 +307,27 @@ void CallListener(v8::Isolate* isolate,
 // that the permissions policy of the executing window's document does not
 // allow, as where the seed deprecates unload, is refused, and the console
 // reports the violation each time.
-bool AllowsUnloadListener(const std::u16string& type) {
+bool AllowsUnloadListener(EventTarget& target, const std::u16string& type) {
   if (type != u"unload" || !ExecutionContext::Current().IsWindow()) {
     return true;
   }
-  Window& window = Window::Current();
-  PermissionsPolicy* const policy = window.GetDocument().FeaturePolicy();
-  if (!policy || policy->AllowsFeature(u"unload", std::nullopt)) {
-    return true;
+  Window* window = target.ToWindow();
+  if (Node* const node = target.ToNode()) {
+    window = node->GetDocument().ContextWindow();
+  } else if (!window) {
+    // Another target's execution context is the one that made it.
+    v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+    v8::Local<v8::Context> context;
+    if (bindings::ToV8(isolate, &target)
+            .As<v8::Object>()
+            ->GetCreationContext(isolate)
+            .ToLocal(&context)) {
+      window = Window::From(isolate, context);
+    }
   }
-  window.AddConsoleMessage(
-      ConsoleLevel::kError,
-      "Permissions policy violation: unload is not allowed in this document.");
-  return false;
+  return (window ? *window : Window::Current())
+      .GetDocument()
+      .IsFeatureEnabledOrReport("unload");
 }
 
 // Runs an event handler attribute's handler, as Blink's
@@ -392,6 +452,27 @@ void EventListenerEntry::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(next_);
   visitor->Trace(signal_);
   visitor->Trace(raw_handler_);
+  visitor->Trace(incumbent_);
+  visitor->Trace(relevant_);
+}
+
+void EventListenerEntry::TakeRealms(v8::Isolate* isolate,
+                                    v8::Local<v8::Object> callback) {
+  incumbent_ = ExecutionContext::Incumbent(isolate);
+  v8::Local<v8::Context> creation_context;
+  relevant_ = callback->GetCreationContext(isolate).ToLocal(&creation_context)
+                  ? ExecutionContext::From(isolate, creation_context)
+                  : nullptr;
+  // BindingSecurity's check of the two windows, by their origin-domains.
+  incumbent_reaches_relevant_ = true;
+  if (incumbent_ && incumbent_->IsWindow() && relevant_ &&
+      relevant_->IsWindow()) {
+    const Window& incumbent = static_cast<const Window&>(*incumbent_);
+    const Window& relevant = static_cast<const Window&>(*relevant_);
+    incumbent_reaches_relevant_ = incumbent.HasDocument() &&
+                                  relevant.HasDocument() &&
+                                  Window::CanAccess(incumbent, relevant);
+  }
 }
 
 void EventListenerEntry::set_signal(AbortSignal* signal) {
@@ -440,7 +521,7 @@ void EventTarget::AddEventListener(
   if (signal && signal->Aborted()) {
     return;
   }
-  if (!AllowsUnloadListener(type)) {
+  if (!AllowsUnloadListener(*this, type)) {
     return;
   }
   // Blink makes a target's EventTargetData here, before it checks for the same
@@ -461,6 +542,7 @@ void EventTarget::AddEventListener(
           v8::Isolate::GetCurrent(), type, listener, flat.capture, passive,
           flat.once, /*attribute_handler=*/false,
           /*passive_specified=*/flat.passive.has_value(), passive_forced);
+  entry->TakeRealms(v8::Isolate::GetCurrent(), listener);
   if (last_listener_) {
     last_listener_->set_next(entry);
   } else {
@@ -621,11 +703,12 @@ void EventTarget::SetAttributeEventHandler(v8::Isolate* isolate,
   }
   if (existing) {
     existing->set_callback(isolate, handler.As<v8::Object>());
+    existing->TakeRealms(isolate, handler.As<v8::Object>());
     return;
   }
   // Blink's EventTarget::SetAttributeEventListener() adds it as any listener,
   // which makes the target's EventTargetData.
-  if (!AllowsUnloadListener(type)) {
+  if (!AllowsUnloadListener(*this, type)) {
     return;
   }
   has_event_target_data_ = true;
@@ -633,6 +716,7 @@ void EventTarget::SetAttributeEventHandler(v8::Isolate* isolate,
       bindings::MakeGarbageCollected<EventListenerEntry>(
           isolate, type, handler.As<v8::Object>(), /*capture=*/false,
           /*passive=*/false, /*once=*/false, /*attribute_handler=*/true);
+  entry->TakeRealms(isolate, handler.As<v8::Object>());
   if (last_listener_) {
     last_listener_->set_next(entry);
   } else {
@@ -662,7 +746,7 @@ void EventTarget::SetAttributeEventListener(const std::u16string& type,
     existing->set_raw_handler(handler);
     return;
   }
-  if (!AllowsUnloadListener(type)) {
+  if (!AllowsUnloadListener(*this, type)) {
     return;
   }
   has_event_target_data_ = true;
@@ -702,6 +786,38 @@ bool EventTarget::IsTopLevelNode() {
          document.Body() == node;
 }
 
+ExecutionContext* EventTarget::ContextOfTarget() {
+  if (Window* const window = ToWindow()) {
+    return window;
+  }
+  ExecutionContext* context = nullptr;
+  if (Node* const node = ToNode()) {
+    // A document that a reused window left has none, as Window::SetDocument()
+    // takes the old document's window, as Document::Shutdown() leaves none.
+    context = node->GetDocument().ContextWindow();
+  } else if (const std::optional<ExecutionContext*> owner = OwnerContext()) {
+    context = *owner;
+  } else if (HasWrapper()) {
+    v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+    v8::Local<v8::Context> creation_context;
+    if (bindings::ToV8(isolate, this)
+            .As<v8::Object>()
+            ->GetCreationContext(isolate)
+            .ToLocal(&creation_context)) {
+      context = ExecutionContext::From(isolate, creation_context);
+    }
+  } else {
+    // One that no script has seen yet, which only the library fires at, is
+    // of the context it fires in.
+    return &ExecutionContext::Current();
+  }
+  return context && context->HasContext() ? context : nullptr;
+}
+
+std::optional<ExecutionContext*> EventTarget::OwnerContext() {
+  return std::nullopt;
+}
+
 bool EventTarget::DispatchEventForBindings(
     Event* event,
     bindings::ExceptionState& exception_state) {
@@ -713,6 +829,11 @@ bool EventTarget::DispatchEventForBindings(
   if (event->IsBeingDispatched()) {
     exception_state.ThrowDOMException("InvalidStateError",
                                       "The event is already being dispatched.");
+    return false;
+  }
+  // A target whose execution context is gone dispatches nothing, and the
+  // event keeps no target.
+  if (!ContextOfTarget()) {
     return false;
   }
   event->SetTrusted(false);
@@ -796,6 +917,15 @@ bool EventTarget::FireEventListeners(Event* event) {
   if (entries.empty()) {
     return false;
   }
+  // Blink's EventTarget::FireEventListeners() fires nothing at a target whose
+  // execution context is gone, and JSBasedEventListener::Invoke() nothing
+  // once the target's has been destroyed, so that a listener that removes the
+  // target's frame leaves the rest unrun.
+  ExecutionContext* const target_context = ContextOfTarget();
+  if (!target_context) {
+    return false;
+  }
+  const cppgc::Persistent<ExecutionContext> kept_target_context(target_context);
   bool fired = false;
   for (const cppgc::Persistent<EventListenerEntry>& entry : entries) {
     if (event->ImmediatePropagationStopped()) {
@@ -819,24 +949,93 @@ bool EventTarget::FireEventListeners(Event* event) {
         !listener.As<v8::Object>()->GetCreationContext(isolate).ToLocal(
             &listener_context)) {
       listener_context = isolate->GetCurrentContext();
+      // CallbackInterfaceBase: an object that cannot be called and has no
+      // creation context, as a revoked proxy of an object, has no relevant
+      // realm, and GetScriptStateOrReportError() throws Blink's SecurityError
+      // from C++, which no one hears, so that it runs nothing.
+      if (listener->IsObject() && !entry->attribute_handler() &&
+          !listener.As<v8::Object>()->IsCallable()) {
+        fired = true;
+        continue;
+      }
+    } else if (!entry->attribute_handler() &&
+               !listener.As<v8::Object>()->IsCallable() &&
+               !entry->incumbent_reaches_relevant()) {
+      // Nor one that the incumbent realm that added it could not reach then,
+      // as one of another origin.
+      fired = true;
+      continue;
     }
     const v8::Context::Scope listener_scope(listener_context);
     Window* const window = Window::From(isolate, listener_context);
-    // A listener of a window whose context has gone, as one that its frame
-    // left, or a removed frame's, runs nothing (ContextIsValid()).
-    if (window && !window->HasContext()) {
+    // A listener of a realm whose context has gone, as a window that its
+    // frame left, or a removed frame's, runs nothing (ContextIsValid()), and
+    // neither does one at a target whose context has gone since.
+    const ExecutionContext* const listener_execution_context =
+        ExecutionContext::From(isolate, listener_context);
+    if ((listener_execution_context &&
+         !listener_execution_context->HasContext()) ||
+        (entry->relevant() && !entry->relevant()->HasContext()) ||
+        !target_context->HasContext()) {
       fired = true;
       continue;
+    }
+    // Nor one of another window than the target's that may no longer access
+    // it, as document.domain may have parted them since it was added, which
+    // BindingSecurity checks before the event gets its wrapper there, with a
+    // console message of the listener's window of why.
+    if (window && listener_execution_context != target_context &&
+        target_context->IsWindow()) {
+      const Window& target_window = static_cast<const Window&>(*target_context);
+      if (window->HasDocument() && target_window.HasDocument() &&
+          !Window::CanAccess(*window, target_window)) {
+        // None of a window whose document has no URL, as
+        // LocalDOMWindow::PrintErrorMessage() prints no empty one.
+        const std::u16string message =
+            target_window.CrossDomainAccessErrorMessage(
+                window, Window::CrossDocumentAccessPolicy::kDisallowed);
+        if (!message.empty()) {
+          window->AddConsoleMessage(ConsoleLevel::kError,
+                                    base::UTF16ToUTF8(message));
+        }
+        fired = true;
+        continue;
+      }
     }
     const v8::Local<v8::Value> current_target = ToV8(isolate);
     const v8::Local<v8::Value> event_wrapper = event->ToV8(isolate);
     event->SetHandlingPassive(PassiveModeOf(*entry));
     const cppgc::Persistent<Event> previous_event(
         window ? window->CurrentEvent() : nullptr);
-    if (window && !event->InvocationTargetInShadowTree()) {
+    // Not for a listener whose event comes from a shadow tree: the path's
+    // node at its invocation was in one, with
+    // TargetInShadowDeterminedBeforeListener, on for stable, or else the
+    // target is in one now, as Blink's JSBasedEventListener reads it.
+    if (window && !InvocationTargetInShadowTree(*event)) {
       window->SetCurrentEvent(event);
     }
-    if (entry->attribute_handler()) {
+    // CallbackInvokeHelper backs up the incumbent realm that gave the
+    // listener, around the microtasks that it runs once it returns, so that a
+    // promise job with no script of a page's on the stack, such as a bound
+    // native function, takes it: the listener's own realm for a handler that
+    // markup gave, which Blink compiles in its document's window.
+    std::optional<v8::Context::BackupIncumbentScope> incumbent_scope;
+    {
+      v8::Local<v8::Context> incumbent_context;
+      if (!ExecutionContext::V8ContextOf(isolate, entry->incumbent())
+               .ToLocal(&incumbent_context)) {
+        incumbent_context = listener_context;
+      }
+      incumbent_scope.emplace(incumbent_context);
+    }
+    if (!ExecutionContext::IsCallbackRunnable(isolate, listener_context,
+                                              entry->incumbent())) {
+      // IsRunnableOrThrowException(): a listener that a script of a realm
+      // whose context has gone since added throws an Error that no script
+      // threw, which V8 gives no message listener, so that it only sets the
+      // event's legacy flag.
+      event->LegacySetDidListenersThrowFlag();
+    } else if (entry->attribute_handler()) {
       if (listener->IsObject()) {
         CallAttributeHandler(isolate, listener.As<v8::Object>(), *this,
                              current_target, event_wrapper, event);

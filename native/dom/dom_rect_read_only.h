@@ -1,3 +1,8 @@
+// Copyright 2014 The Chromium Authors
+// Copyright 2020 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // Geometry Interfaces' DOMRectReadOnly: a rectangle, whose edges a page reads
 // as Blink computes them, NaN where a coordinate or a size is.
 //

@@ -1,3 +1,55 @@
+// Copyright (C) 2006, 2007, 2008, 2010 Apple Inc. All rights reserved.
+// Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies)
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+// 1. Redistributions of source code must retain the above copyright
+//    notice, this list of conditions and the following disclaimer.
+// 2. Redistributions in binary form must reproduce the above copyright
+//    notice, this list of conditions and the following disclaimer in the
+//    documentation and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE COMPUTER, INC. ``AS IS'' AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+// PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL APPLE COMPUTER, INC. OR
+// CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+// EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+// PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+// PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
+// OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright (C) 2011 Google Inc. All Rights Reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+// 1. Redistributions of source code must retain the above copyright
+//    notice, this list of conditions and the following disclaimer.
+// 2. Redistributions in binary form must reproduce the above copyright
+//    notice, this list of conditions and the following disclaimer in the
+//    documentation and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE INC. AND ITS CONTRIBUTORS ``AS IS''
+// AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO,
+// THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+// PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL APPLE INC. OR ITS CONTRIBUTORS
+// BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+// CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+// SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+// INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+// CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+// ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
+// THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright 2015 The Chromium Authors
+// Copyright 2014 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
 #include "mitto/dom/animation_frame_controller.h"
 
 #include <algorithm>
@@ -47,6 +99,9 @@ struct AnimationFrameController::FrameCallback {
   bool is_cancelled = false;
   bool use_legacy_time_base = false;
   v8::Global<v8::Function> callback;
+  // The realms it came from, which it runs only while both have their
+  // contexts.
+  CallbackRealms realms;
   // CaptureCurrentTaskState(): FrameRequestCallback supports task
   // attribution, so a yield() in the callback inherits what the task that
   // asked for it had.
@@ -86,6 +141,7 @@ int32_t AnimationFrameController::RequestAnimationFrame(
   frame_callback->id = last_id_;
   frame_callback->use_legacy_time_base = legacy;
   frame_callback->callback.Reset(isolate_, callback);
+  frame_callback->realms = CallbackRealms(isolate_, callback);
   frame_callback->task_state = SchedulerTaskContext::Current(isolate_);
   callbacks_.push_back(std::move(frame_callback));
   ScheduleAnimationIfNeeded();
@@ -222,20 +278,21 @@ void AnimationFrameController::RunWorkerFrameCallbacks(void* data) {
 }
 
 // ScriptedAnimationController::DispatchEvents(): the events that wait now,
-// each at its target, with its microtasks run before the next.
+// each at its target, with its microtasks run before the next. Each listener
+// runs those that it queues as it returns, while its incumbent is still
+// backed up, as nothing encloses it, and what the dispatch queued otherwise
+// runs after it.
 void AnimationFrameController::DispatchEvents() {
   std::vector<std::unique_ptr<QueuedEvent>> events;
   events.swap(events_);
-  const v8::Local<v8::Context> context = context_->Get(isolate_);
   const base::WeakPtr<AnimationFrameController> self =
       weak_factory_.GetWeakPtr();
   for (const std::unique_ptr<QueuedEvent>& queued : events) {
-    const v8::MicrotasksScope microtasks_scope(
-        context, v8::MicrotasksScope::kRunMicrotasks);
     queued->target->DispatchEvent(queued->event.Get());
     if (!self) {
       return;
     }
+    v8::MicrotasksScope::PerformCheckpoint(isolate_);
   }
 }
 
@@ -252,7 +309,10 @@ void AnimationFrameController::ExecuteFrameCallbacks(
   // A callback may cancel a later one, so each is read from the list in turn.
   for (size_t i = 0; i < callbacks_to_invoke_.size(); ++i) {
     FrameCallback& frame_callback = *callbacks_to_invoke_[i];
-    if (frame_callback.is_cancelled) {
+    // InvokeAndReportException(): one of a realm, or given by one, whose
+    // context has gone runs nothing, and throws an Error that no script
+    // threw, which reaches no listener.
+    if (frame_callback.is_cancelled || !frame_callback.realms.IsRunnable()) {
       continue;
     }
     const v8::MicrotasksScope microtasks_scope(

@@ -1,3 +1,25 @@
+// Copyright (C) 2008 Nikolas Zimmermann <zimmermann@kde.org>
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+//           (C) 2001 Dirk Mueller (mueller@kde.org)
+// Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights
+// reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
 // A script element's part in the HTML Standard's script processing model:
 // its already started, parser document and force async, and "prepare the
 // script element", which runs an inline classic script at once, hands an
@@ -62,7 +84,9 @@ class ScriptLoader final : public cppgc::GarbageCollected<ScriptLoader> {
   void SetCreatedByParser(Document& document);
   // One that the fragment parser makes has already started, so it never
   // runs, and so has a copy of a script that has already started.
-  void SetAlreadyStarted() { already_started_ = true; }
+  // Lets the element's copy of [[ScriptText]] go too, which nothing reads
+  // once the script has started.
+  void SetAlreadyStarted();
 
   bool IsParserInserted() const { return parser_inserted_; }
   bool AlreadyStarted() const { return already_started_; }
@@ -95,6 +119,10 @@ class ScriptLoader final : public cppgc::GarbageCollected<ScriptLoader> {
 
   // The script element, which ScriptElement() gives as a ScriptElementBase.
   ScriptElementBase& ScriptElement() const;
+  // Blink's GetScriptText(): the element's child text content, or, once that
+  // is no longer its [[ScriptText]] slot's, what Trusted Types give for it;
+  // nothing once that failed, and an inline script then does not run.
+  std::optional<std::u16string> GetScriptText() const;
 
   cppgc::Member<Element> element_;
   // The HTML Standard's parser document, which Blink keeps as a flag beside

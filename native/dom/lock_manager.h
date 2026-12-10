@@ -1,3 +1,7 @@
+// Copyright 2017 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // navigator.locks: the Web Locks API of a window or a worker, as Blink's
 // LockManager runs it over the Page's LockService. A request checks its
 // options, waits for the first answer about storage access, which the browser
@@ -95,7 +99,10 @@ class LockManager final : public bindings::ScriptWrappable {
 
   // The document's origin, whose lock group this asks, and the client ID of
   // the document.
-  const std::string origin_;
+  // The lock group of the context's storage key, and whether its origin is
+  // opaque, which has none.
+  const std::string group_;
+  const bool is_opaque_;
   const std::string client_id_;
   const scoped_refptr<Connection> connection_;
   HeapVector<LockRequest> pending_requests_;

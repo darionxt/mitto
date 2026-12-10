@@ -1,3 +1,7 @@
+# Copyright 2014 The Chromium Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file of Chromium's source tree.
+#
 # The libraries of Blink's two XML parsers: the Rust xml crate behind a cxx
 # bridge, which reads DOMParser's XML and SVG documents, and libxml2, with
 # libxslt for XSLT, which reads the XML of a navigation.

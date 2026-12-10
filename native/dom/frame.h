@@ -1,3 +1,31 @@
+// Copyright (C) 1998, 1999 Torben Weis <weis@kde.org>
+//                     1999-2001 Lars Knoll <knoll@kde.org>
+//                     1999-2001 Antti Koivisto <koivisto@kde.org>
+//                     2000-2001 Simon Hausmann <hausmann@kde.org>
+//                     2000-2001 Dirk Mueller <mueller@kde.org>
+//                     2000 Stefan Schimanski <1Stein@gmx.de>
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
+// reserved.
+// Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
+// Copyright (C) 2008 Eric Seidel <eric@webkit.org>
+// Copyright (C) Research In Motion Limited 2010. All rights reserved.
+// Copyright (C) 2006 Apple Computer, Inc.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
 // A frame of a Page as the DOM sees it, Blink's Frame with its FrameTree: a
 // browsing context with a window, a place in the Page's frame tree, the
 // element that holds it in its parent's document, and a name. The Page
@@ -11,16 +39,26 @@
 
 #include <stddef.h>
 
+#include <deque>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "base/memory/raw_ref.h"
+#include "base/memory/weak_ptr.h"
+#include "mitto/dom/sandbox_flags.h"
 #include "url/gurl.h"
+#include "url/origin.h"
+#include "v8/include/cppgc/persistent.h"
 
 namespace mitto {
 
+enum class FetchReferrerPolicy;
 class HTMLFrameOwnerElement;
 class NavigationRateLimiter;
+class RemoteWindow;
+struct RendererProcess;
 class Window;
 
 class Frame {
@@ -53,8 +91,13 @@ class Frame {
   virtual Frame* CreateChildFrame(HTMLFrameOwnerElement& owner,
                                   std::u16string name) = 0;
   // FrameLoader::StartNavigation() for a navigation that the frame's element
-  // starts to `url`, as its src gives it, from its parent's window.
-  virtual void NavigateFromOwner(const GURL& url) = 0;
+  // starts to `url`, as its src gives it, from its parent's window, with the
+  // referrer policy that its referrerpolicy gave as the element asked, in
+  // place of the frame's entry for `replace_current_item`, as an object's and
+  // an embed's are.
+  virtual void NavigateFromOwner(const GURL& url,
+                                 FetchReferrerPolicy referrer_policy,
+                                 bool replace_current_item) = 0;
   // HTMLFrameOwnerElement::DisconnectContentFrame(): the frame's documents
   // unload, its window's context goes, and it leaves the frame tree, with
   // its own children. The frame lives on until the task ends, for a script
@@ -64,32 +107,82 @@ class Frame {
   // What counts the navigations that the frame's documents start, which it
   // keeps across them, as Blink's Frame::navigation_rate_limiter().
   virtual NavigationRateLimiter& GetNavigationRateLimiter() = 0;
+  // HTMLIFrameElement::DidChangeAttributes(): an attribute of the frame's
+  // element that the browser hears of has changed, its csp or credentialless
+  // attribute, its src, id or name. What the browser keeps of them, the csp
+  // value and whether the element is credentialless, holds from the frame's
+  // next navigation on.
+  virtual void DidChangeIframeAttributes() = 0;
+  // XSLTProcessor::CreateDocumentFromSource() with a frame: `source`, the
+  // result of the transform that the frame's document's xml-stylesheet
+  // processing instruction asked for, of `mime_type` and in the encoding
+  // that xsl:output named, if any, commits as a new document in place of the
+  // frame's, at its URL, in a new window of its origin, as Blink's
+  // FrameLoader::CommitNavigation() commits it with CommitReason::kXSLT.
+  virtual void CommitXsltResult(
+      std::u16string source,
+      const std::u16string& mime_type,
+      const std::optional<std::u16string>& encoding) = 0;
+  // ScriptController::ExecuteJavaScriptURL() with a string: `result`, what a
+  // javascript: URL's script gave, commits as an HTML document in UTF-8 in
+  // place of the frame's, at its URL, of its origin, in its window for the
+  // initial about:blank and otherwise in a new one, as Blink's
+  // FrameLoader::CommitNavigation() commits it with
+  // CommitReason::kJavascriptUrl.
+  virtual void CommitJavaScriptUrlResult(std::u16string result) = 0;
 
+  // The frame's window in the process of `viewer`'s documents, another than
+  // its own document's, the same for as long as a message holds it.
+  RemoteWindow* RemoteWindowFor(const RendererProcess& viewer);
   // The top-level frame of this one's tree.
   Frame& Top();
-  // FrameTree::ScopedChild(): the first child whose name is `name`, or null.
-  // No child has an empty name.
+  // FrameTree::ScopedChild(): the first child whose name is `name`, or null,
+  // of the children whose element is in no shadow tree, which a window's
+  // length, indices and names leave out. No child has an empty name.
   Frame* ScopedChild(std::u16string_view name) const;
+  // ScopedChildCount() and ScopedChild(index): those children, counted.
+  size_t ScopedChildCount() const;
+  Frame* ScopedChild(size_t index) const;
   // Whether this frame is `other` or one of its descendants.
   bool IsDescendantOf(const Frame& other) const;
-  // Whether its element, or an ancestor's, whose flags its documents
-  // inherit, has a sandbox attribute that withholds scripts or the frame's
-  // origin, which the Page does not enforce yet, so that what they would
-  // withhold runs nothing. One that allows both runs as the frame's own,
-  // whose script could take the sandbox away, without the other flags.
-  bool IsSandboxed() const;
+  // What the frame withholds from a document that it navigates to now: its
+  // element's sandbox, and what its parent's document has withheld, as Chrome's
+  // FrameTreeNode::SetPendingFramePolicy() puts them together.
+  SandboxFlags PendingSandboxFlags() const;
+  // Keeps that the console is told `text` through this frame, the top-level
+  // one, among the latest messages, as Blink's ConsoleMessageStorage keeps
+  // them until the frame navigates. False, and nothing kept, for one that is
+  // there already, if a duplicate is to be discarded.
+  bool AddPolicyMessage(const std::string& text, bool discard_duplicate);
+
+  // The frame whose script opened this one's name with window.open(), while it
+  // is there, or null, which window.opener reads.
+  Frame* Opener() const;
+  void SetOpener(Frame* opener);
+
   // Blink's LocalFrame::IsNavigationAllowed(): no navigation of the frame
   // starts while a FrameNavigationDisabler holds it.
   bool IsNavigationAllowed() const { return navigation_disable_count_ == 0; }
 
  protected:
-  Frame() = default;
-  virtual ~Frame() = default;
+  Frame();
+  virtual ~Frame();
+
+  // The frame shows the document of `window`, whose window takes the place of
+  // the frame's remote one in its process.
+  void DidShowDocument(Window& window);
+  void ClearPolicyMessages() { policy_messages_.clear(); }
 
  private:
   friend class FrameNavigationDisabler;
 
   int navigation_disable_count_ = 0;
+  // The hashes of the latest messages of permissions policies.
+  std::deque<size_t> policy_messages_;
+  // One for each process, for the frame's document now.
+  std::vector<cppgc::WeakPersistent<RemoteWindow>> remote_windows_;
+  base::WeakPtr<Frame> opener_;
+  base::WeakPtrFactory<Frame> opener_factory_{this};
 };
 
 // Blink's FrameNavigationDisabler: while a frame's document commits, a script

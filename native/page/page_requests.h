@@ -26,6 +26,7 @@
 #include "mitto/page/page_reporter.h"
 #include "mitto/page/session_sender.h"
 #include "mitto/page_messages.h"
+#include "url/gurl.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-persistent-handle.h"
@@ -54,13 +55,35 @@ class PageRequests {
     // For a request whose body streams: the Session has given credit for
     // more of it.
     virtual void OnRequestBodyCredit() {}
+    // For an XMLHttpRequest with a body: `position` of its `size` bytes have
+    // gone.
+    virtual void OnUploadProgress(uint64_t position, uint64_t size) {}
     // For a navigation: whether the document of its response is cross-origin
-    // isolated, which the Session says just before the response starts.
-    virtual void OnIsolation(PageCrossOriginIsolation isolation) {}
+    // isolated, and its embedder policy, which the Session says just before
+    // the response starts.
+    virtual void OnIsolation(const PageIsolation& isolation) {}
+    // For a navigation: the URL of its final response, after any redirects,
+    // and what that response asks of its document's agent cluster, which the
+    // Session says first, before anything else of the response, also for one
+    // that makes no document or that the Session refuses. The recorder that
+    // SetAgentClusterRecorder() gives has heard it already.
+    virtual void OnAgentClusterRequest(const GURL& url,
+                                       OriginAgentClusterValue requested) {}
     // For a traversal to the entry of a document that the back/forward cache
     // keeps: the Session restores that document, in place of a response.
     // Nothing more comes.
     virtual void OnRestore() {}
+    // For a navigation: what its response's headers say of its document's
+    // permissions policy, which the Session says just before the response
+    // starts.
+    virtual void OnPermissionsPolicy(PermissionsPolicyHeaders headers) {}
+    // A redirect to `new_url` that the Session would follow, and whether the
+    // Session upgraded it from http:, which the client checks as Blink's
+    // ResourceLoader::WillFollowRedirect() does: true follows it, and false
+    // refuses it, which ends the request with net::ERR_ABORTED, as
+    // CancelForRedirectAccessCheckError() fails it. Not for a navigation.
+    virtual bool AllowsRedirect(const GURL& new_url,
+                                bool insecure_scheme_was_upgraded);
 
    protected:
     virtual ~Client() = default;
@@ -82,6 +105,27 @@ class PageRequests {
   // opens, if it makes one: its response is the Page's document.
   void SetNavigationClient(Client& client);
 
+  // What hears each navigation's agent cluster request, whether or not its
+  // client is there still, as Chrome's browser took the request in when the
+  // response reached it: the response's URL and what it asks for.
+  using AgentClusterRecorder =
+      base::RepeatingCallback<void(const GURL& url,
+                                   OriginAgentClusterValue requested)>;
+  // What hears a frame's response once Chrome's browser would have picked its
+  // frame host, whether or not the frame is there still: as the response
+  // starts, or as the Session says it refused it after that. The response's
+  // URL, what it asked for, and the browsing instance of the frame's page as
+  // its navigation started, where the browser picked the frame host.
+  using AgentClusterRegistrar =
+      base::RepeatingCallback<void(const GURL& url,
+                                   OriginAgentClusterValue requested,
+                                   uint64_t browsing_instance)>;
+  void SetAgentClusterRecorders(AgentClusterRecorder recorder,
+                                AgentClusterRegistrar registrar) {
+    agent_cluster_recorder_ = std::move(recorder);
+    agent_cluster_registrar_ = std::move(registrar);
+  }
+
   // Asks the Session for a request of `kind` for `url`, from the current
   // context, a document or a worker, from which the Session works out its
   // Initiator. `client` hears how it goes, and has to live until its end. The
@@ -101,31 +145,58 @@ class PageRequests {
                  bool render_blocking = false,
                  std::u16string initiator_type = std::u16string());
 
+  // Gives request `number`, which has just started, no entry.
+  void DropResourceTiming(uint64_t number);
+  // Adds the entry of `request`, of the current context, which its policies
+  // refused before it went, as ResourceFetcher::RequestResource() adds that of
+  // a blocked resource: for a module of a module worker's top-level graph, to
+  // its creator's timeline.
+  void AddBlockedResourceTiming(const PageRequest& request,
+                                bool render_blocking,
+                                std::u16string initiator_type);
+
   // The same for a dedicated worker's script, which Chrome's browser fetches
   // and its WorkerMainScriptLoader times in the creator's timeline as
   // "other": from when the response started, with none of the request's own
-  // steps, nor its redirects, and only for an ok response that ends whole.
-  uint64_t StartWorkerScript(PageRequest request, Client& client);
-  // The same for a synchronous request, as importScripts() makes one: this
-  // thread waits for each part of its response and hands it to `client`,
+  // steps, nor its redirects, and only for an ok response that ends whole. Its
+  // entry is named by `entry_url`.
+  uint64_t StartWorkerScript(PageRequest request,
+                             Client& client,
+                             std::string_view entry_url);
+  // The same for a synchronous request, as importScripts() and a synchronous
+  // XMLHttpRequest make one, with an entry of `initiator_type` if any:
+  // this thread waits for each part of its response and hands it to `client`,
   // which takes each part of the body as it comes, and returns once it has
-  // ended, or once `abort` is signaled, as when the worker ends, which cancels
-  // it.
-  void StartSynchronous(PageRequest request,
-                        Client& client,
-                        base::WaitableEvent& abort);
+  // ended, or once the worker of the thread ends, which cancels it, as does
+  // `timeout`, if it is not zero, after which `client` hears of
+  // ERR_TIMED_OUT.
+  void StartSynchronous(
+      PageRequest request,
+      Client& client,
+      base::TimeDelta timeout = base::TimeDelta(),
+      std::optional<std::u16string> initiator_type = std::nullopt);
+  // What ends a synchronous request early, for a worker's thread: `abort` is
+  // signaled once the worker ends. The main thread's Page ends with its
+  // process.
+  void SetAbortSynchronousRequests(base::WaitableEvent& abort) {
+    abort_synchronous_requests_ = &abort;
+  }
 
   // Asks the Session for `request`, a navigation that document `initiator`
-  // starts, whose number this sets, and returns it. Its response is a
-  // document's, which gets no entry in the Performance Timeline of the window
-  // that asked.
+  // starts, whose number this sets, and returns it: of a frame whose page is
+  // in browsing instance `frame_browsing_instance`, or of the top-level frame
+  // if none. Its response is a document's, which gets no entry in the
+  // Performance Timeline of the window that asked.
   uint64_t StartNavigation(uint64_t initiator,
                            PageRequest request,
-                           Client& client);
+                           Client& client,
+                           std::optional<uint64_t> frame_browsing_instance);
   // The same for a traversal of the session history to an entry of another
   // document, which the Session makes from what it kept of the navigation it
   // repeats.
-  uint64_t StartTraversal(PageTraversalRequest traversal, Client& client);
+  uint64_t StartTraversal(PageTraversalRequest traversal,
+                          Client& client,
+                          std::optional<uint64_t> frame_browsing_instance);
 
   // Tells the Session that request `number` is no longer wanted. Its client
   // hears nothing more of it.
@@ -138,6 +209,19 @@ class PageRequests {
   // entry of it. The Session lets it outlive the document, and ends it for
   // the Page, once it hears of the next document.
   void LetGo(uint64_t number);
+  // Lets keepalive request `number` go on in the Session without its client,
+  // which hears nothing more of it, while its document goes on, as
+  // window.stop() fails Blink's loader of it: its entry in the Performance
+  // Timeline comes as of now, as ResourceFetcher::HandleLoaderError() adds
+  // it, and what of its body comes takes credit at once, so that the Session
+  // reads it to its end.
+  void Detach(uint64_t number);
+  // Has the Session send deferred request `number` now, or forgets one whose
+  // document is going, which the Session sends then, or has the Session drop
+  // one, of none of which an end comes.
+  void SendDeferred(uint64_t number);
+  void CancelDeferred(uint64_t number);
+  void ForgetDeferred(uint64_t number);
 
   // Sends the Session a network hint of the current window's document.
   void Hint(const PageNetworkHint& hint);
@@ -172,6 +256,9 @@ class PageRequests {
   void DeliverHeld(uint64_t number);
   // Whether a request of `context` is still open.
   bool IsLoading(const ExecutionContext& context) const;
+  // Whether request `number` is still open: its end has not come, though the
+  // Page may have let it go.
+  bool IsOpen(uint64_t number) const { return open_.contains(number); }
   // Cancels each request of `context`, as when the back/forward cache drops
   // its window, which hears nothing more of them.
   void CancelAllOf(const ExecutionContext& context);
@@ -181,11 +268,16 @@ class PageRequests {
   void OnResponseBody(PageResponseBody body);
   void OnResponseEnded(const PageResponseEnded& ended);
   void OnRequestBodyCredit(const PageCredit& credit);
+  void OnUploadProgress(const PageUploadProgress& progress);
   void OnIsolation(const PageIsolation& isolation);
+  void OnAgentClusterRequest(const PageAgentClusterRequest& request);
   void OnRestore(uint64_t number);
   // The traversal request `number` may no longer be restored: the document
   // that it named has gone, and only its response comes.
   void ForbidRestore(uint64_t number);
+  void OnPermissionsPolicy(PagePermissionsPolicy policy);
+  // Answers each redirect, as its client's AllowsRedirect() says.
+  void OnRedirect(const PageRedirect& redirect);
 
  private:
   // What the entry of a request of the Page's is made of: ResourceFetcher's
@@ -200,12 +292,16 @@ class PageRequests {
     std::u16string initiator_type;
     std::u16string url;
     bool render_blocking = false;
+    // Whether the Session follows its redirects.
+    bool follows_redirects = true;
     // Whether it is a module of a module worker's top-level graph, a request
     // of Kind worker in mode cors, whose entry goes to the creator's
     // timeline.
     bool outside_settings = false;
     // Whether it is a dedicated worker's script (StartWorkerScript()).
     bool worker_script = false;
+    // Whether it gets no entry after all (DropResourceTiming()).
+    bool no_entry = false;
     std::optional<PageResponseStarted> response;
     uint64_t decoded_body_size = 0;
     // The window or worker that asked, whose timeline gets the entry while it
@@ -214,6 +310,11 @@ class PageRequests {
     cppgc::WeakPersistent<ExecutionContext> execution_context;
     v8::Global<v8::Context> context;
   };
+
+  // What the entry of `request`, of the current context, starts as.
+  static Timed TimedFor(const PageRequest& request,
+                        bool render_blocking,
+                        std::u16string initiator_type);
 
   struct Open {
     Open();
@@ -233,26 +334,46 @@ class PageRequests {
     // for, which it does first when it starts reading it, and how much the
     // Page has sent.
     bool streams_body = false;
+    // Whether the Session tells how its body goes.
+    bool reports_upload = false;
     bool body_ended = false;
     uint64_t body_credited = 0;
     uint64_t body_sent = 0;
     // For a request of the Page's, not the navigation.
     std::optional<Timed> timed;
     // A navigation, the Session's or a document's, and whether the Session
-    // has said whether its document is cross-origin isolated.
+    // has said what its final response asks of its agent cluster, whether the
+    // Session refuses that response, and whether it has said whether its
+    // document is cross-origin isolated.
     bool navigation = false;
+    // For a frame's navigation, not the top-level frame's, the browsing
+    // instance of its page as it started.
+    std::optional<uint64_t> frame_browsing_instance;
+    bool agent_cluster_said = false;
+    // The URL of the final response that the agent cluster request is of, and
+    // what it asks for.
+    std::string agent_cluster_url;
+    OriginAgentClusterValue agent_cluster_requested =
+        OriginAgentClusterValue::kAbsent;
+    bool refused_after_frame_host_picked = false;
     bool isolation_said = false;
+    bool policy_said = false;
     // Whether its response counts as a script's request's here: the favicon.
     bool script_request = false;
     // Whether it is a traversal that the Session may answer with a restore.
     bool may_restore = false;
+    // Whether its body takes credit as it comes, with no client: a keepalive
+    // request that window.stop() let go of.
+    bool drains = false;
   };
 
   // What the Session sent of a request of a frozen window.
   using Held = std::variant<PageResponseStarted,
                             PageResponseBody,
                             PageResponseEnded,
-                            PageCredit>;
+                            PageCredit,
+                            PageUploadProgress,
+                            PageRedirect>;
   // Whether what the Session sends of request `number` waits: its window is
   // frozen, or something of it waits already.
   bool ShouldHold(uint64_t number) const;
@@ -269,7 +390,9 @@ class PageRequests {
   // Whose bytes were counted as it was held, if `held`.
   void ProcessResponseBody(PageResponseBody body, bool held);
   void ProcessResponseEnded(const PageResponseEnded& ended);
+  void ProcessRedirect(const PageRedirect& redirect);
   void ProcessRequestBodyCredit(const PageCredit& credit);
+  void ProcessUploadProgress(const PageUploadProgress& progress);
 
   // Returns the request that the Session names, or null after refusing what
   // it sent. The navigation that the Session makes when the Page opens is
@@ -299,7 +422,10 @@ class PageRequests {
   // bodies among it.
   std::map<uint64_t, std::deque<Held>> held_;
   size_t held_bytes_ = 0;
+  raw_ptr<base::WaitableEvent> abort_synchronous_requests_ = nullptr;
   raw_ptr<Client> navigation_client_ = nullptr;
+  AgentClusterRecorder agent_cluster_recorder_;
+  AgentClusterRegistrar agent_cluster_registrar_;
   bool navigation_seen_ = false;
 };
 

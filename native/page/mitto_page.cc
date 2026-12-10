@@ -53,6 +53,7 @@
 #include "base/feature_list.h"
 #include "base/files/file_util.h"
 #include "base/functional/bind.h"
+#include "base/functional/callback_helpers.h"
 #include "base/location.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/scoped_refptr.h"
@@ -65,6 +66,7 @@
 #include "base/task/task_observer.h"
 #include "base/types/expected.h"
 #include "build/build_config.h"
+#include "mitto/bindings/per_context_data.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/bindings/v8_conversions.h"
@@ -310,6 +312,19 @@ void StartV8(PageV8& v8,
   // and after each task, as Blink has them.
   v8.isolate->SetMicrotasksPolicy(v8::MicrotasksPolicy::kScoped);
   mitto::InitializePageIsolate(v8.isolate);
+  // The DOM answers whether a page's callback may still run, for the calls
+  // that the bindings make themselves, such as forEach()'s.
+  mitto::bindings::SetCallbackRunnableCheck(
+      &mitto::ExecutionContext::IsCallbackRunnableInContexts);
+  // And whether a context's execution context has gone, after which the
+  // promises that the bindings make in it settle no more, and the constructs
+  // of its global that no script read give undefined.
+  mitto::bindings::SetContextGoneCheck(
+      [](v8::Isolate* isolate, v8::Local<v8::Context> context) {
+        const mitto::ExecutionContext* const execution_context =
+            mitto::ExecutionContext::From(isolate, context);
+        return execution_context && !execution_context->HasContext();
+      });
   v8.isolate->Enter();
   v8.data =
       mitto::bindings::PerIsolateData::Create(v8.isolate, std::move(features));
@@ -511,12 +526,20 @@ bool RunScript(v8::Isolate* isolate,
     loop.SetRunLoop(more);
     more.Run();
   }
-  mitto::ExecutionContext::Current().SetTimers(nullptr);
-  if (!worker) {
-    mitto::Window::Current().SetIdleTasks(nullptr);
-    mitto::Window::Current().SetAnimationFrames(nullptr);
-  }
-  chrome_data.detached = true;
+  // The context lets its timers go, and the window its callbacks, once what
+  // the script gave is text: String() of it may run the page's script, which
+  // still reads the context's constructs, and IsContextGone() takes a context
+  // whose timers went for gone.
+  const base::ScopedClosureRunner window_goes(base::BindOnce(
+      [](bool worker, mitto::ChromeObjectData* chrome_data) {
+        mitto::ExecutionContext::Current().SetTimers(nullptr);
+        if (!worker) {
+          mitto::Window::Current().SetIdleTasks(nullptr);
+          mitto::Window::Current().SetAnimationFrames(nullptr);
+        }
+        chrome_data->detached = true;
+      },
+      worker, base::Unretained(&chrome_data)));
 
   const v8::TryCatch try_catch(isolate);
   if (threw) {

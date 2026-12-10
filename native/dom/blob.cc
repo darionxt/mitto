@@ -1,3 +1,31 @@
+// Copyright (C) 2010 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
 #include "mitto/dom/blob.h"
 
 #include <limits>
@@ -10,6 +38,7 @@
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_state.h"
+#include "mitto/bindings/per_context_data.h"
 #include "mitto/bindings/script_promise.h"
 #include "mitto/bindings/v8_blob.h"
 #include "mitto/bindings/v8_conversions.h"
@@ -24,6 +53,7 @@
 #include "mitto/dom/transform_stream.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/v8-array-buffer.h"
+#include "v8/include/v8-context.h"
 #include "v8/include/v8-isolate.h"
 #include "v8/include/v8-primitive.h"
 
@@ -95,6 +125,12 @@ class BlobFileReaderClient final
 v8::Local<v8::Promise> ReadBlob(const scoped_refptr<BlobDataHandle>& handle,
                                 FileReadType read_type) {
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  // The promise and the loader's tasks are of the receiver's realm, whose
+  // ScriptState Blink's bindings pass to text() and the others, so that a
+  // method of a removed frame's Blob.prototype still reads a blob of a live
+  // window.
+  const v8::Context::Scope realm_scope(
+      bindings::ReceiverRealmScope::CreationContext(isolate));
   auto* const resolver =
       bindings::MakeGarbageCollected<bindings::ScriptPromiseResolver>(isolate);
   const v8::Local<v8::Promise> promise = resolver->Promise(isolate);
@@ -180,6 +216,9 @@ Blob* Blob::Slice(int64_t start,
 
 ReadableStream* Blob::Stream() const {
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  // Of the receiver's realm, as ReadBlob() is.
+  const v8::Context::Scope realm_scope(
+      bindings::ReceiverRealmScope::CreationContext(isolate));
   BodyStreamBuffer* const body_buffer = BodyStreamBuffer::Create(
       isolate,
       bindings::MakeGarbageCollected<BlobBytesConsumer>(
@@ -190,11 +229,14 @@ ReadableStream* Blob::Stream() const {
 
 ReadableStream* Blob::TextStream(
     bindings::ExceptionState& exception_state) const {
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  // Of the receiver's realm, its decoding stream too, as ReadBlob() is.
+  const v8::Context::Scope realm_scope(
+      bindings::ReceiverRealmScope::CreationContext(isolate));
   ReadableStream* const body_stream = Stream();
   if (!body_stream) {
     return nullptr;
   }
-  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
   auto* const transformer =
       bindings::MakeGarbageCollected<TextDecoderTransformer>(
           "UTF-8", /*fatal=*/false, /*ignore_bom=*/false);

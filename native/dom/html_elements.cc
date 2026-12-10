@@ -1,3 +1,49 @@
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+// Copyright (C) 2003, 2010 Apple Inc. All rights reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
+// Copyright 2014 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// Copyright (C) 2007, 2008, 2010 Apple Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+// 1. Redistributions of source code must retain the above copyright
+//    notice, this list of conditions and the following disclaimer.
+// 2. Redistributions in binary form must reproduce the above copyright
+//    notice, this list of conditions and the following disclaimer in the
+//    documentation and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE COMPUTER, INC. ``AS IS'' AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+// PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL APPLE COMPUTER, INC. OR
+// CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+// EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+// PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+// PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
+// OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
 #include "mitto/dom/html_elements.h"
 
 #include <algorithm>
@@ -6,28 +52,23 @@
 #include <string_view>
 
 #include "base/strings/string_util.h"
+#include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/script_wrappable.h"
-#include "mitto/bindings/v8_html_button_element.h"
 #include "mitto/bindings/v8_html_camera_element.h"
 #include "mitto/bindings/v8_html_credential_element.h"
 #include "mitto/bindings/v8_html_data_element.h"
-#include "mitto/bindings/v8_html_data_list_element.h"
 #include "mitto/bindings/v8_html_directory_element.h"
 #include "mitto/bindings/v8_html_dlist_element.h"
 #include "mitto/bindings/v8_html_embed_element.h"
 #include "mitto/bindings/v8_html_fenced_frame_element.h"
-#include "mitto/bindings/v8_html_field_set_element.h"
 #include "mitto/bindings/v8_html_font_element.h"
-#include "mitto/bindings/v8_html_form_element.h"
 #include "mitto/bindings/v8_html_frame_element.h"
 #include "mitto/bindings/v8_html_frame_set_element.h"
 #include "mitto/bindings/v8_html_geolocation_element.h"
 #include "mitto/bindings/v8_html_hr_element.h"
 #include "mitto/bindings/v8_html_iframe_element.h"
 #include "mitto/bindings/v8_html_install_element.h"
-#include "mitto/bindings/v8_html_label_element.h"
-#include "mitto/bindings/v8_html_legend_element.h"
 #include "mitto/bindings/v8_html_login_element.h"
 #include "mitto/bindings/v8_html_map_element.h"
 #include "mitto/bindings/v8_html_marquee_element.h"
@@ -39,57 +80,35 @@
 #include "mitto/bindings/v8_html_microphone_element.h"
 #include "mitto/bindings/v8_html_mod_element.h"
 #include "mitto/bindings/v8_html_object_element.h"
-#include "mitto/bindings/v8_html_opt_group_element.h"
-#include "mitto/bindings/v8_html_option_element.h"
-#include "mitto/bindings/v8_html_output_element.h"
 #include "mitto/bindings/v8_html_param_element.h"
 #include "mitto/bindings/v8_html_persistent_widget_element.h"
 #include "mitto/bindings/v8_html_picture_element.h"
 #include "mitto/bindings/v8_html_progress_element.h"
 #include "mitto/bindings/v8_html_quote_element.h"
-#include "mitto/bindings/v8_html_select_element.h"
-#include "mitto/bindings/v8_html_selected_content_element.h"
-#include "mitto/bindings/v8_html_slot_element.h"
 #include "mitto/bindings/v8_html_source_element.h"
 #include "mitto/bindings/v8_html_sub_menu_element.h"
 #include "mitto/bindings/v8_html_table_caption_element.h"
-#include "mitto/bindings/v8_html_text_area_element.h"
 #include "mitto/bindings/v8_html_time_element.h"
 #include "mitto/bindings/v8_html_track_element.h"
 #include "mitto/bindings/v8_html_user_media_element.h"
 #include "mitto/bindings/v8_html_video_element.h"
 #include "mitto/dom/character_data.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/element_internals.h"
 #include "mitto/dom/event_handler_attributes.h"
 #include "mitto/dom/form_control_attributes.h"
+#include "mitto/dom/html_form_element.h"
 #include "mitto/dom/html_image_element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_parser_idioms.h"
+#include "mitto/dom/html_select_element.h"
+#include "mitto/dom/image_loader.h"
 #include "mitto/dom/media_query_list.h"
 #include "mitto/dom/text.h"
+#include "mitto/dom/trusted_types_util.h"
 #include "mitto/dom/window.h"
 
 namespace mitto {
-
-// static
-HTMLButtonElement* HTMLButtonElement::Create(Document& document) {
-  return bindings::MakeGarbageCollected<HTMLButtonElement>(document);
-}
-
-HTMLButtonElement::HTMLButtonElement(Document& document)
-    : HTMLElement(document, u"button") {}
-
-const bindings::WrapperTypeInfo* HTMLButtonElement::GetWrapperTypeInfo() const {
-  return &bindings::V8HTMLButtonElement::kWrapperTypeInfo;
-}
-
-bool HTMLButtonElement::HasActivationBehavior() const {
-  return true;
-}
-
-int32_t HTMLButtonElement::DefaultTabIndex() const {
-  return 0;
-}
 
 // static
 HTMLDListElement* HTMLDListElement::Create(Document& document) {
@@ -116,19 +135,6 @@ const bindings::WrapperTypeInfo* HTMLDataElement::GetWrapperTypeInfo() const {
 }
 
 // static
-HTMLDataListElement* HTMLDataListElement::Create(Document& document) {
-  return bindings::MakeGarbageCollected<HTMLDataListElement>(document);
-}
-
-HTMLDataListElement::HTMLDataListElement(Document& document)
-    : HTMLElement(document, u"datalist") {}
-
-const bindings::WrapperTypeInfo* HTMLDataListElement::GetWrapperTypeInfo()
-    const {
-  return &bindings::V8HTMLDataListElement::kWrapperTypeInfo;
-}
-
-// static
 HTMLDirectoryElement* HTMLDirectoryElement::Create(Document& document) {
   return bindings::MakeGarbageCollected<HTMLDirectoryElement>(document);
 }
@@ -147,7 +153,7 @@ HTMLEmbedElement* HTMLEmbedElement::Create(Document& document) {
 }
 
 HTMLEmbedElement::HTMLEmbedElement(Document& document)
-    : HTMLElement(document, u"embed") {}
+    : HTMLPlugInElement(document, u"embed") {}
 
 const bindings::WrapperTypeInfo* HTMLEmbedElement::GetWrapperTypeInfo() const {
   return &bindings::V8HTMLEmbedElement::kWrapperTypeInfo;
@@ -157,17 +163,71 @@ Element::NamedItemType HTMLEmbedElement::GetNamedItemType() const {
   return NamedItemType::kName;
 }
 
-// static
-HTMLFieldSetElement* HTMLFieldSetElement::Create(Document& document) {
-  return bindings::MakeGarbageCollected<HTMLFieldSetElement>(document);
+void HTMLEmbedElement::AttributeChanged(const QualifiedName& name,
+                                        const std::u16string* old_value,
+                                        const std::u16string* new_value) {
+  // Not the src of an iframe's.
+  HTMLElement::AttributeChanged(name, old_value, new_value);
+  ParseEmbedAttribute(name, new_value);
 }
 
-HTMLFieldSetElement::HTMLFieldSetElement(Document& document)
-    : HTMLElement(document, u"fieldset") {}
+void HTMLEmbedElement::DidCloneAttributes() {
+  HTMLElement::DidCloneAttributes();
+  for (const Attribute& attribute : attributes()) {
+    ParseEmbedAttribute(attribute.name, &attribute.value);
+  }
+}
 
-const bindings::WrapperTypeInfo* HTMLFieldSetElement::GetWrapperTypeInfo()
-    const {
-  return &bindings::V8HTMLFieldSetElement::kWrapperTypeInfo;
+void HTMLEmbedElement::ParseEmbedAttribute(const QualifiedName& name,
+                                           const std::u16string* new_value) {
+  if (name.namespace_uri) {
+    return;
+  }
+  // A new type has a layout object laid out again, which updates the plugin
+  // unless it shows a frame; a new src gets the element a layout object anew,
+  // or its first, which does. An image's src goes to its image loader.
+  if (name.local_name == u"type") {
+    SetServiceType(new_value ? *new_value : std::u16string());
+    SetDisposeView();
+    if (HasLayoutObject()) {
+      SetNeedsPluginUpdate(true);
+      SetNeedsLayout();
+    }
+  } else if (name.local_name == u"code") {
+    SetUrl(new_value ? std::u16string(StripHTMLSpaces(*new_value))
+                     : std::u16string());
+    SetDisposeView();
+  } else if (name.local_name == u"loading") {
+    LoadingAttributeChanged(new_value);
+  } else if (name.local_name == u"src") {
+    SetUrl(new_value ? std::u16string(StripHTMLSpaces(*new_value))
+                     : std::u16string());
+    SetDisposeView();
+    if (!HasLayoutObject() || !IsImageType()) {
+      SetNeedsPluginUpdate(true);
+      ReattachOnPluginChangeIfNeeded(/*require_layout=*/false);
+    } else {
+      UpdateImageLoader(/*ignore_previous_error=*/true);
+    }
+  }
+}
+
+bool HTMLEmbedElement::LayoutObjectIsNeeded() const {
+  return (FindAttribute(u"src") || FindAttribute(u"type")) &&
+         HTMLPlugInElement::LayoutObjectIsNeeded();
+}
+
+void HTMLEmbedElement::UpdatePluginInternal() {
+  SetNeedsPluginUpdate(false);
+  if (Url().empty() && ServiceType().empty()) {
+    return;
+  }
+  if (!AllowedToLoadFrameUrl() || !HasLayoutObject()) {
+    return;
+  }
+  OverrideFlashEmbedWithHtml();
+  // What fails to load fires nothing at an embed.
+  RequestObject();
 }
 
 // static
@@ -180,22 +240,6 @@ HTMLFontElement::HTMLFontElement(Document& document)
 
 const bindings::WrapperTypeInfo* HTMLFontElement::GetWrapperTypeInfo() const {
   return &bindings::V8HTMLFontElement::kWrapperTypeInfo;
-}
-
-// static
-HTMLFormElement* HTMLFormElement::Create(Document& document) {
-  return bindings::MakeGarbageCollected<HTMLFormElement>(document);
-}
-
-HTMLFormElement::HTMLFormElement(Document& document)
-    : HTMLElement(document, u"form") {}
-
-const bindings::WrapperTypeInfo* HTMLFormElement::GetWrapperTypeInfo() const {
-  return &bindings::V8HTMLFormElement::kWrapperTypeInfo;
-}
-
-Element::NamedItemType HTMLFormElement::GetNamedItemType() const {
-  return NamedItemType::kName;
 }
 
 // static
@@ -244,6 +288,38 @@ const bindings::WrapperTypeInfo* HTMLHRElement::GetWrapperTypeInfo() const {
   return &bindings::V8HTMLHRElement::kWrapperTypeInfo;
 }
 
+void HTMLHRElement::Trace(cppgc::Visitor* visitor) const {
+  HTMLElement::Trace(visitor);
+  visitor->Trace(nearest_ancestor_select_);
+}
+
+// Upstream: third_party/blink/renderer/core/html/html_hr_element.cc
+Node::InsertionNotificationRequest HTMLHRElement::InsertedInto(
+    Node& insertion_point) {
+  HTMLElement::InsertedInto(insertion_point);
+  // UpdateAncestors().
+  nearest_ancestor_select_ =
+      HTMLSelectElement::WalkAncestorsForRelatedParts(*this).select;
+  if (nearest_ancestor_select_) {
+    nearest_ancestor_select_->HrInsertedOrRemoved(*this);
+  }
+  return InsertionNotificationRequest::kInsertionDone;
+}
+
+// Upstream: third_party/blink/renderer/core/html/html_hr_element.cc
+void HTMLHRElement::RemovedFrom(Node& insertion_point) {
+  HTMLElement::RemovedFrom(insertion_point);
+  HTMLSelectElement* const old_ancestor_select = nearest_ancestor_select_;
+  nearest_ancestor_select_ =
+      HTMLSelectElement::WalkAncestorsForRelatedParts(*this).select;
+  if (old_ancestor_select != nearest_ancestor_select_) {
+    // When removing, we can only lose an associated <select>
+    CHECK(old_ancestor_select);
+    CHECK(!nearest_ancestor_select_);
+    old_ancestor_select->HrInsertedOrRemoved(*this);
+  }
+}
+
 // static
 HTMLIFrameElement* HTMLIFrameElement::Create(Document& document) {
   return bindings::MakeGarbageCollected<HTMLIFrameElement>(document);
@@ -262,30 +338,6 @@ Element::NamedItemType HTMLIFrameElement::GetNamedItemType() const {
 
 int32_t HTMLIFrameElement::DefaultTabIndex() const {
   return 0;
-}
-
-// static
-HTMLLabelElement* HTMLLabelElement::Create(Document& document) {
-  return bindings::MakeGarbageCollected<HTMLLabelElement>(document);
-}
-
-HTMLLabelElement::HTMLLabelElement(Document& document)
-    : HTMLElement(document, u"label") {}
-
-const bindings::WrapperTypeInfo* HTMLLabelElement::GetWrapperTypeInfo() const {
-  return &bindings::V8HTMLLabelElement::kWrapperTypeInfo;
-}
-
-// static
-HTMLLegendElement* HTMLLegendElement::Create(Document& document) {
-  return bindings::MakeGarbageCollected<HTMLLegendElement>(document);
-}
-
-HTMLLegendElement::HTMLLegendElement(Document& document)
-    : HTMLElement(document, u"legend") {}
-
-const bindings::WrapperTypeInfo* HTMLLegendElement::GetWrapperTypeInfo() const {
-  return &bindings::V8HTMLLegendElement::kWrapperTypeInfo;
 }
 
 // static
@@ -357,7 +409,7 @@ HTMLObjectElement* HTMLObjectElement::Create(Document& document) {
 }
 
 HTMLObjectElement::HTMLObjectElement(Document& document)
-    : HTMLElement(document, u"object") {}
+    : HTMLPlugInElement(document, u"object") {}
 
 const bindings::WrapperTypeInfo* HTMLObjectElement::GetWrapperTypeInfo() const {
   return &bindings::V8HTMLObjectElement::kWrapperTypeInfo;
@@ -371,41 +423,200 @@ int32_t HTMLObjectElement::DefaultTabIndex() const {
   return 0;
 }
 
-// static
-HTMLOptGroupElement* HTMLOptGroupElement::Create(Document& document) {
-  return bindings::MakeGarbageCollected<HTMLOptGroupElement>(document);
+void HTMLObjectElement::Trace(cppgc::Visitor* visitor) const {
+  HTMLPlugInElement::Trace(visitor);
+  ListedElement::Trace(visitor);
 }
 
-HTMLOptGroupElement::HTMLOptGroupElement(Document& document)
-    : HTMLElement(document, u"optgroup") {}
-
-const bindings::WrapperTypeInfo* HTMLOptGroupElement::GetWrapperTypeInfo()
-    const {
-  return &bindings::V8HTMLOptGroupElement::kWrapperTypeInfo;
+Element* HTMLObjectElement::FormOwner() const {
+  return Form();
 }
 
-// static
-HTMLOptionElement* HTMLOptionElement::Create(Document& document) {
-  return bindings::MakeGarbageCollected<HTMLOptionElement>(document);
+Node::InsertionNotificationRequest HTMLObjectElement::InsertedInto(
+    Node& insertion_point) {
+  const InsertionNotificationRequest request =
+      HTMLPlugInElement::InsertedInto(insertion_point);
+  ListedElement::InsertedInto(insertion_point);
+  return request;
 }
 
-HTMLOptionElement::HTMLOptionElement(Document& document)
-    : HTMLElement(document, u"option") {}
-
-const bindings::WrapperTypeInfo* HTMLOptionElement::GetWrapperTypeInfo() const {
-  return &bindings::V8HTMLOptionElement::kWrapperTypeInfo;
+void HTMLObjectElement::RemovedFrom(Node& insertion_point) {
+  HTMLPlugInElement::RemovedFrom(insertion_point);
+  ListedElement::RemovedFrom(insertion_point);
 }
 
-// static
-HTMLOutputElement* HTMLOutputElement::Create(Document& document) {
-  return bindings::MakeGarbageCollected<HTMLOutputElement>(document);
+void HTMLObjectElement::DidMoveToNewDocument(Document& old_document) {
+  ListedElement::DidMoveToNewDocument(old_document);
+  HTMLPlugInElement::DidMoveToNewDocument(old_document);
 }
 
-HTMLOutputElement::HTMLOutputElement(Document& document)
-    : HTMLElement(document, u"output") {}
+void HTMLObjectElement::AttributeChanged(const QualifiedName& name,
+                                         const std::u16string* old_value,
+                                         const std::u16string* new_value) {
+  // Not the src of an iframe's.
+  HTMLElement::AttributeChanged(name, old_value, new_value);
+  if (!name.namespace_uri && name.local_name == u"form") {
+    FormAttributeChanged();
+  }
+  ParseObjectAttribute(name, new_value);
+}
 
-const bindings::WrapperTypeInfo* HTMLOutputElement::GetWrapperTypeInfo() const {
-  return &bindings::V8HTMLOutputElement::kWrapperTypeInfo;
+void HTMLObjectElement::DidCloneAttributes() {
+  HTMLElement::DidCloneAttributes();
+  for (const Attribute& attribute : attributes()) {
+    ParseObjectAttribute(attribute.name, &attribute.value);
+  }
+}
+
+void HTMLObjectElement::ParseObjectAttribute(const QualifiedName& name,
+                                             const std::u16string* new_value) {
+  if (name.namespace_uri) {
+    return;
+  }
+  if (name.local_name == u"type") {
+    SetServiceType(new_value ? *new_value : std::u16string());
+    ReloadPluginOnAttributeChange(name.local_name);
+  } else if (name.local_name == u"data") {
+    SetUrl(new_value ? std::u16string(StripHTMLSpaces(*new_value))
+                     : std::u16string());
+    // An image's data goes to its image loader.
+    if (HasLayoutObject() && IsImageType()) {
+      SetNeedsPluginUpdate(true);
+      UpdateImageLoader(/*ignore_previous_error=*/true);
+    } else {
+      ReloadPluginOnAttributeChange(name.local_name);
+    }
+  } else if (name.local_name == u"classid") {
+    ReloadPluginOnAttributeChange(name.local_name);
+  } else if (name.local_name == u"loading") {
+    LoadingAttributeChanged(new_value);
+  }
+}
+
+void HTMLObjectElement::ReloadPluginOnAttributeChange(
+    std::u16string_view name) {
+  // The object element's steps run again for a type that neither classid nor
+  // data overrides, a data that no classid does, and a classid: the element
+  // gets its layout object anew, which updates the plugin. Otherwise the
+  // update waits for a layout that finds no frame to show.
+  bool needs_invalidation = true;
+  if (name == u"type") {
+    needs_invalidation = !FindAttribute(u"classid") && !FindAttribute(u"data");
+  } else if (name == u"data") {
+    needs_invalidation = !FindAttribute(u"classid");
+  }
+  SetNeedsPluginUpdate(true);
+  if (needs_invalidation) {
+    ReattachOnPluginChangeIfNeeded(/*require_layout=*/true);
+  }
+}
+
+void HTMLObjectElement::ChildrenChanged(ChildrenChangeType type,
+                                        Node& child,
+                                        bool by_parser) {
+  HTMLPlugInElement::ChildrenChanged(type, child, by_parser);
+  if (IsConnected() && !use_fallback_content_) {
+    SetNeedsPluginUpdate(true);
+    ReattachOnPluginChangeIfNeeded(/*require_layout=*/true);
+  }
+}
+
+bool HTMLObjectElement::UsesFallbackContent() const {
+  return use_fallback_content_;
+}
+
+void HTMLObjectElement::SetCreatedByParser() {
+  has_finished_parsing_children_ = false;
+  SetNeedsPluginUpdate(false);
+}
+
+void HTMLObjectElement::FinishParsingChildren() {
+  has_finished_parsing_children_ = true;
+  if (!use_fallback_content_) {
+    SetNeedsPluginUpdate(true);
+  }
+}
+
+bool HTMLObjectElement::HasFallbackContent() const {
+  for (const Node* child = FirstChild(); child; child = child->NextSibling()) {
+    if (child->IsTextNode()) {
+      // Text::ContainsOnlyWhitespaceOrEmpty(), whose ASCII white space has a
+      // vertical tab.
+      if (!base::ContainsOnlyChars(static_cast<const Text*>(child)->Data(),
+                                   u" \t\n\v\f\r")) {
+        return true;
+      }
+    } else if (!child->IsElementNode() ||
+               !static_cast<const Element*>(child)->HasHTMLTagName(u"param")) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void HTMLObjectElement::UpdatePluginInternal() {
+  SetNeedsPluginUpdate(false);
+  if (!has_finished_parsing_children_) {
+    DispatchErrorEvent();
+    return;
+  }
+  // A javascript: URL of a frame of another origin fires error and keeps the
+  // frame, with no fallback content.
+  if (!AllowedToLoadFrameUrl()) {
+    DispatchErrorEvent();
+    return;
+  }
+  if (!HasLayoutObject()) {
+    return;
+  }
+  OverrideFlashEmbedWithHtml();
+  // HasValidClassId(): a classid, which no plugin of a Page takes, shows the
+  // fallback content.
+  const std::u16string* const class_id = FindAttribute(u"classid");
+  if ((class_id && !class_id->empty()) || !RequestObject()) {
+    if (!Url().empty()) {
+      DispatchErrorEvent();
+    }
+    if (HasFallbackContent()) {
+      RenderFallbackContent(/*dispatch_error=*/false);
+    }
+  }
+}
+
+void HTMLObjectElement::RenderFallbackContent(Frame& frame) {
+  // Only for the frame that the element still holds.
+  if (ContentFrame() == &frame) {
+    RenderFallbackContent(/*dispatch_error=*/true);
+  }
+}
+
+void HTMLObjectElement::RenderFallbackContent(bool dispatch_error) {
+  if (dispatch_error) {
+    DispatchErrorEvent();
+  }
+  if (use_fallback_content_ || !IsConnected()) {
+    return;
+  }
+  // An image that its loader had, unless it failed to load, says its
+  // response's type first: one that is no image's is loaded as the element's
+  // type, with the image dropped, from its plugin update after the element
+  // gets its layout object anew.
+  if (ImageLoader* const loader = GetImageLoader();
+      loader && loader->GetContent() &&
+      loader->GetContent()->GetStatus() != ResourceStatus::kLoadError) {
+    SetServiceType(base::UTF8ToUTF16(loader->GetContent()->MimeType()));
+    if (!IsImageType()) {
+      loader->ClearImage();
+      ReattachSubtree();
+      return;
+    }
+  }
+  // The nested browsing context goes with the frame, and the element and
+  // what it holds get their layout objects anew, which lays the fallback
+  // content out, with the plugin elements in it.
+  DisconnectContentFrame();
+  use_fallback_content_ = true;
+  ReattachSubtree();
 }
 
 // static
@@ -472,48 +683,6 @@ const bindings::WrapperTypeInfo* HTMLQuoteElement::GetWrapperTypeInfo() const {
 }
 
 // static
-HTMLSelectElement* HTMLSelectElement::Create(Document& document) {
-  return bindings::MakeGarbageCollected<HTMLSelectElement>(document);
-}
-
-HTMLSelectElement::HTMLSelectElement(Document& document)
-    : HTMLElement(document, u"select") {}
-
-const bindings::WrapperTypeInfo* HTMLSelectElement::GetWrapperTypeInfo() const {
-  return &bindings::V8HTMLSelectElement::kWrapperTypeInfo;
-}
-
-int32_t HTMLSelectElement::DefaultTabIndex() const {
-  return 0;
-}
-
-// static
-HTMLSelectedContentElement* HTMLSelectedContentElement::Create(
-    Document& document) {
-  return bindings::MakeGarbageCollected<HTMLSelectedContentElement>(document);
-}
-
-HTMLSelectedContentElement::HTMLSelectedContentElement(Document& document)
-    : HTMLElement(document, u"selectedcontent") {}
-
-const bindings::WrapperTypeInfo*
-HTMLSelectedContentElement::GetWrapperTypeInfo() const {
-  return &bindings::V8HTMLSelectedContentElement::kWrapperTypeInfo;
-}
-
-// static
-HTMLSlotElement* HTMLSlotElement::Create(Document& document) {
-  return bindings::MakeGarbageCollected<HTMLSlotElement>(document);
-}
-
-HTMLSlotElement::HTMLSlotElement(Document& document)
-    : HTMLElement(document, u"slot") {}
-
-const bindings::WrapperTypeInfo* HTMLSlotElement::GetWrapperTypeInfo() const {
-  return &bindings::V8HTMLSlotElement::kWrapperTypeInfo;
-}
-
-// static
 HTMLSourceElement* HTMLSourceElement::Create(Document& document) {
   return bindings::MakeGarbageCollected<HTMLSourceElement>(document);
 }
@@ -536,23 +705,6 @@ HTMLTableCaptionElement::HTMLTableCaptionElement(Document& document)
 const bindings::WrapperTypeInfo* HTMLTableCaptionElement::GetWrapperTypeInfo()
     const {
   return &bindings::V8HTMLTableCaptionElement::kWrapperTypeInfo;
-}
-
-// static
-HTMLTextAreaElement* HTMLTextAreaElement::Create(Document& document) {
-  return bindings::MakeGarbageCollected<HTMLTextAreaElement>(document);
-}
-
-HTMLTextAreaElement::HTMLTextAreaElement(Document& document)
-    : HTMLElement(document, u"textarea") {}
-
-const bindings::WrapperTypeInfo* HTMLTextAreaElement::GetWrapperTypeInfo()
-    const {
-  return &bindings::V8HTMLTextAreaElement::kWrapperTypeInfo;
-}
-
-int32_t HTMLTextAreaElement::DefaultTabIndex() const {
-  return 0;
 }
 
 // static
@@ -665,6 +817,10 @@ HTMLLoginElement::HTMLLoginElement(Document& document)
 
 const bindings::WrapperTypeInfo* HTMLLoginElement::GetWrapperTypeInfo() const {
   return &bindings::V8HTMLLoginElement::kWrapperTypeInfo;
+}
+
+bool HTMLLoginElement::IsInteractiveContent() const {
+  return true;
 }
 
 // static
@@ -803,306 +959,7 @@ void SetNumber(Element& element, std::u16string_view name, double value) {
   element.SetAttributeWithoutValidation(name, SerializeForNumberType(value));
 }
 
-// A button's TypeFromString(): its type in lower case, or nothing.
-std::optional<std::u16string_view> ButtonType(const std::u16string* value) {
-  if (!value) {
-    return std::nullopt;
-  }
-  for (const std::u16string_view type : {u"reset", u"button", u"submit"}) {
-    if (base::EqualsCaseInsensitiveASCII(*value, type)) {
-      return type;
-    }
-  }
-  return std::nullopt;
-}
-
 }  // namespace
-
-// HTMLButtonElement.
-
-std::u16string HTMLButtonElement::Type() const {
-  if (const std::optional<std::u16string_view> type =
-          ButtonType(FindAttribute(u"type"))) {
-    return std::u16string(*type);
-  }
-  return command_seen_ || FindAttribute(u"command") ||
-                 FindAttribute(u"commandfor")
-             ? u"button"
-             : u"submit";
-}
-
-void HTMLButtonElement::SetType(const std::u16string& type) {
-  SetAttributeWithoutValidation(u"type", type);
-}
-
-std::u16string HTMLButtonElement::FormAction() const {
-  return FormActionOf(*this, u"formaction");
-}
-
-void HTMLButtonElement::SetFormAction(const std::u16string& action) {
-  SetAttributeWithoutValidation(u"formaction", action);
-}
-
-std::u16string HTMLButtonElement::FormEnctype() const {
-  return FormEnctypeOf(*this);
-}
-
-void HTMLButtonElement::SetFormEnctype(const std::u16string& enctype) {
-  SetAttributeWithoutValidation(u"formenctype", enctype);
-}
-
-std::u16string HTMLButtonElement::FormMethod() const {
-  return FormMethodOf(*this);
-}
-
-void HTMLButtonElement::SetFormMethod(const std::u16string& method) {
-  SetAttributeWithoutValidation(u"formmethod", method);
-}
-
-namespace {
-
-// The keywords of Blink's GetCommandEventType() that Chrome enables: the
-// popover and dialog commands. Those of HTMLCommandActionsV2 and
-// OverscrollAreas are behind flags that Chrome Releases leave off.
-constexpr std::u16string_view kCommandKeywords[] = {
-    u"toggle-popover", u"show-popover", u"hide-popover",
-    u"close",          u"show-modal",   u"request-close"};
-
-}  // namespace
-
-bool HTMLButtonElement::CanBeCommandInvoker() const {
-  // IsFormAssociatedSubmitButton(), of the form that it is in; the form
-  // attribute comes with forms.
-  if (Type() != u"submit") {
-    return true;
-  }
-  for (Element* ancestor = ParentElement(); ancestor;
-       ancestor = ancestor->ParentElement()) {
-    if (ancestor->HasHTMLTagName(u"form")) {
-      return false;
-    }
-  }
-  return true;
-}
-
-std::u16string HTMLButtonElement::Command() const {
-  if (!CanBeCommandInvoker()) {
-    return std::u16string();
-  }
-  const std::u16string* const action = FindAttribute(u"command");
-  if (!action || action->empty()) {
-    return std::u16string();
-  }
-  if (action->starts_with(u"--")) {
-    return *action;
-  }
-  for (const std::u16string_view keyword : kCommandKeywords) {
-    if (base::EqualsCaseInsensitiveASCII(*action, keyword)) {
-      return std::u16string(keyword);
-    }
-  }
-  return std::u16string();
-}
-
-void HTMLButtonElement::SetCommand(const std::u16string& command) {
-  SetAttributeWithoutValidation(u"command", command);
-}
-
-Element* HTMLButtonElement::CommandForElement() const {
-  // [Reflect=commandfor]: the element, whatever the button is, as the
-  // bindings give it in Blink, unlike HTMLElement::commandForElement(), which
-  // a command's activation reads.
-  return GetElementAttribute(u"commandfor");
-}
-
-void HTMLButtonElement::SetCommandForElement(Element* element) {
-  SetElementAttribute(u"commandfor", element);
-}
-
-// A command or commandfor attribute makes a button of no valid type a button,
-// which removing it leaves, until the type attribute changes.
-void HTMLButtonElement::AttributeChanged(const QualifiedName& name,
-                                         const std::u16string* old_value,
-                                         const std::u16string* new_value) {
-  HTMLElement::AttributeChanged(name, old_value, new_value);
-  if (name.namespace_uri) {
-    return;
-  }
-  if (name.local_name == u"type") {
-    command_seen_ = false;
-  } else if ((name.local_name == u"command" ||
-              name.local_name == u"commandfor") &&
-             new_value && !ButtonType(FindAttribute(u"type"))) {
-    command_seen_ = true;
-  }
-}
-
-// HTMLFormElement.
-
-std::u16string HTMLFormElement::Method() const {
-  const std::u16string* const value = FindAttribute(u"method");
-  return std::u16string(ParseFormMethod(value ? *value : u""));
-}
-
-void HTMLFormElement::SetMethod(const std::u16string& method) {
-  SetAttributeWithoutValidation(u"method", method);
-}
-
-std::u16string HTMLFormElement::Enctype() const {
-  const std::u16string* const value = FindAttribute(u"enctype");
-  return std::u16string(ParseFormEncodingType(value ? *value : u""));
-}
-
-void HTMLFormElement::SetEnctype(const std::u16string& enctype) {
-  SetAttributeWithoutValidation(u"enctype", enctype);
-}
-
-std::u16string HTMLFormElement::Action() const {
-  return FormActionOf(*this, u"action");
-}
-
-void HTMLFormElement::SetAction(const std::u16string& action) {
-  SetAttributeWithoutValidation(u"action", action);
-}
-
-// HTMLTextAreaElement.
-
-uint32_t HTMLTextAreaElement::Cols() const {
-  return UnsignedOr(*this, u"cols", 20, /*zero_is_default=*/true);
-}
-
-void HTMLTextAreaElement::SetCols(uint32_t cols) {
-  SetUnsignedOr(*this, u"cols", cols ? cols : 20, 20);
-}
-
-uint32_t HTMLTextAreaElement::Rows() const {
-  return UnsignedOr(*this, u"rows", 2, /*zero_is_default=*/true);
-}
-
-void HTMLTextAreaElement::SetRows(uint32_t rows) {
-  SetUnsignedOr(*this, u"rows", rows ? rows : 2, 2);
-}
-
-int32_t HTMLTextAreaElement::MaxLength() const {
-  return TextControlMaxLength(*this);
-}
-
-void HTMLTextAreaElement::SetMaxLength(
-    int32_t length,
-    bindings::ExceptionState& exception_state) {
-  SetTextControlMaxLength(*this, length, exception_state);
-}
-
-int32_t HTMLTextAreaElement::MinLength() const {
-  return TextControlMinLength(*this);
-}
-
-void HTMLTextAreaElement::SetMinLength(
-    int32_t length,
-    bindings::ExceptionState& exception_state) {
-  SetTextControlMinLength(*this, length, exception_state);
-}
-
-std::u16string HTMLTextAreaElement::IDLExposedAutofillValue() const {
-  return ExposedAutofillValue(*this, /*is_hidden_input=*/false);
-}
-
-void HTMLTextAreaElement::SetIDLExposedAutofillValue(
-    const std::u16string& value) {
-  SetAttributeWithoutValidation(u"autocomplete", value);
-}
-
-// HTMLSelectElement.
-
-std::u16string HTMLSelectElement::IDLExposedAutofillValue() const {
-  return ExposedAutofillValue(*this, /*is_hidden_input=*/false);
-}
-
-void HTMLSelectElement::SetIDLExposedAutofillValue(
-    const std::u16string& value) {
-  SetAttributeWithoutValidation(u"autocomplete", value);
-}
-
-// HTMLOptionElement.
-
-// static
-HTMLOptionElement* HTMLOptionElement::CreateForJSConstructor(
-    const std::u16string& data,
-    const std::optional<std::u16string>& value,
-    bool default_selected,
-    bool selected) {
-  Document& document = Window::Current().GetDocument();
-  HTMLOptionElement* const option = Create(document);
-  // A new option takes a text child without the checks that could throw.
-  if (!data.empty()) {
-    option->ParserAppendChild(document.CreateTextNode(data));
-  }
-  if (value) {
-    option->SetValue(*value);
-  }
-  if (default_selected) {
-    option->SetAttributeWithoutValidation(u"selected", u"");
-  }
-  return option;
-}
-
-// The text of its descendants but those of a script, HTML's or SVG's.
-std::u16string HTMLOptionElement::CollapsedText() const {
-  std::u16string text;
-  const Node* node = FirstChild();
-  while (node) {
-    const Element* const element =
-        node->IsElementNode() ? static_cast<const Element*>(node) : nullptr;
-    const bool is_script =
-        element && element->LocalName() == u"script" &&
-        element->NamespaceURI() &&
-        (*element->NamespaceURI() == html_names::kXhtmlNamespace ||
-         *element->NamespaceURI() == html_names::kSvgNamespace);
-    if (node->IsTextNode()) {
-      text += static_cast<const CharacterData*>(node)->Data();
-    }
-    if (!is_script && node->FirstChild()) {
-      node = node->FirstChild();
-      continue;
-    }
-    while (node && node != this && !node->NextSibling()) {
-      node = node->ParentNode();
-    }
-    node = node && node != this ? node->NextSibling() : nullptr;
-  }
-  std::u16string collapsed;
-  bool space = false;
-  for (const char16_t c : StripHTMLSpaces(text)) {
-    if (IsHTMLSpace(c)) {
-      space = true;
-      continue;
-    }
-    if (space) {
-      collapsed += u' ';
-      space = false;
-    }
-    collapsed += c;
-  }
-  return collapsed;
-}
-
-std::u16string HTMLOptionElement::Label() const {
-  const std::u16string* const label = FindAttribute(u"label");
-  return label ? *label : CollapsedText();
-}
-
-void HTMLOptionElement::SetLabel(const std::u16string& label) {
-  SetAttributeWithoutValidation(u"label", label);
-}
-
-std::u16string HTMLOptionElement::Value() const {
-  const std::u16string* const value = FindAttribute(u"value");
-  return value ? *value : CollapsedText();
-}
-
-void HTMLOptionElement::SetValue(const std::u16string& value) {
-  SetAttributeWithoutValidation(u"value", value);
-}
 
 // HTMLMeterElement.
 
@@ -1225,23 +1082,48 @@ void HTMLMarqueeElement::SetScrollDelay(uint32_t delay) {
   SetUnsignedOr(*this, u"scrolldelay", delay, 85);
 }
 
-// HTMLEmbedElement, HTMLObjectElement, HTMLIFrameElement and
-// HTMLSourceElement: a Trusted Type would be checked here, which no policy
-// asks for.
+namespace {
 
-void HTMLEmbedElement::SetSrc(const std::u16string& src,
+// The setter of an embed's or an object's URL, as Blink's setSrc(), setData()
+// and setCodeBase() are: the attribute `attribute` takes what Trusted Types
+// give for `value`, a TrustedScriptURL's data or a string that the sink
+// `property` of `interface_name` checks.
+void SetScriptURLAttribute(Element& element,
+                           std::u16string_view attribute,
+                           const bindings::TrustedString& value,
+                           std::string_view interface_name,
+                           std::string_view property,
+                           bindings::ExceptionState& exception_state) {
+  std::u16string compliant;
+  const std::u16string& url = TrustedTypesCheckFor(
+      bindings::TrustedString::Type::kScriptURL, value,
+      TrustedTypesContextOf(element.GetDocument()), interface_name, property,
+      compliant, exception_state);
+  if (exception_state.HadException()) {
+    return;
+  }
+  element.SetAttributeWithoutValidation(attribute, url);
+}
+
+}  // namespace
+
+void HTMLEmbedElement::SetSrc(const bindings::TrustedString& trusted_src,
                               bindings::ExceptionState& exception_state) {
-  SetAttributeWithoutValidation(u"src", src);
+  SetScriptURLAttribute(*this, u"src", trusted_src, "HTMLEmbedElement", "src",
+                        exception_state);
 }
 
-void HTMLObjectElement::SetData(const std::u16string& data,
+void HTMLObjectElement::SetData(const bindings::TrustedString& trusted_data,
                                 bindings::ExceptionState& exception_state) {
-  SetAttributeWithoutValidation(u"data", data);
+  SetScriptURLAttribute(*this, u"data", trusted_data, "HTMLObjectElement",
+                        "data", exception_state);
 }
 
-void HTMLObjectElement::SetCodeBase(const std::u16string& code_base,
-                                    bindings::ExceptionState& exception_state) {
-  SetAttributeWithoutValidation(u"codebase", code_base);
+void HTMLObjectElement::SetCodeBase(
+    const bindings::TrustedString& trusted_code_base,
+    bindings::ExceptionState& exception_state) {
+  SetScriptURLAttribute(*this, u"codebase", trusted_code_base,
+                        "HTMLObjectElement", "codeBase", exception_state);
 }
 
 std::u16string HTMLIFrameElement::Srcdoc() const {
@@ -1249,8 +1131,15 @@ std::u16string HTMLIFrameElement::Srcdoc() const {
   return srcdoc ? *srcdoc : u"";
 }
 
-void HTMLIFrameElement::SetSrcdoc(const std::u16string& srcdoc,
+void HTMLIFrameElement::SetSrcdoc(const bindings::TrustedString& trusted_srcdoc,
                                   bindings::ExceptionState& exception_state) {
+  std::u16string compliant_srcdoc;
+  const std::u16string& srcdoc = TrustedTypesCheckForHTML(
+      trusted_srcdoc, TrustedTypesContextOf(GetDocument()), "HTMLIFrameElement",
+      "srcdoc", compliant_srcdoc, exception_state);
+  if (exception_state.HadException()) {
+    return;
+  }
   SetAttributeWithoutValidation(u"srcdoc", srcdoc);
 }
 
@@ -1313,6 +1202,40 @@ void HTMLSourceElement::AttributeChanged(const QualifiedName& name,
       picture->SourceChanged();
     }
   }
+}
+
+// Labelable elements, as Blink's IsLabelable() of each class says.
+
+bool HTMLMeterElement::IsLabelable() const {
+  return true;
+}
+
+bool HTMLProgressElement::IsLabelable() const {
+  return true;
+}
+
+// HTMLObjectElement's ListedElement.
+
+const HTMLElement& HTMLObjectElement::ToHTMLElement() const {
+  return *this;
+}
+
+bool HTMLObjectElement::IsEnumeratable() const {
+  return true;
+}
+
+bool HTMLObjectElement::WillValidate() const {
+  return false;
+}
+
+ListedElement* HTMLObjectElement::ToListedElementOrNull() {
+  // Blink's ListedElement::From() asks for a form-associated custom element
+  // before an object, so a customized object of a form-associated definition
+  // is listed through its ElementInternals, whose form owner may differ.
+  if (IsFormAssociatedCustomElement()) {
+    return &EnsureElementInternals();
+  }
+  return this;
 }
 
 }  // namespace mitto

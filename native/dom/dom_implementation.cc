@@ -1,3 +1,27 @@
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+//           (C) 2001 Dirk Mueller (mueller@kde.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
+// Copyright (C) 2006 Samuel Weinig (sam@webkit.org)
+// Copyright (C) 2008, 2009 Torch Mobile Inc. All rights reserved.
+// (http://www.torchmobile.com/)
+// Copyright (C) 2004, 2005, 2006, 2008 Apple Inc. All rights reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+
 #include "mitto/dom/dom_implementation.h"
 
 #include <algorithm>
@@ -79,6 +103,7 @@ XMLDocument* DOMImplementation::CreateDocument(
   } else {
     document = XMLDocument::Create(u"application/xml");
   }
+  document->SetCreator(document_->ContextWindow());
   // DOMImplementation's document's origin, as Blink's DocumentInit takes it.
   document->SetOrigin(document_->GetOrigin());
   Element* document_element = nullptr;
@@ -101,7 +126,11 @@ XMLDocument* DOMImplementation::CreateDocument(
 Document* DOMImplementation::CreateHTMLDocument(
     const std::optional<std::u16string>& title) {
   HTMLDocument* const document = HTMLDocument::Create();
+  document->SetCreator(document_->ContextWindow());
   document->SetOrigin(document_->GetOrigin());
+  // Its parser, which document.write() starts, attaches no declarative shadow
+  // roots, as Blink's createHTMLDocument() sets it.
+  document->SetAllowDeclarativeShadowRoots(false);
   bindings::ExceptionState exception_state(v8::Isolate::GetCurrent());
   HTMLElement* const html = CreateHTMLElement(*document, u"html");
   HTMLElement* const head = CreateHTMLElement(*document, u"head");

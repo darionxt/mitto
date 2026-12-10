@@ -1,3 +1,9 @@
+// Copyright 2017 The Chromium Authors
+// Copyright 2021 The Chromium Authors
+// Copyright 2018 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // A CORS preflight, as Chrome's network service makes one for a request in
 // cors mode that needs it: when it needs one, what it sends, what its response
 // has to say, and the Session's cache of what earlier preflights allowed. The
@@ -46,10 +52,6 @@ struct NetworkTrafficAnnotationTag;
 }  // namespace net
 
 namespace mitto {
-
-// IsCorsSafelistedHeader() of the network service, which counts the client
-// hints that Chrome adds as safelisted beside the Fetch Standard's names.
-bool IsCorsSafelistedHeader(std::string_view name, std::string_view value);
 
 // The names of `headers`, in lower case and in their order, that are neither
 // forbidden nor CORS-safelisted. Past 1,024 bytes of safelisted values, the
@@ -161,7 +163,8 @@ struct PreflightRequest {
 };
 
 // Whether `cache` holds a result that lets `request` go without a preflight.
-// A tainted request never reads it.
+// A tainted request never reads it, nor one that a fetch()'s cache mode or a
+// reload sends past the caches.
 bool CanSkipPreflight(PreflightCache& cache, const PreflightRequest& request);
 
 // The preflight of one request: CreatePreflightRequest() and
@@ -205,6 +208,9 @@ class PreflightLoader final : public net::URLRequest::Delegate {
                              int net_error,
                              const net::SSLInfo& ssl_info,
                              bool fatal) override;
+  void OnCertificateRequested(
+      net::URLRequest* request,
+      net::SSLCertRequestInfo* cert_request_info) override;
 
  private:
   // Ends the preflight, and tells the callback once. This may delete the

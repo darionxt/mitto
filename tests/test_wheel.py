@@ -5,7 +5,8 @@ compile a stub with cc, and are skipped when there is no C compiler and on Windo
 Those that take the built_wheel fixture check a wheel of the real native core, named in MITTO_WHEEL, and the package
 installed from it. The test of its notices also needs
 what the library links, which `python -m tools.workspace.notices host` prints from the library's build, in
-MITTO_HOST_NOTICES. A wheel of the real native core holds the Page program only where MITTO_PAGE_PROGRAM names the one
+MITTO_HOST_NOTICES, and the test of the Page program's what it links, which `host --page-program` prints from the
+Runtime's build, in MITTO_PAGE_NOTICES. A wheel of the real native core holds the Page program only where MITTO_PAGE_PROGRAM names the one
 installed from it, as in CI. The release workflow names none, so its wheels must hold none.
 """
 
@@ -39,6 +40,9 @@ WHEEL_ENV_VAR = "MITTO_WHEEL"
 
 # Names this Host's part of the notices, from the build of the wheel's library.
 HOST_NOTICES_ENV_VAR = "MITTO_HOST_NOTICES"
+
+# Names this Host's part of the notices for the Page program, from the Runtime's build.
+PAGE_NOTICES_ENV_VAR = "MITTO_PAGE_NOTICES"
 
 # Names the Page program that the tests of tests/test_page_program.py run.
 PAGE_PROGRAM_ENV_VAR = "MITTO_PAGE_PROGRAM"
@@ -882,13 +886,18 @@ def test_the_wheel_holds_a_page_program_only_if_the_tests_run_the_installed_one(
         assert installed == []
 
 
-def test_the_wheel_holds_the_notice_of_every_project_its_library_links(built_wheel: Path) -> None:
-    value = os.environ.get(HOST_NOTICES_ENV_VAR)
+@pytest.mark.parametrize(
+    ("binary", "variable"), [(notices.LIBRARY, HOST_NOTICES_ENV_VAR), (notices.PAGE_PROGRAM, PAGE_NOTICES_ENV_VAR)]
+)
+def test_the_wheel_holds_the_notice_of_every_project_each_binary_links(
+    built_wheel: Path, binary: str, variable: str
+) -> None:
+    value = os.environ.get(variable)
     if not value:
-        pytest.skip(f"nothing says what the library links; set {HOST_NOTICES_ENV_VAR} to run this test")
+        pytest.skip(f"nothing says what the {binary} links; set {variable} to run this test")
     linked = notices.parse(Path(value).read_text(encoding="utf-8"))
-    host = export.current_host().name
+    part = (binary, export.current_host().name)
     in_wheel = notices.parse(licence_files_of(built_wheel)[notices.NOTICES_FILE.name].decode())
 
-    assert notices.host_of(linked) == host
-    assert notices.differences(in_wheel, host, linked) == []
+    assert notices.part_of(linked) == part
+    assert notices.differences(in_wheel, part, linked) == []

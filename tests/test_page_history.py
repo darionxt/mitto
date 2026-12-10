@@ -287,13 +287,12 @@ def test_a_traversal_goes_to_the_entry_it_asked_for_when_it_asked(
         assert page.evaluate(script) == [["#3", "#1"], "#1", 4]
 
 
-def test_a_traversal_within_the_document_leaves_a_waiting_navigation_to_go_on(
+def test_a_traversal_within_the_document_stops_a_waiting_navigation(
     session: mitto.Session, server: RecordingServer
 ) -> None:
     url = server.page("/a", "<title>Waiting</title>")
     held = threading.Event()
     server.routes["/slow"] = Route(b"<title>Slow</title>", headers=[("Content-Type", HTML)], hold=held)
-    slow = server.url("/slow")
     script = """window.marker = 1;
       history.pushState(null, '', '#x');
       location.href = '/slow';
@@ -301,14 +300,17 @@ def test_a_traversal_within_the_document_leaves_a_waiting_navigation_to_go_on(
       new Promise(r => setTimeout(() => r([location.href, history.length, window.marker]), 300))"""
 
     with _open_page(session, url) as page:
-        # back() goes to the first entry while the navigation waits for its response, which then commits after it,
-        # in place of the entry that the traversal left.
+        # back() goes to the first entry, and its history navigation takes the place of the navigation that waits for
+        # its response, as FrameTreeNode::TakeNavigationRequest() resets it: Chrome for Testing 157.0.8103.79 stayed at
+        # /a and never committed /slow, the same twice.
         assert page.evaluate(script) == [url, 2, 1]
+        with pytest.raises(mitto.RequestError, match="ERR_ABORTED"):
+            _next_document(page)
         held.set()
-        assert _next_document(page).url == slow
+        assert page.url == url
         assert page.evaluate("[history.length, navigation.entries().map(e => new URL(e.url).pathname)]") == [
             2,
-            ["/a", "/slow"],
+            ["/a", "/a"],
         ]
 
 

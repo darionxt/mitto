@@ -1,30 +1,35 @@
+// Copyright 2017 The Chromium Authors
+// Copyright 2021 The Chromium Authors
+// Copyright 2018 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
 #include "mitto/cors_preflight.h"
 
 #include <stdint.h>
 
 #include <algorithm>
-#include <array>
 #include <iterator>
-#include <limits>
 #include <string>
 #include <utility>
 
-#include "base/containers/fixed_flat_set.h"
 #include "base/memory/ptr_util.h"
 #include "base/rand_util.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/string_util.h"
 #include "mitto/header_rules.h"
 #include "mitto/sec_header_helpers.h"
+#include "mitto/sri_message_signatures.h"
 #include "net/base/isolation_info.h"
 #include "net/base/load_flags.h"
 #include "net/base/net_errors.h"
 #include "net/base/network_handle.h"
 #include "net/cert/cert_status_flags.h"
+#include "net/cert/x509_certificate.h"
 #include "net/cookies/site_for_cookies.h"
-#include "net/http/http_byte_range.h"
 #include "net/http/http_response_headers.h"
 #include "net/http/http_util.h"
+#include "net/ssl/ssl_private_key.h"
 #include "net/traffic_annotation/network_traffic_annotation.h"
 #include "net/url_request/redirect_info.h"
 #include "net/url_request/url_request_context.h"
@@ -59,29 +64,6 @@ constexpr std::string_view kAccessControlRequestMethod =
 constexpr std::string_view kAccessControlRequestHeaders =
     "Access-Control-Request-Headers";
 constexpr std::string_view kDefaultAcceptHeaderValue = "*/*";
-
-bool IsSimilarToDoubleABNF(std::string_view value) {
-  if (value.empty() || !base::IsAsciiDigit(value.front())) {
-    return false;
-  }
-  bool period_found = false;
-  bool digit_found_after_period = false;
-  for (const char c : value) {
-    if (base::IsAsciiDigit(c)) {
-      digit_found_after_period |= period_found;
-      continue;
-    }
-    if (c != '.' || period_found) {
-      return false;
-    }
-    period_found = true;
-  }
-  return !period_found || digit_found_after_period;
-}
-
-bool IsSimilarToIntABNF(std::string_view value) {
-  return !value.empty() && std::ranges::all_of(value, base::IsAsciiDigit<char>);
-}
 
 // network::IsSuccessfulStatus(): an ok status.
 bool IsSuccessfulStatus(int status) {
@@ -143,78 +125,6 @@ std::string CreateAccessControlRequestHeadersHeader(
 }
 
 }  // namespace
-
-bool IsCorsSafelistedHeader(std::string_view name, std::string_view value) {
-  if (value.size() > 128) {
-    return false;
-  }
-  static constexpr auto kSafeNames = base::MakeFixedFlatSet<std::string_view>({
-      "accept",
-      "accept-language",
-      "content-language",
-      "content-type",
-      "range",
-      "device-memory",
-      "dpr",
-      "width",
-      "viewport-width",
-      "rtt",
-      "downlink",
-      "ect",
-      "sec-ch-ua",
-      "sec-ch-ua-arch",
-      "sec-ch-ua-platform",
-      "sec-ch-ua-model",
-      "sec-ch-ua-mobile",
-      "sec-ch-ua-full-version",
-      "sec-ch-ua-platform-version",
-      "sec-ch-prefers-color-scheme",
-      "sec-ch-ua-bitness",
-      "sec-ch-viewport-height",
-      "sec-ch-device-memory",
-      "sec-ch-dpr",
-      "sec-ch-width",
-      "sec-ch-viewport-width",
-      "sec-ch-ua-full-version-list",
-      "sec-ch-ua-wow64",
-      "save-data",
-      "sec-ch-prefers-reduced-motion",
-      "sec-ch-ua-form-factors",
-      "sec-ch-prefers-reduced-transparency",
-  });
-  const std::string lower_name = base::ToLowerASCII(name);
-  if (!kSafeNames.contains(lower_name)) {
-    return false;
-  }
-  if (IsNoCorsSafelistedHeaderName(lower_name)) {
-    return IsNoCorsSafelistedHeader(lower_name, value);
-  }
-  if (lower_name == "range") {
-    const std::optional<net::HttpByteRange> range =
-        net::HttpUtil::ParseFetchSingleRange(value,
-                                             /*allow_whitespace=*/false);
-    return range && !range->IsSuffixByteRange() && range->IsValid() &&
-           range->first_byte_position() !=
-               std::numeric_limits<int64_t>::max() &&
-           range->last_byte_position() != std::numeric_limits<int64_t>::max();
-  }
-  if (lower_name == "device-memory" || lower_name == "dpr" ||
-      lower_name == "downlink") {
-    return IsSimilarToDoubleABNF(value);
-  }
-  if (lower_name == "width" || lower_name == "viewport-width" ||
-      lower_name == "rtt") {
-    return IsSimilarToIntABNF(value);
-  }
-  if (lower_name == "ect") {
-    return value == "slow-2g" || value == "2g" || value == "3g" ||
-           value == "4g";
-  }
-  if (lower_name == "save-data") {
-    return base::ToLowerASCII(value) == "on";
-  }
-  return true;
-}
 
 std::vector<std::string> CorsUnsafeNotForbiddenRequestHeaderNames(
     const net::HttpRequestHeaders& headers) {
@@ -415,7 +325,11 @@ PreflightRequest& PreflightRequest::operator=(const PreflightRequest&) =
 PreflightRequest::~PreflightRequest() = default;
 
 bool CanSkipPreflight(PreflightCache& cache, const PreflightRequest& request) {
-  return !request.tainted &&
+  // RetrieveCacheFlags().
+  return !(request.load_flags &
+           (net::LOAD_VALIDATE_CACHE | net::LOAD_BYPASS_CACHE |
+            net::LOAD_DISABLE_CACHE)) &&
+         !request.tainted &&
          cache.CheckIfRequestCanSkipPreflight(
              request.initiator, request.url,
              request.isolation_info.network_isolation_key(),
@@ -533,6 +447,17 @@ void PreflightLoader::OnResponseStarted(net::URLRequest* request,
     Complete(net_error);
     return;
   }
+  // PreflightController loads through a URLLoader too, which holds the
+  // response to its message signatures, with no keys, and fails the actual
+  // request with its error.
+  if (IsBlockedBySriMessageSignature(request->url(), request->method(),
+                                     request->extra_request_headers(),
+                                     request->response_headers(),
+                                     /*expected_public_keys=*/{})) {
+    request->AbortAndCloseConnection();
+    Complete(net::ERR_BLOCKED_BY_RESPONSE);
+    return;
+  }
   const net::HttpResponseHeaders* const headers = request->response_headers();
   if (!headers) {
     Complete(net::ERR_FAILED);
@@ -577,6 +502,13 @@ void PreflightLoader::OnSSLCertificateError(net::URLRequest* request,
                                             const net::SSLInfo& ssl_info,
                                             bool fatal) {
   request->CancelWithError(net_error);
+}
+
+void PreflightLoader::OnCertificateRequested(
+    net::URLRequest* request,
+    net::SSLCertRequestInfo* cert_request_info) {
+  // As for the request it goes before: no client certificate.
+  request->ContinueWithCertificate(nullptr, nullptr);
 }
 
 void PreflightLoader::Complete(int net_error) {
