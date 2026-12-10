@@ -619,7 +619,8 @@ class PageHost final : public PageChannel::Delegate {
   Context* FindContext(uint64_t id);
   // Context `id`, or null after refusing a message of `type` that names a
   // context that is not the Page's. A message of a document that the
-  // back/forward cache keeps goes unheard.
+  // back/forward cache keeps goes unheard, but for its storage's messages,
+  // which go on only with what it began.
   const Context* ContextOf(uint64_t id, uint32_t type);
   // The URL that what a context asks for is judged by: its own, or its
   // origin's for a frame's initial about:blank or a worker of a blob: URL.
@@ -635,6 +636,8 @@ class PageHost final : public PageChannel::Delegate {
   // Forgets `ids`, which go, with what waits for them, and lets their
   // keepalive requests go on without them.
   void ForgetContexts(const std::set<uint64_t>& ids);
+  // Lets go of what `ids`, which go, hold of the Session's storage.
+  void ForgetStorageOf(const std::set<uint64_t>& ids);
   // Only a document's keepalive request goes on without it in Chrome, in the
   // browser's KeepAliveURLLoaderService. The network service ends a worker's
   // once its thread has ended.
@@ -1438,11 +1441,9 @@ class PageHost final : public PageChannel::Delegate {
   bool ended_ = false;
   // The calls in progress, which the Page answers in any order.
   std::set<uint64_t> calls_;
-  // The document's Cache API, from its first call.
+  // The Cache API of the Page's contexts, from its first call until the Page
+  // goes.
   std::unique_ptr<PageCacheStorage> cache_storage_;
-  // The first number that the next document's Cache API gives a cache or a
-  // stored body, past those of the documents before.
-  uint64_t next_cache_storage_number_ = 1;
   // The document's IndexedDB, from its first call until the Page goes.
   std::unique_ptr<PageIndexedDb> indexed_db_;
   // The Storage Buckets API of the Page's contexts, from its first call until
