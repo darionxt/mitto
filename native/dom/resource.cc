@@ -288,9 +288,9 @@ bool Resource::StreamerHoldsResponse() const {
   // other, the streamer lets the response go to Blink while the body loads.
   const std::unique_ptr<TextResourceDecoder> decoder =
       BuildClassicScriptDecoder(
-          charset_, GetMimeTypeAndCharset(
-                        HeaderField(response_.headers, "content-type"))
-                        .charset);
+          charset_,
+          GetMimeTypeAndCharset(HeaderField(response_.headers, "content-type"))
+              .charset);
   decoder->Decode(base::as_byte_span(body_).first(kMaximumLengthOfBom));
   return decoder->encoding() == "UTF-8" ||
          decoder->encoding() == "windows-1252";

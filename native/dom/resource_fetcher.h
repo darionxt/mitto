@@ -147,9 +147,10 @@ struct FetchParameters {
   // Whether a style sheet that the document may not read asks for it, which
   // gives it no entry.
   bool from_origin_dirty_style_sheet = false;
-  // ResourceRequest's UseStreamOnResponse(), which PreloadHelper::StartPreload()
-  // sets for a fetch's and a text track's preload, as for fetch(): a stale
-  // revalidation, a copy of its request, then has an entry only if it fails.
+  // ResourceRequest's UseStreamOnResponse(), which StartPreload() of
+  // PreloadHelper sets for a fetch's and a text track's preload, as for
+  // fetch(): a stale revalidation, a copy of its request, then has an entry
+  // only if it fails.
   bool use_stream_on_response = false;
   // What of a script's request the document's policies look at besides its
   // URL, as ResourceLoaderOptions carry it: its element's nonce, and whether a
