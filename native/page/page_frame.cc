@@ -86,7 +86,6 @@
 #include "mitto/dom/abort_signal.h"
 #include "mitto/dom/animation_frame_controller.h"
 #include "mitto/dom/blob_url_registry.h"
-#include "mitto/dom/cache_storage_host.h"
 #include "mitto/dom/content_security_policy.h"
 #include "mitto/dom/cookie_store.h"
 #include "mitto/dom/data_url.h"
@@ -100,7 +99,6 @@
 #include "mitto/dom/history_item.h"
 #include "mitto/dom/html_frame_owner_element.h"
 #include "mitto/dom/idle_task_controller.h"
-#include "mitto/dom/indexed_db_host.h"
 #include "mitto/dom/lock_manager.h"
 #include "mitto/dom/memory_info.h"
 #include "mitto/dom/mixed_content_checker.h"
@@ -112,7 +110,6 @@
 #include "mitto/dom/permissions_policy_parser.h"
 #include "mitto/dom/remote_window.h"
 #include "mitto/dom/resource_fetcher.h"
-#include "mitto/dom/storage_bucket_host.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_task.h"
 #include "mitto/dom/window_tasks.h"
@@ -129,13 +126,11 @@
 #include "mitto/page/page_fetcher.h"
 #include "mitto/page/page_isolate.h"
 #include "mitto/page/page_requests.h"
+#include "mitto/page/page_storage_hosts.h"
 #include "mitto/page/script_runner.h"
-#include "mitto/page/session_cache_storage.h"
 #include "mitto/page/session_cookie_jar.h"
 #include "mitto/page/session_history.h"
-#include "mitto/page/session_indexed_db.h"
 #include "mitto/page/session_sender.h"
-#include "mitto/page/session_storage_buckets.h"
 #include "url/gurl.h"
 #include "url/origin.h"
 #include "url/url_constants.h"
@@ -354,6 +349,7 @@ struct PageFrame::StoredDocument {
   std::unique_ptr<PageFetcher> fetcher;
   std::unique_ptr<WindowTasks> window_tasks;
   std::unique_ptr<PageWorkerStarter> worker_starter;
+  std::unique_ptr<PageStorageHosts> storage;
   raw_ptr<ChromeObjectData> chrome_object_data = nullptr;
   std::unique_ptr<DocumentLoader> loader;
   // Its ID, and the entry it was stored at, the only one that restores it.
@@ -449,21 +445,9 @@ void PageFrame::Start(const PageConnection& connection) {
   window_->SetInOriginKeyedProcess(parent_ &&
                                    parent_->window_->Process().origin_keyed);
   window_->BindToContext(isolate, context());
+  storage_ =
+      std::make_unique<PageStorageHosts>(runner_->sender(), runner_->refuse());
   if (parent_) {
-    // The frame's own storage, which asks as each of its documents in turn.
-    EventLoop* const event_loop = EventLoop::Get();
-    own_cache_storage_ = std::make_unique<SessionCacheStorage>();
-    own_cache_storage_->SetSender(
-        runner_->sender(), event_loop->TaskRunner(TaskType::kMiscPlatformAPI),
-        runner_->refuse());
-    own_indexed_db_ = std::make_unique<SessionIndexedDb>();
-    own_indexed_db_->SetSender(
-        runner_->sender(), event_loop->TaskRunner(TaskType::kDatabaseAccess),
-        runner_->refuse());
-    own_storage_buckets_ = std::make_unique<SessionStorageBuckets>();
-    own_storage_buckets_->SetSender(
-        runner_->sender(), event_loop->TaskRunner(TaskType::kMiscPlatformAPI),
-        runner_->refuse());
     const v8::Context::Scope context_scope(context());
     Document& document = window_->GetDocument();
     document.SetOrigin(origin);
@@ -502,7 +486,7 @@ void PageFrame::Start(const PageConnection& connection) {
     // HTTPS origin.
     if (origin.GetURL().SchemeIsHTTPOrHTTPS()) {
       document.SetCookieJar(&runner_->cookie_jar());
-      GiveStorage(document);
+      storage_->GiveTo(document);
     }
   }
   PageDocumentCommitted committed;
@@ -1007,7 +991,7 @@ void PageFrame::CommitReplacement(std::u16string source,
   // gives it cookies, as Blink's cookie jar asks for the current one.
   if (origin.GetURL().SchemeIsHTTPOrHTTPS()) {
     document->SetCookieJar(&runner_->cookie_jar());
-    GiveStorage(*document);
+    storage_->GiveTo(*document);
   }
   if (cookie_store) {
     cookie_store->DocumentChanged();
@@ -1066,14 +1050,23 @@ void PageFrame::CommitReplacement(std::u16string source,
   }
   replacement_has_record_ = has_record;
   // The Session hears of its load as of any document's that a loader made,
-  // and the top-level one's favicon loads then, as the browser's driver
-  // fetches it.
+  // and the top-level one tells the browser of its icons then, and as they
+  // change.
+  if (!parent_) {
+    document->SetUpdateFaviconURL(base::BindRepeating(
+        [](const cppgc::WeakPersistent<Document>& document) {
+          if (document) {
+            UpdateFaviconURL(*document);
+          }
+        },
+        cppgc::WeakPersistent<Document>(document)));
+  }
   document->SetDidDispatchLoadEvent(base::BindRepeating(
       [](ScriptRunner* runner, const cppgc::WeakPersistent<Document>& document,
          uint64_t id, bool top_level) {
         runner->requests().SendLoaded(id);
         if (top_level && document) {
-          FetchFavicon(*document);
+          DidFinishLoad(*document);
         }
       },
       base::Unretained(&runner_.get()),
@@ -1360,7 +1353,7 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
                              : navigation.cookie_url);
   if (origin.GetURL().SchemeIsHTTPOrHTTPS()) {
     document->SetCookieJar(&runner_->cookie_jar());
-    GiveStorage(*document);
+    storage_->GiveTo(*document);
   }
   if (cookie_store) {
     cookie_store->DocumentChanged();
@@ -1487,9 +1480,7 @@ void PageFrame::Detach() {
   // hears nothing more of the frame's storage, which outlives the frame for
   // what its scripts made of it.
   runner_->sender()->SendContextGone(document);
-  runner_->KeepRemovedFrameStorage(std::move(own_cache_storage_),
-                                   std::move(own_indexed_db_),
-                                   std::move(own_storage_buckets_));
+  runner_->KeepStorage(std::move(storage_));
   if (HTMLFrameOwnerElement* const owner = owner_.Get()) {
     owner->ClearContentFrame();
   }
@@ -1565,22 +1556,14 @@ void PageFrame::CheckParentLoadSoon() {
   }
 }
 
-CacheStorageHost* PageFrame::cache_storage_host() const {
-  return parent_ ? own_cache_storage_.get() : runner_->cache_storage_host();
-}
-
-IndexedDbHost* PageFrame::indexed_db_host() const {
-  return parent_ ? own_indexed_db_.get() : runner_->indexed_db_host();
-}
-
-StorageBucketHost* PageFrame::storage_bucket_host() const {
-  return parent_ ? own_storage_buckets_.get() : runner_->storage_bucket_host();
-}
-
-void PageFrame::GiveStorage(Document& document) const {
-  document.SetCacheStorageHost(cache_storage_host());
-  document.SetIndexedDbHost(indexed_db_host());
-  document.SetStorageBucketHost(storage_bucket_host());
+void PageFrame::DropStorage(Window& window,
+                            std::unique_ptr<PageStorageHosts> storage) {
+  storage->DocumentGone();
+  if (storage->Used()) {
+    runner_->KeepStorage(std::move(storage));
+  } else {
+    PageStorageHosts::TakeFrom(window.GetDocument());
+  }
 }
 
 void PageFrame::DetachChildren() {
@@ -1646,7 +1629,7 @@ void PageFrame::CommitAboutBlankSynchronously(const GURL& url) {
   ApplyPermissionsPolicy(*document, url, PendingContainerPolicy());
   if (origin.GetURL().SchemeIsHTTPOrHTTPS()) {
     document->SetCookieJar(&runner_->cookie_jar());
-    GiveStorage(*document);
+    storage_->GiveTo(*document);
   }
   document_load_timing().Restart(base::TimeTicks::Now());
   document->SetLoadTiming(&document_load_timing());
@@ -2243,13 +2226,21 @@ void PageFrame::AnswerLocalUrl(uint64_t number) {
   // No document for a download, as for a response: no document of the URL
   // commits, so the Session forgets what it took of the initiator.
   if (download) {
+    // Whether the frame started the navigation that the browser drops, as
+    // NavigationEndedWithoutDocument() has it.
+    const bool started = !traversal_item_ && !request.from_another_process;
     EndLocalNavigation(answer->blob ? PageLocalNavigationKind::kDownloaded
                                     : PageLocalNavigationKind::kEnded);
     forget_request();
     // A traversal that ends so goes nowhere, as a response's that is no
-    // document does.
+    // document does. The browser drops the navigation, as it drops one whose
+    // response is no document.
     traversal_item_.reset();
     traversal_record_.reset();
+    if (started) {
+      window_->Navigation()->DidDropNavigation();
+    }
+    CompleteNavigationProgress();
     LetParentCheckCompleted();
     return;
   }
@@ -2381,6 +2372,10 @@ void PageFrame::DidCommitSameDocumentNavigation(const HistoryItem& item,
     runner_->send().Run(
         EncodeSameDocumentNavigation(window_->DocumentId(), spec));
   }
+  // ContentFaviconDriver::DidFinishNavigation() of the top-level frame.
+  if (!parent_) {
+    DidNavigateWithinDocument(window_->GetDocument());
+  }
   if (deferred_frames_follow) {
     PostHistoryTask(base::BindOnce(&PageFrame::RunDeferredFrameTraversals,
                                    weak_factory_.GetWeakPtr(),
@@ -2416,7 +2411,9 @@ void PageFrame::DidDropNavigation() {
   // browser hears DidStopLoading(), which the Session hears of as of the
   // document's load, unless it heard that before. One that still loads, as
   // one whose traversal, which Chrome's browser drives and drops, went to the
-  // network, loads on to its load event.
+  // network, loads on to its load event. The frame's progress that an
+  // intercepted navigation held while the dropped one waited completes now.
+  CompleteNavigationProgress();
   if (parent_ || !window_ || !window_->HasDocument()) {
     return;
   }
@@ -3326,7 +3323,9 @@ void PageFrame::StopAllLoaders(bool reopens) {
   if (window_) {
     window_->CancelFormSubmission();
   }
-  // DidFinishNavigation(): the parent checks at once whether it has loaded.
+  // DidFinishNavigation(): the frame's progress completes, and the parent
+  // checks at once whether it has loaded.
+  CompleteNavigationProgress();
   LetParentCheckCompleted();
 }
 
@@ -3689,6 +3688,7 @@ void PageFrame::RestoreDocument(DocumentLoader& loader) {
     } else {
       DetachChildren();
       DetachWindow();
+      DropStorage(*window_, std::move(storage_));
       context()->DetachGlobal();
     }
   }
@@ -3701,6 +3701,7 @@ void PageFrame::RestoreDocument(DocumentLoader& loader) {
   fetcher_ = std::move(stored->fetcher);
   window_tasks_ = std::move(stored->window_tasks);
   worker_starter_ = std::move(stored->worker_starter);
+  storage_ = std::move(stored->storage);
   chrome_object_data_ = stored->chrome_object_data;
   name_ = std::move(stored->name);
   SetOpener(stored->opened_itself ? this : nullptr);
@@ -3717,9 +3718,10 @@ void PageFrame::RestoreDocument(DocumentLoader& loader) {
   window.SetNavigationClient(this);
   window.SetBackForwardCacheEviction(base::RepeatingClosure());
   runner_->sender()->SendDocumentRestored(window.DocumentId());
-  // The Session's storage answers the restored document again, as its hosts
-  // had followed the one before it.
-  SetStorageDocument(window.DocumentId());
+  // ContentFaviconDriver::DidFinishNavigation() of the top-level frame.
+  if (!parent_) {
+    DidCommitNavigation(window.GetDocument());
+  }
   // The session history goes to the document's entry, and the Navigation API
   // takes the entries around it while the page is still frozen.
   Navigation::EntryArrays arrays = history().DidRestoreDocument(
@@ -3747,6 +3749,7 @@ void PageFrame::RestoreDocument(DocumentLoader& loader) {
   timers_->Resume();
   idle_tasks_->Resume();
   window_tasks_->Resume();
+  storage_->Resume();
   for (const uint64_t request : runner_->requests().HeldRequestsOf(window)) {
     EventLoop::Get()
         ->TaskRunner(TaskType::kNetworkingUnfreezable)
@@ -3911,20 +3914,10 @@ bool PageFrame::CanStoreDocument(const Document& document,
     return false;
   }
   // Known Gaps: the cache keeps no frames and freezes no workers yet, and
-  // the Session keeps a top-level document's Cache API, IndexedDB, Storage
-  // Buckets and CookieStore listeners only while it is the current one.
-  if (!children_.empty() ||
-      (worker_starter_ && worker_starter_->HasStarted())) {
-    return false;
-  }
-  const CacheStorageHost* const cache_storage = cache_storage_host();
-  const IndexedDbHost* const indexed_db = indexed_db_host();
-  const StorageBucketHost* const storage_buckets = storage_bucket_host();
-  const CookieStore* const cookie_store = window_->GetCookieStoreIfExists();
-  return !(cache_storage && cache_storage->UsedByDocument()) &&
-         !(indexed_db && indexed_db->UsedByDocument()) &&
-         !(storage_buckets && storage_buckets->UsedByDocument()) &&
-         !(cookie_store && cookie_store->IsObserving());
+  // evicts no document for a database that another waits for.
+  return children_.empty() &&
+         !(worker_starter_ && worker_starter_->HasStarted()) &&
+         !storage_->UsedIndexedDb();
 }
 
 std::optional<uint64_t> PageFrame::FrameBrowsingInstance() {
@@ -4085,6 +4078,7 @@ void PageFrame::StoreDocument(std::unique_ptr<DocumentLoader> loader) {
   stored->fetcher = std::move(fetcher_);
   stored->window_tasks = std::move(window_tasks_);
   stored->worker_starter = std::move(worker_starter_);
+  stored->storage = std::move(storage_);
   stored->chrome_object_data = std::exchange(chrome_object_data_, nullptr);
   const bool no_store = loader->no_store();
   stored->loader = std::move(loader);
@@ -4148,6 +4142,7 @@ void PageFrame::Freeze(StoredDocument& stored) {
   stored.idle_tasks->Freeze();
   stored.animation_frames->Freeze();
   stored.window_tasks->Freeze(*stored.window);
+  stored.storage->Freeze(*stored.window);
 }
 
 PageFrame::StoredDocument* PageFrame::FindStoredDocument(
@@ -4230,6 +4225,7 @@ void PageFrame::EvictDocument(uint64_t document) {
   stored->loader->StopLoading();
   runner_->reporter().ContextDestroyed(context);
   stored->chrome_object_data->detached = true;
+  DropStorage(window, std::move(stored->storage));
   runner_->sender()->SendDocumentEvicted(document);
   // What ran in it may be on the stack, so it goes from a later task.
   base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
@@ -4271,6 +4267,11 @@ void PageFrame::EndRestore() {
 void PageFrame::NavigationEndedWithoutDocument(DocumentLoader& loader,
                                                int net_error) {
   const bool opening = opening_.get() == &loader;
+  // A navigation that the frame started, which Blink's FrameLoader keeps as
+  // its client navigation, rather than a traversal, which Chrome's browser
+  // drives, the Session's, or one that a frame of another process started.
+  const bool started = provisional_.get() == &loader && !traversal_item_ &&
+                       !provisional_request_.from_another_process;
   // The entry of the traversal that failed, which its error page takes.
   scoped_refptr<FrameNavigationEntry> traversed_entry;
   std::optional<size_t> traversed_index;
@@ -4315,6 +4316,10 @@ void PageFrame::NavigationEndedWithoutDocument(DocumentLoader& loader,
     if (opening && window_->GetDocument().IsInitialEmptyDocument()) {
       window_->GetDocument().SetUrlIsNull();
     }
+    // CancelClientNavigation() tells the Navigation API that it was dropped.
+    if (started && window_) {
+      window_->Navigation()->DidDropNavigation();
+    }
     DidDropNavigation();
   }
   LetParentCheckCompleted();
@@ -4351,6 +4356,16 @@ void PageFrame::RenderFallbackContent(uint64_t number) {
     }
   }
   LetParentCheckCompleted();
+}
+
+void PageFrame::CompleteNavigationProgress() {
+  if (!window_ || !window_->HasContext()) {
+    return;
+  }
+  v8::Isolate* const isolate = runner_->isolate();
+  const v8::HandleScope handle_scope(isolate);
+  const v8::Context::Scope context_scope(context());
+  window_->Navigation()->DidFinishNavigation();
 }
 
 void PageFrame::LetParentCheckCompleted() {
@@ -4617,11 +4632,11 @@ Document& PageFrame::CommitDocument(
   // as in Chrome.
   if (url.SchemeIsHTTPOrHTTPS() && !origin.opaque()) {
     document->SetCookieJar(&runner_->cookie_jar());
-    GiveStorage(*document);
+    storage_->GiveTo(*document);
   } else if (url.SchemeIsBlob() && !origin.opaque() &&
              origin.GetURL().SchemeIsHTTPOrHTTPS()) {
     document->SetCookieUrlOfNoCookies();
-    GiveStorage(*document);
+    storage_->GiveTo(*document);
   }
   Window::Current().SetDocument(document);
   if (!parent_) {
@@ -4855,21 +4870,13 @@ uint64_t PageFrame::SendDocumentCommitted(PageDocumentCommitted committed) {
     }
   }
   // What the frame's document before asked of the Session's storage goes
-  // with it.
-  SetStorageDocument(committed.document);
+  // with it, unless the back/forward cache took that document with its own.
+  if (!storage_) {
+    storage_ = std::make_unique<PageStorageHosts>(runner_->sender(),
+                                                  runner_->refuse());
+  }
+  storage_->DocumentCommitted(committed.document);
   return committed.document;
-}
-
-void PageFrame::SetStorageDocument(uint64_t document) {
-  if (CacheStorageHost* const host = cache_storage_host()) {
-    host->DocumentCommitted(document);
-  }
-  if (StorageBucketHost* const host = storage_bucket_host()) {
-    host->DocumentCommitted(document);
-  }
-  if (IndexedDbHost* const host = indexed_db_host()) {
-    host->DocumentCommitted(document);
-  }
 }
 
 v8::Local<v8::Value> PageFrame::TokenOfOpaqueOrigin(

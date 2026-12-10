@@ -158,7 +158,6 @@
 namespace mitto {
 
 class AnimationFrameController;
-class CacheStorageHost;
 struct ChromeObjectData;
 class DOMTimerCoordinator;
 class Document;
@@ -168,14 +167,10 @@ class FrameNavigationEntry;
 class IdleTaskController;
 class PageFetcher;
 class HTMLFrameOwnerElement;
-class IndexedDbHost;
+class PageStorageHosts;
 class PageWorkerStarter;
 class ScriptRunner;
-class SessionCacheStorage;
 class SessionHistory;
-class SessionIndexedDb;
-class SessionStorageBuckets;
-class StorageBucketHost;
 class Window;
 class WindowTasks;
 
@@ -689,23 +684,15 @@ class PageFrame final : public NavigationClient, public Frame {
   // is made of, and returns its ID, before anything that it sends. What the
   // document before asked of the Session's storage goes with it.
   uint64_t SendDocumentCommitted(PageDocumentCommitted committed);
-  // Has the frame's storage, the Session's for the top-level frame, ask as
-  // document `document` from now on: what the one before it asked goes
-  // unheard.
-  void SetStorageDocument(uint64_t document);
   // What goes with the current window's context: its timers, idle callbacks,
   // animation frames, fetches, tasks and workers, and the inspector's and
   // window.chrome's hold on it. What runs them stops, and goes with the frame
   // or once the next window's takes its place, as one of them may be what
   // ended the context.
   void DetachWindow();
-  // The frame's Cache API, IndexedDB and Storage Buckets: its own for a child
-  // frame, the runner's for the top-level frame.
-  CacheStorageHost* cache_storage_host() const;
-  IndexedDbHost* indexed_db_host() const;
-  StorageBucketHost* storage_bucket_host() const;
-  // Gives `document`, of an HTTP or HTTPS origin, the frame's storage.
-  void GiveStorage(Document& document) const;
+  // The storage of a document of `window` that the frame no longer has goes,
+  // but for what its objects may still call.
+  void DropStorage(Window& window, std::unique_ptr<PageStorageHosts> storage);
   // The frame's children go, each as Detach() has it, when the frame goes or
   // its document goes and its elements with it.
   void DetachChildren();
@@ -948,6 +935,10 @@ class PageFrame final : public NavigationClient, public Frame {
   // Has the parent check whether all of its frames have loaded, once this
   // frame no longer loads.
   void LetParentCheckCompleted();
+  // FrameLoader::DidFinishNavigation(): completes the frame's progress that
+  // the Navigation API holds once the frame loads nothing, which tells of the
+  // top-level document's icons again.
+  void CompleteNavigationProgress();
   // NavigationRequest::RenderFallbackContentForObjectTag(): from a later task,
   // as the parent's renderer hears it, the frame's element shows its fallback
   // content, while the frame still loads.
@@ -1010,12 +1001,9 @@ class PageFrame final : public NavigationClient, public Frame {
   std::unique_ptr<PageFetcher> fetcher_;
   std::unique_ptr<WindowTasks> window_tasks_;
   std::unique_ptr<PageWorkerStarter> worker_starter_;
-  // A child frame's own Cache API, IndexedDB and Storage Buckets, which ask
-  // the Session as the frame's current document, as each of Blink's frames
-  // has remotes of its own. The top-level frame's are the runner's.
-  std::unique_ptr<SessionCacheStorage> own_cache_storage_;
-  std::unique_ptr<SessionIndexedDb> own_indexed_db_;
-  std::unique_ptr<SessionStorageBuckets> own_storage_buckets_;
+  // The frame's Cache API, IndexedDB and Storage Buckets, which ask the
+  // Session as the frame's current document.
+  std::unique_ptr<PageStorageHosts> storage_;
   // What window.chrome of the current window reads, which the runner keeps
   // as long as the Page, for a callback of a window that has gone.
   raw_ptr<ChromeObjectData> chrome_object_data_ = nullptr;

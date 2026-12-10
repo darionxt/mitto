@@ -42,16 +42,11 @@ class Isolate;
 
 namespace mitto {
 
-class CacheStorageHost;
-class IndexedDbHost;
 class PageFrame;
+class PageStorageHosts;
 class SessionHistory;
 class PageRequests;
-class SessionCacheStorage;
 class SessionCookieJar;
-class SessionIndexedDb;
-class SessionStorageBuckets;
-class StorageBucketHost;
 
 // Fills `buffer` from the system's random source, which needs no file, for
 // V8's random numbers, as Chrome's renderers do.
@@ -97,18 +92,6 @@ class ScriptRunner final : public base::TaskObserver {
   // scripts run meanwhile.
   void Evaluate(uint64_t call, std::string_view script);
 
-  // Where the documents that the Session loads over HTTP or HTTPS reach its
-  // Cache API, which outlives this.
-  void SetCacheStorageHost(CacheStorageHost& host) {
-    cache_storage_host_ = &host;
-  }
-  // Where the documents that the Session loads over HTTP or HTTPS reach its
-  // IndexedDB, which outlives this.
-  void SetIndexedDbHost(IndexedDbHost& host) { indexed_db_host_ = &host; }
-  void SetStorageBucketHost(StorageBucketHost& host) {
-    storage_bucket_host_ = &host;
-  }
-
   // What the Session sends of the Page's requests, each as a task, which
   // runs in the context that made the request.
   void OnResponseStarted(PageResponseStarted response);
@@ -144,11 +127,6 @@ class ScriptRunner final : public base::TaskObserver {
   SessionCookieJar& cookie_jar() { return *cookie_jar_; }
   // The tab's session history, which the top-level frame keeps.
   SessionHistory& session_history() { return *session_history_; }
-  CacheStorageHost* cache_storage_host() const { return cache_storage_host_; }
-  IndexedDbHost* indexed_db_host() const { return indexed_db_host_; }
-  StorageBucketHost* storage_bucket_host() const {
-    return storage_bucket_host_;
-  }
   // What window.chrome of a new window reads, whose loading starts at
   // `navigation_start`, which lives as long as the Page, for a callback of a
   // window that has gone.
@@ -160,13 +138,11 @@ class ScriptRunner final : public base::TaskObserver {
   uint64_t NextFrameId() { return ++last_frame_id_; }
   // How many frames the Page has, its top-level one among them.
   size_t FrameCount() const;
-  // Keeps a removed frame's Cache API, IndexedDB and Storage Buckets until the
-  // Page ends: what the frame's scripts made of them may still call them,
-  // though the Session hears nothing more of a document that has gone.
-  void KeepRemovedFrameStorage(
-      std::unique_ptr<SessionCacheStorage> cache_storage,
-      std::unique_ptr<SessionIndexedDb> indexed_db,
-      std::unique_ptr<SessionStorageBuckets> storage_buckets);
+  // Keeps the storage of a removed frame, or of a document that the
+  // back/forward cache let go, until the Page ends: what its scripts made of
+  // it may still call it, though the Session hears nothing more of a document
+  // that has gone.
+  void KeepStorage(std::unique_ptr<PageStorageHosts> storage);
   // Keeps a removed frame until the task ends: a script of the frame, or of a
   // frame under it, may be what removed it, and still runs.
   void KeepRemovedFrame(std::unique_ptr<PageFrame> frame);
@@ -232,9 +208,6 @@ class ScriptRunner final : public base::TaskObserver {
   // The calls that wait for a promise to settle.
   std::set<uint64_t> waiting_calls_;
   raw_ptr<SessionCookieJar> cookie_jar_ = nullptr;
-  raw_ptr<CacheStorageHost> cache_storage_host_ = nullptr;
-  raw_ptr<IndexedDbHost> indexed_db_host_ = nullptr;
-  raw_ptr<StorageBucketHost> storage_bucket_host_ = nullptr;
   std::unique_ptr<PageRequests> requests_;
   // The tab's session history, which outlives its documents.
   std::unique_ptr<SessionHistory> session_history_;
@@ -245,10 +218,8 @@ class ScriptRunner final : public base::TaskObserver {
   // What window.chrome of each window that the Page has made reads. They live
   // as long as the Page, for a callback of a window that has gone.
   std::vector<std::unique_ptr<ChromeObjectData>> chrome_object_data_;
-  // Removed frames' storage, as KeepRemovedFrameStorage() keeps it.
-  std::vector<std::unique_ptr<SessionCacheStorage>> removed_cache_storage_;
-  std::vector<std::unique_ptr<SessionIndexedDb>> removed_indexed_db_;
-  std::vector<std::unique_ptr<SessionStorageBuckets>> removed_storage_buckets_;
+  // What KeepStorage() keeps.
+  std::vector<std::unique_ptr<PageStorageHosts>> kept_storage_;
   // How many tasks that report rejections wait to run.
   int reports_queued_ = 0;
   // Whether Start() made the top-level frame's first window.

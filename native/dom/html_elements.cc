@@ -1,6 +1,9 @@
 // Copyright (C) 1999 Lars Knoll (knoll@kde.org)
 //           (C) 1999 Antti Koivisto (koivisto@kde.org)
 // Copyright (C) 2003, 2010 Apple Inc. All rights reserved.
+//           (C) 2000 Simon Hausmann (hausmann@kde.org)
+//           (C) 2001 Dirk Mueller (mueller@kde.org)
+// Copyright (C) 2004, 2006, 2009, 2010 Apple Inc. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -274,6 +277,15 @@ const bindings::WrapperTypeInfo* HTMLFrameSetElement::GetWrapperTypeInfo()
 std::u16string_view HTMLFrameSetElement::WindowEventNameForAttributeName(
     const QualifiedName& name) const {
   return FrameSetWindowEventNameForAttributeName(name);
+}
+
+// Upstream: third_party/blink/renderer/core/html/html_frame_set_element.cc
+Node::InsertionNotificationRequest HTMLFrameSetElement::InsertedInto(
+    Node& insertion_point) {
+  if (insertion_point.IsConnected() && GetDocument().DefaultView()) {
+    GetDocument().WillInsertBody();
+  }
+  return HTMLElement::InsertedInto(insertion_point);
 }
 
 // static

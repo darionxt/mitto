@@ -217,18 +217,11 @@ struct PageCacheStorage::StoredBody {
 PageCacheStorage::PageCacheStorage(CacheStorageContext& context,
                                    StorageQuota& quota,
                                    Send send,
-                                   Refuse refuse,
-                                   uint64_t first_number)
+                                   Refuse refuse)
     : context_(context),
       quota_(quota),
       send_(std::move(send)),
-      refuse_(std::move(refuse)),
-      next_cache_(first_number),
-      next_stored_body_(first_number) {}
-
-uint64_t PageCacheStorage::NextNumber() const {
-  return std::max(next_cache_, next_stored_body_);
-}
+      refuse_(std::move(refuse)) {}
 
 void PageCacheStorage::SetContextPolicy(
     uint64_t context,
@@ -240,8 +233,8 @@ void PageCacheStorage::SetContextPolicy(
 }
 
 void PageCacheStorage::ForgetContexts(const std::set<uint64_t>& contexts) {
-  gone_contexts_.insert(contexts.begin(), contexts.end());
   for (const uint64_t context : contexts) {
+    live_contexts_.erase(context);
     context_policies_.erase(context);
   }
   // Each fails from a task of its own, and no longer counts as the Page's.
@@ -329,19 +322,23 @@ void PageCacheStorage::OnCall(PageCacheStorageCall call,
                               uint64_t context,
                               const std::optional<std::string>& storage_key,
                               bool bucket_live) {
+  live_contexts_.insert(context);
   switch (call.op) {
     case CacheStorageCallOp::kBodyPart:
-      OnBodyPart(std::move(call));
+      OnBodyPart(std::move(call), context);
       return;
     case CacheStorageCallOp::kReadBody:
-      OnReadBody(call.body);
+      OnReadBody(call.body, context);
       return;
     case CacheStorageCallOp::kBodyCredit:
-      OnBodyCredit(call.body, call.credit);
+      OnBodyCredit(call.body, context, call.credit);
       return;
     case CacheStorageCallOp::kReleaseBody:
       // One may be released as its end is on the way to the Page.
-      stored_bodies_.erase(call.body);
+      if (const auto found = stored_bodies_.find(call.body);
+          found != stored_bodies_.end() && found->second->context == context) {
+        stored_bodies_.erase(found);
+      }
       return;
     case CacheStorageCallOp::kReleaseCache:
       if (!OpenedBy(call.cache, context)) {
@@ -618,7 +615,7 @@ void PageCacheStorage::OnOpen(PageCacheStorageCall call,
                  uint64_t context, std::string bucket_key,
                  CacheStorageCacheHandle handle, CacheStorageError error) {
                 // One whose context has gone holds nothing.
-                if (!self || self->gone_contexts_.contains(context)) {
+                if (!self || !self->live_contexts_.contains(context)) {
                   return;
                 }
                 PageCacheStorageAnswer answer;
@@ -728,9 +725,10 @@ void PageCacheStorage::ForgetPutBody(uint64_t body) {
   put_bodies_.erase(body);
 }
 
-void PageCacheStorage::OnBodyPart(PageCacheStorageCall call) {
+void PageCacheStorage::OnBodyPart(PageCacheStorageCall call, uint64_t context) {
   const auto found = put_bodies_.find(call.body);
-  if (found == put_bodies_.end() || !found->second->waiting() ||
+  if (found == put_bodies_.end() || found->second->context() != context ||
+      !found->second->waiting() ||
       call.bytes.size() > found->second->wanted()) {
     refuse_.Run(base::StrCat({"a part of Cache put body ",
                               base::NumberToString(call.body),
@@ -746,7 +744,7 @@ void PageCacheStorage::AnswerResponses(
     CacheStorageError error,
     std::vector<CacheStorageCache::MatchResult> matches) {
   // One whose context has gone holds nothing.
-  if (gone_contexts_.contains(context)) {
+  if (!live_contexts_.contains(context)) {
     return;
   }
   PageCacheStorageAnswer answer;
@@ -853,26 +851,31 @@ void PageCacheStorage::SendAnswer(const PageCacheStorageAnswer& answer) {
                         EncodeCacheStorageAnswer(short_answer)));
 }
 
-void PageCacheStorage::OnReadBody(uint64_t body) {
+void PageCacheStorage::OnReadBody(uint64_t body, uint64_t context) {
   const auto found = stored_bodies_.find(body);
-  if (found == stored_bodies_.end() || found->second->started) {
-    refuse_.Run(base::StrCat({"a read of stored body ",
-                              base::NumberToString(body),
-                              ", which the library did not give the Page"}));
+  if (found == stored_bodies_.end() || found->second->context != context ||
+      found->second->started) {
+    refuse_.Run(
+        base::StrCat({"a read of stored body ", base::NumberToString(body),
+                      ", which the library did not give the document "
+                      "or worker"}));
     return;
   }
   found->second->started = true;
   ReadMore(body);
 }
 
-void PageCacheStorage::OnBodyCredit(uint64_t body, uint32_t credit) {
+void PageCacheStorage::OnBodyCredit(uint64_t body,
+                                    uint64_t context,
+                                    uint32_t credit) {
   const auto found = stored_bodies_.find(body);
   if (found == stored_bodies_.end()) {
     // Credit may come for a body whose end is on the way to the Page.
     return;
   }
   StoredBody& stored = *found->second;
-  if (!stored.started || credit > stored.unacknowledged) {
+  if (stored.context != context || !stored.started ||
+      credit > stored.unacknowledged) {
     refuse_.Run(base::StrCat({"credit for more of stored body ",
                               base::NumberToString(body),
                               " than the library sent"}));

@@ -1108,6 +1108,37 @@ void Navigation::ClearOngoingNavigateEvent(NavigateEvent* event) {
   }
 }
 
+bool Navigation::HasNonDroppedOngoingNavigation() const {
+  return ongoing_navigate_event_ &&
+         ongoing_navigate_event_->HasNavigationActions() &&
+         !has_dropped_navigation_;
+}
+
+void Navigation::StartProgress() {
+  const Frame* const frame = window_->GetFrame();
+  holds_progress_ = holds_progress_ || (frame && !frame->IsLoading());
+}
+
+void Navigation::CompleteProgress() {
+  holds_progress_ = false;
+  if (window_->HasDocument()) {
+    window_->GetDocument().UpdateFaviconURL();
+  }
+}
+
+void Navigation::DidFinishNavigation() {
+  const Frame* const frame = window_->GetFrame();
+  if (holds_progress_ && frame && !frame->IsLoading() &&
+      !HasNonDroppedOngoingNavigation()) {
+    CompleteProgress();
+  }
+}
+
+bool Navigation::DidFinishLoad() {
+  holds_progress_ = HasNonDroppedOngoingNavigation();
+  return !holds_progress_;
+}
+
 bool Navigation::HasOngoingTracker() const {
   return ongoing_tracker_;
 }

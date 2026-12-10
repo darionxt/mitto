@@ -947,9 +947,9 @@ class Document : public Node {
   // Document::FinishedParsing(), once the parser is done: DOMContentLoaded,
   // a microtask checkpoint, then CheckCompleted() for a document of a window.
   void FinishedParsing();
-  // Document::WillInsertBody(), as the parser inserts the body: the fetches
-  // that waited for it start, and a document with something to show begins
-  // rendering, once no script blocks it.
+  // Document::WillInsertBody(), as the parser inserts the body, or a frameset
+  // comes in its place: the fetches that waited for it start, and a document
+  // with something to show begins rendering, once nothing blocks it.
   void WillInsertBody();
   // The render-blocking element set of an HTML document of a window, as
   // Blink's RenderBlockingResourceManager keeps it, and null for any other
@@ -971,6 +971,16 @@ class Document : public Node {
   void SetDidDispatchLoadEvent(base::RepeatingClosure did_dispatch) {
     did_dispatch_load_event_ = std::move(did_dispatch);
   }
+  // What tells Chrome's browser of the document's icons, as
+  // LocalFrame::UpdateFaviconURL() sends them, which the Page program gives
+  // the top-level frame's document alone.
+  void SetUpdateFaviconURL(base::RepeatingClosure update) {
+    update_favicon_url_ = std::move(update);
+  }
+  // LocalFrame::UpdateFaviconURL(): runs that once the load event is done,
+  // as an icon link that changes and the end of a navigation within the
+  // document ask.
+  void UpdateFaviconURL();
   // What runs once, just before the window's next load event, as the XML
   // tree viewer's isolated world's onload does in Blink.
   void RunBeforeLoadEvent(base::OnceClosure closure) {
@@ -1415,6 +1425,10 @@ class Document : public Node {
   cppgc::Member<DocumentParser> parser_;
   cppgc::Member<DocumentLoadTiming> load_timing_;
   base::RepeatingClosure did_dispatch_load_event_;
+  base::RepeatingClosure update_favicon_url_;
+  // Whether the load event has been dispatched and its listeners have run,
+  // which a load that stops does not do, though it finishes.
+  bool load_event_dispatched_ = false;
   // A document that no parser loads has finished parsing and loading, as
   // Blink's starts.
   ParsingState parsing_state_ = ParsingState::kFinishedParsing;

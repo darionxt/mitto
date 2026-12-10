@@ -81,6 +81,7 @@
 #include "mitto/dom/html_srcset_parser.h"
 #include "mitto/dom/media_query_list.h"
 #include "mitto/dom/qualified_name.h"
+#include "mitto/dom/render_blocking_resource_manager.h"
 #include "mitto/dom/resource_fetcher.h"
 #include "mitto/dom/subresource_integrity.h"
 #include "mitto/dom/window.h"
@@ -199,9 +200,11 @@ LinkRelAttribute::LinkRelAttribute(std::u16string_view rel) {
       // that the relations name is the link's, as Blink keeps one.
       is_icon = true;
       is_touch_icon = false;
+      is_touch_precomposed_icon = false;
     } else if (link_type == u"apple-touch-icon" ||
                link_type == u"apple-touch-icon-precomposed") {
       is_touch_icon = true;
+      is_touch_precomposed_icon = link_type == u"apple-touch-icon-precomposed";
       is_icon = false;
     } else if (link_type == u"prefetch") {
       is_link_prefetch = true;
@@ -315,6 +318,9 @@ bool HTMLLinkElement::ShouldLoadLink() const {
 
 void HTMLLinkElement::Abort() {
   ++load_generation_;
+  // PendingLinkPreload::Dispose(): a font that it preloaded blocks rendering
+  // no more.
+  UnblockRendering();
   if (Resource* const resource = pending_resource_.Get()) {
     pending_resource_ = nullptr;
     resource->RemoveClient(this);
@@ -344,7 +350,9 @@ void HTMLLinkElement::Process(bool media_change) {
         StripHTMLSpaces(AttributeOrEmpty(*this, u"href"));
     const GURL url = href.empty() ? GURL() : GetDocument().CompleteUrl(href);
     if (url.is_valid()) {
-      if (!ShouldLoadLink()) {
+      // HTMLLinkElement::ShouldLoadLink() also refuses a URL that may be
+      // dangling markup.
+      if (!ShouldLoadLink() || ExecutionContext::BlocksDanglingMarkup(url)) {
         return;
       }
       Window* const window = GetDocument().ExecutionContextWindow();
@@ -357,25 +365,34 @@ void HTMLLinkElement::Process(bool media_change) {
               url, url, ContentSecurityPolicy::RedirectStatus::kNoRedirect)) {
         return;
       }
+      GetDocument().UpdateFaviconURL();
     }
   }
   // LinkLoader::LoadLink(), unless the link has a sheet: what it preloaded
-  // before goes.
+  // before goes, but for a preload that is pending on a media change that its
+  // media still matches, which stays, with the font that it blocks rendering
+  // with, and is not fetched again, as PreloadHelper::PreloadIfNeeded()
+  // returns then. One whose media matches no more goes.
   if (!sheet_) {
-    Abort();
+    const bool keeps_preload = media_change && KeepsPendingPreload();
+    if (!keeps_preload) {
+      Abort();
+    }
     if (!ShouldLoadLink()) {
       return;
     }
     HintIfNeeded();
-    Resource* resource = PreloadIfNeeded();
-    if (!resource) {
-      resource = PrefetchIfNeeded();
-    }
-    if (resource) {
-      pending_resource_ = resource;
-      adding_client_ = true;
-      resource->AddClient(this);
-      adding_client_ = false;
+    if (!keeps_preload) {
+      Resource* resource = PreloadIfNeeded();
+      if (!resource) {
+        resource = PrefetchIfNeeded();
+      }
+      if (resource) {
+        pending_resource_ = resource;
+        adding_client_ = true;
+        resource->AddClient(this);
+        adding_client_ = false;
+      }
     }
     ModulePreloadIfNeeded();
   }
@@ -684,6 +701,28 @@ void HTMLLinkElement::HintIfNeeded() {
   }
 }
 
+bool HTMLLinkElement::KeepsPendingPreload() const {
+  if (!pending_resource_ || !ShouldLoadLink() ||
+      !LinkRelAttribute(AttributeOrEmpty(*this, u"rel")).is_link_preload) {
+    return false;
+  }
+  Window* const window = ActiveWindowOf(GetDocument());
+  return window && PreloadMediaMatches(*window);
+}
+
+bool HTMLLinkElement::PreloadMediaMatches(Window& window) const {
+  const std::u16string* media = FindAttribute(u"media");
+  if (!media || media->empty()) {
+    return true;
+  }
+  MediaValues values = MediaValuesFor(window);
+  values.strict_mode = !GetDocument().InQuirksMode();
+  return MediaQueryEvaluator(values).Eval(*ParseMediaQuerySet(
+      *media, MediaQueryFeaturesFor(
+                  bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
+                      ->features())));
+}
+
 Resource* HTMLLinkElement::PreloadIfNeeded() {
   const LinkRelAttribute rel(AttributeOrEmpty(*this, u"rel"));
   Window* const window = ActiveWindowOf(GetDocument());
@@ -726,10 +765,7 @@ Resource* HTMLLinkElement::PreloadIfNeeded() {
     return nullptr;
   }
   // Only if media matches.
-  const std::u16string* media = FindAttribute(u"media");
-  if (media && !media->empty() &&
-      !MediaQueryEvaluator(values).Eval(
-          *ParseMediaQuerySet(*media, features))) {
+  if (!PreloadMediaMatches(*window)) {
     return nullptr;
   }
   if (!type) {
@@ -796,6 +832,14 @@ Resource* HTMLLinkElement::PreloadIfNeeded() {
   params.parser_disposition = created_by_parser_ || created_by_xml_parser_
                                   ? ParserDisposition::kParserInserted
                                   : ParserDisposition::kNotParserInserted;
+  // A font blocks rendering from before its fetch starts, so that one that
+  // fails at once, or is refused, has blocked it, as Blink's does.
+  if (as == u"font") {
+    if (RenderBlockingResourceManager* const manager =
+            document.GetRenderBlockingResourceManager()) {
+      manager->AddPendingFontPreload(*this);
+    }
+  }
   return document.Fetcher().RequestResource(params);
 }
 
@@ -977,6 +1021,8 @@ void HTMLLinkElement::NotifyFinished(Resource& resource) {
   pending_resource_ = nullptr;
   resource.RemoveClient(this);
   if (!adding_client_) {
+    // PendingLinkPreload::NotifyFinished(): a font lets rendering go first.
+    UnblockRendering();
     DispatchLinkEvent(loaded);
     return;
   }
@@ -993,10 +1039,18 @@ void HTMLLinkElement::NotifyFinished(Resource& resource) {
           [](const cppgc::Persistent<HTMLLinkElement>& link,
              uint64_t generation, bool loaded) {
             if (link->load_generation_ == generation) {
+              link->UnblockRendering();
               link->DispatchLinkEvent(loaded);
             }
           },
           cppgc::Persistent<HTMLLinkElement>(this), load_generation_, loaded));
+}
+
+void HTMLLinkElement::UnblockRendering() {
+  if (RenderBlockingResourceManager* const manager =
+          GetDocument().GetRenderBlockingResourceManager()) {
+    manager->RemovePendingFontPreload(*this);
+  }
 }
 
 void HTMLLinkElement::DispatchLinkEvent(bool loaded) {

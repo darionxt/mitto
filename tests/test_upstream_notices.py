@@ -139,6 +139,18 @@ def test_the_record_is_as_the_script_writes_it() -> None:
     assert upstream_notices.render_record(upstream_notices.parse_record(text)) == text
 
 
+def test_the_record_holds_each_licence_that_a_notice_names_and_no_other() -> None:
+    record = upstream_notices.parse_record(upstream_notices.RECORD.read_text(encoding="utf-8"))
+    ports = upstream_notices.sources(upstream.port_files())
+    found = [notice for notices in record.notices.values() for notice in notices]
+    for path in ports:
+        found += upstream_notices.notices_in((upstream.REPO / path).read_text(encoding="utf-8"), path.suffix)
+
+    named = {file for notice in found for file in upstream_notices.named_licence_files(notice.text)}
+
+    assert sorted(record.licences) == sorted(named)
+
+
 # Reading notices.
 
 
@@ -446,7 +458,8 @@ def chromium_src(tmp_path: Path, version: str) -> Path:
 def add(src: Path, path: str, text: str) -> None:
     file = src / path
     file.parent.mkdir(parents=True, exist_ok=True)
-    file.write_text(text, encoding="utf-8")
+    # Written as it is, so a "\r\n" stays one line break on Windows too.
+    file.write_text(text, encoding="utf-8", newline="")
 
 
 def engine_release() -> str:
@@ -549,6 +562,96 @@ def test_the_record_holds_each_licence_text_once() -> None:
 
     assert text.count("found in the LICENSE file of Chromium's source tree.") == 1
     assert upstream_notices.parse_record(text) == record
+
+
+def test_the_record_holds_the_licences_that_notices_name() -> None:
+    record = Record("1", {"a/b.cc": (chromium(2014),)}, {"v8/LICENSE": ("V8's licence", "", "its end")})
+
+    text = upstream_notices.render_record(record)
+
+    assert '\n"licences":{\n"v8/LICENSE":["V8\'s licence","","its end"]\n}\n}\n' in text
+    assert upstream_notices.parse_record(text) == record
+
+
+@pytest.mark.parametrize(
+    ("text", "files"),
+    [
+        (chromium(2014).text, ()),
+        (BSD.text, ()),
+        (
+            (
+                "Use of this source code is governed by a BSD-style license that can be found in the file v8/LICENSE",
+                "of Chromium's source tree.",
+            ),
+            ("v8/LICENSE",),
+        ),
+        (
+            (
+                "under the terms of the GNU Library General Public License as published by the Free Software Foundation;",
+                "either version 2 of the License, or (at your option) any later version. See the GNU Library General",
+                "Public License for more details.",
+            ),
+            ("third_party/blink/renderer/core/LICENSE-LGPL-2",),
+        ),
+        (
+            (
+                "under the terms of the GNU Lesser General Public License (LGPL) version 2 as published by the Free",
+                "Software Foundation. See the GNU General Public License for more details.",
+            ),
+            ("third_party/blink/renderer/core/LICENSE-LGPL-2",),
+        ),
+        (
+            (
+                "the GNU General Public License as published by the Free Software Foundation, either version 3 of the",
+                "License, or (at your option) any later version. The GNU General Public License without this special",
+                "exception. This special exception was added by the Free Software Foundation in version 2.2 of Bison.",
+            ),
+            ("third_party/rust-toolchain/share/doc/rustc/licenses/GPL-3.0-or-later.txt",),
+        ),
+        (
+            (
+                'subject to the Mozilla Public License Version 1.1 (the "License"). Alternatively, the contents of this',
+                "file may be used under the terms of either of the GNU General Public License Version 2 or later (the",
+                '"GPL"), or the GNU Lesser General Public License Version 2.1 or later (the "LGPL").',
+            ),
+            (
+                "net/third_party/mozilla_security_manager/LICENSE",
+                "third_party/rust-toolchain/share/doc/rustc/licenses/GPL-2.0-only.txt",
+                "third_party/blink/renderer/core/LICENSE-LGPL-2.1",
+            ),
+        ),
+    ],
+)
+def test_a_notice_names_the_licences_it_does_not_hold(text: tuple[str, ...], files: tuple[str, ...]) -> None:
+    assert upstream_notices.named_licence_files(text) == files
+
+
+def test_a_licence_version_that_the_script_cannot_find_is_an_error() -> None:
+    with pytest.raises(NoticeError, match="names the GNU General Public License version 4"):
+        upstream_notices.named_licence_files(("under the GNU General Public License, version 4.",))
+
+
+def test_chromium_s_licence_is_chromium_s_notice_pointing_to_its_licence_file() -> None:
+    assert upstream_notices.chromium_licence(chromium(2014).text)
+    assert upstream_notices.chromium_licence(
+        ("Use of this source code is governed by a BSD-style license that can be", "found in the LICENSE file.")
+    )
+    assert not upstream_notices.chromium_licence(
+        (
+            "Use of this source code is governed by a BSD-style license that can be found in the file v8/LICENSE of",
+            "Chromium's source tree.",
+        )
+    )
+    assert not upstream_notices.chromium_licence(BSD.text)
+
+
+def test_record_reads_the_licences_that_notices_name(tmp_path: Path) -> None:
+    src = chromium_src(tmp_path, engine_release())
+    add(src, "v8/LICENSE", "\r\nV8's licence  \r\n\r\nits end\n\n")
+
+    assert upstream_notices.read_licences(src, ["v8/LICENSE"]) == {"v8/LICENSE": ("V8's licence", "", "its end")}
+    with pytest.raises(NoticeError, match="third_party/skia/LICENSE, which holds a licence that a notice names"):
+        upstream_notices.read_licences(src, ["third_party/skia/LICENSE"])
 
 
 def test_a_notice_that_names_a_missing_text_is_an_error() -> None:
