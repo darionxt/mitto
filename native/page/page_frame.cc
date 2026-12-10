@@ -262,17 +262,54 @@ void MaybeDispatchNavigateEventForCrossDocumentTraversal(
   window.Navigation()->DispatchNavigateEvent(params);
 }
 
-// Whether `url` is one that the document of the navigation to `navigated`,
-// about:blank or a data: or blob: URL that the Page answers itself, may have
-// taken within itself: any about:blank URL for about:blank's, and its own URL
-// with any fragment for a data: or blob: URL's, which pushState() may change
-// no more of.
-bool IsUrlOfLocalNavigation(const GURL& url, const GURL& navigated) {
+// Whether `url` is one that the document of a navigation to `navigated`,
+// which the Page answers itself, may take within itself once a traversal makes
+// it again, as the library holds it to what CanChangeToUrlForHistoryApi()
+// lets it take: any about:blank URL for about:blank's, any about:srcdoc one
+// for a srcdoc's, and its own URL with any query and fragment for a data:
+// URL's, whose origin is opaque, and with any fragment for a blob: URL's,
+// whose origin the frame's sandbox may leave its own.
+bool MayLocalDocumentTakeUrl(const GURL& navigated, const GURL& url) {
   if (navigated.IsAboutBlank()) {
     return url.IsAboutBlank();
   }
-  return (navigated.SchemeIs(url::kDataScheme) || navigated.SchemeIsBlob()) &&
+  if (navigated.IsAboutSrcdoc()) {
+    return url.IsAboutSrcdoc();
+  }
+  if (navigated.SchemeIs(url::kDataScheme)) {
+    GURL::Replacements without_query_and_ref;
+    without_query_and_ref.ClearQuery();
+    without_query_and_ref.ClearRef();
+    return url.ReplaceComponents(without_query_and_ref) ==
+           navigated.ReplaceComponents(without_query_and_ref);
+  }
+  return navigated.SchemeIsBlob() &&
          url.GetWithoutRef() == navigated.GetWithoutRef();
+}
+
+// Whether the document of `target`, an entry of frame `frame_id` in
+// `history`, which a traversal to it makes again at `navigated`, may take the
+// URL of each of the frame's entries of that document, `target` among them,
+// as a traversal from one to another stays within the document.
+bool MayLocalDocumentTakeEntries(const SessionHistory& history,
+                                 uint64_t frame_id,
+                                 const HistoryItem& target,
+                                 const GURL& navigated) {
+  if (!MayLocalDocumentTakeUrl(navigated, target.url)) {
+    return false;
+  }
+  const int length = history.Counts().length;
+  for (int index = 0; index < length; ++index) {
+    const FrameNavigationEntry* const entry =
+        history.FrameEntryAt(static_cast<size_t>(index), frame_id);
+    if (entry &&
+        entry->item().document_sequence_number ==
+            target.document_sequence_number &&
+        !MayLocalDocumentTakeUrl(navigated, entry->item().url)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 bool IsOriginSandboxed(SandboxFlags sandbox) {
@@ -3106,19 +3143,27 @@ bool PageFrame::BeginFrameTraversal(scoped_refptr<FrameNavigationEntry> entry,
   // A srcdoc's, which Chrome's browser loads from the iframe's srcdoc as it is
   // now, with the policies that the parent and the csp attribute give it now,
   // as NavigationPolicyContainerBuilder::ComputeFinalPolicies() ignores the
-  // entry's for about:srcdoc, and the base URL that the entry kept.
+  // entry's for about:srcdoc, and the base URL that the entry kept. One whose
+  // document has an entry at a URL other than an about:srcdoc one, which
+  // document.open() and a navigation within the document gave it, goes
+  // nowhere, as below.
   if (target.url.IsAboutSrcdoc()) {
+    if (!MayLocalDocumentTakeEntries(history(), id_, target, target.url)) {
+      return false;
+    }
     return BeginSrcdocTraversal(std::move(entry), index);
   }
   // An about:blank's, a data: URL's or a blob: URL's that the Page made, whose
   // record the Session keeps, which Chrome's browser commits again from what
-  // the FrameNavigationEntry kept of its initiator. The Session holds the
-  // traversal to a URL that the document may have taken within itself, so an
-  // entry that document.open() and a navigation within the document gave
-  // another URL goes nowhere, below.
+  // the FrameNavigationEntry kept of its initiator. The library holds the
+  // document made again to the URLs that it may take within itself, which a
+  // traversal from one of its entries to another changes it to, so an entry of
+  // a document that document.open() and a navigation within the document gave
+  // an entry at another URL goes nowhere, below.
   const LocalDocumentState* const local_state = entry->local_state().get();
   if (entry->record() != kNoDocument && local_state && local_state->request() &&
-      IsUrlOfLocalNavigation(target.url, local_state->request()->url)) {
+      MayLocalDocumentTakeEntries(history(), id_, target,
+                                  local_state->request()->url)) {
     return BeginLocalTraversal(std::move(entry), index);
   }
   // Another document, whose navigation the Session made, repeated as the
@@ -3129,10 +3174,11 @@ bool PageFrame::BeginFrameTraversal(scoped_refptr<FrameNavigationEntry> entry,
   traversal.referrer_policy = entry->referrer_policy();
   traversal.url = target.url.spec();
   // The Session repeats only a request that it made: an entry of a document
-  // that the Page made, at another URL that document.open() and a navigation
-  // within the document gave it, goes nowhere, where Chrome's browser loads
-  // that URL, a Known Gap.
-  if (traversal.record == kNoDocument || entry->local_state() ||
+  // that the Page made, which document.open() and a navigation within the
+  // document gave an entry at another URL, goes nowhere, where Chrome's
+  // browser makes the document again or, for that entry, loads its URL, a
+  // Known Gap.
+  if (traversal.record == kNoDocument || local_state ||
       !target.url.SchemeIsHTTPOrHTTPS() ||
       traversal.url.size() > kMaxPayloadSize - kTraversalOverhead ||
       !IsNavigationAllowed() || IgnoresLeavingDocument() ||
