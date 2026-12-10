@@ -458,7 +458,8 @@ def chromium_src(tmp_path: Path, version: str) -> Path:
 def add(src: Path, path: str, text: str) -> None:
     file = src / path
     file.parent.mkdir(parents=True, exist_ok=True)
-    file.write_text(text, encoding="utf-8")
+    # Written as it is, so a "\r\n" stays one line break on Windows too.
+    file.write_text(text, encoding="utf-8", newline="")
 
 
 def engine_release() -> str:
