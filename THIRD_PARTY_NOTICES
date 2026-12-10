@@ -20,7 +20,7 @@ and the Page program and from the ported files. See docs/building.md.
 Name: The Chromium Project
 Directory: //
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://www.chromium.org
 Licence: BSD-3-Clause
 
@@ -58,7 +58,7 @@ Licence file: //LICENSE
 Name: Abseil
 Directory: //third_party/abseil-cpp
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://github.com/abseil/abseil-cpp
 Licence: Apache-2.0
 
@@ -270,7 +270,7 @@ Licence file: //third_party/abseil-cpp/LICENSE
 Name: addr2line-0.27.1
 Directory: //third_party/rust-toolchain/lib/rustlib/src/rust/library/vendor/addr2line-0.27.1
 Library on: Linux x86_64, macOS arm64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64
 
 Licence file: //third_party/rust-toolchain/lib/rustlib/src/rust/library/vendor/addr2line-0.27.1/LICENSE-APACHE
 
@@ -508,7 +508,7 @@ DEALINGS IN THE SOFTWARE.
 Name: adler2-2.0.1
 Directory: //third_party/rust-toolchain/lib/rustlib/src/rust/library/vendor/adler2-2.0.1
 Library on: Linux x86_64, macOS arm64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64
 
 Licence file: //third_party/rust-toolchain/lib/rustlib/src/rust/library/vendor/adler2-2.0.1/LICENSE-0BSD
 
@@ -970,7 +970,7 @@ limitations under the License.
 Name: BoringSSL
 Directory: //third_party/boringssl
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://boringssl.googlesource.com/boringssl
 Licence: Apache-2.0, BSD-3-Clause
 
@@ -1246,7 +1246,7 @@ THE SOFTWARE.
 ================================================================================
 Name: calendrical_calculations
 Directory: //third_party/rust/calendrical_calculations/v0_2
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/calendrical_calculations
 Licence: Apache-2.0
 
@@ -1458,7 +1458,7 @@ Licence file: //third_party/rust/chromium_crates_io/vendor/calendrical_calculati
 Name: cfg-if-1.0.4
 Directory: //third_party/rust-toolchain/lib/rustlib/src/rust/library/vendor/cfg-if-1.0.4
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 
 Licence file: //third_party/rust-toolchain/lib/rustlib/src/rust/library/vendor/cfg-if-1.0.4/LICENSE-APACHE
 
@@ -1696,7 +1696,7 @@ DEALINGS IN THE SOFTWARE.
 Name: CityHash
 Directory: //base/third_party/cityhash
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://github.com/google/cityhash
 Licence: MIT
 
@@ -1726,7 +1726,7 @@ Licence file: //base/third_party/cityhash/COPYING
 Name: CityHash
 Directory: //base/third_party/cityhash_v103
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://github.com/google/cityhash
 Licence: MIT
 
@@ -1756,7 +1756,7 @@ Licence file: //base/third_party/cityhash_v103/COPYING
 Name: Compact Encoding Detection
 Directory: //third_party/ced
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://github.com/google/compact_enc_det
 Licence: Apache-2.0
 
@@ -1968,7 +1968,7 @@ Licence file: //third_party/ced/LICENSE
 Name: compiler-builtins
 Directory: //third_party/rust-toolchain/lib/rustlib/src/rust/library/compiler-builtins
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 
 Licence file: //third_party/rust-toolchain/lib/rustlib/src/rust/library/compiler-builtins/LICENSE.txt
 
@@ -2252,6 +2252,7 @@ or licenses.
 Name: compiler-rt
 Directory: //third_party/compiler-rt
 Library on: Linux x86_64, Windows x64
+Page program on: Linux x86_64, Windows x64
 URL: https://compiler-rt.llvm.org/
 Licence: NCSA, Apache-with-LLVM-Exception, MIT
 
@@ -2572,7 +2573,7 @@ THE SOFTWARE.
 ================================================================================
 Name: core_maths
 Directory: //third_party/rust/core_maths/v0_1
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/core_maths
 Licence: MIT
 
@@ -2604,7 +2605,7 @@ SOFTWARE.
 Name: cxx
 Directory: //third_party/rust/cxx/v1
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/cxx
 Licence: Apache-2.0
 
@@ -2791,7 +2792,7 @@ END OF TERMS AND CONDITIONS
 Name: diplomat-runtime
 Directory: //third_party/rust/diplomat_runtime/v0_15
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/diplomat-runtime
 Licence: Apache-2.0
 
@@ -3002,7 +3003,7 @@ limitations under the License.
 ================================================================================
 Name: dragonbox
 Directory: //third_party/dragonbox
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://github.com/jk-jeon/dragonbox
 Licence: Apache-with-LLVM-Exception, BSL-1.0
 
@@ -3257,7 +3258,7 @@ DEALINGS IN THE SOFTWARE.
 Name: either
 Directory: //third_party/rust/either/v1
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/either
 Licence: Apache-2.0
 
@@ -3468,7 +3469,7 @@ limitations under the License.
 ================================================================================
 Name: fast_float
 Directory: //third_party/fast_float
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://github.com/fastfloat/fast_float
 Licence: MIT
 
@@ -3505,7 +3506,7 @@ DEALINGS IN THE SOFTWARE.
 ================================================================================
 Name: fdlibm
 Directory: //v8
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://www.netlib.org/fdlibm/
 Licence: Freely Distributable
 
@@ -3522,7 +3523,7 @@ is preserved.
 Name: Fiat-Crypto: Synthesizing Correct-by-Construction Code for Cryptographic Primitives
 Directory: //third_party/boringssl/src/third_party/fiat
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://github.com/mit-plv/fiat-crypto
 Licence: Apache-2.0
 
@@ -3548,7 +3549,7 @@ limitations under the License.
 Name: fixed_decimal
 Directory: //third_party/rust/fixed_decimal/v0_7
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/fixed_decimal
 Licence: Unicode-3.0
 
@@ -3605,7 +3606,7 @@ ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation a
 Name: foldhash
 Directory: //third_party/rust/foldhash/v0_2
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/foldhash
 Licence: Zlib
 
@@ -3634,7 +3635,7 @@ the following restrictions:
 ================================================================================
 Name: FP16
 Directory: //third_party/fp16
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://github.com/Maratyszcza/FP16
 Licence: MIT
 
@@ -3656,7 +3657,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 Name: gimli-0.34.0
 Directory: //third_party/rust-toolchain/lib/rustlib/src/rust/library/vendor/gimli-0.34.0
 Library on: Linux x86_64, macOS arm64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64
 
 Licence file: //third_party/rust-toolchain/lib/rustlib/src/rust/library/vendor/gimli-0.34.0/LICENSE-APACHE
 
@@ -3894,7 +3895,7 @@ DEALINGS IN THE SOFTWARE.
 Name: Google Double Conversion
 Directory: //base/third_party/double_conversion
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://github.com/google/double-conversion
 Licence: BSD-3-Clause
 
@@ -3931,6 +3932,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 Name: google-glog's symbolization library
 Directory: //base/third_party/symbolize
 Library on: Linux x86_64
+Page program on: Linux x86_64
 URL: https://github.com/google/glog
 Licence: BSD-3-Clause
 
@@ -3969,7 +3971,7 @@ Licence file: //base/third_party/symbolize/LICENSE
 Name: hashbrown-0.17.1
 Directory: //third_party/rust-toolchain/lib/rustlib/src/rust/library/vendor/hashbrown-0.17.1
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 
 Licence file: //third_party/rust-toolchain/lib/rustlib/src/rust/library/vendor/hashbrown-0.17.1/LICENSE-APACHE
 
@@ -4206,7 +4208,7 @@ DEALINGS IN THE SOFTWARE.
 ================================================================================
 Name: Highway: C++ library for SIMD
 Directory: //third_party/highway
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://github.com/google/highway
 Licence: Apache-2.0
 
@@ -4418,7 +4420,7 @@ Licence file: //third_party/highway/LICENSE
 Name: icu
 Directory: //third_party/icu
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://github.com/unicode-org/icu
 Licence: MIT, BSD-2-Clause, BSD-3-Clause, HPND-sell-variant, ICU, MIT-0, NAIST-2003, Unicode-3.0
 
@@ -4996,7 +4998,7 @@ SOFTWARE.
 ================================================================================
 Name: icu_calendar
 Directory: //third_party/rust/icu_calendar/v2
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/icu_calendar
 Licence: Unicode-3.0
 
@@ -5052,7 +5054,7 @@ ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation a
 ================================================================================
 Name: icu_calendar_data
 Directory: //third_party/rust/icu_calendar_data/v2
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/icu_calendar_data
 Licence: Unicode-3.0
 
@@ -5109,7 +5111,7 @@ ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation a
 Name: icu_capi
 Directory: //third_party/rust/icu_capi/v2
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/icu_capi
 Licence: Unicode-3.0
 
@@ -5166,7 +5168,7 @@ ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation a
 Name: icu_collections
 Directory: //third_party/rust/icu_collections/v2
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/icu_collections
 Licence: Unicode-3.0
 
@@ -5223,7 +5225,7 @@ ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation a
 Name: icu_decimal
 Directory: //third_party/rust/icu_decimal/v2
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/icu_decimal
 Licence: Unicode-3.0
 
@@ -5280,7 +5282,7 @@ ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation a
 Name: icu_decimal_data
 Directory: //third_party/rust/icu_decimal_data/v2
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/icu_decimal_data
 Licence: Unicode-3.0
 
@@ -5337,7 +5339,7 @@ ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation a
 Name: icu_locale
 Directory: //third_party/rust/icu_locale/v2
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/icu_locale
 Licence: Unicode-3.0
 
@@ -5394,7 +5396,7 @@ ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation a
 Name: icu_locale_core
 Directory: //third_party/rust/icu_locale_core/v2
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/icu_locale_core
 Licence: Unicode-3.0
 
@@ -5451,7 +5453,7 @@ ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation a
 Name: icu_locale_data
 Directory: //third_party/rust/icu_locale_data/v2
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/icu_locale_data
 Licence: Unicode-3.0
 
@@ -5508,7 +5510,7 @@ ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation a
 Name: icu_normalizer
 Directory: //third_party/rust/icu_normalizer/v2
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/icu_normalizer
 Licence: Unicode-3.0
 
@@ -5565,7 +5567,7 @@ ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation a
 Name: icu_normalizer_data
 Directory: //third_party/rust/icu_normalizer_data/v2
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/icu_normalizer_data
 Licence: Unicode-3.0
 
@@ -5622,7 +5624,7 @@ ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation a
 Name: icu_pattern
 Directory: //third_party/rust/icu_pattern/v0_4
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/icu_pattern
 Licence: Unicode-3.0
 
@@ -5679,7 +5681,7 @@ ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation a
 Name: icu_plurals
 Directory: //third_party/rust/icu_plurals/v2
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/icu_plurals
 Licence: Unicode-3.0
 
@@ -5736,7 +5738,7 @@ ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation a
 Name: icu_plurals_data
 Directory: //third_party/rust/icu_plurals_data/v2
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/icu_plurals_data
 Licence: Unicode-3.0
 
@@ -5793,7 +5795,7 @@ ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation a
 Name: icu_provider
 Directory: //third_party/rust/icu_provider/v2
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/icu_provider
 Licence: Unicode-3.0
 
@@ -5850,7 +5852,7 @@ ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation a
 Name: icu_provider_adapters
 Directory: //third_party/rust/icu_provider_adapters/v2
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/icu_provider_adapters
 Licence: Unicode-3.0
 
@@ -5906,7 +5908,7 @@ ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation a
 ================================================================================
 Name: inspector_protocol
 Directory: //v8/third_party/inspector_protocol
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 
 Licence file: //v8/third_party/inspector_protocol/LICENSE
 
@@ -5942,7 +5944,7 @@ Licence file: //v8/third_party/inspector_protocol/LICENSE
 Name: itoa
 Directory: //third_party/rust/itoa/v1
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/itoa
 Licence: Apache-2.0
 
@@ -6128,7 +6130,7 @@ END OF TERMS AND CONDITIONS
 ================================================================================
 Name: ixdtf
 Directory: //third_party/rust/ixdtf/v0_6
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/ixdtf
 Licence: Unicode-3.0
 
@@ -6185,7 +6187,7 @@ ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation a
 Name: libc-0.2.189
 Directory: //third_party/rust-toolchain/lib/rustlib/src/rust/library/vendor/libc-0.2.189
 Library on: Linux x86_64, macOS arm64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64
 
 Licence file: //third_party/rust-toolchain/lib/rustlib/src/rust/library/vendor/libc-0.2.189/LICENSE-APACHE
 
@@ -6398,7 +6400,7 @@ DEALINGS IN THE SOFTWARE.
 Name: libcxx
 Directory: //third_party/libc++
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://chromium.googlesource.com/external/github.com/llvm/llvm-project/libcxx.git
 Licence: NCSA, Apache-with-LLVM-Exception, MIT
 
@@ -6720,7 +6722,7 @@ THE SOFTWARE.
 Name: libcxxabi
 Directory: //third_party/libc++abi
 Library on: Linux x86_64, macOS arm64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64
 URL: http://libcxxabi.llvm.org/
 Licence: NCSA, Apache-with-LLVM-Exception, MIT
 
@@ -7041,7 +7043,7 @@ THE SOFTWARE.
 ================================================================================
 Name: libm
 Directory: //third_party/rust/libm/v0_2
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/libm
 Licence: MIT
 
@@ -7309,7 +7311,7 @@ Copyright notices are retained in src/* files where relevant.
 ================================================================================
 Name: libxml
 Directory: //third_party/libxml
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: http://xmlsoft.org
 Licence: MIT
 
@@ -7343,7 +7345,7 @@ THE SOFTWARE.
 ================================================================================
 Name: libxslt
 Directory: //third_party/libxslt
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: http://xmlsoft.org/XSLT
 Licence: X11
 
@@ -7407,7 +7409,7 @@ ings in this Software without prior written authorization from him.
 Name: litemap
 Directory: //third_party/rust/litemap/v0_8
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/litemap
 Licence: Unicode-3.0
 
@@ -7464,7 +7466,7 @@ ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation a
 Name: log
 Directory: //third_party/rust/log/v0_4
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/log
 Licence: Apache-2.0
 
@@ -7676,7 +7678,7 @@ limitations under the License.
 Name: memchr
 Directory: //third_party/rust/memchr/v2
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/memchr
 Licence: MIT
 
@@ -7708,7 +7710,7 @@ THE SOFTWARE.
 Name: memchr-2.8.3
 Directory: //third_party/rust-toolchain/lib/rustlib/src/rust/library/vendor/memchr-2.8.3
 Library on: Linux x86_64, macOS arm64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64
 
 Licence file: //third_party/rust-toolchain/lib/rustlib/src/rust/library/vendor/memchr-2.8.3/COPYING
 
@@ -7771,7 +7773,7 @@ For more information, please refer to <http://unlicense.org/>
 Name: miniz_oxide-0.9.1
 Directory: //third_party/rust-toolchain/lib/rustlib/src/rust/library/vendor/miniz_oxide-0.9.1
 Library on: Linux x86_64, macOS arm64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64
 
 Licence file: //third_party/rust-toolchain/lib/rustlib/src/rust/library/vendor/miniz_oxide-0.9.1/LICENSE
 
@@ -8028,7 +8030,7 @@ Permission is granted to anyone to use this software for any purpose, including 
 Name: modp base64 decoder
 Directory: //third_party/modp_b64
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://github.com/client9/stringencoders
 Licence: BSD-3-Clause
 
@@ -8485,7 +8487,7 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
 Name: Netscape Portable Runtime (NSPR)
 Directory: //base/third_party/nspr
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://hg.mozilla.org/projects/nspr
 Licence: MPL-2.0
 
@@ -8868,7 +8870,7 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
 ================================================================================
 Name: num-traits
 Directory: //third_party/rust/num_traits/v0_2
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/num-traits
 Licence: Apache-2.0
 
@@ -9080,7 +9082,7 @@ limitations under the License.
 Name: object-0.39.1
 Directory: //third_party/rust-toolchain/lib/rustlib/src/rust/library/vendor/object-0.39.1
 Library on: Linux x86_64, macOS arm64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64
 
 Licence file: //third_party/rust-toolchain/lib/rustlib/src/rust/library/vendor/object-0.39.1/LICENSE-APACHE
 
@@ -9318,7 +9320,7 @@ DEALINGS IN THE SOFTWARE.
 Name: Paul Hsieh's SuperFastHash
 Directory: //base/third_party/superfasthash
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: http://www.azillionmonkeys.com/qed/hash.html
 Licence: BSD-3-Clause
 
@@ -9356,7 +9358,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 Name: Perfetto
 Directory: //third_party/perfetto
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://github.com/google/perfetto/
 Licence: blessing, BSD-3-Clause, Apache-2.0
 
@@ -9652,7 +9654,7 @@ THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 Name: potential_utf
 Directory: //third_party/rust/potential_utf/v0_1
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/potential_utf
 Licence: Unicode-3.0
 
@@ -9787,7 +9789,7 @@ Licence file: //net/third_party/quiche/src/LICENSE
 ================================================================================
 Name: rapidhash
 Directory: //v8/third_party/rapidhash-v8
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://github.com/Nicoshev/rapidhash/blob/master/rapidhash.h
 Licence: BSD-2-Clause
 
@@ -9832,7 +9834,7 @@ Licence file: //v8/third_party/rapidhash-v8/LICENSE
 Name: re2 - an efficient, principled regular expression library
 Directory: //third_party/re2
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://github.com/google/re2
 Licence: BSD-3-Clause
 
@@ -10055,7 +10057,7 @@ END OF TERMS AND CONDITIONS
 ================================================================================
 Name: resb
 Directory: //third_party/rust/resb/v0_1
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/resb
 Licence: Unicode-3.0
 
@@ -10112,7 +10114,7 @@ ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation a
 Name: rustc-demangle-0.1.28
 Directory: //third_party/rust-toolchain/lib/rustlib/src/rust/library/vendor/rustc-demangle-0.1.28
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 
 Licence file: //third_party/rust-toolchain/lib/rustlib/src/rust/library/vendor/rustc-demangle-0.1.28/LICENSE-APACHE
 
@@ -10350,7 +10352,7 @@ DEALINGS IN THE SOFTWARE.
 Name: ryu
 Directory: //third_party/rust/ryu/v1
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/ryu
 Licence: Apache-2.0
 
@@ -10537,7 +10539,7 @@ END OF TERMS AND CONDITIONS
 Name: serde
 Directory: //third_party/rust/serde/v1
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/serde
 Licence: Apache-2.0
 
@@ -10724,7 +10726,7 @@ END OF TERMS AND CONDITIONS
 Name: serde_core
 Directory: //third_party/rust/serde_core/v1
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/serde_core
 Licence: Apache-2.0
 
@@ -10911,7 +10913,7 @@ END OF TERMS AND CONDITIONS
 Name: serde_json_lenient
 Directory: //third_party/rust/serde_json_lenient/v0_2
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/serde_json_lenient
 Licence: Apache-2.0
 
@@ -11309,7 +11311,7 @@ limitations under the License.
 Name: simdutf unicode transcoder
 Directory: //third_party/simdutf
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://github.com/simdutf/simdutf
 Licence: MIT
 
@@ -11337,7 +11339,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ================================================================================
 Name: siphash
 Directory: //v8/third_party/siphash
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 
 Licence file: //v8/third_party/siphash/LICENSE
 
@@ -11462,7 +11464,7 @@ For more information, please see
 Name: smallvec
 Directory: //third_party/rust/smallvec/v1
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/smallvec
 Licence: Apache-2.0
 
@@ -11690,7 +11692,7 @@ a legal notice, here is a blessing:
 Name: stable_deref_trait
 Directory: //third_party/rust/stable_deref_trait/v1
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/stable_deref_trait
 Licence: Apache-2.0
 
@@ -11901,7 +11903,7 @@ limitations under the License.
 ================================================================================
 Name: Strongtalk
 Directory: //v8
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://www.strongtalk.org/
 Licence: BSD-3-Clause
 
@@ -11940,7 +11942,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ================================================================================
 Name: temporal_capi
 Directory: //third_party/rust/temporal_capi/v0_2
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/temporal_capi
 Licence: Apache-2.0
 
@@ -12151,7 +12153,7 @@ Licence file: //third_party/rust/chromium_crates_io/vendor/temporal_capi-v0_2/LI
 ================================================================================
 Name: temporal_rs
 Directory: //third_party/rust/temporal_rs/v0_2
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/temporal_rs
 Licence: Apache-2.0
 
@@ -12363,7 +12365,7 @@ Licence file: //third_party/rust/chromium_crates_io/vendor/temporal_rs-v0_2/LICE
 Name: The Rust Standard Library
 Directory: //third_party/rust-toolchain/lib/rustlib/src/rust/library
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://www.rust-lang.org
 Licence: Apache-2.0 OR MIT, by the Rust Project Developers; Unicode-3.0 for the Unicode tables in core
 
@@ -12500,7 +12502,7 @@ authorization of the copyright holder.
 ================================================================================
 Name: timezone_provider
 Directory: //third_party/rust/timezone_provider/v0_2
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/timezone_provider
 Licence: Apache-2.0
 
@@ -12712,7 +12714,7 @@ Licence file: //third_party/rust/chromium_crates_io/vendor/timezone_provider-v0_
 Name: tinystr
 Directory: //third_party/rust/tinystr/v0_8
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/tinystr
 Licence: Unicode-3.0
 
@@ -12980,7 +12982,7 @@ Licence file: //net/third_party/uri_template/LICENSE
 Name: url_parse
 Directory: //url/third_party/mozilla
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://github.com/mozilla-firefox/firefox.git
 Licence: BSD-3-Clause, MPL-1.1
 
@@ -13056,7 +13058,7 @@ the terms of any one of the MPL, the GPL or the LGPL.
 Name: utf16_iter
 Directory: //third_party/rust/utf16_iter/v1
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/utf16_iter
 Licence: Apache-2.0
 
@@ -13267,7 +13269,7 @@ Licence file: //third_party/rust/chromium_crates_io/vendor/utf16_iter-v1/LICENSE
 ================================================================================
 Name: utf8-decoder
 Directory: //v8/third_party/utf8-decoder
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 
 Licence file: //v8/third_party/utf8-decoder/LICENSE
 
@@ -13295,7 +13297,7 @@ SOFTWARE.
 Name: utf8_iter
 Directory: //third_party/rust/utf8_iter/v1
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/utf8_iter
 Licence: Apache-2.0
 
@@ -13536,7 +13538,7 @@ SOFTWARE.
 ================================================================================
 Name: V8 JavaScript Engine
 Directory: //v8
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://v8.dev/
 Licence: BSD-3-Clause
 
@@ -13605,10 +13607,72 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
+Name: valgrind
+Directory: //v8/third_party/valgrind
+Page program on: Linux x86_64, Windows x64
+
+Licence file: //v8/third_party/valgrind/LICENSE
+
+----------------------------------------------------------------
+
+Notice that the following BSD-style license applies to this one
+file (valgrind.h) only.  The rest of Valgrind is licensed under the
+terms of the GNU General Public License, version 2, unless
+otherwise indicated.  See the COPYING file in the source
+distribution for details.
+
+----------------------------------------------------------------
+
+This file is part of Valgrind, a dynamic binary instrumentation
+framework.
+
+Copyright (C) 2000-2010 Julian Seward.  All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+
+2. The origin of this software must not be misrepresented; you must
+   not claim that you wrote the original software.  If you use this
+   software in a product, an acknowledgment in the product
+   documentation would be appreciated but is not required.
+
+3. Altered source versions must be plainly marked as such, and must
+   not be misrepresented as being the original software.
+
+4. The name of the author may not be used to endorse or promote
+   products derived from this software without specific prior written
+   permission.
+
+THIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS'' AND ANY EXPRESS
+OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED.  IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY
+DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE
+GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+----------------------------------------------------------------
+
+Notice that the above BSD-style license applies to this one file
+(valgrind.h) only.  The entire rest of Valgrind is licensed under
+the terms of the GNU General Public License, version 2.  See the
+COPYING file in the source distribution for details.
+
+----------------------------------------------------------------
+
+================================================================================
 Name: write16
 Directory: //third_party/rust/write16/v1
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/write16
 Licence: Apache-2.0
 
@@ -13820,7 +13884,7 @@ Licence file: //third_party/rust/chromium_crates_io/vendor/write16-v1/LICENSE-AP
 Name: writeable
 Directory: //third_party/rust/writeable/v0_6
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/writeable
 Licence: Unicode-3.0
 
@@ -13877,6 +13941,7 @@ ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation a
 Name: xdg-user-dirs
 Directory: //base/third_party/xdg_user_dirs
 Library on: Linux x86_64
+Page program on: Linux x86_64
 URL: https://gitlab.freedesktop.org/xdg/xdg-user-dirs
 Licence: MIT
 
@@ -13907,7 +13972,7 @@ Licence file: //base/third_party/xdg_user_dirs/LICENSE
 ================================================================================
 Name: xml
 Directory: //third_party/rust/xml/v1
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/xml
 Licence: MIT
 
@@ -13939,7 +14004,7 @@ SOFTWARE.
 Name: yoke
 Directory: //third_party/rust/yoke/v0_8
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/yoke
 Licence: Unicode-3.0
 
@@ -13996,7 +14061,7 @@ ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation a
 Name: zerofrom
 Directory: //third_party/rust/zerofrom/v0_1
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/zerofrom
 Licence: Unicode-3.0
 
@@ -14053,7 +14118,7 @@ ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation a
 Name: zerotrie
 Directory: //third_party/rust/zerotrie/v0_2
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/zerotrie
 Licence: Unicode-3.0
 
@@ -14110,7 +14175,7 @@ ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation a
 Name: zerovec
 Directory: //third_party/rust/zerovec/v0_11
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/zerovec
 Licence: Unicode-3.0
 
@@ -14167,7 +14232,7 @@ ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation a
 Name: zlib
 Directory: //third_party/zlib
 Library on: Linux x86_64, macOS arm64, Windows x64
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://github.com/madler/zlib
 Licence: Zlib
 
@@ -14199,7 +14264,7 @@ Copyright notice:
 ================================================================================
 Name: zoneinfo64
 Directory: //third_party/rust/zoneinfo64/v0_3
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/zoneinfo64
 Licence: Unicode-3.0
 
