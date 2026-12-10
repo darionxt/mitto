@@ -306,10 +306,12 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
           CHECK_NE(committed.document, mitto::kNoDocument);
           CHECK_NE(committed.document, committed.parent);
           // The byte of flags.
-          CHECK_EQ(payload[9], (committed.sandboxed_origin ? 1 : 0) |
-                                   (committed.credentialless ? 2 : 0) |
-                                   (committed.downloads_sandboxed ? 4 : 0) |
-                                   (committed.holds_record ? 8 : 0));
+          CHECK_EQ(payload[9],
+                   (committed.sandboxed_origin ? 1 : 0) |
+                       (committed.credentialless ? 2 : 0) |
+                       (committed.downloads_sandboxed ? 4 : 0) |
+                       (committed.holds_record ? 8 : 0) |
+                       (committed.continues_document_sequence ? 16 : 0));
           // Only an error page's entry holds it as its record.
           CHECK(!committed.holds_record ||
                 committed.source == mitto::PageDocumentSource::kErrorPage);

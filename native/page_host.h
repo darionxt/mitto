@@ -1264,7 +1264,7 @@ class PageHost final : public PageChannel::Delegate {
     scoped_refptr<HistoryBases> history_bases;
     // Whether a redirect took a traversal's elsewhere, where the Page makes
     // its document a new document sequence, with history bases of its own.
-    bool new_document_sequence = false;
+    bool traversal_redirected = false;
   };
   std::map<uint64_t, FrameNavigationResponse> frame_navigation_responses_;
   // The errors that the console of the error page that commits in place of a

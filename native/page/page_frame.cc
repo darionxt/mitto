@@ -1446,6 +1446,61 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
     Top().origin_agent_clusters_.NoteCommitted(Top().browsing_instance_,
                                                origin);
   }
+  // The frame's entry in the session history, a new one, or in place of the
+  // current one for a replace or a reload, with the frame's first. A reload
+  // within the document's origin, of a frame that has loaded more than its
+  // initial about:blank, keeps the entry's ID, its Navigation API state as
+  // the pagehide listeners left it, and at the same URL but for the fragment
+  // its document sequence, as SetHistoryItemStateForCommit() has it, with a
+  // new key, which the opaque origin of a URL such as about:srcdoc keeps from
+  // it, and its activation comes from the old entry as it was before them, as
+  // Chrome 157 gives a srcdoc's reload. The Navigation API's entries are made
+  // again for a window that its initial about:blank left to it, as a
+  // response's document has them. An error page's is at the URL that failed,
+  // as DocumentLoader::UrlForHistory() gives the unreachable URL, which a
+  // traversal to it asks for again.
+  // A traversal's commits in the entry that it went to, which keeps its
+  // state, key and ID, as a response's does.
+  HistoryItem item = HistoryItem::Create(
+      navigation.committed.source == PageDocumentSource::kErrorPage &&
+              navigation.failed_url.is_valid()
+          ? navigation.failed_url
+          : url);
+  if (navigation.traversal_item) {
+    item = *navigation.traversal_item;
+    item.url = url;
+    item.protect_url_in_navigation_api = false;
+  }
+  std::optional<Navigation::ApiEntry> reloaded_from;
+  if (navigation.reload) {
+    if (old_history_item && from_item &&
+        !old_document_was_initial_or_synchronous &&
+        old_origin.IsSameOriginWith(origin)) {
+      item.navigation_api_id = old_history_item->navigation_api_id;
+      item.navigation_api_state = old_history_item->navigation_api_state;
+      if (old_history_item->url.GetWithoutRef() == url.GetWithoutRef()) {
+        item.document_sequence_number =
+            old_history_item->document_sequence_number;
+      }
+      Navigation::ApiEntry previous;
+      previous.key = from_item->navigation_api_key;
+      previous.id = from_item->navigation_api_id;
+      previous.url = base::UTF8ToUTF16(from_item->url.spec());
+      previous.document_sequence = from_item->document_sequence_number;
+      previous.state = from_item->navigation_api_state;
+      reloaded_from = std::move(previous);
+    }
+  }
+  // The Session hears of the document before anything of it: whether it goes
+  // on with the document sequence of the entry before it.
+  const std::optional<int64_t> sequence_before =
+      navigation.traversal_item
+          ? std::optional(navigation.traversal_item->document_sequence_number)
+      : old_history_item
+          ? std::optional(old_history_item->document_sequence_number)
+          : std::nullopt;
+  committed.continues_document_sequence =
+      item.document_sequence_number == sequence_before;
   const RendererProcess old_process = window_->Process();
   origin_sandboxed_ = navigation.origin_sandboxed;
   response_sandboxed_ = navigation.response_sandboxed;
@@ -1541,51 +1596,6 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
   }
   if (cookie_store) {
     cookie_store->DocumentChanged();
-  }
-  // The frame's entry in the session history, a new one, or in place of the
-  // current one for a replace or a reload, with the frame's first. A reload
-  // within the document's origin, of a frame that has loaded more than its
-  // initial about:blank, keeps the entry's ID, its Navigation API state as
-  // the pagehide listeners left it, and at the same URL but for the fragment
-  // its document sequence, as SetHistoryItemStateForCommit() has it, with a
-  // new key, which the opaque origin of a URL such as about:srcdoc keeps from
-  // it, and its activation comes from the old entry as it was before them, as
-  // Chrome 157 gives a srcdoc's reload. The Navigation API's entries are made
-  // again for a window that its initial about:blank left to it, as a
-  // response's document has them. An error page's is at the URL that failed,
-  // as DocumentLoader::UrlForHistory() gives the unreachable URL, which a
-  // traversal to it asks for again.
-  // A traversal's commits in the entry that it went to, which keeps its
-  // state, key and ID, as a response's does.
-  HistoryItem item = HistoryItem::Create(
-      navigation.committed.source == PageDocumentSource::kErrorPage &&
-              navigation.failed_url.is_valid()
-          ? navigation.failed_url
-          : url);
-  if (navigation.traversal_item) {
-    item = *navigation.traversal_item;
-    item.url = url;
-    item.protect_url_in_navigation_api = false;
-  }
-  std::optional<Navigation::ApiEntry> reloaded_from;
-  if (navigation.reload) {
-    if (old_history_item && from_item &&
-        !old_document_was_initial_or_synchronous &&
-        old_origin.IsSameOriginWith(origin)) {
-      item.navigation_api_id = old_history_item->navigation_api_id;
-      item.navigation_api_state = old_history_item->navigation_api_state;
-      if (old_history_item->url.GetWithoutRef() == url.GetWithoutRef()) {
-        item.document_sequence_number =
-            old_history_item->document_sequence_number;
-      }
-      Navigation::ApiEntry previous;
-      previous.key = from_item->navigation_api_key;
-      previous.id = from_item->navigation_api_id;
-      previous.url = base::UTF8ToUTF16(from_item->url.spec());
-      previous.document_sequence = from_item->document_sequence_number;
-      previous.state = from_item->navigation_api_state;
-      reloaded_from = std::move(previous);
-    }
   }
   parent_->EnsureHistoryNode();
   // An error page's entry repeats the navigation that failed, and a frame's
@@ -4032,9 +4042,37 @@ Document* PageFrame::CommitNavigation(
   if (!parent_ && next_browsing_instance != browsing_instance_) {
     SetOpener(nullptr);
   }
+  // The new document's entry, which the Session hears of before the
+  // document: whether it goes on with the document sequence of the entry
+  // before it. A traversal's document takes the entry's own item, its state,
+  // key, ID and scrollRestoration among it, at the URL its response came from.
+  HistoryItem item;
+  int64_t traversed_item_sequence_number = 0;
+  if (traversal) {
+    traversed_item_sequence_number = traversal_target->item_sequence_number;
+    // A redirect leaves nothing of the entry for the response: no state, and
+    // a new key, ID and document, as Chrome's NavigationRequest resets the
+    // entry's page state on any redirect, also one that ends at its URL.
+    item =
+        current_->redirected() ? HistoryItem::Create(url) : *traversal_target;
+    item.url = url;
+    // Whether it protects its URL is the new document's, as its response's
+    // policy says once it commits, as for any new document in Chrome.
+    item.protect_url_in_navigation_api = false;
+  } else {
+    item = HistoryItem::ForCommit(
+        old_history_item ? &*old_history_item : nullptr, url, type,
+        HistoryNavigationType::kDifferentDocument);
+  }
+  const std::optional<int64_t> sequence_before =
+      traversal ? std::optional(traversal_target->document_sequence_number)
+      : old_history_item
+          ? std::optional(old_history_item->document_sequence_number)
+          : std::nullopt;
   Document& document = CommitDocument(
       current_->number(), url, navigation_start, connection, isolation,
-      policy_headers, origin_agent_cluster, agent_cluster, xml_content_type);
+      policy_headers, origin_agent_cluster, agent_cluster, xml_content_type,
+      item.document_sequence_number == sequence_before);
   RetellAttributesOnSwap(old_process, old_committed);
   if (!parent_) {
     browsing_instance_ = next_browsing_instance;
@@ -4056,10 +4094,6 @@ Document* PageFrame::CommitNavigation(
   // The new document's entry, which the session history takes, before any of
   // its scripts runs. The isolate's current context is the old document's
   // again here.
-  // A traversal's document takes the entry's own item, its state, key, ID and
-  // scrollRestoration among it, at the URL its response came from.
-  HistoryItem item;
-  int64_t traversed_item_sequence_number = 0;
   // The form's POST that the navigation sent, a traversal's from its entry,
   // which the document's loader keeps, and its entry with it, for a reload to
   // send again, as SetHistoryItemStateForCommit() has it, if the Session says
@@ -4080,21 +4114,7 @@ Document* PageFrame::CommitNavigation(
     provisional_request_.post_body.reset();
   }
   if (traversal) {
-    traversed_item_sequence_number = traversal_target->item_sequence_number;
-    // A redirect leaves nothing of the entry for the response: no state, and
-    // a new key, ID and document, as Chrome's NavigationRequest resets the
-    // entry's page state on any redirect, also one that ends at its URL.
-    item = current_->redirected() ? HistoryItem::Create(url)
-                                  : *std::move(traversal_target);
-    item.url = url;
-    // Whether it protects its URL is the new document's, as its response's
-    // policy says once it commits, as for any new document in Chrome.
-    item.protect_url_in_navigation_api = false;
     traversal_record_.reset();
-  } else {
-    item = HistoryItem::ForCommit(
-        old_history_item ? &*old_history_item : nullptr, url, type,
-        HistoryNavigationType::kDifferentDocument);
   }
   if (!post_body) {
     post_content_type.clear();
@@ -4967,7 +4987,8 @@ Document& PageFrame::CommitDocument(
     const PermissionsPolicyHeaders& policy_headers,
     OriginAgentClusterValue origin_agent_cluster,
     OriginAgentClusterIsolation agent_cluster,
-    const std::optional<std::u16string>& xml_content_type) {
+    const std::optional<std::u16string>& xml_content_type,
+    bool continues_document_sequence) {
   // What the Session said of its page's agent cluster, and whether its own
   // document isolation policy, or a data: URL's initiator's, gives it an agent
   // cluster of its own, cross-origin isolated whatever its permissions policy
@@ -5017,6 +5038,7 @@ Document& PageFrame::CommitDocument(
       SandboxToCommit(frame_sandbox, current_->content_security_policies());
   committed.sandboxed_origin = IsOriginSandboxed(frame_sandbox);
   committed.downloads_sandboxed = WithholdsDownloads(frame_sandbox);
+  committed.continues_document_sequence = continues_document_sequence;
   // A data: URL's origin is opaque, made for its initiator's, in whose process
   // Chrome has it, and a sandboxed document's, made for its URL's.
   const url::Origin url_origin =

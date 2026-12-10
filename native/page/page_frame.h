@@ -603,7 +603,8 @@ class PageFrame final : public NavigationClient, public Frame {
       const PermissionsPolicyHeaders& policy_headers,
       OriginAgentClusterValue origin_agent_cluster,
       OriginAgentClusterIsolation agent_cluster,
-      const std::optional<std::u16string>& xml_content_type);
+      const std::optional<std::u16string>& xml_content_type,
+      bool continues_document_sequence);
   // Makes a window's context, with what Chrome's renderer adds to it, whose
   // time origin is `time_origin` and whose document's origin is `origin`,
   // which decides whether it is a secure context and its security token, in

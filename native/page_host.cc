@@ -4207,7 +4207,7 @@ bool PageHost::StartResponse(Request& request,
     // it leaves, so it has history bases of its own.
     if (event.redirected && frame->second.traversal) {
       frame->second.history_bases = nullptr;
-      frame->second.new_document_sequence = true;
+      frame->second.traversal_redirected = true;
     }
     frame->second.fetch = request.navigation_fetch();
     frame->second.referrer = event.referrer;
@@ -5458,11 +5458,12 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
     }
   }
   // A traversal to the entry of a document that the Page made commits one of
-  // that document's source, which shares the history bases of the record that
-  // it named, as does a frame's document that a traversal of the Session
-  // makes again.
+  // that document's source, which may share the history bases of the record
+  // that it named, as may a frame's document that a traversal of the Session
+  // makes again, unless a redirect took it elsewhere.
+  bool traversal_document = false;
+  bool traversal_redirected = false;
   scoped_refptr<HistoryBases> remade_bases;
-  bool new_document_sequence = false;
   if (const auto started = about_blank_navigations_.find(committed.replaces);
       started != about_blank_navigations_.end() && started->second.traversal &&
       (committed.source == PageDocumentSource::kAboutBlank ||
@@ -5474,6 +5475,7 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
           "a local traversal's document of another source than its record's");
       return;
     }
+    traversal_document = true;
     remade_bases = started->second.history_bases;
   }
   switch (committed.source) {
@@ -5578,8 +5580,9 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
         context.required_csp = std::move(found->second.required_csp);
         deferred_console = std::move(found->second.console_errors);
         replaced = found->second.target;
+        traversal_document = found->second.traversal;
+        traversal_redirected = found->second.traversal_redirected;
         remade_bases = std::move(found->second.history_bases);
-        new_document_sequence = found->second.new_document_sequence;
         frame_navigation_responses_.erase(found);
       }
       context.origin = url::Origin::Create(context.url);
@@ -5888,6 +5891,28 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
     Refuse("a document that is not credentialless under a credentialless one");
     return;
   }
+  // A frame's document goes on with the document sequence of the record that
+  // its traversal named, or of the document that it replaces, as the Page
+  // says, which it cannot of none, nor of a record that a redirect left. The
+  // record and the document are its frame's, as each traversal's and each
+  // commit's checks have it. The library takes nothing of it for a top-level
+  // document, a replacement, which keeps all of its document's state, or an
+  // error page, which has no history bases.
+  const bool continues_document_sequence =
+      !top_level && committed.continues_document_sequence &&
+      committed.source != PageDocumentSource::kReplacement &&
+      committed.source != PageDocumentSource::kErrorPage;
+  if (continues_document_sequence && traversal_redirected) {
+    Refuse(
+        "a document that goes on with the document sequence of a record that "
+        "a redirect left");
+    return;
+  }
+  if (continues_document_sequence && !traversal_document &&
+      !contexts_.contains(replaced)) {
+    Refuse("a frame's first document that goes on with a document sequence");
+    return;
+  }
   last_context_id_ = committed.document;
   if (!top_level) {
     // It takes the place of its frame's document, and of everything under
@@ -5899,21 +5924,7 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
       context.frame_downloads_sandboxed = old->second.frame_downloads_sandboxed;
       context.frame_csp_attribute = old->second.frame_csp_attribute;
       context.frame = old->second.frame;
-      // One at its URL but for the fragment keeps its document sequence, as a
-      // reload or a replace of that URL does in the Page
-      // (HistoryItem::ForCommit()), and so shares its history bases, any two
-      // about:blank URLs alike, as the library keeps about:blank alone. Its
-      // URL is the one that the Page's current entry holds, which
-      // document.open() does not move. One that a navigation with history
-      // "push" makes at that URL starts a new document sequence in the Page,
-      // yet shares them too, so it may take the URLs of their classes, of its
-      // own origin alone (HistoryBasesAdmit()), and shares their bounds.
-      const GURL& old_url = old->second.LastCommittedUrl();
-      if (old->second.history_bases &&
-          (old_url.GetWithoutRef() == context.url.GetWithoutRef() ||
-           (old_url.IsAboutBlank() && context.url.IsAboutBlank()))) {
-        replaced_bases = old->second.history_bases;
-      }
+      replaced_bases = old->second.history_bases;
       if (committed.source == PageDocumentSource::kReplacement) {
         RetargetFrameNavigations(replaced, committed.document);
       }
@@ -5924,18 +5935,17 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
     }
     // Its history bases, which it shares with each document of its document
     // sequence: those of the record whose traversal made it again, or of the
-    // document that it replaces at its URL, unless a redirect took a
-    // traversal elsewhere, also to that URL, and else the URL that it
-    // committed at alone. A replacement shares
-    // those of the document that it replaces, as it keeps all its state, and
-    // an error page has none, as the record that it holds is of the
-    // navigation that failed.
+    // document that it replaces, where it goes on with that sequence, and
+    // else the URL that it committed at alone. A replacement shares those of
+    // the document that it replaces, as it keeps all its state, and an error
+    // page has none, as the record that it holds is of the navigation that
+    // failed.
     if (committed.source != PageDocumentSource::kReplacement &&
         committed.source != PageDocumentSource::kErrorPage) {
-      if (remade_bases) {
-        context.history_bases = std::move(remade_bases);
-      } else if (replaced_bases && !new_document_sequence) {
-        context.history_bases = std::move(replaced_bases);
+      scoped_refptr<HistoryBases>& shared =
+          traversal_document ? remade_bases : replaced_bases;
+      if (continues_document_sequence && shared) {
+        context.history_bases = std::move(shared);
       } else {
         context.history_bases =
             base::MakeRefCounted<HistoryBases>(context.url, context.origin);
