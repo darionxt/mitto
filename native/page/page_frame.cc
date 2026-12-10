@@ -1066,14 +1066,23 @@ void PageFrame::CommitReplacement(std::u16string source,
   }
   replacement_has_record_ = has_record;
   // The Session hears of its load as of any document's that a loader made,
-  // and the top-level one's favicon loads then, as the browser's driver
-  // fetches it.
+  // and the top-level one tells the browser of its icons then, and as they
+  // change.
+  if (!parent_) {
+    document->SetUpdateFaviconURL(base::BindRepeating(
+        [](const cppgc::WeakPersistent<Document>& document) {
+          if (document) {
+            UpdateFaviconURL(*document);
+          }
+        },
+        cppgc::WeakPersistent<Document>(document)));
+  }
   document->SetDidDispatchLoadEvent(base::BindRepeating(
       [](ScriptRunner* runner, const cppgc::WeakPersistent<Document>& document,
          uint64_t id, bool top_level) {
         runner->requests().SendLoaded(id);
         if (top_level && document) {
-          FetchFavicon(*document);
+          DidFinishLoad(*document);
         }
       },
       base::Unretained(&runner_.get()),
@@ -2243,13 +2252,21 @@ void PageFrame::AnswerLocalUrl(uint64_t number) {
   // No document for a download, as for a response: no document of the URL
   // commits, so the Session forgets what it took of the initiator.
   if (download) {
+    // Whether the frame started the navigation that the browser drops, as
+    // NavigationEndedWithoutDocument() has it.
+    const bool started = !traversal_item_ && !request.from_another_process;
     EndLocalNavigation(answer->blob ? PageLocalNavigationKind::kDownloaded
                                     : PageLocalNavigationKind::kEnded);
     forget_request();
     // A traversal that ends so goes nowhere, as a response's that is no
-    // document does.
+    // document does. The browser drops the navigation, as it drops one whose
+    // response is no document.
     traversal_item_.reset();
     traversal_record_.reset();
+    if (started) {
+      window_->Navigation()->DidDropNavigation();
+    }
+    CompleteNavigationProgress();
     LetParentCheckCompleted();
     return;
   }
@@ -2381,6 +2398,10 @@ void PageFrame::DidCommitSameDocumentNavigation(const HistoryItem& item,
     runner_->send().Run(
         EncodeSameDocumentNavigation(window_->DocumentId(), spec));
   }
+  // ContentFaviconDriver::DidFinishNavigation() of the top-level frame.
+  if (!parent_) {
+    DidNavigateWithinDocument(window_->GetDocument());
+  }
   if (deferred_frames_follow) {
     PostHistoryTask(base::BindOnce(&PageFrame::RunDeferredFrameTraversals,
                                    weak_factory_.GetWeakPtr(),
@@ -2416,7 +2437,9 @@ void PageFrame::DidDropNavigation() {
   // browser hears DidStopLoading(), which the Session hears of as of the
   // document's load, unless it heard that before. One that still loads, as
   // one whose traversal, which Chrome's browser drives and drops, went to the
-  // network, loads on to its load event.
+  // network, loads on to its load event. The frame's progress that an
+  // intercepted navigation held while the dropped one waited completes now.
+  CompleteNavigationProgress();
   if (parent_ || !window_ || !window_->HasDocument()) {
     return;
   }
@@ -3326,7 +3349,9 @@ void PageFrame::StopAllLoaders(bool reopens) {
   if (window_) {
     window_->CancelFormSubmission();
   }
-  // DidFinishNavigation(): the parent checks at once whether it has loaded.
+  // DidFinishNavigation(): the frame's progress completes, and the parent
+  // checks at once whether it has loaded.
+  CompleteNavigationProgress();
   LetParentCheckCompleted();
 }
 
@@ -3717,6 +3742,10 @@ void PageFrame::RestoreDocument(DocumentLoader& loader) {
   window.SetNavigationClient(this);
   window.SetBackForwardCacheEviction(base::RepeatingClosure());
   runner_->sender()->SendDocumentRestored(window.DocumentId());
+  // ContentFaviconDriver::DidFinishNavigation() of the top-level frame.
+  if (!parent_) {
+    DidCommitNavigation(window.GetDocument());
+  }
   // The Session's storage answers the restored document again, as its hosts
   // had followed the one before it.
   SetStorageDocument(window.DocumentId());
@@ -4271,6 +4300,11 @@ void PageFrame::EndRestore() {
 void PageFrame::NavigationEndedWithoutDocument(DocumentLoader& loader,
                                                int net_error) {
   const bool opening = opening_.get() == &loader;
+  // A navigation that the frame started, which Blink's FrameLoader keeps as
+  // its client navigation, rather than a traversal, which Chrome's browser
+  // drives, the Session's, or one that a frame of another process started.
+  const bool started = provisional_.get() == &loader && !traversal_item_ &&
+                       !provisional_request_.from_another_process;
   // The entry of the traversal that failed, which its error page takes.
   scoped_refptr<FrameNavigationEntry> traversed_entry;
   std::optional<size_t> traversed_index;
@@ -4315,6 +4349,10 @@ void PageFrame::NavigationEndedWithoutDocument(DocumentLoader& loader,
     if (opening && window_->GetDocument().IsInitialEmptyDocument()) {
       window_->GetDocument().SetUrlIsNull();
     }
+    // CancelClientNavigation() tells the Navigation API that it was dropped.
+    if (started && window_) {
+      window_->Navigation()->DidDropNavigation();
+    }
     DidDropNavigation();
   }
   LetParentCheckCompleted();
@@ -4351,6 +4389,16 @@ void PageFrame::RenderFallbackContent(uint64_t number) {
     }
   }
   LetParentCheckCompleted();
+}
+
+void PageFrame::CompleteNavigationProgress() {
+  if (!window_ || !window_->HasContext()) {
+    return;
+  }
+  v8::Isolate* const isolate = runner_->isolate();
+  const v8::HandleScope handle_scope(isolate);
+  const v8::Context::Scope context_scope(context());
+  window_->Navigation()->DidFinishNavigation();
 }
 
 void PageFrame::LetParentCheckCompleted() {

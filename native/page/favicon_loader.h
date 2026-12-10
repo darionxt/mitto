@@ -9,6 +9,18 @@
 // Copyright (C) 2008, 2009, 2011, 2012 Google Inc. All rights reserved.
 // Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies)
 // Copyright (C) Research In Motion Limited 2010-2011. All rights reserved.
+// Copyright (C) 1998, 1999 Torben Weis <weis@kde.org>
+//                     1999 Lars Knoll <knoll@kde.org>
+//                     1999 Antti Koivisto <koivisto@kde.org>
+//                     2000 Simon Hausmann <hausmann@kde.org>
+//                     2000 Stefan Schimanski <1Stein@gmx.de>
+//                     2001 George Staikos <staikos@kde.org>
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
+// rights reserved.
+// Copyright (C) 2005 Alexey Proskuryakov <ap@nypop.com>
+// Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
+// Copyright (C) 2008 Eric Seidel <eric@webkit.org>
+// Copyright (C) 2008 Google Inc.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -55,45 +67,58 @@
 //
 // Copyright 2012 The Chromium Authors
 // Copyright 2015 The Chromium Authors
+// Copyright 2016 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
-// What Chrome's favicon driver fetches once the top-level document has
-// loaded: the icon candidates that Blink's Document::IconURLs() gives for the
-// favicon, of which the browser's FaviconHandler downloads the first, through
+// What Chrome's favicon driver fetches of the top-level document: the icons
+// that Blink's Document::IconURLs() gives, which LocalFrame::UpdateFaviconURL()
+// sends the browser once the document's load event is done, and again each
+// time an icon link changes and at the end of a navigation within the
+// document. The browser's FaviconHandler starts over from the best candidate
+// for each list that differs from the one before, and downloads it through
 // the renderer's ImageDownloader, as a request of the kind favicon, and the
 // next if no image comes of it. The favicon service keeps what it fetched, so
 // the Page fetches an icon URL once.
 //
 // Upstream: third_party/blink/renderer/core/dom/document.cc
 // Upstream: third_party/blink/renderer/core/dom/icon_url.cc
+// Upstream: third_party/blink/renderer/core/frame/local_frame.cc
+// Upstream: third_party/blink/renderer/platform/exported/web_icon_sizes_parser.cc
 // Upstream: components/favicon/core/favicon_handler.cc
 // Upstream: components/favicon/content/content_favicon_driver.cc
 
 #ifndef MITTO_PAGE_FAVICON_LOADER_H_
 #define MITTO_PAGE_FAVICON_LOADER_H_
 
-#include <vector>
-
-#include "url/gurl.h"
-
 namespace mitto {
 
 class Document;
 
-// Document::IconURLs() for the favicon, best first: the last link with an
-// icon of the favicon type among the head's children, with an href and media
-// that matches, then the others from the last; or, for a document of HTTP or
-// HTTPS with none, its origin's /favicon.ico, which `is_default`, if not
-// null, says.
-std::vector<GURL> FaviconCandidates(const Document& document,
-                                    bool* is_default = nullptr);
+// LocalFrame::UpdateFaviconURL() of the top-level frame's `document`, which
+// has dispatched its load event, and what the browser's FaviconHandler does
+// with its icons: a list that differs from the last one drops what the search
+// before it would still bring, and the first favicon candidate that the Page
+// has not fetched yet goes, from a later task, as the favicon service answers
+// from another thread, as a request of the kind favicon, and the next if no
+// image comes of it. A data: icon fetches nothing.
+void UpdateFaviconURL(Document& document);
 
-// ContentFaviconDriver::DocumentOnLoadCompletedInPrimaryMainFrame(): the
-// first candidate of `document` that the Page has not fetched yet goes as a
-// request of the kind favicon, and the next if no image comes of it. A data:
-// icon fetches nothing.
-void FetchFavicon(Document& document);
+// FrameLoader::DidFinishNavigation() as the top-level `document`'s load
+// completes: ProgressTracker::ProgressCompleted() tells the browser of its
+// icons, as UpdateFaviconURL() does, unless an intercepted navigation is
+// ongoing, which holds the frame's progress until it finishes.
+void DidFinishLoad(Document& document);
+
+// FaviconHandler::FetchFavicon() for a navigation of the top-level frame to
+// `document`, a new one or one that the back/forward cache kept: the search
+// starts over, and drops what the one before would still bring, as the next
+// list counts as new.
+void DidCommitNavigation(Document& document);
+
+// The same for a navigation within the top-level frame's `document` to
+// another URL.
+void DidNavigateWithinDocument(Document& document);
 
 }  // namespace mitto
 

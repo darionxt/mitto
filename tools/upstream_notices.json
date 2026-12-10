@@ -1944,6 +1944,7 @@
 "blob_url_null_origin_map.cc":[["0a940c1a","Copyright 2019 The Chromium Authors"]]
 },
 "third_party/blink/renderer/platform/exported":{
+"web_icon_sizes_parser.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
 "web_url_request.cc":[["62026297","Copyright (C) 2009 Google Inc. All rights reserved."]]
 },
 "third_party/blink/renderer/platform/graphics":{
