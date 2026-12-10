@@ -10,6 +10,7 @@ resource entries, whose transfer size is Blink's 300 bytes for the header lines 
 """
 
 import threading
+import time
 from collections.abc import Iterator
 from typing import Any
 
@@ -62,14 +63,6 @@ _ENTRIES = """(async (count) => {
                                e.responseStatus, e.deliveryType]);
 })"""
 
-# Adds a new element of `make` twice, the second 300 ms after the first, once the first's response has come, though
-# its body is held back.
-_ADD_TWICE = """((make) => new Promise((resolve) => {
-  const add = () => document.body.append(make());
-  add();
-  setTimeout(() => { add(); resolve(); }, 300);
-}))"""
-
 # The length and first character of what a fetch() of /f.txt reads.
 _READ = """new Promise((r) => setTimeout(r, 50)).then(() => fetch('/f.txt')).then((r) => r.text())
   .then((text) => [text.length, text.slice(0, 1)])"""
@@ -113,6 +106,15 @@ _ADD_IMAGE = """new Promise((resolve) => setTimeout(() => {
 
 def _entries(page: Page, count: int) -> list[list[Any]]:
     return page.evaluate(f"{_ENTRIES}({count})", timeout=TIMEOUT_SECONDS)
+
+
+def _add_while_held(page: Page, route: Route, first: str, second: str) -> None:
+    """Run `first`, then `second` 300 ms after `route` has written the head and half the body of the response to it."""
+    route.half_written = threading.Event()
+    page.evaluate(f"void ({first})", timeout=TIMEOUT_SECONDS)
+    assert route.half_written.wait(TIMEOUT_SECONDS)
+    time.sleep(0.3)
+    page.evaluate(f"void ({second})", timeout=TIMEOUT_SECONDS)
 
 
 def _wait_for_count(server: RecordingServer, path: str, count: int) -> bool:
@@ -327,11 +329,13 @@ def test_an_image_that_the_document_takes_while_it_loads_is_revalidated_then(
     # revalidation before the first has loaded, as Blink's kUse does.
     held = threading.Event()
     image = png(64, 64)
-    server.routes["/i.png"] = Route(image, headers=[("Content-Type", PNG), *_STALE], etag='"p1"', body_hold=held)
+    route = Route(image, headers=[("Content-Type", PNG), *_STALE], etag='"p1"', body_hold=held)
+    server.routes["/i.png"] = route
     url = _page(server, "")
+    add = "document.body.append(Object.assign(new Image(), {src: '/i.png'}))"
 
     with _open_page(session, url) as page:
-        page.evaluate(f"{_ADD_TWICE}(() => Object.assign(new Image(), {{src: '/i.png'}}))", timeout=TIMEOUT_SECONDS)
+        _add_while_held(page, route, add, add)
         revalidated_while_held = _wait_for_count(server, "/i.png", 2)
         held.set()
         entries = _entries(page, 2)
@@ -352,16 +356,14 @@ def test_a_script_that_the_document_takes_while_it_loads_is_not_revalidated(
     # come, as it streams one of UTF-8 or windows-1252, which ISO-8859-1 names too. So the second script, which takes
     # the first's resource, asks for no revalidation.
     held = threading.Event()
-    server.routes["/s.js"] = Route(
-        _SCRIPT, headers=[("Content-Type", content_type), *_STALE], etag='"v1"', body_hold=held
-    )
+    route = Route(_SCRIPT, headers=[("Content-Type", content_type), *_STALE], etag='"v1"', body_hold=held)
+    server.routes["/s.js"] = route
     url = _page(server, "")
+    add = "document.body.append(Object.assign(document.createElement('script'), {src: '/s.js'}))"
 
     with _open_page(session, url) as page:
-        page.evaluate(
-            f"{_ADD_TWICE}(() => Object.assign(document.createElement('script'), {{src: '/s.js'}}))",
-            timeout=TIMEOUT_SECONDS,
-        )
+        _add_while_held(page, route, add, add)
+        page.evaluate("new Promise((resolve) => setTimeout(resolve, 300))", timeout=TIMEOUT_SECONDS)
         held.set()
         entries = _entries(page, 1)
 
@@ -385,17 +387,16 @@ def test_a_script_that_still_loads_in_an_encoding_that_v8_does_not_stream_is_rev
     # document's encoding or the charset attribute names, and lets the response go to Blink as it comes. So the second
     # script, which takes the first's resource while its body is held, sends its revalidation then.
     held = threading.Event()
-    server.routes["/s.js"] = Route(
-        _SCRIPT, headers=[("Content-Type", content_type), *_STALE], etag='"v1"', body_hold=held
-    )
+    route = Route(_SCRIPT, headers=[("Content-Type", content_type), *_STALE], etag='"v1"', body_hold=held)
+    server.routes["/s.js"] = route
     server.routes["/"] = Route(
         f"<!doctype html>{document_head}<link rel=icon href='data:,'>".encode(), headers=[("Content-Type", "text/html")]
     )
     charset = f", charset: '{script_charset}'" if script_charset else ""
-    make = f"() => Object.assign(document.createElement('script'), {{src: '/s.js'{charset}}})"
+    add = f"document.body.append(Object.assign(document.createElement('script'), {{src: '/s.js'{charset}}}))"
 
     with _open_page(session, server.url("/")) as page:
-        page.evaluate(f"{_ADD_TWICE}({make})", timeout=TIMEOUT_SECONDS)
+        _add_while_held(page, route, add, add)
         revalidated_while_held = _wait_for_count(server, "/s.js", 2)
         held.set()
         entries = _entries(page, 2)
@@ -411,24 +412,24 @@ def test_a_script_that_still_loads_in_an_encoding_that_v8_does_not_stream_is_rev
 def test_a_script_whose_404_still_loads_in_an_encoding_that_v8_does_not_stream_sends_no_revalidation(
     session: mitto.Session, server: RecordingServer
 ) -> None:
-    # Chrome fails a script's load as its 404 comes, so the second script, 300 ms later, takes nothing stale and sends
-    # no revalidation. Chrome asks the server again then, where a Page's second script takes the first's load, which
-    # still reads the body, a difference that has nothing to do with stale responses, so only revalidations count.
+    # Chrome fails a script's load as its 404 comes, so the second script, once that head has come, takes nothing
+    # stale and sends no revalidation. Chrome asks the server again then, where a Page's second script takes the
+    # first's load, which still reads the body, a difference that has nothing to do with stale responses, so only
+    # revalidations count.
     held = threading.Event()
-    server.routes["/s.js"] = Route(
+    route = Route(
         _SCRIPT,
         404,
         headers=[("Content-Type", "text/javascript; charset=shift_jis"), *_STALE],
         etag='"v1"',
         body_hold=held,
     )
+    server.routes["/s.js"] = route
     url = _page(server, "")
+    add = "document.body.append(Object.assign(document.createElement('script'), {src: '/s.js'}))"
 
     with _open_page(session, url) as page:
-        page.evaluate(
-            f"{_ADD_TWICE}(() => Object.assign(document.createElement('script'), {{src: '/s.js'}}))",
-            timeout=TIMEOUT_SECONDS,
-        )
+        _add_while_held(page, route, add, add)
         page.evaluate("new Promise((resolve) => setTimeout(resolve, 300))", timeout=TIMEOUT_SECONDS)
         held.set()
         entries = _entries(page, 1)
@@ -442,14 +443,15 @@ def test_a_style_sheet_that_takes_a_stale_preload_whose_404_failed_it_sends_a_re
     session: mitto.Session, server: RecordingServer, held: bool
 ) -> None:
     # A preload that a status failed stays one that a request takes, as Blink's HandleLoaderError() keeps it, so the
-    # style sheet takes its stale 404 and sends a revalidation, both once the preload has failed and 300 ms after it
-    # starts while its body is held. Chrome counts none of a 404's body and sends its revalidation with no
+    # style sheet takes its stale 404 and sends a revalidation, both once the preload has failed and once its head has
+    # come while its body is held. Chrome counts none of a 404's body and sends its revalidation with no
     # If-None-Match, as its HTTP cache never got the body, where a Page reads it all, so only the requests' count and
     # the entries' kinds and statuses are checked.
     hold = threading.Event()
-    server.routes["/c.css"] = Route(
+    route = Route(
         b"p {}", 404, headers=[("Content-Type", "text/css"), *_STALE], etag='"c1"', body_hold=hold if held else None
     )
+    server.routes["/c.css"] = route
     url = _page(server, "")
     preload = "Object.assign(document.createElement('link'), {rel: 'preload', as: 'style', href: '/c.css'})"
     sheet = "Object.assign(document.createElement('link'), {rel: 'stylesheet', href: '/c.css'})"
@@ -458,13 +460,12 @@ def test_a_style_sheet_that_takes_a_stale_preload_whose_404_failed_it_sends_a_re
   link.onload = link.onerror = resolve;
   document.head.append(link);
 }}).then(() => document.head.append({sheet}))"""
-    add_while_held = f"""new Promise((resolve) => {{
-  document.head.append({preload});
-  setTimeout(() => {{ document.head.append({sheet}); resolve(); }}, 300);
-}})"""
 
     with _open_page(session, url) as page:
-        page.evaluate(add_while_held if held else add_in_turn, timeout=TIMEOUT_SECONDS)
+        if held:
+            _add_while_held(page, route, f"document.head.append({preload})", f"document.head.append({sheet})")
+        else:
+            page.evaluate(add_in_turn, timeout=TIMEOUT_SECONDS)
         revalidated = _wait_for_count(server, "/c.css", 2)
         hold.set()
         entries = _entries(page, 2)

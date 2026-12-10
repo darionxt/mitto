@@ -42,9 +42,9 @@ class Route:
     first 64 KiB of a request's body, and the rest only once that is set. With `bodies`, each request takes the next of
     them, in the order the requests came, and `body` once none is left. It sets `written` once it has written a body
     whole. With `etag`, it sends that ETag, and answers a request whose If-None-Match names it with a 304 and no body.
-    With `body_hold`, it writes the first half of a body, and the rest only once that is set. With `revalidation_fails`,
-    a request with an If-None-Match fails: "at once" closes the connection before any answer, and "mid-body" closes it
-    halfway through the body of a 200."""
+    With `body_hold`, it writes the first half of a body, sets `half_written`, and the rest only once `body_hold` is
+    set. With `revalidation_fails`, a request with an If-None-Match fails: "at once" closes the connection before any
+    answer, and "mid-body" closes it halfway through the body of a 200."""
 
     body: bytes = b""
     status: int = 200
@@ -55,6 +55,7 @@ class Route:
     written: threading.Event | None = None
     etag: str | None = None
     body_hold: threading.Event | None = None
+    half_written: threading.Event | None = None
     revalidation_fails: Literal["at once", "mid-body"] | None = None
 
 
@@ -106,6 +107,8 @@ class RecordingServer:
                         self.close_connection = True
                         return
                     assert route.body_hold is not None
+                    if route.half_written is not None:
+                        route.half_written.set()
                     route.body_hold.wait(TIMEOUT_SECONDS)
                     body = body[len(body) // 2 :]
                 self.wfile.write(body)
