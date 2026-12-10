@@ -3019,10 +3019,25 @@ std::string EncodeAboutBlankNavigation(uint64_t document,
                                        uint32_t policy_count,
                                        std::string_view url) {
   DCHECK_EQ(LocalNavigationNamesUrl(kind), !url.empty());
+  DCHECK_NE(kind, PageLocalNavigationKind::kTraversal);
   std::string payload = EncodeUint64(initiator);
   payload += static_cast<char>(kind);
   payload += EncodeUint32(policy_count);
   payload += url;
+  return EncodeDocumentFrame(PageMessage::kAboutBlankNavigation, document,
+                             payload);
+}
+
+std::string EncodeLocalTraversal(uint64_t document,
+                                 uint64_t record,
+                                 std::string_view url,
+                                 uint64_t number) {
+  DCHECK(!url.empty());
+  std::string payload = EncodeUint64(record);
+  payload += static_cast<char>(PageLocalNavigationKind::kTraversal);
+  payload += EncodeUint32(0);
+  payload += url;
+  payload += EncodeUint64(number);
   return EncodeDocumentFrame(PageMessage::kAboutBlankNavigation, document,
                              payload);
 }
@@ -3523,7 +3538,7 @@ base::expected<FrameFromPage, std::string> ReadFrameFromPage(
       }
       frame.about_blank_initiator = DecodeUint64(payload.substr(0, 8));
       const uint8_t kind = static_cast<uint8_t>(payload[8]);
-      if (kind > static_cast<uint8_t>(PageLocalNavigationKind::kSrcdoc)) {
+      if (kind > static_cast<uint8_t>(PageLocalNavigationKind::kTraversal)) {
         return base::unexpected("a local navigation of no kind");
       }
       frame.local_navigation_kind = static_cast<PageLocalNavigationKind>(kind);
@@ -3533,14 +3548,31 @@ base::expected<FrameFromPage, std::string> ReadFrameFromPage(
         return base::unexpected("an about:blank started by no document");
       }
       frame.local_navigation_policy_count = DecodeUint32(payload.substr(9, 4));
-      // A blob: one names its URL, the rest of the payload, and no other
-      // names one.
-      if (LocalNavigationNamesUrl(frame.local_navigation_kind) !=
-          (payload.size() > 13)) {
+      // A traversal takes the policies that the library kept, none of its
+      // initiator's.
+      if (frame.local_navigation_kind == PageLocalNavigationKind::kTraversal &&
+          frame.local_navigation_policy_count != 0) {
+        return base::unexpected("a local traversal that takes policies");
+      }
+      // A blob: one and a traversal name their URL, the rest of the payload
+      // but for a traversal's number, its last 8 bytes, and no other names
+      // one.
+      const size_t number_size =
+          frame.local_navigation_kind == PageLocalNavigationKind::kTraversal
+              ? 8
+              : 0;
+      if (payload.size() < 13 + number_size ||
+          LocalNavigationNamesUrl(frame.local_navigation_kind) !=
+              (payload.size() > 13 + number_size)) {
         return base::unexpected(
             WrongSize("about:blank navigation", payload.size()));
       }
-      frame.local_navigation_url = std::move(payload).substr(13);
+      const size_t url_size = payload.size() - 13 - number_size;
+      if (number_size != 0) {
+        frame.local_traversal_number =
+            DecodeUint64(std::string_view(payload).substr(13 + url_size));
+      }
+      frame.local_navigation_url = std::move(payload).substr(13, url_size);
       if (!IsText(frame.local_navigation_url)) {
         return base::unexpected("a local navigation's URL that is not UTF-8");
       }

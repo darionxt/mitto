@@ -67,35 +67,49 @@ Navigation::ApiEntry ToApiEntry(const HistoryItem& item,
 
 }  // namespace
 
-FrameNavigationEntry::FrameNavigationEntry(std::string unique_name,
-                                           HistoryItem item,
-                                           url::Origin origin,
-                                           uint64_t record,
-                                           bool same_document_entry,
-                                           PageReferrerPolicy referrer_policy,
-                                           GURL about_base_url)
+LocalDocumentState::LocalDocumentState(
+    GURL about_base_url,
+    std::optional<NavigationRequest> request,
+    std::optional<network::ContentSecurityPolicy> required_csp,
+    bool response_sandboxed)
+    : about_base_url_(std::move(about_base_url)),
+      request_(std::move(request)),
+      required_csp_(std::move(required_csp)),
+      response_sandboxed_(response_sandboxed) {}
+
+LocalDocumentState::~LocalDocumentState() = default;
+
+FrameNavigationEntry::FrameNavigationEntry(
+    std::string unique_name,
+    HistoryItem item,
+    url::Origin origin,
+    uint64_t record,
+    bool same_document_entry,
+    PageReferrerPolicy referrer_policy,
+    scoped_refptr<const LocalDocumentState> local_state)
     : unique_name_(std::move(unique_name)),
       item_(std::move(item)),
       origin_(std::move(origin)),
       record_(record),
       same_document_entry_(same_document_entry),
       referrer_policy_(referrer_policy),
-      about_base_url_(std::move(about_base_url)) {}
+      local_state_(std::move(local_state)) {}
 
 FrameNavigationEntry::~FrameNavigationEntry() = default;
 
-void FrameNavigationEntry::Update(HistoryItem item,
-                                  url::Origin origin,
-                                  uint64_t record,
-                                  bool same_document_entry,
-                                  PageReferrerPolicy referrer_policy,
-                                  GURL about_base_url) {
+void FrameNavigationEntry::Update(
+    HistoryItem item,
+    url::Origin origin,
+    uint64_t record,
+    bool same_document_entry,
+    PageReferrerPolicy referrer_policy,
+    scoped_refptr<const LocalDocumentState> local_state) {
   item_ = std::move(item);
   origin_ = std::move(origin);
   record_ = record;
   same_document_entry_ = same_document_entry;
   referrer_policy_ = referrer_policy;
-  about_base_url_ = std::move(about_base_url);
+  local_state_ = std::move(local_state);
 }
 
 SessionHistory::FramesToNavigate::FramesToNavigate() = default;
@@ -394,7 +408,7 @@ void SessionHistory::DidCommitSameDocumentNavigation(
       // as Chrome's controller updates the main frame's entry.
       entries_[current_].root.entry->Update(item, origin, record,
                                             /*same_document_entry=*/true,
-                                            referrer_policy, GURL());
+                                            referrer_policy, nullptr);
       return;
     case FrameLoadType::kBackForward:
       MoveToTraversedEntry(/*frame_id=*/0, item.item_sequence_number,
@@ -416,7 +430,7 @@ void SessionHistory::KeepSameDocumentEntry(uint64_t frame_id,
   FrameNavigationEntry& entry = *node->entry;
   entry.Update(entry.item(), entry.origin(), entry.record(),
                /*same_document_entry=*/true, referrer_policy,
-               entry.about_base_url());
+               entry.local_state());
 }
 
 Navigation::EntryArrays SessionHistory::DidCommitFrameNavigation(
@@ -430,7 +444,7 @@ Navigation::EntryArrays SessionHistory::DidCommitFrameNavigation(
     std::optional<size_t> traversed_index,
     bool from_initial_empty_document,
     const GURL& url,
-    const GURL& about_base_url) {
+    scoped_refptr<const LocalDocumentState> local_state) {
   Navigation::EntryArrays arrays;
   arrays.type = type;
   // The frame's entry that it came from, if it is of the new origin.
@@ -445,7 +459,7 @@ Navigation::EntryArrays SessionHistory::DidCommitFrameNavigation(
   }
   auto entry = base::MakeRefCounted<FrameNavigationEntry>(
       std::string(), item, origin, record, /*same_document_entry=*/false,
-      PageReferrerPolicy::kDocument, about_base_url);
+      PageReferrerPolicy::kDocument, local_state);
   // The new document has no frames yet, so the frame's node loses its
   // children, in the current entry only.
   Node* node = nullptr;
@@ -467,7 +481,7 @@ Navigation::EntryArrays SessionHistory::DidCommitFrameNavigation(
          type == FrameLoadType::kBackForward || from_initial_empty_document ||
          node->entry->item().url == url)) {
       node->entry->Update(item, origin, record, /*same_document_entry=*/false,
-                          PageReferrerPolicy::kDocument, about_base_url);
+                          PageReferrerPolicy::kDocument, local_state);
     } else {
       node->entry = std::move(entry);
     }
@@ -490,14 +504,14 @@ void SessionHistory::DidCommitFrameSameDocumentNavigation(
     uint64_t record,
     PageReferrerPolicy referrer_policy,
     std::optional<size_t> traversed_index,
-    const GURL& about_base_url) {
+    scoped_refptr<const LocalDocumentState> local_state) {
   if (type == FrameLoadType::kBackForward) {
     MoveToTraversedEntry(frame_id, item.item_sequence_number, traversed_index);
     return;
   }
   auto entry = base::MakeRefCounted<FrameNavigationEntry>(
       std::string(), item, origin, record, /*same_document_entry=*/true,
-      referrer_policy, about_base_url);
+      referrer_policy, local_state);
   if (type == FrameLoadType::kStandard) {
     Entry copy = CopyCurrentEntry();
     if (Node* const node = FindOrAddNode(copy, frame_id, parent_id)) {
@@ -512,7 +526,7 @@ void SessionHistory::DidCommitFrameSameDocumentNavigation(
           FindOrAddNode(entries_[current_], frame_id, parent_id)) {
     if (node->entry) {
       node->entry->Update(item, origin, record, /*same_document_entry=*/true,
-                          referrer_policy, about_base_url);
+                          referrer_policy, local_state);
     } else {
       node->entry = std::move(entry);
     }
@@ -531,7 +545,7 @@ Navigation::EntryArrays SessionHistory::DidFailFrameTraversal(
         node && node->entry) {
       node->entry->Update(entry->item(), entry->origin(), entry->record(),
                           entry->same_document_entry(),
-                          entry->referrer_policy(), entry->about_base_url());
+                          entry->referrer_policy(), entry->local_state());
     }
   }
   return arrays;

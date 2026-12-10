@@ -70,8 +70,10 @@
 #include "base/functional/bind.h"
 #include "base/functional/callback.h"
 #include "base/location.h"
+#include "base/memory/raw_ref.h"
 #include "base/memory/ref_counted_memory.h"
 #include "base/memory/scoped_refptr.h"
+#include "base/notreached.h"
 #include "base/numerics/safe_conversions.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_split.h"
@@ -141,16 +143,65 @@
 namespace mitto {
 namespace {
 
-// What a frame's entry keeps of an about:blank's or a srcdoc's document at
-// `url`: its base URL, as Blink's commit sends it as the initiator_base_url
-// that Chrome's controller keeps in the FrameNavigationEntry, and a
-// traversal gives the document again. None for any other URL.
-GURL EntryAboutBaseUrl(const Document& document, const GURL& url) {
-  if (!url.IsAboutBlank() && !url.IsAboutSrcdoc()) {
-    return GURL();
+// The request of a frame's navigation to about:blank or to a data: or blob:
+// URL as its entry keeps it, for a traversal to start again: what it took of
+// its initiator, with no Blob and no body, as Chrome's FrameNavigationEntry
+// keeps the initiator's origin and policies and not the Blob, which a
+// traversal resolves again.
+NavigationRequest RequestToKeep(const NavigationRequest& request) {
+  NavigationRequest kept = request;
+  kept.user_activation = false;
+  kept.reload = false;
+  kept.replace = false;
+  kept.post_body.reset();
+  kept.post_content_type.clear();
+  kept.blob_url_resolved = false;
+  kept.blob_url_entry.reset();
+  kept.form_submission = false;
+  kept.hyperlink = false;
+  kept.client_redirect_url.reset();
+  return kept;
+}
+
+// What a frame's entry keeps of the document at `url` that the Page made
+// without the network, which a traversal gives a document again: the about
+// base URL of an about:blank's or a srcdoc's, as Blink's commit sends it as
+// the initiator_base_url that Chrome's controller keeps in the
+// FrameNavigationEntry, and an about:blank's, a data: URL's or a blob: URL's
+// `request`, with the policy that the parent required of it and whether it
+// took its initiator's sandbox. None for any other document.
+scoped_refptr<const LocalDocumentState> EntryLocalState(
+    const Document& document,
+    const GURL& url,
+    std::optional<NavigationRequest> request,
+    std::optional<network::ContentSecurityPolicy> required_csp,
+    bool response_sandboxed) {
+  GURL about_base_url;
+  if (url.IsAboutBlank() || url.IsAboutSrcdoc()) {
+    const GURL& base_url = document.BaseUrl();
+    if (base_url.is_valid()) {
+      about_base_url = base_url;
+    }
   }
-  const GURL& base_url = document.BaseUrl();
-  return base_url.is_valid() ? base_url : GURL();
+  if (!about_base_url.is_valid() && !request) {
+    return nullptr;
+  }
+  return base::MakeRefCounted<LocalDocumentState>(
+      std::move(about_base_url), std::move(request), std::move(required_csp),
+      response_sandboxed);
+}
+
+// The same for a document of the same navigation as the one of `kept`, which
+// takes its request.
+scoped_refptr<const LocalDocumentState> EntryLocalState(
+    const Document& document,
+    const GURL& url,
+    const LocalDocumentState* kept) {
+  return kept
+             ? EntryLocalState(document, url, kept->request(),
+                               kept->required_csp(), kept->response_sandboxed())
+             : EntryLocalState(document, url, std::nullopt, std::nullopt,
+                               /*response_sandboxed=*/false);
 }
 
 // The size of a replaced element that says none, an iframe's content box, and
@@ -167,6 +218,9 @@ constexpr base::TimeDelta kDuplicateWindow = base::Milliseconds(3000);
 // the number, the record and the stored document, each a 64-bit number, a byte
 // of flags and one of the referrer policy.
 constexpr size_t kTraversalOverhead = 4 * 8 + 2;
+// What a type 72 of kind 7 holds beside its URL: the document's ID, the
+// record, the kind, the count of policies and the number.
+constexpr size_t kLocalTraversalOverhead = 8 + 8 + 1 + 4 + 8;
 
 // What a replacement's message (70, source 7) holds beside its URL: the
 // document, its parent and the document that it replaces, each a 64-bit
@@ -394,6 +448,32 @@ struct PageFrame::StoredDocument {
   base::OneShotTimer loading_grace_period;
 };
 
+// The client of a local traversal's number, which the Session answers with
+// an end alone, as PageRequests holds it to.
+class PageFrame::LocalTraversalAnswer final : public PageRequests::Client {
+ public:
+  LocalTraversalAnswer(PageFrame& frame, base::OnceClosure commit)
+      : frame_(frame), commit_(std::move(commit)) {}
+
+  uint64_t number() const { return number_; }
+  void set_number(uint64_t number) { number_ = number; }
+  base::OnceClosure TakeCommit() { return std::move(commit_); }
+
+  // PageRequests::Client:
+  void OnResponseStarted(const PageResponseStarted& response) override {
+    NOTREACHED();
+  }
+  void OnResponseBody(std::string bytes) override { NOTREACHED(); }
+  void OnResponseEnded(int net_error) override {
+    frame_->OnLocalTraversalAnswered(net_error);
+  }
+
+ private:
+  const raw_ref<PageFrame> frame_;
+  base::OnceClosure commit_;
+  uint64_t number_ = 0;
+};
+
 PageFrame::PageFrame(ScriptRunner& runner,
                      uint64_t id,
                      PageFrame* parent,
@@ -618,6 +698,10 @@ void PageFrame::NavigateFromOwner(const GURL& url,
 }
 
 void PageFrame::CommitWithoutNetworkSoon(LocalNavigation navigation) {
+  PostCommitWithoutNetwork(QueueLocalNavigation(std::move(navigation)));
+}
+
+uint64_t PageFrame::QueueLocalNavigation(LocalNavigation navigation) {
   navigation.number = ++last_local_navigation_;
   if (navigation.start.is_null()) {
     navigation.start = base::TimeTicks::Now();
@@ -625,9 +709,20 @@ void PageFrame::CommitWithoutNetworkSoon(LocalNavigation navigation) {
   const uint64_t number = navigation.number;
   pending_local_navigation_ =
       std::make_unique<LocalNavigation>(std::move(navigation));
+  return number;
+}
+
+void PageFrame::PostCommitWithoutNetwork(uint64_t number) {
   EventLoop::Get()
       ->TaskRunner(TaskType::kInternalLoading)
       ->PostTask(FROM_HERE, base::BindOnce(&PageFrame::CommitWithoutNetwork,
+                                           weak_factory_.GetWeakPtr(), number));
+}
+
+void PageFrame::PostAnswerLocalUrl(uint64_t number) {
+  EventLoop::Get()
+      ->TaskRunner(TaskType::kInternalLoading)
+      ->PostTask(FROM_HERE, base::BindOnce(&PageFrame::AnswerLocalUrl,
                                            weak_factory_.GetWeakPtr(), number));
 }
 
@@ -1041,7 +1136,8 @@ void PageFrame::CommitReplacement(std::u16string source,
         FrameLoadType::kReplaceCurrentItem, record,
         /*traversed_item_sequence_number=*/0, std::nullopt,
         /*from_initial_empty_document=*/reuse_window, url,
-        EntryAboutBaseUrl(window_->GetDocument(), url));
+        EntryLocalState(window_->GetDocument(), url,
+                        old_entry ? old_entry->local_state().get() : nullptr));
     if (same_document_entry) {
       history().KeepSameDocumentEntry(id_, entry_referrer_policy);
     }
@@ -1422,9 +1518,15 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
     }
   }
   parent_->EnsureHistoryNode();
-  // An error page's entry repeats the navigation that failed.
+  // An error page's entry repeats the navigation that failed, and a frame's
+  // about:blank's has the record that the Session keeps of what it took of
+  // its initiator.
   const uint64_t record =
-      navigation.committed.holds_record ? window_->DocumentId() : kNoDocument;
+      navigation.committed.holds_record ||
+              (parent_ &&
+               navigation.committed.source == PageDocumentSource::kAboutBlank)
+          ? window_->DocumentId()
+          : kNoDocument;
   // The error page of a traversal that failed goes to the traversal's entry,
   // whose frame's entry stays, as Chrome's keeps the URL that failed.
   Navigation::EntryArrays arrays =
@@ -1445,7 +1547,8 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
                                           : std::nullopt,
                 old_document_was_initial,
                 navigation.failed_url.is_valid() ? navigation.failed_url : url,
-                EntryAboutBaseUrl(*document, url));
+                EntryLocalState(*document, url, std::move(navigation.request),
+                                required_csp_, navigation.response_sandboxed));
   if (record != kNoDocument) {
     Top().ReleaseRecords(record);
   }
@@ -1776,12 +1879,12 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
   }
   // Chrome's browser answers a frame's data: URL itself.
   if (parent_ && request.url.SchemeIs(url::kDataScheme)) {
-    BeginDataUrlNavigation(request);
+    BeginDataUrlNavigation(request, /*traversal=*/nullptr);
     return;
   }
   // And a blob: URL from its Blob, any frame's.
   if (request.url.SchemeIsBlob()) {
-    BeginBlobUrlNavigation(request);
+    BeginBlobUrlNavigation(request, /*traversal=*/nullptr);
     return;
   }
   // A form's POST goes nowhere, a Known Gap, into an object's or an embed's
@@ -1956,7 +2059,7 @@ void PageFrame::KeepNavigationNumber() {
 
 void PageFrame::BeginLocalDocumentNavigation(
     const NavigationRequest& request,
-    const FrameNavigationEntry* traversed,
+    scoped_refptr<FrameNavigationEntry> traversed,
     std::optional<size_t> traversed_index) {
   if (request.url.IsAboutSrcdoc() && !MayShowSrcdoc(request)) {
     // It fails with ERR_INVALID_URL.
@@ -1978,9 +2081,12 @@ void PageFrame::BeginLocalDocumentNavigation(
       IsOriginSandboxed(PendingSandboxFlags()) ||
       (request.url.IsAboutBlank() && origin_sandboxed_ &&
        request.initiator == window_->DocumentId());
-  navigation.response_sandboxed = request.url.IsAboutBlank() &&
-                                  response_sandboxed_ &&
-                                  request.initiator == window_->DocumentId();
+  // A traversal's took it as the entry's navigation did.
+  const bool local_traversal = traversed && request.url.IsAboutBlank();
+  navigation.response_sandboxed =
+      local_traversal ? traversed->local_state()->response_sandboxed()
+                      : request.url.IsAboutBlank() && response_sandboxed_ &&
+                            request.initiator == window_->DocumentId();
   navigation.reload = request.reload;
   navigation.replace = request.replace;
   // Its document's referrer is what the initiator's outgoing referrer gives
@@ -2031,10 +2137,12 @@ void PageFrame::BeginLocalDocumentNavigation(
         request.initiator_content_security_policies;
     navigation.about_base_url = request.initiator_base_url;
     navigation.cookie_url = request.initiator_cookie_url;
+    navigation.request = RequestToKeep(request);
   }
   // A traversal commits in its entry, with the base URL that the entry kept,
   // as Chrome's NavigationRequest takes the FrameNavigationEntry's
-  // initiator_base_url, and the srcdoc and the policies as they are now.
+  // initiator_base_url, a srcdoc's with the srcdoc and the policies as they
+  // are now, and an about:blank's with what its request took then.
   if (traversed) {
     navigation.traversal_item = traversed->item();
     navigation.traversed_index = traversed_index;
@@ -2052,8 +2160,9 @@ void PageFrame::BeginLocalDocumentNavigation(
   // CheckCSPEmbeddedEnforcement() of a URL that needs no loader, whose
   // document enforces the required policy with its parent's origin for
   // 'self'.
-  navigation.required_csp = SetUpRequiredCsp(request.url,
-                                             /*tells_parent=*/true);
+  navigation.required_csp =
+      local_traversal ? traversed->local_state()->required_csp()
+                      : SetUpRequiredCsp(request.url, /*tells_parent=*/true);
   if (navigation.required_csp) {
     network::AllowsBlanketEnforcementOfRequiredCSP(ParentOrigin(), request.url,
                                                    /*allow_csp_from=*/nullptr,
@@ -2080,13 +2189,29 @@ void PageFrame::BeginLocalDocumentNavigation(
   // error page has the frame's sandbox alone (ComputePoliciesForError()).
   if (IsBlockedByEmbedderPolicy(navigation.embedder_policy_isolates,
                                 navigation.credentialless)) {
+    if (traversed) {
+      CommitErrorPageOfSoon(request, frame_sandbox,
+                            std::move(navigation.container_policy),
+                            std::move(traversed), traversed_index,
+                            /*repeats_request=*/false,
+                            /*final_response_url=*/GURL());
+      return;
+    }
     CommitLocalErrorPageSoon(request, frame_sandbox,
                              navigation.container_policy);
     return;
   }
   // The Session takes what the about:blank inherits of its initiator now,
   // and the srcdoc of its parent, once it has heard that a data: URL or an
-  // about:blank that waited ends.
+  // about:blank that waited ends, and a traversal's, which commits once the
+  // Session answers it, what it kept of the entry's navigation.
+  if (local_traversal) {
+    const uint64_t number = QueueLocalNavigation(std::move(navigation));
+    SendLocalTraversal(*traversed,
+                       base::BindOnce(&PageFrame::PostCommitWithoutNetwork,
+                                      weak_factory_.GetWeakPtr(), number));
+    return;
+  }
   if (navigation.committed.source == PageDocumentSource::kAboutBlank) {
     runner_->send().Run(EncodeAboutBlankNavigation(
         window_->DocumentId(), request.initiator,
@@ -2106,9 +2231,12 @@ void PageFrame::BeginLocalDocumentNavigation(
   CommitWithoutNetworkSoon(std::move(navigation));
 }
 
-void PageFrame::BeginDataUrlNavigation(const NavigationRequest& request) {
+void PageFrame::BeginDataUrlNavigation(const NavigationRequest& request,
+                                       const LocalTraversal* traversal) {
+  // A traversal's is held to what its entry's navigation was.
   std::optional<network::ContentSecurityPolicy> required_csp =
-      SetUpRequiredCsp(request.url, /*tells_parent=*/true);
+      traversal ? traversal->entry->local_state()->required_csp()
+                : SetUpRequiredCsp(request.url, /*tells_parent=*/true);
   StopLoaderAndNavigations();
   // Chrome's browser answers a frame's data: URL itself, as
   // DataURLLoaderFactory does, with no request on the wire, from a later
@@ -2116,14 +2244,23 @@ void PageFrame::BeginDataUrlNavigation(const NavigationRequest& request) {
   // gives a local URL's document the initiator's as the navigation starts,
   // and the navigation's start is now; the URL waits for that task, which
   // decodes it only if no newer navigation took its place.
-  runner_->send().Run(EncodeAboutBlankNavigation(
-      window_->DocumentId(), request.initiator,
-      PageLocalNavigationKind::kDataUrl,
-      base::checked_cast<uint32_t>(
-          request.initiator_content_security_policies.size())));
+  if (!traversal) {
+    runner_->send().Run(EncodeAboutBlankNavigation(
+        window_->DocumentId(), request.initiator,
+        PageLocalNavigationKind::kDataUrl,
+        base::checked_cast<uint32_t>(
+            request.initiator_content_security_policies.size())));
+  }
   provisional_request_ = request;
   ++provisional_request_serial_;
-  navigation_began_at_ask_ = Top().traversal_asks_;
+  if (traversal) {
+    traversal_item_ = traversal->entry->item();
+    traversal_index_ = traversal->index;
+    traversal_record_ = traversal->entry->record();
+    traversal_entry_ = traversal->entry;
+  } else {
+    navigation_began_at_ask_ = Top().traversal_asks_;
+  }
   provisional_sandbox_ = PendingSandboxFlags();
   provisional_container_policy_ = PendingContainerPolicy();
   provisional_credentialless_ = PendingCredentialless();
@@ -2133,20 +2270,26 @@ void PageFrame::BeginDataUrlNavigation(const NavigationRequest& request) {
   answer->start = provisional_start_;
   answer->required_csp = std::move(required_csp);
   pending_local_url_answer_ = std::move(answer);
-  EventLoop::Get()
-      ->TaskRunner(TaskType::kInternalLoading)
-      ->PostTask(FROM_HERE, base::BindOnce(&PageFrame::AnswerLocalUrl,
-                                           weak_factory_.GetWeakPtr(),
-                                           pending_local_url_answer_->number));
+  // A traversal's waits for the Session's answer.
+  if (traversal) {
+    SendLocalTraversal(*traversal->entry,
+                       base::BindOnce(&PageFrame::PostAnswerLocalUrl,
+                                      weak_factory_.GetWeakPtr(),
+                                      pending_local_url_answer_->number));
+    return;
+  }
+  PostAnswerLocalUrl(pending_local_url_answer_->number);
 }
 
-bool PageFrame::BeginBlobUrlNavigation(const NavigationRequest& request) {
+bool PageFrame::BeginBlobUrlNavigation(const NavigationRequest& request,
+                                       const LocalTraversal* traversal) {
   // The newest navigation takes the place of the one that waits, which ends
   // with ERR_ABORTED, as the browser's FrameTreeNode takes the new
   // NavigationRequest.
   CancelProvisionalNavigation();
   std::optional<network::ContentSecurityPolicy> required_csp =
-      SetUpRequiredCsp(request.url, /*tells_parent=*/true);
+      traversal ? traversal->entry->local_state()->required_csp()
+                : SetUpRequiredCsp(request.url, /*tells_parent=*/true);
   // PublicURLManager::Resolve() for the navigation's BlobURLToken: the Blob
   // that the URL named as the navigation started, or names now for a
   // traversal, which a revoke after that leaves to the navigation, if the
@@ -2163,17 +2306,26 @@ bool PageFrame::BeginBlobUrlNavigation(const NavigationRequest& request) {
   if (!entry || !entry->blob || url_origin.opaque() ||
       !url_origin.IsSameOriginWith(request.initiator_origin) ||
       request.post_body) {
+    // A traversal's initiator, which the entry kept, may be gone: the frame's
+    // document asks, as the traversal takes nothing of an initiator then.
     runner_->send().Run(EncodeAboutBlankNavigation(
-        window_->DocumentId(), request.initiator,
+        window_->DocumentId(),
+        traversal ? window_->DocumentId() : request.initiator,
         PageLocalNavigationKind::kBlobUrlNotFound,
-        base::checked_cast<uint32_t>(
-            request.initiator_content_security_policies.size()),
+        traversal ? 0
+                  : base::checked_cast<uint32_t>(
+                        request.initiator_content_security_policies.size()),
         request.url.spec()));
     // The navigation fails with ERR_FILE_NOT_FOUND, which leaves the
     // top-level frame its document, and a frame commits its error page in a
     // later task, as Chrome's browser commits one for a frame's navigation
-    // that fails.
-    if (parent_) {
+    // that fails, in the entry that a traversal went to.
+    if (traversal) {
+      CommitErrorPageOfSoon(request, PendingSandboxFlags(),
+                            PendingContainerPolicy(), traversal->entry,
+                            traversal->index, /*repeats_request=*/false,
+                            /*final_response_url=*/GURL());
+    } else if (parent_) {
       CommitLocalErrorPageSoon(request, PendingSandboxFlags(),
                                PendingContainerPolicy());
     }
@@ -2188,15 +2340,24 @@ bool PageFrame::BeginBlobUrlNavigation(const NavigationRequest& request) {
   }
   // The Session takes what the document inherits of its initiator now.
   blob_navigation_document_ = window_->DocumentId();
-  runner_->send().Run(EncodeAboutBlankNavigation(
-      blob_navigation_document_, request.initiator,
-      PageLocalNavigationKind::kBlobUrl,
-      base::checked_cast<uint32_t>(
-          request.initiator_content_security_policies.size()),
-      request.url.spec()));
+  if (!traversal) {
+    runner_->send().Run(EncodeAboutBlankNavigation(
+        blob_navigation_document_, request.initiator,
+        PageLocalNavigationKind::kBlobUrl,
+        base::checked_cast<uint32_t>(
+            request.initiator_content_security_policies.size()),
+        request.url.spec()));
+  }
   provisional_request_ = request;
   ++provisional_request_serial_;
-  navigation_began_at_ask_ = Top().traversal_asks_;
+  if (traversal) {
+    traversal_item_ = traversal->entry->item();
+    traversal_index_ = traversal->index;
+    traversal_record_ = traversal->entry->record();
+    traversal_entry_ = traversal->entry;
+  } else {
+    navigation_began_at_ask_ = Top().traversal_asks_;
+  }
   provisional_sandbox_ = parent_ ? PendingSandboxFlags() : SandboxFlags::kNone;
   provisional_container_policy_ = PendingContainerPolicy();
   provisional_credentialless_ = parent_ && PendingCredentialless();
@@ -2208,11 +2369,15 @@ bool PageFrame::BeginBlobUrlNavigation(const NavigationRequest& request) {
   answer->blob = entry->blob;
   answer->required_csp = std::move(required_csp);
   pending_local_url_answer_ = std::move(answer);
-  EventLoop::Get()
-      ->TaskRunner(TaskType::kInternalLoading)
-      ->PostTask(FROM_HERE, base::BindOnce(&PageFrame::AnswerLocalUrl,
-                                           weak_factory_.GetWeakPtr(),
-                                           pending_local_url_answer_->number));
+  // A traversal's waits for the Session's answer.
+  if (traversal) {
+    SendLocalTraversal(*traversal->entry,
+                       base::BindOnce(&PageFrame::PostAnswerLocalUrl,
+                                      weak_factory_.GetWeakPtr(),
+                                      pending_local_url_answer_->number));
+    return true;
+  }
+  PostAnswerLocalUrl(pending_local_url_answer_->number);
   return true;
 }
 
@@ -2254,7 +2419,9 @@ void PageFrame::AnswerLocalUrl(uint64_t number) {
     data = ParseDataUrl(request.url);
     if (!data) {
       EndLocalNavigation();
-      CommitErrorPageSoon(provisional_sandbox_, provisional_container_policy_);
+      auto [entry, index] = TakeTraversalEntry();
+      CommitErrorPageSoon(provisional_sandbox_, provisional_container_policy_,
+                          std::move(entry), index);
       forget_request();
       return;
     }
@@ -2269,7 +2436,9 @@ void PageFrame::AnswerLocalUrl(uint64_t number) {
                                  provisional_credentialless_)) ||
       !AllowsLocalNavigationResponse(*window_, request)) {
     EndLocalNavigation();
-    CommitErrorPageSoon(provisional_sandbox_, provisional_container_policy_);
+    auto [entry, index] = TakeTraversalEntry();
+    CommitErrorPageSoon(provisional_sandbox_, provisional_container_policy_,
+                        std::move(entry), index);
     forget_request();
     return;
   }
@@ -2390,8 +2559,15 @@ void PageFrame::DidCommitSameDocumentNavigation(const HistoryItem& item,
   // The document whose navigation the entry repeats, none for one that no
   // navigation's response made, such as the tab's initial about:blank, whose
   // entries no traversal goes to.
-  const uint64_t document =
-      current_ || replacement_has_record_ ? window_->DocumentId() : kNoDocument;
+  // A frame's document that the Page made without the network has its own
+  // record, which its entry holds, as a frame's response does.
+  const FrameNavigationEntry* const current_entry =
+      parent_ ? history().CurrentFrameEntry(id_) : nullptr;
+  const uint64_t document = current_ || replacement_has_record_ ||
+                                    (current_entry && current_entry->record() ==
+                                                          window_->DocumentId())
+                                ? window_->DocumentId()
+                                : kNoDocument;
   // The document's policy, Chrome's own where it has none, as the referrer of
   // a same-document commit goes with it.
   const FetchReferrerPolicy policy = window_->GetDocument().GetReferrerPolicy();
@@ -2404,7 +2580,9 @@ void PageFrame::DidCommitSameDocumentNavigation(const HistoryItem& item,
     history().DidCommitFrameSameDocumentNavigation(
         id_, HistoryParentId(), item, window_->GetDocument().GetOrigin(), type,
         document, referrer_policy, traversed_index,
-        EntryAboutBaseUrl(window_->GetDocument(), item.url));
+        EntryLocalState(
+            window_->GetDocument(), item.url,
+            current_entry ? current_entry->local_state().get() : nullptr));
   } else {
     history().DidCommitSameDocumentNavigation(
         item, window_->GetDocument().GetOrigin(), type, document,
@@ -2905,6 +3083,15 @@ bool PageFrame::BeginFrameTraversal(scoped_refptr<FrameNavigationEntry> entry,
   if (target.url.IsAboutSrcdoc()) {
     return BeginSrcdocTraversal(std::move(entry), index);
   }
+  // An about:blank's, a data: URL's or a blob: URL's that the Page made, whose
+  // record the Session keeps, which Chrome's browser commits again from what
+  // the FrameNavigationEntry kept of its initiator.
+  if (entry->record() != kNoDocument && entry->local_state() &&
+      entry->local_state()->request() &&
+      (target.url.IsAboutBlank() || target.url.SchemeIs(url::kDataScheme) ||
+       target.url.SchemeIsBlob())) {
+    return BeginLocalTraversal(std::move(entry), index);
+  }
   // Another document, whose navigation the Session made, repeated as the
   // frame's, as Chrome's browser repeats the frame entry's.
   PageTraversalRequest traversal;
@@ -3015,7 +3202,7 @@ bool PageFrame::BeginSrcdocTraversal(scoped_refptr<FrameNavigationEntry> entry,
   request.initiator_isolated_by_document_policy =
       parent_window->IsolatedByDocumentPolicy();
   CancelLocalNavigation();
-  BeginLocalDocumentNavigation(request, entry.get(), index);
+  BeginLocalDocumentNavigation(request, entry, index);
   // MaybeDispatchNavigateEventForCrossDocumentTraversal(): for an entry of
   // the document's origin, which the page can neither cancel nor intercept.
   if (window.HasContext() &&
@@ -3028,6 +3215,130 @@ bool PageFrame::BeginSrcdocTraversal(scoped_refptr<FrameNavigationEntry> entry,
     window.Navigation()->DispatchNavigateEvent(params);
   }
   return true;
+}
+
+bool PageFrame::BeginLocalTraversal(scoped_refptr<FrameNavigationEntry> entry,
+                                    size_t index) {
+  Window& window = *window_;
+  Document& document = window.GetDocument();
+  const HistoryItem target = entry->item();
+  const url::Origin target_origin = entry->origin();
+  if (target.url.spec().size() > kMaxPayloadSize - kLocalTraversalOverhead ||
+      !IsNavigationAllowed() || IgnoresLeavingDocument() ||
+      leaving_ == Leaving::kStays ||
+      document.PageDismissalEventBeingDispatched()) {
+    return false;
+  }
+  {
+    // The Session keeps the record while the beforeunload listeners of the
+    // document and of its frames run, as Chrome's request holds its
+    // FrameNavigationEntry.
+    const base::AutoReset<std::optional<uint64_t>> pinned(&pinned_record_,
+                                                          entry->record());
+    if (!DispatchBeforeUnloadEvents(window) || !window.HasContext() ||
+        detaching_) {
+      return false;
+    }
+  }
+  // The navigation's request as it started, with what it took of an
+  // initiator that may be gone, which the record names in its place.
+  NavigationRequest request = *entry->local_state()->request();
+  request.url = target.url;
+  request.initiator = entry->record();
+  CancelLocalNavigation();
+  if (target.url.IsAboutBlank()) {
+    BeginLocalDocumentNavigation(request, entry, index);
+  } else {
+    const LocalTraversal traversal{.entry = entry, .index = index};
+    if (target.url.SchemeIsBlob()) {
+      BeginBlobUrlNavigation(request, &traversal);
+    } else {
+      BeginDataUrlNavigation(request, &traversal);
+    }
+  }
+  // MaybeDispatchNavigateEventForCrossDocumentTraversal(): for an entry of
+  // the document's origin, which the page can neither cancel nor intercept.
+  if (window.HasContext() &&
+      document.GetOrigin().IsSameOriginWith(target_origin)) {
+    Navigation::NavigateParams params;
+    params.url = target.url;
+    params.load_type = FrameLoadType::kBackForward;
+    params.destination_item = &target;
+    params.cross_document = true;
+    window.Navigation()->DispatchNavigateEvent(params);
+  }
+  return true;
+}
+
+void PageFrame::SendLocalTraversal(const FrameNavigationEntry& entry,
+                                   base::OnceClosure commit) {
+  DCHECK(!local_traversal_answer_);
+  local_traversal_answer_ =
+      std::make_unique<LocalTraversalAnswer>(*this, std::move(commit));
+  local_traversal_answer_->set_number(runner_->requests().StartLocalTraversal(
+      window_->DocumentId(), entry.record(), entry.item().url.spec(),
+      *local_traversal_answer_));
+}
+
+void PageFrame::OnLocalTraversalAnswered(int net_error) {
+  std::unique_ptr<LocalTraversalAnswer> answer =
+      std::move(local_traversal_answer_);
+  base::OnceClosure commit = answer->TakeCommit();
+  // The client is on the stack below this, so it goes from a later task.
+  base::SequencedTaskRunner::GetCurrentDefault()->DeleteSoon(FROM_HERE,
+                                                             std::move(answer));
+  if (net_error == kNetOk) {
+    std::move(commit).Run();
+    return;
+  }
+  // The Session let the entry's record go, though the Page holds it, and the
+  // traversal goes nowhere, as one through the Session to such a record
+  // does, with nothing of it for the Session to forget.
+  if (pending_local_url_answer_) {
+    pending_local_url_answer_.reset();
+    provisional_request_ = NavigationRequest();
+    ++provisional_request_serial_;
+  }
+  pending_local_navigation_.reset();
+  traversal_entry_.reset();
+  traversal_item_.reset();
+  traversal_record_.reset();
+  traversal_index_.reset();
+  if (!window_) {
+    return;
+  }
+  const v8::Context::Scope context_scope(context());
+  DidDropNavigation();
+  LetParentCheckCompleted();
+}
+
+void PageFrame::CancelLocalTraversalAnswer() {
+  if (!local_traversal_answer_) {
+    return;
+  }
+  runner_->requests().Cancel(local_traversal_answer_->number());
+  local_traversal_answer_.reset();
+}
+
+std::pair<scoped_refptr<FrameNavigationEntry>, std::optional<size_t>>
+PageFrame::TakeTraversalEntry() {
+  scoped_refptr<FrameNavigationEntry> entry;
+  std::optional<size_t> index;
+  // Only a frame's traversal has an entry, and a top-level blob: URL's keeps
+  // what it went to for its own end.
+  if (!traversal_entry_) {
+    return {std::move(entry), index};
+  }
+  if (traversal_item_ && traversal_entry_->item().item_sequence_number ==
+                             traversal_item_->item_sequence_number) {
+    entry = traversal_entry_;
+    index = traversal_index_;
+  }
+  traversal_entry_.reset();
+  traversal_item_.reset();
+  traversal_record_.reset();
+  traversal_index_.reset();
+  return {std::move(entry), index};
 }
 
 PageFrame* PageFrame::FindFrame(uint64_t id) {
@@ -3113,7 +3424,7 @@ void PageFrame::EnsureHistoryNode() {
         FrameLoadType::kReplaceCurrentItem, /*record=*/kNoDocument,
         /*traversed_item_sequence_number=*/0, std::nullopt,
         /*from_initial_empty_document=*/false, item->url,
-        EntryAboutBaseUrl(window_->GetDocument(), item->url));
+        EntryLocalState(window_->GetDocument(), item->url, nullptr));
   }
 }
 
@@ -3208,7 +3519,7 @@ bool PageFrame::BeginTraversal(const FrameNavigationEntry& entry,
         document.EmbedderPolicyIsolates();
     request.initiator_isolated_by_document_policy =
         window.IsolatedByDocumentPolicy();
-    if (!BeginBlobUrlNavigation(request)) {
+    if (!BeginBlobUrlNavigation(request, /*traversal=*/nullptr)) {
       return false;
     }
     traversal_item_ = target;
@@ -3457,9 +3768,11 @@ void PageFrame::StopLoaderAndNavigations() {
 }
 
 void PageFrame::CancelProvisionalNavigation() {
-  // A data: or blob: URL that waits for its task ends with no document, and
-  // its request goes with it, which holds the URL.
+  // A data: or blob: URL that waits for its task, or for the Session's
+  // answer to its traversal, ends with no document, and its request goes
+  // with it, which holds the URL.
   if (pending_local_url_answer_) {
+    CancelLocalTraversalAnswer();
     pending_local_url_answer_.reset();
     provisional_request_ = NavigationRequest();
     ++provisional_request_serial_;
@@ -3483,6 +3796,8 @@ void PageFrame::CancelLocalNavigation() {
   if (!pending_local_navigation_) {
     return;
   }
+  // One that waits for the Session's answer to its traversal too.
+  CancelLocalTraversalAnswer();
   // An about:blank or a srcdoc that the Session took its initiator's or its
   // parent's state for ends with no document.
   if (pending_local_navigation_->committed.source ==
@@ -3724,14 +4039,20 @@ Document* PageFrame::CommitNavigation(
     // which a traversal repeats the navigation of where the Session made it,
     // and entries of the Navigation API of its own, made again for a window
     // that its initial about:blank left to it.
-    const uint64_t record =
-        current_->answered_by_page() ? kNoDocument : window.DocumentId();
+    // A data: or blob: URL's, which the Page answered itself, has the record
+    // that the Session keeps of what it took of its initiator.
+    const uint64_t record = window.DocumentId();
     parent_->EnsureHistoryNode();
     Navigation::EntryArrays arrays = history().DidCommitFrameNavigation(
         id_, HistoryParentId(), item, document.GetOrigin(), type, record,
         traversed_item_sequence_number,
         std::exchange(traversal_index_, std::nullopt), old_document_was_initial,
-        url, EntryAboutBaseUrl(document, url));
+        url,
+        EntryLocalState(document, url,
+                        current_->answered_by_page()
+                            ? std::optional(RequestToKeep(provisional_request_))
+                            : std::nullopt,
+                        required_csp_, /*response_sandboxed=*/false));
     window.SetCurrentHistoryItem(item);
     window.Navigation()->InitializeForNewWindow(std::move(arrays));
     Top().ReleaseRecords(record);

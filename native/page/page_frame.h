@@ -839,6 +839,9 @@ class PageFrame final : public NavigationClient, public Frame {
     // document, the frame's item in that entry, which the document commits
     // in, of the entry at `traversed_index`.
     std::optional<HistoryItem> traversal_item;
+    // For an about:blank's, its request as it started, which its entry keeps
+    // for a traversal to start again.
+    std::optional<NavigationRequest> request;
   };
   // Commits `navigation` from a later task, as Chrome's browser commits it,
   // unless a newer navigation of the frame takes its place first.
@@ -923,25 +926,70 @@ class PageFrame final : public NavigationClient, public Frame {
   // commits without the network from a later task, as Chrome's browser
   // commits it; for a traversal, in `traversed`, the frame's entry in the
   // entry at `traversed_index`.
-  void BeginLocalDocumentNavigation(const NavigationRequest& request,
-                                    const FrameNavigationEntry* traversed,
-                                    std::optional<size_t> traversed_index);
+  void BeginLocalDocumentNavigation(
+      const NavigationRequest& request,
+      scoped_refptr<FrameNavigationEntry> traversed,
+      std::optional<size_t> traversed_index);
   // A traversal of this child frame to `entry`, a srcdoc's, of entry `index`,
   // which its parent starts, as its element would. Returns whether it
   // started.
   bool BeginSrcdocTraversal(scoped_refptr<FrameNavigationEntry> entry,
                             size_t index);
+  // A traversal of this child frame to `entry`, of entry `index`, an
+  // about:blank's, a data: URL's or a blob: URL's that the Page made, whose
+  // record the Session keeps, which starts the navigation again from the
+  // request that the entry kept, as Chrome's browser does from the
+  // FrameNavigationEntry, with type 72 of kind 7, once the Session answers
+  // it. Returns whether it started.
+  bool BeginLocalTraversal(scoped_refptr<FrameNavigationEntry> entry,
+                           size_t index);
+  // A frame's traversal to the entry of a data: URL's or a blob: URL's
+  // document: the frame's entry and the index of its entry.
+  struct LocalTraversal {
+    scoped_refptr<FrameNavigationEntry> entry;
+    size_t index = 0;
+  };
   // A child frame's navigation to a data: URL, which the Page answers itself
-  // from a later task, through a DocumentLoader as a response.
-  void BeginDataUrlNavigation(const NavigationRequest& request);
+  // from a later task, through a DocumentLoader as a response, or for
+  // `traversal`, to that entry again.
+  void BeginDataUrlNavigation(const NavigationRequest& request,
+                              const LocalTraversal* traversal);
   // A navigation to a blob: URL, which the Page answers itself from a later
   // task, through a DocumentLoader as a response, from the Blob that the URL
   // names now, if its initiator's origin made it, as Chrome's browser answers
   // it from the Blob of the token that the renderer takes as the navigation
-  // starts. Only the top-level frame's comes here yet; a frame's is #285's to
-  // send here. Returns whether it holds such a Blob: otherwise the navigation
-  // ends at once with ERR_FILE_NOT_FOUND and the frame keeps its document.
-  bool BeginBlobUrlNavigation(const NavigationRequest& request);
+  // starts, or for a frame's `traversal`, from the Blob that the URL names
+  // now, as Chrome's browser resolves it again. Returns whether it holds
+  // such a Blob: otherwise the navigation ends at once with
+  // ERR_FILE_NOT_FOUND and the top-level frame keeps its document, while a
+  // frame commits an error page, in the traversal's entry for one.
+  bool BeginBlobUrlNavigation(const NavigationRequest& request,
+                              const LocalTraversal* traversal);
+  // Sends the type 72 of kind 7 of a traversal of this frame to `entry`,
+  // whose record the Session keeps, and runs `commit` once the Session
+  // answers that it commits. One to a record that the Session let go of
+  // goes nowhere, with the navigation that waits for the answer.
+  void SendLocalTraversal(const FrameNavigationEntry& entry,
+                          base::OnceClosure commit);
+  // The Session's answer to the local traversal that waits, of net error
+  // `net_error`.
+  void OnLocalTraversalAnswered(int net_error);
+  // Lets the local traversal that waits for the Session's answer go, as a
+  // newer navigation takes its place: the answer goes nowhere.
+  void CancelLocalTraversalAnswer();
+  // Makes `navigation` the one that waits to commit without the network,
+  // and returns its number.
+  uint64_t QueueLocalNavigation(LocalNavigation navigation);
+  // Commits the navigation numbered `number` without the network from a
+  // later task, if it still waits then.
+  void PostCommitWithoutNetwork(uint64_t number);
+  // Answers the data: or blob: URL's navigation numbered `number` from a
+  // later task, if it still waits then.
+  void PostAnswerLocalUrl(uint64_t number);
+  // Takes the frame's entry and the index of the traversal of a data: or
+  // blob: URL that waits, which its error page commits in.
+  std::pair<scoped_refptr<FrameNavigationEntry>, std::optional<size_t>>
+  TakeTraversalEntry();
   // Gives the loader of the data: or blob: URL's navigation numbered
   // `number`, if it still waits, its response.
   void AnswerLocalUrl(uint64_t number);
@@ -1003,6 +1051,12 @@ class PageFrame final : public NavigationClient, public Frame {
   // and the answer that waits, if any.
   uint64_t last_local_url_answer_ = 0;
   std::unique_ptr<LocalUrlAnswer> pending_local_url_answer_;
+  // The traversal to the entry of a document that the Page made that waits
+  // for the Session's answer, if any, whose navigation waits meanwhile as
+  // the one that commits without the network or as the data: or blob: URL's
+  // answer, with no task yet.
+  class LocalTraversalAnswer;
+  std::unique_ptr<LocalTraversalAnswer> local_traversal_answer_;
   // The number of the last fallback that the frame asked its element for,
   // and the one that waits, if any, 0 for none.
   uint64_t last_fallback_ = 0;

@@ -18,7 +18,7 @@ import socket
 import struct
 import subprocess
 import sys
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -2774,6 +2774,159 @@ def test_a_page_takes_mixed_content_of_a_frames_navigation_only_until_its_end(se
         assert session.refusal() == (
             f"mixed content of request {number}, which is no open navigation of the frame of document {frame}"
         )
+
+
+_ABOUT_BLANK_NAVIGATION = 72
+_RECORDS_RELEASED = 281
+_LOCAL_TRAVERSAL = 7
+_DATA_URL_SOURCE = 5
+
+
+def _local_traversal(session: _Session) -> tuple[int, int, list[int]]:
+    """Start the Page with a frame that goes to two data: URLs, then back to the first, a document that the Page made,
+    and return the number of the traversal's type 72 of kind 7, the record that it names, and the kinds of the type 72
+    messages before it."""
+    session.start()
+    _loaded(session)
+    script = """
+      (async () => {
+        const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+        window.f = document.createElement('iframe');
+        document.body.append(f);
+        f.src = 'data:text/html,a';
+        await wait(200);
+        f.src = 'data:text/html,b';
+        await wait(200);
+        history.back();
+        await wait(200);
+        return history.length;
+      })()
+    """
+    session.send(_EVALUATE, struct.pack("<Q", 1) + script.encode())
+    kinds: list[int] = []
+    traversal: tuple[int, int] | None = None
+    while True:
+        message_type, payload = session.receive()
+        if message_type == _ABOUT_BLANK_NAVIGATION:
+            kind = payload[16]
+            if kind == _LOCAL_TRAVERSAL:
+                assert payload[17:21] == bytes(4)
+                assert payload[21:-8] == b"data:text/html,a"
+                traversal = (
+                    struct.unpack_from("<Q", payload, len(payload) - 8)[0],
+                    struct.unpack_from("<Q", payload, 8)[0],
+                )
+            else:
+                kinds.append(kind)
+        elif message_type == _EVALUATED:
+            assert payload == struct.pack("<QB", 1, 0) + b"2", payload
+            break
+        else:
+            # The frame's documents load too.
+            assert message_type in {_CONSOLE, _KNOWN_GAP, _LOADED}, message_type
+    assert traversal is not None
+    return *traversal, kinds
+
+
+def _messages_until(session: _Session, call: int, script: str, done: Callable[[list[tuple[int, bytes]]], bool]) -> str:
+    """Run `script` as `call`, and return its result as JSON once it has come and `done` holds of the messages that
+    came meanwhile, but for the frames' loads and the records that the Page releases."""
+    session.send(_EVALUATE, struct.pack("<Q", call) + script.encode())
+    seen: list[tuple[int, bytes]] = []
+    result: str | None = None
+    while result is None or not done(seen):
+        message_type, payload = session.receive()
+        if message_type == _EVALUATED:
+            assert payload[:9] == struct.pack("<QB", call, 0), payload
+            result = payload[9:].decode()
+        elif message_type not in {_LOADED, _RECORDS_RELEASED, _CONSOLE}:
+            seen.append((message_type, payload))
+    return result
+
+
+def _data_url_documents(session: _Session) -> list[tuple[int, str]]:
+    """Return the record of the navigation of each data: URL's document that the Page has told of, the document that
+    started it, and its URL."""
+    return [
+        (struct.unpack_from("<Q", document, 18)[0], document[34:].decode())
+        for document in session.documents
+        if document[8] == _DATA_URL_SOURCE
+    ]
+
+
+@pytest.mark.parametrize("net_error", [0, _ERR_ABORTED])
+def test_a_page_commits_a_frames_local_traversal_only_once_the_session_answers_it(
+    session: _Session, net_error: int
+) -> None:
+    # The traversal to the entry of a data: URL's document waits for the Session's end of its number: net::OK commits
+    # the document again, with the entry's record as what started it, and ERR_ABORTED, for a record that the Session
+    # let go of, leaves the frame where it is, as the Page goes on.
+    number, record, kinds = _local_traversal(session)
+    assert kinds == [1, 1]
+    before = _data_url_documents(session)
+    assert [url for _, url in before] == ["data:text/html,a", "data:text/html,b"]
+
+    _end(session, number, net_error)
+
+    assert (
+        _messages_until(
+            session, 2, "new Promise((resolve) => setTimeout(() => resolve(history.length), 300))", lambda _: True
+        )
+        == "2"
+    )
+    after = _data_url_documents(session)[len(before) :]
+    assert after == ([(record, "data:text/html,a")] if net_error == 0 else [])
+
+
+@pytest.mark.parametrize(
+    ("answer", "why"),
+    [
+        pytest.param("started", "a response of local traversal {number}", id="response"),
+        pytest.param("failed", "an end of local traversal {number} with net error -2", id="failed"),
+        pytest.param("another-number", "the end of request {other}, which is not in progress", id="another-number"),
+    ],
+)
+def test_a_page_takes_only_an_end_of_net_ok_or_err_aborted_for_a_local_traversal(
+    session: _Session, answer: str, why: str
+) -> None:
+    # The Session answers a local traversal with an end alone, and a net::OK end with no response is one for no other
+    # number.
+    number, _, _ = _local_traversal(session)
+
+    if answer == "started":
+        _respond(session, number, "data:text/html,a", "text/html", navigation=False)
+    elif answer == "failed":
+        _end(session, number, -2)
+    else:
+        _end(session, number + 1, 0)
+
+    assert session.refusal() == why.format(number=number, other=number + 1)
+
+
+def test_a_page_lets_a_local_traversal_go_with_its_frame(session: _Session) -> None:
+    # As an HTTP traversal: a frame that goes while its traversal waits for the Session's answer cancels the number and
+    # ends the local navigation that the Session took for it, and the end that comes late goes nowhere. The page's own
+    # navigations of the frame meanwhile are ignored, as Chrome's browser ignores them while a traversal runs.
+    number, _, _ = _local_traversal(session)
+    before = _data_url_documents(session)
+    seen: list[tuple[int, bytes]] = []
+
+    def let_go(messages: list[tuple[int, bytes]]) -> bool:
+        seen[:] = messages
+        return (_CANCEL, struct.pack("<Q", number)) in messages and any(
+            message_type == _ABOUT_BLANK_NAVIGATION for message_type, _ in messages
+        )
+
+    _messages_until(session, 2, "f.src = 'data:text/html,c'; f.remove(); 2", let_go)
+    # The end, kind 2, of what the Session took for the traversal, and no other local navigation.
+    assert [payload[16] for message_type, payload in seen if message_type == _ABOUT_BLANK_NAVIGATION] == [2]
+    _end(session, number, 0)
+
+    assert (
+        _messages_until(session, 3, "new Promise((resolve) => setTimeout(() => resolve('alive'), 300))", lambda _: True)
+        == '"alive"'
+    )
+    assert _data_url_documents(session) == before
 
 
 def _next(session: _Session, message_type: int) -> bytes:
