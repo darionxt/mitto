@@ -606,6 +606,11 @@ class OperatorFromIterableSubscribeDelegate final
 
         subscriber->Next(iterator_.GetValue(isolate).ToLocalChecked());
 
+        // A worker's forced termination of the observer's callback unwinds,
+        // with no further step of the iterator.
+        if (isolate->IsExecutionTerminating()) {
+          return;
+        }
         if (subscriber->Signal()->Aborted()) {
           break;
         }
