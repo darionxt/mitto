@@ -1963,17 +1963,20 @@ mitto_bindings_interfaces = [
     name = "Observable"
     file = "observable"
 
-    # Its other operators, still Known Gaps, give one that never emits.
+    # EventTarget's when(), still a Known Gap, gives one that never emits.
     made_by_known_gaps = true
     implemented = [
+      "catch",
       "constructor",
       "drop",
       "filter",
       "finally",
+      "flatMap",
       "from",
       "inspect",
       "map",
       "subscribe",
+      "switchMap",
       "take",
       "takeUntil",
     ]
