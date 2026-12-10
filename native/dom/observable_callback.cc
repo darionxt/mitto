@@ -5,12 +5,14 @@
 //
 // Upstream: third_party/blink/renderer/platform/bindings/callback_function_base.cc
 // Upstream: third_party/blink/renderer/bindings/core/v8/callback_invoke_helper.cc
+// Upstream: third_party/blink/renderer/bindings/scripts/bind_gen/callback_function.py
 
 #include "mitto/dom/observable_callback.h"
 
 #include <optional>
 
 #include "mitto/bindings/per_context_data.h"
+#include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_conversions.h"
 #include "v8/include/v8-cppgc.h"
 #include "v8/include/v8-exception.h"
@@ -95,6 +97,28 @@ void ObservableCallback::InvokeAndReportException(
     bindings::ReportExceptionInCallbackRealm(isolate, function_.Get(isolate),
                                              try_catch);
   }
+}
+
+std::optional<base::expected<v8::Local<v8::Value>, v8::Local<v8::Value>>>
+ObservableCallback::InvokeAndCatch(v8::Isolate* isolate,
+                                   base::span<v8::Local<v8::Value>> arguments) {
+  const v8::TryCatch try_catch(isolate);
+  v8::Local<v8::Value> result;
+  if (Invoke(isolate, arguments).ToLocal(&result)) {
+    return base::ok(result);
+  }
+  if (!try_catch.HasCaught() || !try_catch.CanContinue()) {
+    return std::nullopt;
+  }
+  return base::unexpected(try_catch.Exception());
+}
+
+ObservableCallback* CallbackOrNull(
+    v8::Isolate* isolate,
+    const std::optional<v8::Local<v8::Function>>& function) {
+  return function ? bindings::MakeGarbageCollected<ObservableCallback>(
+                        isolate, *function)
+                  : nullptr;
 }
 
 }  // namespace mitto
