@@ -66,6 +66,14 @@ class LockManager final : public bindings::ScriptWrappable {
   // `lock` no longer holds its lock.
   void OnLockReleased(Lock* lock);
 
+  // The back/forward cache keeps the window for its stay `stay`, and `evict`
+  // lets it go, on any thread, once a client asks for a lock that it holds,
+  // until SetActive(), or until Reactivate() takes it back unless a request
+  // has evicted it already, which it returns.
+  void SetInactive(scoped_refptr<LockStay> stay, base::RepeatingClosure evict);
+  void SetActive(scoped_refptr<LockStay> stay);
+  bool Reactivate(LockStay& stay);
+
  private:
   class Connection;
   class LockRequest;

@@ -155,6 +155,7 @@ class DOMTimerCoordinator::DOMTimer {
       : coordinator_(coordinator),
         id_(id),
         action_(std::move(action)),
+        task_type_(schedule.task_type),
         nesting_level_(schedule.nesting_level),
         delay_policy_(schedule.precise
                           ? base::subtle::DelayPolicy::kPrecise
@@ -182,28 +183,17 @@ class DOMTimerCoordinator::DOMTimer {
 
   void Stop() { timer_.Stop(); }
 
-  // Runs the timer's task as soon as it can, as a task that waited in a
-  // frozen queue does once the queue thaws, without moving its next time.
-  void RunSoon() {
-    timer_.Start(FROM_HERE, base::TimeTicks(),
-                 base::BindOnce(&DOMTimer::Fired, base::Unretained(this)),
-                 delay_policy_);
-  }
-
- private:
-  void Arm() {
-    timer_.Start(FROM_HERE, next_fire_time_,
-                 base::BindOnce(&DOMTimer::Fired, base::Unretained(this)),
-                 delay_policy_);
-  }
-
   // Blink's TimerBase::RunInternal() and DOMTimer::Fired().
   void Fired() {
     DOMTimerCoordinator& coordinator = *coordinator_;
-    if (coordinator.frozen_) {
-      (next_fire_time_.is_null() ? coordinator.held_
-                                 : coordinator.held_delayed_)
-          .push_back(id_);
+    if (ExecutionContext* const frozen = coordinator.frozen_.Get()) {
+      EventLoop* const event_loop = EventLoop::Get();
+      CHECK(event_loop);
+      frozen->HoldTaskOf(
+          event_loop->TaskRunner(task_type_),
+          base::BindOnce(&DOMTimerCoordinator::RunHeld,
+                         coordinator.weak_factory_.GetWeakPtr(), id_),
+          /*delayed=*/!next_fire_time_.is_null());
       return;
     }
     coordinator.timer_nesting_level_ = nesting_level_;
@@ -242,9 +232,17 @@ class DOMTimerCoordinator::DOMTimer {
     coordinator.clearing_.clear();
   }
 
+ private:
+  void Arm() {
+    timer_.Start(FROM_HERE, next_fire_time_,
+                 base::BindOnce(&DOMTimer::Fired, base::Unretained(this)),
+                 delay_policy_);
+  }
+
   const raw_ref<DOMTimerCoordinator> coordinator_;
   const int32_t id_;
   const std::unique_ptr<Action> action_;
+  const TaskType task_type_;
   int nesting_level_;
   const base::subtle::DelayPolicy delay_policy_;
   std::optional<base::TimeDelta> repeat_interval_;
@@ -336,6 +334,7 @@ void DOMTimerCoordinator::Clear(int32_t id) {
 }
 
 void DOMTimerCoordinator::Stop() {
+  weak_factory_.InvalidateWeakPtrs();
   for (const auto& [id, timer] : timers_) {
     timer->Stop();
   }
@@ -344,20 +343,17 @@ void DOMTimerCoordinator::Stop() {
   }
 }
 
+void DOMTimerCoordinator::Freeze(ExecutionContext& window) {
+  frozen_ = &window;
+}
+
 void DOMTimerCoordinator::Resume() {
-  frozen_ = false;
-  RunSoon(std::exchange(held_, {}));
+  frozen_.Clear();
 }
 
-void DOMTimerCoordinator::ResumeDelayed() {
-  RunSoon(std::exchange(held_delayed_, {}));
-}
-
-void DOMTimerCoordinator::RunSoon(const std::vector<int32_t>& ids) {
-  for (const int32_t id : ids) {
-    if (const auto found = timers_.find(id); found != timers_.end()) {
-      found->second->RunSoon();
-    }
+void DOMTimerCoordinator::RunHeld(int32_t id) {
+  if (const auto found = timers_.find(id); found != timers_.end()) {
+    found->second->Fired();
   }
 }
 

@@ -2681,8 +2681,20 @@ void Document::DispatchLoadEventAndFinalize() {
     }
   }
   load_event_progress_ = LoadEventProgress::kLoadEventCompleted;
+  load_event_dispatched_ = true;
   if (window_ && !did_dispatch_load_event_.is_null()) {
     did_dispatch_load_event_.Run();
+  }
+}
+
+void Document::UpdateFaviconURL() {
+  // Blink sends no list while the document parses, document.open()'s parse
+  // too, and Chrome's ContentFaviconDriver takes none before the load event
+  // has been dispatched, which a load that stopped never tells it of.
+  if (load_event_dispatched_ &&
+      parsing_state_ == ParsingState::kFinishedParsing &&
+      !update_favicon_url_.is_null()) {
+    update_favicon_url_.Run();
   }
 }
 
