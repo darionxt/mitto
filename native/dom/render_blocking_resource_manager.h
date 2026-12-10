@@ -15,10 +15,13 @@
 // once the body is there and nothing but fonts block rendering, at most 100
 // ms more.
 //
+// And the links of rel=expect with blocking=render, which wait for an element
+// whose ID their URL's fragment names to be parsed, past the body too, until
+// the parser is about to stop.
+//
 // A Page's document has one when it is an HTML document of a window, as Blink
-// makes one then. The fonts that FontFace loads, which come with M9, and the
-// elements that links of rel=expect wait for, the other things that Blink's
-// holds, are not kept.
+// makes one then. The fonts that FontFace loads, which come with M9, the other
+// thing that Blink's holds, are not kept.
 //
 // Upstream: third_party/blink/renderer/core/loader/render_blocking_resource_manager.h
 // Upstream: third_party/blink/renderer/core/loader/render_blocking_resource_manager.cc
@@ -26,8 +29,11 @@
 #ifndef MITTO_DOM_RENDER_BLOCKING_RESOURCE_MANAGER_H_
 #define MITTO_DOM_RENDER_BLOCKING_RESOURCE_MANAGER_H_
 
+#include <string>
+
 #include "base/time/time.h"
 #include "mitto/dom/heap_vector.h"
+#include "mitto/dom/render_blocking_element_link_map.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
@@ -36,6 +42,7 @@ namespace mitto {
 
 class Document;
 class Element;
+class HTMLLinkElement;
 
 class RenderBlockingResourceManager final
     : public cppgc::GarbageCollected<RenderBlockingResourceManager> {
@@ -75,7 +82,26 @@ class RenderBlockingResourceManager final
   void AddPendingFontPreload(Element& link);
   void RemovePendingFontPreload(const Element& link);
 
+  // AddPendingParsingElementLink(): `link`, of rel=expect, waits for an
+  // element of `id` to be parsed, if `id` is not empty and the body is not
+  // there yet.
+  void AddPendingParsingElementLink(const std::u16string& id,
+                                    HTMLLinkElement& link);
+  // RemovePendingParsingElement(): an element of `id` or the name `id` has
+  // been parsed, so the links that wait for it wait no more, if `element` is
+  // in the document's tree and not in a shadow tree, as only those are what
+  // a URL's fragment can indicate.
+  void RemovePendingParsingElement(const std::u16string& id,
+                                   const Element& element);
+  void RemovePendingParsingElementLink(const std::u16string& id,
+                                       const HTMLLinkElement& link);
+  // ClearPendingParsingElements(): as the parser is about to stop, the links
+  // that still wait wait no more, each with Chrome's console warning.
+  void ClearPendingParsingElements();
+
  private:
+  // OnRenderBlockingElementLinkEmpty(): no link of rel=expect waits any more.
+  void OnRenderBlockingElementLinkEmpty();
   void RenderBlockingResourceUnblocked();
   // The timers, each started once: one until 1500 ms after the navigation
   // started, and one of 100 ms. The first to fire lets every font go, and no
@@ -94,6 +120,7 @@ class RenderBlockingResourceManager final
   WeakHeapVector<Element> pending_stylesheet_owner_nodes_;
   WeakHeapVector<Element> pending_scripts_;
   WeakHeapVector<Element> pending_font_preloads_;
+  RenderBlockingElementLinkMap element_render_blocking_links_;
   const cppgc::Member<Document> document_;
   bool font_preload_max_blocking_timer_started_ = false;
   bool font_preload_max_fcp_delay_timer_started_ = false;

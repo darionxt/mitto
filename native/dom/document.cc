@@ -2492,6 +2492,13 @@ void Document::WillInsertBody() {
   BeginLifecycleUpdatesIfRenderingReady();
 }
 
+void Document::OnPrepareToStopParsing() {
+  if (RenderBlockingResourceManager* const manager =
+          render_blocking_resource_manager_.Get()) {
+    manager->ClearPendingParsingElements();
+  }
+}
+
 void Document::RenderBlockingResourceUnblocked() {
   if (Body()) {
     BeginLifecycleUpdatesIfRenderingReady();

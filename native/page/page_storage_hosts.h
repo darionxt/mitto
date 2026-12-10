@@ -39,10 +39,6 @@ class PageStorageHosts {
   // Takes them back from `document`, if it has them.
   static void TakeFrom(Document& document);
 
-  // Whether the document has asked IndexedDB anything, which the back/forward
-  // cache cannot keep yet: its document unloads (a Known Gap).
-  bool UsedIndexedDb() const;
-
   // The back/forward cache keeps the document, whose window is `window`,
   // frozen until Resume().
   void Freeze(ExecutionContext& window);
@@ -52,6 +48,9 @@ class PageStorageHosts {
   // Whether a document, this one or one before it, has asked anything here, so
   // that objects of it may still call these.
   bool Used() const;
+  // Whether the document has heard of an IndexedDB version change that keeps
+  // it out of the back/forward cache.
+  bool KeepsDocumentActive() const;
 
  private:
   SessionCacheStorage cache_storage_;

@@ -1307,6 +1307,8 @@
 "pending_link_preload.cc":[["0a940c1a","Copyright 2022 The Chromium Authors"]],
 "ping_loader.cc":[["62026297","Copyright (C) 2010 Google Inc. All rights reserved."]],
 "preload_helper.cc":[["0a940c1a","Copyright 2018 The Chromium Authors"]],
+"render_blocking_element_link_map.cc":[["0a940c1a","Copyright 2025 The Chromium Authors"]],
+"render_blocking_element_link_map.h":[["0a940c1a","Copyright 2025 The Chromium Authors"]],
 "render_blocking_resource_manager.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "render_blocking_resource_manager.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "threadable_loader.cc":[["62026297","Copyright (C) 2011, 2012 Google Inc. All rights reserved.","Copyright (C) 2013, Intel Corporation"]],

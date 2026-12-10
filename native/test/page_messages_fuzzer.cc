@@ -461,6 +461,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
         case mitto::PageMessage::kIsolation:
         case mitto::PageMessage::kAgentClusterRequest:
         case mitto::PageMessage::kRestore:
+        case mitto::PageMessage::kEvictDocument:
         case mitto::PageMessage::kRedirect:
         case mitto::PageMessage::kViolation:
         case mitto::PageMessage::kMixedContentFound:

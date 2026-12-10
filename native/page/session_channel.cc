@@ -239,6 +239,17 @@ class SessionLink final : public PageChannel::Delegate
             base::BindOnce(&SessionLink::ResponseOnMainThread,
                            base::Unretained(this), *std::move(frame)));
         return;
+      case PageMessage::kEvictDocument:
+        if (!started_) {
+          Refuse("an eviction came before the start");
+          return;
+        }
+        // In order with the restores.
+        networking_->PostTask(
+            FROM_HERE,
+            base::BindOnce(&SessionLink::ResponseOnMainThread,
+                           base::Unretained(this), *std::move(frame)));
+        return;
       case PageMessage::kViolation:
         if (!started_) {
           Refuse("a violation came before the start");
@@ -574,6 +585,9 @@ class SessionLink final : public PageChannel::Delegate
         return;
       case PageMessage::kRestore:
         runner_->OnRestore(frame.restore);
+        return;
+      case PageMessage::kEvictDocument:
+        runner_->OnEvictDocument(frame.evicted_document);
         return;
       case PageMessage::kViolation:
         runner_->OnViolation(std::move(frame.violation));

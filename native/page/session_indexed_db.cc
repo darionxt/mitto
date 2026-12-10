@@ -144,17 +144,16 @@ void SessionIndexedDb::Send(const PageIndexedDbCall& call) {
   if (host_ == 0 || NamesWhatWent(call)) {
     return;
   }
-  used_ = true;
-  used_by_document_ = true;
-  sender_->SendFromContext(document_, EncodeIndexedDb(document_, call));
+  sender_->SendOfStorage(document_, EncodeIndexedDb(document_, call));
 }
 
 void SessionIndexedDb::Ask(PageIndexedDbCall call, Answer answer) {
   if (host_ == 0) {
     return;
   }
-  used_ = true;
-  used_by_document_ = true;
+  // The requests of an open and of a deletion are what a document holds of it.
+  used_ |= call.op == IndexedDbCallOp::kOpen ||
+           call.op == IndexedDbCallOp::kDeleteDatabase;
   if (call.op == IndexedDbCallOp::kOpen) {
     // The upgrade's transaction, if the open needs one.
     transaction_connections_.insert_or_assign(call.transaction,
@@ -163,8 +162,10 @@ void SessionIndexedDb::Ask(PageIndexedDbCall call, Answer answer) {
   // Each number takes as many bytes, so the call's own does not change
   // whether it fits.
   if (!IndexedDbCallFits(call)) {
-    runner_->PostTask(FROM_HERE,
-                      base::BindOnce(std::move(answer), TooLargeAnswer(call)));
+    runner_->PostTask(
+        FROM_HERE, base::BindOnce(&SessionIndexedDb::AnswerTooLarge,
+                                  weak_factory_.GetWeakPtr(), std::move(answer),
+                                  TooLargeAnswer(call)));
     return;
   }
   if (NamesWhatWent(call)) {
@@ -193,6 +194,19 @@ void SessionIndexedDb::Ask(PageIndexedDbCall call, Answer answer) {
   if (call.op == IndexedDbCallOp::kOpen) {
     opens_.emplace(number, call.connection);
   }
+}
+
+void SessionIndexedDb::AnswerTooLarge(Answer answer,
+                                      PageIndexedDbCallback too_large) {
+  if (frozen_) {
+    frozen_->HoldTaskOf(runner_,
+                        base::BindOnce(&SessionIndexedDb::AnswerTooLarge,
+                                       weak_factory_.GetWeakPtr(),
+                                       std::move(answer), std::move(too_large)),
+                        /*delayed=*/false);
+    return;
+  }
+  answer.Run(std::move(too_large));
 }
 
 void SessionIndexedDb::Tell(PageIndexedDbCall call) {
@@ -230,9 +244,21 @@ void SessionIndexedDb::ListenToConnection(uint64_t connection,
 void SessionIndexedDb::StopListening(uint64_t connection) {
   sender_->ForgetIndexedDbConnection(connection);
   listeners_.erase(connection);
+  version_changes_.erase(connection);
+}
+
+void SessionIndexedDb::Freeze(ExecutionContext& window) {
+  frozen_ = &window;
+}
+
+void SessionIndexedDb::Resume() {
+  frozen_.Clear();
 }
 
 void SessionIndexedDb::DocumentGone() {
+  frozen_.Clear();
+  held_ = 0;
+  version_changes_.clear();
   if (host_ != 0) {
     sender_->RemoveIndexedDbHost(host_);
     host_ = 0;
@@ -250,7 +276,6 @@ bool SessionIndexedDb::Used() const {
 void SessionIndexedDb::DocumentCommitted(uint64_t document) {
   // What the document before asked and opened goes unheard.
   DocumentGone();
-  used_by_document_ = false;
   host_ = sender_->AddIndexedDbHost(
       document, base::BindRepeating(
                     [](scoped_refptr<base::SingleThreadTaskRunner> runner,
@@ -272,6 +297,39 @@ void SessionIndexedDb::OnCallback(uint64_t host,
     // What the Session sent a document before, which has gone.
     return;
   }
+  if (frozen_ || held_ > 0) {
+    ++held_;
+    base::OnceClosure held =
+        base::BindOnce(&SessionIndexedDb::OnHeldCallback,
+                       weak_factory_.GetWeakPtr(), host, std::move(callback));
+    if (frozen_) {
+      frozen_->HoldTaskOf(runner_, std::move(held), /*delayed=*/false);
+    } else {
+      runner_->PostTask(FROM_HERE, std::move(held));
+    }
+    return;
+  }
+  HandleCallback(std::move(callback));
+}
+
+void SessionIndexedDb::OnHeldCallback(uint64_t host,
+                                      PageIndexedDbCallback callback) {
+  if (host != host_) {
+    return;
+  }
+  if (frozen_) {
+    frozen_->HoldTaskOf(
+        runner_,
+        base::BindOnce(&SessionIndexedDb::OnHeldCallback,
+                       weak_factory_.GetWeakPtr(), host, std::move(callback)),
+        /*delayed=*/false);
+    return;
+  }
+  --held_;
+  HandleCallback(std::move(callback));
+}
+
+void SessionIndexedDb::HandleCallback(PageIndexedDbCallback callback) {
   switch (callback.op) {
     case IndexedDbCallbackOp::kForcedClose:
     case IndexedDbCallbackOp::kVersionChange:
@@ -283,9 +341,19 @@ void SessionIndexedDb::OnCallback(uint64_t host,
       }
       const auto found = listeners_.find(callback.connection);
       // A connection that the document closed hears nothing more.
-      if (found != listeners_.end()) {
-        found->second.Run(std::move(callback));
+      if (found == listeners_.end()) {
+        return;
       }
+      // kIndexedDBEvent: an open connection that heard of a version change,
+      // until it closes, or until one of its transactions ends and the
+      // library says that none left keeps it active, as Chrome lets go of
+      // the handle then.
+      if (callback.op == IndexedDbCallbackOp::kVersionChange) {
+        version_changes_.insert(callback.connection);
+      } else if (!callback.keeps_client_active) {
+        version_changes_.erase(callback.connection);
+      }
+      found->second.Run(std::move(callback));
       return;
     }
     default:

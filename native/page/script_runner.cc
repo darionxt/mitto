@@ -403,6 +403,11 @@ void ScriptRunner::OnRestore(uint64_t number) {
                          base::Unretained(requests_.get()), number));
 }
 
+void ScriptRunner::OnEvictDocument(uint64_t document) {
+  RunTask(base::BindOnce(&PageFrame::OnEvictDocument,
+                         base::Unretained(frame_.get()), document));
+}
+
 void ScriptRunner::OnPermissionsPolicy(PagePermissionsPolicy policy) {
   RunTask(base::BindOnce(&PageRequests::OnPermissionsPolicy,
                          base::Unretained(requests_.get()), std::move(policy)));
