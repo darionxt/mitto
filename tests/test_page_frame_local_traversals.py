@@ -451,29 +451,36 @@ def test_a_frame_s_srcdoc_made_again_by_a_traversal_has_history_bases_of_its_own
     # makes again, a new document whose history bases are its own, not those of the document that it replaces, so an
     # eighth blob: URL's document opens it too, and the Page goes on, as in Chrome.
     script = """
+      const until = async (check) => {
+        for (let waited = 0; !check() && waited < 5000; waited += 50) await wait(50);
+      };
+      const told = (text) => until(() => messages.includes(text));
+      // A navigation that starts before the load event ends replaces the entry, so each goes on a task after it.
+      const loaded = (start) => new Promise((resolve) => {
+        i.onload = () => setTimeout(resolve, 0);
+        start();
+      });
       const i = document.createElement('iframe');
       i.id = 'target';
       i.srcdoc = '<p>a';
-      document.body.append(i);
-      await wait(400);
-      i.contentWindow.location = location.origin + '/next';
-      await wait(400);
+      await loaded(() => document.body.append(i));
+      await loaded(() => { i.contentWindow.location = location.origin + '/next'; });
       const opener = (n) => URL.createObjectURL(new Blob(['<script>'
           + 'const d = parent.document.getElementById("target").contentDocument; d.open(); d.close();'
           + 'parent.postMessage("opened ' + n + '", "*");</scr' + 'ipt>'], {type: 'text/html'}));
       const o = document.createElement('iframe');
       o.src = opener(1);
       document.body.append(o);
-      await wait(400);
+      await told('opened 1');
       for (let n = 2; n <= 7; n++) {
         o.contentWindow.location.replace(opener(n));
-        await wait(300);
+        await told('opened ' + n);
       }
       history.back();
-      await wait(800);
+      await until(() => i.contentDocument && i.contentDocument.URL === 'about:srcdoc');
       const back = i.contentDocument.URL;
       o.contentWindow.location.replace(opener(8));
-      await wait(400);
+      await told('opened 8');
       return [back, messages, history.length];
     """
     assert _evaluate(origin, script) == [
