@@ -14,7 +14,7 @@ import json
 import threading
 import urllib.parse
 from collections.abc import Iterator
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -127,7 +127,7 @@ def _anonymized(value: object, origin: str) -> object:
     if isinstance(value, str):
         return value.replace(origin, "ORIGIN").replace(origin.rsplit(":", 1)[1], "PORT")
     if isinstance(value, list):
-        return [_anonymized(item, origin) for item in value]  # pyright: ignore[reportUnknownVariableType]
+        return [_anonymized(item, origin) for item in cast(list[object], value)]
     return value
 
 
@@ -242,7 +242,7 @@ def test_a_frame_s_data_url_loads_again_with_an_opaque_origin_and_its_initiator_
     ("revoke", "expected"),
     [
         pytest.param(False, [["blob loaded"], "same-origin blob:ORIGIN/", 3], id="kept"),
-        pytest.param(True, [[], "cross-origin SecurityError", 3], id="revoked"),
+        pytest.param(True, [list[str](), "cross-origin SecurityError", 3], id="revoked"),
     ],
 )
 @pytest.mark.usefixtures("page_program")
