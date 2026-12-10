@@ -65,6 +65,8 @@
 #include "mitto/dom/event_loop.h"
 #include "mitto/dom/event_target.h"
 #include "mitto/dom/execution_context.h"
+#include "mitto/dom/frame.h"
+#include "mitto/dom/page_animator.h"
 #include "mitto/dom/performance.h"
 #include "mitto/dom/scheduler_task_context.h"
 #include "mitto/dom/time_clamper.h"
@@ -182,18 +184,48 @@ void AnimationFrameController::BeginLifecycleUpdates() {
     return;
   }
   lifecycle_updates_deferred_ = false;
+  // The top-level document's rendering beginning lets the frames of the
+  // page's other documents begin too.
+  if (PageAnimator* const animator = GetPageAnimator()) {
+    animator->ScheduleAnimationIfNeeded();
+    return;
+  }
   ScheduleAnimationIfNeeded();
 }
 
 void AnimationFrameController::Resume() {
   frozen_ = false;
+  if (PageAnimator* const animator = GetPageAnimator()) {
+    animator->ScheduleAnimationIfNeeded();
+    return;
+  }
   ScheduleAnimationIfNeeded();
 }
 
+PageAnimator* AnimationFrameController::GetPageAnimator() const {
+  if (worker_time_origin_) {
+    return nullptr;
+  }
+  const v8::HandleScope handle_scope(isolate_);
+  ExecutionContext* const context =
+      ExecutionContext::From(isolate_, context_->Get(isolate_));
+  if (!context || !context->IsWindow()) {
+    return nullptr;
+  }
+  Frame* const frame = static_cast<Window*>(context)->GetFrame();
+  return frame ? &frame->GetPageAnimator() : nullptr;
+}
+
 void AnimationFrameController::ScheduleAnimationIfNeeded() {
-  if (frame_requested_ || lifecycle_updates_deferred_ || frozen_ ||
-      (callbacks_.empty() && events_.empty() &&
-       post_lifecycle_steps_.empty())) {
+  if (lifecycle_updates_deferred_ || frozen_ || !HasScheduledFrameTasks()) {
+    return;
+  }
+  // LocalFrameView::ScheduleAnimation(): the page's frames are its animator's.
+  if (PageAnimator* const animator = GetPageAnimator()) {
+    animator->ScheduleAnimationIfNeeded();
+    return;
+  }
+  if (frame_requested_) {
     return;
   }
   frame_requested_ = true;
@@ -202,10 +234,9 @@ void AnimationFrameController::ScheduleAnimationIfNeeded() {
                      weak_factory_.GetWeakPtr()));
 }
 
-// PageAnimator::ServiceScriptedAnimations(): the document's animation clock
-// takes the frame's time since its zero, the start of the navigation that
-// loaded it, coarsened, and never goes back. A callback gets that in
-// milliseconds, and a legacy one that time on the wall clock.
+// The frame of a worker's controller, or of a window's with no frame, which
+// runs the steps of PageAnimator::ServiceScriptedAnimations() for its one
+// document.
 void AnimationFrameController::ServiceScriptedAnimations(
     base::TimeTicks frame_time) {
   frame_requested_ = false;
@@ -227,10 +258,33 @@ void AnimationFrameController::ServiceScriptedAnimations(
         new WorkerFrame{weak_factory_.GetWeakPtr(), time});
     return;
   }
+  const base::WeakPtr<AnimationFrameController> self =
+      weak_factory_.GetWeakPtr();
+  UpdateAnimationTime(frame_time);
+  DispatchEvents(EventStep::kPageReveal);
+  // A listener may have ended the window's context, which stopped this.
+  if (!self) {
+    return;
+  }
+  DispatchEvents(EventStep::kOther);
+  if (!self) {
+    return;
+  }
+  RunFrameCallbacks();
+  if (!self) {
+    return;
+  }
+  RunPostLifecycleSteps();
+}
+
+// PageAnimator::ServiceScriptedAnimations(): the document's animation clock
+// takes the frame's time since its zero, the start of the navigation that
+// loaded it, coarsened, and never goes back.
+void AnimationFrameController::UpdateAnimationTime(base::TimeTicks frame_time) {
   const v8::HandleScope handle_scope(isolate_);
   const v8::Context::Scope context_scope(context_->Get(isolate_));
-  DocumentLoadTiming& timing = Window::Current().GetDocumentLoadTiming();
-  const base::TimeTicks zero_time = timing.navigation_start;
+  const base::TimeTicks zero_time =
+      Window::Current().GetDocumentLoadTiming().navigation_start;
   if (frame_time > zero_time) {
     animation_time_ =
         std::max(animation_time_,
@@ -238,22 +292,61 @@ void AnimationFrameController::ServiceScriptedAnimations(
                      frame_time - zero_time,
                      Window::Current().CrossOriginIsolatedCapability()));
   }
+}
+
+// ScriptedAnimationController::DispatchEvents(): the events of the step that
+// wait now, each at its target, with its microtasks run before the next. Each
+// listener runs those that it queues as it returns, while its incumbent is
+// still backed up, as nothing encloses it, and what the dispatch queued
+// otherwise runs after it.
+void AnimationFrameController::DispatchEvents(EventStep step) {
+  std::vector<std::unique_ptr<QueuedEvent>> events;
+  std::vector<std::unique_ptr<QueuedEvent>> remaining;
+  for (std::unique_ptr<QueuedEvent>& queued : events_) {
+    const bool page_reveal = queued->event->Type() == u"pagereveal";
+    (page_reveal == (step == EventStep::kPageReveal) ? events : remaining)
+        .push_back(std::move(queued));
+  }
+  events_.swap(remaining);
+  if (events.empty()) {
+    return;
+  }
+  const v8::HandleScope handle_scope(isolate_);
+  const v8::Context::Scope context_scope(context_->Get(isolate_));
   const base::WeakPtr<AnimationFrameController> self =
       weak_factory_.GetWeakPtr();
-  DispatchEvents();
-  // A listener may have ended the window's context, which stopped this.
-  if (!self) {
+  for (const std::unique_ptr<QueuedEvent>& queued : events) {
+    queued->target->DispatchEvent(queued->event.Get());
+    if (!self) {
+      return;
+    }
+    v8::MicrotasksScope::PerformCheckpoint(isolate_);
+  }
+}
+
+// A callback gets the document's animation time in milliseconds, and a legacy
+// one that time on the wall clock.
+void AnimationFrameController::RunFrameCallbacks() {
+  const v8::HandleScope handle_scope(isolate_);
+  const v8::Context::Scope context_scope(context_->Get(isolate_));
+  DocumentLoadTiming& timing = Window::Current().GetDocumentLoadTiming();
+  ExecuteFrameCallbacks(animation_time_.InMillisecondsF(),
+                        timing
+                            .MonotonicTimeToPseudoWallTime(
+                                timing.navigation_start + animation_time_)
+                            .InMillisecondsF());
+}
+
+// The frame's post-lifecycle steps, after the lifecycle that the Page, laying
+// nothing out, does not run.
+void AnimationFrameController::RunPostLifecycleSteps() {
+  if (post_lifecycle_steps_.empty()) {
     return;
   }
-  ExecuteFrameCallbacks(
-      animation_time_.InMillisecondsF(),
-      timing.MonotonicTimeToPseudoWallTime(zero_time + animation_time_)
-          .InMillisecondsF());
-  if (!self) {
-    return;
-  }
-  // The frame's post-lifecycle steps, after the lifecycle that the Page,
-  // laying nothing out, does not run.
+  const v8::HandleScope handle_scope(isolate_);
+  const v8::Context::Scope context_scope(context_->Get(isolate_));
+  const base::WeakPtr<AnimationFrameController> self =
+      weak_factory_.GetWeakPtr();
   std::vector<base::OnceClosure> steps;
   steps.swap(post_lifecycle_steps_);
   for (base::OnceClosure& step : steps) {
@@ -275,25 +368,6 @@ void AnimationFrameController::RunWorkerFrameCallbacks(void* data) {
   const v8::Context::Scope context_scope(
       controller->context_->Get(controller->isolate_));
   controller->ExecuteFrameCallbacks(frame->time, frame->time);
-}
-
-// ScriptedAnimationController::DispatchEvents(): the events that wait now,
-// each at its target, with its microtasks run before the next. Each listener
-// runs those that it queues as it returns, while its incumbent is still
-// backed up, as nothing encloses it, and what the dispatch queued otherwise
-// runs after it.
-void AnimationFrameController::DispatchEvents() {
-  std::vector<std::unique_ptr<QueuedEvent>> events;
-  events.swap(events_);
-  const base::WeakPtr<AnimationFrameController> self =
-      weak_factory_.GetWeakPtr();
-  for (const std::unique_ptr<QueuedEvent>& queued : events) {
-    queued->target->DispatchEvent(queued->event.Get());
-    if (!self) {
-      return;
-    }
-    v8::MicrotasksScope::PerformCheckpoint(isolate_);
-  }
 }
 
 // FrameRequestCallbackCollection::ExecuteFrameCallbacks(): the callbacks that

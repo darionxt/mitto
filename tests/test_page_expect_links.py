@@ -111,6 +111,29 @@ _CASES["shadow_root"] = _case(
     ),
     ("end", "<p id=target>light</p><script>log('target'); part();</script>"),
 )
+# A link in a shadow tree that would not load, one of rel=expect or one whose URL may be dangling markup, holds nothing
+# and gets Chrome's warning, whether the parser, a script or its host's insertion connects it. One with no rel loads
+# and gets none.
+_CASES["shadow_links"] = _case(
+    _PRELUDE + _EXPECT,
+    (
+        "t",
+        "<div><template shadowrootmode=open><link rel=expect href=#target blocking=render></template></div>"
+        "<script>"
+        "const host = document.createElement('div'); document.body.append(host);"
+        "const root = host.attachShadow({mode: 'open'});"
+        "const expect = document.createElement('link'); expect.rel = 'expect'; expect.href = '#target';"
+        "expect.setAttribute('blocking', 'render'); root.append(expect);"
+        "const dangling = document.createElement('link'); dangling.rel = 'preload'; dangling.as = 'script';"
+        "dangling.href = '/c\\n<d'; root.append(dangling);"
+        "root.append(document.createElement('link'));"
+        "const later = document.createElement('link'); later.rel = 'expect'; later.href = '#target';"
+        "const other = document.createElement('div'); other.attachShadow({mode: 'open'}).append(later);"
+        "document.body.append(other);"
+        "log('links'); next('end');</script>",
+    ),
+    ("end", "<p id=target></p><script>log('target'); part();</script>"),
+)
 # A link of rel=expect that the parser meets in the body holds nothing, as nothing is added to what blocks rendering
 # once the body is there.
 _CASES["in_body"] = Case(
@@ -146,6 +169,7 @@ _CHROME: dict[str, list[str]] = {
     "missing": ["body", "end", "interactive", "DOMContentLoaded", "complete", "frame, target false"],
     "other_document": ["body", "frame, target false", "target"],
     "quirks_id_set": ["body", "BackCompat", "set", "frame, target false", "end"],
+    "shadow_links": ["body", "links", "target", "frame, target true"],
     "shadow_root": ["body", "shadow true", "target", "frame, target true"],
     "start_tag": ["body", "in target", "frame, target true", "after target"],
 }
@@ -153,6 +177,7 @@ _CHROME: dict[str, list[str]] = {
 # The warnings that Chrome's console said for each case.
 _CHROME_WARNINGS: dict[str, list[str]] = {
     "missing": ['Did not find element expected to be parsed from: <link rel=expect href="#target">'],
+    "shadow_links": ["HTML element <link> is ignored in shadow tree."] * 4,
 }
 
 
