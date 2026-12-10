@@ -32,6 +32,7 @@
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-exception.h"
 #include "v8/include/v8-isolate.h"
+#include "v8/include/v8-local-handle.h"
 #include "v8/include/v8-object.h"
 #include "v8/include/v8-primitive.h"
 #include "v8/include/v8-promise.h"
@@ -589,7 +590,13 @@ class OperatorFromIterableSubscribeDelegate final
 
       abort_algorithm_handle_ = subscriber->Signal()->AddWeakAlgorithm(this);
 
-      while (iterator_.Next(isolate)) {
+      while (true) {
+        // Each step's handles go with it, so that a long iteration keeps no
+        // value or result that the observer let go of.
+        const v8::HandleScope handle_scope(isolate);
+        if (!iterator_.Next(isolate)) {
+          break;
+        }
         CHECK(!try_catch.HasCaught());
 
         subscriber->Next(iterator_.GetValue(isolate).ToLocalChecked());
