@@ -16,6 +16,8 @@
 //
 // Upstream: third_party/blink/renderer/core/dom/observable.cc
 
+#include <stddef.h>
+
 #include <cstdint>
 #include <optional>
 #include <string_view>
@@ -75,6 +77,41 @@ class ScriptValueHolder final
 
  private:
   const v8::TracedReference<v8::Value> value_;
+};
+
+// Values of script on the heap, first in first out. Taking the first leaves
+// its slot empty, where Blink's HeapVector moves the rest, and the empty slots
+// go once they are half of the vector, so that each value costs constant time
+// on average.
+class ScriptValueQueue {
+ public:
+  void Trace(cppgc::Visitor* visitor) const { visitor->Trace(values_); }
+
+  bool empty() const { return head_ == values_.size(); }
+
+  void push_back(v8::Isolate* isolate, v8::Local<v8::Value> value) {
+    values_.push_back(
+        bindings::MakeGarbageCollected<ScriptValueHolder>(isolate, value));
+  }
+
+  v8::Local<v8::Value> TakeFirst(v8::Isolate* isolate) {
+    CHECK(!empty());
+    const v8::Local<v8::Value> value = values_[head_]->Value(isolate);
+    values_.set(head_++, nullptr);
+    if (empty()) {
+      values_.clear();
+      head_ = 0;
+    } else if (head_ * 2 >= values_.size()) {
+      values_.EraseIf([](ScriptValueHolder* holder) { return !holder; });
+      head_ = 0;
+    }
+    return value;
+  }
+
+ private:
+  HeapVector<ScriptValueHolder> values_;
+  // The slot of the first value, before which every slot is empty.
+  size_t head_ = 0;
 };
 
 // The subscribe steps of the Observable that drop() gives.
@@ -1145,8 +1182,7 @@ class OperatorFlatMapSubscribeDelegate final
 
     void Next(v8::Local<v8::Value> value) override {
       if (active_inner_subscription_) {
-        queue_.push_back(bindings::MakeGarbageCollected<ScriptValueHolder>(
-            v8::Isolate::GetCurrent(), value));
+        queue_.push_back(v8::Isolate::GetCurrent(), value);
         return;
       }
 
@@ -1212,11 +1248,8 @@ class OperatorFlatMapSubscribeDelegate final
     // Can run again from within, as the steps above can.
     void InnerObservableCompleted() {
       if (!queue_.empty()) {
-        // Removing the first item moves the rest, as Blink's does.
-        ScriptValueHolder* const front = queue_[0];
-        queue_.EraseIf(
-            [front](ScriptValueHolder* holder) { return holder == front; });
-        FlatMapProcessNextValueSteps(front->Value(v8::Isolate::GetCurrent()));
+        FlatMapProcessNextValueSteps(
+            queue_.TakeFirst(v8::Isolate::GetCurrent()));
         return;
       }
 
@@ -1266,9 +1299,9 @@ class OperatorFlatMapSubscribeDelegate final
     const cppgc::Member<ObservableCallback> mapper_;
 
     // The values that the source gives while an inner subscription is
-    // active, each passed to the mapper in turn. It is on the heap, as the
-    // collector traces it while scripts run (heap_vector.h).
-    HeapVector<ScriptValueHolder> queue_;
+    // active, each passed to the mapper in turn. They are on the heap, as the
+    // collector traces them while scripts run (heap_vector.h).
+    ScriptValueQueue queue_;
 
     bool active_inner_subscription_ = false;
 

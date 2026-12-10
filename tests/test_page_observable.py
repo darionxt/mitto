@@ -791,6 +791,15 @@ AFTER_A_COLLECTION = {
         " c.abort(); return [log, held.active, later.active].join()",
         "value: held,later,false,false",
     ),
+    "flatMap()'s queue keeps the values that only it holds": (
+        "let source; let first; const got = [];"
+        " new Observable((s) => { source = s; }).flatMap((v) => (v === 0 ? new Observable((s) => { first = s; }) : [v]))"
+        ".subscribe({ next: (v) => got.push(v) });"
+        " source.next(0); for (let i = 1; i <= 50; i++) source.next({ i, text: 'v' + i });"
+        " await tick(); gc(); await tick(); first.complete();"
+        " return [got.length, got.every((v, k) => v.i === k + 1 && v.text === 'v' + (k + 1))].join()",
+        "value: 50,true",
+    ),
     "inspect()'s abort callback goes with a subscription that no script reaches": (
         "const c = new AbortController(); const source = new Observable(() => {});"
         " source.inspect({ abort: () => log.push('abort') }).subscribe({}, { signal: c.signal });"
