@@ -16,8 +16,6 @@
 //
 // Upstream: third_party/blink/renderer/core/dom/observable.cc
 
-#include <stddef.h>
-
 #include <cstdint>
 #include <optional>
 #include <string_view>
@@ -33,7 +31,7 @@
 #include "mitto/dom/abort_controller.h"
 #include "mitto/dom/abort_signal.h"
 #include "mitto/dom/execution_context.h"
-#include "mitto/dom/heap_vector.h"
+#include "mitto/dom/heap_deque.h"
 #include "mitto/dom/observable.h"
 #include "mitto/dom/observable_callback.h"
 #include "mitto/dom/observable_internal_observer.h"
@@ -64,7 +62,7 @@ bool IsContextValid(ExecutionContext* script_state) {
   return !ValidContextOf(v8::Isolate::GetCurrent(), script_state).IsEmpty();
 }
 
-// A value of script on the heap, which a HeapVector can hold.
+// A value of script on the heap, which a HeapDeque can hold.
 class ScriptValueHolder final
     : public cppgc::GarbageCollected<ScriptValueHolder> {
  public:
@@ -77,41 +75,6 @@ class ScriptValueHolder final
 
  private:
   const v8::TracedReference<v8::Value> value_;
-};
-
-// Values of script on the heap, first in first out. Taking the first leaves
-// its slot empty, where Blink's HeapVector moves the rest, and the empty slots
-// go once they are half of the vector, so that each value costs constant time
-// on average.
-class ScriptValueQueue {
- public:
-  void Trace(cppgc::Visitor* visitor) const { visitor->Trace(values_); }
-
-  bool empty() const { return head_ == values_.size(); }
-
-  void push_back(v8::Isolate* isolate, v8::Local<v8::Value> value) {
-    values_.push_back(
-        bindings::MakeGarbageCollected<ScriptValueHolder>(isolate, value));
-  }
-
-  v8::Local<v8::Value> TakeFirst(v8::Isolate* isolate) {
-    CHECK(!empty());
-    const v8::Local<v8::Value> value = values_[head_]->Value(isolate);
-    values_.set(head_++, nullptr);
-    if (empty()) {
-      values_.clear();
-      head_ = 0;
-    } else if (head_ * 2 >= values_.size()) {
-      values_.EraseIf([](ScriptValueHolder* holder) { return !holder; });
-      head_ = 0;
-    }
-    return value;
-  }
-
- private:
-  HeapVector<ScriptValueHolder> values_;
-  // The slot of the first value, before which every slot is empty.
-  size_t head_ = 0;
 };
 
 // The subscribe steps of the Observable that drop() gives.
@@ -1182,7 +1145,8 @@ class OperatorFlatMapSubscribeDelegate final
 
     void Next(v8::Local<v8::Value> value) override {
       if (active_inner_subscription_) {
-        queue_.push_back(v8::Isolate::GetCurrent(), value);
+        queue_.push_back(bindings::MakeGarbageCollected<ScriptValueHolder>(
+            v8::Isolate::GetCurrent(), value));
         return;
       }
 
@@ -1249,7 +1213,7 @@ class OperatorFlatMapSubscribeDelegate final
     void InnerObservableCompleted() {
       if (!queue_.empty()) {
         FlatMapProcessNextValueSteps(
-            queue_.TakeFirst(v8::Isolate::GetCurrent()));
+            queue_.TakeFirst()->Value(v8::Isolate::GetCurrent()));
         return;
       }
 
@@ -1300,8 +1264,10 @@ class OperatorFlatMapSubscribeDelegate final
 
     // The values that the source gives while an inner subscription is
     // active, each passed to the mapper in turn. They are on the heap, as the
-    // collector traces them while scripts run (heap_vector.h).
-    ScriptValueQueue queue_;
+    // collector traces them while scripts run (heap_deque.h), in a deque,
+    // which Blink's TODO asks for in place of its HeapVector, whose removal
+    // from the front moves the rest.
+    HeapDeque<ScriptValueHolder> queue_;
 
     bool active_inner_subscription_ = false;
 
