@@ -742,6 +742,58 @@ def test_a_new_document_gets_pagereveal_before_its_first_animation_frame(
     release.cancel()
 
 
+def test_a_frame_s_document_of_no_response_gets_pagereveal(session: mitto.Session, server: _Server) -> None:
+    # A srcdoc, the synchronous about:blank of a new frame, an about:blank that a navigation commits and one that a
+    # traversal makes again each hear pagereveal, as Blink's loader enqueues it for each document that it installs,
+    # and a srcdoc that takes the place of a new frame's synchronous about:blank in its window hears one.
+    server.page("/next", "<p>next")
+    url = server.page("/", "<body>")
+    script = """(async () => {
+      const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+      const seen = [];
+      onmessage = (event) => seen.push(event.data);
+      const listen = (frame, name) => frame.contentWindow.addEventListener('pagereveal', () => seen.push(name));
+      const counting = (name) =>
+        '<script>let n = 0; onpagereveal = () => parent.postMessage("' + name + ' " + (++n), "*");<\\/script>';
+      const s = document.createElement('iframe');
+      s.srcdoc = counting('srcdoc');
+      document.body.appendChild(s);
+      await wait(400);
+      const b = document.createElement('iframe');
+      b.src = 'about:blank';
+      document.body.appendChild(b);
+      listen(b, 'synchronous about:blank');
+      await wait(400);
+      const replaced = document.createElement('iframe');
+      document.body.appendChild(replaced);
+      replaced.srcdoc = counting('srcdoc in its place');
+      await wait(400);
+      const a = document.createElement('iframe');
+      a.src = '/next';
+      document.body.appendChild(a);
+      await wait(400);
+      a.onload = () => listen(a, 'about:blank');
+      a.src = 'about:blank';
+      await wait(400);
+      a.onload = null;
+      a.src = '/next';
+      await wait(400);
+      a.onload = () => listen(a, 'about:blank again');
+      history.back();
+      await wait(800);
+      return seen;
+    })()"""
+
+    with _open_page(session, url) as page:
+        assert page.evaluate(script) == [
+            "srcdoc 1",
+            "synchronous about:blank",
+            "srcdoc in its place 1",
+            "about:blank",
+            "about:blank again",
+        ]
+
+
 def test_location_refuses_a_url_that_does_not_resolve(session: mitto.Session, server: _Server) -> None:
     url = server.page("/", "<body>")
 
