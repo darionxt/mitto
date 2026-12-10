@@ -408,6 +408,35 @@ def test_a_script_that_still_loads_in_an_encoding_that_v8_does_not_stream_is_rev
     ]
 
 
+def test_a_script_whose_404_still_loads_in_an_encoding_that_v8_does_not_stream_sends_no_revalidation(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    # Chrome fails a script's load as its 404 comes, so the second script, 300 ms later, takes nothing stale and sends
+    # no revalidation. Chrome asks the server again then, where a Page's second script takes the first's load, which
+    # still reads the body, a difference that has nothing to do with stale responses, so only revalidations count.
+    held = threading.Event()
+    server.routes["/s.js"] = Route(
+        _SCRIPT,
+        404,
+        headers=[("Content-Type", "text/javascript; charset=shift_jis"), *_STALE],
+        etag='"v1"',
+        body_hold=held,
+    )
+    url = _page(server, "")
+
+    with _open_page(session, url) as page:
+        page.evaluate(
+            f"{_ADD_TWICE}(() => Object.assign(document.createElement('script'), {{src: '/s.js'}}))",
+            timeout=TIMEOUT_SECONDS,
+        )
+        page.evaluate("new Promise((resolve) => setTimeout(resolve, 300))", timeout=TIMEOUT_SECONDS)
+        held.set()
+        entries = _entries(page, 1)
+
+    assert set(_if_none_match(server, "/s.js")) == {None}
+    assert [entry for entry in entries if entry[1] != "script"] == []
+
+
 @pytest.mark.parametrize(
     ("path", "content_type", "make", "initiator"),
     [
