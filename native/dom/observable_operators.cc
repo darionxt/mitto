@@ -17,7 +17,6 @@
 // Upstream: third_party/blink/renderer/core/dom/observable.cc
 
 #include <cstdint>
-#include <deque>
 #include <optional>
 #include <string_view>
 #include <variant>
@@ -32,11 +31,13 @@
 #include "mitto/dom/abort_controller.h"
 #include "mitto/dom/abort_signal.h"
 #include "mitto/dom/execution_context.h"
+#include "mitto/dom/heap_vector.h"
 #include "mitto/dom/observable.h"
 #include "mitto/dom/observable_callback.h"
 #include "mitto/dom/observable_internal_observer.h"
 #include "mitto/dom/subscriber.h"
 #include "third_party/abseil-cpp/absl/functional/overload.h"
+#include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 #include "v8/include/v8-context.h"
@@ -60,6 +61,21 @@ v8::Local<v8::Value> IndexValue(v8::Isolate* isolate, uint64_t index) {
 bool IsContextValid(ExecutionContext* script_state) {
   return !ValidContextOf(v8::Isolate::GetCurrent(), script_state).IsEmpty();
 }
+
+// A value of script on the heap, which a HeapVector can hold.
+class ScriptValueHolder final
+    : public cppgc::GarbageCollected<ScriptValueHolder> {
+ public:
+  ScriptValueHolder(v8::Isolate* isolate, v8::Local<v8::Value> value)
+      : value_(isolate, value) {}
+  v8::Local<v8::Value> Value(v8::Isolate* isolate) const {
+    return value_.Get(isolate);
+  }
+  void Trace(cppgc::Visitor* visitor) const { visitor->Trace(value_); }
+
+ private:
+  const v8::TracedReference<v8::Value> value_;
+};
 
 // The subscribe steps of the Observable that drop() gives.
 class OperatorDropSubscribeDelegate final
@@ -1120,7 +1136,8 @@ class OperatorFlatMapSubscribeDelegate final
 
     void Next(v8::Local<v8::Value> value) override {
       if (active_inner_subscription_) {
-        queue_.emplace_back(v8::Isolate::GetCurrent(), value);
+        queue_.push_back(bindings::MakeGarbageCollected<ScriptValueHolder>(
+            v8::Isolate::GetCurrent(), value));
         return;
       }
 
@@ -1143,9 +1160,7 @@ class OperatorFlatMapSubscribeDelegate final
       visitor->Trace(outer_subscriber_);
       visitor->Trace(script_state_);
       visitor->Trace(mapper_);
-      for (const v8::TracedReference<v8::Value>& value : queue_) {
-        visitor->Trace(value);
-      }
+      visitor->Trace(queue_);
       ObservableInternalObserver::Trace(visitor);
     }
 
@@ -1188,10 +1203,11 @@ class OperatorFlatMapSubscribeDelegate final
     // Can run again from within, as the steps above can.
     void InnerObservableCompleted() {
       if (!queue_.empty()) {
-        const v8::Local<v8::Value> value =
-            queue_.front().Get(v8::Isolate::GetCurrent());
-        queue_.pop_front();
-        FlatMapProcessNextValueSteps(value);
+        // Removing the first item moves the rest, as Blink's does.
+        ScriptValueHolder* const front = queue_[0];
+        queue_.EraseIf(
+            [front](ScriptValueHolder* holder) { return holder == front; });
+        FlatMapProcessNextValueSteps(front->Value(v8::Isolate::GetCurrent()));
         return;
       }
 
@@ -1241,8 +1257,9 @@ class OperatorFlatMapSubscribeDelegate final
     const cppgc::Member<ObservableCallback> mapper_;
 
     // The values that the source gives while an inner subscription is
-    // active, each passed to the mapper in turn.
-    std::deque<v8::TracedReference<v8::Value>> queue_;
+    // active, each passed to the mapper in turn. It is on the heap, as the
+    // collector traces it while scripts run (heap_vector.h).
+    HeapVector<ScriptValueHolder> queue_;
 
     bool active_inner_subscription_ = false;
 
