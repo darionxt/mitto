@@ -170,6 +170,8 @@ _DOCUMENT_SITE_MODE_AND_DESTINATION = {
     "document_script_deferred": ("same-origin", *_NO_CORS_SCRIPT),
     "prefetch": ("same-origin", "no-cors", "empty"),
     "prefetch_cross_site": ("cross-site", "no-cors", "empty"),
+    "preload_track": ("same-origin", "no-cors", "track"),
+    "preload_track_cross_site": ("cross-site", "cors", "track"),
     "navigation_form_get": ("same-origin", *_NAVIGATE),
     "navigation_form_text": ("same-origin", *_NAVIGATE),
     "navigation_form_cross_site": ("cross-site", *_NAVIGATE),

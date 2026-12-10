@@ -24,6 +24,8 @@ pytestmark = pytest.mark.usefixtures("both_apis")
 _CSS = "text/css"
 _JS = "text/javascript"
 _WOFF2 = "font/woff2"
+_VTT = "text/vtt"
+_WEBVTT = b"WEBVTT\n"
 
 # What Chrome for Testing 157 did with the prefetches of _PREFETCHES, from a page of a server.
 _PREFETCH_RECORD = Path(__file__).parent / "data" / "prefetch_cases.json"
@@ -199,6 +201,188 @@ def test_a_preload_fires_load_or_error_at_its_link(session: mitto.Session, serve
 
     # A style sheet fails on an error status, as Blink's CSSStyleSheetResource does.
     assert events == ["load", "error"]
+
+
+def _preload_tracks(links: list[tuple[str, dict[str, str]]]) -> str:
+    """Return a script that adds a link with rel="preload" and as="track" for each href and attributes of `links` and
+    resolves to the event that each fires at its link, or to "none" for one that fires nothing for a second."""
+    return f"""Promise.all({json.dumps(links)}.map(([href, attributes]) => new Promise(resolve => {{
+      const link = Object.assign(document.createElement('link'), {{rel: 'preload', as: 'track'}});
+      for (const [name, value] of Object.entries(attributes)) link.setAttribute(name, value);
+      link.onload = () => resolve('load');
+      link.onerror = () => resolve('error');
+      setTimeout(() => resolve('none'), 1000);
+      link.href = href;
+      document.head.append(link);
+    }})))"""
+
+
+# The path, initiator type and status of each Resource Timing entry of a text track.
+_TRACK_TIMING = """performance.getEntriesByType('resource').filter(entry => entry.name.endsWith('.vtt'))
+  .map(entry => [new URL(entry.name).pathname, entry.initiatorType, entry.responseStatus])"""
+
+
+def _vtt_paths(server: RecordingServer) -> list[str]:
+    return [path for path in server.paths() if path.endswith(".vtt")]
+
+
+def test_a_track_preload_goes_as_a_callers_request_of_the_kind_track_and_loads_whatever_its_status(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    server.route("/found.vtt", _WEBVTT, _VTT)
+    server.routes["/failed.vtt"] = Route(b"failed", 500, [("Content-Type", "text/plain")])
+    url = server.page("/", "<p>tracks</p>")
+
+    with _open_page(session, url) as page:
+        events = page.evaluate(
+            _preload_tracks([("found.vtt", {}), ("missing.vtt", {}), ("failed.vtt", {})]), timeout=TIMEOUT_SECONDS
+        )
+        timing = page.evaluate(_TRACK_TIMING)
+
+    # A text track takes any status, as Blink's RawResource::FetchTextTrack() asks with
+    # ShouldIgnoreHTTPStatusCodeErrors(), so Chrome for Testing 157 fired load at each link.
+    assert events == ["load", "load", "load"]
+    assert sorted(timing) == [["/failed.vtt", "link", 500], ["/found.vtt", "link", 200], ["/missing.vtt", "link", 404]]
+    session.get(server.url("/found.vtt"), kind="track", initiator=url)
+    page_lines, caller_lines = server.headers_of("/found.vtt")
+    assert page_lines == caller_lines
+    assert _value(page_lines, "Accept") == "*/*"
+    assert _value(page_lines, "Sec-Fetch-Mode") == "no-cors"
+    assert _value(page_lines, "Sec-Fetch-Dest") == "track"
+
+
+def test_a_track_preload_with_crossorigin_goes_in_cors_mode_and_fails_without_the_servers_leave(
+    session: mitto.Session, server: RecordingServer, other: RecordingServer
+) -> None:
+    other.route("/open.vtt", _WEBVTT, _VTT, [("Access-Control-Allow-Origin", "*")])
+    other.route("/closed.vtt", _WEBVTT, _VTT)
+    other.route("/opaque.vtt", _WEBVTT, _VTT)
+    url = server.page("/", "<p>tracks</p>")
+
+    with _open_page(session, url) as page:
+        events = page.evaluate(
+            _preload_tracks(
+                [
+                    (other.url("/open.vtt"), {"crossorigin": "anonymous"}),
+                    (other.url("/closed.vtt"), {"crossorigin": "anonymous"}),
+                    (other.url("/opaque.vtt"), {}),
+                ]
+            ),
+            timeout=TIMEOUT_SECONDS,
+        )
+        timing = page.evaluate(_TRACK_TIMING)
+
+    # As in Chrome for Testing 157, whose entries show no status of an opaque response or of one that CORS refused.
+    assert events == ["load", "error", "load"]
+    assert sorted(timing) == [["/closed.vtt", "link", 0], ["/opaque.vtt", "link", 0], ["/open.vtt", "link", 200]]
+    session.get(other.url("/open.vtt"), kind="track", mode="cors", credentials="same-origin", initiator=url)
+    page_lines, caller_lines = other.headers_of("/open.vtt")
+    assert page_lines == caller_lines
+    assert _value(page_lines, "Origin") == server.origin
+    (closed_lines,) = other.headers_of("/closed.vtt")
+    assert _value(closed_lines, "Sec-Fetch-Mode") == "cors"
+    (opaque_lines,) = other.headers_of("/opaque.vtt")
+    assert _value(opaque_lines, "Origin") is None
+    assert _value(opaque_lines, "Sec-Fetch-Mode") == "no-cors"
+    assert other.preflights == []
+
+
+def test_a_track_preload_goes_only_for_webvtts_type_and_a_matching_media(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    for path in ("/plain.vtt", "/upper.vtt", "/parameter.vtt", "/empty.vtt", "/print.vtt"):
+        server.route(path, _WEBVTT, _VTT)
+    url = server.page("/", "<p>tracks</p>")
+
+    with _open_page(session, url) as page:
+        events = page.evaluate(
+            _preload_tracks(
+                [
+                    ("plain.vtt", {"type": "text/plain"}),
+                    ("upper.vtt", {"type": "TEXT/VTT"}),
+                    ("parameter.vtt", {"type": "text/vtt; charset=utf-8"}),
+                    ("empty.vtt", {"type": ""}),
+                    ("print.vtt", {"media": "print"}),
+                ]
+            ),
+            timeout=TIMEOUT_SECONDS,
+        )
+        warnings = [message.text for message in page.console_messages if message.level == "warning"]
+
+    # MIMETypeRegistry::IsSupportedTextTrackMIMEType() takes text/vtt in any case and nothing else, not even with a
+    # parameter, as Chrome for Testing 157 showed, which warned of each type that it did not take.
+    assert events == ["none", "load", "none", "load", "none"]
+    assert sorted(_vtt_paths(server)) == ["/empty.vtt", "/upper.vtt"]
+    assert warnings == ["<link rel=preload> has an unsupported `type` value"] * 2
+
+
+@pytest.mark.parametrize(
+    ("header", "event", "level", "outcome"),
+    [
+        ("Content-Security-Policy", "error", "error", "The action has been blocked."),
+        (
+            "Content-Security-Policy-Report-Only",
+            "load",
+            "info",
+            "The policy is report-only, so the violation has been logged but no further action has been taken.",
+        ),
+    ],
+)
+def test_media_src_holds_a_track_preload(
+    session: mitto.Session, server: RecordingServer, header: str, event: str, level: str, outcome: str
+) -> None:
+    server.route("/held.vtt", _WEBVTT, _VTT)
+    url = server.page(
+        "/",
+        "<script>window.violations = [];"
+        "document.addEventListener('securitypolicyviolation',"
+        " e => violations.push([e.effectiveDirective, e.blockedURI, e.disposition]));</script>",
+        [(header, "media-src 'none'")],
+    )
+
+    with _open_page(session, url) as page:
+        events = page.evaluate(_preload_tracks([("held.vtt", {})]), timeout=TIMEOUT_SECONDS)
+        violations = page.evaluate("violations")
+        console = [[message.level, message.text] for message in page.console_messages]
+
+    # As Blink's CSP checks a text track's request context, TRACK, against media-src, which Chrome for Testing 157 did.
+    held = server.url("/held.vtt")
+    assert events == [event]
+    assert violations == [["media-src", held, "enforce" if event == "error" else "report"]]
+    assert console == [
+        [
+            level,
+            f"Loading media from  '{held}' violates the following Content Security Policy directive: "
+            f"\"media-src 'none'\". {outcome}",
+        ]
+    ]
+    assert _vtt_paths(server) == ([] if event == "error" else ["/held.vtt"])
+
+
+def test_the_scanner_fetches_a_track_preload_of_the_markup_whatever_its_type_and_a_later_link_takes_it(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    for path in ("/track.vtt", "/plain.vtt"):
+        server.route(path, _WEBVTT, _VTT, [("Cache-Control", "no-store")])
+    url = server.page(
+        "/",
+        '<link rel="preload" as="track" href="track.vtt">'
+        '<link rel="preload" as="track" href="plain.vtt" type="text/plain"'
+        " onload=\"window.plain = 'load'\" onerror=\"window.plain = 'error'\">",
+    )
+
+    with _open_page(session, url) as page:
+        assert server.wait_for_path("/plain.vtt")
+        events = page.evaluate(_preload_tracks([("track.vtt", {})]), timeout=TIMEOUT_SECONDS)
+        plain = page.evaluate("window.plain ?? 'none'")
+        warnings = [message.text for message in page.console_messages if message.level == "warning"]
+
+    # The later link takes the preload of the URL, and Blink's scanner checks no type of a text track, so it fetches the
+    # one that the link then refuses, which fires nothing, as Chrome for Testing 157 did.
+    assert events == ["load"]
+    assert plain == "none"
+    assert sorted(_vtt_paths(server)) == ["/plain.vtt", "/track.vtt"]
+    assert warnings == ["<link rel=preload> has an unsupported `type` value"]
 
 
 def test_a_fetch_keeps_a_loading_preload_whose_link_goes_in_the_same_task(

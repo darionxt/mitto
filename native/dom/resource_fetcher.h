@@ -21,6 +21,7 @@
 // Boston, MA 02110-1301, USA.
 //
 // Copyright 2023 The Chromium Authors
+// Copyright 2018 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -32,6 +33,7 @@
 //
 // Upstream: third_party/blink/renderer/platform/loader/fetch/resource_fetcher.cc
 // Upstream: third_party/blink/renderer/platform/loader/fetch/resource_request_utils.cc
+// Upstream: third_party/blink/renderer/core/loader/preload_helper.cc
 
 #ifndef MITTO_DOM_RESOURCE_FETCHER_H_
 #define MITTO_DOM_RESOURCE_FETCHER_H_
@@ -140,9 +142,7 @@ struct FetchParameters {
   bool upgrade_if_insecure = false;
 };
 
-// PreloadHelper::GetResourceTypeFromAsAttribute(), of what a Page fetches,
-// for a lower-case `as`: track, which Blink preloads too, has no Request Kind
-// yet, a Known Gap.
+// PreloadHelper::GetResourceTypeFromAsAttribute(), for a lower-case `as`.
 std::optional<ResourceType> ResourceTypeFromAsAttribute(std::u16string_view as);
 
 class ResourceFetcher final : public cppgc::GarbageCollected<ResourceFetcher> {

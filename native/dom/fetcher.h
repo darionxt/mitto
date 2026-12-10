@@ -140,6 +140,8 @@ enum class FetchDestination {
   // embed_image.
   kObject,
   kEmbed,
+  // A text track, of the Request Kind track.
+  kTrack,
 };
 
 // The Fetch Standard's request mode, of those that a page's requests have.

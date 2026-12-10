@@ -21,6 +21,7 @@
 // Boston, MA 02110-1301, USA.
 //
 // Copyright 2023 The Chromium Authors
+// Copyright 2018 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 
@@ -86,6 +87,7 @@ FetchPriority TypeToPriority(ResourceType type) {
       return FetchPriority::kHigh;
     case ResourceType::kImage:
     case ResourceType::kSVGDocument:
+    case ResourceType::kTextTrack:
       return FetchPriority::kLow;
     case ResourceType::kLinkPrefetch:
       return FetchPriority::kVeryLow;
@@ -160,6 +162,8 @@ ContentSecurityPolicy::RequestContext RequestContextOf(
       return RequestContext::kPrefetch;
     case ResourceType::kXSLStyleSheet:
       return RequestContext::kXslt;
+    case ResourceType::kTextTrack:
+      return RequestContext::kTrack;
   }
   NOTREACHED();
 }
@@ -206,6 +210,8 @@ FetchDestination DestinationOf(ResourceType type) {
       return FetchDestination::kPrefetch;
     case ResourceType::kXSLStyleSheet:
       return FetchDestination::kXslt;
+    case ResourceType::kTextTrack:
+      return FetchDestination::kTrack;
   }
 }
 
@@ -220,6 +226,7 @@ std::pair<FetchMode, FetchCredentialsMode> KindModes(ResourceType type) {
     case ResourceType::kCSSStyleSheet:
     case ResourceType::kScript:
     case ResourceType::kLinkPrefetch:
+    case ResourceType::kTextTrack:
       return {FetchMode::kNoCors, FetchCredentialsMode::kInclude};
     case ResourceType::kFont:
     case ResourceType::kRaw:
@@ -242,6 +249,7 @@ bool IsLoadEventBlockingResourceType(ResourceType type) {
     case ResourceType::kScript:
     case ResourceType::kRaw:
     case ResourceType::kLinkPrefetch:
+    case ResourceType::kTextTrack:
       return false;
   }
 }
@@ -375,6 +383,9 @@ std::optional<ResourceType> ResourceTypeFromAsAttribute(
   }
   if (as == u"fetch") {
     return ResourceType::kRaw;
+  }
+  if (as == u"track") {
+    return ResourceType::kTextTrack;
   }
   return std::nullopt;
 }

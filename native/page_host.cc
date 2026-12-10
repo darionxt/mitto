@@ -304,6 +304,7 @@ constexpr auto kRequestKindNames =
         {"embed", PageRequestKind::kEmbed},
         {"object_image", PageRequestKind::kObjectImage},
         {"embed_image", PageRequestKind::kEmbedImage},
+        {"track", PageRequestKind::kTrack},
     });
 constexpr std::string_view kWithBodySuffix = "_with_body";
 // The line of a hyperlink's ping that says where the link was followed from.

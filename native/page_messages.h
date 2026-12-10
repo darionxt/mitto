@@ -464,6 +464,9 @@ enum class PageRequestKind : uint8_t {
   // as an image element's.
   kObjectImage = 22,
   kEmbedImage = 23,
+  // A text track, to the destination track, which a link preloads, as
+  // Blink's RawResource::FetchTextTrack() asks for it.
+  kTrack = 24,
 };
 
 // Whether `kind` is that of a frame's navigation, an iframe's, an object's or

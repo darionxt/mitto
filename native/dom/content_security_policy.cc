@@ -917,6 +917,9 @@ std::optional<CSPDirectiveName> GetDirectiveTypeFromRequestContextType(
 
     case RequestContext::kPrefetch:
       return CSPDirectiveName::kDefaultSrc;
+
+    case RequestContext::kTrack:
+      return CSPDirectiveName::kMediaSrc;
   }
   NOTREACHED();
 }

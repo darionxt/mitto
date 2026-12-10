@@ -23,6 +23,7 @@
 // Boston, MA 02110-1301, USA.
 //
 // Copyright 2024 The Chromium Authors
+// Copyright 2018 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 
@@ -51,8 +52,10 @@ constexpr int kHttpResponseCodeFailure = -379;
 
 // Resource::ShouldIgnoreHTTPStatusCodeErrors(): an image takes any status.
 bool IgnoresHttpStatusErrors(ResourceType type) {
-  // ImageResource's and RawResource's ShouldIgnoreHTTPStatusCodeErrors().
-  return type == ResourceType::kImage || type == ResourceType::kRaw;
+  // ImageResource's and RawResource's ShouldIgnoreHTTPStatusCodeErrors(), a
+  // text track's too.
+  return type == ResourceType::kImage || type == ResourceType::kRaw ||
+         type == ResourceType::kTextTrack;
 }
 
 // Whether `feature` is on for the Page, or on, its setting for stable, with
@@ -165,7 +168,11 @@ void Resource::ResponseReceived(FetchResponseHead head, std::string mime_type) {
 }
 
 void Resource::AppendData(const std::string& bytes) {
-  body_ += bytes;
+  // PreloadHelper::StartPreload() fetches a text track with
+  // kDoNotBufferData, and nothing in a Page reads one, so its body goes.
+  if (type_ != ResourceType::kTextTrack) {
+    body_ += bytes;
+  }
   for (ResourceClient* client : clients_.ToVector()) {
     if (client) {
       client->DataReceived(*this);
@@ -184,12 +191,13 @@ void Resource::Finish(int net_error) {
     net_error = kHttpResponseCodeFailure;
   }
   // Resource::CheckResourceIntegrity(), of Resource::Data(), which a fetch
-  // preload leaves empty, as PreloadHelper streams it, and a prefetch, which
-  // Chrome's PrefetchURLLoader drains in the browser.
+  // or a track preload leaves empty, as PreloadHelper streams it, and a
+  // prefetch, which Chrome's PrefetchURLLoader drains in the browser.
   if (!net_error) {
     passed_unencoded_digests_ = CheckUnencodedDigests(
         response_.unencoded_digests,
-        type_ == ResourceType::kRaw || type_ == ResourceType::kLinkPrefetch
+        type_ == ResourceType::kRaw || type_ == ResourceType::kTextTrack ||
+                type_ == ResourceType::kLinkPrefetch
             ? std::string_view()
             : std::string_view(body_));
     // Then the metadata that the request captured, which a preload takes

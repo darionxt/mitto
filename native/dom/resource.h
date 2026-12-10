@@ -23,6 +23,7 @@
 // Boston, MA 02110-1301, USA.
 //
 // Copyright 2024 The Chromium Authors
+// Copyright 2018 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -34,6 +35,7 @@
 // Upstream: third_party/blink/renderer/platform/loader/fetch/resource.cc
 // Upstream: third_party/blink/renderer/core/loader/resource/image_resource.cc
 // Upstream: third_party/blink/renderer/core/loader/resource/svg_document_resource.cc
+// Upstream: third_party/blink/renderer/core/loader/preload_helper.cc
 
 #ifndef MITTO_DOM_RESOURCE_H_
 #define MITTO_DOM_RESOURCE_H_
@@ -80,6 +82,9 @@ enum class ResourceType {
   // The other document that an SVG use element names, an image's request in
   // mode same-origin.
   kSVGDocument,
+  // A text track, which a link with rel preload and as track asks for, as
+  // Blink's RawResource::FetchTextTrack() does, of the Request Kind track.
+  kTextTrack,
 };
 
 // Blink's ResourceStatus.

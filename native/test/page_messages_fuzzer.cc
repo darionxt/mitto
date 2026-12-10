@@ -121,11 +121,13 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
                 ((frame->request.kind == mitto::PageRequestKind::kNavigation ||
                   frame->request.kind == mitto::PageRequestKind::kIframe) &&
                  frame->request.method == "POST" && frame->request.body));
-          // An object's or an embed's image goes as an image element's: in
-          // mode no-cors with credentials, or in mode cors with them or with
-          // those of the same origin.
+          // An object's or an embed's image goes as an image element's, and a
+          // text track as a media element's resource: in mode no-cors with
+          // credentials, or in mode cors with them or with those of the same
+          // origin.
           CHECK((frame->request.kind != mitto::PageRequestKind::kObjectImage &&
-                 frame->request.kind != mitto::PageRequestKind::kEmbedImage) ||
+                 frame->request.kind != mitto::PageRequestKind::kEmbedImage &&
+                 frame->request.kind != mitto::PageRequestKind::kTrack) ||
                 (frame->request.mode == mitto::PageRequestMode::kCors
                      ? frame->request.credentials !=
                            mitto::PageCredentialsMode::kOmit
