@@ -45,7 +45,8 @@ class WindowTasks {
 
   // FrameScheduler's frozen queues, as the back/forward cache freezes
   // `window`: a task whose turn comes while frozen does not run, and waits
-  // among the window's held tasks until it comes back.
+  // among the window's held tasks until it comes back, but for one of the
+  // frame's lifecycle control, whose queue does not freeze.
   void Freeze(ExecutionContext& window);
   void Resume();
 
