@@ -35,9 +35,9 @@
 #include "mitto/dom/observable.h"
 #include "mitto/dom/observable_callback.h"
 #include "mitto/dom/observable_internal_observer.h"
+#include "mitto/dom/script_value_holder.h"
 #include "mitto/dom/subscriber.h"
 #include "third_party/abseil-cpp/absl/functional/overload.h"
-#include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 #include "v8/include/v8-context.h"
@@ -46,7 +46,6 @@
 #include "v8/include/v8-local-handle.h"
 #include "v8/include/v8-object.h"
 #include "v8/include/v8-primitive.h"
-#include "v8/include/v8-traced-handle.h"
 
 namespace mitto {
 
@@ -61,21 +60,6 @@ v8::Local<v8::Value> IndexValue(v8::Isolate* isolate, uint64_t index) {
 bool IsContextValid(ExecutionContext* script_state) {
   return !ValidContextOf(v8::Isolate::GetCurrent(), script_state).IsEmpty();
 }
-
-// A value of script on the heap, which a HeapDeque can hold.
-class ScriptValueHolder final
-    : public cppgc::GarbageCollected<ScriptValueHolder> {
- public:
-  ScriptValueHolder(v8::Isolate* isolate, v8::Local<v8::Value> value)
-      : value_(isolate, value) {}
-  v8::Local<v8::Value> Value(v8::Isolate* isolate) const {
-    return value_.Get(isolate);
-  }
-  void Trace(cppgc::Visitor* visitor) const { visitor->Trace(value_); }
-
- private:
-  const v8::TracedReference<v8::Value> value_;
-};
 
 // The subscribe steps of the Observable that drop() gives.
 class OperatorDropSubscribeDelegate final
