@@ -142,9 +142,7 @@ struct FetchParameters {
   bool upgrade_if_insecure = false;
 };
 
-// PreloadHelper::GetResourceTypeFromAsAttribute(), of what a Page fetches,
-// for a lower-case `as`: track, which Blink preloads too, has no Request Kind
-// yet, a Known Gap.
+// PreloadHelper::GetResourceTypeFromAsAttribute(), for a lower-case `as`.
 std::optional<ResourceType> ResourceTypeFromAsAttribute(std::u16string_view as);
 
 class ResourceFetcher final : public cppgc::GarbageCollected<ResourceFetcher> {
