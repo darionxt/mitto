@@ -6366,9 +6366,8 @@ void PageHost::OnTraversalRequest(const PageTraversalRequest& traversal,
     Refuse("a frame's traversal to a stored document");
     return;
   }
-  // A document that the Page made has no request to repeat, which the Page
-  // knows of its entry: one at a URL that document.open() gave it goes
-  // nowhere, with no traversal request.
+  // A document that the Page made has no request to repeat, and the Page
+  // asks for none: it traverses to its entry with type 72 of kind 7.
   if (found->second.local) {
     Refuse("a traversal through the Session to a document that the Page made");
     return;

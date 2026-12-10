@@ -241,13 +241,15 @@ constexpr base::TimeDelta kLoadingGracePeriod = base::Seconds(60);
 constexpr int kNetOk = 0;
 constexpr int kNetErrorAborted = -3;
 
-// MaybeDispatchNavigateEventForCrossDocumentTraversal(): the navigate event
-// of a frame's traversal to `target`, another document's entry, of
-// `target_origin`, for an entry of the document's origin, which the page can
-// neither cancel nor intercept.
-void DispatchNavigateEventOfFrameTraversal(Window& window,
-                                           const HistoryItem& target,
-                                           const url::Origin& target_origin) {
+// The navigate event of a frame's traversal to `target`, another document's
+// entry, of `target_origin`, as Chrome's
+// MaybeDispatchNavigateEventForCrossDocumentTraversal() dispatches it: only for
+// an entry of the document's origin, and one that the page can neither cancel
+// nor intercept.
+void MaybeDispatchNavigateEventForCrossDocumentTraversal(
+    Window& window,
+    const HistoryItem& target,
+    const url::Origin& target_origin) {
   if (!window.HasContext() ||
       !window.GetDocument().GetOrigin().IsSameOriginWith(target_origin)) {
     return;
@@ -2272,7 +2274,7 @@ void PageFrame::BeginDataUrlNavigation(const NavigationRequest& request,
   provisional_request_ = request;
   ++provisional_request_serial_;
   if (traversal) {
-    TakeLocalTraversal(*traversal);
+    KeepLocalTraversal(*traversal);
   } else {
     navigation_began_at_ask_ = Top().traversal_asks_;
   }
@@ -2366,7 +2368,7 @@ bool PageFrame::BeginBlobUrlNavigation(const NavigationRequest& request,
   provisional_request_ = request;
   ++provisional_request_serial_;
   if (traversal) {
-    TakeLocalTraversal(*traversal);
+    KeepLocalTraversal(*traversal);
   } else {
     navigation_began_at_ask_ = Top().traversal_asks_;
   }
@@ -3111,8 +3113,10 @@ bool PageFrame::BeginFrameTraversal(scoped_refptr<FrameNavigationEntry> entry,
   traversal.same_document_entry = entry->same_document_entry();
   traversal.referrer_policy = entry->referrer_policy();
   traversal.url = target.url.spec();
-  // A document that the Page made has no request for the Session to repeat:
-  // its entry, at a URL that document.open() gave it, goes nowhere.
+  // The Session repeats only a request that it made: an entry of a document
+  // that the Page made, at a URL that document.open() and a navigation within
+  // the document gave it, goes nowhere, where Chrome's browser loads that URL
+  // from the network, a Known Gap.
   if (traversal.record == kNoDocument || entry->local_state() ||
       !target.url.SchemeIsHTTPOrHTTPS() ||
       traversal.url.size() > kMaxPayloadSize - kTraversalOverhead ||
@@ -3161,7 +3165,7 @@ bool PageFrame::BeginFrameTraversal(scoped_refptr<FrameNavigationEntry> entry,
   provisional_->SetNumber(runner_->requests().StartTraversal(
       std::move(traversal), *provisional_, FrameBrowsingInstance()));
   KeepNavigationNumber();
-  DispatchNavigateEventOfFrameTraversal(window, target, target_origin);
+  MaybeDispatchNavigateEventForCrossDocumentTraversal(window, target, target_origin);
   return true;
 }
 
@@ -3208,7 +3212,7 @@ bool PageFrame::BeginSrcdocTraversal(scoped_refptr<FrameNavigationEntry> entry,
       parent_window->IsolatedByDocumentPolicy();
   CancelLocalNavigation();
   BeginLocalDocumentNavigation(request, entry, index);
-  DispatchNavigateEventOfFrameTraversal(window, target, target_origin);
+  MaybeDispatchNavigateEventForCrossDocumentTraversal(window, target, target_origin);
   return true;
 }
 
@@ -3251,7 +3255,7 @@ bool PageFrame::BeginLocalTraversal(scoped_refptr<FrameNavigationEntry> entry,
       BeginDataUrlNavigation(request, &traversal);
     }
   }
-  DispatchNavigateEventOfFrameTraversal(window, target, target_origin);
+  MaybeDispatchNavigateEventForCrossDocumentTraversal(window, target, target_origin);
   return true;
 }
 
@@ -3305,7 +3309,7 @@ void PageFrame::CancelLocalTraversalAnswer() {
   local_traversal_answer_.reset();
 }
 
-void PageFrame::TakeLocalTraversal(const LocalTraversal& traversal) {
+void PageFrame::KeepLocalTraversal(const LocalTraversal& traversal) {
   traversal_item_ = traversal.entry->item();
   traversal_index_ = traversal.index;
   traversal_record_ = traversal.entry->record();

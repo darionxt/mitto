@@ -987,7 +987,7 @@ class PageFrame final : public NavigationClient, public Frame {
   // later task, if it still waits then.
   void PostAnswerLocalUrl(uint64_t number);
   // Makes `traversal` the traversal of the data: or blob: URL that waits.
-  void TakeLocalTraversal(const LocalTraversal& traversal);
+  void KeepLocalTraversal(const LocalTraversal& traversal);
   // The frame's entry that a traversal went to, and the index of its entry,
   // none for no traversal.
   struct TraversedEntry {

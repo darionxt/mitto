@@ -10,6 +10,7 @@ loads the iframe's srcdoc with its parent's policies as they are now and the bas
 
 import base64
 import http.server
+import json
 import threading
 import urllib.parse
 from collections.abc import Iterator
@@ -364,14 +365,14 @@ def test_a_frame_s_about_blank_comes_back_with_the_policy_that_its_csp_attribute
     script = f"""
       const frame = await frameAt('/next', null);
       const set = (value) => value === null ? frame.removeAttribute('csp') : frame.setAttribute('csp', value);
-      set({"null" if before is None else repr(before)});
+      set({json.dumps(before)});
       frame.src = 'about:blank';
       await wait(400);
       const first = await image(frame.contentDocument);
       frame.removeAttribute('csp');
       frame.src = '/next';
       await wait(400);
-      set({"null" if after is None else repr(after)});
+      set({json.dumps(after)});
       history.back();
       await wait(800);
       return [first, await image(frame.contentDocument), frame.contentDocument.URL];

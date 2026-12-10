@@ -2781,6 +2781,10 @@ _RECORDS_RELEASED = 281
 _LOCAL_TRAVERSAL = 7
 _DATA_URL_SOURCE = 5
 _ERROR_PAGE_SOURCE = 4
+# The kinds of type 72 of a data: URL, of a blob: URL and of one that names no Blob.
+_DATA_URL_KIND = 1
+_BLOB_URL_KIND = 3
+_BLOB_URL_NOT_FOUND_KIND = 5
 
 
 def _local_traversal(session: _Session) -> tuple[int, int, list[int]]:
@@ -2843,6 +2847,23 @@ def _messages_until(session: _Session, call: int, script: str, done: Callable[[l
         elif message_type not in {_LOADED, _RECORDS_RELEASED, _CONSOLE}:
             seen.append((message_type, payload))
     return result
+
+
+def _messages_while(session: _Session, call: int, script: str) -> tuple[str, list[tuple[int, bytes]]]:
+    """Run `script` as `call`, and return its result as JSON and the messages that came before it, but for the frames'
+    loads and the records that the Page releases."""
+    seen: list[tuple[int, bytes]] = []
+
+    def keep(messages: list[tuple[int, bytes]]) -> bool:
+        seen[:] = messages
+        return True
+
+    return _messages_until(session, call, script, keep), seen
+
+
+def _local_navigation_kinds(messages: list[tuple[int, bytes]]) -> list[int]:
+    """Return the kind of each type 72 among `messages`."""
+    return [payload[16] for message_type, payload in messages if message_type == _ABOUT_BLANK_NAVIGATION]
 
 
 def _data_url_documents(session: _Session) -> list[tuple[int, str]]:
@@ -2909,8 +2930,9 @@ def test_a_page_takes_only_an_end_of_net_ok_or_err_aborted_for_a_local_traversal
 
 def test_a_page_sends_no_local_traversal_for_a_blob_url_revoked_since(session: _Session) -> None:
     # The Page resolves a blob: URL as its frame's traversal starts, as Chrome's browser does: one revoked since fails
-    # at once as a navigation to it does, with type 72 of kind 5, and the frame commits Chrome's error page in the
-    # entry, with no traversal for the Session to answer.
+    # at once as a navigation to it does, with type 72 of kind 5 that the frame's document starts with no policies, as
+    # the traversal takes nothing of an initiator, and the frame commits Chrome's error page in the entry, with no
+    # traversal for the Session to answer, so the data: URL's entry is still the next one.
     session.start()
     _loaded(session)
     script = """
@@ -2926,25 +2948,35 @@ def test_a_page_sends_no_local_traversal_for_a_blob_url_revoked_since(session: _
         URL.revokeObjectURL(url);
         history.back();
         await wait(300);
-        return history.length;
+        const length = history.length;
+        history.forward();
+        await wait(300);
+        return length;
       })()
     """
-    seen: list[tuple[int, bytes]] = []
+    result, seen = _messages_while(session, 1, script)
 
-    def keep(messages: list[tuple[int, bytes]]) -> bool:
-        seen[:] = messages
-        return True
-
-    assert _messages_until(session, 1, script, keep) == "2"
-    # A blob: URL's start, a data: URL's, then the blob: URL that names no Blob.
-    assert [payload[16] for message_type, payload in seen if message_type == _ABOUT_BLANK_NAVIGATION] == [3, 1, 5]
-    assert [document[8] for document in session.documents][-1] == _ERROR_PAGE_SOURCE
+    assert result == "2"
+    local_navigations = [payload for message_type, payload in seen if message_type == _ABOUT_BLANK_NAVIGATION]
+    assert [payload[16] for payload in local_navigations] == [
+        _BLOB_URL_KIND,
+        _DATA_URL_KIND,
+        _BLOB_URL_NOT_FOUND_KIND,
+        _LOCAL_TRAVERSAL,
+    ]
+    not_found = local_navigations[2]
+    assert not_found[8:16] == not_found[:8]
+    assert not_found[17:21] == bytes(4)
+    assert session.documents[-1][8] == _ERROR_PAGE_SOURCE
+    # The traversal forward from the error page goes to the data: URL's entry, which the error page did not prune.
+    assert local_navigations[3][21:-8] == b"data:text/html,b"
 
 
 def test_a_page_sends_no_traversal_request_for_an_entry_of_a_document_that_it_made(session: _Session) -> None:
     # An about:blank that document.open() gave the opener's URL, whose fragment then made an entry of that URL: the
     # Session has no request of the document to repeat, so the frame's traversal to that entry goes nowhere, with no
-    # type 280, and no kind 7, which only an entry at its document's own URL takes.
+    # type 280, and no kind 7, which only an entry at its document's own URL takes, a Known Gap where Chrome's browser
+    # loads the URL from the network.
     session.start()
     _loaded(session)
     script = """
@@ -2965,18 +2997,10 @@ def test_a_page_sends_no_traversal_request_for_an_entry_of_a_document_that_it_ma
         return history.length;
       })()
     """
-    seen: list[tuple[int, bytes]] = []
-
-    def keep(messages: list[tuple[int, bytes]]) -> bool:
-        seen[:] = messages
-        return True
-
-    result = _messages_until(session, 1, script, keep)
+    result, seen = _messages_while(session, 1, script)
 
     assert _TRAVERSAL_REQUEST not in [message_type for message_type, _ in seen]
-    assert _LOCAL_TRAVERSAL not in [
-        payload[16] for message_type, payload in seen if message_type == _ABOUT_BLANK_NAVIGATION
-    ]
+    assert _LOCAL_TRAVERSAL not in _local_navigation_kinds(seen)
     assert result == "3"
     # The frame keeps the data: URL's document, the last that the Page told of.
     assert session.documents[-1][8] == _DATA_URL_SOURCE
