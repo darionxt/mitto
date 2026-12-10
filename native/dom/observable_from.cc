@@ -309,6 +309,11 @@ class OperatorFromAsyncIterableSubscribeDelegate final
         // Set |nextPromise| to a promise rejected with |nextRecord|'s
         // [[Value]].
         ApplyFromContext(isolate, exception, "from");
+        // Reading the error's message may have run the page's script, which
+        // termination may have stopped.
+        if (isolate->IsExecutionTerminating()) {
+          return;
+        }
         next_promise = bindings::RejectedPromise(isolate, exception);
       } else {
         // "Otherwise, if |nextRecord| is normal completion, then set
