@@ -6367,7 +6367,9 @@ void PageHost::OnTraversalRequest(const PageTraversalRequest& traversal,
     return;
   }
   // A document that the Page made has no request to repeat, and the Page
-  // asks for none: it traverses to its entry with type 72 of kind 7.
+  // asks for none: it traverses to the entry of its own URL with type 72 of
+  // kind 7, and to an entry at another URL, which document.open() and a
+  // navigation within the document gave it, not at all.
   if (found->second.local) {
     Refuse("a traversal through the Session to a document that the Page made");
     return;

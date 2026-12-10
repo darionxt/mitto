@@ -243,9 +243,9 @@ constexpr int kNetErrorAborted = -3;
 
 // The navigate event of a frame's traversal to `target`, another document's
 // entry, of `target_origin`, as Chrome's
-// MaybeDispatchNavigateEventForCrossDocumentTraversal() dispatches it: only for
-// an entry of the document's origin, and one that the page can neither cancel
-// nor intercept.
+// NavigationRequest::MaybeDispatchNavigateEventForCrossDocumentTraversal()
+// dispatches it: only for an entry of the document's origin, and one that the
+// page can neither cancel nor intercept.
 void MaybeDispatchNavigateEventForCrossDocumentTraversal(
     Window& window,
     const HistoryItem& target,
@@ -3165,7 +3165,8 @@ bool PageFrame::BeginFrameTraversal(scoped_refptr<FrameNavigationEntry> entry,
   provisional_->SetNumber(runner_->requests().StartTraversal(
       std::move(traversal), *provisional_, FrameBrowsingInstance()));
   KeepNavigationNumber();
-  MaybeDispatchNavigateEventForCrossDocumentTraversal(window, target, target_origin);
+  MaybeDispatchNavigateEventForCrossDocumentTraversal(window, target,
+                                                      target_origin);
   return true;
 }
 
@@ -3212,7 +3213,8 @@ bool PageFrame::BeginSrcdocTraversal(scoped_refptr<FrameNavigationEntry> entry,
       parent_window->IsolatedByDocumentPolicy();
   CancelLocalNavigation();
   BeginLocalDocumentNavigation(request, entry, index);
-  MaybeDispatchNavigateEventForCrossDocumentTraversal(window, target, target_origin);
+  MaybeDispatchNavigateEventForCrossDocumentTraversal(window, target,
+                                                      target_origin);
   return true;
 }
 
@@ -3255,7 +3257,8 @@ bool PageFrame::BeginLocalTraversal(scoped_refptr<FrameNavigationEntry> entry,
       BeginDataUrlNavigation(request, &traversal);
     }
   }
-  MaybeDispatchNavigateEventForCrossDocumentTraversal(window, target, target_origin);
+  MaybeDispatchNavigateEventForCrossDocumentTraversal(window, target,
+                                                      target_origin);
   return true;
 }
 

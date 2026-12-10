@@ -1696,8 +1696,8 @@ struct FrameFromPage {
   std::string same_document_url;
   // kAboutBlankNavigation: the document that started it, or for kTraversal
   // the entry's record, what it is, how many of the initiator's policies, the
-  // first, its document takes, the URL of a blob: one and of a traversal, and
-  // a traversal's number.
+  // first, its document takes, the URL of a blob: one and of kTraversal, and
+  // kTraversal's number.
   uint64_t about_blank_initiator = kNoDocument;
   PageLocalNavigationKind local_navigation_kind =
       PageLocalNavigationKind::kAboutBlank;

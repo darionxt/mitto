@@ -2778,13 +2778,14 @@ def test_a_page_takes_mixed_content_of_a_frames_navigation_only_until_its_end(se
 
 _ABOUT_BLANK_NAVIGATION = 72
 _RECORDS_RELEASED = 281
+# The kinds of type 72: a data: URL, the end of one that waited, a blob: URL, one that names no Blob, and a traversal.
+_LOCAL_DATA_URL = 1
+_LOCAL_ENDED = 2
+_LOCAL_BLOB_URL = 3
+_LOCAL_BLOB_URL_NOT_FOUND = 5
 _LOCAL_TRAVERSAL = 7
 _DATA_URL_SOURCE = 5
 _ERROR_PAGE_SOURCE = 4
-# The kinds of type 72 of a data: URL, of a blob: URL and of one that names no Blob.
-_DATA_URL_KIND = 1
-_BLOB_URL_KIND = 3
-_BLOB_URL_NOT_FOUND_KIND = 5
 
 
 def _local_traversal(session: _Session) -> tuple[int, int, list[int]]:
@@ -2833,9 +2834,14 @@ def _local_traversal(session: _Session) -> tuple[int, int, list[int]]:
     return *traversal, kinds
 
 
-def _messages_until(session: _Session, call: int, script: str, done: Callable[[list[tuple[int, bytes]]], bool]) -> str:
+def _messages_until(
+    session: _Session,
+    call: int,
+    script: str,
+    done: Callable[[list[tuple[int, bytes]]], bool] = lambda _: True,
+) -> tuple[str, list[tuple[int, bytes]]]:
     """Run `script` as `call`, and return its result as JSON once it has come and `done` holds of the messages that
-    came meanwhile, but for the frames' loads and the records that the Page releases."""
+    came meanwhile, but for the frames' loads and the records that the Page releases, with those messages."""
     session.send(_EVALUATE, struct.pack("<Q", call) + script.encode())
     seen: list[tuple[int, bytes]] = []
     result: str | None = None
@@ -2846,19 +2852,7 @@ def _messages_until(session: _Session, call: int, script: str, done: Callable[[l
             result = payload[9:].decode()
         elif message_type not in {_LOADED, _RECORDS_RELEASED, _CONSOLE}:
             seen.append((message_type, payload))
-    return result
-
-
-def _messages_while(session: _Session, call: int, script: str) -> tuple[str, list[tuple[int, bytes]]]:
-    """Run `script` as `call`, and return its result as JSON and the messages that came before it, but for the frames'
-    loads and the records that the Page releases."""
-    seen: list[tuple[int, bytes]] = []
-
-    def keep(messages: list[tuple[int, bytes]]) -> bool:
-        seen[:] = messages
-        return True
-
-    return _messages_until(session, call, script, keep), seen
+    return result, seen
 
 
 def _local_navigation_kinds(messages: list[tuple[int, bytes]]) -> list[int]:
@@ -2884,18 +2878,14 @@ def test_a_page_commits_a_frames_local_traversal_only_once_the_session_answers_i
     # the document again, with the entry's record as what started it, and ERR_ABORTED, for a record that the Session
     # let go of, leaves the frame where it is, as the Page goes on.
     number, record, kinds = _local_traversal(session)
-    assert kinds == [1, 1]
+    assert kinds == [_LOCAL_DATA_URL, _LOCAL_DATA_URL]
     before = _data_url_documents(session)
     assert [url for _, url in before] == ["data:text/html,a", "data:text/html,b"]
 
     _end(session, number, net_error)
 
-    assert (
-        _messages_until(
-            session, 2, "new Promise((resolve) => setTimeout(() => resolve(history.length), 300))", lambda _: True
-        )
-        == "2"
-    )
+    result, _ = _messages_until(session, 2, "new Promise((resolve) => setTimeout(() => resolve(history.length), 300))")
+    assert result == "2"
     after = _data_url_documents(session)[len(before) :]
     assert after == ([(record, "data:text/html,a")] if net_error == 0 else [])
 
@@ -2954,16 +2944,16 @@ def test_a_page_sends_no_local_traversal_for_a_blob_url_revoked_since(session: _
         return length;
       })()
     """
-    result, seen = _messages_while(session, 1, script)
+    result, seen = _messages_until(session, 1, script)
 
     assert result == "2"
-    local_navigations = [payload for message_type, payload in seen if message_type == _ABOUT_BLANK_NAVIGATION]
-    assert [payload[16] for payload in local_navigations] == [
-        _BLOB_URL_KIND,
-        _DATA_URL_KIND,
-        _BLOB_URL_NOT_FOUND_KIND,
+    assert _local_navigation_kinds(seen) == [
+        _LOCAL_BLOB_URL,
+        _LOCAL_DATA_URL,
+        _LOCAL_BLOB_URL_NOT_FOUND,
         _LOCAL_TRAVERSAL,
     ]
+    local_navigations = [payload for message_type, payload in seen if message_type == _ABOUT_BLANK_NAVIGATION]
     not_found = local_navigations[2]
     assert not_found[8:16] == not_found[:8]
     assert not_found[17:21] == bytes(4)
@@ -2997,7 +2987,7 @@ def test_a_page_sends_no_traversal_request_for_an_entry_of_a_document_that_it_ma
         return history.length;
       })()
     """
-    result, seen = _messages_while(session, 1, script)
+    result, seen = _messages_until(session, 1, script)
 
     assert _TRAVERSAL_REQUEST not in [message_type for message_type, _ in seen]
     assert _LOCAL_TRAVERSAL not in _local_navigation_kinds(seen)
@@ -3013,23 +3003,17 @@ def test_a_page_lets_a_local_traversal_go_with_its_frame(session: _Session) -> N
     # navigations of the frame meanwhile are ignored, as Chrome's browser ignores them while a traversal runs.
     number, _, _ = _local_traversal(session)
     before = _data_url_documents(session)
-    seen: list[tuple[int, bytes]] = []
 
     def let_go(messages: list[tuple[int, bytes]]) -> bool:
-        seen[:] = messages
-        return (_CANCEL, struct.pack("<Q", number)) in messages and any(
-            message_type == _ABOUT_BLANK_NAVIGATION for message_type, _ in messages
-        )
+        return (_CANCEL, struct.pack("<Q", number)) in messages and bool(_local_navigation_kinds(messages))
 
-    _messages_until(session, 2, "f.src = 'data:text/html,c'; f.remove(); 2", let_go)
-    # The end, kind 2, of what the Session took for the traversal, and no other local navigation.
-    assert [payload[16] for message_type, payload in seen if message_type == _ABOUT_BLANK_NAVIGATION] == [2]
+    _, seen = _messages_until(session, 2, "f.src = 'data:text/html,c'; f.remove(); 2", let_go)
+    # The end of what the Session took for the traversal, and no other local navigation.
+    assert _local_navigation_kinds(seen) == [_LOCAL_ENDED]
     _end(session, number, 0)
 
-    assert (
-        _messages_until(session, 3, "new Promise((resolve) => setTimeout(() => resolve('alive'), 300))", lambda _: True)
-        == '"alive"'
-    )
+    result, _ = _messages_until(session, 3, "new Promise((resolve) => setTimeout(() => resolve('alive'), 300))")
+    assert result == '"alive"'
     assert _data_url_documents(session) == before
 
 
