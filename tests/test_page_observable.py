@@ -650,6 +650,15 @@ FLATTENING = {
             "d 4|sub d|d done|down d|complete"
         ),
     ),
+    "flatMap() gives a queue of 300 values in order, once the inner Observable before them completes": (
+        "let source; let first; const got = [];"
+        " new Observable((s) => { source = s; }).flatMap((v) => (v === 0 ? new Observable((s) => { first = s; }) : [v]))"
+        ".subscribe({ next: (v) => got.push(v), complete: () => got.push('complete') });"
+        " source.next(0); for (let i = 1; i <= 300; i++) source.next(i); source.complete(); log.push(got.length);"
+        " first.complete();"
+        " return [log, got.length, got.slice(0, -1).every((v, i) => v === i + 1), got.at(-1)].join('|')",
+        "value: 0|301|true|complete",
+    ),
     "flatMap() and switchMap() convert what the mapper gives as from() does": (
         _OUTCOME + " const run = async (op) => [await outcome(Observable.from([1, 2])[op]((v, i) => [v, v * 10, i])),"
         " await outcome(Observable.from([1, 2])[op]((v) => Promise.resolve(v + 'p'))),"
