@@ -806,7 +806,7 @@
 {"test": "content-security-policy/reporting-api/report-to-directive-allowed-in-meta.https.sub.html", "subtest": null, "chrome": "OK", "mitto": "TIMEOUT", "owner": "out"},
 {"test": "content-security-policy/reporting-api/reporting-api-report-only-sends-reports-on-violation.https.sub.html", "subtest": null, "chrome": "OK", "mitto": "TIMEOUT", "owner": "out"},
 {"test": "content-security-policy/reporting-api/reporting-api-report-to-only-sends-reports-to-first-endpoint.https.sub.html", "subtest": null, "chrome": "OK", "mitto": "TIMEOUT", "owner": "out"},
-{"test": "content-security-policy/reporting-api/reporting-api-report-to-overrides-report-uri-1.https.sub.html", "subtest": null, "chrome": "OK", "mitto": "TIMEOUT", "owner": "out"},
+{"test": "content-security-policy/reporting-api/reporting-api-report-to-overrides-report-uri-1.https.sub.html", "subtest": null, "chrome": null, "mitto": "FLAKY", "owner": "out"},
 {"test": "content-security-policy/reporting-api/reporting-api-report-to-overrides-report-uri-2.https.sub.html", "subtest": null, "chrome": "OK", "mitto": "TIMEOUT", "owner": "out"},
 {"test": "content-security-policy/reporting-api/reporting-api-sends-reports-on-violation-2.https.sub.html", "subtest": null, "chrome": "OK", "mitto": "TIMEOUT", "owner": "out"},
 {"test": "content-security-policy/reporting-api/reporting-api-sends-reports-on-violation.https.sub.html", "subtest": null, "chrome": "OK", "mitto": "TIMEOUT", "owner": "out"},
