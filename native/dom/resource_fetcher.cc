@@ -781,6 +781,7 @@ Resource* ResourceFetcher::RequestUpgradedResource(
     existing = CachedResource(params.url, params.type);
   }
   if (existing && CanUse(*existing, params)) {
+    const bool matches_preload = existing->IsUnusedPreload();
     if (existing->IsUnusedPreload() && !params.is_link_preload) {
       // A speculative preload takes it and leaves it unused, as
       // MatchPreload() returns it before it marks it.
@@ -800,8 +801,15 @@ Resource* ResourceFetcher::RequestUpgradedResource(
       existing->SetIsLinkPreload(true);
     }
     // RevalidationPolicy::kUse: a resource whose response has gone stale,
-    // though stale-while-revalidate lets it be used, is revalidated.
-    if (existing->ShouldRevalidateStaleResponse()) {
+    // though stale-while-revalidate lets it be used, is revalidated. Blink's
+    // load fails at a status of 400 or more that the resource does not
+    // ignore, as ResourceLoader::DidReceiveResponse() has it, and its memory
+    // cache then loads it again, where a Page's load still reads the body;
+    // a preload that failed so stays one that a request takes, and
+    // revalidates.
+    if (existing->ShouldRevalidateStaleResponse() &&
+        (matches_preload || existing->HttpStatus() < 400 ||
+         existing->ShouldIgnoreHTTPStatusCodeErrors())) {
       ScheduleStaleRevalidate(*existing);
     }
     existing->SetLastAsked(++asks_);

@@ -437,6 +437,42 @@ def test_a_script_whose_404_still_loads_in_an_encoding_that_v8_does_not_stream_s
     assert [entry for entry in entries if entry[1] != "script"] == []
 
 
+@pytest.mark.parametrize("held", [False, True], ids=["after-it-failed", "while-it-loads"])
+def test_a_style_sheet_that_takes_a_stale_preload_whose_404_failed_it_sends_a_revalidation(
+    session: mitto.Session, server: RecordingServer, held: bool
+) -> None:
+    # A preload that a status failed stays one that a request takes, as Blink's HandleLoaderError() keeps it, so the
+    # style sheet takes its stale 404 and sends a revalidation, both once the preload has failed and 300 ms after it
+    # starts while its body is held. Chrome counts none of a 404's body and sends its revalidation with no
+    # If-None-Match, as its HTTP cache never got the body, where a Page reads it all, so only the requests' count and
+    # the entries' kinds and statuses are checked.
+    hold = threading.Event()
+    server.routes["/c.css"] = Route(
+        b"p {}", 404, headers=[("Content-Type", "text/css"), *_STALE], etag='"c1"', body_hold=hold if held else None
+    )
+    url = _page(server, "")
+    preload = "Object.assign(document.createElement('link'), {rel: 'preload', as: 'style', href: '/c.css'})"
+    sheet = "Object.assign(document.createElement('link'), {rel: 'stylesheet', href: '/c.css'})"
+    add_in_turn = f"""new Promise((resolve) => {{
+  const link = {preload};
+  link.onload = link.onerror = resolve;
+  document.head.append(link);
+}}).then(() => document.head.append({sheet}))"""
+    add_while_held = f"""new Promise((resolve) => {{
+  document.head.append({preload});
+  setTimeout(() => {{ document.head.append({sheet}); resolve(); }}, 300);
+}})"""
+
+    with _open_page(session, url) as page:
+        page.evaluate(add_while_held if held else add_in_turn, timeout=TIMEOUT_SECONDS)
+        revalidated = _wait_for_count(server, "/c.css", 2)
+        hold.set()
+        entries = _entries(page, 2)
+
+    assert revalidated
+    assert [[entry[0], entry[1], entry[4]] for entry in entries] == [["/c.css", "link", 404], ["/c.css", "other", 404]]
+
+
 @pytest.mark.parametrize(
     ("path", "content_type", "make", "initiator"),
     [

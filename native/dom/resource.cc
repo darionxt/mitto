@@ -302,12 +302,6 @@ bool Resource::ShouldRevalidateStaleResponse() const {
   if (IsLoading() && StreamerHoldsResponse()) {
     return false;
   }
-  // ResourceLoader::DidReceiveResponse() fails Blink's load at a status of 400
-  // or more that the resource does not ignore, so no request takes it then,
-  // where a Page's still reads the body.
-  if (HttpStatus() >= 400 && !ShouldIgnoreHTTPStatusCodeErrors()) {
-    return false;
-  }
   const CacheControlDirectives cache_control = ParseCacheControlDirectives(
       HeaderField(response_.headers, "cache-control"));
   // CacheControlStaleWhileRevalidate(): none, or a negative one, is 0.
