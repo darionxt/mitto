@@ -183,6 +183,7 @@ class Navigator final : public bindings::ScriptWrappable {
   NavigatorUAData* UserAgentData() const;
   // The window's Web Locks, made the first time.
   mitto::LockManager* Locks();
+  mitto::LockManager* GetLocksIfExists() const { return locks_.Get(); }
   int32_t MaxTouchPoints() const;
   std::optional<std::u16string> DoNotTrack() const;
   // [SameObject], each made the first time a page asks.

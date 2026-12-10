@@ -141,6 +141,7 @@
 #include "mitto/dom/fetcher.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/history_item.h"
+#include "mitto/dom/lock_service.h"
 #include "mitto/dom/navigation_client.h"
 #include "mitto/dom/navigation_rate_limiter.h"
 #include "mitto/dom/permissions_policy_state.h"
@@ -499,12 +500,20 @@ class PageFrame final : public NavigationClient, public Frame {
   // Runs the events of the current document, `document`, as the cache takes
   // it and the next one commits in `next_browsing_instance`, where the browser
   // has it as `leaving` says while it hides and in the cache while it freezes.
-  // Returns whether it goes into the cache: a listener may keep it out after
-  // all, which unloads it with no more events, as Chrome evicts it once it has
-  // stored it.
+  // Its Web Locks have it in the cache as it hides unless `hides_active`, as
+  // Chrome's browser has it but for a new page of the same site, which commits
+  // in the same process. Returns whether it goes into the cache: a listener
+  // may keep it out after all, which unloads it with no more events, as Chrome
+  // evicts it once it has stored it.
   bool LeaveForBackForwardCache(Document& document,
                                 uint64_t next_browsing_instance,
-                                Leaving leaving);
+                                Leaving leaving,
+                                bool hides_active);
+  // The back/forward cache keeps the document of `window`, or no longer does:
+  // once it does, who asks for a lock that the window holds evicts it.
+  // `stay` is its stay as the lock service has it.
+  void SetLocksInactive(Window& window, scoped_refptr<LockStay> stay);
+  static void SetLocksActive(Window& window, scoped_refptr<LockStay> stay);
   // Whether the browser ignores what the old document asks as it leaves, which
   // lets it go if the cache has it already.
   bool IgnoresLeavingDocument();
@@ -567,6 +576,8 @@ class PageFrame final : public NavigationClient, public Frame {
   void EndRestore();
   // Freezes what runs in `stored`'s context, which waits until it thaws.
   static void Freeze(StoredDocument& stored);
+  // Frames come again to the restored document `document`.
+  void ResumeAnimationFrames(uint64_t document);
 
   // Makes a new context, whose window has an empty document at `url`, the
   // response of navigation `navigation`, in place of the current one, tells
@@ -1125,6 +1136,9 @@ class PageFrame final : public NavigationClient, public Frame {
   bool replacement_has_record_ = false;
   // The records that the Session keeps for the history.
   std::set<uint64_t> held_records_;
+  // The stay of the document that LeaveForBackForwardCache() leaves, as the
+  // lock service has it, which StoreDocument() takes.
+  scoped_refptr<LockStay> leaving_lock_stay_;
   // The documents that the back/forward cache keeps, the newest first, and
   // the one that the traversal that waits may restore, which stays until
   // the traversal ends.

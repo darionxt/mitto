@@ -649,6 +649,19 @@ v8::Local<v8::Promise> LockManager::Query(
   return resolver->GetPromise();
 }
 
+void LockManager::SetInactive(scoped_refptr<LockStay> stay,
+                              base::RepeatingClosure evict) {
+  LockService::Get().SetInactive(client_id_, std::move(stay), std::move(evict));
+}
+
+void LockManager::SetActive(scoped_refptr<LockStay> stay) {
+  LockService::Get().SetActive(client_id_, std::move(stay));
+}
+
+bool LockManager::Reactivate(LockStay& stay) {
+  return LockService::Get().Reactivate(client_id_, stay);
+}
+
 // LockManager::ContextDestroyed(): the requests are cancelled, and the locks
 // let go, each as its pipe closes.
 void LockManager::ContextDestroyed() {
