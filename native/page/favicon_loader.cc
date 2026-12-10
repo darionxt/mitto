@@ -9,6 +9,18 @@
 // Copyright (C) 2008, 2009, 2011, 2012 Google Inc. All rights reserved.
 // Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies)
 // Copyright (C) Research In Motion Limited 2010-2011. All rights reserved.
+// Copyright (C) 1998, 1999 Torben Weis <weis@kde.org>
+//                     1999 Lars Knoll <knoll@kde.org>
+//                     1999 Antti Koivisto <koivisto@kde.org>
+//                     2000 Simon Hausmann <hausmann@kde.org>
+//                     2000 Stefan Schimanski <1Stein@gmx.de>
+//                     2001 George Staikos <staikos@kde.org>
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
+// rights reserved.
+// Copyright (C) 2005 Alexey Proskuryakov <ap@nypop.com>
+// Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
+// Copyright (C) 2008 Eric Seidel <eric@webkit.org>
+// Copyright (C) 2008 Google Inc.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -55,6 +67,7 @@
 //
 // Copyright 2012 The Chromium Authors
 // Copyright 2015 The Chromium Authors
+// Copyright 2016 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 
