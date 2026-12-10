@@ -230,6 +230,10 @@ class OperatorFromAsyncIterableSubscribeDelegate final
       // "If |iteratorRecord| is a throw completion, then run |subscriber|'s
       // error() method, given |iteratorRecord|'s [[Value]]."
       if (try_catch.HasCaught()) {
+        // A worker's forced termination unwinds, with nothing more run.
+        if (!try_catch.CanContinue()) {
+          return;
+        }
         // Don't ApplyContextToException(), because FromIterable() might return
         // a user-defined exception, which we shouldn't modify.
         subscriber->Error(script_state_.Get(), TakeException(try_catch));
@@ -295,6 +299,10 @@ class OperatorFromAsyncIterableSubscribeDelegate final
       if (try_catch.HasCaught()) {
         // Assert: |iteratorRecord|'s [[Done]] is true.
         CHECK(is_done_because_exception_was_thrown);
+        // A worker's forced termination unwinds, with no promise made for it.
+        if (!try_catch.CanContinue()) {
+          return;
+        }
 
         const v8::Local<v8::Value> exception = TakeException(try_catch);
         // Set |nextPromise| to a promise rejected with |nextRecord|'s
@@ -428,6 +436,9 @@ class OperatorFromAsyncIterableSubscribeDelegate final
       if (!iterator_result
                ->Get(context, bindings::ToV8StringFromUtf8(isolate, "done"))
                .ToLocal(&done)) {
+        if (!try_catch.CanContinue()) {
+          return {};
+        }
         const v8::Local<v8::Value> exception = TakeException(try_catch);
         delegate_->ClearAbortAlgorithm();
         subscriber->Error(script_state, exception);
@@ -449,6 +460,9 @@ class OperatorFromAsyncIterableSubscribeDelegate final
       if (!iterator_result
                ->Get(context, bindings::ToV8StringFromUtf8(isolate, "value"))
                .ToLocal(&next_value)) {
+        if (!try_catch.CanContinue()) {
+          return {};
+        }
         const v8::Local<v8::Value> exception = TakeException(try_catch);
         delegate_->ClearAbortAlgorithm();
         subscriber->Error(script_state, exception);
@@ -542,6 +556,10 @@ class OperatorFromIterableSubscribeDelegate final
       iterator_ = ScriptIterator::FromIterable(isolate, v8_iterable,
                                                ScriptIterator::Kind::kSync);
       if (try_catch.HasCaught()) {
+        // A worker's forced termination unwinds, with nothing more run.
+        if (!try_catch.CanContinue()) {
+          return;
+        }
         // Don't ApplyContextToException(), because FromIterable() might return
         // a user-defined exception, which we shouldn't modify.
         subscriber->Error(script_state, TakeException(try_catch));
@@ -585,6 +603,9 @@ class OperatorFromIterableSubscribeDelegate final
       // loop will break, and we'll need to catch any exceptions here and
       // properly report the error to the `subscriber`.
       if (try_catch.HasCaught()) {
+        if (!try_catch.CanContinue()) {
+          return;
+        }
         // Don't ApplyContextToException(), because Next() might return
         // a user-defined exception, which we shouldn't modify.
         ClearAbortAlgorithm();

@@ -250,6 +250,10 @@ class AsyncFromSyncIteratorRejectFunction final : public ScriptFunction {
       IteratorCloseForThrowCompletion(isolate, context,
                                       sync_iterator_.Get(isolate));
     }
+    // A worker's forced termination, which return() may have met, unwinds.
+    if (isolate->IsExecutionTerminating()) {
+      return;
+    }
     isolate->ThrowException(info[0]);
   }
 
@@ -528,8 +532,12 @@ v8::MaybeLocal<v8::Promise> ScriptIterator::CloseAsync(
   // To close an async iterator<T> |iterator|, with reason |reason|:
   // https://webidl.spec.whatwg.org/#async-iterator-close
   v8::TryCatch try_catch(isolate);
-  auto reject_with_caught_exception = [&]() {
+  // A worker's forced termination gives no promise and unwinds.
+  auto reject_with_caught_exception = [&]() -> v8::MaybeLocal<v8::Promise> {
     DCHECK(try_catch.HasCaught());
+    if (!try_catch.CanContinue()) {
+      return {};
+    }
     return RejectedPromise(isolate, TakeException(try_catch));
   };
 
