@@ -986,10 +986,17 @@ class PageFrame final : public NavigationClient, public Frame {
   // Answers the data: or blob: URL's navigation numbered `number` from a
   // later task, if it still waits then.
   void PostAnswerLocalUrl(uint64_t number);
-  // Takes the frame's entry and the index of the traversal of a data: or
-  // blob: URL that waits, which its error page commits in.
-  std::pair<scoped_refptr<FrameNavigationEntry>, std::optional<size_t>>
-  TakeTraversalEntry();
+  // Makes `traversal` the traversal of the data: or blob: URL that waits.
+  void TakeLocalTraversal(const LocalTraversal& traversal);
+  // The frame's entry that a traversal went to, and the index of its entry,
+  // none for no traversal.
+  struct TraversedEntry {
+    scoped_refptr<FrameNavigationEntry> entry;
+    std::optional<size_t> index;
+  };
+  // Takes the entry of the traversal of a data: or blob: URL that waits,
+  // which its error page commits in.
+  TraversedEntry TakeTraversalEntry();
   // Gives the loader of the data: or blob: URL's navigation numbered
   // `number`, if it still waits, its response.
   void AnswerLocalUrl(uint64_t number);

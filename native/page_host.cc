@@ -638,8 +638,7 @@ constexpr std::string_view kCredentialedSubresourceBlocked =
 // The warning of Chrome's browser for a download that a sandbox withholds,
 // which UseCounterPageLoadMetricsObserver gives as it records
 // kDownloadInSandbox.
-// Upstream:
-// components/page_load_metrics/browser/observers/use_counter_page_load_metrics_observer.cc
+// Upstream: components/page_load_metrics/browser/observers/use_counter_page_load_metrics_observer.cc
 constexpr std::string_view kDownloadInSandbox =
     "Download is disallowed. The frame initiating or instantiating the "
     "download is sandboxed, but the flag \u2018allow-downloads\u2019 is not "
@@ -1052,8 +1051,7 @@ std::string MimeTypeOf(const RequestEvent& event) {
 
 // The characters that separate and trim the parts of a Content-Security-Policy,
 // which are not base::kWhitespaceASCII: a vertical tab is not among them.
-// Upstream:
-// services/network/public/cpp/content_security_policy/content_security_policy.cc
+// Upstream: services/network/public/cpp/content_security_policy/content_security_policy.cc
 constexpr std::string_view kCspWhitespace =
     base::as_string_view(base::kInfraAsciiWhitespace);
 
@@ -1078,8 +1076,7 @@ std::vector<std::string_view> SplitPolicy(std::string_view input,
 // directive counts, as the parser ignores a duplicate, and one whose value has
 // a character that no directive value may have, such as one that is not ASCII,
 // sandboxes nothing.
-// Upstream:
-// services/network/public/cpp/content_security_policy/content_security_policy.cc
+// Upstream: services/network/public/cpp/content_security_policy/content_security_policy.cc
 // Upstream: services/network/public/cpp/web_sandbox_flags.cc
 bool PolicySandboxesOrigin(std::string_view policy) {
   for (const std::string_view directive : SplitPolicy(policy, ";")) {
@@ -1110,8 +1107,7 @@ bool PolicySandboxesOrigin(std::string_view policy) {
 // document's origin, which gives Chrome's document of it an opaque origin, as
 // the browser's policy container takes the response's sandbox flags. A
 // report-only policy sandboxes nothing.
-// Upstream:
-// services/network/public/cpp/content_security_policy/content_security_policy.cc
+// Upstream: services/network/public/cpp/content_security_policy/content_security_policy.cc
 bool SandboxesOrigin(std::string_view headers) {
   for (const std::string_view line : base::SplitStringPieceUsingSubstr(
            headers, "\r\n", base::KEEP_WHITESPACE, base::SPLIT_WANT_NONEMPTY)) {
@@ -6370,13 +6366,11 @@ void PageHost::OnTraversalRequest(const PageTraversalRequest& traversal,
     Refuse("a frame's traversal to a stored document");
     return;
   }
-  // A document that the Page made has no request to repeat: its entry, at a
-  // URL that document.open() gave it, goes nowhere.
+  // A document that the Page made has no request to repeat, which the Page
+  // knows of its entry: one at a URL that document.open() gave it goes
+  // nowhere, with no traversal request.
   if (found->second.local) {
-    PageResponseEnded ended;
-    ended.number = traversal.number;
-    ended.net_error = net::ERR_ABORTED;
-    channel_->Send(EncodeResponseEnded(ended));
+    Refuse("a traversal through the Session to a document that the Page made");
     return;
   }
   // An entry of the navigation goes with the policy of its own request, which

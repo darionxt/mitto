@@ -241,6 +241,25 @@ constexpr base::TimeDelta kLoadingGracePeriod = base::Seconds(60);
 constexpr int kNetOk = 0;
 constexpr int kNetErrorAborted = -3;
 
+// MaybeDispatchNavigateEventForCrossDocumentTraversal(): the navigate event
+// of a frame's traversal to `target`, another document's entry, of
+// `target_origin`, for an entry of the document's origin, which the page can
+// neither cancel nor intercept.
+void DispatchNavigateEventOfFrameTraversal(Window& window,
+                                           const HistoryItem& target,
+                                           const url::Origin& target_origin) {
+  if (!window.HasContext() ||
+      !window.GetDocument().GetOrigin().IsSameOriginWith(target_origin)) {
+    return;
+  }
+  Navigation::NavigateParams params;
+  params.url = target.url;
+  params.load_type = FrameLoadType::kBackForward;
+  params.destination_item = &target;
+  params.cross_document = true;
+  window.Navigation()->DispatchNavigateEvent(params);
+}
+
 bool IsOriginSandboxed(SandboxFlags sandbox) {
   return (sandbox & SandboxFlags::kOrigin) != SandboxFlags::kNone;
 }
@@ -258,8 +277,7 @@ url::Origin SandboxedOrigin(const url::Origin& origin, SandboxFlags sandbox) {
 // directive of each of its Content-Security-Policies, the one that its parent
 // requires of it among them, as the browser's policy container has it. The
 // parser leaves a report-only policy and a meta element's without one.
-// Upstream:
-// content/browser/renderer_host/navigation_policy_container_builder.cc
+// Upstream: content/browser/renderer_host/navigation_policy_container_builder.cc
 SandboxFlags SandboxToCommit(
     SandboxFlags frame_sandbox,
     const std::vector<network::ContentSecurityPolicy>& policies) {
@@ -2254,10 +2272,7 @@ void PageFrame::BeginDataUrlNavigation(const NavigationRequest& request,
   provisional_request_ = request;
   ++provisional_request_serial_;
   if (traversal) {
-    traversal_item_ = traversal->entry->item();
-    traversal_index_ = traversal->index;
-    traversal_record_ = traversal->entry->record();
-    traversal_entry_ = traversal->entry;
+    TakeLocalTraversal(*traversal);
   } else {
     navigation_began_at_ask_ = Top().traversal_asks_;
   }
@@ -2351,10 +2366,7 @@ bool PageFrame::BeginBlobUrlNavigation(const NavigationRequest& request,
   provisional_request_ = request;
   ++provisional_request_serial_;
   if (traversal) {
-    traversal_item_ = traversal->entry->item();
-    traversal_index_ = traversal->index;
-    traversal_record_ = traversal->entry->record();
-    traversal_entry_ = traversal->entry;
+    TakeLocalTraversal(*traversal);
   } else {
     navigation_began_at_ask_ = Top().traversal_asks_;
   }
@@ -3099,7 +3111,10 @@ bool PageFrame::BeginFrameTraversal(scoped_refptr<FrameNavigationEntry> entry,
   traversal.same_document_entry = entry->same_document_entry();
   traversal.referrer_policy = entry->referrer_policy();
   traversal.url = target.url.spec();
-  if (traversal.record == kNoDocument || !target.url.SchemeIsHTTPOrHTTPS() ||
+  // A document that the Page made has no request for the Session to repeat:
+  // its entry, at a URL that document.open() gave it, goes nowhere.
+  if (traversal.record == kNoDocument || entry->local_state() ||
+      !target.url.SchemeIsHTTPOrHTTPS() ||
       traversal.url.size() > kMaxPayloadSize - kTraversalOverhead ||
       !IsNavigationAllowed() || IgnoresLeavingDocument() ||
       leaving_ == Leaving::kStays ||
@@ -3146,17 +3161,7 @@ bool PageFrame::BeginFrameTraversal(scoped_refptr<FrameNavigationEntry> entry,
   provisional_->SetNumber(runner_->requests().StartTraversal(
       std::move(traversal), *provisional_, FrameBrowsingInstance()));
   KeepNavigationNumber();
-  // MaybeDispatchNavigateEventForCrossDocumentTraversal(): for an entry of
-  // the document's origin, which the page can neither cancel nor intercept.
-  if (window.HasContext() &&
-      document.GetOrigin().IsSameOriginWith(target_origin)) {
-    Navigation::NavigateParams params;
-    params.url = target.url;
-    params.load_type = FrameLoadType::kBackForward;
-    params.destination_item = &target;
-    params.cross_document = true;
-    window.Navigation()->DispatchNavigateEvent(params);
-  }
+  DispatchNavigateEventOfFrameTraversal(window, target, target_origin);
   return true;
 }
 
@@ -3203,17 +3208,7 @@ bool PageFrame::BeginSrcdocTraversal(scoped_refptr<FrameNavigationEntry> entry,
       parent_window->IsolatedByDocumentPolicy();
   CancelLocalNavigation();
   BeginLocalDocumentNavigation(request, entry, index);
-  // MaybeDispatchNavigateEventForCrossDocumentTraversal(): for an entry of
-  // the document's origin, which the page can neither cancel nor intercept.
-  if (window.HasContext() &&
-      document.GetOrigin().IsSameOriginWith(target_origin)) {
-    Navigation::NavigateParams params;
-    params.url = target.url;
-    params.load_type = FrameLoadType::kBackForward;
-    params.destination_item = &target;
-    params.cross_document = true;
-    window.Navigation()->DispatchNavigateEvent(params);
-  }
+  DispatchNavigateEventOfFrameTraversal(window, target, target_origin);
   return true;
 }
 
@@ -3256,17 +3251,7 @@ bool PageFrame::BeginLocalTraversal(scoped_refptr<FrameNavigationEntry> entry,
       BeginDataUrlNavigation(request, &traversal);
     }
   }
-  // MaybeDispatchNavigateEventForCrossDocumentTraversal(): for an entry of
-  // the document's origin, which the page can neither cancel nor intercept.
-  if (window.HasContext() &&
-      document.GetOrigin().IsSameOriginWith(target_origin)) {
-    Navigation::NavigateParams params;
-    params.url = target.url;
-    params.load_type = FrameLoadType::kBackForward;
-    params.destination_item = &target;
-    params.cross_document = true;
-    window.Navigation()->DispatchNavigateEvent(params);
-  }
+  DispatchNavigateEventOfFrameTraversal(window, target, target_origin);
   return true;
 }
 
@@ -3320,25 +3305,30 @@ void PageFrame::CancelLocalTraversalAnswer() {
   local_traversal_answer_.reset();
 }
 
-std::pair<scoped_refptr<FrameNavigationEntry>, std::optional<size_t>>
-PageFrame::TakeTraversalEntry() {
-  scoped_refptr<FrameNavigationEntry> entry;
-  std::optional<size_t> index;
+void PageFrame::TakeLocalTraversal(const LocalTraversal& traversal) {
+  traversal_item_ = traversal.entry->item();
+  traversal_index_ = traversal.index;
+  traversal_record_ = traversal.entry->record();
+  traversal_entry_ = traversal.entry;
+}
+
+PageFrame::TraversedEntry PageFrame::TakeTraversalEntry() {
+  TraversedEntry traversed;
   // Only a frame's traversal has an entry, and a top-level blob: URL's keeps
   // what it went to for its own end.
   if (!traversal_entry_) {
-    return {std::move(entry), index};
+    return traversed;
   }
   if (traversal_item_ && traversal_entry_->item().item_sequence_number ==
                              traversal_item_->item_sequence_number) {
-    entry = traversal_entry_;
-    index = traversal_index_;
+    traversed.entry = traversal_entry_;
+    traversed.index = traversal_index_;
   }
   traversal_entry_.reset();
   traversal_item_.reset();
   traversal_record_.reset();
   traversal_index_.reset();
-  return {std::move(entry), index};
+  return traversed;
 }
 
 PageFrame* PageFrame::FindFrame(uint64_t id) {

@@ -2780,6 +2780,7 @@ _ABOUT_BLANK_NAVIGATION = 72
 _RECORDS_RELEASED = 281
 _LOCAL_TRAVERSAL = 7
 _DATA_URL_SOURCE = 5
+_ERROR_PAGE_SOURCE = 4
 
 
 def _local_traversal(session: _Session) -> tuple[int, int, list[int]]:
@@ -2883,6 +2884,7 @@ def test_a_page_commits_a_frames_local_traversal_only_once_the_session_answers_i
     [
         pytest.param("started", "a response of local traversal {number}", id="response"),
         pytest.param("failed", "an end of local traversal {number} with net error -2", id="failed"),
+        pytest.param("redirect", "a redirect of request {number}, which follows none", id="redirect"),
         pytest.param("another-number", "the end of request {other}, which is not in progress", id="another-number"),
     ],
 )
@@ -2897,10 +2899,88 @@ def test_a_page_takes_only_an_end_of_net_ok_or_err_aborted_for_a_local_traversal
         _respond(session, number, "data:text/html,a", "text/html", navigation=False)
     elif answer == "failed":
         _end(session, number, -2)
+    elif answer == "redirect":
+        session.send(_REDIRECT, struct.pack("<QB", number, 0) + b"https://a.test/")
     else:
         _end(session, number + 1, 0)
 
     assert session.refusal() == why.format(number=number, other=number + 1)
+
+
+def test_a_page_sends_no_local_traversal_for_a_blob_url_revoked_since(session: _Session) -> None:
+    # The Page resolves a blob: URL as its frame's traversal starts, as Chrome's browser does: one revoked since fails
+    # at once as a navigation to it does, with type 72 of kind 5, and the frame commits Chrome's error page in the
+    # entry, with no traversal for the Session to answer.
+    session.start()
+    _loaded(session)
+    script = """
+      (async () => {
+        const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+        const url = URL.createObjectURL(new Blob(['<p>b'], {type: 'text/html'}));
+        window.f = document.createElement('iframe');
+        document.body.append(f);
+        f.src = url;
+        await wait(200);
+        f.src = 'data:text/html,b';
+        await wait(200);
+        URL.revokeObjectURL(url);
+        history.back();
+        await wait(300);
+        return history.length;
+      })()
+    """
+    seen: list[tuple[int, bytes]] = []
+
+    def keep(messages: list[tuple[int, bytes]]) -> bool:
+        seen[:] = messages
+        return True
+
+    assert _messages_until(session, 1, script, keep) == "2"
+    # A blob: URL's start, a data: URL's, then the blob: URL that names no Blob.
+    assert [payload[16] for message_type, payload in seen if message_type == _ABOUT_BLANK_NAVIGATION] == [3, 1, 5]
+    assert [document[8] for document in session.documents][-1] == _ERROR_PAGE_SOURCE
+
+
+def test_a_page_sends_no_traversal_request_for_an_entry_of_a_document_that_it_made(session: _Session) -> None:
+    # An about:blank that document.open() gave the opener's URL, whose fragment then made an entry of that URL: the
+    # Session has no request of the document to repeat, so the frame's traversal to that entry goes nowhere, with no
+    # type 280, and no kind 7, which only an entry at its document's own URL takes.
+    session.start()
+    _loaded(session)
+    script = """
+      (async () => {
+        const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+        window.f = document.createElement('iframe');
+        document.body.append(f);
+        f.src = 'about:blank';
+        await wait(200);
+        f.contentDocument.open();
+        f.contentDocument.close();
+        f.contentWindow.location.hash = 'x';
+        await wait(200);
+        f.src = 'data:text/html,b';
+        await wait(200);
+        history.back();
+        await wait(300);
+        return history.length;
+      })()
+    """
+    seen: list[tuple[int, bytes]] = []
+
+    def keep(messages: list[tuple[int, bytes]]) -> bool:
+        seen[:] = messages
+        return True
+
+    result = _messages_until(session, 1, script, keep)
+
+    assert _TRAVERSAL_REQUEST not in [message_type for message_type, _ in seen]
+    assert _LOCAL_TRAVERSAL not in [
+        payload[16] for message_type, payload in seen if message_type == _ABOUT_BLANK_NAVIGATION
+    ]
+    assert result == "3"
+    # The frame keeps the data: URL's document, the last that the Page told of.
+    assert session.documents[-1][8] == _DATA_URL_SOURCE
+    assert session.documents[-1][34:] == b"data:text/html,b"
 
 
 def test_a_page_lets_a_local_traversal_go_with_its_frame(session: _Session) -> None:

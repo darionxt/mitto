@@ -79,8 +79,6 @@
 
 namespace mitto {
 
-// What one frame shows at one entry, which entries that the frame did not
-// change share, as Chrome's FrameNavigationEntry is shared.
 // What a frame's document that the Page made without the network took as its
 // navigation started, which a traversal to the frame's entry of it gives a
 // document again, as Chrome's FrameNavigationEntry keeps the initiator's base
@@ -119,6 +117,8 @@ class LocalDocumentState final : public base::RefCounted<LocalDocumentState> {
   const bool response_sandboxed_;
 };
 
+// What one frame shows at one entry, which entries that the frame did not
+// change share, as Chrome's FrameNavigationEntry is shared.
 class FrameNavigationEntry final
     : public base::RefCounted<FrameNavigationEntry> {
  public:

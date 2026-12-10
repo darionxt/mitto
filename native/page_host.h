@@ -592,13 +592,13 @@ class PageHost final : public PageChannel::Delegate {
   void OnTraversalRequest(const PageTraversalRequest& traversal,
                           uint64_t document);
   // A traversal of document `document`'s frame to the entry of document
-  // `record`, an about:blank's, a data: URL's or a blob: URL's, at `url`
-  // (type 72 of kind 7), which commits a document as that one's navigation
-  // did, with what the library kept of it, once the library answers
-  // `number` with net::OK.
+  // `record_id`, an about:blank's, a data: URL's or a blob: URL's, at
+  // `url_spec` (type 72 of kind 7), which commits a document as that one's
+  // navigation did, with what the library kept of it, once the library
+  // answers `number` with net::OK.
   void OnLocalTraversal(uint64_t document,
-                        uint64_t record,
-                        const std::string& url,
+                        uint64_t record_id,
+                        const std::string& url_spec,
                         uint64_t number);
   // Records that no entry of the session history holds any more.
   void OnRecordsReleased(const std::vector<uint64_t>& records);

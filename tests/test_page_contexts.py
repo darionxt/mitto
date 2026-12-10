@@ -725,6 +725,11 @@ def test_an_about_blank_takes_no_http_url_from_a_navigation_within_it(tmp_path: 
             [_local_traversal(5, 4, policies=1)], "a local traversal that takes policies", id="takes-policies"
         ),
         pytest.param(
+            ['send(280, struct.pack("<QQQQBB", 5, 1, 4, 0, 0, 0) + b"http://example.test/")'],
+            "a traversal through the Session to a document that the Page made",
+            id="through-the-session",
+        ),
+        pytest.param(
             ['send(72, struct.pack("<QQBI", 5, 4, 7, 0) + struct.pack("<Q", 1))'],
             "a about:blank navigation of 21 bytes",
             id="no-url",

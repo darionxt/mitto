@@ -303,3 +303,81 @@ def test_a_frame_s_srcdoc_comes_back_with_its_parent_s_policies_now_and_the_base
         "img blocked",
         "back_forward",
     ]
+
+
+# What a frame's about:blank and data: URL's document say of an image of the page's origin, from the parent.
+_IMAGE_OF_ABOUT_BLANK = "image(frame.contentDocument)"
+_IMAGE_OF_DATA_URL = "(messages = [], frame.contentWindow.postMessage('image', '*'), wait(300).then(() => messages[0]))"
+_DATA_URL_THAT_TELLS_OF_AN_IMAGE = (
+    "'data:text/html,<script>onmessage = () => { const i = new Image();'"
+    ' + \'i.onload = () => parent.postMessage("img loaded", "*");\''
+    ' + \'i.onerror = () => parent.postMessage("img blocked", "*");\''
+    " + `i.src = \"${location.origin}/img.png\"; };</scr` + 'ipt>'"
+)
+
+
+@pytest.mark.parametrize(
+    ("url", "tells"),
+    [
+        pytest.param("'about:blank'", _IMAGE_OF_ABOUT_BLANK, id="about-blank"),
+        pytest.param(_DATA_URL_THAT_TELLS_OF_AN_IMAGE, _IMAGE_OF_DATA_URL, id="data-url"),
+    ],
+)
+@pytest.mark.usefixtures("page_program")
+def test_a_frame_s_local_document_comes_back_with_the_policies_that_it_took_then(
+    origin: str, url: str, tells: str
+) -> None:
+    # The parent blocks images only after the frame's document first loaded, and the document that the frame comes
+    # back to keeps the policies that it took then, none, as Chrome's entry keeps them, where the parent's own are now
+    # img-src 'none'.
+    script = f"""
+      const frame = await frameAt('/next', null);
+      frame.src = {url};
+      await wait(400);
+      const first = await {tells};
+      const meta = document.createElement('meta');
+      meta.httpEquiv = 'Content-Security-Policy';
+      meta.content = "img-src 'none'";
+      document.head.appendChild(meta);
+      frame.src = '/next';
+      await wait(400);
+      history.back();
+      await wait(800);
+      return [first, await {tells}, await image(document)];
+    """
+    assert _evaluate(origin, script) == ["img loaded", "img loaded", "img blocked"]
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "expected"),
+    [
+        pytest.param("img-src 'none'", None, "img blocked", id="required-then"),
+        pytest.param(None, "img-src 'none'", "img loaded", id="required-since"),
+    ],
+)
+@pytest.mark.usefixtures("page_program")
+def test_a_frame_s_about_blank_comes_back_with_the_policy_that_its_csp_attribute_required_then(
+    origin: str, before: str | None, after: str | None, expected: str
+) -> None:
+    # CSP Embedded Enforcement's policy is among those that the entry kept, so a change of the csp attribute since
+    # changes nothing of the about:blank that the frame comes back to.
+    script = f"""
+      const frame = await frameAt('/next', null);
+      const set = (value) => value === null ? frame.removeAttribute('csp') : frame.setAttribute('csp', value);
+      set({"null" if before is None else repr(before)});
+      frame.src = 'about:blank';
+      await wait(400);
+      const first = await image(frame.contentDocument);
+      frame.removeAttribute('csp');
+      frame.src = '/next';
+      await wait(400);
+      set({"null" if after is None else repr(after)});
+      history.back();
+      await wait(800);
+      return [first, await image(frame.contentDocument), frame.contentDocument.URL];
+    """
+    assert _evaluate(origin, script) == [
+        "img blocked" if before else "img loaded",
+        expected,
+        "about:blank",
+    ]
