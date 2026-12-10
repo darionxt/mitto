@@ -2965,8 +2965,8 @@ def test_a_page_sends_no_local_traversal_for_a_blob_url_revoked_since(session: _
 def test_a_page_sends_no_traversal_request_for_an_entry_of_a_document_that_it_made(session: _Session) -> None:
     # An about:blank that document.open() gave the opener's URL, whose fragment then made an entry of that URL: the
     # Session has no request of the document to repeat, so the frame's traversal to that entry goes nowhere, with no
-    # type 280, and no kind 7, which only an entry at a URL of its document's kind takes, a Known Gap where Chrome's
-    # browser loads the URL from the network.
+    # type 280, and no kind 7, which only an entry at a URL that its document may take within itself takes, a Known Gap
+    # where Chrome's browser loads the URL from the network.
     session.start()
     _loaded(session)
     script = """
@@ -2997,13 +2997,21 @@ def test_a_page_sends_no_traversal_request_for_an_entry_of_a_document_that_it_ma
     assert session.documents[-1][34:] == b"data:text/html,b"
 
 
-def test_a_page_sends_no_local_traversal_for_an_entry_that_document_open_moved_to_another_scheme(
-    session: _Session,
+@pytest.mark.parametrize(
+    "opened",
+    [
+        pytest.param("'about:blank'", id="about-blank"),
+        pytest.param("URL.createObjectURL(new Blob(['<p>a'], {type: 'text/html'}))", id="another-blob"),
+    ],
+)
+def test_a_page_sends_no_local_traversal_for_an_entry_that_document_open_moved_to_another_url(
+    session: _Session, opened: str
 ) -> None:
-    # An about:blank that its blob: URL's parent opened takes that blob: URL, and a fragment then makes an entry of it:
-    # the Session keeps the record of an about:blank, so the frame's traversal to that entry goes nowhere, a Known Gap
-    # where Chrome's browser loads the URL, and sends no kind 7, which the library would refuse for another URL than
-    # an about:blank one.
+    # An about:blank, or a blob: URL's document, that its parent, a document of another blob: URL, opened takes the
+    # parent's URL, and a fragment then makes an entry of it: the Session keeps the record of the document's own URL,
+    # so the frame's traversal to that entry goes nowhere, a Known Gap where Chrome's browser loads the URL, and sends
+    # no kind 7, which the library would refuse for an about:blank, and whose document would share its entries with
+    # the one that it left, whose URL a traversal within it could not take.
     session.start()
     _loaded(session)
     script = """
@@ -3014,7 +3022,7 @@ def test_a_page_sends_no_local_traversal_for_an_entry_that_document_open_moved_t
           document.body.append(i);
           i.src = 'data:text/html,a';
           setTimeout(() => {
-            i.src = 'about:blank';
+            i.src = OPENED;
             setTimeout(() => {
               i.contentDocument.open();
               i.contentDocument.close();
@@ -3026,7 +3034,7 @@ def test_a_page_sends_no_local_traversal_for_an_entry_that_document_open_moved_t
             }, 200);
           }, 200);
         `;
-        const html = '<body><script>' + inner + '</scr' + 'ipt>';
+        const html = '<body><script>' + inner.replace('OPENED', OPENED_SOURCE) + '</scr' + 'ipt>';
         window.f = document.createElement('iframe');
         document.body.append(f);
         f.src = URL.createObjectURL(new Blob([html], {type: 'text/html'}));
@@ -3034,11 +3042,13 @@ def test_a_page_sends_no_local_traversal_for_an_entry_that_document_open_moved_t
         return history.length;
       })()
     """
-    result, seen = _messages_until(session, 1, script)
+    result, seen = _messages_until(session, 1, script.replace("OPENED_SOURCE", json.dumps(opened)))
 
     assert _LOCAL_TRAVERSAL not in _local_navigation_kinds(seen)
     assert _TRAVERSAL_REQUEST not in [message_type for message_type, _ in seen]
     assert result == "4"
+    # The frame keeps the data: URL's document, the last that the Page told of.
+    assert session.documents[-1][34:] == b"data:text/html,b"
 
 
 def test_a_page_lets_a_local_traversal_go_with_its_frame(session: _Session) -> None:

@@ -262,16 +262,17 @@ void MaybeDispatchNavigateEventForCrossDocumentTraversal(
   window.Navigation()->DispatchNavigateEvent(params);
 }
 
-// Whether `url` is of the kind of `navigated`, the URL of a navigation that
-// the Page answers itself: about:blank, a data: URL or a blob: URL.
-bool IsOfLocalKind(const GURL& url, const GURL& navigated) {
+// Whether `url` is one that the document of the navigation to `navigated`,
+// about:blank or a data: or blob: URL that the Page answers itself, may have
+// taken within itself: any about:blank URL for about:blank's, and its own URL
+// with any fragment for a data: or blob: URL's, which pushState() may change
+// no more of.
+bool IsUrlOfLocalNavigation(const GURL& url, const GURL& navigated) {
   if (navigated.IsAboutBlank()) {
     return url.IsAboutBlank();
   }
-  if (navigated.SchemeIs(url::kDataScheme)) {
-    return url.SchemeIs(url::kDataScheme);
-  }
-  return navigated.SchemeIsBlob() && url.SchemeIsBlob();
+  return (navigated.SchemeIs(url::kDataScheme) || navigated.SchemeIsBlob()) &&
+         url.GetWithoutRef() == navigated.GetWithoutRef();
 }
 
 bool IsOriginSandboxed(SandboxFlags sandbox) {
@@ -3111,13 +3112,13 @@ bool PageFrame::BeginFrameTraversal(scoped_refptr<FrameNavigationEntry> entry,
   }
   // An about:blank's, a data: URL's or a blob: URL's that the Page made, whose
   // record the Session keeps, which Chrome's browser commits again from what
-  // the FrameNavigationEntry kept of its initiator, at a URL of the kind that
-  // its navigation went to, as the record is of that kind: an entry that
-  // document.open() and a navigation within the document gave a URL of
-  // another kind goes nowhere, below.
-  if (entry->record() != kNoDocument && entry->local_state() &&
-      entry->local_state()->request() &&
-      IsOfLocalKind(target.url, entry->local_state()->request()->url)) {
+  // the FrameNavigationEntry kept of its initiator. The Session holds the
+  // traversal to a URL that the document may have taken within itself, so an
+  // entry that document.open() and a navigation within the document gave
+  // another URL goes nowhere, below.
+  const LocalDocumentState* const local_state = entry->local_state().get();
+  if (entry->record() != kNoDocument && local_state && local_state->request() &&
+      IsUrlOfLocalNavigation(target.url, local_state->request()->url)) {
     return BeginLocalTraversal(std::move(entry), index);
   }
   // Another document, whose navigation the Session made, repeated as the
@@ -3128,9 +3129,9 @@ bool PageFrame::BeginFrameTraversal(scoped_refptr<FrameNavigationEntry> entry,
   traversal.referrer_policy = entry->referrer_policy();
   traversal.url = target.url.spec();
   // The Session repeats only a request that it made: an entry of a document
-  // that the Page made, at a URL of another kind that document.open() and a
-  // navigation within the document gave it, goes nowhere, where Chrome's
-  // browser loads that URL, a Known Gap.
+  // that the Page made, at another URL that document.open() and a navigation
+  // within the document gave it, goes nowhere, where Chrome's browser loads
+  // that URL, a Known Gap.
   if (traversal.record == kNoDocument || entry->local_state() ||
       !target.url.SchemeIsHTTPOrHTTPS() ||
       traversal.url.size() > kMaxPayloadSize - kTraversalOverhead ||
