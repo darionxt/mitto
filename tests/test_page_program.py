@@ -2800,6 +2800,7 @@ _LOCAL_ENDED = 2
 _LOCAL_BLOB_URL = 3
 _LOCAL_BLOB_URL_NOT_FOUND = 5
 _LOCAL_TRAVERSAL = 7
+_ABOUT_BLANK_SOURCE = 2
 _DATA_URL_SOURCE = 5
 _ERROR_PAGE_SOURCE = 4
 
@@ -3242,6 +3243,75 @@ def test_a_page_lets_a_local_traversal_go_with_its_frame(session: _Session) -> N
     result, _ = _messages_until(session, 3, "new Promise((resolve) => setTimeout(() => resolve('alive'), 300))")
     assert result == '"alive"'
     assert _data_url_documents(session) == before
+
+
+def _local_traversal_numbers(messages: list[tuple[int, bytes]]) -> list[tuple[str, int]]:
+    """Return the URL and the number of each type 72 of kind 7 among `messages`."""
+    return [
+        (payload[21:-8].decode(), struct.unpack_from("<Q", payload, len(payload) - 8)[0])
+        for message_type, payload in messages
+        if message_type == _ABOUT_BLANK_NAVIGATION and payload[16] == _LOCAL_TRAVERSAL
+    ]
+
+
+def _about_blank_documents(session: _Session) -> int:
+    """Return how many about:blank documents that a navigation committed the Page has told of."""
+    return sum(document[8] == _ABOUT_BLANK_SOURCE for document in session.documents)
+
+
+def test_a_page_cancels_a_frames_waiting_about_blank_traversal_for_a_newer_traversal(session: _Session) -> None:
+    # Frame f goes back to its about:blank and frame g to its first data: URL, both waiting for the Session's answer,
+    # when a newer traversal, one entry back from the last that committed, leaves f where it is and sends g to that URL
+    # again. As an HTTP traversal that waits, f's takes its end: its number is cancelled, the about:blank that the
+    # Session took for it ends, and the end that comes late commits nothing, so the history stays at the newer entry,
+    # from which going back sends f to its about:blank again.
+    session.start()
+    _loaded(session)
+    script = """
+      (async () => {
+        const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+        window.f = document.createElement('iframe');
+        window.g = document.createElement('iframe');
+        document.body.append(f, g);
+        f.src = 'data:text/html,f0';
+        g.src = 'data:text/html,g0';
+        await wait(200);
+        f.src = 'about:blank';
+        await wait(200);
+        f.src = 'data:text/html,f2';
+        await wait(200);
+        g.src = 'data:text/html,g1';
+        await wait(200);
+        history.go(-2);
+        await wait(200);
+        return history.length;
+      })()
+    """
+    result, seen = _messages_until(session, 1, script)
+    assert result == "4"
+    first = dict(_local_traversal_numbers(seen))
+    assert list(first) == ["about:blank", "data:text/html,g0"]
+    blank_documents = _about_blank_documents(session)
+
+    def g_goes_again(messages: list[tuple[int, bytes]]) -> bool:
+        return any(url == "data:text/html,g0" for url, _ in _local_traversal_numbers(messages))
+
+    _, seen = _messages_until(session, 2, "history.go(-1); 2", g_goes_again)
+    assert (_CANCEL, struct.pack("<Q", first["about:blank"])) in seen
+    assert (_CANCEL, struct.pack("<Q", first["data:text/html,g0"])) in seen
+    assert _local_navigation_kinds(seen) == [_LOCAL_ENDED, _LOCAL_ENDED, _LOCAL_TRAVERSAL]
+    [(_, again)] = _local_traversal_numbers(seen)
+
+    _end(session, first["about:blank"], 0)
+    _end(session, again, 0)
+    result, _ = _messages_until(session, 3, "new Promise((resolve) => setTimeout(() => resolve(history.length), 300))")
+    assert result == "4"
+    assert _about_blank_documents(session) == blank_documents
+
+    _, seen = _messages_until(
+        session, 4, "history.back(); 4", lambda messages: bool(_local_traversal_numbers(messages))
+    )
+    assert [url for url, _ in _local_traversal_numbers(seen)] == ["about:blank"]
 
 
 def _next(session: _Session, message_type: int) -> bytes:

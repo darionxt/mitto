@@ -3493,7 +3493,10 @@ void PageFrame::EnsureHistoryNode() {
 }
 
 void PageFrame::CancelFrameTraversals() {
-  if (traversal_item_) {
+  // Also an about:blank's or a srcdoc's, which waits for the Session's answer
+  // or for its task.
+  if (traversal_item_ || (pending_local_navigation_ &&
+                          pending_local_navigation_->traversal_item)) {
     CancelProvisionalNavigation();
     CheckParentLoadSoon();
   }
