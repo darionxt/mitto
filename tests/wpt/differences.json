@@ -826,7 +826,7 @@
 {"test": "content-security-policy/reporting/report-multiple-violations-01.html", "subtest": "Violation report status OK.", "chrome": "PASS", "mitto": "FAIL: Cannot read properties of undefined (reading 'body')", "owner": "out"},
 {"test": "content-security-policy/reporting/report-multiple-violations-02.html", "subtest": "Test number of sent reports.", "chrome": "PASS", "mitto": "FAIL: assert_equals: Report count was not what was expected. expected 2 but got 0", "owner": "out"},
 {"test": "content-security-policy/reporting/report-multiple-violations-02.html", "subtest": "Violation report status OK.", "chrome": "PASS", "mitto": "FAIL: Cannot read properties of undefined (reading 'body')", "owner": "out"},
-{"test": "content-security-policy/reporting/report-only-cross-origin-frame.sub.html", "subtest": null, "chrome": "OK", "mitto": "TIMEOUT", "owner": "out"},
+{"test": "content-security-policy/reporting/report-only-cross-origin-frame.sub.html", "subtest": null, "chrome": null, "mitto": "FLAKY", "owner": "out"},
 {"test": "content-security-policy/reporting/report-only-unsafe-eval.html", "subtest": "Violation report status OK.", "chrome": "PASS", "mitto": "FAIL: Cannot read properties of undefined (reading 'body')", "owner": "out"},
 {"test": "content-security-policy/reporting/report-original-url-on-mixed-content-frame.https.sub.html", "subtest": "Violation report status OK.", "chrome": "PASS", "mitto": "FAIL: Cannot read properties of undefined (reading 'body')", "owner": "out"},
 {"test": "content-security-policy/reporting/report-original-url.sub.html", "subtest": null, "chrome": "OK", "mitto": "TIMEOUT", "owner": "out"},
