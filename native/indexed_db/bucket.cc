@@ -28,7 +28,7 @@ void IndexedDbBucket::Open(
     std::u16string name,
     int64_t version,
     uint64_t transaction_id,
-    uintptr_t client_token,
+    const IndexedDbClientToken& client_token,
     std::unique_ptr<IndexedDbFactoryClient> client,
     std::unique_ptr<IndexedDbDatabaseCallbacks> callbacks) {
   GetOrCreateDatabase(name).ScheduleOpenConnection(

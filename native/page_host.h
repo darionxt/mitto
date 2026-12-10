@@ -638,6 +638,10 @@ class PageHost final : public PageChannel::Delegate {
   void ForgetContexts(const std::set<uint64_t>& ids);
   // Lets go of what `ids`, which go, hold of the Session's storage.
   void ForgetStorageOf(const std::set<uint64_t>& ids);
+  // Whether context `id` is active. A document that the back/forward cache
+  // keeps is not, unless a traversal restores it already, and the Page lets it
+  // go, as IsInactiveAndDisallowActivation() evicts a page.
+  bool DisallowInactiveContext(uint64_t id);
   // Only a document's keepalive request goes on without it in Chrome, in the
   // browser's KeepAliveURLLoaderService. The network service ends a worker's
   // once its thread has ended.
@@ -1282,6 +1286,9 @@ class PageHost final : public PageChannel::Delegate {
   struct StoredDocument {
     Context context;
     int32_t status = 0;
+    // Whether the library has told the Page to let it go, and hears nothing
+    // of it any more but that it went.
+    bool evicting = false;
   };
   std::map<uint64_t, StoredDocument> stored_documents_;
   // The status of the top-level document's response, which a stored
@@ -1444,7 +1451,8 @@ class PageHost final : public PageChannel::Delegate {
   // The Cache API of the Page's contexts, from its first call until the Page
   // goes.
   std::unique_ptr<PageCacheStorage> cache_storage_;
-  // The document's IndexedDB, from its first call until the Page goes.
+  // The IndexedDB of the Page's contexts, from its first call until the Page
+  // goes.
   std::unique_ptr<PageIndexedDb> indexed_db_;
   // The Storage Buckets API of the Page's contexts, from its first call until
   // the Page goes.
