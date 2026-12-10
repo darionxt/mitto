@@ -12,6 +12,7 @@
 #include "base/check.h"
 #include "base/functional/bind.h"
 #include "base/location.h"
+#include "base/notreached.h"
 #include "base/time/time.h"
 #include "base/timer/timer.h"
 #include "mitto/bindings/dictionaries.h"
@@ -21,7 +22,10 @@
 #include "mitto/dom/event.h"
 #include "mitto/dom/event_loop.h"
 #include "mitto/dom/execution_context.h"
+#include "v8/include/cppgc/liveness-broker.h"
+#include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
+#include "v8/include/cppgc/visitor.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-isolate.h"
 #include "v8/include/v8-persistent-handle.h"
@@ -82,6 +86,52 @@ void AbortSignal::Algorithm::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(next_);
 }
 
+AbortSignal::Algorithm* AbortSignal::Algorithm::Target() {
+  return this;
+}
+
+AbortSignal::AlgorithmHandle::AlgorithmHandle(Algorithm* algorithm)
+    : algorithm_(algorithm) {
+  CHECK(algorithm);
+}
+
+AbortSignal::AlgorithmHandle::~AlgorithmHandle() = default;
+
+void AbortSignal::AlgorithmHandle::Trace(cppgc::Visitor* visitor) const {
+  visitor->Trace(algorithm_);
+  visitor->Trace(entry_);
+}
+
+class AbortSignal::WeakAlgorithmEntry final : public AbortSignal::Algorithm {
+ public:
+  explicit WeakAlgorithmEntry(AlgorithmHandle* handle) : handle_(handle) {}
+
+  // Never called: the signal runs Target().
+  void Run() override { NOTREACHED(); }
+
+  // From the signal's weak callback: lets go of the handle if the collector
+  // found it dead, and returns whether it has gone.
+  bool ClearHandleIfDead(const cppgc::LivenessBroker& broker) {
+    if (handle_ && !broker.IsHeapObjectAlive(handle_.Get())) {
+      handle_.Clear();
+    }
+    return !handle_;
+  }
+
+  bool HandleGone() const { return !handle_; }
+
+ private:
+  Algorithm* Target() override {
+    AlgorithmHandle* const handle = handle_.Get();
+    return handle ? handle->algorithm() : nullptr;
+  }
+
+  // Untraced, so held weakly, and cleared only by the signal's weak callback,
+  // which nothing runs beside: a WeakMember would be cleared on another thread
+  // while that callback reads it.
+  cppgc::UntracedMember<AlgorithmHandle> handle_;
+};
+
 // static
 bindings::ScriptWrappable* AbortSignal::CreateForKnownGap(
     const bindings::WrapperTypeInfo& info) {
@@ -118,6 +168,9 @@ void AbortSignal::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(first_dependent_);
   visitor->Trace(last_dependent_);
   visitor->Trace(first_source_);
+  visitor->RegisterWeakCallbackMethod<AbortSignal,
+                                      &AbortSignal::ClearGoneWeakAlgorithms>(
+      this);
 }
 
 // static
@@ -174,12 +227,85 @@ void AbortSignal::AddAlgorithm(Algorithm* algorithm) {
     return;
   }
   CHECK(!running_abort_steps_);
+  AppendAlgorithm(algorithm);
+}
+
+AbortSignal::AlgorithmHandle* AbortSignal::AddWeakAlgorithm(
+    Algorithm* algorithm) {
+  if (Aborted() || settled_) {
+    return nullptr;
+  }
+  CHECK(!running_abort_steps_);
+  // The entries of handles that have gone are dropped once the last
+  // collection found half of the weakly held entries gone, so that adding
+  // stays cheap however many live ones the signal has, and the dead ones never
+  // outnumber the live ones for long.
+  if (gone_weak_entries_ > 0 &&
+      2 * gone_weak_entries_ >= weak_entries_.size()) {
+    DropGoneWeakAlgorithms();
+  }
+  AlgorithmHandle* const handle =
+      bindings::MakeGarbageCollected<AlgorithmHandle>(algorithm);
+  WeakAlgorithmEntry* const entry =
+      bindings::MakeGarbageCollected<WeakAlgorithmEntry>(handle);
+  handle->entry_ = entry;
+  AppendAlgorithm(entry);
+  weak_entries_.push_back(entry);
+  return handle;
+}
+
+void AbortSignal::RemoveWeakAlgorithm(AlgorithmHandle* handle) {
+  if (!handle || Aborted() || settled_) {
+    return;
+  }
+  CHECK(!running_abort_steps_);
+  Algorithm* const entry = handle->entry_.Get();
+  RemoveAlgorithm(entry);
+  std::erase(weak_entries_, entry);
+}
+
+void AbortSignal::AppendAlgorithm(Algorithm* algorithm) {
   if (last_algorithm_) {
     last_algorithm_->next_ = algorithm;
   } else {
     first_algorithm_ = algorithm;
   }
   last_algorithm_ = algorithm;
+}
+
+void AbortSignal::DropGoneWeakAlgorithms() {
+  std::erase_if(weak_entries_, [](const WeakAlgorithmEntry* entry) {
+    return entry->HandleGone();
+  });
+  Algorithm* previous = nullptr;
+  for (Algorithm* current = first_algorithm_.Get(); current;) {
+    Algorithm* const next = current->next_.Get();
+    if (current->Target()) {
+      previous = current;
+    } else {
+      if (previous) {
+        previous->next_ = next;
+      } else {
+        first_algorithm_ = next;
+      }
+      current->next_ = nullptr;
+    }
+    current = next;
+  }
+  last_algorithm_ = previous;
+  gone_weak_entries_ = 0;
+}
+
+void AbortSignal::ClearGoneWeakAlgorithms(const cppgc::LivenessBroker& broker) {
+  // Each entry is alive, since the list holds it, and only this callback
+  // writes its handle; it walks the weakly held entries alone.
+  size_t gone = 0;
+  for (WeakAlgorithmEntry* const entry : weak_entries_) {
+    if (entry->ClearHandleIfDead(broker)) {
+      ++gone;
+    }
+  }
+  gone_weak_entries_ = gone;
 }
 
 void AbortSignal::RemoveAlgorithm(Algorithm* algorithm) {
@@ -327,10 +453,15 @@ void AbortSignal::SetAbortReason(v8::Local<v8::Value> reason) {
 void AbortSignal::RunAbortSteps() {
   CHECK(!running_abort_steps_);
   running_abort_steps_ = true;
+  // What each runs, held until all have run, so that a weakly held one whose
+  // handle another's script lets go of still runs, as Blink's iteration over
+  // its handles holds them.
   std::vector<cppgc::Persistent<Algorithm>> algorithms;
   for (Algorithm* algorithm = first_algorithm_.Get(); algorithm;
        algorithm = algorithm->next_) {
-    algorithms.emplace_back(algorithm);
+    if (Algorithm* const target = algorithm->Target()) {
+      algorithms.emplace_back(target);
+    }
   }
   for (const cppgc::Persistent<Algorithm>& algorithm : algorithms) {
     algorithm->Run();
@@ -349,6 +480,9 @@ void AbortSignal::Settle() {
   settled_ = true;
   first_algorithm_ = nullptr;
   last_algorithm_ = nullptr;
+  // Its buffer too, since a settled signal takes no algorithm.
+  std::vector<WeakAlgorithmEntry*>().swap(weak_entries_);
+  gone_weak_entries_ = 0;
   // A composite signal's sources no longer keep it.
   for (SourceLink* link = first_source_.Get(); link; link = link->next) {
     if (DependentLink* const dependent_link = link->link.Get()) {
