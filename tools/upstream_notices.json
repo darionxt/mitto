@@ -1993,6 +1993,7 @@
 "resource_response.cc":[["69563e15","Copyright (C) 2006, 2008 Apple Inc. All rights reserved.","Copyright (C) 2009 Google Inc. All rights reserved."]],
 "resource_timing_utils.cc":[["0a940c1a","Copyright 2023 The Chromium Authors"]],
 "script_fetch_options.h":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
+"stale_revalidation_resource_client.cc":[["0a940c1a","Copyright 2018 The Chromium Authors"]],
 "text_resource_decoder_options.cc":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
 "text_resource_decoder_options.h":[["0a940c1a","Copyright 2017 The Chromium Authors"]]
 },

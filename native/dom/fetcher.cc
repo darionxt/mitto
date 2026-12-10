@@ -404,6 +404,10 @@ size_t FetchController::BodyRoom() const {
   return 0;
 }
 
+FetchClient::FetchClient() = default;
+
+FetchClient::~FetchClient() = default;
+
 bool FetchClient::IsUnusedPreload() const {
   return false;
 }
@@ -412,10 +416,13 @@ bool FetchClient::EndsAsFrameGoes() const {
   return false;
 }
 
-void FetchClient::OnStaleRevalidator(StaleRevalidator revalidator,
-                                     bool requested) {
-  if (requested) {
-    std::move(revalidator).Run(base::DoNothing());
+void FetchClient::OnStaleRevalidator(StaleRevalidator revalidator) {
+  stale_revalidator_ = std::move(revalidator);
+}
+
+void FetchClient::OnStaleRevalidationRequested() {
+  if (stale_revalidator_) {
+    std::move(stale_revalidator_).Run(base::DoNothing());
   }
 }
 

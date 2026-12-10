@@ -250,7 +250,8 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   // resource here does not keep.
   bool ShouldRevalidateStaleResponse() const;
   // Whether its stale revalidation has started, which it has at most once,
-  // and what sends it, once a load that allowed a stale response has ended.
+  // and what sends it, once the response of a load that allowed a stale
+  // response has started.
   bool StaleRevalidationStarted() const { return stale_revalidation_started_; }
   void SetStaleRevalidationStarted() { stale_revalidation_started_ = true; }
   void SetStaleRevalidator(StaleRevalidator revalidator) {

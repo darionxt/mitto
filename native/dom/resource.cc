@@ -266,6 +266,13 @@ void Resource::ResponseReceived(FetchResponseHead head, std::string mime_type) {
 }
 
 bool Resource::ShouldRevalidateStaleResponse() const {
+  // A script's response reaches Blink only once all of its body has: a
+  // document's script loads through BackgroundURLLoader, whose
+  // BackgroundResourceScriptStreamer keeps the response on its thread until V8
+  // has streamed the whole body. So one that still loads has none to go by.
+  if (type_ == ResourceType::kScript && IsLoading()) {
+    return false;
+  }
   const CacheControlDirectives cache_control = ParseCacheControlDirectives(
       HeaderField(response_.headers, "cache-control"));
   // CacheControlStaleWhileRevalidate(): none, or a negative one, is 0.

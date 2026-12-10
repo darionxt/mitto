@@ -34,6 +34,7 @@
 // Upstream: third_party/blink/renderer/platform/loader/fetch/resource_fetcher.cc
 // Upstream: third_party/blink/renderer/platform/loader/fetch/resource_request_utils.cc
 // Upstream: third_party/blink/renderer/core/loader/preload_helper.cc
+// Upstream: third_party/blink/renderer/platform/loader/fetch/stale_revalidation_resource_client.cc
 
 #ifndef MITTO_DOM_RESOURCE_FETCHER_H_
 #define MITTO_DOM_RESOURCE_FETCHER_H_

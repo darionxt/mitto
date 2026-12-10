@@ -92,13 +92,14 @@ class PageFetcher final : public Fetcher {
   // allows_stale and whose redirects `checks` held, through this fetcher, as
   // Blink's ResourceFetcher::RevalidateStaleResource() copies the stale
   // resource's request: at the lowest priority, taking no stale response, and
-  // held to the context's enforced policies again, which report nothing. With
-  // `reads_body`, it adds an entry of initiator type "other" to the
-  // Performance Timeline and ends once all of its body has come; without, as
-  // for a copy of fetch()'s, whose stream nothing reads, neither.
+  // held to the context's enforced policies again, which report nothing. It
+  // adds an entry of initiator type "other" to the Performance Timeline and
+  // ends once all of its body has come or it fails. Unless it `finishes`, as a
+  // copy of fetch()'s, whose stream nothing reads, does not, it does both only
+  // if it fails.
   StaleRevalidator StaleRevalidatorFor(PageRequest request,
                                        const FetchRedirectChecks& checks,
-                                       bool reads_body);
+                                       bool finishes);
 
  private:
   class Request;
@@ -114,11 +115,11 @@ class PageFetcher final : public Fetcher {
   // context's networking task runner, and RevalidateStaleResource() sends it.
   void ScheduleStaleRevalidation(PageRequest request,
                                  FetchRedirectChecks checks,
-                                 bool reads_body,
+                                 bool finishes,
                                  base::OnceClosure ended);
   void RevalidateStale(PageRequest request,
                        FetchRedirectChecks checks,
-                       bool reads_body,
+                       bool finishes,
                        base::OnceClosure ended);
 
   const raw_ref<PageRequests> requests_;

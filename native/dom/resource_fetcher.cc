@@ -300,14 +300,15 @@ class ResourceFetcher::ResourceLoader final : public FetchClient {
     resource_->ResponseReceived(head, std::move(mime_type));
   }
   bool IsUnusedPreload() const override { return resource_->IsUnusedPreload(); }
-  void OnStaleRevalidator(StaleRevalidator revalidator,
-                          bool requested) override {
-    // The resource keeps it for a later request that uses it.
+  void OnStaleRevalidator(StaleRevalidator revalidator) override {
+    // The resource keeps it for a later request that takes it once stale,
+    // even while it still loads.
+    resource_->SetStaleRevalidator(std::move(revalidator));
+  }
+  void OnStaleRevalidationRequested() override {
     // HandleLoaderFinish() sends it now only if the network asked, not by how
     // fresh the response is by now, which a response of max-age=0 never is.
-    resource_->SetStaleRevalidator(std::move(revalidator));
-    ResourceFetcher* const fetcher = fetcher_.Get();
-    if (requested && fetcher) {
+    if (ResourceFetcher* const fetcher = fetcher_.Get()) {
       fetcher->ScheduleStaleRevalidate(*resource_);
     }
   }

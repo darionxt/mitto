@@ -362,8 +362,9 @@ struct FetchRequestData {
   bool upgrade_if_insecure = false;
   // Whether its response's body goes to the page as a stream, as fetch()'s
   // does (ResourceRequest's UseStreamOnResponse()), which a stale
-  // revalidation, whose request is a copy of it, then never reads: it never
-  // ends, and adds no entry to the Performance Timeline.
+  // revalidation, whose request is a copy of it, then streams to no one: Blink
+  // never sees it finish, so it adds an entry to the Performance Timeline only
+  // if it fails.
   bool use_stream_on_response = false;
 };
 
@@ -470,14 +471,16 @@ class FetchController {
 // What sends the stale revalidation of a request, as Blink's
 // ResourceFetcher::RevalidateStaleResource() does, from a later task, and runs
 // `ended` once the revalidation has ended, as StaleRevalidationResourceClient
-// hears it finish, though not for one that never ends, such as fetch()'s.
+// hears it finish or fail, though only if it fails for one that Blink never
+// sees finish, such as fetch()'s.
 using StaleRevalidator = base::OnceCallback<void(base::OnceClosure ended)>;
 
 // Hears how one request goes. The Fetcher owns it, and destroys it after its
 // end or on Cancel().
 class FetchClient {
  public:
-  virtual ~FetchClient() = default;
+  FetchClient();
+  virtual ~FetchClient();
 
   // First, before anything else: what the client can tell the request.
   virtual void OnStarted(FetchController& controller) = 0;
@@ -505,12 +508,20 @@ class FetchClient {
   // Whether it is a preload that nothing has used yet, as Blink's
   // Resource::IsUnusedPreload() says, whose redirects report no violation.
   virtual bool IsUnusedPreload() const;
-  // For a request that allowed a stale response, once all of its body has
-  // come, just before OnResponseEnded(0): what sends its stale revalidation,
-  // and whether the HTTP cache answered it, or a redirect on its way, with a
-  // stale response and asks for one. The default sends it then, as
+  // For a request that allowed a stale response, as its response starts, just
+  // before OnResponseStarted(): what sends its stale revalidation, which a
+  // resource keeps for a later request that takes it once stale. The default
+  // keeps it for OnStaleRevalidationRequested().
+  virtual void OnStaleRevalidator(StaleRevalidator revalidator);
+  // Once all of its body has come, just before OnResponseEnded(0), if the HTTP
+  // cache answered it, or a redirect on its way, with a stale response and
+  // asks for its stale revalidation. The default sends it then, as
   // ResourceFetcher::HandleLoaderFinish() schedules it.
-  virtual void OnStaleRevalidator(StaleRevalidator revalidator, bool requested);
+  virtual void OnStaleRevalidationRequested();
+
+ private:
+  // What the default OnStaleRevalidator() keeps.
+  StaleRevalidator stale_revalidator_;
 };
 
 class Fetcher {
