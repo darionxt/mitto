@@ -1024,9 +1024,18 @@ class OperatorSwitchMapSubscribeDelegate final
         return;
       }
 
+      // A later value that the mapper or the conversion gave the source, whose
+      // inner Observable completed at once, has left no controller. Chrome's
+      // renderer crashes on that, as Blink reads the controller's signal
+      // regardless. Nothing is subscribed to here, as the later value has
+      // superseded this one.
+      if (!active_inner_abort_controller_) {
+        return;
+      }
+
       // The inner subscription ends with the outer one, or once the next value
-      // comes.
-      DCHECK(active_inner_abort_controller_);
+      // comes. A later value whose inner subscription is still active has
+      // replaced the controller, which this one shares, as in Blink.
       AbortSignal* const signal = AbortSignal::CreateComposite(
           {outer_subscriber_->Signal(),
            active_inner_abort_controller_->Signal()});

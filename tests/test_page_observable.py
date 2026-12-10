@@ -693,6 +693,15 @@ FLATTENING = {
             "e|abort c AbortError signal is aborted without reason|down c|complete|then|second complete"
         ),
     ),
+    "switchMap() re-entered by its mapper subscribes to both inner Observables, under the later value's controller": (
+        "let source; const inners = {}; const inner = (n) => new Observable((s) => { inners[n] = s; log.push('sub ' + n);"
+        " s.addTeardown(() => log.push('down ' + n)); });"
+        " new Observable((s) => { source = s; }).switchMap((v) => { log.push('map ' + v); if (v === 1) source.next(2);"
+        " return inner(v); }).subscribe({ next: (v) => log.push('next ' + v), complete: () => log.push('complete') });"
+        " source.next(1); inners[1].next('x1'); inners[2].next('x2'); source.next(3); inners[1].next('y1');"
+        " inners[2].next('y2'); return log.join('|')",
+        "value: map 1|map 2|sub 2|sub 1|next x1|next x2|down 2|down 1|map 3|sub 3",
+    ),
     "catch() mirrors the Observable that its callback gives for the source's error": (
         _OUTCOME + " const failing = (v) => new Observable((s) => { s.next(v); s.error(new Error('source ' + v)); });"
         " log.push(await outcome(failing(1).catch((e) => { log.push('caught ' + e.message); return [2, 3]; })));"
@@ -730,6 +739,19 @@ FLATTENING = {
 @pytest.mark.parametrize(("script", "chrome"), list(FLATTENING.values()), ids=list(FLATTENING))
 def test_flat_map_switch_map_and_catch_do_what_chrome_does(program: Path, script: str, chrome: str) -> None:
     assert _evaluate(program, script) == chrome
+
+
+def test_switch_map_subscribes_to_nothing_for_a_value_that_its_mapper_superseded(program: Path) -> None:
+    # Chrome 157's renderer crashes here, as Blink reads the controller that the later value's inner Observable cleared
+    # as it completed, within the earlier value's mapper. The Page goes on, and subscribes to nothing for the earlier
+    # value, which the later one has superseded.
+    script = (
+        "let source;"
+        " new Observable((s) => { source = s; }).switchMap((v) => { log.push('map ' + v); if (v === 1) source.next(2);"
+        " return [v]; }).subscribe({ next: (v) => log.push('next ' + v), complete: () => log.push('complete') });"
+        " source.next(1); log.push('after'); source.next(3); source.complete(); return log.join('|')"
+    )
+    assert _evaluate(program, script) == "value: map 1|map 2|next 2|after|map 3|next 3|complete"
 
 
 # What a collection does to a subscription, as in Chrome: one that no script reaches goes, though the signal of its
