@@ -5,13 +5,14 @@ and starts with each of those files' notices, word for word: the copyright lines
 .cc or .mm file without Upstream lines of its own, beside a .h that has them, takes the notices of all the .h's
 upstream files, as it may port code from any of them. tools/upstream_notices.json records the notice of every upstream file
 that a port names, as Chromium's source holds it at the Engine Release, so that a test can check every port without a
-checkout of Chromium, which CI does not have:
+checkout of Chromium, which CI does not have. It also holds the full text of each licence that a notice names rather
+than holds, such as the LGPL's, which THIRD_PARTY_NOTICES carries (tools/workspace/notices.py):
 
     uv run python -m tools.upstream_notices record /path/to/chromium-<tag>/src
     uv run python -m tools.upstream_notices check
     uv run python -m tools.upstream_notices write
 
-record reads each upstream file from a checkout at the Engine Release, check says which port lacks a notice of its
+record reads each upstream file and each licence that a notice names from a checkout at the Engine Release, check says which port lacks a notice of its
 upstream files, and write puts the missing notices into each such port. A patch build changes no notice that the
 record holds unless the diff of an upstream file shows it. See docs/building.md.
 """
@@ -23,7 +24,7 @@ import re
 import sys
 import textwrap
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path, PurePosixPath
 
 from tools.workspace import upstream
@@ -33,14 +34,18 @@ __all__ = [
     "Notice",
     "NoticeError",
     "Record",
+    "chromium_licence",
     "compose",
+    "copyright_items",
     "leading_comment",
+    "named_licence_files",
     "notices_in",
     "parse_record",
     "problems",
     "read_upstream",
     "render_record",
     "sources",
+    "text_id",
     "with_notices",
     "write",
 ]
@@ -133,6 +138,26 @@ _LICENSE_WORDING = re.compile(r"found in (?:the LICENSE file|the file \S+)(?: of
 # Chromium's licence, which follows its copyright line with no empty line between them.
 _CHROMIUM_TEXT = re.compile(r"^Use of this source code is governed")
 
+# Where Chromium's source holds the full text of each licence that notices name by its version rather than hold, by
+# the licence's name as they word it and its version. The LGPL 2 is the GNU Library General Public License, which
+# some notices call the Lesser.
+LICENCE_FILES = {
+    ("GNU General Public License", "2"): "third_party/rust-toolchain/share/doc/rustc/licenses/GPL-2.0-only.txt",
+    ("GNU General Public License", "3"): "third_party/rust-toolchain/share/doc/rustc/licenses/GPL-3.0-or-later.txt",
+    ("GNU Lesser General Public License", "2"): "third_party/blink/renderer/core/LICENSE-LGPL-2",
+    ("GNU Lesser General Public License", "2.1"): "third_party/blink/renderer/core/LICENSE-LGPL-2.1",
+    ("GNU Library General Public License", "2"): "third_party/blink/renderer/core/LICENSE-LGPL-2",
+    ("Mozilla Public License", "1.1"): "net/third_party/mozilla_security_manager/LICENSE",
+}
+
+# A licence that a notice names by its version, within the sentence that names it.
+_LICENCE_VERSION = re.compile(
+    r"\b(Mozilla Public License|GNU (?:Library |Lesser )?General Public License)\b[^.]{0,80}?\b[Vv]ersion (\d+(?:\.\d+)?)"
+)
+
+# The file that a notice says its licence is in, other than Chromium's own.
+_NAMED_FILE = re.compile(r"found in the file (\S+) of Chromium's source tree")
+
 
 class NoticeError(Exception):
     """Stops the script with a message for the person running it."""
@@ -158,10 +183,13 @@ class Record:
     Attributes:
         chromium: The Chromium version the notices were read at.
         notices: Each upstream file's notices, by its path in Chromium's src; none for a file without one.
+        licences: The text of each licence that a notice names rather than holds, by its file's path in Chromium's src,
+            with "" for an empty line.
     """
 
     chromium: str
     notices: Mapping[str, tuple[Notice, ...]]
+    licences: Mapping[str, tuple[str, ...]] = field(default_factory=dict[str, tuple[str, ...]])
 
 
 @dataclass(frozen=True, slots=True)
@@ -207,7 +235,8 @@ def _normal(text: str) -> str:
     return " ".join(text.split())
 
 
-def _text_id(text: Sequence[str]) -> str:
+def text_id(text: Sequence[str]) -> str:
+    """Returns the id of a licence's text, from its words, as the record has it."""
     return hashlib.sha256(_normal(" ".join(text)).encode()).hexdigest()[:8]
 
 
@@ -539,6 +568,54 @@ def read_upstream(src: Path, paths: Iterable[str]) -> Record:
     return Record(tag, notices)
 
 
+def named_licence_files(text: Sequence[str]) -> tuple[str, ...]:
+    """Returns the files of Chromium's source, by path, that hold the licences that a notice's text names but does not
+    hold: the LICENSE file that it says its licence is in, other than Chromium's own, and the full text of each version
+    of the GPL, the LGPL or the MPL that it names.
+
+    Raises:
+        NoticeError: If it names a version of one of those licences whose text the script does not know where to find.
+    """
+    words = _normal(" ".join(text))
+    files = [match[1] for match in _NAMED_FILE.finditer(words)]
+    for match in _LICENCE_VERSION.finditer(words):
+        version = match[2].removesuffix(".0")
+        if (match[1], version) not in LICENCE_FILES:
+            raise NoticeError(f"a notice names the {match[1]} version {match[2]}, whose text the script cannot find")
+        files.append(LICENCE_FILES[match[1], version])
+    return tuple(dict.fromkeys(files))
+
+
+def chromium_licence(text: Sequence[str]) -> bool:
+    """Says whether a licence's text is The Chromium Project's: its BSD notice, pointing to Chromium's LICENSE file."""
+    words = _normal(" ".join(text)).removesuffix(".")
+    return bool(_CHROMIUM_TEXT.match(words)) and words.endswith(
+        ("found in the LICENSE file", f"found in {_CHROMIUM_LICENSE}")
+    )
+
+
+def copyright_items(notice: Notice) -> list[tuple[str, ...]]:
+    """Returns the items of the lines above a notice's licence: each copyright line with the lines that go on from it,
+    and a line above them, such as a project's name."""
+    return [item for item in _items(notice.lines) if item]
+
+
+def read_licences(src: Path, paths: Iterable[str]) -> dict[str, tuple[str, ...]]:
+    """Returns the text of each licence file in a checkout of Chromium, by its path, with "" for an empty line.
+
+    Raises:
+        NoticeError: If one is not a file.
+    """
+    licences: dict[str, tuple[str, ...]] = {}
+    for path in sorted(set(paths)):
+        file = src / path
+        if not file.is_file():
+            raise NoticeError(f"{path}, which holds a licence that a notice names, is not a file in {src}")
+        text = file.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
+        licences[path] = tuple(line.rstrip() for line in text.strip("\n").split("\n"))
+    return licences
+
+
 def _kind_error(suffix: str, text: str) -> str | None:
     """Says why the notices of a kind of file cannot be read, if they cannot: the script knows no comments of its kind,
     or it is of a kind that holds no notice but has a copyright line."""
@@ -569,16 +646,16 @@ def render_record(record: Record) -> str:
     for path in sorted(map(PurePosixPath, record.notices), key=lambda path: (str(path.parent), path.name)):
         entries: list[list[str]] = []
         for notice in record.notices[str(path)]:
-            text_id = _text_id(notice.text)
-            if _normal(" ".join(texts.setdefault(text_id, notice.text))) != _normal(" ".join(notice.text)):
-                raise NoticeError(f"two licence texts have the id {text_id}")
-            entries.append([text_id, *notice.lines])
+            notice_id = text_id(notice.text)
+            if _normal(" ".join(texts.setdefault(notice_id, notice.text))) != _normal(" ".join(notice.text)):
+                raise NoticeError(f"two licence texts have the id {notice_id}")
+            entries.append([notice_id, *notice.lines])
         directories.setdefault(str(path.parent), {})[path.name] = entries
 
     def line(value: object) -> str:
         return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 
-    texts_part = ",\n".join(f"{line(text_id)}:{line(texts[text_id])}" for text_id in sorted(texts))
+    texts_part = ",\n".join(f"{line(key)}:{line(texts[key])}" for key in sorted(texts))
     directory_parts = [
         f"{line(directory)}:{{\n"
         + ",\n".join(f"{line(name)}:{line(entries)}" for name, entries in files.items())
@@ -586,7 +663,11 @@ def render_record(record: Record) -> str:
         for directory, files in directories.items()
     ]
     upstream_part = ",\n".join(directory_parts)
-    return f'{{\n"chromium":{line(record.chromium)},\n"texts":{{\n{texts_part}\n}},\n"upstream":{{\n{upstream_part}\n}}\n}}\n'
+    licences_part = ",\n".join(f"{line(path)}:{line(record.licences[path])}" for path in sorted(record.licences))
+    return (
+        f'{{\n"chromium":{line(record.chromium)},\n"texts":{{\n{texts_part}\n}},\n"upstream":{{\n{upstream_part}\n}},\n'
+        f'"licences":{{\n{licences_part}\n}}\n}}\n'
+    )
 
 
 def parse_record(text: str) -> Record:
@@ -608,7 +689,8 @@ def parse_record(text: str) -> Record:
                     raise NoticeError(f"the notice of {path} names the text {text_id}, which the record does not hold")
                 found.append(Notice(tuple(lines), tuple(texts[text_id])))
             notices[path] = tuple(found)
-    return Record(data["chromium"], notices)
+    licences: dict[str, list[str]] = data.get("licences", {})
+    return Record(data["chromium"], notices, {path: tuple(lines) for path, lines in licences.items()})
 
 
 # Checking and writing the ports.
@@ -894,6 +976,17 @@ def write(record: Record, files: Sequence[upstream.PortFile], root: Path = upstr
     return written
 
 
+def _ported_notices(ported: Iterable[PurePosixPath], root: Path = upstream.REPO) -> list[Notice]:
+    """Returns the notices of the ports that can be read; check names those that cannot."""
+    found: list[Notice] = []
+    for port in ported:
+        try:
+            found += notices_in((root / port).read_text(encoding="utf-8"), port.suffix)
+        except NoticeError:
+            continue
+    return found
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -908,9 +1001,20 @@ def main(argv: Sequence[str] | None = None) -> int:
         match arguments.command:
             case "record":
                 src: Path = arguments.src
-                paths = {path for paths in sources(files).values() for path in paths}
-                RECORD.write_text(render_record(read_upstream(src, paths)), encoding="utf-8", newline="\n")
-                print(f"upstream_notices: recorded the notices of {len(paths)} upstream files", file=sys.stderr)
+                ported = sources(files)
+                paths = {path for paths in ported.values() for path in paths}
+                record = read_upstream(src, paths)
+                named = {
+                    file
+                    for notice in (*_ported_notices(ported), *(n for found in record.notices.values() for n in found))
+                    for file in named_licence_files(notice.text)
+                }
+                record = replace(record, licences=read_licences(src, named))
+                RECORD.write_text(render_record(record), encoding="utf-8", newline="\n")
+                print(
+                    f"upstream_notices: recorded the notices of {len(paths)} upstream files and {len(named)} licences",
+                    file=sys.stderr,
+                )
             case "check":
                 lines = problems(parse_record(RECORD.read_text(encoding="utf-8")), files)
                 for line in lines:

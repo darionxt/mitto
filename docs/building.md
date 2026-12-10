@@ -731,7 +731,7 @@ A wheel with the Page program is tagged for the highest version that any of its 
 
 The wheel without the Page program is CI's wheel less the program's entry in the zip file. That leaves the program's line in `RECORD`, so the size is high by about 100 bytes at most.
 
-To check a wheel, install it into a new environment and run the tests there, with `MITTO_WHEEL` naming the wheel, `MITTO_HOST_NOTICES` naming what the [notices script](#third-party-notices) prints for the library's build, and `MITTO_NATIVE_LIBRARY` unset. Print the notices first, because `uv run` would install the project into the new environment:
+To check a wheel, install it into a new environment and run the tests there, with `MITTO_WHEEL` naming the wheel, `MITTO_HOST_NOTICES` naming what the [notices script](#third-party-notices) prints for the library's build, `MITTO_PAGE_NOTICES` what it prints for the Page program's, for a wheel that holds one, and `MITTO_NATIVE_LIBRARY` unset. Print the notices first, because `uv run` would install the project into the new environment:
 
 ```bash
 uv run python -m tools.workspace.notices host /absolute/path/to/chromium-<tag>/src/out/mitto > dist/host-notices.txt
@@ -743,40 +743,54 @@ MITTO_WHEEL="$(ls "$PWD"/dist/mitto-*.whl)" MITTO_HOST_NOTICES="$PWD/dist/host-n
 
 On Windows the environment's Python is `Scripts\python.exe` instead of `bin/python`.
 
-The suite then runs against the installed package, and `MITTO_WHEEL` adds the tests of the wheel itself: that the installed package loads the wheel's library, that the tag is what the library needs, that the symbols archive belongs to the library and names a function that the stripped library does not, that the wheel holds the notice of every project that its library links on this Host, and that it holds a Page program only if `MITTO_PAGE_PROGRAM` names the one installed from it.
+The suite then runs against the installed package, and `MITTO_WHEEL` adds the tests of the wheel itself: that the installed package loads the wheel's library, that the tag is what the library needs, that the symbols archive belongs to the library and names a function that the stripped library does not, that the wheel holds the notice of every project that its library and its Page program link on this Host, and that it holds a Page program only if `MITTO_PAGE_PROGRAM` names the one installed from it.
 
 ### Third-party notices
 
-The library links Chromium and about 80 projects that Chromium uses, such as BoringSSL, QUICHE, ICU, zlib, Brotli, zstd, Abseil, Perfetto, Rust crates and the Rust standard library. Their licences ask that a binary carries their notices, so [`THIRD_PARTY_NOTICES`](../THIRD_PARTY_NOTICES) holds an entry for each project, with the text of its licence, and every wheel carries that file.
+The library links Chromium and about 80 projects that Chromium uses, such as BoringSSL, QUICHE, ICU, zlib, Brotli, zstd, Abseil, Perfetto, Rust crates and the Rust standard library. The Page program links most of them too, and about 25 more, such as V8, libxml, libxslt, Highway and the crates of V8's `Temporal`. Their licences ask that a binary carries their notices, so [`THIRD_PARTY_NOTICES`](../THIRD_PARTY_NOTICES) holds an entry for each project, with the text of its licence, and every wheel carries that file. After the projects, it holds the [notices of the code that mitto ports](#notices-of-ported-code).
 
-[`tools/workspace/notices.py`](../tools/workspace/notices.py) writes it from the library's build graph, as Chromium's `tools/licenses/licenses.py` does for Chrome. The source export does not hold that script, and the script would also count the build's tools:
+[`tools/workspace/notices.py`](../tools/workspace/notices.py) writes the projects' entries from the build graphs of the library and the Page program, as Chromium's `tools/licenses/licenses.py` does for Chrome. The source export does not hold that script, and the script would also count the build's tools:
 
 1. `gn desc` describes every target of the build graph, in a directory of its own with the build directory's `args.gn`, so that the build directory stays as it is.
-2. From `//mitto:mitto_core`, it follows the dependencies whose code a shared library links: static libraries, source sets, Rust libraries and groups. An action, an executable and a Rust procedural macro only run during the build, so it stops there. protoc, the program that generates the HSTS preload list and serde's derive macros need no notice.
+2. From `//mitto:mitto_core`, or for the Page program from `//mitto/page:mitto_page`, it follows the dependencies whose code a binary links: static libraries, source sets, Rust libraries and groups. An action, an executable and a Rust procedural macro only run during the build, so it stops there. protoc, the program that generates the HSTS preload list and serde's derive macros need no notice.
 3. A linked target's code lies in the directories of its sources, or in the target's own directory when all its sources are generated. A Rust crate's code counts as its target's directory, which holds its `README.chromium`.
-4. A directory belongs to the nearest project: a directory under a `third_party` directory, or a crate's `third_party/rust/<crate>/<epoch>`, that holds a `README.chromium`. One without, such as a project inside another project, is the nearest directory with licence files, and one with neither belongs to the project around it. Code outside any project is Chromium's, and the library's own code is under `LICENSE`.
+4. A directory belongs to the nearest project: a directory under a `third_party` directory, or a crate's `third_party/rust/<crate>/<epoch>`, that holds a `README.chromium`. One without, such as a project inside another project, is the nearest directory with licence files, and one with neither belongs to the project around it. Code outside any project is Chromium's, but for V8's, which Chromium's script also takes apart: its entry, and those of the Strongtalk assembler and fdlibm, whose code V8 holds, with their licence files in `v8/`. V8's code also brings the entry of Python's list sort, which V8's `Array.prototype.sort` is ported from, with the comment at the top of the file that ports it: its copyright line and what it says of the port. That code reaches the Page program only as code that the build generates, which the walk does not see. mitto's own code is under `LICENSE`.
 5. The `README.chromium` gives each project's name, URL, licence and licence files, with `COPYING` when the files it names do not exist. A dependency marked `Shipped: no` gets no entry: Chromium marks code whose licence another entry already carries that way, such as the part of ICU that `//base` copies. The Rust standard library has no `README.chromium`, and its licence texts come from the Rust toolchain. A linked project without a licence file stops the script.
 
-The Hosts link slightly different projects: only Linux links glog's symbolizer and xdg-user-dirs, and Windows does not link libc++abi or the crates that the Rust standard library reads backtraces with. Linux and Windows link compiler-rt, and only Windows links the code that `//net` takes from Mozilla to read Windows' certificate stores. gn on one Host cannot describe another Host's build, so each entry says which Hosts link its project, and each Host writes its own part, from a build of the [source export](#build-from-the-source-export) or of a [checkout](#build-the-native-core):
+The Hosts link slightly different projects: only Linux links glog's symbolizer and xdg-user-dirs, and Windows does not link libc++abi or the crates that the Rust standard library reads backtraces with. Linux and Windows link compiler-rt, and only Windows links the code that `//net` takes from Mozilla to read Windows' certificate stores. gn on one Host cannot describe another Host's build, so each entry says on which Hosts the library links its project, `Library on`, and on which the Page program does, `Page program on`. Each binary on each Host has its own part, which that Host writes from a build of the [source export](#build-from-the-source-export) or of a [checkout](#build-the-native-core), the library's from its build directory and the Page program's from [the Runtime's](#build-the-runtime):
 
 ```bash
 uv run python -m tools.workspace.notices update /absolute/path/to/chromium-<tag>/src/out/mitto
+uv run python -m tools.workspace.notices update --page-program /absolute/path/to/chromium-<tag>/src/out/runtime
 ```
 
-It says which entries changed, and drops an entry that no Host links any longer. The build job of each Host in CI, `Build on <runner>`, keeps that Host's part as the artifact `notices-<runner>` of its run, so one machine can take the other Host's part from there:
+Each says which entries changed, and drops an entry that no binary links on any Host any longer. `gn desc` needs no build, only the build directory's `args.gn`. The build job of each Host in CI, `Build on <runner>`, keeps that Host's two parts as the artifact `notices-<runner>` of its run, the library's in `native-core/` and the Page program's in `runtime/`, so one machine can take another Host's parts from there:
 
 ```bash
 gh run download <run-id> --name notices-ubuntu-latest --dir /absolute/path/to/new/directory
-uv run python -m tools.workspace.notices merge /absolute/path/to/new/directory/host-notices.txt
+uv run python -m tools.workspace.notices merge /absolute/path/to/new/directory/native-core/host-notices.txt
+uv run python -m tools.workspace.notices merge /absolute/path/to/new/directory/runtime/page-notices.txt
 ```
 
-Update both parts whenever what the library links may change: when the **Engine Release** moves, in [the release routine](releasing.md#3-make-the-source-export), when `native/BUILD.gn` changes its dependencies, and when `tools/workspace/args.gn` changes. Until a Host's part is right, the test of the installed wheel fails on that Host and names each project that the notices get wrong: one they miss, one they say is linked but is not, and one whose licence text changed.
+Update the parts whenever what a binary links may change: when the **Engine Release** moves, in [the release routine](releasing.md#3-make-the-source-export), when `native/BUILD.gn` or the build files of the Page program change their dependencies, and when `tools/workspace/args.gn` or `tools/workspace/runtime_args.gn` changes. Until a part is right, the test of the installed wheel fails on that Host and names each project that the notices get wrong: one they miss, one they say is linked but is not, and one whose licence text changed.
 
-Measured for Chromium 157.0.8103.39, the notices are 0.6 MB, and they add 0.1 MB to a wheel.
+Measured for Chromium 157.0.8103.39, the notices are 1.0 MB, and they add 0.1 MB to a wheel.
+
+#### Notices of ported code
+
+Much of the library and the Page program is ported from Chromium rather than built from it, and each port starts with the notices of the files it comes from ([The files mitto ports](#the-files-mitto-ports)). Most of them are The Chromium Authors', under The Chromium Project's licence, whose entry comes first. The rest came to Chromium from WebKit, KDE and other projects, so after the projects `THIRD_PARTY_NOTICES` holds each licence other than The Chromium Authors' that a ported file starts with: Apple's, Google's and others' BSD licences, the LGPL 2 and 2.1 of the files that came from KDE, an MIT licence from libxslt and a few more, each with the files that carry it and the copyright lines under it in those files. The full text of each licence that those notices name rather than hold follows them: the LGPL 2 and 2.1, the GPL 2 and 3, the MPL 1.1, and the licence files of V8 and Skia. [`tools/upstream_notices.json`](../tools/upstream_notices.json) holds those texts as Chromium's source has them, so the script needs no checkout:
+
+```bash
+uv run python -m tools.workspace.notices ported
+```
+
+A test fails unless `THIRD_PARTY_NOTICES` holds these notices as the ported files have them, so a new port whose notice is not The Chromium Authors' runs this after `tools.upstream_notices write` puts the notice into it. A notice that names a licence the record does not hold, such as a version of the GPL that no other names, needs `tools.upstream_notices record` first. If the script does not know where Chromium's source holds that licence, it stops, and `LICENCE_FILES` in [`tools/upstream_notices.py`](../tools/upstream_notices.py) gets its path.
+
+The LGPL also asks that whoever has a binary can have the complete source of the files it covers, to change them and build the binary again. `THIRD_PARTY_NOTICES` does not yet say where that source is.
 
 ### In CI
 
-The build job of each Host builds a wheel from the library and the Page program that it built or restored, and keeps the wheel and its symbols archive as an artifact of the run. When it builds the library, it also prints this Host's part of the [third-party notices](#third-party-notices) from the same build, and keeps it next to the library in the cache and as an artifact. The test job of the Host, `Native core on <runner>`, takes both, installs the wheel into a new environment and runs the tests as above ([The jobs of a Host](#the-jobs-of-a-host)), with `MITTO_PAGE_PROGRAM` naming the Page program in the installed package, so that [`tests/test_page_program.py`](../tests/test_page_program.py) runs the one from the wheel. Building the wheel takes 12 seconds on Linux, 20 on Windows and 11 on macOS, or 50 when `dsymutil` reads the object files of a build that the job made, and keeping and installing it a few seconds more.
+The build job of each Host builds a wheel from the library and the Page program that it built or restored, and keeps the wheel and its symbols archive as an artifact of the run. When it builds the library, it also prints this Host's part of the [third-party notices](#third-party-notices) from the same build, and keeps it next to the library in the cache and as an artifact, and when it builds the Runtime, the Page program's part, next to the Page program. The test job of the Host, `Native core on <runner>`, takes both, installs the wheel into a new environment and runs the tests as above ([The jobs of a Host](#the-jobs-of-a-host)), with `MITTO_PAGE_PROGRAM` naming the Page program in the installed package, so that [`tests/test_page_program.py`](../tests/test_page_program.py) runs the one from the wheel. Building the wheel takes 12 seconds on Linux, 20 on Windows and 11 on macOS, or 50 when `dsymutil` reads the object files of a build that the job made, and keeping and installing it a few seconds more.
 
 Once, the wheels also passed their tests on the oldest system that their tags claim and that GitHub offers. The Linux wheel ran in an `amazonlinux:2` container on `ubuntu-latest`, with glibc 2.26. The macOS wheel ran on `macos-15`, with macOS 15.8: GitHub no longer offers `macos-14`, and never had an arm64 runner with macOS 13.
 
@@ -1050,14 +1064,15 @@ The script collects those paths, runs `tools/workspace/compare` on them, and the
 
 Each port also starts with the notices of the files it names, word for word: their copyright lines and their licence, Chromium's own, Blink's LGPL or another project's, in the port's own comment markers. A `.cc` or `.mm` file without `Upstream:` lines of its own, beside a `.h` that has them, takes the notices of every file the `.h` names, as it may port code from any of them, those of the file of its own name first. Where an upstream notice says its licence is "found in the LICENSE file", the port says which: `the LICENSE file of Chromium's source tree` for Chromium's own code, and for a project in the tree the nearest `LICENSE` above the upstream file, as in `the file v8/LICENSE of Chromium's source tree`. A port keeps every copyright line it has, two notices with the same licence share one copy of its text, and a copyright line that two upstream files have comes once. [`tools/upstream_notices.json`](../tools/upstream_notices.json) records the notices of every upstream file that a port names, as the Engine Release has them: each licence text once, by an id from its words, and each file's copyright lines with the id of its text, a line per file. A test checks every port against the record, so a port that lacks a notice of a file it names fails, as does one that has a copyright line under another licence than the upstream file's or whose notices do not start it, and so does a record that holds a file no port names, or lacks one that a port does.
 
-A new port, or a new `Upstream:` line, adds its notices and its line of the record with two commands on a machine with a checkout of the Engine Release:
+A new port, or a new `Upstream:` line, adds its notices and its line of the record with two commands on a machine with a checkout of the Engine Release, and a third puts a notice other than The Chromium Authors' into [the third-party notices](#notices-of-ported-code):
 
 ```bash
 uv run python -m tools.upstream_notices record "$MITTO_WORKSPACE/chromium-$(cat tools/workspace/chromium_tag)/src"
 uv run python -m tools.upstream_notices write
+uv run python -m tools.workspace.notices ported
 ```
 
-`record` reads each upstream file that a port names and rewrites the record; it stops at a notice whose licence does not end as a known one does, which a port's line comments could not hold, and at a kind of file whose comments it does not know. `write` puts the notices that a port lacks at its top, after a `#!` line, and keeps the port's own lines. `check` says which port lacks what, as the test does. Neither the source export nor CI has the upstream files, which is why the record is in the repository.
+`record` reads each upstream file that a port names, and the full text of each licence that a notice names rather than holds, and rewrites the record; it stops at a notice whose licence does not end as a known one does, which a port's line comments could not hold, and at a kind of file whose comments it does not know. `write` puts the notices that a port lacks at its top, after a `#!` line, and keeps the port's own lines. `check` says which port lacks what, as the test does. Neither the source export nor CI has the upstream files, which is why the record is in the repository.
 
 ## Make the source export
 
