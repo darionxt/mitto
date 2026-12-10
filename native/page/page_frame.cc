@@ -262,6 +262,18 @@ void MaybeDispatchNavigateEventForCrossDocumentTraversal(
   window.Navigation()->DispatchNavigateEvent(params);
 }
 
+// Whether `url` is of the kind of `navigated`, the URL of a navigation that
+// the Page answers itself: about:blank, a data: URL or a blob: URL.
+bool IsOfLocalKind(const GURL& url, const GURL& navigated) {
+  if (navigated.IsAboutBlank()) {
+    return url.IsAboutBlank();
+  }
+  if (navigated.SchemeIs(url::kDataScheme)) {
+    return url.SchemeIs(url::kDataScheme);
+  }
+  return navigated.SchemeIsBlob() && url.SchemeIsBlob();
+}
+
 bool IsOriginSandboxed(SandboxFlags sandbox) {
   return (sandbox & SandboxFlags::kOrigin) != SandboxFlags::kNone;
 }
@@ -3099,11 +3111,13 @@ bool PageFrame::BeginFrameTraversal(scoped_refptr<FrameNavigationEntry> entry,
   }
   // An about:blank's, a data: URL's or a blob: URL's that the Page made, whose
   // record the Session keeps, which Chrome's browser commits again from what
-  // the FrameNavigationEntry kept of its initiator.
+  // the FrameNavigationEntry kept of its initiator, at a URL of the kind that
+  // its navigation went to, as the record is of that kind: an entry that
+  // document.open() and a navigation within the document gave a URL of
+  // another kind goes nowhere, below.
   if (entry->record() != kNoDocument && entry->local_state() &&
       entry->local_state()->request() &&
-      (target.url.IsAboutBlank() || target.url.SchemeIs(url::kDataScheme) ||
-       target.url.SchemeIsBlob())) {
+      IsOfLocalKind(target.url, entry->local_state()->request()->url)) {
     return BeginLocalTraversal(std::move(entry), index);
   }
   // Another document, whose navigation the Session made, repeated as the
@@ -3114,9 +3128,9 @@ bool PageFrame::BeginFrameTraversal(scoped_refptr<FrameNavigationEntry> entry,
   traversal.referrer_policy = entry->referrer_policy();
   traversal.url = target.url.spec();
   // The Session repeats only a request that it made: an entry of a document
-  // that the Page made, at a URL that document.open() and a navigation within
-  // the document gave it, goes nowhere, where Chrome's browser loads that URL
-  // from the network, a Known Gap.
+  // that the Page made, at a URL of another kind that document.open() and a
+  // navigation within the document gave it, goes nowhere, where Chrome's
+  // browser loads that URL, a Known Gap.
   if (traversal.record == kNoDocument || entry->local_state() ||
       !target.url.SchemeIsHTTPOrHTTPS() ||
       traversal.url.size() > kMaxPayloadSize - kTraversalOverhead ||
