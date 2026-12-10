@@ -106,8 +106,19 @@ class HTMLAnchorElementBase : public HTMLElement, public UrlUtils {
       EventDispatchHandlingState* state) override;
   void DefaultEventHandler(Event& event) override;
 
+  // Element's and Node's: a link of rel=expect that waits for the link's
+  // name, as the indicated part of a URL may be an a or area of that name,
+  // waits no more as the name changes, as the link goes into the document,
+  // and as the parser puts in all of its children.
+  void AttributeChanged(const QualifiedName& name,
+                        const std::u16string* old_value,
+                        const std::u16string* new_value) override;
+  InsertionNotificationRequest InsertedInto(Node& insertion_point) override;
+
  protected:
   HTMLAnchorElementBase(Document& document, const std::u16string& local_name);
+
+  void AfterFinishParsingChildren() override;
 
  private:
   // UrlUtils's: the URL that href resolves to, null without href or for one

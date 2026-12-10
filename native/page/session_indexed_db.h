@@ -40,15 +40,18 @@
 #include <stdint.h>
 
 #include <map>
+#include <set>
 #include <string>
 
 #include "base/functional/callback.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/memory/weak_ptr.h"
 #include "base/task/single_thread_task_runner.h"
+#include "mitto/dom/execution_context.h"
 #include "mitto/dom/indexed_db_host.h"
 #include "mitto/page/session_sender.h"
 #include "mitto/page_messages.h"
+#include "v8/include/cppgc/persistent.h"
 
 namespace mitto {
 
@@ -74,14 +77,35 @@ class SessionIndexedDb final : public IndexedDbHost {
   void ListenToConnection(uint64_t connection, Answer listener) override;
   void StopListening(uint64_t connection) override;
   void DocumentCommitted(uint64_t document) override;
-  bool UsedByDocument() const override;
+
+  // The back/forward cache keeps the document, whose window is `window`: what
+  // the Session sends it waits among the window's held tasks until Resume().
+  void Freeze(ExecutionContext& window);
+  void Resume();
+  // The document has gone from the cache: what it asked, held or opened goes
+  // unheard, and nothing that its objects still ask reaches the Session.
+  void DocumentGone();
+  // Whether a document, this one or one before it, has asked anything here, so
+  // that objects of it may still call this.
+  bool Used() const;
+  // Whether a connection of the document heard of a version change and is
+  // open, which keeps the document out of the back/forward cache.
+  bool HeardVersionChange() const { return !version_changes_.empty(); }
 
   // From a task of its own: what the Session sent the document or worker
   // that `host` stands for, which goes unheard once another has its place.
   void OnCallback(uint64_t host, PageIndexedDbCallback callback);
 
  private:
+  // What waited while the document was kept, or behind what did.
+  void OnHeldCallback(uint64_t host, PageIndexedDbCallback callback);
+  void HandleCallback(PageIndexedDbCallback callback);
+
+ public:
+ private:
   void Send(const PageIndexedDbCall& call);
+  // Answers a call that could not be sent.
+  void AnswerTooLarge(Answer answer, PageIndexedDbCallback too_large);
 
   // Whether `call` names a connection, a transaction or a cursor of a
   // document before, which has gone with it.
@@ -93,8 +117,14 @@ class SessionIndexedDb final : public IndexedDbHost {
   // The document or worker, which every call names, and the sender's number
   // of its host.
   uint64_t document_ = kNoDocument;
-  // Whether the document has asked anything here.
+  // Whether a document has asked anything here.
   bool used_ = false;
+  // The window that the back/forward cache keeps frozen, or null.
+  cppgc::WeakPersistent<ExecutionContext> frozen_;
+  // How many callbacks wait, while the document is kept or since, which those
+  // that come after them wait behind.
+  size_t held_ = 0;
+  // 0 while no document is there.
   uint64_t host_ = 0;
   // A number the Page took when the document committed: what names the
   // connections, transactions and cursors of the documents before, whose
@@ -107,6 +137,8 @@ class SessionIndexedDb final : public IndexedDbHost {
   };
   std::map<uint64_t, Call> calls_;
   std::map<uint64_t, Answer> listeners_;
+  // The connections that HeardVersionChange() counts.
+  std::set<uint64_t> version_changes_;
   // The connection of each open that waits for its end, whose route the
   // Session's callbacks take from when the open goes.
   std::map<uint64_t, uint64_t> opens_;

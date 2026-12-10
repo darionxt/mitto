@@ -352,6 +352,8 @@ jobs:
           for file in $PAGE_PROGRAM $PAGE_PROGRAM_SYMBOLS $HTML_TREE_BUILDER_TEST; do
             cp "$build_dir/$file" "$RUNNER_TEMP/runtime"
           done
+          # The notices of what the Page program links, which the test of the wheel's notices compares with them.
+          uv run python -m tools.workspace.notices host --page-program "$build_dir" > "$RUNNER_TEMP/runtime/page-notices.txt"
       - if: steps.cached-runtime.outputs.cache-hit != 'true' && !inputs.from-nothing && (github.event_name == 'pull_request' || github.ref == 'refs/heads/main')
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -407,11 +409,14 @@ jobs:
           if-no-files-found: error
           # Both files are compressed already.
           compression-level: 0
-      # So that this Host's part of THIRD_PARTY_NOTICES can be merged on another Host, and for the test job.
+      # So that this Host's parts of THIRD_PARTY_NOTICES, the library's and the Page program's, can be merged on another
+      # Host, and for the test job. The artifact keeps each in its directory: native-core/ and runtime/.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: notices-${{ matrix.runner }}
-          path: ${{ runner.temp }}/native-core/host-notices.txt
+          path: |
+            ${{ runner.temp }}/native-core/host-notices.txt
+            ${{ runner.temp }}/runtime/page-notices.txt
           if-no-files-found: error
       # The C test program, for the test job's tests of Pages through the C API.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -509,7 +514,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: notices-${{ matrix.runner }}
-          path: ${{ runner.temp }}/native-core
+          path: ${{ runner.temp }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: core-test-${{ matrix.runner }}
@@ -529,6 +534,7 @@ jobs:
       - name: Test the installed wheel
         env:
           MITTO_HOST_NOTICES: ${{ runner.temp }}/native-core/host-notices.txt
+          MITTO_PAGE_NOTICES: ${{ runner.temp }}/runtime/page-notices.txt
           ENVIRONMENT_PYTHON: ${{ runner.temp }}/wheel-env/${{ matrix.environment-python }}
           PAGE_PROGRAM: ${{ matrix.page-program }}
         run: |

@@ -1,0 +1,1 @@
+- A Page, whose API stays private, holds a document's first frame for the element that a `<link rel=expect blocking=render>` before the body names in its URL's fragment, as Chrome does: until the parser has put that element in, or is about to stop, with Chrome's console warning for a link whose element never came ([runtime.md](docs/runtime.md#loading-a-document)).

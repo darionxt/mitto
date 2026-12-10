@@ -197,6 +197,14 @@ class PageRequests {
   uint64_t StartTraversal(PageTraversalRequest traversal,
                           Client& client,
                           std::optional<uint64_t> frame_browsing_instance);
+  // The same for a traversal of `document`'s frame to the entry of `record`,
+  // a document that the Page made, at `url` (message 72 of kind 7), which the
+  // Session answers with an end alone, net::OK or net::ERR_ABORTED, that
+  // `client` hears.
+  uint64_t StartLocalTraversal(uint64_t document,
+                               uint64_t record,
+                               std::string_view url,
+                               Client& client);
 
   // Tells the Session that request `number` is no longer wanted. Its client
   // hears nothing more of it.
@@ -272,6 +280,9 @@ class PageRequests {
   void OnIsolation(const PageIsolation& isolation);
   void OnAgentClusterRequest(const PageAgentClusterRequest& request);
   void OnRestore(uint64_t number);
+  // The traversal request `number` may no longer be restored: the document
+  // that it named has gone, and only its response comes.
+  void ForbidRestore(uint64_t number);
   void OnPermissionsPolicy(PagePermissionsPolicy policy);
   // Answers each redirect, as its client's AllowsRedirect() says.
   void OnRedirect(const PageRedirect& redirect);
@@ -359,6 +370,9 @@ class PageRequests {
     bool script_request = false;
     // Whether it is a traversal that the Session may answer with a restore.
     bool may_restore = false;
+    // Whether it is a traversal to the entry of a document that the Page
+    // made, which the Session answers with an end alone.
+    bool local_traversal = false;
     // Whether its body takes credit as it comes, with no client: a keepalive
     // request that window.stop() let go of.
     bool drains = false;

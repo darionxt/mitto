@@ -781,6 +781,7 @@ class HtmlTreeBuilder {
     open_elements_.push_back({element, html_annotation_xml});
   }
 
+  // Each element that leaves the stack finishes its children.
   void Pop() {
     CHECK_GT(open_elements_.size(), 1u);
     Element& element = *open_elements_.back().element;
@@ -1528,7 +1529,11 @@ class HtmlTreeBuilder {
 
   // Blink's Attach(): inserts `child` at `location`, or beside its parent
   // once the stack is deeper than Blink allows, if the sanitizer keeps it.
-  void Attach(InsertionLocation location, Node* child) {
+  // An element begins its children once it is in, and a self-closing one
+  // finishes them at once.
+  void Attach(InsertionLocation location,
+              Node* child,
+              bool self_closing = false) {
     if (open_elements_.size() > kMaximumDomTreeDepth + 1 &&
         location.parent->ParentNode()) {
       location.parent = location.parent->ParentNode();
@@ -1538,6 +1543,13 @@ class HtmlTreeBuilder {
       return;
     }
     Insert(std::move(location), child);
+    if (child->IsElementNode()) {
+      auto* const element = static_cast<Element*>(child);
+      element->BeginParsingChildren();
+      if (self_closing) {
+        element->FinishParsingChildren();
+      }
+    }
   }
 
   // Blink's CurrentInsertionLocation(): in the current node, or at the root
@@ -1589,6 +1601,11 @@ class HtmlTreeBuilder {
         AdjustInsertionLocation(FindFosterSite());
     if (ShouldInsertChild(location, *node)) {
       Insert(location, node);
+      // Blink's begins an element's children here, and finishes none, even
+      // of a self-closing one.
+      if (node->IsElementNode()) {
+        static_cast<Element*>(node)->BeginParsingChildren();
+      }
       return;
     }
     if (!node->IsElementNode() ||
@@ -1609,7 +1626,8 @@ class HtmlTreeBuilder {
   }
 
   // Pushes `element` if `token` is not null, and inserts it where the current
-  // node takes it or where foster parenting puts it.
+  // node takes it or where foster parenting puts it. One that it does not
+  // push is self-closing.
   void AttachOrFosterParent(Element* element, const HtmlToken* token) {
     const bool should_foster_parent = ShouldFosterParent();
     const InsertionLocation location = CurrentInsertionLocation();
@@ -1619,7 +1637,7 @@ class HtmlTreeBuilder {
     if (should_foster_parent) {
       FosterParent(element);
     } else {
-      Attach(location, element);
+      Attach(location, element, /*self_closing=*/!token);
     }
   }
 
@@ -1721,6 +1739,7 @@ class HtmlTreeBuilder {
                               /*document_registry=*/true);
     }
     document_->ParserAppendChild(element);
+    element->BeginParsingChildren();
     Push(element);
   }
 
@@ -1937,21 +1956,17 @@ class HtmlTreeBuilder {
   }
 
   // Blink's FinishParsingChildren() of an element that leaves the stack of
-  // open elements: a patching template's patch finishes
+  // open elements, Element's and the element's own, in the order that its
+  // override has them: a patching template's patch finishes
   // (Patch::Finalize()), its markers and the template going.
   void FinishParsingChildren(Element& element) {
     if (element.HasHTMLTagName(u"style")) {
+      // HTMLStyleElement's processes the style sheet first.
       static_cast<HTMLStyleElement&>(element).FinishParsingChildren();
-    } else if (element.HasHTMLTagName(u"form")) {
-      static_cast<HTMLFormElement&>(element).FinishParsingChildren();
-    } else if (element.HasHTMLTagName(u"object")) {
-      static_cast<HTMLObjectElement&>(element).FinishParsingChildren();
-    } else if (element.HasHTMLTagName(u"option")) {
-      static_cast<HTMLOptionElement&>(element).FinishParsingChildren();
-    } else if (element.HasHTMLTagName(u"script")) {
-      static_cast<HTMLScriptElement&>(element).FinishParsingChildren();
-    } else if (IsSvgElementNamed(element, {u"script"})) {
-      static_cast<SVGScriptElement&>(element).FinishParsingChildren();
+      element.FinishParsingChildren();
+    } else {
+      element.FinishParsingChildren();
+      FinishParsingChildrenOfClass(element);
     }
     shadow_targets_.erase(&element);
     const auto it = patches_.find(&element);
@@ -1965,6 +1980,26 @@ class HtmlTreeBuilder {
       DetachFromParent(*patch.end_marker);
     }
     DetachFromParent(element);
+    // What finishing the parent's children does, which Patch::Finalize()
+    // does for the patch's.
+    if (patch.parent->IsElementNode()) {
+      static_cast<Element*>(patch.parent.get())->DidFinishParsingChildren();
+    }
+  }
+
+  // The overrides of FinishParsingChildren() that run after Element's.
+  static void FinishParsingChildrenOfClass(Element& element) {
+    if (element.HasHTMLTagName(u"form")) {
+      static_cast<HTMLFormElement&>(element).FinishParsingChildren();
+    } else if (element.HasHTMLTagName(u"object")) {
+      static_cast<HTMLObjectElement&>(element).FinishParsingChildren();
+    } else if (element.HasHTMLTagName(u"option")) {
+      static_cast<HTMLOptionElement&>(element).FinishParsingChildren();
+    } else if (element.HasHTMLTagName(u"script")) {
+      static_cast<HTMLScriptElement&>(element).FinishParsingChildren();
+    } else if (IsSvgElementNamed(element, {u"script"})) {
+      static_cast<SVGScriptElement&>(element).FinishParsingChildren();
+    }
   }
 
   // Blink's MergeAttributesFromTokenIntoElement(), which sanitizes the
@@ -3466,6 +3501,8 @@ class HtmlTreeBuilder {
       open_elements_.insert(
           open_elements_.begin() + static_cast<ptrdiff_t>(furthest_index) + 1,
           {new_element, false});
+      // Blink's InsertAbove() begins its children, before it goes in.
+      new_element->BeginParsingChildren();
       switch (action) {
         case SanitizerAction::kReplaceWithChildren:
           // The children stay in the furthest block.

@@ -49,7 +49,11 @@ void WindowTasks::Resume() {
 }
 
 void WindowTasks::Run(TaskType type, bool delayed, base::OnceClosure task) {
-  if (ExecutionContext* const frozen = frozen_.Get()) {
+  // The frame's lifecycle control runs on a queue that FrameScheduler does
+  // not freeze, as UnpausableTaskQueueTraits() can be frozen no more than
+  // paused.
+  ExecutionContext* const frozen = frozen_.Get();
+  if (frozen && type != TaskType::kInternalFrameLifecycleControl) {
     frozen->HoldTaskOf(
         EventLoop::Get()->TaskRunner(type),
         base::BindOnce(&WindowTasks::Run, weak_factory_.GetWeakPtr(), type,

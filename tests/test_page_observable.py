@@ -1,11 +1,12 @@
 """Tests of Observable and Subscriber in the Page program: docs/runtime.md, "Observables".
 
 Both have behaviour, Blink's, in native/dom: the constructor, subscribe() with an observer or a function and a signal,
-a Subscriber's next(), error(), complete(), addTeardown(), active and signal, errors reported to the window, and a
-subscription that later subscribe() calls join while it is active. Each expected value is what Chrome for Testing
+a Subscriber's next(), error(), complete(), addTeardown(), active and signal, errors reported to the window, a
+subscription that later subscribe() calls join while it is active, and Observable.from() of an Observable, an async
+iterable, an iterable and a promise. Each expected value is what Chrome for Testing
 157.0.8103.79 gave for the same script. These run where MITTO_PAGE_PROGRAM names the Page program, as
-tests/test_page_program.py does, but for those across realms, which run on a Page that a Session opens and so need the
-native library beside the Page program.
+tests/test_page_program.py does, but for those across realms and those that the window reports, which run on a Page
+that a Session opens and so need the native library beside the Page program.
 """
 
 import http.server
@@ -220,6 +221,212 @@ def test_an_observable_does_what_chrome_does(program: Path, script: str, chrome:
     assert _evaluate(program, script) == chrome
 
 
+# Observable.from() as Chrome 157 gave it: an Observable back as it is, an async iterable, an iterable or a promise
+# converted on each subscription, with ScriptIterator's errors, and return() when the subscription aborts.
+_MESSAGE = "const message = (f) => { try { f(); return 'none'; } catch (e) { return e.name + ': ' + e.message; } };"
+FROM = {
+    "from() gives an Observable back, and refuses what it cannot convert": (
+        _MESSAGE + " const o = new Observable(() => {});"
+        " return [Observable.from(o) === o, typeof Observable.from, Observable.from.length,"
+        " message(() => Observable.from()), message(() => Observable.from(5)), message(() => Observable.from('abc')),"
+        " message(() => Observable.from({})), message(() => Observable.from(null)),"
+        " message(() => Observable.from({ [Symbol.iterator]: 5 })),"
+        " message(() => Observable.from({ [Symbol.asyncIterator]: 5 })),"
+        " message(() => Observable.from({ [Symbol.asyncIterator]: null, [Symbol.iterator]: 'x' }))].join('|')",
+        (
+            "value: true|function|1|TypeError: Failed to execute 'from' on 'Observable': 1 argument required"
+            ", but only 0 present.|TypeError: Failed to execute 'from' on 'Observable': Cannot convert value"
+            " to an Observable. Input value must be an Observable, async iterable, iterable, or Promise.|Typ"
+            "eError: Failed to execute 'from' on 'Observable': Cannot convert value to an Observable. Input "
+            "value must be an Observable, async iterable, iterable, or Promise.|TypeError: Failed to execute"
+            " 'from' on 'Observable': Cannot convert value to an Observable. Input value must be an Observab"
+            "le, async iterable, iterable, or Promise.|TypeError: Failed to execute 'from' on 'Observable': "
+            "Cannot convert value to an Observable. Input value must be an Observable, async iterable, itera"
+            "ble, or Promise.|TypeError: Failed to execute 'from' on 'Observable': @@iterator must be a call"
+            "able.|TypeError: Failed to execute 'from' on 'Observable': @@asyncIterator must be a callable.|"
+            "TypeError: Failed to execute 'from' on 'Observable': @@iterator must be a callable."
+        ),
+    ),
+    "from() reads @@asyncIterator, then @@iterator, and rethrows what a getter throws": (
+        _MESSAGE + " log.push(message(() => Observable.from({"
+        " get [Symbol.asyncIterator]() { log.push('async'); return undefined; },"
+        " get [Symbol.iterator]() { log.push('sync'); return null; } })));"
+        " log.push(message(() => Observable.from({ get [Symbol.asyncIterator]() { throw new Error('getter'); } })));"
+        " const p = Promise.resolve(1); p[Symbol.iterator] = null; log.push(Observable.from(p) instanceof Observable);"
+        " return log.join('|')",
+        (
+            "value: async|sync|TypeError: Failed to execute 'from' on 'Observable': Cannot convert value to "
+            "an Observable. Input value must be an Observable, async iterable, iterable, or Promise.|Error: "
+            "getter|true"
+        ),
+    ),
+    "an array's values come within subscribe(), then complete()": (
+        "Observable.from([1, 2, 3]).subscribe({ next: (v) => log.push(v), complete: () => log.push('complete') });"
+        " log.push('after'); return log.join()",
+        "value: 1,2,3,complete,after",
+    ),
+    "each subscription reads @@iterator again and gets a new iterator": (
+        "let gets = 0; const iterable = { get [Symbol.iterator]() { gets++; log.push('get');"
+        " return function* () { log.push('iterate'); yield gets; }; } };"
+        " const o = Observable.from(iterable); log.push('made');"
+        " o.subscribe((v) => log.push('a' + v)); o.subscribe((v) => log.push('b' + v)); return log.join()",
+        "value: get,made,get,iterate,a2,get,iterate,b3",
+    ),
+    "an iterator's value is read before done, and a bad iterator errors the subscription": (
+        "const order = []; const errors = [];"
+        " Observable.from({ [Symbol.iterator]() { let i = 0; return { next() { i++; return {"
+        " get value() { order.push('value' + i); return i; }, get done() { order.push('done' + i); return i > 2; } };"
+        " } }; } }).subscribe((v) => order.push('next' + v));"
+        " const sub = (iterable) => Observable.from(iterable).subscribe({"
+        " error: (e) => errors.push(e.name + ': ' + e.message) });"
+        " sub({ [Symbol.iterator]() { return 5; } }); sub({ [Symbol.iterator]() { return { next: 5 }; } });"
+        " sub({ [Symbol.iterator]() { return { next() { return 5; } }; } });"
+        " sub({ [Symbol.iterator]() { return { next() { throw new Error('next'); } }; } });"
+        " return [order.join(), errors.join(';')].join('|')",
+        (
+            "value: value1,done1,next1,value2,done2,next2,value3,done3|TypeError: Failed to execute 'subscri"
+            "be' on 'Observable': Iterator object must be an object.;TypeError: Failed to execute 'subscribe"
+            "' on 'Observable': Expected next() function on iterator.;TypeError: Failed to execute 'subscrib"
+            "e' on 'Observable': Expected iterator.next() to return an Object.;Error: next"
+        ),
+    ),
+    "an @@iterator that changes after from() errors the subscription": (
+        "const iterable = { [Symbol.iterator]: function* () { yield 1; } }; const o = Observable.from(iterable);"
+        " const error = (e) => log.push(e.name + ': ' + e.message);"
+        " iterable[Symbol.iterator] = 5; o.subscribe({ error });"
+        " iterable[Symbol.iterator] = null; o.subscribe({ error });"
+        " iterable[Symbol.iterator] = () => { throw new Error('thrown'); }; o.subscribe({ error });"
+        " return log.join('|')",
+        (
+            "value: TypeError: Failed to execute 'subscribe' on 'Observable': @@iterator must be a callable."
+            "|TypeError: Failed to execute 'subscribe' on 'Observable': @@iterator must not be undefined or "
+            "null|Error: thrown"
+        ),
+    ),
+    "aborting an iterable's subscription calls return() with the reason, and stops": (
+        "const c = new AbortController();"
+        " const iterable = { [Symbol.iterator]() { let i = 0; return { next() { i++; return { value: i, done: i > 5 }; },"
+        " return(reason) { log.push('return ' + reason + ' ' + arguments.length); return {}; } }; } };"
+        " Observable.from(iterable).subscribe({ next: (v) => { log.push(v); if (v === 2) c.abort('why'); },"
+        " complete: () => log.push('complete') }, { signal: c.signal });"
+        " c.abort(); return log.join()",
+        "value: 1,2,return why 1",
+    ),
+    "what an iterable's return() throws comes out of abort()": (
+        "const run = (ret) => { const c = new AbortController(); let thrown = 'none';"
+        " Observable.from({ [Symbol.iterator]() { return { next() { return { value: 1, done: false }; }, return: ret }; } })"
+        ".subscribe(() => { try { c.abort(); } catch (e) { thrown = e.name + ': ' + e.message; } }, { signal: c.signal });"
+        " return thrown; };"
+        " return [run(() => { throw new Error('return'); }), run(() => 5), run(5), run(undefined)].join('|')",
+        (
+            "value: Error: return|TypeError: Failed to execute 'abort' on 'AbortController': Expected return"
+            "() to return an Object.|TypeError: Failed to execute 'abort' on 'AbortController': return() fun"
+            "ction must be callable.|none"
+        ),
+    ),
+    "a generator's finally block runs when the subscription aborts or completes": (
+        "const c = new AbortController(); function* gen() { try { yield 1; yield 2; } finally { log.push('finally'); } }"
+        " Observable.from(gen()).subscribe((v) => { log.push(v); if (v === 1) c.abort(); }, { signal: c.signal });"
+        " Observable.from(gen()).subscribe({ next: (v) => log.push(v), complete: () => log.push('complete') });"
+        " return log.join()",
+        "value: 1,finally,1,2,finally,complete",
+    ),
+    "an abort after complete() calls no return(), and an aborted signal iterates nothing": (
+        "const c = new AbortController();"
+        " const iterable = { [Symbol.iterator]() { let i = 0; log.push('iterator');"
+        " return { next() { return { value: i, done: i++ > 1 }; }, return() { log.push('return'); return {}; } }; } };"
+        " Observable.from(iterable).subscribe({ next: (v) => log.push(v), complete: () => log.push('complete') },"
+        " { signal: c.signal }); c.abort();"
+        " Observable.from(iterable).subscribe((v) => log.push(v), { signal: AbortSignal.abort() });"
+        " const d = new AbortController();"
+        " Observable.from({ [Symbol.iterator]() { d.abort(); log.push('aborted');"
+        " return { next() { log.push('next'); return { done: true }; }, return() { log.push('return'); return {}; } }; } })"
+        ".subscribe({ complete: () => log.push('complete') }, { signal: d.signal });"
+        " return log.join()",
+        "value: iterator,0,1,complete,aborted",
+    ),
+    "a promise's value comes in a microtask, then complete()": (
+        "Observable.from(Promise.resolve('v')).subscribe({ next: (v) => log.push(v), complete: () => log.push('complete') });"
+        " log.push('sync'); await Promise.resolve(); log.push('one'); return log.join()",
+        "value: sync,v,complete,one",
+    ),
+    "a promise with an @@iterator converts as an iterable, and one whose @@iterator is null as a promise": (
+        "const p = Promise.resolve('promise'); p[Symbol.iterator] = function* () { yield 'iterable'; };"
+        " Observable.from(p).subscribe((v) => log.push(v));"
+        " const q = Promise.resolve('promise'); q[Symbol.iterator] = null;"
+        " Observable.from(q).subscribe((v) => log.push(v)); await tick(); return log.join()",
+        "value: iterable,promise",
+    ),
+    "an async generator's values come as its promises settle": (
+        "async function* gen() { log.push('start'); yield 1; yield 2; }"
+        " Observable.from(gen()).subscribe({ next: (v) => log.push(v), complete: () => log.push('complete') });"
+        " log.push('sync'); await tick(); return log.join()",
+        "value: start,sync,1,2,complete",
+    ),
+    "an async iterator's results come in the microtasks that Chrome takes": (
+        "const iterable = { [Symbol.asyncIterator]() { let i = 0; return { next() { i++;"
+        " return i === 1 ? Promise.resolve({ value: i, done: false }) : i === 2 ? { value: i, done: false }"
+        " : i === 3 ? { value: Promise.resolve(i), done: false } : { done: true }; } }; } };"
+        " Observable.from(iterable).subscribe({ next: (v) => log.push('next ' + v), complete: () => log.push('complete') });"
+        " for (let i = 1; i <= 8; i++) { await null; log.push('m' + i); } return log.join()",
+        "value: next 1,m1,next 2,m2,next [object Promise],m3,complete,m4,m5,m6,m7,m8",
+    ),
+    "an async iterator's bad results error the subscription": (
+        "const errors = []; const sub = (iterator) => Observable.from({ [Symbol.asyncIterator]() { return iterator; } })"
+        ".subscribe({ error: (e) => errors.push(e.name + ': ' + e.message) });"
+        " sub({ next() { return 5; } }); sub({ next() { return Promise.resolve(5); } });"
+        " sub({ next() { throw new Error('thrown'); } }); sub({ get next() { throw new Error('getter'); } });"
+        " sub({ next: 5 }); sub({ next() { return { get done() { throw new Error('done'); } }; } });"
+        " sub({ next() { return Promise.reject(new Error('rejected')); } });"
+        " sub({ next() { return { done: false, get value() { throw new Error('value'); } }; } });"
+        " sub(5); Observable.from({ [Symbol.asyncIterator]() { return null; } }).subscribe({"
+        " error: (e) => errors.push(e.name + ': ' + e.message) });"
+        " log.push(errors.length); await tick(); return [log, errors.join(';')].join('|')",
+        (
+            "value: 3|Error: getter;TypeError: Failed to execute 'subscribe' on 'Observable': Iterator objec"
+            "t must be an object.;TypeError: Failed to execute 'subscribe' on 'Observable': Iterator object "
+            "must be an object.;TypeError: Failed to execute 'from' on 'Observable': Failed to execute 'subs"
+            "cribe' on 'Observable': Expected iterator.next() to return an Object.;TypeError: Expected next("
+            ") Promise to resolve to an Object;Error: Failed to execute 'from' on 'Observable': thrown;TypeE"
+            "rror: Failed to execute 'from' on 'Observable': Failed to execute 'subscribe' on 'Observable': "
+            "Expected next() function on iterator.;Error: done;Error: rejected;Error: value"
+        ),
+    ),
+    "an async iterable whose @@asyncIterator goes falls back to @@iterator, whose values are awaited": (
+        "const iterable = { [Symbol.asyncIterator]() {} }; const o = Observable.from(iterable);"
+        " delete iterable[Symbol.asyncIterator];"
+        " iterable[Symbol.iterator] = function* () { yield Promise.resolve('a'); yield 'b'; };"
+        " o.subscribe({ next: (v) => log.push(v), complete: () => log.push('complete') });"
+        " delete iterable[Symbol.iterator];"
+        " o.subscribe({ error: (e) => log.push(e.name + ': ' + e.message) });"
+        " await tick(); return log.join()",
+        "value: a,b,complete",
+    ),
+    "a sync iterator driven asynchronously is closed when a value rejects": (
+        "const iterable = { [Symbol.asyncIterator]() {} }; const o = Observable.from(iterable);"
+        " delete iterable[Symbol.asyncIterator];"
+        " iterable[Symbol.iterator] = () => ({ next() { return { value: Promise.reject(new Error('value')), done: false }; },"
+        " return() { log.push('return ' + arguments.length); return {}; } });"
+        " o.subscribe({ error: (e) => log.push('error ' + e.message) }); await tick(); return log.join()",
+        "value: return 0,error value",
+    ),
+    "aborting an async iterable's subscription calls return() with the reason": (
+        "const c = new AbortController();"
+        " const iterable = { [Symbol.asyncIterator]() { let i = 0; return {"
+        " next() { i++; log.push('next ' + i); return Promise.resolve({ value: i, done: false }); },"
+        " return(reason) { log.push('return ' + reason); return Promise.resolve({}); } }; } };"
+        " Observable.from(iterable).subscribe((v) => { log.push(v); if (v === 2) { c.abort('why'); log.push('aborted'); } },"
+        " { signal: c.signal }); await tick(); c.abort(); return log.join()",
+        "value: next 1,1,next 2,2,return why,aborted",
+    ),
+}
+
+
+@pytest.mark.parametrize(("script", "chrome"), list(FROM.values()), ids=list(FROM))
+def test_observable_from_does_what_chrome_does(program: Path, script: str, chrome: str) -> None:
+    assert _evaluate(program, script) == chrome
+
+
 # What a collection does to a subscription, as in Chrome: one that no script reaches goes, though the signal of its
 # observer could still abort it, so the next subscribe() runs the producer anew; one that a script holds stays, and the
 # signal still aborts it once many that shared the signal have gone. gc() is V8's, which --expose-gc gives the Page
@@ -256,6 +463,42 @@ def test_a_collection_does_to_a_subscription_what_chrome_does(program: Path, scr
     assert _evaluate(program, script, "--js-flags=--expose-gc") == chrome
 
 
+# What from() leaves to the window: errors and promises that no one handles, which a Page that a Session opens reports,
+# as the Page program alone does not. These run on such a Page, as those across realms below do.
+FROM_REPORTED = {
+    "a rejected promise errors the subscription, or is reported without an error callback": (
+        "let unhandled = 0; addEventListener('unhandledrejection', () => unhandled++);"
+        " Observable.from(Promise.reject(new Error('no'))).subscribe({ error: (e) => log.push('error ' + e.message) });"
+        " Observable.from(Promise.reject(new Error('reported'))).subscribe();"
+        " await tick(); await tick(); return [log, reported, unhandled].join('|')",
+        "value: error no|Uncaught Error: reported|0",
+    ),
+    "what an async iterable's return() does wrong rejects a promise that no one handles": (
+        "const reasons = []; addEventListener('unhandledrejection', (e) => { reasons.push(e.reason instanceof Error"
+        " ? e.reason.name + ': ' + e.reason.message : 'reason ' + e.reason); e.preventDefault(); });"
+        " const thrown = [];"
+        " const run = (ret, sync) => { const c = new AbortController(); const iterator = {"
+        " next() { return { value: 1, done: false }; }, return: ret }; const iterable = sync"
+        " ? { [Symbol.asyncIterator]() {} } : { [Symbol.asyncIterator]() { return iterator; } };"
+        " const o = Observable.from(iterable);"
+        " if (sync) { delete iterable[Symbol.asyncIterator]; iterable[Symbol.iterator] = () => iterator; }"
+        " o.subscribe(() => { try { c.abort(); thrown.push('none'); } catch (e) { thrown.push(e.message); } },"
+        " { signal: c.signal }); };"
+        " run(() => { throw new Error('return'); }); run(() => 5); run(() => Promise.resolve(5)); run(5);"
+        " run(() => Promise.reject(new Error('rejects'))); run(() => 5, true); run(() => ({}), true);"
+        " run(() => ({ value: Promise.reject(new Error('value')) }), true);"
+        " for (let i = 0; i < 4; i++) await tick(); return [thrown.join(), reasons.join(';')].join('|')",
+        (
+            "value: none,none,none,none,none,none,none,none|Error: return;TypeError: Failed to execute 'abor"
+            "t' on 'AbortController': return() function must be callable;TypeError: Failed to execute 'from'"
+            " on 'Observable': Expected return() to resolve to an Object.;TypeError: Failed to execute 'from"
+            "' on 'Observable': Expected return() to resolve to an Object.;Error: rejects;TypeError: Expecte"
+            "d return() to return an Object.;Error: value"
+        ),
+    ),
+}
+
+
 # A frame's Observable and Subscriber with the page's methods: the producer gets a Subscriber of its own realm, whatever
 # the receiver's, and the AbortError that closes a subscription is of the realm of the call that closes it. A frame needs a document that a Session loads, so these run on a Page that a Session opens at
 # 127.0.0.1, which serves the document of the recording.
@@ -279,6 +522,31 @@ ACROSS_REALMS = {
         " let sub; new w.Observable((s) => { sub = s; }).subscribe(); Subscriber.prototype.complete.call(sub);"
         " return [sub.signal.reason instanceof DOMException, sub.signal.reason instanceof w.DOMException].join()",
         "value: true,false",
+    ),
+    "from()'s errors and reactions are of the realms that Chrome gives them": (
+        "const frame = document.createElement('iframe'); frame.srcdoc = '';"
+        " await new Promise((resolve) => { frame.onload = resolve; document.body.append(frame); });"
+        " const w = frame.contentWindow; const realm = (e) => (e instanceof TypeError ? 'page' : '')"
+        " + (e instanceof w.TypeError ? 'frame' : '');"
+        " const iterable = { [Symbol.iterator]: function* () {} }; const o = w.Observable.from(iterable);"
+        " log.push(o instanceof w.Observable); iterable[Symbol.iterator] = null;"
+        " Observable.prototype.subscribe.call(o, { error: (e) => log.push('null ' + realm(e)) });"
+        " Observable.prototype.subscribe.call(w.Observable.from({ [Symbol.iterator]() { return { next: () => 5 }; } }),"
+        " { error: (e) => log.push('next ' + realm(e)) });"
+        " addEventListener('unhandledrejection', (e) => { log.push('page ' + realm(e.reason)); e.preventDefault(); });"
+        " w.addEventListener('unhandledrejection', (e) => { log.push('frame ' + realm(e.reason) + ' ' + e.reason.message);"
+        " e.preventDefault(); });"
+        " const c = new AbortController();"
+        " Observable.prototype.subscribe.call(w.Observable.from({ [Symbol.asyncIterator]() {"
+        " return { next() { return { value: 1, done: false }; }, return() { return 5; } }; } }),"
+        " () => c.abort(), { signal: c.signal });"
+        " Observable.prototype.subscribe.call(w.Observable.from({ [Symbol.asyncIterator]() {"
+        " return { next() { return Promise.resolve(5); } }; } }), { error: (e) => log.push('result ' + realm(e)) });"
+        " for (let i = 0; i < 4; i++) await tick(); return log.join('|')",
+        (
+            "value: true|null page|next page|result frame|frame frame Failed to execute 'from' on 'Observabl"
+            "e': Expected return() to resolve to an Object."
+        ),
     ),
 }
 
@@ -308,10 +576,7 @@ def page_url() -> Iterator[str]:
         server.server_close()
 
 
-@pytest.mark.parametrize(("script", "chrome"), list(ACROSS_REALMS.values()), ids=list(ACROSS_REALMS))
-def test_an_observable_across_realms_does_what_chrome_does(
-    native_library: Any, page_url: str, script: str, chrome: str
-) -> None:
+def _evaluate_in_a_session(page_url: str, script: str) -> Any:
     library_path = _native.find_library()
     assert library_path is not None
     if not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
@@ -320,4 +585,18 @@ def test_an_observable_across_realms_does_what_chrome_does(
         mitto.Session() as session,
         session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page,  # pyright: ignore[reportPrivateUsage]
     ):
-        assert page.evaluate(wrap(script), timeout=_TIMEOUT_SECONDS) == chrome
+        return page.evaluate(wrap(script), timeout=_TIMEOUT_SECONDS)
+
+
+@pytest.mark.parametrize(("script", "chrome"), list(FROM_REPORTED.values()), ids=list(FROM_REPORTED))
+def test_what_observable_from_leaves_is_reported_as_chrome_reports_it(
+    native_library: Any, page_url: str, script: str, chrome: str
+) -> None:
+    assert _evaluate_in_a_session(page_url, script) == chrome
+
+
+@pytest.mark.parametrize(("script", "chrome"), list(ACROSS_REALMS.values()), ids=list(ACROSS_REALMS))
+def test_an_observable_across_realms_does_what_chrome_does(
+    native_library: Any, page_url: str, script: str, chrome: str
+) -> None:
+    assert _evaluate_in_a_session(page_url, script) == chrome

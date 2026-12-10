@@ -1,21 +1,26 @@
-"""Writes THIRD_PARTY_NOTICES: the licences of every project linked into the native library.
+"""Writes THIRD_PARTY_NOTICES: the licences of every project linked into the native library and the Page program, and
+the notices of the code that mitto ports.
 
-A wheel holds the native library, which links Chromium and many projects that Chromium uses, and their licences ask
-that a binary carries their notices. Which projects these are comes from the library's build graph: what the shared
-library links, through static libraries, source sets, Rust libraries and groups. A code generator or another build
-tool that only runs during the build is not linked, so it needs no notice. Each project is named by the README.chromium
-of its directory, as Chromium's tools/licenses/licenses.py does for Chrome.
+A wheel holds the native library, and one with the Runtime the Page program too. Both link Chromium and many projects
+that Chromium uses, and their licences ask that a binary carries their notices. Which projects these are comes from
+each binary's build graph: what it links, through static libraries, source sets, Rust libraries and groups. A code
+generator or another build tool that only runs during the build is not linked, so it needs no notice. Each project is
+named by the README.chromium of its directory, as Chromium's tools/licenses/licenses.py does for Chrome.
 
 The Hosts link slightly different projects, and gn on one Host cannot describe another's build, so each entry says
-which Hosts link its project, and each Host has its own part:
+which Hosts' library and Page program link its project, and each binary on each Host has its own part:
 
     uv run python -m tools.workspace.notices update /path/to/chromium-<tag>/src/out/mitto
+    uv run python -m tools.workspace.notices update --page-program /path/to/chromium-<tag>/src/out/runtime
     uv run python -m tools.workspace.notices host /path/to/chromium-<tag>/src/out/mitto > part
     uv run python -m tools.workspace.notices merge part
+    uv run python -m tools.workspace.notices ported
 
-update rewrites this Host's part of THIRD_PARTY_NOTICES from a build directory of the source export or of a checkout.
-host prints only this Host's part, which a test compares with a wheel's notices, and merge takes such a part from
-another Host, such as one that CI made. See docs/building.md.
+update rewrites this Host's part of THIRD_PARTY_NOTICES for one binary from a build directory of the source export or
+of a checkout. host prints only that part, which a test compares with a wheel's notices, and merge takes such a part
+from another Host, such as one that CI made. ported rewrites the notices of ported code, which follow the projects:
+each notice other than The Chromium Authors' that a ported file starts with, and the full text of each licence that
+those notices name, which tools/upstream_notices.json holds. See docs/building.md.
 """
 
 import argparse
@@ -30,11 +35,19 @@ from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path, PurePosixPath
 from typing import Any, cast
 
-from tools.workspace import export
+from tools import upstream_notices
+from tools.workspace import export, upstream
 
 NOTICES_FILE = export.REPO / "THIRD_PARTY_NOTICES"
 
-ROOT_TARGET = "//mitto:mitto_core"
+# The binaries that the notices cover, and the target that each one's build graph starts from.
+LIBRARY = "library"
+PAGE_PROGRAM = "Page program"
+ROOT_TARGETS = {LIBRARY: "//mitto:mitto_core", PAGE_PROGRAM: "//mitto/page:mitto_page"}
+ROOT_TARGET = ROOT_TARGETS[LIBRARY]
+
+# The line of an entry that names the Hosts on which a binary links its project.
+BINARY_LINES = {LIBRARY: "Library on", PAGE_PROGRAM: "Page program on"}
 
 # What a shared library links of a dependency: its code, or for a group, its own dependencies.
 LINKED_TYPES = {"group", "rust_library", "source_set", "static_library"}
@@ -60,20 +73,46 @@ NOT_SHIPPED = "NOT_SHIPPED"
 
 SEPARATOR = "=" * 80
 
+# The holder of Chromium's own code, whose notices The Chromium Project's entry covers.
+_CHROMIUM_AUTHORS = "The Chromium Authors"
+
 HEADER = """\
-Third-party notices for mitto's native library
+Third-party notices for mitto's native code
 
 Each wheel of mitto holds a native library, mitto/libmitto_core.so on Linux,
 mitto/libmitto_core.dylib on macOS and mitto/mitto_core.dll on Windows, built
-from Chromium's network stack. mitto's own code is under the licence in LICENSE.
-The entries below are the projects linked into the library: Chromium itself and
-the projects it uses, each with the text of its licence.
+from Chromium's network stack. A wheel with the Runtime also holds the Page
+program, mitto/mitto_page, or mitto/mitto_page.exe on Windows, built from
+Chromium's code and V8. mitto's own code is under the licence in LICENSE. The
+entries below are the projects linked into the two: Chromium itself and the
+projects it uses, each with the text of its licence. The notices of the code
+that mitto ports from Chromium follow them.
 
-"Directory" is where a project lies in Chromium's source tree, and "Linked on"
-names the Hosts whose library links it.
+"Directory" is where a project lies in Chromium's source tree. "Library on"
+names the Hosts whose library links it, and "Page program on" those whose Page
+program links it.
 
-tools/workspace/notices.py writes this file from the library's build graph. See
-docs/building.md.
+tools/workspace/notices.py writes this file from the build graphs of the library
+and the Page program and from the ported files. See docs/building.md.
+"""
+
+PORTED_TITLE = "Notices of the code that mitto ports"
+
+PORTED_HEADER = f"""\
+{PORTED_TITLE}
+
+Much of the library and of the Page program is ported from Chromium's source
+rather than built from it. Each file of mitto that ports Chromium's code names
+the files it comes from and starts with their notices, word for word. The
+Chromium Authors' code is under the licence of The Chromium Project, above, and
+much of Blink's code came to Chromium from WebKit, KDE and other projects, whose
+notices it keeps. Each entry below is a licence, other than The Chromium
+Authors', that ported files carry: the files, the copyright lines under the
+licence, and its text as the files have it. After them come the full texts of
+the licences that those notices name rather than hold.
+
+tools/workspace/notices.py writes this part from the ported files and the
+licences that tools/upstream_notices.json holds. See docs/building.md.
 """
 
 
@@ -85,26 +124,30 @@ class NoticesError(Exception):
 class Dependency:
     """What a README.chromium says of one dependency: its name, where it comes from and which files hold its licence.
 
-    A licence file is named from the top of the source tree, as in GN, such as //LICENSE.
+    A licence file is named from the top of the source tree, as in GN, such as //LICENSE. A special case may also name
+    source files whose notice the licence file does not hold, which the entry then carries: the comment each file
+    starts with, its copyright lines and what it says of where its code comes from.
     """
 
     name: str
     url: str
     licence: str
     licence_files: tuple[str, ...]
+    notice_files: tuple[str, ...] = ()
 
 
 @dataclasses.dataclass(frozen=True)
 class Entry:
     """One project's notice, as THIRD_PARTY_NOTICES holds it.
 
-    The body is everything below the lines that name the entry and its Hosts: where the project comes from and the text
-    of each of its licence files.
+    Its parts are the binaries that link the project, each with a Host, such as (LIBRARY, "linux"). The body is
+    everything below the lines that name the entry and its Hosts: where the project comes from and the text of each of
+    its licence files.
     """
 
     name: str
     directory: str
-    hosts: frozenset[str]
+    parts: frozenset[tuple[str, str]]
     body: str
 
     @property
@@ -112,14 +155,33 @@ class Entry:
         return self.directory, self.name
 
 
-# Directories whose licence no README.chromium names.
+# Directories whose licence no README.chromium names. V8 lies outside third_party, and as Chromium's licenses.py has
+# it, its code also carries the licences of the Strongtalk assembler and of fdlibm, which parts of it come from. Its
+# Array.prototype.sort is Torque code ported from Python's list sort, under Python's licence. That code reaches a
+# binary only as generated code, which the walk of the build graph does not see, so it comes with V8 here too, with the
+# comment that the file which ports it starts with: the copyright line and the summary of what changed, which the
+# licence asks a derived work to keep and to give.
 SPECIAL_CASES = {
-    "": Dependency("The Chromium Project", "https://www.chromium.org", "BSD-3-Clause", ("//LICENSE",)),
-    RUST_LIBRARY: Dependency(
-        "The Rust Standard Library",
-        "https://www.rust-lang.org",
-        "Apache-2.0 OR MIT, by the Rust Project Developers; Unicode-3.0 for the Unicode tables in core",
-        (f"{RUST_LICENCES}/Apache-2.0.txt", f"{RUST_LICENCES}/MIT.txt", f"{RUST_LICENCES}/Unicode-3.0.txt"),
+    "": (Dependency("The Chromium Project", "https://www.chromium.org", "BSD-3-Clause", ("//LICENSE",)),),
+    RUST_LIBRARY: (
+        Dependency(
+            "The Rust Standard Library",
+            "https://www.rust-lang.org",
+            "Apache-2.0 OR MIT, by the Rust Project Developers; Unicode-3.0 for the Unicode tables in core",
+            (f"{RUST_LICENCES}/Apache-2.0.txt", f"{RUST_LICENCES}/MIT.txt", f"{RUST_LICENCES}/Unicode-3.0.txt"),
+        ),
+    ),
+    "v8": (
+        Dependency("V8 JavaScript Engine", "https://v8.dev/", "BSD-3-Clause", ("//v8/LICENSE",)),
+        Dependency("Strongtalk", "https://www.strongtalk.org/", "BSD-3-Clause", ("//v8/LICENSE.strongtalk",)),
+        Dependency("fdlibm", "https://www.netlib.org/fdlibm/", "Freely Distributable", ("//v8/LICENSE.fdlibm",)),
+        Dependency(
+            "Python's list sort, in V8's Array.prototype.sort",
+            "https://www.python.org/",
+            "PSF-2.0",
+            ("//v8/third_party/v8/builtins/LICENSE",),
+            ("//v8/third_party/v8/builtins/array-sort.tq",),
+        ),
     ),
 }
 
@@ -148,12 +210,12 @@ def describe(src: Path, build_dir: Path) -> dict[str, Any]:
     return json.loads(result.stdout)
 
 
-def linked_targets(graph: Mapping[str, Any]) -> list[str]:
-    """Returns the labels of the library and of every target linked into it."""
-    if ROOT_TARGET not in graph:
-        raise NoticesError(f"the build graph has no {ROOT_TARGET}")
+def linked_targets(graph: Mapping[str, Any], root: str = ROOT_TARGET) -> list[str]:
+    """Returns the labels of a binary, the library unless another root is given, and of every target linked into it."""
+    if root not in graph:
+        raise NoticesError(f"the build graph has no {root}")
     linked: set[str] = set()
-    pending = [ROOT_TARGET]
+    pending = [root]
     while pending:
         label = pending.pop()
         if label in linked:
@@ -167,7 +229,7 @@ def code_directories(label: str, target: Mapping[str, Any]) -> set[str]:
     """Returns the directories of the source tree whose code a target compiles.
 
     These are the directories of its sources, or of the target itself when all its sources are generated. A Rust
-    crate's code counts as its target's directory, which holds its README.chromium. The library's own code is mitto's.
+    crate's code counts as its target's directory, which holds its README.chromium. A binary's own code is mitto's.
     """
     own_directory = label.removeprefix("//").partition(":")[0]
     directories: set[str] = set()
@@ -181,14 +243,14 @@ def code_directories(label: str, target: Mapping[str, Any]) -> set[str]:
             if not file.startswith("//") or path.startswith(("out/", "mitto/")):
                 continue
             directories.add(own_directory if path.startswith(RUST_CRATE_SOURCES) else str(PurePosixPath(path).parent))
-    if label == ROOT_TARGET:
+    if label in ROOT_TARGETS.values():
         return directories
     return directories or {own_directory}
 
 
-def linked_code_directories(graph: Mapping[str, Any]) -> set[str]:
+def linked_code_directories(graph: Mapping[str, Any], root: str = ROOT_TARGET) -> set[str]:
     directories: set[str] = set()
-    for label in linked_targets(graph):
+    for label in linked_targets(graph, root):
         if graph[label]["type"] in CODE_TYPES:
             directories |= code_directories(label, graph[label])
     return directories
@@ -201,11 +263,13 @@ def project_of(src: Path, directory: str) -> str:
     """Returns the project that the code in a directory belongs to, as a directory; Chromium's own is "".
 
     A project's directory holds its README.chromium. One without, such as a project inside another project, is the
-    nearest directory that holds licence files, and one with neither belongs to the project around it.
+    nearest directory that holds licence files, and one with neither belongs to the project around it. Outside
+    third_party, a directory is Chromium's unless it is in one of the special cases, such as V8's.
     """
     match = PROJECT_DIRECTORY.match(directory)
     if match is None:
-        return ""
+        path = PurePosixPath(directory)
+        return next((str(name) for name in (path, *path.parents) if str(name) in SPECIAL_CASES), "")
     project = match[1]
     if (src / project / README_CHROMIUM).is_file():
         return project
@@ -235,11 +299,12 @@ def dependencies_of(src: Path, project: str) -> list[Dependency]:
         NoticesError: If a dependency has no licence file.
     """
     if project in SPECIAL_CASES:
-        dependency = SPECIAL_CASES[project]
-        missing = [path for path in dependency.licence_files if not (src / path.removeprefix("//")).is_file()]
-        if missing:
-            raise NoticesError(f"{', '.join(missing)} is missing, which holds the licence of {dependency.name}")
-        return [dependency]
+        for dependency in SPECIAL_CASES[project]:
+            files = (*dependency.licence_files, *dependency.notice_files)
+            missing = [path for path in files if not (src / path.removeprefix("//")).is_file()]
+            if missing:
+                raise NoticesError(f"{', '.join(missing)} is missing, which holds the notice of {dependency.name}")
+        return list(SPECIAL_CASES[project])
     readme = src / project / README_CHROMIUM
     if not readme.is_file():
         if not (files := _licence_files_in(src, project)):
@@ -302,14 +367,15 @@ def _resolve(src: Path, project: str, files: Iterable[str]) -> list[str]:
 # Making the entries.
 
 
-def host_entries(src: Path, build_dir: Path) -> list[Entry]:
-    """Returns the entry of every project linked into the library of a build directory, linked on this Host."""
-    host = export.current_host().name
-    projects = {project_of(src, directory) for directory in linked_code_directories(describe(src, build_dir))}
+def host_entries(src: Path, build_dir: Path, binary: str = LIBRARY) -> list[Entry]:
+    """Returns the entry of every project linked into a binary of a build directory, linked on this Host."""
+    part = (binary, export.current_host().name)
+    graph = describe(src, build_dir)
+    projects = {project_of(src, directory) for directory in linked_code_directories(graph, ROOT_TARGETS[binary])}
     entries: list[Entry] = []
     for project in projects:
         for dependency in dependencies_of(src, project):
-            entries.append(Entry(dependency.name, f"//{project}", frozenset({host}), entry_body(src, dependency)))
+            entries.append(Entry(dependency.name, f"//{project}", frozenset({part}), entry_body(src, dependency)))
     return entries
 
 
@@ -317,9 +383,32 @@ def entry_body(src: Path, dependency: Dependency) -> str:
     lines = [f"URL: {dependency.url}"] if dependency.url else []
     if dependency.licence:
         lines.append(f"Licence: {dependency.licence}")
+    for file in dependency.notice_files:
+        lines += ["", f"Notice in {file}:", "", *leading_comment(src / file.removeprefix("//"))]
     for file in dependency.licence_files:
         lines += ["", f"Licence file: {file}", "", licence_text(src / file.removeprefix("//"))]
     return "\n".join(lines) + "\n"
+
+
+def leading_comment(file: Path) -> list[str]:
+    """Returns the line comments and blank lines that a source file starts with, without the comment marks.
+
+    Raises:
+        NoticesError: If the file does not start with a copyright line, or a line of the comment could be taken for the
+            line between two entries.
+    """
+    lines: list[str] = []
+    for line in file.read_text(encoding="utf-8").splitlines():
+        if line.strip() and not line.startswith("//"):
+            break
+        lines.append(line.removeprefix("//").removeprefix(" ").rstrip())
+    while lines and not lines[-1]:
+        lines.pop()
+    if not lines or not lines[0].startswith("Copyright"):
+        raise NoticesError(f"{file} does not start with a copyright line")
+    if SEPARATOR in lines:
+        raise NoticesError(f"{file} holds a line that separates two entries of the notices")
+    return lines
 
 
 def licence_text(file: Path) -> str:
@@ -335,74 +424,170 @@ def licence_text(file: Path) -> str:
     return "\n".join(lines).strip("\n")
 
 
+# The notices of ported code.
+
+
+@dataclasses.dataclass
+class _PortedNotice:
+    """A licence that ported files carry, other than The Chromium Authors': its text, the copyright lines under it in
+    those files, by their words in the order the files have them, and the files."""
+
+    text: tuple[str, ...]
+    items: dict[str, tuple[str, ...]] = dataclasses.field(default_factory=dict[str, tuple[str, ...]])
+    files: set[str] = dataclasses.field(default_factory=set[str])
+
+
+def ported_notices(
+    record: upstream_notices.Record, files: Sequence[upstream.PortFile], root: Path = export.REPO
+) -> str:
+    """Returns the notices of ported code, as THIRD_PARTY_NOTICES holds them after the projects.
+
+    Each notice that a ported file starts with goes in, except The Chromium Authors' copyright lines under The Chromium
+    Project's licence, which the project's entry carries. Notices with one licence text share an entry, with the record's
+    wording of it where the record has one. The full text of each licence that a notice names follows, from the record.
+
+    Raises:
+        NoticesError: If a ported file's notices cannot be read, or the record lacks a licence that a notice names.
+    """
+    wording = {upstream_notices.text_id(n.text): n.text for found in record.notices.values() for n in found}
+    licences: dict[str, _PortedNotice] = {}
+    named: set[str] = set()
+    for port in upstream_notices.sources(files):
+        try:
+            found = upstream_notices.notices_in((root / port).read_text(encoding="utf-8"), port.suffix)
+            for notice in found:
+                items = upstream_notices.copyright_items(notice)
+                if upstream_notices.chromium_licence(notice.text):
+                    items = [item for item in items if not any(_CHROMIUM_AUTHORS in line for line in item)]
+                    if not items:
+                        continue
+                named.update(upstream_notices.named_licence_files(notice.text))
+                key = upstream_notices.text_id(notice.text)
+                entry = licences.setdefault(key, _PortedNotice(wording.get(key, notice.text)))
+                entry.files.add(str(port))
+                for item in items:
+                    entry.items.setdefault(" ".join(" ".join(item).split()), item)
+        except upstream_notices.NoticeError as error:
+            raise NoticesError(f"{port}: its notices cannot be read:{error}") from None
+    if missing := sorted(named - record.licences.keys()):
+        raise NoticesError(
+            f"{upstream_notices.RECORD.name} lacks the text of {', '.join(missing)}, which a notice names; record it"
+        )
+    blocks = [f"{SEPARATOR}\n{PORTED_HEADER}"]
+    for entry in sorted(licences.values(), key=lambda entry: " ".join(" ".join(entry.text).split()).lower()):
+        lines = ["Files:", *(f"  {file}" for file in sorted(entry.files))]
+        if referred := upstream_notices.named_licence_files(entry.text):
+            lines += ["Licence texts:", *(f"  //{path}" for path in referred)]
+        lines.append("")
+        # As the ported files have them, in the order of their paths, so that a title stays above its copyright lines.
+        for item in entry.items.values():
+            lines += [item[0].strip(), *(f"    {line.strip()}" for line in item[1:])]
+        lines += ["", *_dedented(entry.text)]
+        blocks.append(_ported_block("\n".join(lines)))
+    for path in sorted(named):
+        blocks.append(_ported_block(f"Licence file: //{path}\n\n" + "\n".join(record.licences[path]).strip("\n")))
+    return "\n".join(blocks)
+
+
+def _dedented(text: Sequence[str]) -> list[str]:
+    """Returns a licence's lines without the indent that they all share, as a ported file's comments indent them."""
+    indents = [len(line) - len(line.lstrip()) for line in text if line.strip()]
+    indent = min(indents, default=0)
+    return [line[indent:].rstrip() for line in text]
+
+
+def _ported_block(body: str) -> str:
+    if SEPARATOR in body.split("\n"):
+        raise NoticesError("a notice of ported code holds a line that separates two entries of the notices")
+    return f"{SEPARATOR}\n{body}\n"
+
+
 # Reading, merging and writing the notices.
 
 
-def render(entries: Iterable[Entry]) -> str:
-    """Returns the text of a notices file with these entries: Chromium first, then by name."""
+def render(entries: Iterable[Entry], ported: str = "") -> str:
+    """Returns the text of a notices file with these entries, Chromium first, then by name, and these notices of ported
+    code after them."""
     blocks = [HEADER]
     for entry in sorted(entries, key=lambda entry: (entry.directory != "//", entry.name.lower(), entry.directory)):
-        hosts = ", ".join(HOST_NAMES[host] for host in sorted(entry.hosts))
-        blocks.append(
-            f"{SEPARATOR}\nName: {entry.name}\nDirectory: {entry.directory}\nLinked on: {hosts}\n{entry.body}"
-        )
+        lines = [f"Name: {entry.name}", f"Directory: {entry.directory}"]
+        for binary, field in BINARY_LINES.items():
+            if hosts := sorted(host for kind, host in entry.parts if kind == binary):
+                lines.append(f"{field}: {', '.join(HOST_NAMES[host] for host in hosts)}")
+        blocks.append(f"{SEPARATOR}\n" + "\n".join(lines) + f"\n{entry.body}")
+    if ported:
+        blocks.append(ported)
     return "\n".join(blocks)
 
 
 def parse(text: str) -> list[Entry]:
-    """Returns the entries of a notices file that render() wrote.
+    """Returns the entries of a notices file that render() wrote, without its notices of ported code.
 
     Raises:
         NoticesError: If the text is not such a file.
     """
-    header, *blocks = text.split(f"\n{SEPARATOR}\n")
+    linked = text.partition(f"\n{SEPARATOR}\n{PORTED_TITLE}\n")[0]
+    header, *blocks = linked.split(f"\n{SEPARATOR}\n")
     if header != HEADER:
         raise NoticesError("the notices do not start with the header that tools/workspace/notices.py writes")
     hosts_by_name = {name: host for host, name in HOST_NAMES.items()}
+    binaries_by_line = {field: binary for binary, field in BINARY_LINES.items()}
     entries: list[Entry] = []
     for block in blocks:
-        match = re.match(r"Name: (.+)\nDirectory: (//.*)\nLinked on: (.+)\n", block)
+        match = re.match(r"Name: (.+)\nDirectory: (//.*)\n((?:[A-Z][a-z ]+ on: .+\n)+)", block)
         if match is None:
             raise NoticesError(
                 f"an entry of the notices does not start with its name, directory and Hosts:\n{block[:200]}"
             )
-        names = match[3].split(", ")
-        if not set(names) <= hosts_by_name.keys():
-            raise NoticesError(
-                f"the entry of {match[1]} names a Host that is not one of {', '.join(HOST_NAMES.values())}"
-            )
+        parts: set[tuple[str, str]] = set()
+        for line in match[3].splitlines():
+            field, _, names = line.partition(": ")
+            if field not in binaries_by_line:
+                raise NoticesError(f"the entry of {match[1]} has a line '{field}' that names no binary")
+            if not set(names.split(", ")) <= hosts_by_name.keys():
+                raise NoticesError(
+                    f"the entry of {match[1]} names a Host that is not one of {', '.join(HOST_NAMES.values())}"
+                )
+            parts |= {(binaries_by_line[field], hosts_by_name[name]) for name in names.split(", ")}
         body = block[match.end() :]
-        entries.append(
-            Entry(match[1], match[2], frozenset(hosts_by_name[name] for name in names), body.removesuffix("\n") + "\n")
-        )
+        entries.append(Entry(match[1], match[2], frozenset(parts), body.removesuffix("\n") + "\n"))
     return entries
 
 
-def merge(entries: Sequence[Entry], host: str, fresh: Sequence[Entry]) -> list[Entry]:
-    """Returns the entries with one Host's part replaced: those of the projects that its library links now.
+def ported_part(text: str) -> str:
+    """Returns the notices of ported code that a notices file holds after its entries, or "" if it holds none."""
+    _, marker, rest = text.partition(f"\n{SEPARATOR}\n{PORTED_TITLE}\n")
+    return marker.removeprefix("\n") + rest
 
-    An entry that no Host links any longer goes. One that both link takes its text from the fresh entries.
+
+def merge(entries: Sequence[Entry], part: tuple[str, str], fresh: Sequence[Entry]) -> list[Entry]:
+    """Returns the entries with one part replaced, one binary on one Host: those of the projects that it links now.
+
+    An entry that no binary links any longer goes. One that others link too takes its text from the fresh entries.
     """
     merged: dict[tuple[str, str], Entry] = {}
     for entry in entries:
-        if hosts := entry.hosts - {host}:
-            merged[entry.key] = dataclasses.replace(entry, hosts=hosts)
+        if parts := entry.parts - {part}:
+            merged[entry.key] = dataclasses.replace(entry, parts=parts)
     for entry in fresh:
-        others = merged[entry.key].hosts if entry.key in merged else frozenset[str]()
-        merged[entry.key] = dataclasses.replace(entry, hosts=others | {host})
+        others = merged[entry.key].parts if entry.key in merged else frozenset[tuple[str, str]]()
+        merged[entry.key] = dataclasses.replace(entry, parts=others | {part})
     return list(merged.values())
 
 
-def differences(entries: Sequence[Entry], host: str, fresh: Sequence[Entry]) -> list[str]:
-    """Says where the entries differ from what one Host's library links now, one line per project."""
+def differences(entries: Sequence[Entry], part: tuple[str, str], fresh: Sequence[Entry]) -> list[str]:
+    """Says where the entries differ from what one binary on one Host links now, one line per project."""
+    binary, host = part
     name = HOST_NAMES[host]
-    linked = {entry.key: entry for entry in entries if host in entry.hosts}
+    linked = {entry.key: entry for entry in entries if part in entry.parts}
     wanted = {entry.key: entry for entry in fresh}
     lines = [
-        f"no notice for {key[1]} ({key[0]}), which the library links on {name}" for key in wanted.keys() - linked.keys()
+        f"no notice for {key[1]} ({key[0]}), which the {binary} links on {name}"
+        for key in wanted.keys() - linked.keys()
     ]
     lines += [
-        f"{key[1]} ({key[0]}) is not linked on {name}, but its entry says so" for key in linked.keys() - wanted.keys()
+        f"{key[1]} ({key[0]}) is not linked into the {binary} on {name}, but its entry says so"
+        for key in linked.keys() - wanted.keys()
     ]
     lines += [
         f"the notice for {key[1]} ({key[0]}) differs from its licence files"
@@ -421,57 +606,83 @@ def source_tree_of(build_dir: Path) -> Path:
     return src
 
 
-def host_of(entries: Sequence[Entry]) -> str:
-    """Returns the one Host that a part of the notices, as the host command prints it, is for.
+def part_of(entries: Sequence[Entry]) -> tuple[str, str]:
+    """Returns the one binary and Host that a part of the notices, as the host command prints it, is for.
 
     Raises:
-        NoticesError: If the entries are not all for one Host.
+        NoticesError: If the entries are not all for one binary on one Host.
     """
-    hosts = {host for entry in entries for host in entry.hosts}
-    if len(hosts) != 1 or any(len(entry.hosts) != 1 for entry in entries):
-        raise NoticesError("a part of the notices must name one Host, and only that Host, in every entry")
-    return hosts.pop()
+    parts = {part for entry in entries for part in entry.parts}
+    if len(parts) != 1 or any(len(entry.parts) != 1 for entry in entries):
+        raise NoticesError("a part of the notices must name one binary on one Host, and only that, in every entry")
+    return parts.pop()
 
 
-def update(host: str, fresh: Sequence[Entry]) -> None:
-    """Replaces one Host's part of THIRD_PARTY_NOTICES, and says what changed."""
-    entries = parse(NOTICES_FILE.read_text(encoding="utf-8")) if NOTICES_FILE.is_file() else []
-    changes = differences(entries, host, fresh)
-    NOTICES_FILE.write_text(render(merge(entries, host, fresh)), encoding="utf-8", newline="\n")
+def _read() -> tuple[list[Entry], str]:
+    text = NOTICES_FILE.read_text(encoding="utf-8") if NOTICES_FILE.is_file() else ""
+    return (parse(text), ported_part(text)) if text else ([], "")
+
+
+def update(part: tuple[str, str], fresh: Sequence[Entry]) -> None:
+    """Replaces one binary's part on one Host in THIRD_PARTY_NOTICES, and says what changed."""
+    entries, ported = _read()
+    changes = differences(entries, part, fresh)
+    NOTICES_FILE.write_text(render(merge(entries, part, fresh), ported), encoding="utf-8", newline="\n")
     for line in changes:
         print(f"notices: {line}", file=sys.stderr)
-    print(f"notices: {len(fresh)} entries linked on {HOST_NAMES[host]}, {len(changes)} changed", file=sys.stderr)
+    binary, host = part
+    print(
+        f"notices: {len(fresh)} entries linked into the {binary} on {HOST_NAMES[host]}, {len(changes)} changed",
+        file=sys.stderr,
+    )
+
+
+def update_ported() -> None:
+    """Rewrites the notices of ported code in THIRD_PARTY_NOTICES, and says whether they changed."""
+    entries, ported = _read()
+    record = upstream_notices.parse_record(upstream_notices.RECORD.read_text(encoding="utf-8"))
+    fresh = ported_notices(record, upstream.port_files())
+    NOTICES_FILE.write_text(render(entries, fresh), encoding="utf-8", newline="\n")
+    print(
+        f"notices: the notices of ported code {'changed' if fresh != ported else 'are as they were'}", file=sys.stderr
+    )
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
-    build_dir_help = "a build directory, such as chromium-<tag>/src/out/mitto"
-    commands.add_parser("update", help=f"rewrite this Host's part of {NOTICES_FILE.name} from a build").add_argument(
-        "build_dir", type=Path, help=build_dir_help
-    )
-    commands.add_parser("host", help="print only this Host's part, from a build").add_argument(
-        "build_dir", type=Path, help=build_dir_help
-    )
+    build_dir_help = "a build directory, such as chromium-<tag>/src/out/mitto, or out/runtime for the Page program"
+    page_program_help = "the Page program's part, from the Runtime's build directory, rather than the library's"
+    for command, help_text in (
+        ("update", f"rewrite this Host's part of {NOTICES_FILE.name} for one binary from a build"),
+        ("host", "print only this Host's part for one binary, from a build"),
+    ):
+        subparser = commands.add_parser(command, help=help_text)
+        subparser.add_argument("--page-program", action="store_true", help=page_program_help)
+        subparser.add_argument("build_dir", type=Path, help=build_dir_help)
     commands.add_parser(
-        "merge", help=f"rewrite a Host's part of {NOTICES_FILE.name} from what host printed"
+        "merge", help=f"rewrite a binary's part on a Host in {NOTICES_FILE.name} from what host printed"
     ).add_argument("part", type=Path, help="what the host command printed, on any Host")
+    commands.add_parser("ported", help=f"rewrite the notices of ported code in {NOTICES_FILE.name}")
     arguments = parser.parse_args()
     try:
         match arguments.command:
             case "update" | "host":
                 build_dir: Path = arguments.build_dir
-                fresh = host_entries(source_tree_of(build_dir), build_dir)
+                binary = PAGE_PROGRAM if arguments.page_program else LIBRARY
+                fresh = host_entries(source_tree_of(build_dir), build_dir, binary)
                 if arguments.command == "host":
                     # As the file is written, whatever the console's encoding and line ends.
                     sys.stdout.buffer.write(render(fresh).encode())
                 else:
-                    update(export.current_host().name, fresh)
-            case _:
+                    update((binary, export.current_host().name), fresh)
+            case "merge":
                 part: Path = arguments.part
                 fresh = parse(part.read_text(encoding="utf-8"))
-                update(host_of(fresh), fresh)
-    except (NoticesError, export.ExportError) as error:
+                update(part_of(fresh), fresh)
+            case _:
+                update_ported()
+    except (NoticesError, export.ExportError, upstream_notices.NoticeError) as error:
         print(f"notices: error: {error}", file=sys.stderr)
         return 1
     return 0

@@ -266,6 +266,21 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
                    !frame->local_navigation_url.empty());
           CHECK(base::IsStringUTF8AllowingNoncharacters(
               frame->local_navigation_url));
+          // A traversal takes no policies, and names its number last.
+          if (frame->local_navigation_kind ==
+              mitto::PageLocalNavigationKind::kTraversal) {
+            CHECK_EQ(frame->local_navigation_policy_count, 0u);
+            CHECK_EQ(payload.size(), 29u + frame->local_navigation_url.size());
+            // Read back, it is the same frame.
+            CHECK_EQ(mitto::EncodeLocalTraversal(frame->document,
+                                                 frame->about_blank_initiator,
+                                                 frame->local_navigation_url,
+                                                 frame->local_traversal_number)
+                         .substr(mitto::kFrameHeaderSize),
+                     payload);
+            break;
+          }
+          CHECK_EQ(frame->local_traversal_number, 0u);
           CHECK_EQ(payload.size(), 21u + frame->local_navigation_url.size());
           // Read back, it is the same frame.
           CHECK_EQ(mitto::EncodeAboutBlankNavigation(
@@ -463,6 +478,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
         case mitto::PageMessage::kIsolation:
         case mitto::PageMessage::kAgentClusterRequest:
         case mitto::PageMessage::kRestore:
+        case mitto::PageMessage::kEvictDocument:
         case mitto::PageMessage::kRedirect:
         case mitto::PageMessage::kViolation:
         case mitto::PageMessage::kMixedContentFound:

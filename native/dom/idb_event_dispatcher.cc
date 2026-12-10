@@ -95,20 +95,10 @@ Event* MakeIDBEvent(const std::u16string& type, bool bubbles, bool cancelable) {
 }
 
 void PostIDBTask(ExecutionContext* execution_context, base::OnceClosure task) {
-  // The Page program always makes one before it runs a script.
-  EventLoop* const event_loop = EventLoop::Get();
-  CHECK(event_loop);
-  event_loop->TaskRunner(TaskType::kDatabaseAccess)
-      ->PostTask(
-          FROM_HERE,
-          base::BindOnce(
-              [](cppgc::WeakPersistent<ExecutionContext> execution_context,
-                 base::OnceClosure task) {
-                RunInContext(execution_context.Get(),
-                             [&] { std::move(task).Run(); });
-              },
-              cppgc::WeakPersistent<ExecutionContext>(execution_context),
-              std::move(task)));
+  // Its task waits while the back/forward cache keeps the window, as Blink's
+  // frozen database access queue holds it.
+  PostTaskInContext(execution_context, TaskType::kDatabaseAccess,
+                    std::move(task));
 }
 
 }  // namespace mitto

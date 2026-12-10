@@ -104,14 +104,15 @@ std::vector<IndexedDbLockId> IndexedDbLockManager::GetUnacquirableLocks(
 }
 
 bool IndexedDbLockManager::IsBlockingAnyRequest(
-    const std::vector<IndexedDbLockId>& held) const {
+    const std::vector<IndexedDbLockId>& held,
+    const IndexedDbClientToken& client_token) const {
   for (const IndexedDbLockId& id : held) {
     const auto found = locks_.find(id);
     if (found == locks_.end()) {
       continue;
     }
     for (const Waiting& waiting : found->second.queue) {
-      if (waiting.holder) {
+      if (waiting.holder && waiting.holder->client_token != client_token) {
         return true;
       }
     }

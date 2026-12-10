@@ -744,6 +744,11 @@ void DocumentParser::PrepareToStopParsing() {
   if (IsDetached()) {
     return;
   }
+  // HTMLDocumentParser::PrepareToStopParsing()'s, which the XML parser has
+  // not.
+  if (!xml_) {
+    document->OnPrepareToStopParsing();
+  }
   AttemptToRunDeferredScriptsAndEnd();
 }
 

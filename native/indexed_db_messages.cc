@@ -989,12 +989,14 @@ std::string EncodeIndexedDbCallback(const PageIndexedDbCallback& callback) {
     case IndexedDbCallbackOp::kAbort:
       writer.U64(callback.connection);
       writer.U64(callback.transaction);
+      writer.Bool(callback.keeps_client_active);
       writer.Byte(static_cast<uint8_t>(callback.error));
       writer.Sized16(callback.message);
       break;
     case IndexedDbCallbackOp::kComplete:
       writer.U64(callback.connection);
       writer.U64(callback.transaction);
+      writer.Bool(callback.keeps_client_active);
       break;
     case IndexedDbCallbackOp::kGetResult:
     case IndexedDbCallbackOp::kOpenCursorResult:
@@ -1114,13 +1116,20 @@ base::expected<PageIndexedDbCallback, std::string> ReadIndexedDbCallback(
               reader.I64(callback.new_version);
       break;
     case IndexedDbCallbackOp::kAbort:
+    case IndexedDbCallbackOp::kComplete: {
+      uint8_t active = 0;
       valid = reader.U64(callback.connection) &&
-              reader.U64(callback.transaction) && read_error();
+              reader.U64(callback.transaction) && reader.Byte(active);
+      if (valid && active > 1) {
+        return base::unexpected(
+            "the end of an IndexedDB transaction whose active byte is neither "
+            "0 nor 1");
+      }
+      callback.keeps_client_active = active == 1;
+      valid = valid &&
+              (callback.op == IndexedDbCallbackOp::kComplete || read_error());
       break;
-    case IndexedDbCallbackOp::kComplete:
-      valid =
-          reader.U64(callback.connection) && reader.U64(callback.transaction);
-      break;
+    }
     case IndexedDbCallbackOp::kGetResult:
     case IndexedDbCallbackOp::kOpenCursorResult:
     case IndexedDbCallbackOp::kPutResult: {

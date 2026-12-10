@@ -219,6 +219,8 @@ source_set("bindings") {
     "runtime_feature_set.h",
     "script_function.cc",
     "script_function.h",
+    "script_iterator.cc",
+    "script_iterator.h",
     "script_promise.cc",
     "script_promise.h",
     "script_regexp.cc",

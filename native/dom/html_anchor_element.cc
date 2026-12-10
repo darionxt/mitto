@@ -58,6 +58,7 @@
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/mixed_content_checker.h"
 #include "mitto/dom/navigation_policy.h"
+#include "mitto/dom/render_blocking_resource_manager.h"
 #include "mitto/dom/resolved_url.h"
 #include "mitto/dom/window.h"
 #include "mitto/header_rules.h"
@@ -101,6 +102,38 @@ std::u16string HTMLAnchorElementBase::Input() const {
 
 void HTMLAnchorElementBase::SetHref(const std::u16string& value) {
   SetAttributeWithoutValidation(u"href", value);
+}
+
+void HTMLAnchorElementBase::AttributeChanged(const QualifiedName& name,
+                                             const std::u16string* old_value,
+                                             const std::u16string* new_value) {
+  HTMLElement::AttributeChanged(name, old_value, new_value);
+  if (!name.namespace_uri && name.local_name == u"name") {
+    ProcessElementRenderBlocking(new_value);
+  }
+}
+
+Node::InsertionNotificationRequest HTMLAnchorElementBase::InsertedInto(
+    Node& insertion_point) {
+  const InsertionNotificationRequest request =
+      HTMLElement::InsertedInto(insertion_point);
+  if (GetDocument().HasPendingExpectLinkElements()) {
+    if (const std::u16string* found = FindAttribute(u"name")) {
+      const std::u16string name = *found;
+      ProcessElementRenderBlocking(&name);
+    }
+  }
+  return request;
+}
+
+// HTMLAnchorElementBase::FinishParsingChildren()'s own step.
+void HTMLAnchorElementBase::AfterFinishParsingChildren() {
+  if (!GetDocument().HasPendingExpectLinkElements()) {
+    return;
+  }
+  const std::u16string* const found = FindAttribute(u"name");
+  GetDocument().GetRenderBlockingResourceManager()->RemovePendingParsingElement(
+      found ? *found : std::u16string(), *this);
 }
 
 bool HTMLAnchorElementBase::Draggable() const {
