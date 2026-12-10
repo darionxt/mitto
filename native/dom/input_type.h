@@ -28,6 +28,31 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+//           (C) 2001 Dirk Mueller (mueller@kde.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
+// rights reserved.
+//           (C) 2006 Alexey Proskuryakov (ap@nypop.com)
+// Copyright (C) 2007 Samuel Weinig (sam@webkit.org)
+// Copyright (C) 2009, 2010, 2011, 2012 Google Inc. All rights reserved.
+// Copyright (C) 2012 Samsung Electronics. All rights reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
 // What an input element's type attribute makes of it, as Blink's InputType
 // has it: the mode of its value IDL attribute and how a value is sanitized,
 // whether it takes a placeholder or readonly, and what its value means as a
@@ -150,6 +175,16 @@ class InputType : public cppgc::GarbageCollected<InputType> {
   // The value that a proposed value becomes, by the HTML Standard's value
   // sanitization algorithm of the type.
   virtual std::u16string SanitizeValue(std::u16string_view proposed) const;
+  // Adds the type's warning to the console of the element's document's window
+  // for a value of its value content attribute, or one that a script sets,
+  // that does not conform to the type, as Blink's WarnIfValueIsInvalid() does.
+  // Only the types of numbers, colors, dates and times have one.
+  virtual void WarnIfValueIsInvalid(std::u16string_view value) const;
+  // Blink's WarnIfValueIsInvalidAndElementIsVisible(), for a value that a
+  // script sets and a value content attribute that changes: the warning only
+  // for an element with a computed style that is not visibility: hidden,
+  // which a Page has none of until style comes (roadmap, M9), so it adds none.
+  void WarnIfValueIsInvalidAndElementIsVisible(std::u16string_view value) const;
   // The value in the filename mode.
   virtual std::u16string ValueInFilenameValueMode() const;
   // Whether a script may set the value to `value`.
@@ -290,6 +325,10 @@ class InputType : public cppgc::GarbageCollected<InputType> {
   std::u16string ValidationMessage() const;
 
  protected:
+  // Blink's AddWarningToConsole(): `format` with the value, as Blink's
+  // JSONValue::QuoteString() quotes it, in place of its "{}".
+  void AddWarningToConsole(std::string_view format,
+                           std::u16string_view value) const;
   // The parts of the messages that a type gives, as Blink's InputType has
   // them.
   virtual std::u16string BadInputText() const;

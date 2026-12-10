@@ -1,3 +1,7 @@
+// Copyright 2017 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // Chrome's intervention against a script of another site that blocks the
 // parser and that document.write() inserts, which can delay a page on a slow
 // connection: Chrome warns in the console of every such script, and blocks

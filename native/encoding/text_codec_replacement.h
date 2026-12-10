@@ -1,3 +1,7 @@
+// Copyright 2014 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The Encoding Standard's replacement encoding, as Blink's
 // TextCodecReplacement decodes it: one U+FFFD for the whole stream, if it has
 // any bytes. Its labels, such as iso-2022-kr, name encodings that a page must

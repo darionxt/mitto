@@ -1,3 +1,7 @@
+// Copyright 2012 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // A data: URL's response, as //net's DataURL::BuildResponse() makes it for
 // Blink's ResourceLoader, which answers an element's request of a data: URL
 // in the renderer, with no request on the wire. The Page program has no

@@ -1,3 +1,8 @@
+# Copyright 2019 The Chromium Authors
+# Copyright 2020 The Chromium Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file of Chromium's source tree.
+
 """Writes the C++ of the bindings for the interfaces that have a C++ class.
 
 For each such interface it writes v8_<name>.h and .cc: a callback for each attribute, operation and constructor, which
@@ -2773,9 +2778,10 @@ def _write_union(name: str, union: IdlType, types: TypeMapper) -> tuple[list[str
     """The declaration of a union and its FromV8(), which converts a value as Web IDL converts it to a union.
 
     Web IDL tries the union's members in a fixed order: a dictionary for undefined and null, then an object of each
-    interface, then an ArrayBuffer and a view, then a dictionary for any other object, then a boolean for a boolean, a
-    number for a Number, and then, for what is left, a string, or else a number, or else a boolean. The number is
-    the union's one numeric member, an integer or a floating point one, which converts as its own type does.
+    interface, then an ArrayBuffer and a view, then a callback function for a callable object, then a dictionary for
+    any other object, then a boolean for a boolean, a number for a Number, and then, for what is left, a string, or
+    else a number, or else a boolean. The number is the union's one numeric member, an integer or a floating point
+    one, which converts as its own type does.
     """
     alternatives = ", ".join(types.union_alternative(member) for member in union.members)
     signature = f"bool FromV8(v8::Isolate* isolate, v8::Local<v8::Value> value, ExceptionState& exception_state, {name}* result)"
@@ -2832,6 +2838,15 @@ def _write_union(name: str, union: IdlType, types: TypeMapper) -> tuple[list[str
                 "    return true;",
                 "  }",
             ]
+    if any(member.kind is TypeKind.CALLBACK_FUNCTION for member in union.members):
+        # bind_gen's union.py takes a callable object as the callback function, before a sequence or a dictionary, as
+        # subscribe()'s (ObserverCallback or Observer) takes a function.
+        source += [
+            "  if (value->IsFunction()) {",
+            "    *result = value.As<v8::Function>();",
+            "    return true;",
+            "  }",
+        ]
     if sequence is not None or record is not None:
         # Web IDL: an object with an @@iterator converts to the sequence, and any other object to the record.
         source.append("  if (value->IsObject()) {")

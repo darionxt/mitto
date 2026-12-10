@@ -1,3 +1,7 @@
+// Copyright 2023 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // Coarsens the wall clock that V8's Date reads, as Chrome's renderers do, so
 // that Date.now() and new Date() cannot time what happens within a few
 // microseconds of a millisecond's boundary.

@@ -2,6 +2,11 @@
 //           (C) 1999 Antti Koivisto (koivisto@kde.org)
 //           (C) 2000 Dirk Mueller (mueller@kde.org)
 // Copyright (C) 2004, 2005, 2006, 2007, 2010 Apple Inc. All rights reserved.
+//           (C) 2001 Dirk Mueller (mueller@kde.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2010 Apple Inc. All rights
+// reserved.
+//           (C) 2006 Alexey Proskuryakov (ap@nypop.com)
+// Copyright (C) 2007 Samuel Weinig (sam@webkit.org)
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public

@@ -1,3 +1,7 @@
+// Copyright 2019 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The Streams Standard's ReadableStream, as Blink's: a stream of a page's
 // source or of the Runtime's, with a default controller or a byte stream
 // controller, its readers, tee(), pipeTo() and pipeThrough(), and async

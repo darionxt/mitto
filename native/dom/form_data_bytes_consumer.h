@@ -1,3 +1,7 @@
+// Copyright 2016 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The bytes of a body that a script gave whole, such as a string or an
 // ArrayBuffer, as Blink's FormDataBytesConsumer holds a body of data only.
 //

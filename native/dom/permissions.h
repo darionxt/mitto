@@ -1,3 +1,15 @@
+// Copyright 2014 The Chromium Authors
+// Copyright 2016 The Chromium Authors
+// Copyright 2015 The Chromium Authors
+// Copyright 2021 The Chromium Authors
+// Copyright 2019 The Chromium Authors
+// Copyright 2018 The Chromium Authors
+// Copyright 2024 The Chromium Authors
+// Copyright 2020 The Chromium Authors
+// Copyright 2023 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // Permissions, navigator.permissions: query() as Chrome answers it for a
 // profile that has granted and denied nothing. The renderer reads the
 // descriptor as Blink's ParsePermissionDescriptor() does, with its checks and

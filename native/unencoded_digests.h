@@ -1,3 +1,7 @@
+// Copyright 2025 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The digests that a response's Unencoded-Digest line asserts of its body,
 // once decoded, as Chrome's network service parses them for Blink to check: a
 // structured-field dictionary whose keys "sha-256" and "sha-512" each hold a

@@ -1,3 +1,9 @@
+// Copyright 2013 The Chromium Authors
+// Copyright 2026 The Chromium Authors
+// Copyright 2019 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
 #include "mitto/page/script_runner.h"
 
 #include <array>
@@ -27,11 +33,9 @@
 #include "mitto/page/chrome_object.h"
 #include "mitto/page/page_frame.h"
 #include "mitto/page/page_requests.h"
-#include "mitto/page/session_cache_storage.h"
+#include "mitto/page/page_storage_hosts.h"
 #include "mitto/page/session_cookie_jar.h"
 #include "mitto/page/session_history.h"
-#include "mitto/page/session_indexed_db.h"
-#include "mitto/page/session_storage_buckets.h"
 #include "third_party/icu/source/common/unicode/locid.h"
 #include "third_party/icu/source/common/unicode/stringpiece.h"
 #include "third_party/icu/source/common/unicode/unistr.h"
@@ -104,7 +108,7 @@ bool GenerateEntropy(unsigned char* buffer, size_t size) {
   return true;
 }
 
-// Upstream: services/network/public/cpp/is_potentially_trustworthy.cc
+// Upstream: net/base/is_potentially_trustworthy.cc
 bool IsOriginPotentiallyTrustworthy(const url::Origin& origin) {
   if (origin.opaque()) {
     return false;
@@ -204,13 +208,8 @@ ChromeObjectData& ScriptRunner::NewChromeObjectData(
   return *chrome_object_data_.back();
 }
 
-void ScriptRunner::KeepRemovedFrameStorage(
-    std::unique_ptr<SessionCacheStorage> cache_storage,
-    std::unique_ptr<SessionIndexedDb> indexed_db,
-    std::unique_ptr<SessionStorageBuckets> storage_buckets) {
-  removed_cache_storage_.push_back(std::move(cache_storage));
-  removed_indexed_db_.push_back(std::move(indexed_db));
-  removed_storage_buckets_.push_back(std::move(storage_buckets));
+void ScriptRunner::KeepStorage(std::unique_ptr<PageStorageHosts> storage) {
+  kept_storage_.push_back(std::move(storage));
 }
 
 void ScriptRunner::KeepRemovedFrame(std::unique_ptr<PageFrame> frame) {

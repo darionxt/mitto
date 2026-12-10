@@ -1,3 +1,8 @@
+// Copyright 2016 The Chromium Authors
+// Copyright 2017 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // A Session's storage, which its Pages share, as a profile's storage
 // partition holds it in Chrome: where it is kept, the sequence that reads and
 // writes it, and localStorage's areas. A Session with a storage directory

@@ -1,3 +1,7 @@
+# Copyright 2019 The Chromium Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file of Chromium's source tree.
+
 """Writes the tables of the interfaces, namespaces and callback interfaces that have no C++ class.
 
 Every construct that a Page's global object exposes, and every ancestor of one, gets bindings, as ADR-0008 has it. One

@@ -1,3 +1,7 @@
+// Copyright 2021 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // What a document's Storage Buckets API asks of the Session that loaded it, as
 // Blink's StorageBucketManager and StorageBucket ask Chrome's browser over
 // blink.mojom.BucketManagerHost and BucketHost. The Page program gives a
@@ -36,10 +40,6 @@ class StorageBucketHost {
   // before it: what that one asked and held goes, as its Mojo pipes go with
   // its context, and nothing of it reaches the Session from here on.
   virtual void DocumentCommitted(uint64_t document) = 0;
-  // Whether the document that committed last has asked anything of the
-  // Session here, which the back/forward cache cannot keep yet: its document
-  // unloads (a Known Gap).
-  virtual bool UsedByDocument() const = 0;
 
  protected:
   virtual ~StorageBucketHost() = default;

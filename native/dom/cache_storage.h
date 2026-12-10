@@ -1,3 +1,8 @@
+// Copyright 2014 The Chromium Authors
+// Copyright 2015 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The caches of a window or a worker: CacheStorage, as Blink's asks Chrome's
 // browser for the caches of the context's storage key, which its Session keeps
 // and every Page of the Session shares. Each promise settles from a task of its

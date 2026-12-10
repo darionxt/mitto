@@ -1,3 +1,8 @@
+// Copyright 2019 The Chromium Authors
+// Copyright 2023 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // window.scheduler: Prioritized Task Scheduling as Blink's DOMScheduler runs
 // it. postTask() posts its callback, after its delay, to the event loop's queue
 // for its priority: the option's, its TaskSignal's, or user-visible. The

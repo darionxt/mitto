@@ -1,3 +1,42 @@
+// Copyright 2012 The Chromium Authors
+// Copyright 2014 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// Copyright (C) 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All rights
+// reserved.
+// Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
+// Copyright (C) 2008, 2009 Torch Mobile Inc. All rights reserved.
+// (http://www.torchmobile.com/)
+// Copyright (C) 2008 Alp Toker <alp@atoker.com>
+// Copyright (C) Research In Motion Limited 2009. All rights reserved.
+// Copyright (C) 2011 Kris Jordan <krisjordan@gmail.com>
+// Copyright (C) 2011 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+//
+// 1.  Redistributions of source code must retain the above copyright
+//     notice, this list of conditions and the following disclaimer.
+// 2.  Redistributions in binary form must reproduce the above copyright
+//     notice, this list of conditions and the following disclaimer in the
+//     documentation and/or other materials provided with the distribution.
+// 3.  Neither the name of Apple Computer, Inc. ("Apple") nor the names of
+//     its contributors may be used to endorse or promote products derived
+//     from this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE AND ITS CONTRIBUTORS "AS IS" AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+// WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+// DISCLAIMED. IN NO EVENT SHALL APPLE OR ITS CONTRIBUTORS BE LIABLE FOR ANY
+// DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+// (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+// LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+// ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
+// THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
 #include "mitto/dom/frame_loader.h"
 
 #include <stddef.h>
@@ -975,6 +1014,10 @@ void StartNavigation(Window& window,
             std::vector<network::ContentSecurityPolicy>()));
     if (result == NavigationCspResult::kAborted) {
       if (window.GetNavigationClient() == client) {
+        // CancelClientNavigation(), for a navigation that the frame started.
+        if (!navigation.from_another_process) {
+          window.Navigation()->DidDropNavigation();
+        }
         client->DidDropNavigation();
       }
       return;
@@ -1076,6 +1119,12 @@ void UpdateForSameDocumentNavigation(
     FrameLoadType type,
     bool fire_popstate) {
   Document& document = window.GetDocument();
+  // Whether the frame loads, or the Navigation API holds its progress, in
+  // which case its progress neither starts nor completes for the navigation,
+  // as Blink's was_loading has it.
+  const bool was_loading = !window.GetFrame() ||
+                           window.GetFrame()->IsLoading() ||
+                           window.Navigation()->HoldsProgress();
   // A new entry of the initial about:blank replaces it.
   if (type == FrameLoadType::kStandard && document.IsInitialEmptyDocument()) {
     type = FrameLoadType::kReplaceCurrentItem;
@@ -1125,6 +1174,13 @@ void UpdateForSameDocumentNavigation(
   document.SetUrlKeepingOrigin(base::UTF8ToUTF16(url.spec()));
   if (NavigationClient* const client = window.GetNavigationClient()) {
     client->DidCommitSameDocumentNavigation(item, type);
+  }
+  // ProgressTracker::ProgressCompleted() tells the browser of the icons
+  // again, but for an intercepted navigation, whose progress completes as it
+  // finishes (NavigateEvent::ReactDone()).
+  if (!was_loading &&
+      navigation_type != SameDocumentNavigationType::kNavigationApiIntercept) {
+    document.UpdateFaviconURL();
   }
   window.Navigation()->UpdateForNavigation(item, type);
   if (!fire_popstate || !window.HasContext()) {

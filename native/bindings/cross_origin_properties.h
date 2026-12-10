@@ -1,3 +1,8 @@
+// Copyright 2020 The Chromium Authors
+// Copyright 2019 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // What a caller of another origin reaches of a window or a Location: the
 // members that Web IDL's [CrossOrigin] lets it reach, the HTML Standard's
 // CrossOriginPropertyFallback, and a window's children by index and by name,
