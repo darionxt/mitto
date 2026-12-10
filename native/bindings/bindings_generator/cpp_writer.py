@@ -641,8 +641,19 @@ class _InterfaceWriter:
                 lines.append(f"{cpp_type} {target} = {default};")
             else:
                 lines.append(f"std::optional<{cpp_type}> {target};")
+            # An optional any argument without a default that a later argument follows is left out only where it and
+            # every argument after it are undefined, as bind_gen then calls the class without it, so that it is
+            # undefined where a later argument is given, as in reduce(reducer, undefined, options). Any other optional
+            # argument is left out for undefined: one of another type converts undefined to what the class takes for
+            # none, as Blink's IDLOptional does, and the last one differs from bind_gen only for a call that gives more
+            # arguments than the operation declares.
+            given = (
+                f"{index} < NonUndefinedArgumentLength(info)"
+                if argument.default is None and reduced.kind is TypeKind.ANY and index < len(arguments) - 1
+                else f"!{value}->IsUndefined()"
+            )
             lines += [
-                f"if (!{value}->IsUndefined()) {{",
+                f"if ({given}) {{",
                 *_indent(converted),
                 f"  {target} = std::move({target}_value);",
             ]
