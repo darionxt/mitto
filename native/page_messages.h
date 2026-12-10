@@ -1181,6 +1181,17 @@ enum class PageLocalNavigationKind : uint8_t {
   // they are now, as the browser's NavigationPolicyContainerBuilder keeps
   // its parent's from its start.
   kSrcdoc = 6,
+  // A frame's traversal to the entry of an about:blank's, a data: URL's or a
+  // blob: URL's document that the Page made, which commits as a document of
+  // that one's source, with the initiator's origin and policies that the
+  // library kept of it, as Chrome's FrameNavigationEntry keeps them. In place
+  // of an initiator it names that document, the entry's record, with no
+  // policies, and the entry's URL follows, then the traversal's number, a
+  // 64-bit number from the count of requests and traversals. The Session
+  // answers that number with kResponseEnded alone: net::OK to commit, and
+  // net::ERR_ABORTED for a record that the bound of records let go of, when
+  // the traversal goes nowhere, as one through the Session to such a record.
+  kTraversal = 7,
 };
 
 // Whether a navigation of type 72 of `kind` ended, and so names no initiator.
@@ -1192,7 +1203,8 @@ constexpr bool LocalNavigationEnded(PageLocalNavigationKind kind) {
 // Whether a navigation of type 72 of `kind` names its URL.
 constexpr bool LocalNavigationNamesUrl(PageLocalNavigationKind kind) {
   return kind == PageLocalNavigationKind::kBlobUrl ||
-         kind == PageLocalNavigationKind::kBlobUrlNotFound;
+         kind == PageLocalNavigationKind::kBlobUrlNotFound ||
+         kind == PageLocalNavigationKind::kTraversal;
 }
 
 // The URL of Chrome's error page, kUnreachableWebDataURL.
@@ -1686,14 +1698,16 @@ struct FrameFromPage {
   uint64_t upload_progress_taken = 0;
   // kSameDocumentNavigation: the document's new URL.
   std::string same_document_url;
-  // kAboutBlankNavigation: the document that started it, what it is, how
-  // many of the initiator's policies, the first, its document takes, and the
-  // URL of a blob: one.
+  // kAboutBlankNavigation: the document that started it, or for kTraversal
+  // the entry's record, what it is, how many of the initiator's policies, the
+  // first, its document takes, the URL of a blob: one and of kTraversal, and
+  // kTraversal's number.
   uint64_t about_blank_initiator = kNoDocument;
   PageLocalNavigationKind local_navigation_kind =
       PageLocalNavigationKind::kAboutBlank;
   uint32_t local_navigation_policy_count = 0;
   std::string local_navigation_url;
+  uint64_t local_traversal_number = 0;
   // kDocumentOpened: the document that opened it.
   uint64_t opener = kNoDocument;
   // kStorageBind.
@@ -1914,6 +1928,12 @@ std::string EncodeAboutBlankNavigation(uint64_t document,
                                        PageLocalNavigationKind kind,
                                        uint32_t policy_count,
                                        std::string_view url = {});
+// Message 72 of kind kTraversal, of `document`'s frame to the entry of
+// `record` at `url`, numbered `number`.
+std::string EncodeLocalTraversal(uint64_t document,
+                                 uint64_t record,
+                                 std::string_view url,
+                                 uint64_t number);
 std::string EncodeDocumentOpened(uint64_t document, uint64_t opener);
 std::string EncodeStorageBind(uint64_t document, const PageStorageBind& bind);
 std::string EncodeStorageGetAll(const PageStorageGetAll& get_all);

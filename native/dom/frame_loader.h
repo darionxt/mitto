@@ -229,6 +229,10 @@ bool CanProceedWithNavigation(Window& window);
 // window's frame starts. Whether the navigation may go on.
 bool DispatchBeforeUnloadEvents(Window& window);
 
+// Document::OutgoingReferrer(): the referrer that a navigation that `window`
+// starts sends by default.
+GURL OutgoingReferrer(const Window& window);
+
 // History::StateObjectAdded(): the rest of pushState() and replaceState(),
 // once their data has been serialized as `state` and the window is known to be
 // fully active: the URL, `url` resolved against the document's base URL, or
