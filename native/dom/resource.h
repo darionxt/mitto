@@ -6,6 +6,7 @@
 // Copyright (C) 2001 Dirk Mueller (mueller@kde.org)
 // Copyright (C) 2002 Waldo Bastian (bastian@kde.org)
 // Copyright (C) 2004, 2005, 2006, 2007 Apple Inc. All rights reserved.
+// Copyright (C) 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -24,6 +25,7 @@
 //
 // Copyright 2024 The Chromium Authors
 // Copyright 2018 The Chromium Authors
+// Copyright 2014 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -61,6 +63,8 @@
 // Upstream: third_party/blink/renderer/core/loader/resource/image_resource.cc
 // Upstream: third_party/blink/renderer/core/loader/resource/svg_document_resource.cc
 // Upstream: third_party/blink/renderer/core/loader/preload_helper.cc
+// Upstream: third_party/blink/renderer/core/loader/resource/script_resource.cc
+// Upstream: third_party/blink/renderer/bindings/core/v8/script_streamer.cc
 
 #ifndef MITTO_DOM_RESOURCE_H_
 #define MITTO_DOM_RESOURCE_H_
@@ -249,6 +253,11 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   // used, as Blink asks of each response of its redirect chain too, which a
   // resource here does not keep.
   bool ShouldRevalidateStaleResponse() const;
+  // Resource::ShouldIgnoreHTTPStatusCodeErrors(): whether a response of a
+  // status of 400 or more serves it, as one does an image, a fetch's preload
+  // and a text track, where ResourceLoader::DidReceiveResponse() fails any
+  // other's load.
+  bool ShouldIgnoreHTTPStatusCodeErrors() const;
   // Whether its stale revalidation has started, which it has at most once,
   // and what sends it, once the response of a load that allowed a stale
   // response has started.
@@ -291,6 +300,10 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   void Finish(int net_error);
 
  private:
+  // Whether BackgroundResourceScriptStreamer keeps its response from Blink
+  // until all of its body has come, as it does while V8 streams the script.
+  bool StreamerHoldsResponse() const;
+
   const ResourceType type_;
   const GURL url_;
   const FetchMode mode_;

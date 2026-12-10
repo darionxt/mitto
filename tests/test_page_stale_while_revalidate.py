@@ -74,6 +74,33 @@ _ADD_TWICE = """((make) => new Promise((resolve) => {
 _READ = """new Promise((r) => setTimeout(r, 50)).then(() => fetch('/f.txt')).then((r) => r.text())
   .then((text) => [text.length, text.slice(0, 1)])"""
 
+# Adds a new element of `make` twice, the second once the first has loaded or failed.
+_ADD_IN_TURN = """((make) => (async () => {
+  for (let i = 0; i < 2; ++i) {
+    await new Promise((resolve) => {
+      const element = make();
+      element.onload = element.onerror = resolve;
+      document.body.append(element);
+    });
+  }
+})())"""
+
+# Reads `path` with fetch(), then preloads it as `as` and waits for the preload to load or fail.
+_FETCH_THEN_PRELOAD = """((path, as) => fetch(path).then((r) => r.arrayBuffer()).then(() => new Promise((resolve) => {
+  const link = Object.assign(document.createElement('link'), {rel: 'preload', as, href: path});
+  if (as === 'fetch') link.crossOrigin = 'anonymous';
+  link.onload = link.onerror = resolve;
+  document.head.append(link);
+})))"""
+
+# Adds new scripts of /s.js: for each [time, count] of `adds`, `count` of them in one task `time` ms from now. Then
+# waits 1500 ms more.
+_ADD_SCRIPTS = """((adds) => new Promise((resolve) => {
+  const add = () => document.head.append(Object.assign(document.createElement('script'), {src: '/s.js'}));
+  for (const [time, count] of adds) setTimeout(() => { for (let i = 0; i < count; ++i) add(); }, time);
+  setTimeout(resolve, Math.max(...adds.map(([time]) => time)) + 1500);
+}))"""
+
 # The width of a new image of /i.png that the document holds, once it has loaded, or -1 if it fails.
 _ADD_IMAGE = """new Promise((resolve) => setTimeout(() => {
   const image = new Image();
@@ -317,14 +344,16 @@ def test_an_image_that_the_document_takes_while_it_loads_is_revalidated_then(
     ]
 
 
+@pytest.mark.parametrize("content_type", ["text/javascript", "text/javascript; charset=iso-8859-1"])
 def test_a_script_that_the_document_takes_while_it_loads_is_not_revalidated(
-    session: mitto.Session, server: RecordingServer
+    session: mitto.Session, server: RecordingServer, content_type: str
 ) -> None:
     # Blink has no response of a script that still loads, which the script streamer keeps until all of its body has
-    # come, so the second script, which takes the first's resource, asks for no revalidation.
+    # come, as it streams one of UTF-8 or windows-1252, which ISO-8859-1 names too. So the second script, which takes
+    # the first's resource, asks for no revalidation.
     held = threading.Event()
     server.routes["/s.js"] = Route(
-        _SCRIPT, headers=[("Content-Type", "text/javascript"), *_STALE], etag='"v1"', body_hold=held
+        _SCRIPT, headers=[("Content-Type", content_type), *_STALE], etag='"v1"', body_hold=held
     )
     url = _page(server, "")
 
@@ -338,6 +367,146 @@ def test_a_script_that_the_document_takes_while_it_loads_is_not_revalidated(
 
     assert _if_none_match(server, "/s.js") == [None]
     assert entries == [["/s.js", "script", _HEADER_BYTES + len(_SCRIPT), len(_SCRIPT), 200, ""]]
+
+
+@pytest.mark.parametrize(
+    ("content_type", "document_head", "script_charset"),
+    [
+        pytest.param("text/javascript; charset=shift_jis", "", "", id="response-charset"),
+        pytest.param("text/javascript", "<meta charset=shift_jis>", "", id="document-encoding"),
+        pytest.param("text/javascript", "", "shift_jis", id="charset-attribute"),
+        pytest.param("text/javascript; charset=utf-16le", "", "", id="utf-16le"),
+    ],
+)
+def test_a_script_that_still_loads_in_an_encoding_that_v8_does_not_stream_is_revalidated_then(
+    session: mitto.Session, server: RecordingServer, content_type: str, document_head: str, script_charset: str
+) -> None:
+    # The script streamer gives up on an encoding that V8 does not stream, which the response's charset, the
+    # document's encoding or the charset attribute names, and lets the response go to Blink as it comes. So the second
+    # script, which takes the first's resource while its body is held, sends its revalidation then.
+    held = threading.Event()
+    server.routes["/s.js"] = Route(
+        _SCRIPT, headers=[("Content-Type", content_type), *_STALE], etag='"v1"', body_hold=held
+    )
+    server.routes["/"] = Route(
+        f"<!doctype html>{document_head}<link rel=icon href='data:,'>".encode(), headers=[("Content-Type", "text/html")]
+    )
+    charset = f", charset: '{script_charset}'" if script_charset else ""
+    make = f"() => Object.assign(document.createElement('script'), {{src: '/s.js'{charset}}})"
+
+    with _open_page(session, server.url("/")) as page:
+        page.evaluate(f"{_ADD_TWICE}({make})", timeout=TIMEOUT_SECONDS)
+        revalidated_while_held = _wait_for_count(server, "/s.js", 2)
+        held.set()
+        entries = _entries(page, 2)
+
+    assert revalidated_while_held
+    assert _if_none_match(server, "/s.js") == [None, '"v1"']
+    assert entries == [
+        ["/s.js", "script", _HEADER_BYTES + len(_SCRIPT), len(_SCRIPT), 200, ""],
+        ["/s.js", "other", _HEADER_BYTES, len(_SCRIPT), 200, "cache"],
+    ]
+
+
+@pytest.mark.parametrize(
+    ("path", "content_type", "make", "initiator"),
+    [
+        pytest.param(
+            "/s.js",
+            "text/javascript",
+            "() => Object.assign(document.createElement('script'), {src: '/s.js'})",
+            "script",
+            id="script",
+        ),
+        pytest.param(
+            "/c.css",
+            "text/css",
+            "() => Object.assign(document.createElement('link'), {rel: 'stylesheet', href: '/c.css'})",
+            "link",
+            id="style-sheet",
+        ),
+    ],
+)
+def test_a_stale_response_of_a_status_that_fails_the_load_sends_no_revalidation(
+    session: mitto.Session, server: RecordingServer, path: str, content_type: str, make: str, initiator: str
+) -> None:
+    # The HTTP cache answers the second element with the first's 404, stale, but a script or a style sheet fails at a
+    # status of 400 or more, and a load that fails sends no revalidation. Chrome counts none of a 404's body in the
+    # entries, as its load stops at the response, where a Page counts all of it, which has nothing to do with stale
+    # responses, so the sizes are not checked.
+    server.routes[path] = Route(_SCRIPT, 404, headers=[("Content-Type", content_type), *_STALE], etag='"v1"')
+    url = _page(server, "")
+
+    with _open_page(session, url) as page:
+        page.evaluate(f"{_ADD_IN_TURN}({make})", timeout=TIMEOUT_SECONDS)
+        entries = _entries(page, 2)
+
+    assert _if_none_match(server, path) == [None]
+    assert [[entry[0], entry[1], entry[4], entry[5]] for entry in entries] == [
+        [path, initiator, 404, ""],
+        [path, initiator, 404, "cache"],
+    ]
+
+
+@pytest.mark.parametrize(
+    ("as_", "path", "body", "content_type", "revalidation_has_entry"),
+    [
+        pytest.param("fetch", "/f.txt", _TEXT, "text/plain", False, id="fetch"),
+        pytest.param("track", "/t.vtt", b"WEBVTT\n", "text/vtt", False, id="track"),
+        pytest.param("image", "/i.png", png(16, 16), PNG, True, id="image"),
+    ],
+)
+def test_a_preload_that_takes_a_stale_response_sends_its_revalidation(
+    session: mitto.Session,
+    server: RecordingServer,
+    as_: str,
+    path: str,
+    body: bytes,
+    content_type: str,
+    revalidation_has_entry: bool,
+) -> None:
+    # The preload takes the stale response that fetch() left in the HTTP cache and sends its revalidation. A fetch's or
+    # a text track's preload streams its body, and so does the revalidation's copy of its request, which no one reads:
+    # Blink never sees it finish, and gives it no entry, as for fetch().
+    server.routes[path] = Route(body, headers=[("Content-Type", content_type), *_STALE], etag='"r1"')
+    url = _page(server, "")
+
+    with _open_page(session, url) as page:
+        page.evaluate(f"{_FETCH_THEN_PRELOAD}('{path}', '{as_}')", timeout=TIMEOUT_SECONDS)
+        assert _wait_for_count(server, path, 2)
+        entries = _entries(page, 3 if revalidation_has_entry else 2)
+
+    assert _if_none_match(server, path) == [None, '"r1"']
+    assert entries == [
+        [path, "fetch", _HEADER_BYTES + len(body), len(body), 200, ""],
+        [path, "link", 0, len(body), 200, "cache"],
+        *([[path, "other", _HEADER_BYTES, len(body), 200, "cache"]] if revalidation_has_entry else []),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("adds", "revalidations"),
+    [pytest.param([[1000, 3]], 1, id="three-in-one-task"), pytest.param([[1000, 1], [2500, 1]], 2, id="apart")],
+)
+def test_a_stale_script_that_a_page_adds_again_after_its_load_is_revalidated_as_in_chrome(
+    session: mitto.Session, server: RecordingServer, adds: list[list[int]], revalidations: int
+) -> None:
+    # Three new scripts in one task send one revalidation, as the later two take the first while it loads, and two
+    # scripts 1.5 s apart send one each, as a revalidation takes its resource out of the memory cache. Chrome's memory
+    # cache answers the first new script with the document's, where a Page's HTTP cache does, with an entry that
+    # Chrome gives none, a Known Gap, so only the revalidations' entries are checked.
+    server.routes["/s.js"] = Route(_SCRIPT, headers=[("Content-Type", "text/javascript"), *_STALE], etag='"v1"')
+    url = _page(server, "<script src=/s.js></script>")
+
+    with _open_page(session, url) as page:
+        page.wait_for_load(TIMEOUT_SECONDS)
+        page.evaluate(f"{_ADD_SCRIPTS}({adds})", timeout=TIMEOUT_SECONDS)
+        entries = _entries(page, 0)
+
+    assert _if_none_match(server, "/s.js") == [None] + ['"v1"'] * revalidations
+    assert [entry for entry in entries if entry[1] == "other"] == [
+        ["/s.js", "other", _HEADER_BYTES, len(_SCRIPT), 200, "cache"]
+    ] * revalidations
 
 
 def test_a_preloaded_script_that_the_parser_takes_once_stale_is_revalidated_once(

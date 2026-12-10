@@ -795,6 +795,9 @@ Resource* HTMLLinkElement::PreloadIfNeeded() {
   }
   params.charset = document.Encoding();
   params.is_link_preload = true;
+  // PreloadHelper::StartPreload() streams a fetch's and a text track's body.
+  params.use_stream_on_response =
+      type == ResourceType::kRaw || type == ResourceType::kTextTrack;
   params.initiator_name = u"link";
   // LinkLoader::LoadLink(): its nonce, and whether the parser made the link,
   // which 'strict-dynamic' takes for a script.

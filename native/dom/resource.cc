@@ -6,6 +6,7 @@
 // rights reserved.
 // Copyright (C) 2001 Dirk Mueller <mueller@kde.org>
 // Copyright (C) 2004, 2005, 2006, 2007 Apple Inc. All rights reserved.
+// Copyright (C) 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -24,6 +25,7 @@
 //
 // Copyright 2024 The Chromium Authors
 // Copyright 2018 The Chromium Authors
+// Copyright 2014 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -54,6 +56,7 @@
 #include "mitto/dom/resource.h"
 
 #include <algorithm>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -61,6 +64,7 @@
 #include <vector>
 
 #include "base/check.h"
+#include "base/containers/span.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/time/time.h"
 #include "mitto/bindings/per_isolate_data.h"
@@ -68,6 +72,9 @@
 #include "mitto/bindings/runtime_features.h"
 #include "mitto/dom/pending_script.h"
 #include "mitto/dom/resource_fetcher.h"
+#include "mitto/encoding/content_type.h"
+#include "mitto/encoding/text_resource_decoder.h"
+#include "mitto/encoding/text_resource_decoder_builder.h"
 #include "mitto/header_rules.h"
 #include "v8/include/v8-isolate.h"
 
@@ -79,14 +86,6 @@ namespace {
 // not ignore fails as ResourceError::HttpError(),
 // net::ERR_HTTP_RESPONSE_CODE_FAILURE.
 constexpr int kHttpResponseCodeFailure = -379;
-
-// Resource::ShouldIgnoreHTTPStatusCodeErrors(): an image takes any status.
-bool IgnoresHttpStatusErrors(ResourceType type) {
-  // ImageResource's and RawResource's ShouldIgnoreHTTPStatusCodeErrors(), a
-  // text track's too.
-  return type == ResourceType::kImage || type == ResourceType::kRaw ||
-         type == ResourceType::kTextTrack;
-}
 
 // Whether `feature` is on for the Page, or on, its setting for stable, with
 // no isolate that has the bindings' data.
@@ -265,12 +264,42 @@ void Resource::ResponseReceived(FetchResponseHead head, std::string mime_type) {
   }
 }
 
+bool Resource::ShouldIgnoreHTTPStatusCodeErrors() const {
+  // ImageResource's and RawResource's, a text track's too.
+  return type_ == ResourceType::kImage || type_ == ResourceType::kRaw ||
+         type_ == ResourceType::kTextTrack;
+}
+
+bool Resource::StreamerHoldsResponse() const {
+  // ScriptResource streams a script of an http: or https: URL alone, which a
+  // document's BackgroundURLLoader loads, and its streamer then waits for the
+  // first 4 bytes of the body, which may hold a byte order mark.
+  constexpr size_t kMaximumLengthOfBom = 4;
+  if (type_ != ResourceType::kScript || !url_.SchemeIsHTTPOrHTTPS()) {
+    return false;
+  }
+  if (body_.size() < kMaximumLengthOfBom) {
+    return true;
+  }
+  // BackgroundJSStreamManager: the encoding of its request, unless its
+  // response's charset or a byte order mark names another, as the script's
+  // decoder takes them, and ScriptStreamer::ConvertEncoding() streams only
+  // UTF-8 and windows-1252, which ISO-8859-1 and US-ASCII name too. For any
+  // other, the streamer lets the response go to Blink while the body loads.
+  const std::unique_ptr<TextResourceDecoder> decoder =
+      BuildClassicScriptDecoder(
+          charset_, GetMimeTypeAndCharset(
+                        HeaderField(response_.headers, "content-type"))
+                        .charset);
+  decoder->Decode(base::as_byte_span(body_).first(kMaximumLengthOfBom));
+  return decoder->encoding() == "UTF-8" ||
+         decoder->encoding() == "windows-1252";
+}
+
 bool Resource::ShouldRevalidateStaleResponse() const {
-  // A script's response reaches Blink only once all of its body has: a
-  // document's script loads through BackgroundURLLoader, whose
-  // BackgroundResourceScriptStreamer keeps the response on its thread until V8
-  // has streamed the whole body. So one that still loads has none to go by.
-  if (type_ == ResourceType::kScript && IsLoading()) {
+  // A streamed script's response reaches Blink only once all of its body has,
+  // so one that still loads has none to go by.
+  if (IsLoading() && StreamerHoldsResponse()) {
     return false;
   }
   const CacheControlDirectives cache_control = ParseCacheControlDirectives(
@@ -304,7 +333,7 @@ void Resource::Finish(int net_error) {
   // ResourceLoader::DidReceiveResponse(): a status of 400 or more fails a
   // resource that does not ignore it.
   if (!net_error && response_.status >= 400 &&
-      !IgnoresHttpStatusErrors(type_)) {
+      !ShouldIgnoreHTTPStatusCodeErrors()) {
     net_error = kHttpResponseCodeFailure;
   }
   // Resource::CheckResourceIntegrity(), of Resource::Data(), which a fetch

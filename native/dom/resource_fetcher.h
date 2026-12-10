@@ -25,6 +25,33 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
+// Copyright (C) 2006, 2007, 2010, 2011 Apple Inc. All rights reserved.
+//           (C) 2007 Graham Dennis (graham.dennis@gmail.com)
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+//
+// 1.  Redistributions of source code must retain the above copyright
+//     notice, this list of conditions and the following disclaimer.
+// 2.  Redistributions in binary form must reproduce the above copyright
+//     notice, this list of conditions and the following disclaimer in the
+//     documentation and/or other materials provided with the distribution.
+// 3.  Neither the name of Apple Computer, Inc. ("Apple") nor the names of
+//     its contributors may be used to endorse or promote products derived
+//     from this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE AND ITS CONTRIBUTORS "AS IS" AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+// WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+// DISCLAIMED. IN NO EVENT SHALL APPLE OR ITS CONTRIBUTORS BE LIABLE FOR ANY
+// DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+// (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+// LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+// ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
+// THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
 // A document's fetches for its elements and its module scripts, as Blink's
 // ResourceFetcher makes them: each request's priority, data: URLs answered in
 // the Page as Blink answers them in the renderer, and the document's
@@ -35,6 +62,7 @@
 // Upstream: third_party/blink/renderer/platform/loader/fetch/resource_request_utils.cc
 // Upstream: third_party/blink/renderer/core/loader/preload_helper.cc
 // Upstream: third_party/blink/renderer/platform/loader/fetch/stale_revalidation_resource_client.cc
+// Upstream: third_party/blink/renderer/platform/loader/fetch/resource_loader.cc
 
 #ifndef MITTO_DOM_RESOURCE_FETCHER_H_
 #define MITTO_DOM_RESOURCE_FETCHER_H_
@@ -119,6 +147,10 @@ struct FetchParameters {
   // Whether a style sheet that the document may not read asks for it, which
   // gives it no entry.
   bool from_origin_dirty_style_sheet = false;
+  // ResourceRequest's UseStreamOnResponse(), which PreloadHelper::StartPreload()
+  // sets for a fetch's and a text track's preload, as for fetch(): a stale
+  // revalidation, a copy of its request, then has an entry only if it fails.
+  bool use_stream_on_response = false;
   // What of a script's request the document's policies look at besides its
   // URL, as ResourceLoaderOptions carry it: its element's nonce, and whether a
   // parser inserted the element.
