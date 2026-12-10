@@ -5,7 +5,8 @@ its parent, /self-blank posts "self-blank loaded" and then goes to about:blank o
 Each test holds a frame's documents to what headless Chrome for Testing 157.0.8103.79 gave for the same script on the
 same page: an about:blank keeps the origin and the policies that it took of the document that started it and takes
 the frame's sandbox as it is now, a data: or blob: URL loads again, from the Blob that the URL names now, and a srcdoc
-loads the iframe's srcdoc with its parent's policies as they are now and the base URL that its entry kept.
+loads the iframe's srcdoc with its parent's policies as they are now and the base URL that its entry kept. One table
+holds each traversal among a frame's entries to committing or going nowhere, with the Page running, as Chrome's do.
 """
 
 import base64
@@ -382,3 +383,118 @@ def test_a_frame_s_about_blank_comes_back_with_the_policy_that_its_csp_attribute
         expected,
         "about:blank",
     ]
+
+
+# The first entry of a frame's document that the Page made, by the frame's navigation.
+_LOCAL_DOCUMENTS = {
+    "about-blank": "i.src = 'about:blank';",
+    "srcdoc": "i.srcdoc = '<p>a';",
+    # Its origin is opaque, so it changes its own URL when its parent asks.
+    "data-url": (
+        "i.src = 'data:text/html,<script>onmessage = (e) => e.data === %22fragment%22 ? location.hash = %22x%22 :"
+        " history.pushState(null, %22%22, location.href + %22%3Fq%22)</scr' + 'ipt>';"
+    ),
+    "blob-url": "i.src = URL.createObjectURL(new Blob(['<p>a'], {type: 'text/html'}));",
+}
+# What makes a second entry of that document: a fragment, the history API, at a query where the document's origin
+# lets it, the opaque one of a data: URL's, and else at a fragment, and document.open() from the parent with a
+# fragment then, which moves the document to its parent's URL.
+_CHANGES = {
+    "none": "",
+    "fragment": "i.contentWindow.location.hash = 'x';",
+    # An absolute URL, as about:blank and a srcdoc resolve a relative one against their parent's base URL.
+    "push-state": "i.contentWindow.history.pushState(null, '', i.contentWindow.location.href + '#p');",
+    "opened": "i.contentDocument.open(); i.contentDocument.close(); i.contentWindow.location.hash = 'x';",
+}
+_DATA_URL_CHANGES = {
+    "none": "",
+    "fragment": "i.contentWindow.postMessage('fragment', '*');",
+    "push-state": "i.contentWindow.postMessage('query', '*');",
+}
+
+
+@pytest.mark.parametrize(
+    ("document", "change", "parent"),
+    [
+        *[
+            pytest.param(document, change, "page", id=f"{document}-{change}")
+            for document in _LOCAL_DOCUMENTS
+            for change in ("none", "fragment", "push-state")
+        ],
+        # A data: URL's document is cross-origin to every other, so none opens it.
+        *[
+            pytest.param(document, "opened", parent, id=f"{document}-opened-by-{parent}")
+            for document in ("about-blank", "srcdoc", "blob-url")
+            for parent in ("page", "blob-url")
+        ],
+    ],
+)
+@pytest.mark.usefixtures("page_program")
+def test_a_frame_s_traversals_among_its_local_entries_commit_or_go_nowhere(
+    origin: str, document: str, change: str, parent: str
+) -> None:
+    # The frame, in the page or in a blob: URL's document, goes to data:,start, then to its local document, which may
+    # make a second entry of itself, and then to data:,z, and then back and forward from each of those entries to each
+    # other. A traversal commits its entry or goes nowhere, and the Page goes on.
+    changes = _DATA_URL_CHANGES if document == "data-url" else _CHANGES
+    run = f"""
+      async function run() {{
+        const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+        const i = document.createElement('iframe');
+        document.body.append(i);
+        const state = () => {{
+          const d = i.contentDocument;
+          return d ? d.URL.replace(location.href.split('#')[0], 'PARENT') : 'cross-origin';
+        }};
+        i.src = 'data:text/html,start';
+        await wait(300);
+        {_LOCAL_DOCUMENTS[document]}
+        await wait(300);
+        const states = [state()];
+        const length = history.length;
+        {changes[change]}
+        await wait(300);
+        if (history.length > length) {{
+          states.push(state());
+        }}
+        i.contentWindow.location.href = 'data:text/html,z';
+        await wait(300);
+        states.push(state());
+        let at = states.length - 1;
+        const seen = [];
+        for (const delta of states.length === 3 ? [-2, 1, -1, 2, -1, 1] : [-1, 1, -1, 1]) {{
+          history.go(delta);
+          await wait(300);
+          at += delta;
+          seen.push([at, state()]);
+        }}
+        return [states, seen];
+      }}
+    """
+    if parent == "page":
+        script = run + "return await run();"
+    else:
+        script = (
+            f"const source = {json.dumps(run)};"
+            """
+            const f = document.createElement('iframe');
+            document.body.append(f);
+            f.src = URL.createObjectURL(new Blob(
+                ['<body><script>' + source + 'run().then((result) => window.done = result)</scr' + 'ipt>'],
+                {type: 'text/html'}));
+            for (let waited = 0; !f.contentWindow.done && waited < 8000; waited += 100) {
+              await wait(100);
+            }
+            return f.contentWindow.done;
+            """
+        )
+    result = _evaluate(origin, script)
+
+    assert isinstance(result, list)
+    states, seen = cast(list[list[str]], result)
+    # Each change but none made a second entry of the document.
+    assert len(states) == (2 if change == "none" else 3), states
+    before = states[-1]
+    for at, observed in cast(list[tuple[int, str]], seen):
+        assert observed in (before, states[at]), (at, observed, before, states)
+        before = observed
