@@ -10,14 +10,18 @@
 // reaches it, the next subscribe() runs the producer anew.
 //
 // Observable.from() gives one whose subscribe steps are the Page's
-// (observable_from.cc). Its operators are Known Gaps still, and the object
-// that one of them gives never emits.
+// (observable_from.cc), and so do takeUntil(), map(), filter(), take(),
+// drop(), inspect() and finally() (observable_operators.cc). Its other
+// operators are Known Gaps still, and the object that one of them gives never
+// emits.
 //
 // Upstream: third_party/blink/renderer/core/dom/observable.h
 // Upstream: third_party/blink/renderer/core/dom/observable.cc
 
 #ifndef MITTO_DOM_OBSERVABLE_H_
 #define MITTO_DOM_OBSERVABLE_H_
+
+#include <cstdint>
 
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/script_wrappable.h"
@@ -74,6 +78,17 @@ class Observable final : public bindings::ScriptWrappable {
   // The members of the interface, whose ScriptState is the receiver's realm.
   void Subscribe(const bindings::ObserverCallbackOrObserver& observer,
                  const bindings::SubscribeOptions& options);
+
+  // The operators that give an Observable, which on each subscription
+  // subscribes to this one and gives on what it gives, as each changes it.
+  Observable* TakeUntil(Observable* notifier);
+  Observable* Map(v8::Local<v8::Function> mapper);
+  Observable* Filter(v8::Local<v8::Function> predicate);
+  Observable* Take(uint64_t number_to_take);
+  Observable* Drop(uint64_t number_to_drop);
+  Observable* Inspect(
+      const bindings::ObserverCallbackOrObservableInspector& inspect_observer);
+  Observable* Finally(v8::Local<v8::Function> callback);
 
   // subscribe() with the Page's own `observer`, in the realm of
   // `script_state`, which `signal`, if given, unsubscribes.

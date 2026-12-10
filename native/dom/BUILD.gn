@@ -632,6 +632,7 @@ source_set("dom") {
     "observable_from.cc",
     "observable_internal_observer.cc",
     "observable_internal_observer.h",
+    "observable_operators.cc",
     "opaque_range.cc",
     "opaque_range.h",
     "option_list.cc",
