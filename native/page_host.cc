@@ -226,6 +226,99 @@ bool CanChangeToUrlForHistoryApi(const GURL& url,
   return !differ_in_path && !differ_in_query;
 }
 
+// Whether a document of `document_origin` at `base` may take `url` within
+// itself: CanChangeToUrlForHistoryApi(), or one about:blank or about:srcdoc
+// URL after another, as a frame's about:blank or srcdoc may have committed at
+// another such URL, such as about:blank?v=1, which the library does not hear
+// of, and the Page holds the document to its path and query.
+bool MayTakeWithinDocument(const GURL& url,
+                           const url::Origin& document_origin,
+                           const GURL& base) {
+  return CanChangeToUrlForHistoryApi(url, document_origin, base) ||
+         (base.IsAboutBlank() && url.IsAboutBlank()) ||
+         (base.IsAboutSrcdoc() && url.IsAboutSrcdoc());
+}
+
+// How many history bases a frame's document keeps: one of each class of URL
+// that it may take within itself, which for a document of the network keeps
+// to one or two, however many documents of its origin open it.
+constexpr size_t kMaxHistoryBases = 8;
+// How many bytes of URLs they keep, all of them, the URL that it committed at
+// too, as many as of a document's same-document URLs
+// (kMaxSameDocumentUrlBytes), counted once for those that documents share.
+constexpr size_t kMaxHistoryBaseBytes = 4 * 1024 * 1024;
+
+// What a history base keeps of `url`: what MayTakeWithinDocument() compares
+// of it, which for an HTTP or HTTPS URL is its scheme, user, password, host
+// and port alone, and for any other all but its fragment, so that a long URL
+// costs the bases no more than its class needs.
+GURL HistoryBaseOf(const GURL& url) {
+  GURL::Replacements replacements;
+  replacements.ClearRef();
+  if (url.SchemeIsHTTPOrHTTPS()) {
+    replacements.SetPathStr("/");
+    replacements.ClearQuery();
+  }
+  return url.ReplaceComponents(replacements);
+}
+
+// Whether `url` is in the class of one of `bases` that came from a document
+// of `document_origin`.
+bool InHistoryBaseClass(const HistoryBases& bases,
+                        const url::Origin& document_origin,
+                        const GURL& url) {
+  return std::ranges::any_of(bases.bases, [&](const HistoryBases::Base& base) {
+    return base.origin.IsSameOriginWith(document_origin) &&
+           MayTakeWithinDocument(url, document_origin, base.url);
+  });
+}
+
+// Whether a document of `document_origin` with history bases `bases` may take
+// `url` within itself, as an entry of its document may be at it: one in the
+// class of one of them. A traversal within a document goes only to an entry
+// of its origin, which the Navigation API lists, so `document_origin` is that
+// of each entry that it may take. A document of another origin may take the
+// bases over at their URL, such as an about:blank that a document of another
+// origin started, or one in a sandbox that came since, so each base counts
+// only for a document of the origin that it came from, and a URL that has an
+// origin of its own only of the document's.
+bool HistoryBasesAdmit(const HistoryBases& bases,
+                       const url::Origin& document_origin,
+                       const GURL& url) {
+  if (!document_origin.opaque() && !url.IsAboutBlank() &&
+      !url.IsAboutSrcdoc() && !document_origin.IsSameOriginWith(url)) {
+    return false;
+  }
+  return InHistoryBaseClass(bases, document_origin, url);
+}
+
+// What AddHistoryBase() did: kept the bases with `url` in them, or left them
+// as they were, where it would have made more than kMaxHistoryBases or
+// kMaxHistoryBaseBytes.
+enum class HistoryBaseAdded { kKept, kTooManyClasses, kTooManyBytes };
+
+// Adds `url` to `bases`, unless they already let a document of
+// `document_origin` take it within itself.
+HistoryBaseAdded AddHistoryBase(HistoryBases& bases,
+                                const url::Origin& document_origin,
+                                const GURL& url) {
+  if (InHistoryBaseClass(bases, document_origin, url)) {
+    return HistoryBaseAdded::kKept;
+  }
+  if (bases.bases.size() == kMaxHistoryBases) {
+    return HistoryBaseAdded::kTooManyClasses;
+  }
+  GURL base = HistoryBaseOf(url);
+  const size_t size = base.possibly_invalid_spec().size();
+  if (size > kMaxHistoryBaseBytes ||
+      bases.bytes > kMaxHistoryBaseBytes - size) {
+    return HistoryBaseAdded::kTooManyBytes;
+  }
+  bases.bases.push_back({std::move(base), document_origin});
+  bases.bytes += size;
+  return HistoryBaseAdded::kKept;
+}
+
 // How many documents' navigations the library keeps for traversals: past
 // this, the oldest go. The session history holds 50 entries, each with a
 // record for each of its frames, and the Page releases what none holds.
@@ -1237,6 +1330,18 @@ bool TimingAllowOriginAllows(const std::string& value,
 
 KeepaliveInFlight::KeepaliveInFlight() = default;
 KeepaliveInFlight::~KeepaliveInFlight() = default;
+
+HistoryBases::HistoryBases(const GURL& committed_url,
+                           const url::Origin& origin) {
+  GURL base = HistoryBaseOf(committed_url);
+  const size_t size = base.possibly_invalid_spec().size();
+  if (size <= kMaxHistoryBaseBytes) {
+    bases.push_back({std::move(base), origin});
+    bytes = size;
+  }
+}
+
+HistoryBases::~HistoryBases() = default;
 
 namespace {
 
@@ -4097,6 +4202,13 @@ bool PageHost::StartResponse(Request& request,
     network::AddContentSecurityPolicyFromHeaders(event.headers, GURL(event.url),
                                                  frame->second.policies);
     frame->second.url = GURL(event.url);
+    // A redirect leaves nothing of a traversal's entry, as the Page makes its
+    // document a new document sequence, also at the URL of the document that
+    // it leaves, so it has history bases of its own.
+    if (event.redirected && frame->second.traversal) {
+      frame->second.history_bases = nullptr;
+      frame->second.new_document_sequence = true;
+    }
     frame->second.fetch = request.navigation_fetch();
     frame->second.referrer = event.referrer;
     frame->second.post = request.navigation_post();
@@ -5346,16 +5458,23 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
     }
   }
   // A traversal to the entry of a document that the Page made commits one of
-  // that document's source.
+  // that document's source, which shares the history bases of the record that
+  // it named, as does a frame's document that a traversal of the Session
+  // makes again.
+  scoped_refptr<HistoryBases> remade_bases;
+  bool new_document_sequence = false;
   if (const auto started = about_blank_navigations_.find(committed.replaces);
       started != about_blank_navigations_.end() && started->second.traversal &&
       (committed.source == PageDocumentSource::kAboutBlank ||
        committed.source == PageDocumentSource::kSrcdoc ||
        committed.source == PageDocumentSource::kDataUrl ||
-       committed.source == PageDocumentSource::kBlob) &&
-      committed.source != LocalSourceOf(started->second.kind)) {
-    Refuse("a local traversal's document of another source than its record's");
-    return;
+       committed.source == PageDocumentSource::kBlob)) {
+    if (committed.source != LocalSourceOf(started->second.kind)) {
+      Refuse(
+          "a local traversal's document of another source than its record's");
+      return;
+    }
+    remade_bases = started->second.history_bases;
   }
   switch (committed.source) {
     case PageDocumentSource::kInitialEmpty:
@@ -5459,6 +5578,8 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
         context.required_csp = std::move(found->second.required_csp);
         deferred_console = std::move(found->second.console_errors);
         replaced = found->second.target;
+        remade_bases = std::move(found->second.history_bases);
+        new_document_sequence = found->second.new_document_sequence;
         frame_navigation_responses_.erase(found);
       }
       context.origin = url::Origin::Create(context.url);
@@ -5772,11 +5893,27 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
     // It takes the place of its frame's document, and of everything under
     // that, whose messages all came before this, and keeps what its frame's
     // element last said.
+    scoped_refptr<HistoryBases> replaced_bases;
     if (const auto old = contexts_.find(replaced); old != contexts_.end()) {
       context.frame_credentialless = old->second.frame_credentialless;
       context.frame_downloads_sandboxed = old->second.frame_downloads_sandboxed;
       context.frame_csp_attribute = old->second.frame_csp_attribute;
       context.frame = old->second.frame;
+      // One at its URL but for the fragment keeps its document sequence, as a
+      // reload or a replace of that URL does in the Page
+      // (HistoryItem::ForCommit()), and so shares its history bases, any two
+      // about:blank URLs alike, as the library keeps about:blank alone. Its
+      // URL is the one that the Page's current entry holds, which
+      // document.open() does not move. One that a navigation with history
+      // "push" makes at that URL starts a new document sequence in the Page,
+      // yet shares them too, so it may take the URLs of their classes, of its
+      // own origin alone (HistoryBasesAdmit()), and shares their bounds.
+      const GURL& old_url = old->second.LastCommittedUrl();
+      if (old->second.history_bases &&
+          (old_url.GetWithoutRef() == context.url.GetWithoutRef() ||
+           (old_url.IsAboutBlank() && context.url.IsAboutBlank()))) {
+        replaced_bases = old->second.history_bases;
+      }
       if (committed.source == PageDocumentSource::kReplacement) {
         RetargetFrameNavigations(replaced, committed.document);
       }
@@ -5784,6 +5921,26 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
     } else {
       // A new frame's first document.
       context.frame = ++last_frame_;
+    }
+    // Its history bases, which it shares with each document of its document
+    // sequence: those of the record whose traversal made it again, or of the
+    // document that it replaces at its URL, unless a redirect took a
+    // traversal elsewhere, also to that URL, and else the URL that it
+    // committed at alone. A replacement shares
+    // those of the document that it replaces, as it keeps all its state, and
+    // an error page has none, as the record that it holds is of the
+    // navigation that failed.
+    if (committed.source != PageDocumentSource::kReplacement &&
+        committed.source != PageDocumentSource::kErrorPage) {
+      if (remade_bases) {
+        context.history_bases = std::move(remade_bases);
+      } else if (replaced_bases && !new_document_sequence) {
+        context.history_bases = std::move(replaced_bases);
+      } else {
+        context.history_bases =
+            base::MakeRefCounted<HistoryBases>(context.url, context.origin);
+      }
+      context.committed_url = context.url;
     }
     AddContext(committed.document, std::move(context));
     PushDeferredConsole(std::move(deferred_console));
@@ -6217,6 +6374,7 @@ void PageHost::OnLocalTraversal(uint64_t document,
   started.policies = local.policies;
   started.required_csp = local.required_csp;
   started.traversal = true;
+  started.history_bases = record.history_bases;
   // What withholds a blob: URL's download now: the frame's element's sandbox
   // and its parent's.
   started.downloads_withheld =
@@ -6263,9 +6421,29 @@ void PageHost::OnDocumentOpened(uint64_t document, uint64_t opener_id) {
     return;
   }
   const GURL url = opener->second.url.GetWithoutRef();
-  context.cookie_url = CookieUrlOf(opener->second);
   // Document::open() sets no URL for an about:srcdoc opener.
   const bool changed = url != context.url && !url.IsAboutSrcdoc();
+  // A frame's document may then take the URLs of the opener's class within
+  // itself, and so may each that a traversal to one of its entries makes
+  // again.
+  if (changed && context.history_bases) {
+    switch (AddHistoryBase(*context.history_bases, context.origin, url)) {
+      case HistoryBaseAdded::kKept:
+        break;
+      case HistoryBaseAdded::kTooManyClasses:
+        Refuse(base::StrCat({"a document that document.open() gave more than ",
+                             base::NumberToString(kMaxHistoryBases),
+                             " classes of URL"}));
+        return;
+      case HistoryBaseAdded::kTooManyBytes:
+        Refuse(base::StrCat(
+            {"a document that document.open() gave more than ",
+             base::NumberToString(kMaxHistoryBaseBytes / (1024 * 1024)),
+             " MiB of URLs"}));
+        return;
+    }
+  }
+  context.cookie_url = CookieUrlOf(opener->second);
   if (changed) {
     if (!context.url_before_open) {
       context.url_before_open = context.url;
@@ -6297,15 +6475,13 @@ bool PageHost::MayHaveAboutBlankEntry(const Context& context) const {
 void PageHost::OnSameDocumentNavigation(uint64_t document,
                                         const std::string& url) {
   // RenderFrameHostImpl::ValidateURLAndOrigin() for a same-document URL: one
-  // that the history API gives the document, as CanChangeToUrlForHistoryApi()
-  // lets it. A frame's about:blank or srcdoc may have committed at another
-  // such URL, such as about:blank?v=1, which the library does not hear of, so
-  // one about:blank or about:srcdoc URL may follow another: the document
-  // keeps its origin, and the Page holds it to its path and query. A URL that
-  // document.open() gives a document, the library hears of with type 73, and a
-  // traversal takes the top-level document, the only one with entries, to the
-  // about:blank that it gave it or one before it of its origin, and from there
-  // to any URL of its origin.
+  // that the history API gives the document, as MayTakeWithinDocument() lets
+  // it, which keeps its origin. A URL that document.open() gives a document,
+  // the library hears of with type 73. A traversal takes a frame's document
+  // to the URL of any of its entries, which lies in the class of one of its
+  // history bases, and the top-level document to the about:blank that
+  // document.open() gave it or one before it of its origin, and from there to
+  // any URL of its origin.
   Context& context = contexts_.find(document)->second;
   GURL& document_url = context.url;
   const GURL new_url(url);
@@ -6314,11 +6490,13 @@ void PageHost::OnSameDocumentNavigation(uint64_t document,
        (document_url.IsAboutBlank() &&
         url::Origin::Create(new_url).IsSameOriginWith(context.origin))) &&
       MayHaveAboutBlankEntry(context);
+  const bool in_history_bases =
+      context.history_bases &&
+      (HistoryBasesAdmit(*context.history_bases, context.origin, new_url) ||
+       MayTakeWithinDocument(new_url, context.origin, context.committed_url));
   if (!new_url.is_valid() ||
-      (!CanChangeToUrlForHistoryApi(new_url, context.origin, document_url) &&
-       !is_entry_url &&
-       !(document_url.IsAboutBlank() && new_url.IsAboutBlank()) &&
-       !(document_url.IsAboutSrcdoc() && new_url.IsAboutSrcdoc()))) {
+      (!MayTakeWithinDocument(new_url, context.origin, document_url) &&
+       !is_entry_url && !in_history_bases)) {
     Refuse("a same-document navigation to another origin");
     return;
   }
@@ -6623,7 +6801,9 @@ void PageHost::OnTraversalRequest(const PageTraversalRequest& traversal,
       .target = document,
       .credentialless = credentialless,
       .kind = record.kind,
-      .required_csp = std::move(required_csp)};
+      .required_csp = std::move(required_csp),
+      .traversal = true,
+      .history_bases = record.history_bases};
   StartRequest(
       traversal.number, document, context.origin, url, std::move(headers),
       std::move(options), std::move(body), nullptr,
@@ -6649,6 +6829,7 @@ void PageHost::KeepRecord(uint64_t document,
   const Context& context = contexts_.at(document);
   record->frame = context.frame;
   record->origin = context.origin;
+  record->history_bases = context.history_bases;
   // A local document's is at the URL that it committed at.
   if (record->local) {
     record->url = context.url;

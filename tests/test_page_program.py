@@ -2802,6 +2802,7 @@ _LOCAL_BLOB_URL_NOT_FOUND = 5
 _LOCAL_TRAVERSAL = 7
 _ABOUT_BLANK_SOURCE = 2
 _DATA_URL_SOURCE = 5
+_BLOB_SOURCE = 6
 _ERROR_PAGE_SOURCE = 4
 
 
@@ -3064,8 +3065,7 @@ def test_a_page_sends_no_local_traversal_for_an_entry_that_document_open_moved_t
     # An about:blank, or a blob: URL's document, that its parent, a document of another blob: URL, opened takes the
     # parent's URL, and a fragment then makes an entry of it. The Session keeps the record of the document's own URL,
     # so the frame's traversal to that entry goes nowhere, a Known Gap where Chrome's browser loads the URL. It sends
-    # no kind 7: the library would refuse one for an about:blank, and the blob: URL's document that one made would
-    # share its entries with another URL, which no traversal within it could take.
+    # no kind 7, as the document that one made again from that record would be at the record's URL, not the entry's.
     session.start()
     _loaded(session)
     script = """
@@ -3110,11 +3110,13 @@ def _same_document_urls(messages: list[tuple[int, bytes]]) -> list[bytes]:
     return [payload[8:] for message_type, payload in messages if message_type == _SAME_DOCUMENT_NAVIGATION]
 
 
-def test_a_page_sends_no_local_traversal_for_an_entry_whose_document_document_open_moved(session: _Session) -> None:
+def test_a_page_traverses_to_the_own_entry_of_a_document_that_document_open_moved_and_on_within_it(
+    session: _Session,
+) -> None:
     # A blob: URL's document that its parent, a document of another blob: URL, opened takes the parent's URL, and a
-    # fragment makes an entry of it. A traversal back to the document's own entry would make it again with that
-    # entry's document sequence number, and a traversal from there to the parent's URL would stay within it, at a URL
-    # that the library refuses for it, where Chrome's browser moves the document there: both go nowhere, a Known Gap.
+    # fragment makes an entry of it. A traversal back to the document's own entry makes it again from its record, with
+    # that entry's document sequence number, and the library lets it take the URL that document.open() gave the
+    # document before, so a traversal from there on to the parent's URL stays within it, as in Chrome.
     session.start()
     _loaded(session)
     script = """
@@ -3132,10 +3134,7 @@ def test_a_page_sends_no_local_traversal_for_an_entry_whose_document_document_op
               i.contentWindow.location.hash = 'x';
               setTimeout(() => {
                 i.src = 'data:text/html,b';
-                setTimeout(() => {
-                  history.go(-2);
-                  setTimeout(() => history.forward(), 300);
-                }, 200);
+                setTimeout(() => history.go(-2), 200);
               }, 200);
             }, 200);
           }, 200);
@@ -3144,19 +3143,34 @@ def test_a_page_sends_no_local_traversal_for_an_entry_whose_document_document_op
         window.f = document.createElement('iframe');
         document.body.append(f);
         f.src = URL.createObjectURL(new Blob([html], {type: 'text/html'}));
-        await wait(2000);
+        await wait(1500);
         return history.length;
       })()
     """
-    result, seen = _messages_until(session, 1, script)
-
-    assert _LOCAL_TRAVERSAL not in _local_navigation_kinds(seen)
-    assert _TRAVERSAL_REQUEST not in [message_type for message_type, _ in seen]
+    result, seen = _messages_until(session, 1, script, lambda seen: _LOCAL_TRAVERSAL in _local_navigation_kinds(seen))
     assert result == "4"
-    # The fragment alone moves a document within itself.
-    assert len([url for url in _same_document_urls(seen) if url.endswith(b"#x")]) == 1
-    # The frame keeps the data: URL's document, the last that the Page told of.
-    assert session.documents[-1][34:] == b"data:text/html,b"
+    (traversal,) = [
+        payload
+        for message_type, payload in seen
+        if message_type == _ABOUT_BLANK_NAVIGATION and payload[16] == _LOCAL_TRAVERSAL
+    ]
+    blob_url = traversal[21:-8]
+    assert blob_url.startswith(b"blob:"), blob_url
+
+    _end(session, struct.unpack_from("<Q", traversal, len(traversal) - 8)[0])
+    result, seen = _messages_until(
+        session, 2, "new Promise((resolve) => setTimeout(() => { history.forward(); setTimeout(resolve, 300); }, 300))"
+    )
+
+    assert _TRAVERSAL_REQUEST not in [message_type for message_type, _ in seen]
+    # The forward moves the document made again within itself, to the parent's URL at the fragment.
+    (moved,) = _same_document_urls(seen)
+    assert moved.startswith(b"blob:"), moved
+    assert moved.endswith(b"#x"), moved
+    assert not moved.startswith(blob_url), moved
+    # The frame keeps the blob: URL's document that the traversal made again.
+    assert session.documents[-1][8] == _BLOB_SOURCE
+    assert session.documents[-1][34:] == blob_url
 
 
 def test_a_page_does_not_traverse_to_a_srcdoc_whose_document_document_open_moved(session: _Session) -> None:

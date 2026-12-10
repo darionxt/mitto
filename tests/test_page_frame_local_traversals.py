@@ -6,8 +6,8 @@ Each test holds a frame's documents to what headless Chrome for Testing 157.0.81
 same page: an about:blank keeps the origin and the policies that it took of the document that started it and takes
 the frame's sandbox as it is now, a data: or blob: URL loads again, from the Blob that the URL names now, and a srcdoc
 loads the iframe's srcdoc with its parent's policies as they are now and the base URL that its entry kept. One table
-holds each traversal among a frame's local entries to committing, as in Chrome, or, where document.open() moved the
-document, to going nowhere, a Known Gap, with the Page running.
+holds each traversal among a frame's local entries to committing, as in Chrome, with the Page running, or, from another
+document to an entry that document.open() moved or to a srcdoc that it moved, to going nowhere, a Known Gap.
 """
 
 import base64
@@ -308,6 +308,210 @@ def test_a_frame_s_srcdoc_comes_back_with_its_parent_s_policies_now_and_the_base
     ]
 
 
+@pytest.mark.usefixtures("page_program")
+def test_a_frame_s_srcdoc_comes_back_with_the_base_url_that_its_own_base_element_gave_its_entry(origin: str) -> None:
+    # The srcdoc's own <base href="sub/"> gives it the base URL ORIGIN/sub/, against its parent's. Its entry keeps the
+    # document's base URL as Blink's commit sends it, <base> and all, so the srcdoc that the frame comes back to resolves
+    # its <base> against ORIGIN/sub/, as in Chrome.
+    script = """
+      const frame = document.createElement('iframe');
+      frame.srcdoc = '<base href="sub/"><script>' +
+          'parent.postMessage("srcdoc " + location.href + " " + document.baseURI, "*");' +
+          'onhashchange = () => parent.postMessage("at " + location.href + " " + document.baseURI, "*");</scr' + 'ipt>';
+      document.body.appendChild(frame);
+      await wait(400);
+      frame.contentWindow.location.hash = 'x';
+      await wait(400);
+      frame.contentWindow.location = location.origin + '/next';
+      await wait(400);
+      history.back();
+      await wait(800);
+      const back = frame.contentDocument;
+      return [...messages, 'back at ' + back.URL + ' ' + back.baseURI, type(frame)];
+    """
+    assert _evaluate(origin, script) == [
+        "srcdoc about:srcdoc ORIGIN/sub/",
+        "at about:srcdoc#x ORIGIN/sub/",
+        "next loaded",
+        "srcdoc about:srcdoc#x ORIGIN/sub/sub/",
+        "back at about:srcdoc#x ORIGIN/sub/sub/",
+        "back_forward",
+    ]
+
+
+@pytest.mark.usefixtures("page_program")
+def test_a_frame_s_blob_url_comes_back_out_of_its_sandbox_and_on_to_the_query_that_it_gave_itself_there(
+    origin: str,
+) -> None:
+    # In the frame's sandbox, the blob: URL's document has an opaque origin, which lets it give itself a query with the
+    # history API. The frame leaves the sandbox, goes to /next and back to the document's first entry, which loads the
+    # blob: URL again, of the page's origin now, as in Chrome, and the Page goes on. The traversal on to the entry at
+    # the query, of the opaque origin, which the Navigation API of the document of another origin leaves out, goes
+    # nowhere, where Chrome's browser, as the two entries' origins differ, loads its URL as another document, which no
+    # Blob answers, a Known Gap.
+    script = """
+      const url = URL.createObjectURL(new Blob(['<script>' +
+          'onmessage = () => { history.pushState(null, "", location.href + "?q"); parent.postMessage("at " + location.href, "*"); };' +
+          'onpopstate = () => parent.postMessage("pop " + location.href + " " + origin, "*");' +
+          'parent.postMessage("loaded " + location.href + " " + origin, "*");</scr' + 'ipt>'], {type: 'text/html'}));
+      const frame = await frameAt(url, 'allow-scripts');
+      frame.contentWindow.postMessage('push', '*');
+      await wait(300);
+      frame.removeAttribute('sandbox');
+      frame.contentWindow.location = location.origin + '/next';
+      await wait(400);
+      history.go(-2);
+      await wait(600);
+      history.forward();
+      await wait(600);
+      const at = frame.contentDocument ? frame.contentDocument.URL : 'another origin';
+      return [...messages, history.length, at].map((value) => String(value).replace(url, 'BLOB'));
+    """
+    assert _evaluate(origin, script) == [
+        "loaded BLOB null",
+        "at BLOB?q",
+        "next loaded",
+        "loaded BLOB ORIGIN",
+        "3",
+        "BLOB",
+    ]
+
+
+@pytest.mark.usefixtures("page_program")
+def test_a_frame_s_older_about_blank_entry_goes_on_within_its_document_to_the_url_that_document_open_gave_it_since(
+    origin: str,
+) -> None:
+    # The frame's about:blank has a second entry at about:blank#f. The frame goes to /next and back to the first,
+    # which a traversal makes again; the parent opens that document, which moves it to the parent's URL, and it
+    # replaces its entry's URL with a fragment of that. The frame goes on to /next and back to the older entry at
+    # about:blank#f, which a traversal makes again from the first document's record, and on to the newer entry, within
+    # that document, as the entries of one document are, and the Page goes on.
+    script = """
+      const frame = await frameAt('/next', null);
+      frame.src = 'about:blank';
+      await wait(400);
+      frame.contentWindow.location.hash = 'f';
+      await wait(200);
+      frame.contentWindow.location = location.origin + '/next';
+      await wait(400);
+      history.go(-2);
+      await wait(800);
+      frame.contentDocument.open();
+      frame.contentDocument.close();
+      frame.contentWindow.history.replaceState(null, '', frame.contentWindow.location.href + '#r');
+      history.go(2);
+      await wait(800);
+      history.back();
+      await wait(800);
+      const older = frame.contentDocument.URL;
+      frame.contentWindow.kept = true;
+      history.back();
+      await wait(800);
+      return [older, frame.contentDocument.URL, frame.contentWindow.kept === true, history.length];
+    """
+    assert _evaluate(origin, script) == ["about:blank#f", "ORIGIN/page#r", True, 4]
+
+
+# A document of the page's origin in a second frame, a blob: URL's, which opens the first frame's document when the
+# page asks, so that document.open() gives that document the blob: URL.
+_OPEN_FROM_A_BLOB_URL = """
+  const o = document.createElement('iframe');
+  o.src = URL.createObjectURL(new Blob(['<script>onmessage = () => {'
+      + ' const d = parent.document.getElementById("target").contentDocument; d.open(); d.close(); };</scr' + 'ipt>'],
+      {type: 'text/html'}));
+  document.body.append(o);
+  await wait(400);
+  opener = o.contentWindow.location.href;
+  o.contentWindow.postMessage('open', '*');
+"""
+_OPEN_FROM_THE_PAGE = "i.contentDocument.open(); i.contentDocument.close();"
+
+
+@pytest.mark.parametrize(
+    ("load", "opens", "own"),
+    [
+        pytest.param("i.src = 'about:blank?q';", _OPEN_FROM_THE_PAGE, "about:blank?q", id="about-blank-query"),
+        pytest.param("i.src = 'about:blank#f';", _OPEN_FROM_THE_PAGE, "about:blank#f", id="about-blank-fragment"),
+        pytest.param("i.srcdoc = '<p>a';", _OPEN_FROM_THE_PAGE, "about:srcdoc", id="srcdoc"),
+        pytest.param(
+            "blob = URL.createObjectURL(new Blob(['<p>a'], {type: 'text/html'})); i.src = blob + '#f';",
+            _OPEN_FROM_THE_PAGE,
+            "BLOB#f",
+            id="blob-url-fragment",
+        ),
+        pytest.param("i.src = '/next';", _OPEN_FROM_A_BLOB_URL, "ORIGIN/next", id="http"),
+    ],
+)
+@pytest.mark.usefixtures("page_program")
+def test_a_frame_s_document_reloaded_at_its_own_entry_goes_on_within_itself_to_the_url_that_document_open_gave_it(
+    origin: str, load: str, opens: str, own: str
+) -> None:
+    # The frame goes from a data: URL's document to its local document, which document.open() moves to its opener's
+    # URL and which makes an entry at a fragment of that, goes back within itself to its own entry and reloads it, which
+    # keeps its document sequence, and the new document goes forward within itself to the entry at the opener's URL,
+    # and the Page goes on, as in Chrome.
+    script = f"""
+      let blob = null;
+      let opener = location.href;
+      const i = document.createElement('iframe');
+      i.id = 'target';
+      i.src = 'data:text/html,start';
+      document.body.append(i);
+      await wait(300);
+      {load}
+      await wait(500);
+      {opens}
+      await wait(300);
+      const state = () => {{
+        let url = i.contentDocument.URL;
+        if (blob) url = url.replace(blob, 'BLOB');
+        return url.replace(opener.split('#')[0], 'OPENER');
+      }};
+      i.contentWindow.location.hash = 'x';
+      await wait(200);
+      history.back();
+      await wait(500);
+      const back = state();
+      i.contentWindow.location.reload();
+      await wait(800);
+      const reloaded = state();
+      i.contentWindow.kept = true;
+      history.forward();
+      await wait(600);
+      return [back, reloaded, state(), i.contentWindow.kept === true, history.length];
+    """
+    assert _evaluate(origin, script) == [own, own, "OPENER#x", True, 3]
+
+
+@pytest.mark.usefixtures("page_program")
+def test_a_frame_s_data_url_reloaded_at_its_own_entry_goes_on_to_the_query_that_it_gave_itself(origin: str) -> None:
+    # The data: URL's document gives itself a query with the history API, goes back within itself and reloads, and
+    # then goes forward to the entry at the query, and the Page goes on, as in Chrome. The Page takes the entry within
+    # the document, where Chrome's browser, as the reload gave the document another opaque origin than the entry's,
+    # loads its URL as another document, a Known Gap.
+    script = """
+      const url = 'data:text/html,' + encodeURIComponent(`<script>
+        parent.postMessage('load ' + location.href, '*');
+        onpopstate = () => parent.postMessage('pop ' + location.href, '*');
+        onmessage = (e) => e.data === 'push' ? history.pushState(null, '', location.href + '?q') : location.reload();
+      </scr` + 'ipt>');
+      const i = document.createElement('iframe');
+      i.src = url;
+      document.body.append(i);
+      await wait(500);
+      i.contentWindow.postMessage('push', '*');
+      await wait(200);
+      history.back();
+      await wait(500);
+      i.contentWindow.postMessage('reload', '*');
+      await wait(800);
+      history.forward();
+      await wait(600);
+      return [...messages, history.length].map((value) => String(value).replace(url, 'DATA'));
+    """
+    assert _evaluate(origin, script) == ["load DATA", "pop DATA", "load DATA", "pop DATA?q", "2"]
+
+
 # What a frame's about:blank and data: URL's document say of an image of the page's origin, from the parent.
 _IMAGE_OF_ABOUT_BLANK = "image(frame.contentDocument)"
 _IMAGE_OF_DATA_URL = "(messages = [], frame.contentWindow.postMessage('image', '*'), wait(300).then(() => messages[0]))"
@@ -431,32 +635,40 @@ _CHANGES_WITHIN = ("none", "fragment", "push-state")
 
 
 @pytest.mark.parametrize(
-    ("document", "change", "parent"),
+    ("document", "change", "parent", "leaves"),
     [
         *[
-            pytest.param(document, change, "page", id=f"{document}-{change}")
+            pytest.param(document, change, "page", True, id=f"{document}-{change}")
             for document in _LOCAL_DOCUMENTS
             for change in _CHANGES_WITHIN
         ],
         # A data: URL's document is cross-origin to every other, so none opens it.
         *[
-            pytest.param(document, change, parent, id=f"{document}-{change}-by-{parent}")
+            pytest.param(document, change, parent, True, id=f"{document}-{change}-by-{parent}")
             for document in _LOCAL_DOCUMENTS
             if document != "data-url"
             for change in _CHANGES
             if change not in _CHANGES_WITHIN
             for parent in ("page", "blob-url")
         ],
+        # And the opened document's traversals between its own entry and the one at its parent's URL.
+        *[
+            pytest.param(document, "opened", parent, False, id=f"{document}-opened-by-{parent}-within")
+            for document in _LOCAL_DOCUMENTS
+            if document != "data-url"
+            for parent in ("page", "blob-url")
+        ],
     ],
 )
 @pytest.mark.usefixtures("page_program")
 def test_a_frame_s_traversals_among_its_local_entries_commit_or_go_nowhere(
-    origin: str, document: str, change: str, parent: str
+    origin: str, document: str, change: str, parent: str, leaves: bool
 ) -> None:
     # The frame, in the page or in a blob: URL's document, goes to data:,start, then to its local document, which may
-    # make a second entry of itself, and then to data:,z, and then back and forward from each of those entries to each
-    # other. The Page goes on, and each traversal commits its entry, as Chrome's does, or, where document.open() moved
-    # the document, goes nowhere, a Known Gap.
+    # make a second entry of itself, and then, if it `leaves`, to data:,z, and then back and forward from each of those
+    # entries to each other. The Page goes on, and each traversal commits its entry, as Chrome's does, or, from another
+    # document to an entry that document.open() moved, at its parent's URL, which Chrome loads, or to an entry of a
+    # srcdoc that it moved, which Chrome makes again, goes nowhere, a Known Gap.
     changes = _DATA_URL_CHANGES if document == "data-url" else _CHANGES
     run = f"""
       async function run() {{
@@ -490,9 +702,11 @@ def test_a_frame_s_traversals_among_its_local_entries_commit_or_go_nowhere(
         }} else {{
           states[0] = state();
         }}
-        i.contentWindow.location.href = data('z');
-        await wait(300);
-        states.push(state());
+        if ({json.dumps(leaves)}) {{
+          i.contentWindow.location.href = data('z');
+          await wait(300);
+          states.push(state());
+        }}
         let at = states.length - 1;
         const seen = [];
         for (const delta of states.length === 3 ? [-2, 1, -1, 2, -1, 1] : [-1, 1, -1, 1]) {{
@@ -526,12 +740,17 @@ def test_a_frame_s_traversals_among_its_local_entries_commit_or_go_nowhere(
     assert isinstance(result, list)
     states, seen = cast(list[list[Any]], result)
     # Each change that adds an entry made a second one of the document.
-    assert len(states) == (2 if change in {"none", "opened-replaced"} else 3), states
+    assert len(states) == (1 if change in {"none", "opened-replaced"} else 2) + leaves, states
     assert None not in states, states
+    own = states[:-1] if leaves else states
     before = states[-1]
     for at, observed in seen:
-        if change in _CHANGES_WITHIN:
-            assert observed == states[at], (at, observed, states)
-        else:
-            assert observed in (before, states[at]), (at, observed, before, states)
+        target = states[at]
+        goes_nowhere = (
+            change not in _CHANGES_WITHIN
+            and before not in own
+            and target in own
+            and (document == "srcdoc" or target.startswith("PARENT"))
+        )
+        assert observed == (before if goes_nowhere else target), (at, observed, before, states)
         before = observed

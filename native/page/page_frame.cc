@@ -164,12 +164,12 @@ NavigationRequest RequestToKeep(const NavigationRequest& request) {
 }
 
 // What a frame's entry keeps of the document at `url` that the Page made
-// without the network, which a traversal gives a document again: the about
-// base URL of an about:blank's or a srcdoc's, as Blink's commit sends it as
-// the initiator_base_url that Chrome's controller keeps in the
-// FrameNavigationEntry, and an about:blank's, a data: URL's or a blob: URL's
-// `request`, with the policy that the parent required of it and whether it
-// took its initiator's sandbox. None for any other document.
+// without the network, which a traversal gives a document again: an
+// about:blank's or a srcdoc's base URL, the document's base URL as Blink's
+// commit sends it as the initiator_base_url that Chrome's controller keeps in
+// the FrameNavigationEntry, and an about:blank's, a data: URL's or a blob:
+// URL's `request`, with the policy that the parent required of it and whether
+// it took its initiator's sandbox. None for any other document.
 scoped_refptr<const LocalDocumentState> EntryLocalState(
     const Document& document,
     const GURL& url,
@@ -3152,7 +3152,9 @@ bool PageFrame::BeginFrameTraversal(scoped_refptr<FrameNavigationEntry> entry,
   // entry's for about:srcdoc, and the base URL that the entry kept. One whose
   // document has an entry at a URL other than an about:srcdoc one, which
   // document.open() and a navigation within the document gave it, goes
-  // nowhere, as below.
+  // nowhere, a Known Gap: the srcdoc's navigation names its parent, not the
+  // entry's record, so the document made again has history bases of its own,
+  // which would not let a traversal on to that entry stay within it.
   if (target.url.IsAboutSrcdoc()) {
     if (!MayLocalDocumentTakeEntries(history(), id_, target, target.url)) {
       return false;
@@ -3161,15 +3163,15 @@ bool PageFrame::BeginFrameTraversal(scoped_refptr<FrameNavigationEntry> entry,
   }
   // An about:blank's, a data: URL's or a blob: URL's that the Page made, whose
   // record the Session keeps, which Chrome's browser commits again from what
-  // the FrameNavigationEntry kept of its initiator. The library holds the
-  // document made again to the URLs that it may take within itself, which a
-  // traversal from one of its entries to another changes it to, so an entry of
-  // a document that document.open() and a navigation within the document gave
-  // an entry at another URL goes nowhere, below.
+  // the FrameNavigationEntry kept of its initiator. The document made again
+  // shares the history bases of the record that the traversal names, so the
+  // library lets a traversal from there on to the document's other entries
+  // stay within it, at URLs that document.open() gave it too. An entry at
+  // such a URL itself, which the document made again would not be at, goes
+  // nowhere, below.
   const LocalDocumentState* const local_state = entry->local_state().get();
   if (entry->record() != kNoDocument && local_state && local_state->request() &&
-      MayLocalDocumentTakeEntries(history(), id_, target,
-                                  local_state->request()->url)) {
+      MayLocalDocumentTakeUrl(local_state->request()->url, target.url)) {
     return BeginLocalTraversal(std::move(entry), index);
   }
   // Another document, whose navigation the Session made, repeated as the
