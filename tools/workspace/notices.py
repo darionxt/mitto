@@ -153,7 +153,9 @@ class Entry:
 
 
 # Directories whose licence no README.chromium names. V8 lies outside third_party, and as Chromium's licenses.py has
-# it, its code also carries the licences of the Strongtalk assembler and of fdlibm, which parts of it come from.
+# it, its code also carries the licences of the Strongtalk assembler and of fdlibm, which parts of it come from. Its
+# Array.prototype.sort is Torque code ported from Python's list sort, under Python's licence. That code reaches a
+# binary only as generated code, which the walk of the build graph does not see, so it comes with V8 here too.
 SPECIAL_CASES = {
     "": (Dependency("The Chromium Project", "https://www.chromium.org", "BSD-3-Clause", ("//LICENSE",)),),
     RUST_LIBRARY: (
@@ -168,6 +170,12 @@ SPECIAL_CASES = {
         Dependency("V8 JavaScript Engine", "https://v8.dev/", "BSD-3-Clause", ("//v8/LICENSE",)),
         Dependency("Strongtalk", "https://www.strongtalk.org/", "BSD-3-Clause", ("//v8/LICENSE.strongtalk",)),
         Dependency("fdlibm", "https://www.netlib.org/fdlibm/", "Freely Distributable", ("//v8/LICENSE.fdlibm",)),
+        Dependency(
+            "Python's list sort, in V8's Array.prototype.sort",
+            "https://www.python.org/",
+            "PSF-2.0",
+            ("//v8/third_party/v8/builtins/LICENSE",),
+        ),
     ),
 }
 

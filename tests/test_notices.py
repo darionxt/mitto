@@ -154,6 +154,7 @@ def tree(tmp_path: Path) -> Path:
     write(tmp_path, "v8/LICENSE", "V8's licence")
     write(tmp_path, "v8/LICENSE.strongtalk", "Strongtalk's licence")
     write(tmp_path, "v8/LICENSE.fdlibm", "fdlibm's licence")
+    write(tmp_path, "v8/third_party/v8/builtins/LICENSE", "Python's licence")
     write(tmp_path, "v8/third_party/siphash/README.chromium", "Name: siphash\n")
     write(tmp_path, "v8/third_party/siphash/LICENSE", "siphash's licence")
     library = f"{notices.RUST_LIBRARY}"
@@ -240,11 +241,12 @@ def test_a_linked_project_without_a_licence_file_stops_the_notices(tmp_path: Pat
         notices.dependencies_of(tmp_path, "third_party/zstd")
 
 
-def test_v8_s_code_carries_the_licences_of_strongtalk_and_fdlibm(tree: Path) -> None:
+def test_v8_s_code_carries_the_licences_of_the_code_it_comes_from(tree: Path) -> None:
     assert [(dependency.name, dependency.licence_files) for dependency in notices.dependencies_of(tree, "v8")] == [
         ("V8 JavaScript Engine", ("//v8/LICENSE",)),
         ("Strongtalk", ("//v8/LICENSE.strongtalk",)),
         ("fdlibm", ("//v8/LICENSE.fdlibm",)),
+        ("Python's list sort, in V8's Array.prototype.sort", ("//v8/third_party/v8/builtins/LICENSE",)),
     ]
 
 
@@ -325,6 +327,7 @@ def test_the_page_program_s_entries_come_from_what_it_links(tree: Path, monkeypa
 
     part = (notices.PAGE_PROGRAM, export.current_host().name)
     assert sorted((entry.name, entry.directory, entry.parts) for entry in entries) == [
+        ("Python's list sort, in V8's Array.prototype.sort", "//v8", frozenset({part})),
         ("Strongtalk", "//v8", frozenset({part})),
         ("V8 JavaScript Engine", "//v8", frozenset({part})),
         ("fdlibm", "//v8", frozenset({part})),
