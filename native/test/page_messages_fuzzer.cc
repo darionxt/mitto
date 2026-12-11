@@ -1,6 +1,8 @@
 // Feeds any bytes to the code that reads what a Page sends its Session over
 // their channel: the frame reader and the checks of each message. They come
-// from the Page process, which runs a site's scripts and may be hostile.
+// from the Page process, which runs a site's scripts and may be hostile. Each
+// frame goes to the Page's reader of what a Session sends too, which refuses
+// one that only a Page sends, and reads a Cache API answer back as its bytes.
 //
 // The first byte of the input says how the channel cuts up the rest, which is
 // the frames.
@@ -20,7 +22,27 @@
 #include "base/notreached.h"
 #include "base/strings/string_util.h"
 #include "base/types/expected.h"
+#include "mitto/cache_storage_messages.h"
 #include "mitto/header_rules.h"
+
+namespace {
+
+// What the Page reads of a frame, as one that its Session sent.
+void ReadAsFromSession(uint32_t type, const std::string& payload) {
+  const base::expected<mitto::FrameFromSession, std::string> frame =
+      mitto::ReadFrameFromSession(type, payload);
+  if (!frame.has_value()) {
+    CHECK(!frame.error().empty());
+    return;
+  }
+  CHECK_EQ(static_cast<uint32_t>(frame->type), type);
+  if (frame->type == mitto::PageMessage::kCacheStorageAnswer) {
+    CHECK_EQ(mitto::EncodeCacheStorageAnswer(frame->cache_storage_answer),
+             payload);
+  }
+}
+
+}  // namespace
 
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
   // SAFETY: libFuzzer says `data` holds `size` bytes.
@@ -50,6 +72,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
         return 0;
       }
       CHECK_LE(payload.size(), mitto::kMaxPayloadSize);
+      ReadAsFromSession(type, payload);
       const base::expected<mitto::FrameFromPage, std::string> frame =
           mitto::ReadFrameFromPage(type, payload);
       if (!frame.has_value()) {
