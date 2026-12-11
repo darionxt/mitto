@@ -1938,6 +1938,7 @@
 "v8_cross_origin_property_support.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "v8_cross_origin_property_support.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "v8_object_constructor.cc":[["c35b3934","Copyright (C) 2012 Google Inc. All rights reserved."]],
+"v8_per_context_data.cc":[["62026297","Copyright (C) 2012 Google Inc. All rights reserved."]],
 "v8_per_context_data.h":[["62026297","Copyright (C) 2012 Google Inc. All rights reserved."]],
 "v8_per_isolate_data.cc":[["c35b3934","Copyright (C) 2009 Google Inc. All rights reserved."]],
 "v8_per_isolate_data.h":[["c35b3934","Copyright (C) 2009 Google Inc. All rights reserved."]],
