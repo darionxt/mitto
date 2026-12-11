@@ -88,6 +88,7 @@ class WorkerNavigator final : public bindings::ScriptWrappable {
   StorageManager* Storage();
   mitto::LockManager* Locks();
   StorageBucketManager* StorageBuckets();
+  bool GlobalPrivacyControl() const;
 
  private:
   // A window's navigator of the same values, which no page reaches, as Blink

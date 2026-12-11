@@ -15,6 +15,7 @@ import pytest
 
 import mitto
 from mitto import _native
+from mitto._persona import WINDOWS_PERSONAS, load_persona
 from tests.local_server import QuietServer
 
 _TIMEOUT_SECONDS = 60
@@ -317,6 +318,12 @@ _SCRIPTS: dict[str, tuple[str, bytes]] = {
         b" 50); inner.postMessage('ping');",
     ),
     "/timing-dynamic.js": ("text/javascript", b""),
+    # A worker that posts how WorkerNavigator.prototype has globalPrivacyControl, if it does, and what it reads.
+    "/privacy.js": (
+        "text/javascript",
+        b"const d = Object.getOwnPropertyDescriptor(WorkerNavigator.prototype, 'globalPrivacyControl');"
+        b"postMessage([d && [typeof d.get, d.set, d.enumerable, d.configurable], navigator.globalPrivacyControl]);",
+    ),
 }
 
 # The Referer and the header lines of each GET, by path, and the paths that redirect, to where.
@@ -819,6 +826,60 @@ def test_a_worker_reads_its_location_and_its_creators_navigator(server: str) -> 
     assert worker[:6] == [f"{server}/where.js?q#f", "/where.js", f"{server}/where.js?q#f", server, server, True]
     assert worker[6:10] == window
     assert worker[10:] == [True, "[object WorkerNavigator]", "undefined"]
+
+
+# What a page reads of the members that Chrome 157's launches change, in a window: how Navigator.prototype has
+# globalPrivacyControl, if it does, what navigator.globalPrivacyControl is, and whether each of Fenced Frames' names is
+# there.
+_LAUNCHED = """
+    const privacy = (global) => {
+        const d = Object.getOwnPropertyDescriptor(global.Navigator.prototype, 'globalPrivacyControl');
+        return [d && [typeof d.get, d.set, d.enumerable, d.configurable], global.navigator.globalPrivacyControl];
+    };
+    const fenced = (global) => ['Fence', 'FencedFrameConfig', 'HTMLFencedFrameElement', 'fence'].map((n) => n in global);
+"""
+
+
+@pytest.mark.usefixtures("page_program")
+@pytest.mark.parametrize("persona", sorted(WINDOWS_PERSONAS.values()))
+def test_a_page_its_frames_and_workers_have_what_the_personas_launches_give(server: str, persona: str) -> None:
+    # A seed that turns GlobalPrivacyControlApi on gives navigator.globalPrivacyControl, false as the setting of a new
+    # profile is off, and one that turns FencedFrames off takes Fenced Frames away, as Chrome 157's launches do. No
+    # request carries Sec-GPC, which Chrome sends only with the setting on.
+    _HEADERS.clear()
+    features = load_persona(persona).page_features
+    script = f"""new Promise((resolve) => {{
+        {_LAUNCHED}
+        const frame = document.createElement('iframe');
+        frame.src = '/';
+        frame.onload = () => {{
+            const worker = new Worker('/privacy.js');
+            worker.onerror = () => resolve('error');
+            worker.onmessage = (e) => resolve([
+                [...privacy(window), fenced(window)],
+                [...privacy(frame.contentWindow), fenced(frame.contentWindow)],
+                e.data,
+            ]);
+        }};
+        document.body.appendChild(frame);
+    }})"""
+    with (
+        mitto.Session(persona=persona) as session,
+        session._open_page(f"{server}/", timeout=_TIMEOUT_SECONDS) as page,  # pyright: ignore[reportPrivateUsage]
+    ):
+        page_record, frame_record, worker_record = page.evaluate(script, timeout=_TIMEOUT_SECONDS)
+
+    privacy = (
+        [["function", None, True, True], False]
+        if "GlobalPrivacyControlApi" in features.enable_blink_features
+        else [None, None]
+    )
+    fenced = [["FencedFrames" not in features.disable_blink_features] * 4]
+    assert page_record == privacy + fenced
+    assert frame_record == privacy + fenced
+    assert worker_record == privacy
+    assert {"/", "/privacy.js"} <= _HEADERS.keys()
+    assert [path for path, lines in _HEADERS.items() if any(name.lower() == "sec-gpc" for name, _ in lines)] == []
 
 
 @pytest.mark.usefixtures("page_program")

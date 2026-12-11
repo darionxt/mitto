@@ -1863,6 +1863,7 @@ mitto_bindings_interfaces = [
       "sendBeacon",
       "registerProtocolHandler",
       "unregisterProtocolHandler",
+      "globalPrivacyControl",
     ]
   },
   {
@@ -3613,6 +3614,7 @@ mitto_bindings_interfaces = [
       "storage",
       "locks",
       "storageBuckets",
+      "globalPrivacyControl",
     ]
   },
   {
