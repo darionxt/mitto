@@ -122,9 +122,9 @@ elsewhere. Each entry below is a licence of such notices: the files that carry
 it, each with the Hosts whose library or Page program links it and its copyright
 lines under the licence, then the licence's text as the files have it. The full
 texts of the licences that these notices name rather than hold follow the
-notices of ported code. A notice that an entry above holds already, as the
-entries of V8 hold those of the Strongtalk assembler and of fdlibm, is not
-repeated.
+notices of ported code. A notice that an entry above holds already, with its
+copyright lines, as the entries of V8 hold that of the Strongtalk assembler, is
+not repeated.
 
 tools/workspace/notices.py writes this part from the build graphs of the library
 and the Page program and from the files they link. See docs/building.md.
@@ -167,13 +167,18 @@ _OWN_HOLDERS = {
 }
 
 # The kinds of linked file whose comments the script reads for notices: C, C++, Objective-C++, Rust and assembly, and
-# headers without a suffix, such as those that configure libc++.
+# headers without a suffix, such as those that configure libc++. In a file of another kind, such as the MASM source of
+# V8's heap that Windows links, the script only makes sure that no line names another holder's copyright.
 _SOURCE_SUFFIXES = {"", ".c", ".cc", ".cpp", ".h", ".inc", ".mm", ".rs", ".S"}
+
+# A line that starts a copyright, after the marks of a comment.
+_COPYRIGHT_LINE = re.compile(r"^[\s;#/*!-]*(?:Copyright\b|Portions (?:are )?Copyright\b|\([Cc]\) \d|©)")
 
 # Licences of notices in linked files that an entry holds already, by the id of the licence's text as
 # tools/upstream_notices.py words it, and the directory and name of that entry. V8's code keeps the notices of the
 # Strongtalk assembler and of fdlibm, which V8's licence names, and base/i18n keeps IBM's notice of code from ICU, whose
-# licence ICU's entry holds.
+# licence ICU's entry holds. Such a notice is left out only while the entry holds its copyright lines too: those of
+# fdlibm's and IBM's code name other years than the entries, so their files are listed as any other.
 HELD_LICENCES = {
     "67a0f7ae": ("//v8", "Strongtalk"),
     "ec42a53a": ("//v8", "fdlibm"),
@@ -560,7 +565,7 @@ def file_notices(
     src: Path, graph: Mapping[str, Any], part: tuple[str, str], entries: Sequence[Entry]
 ) -> list[FileNotice]:
     """Returns the notices of code from elsewhere in the files of Chromium's own code and of V8's that a part's binary
-    links, other than those whose licence an entry of the part holds, as HELD_LICENCES says.
+    links, other than those whose licence and copyright lines an entry of the part holds, as HELD_LICENCES says.
 
     A notice under Chromium's licence, or V8's, which words it alike, leaves out its authors' own copyright lines, and
     one with no other is not a notice of code from elsewhere.
@@ -584,8 +589,8 @@ def file_notices(
             if not items:
                 continue
             text = tuple(_dedented(notice.text))
-            if (held := HELD_LICENCES.get(upstream_notices.text_id(text))) is not None:
-                _check_held(f"//{path}", text, part, by_key.get(held), held)
+            held = HELD_LICENCES.get(upstream_notices.text_id(text))
+            if held is not None and _held(f"//{path}", text, items, part, by_key.get(held), held):
                 continue
             named_licences(text)
             fresh = FileNotice(
@@ -602,22 +607,38 @@ def _other_notices(src: Path, path: str, own: re.Pattern[str]) -> tuple[upstream
     """Returns the notices anywhere in a linked file's comments other than those of the holders that `own` finds.
 
     Raises:
-        NoticesError: If the file is of a kind whose comments the script does not read, or it cannot be read.
+        NoticesError: If the file cannot be read, or it is of a kind whose comments the script does not read and one of
+            its lines names another holder's copyright.
     """
-    if PurePosixPath(path).suffix not in _SOURCE_SUFFIXES:
-        raise NoticesError(f"the script cannot read the comments of //{path}, which a binary links")
+    readable = PurePosixPath(path).suffix in _SOURCE_SUFFIXES
     try:
-        return upstream_notices.other_notices((src / path).read_text(encoding="utf-8"), own)
+        text = (src / path).read_text(encoding="utf-8", errors="strict" if readable else "replace")
     except (OSError, UnicodeDecodeError) as error:
         raise NoticesError(f"//{path}, which a binary links, cannot be read: {error}") from None
+    if not readable:
+        for line in text.splitlines():
+            if _COPYRIGHT_LINE.match(line) and not own.search(line):
+                raise NoticesError(
+                    f"the script cannot read the comments of //{path}, which a binary links, and it names another "
+                    f"holder's copyright: {line.strip()}"
+                )
+        return ()
+    try:
+        return upstream_notices.other_notices(text, own)
     except upstream_notices.NoticeError as error:
         raise NoticesError(f"//{path}: its notices cannot be read: {error}") from None
 
 
-def _check_held(
-    file: str, text: Sequence[str], part: tuple[str, str], entry: Entry | None, key: tuple[str, str]
-) -> None:
-    """Checks that a part's entry that HELD_LICENCES names holds the licence of a notice in a linked file.
+def _held(
+    file: str,
+    text: Sequence[str],
+    items: Sequence[Sequence[str]],
+    part: tuple[str, str],
+    entry: Entry | None,
+    key: tuple[str, str],
+) -> bool:
+    """Says whether a part's entry that HELD_LICENCES names holds a notice in a linked file: the words of each of its
+    copyright lines, as it holds the words of its licence.
 
     Raises:
         NoticesError: If the part has no such entry, or its licence files do not hold the licence's words.
@@ -628,8 +649,10 @@ def _check_held(
             f"{key[1]} ({key[0]}) holds the licence of a notice in {file}, but the {binary} does not link it on "
             f"{HOST_NAMES[host]}"
         )
-    if _words(" ".join(text)) not in _words(entry.body):
+    body = _words(entry.body)
+    if _words(" ".join(text)) not in body:
         raise NoticesError(f"the entry of {key[1]} ({key[0]}) does not hold the licence of a notice in {file}")
+    return all(_words(line) in body for item in items for line in item if _COPYRIGHT_LINE.match(line))
 
 
 def _words(text: str) -> str:
@@ -854,6 +877,21 @@ def ported_notices(
     return "\n".join(blocks)
 
 
+def linked_licence_files(text: str) -> set[str]:
+    """Returns the files of Chromium's source, by their paths, that the notices in linked files of a notices file, or
+    of a part that `host` printed, name as their licences, which tools.upstream_notices records.
+
+    Raises:
+        NoticesError: If its part on them is not as render_linked writes it.
+    """
+    return {
+        key.removeprefix("//")
+        for notice in parse_linked(text)
+        for key in named_licences(notice.text)
+        if key.startswith("//")
+    }
+
+
 def _licence_named(record: upstream_notices.Record, key: str, root: Path) -> str:
     """Returns the text of a licence that a notice in a linked file names: a file of Chromium's source, as the record
     holds it, or a URL, as tools/licences holds it.
@@ -865,8 +903,14 @@ def _licence_named(record: upstream_notices.Record, key: str, root: Path) -> str
         return "\n".join(text).strip("\n")
     if key in LICENCE_URLS and (root / LICENCE_URLS[key]).is_file():
         return licence_text(root / LICENCE_URLS[key])
-    where = upstream_notices.RECORD.name if key.startswith("//") else LICENCE_URLS.get(key, "tools/licences")
-    raise NoticesError(f"{where} lacks the text of {key}, which a notice in a linked file names; record it")
+    if key.startswith("//"):
+        raise NoticesError(
+            f"{upstream_notices.RECORD.name} lacks the text of {key}, which a notice in a linked file names; record it "
+            "with `python -m tools.upstream_notices record`, naming with --notices the part that `host` printed"
+        )
+    raise NoticesError(
+        f"{LICENCE_URLS.get(key, 'tools/licences')} lacks the text of {key}, which a notice in a linked file names"
+    )
 
 
 def under_lgpl(notice: upstream_notices.Notice) -> bool:

@@ -622,7 +622,7 @@ def test_linked_files_of_chromium_and_v8_give_the_notices_of_other_holders(
     ]
 
 
-def test_a_notice_whose_licence_an_entry_holds_is_left_out(
+def test_a_notice_whose_licence_and_copyright_lines_an_entry_holds_is_left_out(
     linked_tree: tuple[Path, dict[str, Any]], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     src, graph = linked_tree
@@ -630,12 +630,25 @@ def test_a_notice_whose_licence_an_entry_holds_is_left_out(
     monkeypatch.setitem(notices.HELD_LICENCES, upstream_notices.text_id(BSD_TEXT), ("//v8", "Strongtalk"))
     entries = notices.entries_of(src, graph, part)
     strongtalk = next(entry for entry in entries if entry.name == "Strongtalk")
-    holding = [*(entry for entry in entries if entry is not strongtalk)]
-    holding.append(dataclasses.replace(strongtalk, body=strongtalk.body + "\n".join(BSD_TEXT) + "\n"))
+    others = [entry for entry in entries if entry is not strongtalk]
 
-    found = notices.file_notices(src, graph, part, holding)
+    def holding(*lines: str) -> list[notices.Entry]:
+        return [*others, dataclasses.replace(strongtalk, body="\n".join((strongtalk.body, *lines, *BSD_TEXT, "")))]
 
-    assert sorted(notice.file for notice in found) == ["//net/base/later.cc", "//net/cookies/cookie.cc"]
+    both = holding(
+        "Copyright (C) 2010 Google Inc. All rights reserved.", "Copyright (C) 2012 Google Inc. All rights reserved."
+    )
+    one = holding("Copyright (C) 2012 Google Inc. All rights reserved.")
+
+    assert sorted(notice.file for notice in notices.file_notices(src, graph, part, both)) == [
+        "//net/base/later.cc",
+        "//net/cookies/cookie.cc",
+    ]
+    assert sorted(notice.file for notice in notices.file_notices(src, graph, part, one)) == [
+        "//net/base/later.cc",
+        "//net/cookies/cookie.cc",
+        "//v8/src/inspector/script.h",
+    ]
     with pytest.raises(notices.NoticesError, match=r"does not hold the licence of a notice in //v8/src/inspector/"):
         notices.file_notices(src, graph, part, entries)
     with pytest.raises(notices.NoticesError, match=r"the library does not link it on macOS arm64"):
@@ -645,7 +658,11 @@ def test_a_notice_whose_licence_an_entry_holds_is_left_out(
 @pytest.mark.parametrize(
     ("path", "content", "error"),
     [
-        ("base/win/x.asm", "; Copyright 2009 Someone\n", "cannot read the comments of //base/win/x.asm"),
+        (
+            "base/win/x.asm",
+            ";; Copyright 2026 The Chromium Authors\n;; Copyright 2009 Someone\n",
+            r"cannot read the comments of //base/win/x.asm, .* names another holder's copyright: ;; Copyright 2009",
+        ),
         ("base/x.cc", "// Copyright 2009 Someone\n\nint a;\n", r"//base/x.cc: its notices cannot be read"),
         ("base/x.cc", b"\xff\xfe", r"//base/x.cc, which a binary links, cannot be read"),
         (
@@ -669,6 +686,33 @@ def test_a_linked_file_whose_notices_the_script_cannot_take_stops_it(
 
     with pytest.raises(notices.NoticesError, match=error):
         notices.file_notices(tree, graph, (notices.LIBRARY, MAC), [])
+
+
+def test_a_linked_file_of_another_kind_needs_only_its_own_notice(tree: Path) -> None:
+    write(tree, "v8/src/heap/x64/push.asm", ";; Copyright 2020 the V8 project authors. All rights reserved.\n\n.code\n")
+    write(tree, "v8/src/heap/x64/data.bin")
+    (tree / "v8/src/heap/x64/data.bin").write_bytes(b"\xff\xfe\x00Copyleft")
+    sources = ["//v8/src/heap/x64/push.asm", "//v8/src/heap/x64/data.bin"]
+    graph = {
+        notices.ROOT_TARGET: target("shared_library", ["//v8:v8"]),
+        "//v8:v8": target("source_set", sources=sources),
+    }
+
+    assert notices.file_notices(tree, graph, (notices.LIBRARY, MAC), []) == []
+
+
+def test_the_licences_that_notices_in_linked_files_name_are_recorded() -> None:
+    text = notices.render(
+        [],
+        linked=[
+            file_notice("//net/a.cc", (("x",),), TRI_LICENCE.text),
+            file_notice("//v8/b.cc", (("y",),), ("http://www.apache.org/licenses/LICENSE-2.0",)),
+            file_notice("//v8/c.cc", (("z",),), BSD_TEXT),
+        ],
+    )
+
+    assert notices.linked_licence_files(text) == {key.removeprefix("//") for key in TRI_LICENCE_FILES}
+    assert notices.linked_licence_files(notices.render([])) == set()
 
 
 def test_a_notice_names_the_licences_it_points_to() -> None:

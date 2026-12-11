@@ -14649,9 +14649,9 @@ elsewhere. Each entry below is a licence of such notices: the files that carry
 it, each with the Hosts whose library or Page program links it and its copyright
 lines under the licence, then the licence's text as the files have it. The full
 texts of the licences that these notices name rather than hold follow the
-notices of ported code. A notice that an entry above holds already, as the
-entries of V8 hold those of the Strongtalk assembler and of fdlibm, is not
-repeated.
+notices of ported code. A notice that an entry above holds already, with its
+copyright lines, as the entries of V8 hold that of the Strongtalk assembler, is
+not repeated.
 
 tools/workspace/notices.py writes this part from the build graphs of the library
 and the Page program and from the files they link. See docs/building.md.
@@ -14681,6 +14681,40 @@ limitations under the License.
 
 ================================================================================
 Files:
+  //base/i18n/icu_string_conversions.cc
+    Library on: Linux x86_64, macOS arm64
+    Page program on: Linux x86_64, macOS arm64
+    Copyright (c) 1995-2006 International Business Machines Corporation
+      and others
+    All rights reserved.
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of this software and associated documentation files (the "Software"),
+to deal in the Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, and/or
+sell copies of the Software, and to permit persons to whom the Software
+is furnished to do so, provided that the above copyright notice(s) and
+this permission notice appear in all copies of the Software and that
+both the above copyright notice(s) and this permission notice appear in
+supporting documentation.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF THIRD PARTY RIGHTS. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS
+INCLUDED IN THIS NOTICE BE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT
+OR CONSEQUENTIAL DAMAGES, OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
+OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE
+OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE
+OR PERFORMANCE OF THIS SOFTWARE.
+
+Except as contained in this notice, the name of a copyright holder
+shall not be used in advertising or otherwise to promote the sale, use
+or other dealings in this Software without prior written authorization
+of the copyright holder.
+
+================================================================================
+Files:
   //v8/src/builtins/builtins-math-xsum.cc
     Page program on: Linux x86_64, macOS arm64
     Adapted from xsum.c and xsum.h by Radford M. Neal.
@@ -14706,6 +14740,19 @@ NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
 LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+================================================================================
+Files:
+  //v8/src/base/ieee754.cc
+    Page program on: Linux x86_64, macOS arm64
+    The following is adapted from fdlibm (http://www.netlib.org/fdlibm).
+    ====================================================
+    Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
+    Developed at SunSoft, a Sun Microsystems, Inc. business.
+
+Permission to use, copy, modify, and distribute this
+software is freely granted, provided that this notice
+is preserved.
 
 ================================================================================
 Files:

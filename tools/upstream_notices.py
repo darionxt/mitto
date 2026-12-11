@@ -13,7 +13,9 @@ than holds, such as the LGPL's, which THIRD_PARTY_NOTICES carries (tools/workspa
     uv run python -m tools.upstream_notices write
 
 record reads each upstream file and each licence that a notice names from a checkout at the Engine Release, check says which port lacks a notice of its
-upstream files, and write puts the missing notices into each such port. A patch build changes no notice that the
+upstream files, and write puts the missing notices into each such port. record also reads each licence file that a
+notice in a file which mitto links names, as THIRD_PARTY_NOTICES holds those notices, and as each part that
+`tools.workspace.notices host` printed and `--notices` names holds them. A patch build changes no notice that the
 record holds unless the diff of an upstream file shows it. See docs/building.md.
 """
 
@@ -1064,8 +1066,16 @@ def _ported_notices(ported: Iterable[PurePosixPath], root: Path = upstream.REPO)
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("record", help=f"rewrite {RECORD.name} from Chromium's source").add_argument(
+    record_command = commands.add_parser("record", help=f"rewrite {RECORD.name} from Chromium's source")
+    record_command.add_argument(
         "src", type=Path, help="Chromium's src at the Engine Release, such as chromium-<tag>/src"
+    )
+    record_command.add_argument(
+        "--notices",
+        type=Path,
+        nargs="+",
+        default=[],
+        help="parts that `tools.workspace.notices host` printed, whose notices in linked files name licences too",
     )
     commands.add_parser("check", help="say which port lacks a notice of its upstream files")
     commands.add_parser("write", help="put the missing notices into the ports")
@@ -1078,11 +1088,19 @@ def main(argv: Sequence[str] | None = None) -> int:
                 ported = sources(files)
                 paths = {path for paths in ported.values() for path in paths}
                 record = read_upstream(src, paths)
+                # tools/workspace/notices.py reads this module, so it is read only here.
+                from tools.workspace import notices
+
                 named = {
                     file
                     for notice in (*_ported_notices(ported), *(n for found in record.notices.values() for n in found))
                     for file in named_licence_files(notice.text)
                 }
+                for path in (notices.NOTICES_FILE, *arguments.notices):
+                    try:
+                        named |= notices.linked_licence_files(path.read_text(encoding="utf-8"))
+                    except (OSError, notices.NoticesError) as error:
+                        raise NoticeError(f"{path}: {error}") from None
                 record = replace(record, licences=read_licences(src, named))
                 RECORD.write_text(render_record(record), encoding="utf-8", newline="\n")
                 print(
