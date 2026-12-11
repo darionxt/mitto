@@ -1380,7 +1380,9 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
   }
   LocalNavigation navigation = std::move(*pending_local_navigation_);
   pending_local_navigation_.reset();
-  // A traversal's, its error page's too, as in CommitNavigation().
+  // A traversal's, and its error page's, which Chrome commits in a new
+  // RenderFrameHost before the old document unloads, though the request that
+  // failed let the pending entry go.
   const base::AutoReset<std::optional<size_t>> unload_traversal(
       &unload_traversal_index_, navigation.traversed_index);
   committed_any_navigation_ = true;

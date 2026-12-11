@@ -1257,6 +1257,42 @@ def test_a_go_as_a_frame_s_traversal_commits_counts_from_the_entry_that_it_goes_
         ) == ["/f0", 4]
 
 
+def test_a_go_as_a_frame_s_failed_traversal_s_error_page_commits_counts_from_the_traversal_s_entry(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    url = server.page("/", "<title>Top</title>")
+    for path in ("/f0", "/f2", "/f3"):
+        server.page(path, f"<title>{path}</title>", _NO_STORE)
+
+    with _open_page(session, url) as page:
+        # The frame's entries are /f0, a blob: URL, revoked since, /f2 and /f3. Its traversal to the blob: URL fails,
+        # and as its error page commits, the pagehide listener of /f3 asks the top-level history to go back, which
+        # goes from the traversal's entry, as Chrome's browser has committed the error page in a new frame by the time
+        # the old document unloads, so the frame goes to /f0, as in Chrome for Testing 157.
+        assert page.evaluate(
+            """(async () => {
+              const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+              const frame = document.createElement('iframe');
+              const loaded = () => new Promise((resolve) => frame.addEventListener('load', resolve, {once: true}))
+                .then(() => wait(0));
+              frame.src = '/f0';
+              document.body.append(frame);
+              await loaded();
+              const blob = URL.createObjectURL(new Blob(['<title>b</title>'], {type: 'text/html'}));
+              for (const path of [blob, '/f2', '/f3']) {
+                const next = loaded();
+                frame.contentWindow.location.href = path;
+                await next;
+              }
+              URL.revokeObjectURL(blob);
+              frame.contentWindow.eval("addEventListener('pagehide', () => parent.history.back())");
+              history.go(-2);
+              await wait(1500);
+              return [frame.contentWindow.location.pathname, history.length];
+            })()"""
+        ) == ["/f0", 4]
+
+
 def test_a_traversal_that_a_precommit_handler_held_keeps_a_later_one_s_entry_as_it_commits(
     session: mitto.Session, server: RecordingServer
 ) -> None:

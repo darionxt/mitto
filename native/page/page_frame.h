@@ -1220,9 +1220,11 @@ class PageFrame final : public NavigationClient, public Frame {
   std::optional<HistoryItem> traversal_item_;
   std::optional<size_t> traversal_index_;
   // The entry that the frame's traversal goes to while it commits, from when
-  // the commit takes the traversal until the session history has it, as
-  // Chrome's browser keeps its pending entry until it hears of the commit:
-  // what the old document's unload listeners ask counts from there.
+  // the commit takes the traversal until the session history has it: what
+  // the old document's unload listeners ask counts from there, as Chrome's
+  // browser has the entry by then, as its pending one, or as the committed
+  // one where the next document, an error page among them, commits in a new
+  // RenderFrameHost before the old one unloads.
   std::optional<size_t> unload_traversal_index_;
   // A child frame's traversal's frame entry, of the item of traversal_item_
   // while it waits.
