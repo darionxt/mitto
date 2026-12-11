@@ -28,9 +28,12 @@ import mitto
 from mitto import _native
 from tests.page_server import TIMEOUT_SECONDS, RecordingServer, Route
 
-_PATH = "/r.txt"
+_PATH = "/r.json"
 # A small body, of which a held response writes half first.
-_BODY = b"the body of a small response"
+_BODY = b'"the body of a small response"'
+# A type that Chrome's network service does not sniff, as it would text/plain, whose response URLLoader holds back
+# until enough of the body has come to sniff it, so that an XMLHttpRequest reaches HEADERS_RECEIVED with the first half.
+_TYPE = "application/json"
 # Fresh for a minute, so that the HTTP cache may answer a later request with it.
 _FRESH = ("Cache-Control", "max-age=60")
 
@@ -79,9 +82,7 @@ class Case:
         return f"{self.cancel}-{self.timing}"
 
 
-# Chrome lets an XMLHttpRequest whose body is held reach HEADERS_RECEIVED, and its abort() then leaves the request to
-# go on, which the Page does not do yet; so the XMLHttpRequest is let go only once all of the body has come.
-CASES = [Case("fetch", "whole"), Case("fetch", "held"), Case("xhr", "whole")]
+CASES = [Case(cancel, timing) for cancel in ("fetch", "xhr") for timing in ("whole", "held")]
 
 
 def run_case(
@@ -99,7 +100,7 @@ def run_case(
     server.routes[_PATH] = Route(
         _BODY,
         200,
-        headers=[("Content-Type", "text/plain"), _FRESH, *([("Connection", "close")] if held else [])],
+        headers=[("Content-Type", _TYPE), _FRESH, *([("Connection", "close")] if held else [])],
         body_hold=hold if held else None,
     )
     open_page(server.page("/", _PAGE))
