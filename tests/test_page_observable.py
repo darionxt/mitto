@@ -1334,9 +1334,9 @@ WHEN_ON_A_PAGE = {
         "value: touchstart:false|wheel:false|touchmove:true|wheel:true",
     ),
     "an event that has no wrapper yet gets one of the subscription's realm": (
-        _FRAME + " const body = w.document.body; let seen;"
-        " body.when('click').subscribe((e) => { seen = e; }); HTMLElement.prototype.click.call(body);"
-        " return [seen instanceof w.MouseEvent, seen instanceof MouseEvent].join()",
+        _FRAME + " const form = w.document.createElement('form'); w.document.body.append(form); let seen;"
+        " form.when('reset').subscribe((e) => { seen = e; }); HTMLFormElement.prototype.reset.call(form);"
+        " return [seen instanceof w.Event, seen instanceof Event].join()",
         "value: true,false",
     ),
     "a subscription of another realm hears the rest of an event once a listener removed the target's frame": (
@@ -1372,12 +1372,22 @@ WHEN_ON_A_PAGE = {
     ),
     "an event with no wrapper, once the frame that started the subscription has gone": (
         _FRAME
-        + " const node = document.createElement('div'); document.body.append(node); const o = node.when('click');"
-        " const FrameMouseEvent = w.MouseEvent;"
+        + " const form = document.createElement('form'); document.body.append(form); const o = form.when('reset');"
+        " const FrameEvent = w.Event;"
         " w.eval('(o, log) => new Observable((s) => s.next(0)).flatMap(() => o).subscribe(() => log.push(\"frame\"))')"
-        "(o, log); o.subscribe((e) => log.push('page ' + (e instanceof MouseEvent) + ' ' + (e instanceof FrameMouseEvent)));"
-        " node.click(); frame.remove(); log.push('removed'); node.click(); return log.join()",
+        "(o, log); o.subscribe((e) => log.push('page ' + (e instanceof Event) + ' ' + (e instanceof FrameEvent)));"
+        " form.reset(); frame.remove(); log.push('removed'); form.reset(); return log.join()",
         "value: frame,page false true,removed,page false true",
+    ),
+    "an event with no wrapper, once the frame that started the subscription has navigated": (
+        _FRAME
+        + " const form = document.createElement('form'); document.body.append(form); const o = form.when('reset');"
+        " const FrameEvent = w.Event;"
+        " w.eval('(o, log) => new Observable((s) => s.next(0)).flatMap(() => o).subscribe(() => log.push(\"frame\"))')"
+        "(o, log); o.subscribe((e) => log.push('page ' + (e instanceof Event) + ' ' + (e instanceof FrameEvent)));"
+        " form.reset(); await new Promise((resolve) => { frame.onload = resolve; frame.srcdoc = '<p>next'; });"
+        " log.push('navigated ' + (w.Event !== FrameEvent)); form.reset(); return log.join()",
+        "value: frame,page false true,navigated true,page false true",
     ),
     "an unload listener meets the permissions policy, which refuses it by default": (
         "const make = async (allow) => { const f = document.createElement('iframe'); f.allow = allow; f.srcdoc = '';"

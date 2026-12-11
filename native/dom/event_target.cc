@@ -466,29 +466,21 @@ void CallAttributeHandler(v8::Isolate* isolate,
 // hears, made in the subscription's realm if it has no wrapper yet.
 class ObservableEventListener final : public NativeEventListener {
  public:
-  ObservableEventListener(Subscriber* subscriber,
-                          ExecutionContext* script_state)
-      : subscriber_(subscriber), script_state_(script_state) {}
+  ObservableEventListener(v8::Isolate* isolate,
+                          Subscriber* subscriber,
+                          v8::Local<v8::Context> context)
+      : subscriber_(subscriber), context_(isolate, context) {}
 
   void Invoke(ExecutionContext* target_context, Event* event) override {
-    // Blink enters the subscription's ScriptState, whose context stays once
-    // its frame has gone, though Blink DCHECKs that it is valid, which its
-    // loop only makes sure of where that is the target's: so the observers
-    // that can still run, as the page's that joined a subscription that a
-    // removed frame started, get each event, with a wrapper of that realm if
-    // it had none. Where the Runtime finds no context of the realm, as for a
-    // window whose frame's next window has its global, they get a wrapper
-    // that the event has. Blink's CanBeDispatchedInWorld() check has nothing
-    // to check here, where the main world is the only one.
+    // Blink enters the subscription's ScriptState, which keeps the realm's
+    // context once its frame has gone or navigated, though Blink DCHECKs that
+    // it is valid, which its loop only makes sure of where that is the
+    // target's: so the observers that can still run, as the page's that
+    // joined a subscription that such a frame started, get each event, with
+    // a wrapper of that realm if it had none. Blink's CanBeDispatchedInWorld()
+    // check has nothing to check here, where the main world is the only one.
     v8::Isolate* const isolate = v8::Isolate::GetCurrent();
-    v8::Local<v8::Context> context;
-    if (!ExecutionContext::V8ContextOf(isolate, script_state_.Get())
-             .ToLocal(&context)) {
-      if (event->HasWrapper()) {
-        subscriber_->Next(event->ToV8(isolate));
-      }
-      return;
-    }
+    const v8::Local<v8::Context> context = context_.Get(isolate);
     const v8::Context::Scope scope(context);
     v8::Local<v8::Value> value;
     {
@@ -500,13 +492,15 @@ class ObservableEventListener final : public NativeEventListener {
 
   void Trace(cppgc::Visitor* visitor) const override {
     visitor->Trace(subscriber_);
-    visitor->Trace(script_state_);
+    visitor->Trace(context_);
     NativeEventListener::Trace(visitor);
   }
 
  private:
   const cppgc::Member<Subscriber> subscriber_;
-  const cppgc::WeakMember<ExecutionContext> script_state_;
+  // The context of the subscription's realm, as Blink's ScriptState keeps
+  // it: a WindowProxy's stays that of the window that it was then.
+  v8::TracedReference<v8::Context> context_;
 };
 
 // The subscribe steps of when()'s Observable, as Blink's
@@ -536,10 +530,18 @@ class WhenSubscribeDelegate final : public Observable::SubscribeDelegate {
       return;
     }
     CHECK(subscriber->Active());
+    // Observable::subscribe() has made sure that the realm's context is
+    // valid, as Blink CHECKs here.
+    v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+    v8::Local<v8::Context> context;
+    if (!ExecutionContext::V8ContextOf(isolate, script_state)
+             .ToLocal(&context)) {
+      return;
+    }
     target->AddNativeEventListener(
         type_,
-        bindings::MakeGarbageCollected<ObservableEventListener>(subscriber,
-                                                                script_state),
+        bindings::MakeGarbageCollected<ObservableEventListener>(
+            isolate, subscriber, context),
         capture_, passive_, subscriber->Signal());
   }
 
