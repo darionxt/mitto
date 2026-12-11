@@ -52,6 +52,14 @@
   "import-plain-404-whole": {"entries": [["/i.css", "css", 300, 0, 0, 404, ""], ["/i.css", "css", 0, 0, 0, 404, "cache"], ["/i.css", "css", 0, 0, 0, 404, "cache"]], "ends": ["error", "error", "error"], "requests": 1},
   "import-plain-404-held": {"ends_while_held": [null, null], "requests_while_held": 1, "entries": [["/i.css", "css", 300, 0, 0, 404, ""], ["/i.css", "css", 0, 0, 0, 404, "cache"]], "ends": ["error", "error", "error"], "requests": 1, "cut_off": 0},
   "import-plain-500-whole": {"entries": [["/i.css", "css", 300, 0, 0, 500, ""], ["/i.css", "css", 0, 0, 0, 500, "cache"], ["/i.css", "css", 0, 0, 0, 500, "cache"]], "ends": ["error", "error", "error"], "requests": 1},
-  "import-plain-500-held": {"ends_while_held": [null, null], "requests_while_held": 1, "entries": [["/i.css", "css", 300, 0, 0, 500, ""], ["/i.css", "css", 0, 0, 0, 500, "cache"]], "ends": ["error", "error", "error"], "requests": 1, "cut_off": 0}
+  "import-plain-500-held": {"ends_while_held": [null, null], "requests_while_held": 1, "entries": [["/i.css", "css", 300, 0, 0, 500, ""], ["/i.css", "css", 0, 0, 0, 500, "cache"]], "ends": ["error", "error", "error"], "requests": 1, "cut_off": 0},
+  "style-cross-404-whole": {"entries": [["/c.css", "link", 0, 0, 0, 0, ""], ["/c.css", "link", 0, 0, 0, 0, ""], ["/c.css", "link", 0, 0, 0, 0, ""]], "ends": ["error", "error", "error"], "requests": 1},
+  "style-cross-404-held": {"ends_while_held": [null, null], "requests_while_held": 1, "entries": [["/c.css", "link", 0, 0, 0, 0, ""], ["/c.css", "link", 0, 0, 0, 0, ""]], "ends": ["error", "error", "error"], "requests": 1, "cut_off": 0},
+  "style-cross-500-whole": {"entries": [["/c.css", "link", 0, 0, 0, 0, ""], ["/c.css", "link", 0, 0, 0, 0, ""], ["/c.css", "link", 0, 0, 0, 0, ""]], "ends": ["error", "error", "error"], "requests": 1},
+  "style-cross-500-held": {"ends_while_held": [null, null], "requests_while_held": 1, "entries": [["/c.css", "link", 0, 0, 0, 0, ""], ["/c.css", "link", 0, 0, 0, 0, ""]], "ends": ["error", "error", "error"], "requests": 1, "cut_off": 0},
+  "style-plain-cross-404-whole": {"entries": [["/c.css", "link", 0, 0, 0, 0, ""], ["/c.css", "link", 0, 0, 0, 0, ""], ["/c.css", "link", 0, 0, 0, 0, ""]], "ends": ["error", "error", "error"], "requests": 1},
+  "style-plain-cross-404-held": {"ends_while_held": [null, null], "requests_while_held": 1, "entries": [["/c.css", "link", 0, 0, 0, 0, ""], ["/c.css", "link", 0, 0, 0, 0, ""]], "ends": ["error", "error", "error"], "requests": 1, "cut_off": 0},
+  "style-plain-cross-500-whole": {"entries": [["/c.css", "link", 0, 0, 0, 0, ""], ["/c.css", "link", 0, 0, 0, 0, ""], ["/c.css", "link", 0, 0, 0, 0, ""]], "ends": ["error", "error", "error"], "requests": 1},
+  "style-plain-cross-500-held": {"ends_while_held": [null, null], "requests_while_held": 1, "entries": [["/c.css", "link", 0, 0, 0, 0, ""], ["/c.css", "link", 0, 0, 0, 0, ""]], "ends": ["error", "error", "error"], "requests": 1, "cut_off": 0}
  }
 }

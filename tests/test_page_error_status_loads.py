@@ -72,6 +72,9 @@ class Load:
     # How the body is encoded, after a byte order mark if any.
     codec: str = "utf-8"
     bom: bytes = b""
+    # Whether its URL is of another origin than the page's, localhost, whose response of mode no-cors Opaque Response
+    # Blocking sniffs too.
+    cross_origin: bool = False
 
     @property
     def body(self) -> bytes:
@@ -162,6 +165,21 @@ LOADS = [
         "text/plain",
         "Object.assign(document.createElement('style'), {textContent: `@import url(${url});`})",
     ),
+    # A style sheet of another origin, of no type and of text/plain, which ORB may allow before the type's sniffing ends.
+    Load(
+        "style-cross",
+        "/c.css",
+        "",
+        "Object.assign(document.createElement('link'), {rel: 'stylesheet', href: url})",
+        cross_origin=True,
+    ),
+    Load(
+        "style-plain-cross",
+        "/c.css",
+        "text/plain",
+        "Object.assign(document.createElement('link'), {rel: 'stylesheet', href: url})",
+        cross_origin=True,
+    ),
 ]
 
 
@@ -182,10 +200,10 @@ class Case:
 CASES = [Case(load, status, timing) for load in LOADS for status in (404, 500) for timing in ("whole", "held")]
 
 
-def _add(case: Case, index: int) -> str:
-    """The script that adds the case's `index`th element, whose URL has a fragment of its own for a module, which the
-    module map would otherwise answer from the first."""
-    url = f"{case.load.path}#{index}" if case.load.name.startswith("module") else case.load.path
+def _add(case: Case, index: int, origin: str = "") -> str:
+    """The script that adds the case's `index`th element, of a URL at `origin`, whose URL has a fragment of its own for a
+    module, which the module map would otherwise answer from the first."""
+    url = origin + (f"{case.load.path}#{index}" if case.load.name.startswith("module") else case.load.path)
     return f"add((() => {{ const url = {json.dumps(url)}; return {case.load.element}; }})())"
 
 
@@ -209,21 +227,27 @@ def run_case(
     route = Route(
         case.load.body,
         case.status,
-        headers=[("Content-Type", case.load.content_type), _FRESH, *([("Connection", "close")] if held else [])],
+        headers=[
+            *([("Content-Type", case.load.content_type)] if case.load.content_type else []),
+            _FRESH,
+            *([("Connection", "close")] if held else []),
+        ],
         body_hold=hold if held else None,
         half_written=half_written,
     )
     server.routes[case.load.path] = route
+    # localhost is another origin than 127.0.0.1, and resolves to it.
+    origin = server.origin.replace("127.0.0.1", "localhost") if case.load.cross_origin else ""
     open_page(server.page("/", _PAGE))
     result: dict[str, Any] = {}
     try:
         if not held:
-            evaluate(f"{_add(case, 1)}.then(() => {_add(case, 2)})")
+            evaluate(f"{_add(case, 1, origin)}.then(() => {_add(case, 2, origin)})")
         else:
-            evaluate(f"void {_add(case, 1)}")
+            evaluate(f"void {_add(case, 1, origin)}")
             assert half_written.wait(TIMEOUT_SECONDS)
             evaluate(_ended_or_a_second(0))
-            evaluate(f"void {_add(case, 2)}")
+            evaluate(f"void {_add(case, 2, origin)}")
             evaluate(_ended_or_a_second(1))
             ended = sum(end is not None for end in evaluate("ends.slice()"))
             with server.requested:
@@ -232,7 +256,7 @@ def run_case(
             result["requests_while_held"] = _requests(server, case.load.path)
     finally:
         hold.set()
-    evaluate(f"Promise.all(loads).then(() => {_add(case, 3)})")
+    evaluate(f"Promise.all(loads).then(() => {_add(case, 3, origin)})")
     result["entries"] = evaluate(_ENTRIES)
     result["ends"] = evaluate("ends.slice()")
     result["requests"] = _requests(server, case.load.path)

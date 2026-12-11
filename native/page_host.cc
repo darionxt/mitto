@@ -3749,6 +3749,22 @@ void PageHost::FinishOrbSniffing(
     return;
   }
   request.EndOrb();
+  // URLLoader sends the response once neither ORB nor the MIME type's
+  // sniffing needs more of the body, so one that ORB allows waits on for the
+  // MIME type's, which goes on from what ORB has read.
+  if (request.checks().sniffs) {
+    if (std::string mime_type = MimeTypeOf(sniffing.response);
+        ShouldSniffContent(sniffing.response, mime_type)) {
+      request.HoldForSniffing(std::move(sniffing.response),
+                              std::move(mime_type));
+      if (request.Sniff(base::as_byte_span(sniffing.body), finished)) {
+        FinishSniffing(request);
+      } else {
+        request.ReadIfCredited();
+      }
+      return;
+    }
+  }
   if (StartResponse(request, sniffing.response) && channel_ &&
       !sniffing.body.empty()) {
     channel_->Send(EncodeResponseBody(request.number(), sniffing.body));
