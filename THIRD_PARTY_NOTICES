@@ -14649,7 +14649,8 @@ much of Blink's code came to Chromium from WebKit, KDE and other projects, whose
 notices it keeps. Each entry below is a licence, other than The Chromium
 Authors', that ported files carry: the files, the copyright lines under the
 licence, and its text as the files have it. After them come the full texts of
-the licences that those notices name rather than hold.
+the licences that those notices name rather than hold, and last where the source
+of the code under the LGPL is.
 
 tools/workspace/notices.py writes this part from the ported files and the
 licences that tools/upstream_notices.json holds. See docs/building.md.
@@ -15191,6 +15192,11 @@ Files:
 
 Copyright (C) 2007, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2007 Apple Inc. All rights reserved.
+Copyright (C) 2006, 2007, 2008, 2009, 2011 Apple Inc. All rights reserved.
+Copyright (C) 2008, 2009 Torch Mobile Inc. All rights reserved.
+    (http://www.torchmobile.com/)
+Copyright (C) Research In Motion Limited 2009. All rights reserved.
+Copyright (C) 2011 Google Inc. All rights reserved.
 Copyright (C) 2007, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2006 Alexey Proskuryakov (ap@webkit.org)
 Copyright (C) 2006, 2007, 2008, 2009 Apple Inc. All rights reserved.
@@ -15200,12 +15206,8 @@ Copyright (C) 2011 Apple Inc. All Rights Reserved.
 Copyright (C) 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All rights
     reserved.
 Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
-Copyright (C) 2008, 2009 Torch Mobile Inc. All rights reserved.
-    (http://www.torchmobile.com/)
 Copyright (C) 2008 Alp Toker <alp@atoker.com>
-Copyright (C) Research In Motion Limited 2009. All rights reserved.
 Copyright (C) 2011 Kris Jordan <krisjordan@gmail.com>
-Copyright (C) 2011 Google Inc. All rights reserved.
 Copyright (C) 2006, 2007, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2007 David Smith (catfish.man@gmail.com)
 Copyright (C) 2008, 2011, 2012, 2014 Apple Inc. All rights reserved.
@@ -19115,3 +19117,333 @@ DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
 THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+================================================================================
+The source of the code under the LGPL
+
+The files below, of the library and of the Page program, carry a notice of the
+GNU Library General Public License or of the GNU Lesser General Public License,
+whose texts are above. Some of those notices also offer the code under other
+licences, which they name.
+
+Files:
+  native/bindings/v8_conversions.h
+  native/css/css_selector.h
+  native/css/css_selector_parser.cc
+  native/css/css_selector_parser.h
+  native/css/css_serialization.cc
+  native/css/css_serialization.h
+  native/css/css_token.cc
+  native/css/css_token.h
+  native/css/media_query.cc
+  native/css/media_query.h
+  native/css/media_query_evaluator.cc
+  native/css/style_color.cc
+  native/css/style_color.h
+  native/css/style_sheet_imports.cc
+  native/css/style_sheet_imports.h
+  native/dom/attached_traversals.cc
+  native/dom/attached_traversals.h
+  native/dom/attr.cc
+  native/dom/attr.h
+  native/dom/base_text_input_type.cc
+  native/dom/base_text_input_type.h
+  native/dom/before_unload_event.cc
+  native/dom/before_unload_event.h
+  native/dom/cdata_section.cc
+  native/dom/cdata_section.h
+  native/dom/character_data.cc
+  native/dom/character_data.h
+  native/dom/comment.cc
+  native/dom/comment.h
+  native/dom/data_transfer.h
+  native/dom/date_components.cc
+  native/dom/document.cc
+  native/dom/document.h
+  native/dom/document_fragment.cc
+  native/dom/document_fragment.h
+  native/dom/document_parser.cc
+  native/dom/document_parser.h
+  native/dom/document_type.cc
+  native/dom/document_type.h
+  native/dom/dom_implementation.cc
+  native/dom/dom_implementation.h
+  native/dom/dom_parser.cc
+  native/dom/dom_parser.h
+  native/dom/dom_token_list.cc
+  native/dom/dom_token_list.h
+  native/dom/element.h
+  native/dom/email_input_type.cc
+  native/dom/email_input_type.h
+  native/dom/event.cc
+  native/dom/event.h
+  native/dom/event_dispatcher.cc
+  native/dom/event_dispatcher.h
+  native/dom/event_handler_attributes.cc
+  native/dom/event_handler_attributes.h
+  native/dom/event_handlers.cc
+  native/dom/event_loop.cc
+  native/dom/event_loop.h
+  native/dom/execution_context.cc
+  native/dom/fetcher.cc
+  native/dom/fetcher.h
+  native/dom/file_input_type.cc
+  native/dom/file_input_type.h
+  native/dom/form_control_attributes.cc
+  native/dom/form_control_attributes.h
+  native/dom/form_data_encoder.cc
+  native/dom/form_data_encoder.h
+  native/dom/frame.h
+  native/dom/frame_loader.h
+  native/dom/frame_navigation.cc
+  native/dom/frame_navigation.h
+  native/dom/hash_change_event.cc
+  native/dom/hash_change_event.h
+  native/dom/html_anchor_element.h
+  native/dom/html_area_element.cc
+  native/dom/html_area_element.h
+  native/dom/html_base_element.cc
+  native/dom/html_base_element.h
+  native/dom/html_body_element.cc
+  native/dom/html_body_element.h
+  native/dom/html_br_element.cc
+  native/dom/html_br_element.h
+  native/dom/html_button_element.cc
+  native/dom/html_button_element.h
+  native/dom/html_collection.cc
+  native/dom/html_collection.h
+  native/dom/html_details_element.cc
+  native/dom/html_details_element.h
+  native/dom/html_div_element.cc
+  native/dom/html_div_element.h
+  native/dom/html_document.cc
+  native/dom/html_document.h
+  native/dom/html_element.cc
+  native/dom/html_element.h
+  native/dom/html_elements.cc
+  native/dom/html_field_set_element.cc
+  native/dom/html_field_set_element.h
+  native/dom/html_form_control_element.cc
+  native/dom/html_form_control_element.h
+  native/dom/html_form_controls_collection.cc
+  native/dom/html_form_controls_collection.h
+  native/dom/html_form_element.cc
+  native/dom/html_form_element.h
+  native/dom/html_frame_owner_element.cc
+  native/dom/html_frame_owner_element.h
+  native/dom/html_head_element.cc
+  native/dom/html_head_element.h
+  native/dom/html_heading_element.cc
+  native/dom/html_heading_element.h
+  native/dom/html_html_element.cc
+  native/dom/html_html_element.h
+  native/dom/html_image_element.cc
+  native/dom/html_image_element.h
+  native/dom/html_input_element.cc
+  native/dom/html_input_element.h
+  native/dom/html_label_element.cc
+  native/dom/html_label_element.h
+  native/dom/html_legend_element.cc
+  native/dom/html_legend_element.h
+  native/dom/html_li_element.cc
+  native/dom/html_li_element.h
+  native/dom/html_link_element.cc
+  native/dom/html_link_element.h
+  native/dom/html_meta_element.cc
+  native/dom/html_meta_element.h
+  native/dom/html_names.h
+  native/dom/html_olist_element.cc
+  native/dom/html_olist_element.h
+  native/dom/html_opt_group_element.cc
+  native/dom/html_opt_group_element.h
+  native/dom/html_option_element.cc
+  native/dom/html_option_element.h
+  native/dom/html_options_collection.cc
+  native/dom/html_options_collection.h
+  native/dom/html_paragraph_element.cc
+  native/dom/html_paragraph_element.h
+  native/dom/html_plugin_element.cc
+  native/dom/html_plugin_element.h
+  native/dom/html_pre_element.cc
+  native/dom/html_pre_element.h
+  native/dom/html_script_element.cc
+  native/dom/html_script_element.h
+  native/dom/html_select_element.cc
+  native/dom/html_select_element.h
+  native/dom/html_stream.h
+  native/dom/html_style_element.cc
+  native/dom/html_style_element.h
+  native/dom/html_table_elements.cc
+  native/dom/html_table_elements.h
+  native/dom/html_text_area_element.cc
+  native/dom/html_text_area_element.h
+  native/dom/html_title_element.cc
+  native/dom/html_title_element.h
+  native/dom/html_ulist_element.cc
+  native/dom/html_ulist_element.h
+  native/dom/http_refresh_scheduler.cc
+  native/dom/http_refresh_scheduler.h
+  native/dom/image_header.cc
+  native/dom/image_header.h
+  native/dom/image_input_type.cc
+  native/dom/image_input_type.h
+  native/dom/image_loader.cc
+  native/dom/image_loader.h
+  native/dom/input_type.cc
+  native/dom/input_type.h
+  native/dom/labels_node_list.cc
+  native/dom/labels_node_list.h
+  native/dom/libxml_tree_builder.cc
+  native/dom/libxml_tree_builder.h
+  native/dom/listed_element.cc
+  native/dom/listed_element.h
+  native/dom/local_scheme_fetch.cc
+  native/dom/local_scheme_fetch.h
+  native/dom/media_query_list.h
+  native/dom/mime_type.cc
+  native/dom/mime_type.h
+  native/dom/mime_type_array.cc
+  native/dom/mime_type_array.h
+  native/dom/mutation_observer.cc
+  native/dom/mutation_observer.h
+  native/dom/named_node_map.cc
+  native/dom/named_node_map.h
+  native/dom/navigator.h
+  native/dom/node.cc
+  native/dom/node.h
+  native/dom/node_iterator.cc
+  native/dom/node_iterator.h
+  native/dom/node_iterator_base.cc
+  native/dom/node_iterator_base.h
+  native/dom/node_list.cc
+  native/dom/node_list.h
+  native/dom/node_lists_node_data.cc
+  native/dom/node_lists_node_data.h
+  native/dom/origin.cc
+  native/dom/origin.h
+  native/dom/performance_timing.cc
+  native/dom/permissions_policy.cc
+  native/dom/permissions_policy.h
+  native/dom/platform_locale.cc
+  native/dom/platform_locale.h
+  native/dom/plugin.cc
+  native/dom/plugin.h
+  native/dom/plugin_array.cc
+  native/dom/plugin_array.h
+  native/dom/preloaded_fetch.cc
+  native/dom/preloaded_fetch.h
+  native/dom/processing_instruction.cc
+  native/dom/processing_instruction.h
+  native/dom/pseudo_class_state.cc
+  native/dom/pseudo_class_state.h
+  native/dom/qualified_name.cc
+  native/dom/qualified_name.h
+  native/dom/radio_input_type.cc
+  native/dom/radio_input_type.h
+  native/dom/range.cc
+  native/dom/range.h
+  native/dom/resource.cc
+  native/dom/resource.h
+  native/dom/resource_fetcher.cc
+  native/dom/resource_fetcher.h
+  native/dom/script_element_base.cc
+  native/dom/script_element_base.h
+  native/dom/script_loader.cc
+  native/dom/script_loader.h
+  native/dom/select_type.cc
+  native/dom/select_type.h
+  native/dom/selector_checker.cc
+  native/dom/selector_checker.h
+  native/dom/slot_assignment.cc
+  native/dom/slot_assignment.h
+  native/dom/step_range.cc
+  native/dom/step_range.h
+  native/dom/storage_area_map.cc
+  native/dom/storage_area_map.h
+  native/dom/string_hash_table_order.cc
+  native/dom/string_hash_table_order.h
+  native/dom/style_sheet_contents.cc
+  native/dom/style_sheet_contents.h
+  native/dom/svg_animated_values.cc
+  native/dom/svg_animated_values.h
+  native/dom/svg_element.cc
+  native/dom/svg_element.h
+  native/dom/svg_elements.cc
+  native/dom/svg_elements.h
+  native/dom/svg_fe_image_element.cc
+  native/dom/svg_fe_image_element.h
+  native/dom/svg_geometry.cc
+  native/dom/svg_geometry.h
+  native/dom/svg_image_element.cc
+  native/dom/svg_image_element.h
+  native/dom/svg_length.cc
+  native/dom/svg_length.h
+  native/dom/svg_lists.cc
+  native/dom/svg_lists.h
+  native/dom/svg_transforms.cc
+  native/dom/svg_transforms.h
+  native/dom/svg_uri_reference.cc
+  native/dom/svg_uri_reference.h
+  native/dom/svg_use_element.cc
+  native/dom/svg_use_element.h
+  native/dom/text.cc
+  native/dom/text.h
+  native/dom/text_control_element.cc
+  native/dom/text_control_element.h
+  native/dom/transform_source.cc
+  native/dom/transform_source.h
+  native/dom/tree_walker.cc
+  native/dom/tree_walker.h
+  native/dom/url_search_params.cc
+  native/dom/url_search_params.h
+  native/dom/validity_state.cc
+  native/dom/validity_state.h
+  native/dom/window_messaging.cc
+  native/dom/xml_dom_builder.cc
+  native/dom/xml_dom_builder.h
+  native/dom/xml_http_request.cc
+  native/dom/xml_http_request.h
+  native/dom/xml_serializer.cc
+  native/dom/xml_serializer.h
+  native/dom/xml_tree_builder.cc
+  native/dom/xml_tree_builder.h
+  native/dom/xsl_style_sheet.cc
+  native/dom/xsl_style_sheet.h
+  native/dom/xsl_style_sheet_resource.cc
+  native/dom/xsl_style_sheet_resource.h
+  native/dom/xslt_processor.cc
+  native/dom/xslt_processor.h
+  native/encoding/text_resource_decoder.cc
+  native/encoding/text_resource_decoder.h
+  native/http_header_map.cc
+  native/http_header_map.h
+  native/page/favicon_loader.cc
+  native/page/favicon_loader.h
+  native/page/page_fetcher.cc
+  native/page/page_frame.cc
+  native/page/page_frame.h
+  native/page_host.h
+  native/string_hasher.cc
+  native/string_hasher.h
+
+For a version X.Y.Z of mitto, the complete source of its library and of its Page
+program is in two parts:
+
+- the tag vX.Y.Z of https://github.com/darionxt/mitto, which holds mitto's own
+  code, these files among it, and the scripts that build the two;
+- the source export of Chromium that tools/workspace/source_export.json names at
+  that tag, which holds the files of Chromium that the build reads. For the
+  version that this file comes with, these are its URL and its SHA-256:
+  https://github.com/darionxt/mitto/releases/download/chromium-157.0.8103.39/mitto-chromium-157.0.8103.39-5.tar.xz
+  c06249f2ceb975db611351f140942ed2804eb93af716e46bf1411727c63fcb0e
+
+The GitHub release of mitto X.Y.Z,
+https://github.com/darionxt/mitto/releases/tag/vX.Y.Z, carries that source
+export beside the wheels. docs/building.md at the tag says how to build the
+library and the Page program from the two parts, so that whoever has them can
+change these files and build the two again.
+
+Written offer: for at least three years after mitto X.Y.Z is published, mitto's
+maintainers will give anyone who has a wheel of it a copy of this complete
+source, for no more than what it costs to make and send the copy. Ask for it in
+an issue at https://github.com/darionxt/mitto/issues.

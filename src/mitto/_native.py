@@ -1319,6 +1319,7 @@ class PrivateSettings(TypedDict, total=False):
     host_resolver_rules: str
     accept_ch_via_alps: Mapping[str, str]
     refused_connects: int
+    failed_cache_puts: Sequence[str]
 
 
 class Session:
@@ -1341,6 +1342,7 @@ class Session:
         proxy: str | None = None,
         accept_ch_via_alps: Mapping[str, str] | None = None,
         refused_connects: int = 0,
+        failed_cache_puts: Sequence[str] = (),
         http_cache: str | None = None,
         storage: str | None = None,
         network_quality: NetworkQuality | None = None,
@@ -1377,6 +1379,10 @@ class Session:
                 with ERR_NO_BUFFER_SPACE before they reach the system, as Windows refuses one now and then. The Session tries a
                 refused connect again, with a new socket, up to 2 more times: on Windows always, and on another Host only
                 when this is more than 0. It is for tests, so the public API does not offer it.
+            failed_cache_puts: Fail the Cache API put of each of these HTTP or HTTPS URLs, compared without fragments, with
+                the storage error of a write that the backend refuses, as Chrome's memory backend refuses one past its
+                largest entry: the put fails at the first write of its body, or of its headers if it has none, and its entry
+                goes. It is for tests, so the public API does not offer it.
             http_cache: Keep responses as Chrome's HTTP cache does: MEMORY_CACHE until this Session closes, or the absolute
                 path of a directory for later Sessions too. //net only touches its subdirectory Cache_Data there. None keeps
                 no responses.
@@ -1410,6 +1416,8 @@ class Session:
             settings_dict["dns_nameserver"] = dns_nameserver
         if refused_connects:
             settings_dict["refused_connects"] = refused_connects
+        if failed_cache_puts:
+            settings_dict["failed_cache_puts"] = list(failed_cache_puts)
         if proxy is not None:
             settings_dict["proxy"] = proxy
         if http_cache is not None:

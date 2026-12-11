@@ -151,8 +151,9 @@ class SessionSender final : public base::RefCountedThreadSafe<SessionSender> {
   uint64_t SendCacheStorageQuestion(
       uint64_t host,
       base::FunctionRef<std::string(uint64_t question)> encode);
-  // The number of a put body of `host`, whose requests for it go to the host
-  // until DropCacheStoragePutBody().
+  // The number of a put body of `host`, whose requests for it, and its
+  // release, go to the host until the Session releases it or
+  // DropCacheStoragePutBody().
   uint64_t AddCacheStoragePutBody(uint64_t host);
   void DropCacheStoragePutBody(uint64_t body);
   // A stored body that `host` reads, whose parts go to the host until it ends

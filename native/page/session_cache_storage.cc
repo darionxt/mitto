@@ -84,12 +84,14 @@ void SessionCacheStorage::Send(const PageCacheStorageCall& call) {
 
 void SessionCacheStorage::Ask(PageCacheStorageCall call, Answer answer) {
   if (host_ == 0) {
+    DropBodiesOf(call);
     return;
   }
   // A Cache or a stored body is what a document holds of it.
   used_ |= call.op == CacheStorageCallOp::kOpen ||
            call.op == CacheStorageCallOp::kMatch;
   if (!CacheStorageCallFits(call)) {
+    DropBodiesOf(call);
     runner_->PostTask(
         FROM_HERE, base::BindOnce(&SessionCacheStorage::AnswerTooLarge,
                                   weak_factory_.GetWeakPtr(), std::move(answer),
@@ -102,15 +104,12 @@ void SessionCacheStorage::Ask(PageCacheStorageCall call, Answer answer) {
         return EncodeCacheStorage(document_, call);
       });
   questions_.emplace(question, std::move(answer));
-  if (call.op == CacheStorageCallOp::kCacheBatch) {
-    std::vector<uint64_t> bodies;
-    for (const PageCacheOperation& operation : call.operations) {
-      if (operation.put && operation.response.body != 0) {
-        bodies.push_back(operation.response.body);
-      }
-    }
-    if (!bodies.empty()) {
-      batch_bodies_.emplace(question, std::move(bodies));
+}
+
+void SessionCacheStorage::DropBodiesOf(const PageCacheStorageCall& call) {
+  for (const PageCacheOperation& operation : call.operations) {
+    if (operation.put && operation.response.body != 0) {
+      DropPutBody(operation.response.body);
     }
   }
 }
@@ -215,7 +214,6 @@ void SessionCacheStorage::DocumentGone() {
   }
   questions_.clear();
   put_bodies_.clear();
-  batch_bodies_.clear();
   stored_bodies_.clear();
   caches_.clear();
 }
@@ -247,19 +245,12 @@ void SessionCacheStorage::OnAnswer(uint64_t host,
     // An answer to a document before, which has gone.
     return;
   }
-  // A batch that its quota refused ran none of its puts, so its bodies go as
-  // its answer comes, though its promise, which drops them, may wait for a
-  // kept document to come back. After a put's own error, the puts after it
-  // still run, each in turn, and read their bodies.
-  if (answer.op == CacheStorageAnswerOp::kBatchDone) {
-    if (auto batch = batch_bodies_.extract(answer.question);
-        batch && answer.error == kCacheStorageErrorQuotaExceeded) {
-      for (const uint64_t body : batch.mapped()) {
-        DropPutBody(body);
-      }
-    }
-  }
+  // A put's body stays until the Session releases it, though its batch has
+  // answered: after a put's error, the puts after it still run, each in turn,
+  // and read their bodies, as Chrome's do. Neither what the Session wants of a
+  // body nor its release waits for a kept document to come back.
   if (answer.op != CacheStorageAnswerOp::kBodyWanted &&
+      answer.op != CacheStorageAnswerOp::kBodyReleased &&
       (frozen_ || held_ > 0)) {
     ++held_;
     base::OnceClosure held =
@@ -297,7 +288,7 @@ void SessionCacheStorage::HandleAnswer(PageCacheStorageAnswer answer) {
     case CacheStorageAnswerOp::kBodyWanted: {
       const auto found = put_bodies_.find(answer.body);
       if (found == put_bodies_.end()) {
-        // A put that was dropped while this was on the way.
+        // A body that went while this was on the way.
         return;
       }
       std::string& bytes = found->second;
@@ -313,14 +304,17 @@ void SessionCacheStorage::HandleAnswer(PageCacheStorageAnswer answer) {
       call.body = answer.body;
       call.bytes = bytes.substr(0, size);
       bytes.erase(0, size);
-      // Once its last part has gone, its bytes go too, though the put's
-      // promise, which drops it, may wait for a kept document to come back.
+      // Once its last part has gone, its bytes go too, though its release may
+      // still be on the way.
       if (bytes.empty()) {
         std::string().swap(bytes);
       }
       Send(call);
       return;
     }
+    case CacheStorageAnswerOp::kBodyReleased:
+      put_bodies_.erase(answer.body);
+      return;
     case CacheStorageAnswerOp::kBodyData: {
       const auto found = stored_bodies_.find(answer.body);
       if (found == stored_bodies_.end()) {

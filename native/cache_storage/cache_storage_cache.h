@@ -19,12 +19,14 @@
 
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
 #include "base/files/file_path.h"
 #include "base/functional/callback.h"
 #include "base/memory/raw_ptr.h"
+#include "base/memory/raw_ref.h"
 #include "base/memory/weak_ptr.h"
 #include "mitto/cache_storage/cache_storage_scheduler.h"
 #include "mitto/cache_storage/cache_storage_types.h"
@@ -138,12 +140,16 @@ class CacheStorageCache {
   using SizeCallback = base::OnceCallback<void(int64_t)>;
 
   // `path` is the directory of its simple backend, or empty for the memory
-  // backend. `cache_padding` is what the index says, or kSizeUnknown.
+  // backend. `cache_padding` is what the index says, or kSizeUnknown. A put of
+  // a URL in `failed_puts`, which outlives the cache, fails as a write that the
+  // backend refuses would, for tests: at its first write of its body, or of
+  // its headers if it has none.
   CacheStorageCache(std::u16string cache_name,
                     base::FilePath path,
                     CacheStorageQuota& quota,
                     Observer* observer,
-                    int64_t cache_padding);
+                    int64_t cache_padding,
+                    const std::set<std::string>& failed_puts);
   CacheStorageCache(const CacheStorageCache&) = delete;
   CacheStorageCache& operator=(const CacheStorageCache&) = delete;
   ~CacheStorageCache();
@@ -262,6 +268,8 @@ class CacheStorageCache {
                        int expected_bytes,
                        int rv);
   void PutComplete(std::unique_ptr<PutContext> put, CacheStorageError error);
+  // Whether the test setting fails the put's writes.
+  bool PutFails(const PutContext& put) const;
 
   void Delete(BatchOperation operation, ErrorCallback callback);
   void DeleteImpl(CacheRequest request,
@@ -283,6 +291,7 @@ class CacheStorageCache {
   const base::FilePath path_;
   const raw_ref<CacheStorageQuota> quota_;
   raw_ptr<Observer> observer_;
+  const raw_ref<const std::set<std::string>> failed_puts_;
   std::unique_ptr<disk_cache::Backend> backend_;
   BackendState backend_state_ = kBackendUninitialized;
   CacheStorageScheduler scheduler_;

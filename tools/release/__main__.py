@@ -16,10 +16,10 @@ from tools.release.page_features import PageFeaturesError, write_page_features
 from tools.release.patch_builds import build_changes, builds_after, patch_builds_report
 from tools.release.persona import PERSONAS_DIRECTORY, PersonaDataError, write_persona
 from tools.release.publish import PublishError, dry_run_version, release_notes, tag_version
-from tools.release.source_export import ExportError, pinned_export, read_export
+from tools.release.source_export import ExportError, pinned_export, read_export, save_pinned_export
 from tools.release.time_zones import TIME_ZONES_PATH
 from tools.release.version_history import stable_builds
-from tools.release.web import WebError, fetch_from_the_network, version_parts
+from tools.release.web import WebError, fetch_from_the_network, patiently, version_parts
 from tools.release.window import builds_report, next_window
 
 ENGINE_BUILD_PATH = Path(__file__).resolve().parents[1] / "workspace" / "chromium_tag"
@@ -99,6 +99,12 @@ def _version(args: argparse.Namespace) -> int:
 
 def _notes(args: argparse.Namespace) -> int:
     print(release_notes(args.version), end="")
+    return 0
+
+
+def _source_export(args: argparse.Namespace) -> int:
+    engine_build = ENGINE_BUILD_PATH.read_text(encoding="utf-8").strip()
+    print(save_pinned_export(patiently(fetch_from_the_network), args.directory, engine_build))
     return 0
 
 
@@ -207,6 +213,15 @@ def main() -> int:
     )
     notes.add_argument("version", help="the version, such as 0.1.0")
     notes.set_defaults(run=_notes)
+
+    source_export = commands.add_parser(
+        "source-export",
+        help="download the source export that the repository pins, check that it is the pinned archive and an export "
+        "of the engine's build, and save it in a directory under the name of its asset, for the version's GitHub "
+        "release",
+    )
+    source_export.add_argument("directory", type=Path, help="the directory to save it in")
+    source_export.set_defaults(run=_source_export)
 
     changelog = commands.add_parser(
         "changelog",

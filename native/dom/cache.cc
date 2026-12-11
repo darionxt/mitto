@@ -709,7 +709,6 @@ void Cache::PutAll(uint64_t barrier) {
   }
   PageCacheStorageCall call;
   call.op = CacheStorageCallOp::kCacheBatch;
-  std::vector<uint64_t> bodies;
   for (size_t i = 0; i < state->requests.size(); ++i) {
     PageCacheOperation& operation = call.operations.emplace_back();
     operation.put = true;
@@ -719,7 +718,6 @@ void Cache::PutAll(uint64_t barrier) {
     if (!body.empty()) {
       operation.response.body_size = body.size();
       operation.response.body = host->AddPutBody(std::move(body));
-      bodies.push_back(operation.response.body);
     }
   }
   const std::string method_name = state->method_name;
@@ -734,11 +732,10 @@ void Cache::PutAll(uint64_t barrier) {
           [](v8::Isolate* isolate, v8::Global<v8::Context> context_handle,
              v8::Global<v8::Promise::Resolver> resolver_handle,
              cppgc::Persistent<Cache> self, std::string method_name,
-             std::string member, std::vector<uint64_t> bodies,
-             PageCacheStorageAnswer answer) {
-            for (uint64_t body : bodies) {
-              self->host_->DropPutBody(body);
-            }
+             std::string member, PageCacheStorageAnswer answer) {
+            // The bodies stay with the host until the Session lets each go,
+            // though the batch answers at its first error while its other
+            // puts go on.
             RunInCacheContext(
                 isolate, context_handle, [&](v8::Local<v8::Context> context) {
                   const v8::Local<v8::Promise::Resolver> resolver =
@@ -761,8 +758,7 @@ void Cache::PutAll(uint64_t barrier) {
           },
           isolate, v8::Global<v8::Context>(isolate, context),
           v8::Global<v8::Promise::Resolver>(isolate, resolver),
-          cppgc::Persistent<Cache>(this), method_name, member,
-          std::move(bodies)));
+          cppgc::Persistent<Cache>(this), method_name, member));
 }
 
 }  // namespace mitto

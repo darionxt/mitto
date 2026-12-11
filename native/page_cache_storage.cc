@@ -135,7 +135,10 @@ bool IsPutValid(const PageCacheOperation& operation) {
 
 }  // namespace
 
-// The body of a put, which comes from the Page as the cache asks for it.
+// The body of a put, which comes from the Page as the cache asks for it. The
+// put holds it until it ends, or its batch until it fails before the put runs,
+// as Chrome's put holds its blob, though the batch may have answered: then the
+// Page hears that it may let the body go.
 class PageCacheStorage::PutBody final : public CacheBodySource {
  public:
   PutBody(base::WeakPtr<PageCacheStorage> host,
@@ -149,7 +152,7 @@ class PageCacheStorage::PutBody final : public CacheBodySource {
 
   ~PutBody() override {
     if (host_) {
-      host_->ForgetPutBody(body_);
+      host_->ReleasePutBody(body_);
     }
   }
 
@@ -180,7 +183,8 @@ class PageCacheStorage::PutBody final : public CacheBodySource {
     std::move(done_).Run(std::move(bytes));
   }
 
-  // The Page has gone, or the context that put it.
+  // The Page has gone, or the context that put it, which hears nothing more of
+  // it.
   void Failed() {
     host_.reset();
     if (done_) {
@@ -602,6 +606,19 @@ void PageCacheStorage::AnswerGoneBucket(const PageCacheStorageCall& call,
       NOTREACHED();
   }
   SendAnswer(answer);
+  if (call.op != CacheStorageCallOp::kCacheBatch) {
+    return;
+  }
+  // No put of the batch runs, so its bodies go, but for one that a put still
+  // holds, which lets it go as it ends.
+  std::set<uint64_t> released;
+  for (const PageCacheOperation& operation : call.operations) {
+    const uint64_t body = operation.response.body;
+    if (operation.put && body != 0 && !put_bodies_.contains(body) &&
+        released.insert(body).second) {
+      SendBodyReleased(body);
+    }
+  }
 }
 
 void PageCacheStorage::OnOpen(PageCacheStorageCall call,
@@ -721,8 +738,16 @@ void PageCacheStorage::WantBody(PutBody& put_body, uint32_t most) {
   SendAnswer(answer);
 }
 
-void PageCacheStorage::ForgetPutBody(uint64_t body) {
+void PageCacheStorage::ReleasePutBody(uint64_t body) {
   put_bodies_.erase(body);
+  SendBodyReleased(body);
+}
+
+void PageCacheStorage::SendBodyReleased(uint64_t body) {
+  PageCacheStorageAnswer answer;
+  answer.op = CacheStorageAnswerOp::kBodyReleased;
+  answer.body = body;
+  SendAnswer(answer);
 }
 
 void PageCacheStorage::OnBodyPart(PageCacheStorageCall call, uint64_t context) {

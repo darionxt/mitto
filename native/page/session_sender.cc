@@ -271,10 +271,26 @@ std::optional<std::string> SessionSender::RouteCacheStorage(
                                  base::NumberToString(answer.body),
                                  ", which no put holds"});
           }
-          // A put whose context has gone, or that was dropped.
+          // A put whose context has gone, or whose body went.
           return std::nullopt;
         }
         host = found->second;
+        break;
+      }
+      case CacheStorageAnswerOp::kBodyReleased: {
+        const auto found = cache_storage_put_bodies_.find(answer.body);
+        if (found == cache_storage_put_bodies_.end()) {
+          if (answer.body > last_cache_storage_put_body_) {
+            return base::StrCat({"a release of Cache put body ",
+                                 base::NumberToString(answer.body),
+                                 ", which no put holds"});
+          }
+          // A put whose context has gone, or whose body went before.
+          return std::nullopt;
+        }
+        host = found->second;
+        // Nothing more is asked of it.
+        cache_storage_put_bodies_.erase(found);
         break;
       }
       case CacheStorageAnswerOp::kBodyData:

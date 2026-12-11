@@ -216,6 +216,181 @@ def test_a_frame_s_about_blank_comes_back_in_the_sandbox_that_the_frame_has_now(
     assert _evaluate(origin, script) == expected
 
 
+# A frame with no src, or with about:blank, which it commits at once as it is inserted, under a parent of img-src 'none',
+# and the URL of that about:blank. Its script waits for the frame's load and popstate events.
+_FIRST_ABOUT_BLANKS = [
+    pytest.param("", "about:blank", id="no-src"),
+    pytest.param("frame.src = 'about:blank';", "about:blank", id="about-blank"),
+    pytest.param("frame.src = 'about:blank?q';", "about:blank?q", id="query"),
+]
+_FIRST_ABOUT_BLANK = """
+  const event = (target, type) => new Promise((resolve) => target.addEventListener(type, resolve, {once: true}));
+  const frame = document.createElement('iframe');
+  SRC
+  document.body.appendChild(frame);
+  frame.contentDocument.open();
+  frame.contentDocument.close();
+"""
+
+
+@pytest.mark.parametrize(("src", "url"), _FIRST_ABOUT_BLANKS)
+@pytest.mark.usefixtures("page_program")
+def test_a_frame_s_about_blank_that_it_committed_at_once_comes_back_with_its_parent_s_origin_and_policies(
+    origin: str, src: str, url: str
+) -> None:
+    # The parent opens the about:blank that its frame committed at once, so that the frame's next document takes an
+    # entry of its own, and the frame comes back to the about:blank's entry from that document: a new about:blank of
+    # the parent's origin, held to its policy, as the frame's initial about:blank took them, whose navigation is a
+    # traversal's.
+    script = (
+        _FIRST_ABOUT_BLANK.replace("SRC", src)
+        + """
+      frame.contentWindow.location = location.origin + '/next';
+      await event(frame, 'load');
+      const next = [frame.contentDocument.URL, history.length];
+      history.back();
+      await event(frame, 'load');
+      return [next, access(frame), await image(frame.contentDocument), type(frame), history.length];
+    """
+    )
+    assert _evaluate(origin, script, "csp") == [
+        ["ORIGIN/next", 2],
+        f"same-origin {url}",
+        "img blocked",
+        "back_forward",
+        2,
+    ]
+
+
+@pytest.mark.parametrize(("src", "url"), _FIRST_ABOUT_BLANKS)
+@pytest.mark.usefixtures("page_program")
+def test_a_frame_s_about_blank_that_it_committed_at_once_is_made_again_for_its_own_entry(
+    origin: str, src: str, url: str
+) -> None:
+    # The parent opens the about:blank that its frame committed at once, which pushState() gives another entry, at the
+    # parent's URL. The frame has committed no navigation, so the traversal back to the about:blank's own entry makes
+    # it again, of the parent's origin and policy, as Chrome's browser does. That one has committed a navigation, and
+    # traversals between the two entries stay within it.
+    script = (
+        _FIRST_ABOUT_BLANK.replace("SRC", src)
+        + """
+      frame.contentWindow.kept = true;
+      frame.contentWindow.history.pushState(null, '', frame.contentWindow.location.href + '#o');
+      const pushed = [frame.contentDocument.URL, history.length];
+      history.back();
+      await event(frame, 'load');
+      const back = [frame.contentDocument.URL, frame.contentWindow.kept === true, access(frame),
+                    await image(frame.contentDocument), type(frame)];
+      frame.contentWindow.kept = true;
+      let popped = event(frame.contentWindow, 'popstate');
+      history.forward();
+      await popped;
+      const forward = [frame.contentDocument.URL, frame.contentWindow.kept === true];
+      popped = event(frame.contentWindow, 'popstate');
+      history.back();
+      await popped;
+      return [pushed, back, forward, [frame.contentDocument.URL, frame.contentWindow.kept === true, history.length]];
+    """
+    )
+    assert _evaluate(origin, script, "csp") == [
+        ["ORIGIN/page?csp#o", 2],
+        [url, False, f"same-origin {url}", "img blocked", "back_forward"],
+        ["ORIGIN/page?csp#o", True],
+        [url, True, 2],
+    ]
+
+
+@pytest.mark.usefixtures("page_program")
+def test_a_frame_s_initial_about_blank_at_a_fragment_is_made_again_for_its_own_entry(origin: str) -> None:
+    # The frame's element sends it to about:blank#start, a fragment of its initial about:blank, which takes the frame's
+    # entry. The frame's own script opens the document, which keeps its URL, and pushState() gives it an entry at
+    # about:blank#next. The frame has committed no navigation, so the traversal back makes about:blank#start again, of
+    # the parent's origin and policy, as Chrome's browser does.
+    script = """
+      const event = (target, type) => new Promise((resolve) => target.addEventListener(type, resolve, {once: true}));
+      const frame = document.createElement('iframe');
+      frame.src = 'about:blank#start';
+      document.body.appendChild(frame);
+      const pushed = event(window, 'message');
+      frame.contentWindow.setTimeout("document.open(); document.close(); window.kept = true;"
+                                     + "history.pushState(null, '', 'about:blank#next'); parent.postMessage('pushed', '*');");
+      await pushed;
+      const next = [frame.contentDocument.URL, history.length];
+      history.back();
+      await event(frame, 'load');
+      return [next, [frame.contentDocument.URL, frame.contentWindow.kept === true, access(frame),
+                     await image(frame.contentDocument), type(frame)]];
+    """
+    assert _evaluate(origin, script, "csp") == [
+        ["about:blank#next", 2],
+        ["about:blank#start", False, "same-origin about:blank#start", "img blocked", "back_forward"],
+    ]
+
+
+@pytest.mark.usefixtures("page_program")
+def test_a_frame_s_about_blank_that_it_committed_at_once_keeps_an_entry_at_another_url_within_itself(
+    origin: str,
+) -> None:
+    # The parent opens the about:blank that its frame committed at once, which pushState() gives entries at /a and /b.
+    # The frame has committed no navigation, and the about:blank made again could not be at /a, so the traversal back
+    # to /a stays within the document, where Chrome's browser loads /a as another document, a Known Gap. The traversal
+    # on to the about:blank's own entry makes it again, as Chrome's browser does.
+    script = (
+        _FIRST_ABOUT_BLANK.replace("SRC", "")
+        + """
+      frame.contentWindow.kept = true;
+      frame.contentWindow.history.pushState(null, '', location.origin + '/a');
+      frame.contentWindow.history.pushState(null, '', location.origin + '/b');
+      const popped = event(frame.contentWindow, 'popstate');
+      history.back();
+      await popped;
+      const back = [frame.contentDocument.URL, frame.contentWindow.kept === true, history.length];
+      history.back();
+      await event(frame, 'load');
+      return [back, [frame.contentDocument.URL, frame.contentWindow.kept === true, access(frame), type(frame)]];
+    """
+    )
+    assert _evaluate(origin, script, "csp") == [
+        ["ORIGIN/a", True, 3],
+        ["about:blank", False, "same-origin about:blank", "back_forward"],
+    ]
+
+
+@pytest.mark.usefixtures("page_program")
+def test_a_frame_under_an_about_blank_that_keeps_an_entry_within_itself_goes_to_its_own_entry(origin: str) -> None:
+    # The parent opens the about:blank that its frame committed at once, which pushState() gives an entry at /a. A frame
+    # under it goes to /next in that entry, and pushState() gives it one at /next#x, then the about:blank one at /b.
+    # Going back two entries keeps the about:blank within itself, at /a, a Known Gap where Chrome's browser loads /a as
+    # another document, so the traversal compares its frames too, as for any frame that stays within its document:
+    # the one under it goes back to /next within its own document, as that entry has it.
+    script = (
+        _FIRST_ABOUT_BLANK.replace("SRC", "")
+        + """
+      frame.contentWindow.kept = true;
+      frame.contentWindow.history.pushState(null, '', location.origin + '/a');
+      const inner = frame.contentDocument.createElement('iframe');
+      frame.contentDocument.body.append(inner);
+      inner.src = location.origin + '/next';
+      await event(inner, 'load');
+      inner.contentWindow.history.pushState(null, '', '#x');
+      frame.contentWindow.history.pushState(null, '', location.origin + '/b');
+      const before = [frame.contentDocument.URL, inner.contentWindow.location.href, history.length];
+      inner.contentWindow.kept = true;
+      const popped = event(frame.contentWindow, 'popstate');
+      const innerPopped = event(inner.contentWindow, 'popstate');
+      history.go(-2);
+      await popped;
+      await innerPopped;
+      return [before, [frame.contentDocument.URL, frame.contentWindow.kept === true,
+                       inner.contentWindow.location.href, inner.contentWindow.kept === true]];
+    """
+    )
+    assert _evaluate(origin, script, "csp") == [
+        ["ORIGIN/b", "ORIGIN/next#x", 4],
+        ["ORIGIN/a", True, "ORIGIN/next", True],
+    ]
+
+
 @pytest.mark.usefixtures("page_program")
 def test_a_frame_s_data_url_loads_again_with_an_opaque_origin_and_its_initiator_s_policies(origin: str) -> None:
     # The data: URL's document, of an opaque origin, takes the parent's img-src 'none' each time that it loads.

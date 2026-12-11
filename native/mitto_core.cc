@@ -1539,7 +1539,8 @@ std::unique_ptr<MittoSession> CreateSessionOnNetworkThread(
       base::ThreadPool::CreateSequencedTaskRunner({base::MayBlock()}),
       session->storage->blocking_task_runner());
   session->cache_storage_context = std::make_unique<CacheStorageContext>(
-      settings.storage_directory, *session->quota_manager);
+      settings.storage_directory, *session->quota_manager,
+      settings.failed_cache_puts);
   session->indexed_db_context = std::make_unique<IndexedDbContext>(
       *session->quota_manager, settings.storage_directory,
       session->storage->blocking_task_runner());

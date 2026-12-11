@@ -75,6 +75,10 @@ struct SessionSettings {
   // tests only.
   int refused_connects = 0;
 
+  // The URLs, without a fragment, whose Cache API puts fail with a storage
+  // error, as a write that the backend refuses would. For tests only.
+  std::set<std::string> failed_cache_puts;
+
   // What rtt and downlink are worked out from on each hop, or nothing, which
   // leaves the values of their lines.
   std::optional<NetworkQuality> network_quality;

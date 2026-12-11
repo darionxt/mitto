@@ -234,12 +234,14 @@ CacheStorageCache::CacheStorageCache(std::u16string cache_name,
                                      base::FilePath path,
                                      CacheStorageQuota& quota,
                                      Observer* observer,
-                                     int64_t cache_padding)
+                                     int64_t cache_padding,
+                                     const std::set<std::string>& failed_puts)
     : cache_name_(std::move(cache_name)),
       cache_name_utf8_size_(base::UTF16ToUTF8(cache_name_).size()),
       path_(std::move(path)),
       quota_(quota),
       observer_(observer),
+      failed_puts_(failed_puts),
       cache_padding_(cache_padding) {
   InitBackend();
 }
@@ -851,6 +853,10 @@ void CacheStorageCache::PutDidCreateEntry(std::unique_ptr<PutContext> put,
   const std::string serialized = SerializeCacheMetadata(metadata);
   auto buffer = base::MakeRefCounted<net::StringIOBuffer>(serialized);
   const int expected = buffer->size();
+  if (put->response.body_size == 0 && PutFails(*put)) {
+    PutDidWriteHeaders(std::move(put), expected, net::ERR_FAILED);
+    return;
+  }
   disk_cache::Entry* const entry = put->entry.get();
   auto [first, second] = base::SplitOnceCallback(
       base::BindOnce(&CacheStorageCache::PutDidWriteHeaders,
@@ -910,6 +916,10 @@ void CacheStorageCache::PutDidReadBody(std::unique_ptr<PutContext> put,
   }
   auto buffer = base::MakeRefCounted<net::StringIOBuffer>(std::move(*bytes));
   const int expected = buffer->size();
+  if (put->written == 0 && PutFails(*put)) {
+    PutDidWriteBody(std::move(put), expected, net::ERR_FAILED);
+    return;
+  }
   const int64_t offset = static_cast<int64_t>(put->written);
   const bool last = put->written + expected == put->response.body_size;
   disk_cache::Entry* const entry = put->entry.get();
@@ -950,6 +960,11 @@ void CacheStorageCache::PutComplete(std::unique_ptr<PutContext> put,
     return;
   }
   UpdateCacheSize(base::BindOnce(std::move(callback), error));
+}
+
+bool CacheStorageCache::PutFails(const PutContext& put) const {
+  return !failed_puts_->empty() &&
+         failed_puts_->contains(NormalizeCacheUrl(put.request.url).spec());
 }
 
 void CacheStorageCache::Delete(BatchOperation operation,

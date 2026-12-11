@@ -56,9 +56,13 @@ struct CacheStorageContext::Key {
   Key(StorageQuota& session_quota,
       const std::string& storage_key,
       base::FilePath directory,
-      scoped_refptr<base::SequencedTaskRunner> file_runner)
+      scoped_refptr<base::SequencedTaskRunner> file_runner,
+      const std::set<std::string>& failed_puts)
       : quota(session_quota, storage_key),
-        caches(std::move(directory), quota, std::move(file_runner)) {}
+        caches(std::move(directory),
+               quota,
+               std::move(file_runner),
+               failed_puts) {}
 
   KeyQuota quota;
   CacheStorage caches;
@@ -66,12 +70,14 @@ struct CacheStorageContext::Key {
 
 CacheStorageContext::CacheStorageContext(
     std::optional<base::FilePath> directory,
-    StorageQuota& quota)
+    StorageQuota& quota,
+    std::set<std::string> failed_puts)
     : directory_(std::move(directory)),
       quota_(quota),
       file_runner_(base::ThreadPool::CreateSequencedTaskRunner(
           {base::MayBlock(), base::TaskPriority::USER_VISIBLE,
-           base::TaskShutdownBehavior::BLOCK_SHUTDOWN})) {
+           base::TaskShutdownBehavior::BLOCK_SHUTDOWN})),
+      failed_puts_(std::move(failed_puts)) {
   quota_->RegisterClient(*this);
 }
 
@@ -88,7 +94,7 @@ CacheStorage& CacheStorageContext::ForKey(const std::string& storage_key) {
                       .AppendASCII(KeyDirectoryName(storage_key));
     }
     key = std::make_unique<Key>(*quota_, storage_key, std::move(directory),
-                                file_runner_);
+                                file_runner_, failed_puts_);
   }
   return key->caches;
 }
