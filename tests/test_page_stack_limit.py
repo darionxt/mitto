@@ -139,6 +139,18 @@ AT_THE_LIMIT = {
         " typeof media.matchMedium].join('|')",
         "value: [object StyleMedia]|1|false|undefined|function",
     ),
+    # Each read is a statement of its own, so that the deepest catch makes no call between them, and the context's room
+    # for its interface objects grows there. The last value lists those that are missing.
+    "every interface object of the window read first at the stack limit is made": (
+        "const names = Object.getOwnPropertyNames(window).filter((name) => /^[A-Z]/.test(name));"
+        " const state = { caught: 0 };"
+        " state.f = new Function('state', 'return () => { try { state.f(); } catch { state.caught++; '"
+        " + names.map((name) => 'typeof ' + name + ';').join(' ') + ' } };')(state);"
+        " state.f();"
+        " return [state.caught, names.length > 500, names.every((name) => typeof window[name] !== 'undefined'),"
+        " names.filter((name) => typeof window[name] === 'undefined').join(',')].join('|')",
+        "value: 1|true|true|",
+    ),
     "the first wrapper of an interface made at the stack limit has its interface's prototype": (
         "let element; let out = 'unreached'; let caught = 0;"
         " const f = () => { try { f(); } catch { caught++;"
