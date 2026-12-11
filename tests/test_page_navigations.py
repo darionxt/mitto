@@ -749,43 +749,55 @@ def test_a_frame_s_document_of_no_response_gets_pagereveal(session: mitto.Sessio
     server.page("/next", "<p>next")
     url = server.page("/", "<body>")
     script = """(async () => {
-      const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       const seen = [];
-      onmessage = (event) => seen.push(event.data);
-      const listen = (frame, name) => frame.contentWindow.addEventListener('pagereveal', () => seen.push(name));
+      const waiting = [];
+      const note = (what) => {
+        seen.push(what);
+        waiting.splice(0).forEach((check) => check());
+      };
+      // Resolves once `what` has been seen, at once if it has.
+      const heard = (what) => new Promise((resolve) => {
+        const check = () => (seen.includes(what) ? resolve() : waiting.push(check));
+        check();
+      });
+      const loaded = (frame) => new Promise((resolve) => frame.addEventListener('load', resolve, {once: true}));
+      onmessage = (event) => note(event.data);
+      const listen = (frame, name) => frame.contentWindow.addEventListener('pagereveal', () => note(name));
       const counting = (name) =>
         '<script>let n = 0; onpagereveal = () => parent.postMessage("' + name + ' " + (++n), "*");<\\/script>';
       const s = document.createElement('iframe');
       s.srcdoc = counting('srcdoc');
       document.body.appendChild(s);
-      await wait(400);
+      await heard('srcdoc 1');
       const b = document.createElement('iframe');
       b.src = 'about:blank';
       document.body.appendChild(b);
       listen(b, 'synchronous about:blank');
-      await wait(400);
+      await heard('synchronous about:blank');
       const replaced = document.createElement('iframe');
       document.body.appendChild(replaced);
       replaced.srcdoc = counting('srcdoc in its place');
-      await wait(400);
+      await heard('srcdoc in its place 1');
       const a = document.createElement('iframe');
       a.src = '/next';
       document.body.appendChild(a);
-      await wait(400);
+      await loaded(a);
       a.onload = () => listen(a, 'about:blank');
       a.src = 'about:blank';
-      await wait(400);
+      await heard('about:blank');
       a.onload = null;
       a.src = '/next';
-      await wait(400);
+      await loaded(a);
       a.onload = () => listen(a, 'about:blank again');
       history.back();
-      await wait(800);
+      await heard('about:blank again');
+      // Two more frames of the page, in which a second pagereveal of any of them would come.
+      for (let i = 0; i < 2; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
       return seen;
     })()"""
 
     with _open_page(session, url) as page:
-        assert page.evaluate(script) == [
+        assert page.evaluate(script, timeout=_TIMEOUT_SECONDS) == [
             "srcdoc 1",
             "synchronous about:blank",
             "srcdoc in its place 1",
