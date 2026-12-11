@@ -177,6 +177,12 @@ void PageRequests::DropResourceTiming(uint64_t number) {
   }
 }
 
+void PageRequests::DropResourceTimingUnlessFailed(uint64_t number) {
+  if (std::optional<Timed>& timed = open_[number].timed) {
+    timed->entry_only_if_failed = true;
+  }
+}
+
 uint64_t PageRequests::StartWorkerScript(PageRequest request,
                                          Client& client,
                                          std::string_view entry_url) {
@@ -218,6 +224,21 @@ uint64_t PageRequests::StartTraversal(
   open_[number].navigation = true;
   open_[number].frame_browsing_instance = frame_browsing_instance;
   open_[number].may_restore = traversal.stored_document != kNoDocument;
+  return number;
+}
+
+uint64_t PageRequests::StartLocalTraversal(uint64_t document,
+                                           uint64_t record,
+                                           std::string_view url,
+                                           Client& client) {
+  const uint64_t number = sender_->SendRequest(
+      document,
+      [&](uint64_t number) {
+        return EncodeLocalTraversal(document, record, url, number);
+      },
+      route_);
+  open_[number].client = &client;
+  open_[number].local_traversal = true;
   return number;
 }
 
@@ -284,6 +305,10 @@ constexpr int kTimedOut = -7;
 // net::ERR_BLOCKED_BY_CLIENT, what a redirect that an access check refuses
 // ends with, as ResourceError::CancelledDueToAccessCheckError().
 constexpr int kBlockedByClient = -20;
+// net::OK and net::ERR_ABORTED, the ends of a local traversal: it commits, or
+// goes nowhere.
+constexpr int kNetOk = 0;
+constexpr int kNetErrorAborted = -3;
 
 // How often a wait that has both an end and a deadline looks at the first.
 constexpr base::TimeDelta kAbortCheckInterval = base::Milliseconds(10);
@@ -870,6 +895,11 @@ void PageRequests::ProcessResponseStarted(const PageResponseStarted& response) {
                               base::NumberToString(response.number)}));
     return;
   }
+  if (open->local_traversal) {
+    refuse_.Run(base::StrCat({"a response of local traversal ",
+                              base::NumberToString(response.number)}));
+    return;
+  }
   // A navigation's response comes after its agent cluster request, at its
   // URL, and none comes of one that the Session refused.
   if (open->navigation &&
@@ -1026,7 +1056,7 @@ void PageRequests::OnRedirect(const PageRedirect& redirect) {
   if (!open) {
     return;
   }
-  if (open->navigation || open->started) {
+  if (open->navigation || open->local_traversal || open->started) {
     refuse_.Run(base::StrCat({"a redirect of request ",
                               base::NumberToString(redirect.number),
                               ", which follows none"}));
@@ -1104,6 +1134,15 @@ void PageRequests::ProcessResponseEnded(const PageResponseEnded& ended) {
   if (!open) {
     return;
   }
+  // A local traversal commits, or goes nowhere for a record that the Session
+  // let go of.
+  if (open->local_traversal && ended.net_error != kNetOk &&
+      ended.net_error != kNetErrorAborted) {
+    refuse_.Run(base::StrCat(
+        {"an end of local traversal ", base::NumberToString(ended.number),
+         " with net error ", base::NumberToString(ended.net_error)}));
+    return;
+  }
   Client* const client = open->client;
   std::optional<Timed> timed = std::move(open->timed);
   open_.erase(ended.number);
@@ -1111,6 +1150,7 @@ void PageRequests::ProcessResponseEnded(const PageResponseEnded& ended) {
   // end, so that a script sees its own. A request that the Session refused
   // before it started never loaded, as Blink fails such a fetch first.
   if (timed && ended.completion_time != 0 &&
+      !(timed->entry_only_if_failed && ended.net_error == 0) &&
       (!timed->worker_script || WorkerScriptLoaded(*timed, ended))) {
     AddResourceTiming(*timed, TicksOf(ended.completion_time), &ended);
   }

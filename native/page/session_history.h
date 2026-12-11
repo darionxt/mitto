@@ -79,6 +79,44 @@
 
 namespace mitto {
 
+// What a frame's document that the Page made without the network took as its
+// navigation started, which a traversal to the frame's entry of it gives a
+// document again, as Chrome's FrameNavigationEntry keeps the initiator's base
+// URL and origin and the policy container that the document took.
+class LocalDocumentState final : public base::RefCounted<LocalDocumentState> {
+ public:
+  LocalDocumentState(GURL about_base_url,
+                     std::optional<NavigationRequest> request,
+                     std::optional<network::ContentSecurityPolicy> required_csp,
+                     bool response_sandboxed);
+
+  LocalDocumentState(const LocalDocumentState&) = delete;
+  LocalDocumentState& operator=(const LocalDocumentState&) = delete;
+
+  // The about base URL of an about:blank's or a srcdoc's document, as Chrome's
+  // FrameNavigationEntry keeps its initiator_base_url: empty for any other.
+  const GURL& about_base_url() const { return about_base_url_; }
+  // For an about:blank's, a data: URL's or a blob: URL's, the navigation's
+  // request as it started, with what it took of its initiator, holding no
+  // Blob and no body: none for a srcdoc's, which takes its parent's now.
+  const std::optional<NavigationRequest>& request() const { return request_; }
+  // The policy that CSP Embedded Enforcement required of it then.
+  const std::optional<network::ContentSecurityPolicy>& required_csp() const {
+    return required_csp_;
+  }
+  // Whether an about:blank's took the sandbox of its initiator's response.
+  bool response_sandboxed() const { return response_sandboxed_; }
+
+ private:
+  friend class base::RefCounted<LocalDocumentState>;
+  ~LocalDocumentState();
+
+  const GURL about_base_url_;
+  const std::optional<NavigationRequest> request_;
+  const std::optional<network::ContentSecurityPolicy> required_csp_;
+  const bool response_sandboxed_;
+};
+
 // What one frame shows at one entry, which entries that the frame did not
 // change share, as Chrome's FrameNavigationEntry is shared.
 class FrameNavigationEntry final
@@ -90,7 +128,8 @@ class FrameNavigationEntry final
       url::Origin origin,
       uint64_t record,
       bool same_document_entry,
-      PageReferrerPolicy referrer_policy = PageReferrerPolicy::kDocument);
+      PageReferrerPolicy referrer_policy = PageReferrerPolicy::kDocument,
+      scoped_refptr<const LocalDocumentState> local_state = nullptr);
 
   FrameNavigationEntry(const FrameNavigationEntry&) = delete;
   FrameNavigationEntry& operator=(const FrameNavigationEntry&) = delete;
@@ -111,6 +150,16 @@ class FrameNavigationEntry final
   // The policy that the record's Referer goes with for the entry: for one
   // that a navigation within the document made, the document's policy then.
   PageReferrerPolicy referrer_policy() const { return referrer_policy_; }
+  // What a frame's document that the Page made without the network took as
+  // its navigation started, which a traversal to the entry gives a document
+  // again: none for any other.
+  const scoped_refptr<const LocalDocumentState>& local_state() const {
+    return local_state_;
+  }
+  // Its about base URL, empty for none.
+  const GURL& about_base_url() const {
+    return local_state_ ? local_state_->about_base_url() : GURL::EmptyGURL();
+  }
 
   // UpdateEntry(): a commit that adds no entry changes the entry where it is,
   // so that each entry that shares it shows the change, as Chrome's
@@ -120,7 +169,8 @@ class FrameNavigationEntry final
               url::Origin origin,
               uint64_t record,
               bool same_document_entry,
-              PageReferrerPolicy referrer_policy);
+              PageReferrerPolicy referrer_policy,
+              scoped_refptr<const LocalDocumentState> local_state);
 
  private:
   friend class base::RefCounted<FrameNavigationEntry>;
@@ -132,6 +182,7 @@ class FrameNavigationEntry final
   uint64_t record_;
   bool same_document_entry_;
   PageReferrerPolicy referrer_policy_;
+  scoped_refptr<const LocalDocumentState> local_state_;
 };
 
 class SessionHistory final {
@@ -272,7 +323,8 @@ class SessionHistory final {
       int64_t traversed_item_sequence_number,
       std::optional<size_t> traversed_index,
       bool from_initial_empty_document,
-      const GURL& url);
+      const GURL& url,
+      scoped_refptr<const LocalDocumentState> local_state);
   // DidCommitSameDocumentNavigation() for the document of frame `frame_id`.
   void DidCommitFrameSameDocumentNavigation(
       uint64_t frame_id,
@@ -282,7 +334,8 @@ class SessionHistory final {
       FrameLoadType type,
       uint64_t record,
       PageReferrerPolicy referrer_policy,
-      std::optional<size_t> traversed_index);
+      std::optional<size_t> traversed_index,
+      scoped_refptr<const LocalDocumentState> local_state);
   // Frame `frame_id` committed Chrome's error page for its traversal to
   // `entry`, of the entry at `traversed_index`, or else of the entry that
   // holds `entry`'s item, whose request failed: that entry becomes the

@@ -591,6 +591,15 @@ class PageHost final : public PageChannel::Delegate {
   // an entry's navigation.
   void OnTraversalRequest(const PageTraversalRequest& traversal,
                           uint64_t document);
+  // A traversal of document `document`'s frame to the entry of document
+  // `record_id`, an about:blank's, a data: URL's or a blob: URL's, at
+  // `url_spec` (type 72 of kind 7), which commits a document as that one's
+  // navigation did, with what the library kept of it, once the library
+  // answers `number` with net::OK.
+  void OnLocalTraversal(uint64_t document,
+                        uint64_t record_id,
+                        const std::string& url_spec,
+                        uint64_t number);
   // Records that no entry of the session history holds any more.
   void OnRecordsReleased(const std::vector<uint64_t>& records);
   // The Page's back/forward cache keeps the top-level document `document`,
@@ -1240,6 +1249,10 @@ class PageHost final : public PageChannel::Delegate {
     // The policy that CSP Embedded Enforcement requires a frame's document to
     // enforce, as it started, which the document keeps.
     std::optional<network::ContentSecurityPolicy> required_csp;
+    // Whether a traversal to the entry of a document that the Page made
+    // started it (type 72 of kind 7), from what the library kept of that
+    // document, whose source the new one has.
+    bool traversal = false;
   };
   std::map<uint64_t, AboutBlankNavigation> about_blank_navigations_;
   // The responses of the scripts of workers that the Page has and has not
@@ -1353,6 +1366,27 @@ class PageHost final : public PageChannel::Delegate {
     // repeats it as, as Chrome's controller takes the destination from the
     // frame's element.
     PageRequestKind kind = PageRequestKind::kIframe;
+    // Whether the bound let go of one of `same_document_urls`.
+    bool same_document_urls_dropped = false;
+    // For a frame's document that the Page made without the network, an
+    // about:blank's, a data: URL's or a blob: URL's, what a traversal to its
+    // entry (type 72 of kind 7) commits a document with again, as Chrome's
+    // FrameNavigationEntry keeps the initiator's origin and the policy
+    // container that the document took: none for a response's.
+    struct LocalDocument {
+      // kAboutBlank, kDataUrl or kBlobUrl, which says the document's source.
+      PageLocalNavigationKind kind = PageLocalNavigationKind::kAboutBlank;
+      // The initiator's, which a data: URL's opaque origin is made for.
+      url::Origin origin;
+      CrossOriginEmbedderPolicy coep;
+      DocumentIsolationPolicy dip;
+      GURL cookie_url;
+      bool response_sandboxed_origin = false;
+      // Those that it took, its required policy last.
+      std::vector<network::ContentSecurityPolicy> policies;
+      std::optional<network::ContentSecurityPolicy> required_csp;
+    };
+    std::optional<LocalDocument> local;
   };
   std::map<uint64_t, NavigationRecord> records_;
   // What a traversal to the entry of a frame's error page repeats, as
@@ -1373,6 +1407,12 @@ class PageHost final : public PageChannel::Delegate {
   // session history may go back to, until the Page releases it, the oldest
   // first past a bound.
   void KeepRecord(uint64_t document, std::optional<NavigationRecord> record);
+  // The record of a frame's document under `parent` that `started` commits,
+  // an about:blank's, a data: URL's or a blob: URL's, before it takes what
+  // `started` holds: none for a top-level document's.
+  static std::optional<NavigationRecord> LocalRecordOf(
+      const AboutBlankNavigation& started,
+      uint64_t parent);
   // Keeps, for the error page that the failure of `request`, the frame's
   // navigation that `frame` stands for, commits, what a traversal to its
   // entry repeats: the request as it went first.

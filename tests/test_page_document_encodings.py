@@ -569,11 +569,11 @@ def script_index(url: str) -> int:
 
 def _requested_url(payload: bytes) -> tuple[int, str]:
     """The number and the URL of a Request, after the ID of its document, without its fragment, which never reaches a
-    server. The URL comes after the number, the kind, the flags, seven bytes of modes, policy and priority, and the
-    target."""
+    server. The URL comes after the number, the kind, the flags, seven bytes of modes, policy and priority, the byte
+    of what it allows of the cache, and the target."""
     number = struct.unpack("<Q", payload[8:16])[0]
-    (size,) = struct.unpack("<I", payload[33:37])
-    url = payload[37 : 37 + size].decode()
+    (size,) = struct.unpack("<I", payload[34:38])
+    url = payload[38 : 38 + size].decode()
     return number, url.split("#", 1)[0]
 
 

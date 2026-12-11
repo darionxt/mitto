@@ -1022,6 +1022,8 @@ class RequestJob final : public net::URLRequest::Delegate,
         static_cast<int64_t>(request_->GetTotalReceivedBytes().InBytes());
     event.validated = response_info.cache_entry_status ==
                       net::HttpResponseInfo::CacheEntryStatus::ENTRY_VALIDATED;
+    event.async_revalidation_requested =
+        response_info.async_revalidation_requested;
     event.response_time = response_info.response_time;
     event.method = options_.method;
     event.first_request_start = first_request_start_;

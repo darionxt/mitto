@@ -940,6 +940,8 @@ v8::Local<v8::Promise> ExecutionContext::Fetch(
   data.keepalive = request->keepalive();
   data.cache_mode = request->cache_mode();
   data.redirect_mode = request->redirect_mode();
+  // FetchManager::Loader::PerformHTTPFetch(): SetUseStreamOnResponse().
+  data.use_stream_on_response = true;
   // FetchManager::Loader::PerformHTTPFetch(): SetFetchIntegrity().
   data.expected_public_keys = ExpectedPublicKeysOf(
       ParseIntegrityAttribute(request->integrity(), /*messages=*/nullptr));

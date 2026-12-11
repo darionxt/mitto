@@ -7,7 +7,7 @@ import threading
 import zlib
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
 
 from tests.local_server import QuietServer
 
@@ -41,7 +41,10 @@ class Route:
     """What the server answers for one path. With `hold`, it answers only once that is set. With `read_hold`, it reads the
     first 64 KiB of a request's body, and the rest only once that is set. With `bodies`, each request takes the next of
     them, in the order the requests came, and `body` once none is left. It sets `written` once it has written a body
-    whole."""
+    whole. With `etag`, it sends that ETag, and answers a request whose If-None-Match names it with a 304 and no body.
+    With `body_hold`, it writes the first half of a body, sets `half_written`, and the rest only once `body_hold` is
+    set. With `revalidation_fails`, a request with an If-None-Match fails: "at once" closes the connection before any
+    answer, and "mid-body" closes it halfway through the body of a 200."""
 
     body: bytes = b""
     status: int = 200
@@ -50,6 +53,10 @@ class Route:
     read_hold: threading.Event | None = None
     bodies: list[bytes] = field(default_factory=list[bytes])
     written: threading.Event | None = None
+    etag: str | None = None
+    body_hold: threading.Event | None = None
+    half_written: threading.Event | None = None
+    revalidation_fails: Literal["at once", "mid-body"] | None = None
 
 
 class RecordingServer:
@@ -76,14 +83,34 @@ class RecordingServer:
                     server.client_ports.append((self.path, self.client_address[1]))
                     server.requested.notify_all()
                     route = server.routes.get(self.path, Route(b"not here", 404, [("Content-Type", "text/plain")]))
-                    body = route.bodies.pop(0) if route.bodies else route.body
+                    if_none_match = self.headers.get("If-None-Match")
+                    fails = route.revalidation_fails if if_none_match is not None else None
+                    not_modified = fails is None and route.etag is not None and if_none_match == route.etag
+                    body = b"" if not_modified else route.bodies.pop(0) if route.bodies else route.body
+                if fails == "at once":
+                    self.close_connection = True
+                    return
                 if route.hold is not None:
                     route.hold.wait(TIMEOUT_SECONDS)
-                self.send_response(route.status)
+                self.send_response(304 if not_modified else route.status)
                 for name, value in route.headers:
                     self.send_header(name, value)
-                self.send_header("Content-Length", str(len(body)))
+                if route.etag is not None:
+                    self.send_header("ETag", route.etag)
+                if not not_modified:
+                    self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
+                if body and (fails == "mid-body" or route.body_hold is not None):
+                    self.wfile.write(body[: len(body) // 2])
+                    self.wfile.flush()
+                    if fails == "mid-body":
+                        self.close_connection = True
+                        return
+                    assert route.body_hold is not None
+                    if route.half_written is not None:
+                        route.half_written.set()
+                    route.body_hold.wait(TIMEOUT_SECONDS)
+                    body = body[len(body) // 2 :]
                 self.wfile.write(body)
                 if route.written is not None:
                     route.written.set()

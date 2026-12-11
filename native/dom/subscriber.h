@@ -63,6 +63,9 @@ class Subscriber final : public bindings::ScriptWrappable {
   // `script_state`.
   void Error(ExecutionContext* script_state, v8::Local<v8::Value> error);
   void Complete(ExecutionContext* script_state);
+  // addTeardown() with a callback that the Page made, as finally() adds the
+  // same one to each of its subscriptions.
+  void AddTeardown(ObservableCallback* teardown);
 
   // Adds `observer` of another subscribe() to this active subscription, which
   // `signal`, if given, unsubscribes, or does nothing if it has aborted.

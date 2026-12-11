@@ -225,6 +225,31 @@
     "Mixed Content: The page at 'https://a.test:S/style' was loaded over HTTPS, but requested an insecure stylesheet 'http://b.test:H/s.css?n=style'. This request has been blocked; the content must be served over HTTPS."
    ]
   },
+  "track": {
+   "said": [
+    "load",
+    "track error"
+   ],
+   "asked": [],
+   "console": [
+    "Mixed Content: The page at 'https://a.test:S/track' was loaded over HTTPS, but requested an insecure Text Track 'http://b.test:H/t.vtt?n=track'. This request has been blocked; the content must be served over HTTPS."
+   ]
+  },
+  "track-upgrades": {
+   "said": [
+    "load",
+    "track load"
+   ],
+   "asked": [
+    [
+     "tls",
+     "GET",
+     "b.test:S",
+     "/t.vtt?n=track-upgrades"
+    ]
+   ],
+   "console": []
+  },
   "beacon": {
    "said": [
     "beacon false",

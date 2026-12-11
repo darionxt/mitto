@@ -18,7 +18,7 @@ import socket
 import struct
 import subprocess
 import sys
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -828,6 +828,8 @@ _REDIRECT = 320
 _BODY_WINDOW = 64 * 1024
 _SCRIPT_KIND = 1
 _FAVICON_KIND = 12
+# The Kinds of a navigation and of a frame's, which never take a stale response.
+_NAVIGATION_KINDS = frozenset({3, 11, 20, 21})
 _DOCUMENT_URL = "http://www.example.test/page"
 # A document of a potentially trustworthy origin, for what Web IDL's [SecureContext] puts behind one, which the Page's
 # first document, about:blank with an opaque origin, is not, as in Chrome.
@@ -860,19 +862,24 @@ def _request(
     source_location: tuple[int, int] = (0, 0),
     upgrade_if_insecure: bool = False,
     ping_from: bool = False,
+    allows_stale: bool | None = None,
 ) -> bytes:
     """The payload of a Request of the navigation's document: its number, Kind, flags, mode (same-origin, `mode`, or the
     kind's own), credentials mode, referrer policy and priority, the kind's own incremental, the default cache and
-    redirect modes, no target, its URL, method, lines and referrer, the public keys that its integrity metadata expects,
-    each after its size, no form submission, a source location of `source_url` at `source_location`'s line and column,
-    whether the Session upgrades its redirects to `http:` URLs, whether it sends Ping-From, and its body, if it has
-    one."""
+    redirect modes, whether it allows a stale response (by default as any GET but a navigation's), no target, its URL,
+    method, lines and referrer, the public keys that its integrity metadata expects, each after its size, no form
+    submission, a source location of `source_url` at `source_location`'s line and column, whether the Session upgrades
+    its redirects to `http:` URLs, whether it sends Ping-From, and its body, if it has one."""
+    if allows_stale is None:
+        allows_stale = method == "GET" and kind not in _NAVIGATION_KINDS
     has_body = b"\x00" if body is None else b"\x01" + body
     keys = bytes([len(expected_public_keys)]) + b"".join(bytes([len(key)]) + key for key in expected_public_keys)
     return (
         _DOCUMENT
         + struct.pack("<QBB", number, kind, flags)
-        + struct.pack("<BBBBBBBQ", 2 if same_origin else mode, credentials, referrer_policy, priority, 0, 0, 0, 0)
+        + struct.pack(
+            "<BBBBBBBBQ", 2 if same_origin else mode, credentials, referrer_policy, priority, 0, 0, 0, allows_stale, 0
+        )
         + _sized(url.encode())
         + _sized(method.encode())
         + _sized(headers.encode())
@@ -896,12 +903,24 @@ def _timing(
     padding: int = 0,
     *,
     posted: int = 0,
+    async_revalidation_requested: int = 0,
 ) -> bytes:
     """The Performance Timeline's part of a response: //net's ten times of its last hop, its six flags (socket reused,
-    TAO passed, validated, cross-origin redirect, Critical-CH restart, opaque) and whether its last hop was a POST, the
-    bytes that had come, its redirects, and when its first hop started, its last redirect ended and the navigation
-    restarted for Critical-CH. Then an opaque response's padding."""
-    return struct.pack("<10q7BqI3qq", *times, *flags, posted, received_bytes, redirect_count, *ends, padding)
+    TAO passed, validated, cross-origin redirect, Critical-CH restart, opaque), whether its last hop was a POST and
+    whether the HTTP cache asked for its stale revalidation, the bytes that had come, its redirects, and when its first
+    hop started, its last redirect ended and the navigation restarted for Critical-CH. Then an opaque response's
+    padding."""
+    return struct.pack(
+        "<10q8BqI3qq",
+        *times,
+        *flags,
+        posted,
+        async_revalidation_requested,
+        received_bytes,
+        redirect_count,
+        *ends,
+        padding,
+    )
 
 
 def _agent_cluster_request(number: int, url: str, value: int = 0) -> bytes:
@@ -1413,11 +1432,11 @@ def test_a_fetch_that_a_worker_starts_as_it_closes_reaches_the_session_before_th
         elif message_type == _WORKER_STARTED:
             seen.append(("started", context))
         elif message_type == _REQUEST and context != _DOCUMENT:
-            # Its URL, method, lines and referrer follow its number, Kind, flags and the 15 bytes of its mode and the
+            # Its URL, method, lines and referrer follow its number, Kind, flags and the 16 bytes of its mode and the
             # rest, each with its size, then its count of expected public keys, none here, no form submission, no
             # source location, no upgrade and no Ping-From, whether it has a body, and the body.
             fields: list[bytes] = []
-            at = 33
+            at = 34
             for _ in range(4):
                 size = struct.unpack_from("<I", payload, at)[0]
                 fields.append(payload[at + 4 : at + 4 + size])
@@ -1794,14 +1813,14 @@ def test_a_fetch_whose_body_fills_a_frame_after_its_documents_id_is_sent_and_one
     script = "fetch('/upload', {{method: 'POST', body: new Uint8Array({})}}).then(() => 'sent', error => String(error))"
 
     # What the frame holds beside the body: the document's ID, the number, the kind, the flags, seven bytes of modes,
-    # policy and priority, and the target, then the URL, the method, the header lines and the referrer, each after its
+    # policy and priority, the byte of what it allows of the cache, and the target, then the URL, the method, the header lines and the referrer, each after its
     # size, the count of expected public keys, none here, the form byte, the size of an empty source URL, its line and
     # column, the upgrade byte, the Ping-From byte, and the byte that says a body follows.
     session.send(_EVALUATE, struct.pack("<Q", 1) + script.format(1).encode())
     message_type, payload = session.receive()
     assert message_type == _REQUEST
     (number,) = struct.unpack_from("<Q", payload, 8)
-    offset = 33
+    offset = 34
     for _ in range(4):
         (size,) = struct.unpack_from("<I", payload, offset)
         offset += 4 + size
@@ -2792,6 +2811,528 @@ def test_a_page_takes_mixed_content_of_a_frames_navigation_only_until_its_end(se
         )
 
 
+_ABOUT_BLANK_NAVIGATION = 72
+_RECORDS_RELEASED = 281
+# The kinds of type 72: a data: URL, the end of one that waited, a blob: URL, one that names no Blob, and a traversal.
+_LOCAL_DATA_URL = 1
+_LOCAL_ENDED = 2
+_LOCAL_BLOB_URL = 3
+_LOCAL_BLOB_URL_NOT_FOUND = 5
+_LOCAL_TRAVERSAL = 7
+_ABOUT_BLANK_SOURCE = 2
+_DATA_URL_SOURCE = 5
+_ERROR_PAGE_SOURCE = 4
+
+
+def _local_traversal(session: _Session) -> tuple[int, int, list[int]]:
+    """Start the Page with a frame that goes to two data: URLs, then back to the first, a document that the Page made,
+    and return the number of the traversal's type 72 of kind 7, the record that it names, and the kinds of the type 72
+    messages before it."""
+    session.start()
+    _loaded(session)
+    script = """
+      (async () => {
+        const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+        window.f = document.createElement('iframe');
+        document.body.append(f);
+        f.src = 'data:text/html,a';
+        await wait(200);
+        f.src = 'data:text/html,b';
+        await wait(200);
+        history.back();
+        await wait(200);
+        return history.length;
+      })()
+    """
+    session.send(_EVALUATE, struct.pack("<Q", 1) + script.encode())
+    kinds: list[int] = []
+    traversal: tuple[int, int] | None = None
+    while True:
+        message_type, payload = session.receive()
+        if message_type == _ABOUT_BLANK_NAVIGATION:
+            kind = payload[16]
+            if kind == _LOCAL_TRAVERSAL:
+                assert payload[17:21] == bytes(4)
+                assert payload[21:-8] == b"data:text/html,a"
+                traversal = (
+                    struct.unpack_from("<Q", payload, len(payload) - 8)[0],
+                    struct.unpack_from("<Q", payload, 8)[0],
+                )
+            else:
+                kinds.append(kind)
+        elif message_type == _EVALUATED:
+            assert payload == struct.pack("<QB", 1, 0) + b"2", payload
+            break
+        else:
+            # The frame's documents load too.
+            assert message_type in {_CONSOLE, _KNOWN_GAP, _LOADED}, message_type
+    assert traversal is not None
+    return *traversal, kinds
+
+
+def _messages_until(
+    session: _Session,
+    call: int,
+    script: str,
+    done: Callable[[list[tuple[int, bytes]]], bool] = lambda _: True,
+) -> tuple[str, list[tuple[int, bytes]]]:
+    """Run `script` as `call`, and return its result as JSON once it has come and `done` holds of the messages that
+    came meanwhile, but for the frames' loads and the records that the Page releases, with those messages."""
+    session.send(_EVALUATE, struct.pack("<Q", call) + script.encode())
+    seen: list[tuple[int, bytes]] = []
+    result: str | None = None
+    while result is None or not done(seen):
+        message_type, payload = session.receive()
+        if message_type == _EVALUATED:
+            assert payload[:9] == struct.pack("<QB", call, 0), payload
+            result = payload[9:].decode()
+        elif message_type not in {_LOADED, _RECORDS_RELEASED, _CONSOLE}:
+            seen.append((message_type, payload))
+    return result, seen
+
+
+def _local_navigation_kinds(messages: list[tuple[int, bytes]]) -> list[int]:
+    """Return the kind of each type 72 among `messages`."""
+    return [payload[16] for message_type, payload in messages if message_type == _ABOUT_BLANK_NAVIGATION]
+
+
+def _data_url_documents(session: _Session) -> list[tuple[int, str]]:
+    """Return the record of the navigation of each data: URL's document that the Page has told of, the document that
+    started it, and its URL."""
+    return [
+        (struct.unpack_from("<Q", document, 18)[0], document[34:].decode())
+        for document in session.documents
+        if document[8] == _DATA_URL_SOURCE
+    ]
+
+
+@pytest.mark.parametrize("net_error", [0, _ERR_ABORTED])
+def test_a_page_commits_a_frames_local_traversal_only_once_the_session_answers_it(
+    session: _Session, net_error: int
+) -> None:
+    # The traversal to the entry of a data: URL's document waits for the Session's end of its number: net::OK commits
+    # the document again, with the entry's record as what started it, and ERR_ABORTED, for a record that the Session
+    # let go of, leaves the frame where it is, as the Page goes on.
+    number, record, kinds = _local_traversal(session)
+    assert kinds == [_LOCAL_DATA_URL, _LOCAL_DATA_URL]
+    before = _data_url_documents(session)
+    assert [url for _, url in before] == ["data:text/html,a", "data:text/html,b"]
+
+    _end(session, number, net_error)
+
+    result, _ = _messages_until(session, 2, "new Promise((resolve) => setTimeout(() => resolve(history.length), 300))")
+    assert result == "2"
+    after = _data_url_documents(session)[len(before) :]
+    assert after == ([(record, "data:text/html,a")] if net_error == 0 else [])
+
+
+@pytest.mark.parametrize(
+    ("answer", "why"),
+    [
+        pytest.param("started", "a response of local traversal {number}", id="response"),
+        pytest.param("failed", "an end of local traversal {number} with net error -2", id="failed"),
+        pytest.param("redirect", "a redirect of request {number}, which follows none", id="redirect"),
+        pytest.param("another-number", "the end of request {other}, which is not in progress", id="another-number"),
+    ],
+)
+def test_a_page_takes_only_an_end_of_net_ok_or_err_aborted_for_a_local_traversal(
+    session: _Session, answer: str, why: str
+) -> None:
+    # The Session answers a local traversal with an end alone, and a net::OK end with no response is one for no other
+    # number.
+    number, _, _ = _local_traversal(session)
+
+    if answer == "started":
+        _respond(session, number, "data:text/html,a", "text/html", navigation=False)
+    elif answer == "failed":
+        _end(session, number, -2)
+    elif answer == "redirect":
+        session.send(_REDIRECT, struct.pack("<QB", number, 0) + b"https://a.test/")
+    else:
+        _end(session, number + 1, 0)
+
+    assert session.refusal() == why.format(number=number, other=number + 1)
+
+
+def test_a_page_sends_no_local_traversal_for_a_blob_url_revoked_since(session: _Session) -> None:
+    # The Page resolves a blob: URL as its frame's traversal starts, as Chrome's browser does: one revoked since fails
+    # at once as a navigation to it does, with type 72 of kind 5 that the frame's document starts with no policies, as
+    # the traversal takes nothing of an initiator, and the frame commits Chrome's error page in the entry, with no
+    # traversal for the Session to answer, so the data: URL's entry is still the next one.
+    session.start()
+    _loaded(session)
+    script = """
+      (async () => {
+        const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+        const url = URL.createObjectURL(new Blob(['<p>b'], {type: 'text/html'}));
+        window.f = document.createElement('iframe');
+        document.body.append(f);
+        f.src = url;
+        await wait(200);
+        f.src = 'data:text/html,b';
+        await wait(200);
+        URL.revokeObjectURL(url);
+        history.back();
+        await wait(300);
+        const length = history.length;
+        history.forward();
+        await wait(300);
+        return length;
+      })()
+    """
+    result, seen = _messages_until(session, 1, script)
+
+    assert result == "2"
+    assert _local_navigation_kinds(seen) == [
+        _LOCAL_BLOB_URL,
+        _LOCAL_DATA_URL,
+        _LOCAL_BLOB_URL_NOT_FOUND,
+        _LOCAL_TRAVERSAL,
+    ]
+    local_navigations = [payload for message_type, payload in seen if message_type == _ABOUT_BLANK_NAVIGATION]
+    not_found = local_navigations[2]
+    assert not_found[8:16] == not_found[:8]
+    assert not_found[17:21] == bytes(4)
+    assert session.documents[-1][8] == _ERROR_PAGE_SOURCE
+    # The traversal forward from the error page goes to the data: URL's entry, which the error page did not prune.
+    assert local_navigations[3][21:-8] == b"data:text/html,b"
+
+
+def test_a_page_moves_the_history_to_the_entry_that_a_frame_is_at_already(session: _Session) -> None:
+    # The traversal back to the entry that document.open() and replaceState() moved to the parent's URL goes nowhere,
+    # and the history moves there while the frame stays at data:,z. The traversal forward to data:,z, the entry that the
+    # frame is at already, commits nothing and moves the history there, as Chrome's controller does a redundant
+    # traversal's, so the next one back goes nowhere again, and never on to data:,start, whose kind 7 would follow.
+    session.start()
+    _loaded(session)
+    script = """
+      (async () => {
+        const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+        window.f = document.createElement('iframe');
+        document.body.append(f);
+        f.src = 'data:text/html,start';
+        await wait(200);
+        f.src = 'about:blank';
+        await wait(200);
+        f.contentDocument.open();
+        f.contentDocument.close();
+        f.contentWindow.history.replaceState(null, '', f.contentWindow.location.href + '#r');
+        f.contentWindow.location.href = 'data:text/html,z';
+        await wait(200);
+        for (const delta of [-1, 1, -1]) {
+          history.go(delta);
+          await wait(200);
+        }
+        return history.length;
+      })()
+    """
+    result, seen = _messages_until(session, 1, script)
+
+    assert result == "3"
+    assert _LOCAL_TRAVERSAL not in _local_navigation_kinds(seen)
+    assert _TRAVERSAL_REQUEST not in [message_type for message_type, _ in seen]
+    # The frame keeps the data: URL's document, the last that the Page told of.
+    assert session.documents[-1][34:] == b"data:text/html,z"
+
+
+def test_a_page_sends_no_traversal_request_for_an_entry_of_a_document_that_it_made(session: _Session) -> None:
+    # An about:blank that document.open() gave the opener's URL, whose fragment then made an entry of that URL: the
+    # Session has no request of the document to repeat, so the frame's traversal to that entry goes nowhere, with no
+    # type 280, and no kind 7, which an entry takes only where its document may take each of its entries' URLs within
+    # itself, a Known Gap where Chrome's browser loads the URL from the network.
+    session.start()
+    _loaded(session)
+    script = """
+      (async () => {
+        const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+        window.f = document.createElement('iframe');
+        document.body.append(f);
+        f.src = 'about:blank';
+        await wait(200);
+        f.contentDocument.open();
+        f.contentDocument.close();
+        f.contentWindow.location.hash = 'x';
+        await wait(200);
+        f.src = 'data:text/html,b';
+        await wait(200);
+        history.back();
+        await wait(300);
+        return history.length;
+      })()
+    """
+    result, seen = _messages_until(session, 1, script)
+
+    assert _TRAVERSAL_REQUEST not in [message_type for message_type, _ in seen]
+    assert _LOCAL_TRAVERSAL not in _local_navigation_kinds(seen)
+    assert result == "3"
+    # The frame keeps the data: URL's document, the last that the Page told of.
+    assert session.documents[-1][8] == _DATA_URL_SOURCE
+    assert session.documents[-1][34:] == b"data:text/html,b"
+
+
+@pytest.mark.parametrize(
+    "opened",
+    [
+        pytest.param("'about:blank'", id="about-blank"),
+        pytest.param("URL.createObjectURL(new Blob(['<p>a'], {type: 'text/html'}))", id="another-blob"),
+    ],
+)
+def test_a_page_sends_no_local_traversal_for_an_entry_that_document_open_moved_to_another_url(
+    session: _Session, opened: str
+) -> None:
+    # An about:blank, or a blob: URL's document, that its parent, a document of another blob: URL, opened takes the
+    # parent's URL, and a fragment then makes an entry of it. The Session keeps the record of the document's own URL,
+    # so the frame's traversal to that entry goes nowhere, a Known Gap where Chrome's browser loads the URL. It sends
+    # no kind 7: the library would refuse one for an about:blank, and the blob: URL's document that one made would
+    # share its entries with another URL, which no traversal within it could take.
+    session.start()
+    _loaded(session)
+    script = """
+      (async () => {
+        const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+        const inner = `
+          const i = document.createElement('iframe');
+          document.body.append(i);
+          i.src = 'data:text/html,a';
+          setTimeout(() => {
+            i.src = OPENED;
+            setTimeout(() => {
+              i.contentDocument.open();
+              i.contentDocument.close();
+              i.contentWindow.location.hash = 'x';
+              setTimeout(() => {
+                i.src = 'data:text/html,b';
+                setTimeout(() => history.back(), 200);
+              }, 200);
+            }, 200);
+          }, 200);
+        `;
+        const html = '<body><script>' + inner + '</scr' + 'ipt>';
+        window.f = document.createElement('iframe');
+        document.body.append(f);
+        f.src = URL.createObjectURL(new Blob([html], {type: 'text/html'}));
+        await wait(1500);
+        return history.length;
+      })()
+    """
+    result, seen = _messages_until(session, 1, script.replace("OPENED", opened))
+
+    assert _LOCAL_TRAVERSAL not in _local_navigation_kinds(seen)
+    assert _TRAVERSAL_REQUEST not in [message_type for message_type, _ in seen]
+    assert result == "4"
+    # The frame keeps the data: URL's document, the last that the Page told of.
+    assert session.documents[-1][34:] == b"data:text/html,b"
+
+
+def _same_document_urls(messages: list[tuple[int, bytes]]) -> list[bytes]:
+    """Return the URL of each same-document navigation (type 71) among `messages`."""
+    return [payload[8:] for message_type, payload in messages if message_type == _SAME_DOCUMENT_NAVIGATION]
+
+
+def test_a_page_sends_no_local_traversal_for_an_entry_whose_document_document_open_moved(session: _Session) -> None:
+    # A blob: URL's document that its parent, a document of another blob: URL, opened takes the parent's URL, and a
+    # fragment makes an entry of it. A traversal back to the document's own entry would make it again with that
+    # entry's document sequence number, and a traversal from there to the parent's URL would stay within it, at a URL
+    # that the library refuses for it, where Chrome's browser moves the document there: both go nowhere, a Known Gap.
+    session.start()
+    _loaded(session)
+    script = """
+      (async () => {
+        const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+        const inner = `
+          const i = document.createElement('iframe');
+          document.body.append(i);
+          i.src = 'data:text/html,a';
+          setTimeout(() => {
+            i.src = URL.createObjectURL(new Blob(['<p>a'], {type: 'text/html'}));
+            setTimeout(() => {
+              i.contentDocument.open();
+              i.contentDocument.close();
+              i.contentWindow.location.hash = 'x';
+              setTimeout(() => {
+                i.src = 'data:text/html,b';
+                setTimeout(() => {
+                  history.go(-2);
+                  setTimeout(() => history.forward(), 300);
+                }, 200);
+              }, 200);
+            }, 200);
+          }, 200);
+        `;
+        const html = '<body><script>' + inner + '</scr' + 'ipt>';
+        window.f = document.createElement('iframe');
+        document.body.append(f);
+        f.src = URL.createObjectURL(new Blob([html], {type: 'text/html'}));
+        await wait(2000);
+        return history.length;
+      })()
+    """
+    result, seen = _messages_until(session, 1, script)
+
+    assert _LOCAL_TRAVERSAL not in _local_navigation_kinds(seen)
+    assert _TRAVERSAL_REQUEST not in [message_type for message_type, _ in seen]
+    assert result == "4"
+    # The fragment alone moves a document within itself.
+    assert len([url for url in _same_document_urls(seen) if url.endswith(b"#x")]) == 1
+    # The frame keeps the data: URL's document, the last that the Page told of.
+    assert session.documents[-1][34:] == b"data:text/html,b"
+
+
+def test_a_page_does_not_traverse_to_a_srcdoc_whose_document_document_open_moved(session: _Session) -> None:
+    # A srcdoc that its parent opened takes the parent's URL, and a fragment makes an entry of it. A traversal back to
+    # the srcdoc's own entry would load it again with that entry's document sequence number, and a traversal from
+    # there to the parent's URL would stay within it, at a URL that the library refuses for it, where Chrome's browser
+    # moves the document there: both go nowhere, a Known Gap.
+    session.start()
+    _loaded(session)
+    script = """
+      (async () => {
+        const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+        window.f = document.createElement('iframe');
+        document.body.append(f);
+        f.srcdoc = '<p>a';
+        await wait(200);
+        f.contentDocument.open();
+        f.contentDocument.close();
+        f.contentWindow.location.hash = 'x';
+        await wait(200);
+        f.contentWindow.location.href = 'data:text/html,b';
+        await wait(200);
+        history.go(-2);
+        await wait(300);
+        history.forward();
+        await wait(300);
+        return history.length;
+      })()
+    """
+    result, seen = _messages_until(session, 1, script)
+
+    assert result == "3"
+    assert _same_document_urls(seen) == [f"{_DOCUMENT_URL}#x".encode()]
+    # The frame keeps the data: URL's document, the last that the Page told of.
+    assert session.documents[-1][8] == _DATA_URL_SOURCE
+    assert session.documents[-1][34:] == b"data:text/html,b"
+
+
+def test_a_page_traverses_locally_to_an_entry_whose_query_a_data_url_s_document_changed(session: _Session) -> None:
+    # A data: URL's document, whose origin is opaque, may change its URL's query as well as its fragment with the
+    # history API, and a traversal to such an entry makes the document again, as Chrome's browser does.
+    session.start()
+    _loaded(session)
+    script = """
+      (async () => {
+        const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+        window.f = document.createElement('iframe');
+        document.body.append(f);
+        f.src = "data:text/html,<script>history.pushState(null,'',location.href+'%3Fq')</scr" + "ipt>";
+        await wait(200);
+        f.src = 'data:text/html,b';
+        await wait(200);
+        history.back();
+        await wait(200);
+        return history.length;
+      })()
+    """
+    result, seen = _messages_until(session, 1, script, lambda seen: _LOCAL_TRAVERSAL in _local_navigation_kinds(seen))
+
+    assert result == "3"
+    (traversal,) = [
+        payload
+        for message_type, payload in seen
+        if message_type == _ABOUT_BLANK_NAVIGATION and payload[16] == _LOCAL_TRAVERSAL
+    ]
+    assert traversal[21:-8].endswith(b"%3Fq')</script>?q")
+
+
+def test_a_page_lets_a_local_traversal_go_with_its_frame(session: _Session) -> None:
+    # As an HTTP traversal: a frame that goes while its traversal waits for the Session's answer cancels the number and
+    # ends the local navigation that the Session took for it, and the end that comes late goes nowhere. The page's own
+    # navigations of the frame meanwhile are ignored, as Chrome's browser ignores them while a traversal runs.
+    number, _, _ = _local_traversal(session)
+    before = _data_url_documents(session)
+
+    def let_go(messages: list[tuple[int, bytes]]) -> bool:
+        return (_CANCEL, struct.pack("<Q", number)) in messages and bool(_local_navigation_kinds(messages))
+
+    _, seen = _messages_until(session, 2, "f.src = 'data:text/html,c'; f.remove(); 2", let_go)
+    # The end of what the Session took for the traversal, and no other local navigation.
+    assert _local_navigation_kinds(seen) == [_LOCAL_ENDED]
+    _end(session, number, 0)
+
+    result, _ = _messages_until(session, 3, "new Promise((resolve) => setTimeout(() => resolve('alive'), 300))")
+    assert result == '"alive"'
+    assert _data_url_documents(session) == before
+
+
+def _local_traversal_numbers(messages: list[tuple[int, bytes]]) -> list[tuple[str, int]]:
+    """Return the URL and the number of each type 72 of kind 7 among `messages`."""
+    return [
+        (payload[21:-8].decode(), struct.unpack_from("<Q", payload, len(payload) - 8)[0])
+        for message_type, payload in messages
+        if message_type == _ABOUT_BLANK_NAVIGATION and payload[16] == _LOCAL_TRAVERSAL
+    ]
+
+
+def _about_blank_documents(session: _Session) -> int:
+    """Return how many about:blank documents that a navigation committed the Page has told of."""
+    return sum(document[8] == _ABOUT_BLANK_SOURCE for document in session.documents)
+
+
+def test_a_page_cancels_a_frames_waiting_about_blank_traversal_for_a_newer_traversal(session: _Session) -> None:
+    # Frame f goes back to its about:blank and frame g to its first data: URL, both waiting for the Session's answer,
+    # when a newer traversal, one entry back from the last that committed, leaves f where it is and sends g to that URL
+    # again. As an HTTP traversal that waits, f's takes its end: its number is cancelled, the about:blank that the
+    # Session took for it ends, and the end that comes late commits nothing, so the history stays at the newer entry,
+    # from which going back sends f to its about:blank again.
+    session.start()
+    _loaded(session)
+    script = """
+      (async () => {
+        const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+        window.f = document.createElement('iframe');
+        window.g = document.createElement('iframe');
+        document.body.append(f, g);
+        f.src = 'data:text/html,f0';
+        g.src = 'data:text/html,g0';
+        await wait(200);
+        f.src = 'about:blank';
+        await wait(200);
+        f.src = 'data:text/html,f2';
+        await wait(200);
+        g.src = 'data:text/html,g1';
+        await wait(200);
+        history.go(-2);
+        await wait(200);
+        return history.length;
+      })()
+    """
+    result, seen = _messages_until(session, 1, script)
+    assert result == "4"
+    first = dict(_local_traversal_numbers(seen))
+    assert list(first) == ["about:blank", "data:text/html,g0"]
+    blank_documents = _about_blank_documents(session)
+
+    def g_goes_again(messages: list[tuple[int, bytes]]) -> bool:
+        return any(url == "data:text/html,g0" for url, _ in _local_traversal_numbers(messages))
+
+    _, seen = _messages_until(session, 2, "history.go(-1); 2", g_goes_again)
+    assert (_CANCEL, struct.pack("<Q", first["about:blank"])) in seen
+    assert (_CANCEL, struct.pack("<Q", first["data:text/html,g0"])) in seen
+    assert _local_navigation_kinds(seen) == [_LOCAL_ENDED, _LOCAL_ENDED, _LOCAL_TRAVERSAL]
+    [(_, again)] = _local_traversal_numbers(seen)
+
+    _end(session, first["about:blank"], 0)
+    _end(session, again, 0)
+    result, _ = _messages_until(session, 3, "new Promise((resolve) => setTimeout(() => resolve(history.length), 300))")
+    assert result == "4"
+    assert _about_blank_documents(session) == blank_documents
+
+    _, seen = _messages_until(
+        session, 4, "history.back(); 4", lambda messages: bool(_local_traversal_numbers(messages))
+    )
+    assert [url for url, _ in _local_traversal_numbers(seen)] == ["about:blank"]
+
+
 def _next(session: _Session, message_type: int) -> bytes:
     """Return the payload of the next message of `message_type`, passing over others but console messages, which go to
     `reports`."""
@@ -2888,6 +3429,7 @@ def test_a_page_refuses_parts_larger_than_any_storage_event(session: _Session) -
         pytest.param(_timing(received_bytes=-1), id="negative-bytes"),
         pytest.param(_timing(redirect_count=21), id="more-redirects-than-net-follows"),
         pytest.param(_timing(ends=(0, -5, 0)), id="negative-redirect-end"),
+        pytest.param(_timing(async_revalidation_requested=2), id="revalidation-flag-of-two"),
     ],
 )
 def test_a_page_refuses_a_response_whose_timing_net_cannot_give(session: _Session, timing: bytes) -> None:

@@ -232,6 +232,10 @@ _KINDS = {
     # its destination.
     "object_image": _KindSource(credentials_mode="include", lines="object_image", hints="client_hints_image"),
     "embed_image": _KindSource(credentials_mode="include", lines="embed_image", hints="client_hints_image"),
+    # A text track that a link preloads goes in mode no-cors with credentials, as an element's request does.
+    "track": _KindSource(
+        credentials_mode="include", lines="preload_track", hints="client_hints_script", own="preload_track"
+    ),
 }
 
 KIND_CASES = {kind: source.own or kind for kind, source in _KINDS.items()}

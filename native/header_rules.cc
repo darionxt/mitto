@@ -44,6 +44,7 @@
 #include "base/containers/fixed_flat_set.h"
 #include "base/containers/span.h"
 #include "base/strings/strcat.h"
+#include "base/strings/string_number_conversions.h"
 #include "base/strings/string_split.h"
 #include "base/strings/string_tokenizer.h"
 #include "base/strings/string_util.h"
@@ -381,11 +382,11 @@ std::string HeaderField(std::string_view headers, std::string_view name) {
   return base::JoinString(values, ", ");
 }
 
-// Whether a response's Cache-Control value, `raw_value`, has the directive
-// no-store, as Blink's ParseCacheControlDirectives() finds it, with its
-// separators of RFC 2616.
+// Blink's ParseCacheControlDirectives() of a response's Cache-Control value,
+// with ParseCacheHeader()'s separators of RFC 2616, as Chrome 157 parses it
+// without CacheControlRFC7234Parsing.
 // Upstream: third_party/blink/renderer/platform/network/http_parsers.cc
-bool CacheControlContainsNoStore(std::string_view raw_value) {
+CacheControlDirectives ParseCacheControlDirectives(std::string_view raw_value) {
   constexpr std::string_view kSeparators = "()<>@,;:\\\"/[]?={} \t";
   std::string value;
   for (const char c : raw_value) {
@@ -399,10 +400,30 @@ bool CacheControlContainsNoStore(std::string_view raw_value) {
   const auto trim_to_separator = [&](std::string_view text) {
     return text.substr(0, text.find_first_of(kSeparators));
   };
-  bool no_store = false;
-  const auto add = [&](std::string_view directive) {
+  // StringToDouble() of a directive's value, which the separators have left
+  // with no space around it.
+  const auto seconds =
+      [](std::string_view text) -> std::optional<base::TimeDelta> {
+    double number = 0;
+    if (text.empty() || !base::StringToDouble(text, &number)) {
+      return std::nullopt;
+    }
+    return base::Seconds(number);
+  };
+  CacheControlDirectives directives;
+  const auto add = [&](std::string_view directive, std::string_view argument) {
     if (base::EqualsCaseInsensitiveASCII(directive, "no-store")) {
-      no_store = true;
+      directives.contains_no_store = true;
+    } else if (base::EqualsCaseInsensitiveASCII(directive, "max-age")) {
+      // The first max-age that parses wins.
+      if (!directives.max_age) {
+        directives.max_age = seconds(argument);
+      }
+    } else if (base::EqualsCaseInsensitiveASCII(directive,
+                                                "stale-while-revalidate")) {
+      if (!directives.stale_while_revalidate) {
+        directives.stale_while_revalidate = seconds(argument);
+      }
     }
   };
   const std::string_view header = value;
@@ -413,37 +434,49 @@ bool CacheControlContainsNoStore(std::string_view raw_value) {
     if (next_equal != std::string_view::npos &&
         (next_equal < next_comma || next_comma == std::string_view::npos)) {
       // A directive with a value.
-      add(trim_to_separator(strip(header.substr(pos, next_equal - pos))));
+      const std::string_view directive =
+          trim_to_separator(strip(header.substr(pos, next_equal - pos)));
       pos = next_equal + 1;
       const std::string_view rest = strip(header.substr(pos));
       if (rest.starts_with('"')) {
+        // A quoted string, without its quotes.
         const size_t next_quote = rest.find('"', 1);
         if (next_quote == std::string_view::npos) {
-          return no_store;
+          add(directive, trim_to_separator(strip(rest.substr(1))));
+          return directives;
         }
+        add(directive, strip(rest.substr(1, next_quote - 1)));
         pos = header.find('"', pos) + next_quote + 1;
         const size_t comma = header.find(',', pos);
         if (comma == std::string_view::npos) {
-          return no_store;
+          return directives;
         }
         pos = comma + 1;
       } else {
-        if (rest.find(',') == std::string_view::npos) {
-          return no_store;
+        // A token, until the next comma.
+        const size_t comma = rest.find(',');
+        if (comma == std::string_view::npos) {
+          add(directive, trim_to_separator(rest));
+          return directives;
         }
+        add(directive, trim_to_separator(strip(rest.substr(0, comma))));
         pos = header.find(',', pos) + 1;
       }
     } else if (next_comma != std::string_view::npos &&
                (next_comma < next_equal ||
                 next_equal == std::string_view::npos)) {
-      add(trim_to_separator(strip(header.substr(pos, next_comma - pos))));
+      add(trim_to_separator(strip(header.substr(pos, next_comma - pos))), {});
       pos = next_comma + 1;
     } else {
-      add(trim_to_separator(strip(header.substr(pos))));
-      return no_store;
+      add(trim_to_separator(strip(header.substr(pos))), {});
+      return directives;
     }
   }
-  return no_store;
+  return directives;
+}
+
+bool CacheControlContainsNoStore(std::string_view raw_value) {
+  return ParseCacheControlDirectives(raw_value).contains_no_store;
 }
 
 std::set<std::string> CorsExposedHeaderNames(std::string_view field) {

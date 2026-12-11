@@ -257,7 +257,8 @@ bool IsRequestKind(uint8_t kind) {
          kind == static_cast<uint8_t>(PageRequestKind::kObject) ||
          kind == static_cast<uint8_t>(PageRequestKind::kEmbed) ||
          kind == static_cast<uint8_t>(PageRequestKind::kObjectImage) ||
-         kind == static_cast<uint8_t>(PageRequestKind::kEmbedImage);
+         kind == static_cast<uint8_t>(PageRequestKind::kEmbedImage) ||
+         kind == static_cast<uint8_t>(PageRequestKind::kTrack);
 }
 
 // What a hyperlink's ping holds, as PingLoader::SendLinkAuditPing() makes it:
@@ -284,6 +285,11 @@ constexpr uint8_t kSynchronousFlag = 16;
 constexpr uint8_t kNoReferrerFlag = 32;
 constexpr uint8_t kStreamsBodyFlag = 64;
 constexpr uint8_t kDeferredFlag = 128;
+
+// The bits of the byte of what a request allows of the HTTP cache, after its
+// redirect mode.
+constexpr uint8_t kAllowsStaleFlag = 1;
+constexpr uint8_t kCacheFlags = kAllowsStaleFlag;
 
 // The last value of each byte of a request's fixed part.
 constexpr uint8_t kLastRequestMode =
@@ -318,7 +324,7 @@ int64_t DecodeInt64(std::string_view bytes) {
 constexpr uint32_t kMostRedirects = 20;
 
 // The fixed part of a response's payload, before its URL.
-constexpr size_t kResponseStartedFixedSize = 167;
+constexpr size_t kResponseStartedFixedSize = 168;
 
 // The times of a PageLoadTiming, in the order they travel.
 std::array<int64_t PageLoadTiming::*, 10> LoadTimingTimes() {
@@ -1087,6 +1093,21 @@ std::optional<std::string> CheckRequestModes(const PageRequest& request) {
       }
       return std::nullopt;
     }
+    // A text track goes as a media element's resource: in mode no-cors with
+    // credentials, or in mode cors with the credentials of its crossorigin.
+    case PageRequestKind::kTrack: {
+      const bool includes = credentials == PageCredentialsMode::kKindDefault ||
+                            credentials == PageCredentialsMode::kInclude;
+      const bool allowed =
+          (mode == PageRequestMode::kCors &&
+           (includes || credentials == PageCredentialsMode::kSameOrigin)) ||
+          ((is_default_mode || mode == PageRequestMode::kNoCors) && includes);
+      if (!allowed) {
+        return "a text track in a mode or credentials mode that its kind "
+               "never has";
+      }
+      return std::nullopt;
+    }
     // A font that a link preloads without crossorigin goes in mode no-cors,
     // where @font-face's goes in cors.
     case PageRequestKind::kFont:
@@ -1213,8 +1234,8 @@ base::expected<PageMixedContent, std::string> ReadMixedContentFound(
 base::expected<PageRequest, std::string> ReadRequest(std::string_view bytes) {
   // The number, the kind, the flags, the mode, the credentials mode, the
   // referrer policy, the priority, whether it is incremental, the cache mode,
-  // the redirect mode, the target.
-  constexpr size_t kFixedSize = 8 + 1 + 1 + 7 + 8;
+  // the redirect mode, what it allows of the cache, the target.
+  constexpr size_t kFixedSize = 8 + 1 + 1 + 7 + 1 + 8;
   if (bytes.size() < kFixedSize) {
     return base::unexpected(WrongSize("request", bytes.size()));
   }
@@ -1245,19 +1266,21 @@ base::expected<PageRequest, std::string> ReadRequest(std::string_view bytes) {
   request.incremental = static_cast<uint8_t>(bytes[14]);
   const uint8_t cache_mode = static_cast<uint8_t>(bytes[15]);
   const uint8_t redirect_mode = static_cast<uint8_t>(bytes[16]);
+  const uint8_t cache_flags = static_cast<uint8_t>(bytes[17]);
   if (mode > kLastRequestMode || credentials > kLastCredentialsMode ||
       referrer_policy > kLastReferrerPolicy ||
       request.priority > kLastPriority ||
       request.incremental > kLastIncremental || cache_mode > kLastCacheMode ||
-      redirect_mode > kLastRedirectMode) {
+      redirect_mode > kLastRedirectMode || (cache_flags & ~kCacheFlags) != 0) {
     return base::unexpected("a request with a value out of range");
   }
+  request.allows_stale = cache_flags & kAllowsStaleFlag;
   request.mode = static_cast<PageRequestMode>(mode);
   request.credentials = static_cast<PageCredentialsMode>(credentials);
   request.referrer_policy = static_cast<PageReferrerPolicy>(referrer_policy);
   request.cache_mode = static_cast<PageCacheMode>(cache_mode);
   request.redirect_mode = static_cast<PageRedirectMode>(redirect_mode);
-  request.target = DecodeUint64(bytes.substr(17, 8));
+  request.target = DecodeUint64(bytes.substr(18, 8));
   bytes.remove_prefix(kFixedSize);
   std::string_view url;
   std::string_view method;
@@ -1320,6 +1343,13 @@ base::expected<PageRequest, std::string> ReadRequest(std::string_view bytes) {
   }
   const bool navigates = request.kind == PageRequestKind::kNavigation ||
                          IsFrameNavigationKind(request.kind);
+  // PrepareResourceRequestForCacheAccess() lets a GET take a stale response,
+  // which no navigation goes through.
+  if (request.allows_stale && (navigates || request.method != "GET")) {
+    return base::unexpected(
+        "a request that allows a stale response but is not a subresource's "
+        "GET");
+  }
   if (request.kind == PageRequestKind::kPing) {
     if (std::optional<std::string> why = CheckPing(request)) {
       return base::unexpected(*why);
@@ -2117,16 +2147,18 @@ base::expected<PageResponseStarted, std::string> ReadResponseStarted(
   const uint8_t restarted = static_cast<uint8_t>(bytes[120]);
   const uint8_t opaque = static_cast<uint8_t>(bytes[121]);
   const uint8_t posted = static_cast<uint8_t>(bytes[122]);
-  response.received_bytes = DecodeInt64(bytes.substr(123, 8));
-  response.redirect_count = DecodeUint32(bytes.substr(131, 4));
-  response.first_request_start = DecodeInt64(bytes.substr(135, 8));
-  response.last_redirect_end = DecodeInt64(bytes.substr(143, 8));
-  response.critical_ch_restart = DecodeInt64(bytes.substr(151, 8));
-  response.padding = DecodeInt64(bytes.substr(159, 8));
+  const uint8_t async_revalidation_requested = static_cast<uint8_t>(bytes[123]);
+  response.received_bytes = DecodeInt64(bytes.substr(124, 8));
+  response.redirect_count = DecodeUint32(bytes.substr(132, 4));
+  response.first_request_start = DecodeInt64(bytes.substr(136, 8));
+  response.last_redirect_end = DecodeInt64(bytes.substr(144, 8));
+  response.critical_ch_restart = DecodeInt64(bytes.substr(152, 8));
+  response.padding = DecodeInt64(bytes.substr(160, 8));
   bytes.remove_prefix(kResponseStartedFixedSize);
   if (!times_valid || socket_reused > 1 || timing_allow_passed > 1 ||
       validated > 1 || cross_origin_redirect > 1 || restarted > 1 ||
-      opaque > 1 || (opaque == 1 && cors == 1) || response.received_bytes < 0 ||
+      opaque > 1 || (opaque == 1 && cors == 1) ||
+      async_revalidation_requested > 1 || response.received_bytes < 0 ||
       response.redirect_count > kMostRedirects ||
       response.first_request_start < 0 || response.last_redirect_end < 0 ||
       response.critical_ch_restart < 0) {
@@ -2147,6 +2179,7 @@ base::expected<PageResponseStarted, std::string> ReadResponseStarted(
   response.cross_origin_redirect = cross_origin_redirect == 1;
   response.restarted_for_critical_ch = restarted == 1;
   response.opaque = opaque == 1;
+  response.async_revalidation_requested = async_revalidation_requested == 1;
   std::string_view url;
   std::string_view status_text;
   std::string_view connection_info;
@@ -2254,6 +2287,8 @@ PageMixedContent& PageMixedContent::operator=(PageMixedContent&&) = default;
 PageMixedContent::~PageMixedContent() = default;
 
 PageRequest::PageRequest() = default;
+PageRequest::PageRequest(const PageRequest&) = default;
+PageRequest& PageRequest::operator=(const PageRequest&) = default;
 PageRequest::PageRequest(PageRequest&&) = default;
 PageRequest& PageRequest::operator=(PageRequest&&) = default;
 PageRequest::~PageRequest() = default;
@@ -2593,6 +2628,7 @@ std::string EncodeRequest(uint64_t document, const PageRequest& request) {
       static_cast<char>(request.incremental),
       static_cast<char>(request.cache_mode),
       static_cast<char>(request.redirect_mode),
+      static_cast<char>(request.allows_stale ? kAllowsStaleFlag : 0),
   };
   const char has_body = !request.body ? 0 : request.reports_upload ? 2 : 1;
   const char form_submission = request.form_submission ? 1 : 0;
@@ -2774,14 +2810,15 @@ std::string EncodeResponseStarted(const PageResponseStarted& response) {
   for (int64_t PageLoadTiming::* time : LoadTimingTimes()) {
     timing += EncodeInt64(response.timing.*time);
   }
-  const std::array<char, 7> flags = {
+  const std::array<char, 8> flags = {
       response.timing.socket_reused ? '\1' : '\0',
       response.timing_allow_passed ? '\1' : '\0',
       response.validated ? '\1' : '\0',
       response.cross_origin_redirect ? '\1' : '\0',
       response.restarted_for_critical_ch ? '\1' : '\0',
       response.opaque ? '\1' : '\0',
-      response.posted ? '\1' : '\0'};
+      response.posted ? '\1' : '\0',
+      response.async_revalidation_requested ? '\1' : '\0'};
   return EncodeFrame(
       PageMessage::kResponseStarted,
       base::StrCat(
@@ -3019,10 +3056,25 @@ std::string EncodeAboutBlankNavigation(uint64_t document,
                                        uint32_t policy_count,
                                        std::string_view url) {
   DCHECK_EQ(LocalNavigationNamesUrl(kind), !url.empty());
+  DCHECK_NE(kind, PageLocalNavigationKind::kTraversal);
   std::string payload = EncodeUint64(initiator);
   payload += static_cast<char>(kind);
   payload += EncodeUint32(policy_count);
   payload += url;
+  return EncodeDocumentFrame(PageMessage::kAboutBlankNavigation, document,
+                             payload);
+}
+
+std::string EncodeLocalTraversal(uint64_t document,
+                                 uint64_t record,
+                                 std::string_view url,
+                                 uint64_t number) {
+  DCHECK(!url.empty());
+  std::string payload = EncodeUint64(record);
+  payload += static_cast<char>(PageLocalNavigationKind::kTraversal);
+  payload += EncodeUint32(0);
+  payload += url;
+  payload += EncodeUint64(number);
   return EncodeDocumentFrame(PageMessage::kAboutBlankNavigation, document,
                              payload);
 }
@@ -3527,7 +3579,7 @@ base::expected<FrameFromPage, std::string> ReadFrameFromPage(
       }
       frame.about_blank_initiator = DecodeUint64(payload.substr(0, 8));
       const uint8_t kind = static_cast<uint8_t>(payload[8]);
-      if (kind > static_cast<uint8_t>(PageLocalNavigationKind::kSrcdoc)) {
+      if (kind > static_cast<uint8_t>(PageLocalNavigationKind::kTraversal)) {
         return base::unexpected("a local navigation of no kind");
       }
       frame.local_navigation_kind = static_cast<PageLocalNavigationKind>(kind);
@@ -3537,14 +3589,31 @@ base::expected<FrameFromPage, std::string> ReadFrameFromPage(
         return base::unexpected("an about:blank started by no document");
       }
       frame.local_navigation_policy_count = DecodeUint32(payload.substr(9, 4));
-      // A blob: one names its URL, the rest of the payload, and no other
-      // names one.
-      if (LocalNavigationNamesUrl(frame.local_navigation_kind) !=
-          (payload.size() > 13)) {
+      // A traversal takes the policies that the library kept, none of its
+      // initiator's.
+      if (frame.local_navigation_kind == PageLocalNavigationKind::kTraversal &&
+          frame.local_navigation_policy_count != 0) {
+        return base::unexpected("a local traversal that takes policies");
+      }
+      // A blob: one and a traversal name their URL, the rest of the payload
+      // but for a traversal's number, its last 8 bytes, and no other names
+      // one.
+      const size_t number_size =
+          frame.local_navigation_kind == PageLocalNavigationKind::kTraversal
+              ? 8
+              : 0;
+      if (payload.size() < 13 + number_size ||
+          LocalNavigationNamesUrl(frame.local_navigation_kind) !=
+              (payload.size() > 13 + number_size)) {
         return base::unexpected(
             WrongSize("about:blank navigation", payload.size()));
       }
-      frame.local_navigation_url = std::move(payload).substr(13);
+      const size_t url_size = payload.size() - 13 - number_size;
+      if (number_size != 0) {
+        frame.local_traversal_number =
+            DecodeUint64(std::string_view(payload).substr(13 + url_size));
+      }
+      frame.local_navigation_url = std::move(payload).substr(13, url_size);
       if (!IsText(frame.local_navigation_url)) {
         return base::unexpected("a local navigation's URL that is not UTF-8");
       }

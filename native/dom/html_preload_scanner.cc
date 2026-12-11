@@ -25,6 +25,7 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
 // Copyright 2015 The Chromium Authors
+// Copyright 2018 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -298,6 +299,10 @@ void PreloadRequest::Start(Document& document) const {
   params.resource_height = resource_height;
   params.integrity = integrity;
   params.is_link_preload = request_type == RequestType::kLinkRelPreload;
+  // PreloadRequest::Start() goes through PreloadHelper::StartPreload(), which
+  // streams a fetch's and a text track's body.
+  params.use_stream_on_response = resource_type == ResourceType::kRaw ||
+                                  resource_type == ResourceType::kTextTrack;
   params.image_set = image_set;
   // TextResourceDecoderOptions::CreateUTF8Decode() for a module script.
   if (module_script) {

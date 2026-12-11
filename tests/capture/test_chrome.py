@@ -170,6 +170,10 @@ _DOCUMENT_SITE_MODE_AND_DESTINATION = {
     "document_script_deferred": ("same-origin", *_NO_CORS_SCRIPT),
     "prefetch": ("same-origin", "no-cors", "empty"),
     "prefetch_cross_site": ("cross-site", "no-cors", "empty"),
+    "preload_track": ("same-origin", "no-cors", "track"),
+    "preload_track_cross_site": ("cross-site", "cors", "track"),
+    "stale_revalidation_script": ("same-origin", "no-cors", "script"),
+    "stale_revalidation_image": ("same-origin", "no-cors", "image"),
     "navigation_form_get": ("same-origin", *_NAVIGATE),
     "navigation_form_text": ("same-origin", *_NAVIGATE),
     "navigation_form_cross_site": ("cross-site", *_NAVIGATE),
@@ -417,6 +421,9 @@ def test_real_chrome_sends_what_the_document_cases_carry(chrome: str, name: str)
     assert headers_of(form, "event_source_reconnect")["last-event-id"] == "mitto"
     assert headers_of(form, "event_source_reconnect")["origin"] == "<origin>"
     assert headers_of(form, "event_source_credentials")["cookie"] == "mitto=1"
+    # A stale response's revalidation asks whether the response that the cache holds still holds.
+    for case in ("stale_revalidation_script", "stale_revalidation_image"):
+        assert headers_of(form, case)["if-none-match"] == '"mitto"', case
     # An feImage's image goes as an img element's, and a use element's other document asks for an image too.
     for case in ("svg_fe_image", "svg_use"):
         assert headers_of(form, case)["accept"].startswith("image/"), case

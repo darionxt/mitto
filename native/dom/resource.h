@@ -6,6 +6,7 @@
 // Copyright (C) 2001 Dirk Mueller (mueller@kde.org)
 // Copyright (C) 2002 Waldo Bastian (bastian@kde.org)
 // Copyright (C) 2004, 2005, 2006, 2007 Apple Inc. All rights reserved.
+// Copyright (C) 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -23,8 +24,34 @@
 // Boston, MA 02110-1301, USA.
 //
 // Copyright 2024 The Chromium Authors
+// Copyright 2018 The Chromium Authors
+// Copyright 2014 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
+//
+// Copyright (C) 2006, 2008 Apple Inc. All rights reserved.
+// Copyright (C) 2009 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+// 1. Redistributions of source code must retain the above copyright
+//    notice, this list of conditions and the following disclaimer.
+// 2. Redistributions in binary form must reproduce the above copyright
+//    notice, this list of conditions and the following disclaimer in the
+//    documentation and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE COMPUTER, INC. ``AS IS'' AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+// PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL APPLE COMPUTER, INC. OR
+// CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+// EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+// PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+// PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
+// OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
 // What a document fetches for its elements, as Blink's Resource holds it: the
 // request, the response and its body, and the clients that wait for its end.
@@ -32,8 +59,12 @@
 //
 // Upstream: third_party/blink/renderer/platform/loader/fetch/resource.h
 // Upstream: third_party/blink/renderer/platform/loader/fetch/resource.cc
+// Upstream: third_party/blink/renderer/platform/loader/fetch/resource_response.cc
 // Upstream: third_party/blink/renderer/core/loader/resource/image_resource.cc
 // Upstream: third_party/blink/renderer/core/loader/resource/svg_document_resource.cc
+// Upstream: third_party/blink/renderer/core/loader/preload_helper.cc
+// Upstream: third_party/blink/renderer/core/loader/resource/script_resource.cc
+// Upstream: third_party/blink/renderer/bindings/core/v8/script_streamer.cc
 
 #ifndef MITTO_DOM_RESOURCE_H_
 #define MITTO_DOM_RESOURCE_H_
@@ -45,6 +76,7 @@
 #include <vector>
 
 #include "base/functional/callback.h"
+#include "base/time/time.h"
 #include "mitto/dom/fetcher.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/image_header.h"
@@ -80,6 +112,9 @@ enum class ResourceType {
   // The other document that an SVG use element names, an image's request in
   // mode same-origin.
   kSVGDocument,
+  // A text track, which a link with rel preload and as track asks for, as
+  // Blink's RawResource::FetchTextTrack() does, of the Request Kind track.
+  kTextTrack,
 };
 
 // Blink's ResourceStatus.
@@ -162,6 +197,8 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   // lower case, and its body, which an image does not keep.
   const FetchResponseHead& Response() const { return response_; }
   int HttpStatus() const { return response_.status; }
+  // When the response came, as Blink's response_timestamp_ keeps it.
+  base::Time ResponseTime() const { return response_time_; }
   const std::string& MimeType() const { return mime_type_; }
   const std::string& Body() const { return body_; }
 
@@ -210,6 +247,28 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   // Blink's cached_resources_map_ keeps the last resource of each URL.
   uint64_t LastAsked() const { return last_asked_; }
   void SetLastAsked(uint64_t asked) { last_asked_ = asked; }
+  // Resource::ShouldRevalidateStaleResponse(), which a request that uses it
+  // asks: whether its response has outlived its freshness, by Blink's own
+  // reckoning of its age now, and says that stale-while-revalidate lets it be
+  // used, as Blink asks of each response of its redirect chain too, which a
+  // resource here does not keep.
+  bool ShouldRevalidateStaleResponse() const;
+  // Resource::ShouldIgnoreHTTPStatusCodeErrors(): whether a response of a
+  // status of 400 or more serves it, as one does an image, a fetch's preload
+  // and a text track, where ResourceLoader::DidReceiveResponse() fails any
+  // other's load.
+  bool ShouldIgnoreHTTPStatusCodeErrors() const;
+  // Whether its stale revalidation has started, which it has at most once,
+  // and what sends it, once the response of a load that allowed a stale
+  // response has started.
+  bool StaleRevalidationStarted() const { return stale_revalidation_started_; }
+  void SetStaleRevalidationStarted() { stale_revalidation_started_ = true; }
+  void SetStaleRevalidator(StaleRevalidator revalidator) {
+    stale_revalidator_ = std::move(revalidator);
+  }
+  StaleRevalidator TakeStaleRevalidator() {
+    return std::move(stale_revalidator_);
+  }
   // For a blob: URL, how many revokes from another partition it had had as
   // the load started (BlobUrlRegistry::Entry::revokes_from_other_partitions).
   uint32_t BlobUrlRevokes() const { return blob_url_revokes_; }
@@ -241,6 +300,10 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   void Finish(int net_error);
 
  private:
+  // Whether BackgroundResourceScriptStreamer keeps its response from Blink
+  // until all of its body has come, as it does while V8 streams the script.
+  bool StreamerHoldsResponse() const;
+
   const ResourceType type_;
   const GURL url_;
   const FetchMode mode_;
@@ -252,6 +315,7 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   bool failed_by_import_ = false;
   std::vector<std::string> integrity_report_;
   FetchResponseHead response_;
+  base::Time response_time_;
   std::string mime_type_;
   std::string body_;
   std::optional<ImageHeader> image_;
@@ -265,6 +329,8 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   uint64_t last_asked_ = 0;
   uint32_t blob_url_revokes_ = 0;
   bool blocked_ = false;
+  bool stale_revalidation_started_ = false;
+  StaleRevalidator stale_revalidator_;
   WeakHeapVector<ResourceClient> clients_;
   cppgc::WeakMember<ResourceFetcher> fetcher_;
   base::OnceClosure cancel_load_;
