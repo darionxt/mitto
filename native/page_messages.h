@@ -1268,6 +1268,12 @@ struct PageDocumentCommitted {
   // that failed, as Chrome's FrameNavigationEntry keeps the URL that failed;
   // not for a traversal's, whose entry keeps its own.
   bool holds_record = false;
+  // Whether it goes on with the document sequence of the entry before it: a
+  // traversal's, in the entry that it went to, with no redirect, and a reload's
+  // or a replace's that keeps the old entry's, as HistoryItem::ForCommit()
+  // has it, which the library takes for whether it shares that document's
+  // history bases, or the record's, in a frame.
+  bool continues_document_sequence = false;
 };
 
 // Where a dedicated worker's script comes from.

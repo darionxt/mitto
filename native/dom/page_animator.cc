@@ -1,0 +1,136 @@
+// Copyright 2014 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// Upstream: third_party/blink/renderer/core/page/page_animator.cc
+
+#include "mitto/dom/page_animator.h"
+
+#include <stddef.h>
+
+#include <vector>
+
+#include "base/check.h"
+#include "base/functional/bind.h"
+#include "mitto/dom/animation_frame_controller.h"
+#include "mitto/dom/event_loop.h"
+#include "mitto/dom/frame.h"
+#include "mitto/dom/window.h"
+
+namespace mitto {
+namespace {
+
+AnimationFrameController* ControllerOf(const Frame& frame) {
+  const Window* const window = frame.DomWindow();
+  return window ? window->GetAnimationFrames() : nullptr;
+}
+
+// FrameTree::TraverseNext() from `frame` on: each frame before its children.
+void AppendFramesInTreeOrder(Frame& frame, std::vector<Frame*>& frames) {
+  frames.push_back(&frame);
+  for (size_t i = 0; i < frame.ChildCount(); ++i) {
+    if (Frame* const child = frame.ChildAt(i)) {
+      AppendFramesInTreeOrder(*child, frames);
+    }
+  }
+}
+
+std::vector<Frame*> FramesInTreeOrder(Frame& top) {
+  std::vector<Frame*> frames;
+  AppendFramesInTreeOrder(top, frames);
+  return frames;
+}
+
+}  // namespace
+
+PageAnimator::PageAnimator(Frame& top) : top_(top) {}
+
+PageAnimator::~PageAnimator() = default;
+
+void PageAnimator::ScheduleAnimationIfNeeded() {
+  if (frame_requested_) {
+    return;
+  }
+  // WebViewImpl's DeferMainFrameUpdate(): the compositor begins no main frame
+  // while the top-level document's rendering waits.
+  const AnimationFrameController* const top = ControllerOf(*top_);
+  if (!top || !top->CanBeginFrames()) {
+    return;
+  }
+  for (Frame* const frame : FramesInTreeOrder(*top_)) {
+    const AnimationFrameController* const controller = ControllerOf(*frame);
+    if (controller && controller->CanBeginFrames() &&
+        controller->HasScheduledFrameTasks()) {
+      frame_requested_ = true;
+      EventLoop* const event_loop = EventLoop::Get();
+      CHECK(event_loop);
+      event_loop->RequestBeginFrame(
+          base::BindOnce(&PageAnimator::ServiceScriptedAnimations,
+                         weak_factory_.GetWeakPtr()));
+      return;
+    }
+  }
+}
+
+void PageAnimator::ServiceScriptedAnimations(base::TimeTicks frame_time) {
+  frame_requested_ = false;
+  // A frame asked for before the top-level document's rendering came to wait
+  // again, as a new document's does, or before the page froze.
+  const AnimationFrameController* const top = ControllerOf(*top_);
+  if (!top || !top->CanBeginFrames()) {
+    return;
+  }
+  // GetAllDocuments(): each document's clock takes the frame's time, and those
+  // whose views cannot throttle take part. EventTimingMatchingHTML is on, so
+  // each takes part whether or not it waits for anything: a callback that an
+  // earlier document's asks of a later one's runs in this frame.
+  std::vector<base::WeakPtr<AnimationFrameController>> controllers;
+  for (Frame* const frame : FramesInTreeOrder(*top_)) {
+    AnimationFrameController* const controller = ControllerOf(*frame);
+    // IsContextFrozenOrPaused().
+    if (!controller || controller->IsFrozen()) {
+      continue;
+    }
+    controller->UpdateAnimationTime(frame_time);
+    // LocalFrameView::CanThrottleRendering(): a child frame's view throttles
+    // until its document's rendering begins.
+    if (controller->LifecycleUpdatesDeferred()) {
+      continue;
+    }
+    controllers.push_back(controller->GetWeakPtr());
+  }
+  // Each step for each document, which one's script may end the context of
+  // another's, before the next step. 6: pagereveal.
+  for (const base::WeakPtr<AnimationFrameController>& controller :
+       controllers) {
+    if (controller) {
+      controller->DispatchEvents(
+          AnimationFrameController::EventStep::kPageReveal);
+    }
+  }
+  // 11: the events that the DOM queued but those of other steps, such as a
+  // dialog's close.
+  for (const base::WeakPtr<AnimationFrameController>& controller :
+       controllers) {
+    if (controller) {
+      controller->DispatchEvents(AnimationFrameController::EventStep::kOther);
+    }
+  }
+  // 14: the animation frame callbacks.
+  for (const base::WeakPtr<AnimationFrameController>& controller :
+       controllers) {
+    if (controller) {
+      controller->RunFrameCallbacks();
+    }
+  }
+  // LocalFrameView::RunPostLifecycleSteps(), once the page's lifecycle, which
+  // the Page, laying nothing out, does not run, is done.
+  for (const base::WeakPtr<AnimationFrameController>& controller :
+       controllers) {
+    if (controller) {
+      controller->RunPostLifecycleSteps();
+    }
+  }
+}
+
+}  // namespace mitto

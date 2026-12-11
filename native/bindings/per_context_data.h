@@ -31,14 +31,15 @@
 // found in the LICENSE file of Chromium's source tree.
 //
 // What the bindings keep for each context of a Page's isolate, as Blink keeps
-// it in V8PerContextData and ScriptState: whether the context is a secure
-// context, whether it is still valid, and in which context a binding call
-// makes the wrappers it returns.
+// it in V8PerContextData and ScriptState: the interface objects the context
+// made, whether it is a secure context, whether it is still valid, and in
+// which context a binding call makes the wrappers it returns.
 //
 // A Page has a context for each of its frames' windows, so what differs from
 // one document to another is kept with its context, not with the isolate.
 //
 // Upstream: third_party/blink/renderer/platform/bindings/v8_per_context_data.h
+// Upstream: third_party/blink/renderer/platform/bindings/v8_per_context_data.cc
 // Upstream: third_party/blink/renderer/platform/bindings/script_state.h
 
 #ifndef MITTO_BINDINGS_PER_CONTEXT_DATA_H_
@@ -46,10 +47,32 @@
 
 #include "base/memory/raw_ptr.h"
 #include "v8/include/v8-context.h"
+#include "v8/include/v8-function.h"
 #include "v8/include/v8-local-handle.h"
 #include "v8/include/v8-object.h"
 
 namespace mitto::bindings {
+
+struct WrapperTypeInfo;
+
+// The interface object that `context` made for `info`, or an empty handle if
+// it has made none yet, as Blink's V8PerContextData finds it in its
+// constructor map.
+v8::Local<v8::Function> FindInterfaceObject(v8::Local<v8::Context> context,
+                                            const WrapperTypeInfo& info);
+
+// Keeps the interface object that `context` made for `info`, for as long as
+// the context lives, as V8PerContextData::ConstructorForTypeSlowCase() adds it
+// to its constructor map.
+//
+// They are kept on the C++ heap, as Blink keeps them, not in a collection of
+// V8's: finding or keeping one runs none of V8's builtins, which fail once a
+// script has used its stack up. So a script at the stack limit that makes a
+// wrapper of an interface for the first time, as reportError() makes an
+// ErrorEvent's, still gets one, as in Chrome.
+void AddInterfaceObject(v8::Local<v8::Context> context,
+                        const WrapperTypeInfo& info,
+                        v8::Local<v8::Function> interface_object);
 
 // Says whether `context` is a secure context, which decides whether it gets
 // the members that Web IDL's [SecureContext] puts behind one. Each document's

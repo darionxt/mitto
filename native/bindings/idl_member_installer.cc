@@ -39,7 +39,6 @@
 #include "mitto/bindings/per_context_data.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/v8_conversions.h"
-#include "v8/include/v8-container.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-exception.h"
 #include "v8/include/v8-external.h"
@@ -51,11 +50,6 @@
 namespace mitto::bindings {
 
 namespace {
-
-// The context's embedder data that holds the objects it made for constructs.
-// Index 0 is Chrome's debugger's (v8-context.h), and 2 whether the context is
-// a secure context (per_context_data.cc).
-constexpr int kContextObjectsIndex = 1;
 
 // A member's function, as IDLMemberInstaller's CreateFunctionTemplate() makes
 // it: not a constructor, with the member's name for its own.
@@ -91,60 +85,43 @@ v8::Local<v8::Integer> ConstantValue(v8::Isolate* isolate, int64_t value) {
                                       base::checked_cast<uint32_t>(value));
 }
 
-// The context's map from WrapperTypeInfo::index to the interface objects and
-// factory functions it made, as Blink's V8PerContextData keeps them, which it
-// makes the first time.
-v8::Local<v8::Map> ObjectsOfContext(v8::Local<v8::Context> context) {
-  if (context->GetNumberOfEmbedderDataFields() >
-      static_cast<uint32_t>(kContextObjectsIndex)) {
-    const v8::Local<v8::Data> data =
-        context->GetEmbedderDataV2(kContextObjectsIndex);
-    if (data->IsValue() && data.As<v8::Value>()->IsMap()) {
-      return data.As<v8::Map>();
-    }
-  }
-  const v8::Local<v8::Map> objects = v8::Map::New(v8::Isolate::GetCurrent());
-  context->SetEmbedderDataV2(kContextObjectsIndex, objects);
-  return objects;
-}
-
-// The key of a construct's object in ObjectsOfContext(): its index, and for a
-// factory function the index after all of them, by its name.
-v8::Local<v8::Value> KeyOfObject(v8::Isolate* isolate,
-                                 const WrapperTypeInfo& info) {
-  return v8::Integer::NewFromUnsigned(isolate, info.index);
-}
-
 // The constructor of a [LegacyFactoryFunction], as Blink's
 // CreateLegacyFactoryFunctionFunction() makes it: it inherits from the
 // interface's template, so that it makes objects of the interface, and its
-// `prototype` is the interface's prototype object.
-v8::Local<v8::Function> FactoryFunction(v8::Local<v8::Context> context,
-                                        const ExposedConstructInfo& construct) {
+// `prototype` is the interface's prototype object. As there, the context keeps
+// no map of them: V8 gives a template's function once for each context, and
+// the global's lazy data property holds it once read. A step that fails gives
+// none, and the property then gets nothing.
+v8::MaybeLocal<v8::Function> FactoryFunction(
+    v8::Local<v8::Context> context,
+    const ExposedConstructInfo& construct) {
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
-  const v8::Local<v8::Map> objects = ObjectsOfContext(context);
-  const v8::Local<v8::String> key = ToV8StringFromUtf8(isolate, construct.name);
-  v8::Local<v8::Value> cached;
-  if (objects->Get(context, key).ToLocal(&cached) && cached->IsFunction()) {
-    return cached.As<v8::Function>();
-  }
-  PerIsolateData* const data = PerIsolateData::From(isolate);
   const v8::Local<v8::FunctionTemplate> function_template =
-      data->FactoryFunctionTemplate(isolate, construct);
-  const v8::Local<v8::Function> function =
-      function_template->GetFunction(context).ToLocalChecked();
-  const v8::Local<v8::Value> prototype =
-      InterfaceObject(context, *construct.target)
-          ->Get(context, v8::String::NewFromUtf8Literal(isolate, "prototype"))
-          .ToLocalChecked();
-  CHECK(function
-            ->DefineOwnProperty(
-                context, v8::String::NewFromUtf8Literal(isolate, "prototype"),
-                prototype,
-                static_cast<v8::PropertyAttribute>(v8::ReadOnly | v8::DontEnum |
-                                                   v8::DontDelete))
-            .FromJust());
-  CHECK(!objects->Set(context, key, function).IsEmpty());
+      PerIsolateData::From(isolate)->FactoryFunctionTemplate(isolate,
+                                                             construct);
+  v8::Local<v8::Function> function;
+  if (!function_template->GetFunction(context).ToLocal(&function)) {
+    return v8::MaybeLocal<v8::Function>();
+  }
+  // V8PerContextData::PrototypeForType().
+  v8::Local<v8::Value> prototype;
+  if (!InterfaceObject(context, *construct.target)
+           ->Get(context, v8::String::NewFromUtf8Literal(isolate, "prototype"))
+           .ToLocal(&prototype) ||
+      !prototype->IsObject()) {
+    return v8::MaybeLocal<v8::Function>();
+  }
+  bool did_define = false;
+  if (!function
+           ->DefineOwnProperty(
+               context, v8::String::NewFromUtf8Literal(isolate, "prototype"),
+               prototype,
+               static_cast<v8::PropertyAttribute>(v8::ReadOnly | v8::DontEnum |
+                                                  v8::DontDelete))
+           .To(&did_define)) {
+    return v8::MaybeLocal<v8::Function>();
+  }
+  CHECK(did_define);
   return function;
 }
 
@@ -183,9 +160,13 @@ void ExposedConstructGetter(v8::Local<v8::Name> name,
     case ExposedConstructInfo::Kind::kNamespaceObject:
       info.GetReturnValue().Set(NamespaceObject(context, *construct.target));
       return;
-    case ExposedConstructInfo::Kind::kFactoryFunction:
-      info.GetReturnValue().Set(FactoryFunction(context, construct));
+    case ExposedConstructInfo::Kind::kFactoryFunction: {
+      v8::Local<v8::Function> function;
+      if (FactoryFunction(context, construct).ToLocal(&function)) {
+        info.GetReturnValue().Set(function);
+      }
       return;
+    }
   }
   NOTREACHED();
 }
@@ -442,11 +423,9 @@ v8::Local<v8::Function> InterfaceObject(v8::Local<v8::Context> context,
                                         const WrapperTypeInfo& info) {
   CHECK(info.kind != WrapperTypeInfo::Kind::kNamespace);
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
-  const v8::Local<v8::Map> objects = ObjectsOfContext(context);
-  const v8::Local<v8::Value> key = KeyOfObject(isolate, info);
-  v8::Local<v8::Value> cached;
-  if (objects->Get(context, key).ToLocal(&cached) && cached->IsFunction()) {
-    return cached.As<v8::Function>();
+  const v8::Local<v8::Function> made = FindInterfaceObject(context, info);
+  if (!made.IsEmpty()) {
+    return made;
   }
   // As V8PerContextData::ConstructorForType(): the parent's first, also one
   // that has no interface object, such as WindowProperties, so that what the
@@ -469,7 +448,8 @@ v8::Local<v8::Function> InterfaceObject(v8::Local<v8::Context> context,
                   InterfaceObject(context, *info.interface_object_parent))
               .FromJust());
   }
-  CHECK(!objects->Set(context, key, interface_object).IsEmpty());
+  // Kept before what the context decides is installed, which may ask for it.
+  AddInterfaceObject(context, info, interface_object);
   v8::Local<v8::Object> prototype_object;
   if (info.kind == WrapperTypeInfo::Kind::kInterface ||
       info.kind == WrapperTypeInfo::Kind::kIterator) {
