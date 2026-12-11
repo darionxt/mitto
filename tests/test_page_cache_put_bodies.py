@@ -247,8 +247,10 @@ record(
 later = []
 cache_call(struct.pack("<BQQI", 1, 3, 0, 1) + "d".encode("utf-16-le"))
 record({}, later, lambda: answered(later, 1))
+waited = len(skipped)
 deleted = [payload for received, payload in skipped if received == 181] or [next_of(181)]
-result = {"events": events, "later": later[:-1], "deleted": deleted[0].hex()}
+stray = [payload.hex() for received, payload in skipped[waited:] if received == 41]
+result = {"events": events, "later": later[:-1], "deleted": deleted[0].hex(), "stray": stray}
 """
 
 _SESSION = textwrap.dedent(
@@ -376,6 +378,11 @@ def test_each_put_body_of_a_batch_whose_bucket_goes_meanwhile_goes_once(tmp_path
         [["done", _CACHE_ERROR_QUOTA_EXCEEDED]],
     ), events
     assert all(event[0] in {"wanted", "released", "done"} for event in events), events
+    # A batch that succeeded read both bodies.
+    if ["done", _CACHE_ERROR_SUCCESS] in events:
+        assert ["wanted", 4] in events, events
+        assert ["wanted", 5] in events, events
     assert outcome["later"] == []
+    assert outcome["stray"] == []
     # The bucket went: the answer to its delete, question 2, says so.
     assert outcome["deleted"] == (bytes([_BUCKETS_DONE]) + struct.pack("<Q", 2) + bytes([1])).hex()
