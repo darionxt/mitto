@@ -37,6 +37,7 @@ from tools.capture import (
     RUNS,
     SAME_SITE_HOST,
     CaptureServer,
+    RecordingError,
     Run,
     normal_form,
     raw_form,
@@ -73,6 +74,8 @@ _REQUEST_OF: dict[str, tuple[str, tuple[tuple[str, str], ...], bytes]] = {
     "fetch_post_stream": ("POST", (), b"stream body"),
     "cookie": ("GET", (("Cookie", "mitto=1"),), b""),
     "revalidation": ("GET", (("If-None-Match", '"mitto"'),), b""),
+    "stale_revalidation_script": ("GET", (("If-None-Match", '"mitto"'),), b""),
+    "stale_revalidation_image": ("GET", (("If-None-Match", '"mitto"'),), b""),
     "client_hints_critical": ("GET", (("sec-ch-ua-arch", '"x86"'),), b""),
     "preflight": (
         "OPTIONS",
@@ -408,6 +411,36 @@ def test_a_case_counts_only_with_what_it_has_to_carry() -> None:
     assert first.headers["cache-control"] == "no-cache"
     assert second.status == 304
     assert second.headers["etag"] == first.headers["etag"]
+    assert second.body == b""
+
+
+@pytest.mark.parametrize(
+    ("target", "content_type"),
+    [
+        ("/case/stale-revalidation-script", "text/javascript; charset=utf-8"),
+        ("/case/stale-revalidation-image", "image/png"),
+    ],
+)
+def test_a_stale_revalidation_case_is_stale_at_once_and_still_holds(target: str, content_type: str) -> None:
+    run = _RECORDING_RUNS_BY_NAME["documents/http1"]
+    with CaptureServer() as server, connect(server.port(HTTP1), offered=("http/1.1",), host=CASE_HOST) as sock:
+        client = _Http1Client(sock)
+        authority = server.authority(HTTP1, host=CASE_HOST)
+        first = get(client, authority, target)
+        # The first request, without If-None-Match, counts for no case.
+        with pytest.raises(RecordingError):
+            normal_form(server.recording(HTTP1, host=CASE_HOST), run.cases)
+
+        second = get(client, authority, target, ("If-None-Match", first.headers["etag"]))
+        form = normal_form(server.recording(HTTP1, host=CASE_HOST), run.cases)
+
+    assert len(set(requests_of(form)) & {"stale_revalidation_script", "stale_revalidation_image"}) == 1
+    assert (first.status, first.headers["content-type"]) == (200, content_type)
+    assert first.headers["cache-control"] == "max-age=0, stale-while-revalidate=60"
+    assert first.body
+    assert second.status == 304
+    assert second.headers["etag"] == first.headers["etag"]
+    assert second.headers["cache-control"] == first.headers["cache-control"]
     assert second.body == b""
 
 

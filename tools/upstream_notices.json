@@ -631,6 +631,7 @@
 "script_promise.h":[["62026297","Copyright (C) 2013 Google Inc. All rights reserved."]],
 "script_promise_resolver.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
 "script_promise_resolver.h":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
+"script_streamer.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
 "to_v8_traits.h":[["0a940c1a","Copyright 2021 The Chromium Authors"]],
 "v8_binding_for_core.cc":[["62026297","Copyright (C) 2017 Google Inc. All rights reserved."]],
 "v8_binding_for_core.h":[["62026297","Copyright (C) 2017 Google Inc. All rights reserved.","Copyright (C) 2012 Ericsson AB. All rights reserved."]],
@@ -658,6 +659,7 @@
 },
 "third_party/blink/renderer/bindings/scripts/bind_gen":{
 "blink_v8_bridge.py":[["0a940c1a","Copyright 2019 The Chromium Authors"]],
+"callback_function.py":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "codegen_expr.py":[["0a940c1a","Copyright 2019 The Chromium Authors"]],
 "dictionary.py":[["0a940c1a","Copyright 2019 The Chromium Authors"]],
 "interface.py":[["0a940c1a","Copyright 2019 The Chromium Authors"]],
@@ -1325,6 +1327,7 @@
 },
 "third_party/blink/renderer/core/loader/resource":{
 "image_resource.cc":[["874c456c","Copyright (C) 1998 Lars Knoll (knoll@mpi-hd.mpg.de)","Copyright (C) 2001 Dirk Mueller (mueller@kde.org)","Copyright (C) 2002 Waldo Bastian (bastian@kde.org)","Copyright (C) 2006 Samuel Weinig (sam.weinig@gmail.com)","Copyright (C) 2004, 2005, 2006, 2007 Apple Inc. All rights reserved."]],
+"script_resource.cc":[["874c456c","Copyright (C) 1998 Lars Knoll (knoll@mpi-hd.mpg.de)","Copyright (C) 2001 Dirk Mueller (mueller@kde.org)","Copyright (C) 2002 Waldo Bastian (bastian@kde.org)","Copyright (C) 2006 Samuel Weinig (sam.weinig@gmail.com)","Copyright (C) 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved."]],
 "svg_document_resource.cc":[["0a940c1a","Copyright 2024 The Chromium Authors"]],
 "xsl_style_sheet_resource.cc":[["874c456c","Copyright (C) 1998 Lars Knoll (knoll@mpi-hd.mpg.de)","Copyright (C) 2001 Dirk Mueller (mueller@kde.org)","Copyright (C) 2002 Waldo Bastian (bastian@kde.org)","Copyright (C) 2006 Samuel Weinig (sam.weinig@gmail.com)","Copyright (C) 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved."]]
 },
@@ -1996,6 +1999,7 @@
 "resource_response.cc":[["69563e15","Copyright (C) 2006, 2008 Apple Inc. All rights reserved.","Copyright (C) 2009 Google Inc. All rights reserved."]],
 "resource_timing_utils.cc":[["0a940c1a","Copyright 2023 The Chromium Authors"]],
 "script_fetch_options.h":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
+"stale_revalidation_resource_client.cc":[["0a940c1a","Copyright 2018 The Chromium Authors"]],
 "text_resource_decoder_options.cc":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
 "text_resource_decoder_options.h":[["0a940c1a","Copyright 2017 The Chromium Authors"]]
 },

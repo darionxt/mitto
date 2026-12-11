@@ -273,6 +273,16 @@ _FAVICON = Case("favicon", "/favicon.ico", refused_path=_FAVICON_NOT_ASKED_PATH)
 # What a link with rel="prefetch" asks for, of the page's origin and of another site, once the document has loaded.
 _PREFETCH = _case("prefetch")
 _PREFETCH_CROSS_SITE = _case("prefetch_cross_site")
+# What a link with rel="preload" and as="track" asks for, of the page's origin in mode no-cors, and of another site in
+# mode cors, as its crossorigin asks.
+_PRELOAD_TRACK = _case("preload_track")
+_PRELOAD_TRACK_CROSS_SITE = _case("preload_track_cross_site")
+# The stale revalidation of a script and of an image, whose responses stale-while-revalidate lets be used once stale,
+# which they are at once: the second request of each takes the stale response, and the revalidation asks with
+# If-None-Match whether it still holds.
+_STALE_REVALIDATION_SCRIPT = _case("stale_revalidation_script", carries="if-none-match")
+_STALE_REVALIDATION_IMAGE = _case("stale_revalidation_image", carries="if-none-match")
+_STALE_WHILE_REVALIDATE = "max-age=0, stale-while-revalidate=60"
 _URLENCODED_QUERY = "name=mitto&a+b%26c=d+e%26f%2Bg"
 """What the fields of the forms make, urlencoded."""
 # A form that GETs puts its fields in the query, which is part of what stands for the case.
@@ -466,6 +476,10 @@ DOCUMENT_CASES = (
     _FAVICON,
     _PREFETCH,
     _PREFETCH_CROSS_SITE,
+    _PRELOAD_TRACK,
+    _PRELOAD_TRACK_CROSS_SITE,
+    _STALE_REVALIDATION_SCRIPT,
+    _STALE_REVALIDATION_IMAGE,
     _IFRAME_FORM_URLENCODED,
     _IFRAME_FORM_MULTIPART,
     _IFRAME_FORM_TEXT,
@@ -790,6 +804,13 @@ def _case_response(
     # Everything answers every origin, because what a page asks of another origin only works if the answer allows it,
     # and a request carries no sign of that.
     return Response(200, content_type, body, cache_control, (_EVERY_ORIGIN, *headers))
+
+
+def _stale_response(response: Response) -> Response:
+    """Return `response` with an ETag, stale at once, though stale-while-revalidate lets it be used for a minute."""
+    return dataclasses.replace(
+        response, cache_control=_STALE_WHILE_REVALIDATE, headers=(*response.headers, ("ETag", _ETAG))
+    )
 
 
 def _link(to: str) -> str:
@@ -1198,9 +1219,11 @@ _NESTED_FRAME_COOKIES = tuple(
 
 
 def _document_script_source(cross_site: str) -> str:
-    """Return the document's own script. Once the document has loaded, it adds links that prefetch, which wait for
-    nothing else on the page, so they leave the order of the rest alone. Chrome asks for /favicon.ico after a load, if it
-    asks at all, so the script gives it time before it says that it did not, which counts only if Chrome did not."""
+    """Return the document's own script. Once the document has loaded, it adds links that prefetch, links that preload
+    text tracks, and a script and an image that it asks for again once each has loaded, which all wait for nothing else
+    on the page, so they leave the order of the rest alone. Chrome asks
+    for /favicon.ico after a load, if it asks at all, so the script gives it time before it says that it did not, which
+    counts only if Chrome did not."""
     return f"""
   addEventListener("load", () => {{
     for (const href of ["{_PREFETCH.path}", "{cross_site}{_PREFETCH_CROSS_SITE.path}"]) {{
@@ -1208,6 +1231,25 @@ def _document_script_source(cross_site: str) -> str:
       link.rel = "prefetch";
       link.href = href;
       document.head.append(link);
+    }}
+    for (const [href, crossOrigin] of [
+      ["{_PRELOAD_TRACK.path}", null],
+      ["{cross_site}{_PRELOAD_TRACK_CROSS_SITE.path}", "anonymous"],
+    ]) {{
+      const link = document.createElement("link");
+      link.rel = "preload";
+      link.as = "track";
+      link.crossOrigin = crossOrigin;
+      link.href = href;
+      document.head.append(link);
+    }}
+    for (const make of [
+      () => Object.assign(document.createElement("script"), {{src: "{_STALE_REVALIDATION_SCRIPT.path}"}}),
+      () => Object.assign(new Image(), {{src: "{_STALE_REVALIDATION_IMAGE.path}"}}),
+    ]) {{
+      const first = make();
+      first.onload = () => setTimeout(() => document.head.append(make()), 50);
+      document.head.append(first);
     }}
     setTimeout(() => get("{_FAVICON_NOT_ASKED_PATH}").then(showNext).catch(report), 3000);
   }});
@@ -1353,6 +1395,7 @@ def _document_responses(
     back through history.
     """
     style = _case_response(_CSS, b"/* Nothing to do. */\n")
+    track = _case_response("text/vtt", b"WEBVTT\n")
     # Chrome asks for a font before it can tell that the answer is none.
     font = _case_response(_WOFF2, b"no font\n")
     frame = _case_response(_HTML, _document("<p>A frame.</p>"))
@@ -1481,6 +1524,10 @@ def _document_responses(
         _FAVICON_NOT_ASKED_PATH: text,
         _PREFETCH.path: text,
         _PREFETCH_CROSS_SITE.path: text,
+        _PRELOAD_TRACK.path: track,
+        _PRELOAD_TRACK_CROSS_SITE.path: track,
+        _STALE_REVALIDATION_SCRIPT.path: _stale_response(script),
+        _STALE_REVALIDATION_IMAGE.path: _stale_response(image),
         DOCUMENTS_FORMS_PATH: _page(_form(_FORM_GET.path.partition("?")[0], method="get")),
         _FORM_GET.path: _page(_form(_FORM_TEXT.path, enctype="text/plain")),
         _FORM_TEXT.path: _page(_form(cross_site + _FORM_CROSS_SITE.path)),
@@ -1583,5 +1630,9 @@ def respond_on(scheme: str, port: int, request: RequestHead) -> Response:
         _log.warning("the page failed: %s", unquote(target.removeprefix(_FAILED_PREFIX)))
     if target == _REVALIDATION.path and has_header(request, "if-none-match"):
         return Response(304, _TEXT, b"", "no-cache", (_EVERY_ORIGIN, ("ETag", _ETAG)))
+    if target in {_STALE_REVALIDATION_SCRIPT.path, _STALE_REVALIDATION_IMAGE.path} and has_header(
+        request, "if-none-match"
+    ):
+        return Response(304, _TEXT, b"", _STALE_WHILE_REVALIDATE, (_EVERY_ORIGIN, ("ETag", _ETAG)))
     answer = _responses(scheme, port).get(target)
     return response_for(target) if answer is None else answer

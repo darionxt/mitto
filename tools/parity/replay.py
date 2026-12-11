@@ -429,6 +429,19 @@ def _document_replays() -> dict[str, Replay]:
         "prefetch_cross_site": Replay(
             RequestKind.PREFETCH, host=CROSS_SITE_HOST, page=DOCUMENT_PATH, through_page=True, until=DOCUMENT_LAST_PATH
         ),
+        # What a link with rel="preload" and as="track" asks for, which the document's script adds after the prefetches.
+        "preload_track": Replay(RequestKind.TRACK, page=DOCUMENT_PATH, through_page=True, until=DOCUMENT_LAST_PATH),
+        "preload_track_cross_site": Replay(
+            RequestKind.TRACK, host=CROSS_SITE_HOST, page=DOCUMENT_PATH, through_page=True, until=DOCUMENT_LAST_PATH
+        ),
+        # The stale revalidations of a script and an image that the document's script asks for twice after the track
+        # preloads, which need an HTTP cache to take the stale response from.
+        "stale_revalidation_script": Replay(
+            RequestKind.SCRIPT, page=DOCUMENT_PATH, cache=True, through_page=True, until=DOCUMENT_LAST_PATH
+        ),
+        "stale_revalidation_image": Replay(
+            RequestKind.IMAGE, page=DOCUMENT_PATH, cache=True, through_page=True, until=DOCUMENT_LAST_PATH
+        ),
         "navigation_form_get": Replay(RequestKind.NAVIGATION, page=DOCUMENTS_FORMS_PATH),
         # The page's script submits these forms into frames, one after another, with no user activation, as a Page's
         # does, and the one into the other site's frame last.

@@ -15169,6 +15169,8 @@ Files:
   native/dom/performance_server_timing.h
   native/dom/presentation_request.cc
   native/dom/presentation_request.h
+  native/dom/resource_fetcher.cc
+  native/dom/resource_fetcher.h
   native/dom/resource_load_scheduler.cc
   native/dom/resource_load_scheduler.h
   native/dom/screen.h
@@ -15533,6 +15535,8 @@ Files:
   native/dom/range.h
   native/dom/resolved_url.cc
   native/dom/resolved_url.h
+  native/dom/resource.cc
+  native/dom/resource.h
   native/dom/style_media.cc
   native/dom/style_media.h
   native/dom/svg_transforms.cc
@@ -16741,6 +16745,7 @@ Files:
   native/http_header_map.h
   native/page/favicon_loader.cc
   native/page/favicon_loader.h
+  native/page/page_fetcher.cc
   native/page/page_frame.cc
   native/page/page_frame.h
   native/page_host.h

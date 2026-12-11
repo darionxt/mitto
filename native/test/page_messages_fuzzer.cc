@@ -108,6 +108,11 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
           CHECK(!frame->request.reports_upload ||
                 (frame->request.kind == mitto::PageRequestKind::kXhr &&
                  frame->request.body && !frame->request.synchronous));
+          // Only a subresource's GET may take a stale response.
+          CHECK(!frame->request.allows_stale ||
+                (frame->request.method == "GET" &&
+                 frame->request.kind != mitto::PageRequestKind::kNavigation &&
+                 !mitto::IsFrameNavigationKind(frame->request.kind)));
           // Only a fetch's body streams, and then none comes with it.
           CHECK(!frame->request.streams_body ||
                 (frame->request.kind == mitto::PageRequestKind::kFetch &&
@@ -121,11 +126,13 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
                 ((frame->request.kind == mitto::PageRequestKind::kNavigation ||
                   frame->request.kind == mitto::PageRequestKind::kIframe) &&
                  frame->request.method == "POST" && frame->request.body));
-          // An object's or an embed's image goes as an image element's: in
-          // mode no-cors with credentials, or in mode cors with them or with
-          // those of the same origin.
+          // An object's or an embed's image goes as an image element's, and a
+          // text track as a media element's resource: in mode no-cors with
+          // credentials, or in mode cors with them or with those of the same
+          // origin.
           CHECK((frame->request.kind != mitto::PageRequestKind::kObjectImage &&
-                 frame->request.kind != mitto::PageRequestKind::kEmbedImage) ||
+                 frame->request.kind != mitto::PageRequestKind::kEmbedImage &&
+                 frame->request.kind != mitto::PageRequestKind::kTrack) ||
                 (frame->request.mode == mitto::PageRequestMode::kCors
                      ? frame->request.credentials !=
                            mitto::PageCredentialsMode::kOmit

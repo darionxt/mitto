@@ -104,7 +104,7 @@ Window* ActiveWindowOf(const Document& document) {
   return window;
 }
 
-// IsValidButUnsupportedAsAttribute(), and track, which Blink supports.
+// IsValidButUnsupportedAsAttribute().
 bool IsValidButUnsupportedAs(std::u16string_view as) {
   return as == u"audio" || as == u"audioworklet" || as == u"document" ||
          as == u"embed" || as == u"manifest" || as == u"object" ||
@@ -127,6 +127,9 @@ bool IsSupportedType(ResourceType type, std::u16string_view mime_type) {
       return base::EqualsCaseInsensitiveASCII(ascii, "text/css");
     case ResourceType::kFont:
       return IsSupportedFontMimeType(ascii);
+    // MIMETypeRegistry::IsSupportedTextTrackMIMEType().
+    case ResourceType::kTextTrack:
+      return base::EqualsCaseInsensitiveASCII(ascii, "text/vtt");
     case ResourceType::kRaw:
     case ResourceType::kLinkPrefetch:
     case ResourceType::kXSLStyleSheet:
@@ -885,13 +888,11 @@ Resource* HTMLLinkElement::PreloadIfNeeded() {
     return nullptr;
   }
   if (!type) {
-    if (as != u"track") {
-      window->AddConsoleMessage(
-          ConsoleLevel::kWarning,
-          IsValidButUnsupportedAs(as)
-              ? "<link rel=preload> uses an unsupported `as` value"
-              : "<link rel=preload> must have a valid `as` value");
-    }
+    window->AddConsoleMessage(
+        ConsoleLevel::kWarning,
+        IsValidButUnsupportedAs(as)
+            ? "<link rel=preload> uses an unsupported `as` value"
+            : "<link rel=preload> must have a valid `as` value");
     return nullptr;
   }
   if (!IsSupportedType(*type, AttributeOrEmpty(*this, u"type"))) {
@@ -941,6 +942,9 @@ Resource* HTMLLinkElement::PreloadIfNeeded() {
   }
   params.charset = document.Encoding();
   params.is_link_preload = true;
+  // PreloadHelper::StartPreload() streams a fetch's and a text track's body.
+  params.use_stream_on_response =
+      type == ResourceType::kRaw || type == ResourceType::kTextTrack;
   params.initiator_name = u"link";
   // LinkLoader::LoadLink(): its nonce, and whether the parser made the link,
   // which 'strict-dynamic' takes for a script.

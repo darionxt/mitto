@@ -46,11 +46,11 @@ inline constexpr size_t kMaxPayloadSize = 16 * 1024 * 1024;
 // What a kRequest's payload holds beside its URL, method, header lines,
 // referrer, public keys, source URL and body: the document's ID, the number,
 // nine bytes of kind, flags, modes, policy, priority and the cache and
-// redirect modes, the target, four sizes, the count of keys, the byte of a
-// form's submission, the source URL's size, its line and column, the bytes of
-// upgrade_if_insecure and ping_from, and the byte that says whether a body
-// follows.
-inline constexpr size_t kRequestOverhead = 66;
+// redirect modes, the byte of what it allows of the cache, the target, four
+// sizes, the count of keys, the byte of a form's submission, the source URL's
+// size, its line and column, the bytes of upgrade_if_insecure and ping_from,
+// and the byte that says whether a body follows.
+inline constexpr size_t kRequestOverhead = 67;
 
 // The longest script that one kEvaluate carries.
 inline constexpr size_t kMaxScriptSize = kMaxPayloadSize - 8;
@@ -464,6 +464,9 @@ enum class PageRequestKind : uint8_t {
   // as an image element's.
   kObjectImage = 22,
   kEmbedImage = 23,
+  // A text track, to the destination track, which a link preloads, as
+  // Blink's RawResource::FetchTextTrack() asks for it.
+  kTrack = 24,
 };
 
 // Whether `kind` is that of a frame's navigation, an iframe's, an object's or
@@ -797,6 +800,9 @@ inline constexpr size_t kMaxExpectedPublicKeys = 255;
 
 struct PageRequest {
   PageRequest();
+  // A stale revalidation copies the request that it revalidates.
+  PageRequest(const PageRequest&);
+  PageRequest& operator=(const PageRequest&);
   PageRequest(PageRequest&&);
   PageRequest& operator=(PageRequest&&);
   ~PageRequest();
@@ -844,6 +850,12 @@ struct PageRequest {
   uint8_t incremental = 0;
   PageCacheMode cache_mode = PageCacheMode::kDefault;
   PageRedirectMode redirect_mode = PageRedirectMode::kFollow;
+  // Whether the HTTP cache may answer it with a stale response that its
+  // stale-while-revalidate allows, and ask the Page to revalidate it, as
+  // Blink's ResourceRequest::AllowsStaleResponse() says of every GET that a
+  // ResourceFetcher makes but a stale revalidation's, which Chrome sends with
+  // net::LOAD_SUPPORT_ASYNC_REVALIDATION. Never for a navigation.
+  bool allows_stale = false;
   // For a frame's navigation, the document that it replaces. 0 otherwise.
   uint64_t target = 0;
   // In UTF-8: a URL of the document's origin that Referer starts from, as
@@ -1384,6 +1396,12 @@ struct PageResponseStarted {
   // for the navigation, whether it restarted for Critical-CH, which Chrome
   // makes a redirect to where it started;
   bool restarted_for_critical_ch = false;
+  // whether the HTTP cache answered it, or a redirect on its way, with a
+  // stale response that stale-while-revalidate allows, and asks the Page to
+  // revalidate it, as net::HttpResponseInfo's async_revalidation_requested
+  // says of a request that allowed one, which Blink's
+  // Resource::StaleRevalidationRequested() reads on each hop;
+  bool async_revalidation_requested = false;
   // when its first hop started, when the last redirect's headers ended, 0
   // without one, and when the navigation restarted for Critical-CH, if no
   // redirect came after.

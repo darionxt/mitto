@@ -172,15 +172,17 @@ void Subscriber::Error(ExecutionContext* script_state,
 }
 
 void Subscriber::AddTeardown(v8::Local<v8::Function> teardown) {
-  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
-  ObservableCallback* const callback =
-      bindings::MakeGarbageCollected<ObservableCallback>(isolate, teardown);
+  AddTeardown(bindings::MakeGarbageCollected<ObservableCallback>(
+      v8::Isolate::GetCurrent(), teardown));
+}
+
+void Subscriber::AddTeardown(ObservableCallback* teardown) {
   if (active_) {
-    teardown_callbacks_.push_back(callback);
+    teardown_callbacks_.push_back(teardown);
     return;
   }
   // One added once the subscription has closed would never run otherwise.
-  callback->InvokeAndReportException(isolate);
+  teardown->InvokeAndReportException(v8::Isolate::GetCurrent());
 }
 
 AbortSignal* Subscriber::Signal() const {

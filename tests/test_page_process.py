@@ -253,6 +253,7 @@ def _fetch_request(
     keys: bytes = b"\x00",
     upgrade: int = 0,
     ping_from: int = 0,
+    cache_flags: int = 0,
     body: bytes | None = None,
 ) -> str:
     """The Python expression of a Request's payload, with `body` or none, from `document`, which a fake Page program
@@ -262,10 +263,11 @@ def _fetch_request(
     kind's own, `referrer` the referrer that it names, none for the document's own, and `keys` its expected public keys,
     their count and each one's size and bytes. No form submission and no source location follow them, then `upgrade`,
     the byte that says whether the Session upgrades its redirects to `http:` URLs, and `ping_from`, the byte that says
-    whether a ping sends Ping-From."""
+    whether a ping sends Ping-From. `cache_flags` is the byte of what it allows of the cache, whose bit 1 lets it take
+    a stale response."""
     return (
         f"struct.pack('<QQBB', {document}, {number}, {kind}, {flags}) "
-        f"+ struct.pack('<BBBBBBBQ', *{fixed}, 0, 0, {target}) "
+        f"+ struct.pack('<BBBBBBBBQ', *{fixed}, 0, 0, {cache_flags}, {target}) "
         f"+ struct.pack('<I', {len(url)}) + b'{url}' + struct.pack('<I', {len(method)}) "
         f"+ b'{method}' + struct.pack('<I', {len(lines)}) + {lines.encode()!r} "
         f"+ struct.pack('<I', {len(referrer)}) + b'{referrer}' + {keys!r} + bytes(13) "
@@ -462,6 +464,26 @@ _DATA_WORKER = "send(100, struct.pack('<QQBBQ', 2, 1, 3, 0, 0))"
             id="ping-from-of-a-fetch",
         ),
         pytest.param(
+            "stale-post",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', method='POST', cache_flags=1, body=b'a')})",
+            "the library refused a message from the Page: a request that allows a stale response but is not a "
+            "subresource's GET",
+            id="stale-post",
+        ),
+        pytest.param(
+            "stale-navigation",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', kind=3, cache_flags=1)})",
+            "the library refused a message from the Page: a request that allows a stale response but is not a "
+            "subresource's GET",
+            id="stale-navigation",
+        ),
+        pytest.param(
+            "cache-flag-unknown",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', cache_flags=2)})",
+            "the library refused a message from the Page: a request with a value out of range",
+            id="cache-flag-unknown",
+        ),
+        pytest.param(
             "ping-from-of-two",
             f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', ping_from=2)})",
             "the library refused a message from the Page: a request that does not hold what it says",
@@ -649,6 +671,20 @@ _DATA_WORKER = "send(100, struct.pack('<QQBBQ', 2, 1, 3, 0, 0))"
             "the library refused a message from the Page: an object's or an embed's image in a mode or credentials mode "
             "that its kind never has",
             id="embed-image-in-mode-cors-without-credentials",
+        ),
+        pytest.param(
+            "track-in-mode-same-origin",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', kind=24, fixed=(2, 0, 0, 0, 0))})",
+            "the library refused a message from the Page: a text track in a mode or credentials mode that its kind "
+            "never has",
+            id="track-in-mode-same-origin",
+        ),
+        pytest.param(
+            "track-in-mode-cors-without-credentials",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', kind=24, fixed=(4, 1, 0, 0, 0))})",
+            "the library refused a message from the Page: a text track in a mode or credentials mode that its kind "
+            "never has",
+            id="track-in-mode-cors-without-credentials",
         ),
         pytest.param(
             "deferred-without-keepalive",

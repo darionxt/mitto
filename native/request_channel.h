@@ -60,6 +60,11 @@ struct RequestEvent {
   net::LoadTimingInfo load_timing;
   int64_t received_bytes = 0;
   bool validated = false;
+  // Whether the HTTP cache answered the hop with a stale response that its
+  // stale-while-revalidate allows, and asks for a revalidation, as
+  // net::HttpResponseInfo's async_revalidation_requested says of a request
+  // with net::LOAD_SUPPORT_ASYNC_REVALIDATION.
+  bool async_revalidation_requested = false;
   // When the response came, which a response from the cache keeps, and the
   // method that its request started with, before any redirect.
   base::Time response_time;

@@ -184,6 +184,8 @@ class ContentSecurityPolicy final
     kWorker,
     kStyle,
     kPrefetch,
+    // A text track, which media-src governs.
+    kTrack,
   };
   // Whether the caller throws for a refusal, whose message the console then
   // does not repeat, as Blink's ExceptionStatus.
