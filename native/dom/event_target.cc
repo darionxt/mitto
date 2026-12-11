@@ -58,7 +58,6 @@
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/observable.h"
-#include "mitto/dom/observable_callback.h"
 #include "mitto/dom/subscriber.h"
 #include "mitto/dom/window.h"
 #include "v8/include/cppgc/member.h"
@@ -472,13 +471,22 @@ class ObservableEventListener final : public NativeEventListener {
       : subscriber_(subscriber), script_state_(script_state) {}
 
   void Invoke(ExecutionContext* target_context, Event* event) override {
-    // Blink DCHECKs that the subscription's realm is valid, which its loop
-    // only makes sure of where that is the target's; nothing of a realm whose
-    // context has gone runs anyway. Blink's CanBeDispatchedInWorld() check has
-    // nothing to check here, where the main world is the only one.
+    // Blink enters the subscription's ScriptState, whose context stays once
+    // its frame has gone, though Blink DCHECKs that it is valid, which its
+    // loop only makes sure of where that is the target's: so the observers
+    // that can still run, as the page's that joined a subscription that a
+    // removed frame started, get each event, with a wrapper of that realm if
+    // it had none. Where the Runtime finds no context of the realm, as for a
+    // window whose frame's next window has its global, they get a wrapper
+    // that the event has. Blink's CanBeDispatchedInWorld() check has nothing
+    // to check here, where the main world is the only one.
     v8::Isolate* const isolate = v8::Isolate::GetCurrent();
     v8::Local<v8::Context> context;
-    if (!ValidContextOf(isolate, script_state_.Get()).ToLocal(&context)) {
+    if (!ExecutionContext::V8ContextOf(isolate, script_state_.Get())
+             .ToLocal(&context)) {
+      if (event->HasWrapper()) {
+        subscriber_->Next(event->ToV8(isolate));
+      }
       return;
     }
     const v8::Context::Scope scope(context);
@@ -683,6 +691,11 @@ void EventTarget::AddListener(const std::u16string& type,
   }
   // A signal that has aborted adds nothing, as in Blink before anything else.
   if (signal && signal->Aborted()) {
+    return;
+  }
+  // Nor does a target without an execution context, as a node of a document
+  // whose frame went, which adopting the node later does not bring back.
+  if (!ContextOfTarget()) {
     return;
   }
   if (!AllowsUnloadListener(*this, type)) {

@@ -1355,6 +1355,30 @@ WHEN_ON_A_PAGE = {
         " t.dispatchEvent(new Event('x')); return log.join()",
         "value: removed,heard x",
     ),
+    "a target whose frame has gone adds no listener, which adoption does not bring back": (
+        _FRAME + " const node = w.document.createElement('div'); w.document.body.append(node); frame.remove();"
+        " node.addEventListener('x', () => log.push('page'));"
+        " new Observable((s) => s.next(0)).flatMap(() => node.when('x')).subscribe(() => log.push('when'));"
+        " document.body.append(node); node.dispatchEvent(new Event('x')); return log.join()",
+        "value: ",
+    ),
+    "the page's observer of a subscription that a removed frame started": (
+        _FRAME + " const t = new EventTarget(); const o = t.when('x');"
+        " w.eval('(o, log) => new Observable((s) => s.next(0)).flatMap(() => o).subscribe(() => log.push(\"frame\"))')"
+        "(o, log); o.subscribe(() => log.push('page'));"
+        " t.dispatchEvent(new Event('x')); frame.remove(); log.push('removed');"
+        " t.dispatchEvent(new Event('x')); return log.join()",
+        "value: frame,page,removed,page",
+    ),
+    "an event with no wrapper, once the frame that started the subscription has gone": (
+        _FRAME
+        + " const node = document.createElement('div'); document.body.append(node); const o = node.when('click');"
+        " const FrameMouseEvent = w.MouseEvent;"
+        " w.eval('(o, log) => new Observable((s) => s.next(0)).flatMap(() => o).subscribe(() => log.push(\"frame\"))')"
+        "(o, log); o.subscribe((e) => log.push('page ' + (e instanceof MouseEvent) + ' ' + (e instanceof FrameMouseEvent)));"
+        " node.click(); frame.remove(); log.push('removed'); node.click(); return log.join()",
+        "value: frame,page false true,removed,page false true",
+    ),
     "an unload listener meets the permissions policy, which refuses it by default": (
         "const make = async (allow) => { const f = document.createElement('iframe'); f.allow = allow; f.srcdoc = '';"
         " await new Promise((resolve) => { f.onload = resolve; document.body.append(f); }); return f; };"
