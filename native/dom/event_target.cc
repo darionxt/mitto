@@ -28,6 +28,7 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
 // Copyright 2022 The Chromium Authors
+// Copyright 2018 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 
@@ -40,6 +41,7 @@
 #include "base/check.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_state.h"
+#include "mitto/bindings/per_context_data.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/bindings/runtime_features.h"
@@ -55,6 +57,8 @@
 #include "mitto/dom/execution_context.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/node.h"
+#include "mitto/dom/observable.h"
+#include "mitto/dom/subscriber.h"
 #include "mitto/dom/window.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
@@ -219,6 +223,38 @@ class RemoveListenerAlgorithm final : public AbortSignal::Algorithm {
   const cppgc::WeakMember<EventTarget> target_;
   const std::u16string type_;
   const double listener_id_;
+  const bool capture_;
+};
+
+// The abort algorithm of a listener of the Page's own added with a signal,
+// which Blink binds as removeEventListener() with the target and the listener
+// held weakly. The target's entry holds the listener while it is added.
+class RemoveNativeListenerAlgorithm final : public AbortSignal::Algorithm {
+ public:
+  RemoveNativeListenerAlgorithm(EventTarget* target,
+                                const std::u16string& type,
+                                NativeEventListener* listener,
+                                bool capture)
+      : target_(target), type_(type), listener_(listener), capture_(capture) {}
+
+  void Run() override {
+    EventTarget* const target = target_.Get();
+    NativeEventListener* const listener = listener_.Get();
+    if (target && listener) {
+      target->RemoveNativeEventListener(type_, listener, capture_);
+    }
+  }
+
+  void Trace(cppgc::Visitor* visitor) const override {
+    AbortSignal::Algorithm::Trace(visitor);
+    visitor->Trace(target_);
+    visitor->Trace(listener_);
+  }
+
+ private:
+  const cppgc::WeakMember<EventTarget> target_;
+  const std::u16string type_;
+  const cppgc::WeakMember<NativeEventListener> listener_;
   const bool capture_;
 };
 
@@ -425,6 +461,102 @@ void CallAttributeHandler(v8::Isolate* isolate,
   }
 }
 
+// The listener that each subscription to when()'s Observable adds, as
+// Blink's ObservableEventListener: it gives the subscriber each event that it
+// hears, made in the subscription's realm if it has no wrapper yet.
+class ObservableEventListener final : public NativeEventListener {
+ public:
+  ObservableEventListener(v8::Isolate* isolate,
+                          Subscriber* subscriber,
+                          v8::Local<v8::Context> context)
+      : subscriber_(subscriber), context_(isolate, context) {}
+
+  void Invoke(ExecutionContext* target_context, Event* event) override {
+    // Blink enters the subscription's ScriptState, which keeps the realm's
+    // context once its frame has gone or navigated, though Blink DCHECKs that
+    // it is valid, which its loop only makes sure of where that is the
+    // target's: so the observers that can still run, as the page's that
+    // joined a subscription that such a frame started, get each event, with
+    // a wrapper of that realm if it had none. Blink's CanBeDispatchedInWorld()
+    // check has nothing to check here, where the main world is the only one.
+    v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+    const v8::Local<v8::Context> context = context_.Get(isolate);
+    const v8::Context::Scope scope(context);
+    v8::Local<v8::Value> value;
+    {
+      const bindings::ReceiverRealmScope realm(isolate, context);
+      value = event->ToV8(isolate);
+    }
+    subscriber_->Next(value);
+  }
+
+  void Trace(cppgc::Visitor* visitor) const override {
+    visitor->Trace(subscriber_);
+    visitor->Trace(context_);
+    NativeEventListener::Trace(visitor);
+  }
+
+ private:
+  const cppgc::Member<Subscriber> subscriber_;
+  // The context of the subscription's realm, as Blink's ScriptState keeps
+  // it: a WindowProxy's stays that of the window that it was then.
+  v8::TracedReference<v8::Context> context_;
+};
+
+// The subscribe steps of when()'s Observable, as Blink's
+// ObservableSubscribeDelegate: each subscription adds a listener of its own
+// to the target, which the subscription's signal removes.
+class WhenSubscribeDelegate final : public Observable::SubscribeDelegate {
+ public:
+  WhenSubscribeDelegate(EventTarget* target,
+                        const std::u16string& type,
+                        const bindings::ObservableEventListenerOptions& options)
+      : target_(target),
+        type_(type),
+        capture_(options.capture),
+        passive_(options.passive) {}
+
+  void OnSubscribe(Subscriber* subscriber,
+                   ExecutionContext* script_state) override {
+    // "If event target is null, abort these steps": the target may have been
+    // collected by the time a page subscribes.
+    EventTarget* const target = target_.Get();
+    if (!target) {
+      return;
+    }
+    // A listener that a signal which has aborted would never remove, as
+    // subscribe() with one gives, is not added.
+    if (subscriber->Signal()->Aborted()) {
+      return;
+    }
+    CHECK(subscriber->Active());
+    // Observable::subscribe() has made sure that the realm's context is
+    // valid, as Blink CHECKs here.
+    v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+    v8::Local<v8::Context> context;
+    if (!ExecutionContext::V8ContextOf(isolate, script_state)
+             .ToLocal(&context)) {
+      return;
+    }
+    target->AddNativeEventListener(
+        type_,
+        bindings::MakeGarbageCollected<ObservableEventListener>(
+            isolate, subscriber, context),
+        capture_, passive_, subscriber->Signal());
+  }
+
+  void Trace(cppgc::Visitor* visitor) const override {
+    visitor->Trace(target_);
+    Observable::SubscribeDelegate::Trace(visitor);
+  }
+
+ private:
+  const cppgc::WeakMember<EventTarget> target_;
+  const std::u16string type_;
+  const bool capture_;
+  const std::optional<bool> passive_;
+};
+
 }  // namespace
 
 EventListenerEntry::EventListenerEntry(v8::Isolate* isolate,
@@ -445,11 +577,27 @@ EventListenerEntry::EventListenerEntry(v8::Isolate* isolate,
       passive_specified_(passive_specified),
       passive_forced_for_document_target_(passive_forced_for_document_target) {}
 
+EventListenerEntry::EventListenerEntry(const std::u16string& type,
+                                       NativeEventListener* native_listener,
+                                       bool capture,
+                                       bool passive,
+                                       bool passive_specified,
+                                       bool passive_forced_for_document_target)
+    : type_(type),
+      capture_(capture),
+      passive_(passive),
+      once_(false),
+      attribute_handler_(false),
+      passive_specified_(passive_specified),
+      passive_forced_for_document_target_(passive_forced_for_document_target),
+      native_listener_(native_listener) {}
+
 EventListenerEntry::~EventListenerEntry() = default;
 
 void EventListenerEntry::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(callback_);
   visitor->Trace(next_);
+  visitor->Trace(native_listener_);
   visitor->Trace(signal_);
   visitor->Trace(raw_handler_);
   visitor->Trace(incumbent_);
@@ -479,6 +627,10 @@ void EventListenerEntry::set_signal(AbortSignal* signal) {
   signal_ = signal;
 }
 
+NativeEventListener::~NativeEventListener() = default;
+
+void NativeEventListener::Trace(cppgc::Visitor* visitor) const {}
+
 // static
 EventTarget* EventTarget::Create() {
   return bindings::MakeGarbageCollected<EventTarget>();
@@ -505,20 +657,47 @@ void EventTarget::AddEventListener(
   if (listener.IsEmpty()) {
     return;
   }
+  AddListener(type, listener, /*native_listener=*/nullptr, flat.capture,
+              flat.passive, flat.once, SignalOf(options));
+}
+
+void EventTarget::AddNativeEventListener(const std::u16string& type,
+                                         NativeEventListener* listener,
+                                         bool capture,
+                                         std::optional<bool> passive,
+                                         AbortSignal* signal) {
+  CHECK(listener);
+  AddListener(type, v8::Local<v8::Object>(), listener, capture, passive,
+              /*once=*/false, signal);
+}
+
+void EventTarget::AddListener(const std::u16string& type,
+                              v8::Local<v8::Object> callback,
+                              NativeEventListener* native_listener,
+                              bool capture,
+                              std::optional<bool> passive_option,
+                              bool once,
+                              AbortSignal* signal) {
+  CHECK_NE(callback.IsEmpty(), !native_listener);
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
   // Blink's SetDefaultAddEventListenerOptions(): a touch or wheel listener of
   // a window, a document, its root element or its body that does not say
   // `passive` is passive, so that it cannot block scrolling.
-  bool passive = flat.passive.value_or(false);
+  bool passive = passive_option.value_or(false);
   bool passive_forced = false;
-  if (!flat.passive &&
+  if (!passive_option &&
       (IsTouchScrollBlockingEvent(type) || IsWheelScrollBlockingEvent(type)) &&
       IsTopLevelNode()) {
     passive = true;
     passive_forced = true;
   }
   // A signal that has aborted adds nothing, as in Blink before anything else.
-  AbortSignal* const signal = SignalOf(options);
   if (signal && signal->Aborted()) {
+    return;
+  }
+  // Nor does a target without an execution context, as a node of a document
+  // whose frame went, which adopting the node later does not bring back.
+  if (!ContextOfTarget()) {
     return;
   }
   if (!AllowsUnloadListener(*this, type)) {
@@ -527,22 +706,35 @@ void EventTarget::AddEventListener(
   // Blink makes a target's EventTargetData here, before it checks for the same
   // listener, and keeps it after its listeners are removed.
   has_event_target_data_ = true;
+  // Blink's EventListenerMap::Add() adds nothing for the same listener of the
+  // type and capture: a NativeEventListener is the same only as itself, and a
+  // page's function never one of the Page's own, nor an event handler
+  // attribute's listener, which is the handler's own, as Blink wraps the
+  // handler in a JSEventHandler.
   for (EventListenerEntry* entry = first_listener_.Get(); entry;
        entry = entry->next()) {
-    // An event handler attribute's listener is the handler's own, never the
-    // page's function, as Blink wraps the handler in a JSEventHandler.
-    if (!entry->attribute_handler() && entry->type() == type &&
-        entry->capture() == flat.capture &&
-        entry->callback(v8::Isolate::GetCurrent())->StrictEquals(listener)) {
+    if (entry->type() != type || entry->capture() != capture) {
+      continue;
+    }
+    if (native_listener
+            ? entry->native_listener() == native_listener
+            : !entry->native_listener() && !entry->attribute_handler() &&
+                  entry->callback(isolate)->StrictEquals(callback)) {
       return;
     }
   }
-  EventListenerEntry* const entry =
-      bindings::MakeGarbageCollected<EventListenerEntry>(
-          v8::Isolate::GetCurrent(), type, listener, flat.capture, passive,
-          flat.once, /*attribute_handler=*/false,
-          /*passive_specified=*/flat.passive.has_value(), passive_forced);
-  entry->TakeRealms(v8::Isolate::GetCurrent(), listener);
+  EventListenerEntry* entry = nullptr;
+  if (native_listener) {
+    entry = bindings::MakeGarbageCollected<EventListenerEntry>(
+        type, native_listener, capture, passive,
+        /*passive_specified=*/passive_option.has_value(), passive_forced);
+  } else {
+    entry = bindings::MakeGarbageCollected<EventListenerEntry>(
+        isolate, type, callback, capture, passive, once,
+        /*attribute_handler=*/false,
+        /*passive_specified=*/passive_option.has_value(), passive_forced);
+    entry->TakeRealms(isolate, callback);
+  }
   if (last_listener_) {
     last_listener_->set_next(entry);
   } else {
@@ -551,12 +743,39 @@ void EventTarget::AddEventListener(
   last_listener_ = entry;
   if (signal) {
     entry->set_signal(signal);
-    signal->AddAlgorithm(
-        bindings::MakeGarbageCollected<RemoveListenerAlgorithm>(
-            this, type, ListenerIdOf(v8::Isolate::GetCurrent(), listener, true),
-            flat.capture));
+    if (native_listener) {
+      signal->AddAlgorithm(
+          bindings::MakeGarbageCollected<RemoveNativeListenerAlgorithm>(
+              this, type, native_listener, capture));
+    } else {
+      signal->AddAlgorithm(
+          bindings::MakeGarbageCollected<RemoveListenerAlgorithm>(
+              this, type, ListenerIdOf(isolate, callback, true), capture));
+    }
   }
   ListenersChanged(type);
+}
+
+void EventTarget::RemoveNativeEventListener(const std::u16string& type,
+                                            NativeEventListener* listener,
+                                            bool capture) {
+  for (EventListenerEntry* entry = first_listener_.Get(); entry;
+       entry = entry->next()) {
+    if (entry->native_listener() == listener && entry->type() == type &&
+        entry->capture() == capture) {
+      RemoveEntry(entry);
+      return;
+    }
+  }
+}
+
+Observable* EventTarget::When(
+    const std::u16string& type,
+    const bindings::ObservableEventListenerOptions& options) {
+  return bindings::MakeGarbageCollected<Observable>(
+      /*subscribe_callback=*/nullptr,
+      bindings::MakeGarbageCollected<WhenSubscribeDelegate>(this, type,
+                                                            options));
 }
 
 void EventTarget::RemoveEventListener(
@@ -575,8 +794,8 @@ void EventTarget::RemoveListener(const std::u16string& type,
                                  bool capture) {
   for (EventListenerEntry* entry = first_listener_.Get(); entry;
        entry = entry->next()) {
-    if (!entry->attribute_handler() && entry->type() == type &&
-        entry->capture() == capture &&
+    if (!entry->native_listener() && !entry->attribute_handler() &&
+        entry->type() == type && entry->capture() == capture &&
         entry->callback(v8::Isolate::GetCurrent())->StrictEquals(callback)) {
       RemoveEntry(entry);
       return;
@@ -591,8 +810,8 @@ void EventTarget::RemoveMarkedListener(const std::u16string& type,
   const v8::HandleScope handle_scope(isolate);
   for (EventListenerEntry* entry = first_listener_.Get(); entry;
        entry = entry->next()) {
-    if (!entry->attribute_handler() && entry->type() == type &&
-        entry->capture() == capture &&
+    if (!entry->native_listener() && !entry->attribute_handler() &&
+        entry->type() == type && entry->capture() == capture &&
         ListenerIdOf(isolate, entry->callback(isolate), false) == listener_id) {
       RemoveEntry(entry);
       return;
@@ -936,6 +1155,20 @@ bool EventTarget::FireEventListeners(Event* event) {
     }
     if (entry->once()) {
       RemoveEntry(entry.Get());
+    }
+    // Blink's loop calls a NativeEventListener's Invoke() and none of
+    // JSBasedEventListener::Invoke()'s steps below: no realm is checked, and
+    // window.event stays what it was. Nor is the target's context checked
+    // again, which only the start of the loop does.
+    if (NativeEventListener* const native_listener = entry->native_listener()) {
+      event->SetHandlingPassive(PassiveModeOf(*entry));
+      native_listener->Invoke(target_context, event);
+      fired = true;
+      event->SetHandlingPassive(Event::PassiveMode::kNotPassive);
+      if (isolate->IsExecutionTerminating()) {
+        break;
+      }
+      continue;
     }
     // JSBasedEventListener::Invoke(): the listener runs in its own realm,
     // where the event gets its wrapper if it has none yet, whose window's

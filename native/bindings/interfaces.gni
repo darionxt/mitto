@@ -664,9 +664,6 @@ mitto_bindings_interfaces = [
   {
     name = "EventTarget"
     file = "event_target"
-
-    # Its Observable adds a native event listener, which EventTarget lacks.
-    missing = [ "when" ]
   },
   {
     name = "FetchLaterResult"
@@ -1962,32 +1959,6 @@ mitto_bindings_interfaces = [
   {
     name = "Observable"
     file = "observable"
-
-    # EventTarget's when(), still a Known Gap, gives one that never emits.
-    made_by_known_gaps = true
-    implemented = [
-      "catch",
-      "constructor",
-      "drop",
-      "every",
-      "filter",
-      "finally",
-      "find",
-      "first",
-      "flatMap",
-      "forEach",
-      "from",
-      "inspect",
-      "last",
-      "map",
-      "reduce",
-      "some",
-      "subscribe",
-      "switchMap",
-      "take",
-      "takeUntil",
-      "toArray",
-    ]
   },
   {
     name = "Origin"

@@ -75,13 +75,6 @@ class ScriptCallbackInternalObserver final : public ObservableInternalObserver {
   const cppgc::Member<ObservableCallback> complete_callback_;
 };
 
-// The subscribe steps of an Observable that a Known Gap gives: none.
-class KnownGapSubscribeDelegate final : public Observable::SubscribeDelegate {
- public:
-  void OnSubscribe(Subscriber* subscriber,
-                   ExecutionContext* script_state) override {}
-};
-
 }  // namespace
 
 Observable::SubscribeDelegate::~SubscribeDelegate() = default;
@@ -94,14 +87,6 @@ Observable* Observable::Create(v8::Local<v8::Function> callback) {
       bindings::MakeGarbageCollected<ObservableCallback>(
           v8::Isolate::GetCurrent(), callback),
       nullptr);
-}
-
-// static
-bindings::ScriptWrappable* Observable::CreateForKnownGap(
-    const bindings::WrapperTypeInfo& info) {
-  return bindings::MakeForKnownGap<Observable>(
-      info, bindings::V8Observable::kWrapperTypeInfo, nullptr,
-      bindings::MakeGarbageCollected<KnownGapSubscribeDelegate>());
 }
 
 Observable::Observable(ObservableCallback* subscribe_callback,
