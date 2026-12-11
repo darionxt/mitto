@@ -695,6 +695,45 @@ def test_a_linked_file_whose_notices_the_script_cannot_take_stops_it(
         notices.file_notices(tree, graph, (notices.LIBRARY, MAC), [])
 
 
+def test_own_holders_under_another_licence_and_a_licence_alone_are_listed(tree: Path) -> None:
+    v8_header = CHROMIUM_HEADER.replace(
+        "2012 The Chromium Authors", "2016 the V8 project authors. All rights reserved."
+    )
+    v8_bsd = "// Copyright 2014 the V8 project authors. All rights reserved.\n" + "".join(
+        f"// {line}\n" for line in BSD_TEXT
+    )
+    write(tree, "v8/LICENSE", "Copyright 2014, the V8 project authors. All rights reserved.\n" + "\n".join(BSD_TEXT))
+    write(tree, "v8/src/own.cc", v8_bsd + "\nint a;\n")
+    write(tree, "v8/src/apache.cc", APACHE.replace("2013 Google Inc.", "2020 the V8 project authors") + "int b;\n")
+    write(
+        tree, "v8/src/alone.cc", v8_header + "// Ported from a project.\n//\n" + APACHE.split("//\n", 1)[1] + "int c;\n"
+    )
+    sources = ["//v8/src/own.cc", "//v8/src/apache.cc", "//v8/src/alone.cc"]
+    graph = {
+        notices.ROOT_TARGET: target("shared_library", ["//v8:v8"]),
+        "//v8:v8": target("source_set", sources=sources),
+    }
+    part = (notices.LIBRARY, MAC)
+
+    found = sorted(notices.file_notices(tree, graph, part, notices.entries_of(tree, graph, part)), key=lambda n: n.file)
+
+    assert [(notice.file, notice.items, notice.text[0]) for notice in found] == [
+        (
+            "//v8/src/alone.cc",
+            (("Ported from a project.",),),
+            'Licensed under the Apache License, Version 2.0 (the "License");',
+        ),
+        (
+            "//v8/src/apache.cc",
+            (("Copyright 2020 the V8 project authors",),),
+            'Licensed under the Apache License, Version 2.0 (the "License");',
+        ),
+    ]
+    assert notices.parse_linked(notices.render([], linked=[dataclasses.replace(found[0], items=())])) == [
+        dataclasses.replace(found[0], items=())
+    ]
+
+
 def test_a_linked_file_of_another_kind_needs_only_its_own_notice(tree: Path) -> None:
     write(tree, "v8/src/heap/x64/push.asm", ";; Copyright 2020 the V8 project authors. All rights reserved.\n\n.code\n")
     write(tree, "v8/src/heap/x64/data.bin")
@@ -799,7 +838,7 @@ def test_text_that_render_linked_did_not_write_is_refused() -> None:
         notices.parse_linked(text.replace("    Copyright 2015", " Copyright 2015"))
     with pytest.raises(notices.NoticesError, match="names a Host"):
         notices.parse_linked(text.replace("macOS arm64", "FreeBSD"))
-    with pytest.raises(notices.NoticesError, match="no Host or no copyright line"):
+    with pytest.raises(notices.NoticesError, match=r"name no Host for //a\.cc"):
         notices.parse_linked(text.replace("    Library on: macOS arm64\n", ""))
 
 

@@ -171,6 +171,10 @@ _OWN_HOLDERS = {
 # V8's heap that Windows links, the script only makes sure that no line names another holder's copyright.
 _SOURCE_SUFFIXES = {"", ".c", ".cc", ".cpp", ".h", ".inc", ".mm", ".rs", ".S"}
 
+# The entry whose licence the own holders of a project's files, which _OWN_HOLDERS finds, keep their code under, though
+# a file may say so in the few lines that Chromium's licence takes or with the whole of V8's.
+_OWN_ENTRIES = {"": ("//", "The Chromium Project"), "v8": ("//v8", "V8 JavaScript Engine")}
+
 # A line that starts a copyright, after the marks of a comment.
 _COPYRIGHT_LINE = re.compile(r"^[\s;#/*!-]*(?:Copyright\b|Portions (?:are )?Copyright\b|\([Cc]\) \d|©)")
 
@@ -567,8 +571,9 @@ def file_notices(
     """Returns the notices of code from elsewhere in the files of Chromium's own code and of V8's that a part's binary
     links, other than those whose licence and copyright lines an entry of the part holds, as HELD_LICENCES says.
 
-    A notice under Chromium's licence, or V8's, which words it alike, leaves out its authors' own copyright lines, and
-    one with no other is not a notice of code from elsewhere.
+    A notice under the licence of the file's own holders, Chromium's or V8's, leaves out their copyright lines, and one
+    with no other is not a notice of code from elsewhere. A notice under another licence keeps every copyright line, and
+    may have none, as one that only points at another project's files.
 
     Raises:
         NoticesError: If such a file or a notice in it cannot be read, a notice names a licence whose text the script
@@ -584,11 +589,11 @@ def file_notices(
         own = _OWN_HOLDERS[project]
         for notice in _other_notices(src, path, own):
             items = upstream_notices.copyright_items(notice)
-            if upstream_notices.chromium_licence(notice.text):
-                items = [item for item in items if not own.search(" ".join(item))]
-            if not items:
-                continue
             text = tuple(_dedented(notice.text))
+            if _own_licence(text, by_key.get(_OWN_ENTRIES[project])):
+                items = [item for item in items if not own.search(" ".join(item))]
+                if not items:
+                    continue
             held = HELD_LICENCES.get(upstream_notices.text_id(text))
             if held is not None and _held(f"//{path}", text, items, part, by_key.get(held), held):
                 continue
@@ -601,6 +606,14 @@ def file_notices(
                 fresh = dataclasses.replace(fresh, items=earlier.items + fresh.items)
             found[fresh.key] = fresh
     return list(found.values())
+
+
+def _own_licence(text: Sequence[str], entry: Entry | None) -> bool:
+    """Says whether a licence's text is the one that the own holders of a project's files keep their code under: the
+    few lines of Chromium's licence, which V8's files word alike, or a text that the project's entry holds."""
+    return upstream_notices.chromium_licence(text) or (
+        entry is not None and _words(" ".join(text)) in _words(entry.body)
+    )
 
 
 def _other_notices(src: Path, path: str, own: re.Pattern[str]) -> tuple[upstream_notices.Notice, ...]:
@@ -690,7 +703,8 @@ def render_linked(found: Iterable[FileNotice]) -> str:
     """Returns the part of the notices that holds the notices in linked files, or "" if there are none.
 
     Notices with one licence text share an entry, by the order of their texts' words, which names each file that
-    carries the licence, in the order of their paths, with the Hosts whose binaries link it and its copyright lines.
+    carries the licence, in the order of their paths, with the Hosts whose binaries link it and its copyright lines, if
+    its notice has any.
     """
     licences: dict[str, list[FileNotice]] = {}
     for notice in sorted(found, key=lambda notice: notice.file):
@@ -744,8 +758,8 @@ def parse_linked(text: str) -> list[FileNotice]:
             else:
                 raise NoticesError(f"a line of the notices in linked files is not as the script writes it: {line}")
         for file, parts, items in files:
-            if not parts or not items:
-                raise NoticesError(f"the notices in linked files name no Host or no copyright line for {file}")
+            if not parts:
+                raise NoticesError(f"the notices in linked files name no Host for {file}")
             found.append(FileNotice(file, tuple(tuple(item) for item in items), licence, frozenset(parts)))
     return found
 
@@ -775,6 +789,11 @@ def _host_lines(parts: Iterable[tuple[str, str]]) -> list[str]:
     return lines
 
 
+def _first_line(notice: FileNotice) -> str:
+    """Returns a line that tells a notice in a linked file apart: its first copyright line, or its licence's first."""
+    return notice.items[0][0] if notice.items else notice.text[0]
+
+
 def linked_differences(found: Sequence[FileNotice], part: tuple[str, str], fresh: Sequence[FileNotice]) -> list[str]:
     """Says where the notices in linked files differ from those of the files that one binary on one Host links now,
     one line per notice of a file."""
@@ -783,12 +802,12 @@ def linked_differences(found: Sequence[FileNotice], part: tuple[str, str], fresh
     held = {notice.key: notice for notice in found if part in notice.parts}
     wanted = {notice.key: notice for notice in fresh}
     lines = [
-        f"the notices lack a notice in {key[0]}, which the {binary} links on {name}: {wanted[key].items[0][0]}"
+        f"the notices lack a notice in {key[0]}, which the {binary} links on {name}: {_first_line(wanted[key])}"
         for key in wanted.keys() - held.keys()
     ]
     lines += [
         f"the notices hold a notice in {key[0]} as linked into the {binary} on {name}, but the file is not or carries "
-        f"no such notice: {held[key].items[0][0]}"
+        f"no such notice: {_first_line(held[key])}"
         for key in held.keys() - wanted.keys()
     ]
     lines += [

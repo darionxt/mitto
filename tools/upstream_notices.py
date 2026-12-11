@@ -348,7 +348,7 @@ def leading_comment(text: str, suffix: str) -> list[str]:
 
 
 def _found_in(
-    lines: Sequence[_CommentLine], *, anywhere: bool = False, starts: Callable[[str], bool] | None = None
+    lines: Sequence[_CommentLine], *, anywhere: bool = False, starts: Callable[[int], bool] | None = None
 ) -> list[_Found]:
     """Returns the notices in a file's leading comments, or with `anywhere` in any of `lines`.
 
@@ -356,15 +356,19 @@ def _found_in(
     before it. The lines up to the start of a licence's text are its copyright lines. Its text ends at a line that ends
     a known licence, or where its block comment does if none does. Mozilla's licence block is a notice from its first
     line to its last. Another notice may follow, from a copyright line or a title above one. What comes after them,
-    such as a description of the file, is not a notice, unless `anywhere` says to look on. `starts` says which lines
-    start a notice, if not every copyright line and licence block does.
+    such as a description of the file, is not a notice, unless `anywhere` says to look on. `starts` says by its index
+    which line of `lines` starts a notice, if not every copyright line and licence block does.
 
     Raises:
         NoticeError: If copyright lines are not followed by the text of a licence that ends as known licences end.
     """
-    starts = starts or _starts_notice
+
+    def every_notice(at: int) -> bool:
+        return _starts_notice(lines[at].content)
+
+    starts = starts or every_notice
     found: list[_Found] = []
-    index = next((index for index, line in enumerate(lines) if starts(line.content)), None)
+    index = next((index for index in range(len(lines)) if starts(index)), None)
     floor = 0
     while index is not None:
         block = lines[index].block
@@ -392,7 +396,7 @@ def _found_in(
             found.append(_Found(notice, lines[start].number, lines[end].number, tail=False))
         floor = end + 1
         if anywhere:
-            index = next((at for at in range(end + 1, len(lines)) if starts(lines[at].content)), None)
+            index = next((at for at in range(end + 1, len(lines)) if starts(at)), None)
         else:
             following = _next_paragraph(lines, end)
             index = _notice_start(lines, following) if following is not None else None
@@ -507,6 +511,16 @@ def notices_in(text: str, suffix: str) -> tuple[Notice, ...]:
 # "(c) ...", so that form starts one only with a year.
 _OTHER_START = re.compile(r"^(?:Copyright\b|Portions (?:are )?Copyright\b|\([Cc]\) \d|©)")
 
+# A line that starts the text of a licence, which is a notice of its own where no copyright line is in its comment, as
+# a notice may only point at another project's files. A few of V8's files put their copyright line within the lines of
+# their licence, which is not such a notice.
+_LICENCE_ALONE = re.compile(
+    r"^(?:use of this source code is governed|redistribution and use|this (?:library|program|file) is free software|"
+    r"permission is hereby granted|permission to use, copy|licensed under|the contents of this file are subject|"
+    r"this code is licensed)",
+    re.IGNORECASE,
+)
+
 # Where the text of Chromium's licence starts within a line of a comment, after a sentence.
 _LICENCE_WITHIN = re.compile(r"(?<=\.) +(?=Use of this source code is governed)")
 
@@ -547,25 +561,49 @@ def _source_comments(text: str) -> list[list[_CommentLine]]:
 
 
 def other_notices(text: str, own: re.Pattern[str]) -> tuple[Notice, ...]:
-    """Returns the notices anywhere in the comments of a C-like source file, other than those of the holders that `own`
-    finds in a copyright line.
+    """Returns the notices anywhere in the comments of a C-like source file: those of other holders than the ones that
+    `own` finds in a copyright line, and those of its own holders, so that the caller can tell which licence those are
+    under.
 
     A file of Chromium's or V8's own code may keep the notice of code that came from elsewhere beside its own, or further
-    down, above the code it covers. Each run of comments up to a line of code is read on its own, from each copyright
-    line that names another holder, and from Mozilla's licence block, as the notices that ports start with are read. A
-    copyright line of an own holder starts no notice, though it may be among the copyright lines of another's.
+    down, above the code it covers. Each run of comments up to a line of code is read on its own, as the notices that
+    ports start with are read, from each copyright line that names another holder, from Mozilla's licence block, from a
+    copyright line of an own holder that the text of a licence follows in its comment, and from the start of a licence's
+    text with no copyright line in its comment. A copyright line of an own holder that no licence follows, as
+    a file may say who adapted the code below, starts no notice.
 
     Raises:
         NoticeError: If a copyright line of another holder is not followed by the text of a licence that ends as known
             ones do.
     """
+    found: list[Notice] = []
+    for run in _source_comments(text):
 
-    def starts(line: str) -> bool:
-        return bool(_OTHER_START.match(line) and not own.search(line)) or bool(_BLOCK_BEGIN.match(line))
+        def starts(at: int, run: Sequence[_CommentLine] = run) -> bool:
+            content = run[at].content
+            if _BLOCK_BEGIN.match(content):
+                return True
+            if _OTHER_START.match(content):
+                return not own.search(content) or any(
+                    _LICENCE_START.match(line.content) for line in _rest_of_comment(run, at)
+                )
+            comment = (*_rest_of_comment(run, at, back=True), *_rest_of_comment(run, at))
+            return bool(_LICENCE_ALONE.match(content)) and not any(_starts_notice(line.content) for line in comment)
 
-    return tuple(
-        found.notice for run in _source_comments(text) for found in _found_in(run, anywhere=True, starts=starts)
-    )
+        found.extend(each.notice for each in _found_in(run, anywhere=True, starts=starts))
+    return tuple(found)
+
+
+def _rest_of_comment(run: Sequence[_CommentLine], at: int, *, back: bool = False) -> list[_CommentLine]:
+    """Returns the lines of the comment of a run's line after it, or with `back` before it."""
+    block = run[at].block
+    step = -1 if back else 1
+    rest: list[_CommentLine] = []
+    index = at + step
+    while 0 <= index < len(run) and run[index].block == block != -1:
+        rest.append(run[index])
+        index += step
+    return rest
 
 
 # Recording the notices of upstream files.
