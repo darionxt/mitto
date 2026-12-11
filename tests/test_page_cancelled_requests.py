@@ -128,14 +128,15 @@ def server() -> Iterator[RecordingServer]:
         yield page_server
 
 
-@pytest.fixture
-def session(native_library: Any) -> Iterator[mitto.Session]:
-    """Return a Session with an HTTP cache, or skip if no Page program lies beside the library."""
+@pytest.fixture(params=["memory", "directory"])
+def session(native_library: Any, request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[mitto.Session]:
+    """Return a Session with an HTTP cache in memory or, as Chrome's is, in a directory, or skip if no Page program
+    lies beside the library."""
     library_path = _native.find_library()
     assert library_path is not None
     if not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
         pytest.skip("no Page program beside the library")
-    with mitto.Session(cache="memory") as session:
+    with mitto.Session(cache="memory" if request.param == "memory" else tmp_path / "cache") as session:
         yield session
 
 
