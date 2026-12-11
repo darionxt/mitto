@@ -412,8 +412,8 @@ def test_a_script_that_still_loads_in_an_encoding_that_v8_does_not_stream_is_rev
 def test_a_script_whose_404_still_loads_in_an_encoding_that_v8_does_not_stream_sends_no_revalidation(
     session: mitto.Session, server: RecordingServer
 ) -> None:
-    # Chrome fails a script's load as its 404 comes, so the second script, once that head has come, takes nothing
-    # stale and sends no revalidation, but asks the server again while the first's body is held. Neither request has an
+    # Chrome fails a script's load as its 404 comes, so the second script, added once the first has failed while its
+    # body is held, takes nothing stale and sends no revalidation, but asks the server again. Neither request has an
     # If-None-Match, as the HTTP cache conditionalizes only a 200 or a 206, and neither entry counts the body.
     held = threading.Event()
     route = Route(
@@ -422,13 +422,23 @@ def test_a_script_whose_404_still_loads_in_an_encoding_that_v8_does_not_stream_s
         headers=[("Content-Type", "text/javascript; charset=shift_jis"), *_STALE],
         etag='"v1"',
         body_hold=held,
+        half_written=threading.Event(),
     )
     server.routes["/s.js"] = route
     url = _page(server, "")
     add = "document.body.append(Object.assign(document.createElement('script'), {src: '/s.js'}))"
+    add_first = """window.failed = new Promise((resolve) => {
+  const script = Object.assign(document.createElement('script'), {src: '/s.js'});
+  script.onerror = resolve;
+  document.body.append(script);
+}).then(() => {})"""
 
     with _open_page(session, url) as page:
-        _add_while_held(page, route, add, add)
+        page.evaluate(f"void ({add_first})", timeout=TIMEOUT_SECONDS)
+        assert route.half_written is not None
+        assert route.half_written.wait(TIMEOUT_SECONDS)
+        page.evaluate("failed", timeout=TIMEOUT_SECONDS)
+        page.evaluate(f"void ({add})", timeout=TIMEOUT_SECONDS)
         requested_while_held = _wait_for_count(server, "/s.js", 2)
         held.set()
         entries = _entries(page, 2)

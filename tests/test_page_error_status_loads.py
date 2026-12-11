@@ -4,12 +4,15 @@ stays private until M10.
 Blink's ResourceLoader::DidReceiveResponse() fails such a load as its response comes, and cancels its request before
 the body, so the entry counts none of the body and a later request of the URL asks the server again. A script whose head
 BackgroundResourceScriptStreamer holds, one of an http: or https: URL in UTF-8 or windows-1252, and of a JavaScript MIME
-type for a module, reaches it only once V8 has streamed all of the body, and a later request takes its load meanwhile.
+type for a module, reaches it only once V8 has streamed all of the body, and a later request takes its load meanwhile;
+one in another encoding, which its response or its byte order mark names, reaches it once its first 4 bytes have come.
 
 A local server stands for the page's origin and records each request, and in some cases holds the second half of each
-body until the test lets it go. tests/data/error_status_loads_cases.json keeps what headless Chrome for Testing
-157.0.8103.79 gave for each case, each in a profile of its own, through the same server and scripts: the end of each
-element's load, the requests that reached the server, and the resource entries.
+body until the test lets it go. Such a response says Connection: close, so that //net closes the connection of a request
+cancelled while the body is held, which the server sees, where it would otherwise drain the rest of the body to keep the
+connection (HttpNetworkTransaction's destructor). tests/data/error_status_loads_cases.json keeps what headless Chrome for Testing 157.0.8103.79 gave for
+each case, each in a profile of its own, through the same server and scripts: the end of each element's load, the
+requests that reached the server and those that the client cut off, and the resource entries.
 """
 
 import json
@@ -26,8 +29,8 @@ import mitto
 from mitto import _native
 from tests.page_server import TIMEOUT_SECONDS, RecordingServer, Route
 
-# A body of 24 bytes, of which a held response writes 12 first, enough for the streamer to tell the encoding.
-BODY = b"console.log('script 1');"
+# The text of a body, of which a held response writes half first, enough for the streamer to tell the encoding.
+_TEXT = "console.log('script 1');"
 # Fresh for a minute, so that the HTTP cache may answer a later request with it.
 _FRESH = ("Cache-Control", "max-age=60")
 
@@ -64,6 +67,13 @@ class Load:
     content_type: str
     # The element, as an expression of `url`.
     element: str
+    # How the body is encoded, after a byte order mark if any.
+    codec: str = "utf-8"
+    bom: bytes = b""
+
+    @property
+    def body(self) -> bytes:
+        return self.bom + _TEXT.encode(self.codec)
 
 
 LOADS = [
@@ -75,6 +85,15 @@ LOADS = [
         "/s.js",
         "text/javascript; charset=shift_jis",
         "Object.assign(document.createElement('script'), {src: url})",
+    ),
+    # One whose byte order mark names UTF-16LE, which V8 does not stream either.
+    Load(
+        "script-utf-16le-bom",
+        "/s.js",
+        "text/javascript",
+        "Object.assign(document.createElement('script'), {src: url})",
+        codec="utf-16-le",
+        bom=b"\xff\xfe",
     ),
     # A module script of a JavaScript MIME type, which the streamer holds, and one of HTML, which it does not.
     Load(
@@ -131,31 +150,35 @@ def run_case(
     """Run `case` against `server` in a page that `open_page` opens and `evaluate` runs scripts in, and return what came
     of it.
 
-    The page adds an element of the load, and a second one: once the first has ended, or 300 ms after the server has
-    written half of the first's body while it holds the rest. Then, once both have ended, a third. It returns the end of
-    each element's load, those of the first two also as they were while the body was held, how many requests reached
-    the server, and the entries.
+    The page adds an element of the load, and a second one once the first has ended. Or, while the server holds the
+    rest of each body once it has written half: once the first has ended, or a second after its half, as a load whose
+    head the streamer holds never ends while the body is held; then the second, and once it has ended, or a second
+    later, it waits 300 ms more for the server to see any connection closed. Then, once all have ended, a third. It
+    returns the end of each element's load, those of the first two also as they were while the body was held, how many
+    requests reached the server and how many of those the client cut off while the body was held, and the entries.
     """
     hold = threading.Event()
     half_written = threading.Event()
+    held = case.timing == "held"
     route = Route(
-        BODY,
+        case.load.body,
         case.status,
-        headers=[("Content-Type", case.load.content_type), _FRESH],
-        body_hold=hold if case.timing == "held" else None,
+        headers=[("Content-Type", case.load.content_type), _FRESH, *([("Connection", "close")] if held else [])],
+        body_hold=hold if held else None,
         half_written=half_written,
     )
     server.routes[case.load.path] = route
     open_page(server.page("/", _PAGE))
     result: dict[str, Any] = {}
     try:
-        if case.timing == "whole":
+        if not held:
             evaluate(f"{_add(case, 1)}.then(() => {_add(case, 2)})")
         else:
             evaluate(f"void {_add(case, 1)}")
             assert half_written.wait(TIMEOUT_SECONDS)
-            time.sleep(0.3)
+            evaluate(_ended_or_a_second(0))
             evaluate(f"void {_add(case, 2)}")
+            evaluate(_ended_or_a_second(1))
             time.sleep(0.3)
             result["ends_while_held"] = evaluate("ends.slice()")
             result["requests_while_held"] = _requests(server, case.load.path)
@@ -165,7 +188,14 @@ def run_case(
     result["entries"] = evaluate(_ENTRIES)
     result["ends"] = evaluate("ends.slice()")
     result["requests"] = _requests(server, case.load.path)
+    if held:
+        result["cut_off"] = server.cut_off.count(case.load.path)
     return result
+
+
+def _ended_or_a_second(index: int) -> str:
+    """The script that waits until the `index`th element's load has ended, or for a second."""
+    return f"Promise.race([loads[{index}], new Promise((resolve) => setTimeout(resolve, 1000))]).then(() => {{}})"
 
 
 def _requests(server: RecordingServer, path: str) -> int:

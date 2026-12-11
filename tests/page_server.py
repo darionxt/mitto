@@ -2,6 +2,8 @@
 of each request it gets, in order, so a test can check what the Page sent and in which order."""
 
 import http.server
+import select
+import socket
 import struct
 import threading
 import zlib
@@ -43,7 +45,8 @@ class Route:
     them, in the order the requests came, and `body` once none is left. It sets `written` once it has written a body
     whole. With `etag`, it sends that ETag, and answers a request whose If-None-Match names it with a 304 and no body.
     With `body_hold`, it writes the first half of a body, sets `half_written`, and the rest only once `body_hold` is
-    set. With `revalidation_fails`, a request with an If-None-Match fails: "at once" closes the connection before any
+    set, noting the path in the server's `cut_off` if the client has closed the connection by then, unless `body_hold`
+    was set already. With `revalidation_fails`, a request with an If-None-Match fails: "at once" closes the connection before any
     answer, and "mid-body" closes it halfway through the body of a 200."""
 
     body: bytes = b""
@@ -63,13 +66,15 @@ class RecordingServer:
     """A local server that records the header lines of each request it gets, in order, by path.
 
     A path without a route gets a 404 of text. A CORS preflight, an OPTIONS, is refused, and its path recorded in
-    `preflights`.
+    `preflights`. `cut_off` has the path of each response whose body a route held, once for each that the client cut
+    off, closing the connection while the rest of the body was held.
     """
 
     def __init__(self) -> None:
         self.routes: dict[str, Route] = {}
         self.requests: list[tuple[str, list[tuple[str, str]]]] = []
         self.preflights: list[str] = []
+        self.cut_off: list[str] = []
         self.client_ports: list[tuple[str, int]] = []
         self.requested = threading.Condition()
         server = self
@@ -109,11 +114,25 @@ class RecordingServer:
                     assert route.body_hold is not None
                     if route.half_written is not None:
                         route.half_written.set()
+                    held = not route.body_hold.is_set()
                     route.body_hold.wait(TIMEOUT_SECONDS)
+                    if held and self._closed_by_client():
+                        with server.requested:
+                            server.cut_off.append(self.path)
                     body = body[len(body) // 2 :]
                 self.wfile.write(body)
                 if route.written is not None:
                     route.written.set()
+
+            def _closed_by_client(self) -> bool:
+                """Return whether the client has closed the connection: it has nothing more to read but its end."""
+                readable, _, _ = select.select([self.connection], [], [], 0)
+                if not readable:
+                    return False
+                try:
+                    return self.connection.recv(1, socket.MSG_PEEK) == b""
+                except OSError:
+                    return True
 
             def do_POST(self) -> None:
                 # The body is read before the answer, which is as for a GET.
