@@ -318,6 +318,8 @@ _SCRIPTS: dict[str, tuple[str, bytes]] = {
         b" 50); inner.postMessage('ping');",
     ),
     "/timing-dynamic.js": ("text/javascript", b""),
+    # A blank page of its own for a frame, whose request the server keeps apart from the top-level page's.
+    "/frame.html": ("text/html", _BLANK),
     # A worker that posts how WorkerNavigator.prototype has globalPrivacyControl, if it does, and what it reads.
     "/privacy.js": (
         "text/javascript",
@@ -851,7 +853,7 @@ def test_a_page_its_frames_and_workers_have_what_the_personas_launches_give(serv
     script = f"""new Promise((resolve) => {{
         {_LAUNCHED}
         const frame = document.createElement('iframe');
-        frame.src = '/';
+        frame.src = '/frame.html';
         frame.onload = () => {{
             const worker = new Worker('/privacy.js');
             worker.onerror = () => resolve('error');
@@ -878,7 +880,7 @@ def test_a_page_its_frames_and_workers_have_what_the_personas_launches_give(serv
     assert page_record == privacy + fenced
     assert frame_record == privacy + fenced
     assert worker_record == privacy
-    assert {"/", "/privacy.js"} <= _HEADERS.keys()
+    assert {"/", "/frame.html", "/privacy.js"} <= _HEADERS.keys()
     assert [path for path, lines in _HEADERS.items() if any(name.lower() == "sec-gpc" for name, _ in lines)] == []
 
 
