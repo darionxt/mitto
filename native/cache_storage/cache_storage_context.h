@@ -19,6 +19,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -37,9 +38,11 @@ class CacheStorage;
 class CacheStorageContext final : public StorageQuota::Client {
  public:
   // `directory` is the Session's storage directory, or nullopt to keep the
-  // caches in memory.
+  // caches in memory. A put of a URL in `failed_puts`, without its fragment,
+  // fails with a storage error, for tests.
   CacheStorageContext(std::optional<base::FilePath> directory,
-                      StorageQuota& quota);
+                      StorageQuota& quota,
+                      std::set<std::string> failed_puts = {});
   CacheStorageContext(const CacheStorageContext&) = delete;
   CacheStorageContext& operator=(const CacheStorageContext&) = delete;
   ~CacheStorageContext() override;
@@ -68,6 +71,8 @@ class CacheStorageContext final : public StorageQuota::Client {
   const std::optional<base::FilePath> directory_;
   const raw_ref<StorageQuota> quota_;
   const scoped_refptr<base::SequencedTaskRunner> file_runner_;
+  // Before the caches, which refer to it.
+  const std::set<std::string> failed_puts_;
   std::map<std::string, std::unique_ptr<Key>> keys_;
   // The caches of buckets that have been deleted.
   std::vector<std::unique_ptr<Key>> deleted_;

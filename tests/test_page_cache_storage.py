@@ -19,6 +19,8 @@ import pytest
 
 import mitto
 from mitto import _native
+from mitto._native import PrivateSettings
+from mitto._page import PageNavigation
 from tests.local_server import QuietServer
 
 _TIMEOUT_SECONDS = 120
@@ -26,13 +28,24 @@ _BLANK = b"<!doctype html><title>c</title><body>"
 _TESTS = Path(__file__).parent
 _SAVED_STORAGE_CLIENT = _TESTS / "saved_storage_client.py"
 
-# What the server answers for /res/<name>: a status, header lines and a body. Any other name gives a 200 of
-# "body <name>".
+# What the server answers for /res/<name>: a status, header lines and a body. /res/large gives a 200 of _LARGE_SIZE
+# zero bytes, and any other name a 200 of "body <name>".
 _RESOURCES: dict[str, tuple[int, list[tuple[str, str]], bytes]] = {
     "a": (200, [("Content-Type", "text/plain"), ("X-A", "1")], b"body a"),
     "missing": (404, [("Content-Type", "text/plain")], b"no"),
     "vary-star": (200, [("Vary", "*")], b"star"),
 }
+_LARGE_SIZE = 64 << 20
+
+# A batch of three puts whose first fails, and what the page and the next Page of the Session see of the cache after it.
+_ADD_ALL = "caches.open('batch').then((c) => c.addAll(['/res/fail', '/res/large', '/res/c']))"
+_FAILED_ADD_ALL = "UnknownError: Failed to execute 'addAll' on 'Cache': Unexpected internal error."
+_KEYS = "caches.open('batch').then((c) => c.keys()).then((keys) => keys.map((r) => new URL(r.url).pathname))"
+_MATCHES = (
+    "(async () => { const c = await caches.open('batch'); const third = await c.match('/res/c');"
+    " return [await third.text(), (await c.match('/res/large')).headers.get('Content-Length'),"
+    " await c.match('/res/fail') === undefined]; })()"
+)
 
 
 @pytest.fixture
@@ -54,7 +67,9 @@ def server_origin() -> Iterator[str]:
 
         def do_GET(self) -> None:
             path = self.path.split("?")[0]
-            if path.startswith("/res/"):
+            if path == "/res/large":
+                status, headers, body = 200, [("Content-Type", "application/octet-stream")], bytes(_LARGE_SIZE)
+            elif path.startswith("/res/"):
                 name = path.removeprefix("/res/")
                 status, headers, body = _RESOURCES.get(
                     name, (200, [("Content-Type", "text/plain")], b"body " + name.encode())
@@ -180,6 +195,56 @@ def test_the_next_document_reaches_caches_after_a_navigation_in_the_middle_of_a_
         )
 
     assert outcome == ["/next", ["nav"], "small"]
+
+
+@pytest.mark.usefixtures("page_program")
+def test_a_batch_whose_put_fails_keeps_its_other_entries_and_leaves_the_cache_to_the_next_page(
+    server_origin: str,
+) -> None:
+    # Chrome 157 (157.0.8103.79), in an incognito window, rejected addAll() of three URLs whose first response was too
+    # large for its memory backend, and kept the other two, which the page and another tab of the window then listed
+    # and matched: the batch answers at its first error, and its other puts go on, each reading its body.
+    settings = PrivateSettings(failed_cache_puts=[f"{server_origin}/res/fail"])
+    with mitto.Session(_settings=settings) as session:
+        with session._open_page(f"{server_origin}/", timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+            outcome = page.evaluate(
+                f"{_ADD_ALL}.then(() => 'added', (e) => `${{e.name}}: ${{e.message}}`)"
+                f".then(async (outcome) => [outcome, await {_KEYS}])",
+                timeout=_TIMEOUT_SECONDS,
+            )
+        with session._open_page(f"{server_origin}/", timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+            matched = page.evaluate(_MATCHES, timeout=_TIMEOUT_SECONDS)
+
+    assert outcome == [_FAILED_ADD_ALL, ["/res/large", "/res/c"]]
+    assert matched == ["body c", str(_LARGE_SIZE), True]
+
+
+@pytest.mark.usefixtures("page_program")
+def test_a_kept_page_whose_batch_failed_leaves_the_cache_to_the_next_page(server_origin: str) -> None:
+    # The page leaves as its batch rejects, while the puts after the first go on, so the back/forward cache keeps it as
+    # they ask for its bodies and let them go, and the next Page of the Session matches what they put. Chrome 157 kept
+    # the page in each of 4 runs that left with the batch on its way, and the next page listed the two entries.
+    settings = PrivateSettings(failed_cache_puts=[f"{server_origin}/res/fail"])
+    with (
+        mitto.Session(_settings=settings) as session,
+        session._open_page(f"{server_origin}/a", timeout=_TIMEOUT_SECONDS) as page,  # pyright: ignore[reportPrivateUsage]
+    ):
+        outcome = page.evaluate(
+            f"{_ADD_ALL}.then(() => 'added', (e) => `${{e.name}}: ${{e.message}}`)"
+            ".then((outcome) => { window.outcome = outcome; location.href = '/b'; return outcome; })",
+            timeout=_TIMEOUT_SECONDS,
+        )
+        assert page.wait_for_navigation(timeout=_TIMEOUT_SECONDS).url == f"{server_origin}/b"
+        with session._open_page(f"{server_origin}/", timeout=_TIMEOUT_SECONDS) as other:  # pyright: ignore[reportPrivateUsage]
+            matched = other.evaluate(_MATCHES, timeout=_TIMEOUT_SECONDS)
+        page.evaluate("history.back()", timeout=_TIMEOUT_SECONDS)
+        restored = page.wait_for_navigation(timeout=_TIMEOUT_SECONDS)
+        back = page.evaluate(f"{_KEYS}.then((keys) => [window.outcome, keys])", timeout=_TIMEOUT_SECONDS)
+
+    assert outcome == _FAILED_ADD_ALL
+    assert matched == ["body c", str(_LARGE_SIZE), True]
+    assert restored == PageNavigation(url=f"{server_origin}/a", status=200, restored=True)
+    assert back == [_FAILED_ADD_ALL, ["/res/large", "/res/c"]]
 
 
 @pytest.mark.usefixtures("page_program")

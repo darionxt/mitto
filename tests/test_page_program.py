@@ -3919,6 +3919,149 @@ def test_credential_requests_that_have_their_answer_go(session: _Session) -> Non
     assert session.evaluate(script) == (False, json.dumps([[True] * 6, False], separators=(",", ":")))
 
 
+# The Cache API's messages, of native/cache_storage_messages.h: a call goes after the document's ID, and an answer alone.
+_CACHE_STORAGE = 40
+_CACHE_STORAGE_ANSWER = 41
+_CACHE_OPEN = 1
+_CACHE_BATCH = 9
+_CACHE_BODY_PART = 10
+_CACHE_OPENED = 1
+_CACHE_BATCH_DONE = 6
+_CACHE_BODY_WANTED = 7
+_CACHE_BODY_RELEASED = 11
+_CACHE_ERROR_STORAGE = 2
+_CACHE_ERROR_QUOTA_EXCEEDED = 4
+
+
+def _cache_call(session: _Session, op: int) -> bytes:
+    """Return the next Cache API call of the document, which must be of operation `op`, after its operation."""
+    message_type, payload = session.receive()
+    assert message_type == _CACHE_STORAGE, payload
+    assert payload[:9] == _DOCUMENT + bytes([op]), payload[:9]
+    return payload[9:]
+
+
+def _put_body_released(session: _Session, body: int) -> None:
+    session.send(_CACHE_STORAGE_ANSWER, struct.pack("<BQ", _CACHE_BODY_RELEASED, body))
+
+
+def _put_body_wanted(session: _Session, body: int, most: int) -> None:
+    session.send(_CACHE_STORAGE_ANSWER, struct.pack("<BQI", _CACHE_BODY_WANTED, body, most))
+
+
+def _batch_done(session: _Session, question: int, error: int) -> None:
+    session.send(_CACHE_STORAGE_ANSWER, struct.pack("<BQB?", _CACHE_BATCH_DONE, question, error, False))
+
+
+def _open_cache(session: _Session, call: int) -> None:
+    """Open cache c of the document, as window.c, which the Session numbers 1."""
+    session.send(_EVALUATE, struct.pack("<Q", call) + b"caches.open('c').then((c) => { window.c = c; return 1; })")
+    (question,) = struct.unpack_from("<Q", _cache_call(session, _CACHE_OPEN))
+    session.send(_CACHE_STORAGE_ANSWER, struct.pack("<BQBQ", _CACHE_OPENED, question, 0, 1))
+    assert session.evaluated() == (call, False, "1")
+
+
+def _put_batch(session: _Session, size: int) -> tuple[int, int]:
+    """Return the question of the document's next batch, of one put, and the number of its body of `size` bytes."""
+    batch = _cache_call(session, _CACHE_BATCH)
+    (question,) = struct.unpack_from("<Q", batch)
+    # The response's body comes last, its size and then its number.
+    body_size, body = struct.unpack_from("<QQ", batch, len(batch) - 16)
+    assert body_size == size
+    return question, body
+
+
+def test_a_page_keeps_a_put_body_until_the_session_releases_it(session: _Session) -> None:
+    # Chrome's batch answers at its first error while its other puts go on, each holding its blob, so the Session
+    # releases each put's body as its put ends, and asks for it until then, though the batch has answered.
+    session.start()
+    _loaded(session, _SECURE_URL)
+    _open_cache(session, 1)
+
+    session.send(
+        _EVALUATE,
+        struct.pack("<Q", 2) + b"c.put('/a', new Response('abcd')).then(() => 'put', (e) => `${e.name}: ${e.message}`)",
+    )
+    question, body = _put_batch(session, 4)
+    # A part of the body, then the batch's answer, then the rest of the body, which the Page still holds.
+    _put_body_wanted(session, body, 2)
+    assert _cache_call(session, _CACHE_BODY_PART) == struct.pack("<Q", body) + b"ab"
+    _batch_done(session, question, _CACHE_ERROR_STORAGE)
+    assert session.evaluated() == (
+        2,
+        False,
+        json.dumps("UnknownError: Failed to execute 'put' on 'Cache': Unexpected internal error."),
+    )
+    _put_body_wanted(session, body, 1024 * 1024)
+    assert _cache_call(session, _CACHE_BODY_PART) == struct.pack("<Q", body) + b"cd"
+
+    # Once released, the body has gone: a second release of it, as for other answers that come again, and a request
+    # for it go unheard.
+    _put_body_released(session, body)
+    _put_body_released(session, body)
+    _put_body_wanted(session, body, 1)
+    assert _nothing_comes(session)
+    assert session.evaluate("1 + 1", call=3) == (False, "2")
+
+    # A body may go with no request for it, as when its quota refuses its batch before its put runs.
+    session.send(_EVALUATE, struct.pack("<Q", 4) + b"c.put('/b', new Response('ef')).then(() => 'put', (e) => e.name)")
+    question, body = _put_batch(session, 2)
+    _put_body_released(session, body)
+    _batch_done(session, question, _CACHE_ERROR_QUOTA_EXCEEDED)
+    assert session.evaluated() == (4, False, '"QuotaExceededError"')
+    _put_body_wanted(session, body, 1)
+    assert _nothing_comes(session)
+    assert session.evaluate("1 + 1", call=5) == (False, "2")
+
+    # A body that the Page never numbered is a refusal.
+    _put_body_released(session, body + 1)
+    assert session.refusal() == f"a release of Cache put body {body + 1}, which no put holds"
+
+
+@pytest.mark.parametrize("case", ["never-sent", "document-gone"])
+def test_a_release_of_a_body_that_the_page_no_longer_holds_goes_unheard(session: _Session, case: str) -> None:
+    # The Page lets a put's body go itself when its call never goes, being too large for a frame, or when its document
+    # goes: a release or a request of it that the Session sent goes unheard.
+    session.start()
+    _loaded(session, _SECURE_URL)
+    _open_cache(session, 1)
+    if case == "never-sent":
+        # Its header lines take the call past a frame, though its body has the Page's first number.
+        assert session.evaluate(
+            "c.put('/a', new Response('abcd', {headers: {'X-Large': 'x'.repeat(1 << 24)}}))"
+            ".then(() => 'put', (e) => e.name)",
+            call=2,
+        ) == (False, '"AbortError"')
+        body = 1
+    else:
+        session.send(_EVALUATE, struct.pack("<Q", 2) + b"c.put('/a', new Response('abcd')); 1")
+        batch = None
+        evaluated = False
+        while batch is None or not evaluated:
+            message_type, payload = session.receive()
+            if message_type == _CACHE_STORAGE:
+                assert payload[:9] == _DOCUMENT + bytes([_CACHE_BATCH]), payload[:9]
+                batch = payload[9:]
+            elif message_type == _EVALUATED:
+                assert struct.unpack("<QB", payload[:9]) == (2, 0), payload
+                evaluated = True
+        (body,) = struct.unpack_from("<Q", batch, len(batch) - 8)
+        # A navigation that replaces the entry, so that the back/forward cache does not keep the document.
+        navigation = _run_for_request(session, 3, "location.replace('/next'); 'set'")
+        _respond(session, navigation, "https://www.example.test/next", "text/html", navigation=True)
+        _body(session, navigation, b"<link rel=icon href='data:,'><title>Next</title>")
+        _end(session, navigation)
+        while session.receive()[0] != _LOADED:
+            pass
+
+    _put_body_released(session, body)
+    _put_body_wanted(session, body, 1)
+    assert session.evaluate("1 + 1", call=4) == (False, "2")
+    # The first body above it is still a refusal.
+    _put_body_released(session, body + 1)
+    assert session.refusal() == f"a release of Cache put body {body + 1}, which no put holds"
+
+
 def test_about_blank_is_no_secure_context_so_it_has_no_credentials(session: _Session) -> None:
     # The Page's first document is a tab's about:blank, whose opaque origin is not potentially trustworthy, so Web IDL's
     # [SecureContext] leaves out navigator.credentials, caches and the rest, as Chrome 157 does for a new tab.

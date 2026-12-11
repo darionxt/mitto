@@ -21,6 +21,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -48,10 +49,12 @@ class CacheStorage final : public CacheStorageCache::Observer {
 
   // `directory` is the storage key's own, which it makes when it first needs
   // it, or empty to keep everything in memory. `file_runner` does the
-  // blocking work on its files.
+  // blocking work on its files. A put of a URL in `failed_puts`, which
+  // outlives it, fails with a storage error, for tests.
   CacheStorage(base::FilePath directory,
                CacheStorageQuota& quota,
-               scoped_refptr<base::SequencedTaskRunner> file_runner);
+               scoped_refptr<base::SequencedTaskRunner> file_runner,
+               const std::set<std::string>& failed_puts);
   CacheStorage(const CacheStorage&) = delete;
   CacheStorage& operator=(const CacheStorage&) = delete;
   ~CacheStorage() override;
@@ -121,6 +124,7 @@ class CacheStorage final : public CacheStorageCache::Observer {
   const base::FilePath directory_;
   const raw_ref<CacheStorageQuota> quota_;
   const scoped_refptr<base::SequencedTaskRunner> file_runner_;
+  const raw_ref<const std::set<std::string>> failed_puts_;
   CacheStorageScheduler scheduler_;
   bool initializing_ = false;
   bool initialized_ = false;

@@ -7,8 +7,9 @@
 // CacheStorageDispatcherHost serves a renderer, from the Session's caches of
 // the storage key of the Page's document, which the library works out
 // itself. A put's body comes from the Page as the cache writes it, a part at
-// a time, and a stored body goes to the Page as it gives credit for it, so
-// that a Page never makes the library hold more than a part of either.
+// a time, which the Page holds until its put lets it go, and a stored body
+// goes to the Page as it gives credit for it, so that a Page never makes the
+// library hold more than a part of either.
 //
 // Upstream: content/browser/cache_storage/cache_storage_dispatcher_host.cc
 
@@ -113,7 +114,10 @@ class PageCacheStorage {
 
   // A put asks the Page for the next part of body `body`.
   void WantBody(PutBody& put_body, uint32_t most);
-  void ForgetPutBody(uint64_t body);
+  // The put that held body `body` has let it go, and so may the Page.
+  void ReleasePutBody(uint64_t body);
+  // Tells the Page that it may let body `body` go: no put asks for it again.
+  void SendBodyReleased(uint64_t body);
   // Reads the next part of a stored body, while the Page has credit for it.
   void ReadMore(uint64_t body);
   void DidRead(uint64_t body, int rv);

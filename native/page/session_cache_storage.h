@@ -7,9 +7,9 @@
 // its thread. Each question goes over the channel with a number that the
 // SessionSender takes for the whole Page, and its answer comes back as a task
 // of its own, on the context's queue of miscellaneous platform APIs, which
-// Blink binds CacheStorage to. A put's body stays here until the Session asks
-// for it, a part at a time, and a stored body comes as its reader gives credit
-// for it.
+// Blink binds CacheStorage to. A put's body stays here until the Session lets
+// it go, which asks for it a part at a time until then, and a stored body
+// comes as its reader gives credit for it.
 //
 // Upstream: third_party/blink/renderer/modules/cache_storage/cache_storage.cc
 
@@ -22,7 +22,6 @@
 #include <memory>
 #include <set>
 #include <string>
-#include <vector>
 
 #include "base/functional/callback.h"
 #include "base/memory/scoped_refptr.h"
@@ -54,7 +53,6 @@ class SessionCacheStorage final : public CacheStorageHost {
   // its ID:
   void Ask(PageCacheStorageCall call, Answer answer) override;
   uint64_t AddPutBody(std::string bytes) override;
-  void DropPutBody(uint64_t body) override;
   void AdoptStoredBody(uint64_t body,
                        std::unique_ptr<StoredBodyClient> client) override;
   void ReadStoredBody(uint64_t body) override;
@@ -66,7 +64,8 @@ class SessionCacheStorage final : public CacheStorageHost {
 
   // The back/forward cache keeps the document, whose window is `window`: what
   // the Session sends it waits among the window's held tasks until Resume(),
-  // but for what it wants of a put's body, which no script hears of.
+  // but for what it wants of a put's body and its release, which no script
+  // hears of.
   void Freeze(ExecutionContext& window);
   void Resume();
   // The document has gone from the cache: what it asked, held or opened goes
@@ -101,6 +100,10 @@ class SessionCacheStorage final : public CacheStorageHost {
   };
 
   void Send(const PageCacheStorageCall& call);
+  void DropPutBody(uint64_t body);
+  // The put bodies of a call that the Session never gets, which it never
+  // releases.
+  void DropBodiesOf(const PageCacheStorageCall& call);
   // Answers a question that could not be asked.
   void AnswerTooLarge(Answer answer, PageCacheStorageAnswer too_large);
 
@@ -120,9 +123,8 @@ class SessionCacheStorage final : public CacheStorageHost {
   // 0 while no document is there.
   uint64_t host_ = 0;
   std::map<uint64_t, Answer> questions_;
+  // The put bodies that the Session has not released.
   std::map<uint64_t, std::string> put_bodies_;
-  // The put bodies of each batch that waits for its answer, by its question.
-  std::map<uint64_t, std::vector<uint64_t>> batch_bodies_;
   std::map<uint64_t, StoredBody> stored_bodies_;
   // The caches that the Session opened for the context.
   std::set<uint64_t> caches_;

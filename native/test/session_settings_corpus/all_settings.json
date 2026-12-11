@@ -9,6 +9,7 @@
   "dns_nameserver": "127.0.0.1:53",
   "host_resolver_rules": "MAP capture.test 127.0.0.1, MAP *.capture.test [::1]:443, EXCLUDE other.capture.test",
   "refused_connects": 2,
+  "failed_cache_puts": ["https://capture.test/fail", "http://127.0.0.1:8080/fail#fragment"],
   "http_cache": "memory",
   "network_quality": {"http_rtt_ms": 116, "downstream_throughput_kbps": 2658, "browser_salt": 21, "renderer_salt_key": "key"}
 }
