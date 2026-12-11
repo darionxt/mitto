@@ -267,9 +267,11 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   // ResourceLoader::DidReceiveResponse() fails it once the response reaches
   // Blink: one of 400 or more, of a resource that does not ignore it.
   bool StatusFailsLoad() const;
-  // Whether BackgroundResourceScriptStreamer keeps its response from Blink
-  // until all of its body has come, as it does while V8 streams the script.
-  bool StreamerHoldsResponse() const;
+  // Whether the BackgroundResponseProcessor of a document's
+  // BackgroundURLLoader keeps its response from Blink until all of its body
+  // has come: BackgroundFontProcessor a font's, and
+  // BackgroundResourceScriptStreamer a script's while V8 streams it.
+  bool ProcessorHoldsResponse() const;
   // Whether it is a module script's, of any module type, whose response the
   // streamer takes only with a JavaScript MIME type.
   void SetIsModuleScript(bool module_script) {

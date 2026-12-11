@@ -269,12 +269,21 @@ bool Resource::StatusFailsLoad() const {
   return response_.status >= 400 && !ShouldIgnoreHTTPStatusCodeErrors();
 }
 
-bool Resource::StreamerHoldsResponse() const {
-  // ScriptResource streams a script of an http: or https: URL alone, which a
-  // document's BackgroundURLLoader loads, and its streamer then waits for the
-  // first 4 bytes of the body, which may hold a byte order mark.
+bool Resource::ProcessorHoldsResponse() const {
+  // A document's BackgroundURLLoader loads a resource of an http: or https:
+  // URL, which alone has a status to fail it.
+  if (!url_.SchemeIsHTTPOrHTTPS()) {
+    return false;
+  }
+  // FontResource::BackgroundFontProcessor drains all of the body before the
+  // response goes to Blink.
+  if (type_ == ResourceType::kFont) {
+    return true;
+  }
+  // ScriptResource's streamer waits for the first 4 bytes of the body, which
+  // may hold a byte order mark.
   constexpr size_t kMaximumLengthOfBom = 4;
-  if (type_ != ResourceType::kScript || !url_.SchemeIsHTTPOrHTTPS()) {
+  if (type_ != ResourceType::kScript) {
     return false;
   }
   // BackgroundProcessor::MaybeStartProcessingResponse(): a module script's
@@ -301,9 +310,9 @@ bool Resource::StreamerHoldsResponse() const {
 }
 
 bool Resource::ShouldRevalidateStaleResponse() const {
-  // A streamed script's response reaches Blink only once all of its body has,
-  // so one that still loads has none to go by.
-  if (IsLoading() && StreamerHoldsResponse()) {
+  // A streamed script's or a font's response reaches Blink only once all of
+  // its body has, so one that still loads has none to go by.
+  if (IsLoading() && ProcessorHoldsResponse()) {
     return false;
   }
   const CacheControlDirectives cache_control = ParseCacheControlDirectives(
@@ -334,9 +343,9 @@ void Resource::Finish(int net_error) {
   if (!IsLoading()) {
     return;
   }
-  // ResourceLoader::DidReceiveResponse(), for a script whose head the
-  // streamer held until all of its body had come: a status of 400 or more
-  // fails a resource that does not ignore it.
+  // ResourceLoader::DidReceiveResponse(), for a resource whose head a
+  // background processor held until all of its body had come: a status of
+  // 400 or more fails a resource that does not ignore it.
   if (!net_error && StatusFailsLoad()) {
     net_error = kHttpResponseCodeFailure;
   }

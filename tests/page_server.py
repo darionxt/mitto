@@ -6,6 +6,7 @@ import select
 import socket
 import struct
 import threading
+import time
 import zlib
 from collections.abc import Iterable
 from dataclasses import dataclass, field
@@ -45,9 +46,9 @@ class Route:
     them, in the order the requests came, and `body` once none is left. It sets `written` once it has written a body
     whole. With `etag`, it sends that ETag, and answers a request whose If-None-Match names it with a 304 and no body.
     With `body_hold`, it writes the first half of a body, sets `half_written`, and the rest only once `body_hold` is
-    set, noting the path in the server's `cut_off` if the client has closed the connection by then, unless `body_hold`
-    was set already. With `revalidation_fails`, a request with an If-None-Match fails: "at once" closes the connection before any
-    answer, and "mid-body" closes it halfway through the body of a 200."""
+    set, noting the path in the server's `cut_off` as soon as the client closes the connection meanwhile, unless
+    `body_hold` was set already. With `revalidation_fails`, a request with an If-None-Match fails: "at once" closes
+    the connection before any answer, and "mid-body" closes it halfway through the body of a 200."""
 
     body: bytes = b""
     status: int = 200
@@ -114,15 +115,25 @@ class RecordingServer:
                     assert route.body_hold is not None
                     if route.half_written is not None:
                         route.half_written.set()
-                    held = not route.body_hold.is_set()
-                    route.body_hold.wait(TIMEOUT_SECONDS)
-                    if held and self._closed_by_client():
-                        with server.requested:
-                            server.cut_off.append(self.path)
+                    self._hold_body(route.body_hold)
                     body = body[len(body) // 2 :]
                 self.wfile.write(body)
                 if route.written is not None:
                     route.written.set()
+
+            def _hold_body(self, body_hold: threading.Event) -> None:
+                """Wait until `body_hold` is set, noting the path in `cut_off` as soon as the client closes the
+                connection meanwhile, unless it was set already."""
+                if body_hold.is_set():
+                    return
+                deadline = time.monotonic() + TIMEOUT_SECONDS
+                cut_off = False
+                while not body_hold.wait(0.02) and time.monotonic() < deadline:
+                    if not cut_off and self._closed_by_client():
+                        cut_off = True
+                        with server.requested:
+                            server.cut_off.append(self.path)
+                            server.requested.notify_all()
 
             def _closed_by_client(self) -> bool:
                 """Return whether the client has closed the connection: it has nothing more to read but its end."""

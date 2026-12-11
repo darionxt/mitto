@@ -1,23 +1,24 @@
-"""Tests of a Page's script and style sheet loads that a status of 400 or more fails, through Session._open_page(), which
-stays private until M10.
+"""Tests of a Page's script, style sheet and font preload loads that a status of 400 or more fails, through
+Session._open_page(), which stays private until M10.
 
-Blink's ResourceLoader::DidReceiveResponse() fails such a load as its response comes, and cancels its request before
-the body, so the entry counts none of the body and a later request of the URL asks the server again. A script whose head
-BackgroundResourceScriptStreamer holds, one of an http: or https: URL in UTF-8 or windows-1252, and of a JavaScript MIME
-type for a module, reaches it only once V8 has streamed all of the body, and a later request takes its load meanwhile;
-one in another encoding, which its response or its byte order mark names, reaches it once its first 4 bytes have come.
+Blink's ResourceLoader::DidReceiveResponse() fails such a load as its response reaches it, and cancels its request
+before the body, so the entry counts none of the body and a later request of the URL asks the server again. A font's
+response, which BackgroundFontProcessor holds until all of the body has come, reaches it only then, and so does a
+script's whose head BackgroundResourceScriptStreamer holds, one of an http: or https: URL in UTF-8 or windows-1252, and
+of a JavaScript MIME type for a module, while V8 streams the body; a later request takes such a load meanwhile. A script
+in another encoding, which its response or its byte order mark names, reaches it once its first 4 bytes have come.
 
 A local server stands for the page's origin and records each request, and in some cases holds the second half of each
 body until the test lets it go. Such a response says Connection: close, so that //net closes the connection of a request
 cancelled while the body is held, which the server sees, where it would otherwise drain the rest of the body to keep the
-connection (HttpNetworkTransaction's destructor). tests/data/error_status_loads_cases.json keeps what headless Chrome for Testing 157.0.8103.79 gave for
-each case, each in a profile of its own, through the same server and scripts: the end of each element's load, the
-requests that reached the server and those that the client cut off, and the resource entries.
+connection (HttpNetworkTransaction's destructor). tests/data/error_status_loads_cases.json keeps what headless Chrome
+for Testing 157.0.8103.79 gave for each case, each in a profile of its own, through the same server and scripts: the end
+of each element's load, the requests that reached the server and those that the client cut off, and the resource
+entries.
 """
 
 import json
 import threading
-import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -111,6 +112,14 @@ LOADS = [
     Load(
         "style", "/c.css", "text/css", "Object.assign(document.createElement('link'), {rel: 'stylesheet', href: url})"
     ),
+    # A font's preload, whose head BackgroundFontProcessor holds until all of the body has come.
+    Load(
+        "font-preload",
+        "/f.woff2",
+        "font/woff2",
+        "Object.assign(document.createElement('link'), "
+        "{rel: 'preload', as: 'font', href: url, crossOrigin: 'anonymous'})",
+    ),
     Load(
         "import",
         "/i.css",
@@ -147,15 +156,16 @@ def _add(case: Case, index: int) -> str:
 def run_case(
     case: Case, server: RecordingServer, evaluate: Callable[[str], Any], open_page: Callable[[str], None]
 ) -> dict[str, Any]:
-    """Run `case` against `server` in a page that `open_page` opens and `evaluate` runs scripts in, and return what came
-    of it.
+    """Run `case` against `server` in a page that `open_page` opens and `evaluate` runs scripts in, and return what
+    came of it.
 
-    The page adds an element of the load, and a second one once the first has ended. Or, while the server holds the
-    rest of each body once it has written half: once the first has ended, or a second after its half, as a load whose
-    head the streamer holds never ends while the body is held; then the second, and once it has ended, or a second
-    later, it waits 300 ms more for the server to see any connection closed. Then, once all have ended, a third. It
-    returns the end of each element's load, those of the first two also as they were while the body was held, how many
-    requests reached the server and how many of those the client cut off while the body was held, and the entries.
+    The page adds an element of the load, and a second one once the first has ended. Or, while the server holds the rest
+    of each body once it has written half: once the first has ended, or a second after its half, as a load whose head a
+    background processor holds never ends while the body is held; then the second, and once it has ended, or a second
+    later, it waits for the server to see the connection of each request whose element has ended closed. Then, once all
+    have ended, a third. It returns the end of each element's load, those of the first two also as they were while the
+    body was held, how many requests reached the server and how many of those the client cut off while the body was
+    held, and the entries.
     """
     hold = threading.Event()
     half_written = threading.Event()
@@ -179,7 +189,9 @@ def run_case(
             evaluate(_ended_or_a_second(0))
             evaluate(f"void {_add(case, 2)}")
             evaluate(_ended_or_a_second(1))
-            time.sleep(0.3)
+            ended = sum(end is not None for end in evaluate("ends.slice()"))
+            with server.requested:
+                server.requested.wait_for(lambda: server.cut_off.count(case.load.path) >= ended, TIMEOUT_SECONDS)
             result["ends_while_held"] = evaluate("ends.slice()")
             result["requests_while_held"] = _requests(server, case.load.path)
     finally:

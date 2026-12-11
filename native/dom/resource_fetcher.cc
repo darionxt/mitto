@@ -327,11 +327,12 @@ class ResourceFetcher::ResourceLoader final : public FetchClient {
     resource_->ResponseReceived(head, std::move(mime_type));
     // ResourceLoader::DidReceiveResponseInternal(): a status of 400 or more
     // fails a resource that does not ignore it, as the response reaches
-    // Blink, which is now unless the streamer holds it, and the entry counts
-    // none of the body, whose length Blink's response then never gets.
+    // Blink, which is now unless a background processor holds it, and the
+    // entry counts none of the body, whose length Blink's response then never
+    // gets.
     if (resource_->StatusFailsLoad()) {
       controller_->CountNoBodyInEntry();
-      if (!resource_->StreamerHoldsResponse()) {
+      if (!resource_->ProcessorHoldsResponse()) {
         Fail(kHttpResponseCodeFailure);
       }
     }
@@ -362,7 +363,7 @@ class ResourceFetcher::ResourceLoader final : public FetchClient {
     controller_->TookBody(bytes.size());
     // The streamer lets the response go to Blink once the start of the body
     // shows an encoding that V8 does not stream, and Blink fails it then.
-    if (resource_->StatusFailsLoad() && !resource_->StreamerHoldsResponse()) {
+    if (resource_->StatusFailsLoad() && !resource_->ProcessorHoldsResponse()) {
       Fail(kHttpResponseCodeFailure);
     }
   }
