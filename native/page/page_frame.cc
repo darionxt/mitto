@@ -2936,20 +2936,21 @@ void PageFrame::GoBackForward(int offset, PageFrame& asker) {
   if (!IsNavigationAllowed()) {
     return;
   }
-  // GoToOffsetFromRenderer(): from the entry that a waiting traversal goes
-  // to, or the current one, and nowhere past the entries.
-  const HistoryCounts counts = history().Counts();
-  const int index = static_cast<int>(CurrentEntryIndex()) + offset;
-  if (index < 0 || index >= counts.length) {
-    return;
-  }
-  // As a navigation of a document that leaves.
+  // As a navigation of a document that leaves, which Chrome's browser
+  // evicts from its cache before it counts the offset.
   if (IgnoresLeavingDocument() || leaving_ == Leaving::kStays) {
     return;
   }
   // RenderFrameHostImpl::GoToEntryAtOffset(): ignored while a history
   // navigation waits, without the user's activation.
   if (TraversalWaits()) {
+    return;
+  }
+  // GoToOffsetFromRenderer(): from the entry that a waiting traversal goes
+  // to, or the current one, and nowhere past the entries.
+  const HistoryCounts counts = history().Counts();
+  const int index = static_cast<int>(CurrentEntryIndex()) + offset;
+  if (index < 0 || index >= counts.length) {
     return;
   }
   const bool held = asker.SandboxedFromTop();

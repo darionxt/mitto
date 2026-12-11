@@ -1152,6 +1152,14 @@ _FRAME_ENTRIES = """(async () => {
   return history.length;
 })()"""
 
+# Another frame, at /s, once it has loaded.
+_SIBLING = """new Promise((resolve) => {
+  window.sibling = document.createElement('iframe');
+  sibling.src = '/s';
+  sibling.addEventListener('load', resolve, {once: true});
+  document.body.append(sibling);
+})"""
+
 
 @pytest.mark.parametrize(
     ("before", "held_path", "first", "second", "expected"),
@@ -1163,13 +1171,23 @@ _FRAME_ENTRIES = """(async () => {
         ("history.go(-1)", "/f0", "history.go(-2)", "history.go(1)", "/f1"),
         # A replacement within the top-level document keeps the entry that the first go() goes to.
         ("", "/f1", "history.go(-2)", "history.replaceState(null, ''); history.go(-1)", "/f0"),
+        # So do another frame's first document and its replacement within its document, which add no entry.
+        ("", "/f1", "history.go(-2)", f"await {_SIBLING}; history.go(-1)", "/f0"),
+        (
+            "",
+            "/f1",
+            f"await {_SIBLING}; history.go(-2)",
+            "sibling.contentWindow.history.replaceState(null, ''); history.go(-1)",
+            "/f0",
+        ),
     ],
-    ids=["back", "forward", "after-replace-state"],
+    ids=["back", "forward", "after-replace-state", "after-a-frame-s-first-document", "after-a-frame-s-replace-state"],
 )
 def test_a_go_while_a_frame_s_traversal_waits_counts_from_the_entry_that_it_goes_to(
     session: mitto.Session, server: RecordingServer, before: str, held_path: str, first: str, second: str, expected: str
 ) -> None:
     url = server.page("/", "<title>Top</title>")
+    server.page("/s", "<title>S</title>")
     # Of no-store, as Chrome's traversals would otherwise take them from its cache, without a request.
     for path in ("/f0", "/f1", "/f2", "/f3"):
         server.page(path, f"<title>{path}</title>", _NO_STORE)
@@ -1192,13 +1210,13 @@ def test_a_go_while_a_frame_s_traversal_waits_counts_from_the_entry_that_it_goes
 
         asked = requested([held_path])
         try:
-            page.evaluate(f"{first}; 0")
+            page.evaluate(f"(async () => {{ {first}; return 0; }})()")
             # The frame's traversal waits for its response as the page asks for the second, in a later task, whose
             # request the first's response waits for.
             with server.requested:
                 assert server.requested.wait_for(lambda: requested([held_path]) == asked + 1, TIMEOUT_SECONDS)
             loads = requested(others)
-            page.evaluate(f"{second}; 0")
+            page.evaluate(f"(async () => {{ {second}; return 0; }})()")
             with server.requested:
                 assert server.requested.wait_for(lambda: requested(others) == loads + 1, TIMEOUT_SECONDS)
         finally:

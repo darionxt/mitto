@@ -470,7 +470,13 @@ Navigation::EntryArrays SessionHistory::DidCommitFrameNavigation(
     bool from_initial_empty_document,
     const GURL& url,
     scoped_refptr<const LocalDocumentState> local_state) {
-  pending_index_.reset();
+  // RendererDidNavigate() discards the pending entry for a frame's document
+  // that adds an entry, and RendererDidNavigateAutoSubframe() keeps it for
+  // one that adds none but for a traversal to another entry, which
+  // MoveToTraversedEntry() discards it for.
+  if (type == FrameLoadType::kStandard) {
+    pending_index_.reset();
+  }
   Navigation::EntryArrays arrays;
   arrays.type = type;
   // The frame's entry that it came from, if it is of the new origin.
@@ -531,7 +537,10 @@ void SessionHistory::DidCommitFrameSameDocumentNavigation(
     PageReferrerPolicy referrer_policy,
     std::optional<size_t> traversed_index,
     scoped_refptr<const LocalDocumentState> local_state) {
-  pending_index_.reset();
+  // As for DidCommitFrameNavigation().
+  if (type == FrameLoadType::kStandard) {
+    pending_index_.reset();
+  }
   if (type == FrameLoadType::kBackForward) {
     MoveToTraversedEntry(frame_id, item.item_sequence_number, traversed_index);
     return;
@@ -564,7 +573,6 @@ Navigation::EntryArrays SessionHistory::DidFailFrameTraversal(
     uint64_t frame_id,
     const scoped_refptr<FrameNavigationEntry>& entry,
     std::optional<size_t> traversed_index) {
-  pending_index_.reset();
   Navigation::EntryArrays arrays;
   arrays.type = FrameLoadType::kBackForward;
   if (!MoveToTraversedEntry(frame_id, entry->item().item_sequence_number,
@@ -781,14 +789,23 @@ bool SessionHistory::MoveToTraversedEntry(
     const FrameNavigationEntry* const entry = EntryOfFrame(index, frame_id);
     return entry && entry->item().item_sequence_number == item_sequence_number;
   };
+  // A frame's commit of a traversal to another entry discards the pending
+  // entry, as RendererDidNavigateAutoSubframe() does, and one to the current
+  // entry keeps it.
+  const auto move_to = [this](size_t index) {
+    if (index != current_) {
+      pending_index_.reset();
+      current_ = index;
+    }
+  };
   if (traversed_index && *traversed_index < entries_.size() &&
       has_item(*traversed_index)) {
-    current_ = *traversed_index;
+    move_to(*traversed_index);
     return true;
   }
   for (size_t i = 0; i < entries_.size(); ++i) {
     if (has_item(i)) {
-      current_ = i;
+      move_to(i);
       return true;
     }
   }
