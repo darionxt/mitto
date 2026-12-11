@@ -638,7 +638,7 @@ def _held(
     key: tuple[str, str],
 ) -> bool:
     """Says whether a part's entry that HELD_LICENCES names holds a notice in a linked file: the words of each of its
-    copyright lines, as it holds the words of its licence.
+    copyright items that has a copyright line, whole, as it holds the words of its licence.
 
     Raises:
         NoticesError: If the part has no such entry, or its licence files do not hold the licence's words.
@@ -652,7 +652,7 @@ def _held(
     body = _words(entry.body)
     if _words(" ".join(text)) not in body:
         raise NoticesError(f"the entry of {key[1]} ({key[0]}) does not hold the licence of a notice in {file}")
-    return all(_words(line) in body for item in items for line in item if _COPYRIGHT_LINE.match(line))
+    return all(_words(" ".join(item)) in body for item in items if any(map(_COPYRIGHT_LINE.match, item)))
 
 
 def _words(text: str) -> str:
@@ -661,11 +661,14 @@ def _words(text: str) -> str:
 
 def named_licences(text: Sequence[str]) -> tuple[str, ...]:
     """Returns the licences that a notice in a linked file names rather than holds: each file of Chromium's source that
-    holds one, as //path, and each URL of LICENCE_URLS.
+    holds one, as //path, and each URL of LICENCE_URLS. Chromium's own licence names none, as the entry of The Chromium
+    Project holds its text, though another holder's copyright line may stand above it.
 
     Raises:
         NoticesError: If the notice names a licence whose text the script does not know where to find.
     """
+    if upstream_notices.chromium_licence(text):
+        return ()
     try:
         files = [f"//{path}" for path in upstream_notices.named_licence_files(text)]
     except upstream_notices.NoticeError as error:
@@ -877,19 +880,19 @@ def ported_notices(
     return "\n".join(blocks)
 
 
-def linked_licence_files(text: str) -> set[str]:
-    """Returns the files of Chromium's source, by their paths, that the notices in linked files of a notices file, or
-    of a part that `host` printed, name as their licences, which tools.upstream_notices records.
+def linked_licence_files(text: str, parts: Sequence[str] = ()) -> set[str]:
+    """Returns the files of Chromium's source, by their paths, that the notices in linked files of a notices file name
+    as their licences, which tools.upstream_notices records, once each part that `host` printed replaces its binary's
+    notices on its Host, as `merge` would.
 
     Raises:
-        NoticesError: If its part on them is not as render_linked writes it.
+        NoticesError: If a part on them is not as render_linked writes it, or a part is not for one binary on one Host.
     """
-    return {
-        key.removeprefix("//")
-        for notice in parse_linked(text)
-        for key in named_licences(notice.text)
-        if key.startswith("//")
-    }
+    linked = parse_linked(text)
+    for part_text in parts:
+        fresh = parse_linked(part_text)
+        linked = merge(linked, part_of(parse(part_text), fresh), fresh)
+    return {key.removeprefix("//") for notice in linked for key in named_licences(notice.text) if key.startswith("//")}
 
 
 def _licence_named(record: upstream_notices.Record, key: str, root: Path) -> str:

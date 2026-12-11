@@ -638,6 +638,7 @@ def test_a_notice_whose_licence_and_copyright_lines_an_entry_holds_is_left_out(
     both = holding(
         "Copyright (C) 2010 Google Inc. All rights reserved.", "Copyright (C) 2012 Google Inc. All rights reserved."
     )
+    wrapped = holding("Copyright (C) 2010 Google Inc.", "Copyright (C) 2012 Google Inc. All rights reserved.")
     one = holding("Copyright (C) 2012 Google Inc. All rights reserved.")
 
     assert sorted(notice.file for notice in notices.file_notices(src, graph, part, both)) == [
@@ -648,6 +649,12 @@ def test_a_notice_whose_licence_and_copyright_lines_an_entry_holds_is_left_out(
         "//net/base/later.cc",
         "//net/cookies/cookie.cc",
         "//v8/src/inspector/script.h",
+    ]
+    (src / "v8/src/inspector/script.h").write_text(
+        GOOGLE_BSD.replace("2012 Google Inc. All rights reserved.", "2010 Google Inc.\n *           and Someone Else")
+    )
+    assert [notice.items for notice in notices.file_notices(src, graph, part, wrapped) if "script" in notice.file] == [
+        (("Copyright (C) 2010 Google Inc.", "and Someone Else"),)
     ]
     with pytest.raises(notices.NoticesError, match=r"does not hold the licence of a notice in //v8/src/inspector/"):
         notices.file_notices(src, graph, part, entries)
@@ -711,8 +718,16 @@ def test_the_licences_that_notices_in_linked_files_name_are_recorded() -> None:
         ],
     )
 
+    moved = notices.render(
+        [entry("zlib", {MAC})],
+        linked=[file_notice("//net/a.cc", (("x",),), GPL.text)],
+    )
+
     assert notices.linked_licence_files(text) == {key.removeprefix("//") for key in TRI_LICENCE_FILES}
     assert notices.linked_licence_files(notices.render([])) == set()
+    assert notices.linked_licence_files(text, [moved]) == {
+        "third_party/rust-toolchain/share/doc/rustc/licenses/GPL-3.0-or-later.txt"
+    }
 
 
 def test_a_notice_names_the_licences_it_points_to() -> None:
@@ -723,6 +738,20 @@ def test_a_notice_names_the_licences_it_points_to() -> None:
         ("You may obtain a copy of the License at", "http://www.apache.org/licenses/LICENSE-2.0")
     ) == ("http://www.apache.org/licenses/LICENSE-2.0",)
     assert notices.named_licences(BSD_TEXT) == ()
+    assert notices.named_licences(chromium_notice().text) == ()
+
+
+def test_another_holder_under_chromium_s_licence_is_listed_with_it(tree: Path) -> None:
+    write(tree, "base/x.cc", CHROMIUM_HEADER.replace("2012 The Chromium Authors", "2012 Someone Else") + "int a;\n")
+    graph = {
+        notices.ROOT_TARGET: target("shared_library", ["//base:base"]),
+        "//base:base": target("source_set", sources=["//base/x.cc"]),
+    }
+
+    (found,) = notices.file_notices(tree, graph, (notices.LIBRARY, MAC), [])
+
+    assert (found.file, found.items) == ("//base/x.cc", (("Copyright 2012 Someone Else",),))
+    assert upstream_notices.chromium_licence(found.text)
 
 
 def test_notices_in_linked_files_read_back_as_they_were_written() -> None:

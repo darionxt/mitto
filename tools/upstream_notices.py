@@ -14,8 +14,8 @@ than holds, such as the LGPL's, which THIRD_PARTY_NOTICES carries (tools/workspa
 
 record reads each upstream file and each licence that a notice names from a checkout at the Engine Release, check says which port lacks a notice of its
 upstream files, and write puts the missing notices into each such port. record also reads each licence file that a
-notice in a file which mitto links names, as THIRD_PARTY_NOTICES holds those notices, and as each part that
-`tools.workspace.notices host` printed and `--notices` names holds them. A patch build changes no notice that the
+notice in a file which mitto links names, as THIRD_PARTY_NOTICES holds those notices once each part that
+`tools.workspace.notices host` printed and `--notices` names replaces those of its binary on its Host. A patch build changes no notice that the
 record holds unless the diff of an upstream file shows it. See docs/building.md.
 """
 
@@ -1096,11 +1096,11 @@ def main(argv: Sequence[str] | None = None) -> int:
                     for notice in (*_ported_notices(ported), *(n for found in record.notices.values() for n in found))
                     for file in named_licence_files(notice.text)
                 }
-                for path in (notices.NOTICES_FILE, *arguments.notices):
-                    try:
-                        named |= notices.linked_licence_files(path.read_text(encoding="utf-8"))
-                    except (OSError, notices.NoticesError) as error:
-                        raise NoticeError(f"{path}: {error}") from None
+                try:
+                    texts = [path.read_text(encoding="utf-8") for path in (notices.NOTICES_FILE, *arguments.notices)]
+                    named |= notices.linked_licence_files(texts[0], texts[1:])
+                except (OSError, notices.NoticesError) as error:
+                    raise NoticeError(f"the notices in linked files: {error}") from None
                 record = replace(record, licences=read_licences(src, named))
                 RECORD.write_text(render_record(record), encoding="utf-8", newline="\n")
                 print(
