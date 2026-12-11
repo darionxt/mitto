@@ -593,7 +593,15 @@ def other_notices(text: str, own: re.Pattern[str]) -> tuple[Notice, ...]:
             paragraph = chain(
                 _rest_of_comment(run, at, back=True, paragraph=True), _rest_of_comment(run, at, paragraph=True)
             )
-            return not any(_starts_notice(line.content) for line in paragraph)
+            if any(_starts_notice(line.content) for line in paragraph):
+                return False
+            # A line that only leads to a licence below a copyright line further down its comment starts no notice of
+            # its own: that copyright line does, with the line above it.
+            following = next(
+                (index for index, line in enumerate(_rest_of_comment(run, at), at + 1) if _starts_notice(line.content)),
+                None,
+            )
+            return following is None or _licence_end(run, at, following) is not None
 
         found.extend(each.notice for each in _found_in(run, anywhere=True, starts=starts))
     return tuple(found)

@@ -504,6 +504,14 @@ def test_a_licence_paragraphs_below_a_notice_in_one_comment_is_one_too() -> None
     assert upstream_notices.other_notices(text, OWN) == (V8_OWN, Notice(("Adapted from a project.",), MIT_TEXT))
 
 
+def test_a_line_that_leads_to_a_licence_below_a_copyright_line_is_one_of_its_lines() -> None:
+    text = line_comments("This code is licensed under the terms below.", "", "Copyright 2015 Someone", "", *MIT_TEXT)
+
+    assert upstream_notices.other_notices(text + "int a;\n", OWN) == (
+        Notice(("This code is licensed under the terms below.", "", "Copyright 2015 Someone"), MIT_TEXT),
+    )
+
+
 def test_a_long_comment_reads_in_linear_time() -> None:
     text = line_comments(*V8_OWN.lines, *V8_OWN.text, *(["A line of a long description."] * 20000)) + "int a;\n"
 
