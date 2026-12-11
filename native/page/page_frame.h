@@ -246,6 +246,7 @@ class PageFrame final : public NavigationClient, public Frame {
 
   // NavigationClient:
   void BeginNavigation(const NavigationRequest& request) override;
+  void DidTakeNavigationFromAnotherProcess() override;
   void DidCommitSameDocumentNavigation(const HistoryItem& item,
                                        FrameLoadType type) override;
   void DidUpdateCurrentHistoryItem(const HistoryItem& item) override;

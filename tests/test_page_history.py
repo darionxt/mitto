@@ -1293,8 +1293,10 @@ def test_a_go_as_a_frame_s_failed_traversal_s_error_page_commits_counts_from_the
         ) == ["/f0", 4]
 
 
+# To another document of the frame, and within its document.
+@pytest.mark.parametrize("target", ["/g1", "/g0#section"], ids=["another-document", "fragment"])
 def test_a_navigation_from_another_process_drops_the_entry_that_a_waiting_traversal_goes_to(
-    session: mitto.Session, server: RecordingServer
+    session: mitto.Session, server: RecordingServer, target: str
 ) -> None:
     url = server.page("/", "<title>Top</title>")
     server.page("/g0", "<title>G</title>")
@@ -1328,7 +1330,7 @@ def test_a_navigation_from_another_process_drops_the_entry_that_a_waiting_traver
             # its pending entry as it does (NavigateFromFrameProxy()), so history.back() goes back from the current
             # entry, /f3, to /f2, as in Chrome for Testing 157.
             page.evaluate(
-                "other.contentWindow.location.href = `http://localhost:${location.port}/g1`; history.back(); 0"
+                f"other.contentWindow.location.href = `http://localhost:${{location.port}}{target}`; history.back(); 0"
             )
             with server.requested:
                 assert server.requested.wait_for(lambda: (requested("/f0"), requested("/f2")) != loads, TIMEOUT_SECONDS)

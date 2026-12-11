@@ -1978,18 +1978,23 @@ void PageFrame::ExpectOpeningNavigation() {
   runner_->requests().SetNavigationClient(*opening_);
 }
 
+void PageFrame::DidTakeNavigationFromAnotherProcess() {
+  // Chrome's browser drops its pending entry as it takes the navigation, but
+  // for one that it ignores while the frame's history navigation waits, so
+  // the next go() counts from the current entry again.
+  if (!TraversalWaits()) {
+    history().SetPendingIndex(std::nullopt);
+  }
+}
+
 void PageFrame::BeginNavigation(const NavigationRequest& request) {
   // A navigation that a pagehide listener of a document that the back/forward
   // cache takes starts goes nowhere, a Known Gap: Chrome's goes on.
   if (IgnoresLeavingDocument() || leaving_ == Leaving::kStays) {
     return;
   }
-  // NavigateFromFrameProxy(): Chrome's browser drops its pending entry as it
-  // takes a navigation that a document of another process asks it for, but
-  // for one that it ignores while the frame's history navigation waits, so
-  // the next go() counts from the current entry again.
-  if (request.from_another_process && !TraversalWaits()) {
-    history().SetPendingIndex(std::nullopt);
+  if (request.from_another_process) {
+    DidTakeNavigationFromAnotherProcess();
   }
   // BlockedSchemeNavigationThrottle: the browser cancels it, and the top-level
   // document's console says so.
