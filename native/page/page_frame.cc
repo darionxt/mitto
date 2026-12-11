@@ -191,6 +191,35 @@ scoped_refptr<const LocalDocumentState> EntryLocalState(
       response_sandboxed);
 }
 
+// What FrameLoader::StartNavigation() gives a navigation of a frame to `url`
+// that its parent starts, as HTMLFrameOwnerElement::LoadOrRedirectSubframe()
+// does, from `parent_window` as it is now.
+NavigationRequest ParentStartedRequest(Window& parent_window, const GURL& url) {
+  Document& parent_document = parent_window.GetDocument();
+  NavigationRequest request;
+  request.url = url;
+  request.initiator_referrer_policy = parent_document.GetReferrerPolicy();
+  request.referrer_policy =
+      request.initiator_referrer_policy == FetchReferrerPolicy::kDefault
+          ? FetchReferrerPolicy::kDefault
+          : FetchReferrerPolicy::kStrictOriginWhenCrossOrigin;
+  request.initiator = parent_window.DocumentId();
+  request.initiator_origin = parent_window.GetSecurityOrigin();
+  request.initiator_url = GURL(parent_document.UrlForBinding());
+  request.initiator_base_url = parent_document.BaseUrl();
+  request.initiator_cookie_url = parent_document.CookieUrl();
+  request.initiator_referrer = OutgoingReferrer(parent_window);
+  request.initiator_in_sandboxed_process =
+      parent_document.IsInSandboxedProcess();
+  request.initiator_content_security_policies =
+      parent_document.GetContentSecurityPolicy()->GetParsedPolicies();
+  request.initiator_embedder_policy_isolates =
+      parent_document.EmbedderPolicyIsolates();
+  request.initiator_isolated_by_document_policy =
+      parent_window.IsolatedByDocumentPolicy();
+  return request;
+}
+
 // The same for a document of the same navigation as the one of `kept`, which
 // takes its request.
 scoped_refptr<const LocalDocumentState> EntryLocalState(
@@ -285,6 +314,16 @@ bool MayLocalDocumentTakeUrl(const GURL& navigated, const GURL& url) {
   }
   return navigated.SchemeIsBlob() &&
          url.GetWithoutRef() == navigated.GetWithoutRef();
+}
+
+// Whether a traversal to `entry` may make its document again in the Page: an
+// about:blank's, a data: URL's or a blob: URL's that the Page made, whose
+// record the Session keeps, at a URL that the document made again may be at.
+bool MayMakeAgainLocally(const FrameNavigationEntry& entry) {
+  const LocalDocumentState* const local_state = entry.local_state().get();
+  return entry.record() != kNoDocument && local_state &&
+         local_state->request() &&
+         MayLocalDocumentTakeUrl(local_state->request()->url, entry.item().url);
 }
 
 // Whether the document of `target`, an entry of frame `frame_id` in
@@ -558,6 +597,12 @@ PageFrame::PageFrame(ScriptRunner& runner,
 PageFrame::~PageFrame() = default;
 
 void PageFrame::Start(const PageConnection& connection) {
+  // The records of the frames that this task removed go before the library
+  // makes this frame's, so that they take no place in its bound. The frame
+  // has no window yet, so that it holds no record of its own here.
+  if (parent_) {
+    Top().ReleaseRecordsOfRemovedFrames();
+  }
   v8::Isolate* const isolate = runner_->isolate();
   const v8::HandleScope handle_scope(isolate);
   // A tab's first document is about:blank of an opaque origin, so its context
@@ -660,6 +705,14 @@ void PageFrame::Start(const PageConnection& connection) {
   committed.downloads_sandboxed = WithholdsDownloads(sandbox);
   committed.credentialless = credentialless;
   AttachWindow(connection, committed);
+  // A frame's first document has a record that the library made of what it
+  // took of its parent, which the Page holds until no entry names it and the
+  // frame shows another document.
+  if (parent_) {
+    first_document_request_ =
+        ParentStartedRequest(*parent_->window_, GURL(url::kAboutBlankURL));
+    Top().held_records_.insert(window_->DocumentId());
+  }
   // HTMLFrameOwnerElement::LoadOrRedirectSubframe() tells the browser of the
   // element's attributes once the frame is made.
   DidChangeIframeAttributes();
@@ -1327,6 +1380,7 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
   }
   LocalNavigation navigation = std::move(*pending_local_navigation_);
   pending_local_navigation_.reset();
+  committed_any_navigation_ = true;
   const base::AutoReset<std::optional<uint64_t>> failed_traversal_record(
       &failed_traversal_record_,
       navigation.traversed_entry
@@ -1717,10 +1771,17 @@ void PageFrame::Detach() {
   // document has committed. A frame that the parser made goes from the entry
   // too, which Chrome keeps, a Known Gap.
   PageFrame& parent = *parent_;
-  if (!parent.detaching_ && !parent.detaching_children_) {
+  const bool goes_alone = !parent.detaching_ && !parent.detaching_children_;
+  if (goes_alone) {
     history().RemoveCurrentFrameNode(id_);
   }
   parent.RemoveChild(*this);
+  // The records that the frame held, such as its first document's, go with
+  // it, but for those that an entry still names, as they do once a commit
+  // takes the place of the document that a frame went with.
+  if (goes_alone) {
+    parent.Top().ReleaseRecordsSoon();
+  }
   CheckParentLoadSoon();
 }
 
@@ -1882,6 +1943,10 @@ void PageFrame::CommitAboutBlankSynchronously(const GURL& url) {
   }
   window.SetDocument(document);
   window.SetCurrentHistoryItem(HistoryItem::Create(url));
+  // RendererDidNavigateAutoSubframe(): it takes the frame's entry in the
+  // current entry, which the frame's next document updates where it is unless
+  // document.open() opened it, and which a traversal to it makes again.
+  EnsureHistoryNode();
   TellOfLocalUrl(url);
   WarnIfSandboxIneffective();
   // DocumentLoader::DidInstallNewDocument(): pagereveal, as for any document
@@ -2652,7 +2717,13 @@ void PageFrame::DidCommitSameDocumentNavigation(const HistoryItem& item,
   // record, which its entry holds, as a frame's response does.
   const FrameNavigationEntry* const current_entry =
       parent_ ? history().CurrentFrameEntry(id_) : nullptr;
+  // The frame's first entry, as a fragment of its initial about:blank makes
+  // it, names the record that the library made of its first document, as
+  // EnsureHistoryNode() has the about:blank that it committed at once name it.
+  const bool first_document_entry =
+      parent_ && !current_entry && !committed_any_navigation_;
   const uint64_t document = current_ || replacement_has_record_ ||
+                                    first_document_entry ||
                                     (current_entry && current_entry->record() ==
                                                           window_->DocumentId())
                                 ? window_->DocumentId()
@@ -2669,9 +2740,13 @@ void PageFrame::DidCommitSameDocumentNavigation(const HistoryItem& item,
     history().DidCommitFrameSameDocumentNavigation(
         id_, HistoryParentId(), item, window_->GetDocument().GetOrigin(), type,
         document, referrer_policy, traversed_index,
-        EntryLocalState(
-            window_->GetDocument(), item.url,
-            current_entry ? current_entry->local_state().get() : nullptr));
+        first_document_entry
+            ? EntryLocalState(window_->GetDocument(), item.url,
+                              first_document_request_, std::nullopt,
+                              /*response_sandboxed=*/false)
+            : EntryLocalState(window_->GetDocument(), item.url,
+                              current_entry ? current_entry->local_state().get()
+                                            : nullptr));
   } else {
     history().DidCommitSameDocumentNavigation(
         item, window_->GetDocument().GetOrigin(), type, document,
@@ -3002,8 +3077,10 @@ bool PageFrame::TraversalStaysWithin(PageFrame& frame, size_t index) {
   }
   // FindFramesToNavigate()'s loads, of frames that are there, or else the
   // top-level frame's.
-  const SessionHistory::FramesToNavigate frames =
-      history().FramesToNavigateTo(index);
+  const SessionHistory::FramesToNavigate frames = history().FramesToNavigateTo(
+      index, [this](uint64_t id, const FrameNavigationEntry& entry) {
+        return MakesDocumentAgain(id, entry);
+      });
   if (frames.root) {
     return false;
   }
@@ -3020,13 +3097,23 @@ bool PageFrame::TraversalStaysWithin(PageFrame& frame, size_t index) {
   return any;
 }
 
+bool PageFrame::MakesDocumentAgain(uint64_t frame_id,
+                                   const FrameNavigationEntry& entry) {
+  const PageFrame* const frame = FindFrame(frame_id);
+  return frame && !frame->committed_any_navigation_ &&
+         MayMakeAgainLocally(entry);
+}
+
 bool PageFrame::GoToIndex(size_t index) {
   Window& window = Window::Current();
   const HistoryItem* const current = window.CurrentHistoryItem();
   if (!current || !window.HasContext()) {
     return false;
   }
-  SessionHistory::FramesToNavigate frames = history().FramesToNavigateTo(index);
+  SessionHistory::FramesToNavigate frames = history().FramesToNavigateTo(
+      index, [this](uint64_t id, const FrameNavigationEntry& entry) {
+        return MakesDocumentAgain(id, entry);
+      });
   bool started = false;
   if (frames.root) {
     const HistoryItem target = history().RootAt(index).item();
@@ -3150,14 +3237,31 @@ bool PageFrame::BeginFrameTraversal(scoped_refptr<FrameNavigationEntry> entry,
   const HistoryItem target = entry->item();
   const url::Origin target_origin = entry->origin();
   const HistoryItem* const current = window.CurrentHistoryItem();
+  // An about:blank's, a data: URL's or a blob: URL's that the Page made, whose
+  // record the Session keeps, which Chrome's browser commits again from what
+  // the FrameNavigationEntry kept of its initiator. The document made again
+  // shares the history bases of the record that the traversal names, so the
+  // library lets a traversal from there on to the document's other entries
+  // stay within it, at URLs that document.open() gave it too. An entry at
+  // such a URL itself, which the document made again would not be at, goes
+  // nowhere, below.
+  const LocalDocumentState* const local_state = entry->local_state().get();
+  const bool made_again_locally = MayMakeAgainLocally(*entry);
   // NavigationControllerImpl::FindFramesToNavigate(): within the document only
   // for an entry of its document sequence and of its origin, which one that a
   // traversal or a reload made again of another origin, such as an opaque one
-  // that a sandbox gave it since, does not have.
+  // that a sandbox gave it since, does not have, and in a frame that has
+  // committed a navigation (DetermineActionForHistoryNavigation()): the
+  // about:blank that a frame committed at once, which document.open() and a
+  // navigation within it gave another entry, is made again for its own. An
+  // entry of it at a URL that the about:blank made again would not be at,
+  // which Chrome's browser loads as another document, stays within it, a
+  // Known Gap.
   if (current &&
       target.document_sequence_number == current->document_sequence_number &&
       (target.item_sequence_number == current->item_sequence_number ||
-       target_origin.IsSameOriginWith(document.GetOrigin()))) {
+       ((committed_any_navigation_ || !made_again_locally) &&
+        target_origin.IsSameOriginWith(document.GetOrigin())))) {
     // The entry that the frame is at already, where a traversal that went
     // nowhere left it as the history moved on, which commits nothing: the
     // history moves there, as Chrome's controller does for a traversal that
@@ -3192,17 +3296,7 @@ bool PageFrame::BeginFrameTraversal(scoped_refptr<FrameNavigationEntry> entry,
     }
     return BeginSrcdocTraversal(std::move(entry), index);
   }
-  // An about:blank's, a data: URL's or a blob: URL's that the Page made, whose
-  // record the Session keeps, which Chrome's browser commits again from what
-  // the FrameNavigationEntry kept of its initiator. The document made again
-  // shares the history bases of the record that the traversal names, so the
-  // library lets a traversal from there on to the document's other entries
-  // stay within it, at URLs that document.open() gave it too. An entry at
-  // such a URL itself, which the document made again would not be at, goes
-  // nowhere, below.
-  const LocalDocumentState* const local_state = entry->local_state().get();
-  if (entry->record() != kNoDocument && local_state && local_state->request() &&
-      MayLocalDocumentTakeUrl(local_state->request()->url, target.url)) {
+  if (made_again_locally) {
     return BeginLocalTraversal(std::move(entry), index);
   }
   // Another document, whose navigation the Session made, repeated as the
@@ -3287,30 +3381,8 @@ bool PageFrame::BeginSrcdocTraversal(scoped_refptr<FrameNavigationEntry> entry,
   }
   const HistoryItem target = entry->item();
   const url::Origin target_origin = entry->origin();
-  // What FrameLoader::StartNavigation() gives a navigation that the parent
-  // starts, as HTMLFrameOwnerElement::LoadOrRedirectSubframe() does.
-  Document& parent_document = parent_window->GetDocument();
-  NavigationRequest request;
-  request.url = target.url;
-  request.initiator_referrer_policy = parent_document.GetReferrerPolicy();
-  request.referrer_policy =
-      request.initiator_referrer_policy == FetchReferrerPolicy::kDefault
-          ? FetchReferrerPolicy::kDefault
-          : FetchReferrerPolicy::kStrictOriginWhenCrossOrigin;
-  request.initiator = parent_window->DocumentId();
-  request.initiator_origin = parent_window->GetSecurityOrigin();
-  request.initiator_url = GURL(parent_document.UrlForBinding());
-  request.initiator_base_url = parent_document.BaseUrl();
-  request.initiator_cookie_url = parent_document.CookieUrl();
-  request.initiator_referrer = OutgoingReferrer(*parent_window);
-  request.initiator_in_sandboxed_process =
-      parent_document.IsInSandboxedProcess();
-  request.initiator_content_security_policies =
-      parent_document.GetContentSecurityPolicy()->GetParsedPolicies();
-  request.initiator_embedder_policy_isolates =
-      parent_document.EmbedderPolicyIsolates();
-  request.initiator_isolated_by_document_policy =
-      parent_window->IsolatedByDocumentPolicy();
+  const NavigationRequest request =
+      ParentStartedRequest(*parent_window, target.url);
   CancelLocalNavigation();
   BeginLocalDocumentNavigation(request, entry, index);
   MaybeDispatchNavigateEventForCrossDocumentTraversal(window, target,
@@ -3514,14 +3586,19 @@ void PageFrame::EnsureHistoryNode() {
   parent_->EnsureHistoryNode();
   // The entry of a document that came without a navigation of the session
   // history's, such as an about:blank that commits at once, as Chrome's
-  // controller takes one for a frame that holds a frame.
+  // controller takes one for a frame that holds a frame. The frame's first
+  // document's names the record that the library made of it.
   if (const HistoryItem* const item = window_->CurrentHistoryItem()) {
+    const bool first_document = !committed_any_navigation_;
     history().DidCommitFrameNavigation(
         id_, HistoryParentId(), *item, window_->GetSecurityOrigin(),
-        FrameLoadType::kReplaceCurrentItem, /*record=*/kNoDocument,
+        FrameLoadType::kReplaceCurrentItem,
+        first_document ? window_->DocumentId() : kNoDocument,
         /*traversed_item_sequence_number=*/0, std::nullopt,
         /*from_initial_empty_document=*/false, item->url,
-        EntryLocalState(window_->GetDocument(), item->url, nullptr));
+        EntryLocalState(window_->GetDocument(), item->url,
+                        first_document ? first_document_request_ : std::nullopt,
+                        std::nullopt, /*response_sandboxed=*/false));
   }
 }
 
@@ -3549,6 +3626,12 @@ void PageFrame::CollectTraversalRecords(std::set<uint64_t>& records) const {
   // the record to once it commits.
   if (pending_local_navigation_ && pending_local_navigation_->traversed_entry) {
     records.insert(pending_local_navigation_->traversed_entry->record());
+  }
+  // The first document of a frame that shows it, whose entry may come to name
+  // it, once the frame has its document.
+  if (parent_ && !committed_any_navigation_ && window_ &&
+      window_->DocumentId() != kNoDocument) {
+    records.insert(window_->DocumentId());
   }
   for (const std::unique_ptr<PageFrame>& child : children_) {
     child->CollectTraversalRecords(records);
@@ -3676,6 +3759,24 @@ bool PageFrame::BeginTraversal(const FrameNavigationEntry& entry,
   return true;
 }
 
+void PageFrame::ReleaseRecordsSoon() {
+  if (release_records_soon_) {
+    return;
+  }
+  release_records_soon_ = true;
+  base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+      FROM_HERE, base::BindOnce(&PageFrame::ReleaseRecordsOfRemovedFrames,
+                                weak_factory_.GetWeakPtr()));
+}
+
+void PageFrame::ReleaseRecordsOfRemovedFrames() {
+  if (!release_records_soon_) {
+    return;
+  }
+  release_records_soon_ = false;
+  ReleaseRecords(kNoDocument);
+}
+
 void PageFrame::ReleaseRecords(uint64_t live_document) {
   std::set<uint64_t> held = history().RecordsHeld();
   if (live_document != kNoDocument) {
@@ -3690,6 +3791,8 @@ void PageFrame::ReleaseRecords(uint64_t live_document) {
   std::vector<uint64_t> released;
   for (const uint64_t record : held_records_) {
     if (!held.contains(record)) {
+      // The library ends the Page for a release of no document.
+      DCHECK(record != kNoDocument);
       released.push_back(record);
     }
   }
@@ -5010,6 +5113,7 @@ Document& PageFrame::CommitDocument(
     OriginAgentClusterIsolation agent_cluster,
     const std::optional<std::u16string>& xml_content_type,
     bool continues_document_sequence) {
+  committed_any_navigation_ = true;
   // What the Session said of its page's agent cluster, and whether its own
   // document isolation policy, or a data: URL's initiator's, gives it an agent
   // cluster of its own, cross-origin isolated whatever its permissions policy

@@ -2847,10 +2847,13 @@ def _local_traversal(session: _Session) -> tuple[int, int, list[int]]:
     """
     session.send(_EVALUATE, struct.pack("<Q", 1) + script.encode())
     kinds: list[int] = []
+    released: list[int] = []
     traversal: tuple[int, int] | None = None
     while True:
         message_type, payload = session.receive()
-        if message_type == _ABOUT_BLANK_NAVIGATION:
+        if message_type == _RECORDS_RELEASED:
+            released.extend(struct.unpack(f"<{len(payload) // 8}Q", payload))
+        elif message_type == _ABOUT_BLANK_NAVIGATION:
             kind = payload[16]
             if kind == _LOCAL_TRAVERSAL:
                 assert payload[17:21] == bytes(4)
@@ -2868,6 +2871,10 @@ def _local_traversal(session: _Session) -> tuple[int, int, list[int]]:
             # The frame's documents load too.
             assert message_type in {_CONSOLE, _KNOWN_GAP, _LOADED}, message_type
     assert traversal is not None
+    # The Page lets go of the record of the frame's first document, whose entry the first data: URL took, and holds that
+    # of the document that the traversal goes to.
+    assert len(released) == 1, released
+    assert traversal[1] not in released, released
     return *traversal, kinds
 
 
@@ -3276,6 +3283,47 @@ def test_a_page_lets_a_local_traversal_go_with_its_frame(session: _Session) -> N
     result, _ = _messages_until(session, 3, "new Promise((resolve) => setTimeout(() => resolve('alive'), 300))")
     assert result == '"alive"'
     assert _data_url_documents(session) == before
+
+
+def test_a_page_lets_go_of_the_record_of_a_frames_first_document_as_its_frame_goes(session: _Session) -> None:
+    # The library keeps a record of each frame's first document, which the Page holds while the frame shows it or an
+    # entry names it. A script that removes frame f takes it from the current entry, and the Page lets the record go
+    # once the task ends, or before the library makes another frame's, as frame g's here, so that the records of frames
+    # that are gone take no place in the bound. The release that pushState() makes after it lets go of nothing more.
+    session.start()
+    _loaded(session)
+    script = (
+        "const f = document.createElement('iframe'); document.body.append(f); f.remove();"
+        " const g = document.createElement('iframe'); document.body.append(g);"
+        " history.pushState(null, '', '#next'); 1"
+    )
+    session.send(_EVALUATE, struct.pack("<Q", 1) + script.encode())
+    released: list[int] = []
+    same_document_urls: list[bytes] = []
+    documents_before_release = 0
+    evaluated = False
+    while not (evaluated and released):
+        message_type, payload = session.receive()
+        if message_type == _RECORDS_RELEASED:
+            released.extend(struct.unpack(f"<{len(payload) // 8}Q", payload))
+            documents_before_release = len(session.documents)
+        elif message_type == _EVALUATED:
+            assert struct.unpack_from("<QB", payload) == (1, 0), payload
+            evaluated = True
+        elif message_type == _SAME_DOCUMENT_NAVIGATION:
+            same_document_urls.append(payload[8:])
+        else:
+            assert message_type in {_CONSOLE, _KNOWN_GAP, _LOADED, _CONTEXT_GONE}, message_type
+    assert same_document_urls == [f"{_DOCUMENT_URL}#next".encode()]
+    first_documents = [
+        (index, struct.unpack_from("<Q", document)[0])
+        for index, document in enumerate(session.documents)
+        if document[8] == 0 and struct.unpack_from("<Q", document, 10)[0] != 0
+    ]
+    assert len(first_documents) == 2
+    (_, f), (g_index, _) = first_documents
+    assert released == [f]
+    assert g_index >= documents_before_release
 
 
 def _local_traversal_numbers(messages: list[tuple[int, bytes]]) -> list[tuple[str, int]]:
