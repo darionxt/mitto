@@ -11,6 +11,7 @@ import http.server
 import json
 import os
 import shutil
+import struct
 import subprocess
 import sys
 import textwrap
@@ -30,6 +31,12 @@ pytestmark = [
 ]
 
 _TIMEOUT_SECONDS = 60
+
+# What the tests look for in the Session's answers: a batch's errors, and the operation that ends a bucket's delete.
+_CACHE_ERROR_SUCCESS = 0
+_CACHE_ERROR_STORAGE = 2
+_CACHE_ERROR_QUOTA_EXCEEDED = 4
+_BUCKETS_DONE = 3
 
 _FAKE_PAGE = textwrap.dedent(
     """\
@@ -76,12 +83,15 @@ _FAKE_PAGE = textwrap.dedent(
             if message_type == 15 and struct.unpack_from("<Q", payload)[0] == number:
                 return
 
+    skipped = []
+
     def next_of(message_type):
-        # The next message of `message_type`, past the others.
+        # The next message of `message_type`, past the others, which `skipped` keeps.
         while True:
             received, payload = receive()
             if received == message_type:
                 return payload
+            skipped.append([received, payload])
 
     # The document's Storage Buckets calls, of type 180, after its ID, and their answers, of type 181: an open of a
     # bucket, with a quota if `quota` is not None, which gives its number, and the frame of a delete of one.
@@ -237,7 +247,8 @@ record(
 later = []
 cache_call(struct.pack("<BQQI", 1, 3, 0, 1) + "d".encode("utf-16-le"))
 record({}, later, lambda: answered(later, 1))
-result = {"events": events, "later": later[:-1]}
+deleted = [payload for received, payload in skipped if received == 181] or [next_of(181)]
+result = {"events": events, "later": later[:-1], "deleted": deleted[0].hex()}
 """
 
 _SESSION = textwrap.dedent(
@@ -359,6 +370,12 @@ def test_each_put_body_of_a_batch_whose_bucket_goes_meanwhile_goes_once(tmp_path
 
     events = outcome["events"]
     assert sorted(event for event in events if event[0] == "released") == [["released", 4], ["released", 5]]
-    assert [event[0] for event in events].count("done") == 1
+    assert [event for event in events if event[0] == "done"] in (
+        [["done", _CACHE_ERROR_SUCCESS]],
+        [["done", _CACHE_ERROR_STORAGE]],
+        [["done", _CACHE_ERROR_QUOTA_EXCEEDED]],
+    ), events
     assert all(event[0] in {"wanted", "released", "done"} for event in events), events
     assert outcome["later"] == []
+    # The bucket went: the answer to its delete, question 2, says so.
+    assert outcome["deleted"] == (bytes([_BUCKETS_DONE]) + struct.pack("<Q", 2) + bytes([1])).hex()
