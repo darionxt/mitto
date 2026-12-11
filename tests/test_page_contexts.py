@@ -68,9 +68,9 @@ _FAKE_PAGE = textwrap.dedent(
     def sized(data):
         return struct.pack("<I", len(data)) + data
 
-    def request(document, number, kind, url, target=0):
+    def request(document, number, kind, url, target=0, flags=0):
         return (
-            struct.pack("<QQBB", document, number, kind, 0)
+            struct.pack("<QQBB", document, number, kind, flags)
             + struct.pack("<BBBBBBBBQ", 0, 0, 0, 0, 0, 0, 0, 0, target)
             + sized(url.encode()) + sized(b"GET") + sized(b"") + sized(b"") + b"\\x00" + bytes(15) + b"\\x00"
         )
@@ -507,7 +507,15 @@ class _Server:
 
             def do_GET(self) -> None:
                 with server.lock:
+                    seen = [requested for requested, _ in server.requests]
                     server.requests.append((self.path, list(self.headers.items())))
+                # /moving-page answers once, and then redirects to /moved-page.
+                if self.path == "/moving-page" and self.path in seen:
+                    self.send_response(302)
+                    self.send_header("Location", "/moved-page")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
                 body = b"<p>page</p>"
                 if self.path == "/wait-post":
                     body = b"posted" if server.post_came.wait(_TIMEOUT_SECONDS) else b"nothing"
@@ -807,6 +815,484 @@ def test_a_frames_local_traversal_to_what_the_library_let_go_of_goes_nowhere(
     assert output == (
         "the library refused a message from the Page: a local traversal to a document that the library has no record of"
     )
+
+
+def _opened(document: int, opener: int) -> str:
+    """The step of a fake Page that tells of the document.open() of document `document` by document `opener`."""
+    return f'send(73, struct.pack("<QQ", {document}, {opener}))'
+
+
+def _within(document: int, url: str) -> str:
+    """The step of a fake Page that moves document `document` to `url` within itself."""
+    return f'send(71, struct.pack("<Q", {document}) + b"{url}")'
+
+
+_GOES_ON = 16
+"""Type 70's flag for a document that goes on with the document sequence of the entry before it."""
+
+
+def _about_blank(document: int, replaces: int, flags: int = 0) -> list[str]:
+    """The steps of a fake Page that commit about:blank document `document` in place of `replaces`, under the top-level
+    document, which starts it, with type 70's `flags`."""
+    return [
+        f'send(72, struct.pack("<QQBI", {replaces}, 2, 0, 0))',
+        f'send(70, struct.pack("<QBBQQQ", {document}, 2, {flags}, 2, 2, {replaces}))',
+    ]
+
+
+def _blob_document(document: int, replaces: int, url: str) -> list[str]:
+    """The steps of a fake Page that commit document `document` of blob: URL `url` in place of `replaces`, under the
+    top-level document, which starts it."""
+    return [
+        f'send(72, struct.pack("<QQBI", {replaces}, 2, 3, 0) + b"{url}")',
+        f'send(70, struct.pack("<QBBQQQ", {document}, 6, 0, 2, 2, {replaces}) + b"{url}")',
+    ]
+
+
+_MIB_AND_A_HALF = 3 * 1024 * 1024 // 2
+
+
+def _long_blob_document(document: int, replaces: int, name: str, size: int) -> list[str]:
+    """The steps of a fake Page that commit document `document` of a blob: URL named `name` and `size` bytes more in
+    place of `replaces`, under the top-level document, which starts it."""
+    url = f'b"{{blob}}{name}" + b"a" * {size}'
+    return [
+        f'send(72, struct.pack("<QQBI", {replaces}, 2, 3, 0) + {url})',
+        f'send(70, struct.pack("<QBBQQQ", {document}, 6, 0, 2, 2, {replaces}) + {url})',
+    ]
+
+
+def _remade(document: int, record: int, replaces: int) -> str:
+    """The step of a fake Page that commits about:blank document `document` in place of `replaces`, as the local
+    traversal to the entry of document `record` makes it again, which goes on with that entry's document sequence."""
+    return f'send(70, struct.pack("<QBBQQQ", {document}, 2, {_GOES_ON}, 2, {record}, {replaces}))'
+
+
+def _classes_opened(blob_urls: int) -> list[str]:
+    """The steps of a fake Page whose first frame goes to document 7 of a blob: URL, which documents 8 and on, of
+    `blob_urls` other blob: URLs one after another in the second frame, open, and then the first of those again."""
+    steps = _blob_document(7, 5, "{blob}u0")
+    for count in range(1, blob_urls + 1):
+        steps += [
+            *_blob_document(7 + count, 6 if count == 1 else 6 + count, f"{{blob}}u{count}"),
+            _opened(7, 7 + count),
+        ]
+    last = 7 + blob_urls
+    return [*steps, *_blob_document(last + 1, last, "{blob}u1"), _opened(7, last + 1)]
+
+
+def _frame_page_of_eight_classes() -> list[str]:
+    """The steps of a fake Page whose second frame goes to document 7 of /moving-page, which documents 8 to 14, of seven
+    blob: URLs one after another in the first frame, open."""
+    steps = [
+        'send(8, request(2, 1, 11, "{moving}", target=6))',
+        "wait_for_end(1)",
+        'send(70, struct.pack("<QBBQQ", 7, 1, 0, 2, 1))',
+    ]
+    for count in range(1, 8):
+        steps += [
+            *_blob_document(7 + count, 5 if count == 1 else 6 + count, f"{{blob}}u{count}"),
+            _opened(7, 7 + count),
+        ]
+    return steps
+
+
+def _about_blank_of_eight_classes() -> list[str]:
+    """The steps of a fake Page whose first frame's about:blank, document 5, documents 7 to 13 of seven blob: URLs one
+    after another in the second frame open."""
+    steps: list[str] = []
+    for count in range(1, 8):
+        steps += [
+            *_blob_document(6 + count, 6 if count == 1 else 5 + count, f"{{blob}}u{count}"),
+            _opened(5, 6 + count),
+        ]
+    return steps
+
+
+def _opening_a_ninth_class(document: int) -> list[str]:
+    """The steps of a fake Page whose second frame goes from document 13 to one of an eighth blob: URL, which opens
+    document `document`, and then a local traversal to a record that the library has none of."""
+    return [*_blob_document(15, 13, "{blob}u8"), _opened(document, 15), _local_traversal(document, 999)]
+
+
+_NO_RECORD = "a local traversal to a document that the library has no record of"
+_ANOTHER_ORIGIN = "a same-document navigation to another origin"
+
+
+@pytest.mark.parametrize(
+    ("steps", "printed"),
+    [
+        # The about:blank of the first frame, which the top-level document opens, goes back to its own URL within
+        # itself, as a traversal back to its own entry has it, and on to its parent's.
+        pytest.param(
+            [
+                _opened(5, 2),
+                _within(5, "{page}#x"),
+                _within(5, "about:blank"),
+                _within(5, "{page}#y"),
+                _within(5, "about:blank#z"),
+                _local_traversal(6, 999),
+            ],
+            _NO_RECORD,
+            id="commit-url-and-opened-class",
+        ),
+        # But not to a URL of no class that the document had, though of its origin.
+        pytest.param(
+            [_opened(5, 2), _within(5, "about:blank"), _within(5, "{blob}u")],
+            _ANOTHER_ORIGIN,
+            id="outside-every-class",
+        ),
+        # The top-level document is held as before.
+        pytest.param(
+            [*_blob_document(7, 5, "{blob}u0"), _opened(2, 7), _within(2, "{page}#x")],
+            _ANOTHER_ORIGIN,
+            id="top-level",
+        ),
+        # The about:blank that a local traversal to the opened one's entry makes again shares its history bases.
+        pytest.param(
+            [
+                _opened(5, 2),
+                _within(5, "{page}#x"),
+                *_about_blank(7, 5),
+                _local_traversal(7, 5),
+                "answer(1)",
+                _remade(8, 5, 7),
+                _within(8, "{page}#x"),
+                _local_traversal(8, 999, number=2),
+            ],
+            _NO_RECORD,
+            id="made-again-by-a-local-traversal",
+        ),
+        # Another about:blank, which takes its place in a new document sequence, does not.
+        pytest.param(
+            [_opened(5, 2), _within(5, "{page}#x"), *_about_blank(7, 5), _within(7, "{page}#x")],
+            _ANOTHER_ORIGIN,
+            id="another-document",
+        ),
+        # Nor does the record keep only what the document had when it left. The first frame's about:blank has an
+        # older entry at about:blank#f, which keeps its record. The frame goes to document 8 and back to the
+        # about:blank's own entry, which a traversal makes again as document 9; a blob: URL's document opens it, and
+        # it replaces its entry's URL with one of that class. The frame goes on to document 8's entry and back to the
+        # older entry at about:blank#f, made again as document 11 from the first record, and on from there to the
+        # newer entry, within the document, as the entries of one document share their history bases.
+        pytest.param(
+            [
+                _within(5, "about:blank#f"),
+                *_blob_document(7, 6, "{blob}u1"),
+                *_about_blank(8, 5),
+                _local_traversal(8, 5),
+                "answer(1)",
+                _remade(9, 5, 8),
+                _opened(9, 7),
+                _within(9, "{blob}u1#y"),
+                _local_traversal(9, 8, number=2),
+                "answer(2)",
+                _remade(10, 8, 9),
+                _local_traversal(10, 5, "about:blank#f", number=3),
+                "answer(3)",
+                _remade(11, 5, 10),
+                _within(11, "{blob}u1#y"),
+                _local_traversal(11, 999, number=4),
+            ],
+            _NO_RECORD,
+            id="older-sibling-to-a-class-opened-after-it-was-made-again",
+        ),
+        # The second frame's document of the network, which a blob: URL's document opens, and the one that a traversal
+        # through the Session to its entry makes again.
+        pytest.param(
+            [
+                'send(8, request(2, 1, 11, "{frame}", target=6))',
+                "wait_for_end(1)",
+                'send(70, struct.pack("<QBBQQ", 7, 1, 0, 2, 1))',
+                *_blob_document(8, 5, "{blob}u1"),
+                _opened(7, 8),
+                _within(7, "{blob}u1#x"),
+                *_about_blank(9, 7),
+                'send(280, struct.pack("<QQQQBB", 9, 2, 7, 0, 0, 0) + b"{frame}")',
+                "wait_for_end(2)",
+                f'send(70, struct.pack("<QBBQQ", 10, 1, {_GOES_ON}, 2, 2))',
+                _within(10, "{blob}u1#x"),
+                _local_traversal(10, 999, number=3),
+            ],
+            _NO_RECORD,
+            id="made-again-by-a-traversal-through-the-session",
+        ),
+        # The second frame's document of the network, which a blob: URL's document opens, goes back within itself
+        # to the URL that it committed at, and reloads it, which goes on with its document sequence, and the new
+        # document takes the URL that document.open() gave the first.
+        pytest.param(
+            [
+                'send(8, request(2, 1, 11, "{frame}", target=6))',
+                "wait_for_end(1)",
+                'send(70, struct.pack("<QBBQQ", 7, 1, 0, 2, 1))',
+                *_blob_document(8, 5, "{blob}u1"),
+                _opened(7, 8),
+                _within(7, "{blob}u1#x"),
+                _within(7, "{frame}"),
+                'send(8, request(7, 2, 11, "{frame}", target=7, flags=4))',
+                "wait_for_end(2)",
+                f'send(70, struct.pack("<QBBQQ", 9, 1, {_GOES_ON}, 2, 2))',
+                _within(9, "{blob}u1#x"),
+                _local_traversal(9, 999, number=3),
+            ],
+            _NO_RECORD,
+            id="reload-at-the-url-that-it-committed-at",
+        ),
+        # The first frame's about:blank, which the top-level document opens, goes within itself to another about:blank
+        # URL, and an about:blank takes its place, as a reload makes it, which goes on with its document sequence, and
+        # the new document takes the URL that document.open() gave the first.
+        pytest.param(
+            [
+                _opened(5, 2),
+                _within(5, "{page}#x"),
+                _within(5, "about:blank?v=1"),
+                *_about_blank(7, 5, _GOES_ON),
+                _within(7, "{page}#x"),
+                _local_traversal(7, 999),
+            ],
+            _NO_RECORD,
+            id="reload-of-an-about-blank",
+        ),
+        # The second frame's document of the network, which a blob: URL's document opens, goes within itself to the
+        # opener's URL and back to its own, a second blob: URL's document opens it, and it reloads, which goes on
+        # with its document sequence, and the new document takes the URL that the first opener gave it.
+        pytest.param(
+            [
+                'send(8, request(2, 1, 11, "{frame}", target=6))',
+                "wait_for_end(1)",
+                'send(70, struct.pack("<QBBQQ", 7, 1, 0, 2, 1))',
+                *_blob_document(8, 5, "{blob}u1"),
+                _opened(7, 8),
+                _within(7, "{blob}u1#x"),
+                _within(7, "{frame}"),
+                *_blob_document(9, 8, "{blob}u2"),
+                _opened(7, 9),
+                'send(8, request(7, 2, 11, "{frame}", target=7, flags=4))',
+                "wait_for_end(2)",
+                f'send(70, struct.pack("<QBBQQ", 10, 1, {_GOES_ON}, 2, 2))',
+                _within(10, "{blob}u1#x"),
+                _local_traversal(10, 999, number=3),
+            ],
+            _NO_RECORD,
+            id="reload-at-its-url-after-document-open",
+        ),
+        # The first frame's about:blank, which the top-level document opens, goes within itself to an about:blank
+        # URL, and an about:blank that the second frame's document of another origin starts takes its place, which
+        # the Page says goes on with its document sequence, so it shares its history bases, but takes no URL of the
+        # top-level document's origin, which is not its own.
+        pytest.param(
+            [
+                'send(8, request(2, 1, 11, "{elsewhere}", target=6))',
+                "wait_for_end(1)",
+                'send(70, struct.pack("<QBBQQ", 7, 1, 0, 2, 1))',
+                _opened(5, 2),
+                _within(5, "{page}#x"),
+                _within(5, "about:blank#y"),
+                'send(72, struct.pack("<QQBI", 5, 7, 0, 0))',
+                f'send(70, struct.pack("<QBBQQQ", 8, 2, {_GOES_ON}, 2, 7, 5))',
+                _within(8, "{page}#x"),
+                _local_traversal(8, 999, number=2),
+            ],
+            _ANOTHER_ORIGIN,
+            id="about-blank-of-another-origin-at-its-url",
+        ),
+        # Nor does one that a document of an opaque origin starts, which the history bases of the top-level
+        # document's origin do not count for, as for a frame that a sandbox came to since.
+        pytest.param(
+            [
+                'send(72, struct.pack("<QQBI", 6, 2, 1, 0))',
+                'send(70, struct.pack("<QBBQQQ", 7, 5, 0, 2, 2, 6) + b"data:,a")',
+                _opened(5, 2),
+                _within(5, "{page}#x"),
+                _within(5, "about:blank#y"),
+                'send(72, struct.pack("<QQBI", 5, 7, 0, 0))',
+                f'send(70, struct.pack("<QBBQQQ", 8, 2, {_GOES_ON}, 2, 7, 5))',
+                _within(8, "{page}#x"),
+                _local_traversal(8, 999),
+            ],
+            _ANOTHER_ORIGIN,
+            id="about-blank-of-an-opaque-origin-at-its-url",
+        ),
+        # A traversal through the Session that a redirect takes elsewhere makes a document of a new document
+        # sequence, which has history bases of its own: a blob: URL's document opens it, though the record's
+        # document had eight classes. The Page cannot say that it goes on with the record's.
+        pytest.param(
+            [
+                *_frame_page_of_eight_classes(),
+                *_about_blank(15, 7),
+                'send(280, struct.pack("<QQQQBB", 15, 2, 7, 0, 0, 0) + b"{moving}")',
+                "wait_for_end(2)",
+                'send(70, struct.pack("<QBBQQ", 16, 1, 0, 2, 2))',
+                *_blob_document(17, 14, "{blob}u8"),
+                _opened(16, 17),
+                _local_traversal(16, 999, number=3),
+            ],
+            _NO_RECORD,
+            id="traversal-that-a-redirect-took-elsewhere",
+        ),
+        pytest.param(
+            [
+                *_frame_page_of_eight_classes(),
+                *_about_blank(15, 7),
+                'send(280, struct.pack("<QQQQBB", 15, 2, 7, 0, 0, 0) + b"{moving}")',
+                "wait_for_end(2)",
+                f'send(70, struct.pack("<QBBQQ", 16, 1, {_GOES_ON}, 2, 2))',
+            ],
+            "a document that goes on with the document sequence of a record that a redirect left",
+            id="traversal-that-a-redirect-took-elsewhere-going-on",
+        ),
+        # One that a redirect takes to the URL of the document that it leaves, which has eight classes, makes a
+        # document of a new document sequence too, which a blob: URL's document opens.
+        pytest.param(
+            [
+                'send(8, request(2, 1, 11, "{moving}", target=6))',
+                "wait_for_end(1)",
+                'send(70, struct.pack("<QBBQQ", 7, 1, 0, 2, 1))',
+                'send(8, request(7, 2, 11, "{moved}", target=7))',
+                "wait_for_end(2)",
+                'send(70, struct.pack("<QBBQQ", 8, 1, 0, 2, 2))',
+                *_blob_document(9, 5, "{blob}u1"),
+                _opened(8, 9),
+                *_blob_document(10, 9, "{blob}u2"),
+                _opened(8, 10),
+                *_blob_document(11, 10, "{blob}u3"),
+                _opened(8, 11),
+                *_blob_document(12, 11, "{blob}u4"),
+                _opened(8, 12),
+                *_blob_document(13, 12, "{blob}u5"),
+                _opened(8, 13),
+                *_blob_document(14, 13, "{blob}u6"),
+                _opened(8, 14),
+                *_blob_document(15, 14, "{blob}u7"),
+                _opened(8, 15),
+                _within(8, "{moved}"),
+                'send(280, struct.pack("<QQQQBB", 8, 3, 7, 0, 0, 0) + b"{moving}")',
+                "wait_for_end(3)",
+                'send(70, struct.pack("<QBBQQ", 16, 1, 0, 2, 3))',
+                *_blob_document(17, 15, "{blob}u8"),
+                _opened(16, 17),
+                _local_traversal(16, 999, number=4),
+            ],
+            _NO_RECORD,
+            id="traversal-that-a-redirect-took-to-the-url-that-it-left",
+        ),
+        # A record's history bases go only to a document of its own frame: a traversal through the Session that names
+        # another frame's record is refused, as a local one is
+        # (test_a_frames_local_traversal_takes_only_a_record_that_the_library_kept_for_its_frame).
+        pytest.param(
+            [
+                'send(8, request(2, 1, 11, "{frame}", target=6))',
+                "wait_for_end(1)",
+                'send(70, struct.pack("<QBBQQ", 7, 1, 0, 2, 1))',
+                *_blob_document(8, 5, "{blob}u1"),
+                _opened(7, 8),
+                'send(280, struct.pack("<QQQQBB", 8, 2, 7, 0, 0, 0) + b"{frame}")',
+            ],
+            "a traversal to a document of another frame",
+            id="through-the-session-to-another-frames-record",
+        ),
+        # They hold at most 4 MiB of URLs, the URL that the document committed at among them: a blob: URL's
+        # document of 1.5 MiB, which a second of 1.5 MiB opens, takes its URL within itself.
+        pytest.param(
+            [
+                *_long_blob_document(7, 5, "u0", _MIB_AND_A_HALF),
+                *_long_blob_document(8, 6, "u1", _MIB_AND_A_HALF),
+                _opened(7, 8),
+                _local_traversal(7, 999),
+            ],
+            _NO_RECORD,
+            id="bytes-within-the-budget",
+        ),
+        # A third of 1.5 MiB that opens it would pass them.
+        pytest.param(
+            [
+                *_long_blob_document(7, 5, "u0", _MIB_AND_A_HALF),
+                *_long_blob_document(8, 6, "u1", _MIB_AND_A_HALF),
+                _opened(7, 8),
+                *_long_blob_document(9, 8, "u2", _MIB_AND_A_HALF),
+                _opened(7, 9),
+                _local_traversal(7, 999),
+            ],
+            "a document that document.open() gave more than 4 MiB of URLs",
+            id="bytes-past-the-budget",
+        ),
+        # A URL that the document committed at that passes them alone stays the document's, which takes it within
+        # itself after a blob: URL's document opens it.
+        pytest.param(
+            [
+                *_long_blob_document(7, 5, "u0", _MIB_AND_A_HALF * 3),
+                *_blob_document(8, 6, "{blob}u1"),
+                _opened(7, 8),
+                f'send(71, struct.pack("<Q", 7) + b"{{blob}}u0" + b"a" * {_MIB_AND_A_HALF * 3} + b"#x")',
+                _local_traversal(7, 999),
+            ],
+            _NO_RECORD,
+            id="committed-url-past-the-budget",
+        ),
+        # Eight classes of URL, one of each, however often one opens it.
+        pytest.param([*_classes_opened(7), _within(7, "http://localhost:1/")], _ANOTHER_ORIGIN, id="eight-classes"),
+        pytest.param(
+            [*_classes_opened(7), *_blob_document(16, 15, "{blob}u8"), _opened(7, 16)],
+            "a document that document.open() gave more than 8 classes of URL",
+            id="ninth-class",
+        ),
+        # The first frame's about:blank, which seven blob: URLs' documents open, has eight classes. Another about:blank
+        # that takes its place in a new document sequence has its own, and a blob: URL's document opens it; one that
+        # goes on with its document sequence shares them, and is refused a ninth.
+        pytest.param(
+            [*_about_blank_of_eight_classes(), *_about_blank(14, 5), *_opening_a_ninth_class(14)],
+            _NO_RECORD,
+            id="about-blank-in-a-new-document-sequence",
+        ),
+        pytest.param(
+            [*_about_blank_of_eight_classes(), *_about_blank(14, 5, _GOES_ON), *_opening_a_ninth_class(14)],
+            "a document that document.open() gave more than 8 classes of URL",
+            id="about-blank-in-the-same-document-sequence",
+        ),
+        # A frame's first document goes on from no document sequence.
+        pytest.param(
+            [f'send(70, struct.pack("<QBBQ", 7, 0, {_GOES_ON}, 2))'],
+            "a frame's first document that goes on with a document sequence",
+            id="first-document-going-on",
+        ),
+        # The library takes nothing of it for a top-level document.
+        pytest.param(
+            [
+                'send(72, struct.pack("<QQBI", 2, 2, 0, 0))',
+                f'send(70, struct.pack("<QBBQQQ", 7, 2, {_GOES_ON}, 0, 2, 2))',
+                _local_traversal(7, 999),
+            ],
+            _NO_RECORD,
+            id="top-level-going-on",
+        ),
+    ],
+)
+def test_a_frames_document_takes_the_urls_of_its_history_bases_within_itself(
+    tmp_path: Path, top: _Server, frame_site: _Server, steps: list[str], printed: str
+) -> None:
+    # A traversal takes a frame's document to the URL of any of its entries, the URL that it committed at or one that
+    # document.open() gave it, of the classes that CanChangeToUrlForHistoryApi() makes of URLs, and so may a
+    # document that a traversal makes again under those entries. Each step before the last is heard.
+    replacements = {
+        "{page}": top.url("/page"),
+        "{frame}": top.url("/frame-page"),
+        "{moving}": top.url("/moving-page"),
+        "{moved}": top.url("/moved-page"),
+        "{elsewhere}": frame_site.url("/frame-page"),
+        "{blob}": top.url("/").replace("http://", "blob:http://"),
+    }
+    lines: list[str] = []
+    for step in steps:
+        for placeholder, value in replacements.items():
+            step = step.replace(placeholder, value)
+        lines.append(step)
+    program = _FAKE_PAGE_OF_LOCAL_TRAVERSALS.format(
+        python=sys.executable, answers=tmp_path / "answers", steps="\n".join(lines)
+    )
+
+    output = _run_fake_page(tmp_path, program, _SESSION_OF_AN_ENDED_PAGE, top.url("/page"))
+
+    assert output == f"the library refused a message from the Page: {printed}"
 
 
 @pytest.mark.parametrize(

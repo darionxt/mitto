@@ -2423,10 +2423,10 @@ void Document::CancelParsing() {
   DetachParser();
   parsing_state_ = ParsingState::kFinishedParsing;
   SetReadiness(Readiness::kComplete);
-  // A document that stops before its body has no more to wait for.
-  if (window_) {
-    window_->BeginLifecycleUpdates();
-  }
+  // Its rendering begins no sooner, as Blink's does not: a document stopped
+  // before its body never renders, and one stopped later waits on for what
+  // still blocks it, but for the scripts and fonts whose fetches the stop
+  // ends, which let it go as they fail.
   if (http_refresh_scheduler_) {
     http_refresh_scheduler_->Cancel();
   }

@@ -91,7 +91,7 @@ namespace mitto {
 namespace {
 
 // The context's embedder data that holds the execution context bound to it.
-// Index 0 is Chrome's debugger's, 1 the objects of its constructs, 2 whether
+// Index 0 is Chrome's debugger's, 1 the interface objects it made, 2 whether
 // it is a secure context and 3 whether it is cross-origin isolated
 // (per_context_data.cc).
 constexpr int kBoundExecutionContextIndex = 4;

@@ -1357,7 +1357,8 @@
 "create_window.cc":[["69563e15","Copyright (C) 2006, 2007, 2008, 2010 Apple Inc. All rights reserved.","Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies)"]],
 "frame_tree.cc":[["874c456c","Copyright (C) Research In Motion Limited 2010. All rights reserved.","Copyright (C) 2006 Apple Computer, Inc."]],
 "page.cc":[["874c456c","Copyright (C) 2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013 Apple Inc. All","Rights Reserved.","Copyright (C) 2008 Torch Mobile Inc. All rights reserved.","(http://www.torchmobile.com/)"]],
-"page_animator.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]]
+"page_animator.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
+"page_animator.h":[["0a940c1a","Copyright 2014 The Chromium Authors"]]
 },
 "third_party/blink/renderer/core/permissions_policy":{
 "dom_feature_policy.cc":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
@@ -1939,6 +1940,7 @@
 "v8_cross_origin_property_support.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "v8_cross_origin_property_support.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "v8_object_constructor.cc":[["c35b3934","Copyright (C) 2012 Google Inc. All rights reserved."]],
+"v8_per_context_data.cc":[["62026297","Copyright (C) 2012 Google Inc. All rights reserved."]],
 "v8_per_context_data.h":[["62026297","Copyright (C) 2012 Google Inc. All rights reserved."]],
 "v8_per_isolate_data.cc":[["c35b3934","Copyright (C) 2009 Google Inc. All rights reserved."]],
 "v8_per_isolate_data.h":[["c35b3934","Copyright (C) 2009 Google Inc. All rights reserved."]],

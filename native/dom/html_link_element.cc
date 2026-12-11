@@ -155,6 +155,17 @@ std::u16string_view AttributeOrEmpty(const Element& element,
   return value ? std::u16string_view(*value) : std::u16string_view();
 }
 
+// HTMLLinkElement::ShouldLoadLink()'s last test: the URL that the link's
+// `href` gives may be dangling markup, of any scheme.
+bool HrefIsPotentiallyDanglingMarkup(const HTMLLinkElement& link) {
+  const std::u16string_view href =
+      StripHTMLSpaces(AttributeOrEmpty(link, u"href"));
+  return !href.empty() && link.GetDocument()
+                              .CompleteUrl(href)
+                              .parsed_for_possibly_invalid_spec()
+                              .potentially_dangling_markup;
+}
+
 void FireSimpleEvent(EventTarget& target, const std::u16string& type) {
   bindings::EventInit init;
   Event* const event = Event::Create(type, init);
@@ -309,14 +320,23 @@ void HTMLLinkElement::AttributeChanged(const QualifiedName& name,
 Node::InsertionNotificationRequest HTMLLinkElement::InsertedInto(
     Node& insertion_point) {
   HTMLElement::InsertedInto(insertion_point);
-  if (insertion_point.IsConnected()) {
-    Process();
-    // Blink's returns before this for a link in a shadow tree that does not
-    // load, as one of rel=expect never does.
-    if (!IsInShadowTree()) {
-      AddExpectRenderBlockingLinkIfNeeded();
-    }
+  if (!insertion_point.IsConnected()) {
+    return InsertionNotificationRequest::kInsertionDone;
   }
+  // A link in a shadow tree that would not load, such as one of rel=expect or
+  // one whose URL may be dangling markup, goes no further, with Chrome's
+  // warning in the console of its document's window.
+  if (IsInShadowTree() &&
+      (!ShouldLoadLink() || HrefIsPotentiallyDanglingMarkup(*this))) {
+    if (Window* const window = ActiveWindowOf(GetDocument())) {
+      window->AddConsoleMessage(
+          ConsoleLevel::kWarning,
+          "HTML element <link> is ignored in shadow tree.");
+    }
+    return InsertionNotificationRequest::kInsertionDone;
+  }
+  Process();
+  AddExpectRenderBlockingLinkIfNeeded();
   return InsertionNotificationRequest::kInsertionDone;
 }
 

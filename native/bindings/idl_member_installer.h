@@ -193,11 +193,13 @@ void InstallConstantOnObject(v8::Isolate* isolate,
                              int64_t value);
 
 // The interface object of an interface or a callback interface in `context`,
-// which the context makes once, as Blink's V8PerContextData::
-// ConstructorForType() does: its own prototype is its parent's interface
-// object, if it has a parent, or the nearest ancestor's that has one, and
-// what the context decides is installed on it, its prototype and, for a
-// global interface, the global object, before anything else can reach them.
+// which the context makes once and keeps (per_context_data.h), as Blink's
+// V8PerContextData::ConstructorForType() does: its own prototype is its
+// parent's interface object, if it has a parent, or the nearest ancestor's
+// that has one, and what the context decides is installed on it, its
+// prototype and, for a global interface, the global object, before anything
+// else can reach them. As in Blink, none of its steps runs a builtin, so it
+// gives the object even to a script that has used its stack up.
 v8::Local<v8::Function> InterfaceObject(v8::Local<v8::Context> context,
                                         const WrapperTypeInfo& info);
 
