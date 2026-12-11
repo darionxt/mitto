@@ -130,6 +130,7 @@ _RESOLVE = re.compile(r"\bvoid\s+ResolveInvalidConfigurations\(\)\s*\{")
 _RESOLVE_NAME = "ResolveInvalidConfigurations()"
 _LINE_COMMENT = re.compile(r"^\s*//.*$", re.MULTILINE)
 _IF = re.compile(r"\bif\s*\(")
+_ELSE = re.compile(r"\belse\b")
 _CONDITION_TOKEN = re.compile(
     r"\s*(?:(?P<feature>base::FeatureList::IsEnabled\(\s*(?:\w+::)*k(?P<base>\w+)\s*\))|(?P<operator>&&|\|\||!|\(|\)))"
 )
@@ -219,6 +220,11 @@ class ReleaseSource:
     def copied(self) -> frozenset[str]:
         """The base::Features whose state a runtime-enabled feature takes when a field trial overrides it."""
         return frozenset(base for base, _ in self.copies)
+
+    @property
+    def resolving(self) -> frozenset[str]:
+        """The base::Features that the rules of ResolveInvalidConfigurations() read."""
+        return frozenset(name for rule in self.resolutions for name in _read_by(rule.condition))
 
 
 @dataclass(frozen=True, slots=True)
@@ -329,7 +335,8 @@ def persona_features(
         seed: The version of the variations seed that `switches` come from.
         switches: What the seed switches for most installations of the Persona's Chrome.
         undecided: The studies of the seed that depend on the machine. Those that switch a runtime-enabled feature, a
-            V8 flag or kDeprecateUnload go to review.
+            base::Feature that a rule of ResolveInvalidConfigurations() reads, a V8 flag or kDeprecateUnload go to
+            review.
         baseline_seed: The version of the seed that the release's Baselines were recorded with, or None if they name
             none. Another version than `seed` goes to review, since the Persona's data and its Baselines should come
             from one seed.
@@ -346,7 +353,10 @@ def persona_features(
         f"The seed's study {study.name} switches {', '.join(study.features)} by {', '.join(study.fields)}, which"
         " follows the machine, so the Persona leaves it aside"
         for study in undecided
-        if any(feature in release.copied or feature.startswith(_V8_FLAG_PREFIX) for feature in study.features)
+        if any(
+            feature in release.copied or feature in release.resolving or feature.startswith(_V8_FLAG_PREFIX)
+            for feature in study.features
+        )
     ]
     states, switched, resolved = _release_states(release, switches)
     review += resolved
@@ -656,8 +666,9 @@ def _resolutions(content: str, names: set[str], build: str) -> tuple[Resolution,
 
     Each rule is an `if` on base::FeatureList::IsEnabled() of base::Features, joined by `!`, `&&`, `||` and parentheses,
     whose block turns runtime-enabled features off. A constant kName names the base::Feature Name, as in _copies(). A
-    statement outside such an `if` that reads a base::Feature, or an `if` or a block that this does not read, is an error,
-    so that a release that resolves features in another way stops here instead of being left out.
+    statement outside such an `if` that reads a base::Feature, an `else`, whose rule would hold only where the one
+    before it does not, or an `if` or a block that this does not read, is an error, so that a release that resolves
+    features in another way stops here instead of being left out.
 
     Raises:
         PageFeaturesError: The function holds a rule that this does not read.
@@ -691,9 +702,12 @@ def _resolutions(content: str, names: set[str], build: str) -> tuple[Resolution,
 
 
 def _refuse_reads(statements: str, build: str) -> None:
-    """Raise PageFeaturesError if statements outside a rule of ResolveInvalidConfigurations() read a base::Feature."""
+    """Raise PageFeaturesError if statements outside a rule of ResolveInvalidConfigurations() read a base::Feature, or
+    hold an `else`."""
     if "base::FeatureList" in statements:
         raise PageFeaturesError(f"{build}: {_RESOLVE_NAME} reads a base::Feature outside an if, unknown here")
+    if _ELSE.search(statements):
+        raise PageFeaturesError(f"{build}: {_RESOLVE_NAME} has an else, unknown here")
 
 
 def _balanced(text: str, start: int, opening: str, closing: str, build: str) -> int:

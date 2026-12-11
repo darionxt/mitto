@@ -649,8 +649,33 @@ def test_a_rule_that_the_seed_decides_only_in_part_goes_to_review() -> None:
             "does more than turn features off",
             id="nested-if",
         ),
+        pytest.param(
+            RESOLVE.replace(
+                "  }\n\n  if (!base::FeatureList::IsEnabled(network",
+                "  } else if (!base::FeatureList::IsEnabled(network",
+            ),
+            "has an else",
+            id="else-if",
+        ),
+        pytest.param(
+            RESOLVE.replace(
+                "  }\n\n  WebRuntimeFeatures::EnableFeatureFromString(",
+                "  } else {\n    WebRuntimeFeatures::EnableNotAFeature(false);\n  }\n\n  WebRuntimeFeatures::EnableFeatureFromString(",
+            ),
+            "has an else",
+            id="else",
+        ),
     ],
 )
 def test_a_resolve_invalid_configurations_that_is_not_what_this_reads_is_an_error(resolve: str, message: str) -> None:
     with pytest.raises(PageFeaturesError, match=message):
         resolving(resolve)
+
+
+def test_a_study_that_follows_the_machine_goes_to_review_if_it_switches_what_a_rule_reads() -> None:
+    release = resolving()
+    undecided = [UndecidedStudy("Win11", ("min_os_version",), ("DependentSupport",))]
+
+    review = persona_features(release, release, SEED, (), undecided, baseline_seed=SEED).review
+
+    assert [line.split()[3] for line in review] == ["Win11"]
