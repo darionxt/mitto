@@ -28,6 +28,7 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
 // Copyright 2022 The Chromium Authors
+// Copyright 2018 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -37,10 +38,13 @@
 // It follows Blink's EventTarget: a target that is not a node dispatches an
 // event to its own listeners alone, every listener of the event's type in the
 // order they were added, capturing or not, and a node through the tree, which
-// event_dispatcher.h does, running each target's listeners here.
+// event_dispatcher.h does, running each target's listeners here. The Page
+// adds listeners of its own too, a NativeEventListener, as when()'s
+// Observable does for each subscription.
 //
 // Upstream: third_party/blink/renderer/core/dom/events/event_target.h
 // Upstream: third_party/blink/renderer/core/dom/events/event_target.cc
+// Upstream: third_party/blink/renderer/core/dom/events/native_event_listener.h
 // Upstream: third_party/blink/renderer/core/dom/abort_signal_registry.cc
 
 #ifndef MITTO_DOM_EVENT_TARGET_H_
@@ -70,6 +74,7 @@ class AbortSignal;
 class Event;
 class ExecutionContext;
 class Node;
+class Observable;
 class RawEventHandler;
 class Window;
 
@@ -83,7 +88,24 @@ enum class DispatchEventResult {
   kCanceledByDefaultEventHandler,
 };
 
-// One listener that a page added: the DOM standard's event listener.
+// A listener of the Page's own, which no page's function is behind, as
+// Blink's NativeEventListener is the counterpart of its JSBasedEventListener.
+// Only the Page adds and removes one: removeEventListener() and the event
+// handler attributes never reach it.
+class NativeEventListener
+    : public cppgc::GarbageCollected<NativeEventListener> {
+ public:
+  virtual ~NativeEventListener();
+
+  // Called for each event that it hears, with the execution context of the
+  // target, as Blink's EventTarget::FireEventListeners() calls it.
+  virtual void Invoke(ExecutionContext* target_context, Event* event) = 0;
+
+  virtual void Trace(cppgc::Visitor* visitor) const;
+};
+
+// One listener of a target: the DOM standard's event listener, which a page
+// added, or the Page's own.
 class EventListenerEntry final
     : public cppgc::GarbageCollected<EventListenerEntry> {
  public:
@@ -96,11 +118,22 @@ class EventListenerEntry final
                      bool attribute_handler = false,
                      bool passive_specified = false,
                      bool passive_forced_for_document_target = false);
+  // The Page's own, which has no callback.
+  EventListenerEntry(const std::u16string& type,
+                     NativeEventListener* native_listener,
+                     bool capture,
+                     bool passive,
+                     bool passive_specified,
+                     bool passive_forced_for_document_target);
   ~EventListenerEntry();
 
   void Trace(cppgc::Visitor* visitor) const;
 
   const std::u16string& type() const { return type_; }
+  // The Page's own listener, or null for a page's, which has a callback.
+  NativeEventListener* native_listener() const {
+    return native_listener_.Get();
+  }
   v8::Local<v8::Object> callback(v8::Isolate* isolate) const {
     return callback_.Get(isolate);
   }
@@ -170,6 +203,7 @@ class EventListenerEntry final
   const bool passive_forced_for_document_target_;
   bool removed_ = false;
   cppgc::Member<EventListenerEntry> next_;
+  cppgc::Member<NativeEventListener> native_listener_;
   cppgc::Member<AbortSignal> signal_;
   cppgc::Member<RawEventHandler> raw_handler_;
   cppgc::Member<ExecutionContext> incumbent_;
@@ -198,6 +232,24 @@ class EventTarget : public bindings::ScriptWrappable {
       const std::optional<bindings::EventListenerOptionsOrBoolean>& options);
   bool DispatchEventForBindings(Event* event,
                                 bindings::ExceptionState& exception_state);
+  // An Observable that, on each subscription, adds a listener of the Page's
+  // own for `type`, which gives the subscriber each event it hears until the
+  // subscription closes.
+  Observable* When(const std::u16string& type,
+                   const bindings::ObservableEventListenerOptions& options);
+
+  // Adds the Page's own `listener`, as Blink's addEventListener() with
+  // resolved options does: the same steps as a page's listener, but that
+  // nothing else can be the same listener. `signal`, if given, removes it.
+  void AddNativeEventListener(const std::u16string& type,
+                              NativeEventListener* listener,
+                              bool capture,
+                              std::optional<bool> passive,
+                              AbortSignal* signal);
+  // Removes it, as Blink's removeEventListener() with it does.
+  void RemoveNativeEventListener(const std::u16string& type,
+                                 NativeEventListener* listener,
+                                 bool capture);
 
   // This target as a node or a window, or null.
   virtual Node* ToNode();
@@ -256,7 +308,7 @@ class EventTarget : public bindings::ScriptWrappable {
   // Whether one of them listens in the capture phase.
   bool HasCapturingEventListeners(std::u16string_view type) const;
   // Removes the listener of `type` with `callback` and `capture`, if there is
-  // one, as removeEventListener() does.
+  // one, as removeEventListener() does. A listener of the Page's own is none.
   void RemoveListener(const std::u16string& type,
                       v8::Local<v8::Object> callback,
                       bool capture);
@@ -280,6 +332,16 @@ class EventTarget : public bindings::ScriptWrappable {
   // Blink's IsTopLevelNode(): a window, a document, its root element or its
   // body, whose touch and wheel listeners are passive by default.
   bool IsTopLevelNode();
+  // Blink's SetDefaultAddEventListenerOptions() and AddEventListenerInternal():
+  // the steps of adding a page's `callback` or the Page's `native_listener`,
+  // exactly one of which is given, in Blink's order.
+  void AddListener(const std::u16string& type,
+                   v8::Local<v8::Object> callback,
+                   NativeEventListener* native_listener,
+                   bool capture,
+                   std::optional<bool> passive,
+                   bool once,
+                   AbortSignal* signal);
   void RemoveEntry(EventListenerEntry* entry);
   // What an event handler attribute's listener calls: its handler, compiling
   // the raw handler of a content attribute the first time, or null.

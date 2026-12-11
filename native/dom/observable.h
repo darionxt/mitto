@@ -65,10 +65,6 @@ class Observable final : public bindings::ScriptWrappable {
   // subscription. Throws a TypeError for anything else.
   static Observable* From(v8::Local<v8::Value> value,
                           bindings::ExceptionState& exception_state);
-  // An Observable that never emits, as a Known Gap gives one.
-  static bindings::ScriptWrappable* CreateForKnownGap(
-      const bindings::WrapperTypeInfo& info);
-
   // Exactly one of the two is given.
   Observable(ObservableCallback* subscribe_callback,
              SubscribeDelegate* subscribe_delegate);

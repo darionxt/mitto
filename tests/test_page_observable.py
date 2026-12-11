@@ -4,8 +4,8 @@ Both have behaviour, Blink's, in native/dom: the constructor, subscribe() with a
 a Subscriber's next(), error(), complete(), addTeardown(), active and signal, errors reported to the window, a
 subscription that later subscribe() calls join while it is active, Observable.from() of an Observable, an async
 iterable, an iterable and a promise, and the operators takeUntil(), map(), filter(), take(), drop(), flatMap(), switchMap(),
-inspect(), catch() and finally(), and the promise operators toArray(), forEach(), first(), last(), some(), every(),
-find() and reduce(). Each expected value is what Chrome for Testing 157.0.8103.79 gave for the same
+inspect(), catch() and finally(), the promise operators toArray(), forEach(), first(), last(), some(), every(),
+find() and reduce(), and EventTarget's when(), whose listener no page path sees. Each expected value is what Chrome for Testing 157.0.8103.79 gave for the same
 script. These run where MITTO_PAGE_PROGRAM names the Page program, as
 tests/test_page_program.py does, but for those across realms and those that the window reports, which run on a Page
 that a Session opens and so need the native library beside the Page program.
@@ -911,6 +911,115 @@ def test_the_promise_operators_do_what_chrome_does(program: Path, script: str, c
     assert _evaluate(program, script) == chrome
 
 
+# EventTarget's when(): each subscription adds a listener of the Page's own, which no page path sees.
+WHEN = {
+    "each subscription hears the events of its type at the target": (
+        "const t = new EventTarget(); const got = [];"
+        " t.when('x').subscribe((e) => got.push([e.type, e instanceof Event, e.target === t, e.currentTarget === t,"
+        " e.eventPhase].join(':')));"
+        " t.dispatchEvent(new Event('x')); t.dispatchEvent(new Event('y')); t.dispatchEvent(new Event('x'));"
+        " return got.join('|')",
+        "value: x:true:true:true:2|x:true:true:true:2",
+    ),
+    "take() completes and removes the listener, as an error does": (
+        "const t = new EventTarget();"
+        " t.when('x').inspect({ next: () => log.push('source') }).take(2)"
+        ".subscribe({ next: () => log.push('next'), complete: () => log.push('complete') });"
+        " t.when('y').inspect({ next: () => log.push('y source') }).map(() => { throw new Error('mapped'); })"
+        ".subscribe({ error: (e) => log.push('error ' + e.message) });"
+        " for (let i = 0; i < 3; i++) { t.dispatchEvent(new Event('x')); t.dispatchEvent(new Event('y')); }"
+        " return log.join()",
+        "value: source,next,y source,error mapped,source,next,complete",
+    ),
+    "the subscription's signal removes the listener, and one that has aborted adds none": (
+        "const t = new EventTarget(); const c = new AbortController();"
+        " t.when('x').subscribe(() => log.push('heard'), { signal: c.signal });"
+        " t.when('x').subscribe(() => log.push('aborted'), { signal: AbortSignal.abort() });"
+        " t.dispatchEvent(new Event('x')); c.abort(); t.dispatchEvent(new Event('x')); return log.join()",
+        "value: heard",
+    ),
+    "a later subscribe() joins the active subscription and its listener": (
+        "const t = new EventTarget(); const o = t.when('x'); o.subscribe(() => log.push('a'));"
+        " t.addEventListener('x', () => log.push('page')); o.subscribe(() => log.push('b'));"
+        " t.dispatchEvent(new Event('x')); return log.join()",
+        "value: a,b,page",
+    ),
+    "removeEventListener() and the check for the same listener never see it": (
+        "const t = new EventTarget(); const f = () => log.push('f'); const g = () => log.push('g');"
+        " t.when('x').subscribe(() => log.push('when'));"
+        " t.addEventListener('x', f); t.addEventListener('x', f); t.addEventListener('x', f, true);"
+        " const c = new AbortController(); t.addEventListener('x', g, { signal: c.signal });"
+        " t.removeEventListener('x', f); t.removeEventListener('x', f, true); c.abort(); t.addEventListener('x', f);"
+        " t.dispatchEvent(new Event('x')); return log.join()",
+        "value: when,f",
+    ),
+    "event handler attributes never see it": (
+        "window.when('click').subscribe(() => log.push('when'));"
+        " window.onclick = () => log.push('handler'); window.dispatchEvent(new Event('click'));"
+        " window.onclick = null; window.dispatchEvent(new Event('click')); return log.join()",
+        "value: when,handler,when",
+    ),
+    "it runs in its place among the listeners, and stopImmediatePropagation() stops it": (
+        "const t = new EventTarget(); t.addEventListener('x', () => log.push('first'));"
+        " t.when('x').subscribe(() => log.push('when'));"
+        " t.addEventListener('x', (e) => { log.push('stops'); e.stopImmediatePropagation(); });"
+        " t.when('x').subscribe(() => log.push('after'));"
+        " const u = new EventTarget(); u.when('y').subscribe((e) => { log.push('when stops'); e.stopImmediatePropagation(); });"
+        " u.addEventListener('y', () => log.push('later'));"
+        " t.dispatchEvent(new Event('x')); u.dispatchEvent(new Event('y')); return log.join()",
+        "value: first,when,stops,when stops",
+    ),
+    "passive cancels nothing, and capture: false is a listener of its own": (
+        "const t = new EventTarget(); const results = [];"
+        " for (const options of [{ passive: true }, { passive: false }, {}, { capture: true, passive: true }]) {"
+        " const sub = new AbortController();"
+        " t.when('x', options).subscribe((e) => { e.preventDefault(); }, { signal: sub.signal });"
+        " const e = new Event('x', { cancelable: true }); const r = t.dispatchEvent(e);"
+        " results.push([r, e.defaultPrevented].join(':')); sub.abort(); }"
+        " return results.join('|')",
+        "value: true:false|false:true|false:true|true:false",
+    ),
+    "touch and wheel at the window are passive unless it says passive: false": (
+        "const results = [];"
+        " for (const [type, options] of [['touchstart', {}], ['wheel', {}], ['wheel', { passive: false }], ['keydown', {}]]) {"
+        " const sub = new AbortController();"
+        " window.when(type, options).subscribe((e) => { e.preventDefault(); }, { signal: sub.signal });"
+        " const e = new Event(type, { cancelable: true }); window.dispatchEvent(e);"
+        " results.push(type + ':' + e.defaultPrevented); sub.abort(); }"
+        " return results.join('|')",
+        "value: touchstart:false|wheel:false|wheel:true|keydown:true",
+    ),
+    "window.event stays what it was while it runs": (
+        "window.when('x').subscribe(() => log.push(String(window.event && window.event.type)));"
+        " window.addEventListener('y', () => window.dispatchEvent(new Event('x')));"
+        " window.dispatchEvent(new Event('x')); window.dispatchEvent(new Event('y')); return log.join()",
+        "value: undefined,y",
+    ),
+    "self.when('error') hears what reportError() reports": (
+        "self.when('error').take(1).subscribe((e) => log.push([e.constructor.name, e.message, e.error.message].join(':')));"
+        " reportError(new Error('boom')); reportError(new Error('again')); return [log, reported].join('|')",
+        "value: ErrorEvent:Uncaught Error: boom:boom|Uncaught Error: boom,Uncaught Error: again",
+    ),
+    "when() converts its arguments as Chrome does": (
+        "const t = new EventTarget(); const message = (f) => { try { f(); return 'none'; } catch (e) { return e.name + ': ' + e.message; } };"
+        " t.when(1).subscribe((e) => log.push('heard ' + e.type)); t.dispatchEvent(new Event('1'));"
+        " return [log, message(() => t.when()), message(() => t.when('x', 5)),"
+        " message(() => EventTarget.prototype.when.call({}, 'x')), t.when('x') instanceof Observable,"
+        " t.when('x') === t.when('x'), EventTarget.prototype.when.length].join('|')",
+        (
+            "value: heard 1|TypeError: Failed to execute 'when' on 'EventTarget': 1 argument required, but only 0 present.|"
+            "TypeError: Failed to execute 'when' on 'EventTarget': The provided value is not of type 'ObservableEventListenerOptions'.|"
+            "TypeError: Illegal invocation|true|false|1"
+        ),
+    ),
+}
+
+
+@pytest.mark.parametrize(("script", "chrome"), list(WHEN.values()), ids=list(WHEN))
+def test_event_target_when_does_what_chrome_does(program: Path, script: str, chrome: str) -> None:
+    assert _evaluate(program, script) == chrome
+
+
 # What a collection does to a subscription, as in Chrome: one that no script reaches goes, though the signal of its
 # observer could still abort it, so the next subscribe() runs the producer anew; one that a script holds stays, and the
 # signal still aborts it once many that shared the signal have gone. gc() is V8's, which --expose-gc gives the Page
@@ -971,6 +1080,14 @@ AFTER_A_COLLECTION = {
         " await tick(); gc(); await tick(); c.abort();"
         " return [await p.then(() => 'resolved', (e) => 'rejected ' + e.name), source.active].join()",
         "value: rejected AbortError,false",
+    ),
+    "when()'s Observable of a target that has gone subscribes to nothing": (
+        "const registry = new FinalizationRegistry(() => log.push('collected'));"
+        " const o = (() => { const t = new EventTarget(); registry.register(t, 0); return t.when('x'); })();"
+        " await tick(); gc(); await tick(); await tick();"
+        " o.inspect({ subscribe: () => log.push('subscribe') }).subscribe({ complete: () => log.push('complete'),"
+        " error: () => log.push('error') }); o.subscribe(); return log.join()",
+        "value: collected,subscribe",
     ),
     "the promise of an operator whose subscription no script reaches stays pending": (
         "const c = new AbortController(); let settled = 'pending';"
@@ -1184,6 +1301,88 @@ def test_what_observable_from_leaves_is_reported_as_chrome_reports_it(
 
 @pytest.mark.parametrize(("script", "chrome"), list(ACROSS_REALMS.values()), ids=list(ACROSS_REALMS))
 def test_an_observable_across_realms_does_what_chrome_does(
+    native_library: Any, page_url: str, script: str, chrome: str
+) -> None:
+    assert _evaluate_in_a_session(page_url, script) == chrome
+
+
+# when() where it takes a document, frames or a worker, on a Page that a Session opens, as those across realms above.
+_FRAME = (
+    "const frame = document.createElement('iframe'); frame.srcdoc = '';"
+    " await new Promise((resolve) => { frame.onload = resolve; document.body.append(frame); });"
+    " const w = frame.contentWindow;"
+)
+WHEN_ON_A_PAGE = {
+    "capture and bubbling listeners at a node's path": (
+        "const outer = document.createElement('div'); const inner = document.createElement('span');"
+        " outer.append(inner); document.body.append(outer);"
+        " outer.when('click', { capture: true }).subscribe((e) => log.push('capture ' + e.eventPhase));"
+        " outer.when('click').subscribe((e) => log.push('bubble ' + e.eventPhase));"
+        " inner.when('click').subscribe((e) => log.push('target ' + e.eventPhase + ' ' + (e instanceof MouseEvent)));"
+        " inner.click(); return log.join()",
+        "value: capture 1,target 2 true,bubble 3",
+    ),
+    "touch and wheel at a document and its body are passive, and at another element not": (
+        "const div = document.createElement('div'); document.body.append(div); const results = [];"
+        " for (const [target, type, options] of [[document, 'touchstart', {}], [document.body, 'wheel', {}],"
+        " [document, 'touchmove', { passive: false }], [div, 'wheel', {}]]) {"
+        " const sub = new AbortController();"
+        " target.when(type, options).subscribe((e) => { e.preventDefault(); }, { signal: sub.signal });"
+        " const e = new Event(type, { cancelable: true }); target.dispatchEvent(e);"
+        " results.push(type + ':' + e.defaultPrevented); sub.abort(); }"
+        " return results.join('|')",
+        "value: touchstart:false|wheel:false|touchmove:true|wheel:true",
+    ),
+    "an event that has no wrapper yet gets one of the subscription's realm": (
+        _FRAME + " const body = w.document.body; let seen;"
+        " body.when('click').subscribe((e) => { seen = e; }); HTMLElement.prototype.click.call(body);"
+        " return [seen instanceof w.MouseEvent, seen instanceof MouseEvent].join()",
+        "value: true,false",
+    ),
+    "a subscription of another realm hears the rest of an event once a listener removed the target's frame": (
+        _FRAME + " const doc = w.document;"
+        " doc.addEventListener('x', () => { frame.remove(); log.push('removed'); });"
+        " new Observable((s) => s.next(0)).flatMap(() => doc.when('x')).subscribe((e) => log.push('heard ' + e.type));"
+        " doc.addEventListener('x', () => log.push('page after'));"
+        " doc.dispatchEvent(new Event('x')); return log.join()",
+        "value: removed",
+    ),
+    "one at an EventTarget that a frame made hears it, as nothing removes that listener": (
+        _FRAME + " const t = new w.EventTarget();"
+        " t.addEventListener('x', () => { frame.remove(); log.push('removed'); });"
+        " new Observable((s) => s.next(0)).flatMap(() => t.when('x')).subscribe((e) => log.push('heard ' + e.type));"
+        " t.addEventListener('x', () => log.push('page after'));"
+        " t.dispatchEvent(new Event('x')); return log.join()",
+        "value: removed,heard x",
+    ),
+    "an unload listener meets the permissions policy, which refuses it by default": (
+        "const make = async (allow) => { const f = document.createElement('iframe'); f.allow = allow; f.srcdoc = '';"
+        " await new Promise((resolve) => { f.onload = resolve; document.body.append(f); }); return f; };"
+        " const frames = [['default', await make('')], ['none', await make(\"unload 'none'\")]];"
+        " for (const [name, f] of frames) { const fw = f.contentWindow;"
+        " fw.when('unload').subscribe(() => log.push(name + ' when'));"
+        " fw.addEventListener('unload', () => log.push(name + ' page'));"
+        " fw.when('pagehide').subscribe(() => log.push(name + ' pagehide')); }"
+        " for (const [, f] of frames) f.remove(); return log.join()",
+        "value: default pagehide,none pagehide",
+    ),
+    "a worker's self.when()": (
+        "const source = \"self.when('message').take(2).subscribe({ next: (e) => postMessage('got ' + e.data),"
+        " complete: () => postMessage('complete') });"
+        " self.when('error').take(1).subscribe((e) => { e.preventDefault(); postMessage('error ' + e.message); });"
+        " postMessage('ready'); reportError(new Error('boom'));\";"
+        " const worker = new Worker(URL.createObjectURL(new Blob([source])));"
+        " await new Promise((resolve) => { setTimeout(resolve, 5000); worker.onmessage = (e) => { log.push(e.data);"
+        " if (e.data === 'ready') { worker.postMessage('a'); worker.postMessage('b'); worker.postMessage('c'); }"
+        " if (e.data === 'complete') setTimeout(resolve, 100); }; });"
+        " worker.terminate(); return log.join('|')",
+        "value: ready|error Uncaught Error: boom|got a|got b|complete",
+    ),
+}
+
+
+@pytest.mark.parametrize(("script", "chrome"), list(WHEN_ON_A_PAGE.values()), ids=list(WHEN_ON_A_PAGE))
+def test_event_target_when_on_a_page_does_what_chrome_does(
     native_library: Any, page_url: str, script: str, chrome: str
 ) -> None:
     assert _evaluate_in_a_session(page_url, script) == chrome
