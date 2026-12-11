@@ -3326,7 +3326,13 @@ void PageHost::OnCancel(uint64_t number) {
   if (found->second->keeps_document()) {
     return;
   }
-  // The Request abandons its job as it goes.
+  // Its job reads what has come of the body before it ends, as Chrome's
+  // network service, whose URLLoader reads on into the body's pipe from the
+  // moment the response starts, has read it when the renderer lets the
+  // URLLoader go: a body that has all come reaches the HTTP cache whole, and
+  // one that is still coming is cut off
+  // (RunningRequest::AbandonAfterReading()).
+  found->second->AbandonAfterReading();
   requests_.erase(found);
   PageResponseEnded ended;
   ended.number = number;

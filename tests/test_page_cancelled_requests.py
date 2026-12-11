@@ -1,0 +1,159 @@
+"""Tests of what reaches a Session's HTTP cache of a Page's request that the page lets go once its response has started,
+through Session._open_page(), which stays private until M10.
+
+Chrome's network service reads a response's body into the pipe to the renderer from the moment the response starts, so
+when Blink lets the request go, URLLoader has read what had come of the body: a small body that had all come is in the
+HTTP cache whole, and a later request of the URL takes it from there, while one that is still coming is cut off, and a
+later request asks the server again. The Session's request, whose job reads what has come as the Page cancels it,
+does the same (PageHost::OnCancel()).
+
+A local server stands for the page's origin and records each request, and in some cases holds the second half of the
+body until the test lets it go. Such a response says Connection: close, so that //net closes the connection of the
+request that the page let go, which the server sees. tests/data/cancelled_requests_cases.json keeps what headless
+Chrome for Testing 157.0.8103.79 gave for each case, each in a profile of its own, through the same server and scripts:
+the status the page saw, how many of the requests the client cut off, the text of a later fetch() of the URL and its
+resource entry, and how many requests reached the server.
+"""
+
+import json
+import threading
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Literal
+
+import pytest
+
+import mitto
+from mitto import _native
+from tests.page_server import TIMEOUT_SECONDS, RecordingServer, Route
+
+_PATH = "/r.txt"
+# A small body, of which a held response writes half first.
+_BODY = b"the body of a small response"
+# Fresh for a minute, so that the HTTP cache may answer a later request with it.
+_FRESH = ("Cache-Control", "max-age=60")
+
+# What the page lets go: fetch() with an AbortController, aborted once its response has come, and an XMLHttpRequest,
+# aborted at readyState HEADERS_RECEIVED. Each gives a promise of the status of the response.
+_PAGE = """<!doctype html><link rel=icon href='data:,'><script>
+window.fetchHead = (url) => {
+  const controller = new AbortController();
+  return fetch(url, {signal: controller.signal}).then((response) => {
+    controller.abort();
+    return response.status;
+  });
+};
+window.xhrHead = (url) => new Promise((resolve) => {
+  const request = new XMLHttpRequest();
+  request.open('GET', url);
+  request.onreadystatechange = () => {
+    if (request.readyState === XMLHttpRequest.HEADERS_RECEIVED) {
+      const status = request.status;
+      request.abort();
+      resolve(status);
+    }
+  };
+  request.send();
+});
+</script>"""
+
+# The later fetch()'s resource entry, which says whether the HTTP cache answered it: its path, initiatorType,
+# transferSize, encodedBodySize, decodedBodySize, responseStatus and deliveryType.
+_LATER_ENTRY = """new Promise((resolve) => setTimeout(resolve, 300)).then(() => {
+  const e = performance.getEntriesByType('resource').filter((e) => e.name.startsWith('http')).at(-1);
+  return [new URL(e.name).pathname, e.initiatorType, e.transferSize, e.encodedBodySize, e.decodedBodySize,
+          e.responseStatus, e.deliveryType];
+})"""
+
+
+@dataclass(frozen=True)
+class Case:
+    """What lets the request go, and whether all of the body has come by then or its second half is held."""
+
+    cancel: Literal["fetch", "xhr"]
+    timing: Literal["whole", "held"]
+
+    @property
+    def id(self) -> str:
+        return f"{self.cancel}-{self.timing}"
+
+
+# Chrome lets an XMLHttpRequest whose body is held reach HEADERS_RECEIVED, and its abort() then leaves the request to
+# go on, which the Page does not do yet; so the XMLHttpRequest is let go only once all of the body has come.
+CASES = [Case("fetch", "whole"), Case("fetch", "held"), Case("xhr", "whole")]
+
+
+def run_case(
+    case: Case, server: RecordingServer, evaluate: Callable[[str], Any], open_page: Callable[[str], None]
+) -> dict[str, Any]:
+    """Run `case` against `server` in a page that `open_page` opens and `evaluate` runs scripts in, and return what
+    came of it.
+
+    The page lets the request go once its response has come. When the server holds the rest of the body, the test
+    waits for the client to close the connection, or for TIMEOUT_SECONDS, and lets the body go. Then the page fetches
+    the URL again.
+    """
+    hold = threading.Event()
+    held = case.timing == "held"
+    server.routes[_PATH] = Route(
+        _BODY,
+        200,
+        headers=[("Content-Type", "text/plain"), _FRESH, *([("Connection", "close")] if held else [])],
+        body_hold=hold if held else None,
+    )
+    open_page(server.page("/", _PAGE))
+    result: dict[str, Any] = {}
+    try:
+        result["status"] = evaluate(f"{case.cancel}Head('{_PATH}')")
+        if held:
+            with server.requested:
+                server.requested.wait_for(lambda: _PATH in server.cut_off, TIMEOUT_SECONDS)
+            result["cut_off"] = server.cut_off.count(_PATH)
+    finally:
+        hold.set()
+    result["text"] = evaluate(f"fetch('{_PATH}').then((response) => response.text())")
+    result["later_entry"] = evaluate(_LATER_ENTRY)
+    result["requests"] = sum(requested == _PATH for requested, _ in server.requests)
+    return result
+
+
+_RECORDED = Path(__file__).parent / "data" / "cancelled_requests_cases.json"
+
+
+@pytest.fixture
+def server() -> Iterator[RecordingServer]:
+    with RecordingServer() as page_server:
+        yield page_server
+
+
+@pytest.fixture
+def session(native_library: Any) -> Iterator[mitto.Session]:
+    """Return a Session with an HTTP cache, or skip if no Page program lies beside the library."""
+    library_path = _native.find_library()
+    assert library_path is not None
+    if not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
+        pytest.skip("no Page program beside the library")
+    with mitto.Session(cache="memory") as session:
+        yield session
+
+
+@pytest.mark.parametrize("case", CASES, ids=[case.id for case in CASES])
+def test_a_request_that_the_page_lets_go_leaves_the_cache_as_chrome_leaves_it(
+    session: mitto.Session, server: RecordingServer, case: Case
+) -> None:
+    pages: list[Any] = []
+
+    def open_page(url: str) -> None:
+        pages.append(session._open_page(url, timeout=TIMEOUT_SECONDS))  # pyright: ignore[reportPrivateUsage]
+
+    def evaluate(script: str) -> Any:
+        return pages[0].evaluate(script, timeout=TIMEOUT_SECONDS)
+
+    try:
+        result = run_case(case, server, evaluate, open_page)
+    finally:
+        for page in pages:
+            page.close()
+
+    assert result == json.loads(_RECORDED.read_text(encoding="utf-8"))["cases"][case.id]
