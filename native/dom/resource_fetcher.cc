@@ -997,7 +997,7 @@ void ResourceFetcher::RunLoad(Resource& resource,
   resource.SetStreamsAsModule(
       request.is_module ||
       (queued && resource.IsUnusedPreload() &&
-       base::EndsWith(url.path_piece(), ".mjs",
+       base::EndsWith(url.path(), ".mjs",
                       base::CompareCase::INSENSITIVE_ASCII)));
   if (window && window->HasContext() && url.SchemeIsBlob()) {
     // The browser's BlobURLLoader answers it from the blob, with no request,
