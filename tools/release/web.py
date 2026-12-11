@@ -1,5 +1,6 @@
 """Asking a web service, with what can stand in for the network in tests."""
 
+import http.client
 import json
 import sys
 import time
@@ -25,12 +26,12 @@ def fetch_from_the_network(url: str) -> bytes:
     """Return the body of the answer to a URL.
 
     Raises:
-        WebError: The request failed.
+        WebError: The request failed, or its answer stopped before its end.
     """
     try:
         with urllib.request.urlopen(url, timeout=_TIMEOUT_SECONDS) as answer:
             return cast(bytes, answer.read())
-    except OSError as error:
+    except (OSError, http.client.HTTPException) as error:
         raise WebError(f"{url} did not answer: {error}") from error
 
 
