@@ -1644,6 +1644,12 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
   window_->Navigation()->InitializeForNewWindow(std::move(arrays));
   Top().NotifyNavigationApiOfDisposedEntries();
   TellOfLocalUrl(url);
+  // DocumentLoader::DidInstallNewDocument() enqueues pagereveal for a document
+  // of no response too, at the first rendering opportunity once it is ready
+  // to render.
+  window_->DeferLifecycleUpdates();
+  window_->EnqueueAnimationFrameEvent(*window_,
+                                      *PageRevealEvent::CreateTrusted());
   // The body, the srcdoc or nothing, goes to the parser as a response's would.
   local_body_ =
       std::make_unique<TextBody>(*document, std::move(navigation.body));
@@ -1878,6 +1884,10 @@ void PageFrame::CommitAboutBlankSynchronously(const GURL& url) {
   window.SetCurrentHistoryItem(HistoryItem::Create(url));
   TellOfLocalUrl(url);
   WarnIfSandboxIneffective();
+  // DocumentLoader::DidInstallNewDocument(): pagereveal, as for any document
+  // that a navigation commits.
+  window.DeferLifecycleUpdates();
+  window.EnqueueAnimationFrameEvent(window, *PageRevealEvent::CreateTrusted());
   // An empty body, which the parser ends at once, so that DOMContentLoaded,
   // the window's load and the element's load fire before this returns.
   empty_body_ = std::make_unique<EmptyBody>(*document);
