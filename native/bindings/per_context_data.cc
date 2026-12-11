@@ -35,11 +35,14 @@
 #include <stddef.h>
 
 #include <algorithm>
-#include <vector>
+#include <new>
+#include <type_traits>
 
+#include "base/check_op.h"
+#include "base/compiler_specific.h"
 #include "mitto/bindings/per_isolate_data.h"
-#include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/wrapper_type_info.h"
+#include "v8/include/cppgc/allocation.h"
 #include "v8/include/cppgc/visitor.h"
 #include "v8/include/v8-cppgc.h"
 #include "v8/include/v8-isolate.h"
@@ -63,16 +66,37 @@ constexpr int kContextCrossOriginIsolatedIndex = 3;
 ContextGoneCheck g_context_gone_check = nullptr;
 
 // The interface objects that a context made, by WrapperTypeInfo::index, as
-// V8PerContextData's constructor map holds them. V8's collector traces them on
-// threads of its own while scripts run, so the room of one never changes: a
-// context that needs more gets a larger one, and the collector takes the old.
+// V8PerContextData's constructor map holds them. Their references follow the
+// object on V8's C++ heap, in the room that AdditionalBytes gave it, so that V8
+// finds the object that holds each and records the young functions of an old
+// one. V8's collector traces them on threads of its own while scripts run, so
+// the room of one never changes: a context that needs more gets a larger one,
+// and the collector takes the old.
 class InterfaceObjects final : public v8::Object::Wrappable {
  public:
-  // Room for `size`, with those that `smaller` holds, if any.
-  InterfaceObjects(size_t size, const InterfaceObjects* smaller)
-      : objects_(size) {
+  using Reference = v8::TracedReference<v8::Function>;
+
+  // Room for `capacity`, with those that `smaller` holds, if any.
+  static InterfaceObjects* Make(size_t capacity,
+                                const InterfaceObjects* smaller) {
+    return cppgc::MakeGarbageCollected<InterfaceObjects>(
+        v8::Isolate::GetCurrent()->GetCppHeap()->GetAllocationHandle(),
+        cppgc::AdditionalBytes(capacity * sizeof(Reference)), capacity,
+        smaller);
+  }
+
+  // Only Make() calls this, with the room after the object.
+  InterfaceObjects(size_t capacity, const InterfaceObjects* smaller)
+      : capacity_(capacity) {
+    for (size_t i = 0; i < capacity_; ++i) {
+      // SAFETY: AdditionalBytes made room for `capacity_` references.
+      new (UNSAFE_BUFFERS(references() + i)) Reference();
+    }
     if (smaller) {
-      std::ranges::copy(smaller->objects_, objects_.begin());
+      CHECK_LE(smaller->capacity_, capacity_);
+      for (size_t i = 0; i < smaller->capacity_; ++i) {
+        reference(i) = smaller->reference(i);
+      }
     }
   }
 
@@ -82,29 +106,48 @@ class InterfaceObjects final : public v8::Object::Wrappable {
 
   void Trace(cppgc::Visitor* visitor) const override {
     v8::Object::Wrappable::Trace(visitor);
-    for (const v8::TracedReference<v8::Function>& object : objects_) {
-      visitor->Trace(object);
+    for (size_t i = 0; i < capacity_; ++i) {
+      visitor->Trace(reference(i));
     }
   }
 
-  size_t size() const { return objects_.size(); }
+  size_t capacity() const { return capacity_; }
 
   v8::Local<v8::Function> Get(v8::Isolate* isolate, size_t index) const {
-    if (index >= objects_.size()) {
+    if (index >= capacity_) {
       return v8::Local<v8::Function>();
     }
-    return objects_[index].Get(isolate);
+    return reference(index).Get(isolate);
   }
 
   void Set(v8::Isolate* isolate,
            size_t index,
            v8::Local<v8::Function> interface_object) {
-    objects_[index].Reset(isolate, interface_object);
+    reference(index).Reset(isolate, interface_object);
   }
 
  private:
-  std::vector<v8::TracedReference<v8::Function>> objects_;
+  Reference* references() const {
+    // SAFETY: the references follow the object.
+    return reinterpret_cast<Reference*>(UNSAFE_BUFFERS(
+        reinterpret_cast<char*>(const_cast<InterfaceObjects*>(this)) +
+        sizeof(InterfaceObjects)));
+  }
+
+  Reference& reference(size_t index) const {
+    CHECK_LT(index, capacity_);
+    // SAFETY: checked against the capacity.
+    return UNSAFE_BUFFERS(references()[index]);
+  }
+
+  const size_t capacity_;
 };
+
+// The references after the object start where they may.
+static_assert(sizeof(InterfaceObjects) % alignof(InterfaceObjects::Reference) ==
+              0);
+// Nothing destroys them: the collector frees their nodes.
+static_assert(std::is_trivially_destructible_v<InterfaceObjects::Reference>);
 
 InterfaceObjects* InterfaceObjectsOf(v8::Isolate* isolate,
                                      v8::Local<v8::Context> context) {
@@ -139,11 +182,11 @@ void AddInterfaceObject(v8::Local<v8::Context> context,
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
   InterfaceObjects* objects = InterfaceObjectsOf(isolate, context);
   const size_t index = info.index;
-  if (!objects || index >= objects->size()) {
+  if (!objects || index >= objects->capacity()) {
     // Twice the room, at least, so that a context that makes many grows a
     // few times.
-    InterfaceObjects* const larger = MakeGarbageCollected<InterfaceObjects>(
-        std::max(index + 1, objects ? objects->size() * 2 : size_t{0}),
+    InterfaceObjects* const larger = InterfaceObjects::Make(
+        std::max(index + 1, objects ? objects->capacity() * 2 : size_t{0}),
         objects);
     // Making a holder runs nothing of a script's.
     const v8::Local<v8::Object> holder = PerIsolateData::From(isolate)
