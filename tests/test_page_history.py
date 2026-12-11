@@ -762,6 +762,52 @@ def test_a_frame_has_the_history_of_its_tab(session: mitto.Session, server: Reco
         ]
 
 
+def test_a_frame_s_first_about_blank_replaces_its_entry_until_it_is_opened(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    url = server.page("/a", "<title>First</title>")
+    script = """(async () => {
+      const hashchange = (w) => new Promise((resolve) => w.addEventListener('hashchange', resolve, {once: true}));
+      const r = [];
+      for (const src of [null, 'about:blank', 'about:blank?q']) {
+        const frame = document.createElement('iframe');
+        if (src) frame.src = src;
+        document.body.append(frame);
+        const child = frame.contentWindow;
+        const at = child.location.href;
+        child.history.pushState(null, '', at + '#p');
+        let changed = hashchange(child);
+        child.location.hash = 'h';
+        await changed;
+        changed = hashchange(child);
+        child.navigation.navigate(at + '#n');
+        await changed;
+        const pushed = child.navigation.navigate(at + '#m', {history: 'push'});
+        pushed.finished.catch(() => {});
+        r.push([child.location.href, history.length, await pushed.committed.catch((e) => e.name)]);
+      }
+      const opened = document.createElement('iframe');
+      document.body.append(opened);
+      opened.contentDocument.open();
+      opened.contentDocument.close();
+      opened.contentWindow.history.pushState(null, '', location.href + '#o');
+      r.push([opened.contentWindow.location.href, history.length]);
+      return r;
+    })()"""
+
+    with _open_page(session, url) as page:
+        # The about:blank that a frame commits at once as it is inserted is still its initial about:blank, whose
+        # pushState(), fragments and navigate() replace its entry, and which refuses a push, as Blink's
+        # FrameLoader::IsOnInitialEmptyDocument() has it, until document.open() opens it. A push that went ahead
+        # would never settle, as that document's Navigation API dispatches no events, so the wait is bounded.
+        assert page.evaluate(script, timeout=TIMEOUT_SECONDS) == [
+            ["about:blank#n", 1, "NotSupportedError"],
+            ["about:blank#n", 1, "NotSupportedError"],
+            ["about:blank?q#n", 1, "NotSupportedError"],
+            [url + "#o", 2],
+        ]
+
+
 def test_a_document_that_document_open_gives_about_blank_may_keep_it(
     session: mitto.Session, server: RecordingServer
 ) -> None:

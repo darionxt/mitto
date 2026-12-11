@@ -470,7 +470,7 @@ v8::Local<v8::Object> Navigation::Navigate(
         std::move(*serialized));
   }
   const bool push = options.history == u"push";
-  if (push && document.IsInitialEmptyDocument()) {
+  if (push && document.IsOnInitialEmptyDocument()) {
     return EarlyErrorResult(NewDOMException(
         isolate, u"NotSupportedError",
         u"A \"push\" navigation was explicitly requested, but only a "
