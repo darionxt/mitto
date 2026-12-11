@@ -106,6 +106,39 @@ AT_THE_LIMIT = {
         " Object.getOwnPropertyNames(MIDIInputMap.prototype).length].join('|')",
         "value: function|1|true|8",
     ),
+    "an interface object whose prototype has unscopables is made at the stack limit": (
+        "let out = 'unreached'; let caught = 0;"
+        " const f = () => { try { f(); } catch { caught++; out = typeof DocumentType; } }; f();"
+        " const unscopables = DocumentType.prototype[Symbol.unscopables];"
+        " return [out, caught, JSON.stringify(unscopables), Object.getPrototypeOf(unscopables) === null].join('|')",
+        'value: function|1|{"after":true,"before":true,"remove":true,"replaceWith":true}|true',
+    ),
+    "an interface object made at the stack limit has the members of a secure context": (
+        "let out = 'unreached'; let caught = 0;"
+        " const f = () => { try { f(); } catch { caught++; out = typeof Crypto; } }; f();"
+        " return [out, caught, typeof Crypto.prototype.randomUUID, 'subtle' in Crypto.prototype,"
+        " typeof crypto.randomUUID()].join('|')",
+        "value: function|1|function|true|string",
+    ),
+    # AudioContext has no class in the Runtime, and its members of a secure context, as its parent's, go on its prototype
+    # for each context.
+    "an interface object without a class made at the stack limit has the members of a secure context": (
+        "let out = 'unreached'; let caught = 0;"
+        " const f = () => { try { f(); } catch { caught++; out = typeof AudioContext; } }; f();"
+        " return [out, caught, typeof AudioContext.prototype.setSinkId, 'sinkId' in AudioContext.prototype,"
+        " 'onsinkchange' in AudioContext.prototype, 'audioWorklet' in BaseAudioContext.prototype,"
+        " Object.getPrototypeOf(AudioContext) === BaseAudioContext].join('|')",
+        "value: function|1|function|true|true|true|true",
+    ),
+    # StyleMedia has no interface object, so its prototype loses the `constructor` that V8 gave it.
+    "the first wrapper of an interface without an interface object made at the stack limit is made": (
+        "let media; let caught = 0;"
+        " const f = () => { try { f(); } catch { caught++; media = styleMedia; } }; f();"
+        " return [Object.prototype.toString.call(media), caught,"
+        " Object.hasOwn(Object.getPrototypeOf(media), 'constructor'), typeof window.StyleMedia,"
+        " typeof media.matchMedium].join('|')",
+        "value: [object StyleMedia]|1|false|undefined|function",
+    ),
     "the first wrapper of an interface made at the stack limit has its interface's prototype": (
         "let element; let out = 'unreached'; let caught = 0;"
         " const f = () => { try { f(); } catch { caught++;"
