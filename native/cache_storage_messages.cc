@@ -426,6 +426,9 @@ std::string EncodeCacheStorageAnswer(const PageCacheStorageAnswer& answer) {
       writer.I64(answer.indexed_db);
       writer.I64(answer.caches);
       break;
+    case CacheStorageAnswerOp::kBodyReleased:
+      writer.U64(answer.body);
+      break;
   }
   return writer.Take();
 }
@@ -510,6 +513,9 @@ base::expected<PageCacheStorageAnswer, std::string> ReadCacheStorageAnswer(
               reader.I64(answer.caches) && answer.usage >= 0 &&
               answer.quota >= 0 && answer.indexed_db >= 0 &&
               answer.caches >= 0;
+      break;
+    case CacheStorageAnswerOp::kBodyReleased:
+      valid = reader.U64(answer.body);
       break;
   }
   if (!valid || !reader.AtEnd() || answer.error > kMaxCacheStorageError) {

@@ -279,6 +279,7 @@ MITTO_EXPORT const char* mitto_net_error_name(int32_t net_error);
 //     "proxy": "http://<username>:<password>@<host>:<port>",
 //     "accept_ch_via_alps": {"https://<host>:<port>": "<hints>"},
 //     "refused_connects": 2,
+//     "failed_cache_puts": ["https://<host>/<path>"],
 //     "http_cache": "<absolute path of a directory>",
 //     "storage": "<absolute path of a directory>",
 //     "network_quality": {
@@ -339,6 +340,13 @@ MITTO_EXPORT const char* mitto_net_error_name(int32_t net_error);
 //   tries a connect that the system refused so again, with a new socket, up to
 //   2 more times: on Windows always, and on another Host only when this is more
 //   than 0. The default is 0.
+// - "failed_cache_puts" fails the Cache API put of each listed URL of HTTP or
+//   HTTPS with the storage error of a write that the backend refuses, as
+//   Chrome's memory backend refuses one past its largest entry, for tests. The
+//   put writes its entry's headers, takes the first part of its body and fails
+//   writing it, or fails writing its headers if it has no body, and its entry
+//   goes. A put's URL is compared without its fragment, as a cache keys its
+//   entries. The default is an empty list.
 // - "http_cache" keeps responses as Chrome's HTTP cache does, split by
 //   top-level site. "memory" keeps them until the Session is destroyed. An
 //   absolute path keeps them in that directory, which is made if it does not

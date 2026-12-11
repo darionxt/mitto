@@ -44,9 +44,9 @@ class CacheStorageHost {
   virtual void Ask(PageCacheStorageCall call, Answer answer) = 0;
 
   // Holds a put's body, which the Session takes a part at a time while it
-  // writes the entry, until DropPutBody(). Returns its number.
+  // writes the entry, until it lets the body go, though the put's batch may
+  // have answered before. Returns its number.
   virtual uint64_t AddPutBody(std::string bytes) = 0;
-  virtual void DropPutBody(uint64_t body) = 0;
 
   // A stored body of a response that a match found, which the host holds
   // with its `client` until all of it has come or ReleaseStoredBody().
