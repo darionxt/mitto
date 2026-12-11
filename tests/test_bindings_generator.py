@@ -2033,6 +2033,30 @@ def test_overloads_with_optional_arguments_choose_by_count_then_by_type() -> Non
     assert body.count("impl->PostMessage(") == 4
 
 
+def test_an_optional_any_argument_is_given_where_a_later_argument_is() -> None:
+    # Observable's reduce(Reducer reducer, optional any initialValue, optional SubscribeOptions options = {}): bind_gen
+    # calls the class without initialValue only where it and every argument after it are undefined. An optional
+    # argument of another type, and the last one, take undefined as none.
+    anything = IdlType(TypeKind.ANY, "any")
+    arguments = (
+        Argument("initialValue", anything, True, False, None),
+        Argument("label", IdlType(TypeKind.STRING, "DOMString"), True, False, None),
+        Argument("last", anything, True, False, None),
+    )
+    operation = Operation("reduce", arguments, UNDEFINED, False, ExtendedAttributes(), ALWAYS)
+    group = OperationGroup("reduce", (operation,), False, 0, ExtendedAttributes(), ALWAYS)
+
+    source = _bindings_of(
+        _interface(operation_groups=(group,)),
+        ImplementedInterface("Thing", "mitto/dom/thing.h", implemented=("reduce",)),
+    )
+
+    body = source[source.index("void ReduceOperationCallback") :]
+    assert "if (0 < NonUndefinedArgumentLength(info)) {" in body
+    assert "if (!info[1]->IsUndefined()) {" in body
+    assert "if (!info[2]->IsUndefined()) {" in body
+
+
 def test_a_count_that_no_overload_takes_fails_overload_resolution() -> None:
     # setRangeText(DOMString replacement) and setRangeText(DOMString replacement, unsigned long start, unsigned long
     # end, optional SelectionMode selectionMode = "preserve"): two arguments take neither.

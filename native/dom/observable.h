@@ -10,10 +10,10 @@
 // reaches it, the next subscribe() runs the producer anew.
 //
 // Observable.from() gives one whose subscribe steps are the Page's
-// (observable_from.cc), and so do takeUntil(), map(), filter(), take(),
-// drop(), inspect() and finally() (observable_operators.cc). Its other
-// operators are Known Gaps still, and the object that one of them gives never
-// emits.
+// (observable_from.cc), and so do the operators that give an Observable
+// (observable_operators.cc). Those that give a promise subscribe with an
+// internal observer of their own, which settles it
+// (observable_promise_operators.cc).
 //
 // Upstream: third_party/blink/renderer/core/dom/observable.h
 // Upstream: third_party/blink/renderer/core/dom/observable.cc
@@ -22,6 +22,7 @@
 #define MITTO_DOM_OBSERVABLE_H_
 
 #include <cstdint>
+#include <optional>
 
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/script_wrappable.h"
@@ -30,6 +31,7 @@
 #include "v8/include/cppgc/visitor.h"
 #include "v8/include/v8-function.h"
 #include "v8/include/v8-local-handle.h"
+#include "v8/include/v8-promise.h"
 #include "v8/include/v8-value.h"
 
 namespace mitto {
@@ -96,6 +98,25 @@ class Observable final : public bindings::ScriptWrappable {
   Observable* CatchImpl(v8::Local<v8::Function> callback,
                         bindings::ExceptionState& exception_state);
   Observable* Finally(v8::Local<v8::Function> callback);
+
+  // The operators that give a promise, made in the receiver's realm, which
+  // each settles once the subscription that it makes gives the answer.
+  v8::Local<v8::Promise> ToArray(const bindings::SubscribeOptions& options);
+  v8::Local<v8::Promise> ForEach(v8::Local<v8::Function> callback,
+                                 const bindings::SubscribeOptions& options);
+  v8::Local<v8::Promise> First(const bindings::SubscribeOptions& options);
+  v8::Local<v8::Promise> Last(const bindings::SubscribeOptions& options);
+  v8::Local<v8::Promise> Some(v8::Local<v8::Function> predicate,
+                              const bindings::SubscribeOptions& options);
+  v8::Local<v8::Promise> Every(v8::Local<v8::Function> predicate,
+                               const bindings::SubscribeOptions& options);
+  v8::Local<v8::Promise> Find(v8::Local<v8::Function> predicate,
+                              const bindings::SubscribeOptions& options);
+  // Without an initial value, the first value is the accumulator.
+  v8::Local<v8::Promise> Reduce(
+      v8::Local<v8::Function> reducer,
+      const std::optional<v8::Local<v8::Value>>& initial_value,
+      const bindings::SubscribeOptions& options);
 
   // subscribe() with the Page's own `observer`, in the realm of
   // `script_state`, which `signal`, if given, unsubscribes.

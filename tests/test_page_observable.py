@@ -4,7 +4,8 @@ Both have behaviour, Blink's, in native/dom: the constructor, subscribe() with a
 a Subscriber's next(), error(), complete(), addTeardown(), active and signal, errors reported to the window, a
 subscription that later subscribe() calls join while it is active, Observable.from() of an Observable, an async
 iterable, an iterable and a promise, and the operators takeUntil(), map(), filter(), take(), drop(), flatMap(), switchMap(),
-inspect(), catch() and finally(). Each expected value is what Chrome for Testing 157.0.8103.79 gave for the same
+inspect(), catch() and finally(), and the promise operators toArray(), forEach(), first(), last(), some(), every(),
+find() and reduce(). Each expected value is what Chrome for Testing 157.0.8103.79 gave for the same
 script. These run where MITTO_PAGE_PROGRAM names the Page program, as
 tests/test_page_program.py does, but for those across realms and those that the window reports, which run on a Page
 that a Session opens and so need the native library beside the Page program.
@@ -763,6 +764,153 @@ def test_switch_map_subscribes_to_nothing_for_a_value_that_its_mapper_superseded
     assert _evaluate(program, script) == "value: map 1|map 2|next 2|after|map 3|next 3|complete"
 
 
+# A promise's outcome as a string, once it settles.
+_SETTLE = "const settle = (p) => p.then((v) => 'resolved ' + v, (e) => 'rejected ' + e);"
+# Each promise operator with arguments that leave its source to decide its outcome, before its options.
+_PROMISE_OPERATORS = (
+    "const ops = { toArray: [], forEach: [() => {}], first: [], last: [], some: [() => false], every: [() => true],"
+    " find: [() => false], reduce: [(a) => a, 0] };"
+)
+PROMISES = {
+    "the promise operators are the prototype's, and reject what Blink's bindings reject": (
+        _SETTLE + " const o = new Observable(() => {});"
+        " const names = ['toArray', 'forEach', 'first', 'last', 'some', 'every', 'find', 'reduce'];"
+        " log.push(names.map((n) => typeof o[n] + o[n].length).join(), o.toArray() instanceof Promise);"
+        " log.push(await settle(o.forEach()), await settle(o.some(5)), await settle(o.reduce({})),"
+        " await settle(o.find()), await settle(o.toArray({ signal: 5 })),"
+        " await settle(Observable.prototype.first.call({})), await settle(Observable.prototype.every.call(5, () => 1)));"
+        " return log.join('|')",
+        (
+            "value: function0,function1,function0,function0,function1,function1,function1,function1|true|rejec"
+            "ted TypeError: Failed to execute 'forEach' on 'Observable': 1 argument required, but only 0 prese"
+            "nt.|rejected TypeError: Failed to execute 'some' on 'Observable': parameter 1 is not of type 'Fun"
+            "ction'.|rejected TypeError: Failed to execute 'reduce' on 'Observable': parameter 1 is not of typ"
+            "e 'Function'.|rejected TypeError: Failed to execute 'find' on 'Observable': 1 argument required, "
+            "but only 0 present.|rejected TypeError: Failed to execute 'toArray' on 'Observable': Failed to re"
+            "ad the 'signal' property from 'SubscribeOptions': Failed to convert value to 'AbortSignal'.|rejec"
+            "ted TypeError: Failed to execute 'first' on 'Observable': Illegal invocation|rejected TypeError: "
+            "Failed to execute 'every' on 'Observable': Illegal invocation"
+        ),
+    ),
+    "toArray() resolves with the values once the source completes, and rejects with its error": (
+        _SETTLE + " let source; const p = new Observable((s) => { source = s; }).toArray();"
+        " source.next(1); source.next('a'); source.next(undefined); source.next(null); log.push(source.active);"
+        " source.complete(); const a = await p; log.push(Array.isArray(a), a.length, JSON.stringify(a), source.active);"
+        " const e = new Error('boom');"
+        " log.push(await new Observable((s) => { s.next(1); s.error(e); }).toArray().catch((x) => x === e));"
+        " log.push(await settle(Observable.from([]).toArray().then((x) => x.length))); return log.join('|')",
+        'value: true|true|4|[1,"a",null,null]|false|true|resolved 0',
+    ),
+    "forEach() calls its callback with each value and its index as it comes, and resolves with undefined": (
+        _SETTLE + " let source; const p = new Observable((s) => { source = s; }).forEach(function (v, i) {"
+        " 'use strict'; log.push(v + ':' + i + ':' + typeof this + ':' + arguments.length); });"
+        " source.next('a'); log.push('then'); source.next('b'); source.complete(); log.push(await settle(p));"
+        " return log.join('|')",
+        "value: a:0:undefined:2|then|b:1:undefined:2|resolved undefined",
+    ),
+    "forEach() rejects with what its callback throws, and unsubscribes with it as the reason": (
+        "const err = new Error('callback');"
+        " const p = new Observable((s) => { s.addTeardown(() => log.push('down ' + (s.signal.reason === err)));"
+        " s.next(1); s.next(2); log.push('active ' + s.active); s.next(3); s.complete(); })"
+        ".forEach((v) => { log.push('value ' + v); if (v === 2) throw err; });"
+        " log.push(await p.then(() => 'resolved', (e) => 'rejected ' + (e === err))); return log.join('|')",
+        "value: value 1|value 2|down true|active false|rejected true",
+    ),
+    "first() resolves with the first value and unsubscribes, last() with the last, and both reject without one": (
+        _SETTLE + " const p = new Observable((s) => { s.signal.addEventListener('abort', () => log.push('abort '"
+        " + s.signal.reason.name + ': ' + s.signal.reason.message)); s.addTeardown(() => log.push('down'));"
+        " s.next('x'); log.push('active ' + s.active); s.next('y'); s.complete(); }).first();"
+        " log.push(await settle(p), await settle(Observable.from([1, 2, 3]).last()),"
+        " await settle(Observable.from([]).first()), await settle(Observable.from([]).last()));"
+        " let source; const q = new Observable((s) => { source = s; }).last(); source.next(1); source.next(undefined);"
+        " source.complete(); log.push(await settle(q)); return log.join('|')",
+        (
+            "value: abort AbortError: signal is aborted without reason|down|active false|resolved x|resolved 3"
+            "|rejected RangeError: No values in Observable|rejected RangeError: No values in Observable|resolv"
+            "ed undefined"
+        ),
+    ),
+    "some(), every() and find() give their predicate each value and its index, and stop at the answer": (
+        _SETTLE + " const run = async (op, predicate) => { const seen = [];"
+        " const r = await settle(new Observable((s) => { s.addTeardown(() => seen.push('down'));"
+        " for (const v of [0, 1, 2, 3]) { if (!s.active) { seen.push('inactive'); break; } s.next(v); } s.complete(); })"
+        "[op]((v, i) => { seen.push(v + '@' + i); return predicate(v); })); return op + ' ' + r + ' ' + seen.join(); };"
+        " log.push(await run('some', (v) => (v === 2 ? 'yes' : 0)), await run('some', () => null),"
+        " await run('every', (v) => (v < 2 ? {} : '')), await run('every', () => 1),"
+        " await run('find', (v) => v === 1 && 1n), await run('find', () => NaN)); return log.join('|')",
+        (
+            "value: some resolved true 0@0,1@1,2@2,down,inactive|some resolved false 0@0,1@1,2@2,3@3,down|ever"
+            "y resolved false 0@0,1@1,2@2,down,inactive|every resolved true 0@0,1@1,2@2,3@3,down|find resolved"
+            " 1 0@0,1@1,down,inactive|find resolved undefined 0@0,1@1,2@2,3@3,down"
+        ),
+    ),
+    "some(), every(), find() and reduce() reject with what their callback throws, and unsubscribe with it": (
+        "const err = new Error('callback');"
+        " const run = async (op, ...rest) => { const seen = [];"
+        " const r = await new Observable((s) => { s.addTeardown(() => seen.push('down ' + (s.signal.reason === err)));"
+        " s.next(1); s.next(2); seen.push('active ' + s.active); s.complete(); })"
+        "[op]((...args) => { seen.push('called ' + args.length); throw err; }, ...rest)"
+        ".then((v) => 'resolved ' + v, (e) => (e === err ? 'rejected with it' : 'rejected ' + e));"
+        " return op + ' ' + r + ' ' + seen.join(); };"
+        " log.push(await run('some'), await run('every'), await run('find'), await run('reduce'), await run('reduce', 0));"
+        " return log.join('|')",
+        (
+            "value: some rejected with it called 2,down true,active false|every rejected with it called 2,down"
+            " true,active false|find rejected with it called 2,down true,active false|reduce rejected with it "
+            "called 3,down true,active false|reduce rejected with it called 3,down true,active false"
+        ),
+    ),
+    "reduce() gives its reducer the accumulator, each value and its index, seeding with the first value": (
+        _SETTLE + " const args = []; const sum = (a, v, i) => { args.push([a, v, i].join(':')); return a + v; };"
+        " log.push(await settle(Observable.from([1, 2, 3]).reduce(sum)), args.join(' ')); args.length = 0;"
+        " log.push(await settle(Observable.from([1, 2, 3]).reduce(sum, 10)), args.join(' '));"
+        " log.push(await settle(Observable.from([]).reduce(sum)), await settle(Observable.from([]).reduce(sum, 'seed')));"
+        " log.push(await settle(Observable.from([]).reduce(sum, undefined)),"
+        " await settle(Observable.from([]).reduce(sum, undefined, {})),"
+        " await settle(Observable.from(['x']).reduce((a, v, i) => a + ',' + v + ',' + i, undefined, {})));"
+        " let source; const p = new Observable((s) => { source = s; }).reduce((a, v, i) => {"
+        " log.push(a + '+' + v + '@' + i); if (v === 1) source.next(2); return a + v; }, 0);"
+        " source.next(1); source.complete(); log.push(await settle(p)); return log.join('|')",
+        (
+            "value: resolved 6|1:2:1 3:3:2|resolved 16|10:1:0 11:2:1 13:3:2|rejected TypeError: Reduce of empt"
+            "y array with no initial value|resolved seed|rejected TypeError: Reduce of empty array with no ini"
+            "tial value|resolved undefined|resolved undefined,x,0|0+1@0|0+2@1|resolved 1"
+        ),
+    ),
+    "an aborted signal rejects at once without subscribing, and aborting it later rejects and unsubscribes": (
+        _PROMISE_OPERATORS + " const early = []; for (const [op, args] of Object.entries(ops)) { let ran = false;"
+        " const p = new Observable(() => { ran = true; })[op](...args, { signal: AbortSignal.abort('why') });"
+        " early.push(op + ' ' + (await p.then(() => 'resolved', (e) => 'rejected ' + e)) + ' ' + ran); }"
+        " const later = []; for (const [op, args] of Object.entries(ops)) { const c = new AbortController(); let sub;"
+        " const p = new Observable((s) => { sub = s; s.addTeardown(() => later.push('down ' + op)); })"
+        "[op](...args, { signal: c.signal }); c.abort();"
+        " later.push(op + ' ' + (await p.then(() => 'resolved', (e) => 'rejected ' + e.name)) + ' ' + sub.active); }"
+        " return [early.join(), later.join()].join('|')",
+        (
+            "value: toArray rejected why false,forEach rejected why false,first rejected why false,last reject"
+            "ed why false,some rejected why false,every rejected why false,find rejected why false,reduce reje"
+            "cted why false|down toArray,toArray rejected AbortError false,down forEach,forEach rejected Abort"
+            "Error false,down first,first rejected AbortError false,down last,last rejected AbortError false,d"
+            "own some,some rejected AbortError false,down every,every rejected AbortError false,down find,find"
+            " rejected AbortError false,down reduce,reduce rejected AbortError false"
+        ),
+    ),
+    "a promise operator joins an active subscription, and first() leaves it to the others": (
+        _SETTLE + " let source; let runs = 0; const o = new Observable((s) => { runs++; source = s;"
+        " s.addTeardown(() => log.push('down')); });"
+        " o.subscribe((v) => log.push('subscribe ' + v)); const all = o.toArray(); const first = o.first();"
+        " const sum = o.reduce((a, v) => a + v); source.next(1); source.next(2); log.push(source.active); source.complete();"
+        " log.push(runs, await settle(all), await settle(first), await settle(sum)); return log.join('|')",
+        "value: subscribe 1|subscribe 2|true|down|1|resolved 1,2|resolved 1|resolved 3",
+    ),
+}
+
+
+@pytest.mark.parametrize(("script", "chrome"), list(PROMISES.values()), ids=list(PROMISES))
+def test_the_promise_operators_do_what_chrome_does(program: Path, script: str, chrome: str) -> None:
+    assert _evaluate(program, script) == chrome
+
+
 # What a collection does to a subscription, as in Chrome: one that no script reaches goes, though the signal of its
 # observer could still abort it, so the next subscribe() runs the producer anew; one that a script holds stays, and the
 # signal still aborts it once many that shared the signal have gone. gc() is V8's, which --expose-gc gives the Page
@@ -807,6 +955,28 @@ AFTER_A_COLLECTION = {
         ".subscribe({}, { signal: c.signal });"
         " await tick(); gc(); await tick(); c.abort(); return [log, held.active].join()",
         "value: held abort,false",
+    ),
+    "the values that the promise operators hold stay": (
+        "let source; const o = new Observable((s) => { source = s; }); const all = o.toArray(); const last = o.last();"
+        " const sum = o.reduce((a, v) => ({ n: a.n + v.n }));"
+        " for (let i = 1; i <= 20; i++) source.next({ n: i, text: 'v' + i });"
+        " await tick(); gc(); await tick(); source.complete(); const a = await all;"
+        " return [a.length, a.every((v, k) => v.n === k + 1 && v.text === 'v' + (k + 1)), (await last).n, (await sum).n]"
+        ".join()",
+        "value: 20,true,20,210",
+    ),
+    "a promise operator's signal still rejects its promise once a collection has run": (
+        "let source; const c = new AbortController();"
+        " const p = new Observable((s) => { source = s; }).toArray({ signal: c.signal });"
+        " await tick(); gc(); await tick(); c.abort();"
+        " return [await p.then(() => 'resolved', (e) => 'rejected ' + e.name), source.active].join()",
+        "value: rejected AbortError,false",
+    ),
+    "the promise of an operator whose subscription no script reaches stays pending": (
+        "const c = new AbortController(); let settled = 'pending';"
+        " new Observable(() => {}).toArray({ signal: c.signal }).then(() => { settled = 'resolved'; },"
+        " () => { settled = 'rejected'; }); await tick(); gc(); await tick(); c.abort(); await tick(); return settled",
+        "value: pending",
     ),
 }
 
@@ -938,6 +1108,31 @@ ACROSS_REALMS = {
             " page subscribe frame|switchMap frame producer frame subscribe frame|catch page producer page subs"
             "cribe page|catch page producer frame subscribe page|catch frame producer page subscribe page|catch"
             " frame producer frame subscribe page|inner abort frame"
+        ),
+    ),
+    "the promise operators' promises, arrays and errors are of the realms that Chrome gives them": (
+        "const frame = document.createElement('iframe'); frame.srcdoc = '';"
+        " await new Promise((resolve) => { frame.onload = resolve; document.body.append(frame); });"
+        " const w = frame.contentWindow;"
+        " const realm = (x, C) => (x instanceof C ? 'page' : '') + (x instanceof w[C.name] ? 'frame' : '');"
+        " const completes = w.eval('(s) => s.complete()');"
+        " const p1 = Observable.prototype.toArray.call(new w.Observable((s) => { s.next(1); s.complete(); }));"
+        " log.push('toArray ' + realm(p1, Promise) + ' ' + realm(await p1, Array));"
+        " const p2 = w.Observable.prototype.first.call(new Observable(completes));"
+        " log.push('first ' + realm(p2, Promise) + ' ' + realm(await p2.catch((e) => e), RangeError));"
+        " const p3 = w.Observable.prototype.reduce.call(new Observable(completes), () => 1);"
+        " log.push('reduce ' + realm(p3, Promise) + ' ' + realm(await p3.catch((e) => e), TypeError));"
+        " let reason; await Observable.prototype.first.call(new w.Observable((s) => {"
+        " s.signal.addEventListener('abort', () => { reason = s.signal.reason; }); s.next(1); }));"
+        " log.push('first abort ' + realm(reason, DOMException));"
+        " const p5 = w.Observable.prototype.forEach.call(new Observable(() => {}));"
+        " log.push('forEach ' + realm(p5, Promise) + ' ' + realm(await p5.catch((e) => e), TypeError));"
+        " const p6 = w.Observable.prototype.some.call(new Observable(() => {}), () => 1, { signal: AbortSignal.abort() });"
+        " log.push('some ' + realm(p6, Promise) + ' ' + realm(await p6.catch((e) => e), DOMException));"
+        " return log.join('|')",
+        (
+            "value: toArray frame frame|first page frame|reduce page frame|first abort page|forEach frame fram"
+            "e|some page page"
         ),
     ),
 }

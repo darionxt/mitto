@@ -524,6 +524,20 @@ void ReportException(v8::Isolate* isolate,
                      v8::Local<v8::Value> exception,
                      v8::Local<v8::Message> message);
 
+// The number of the call's arguments, but for the undefined ones at the end,
+// which bind_gen counts to call the class without the optional arguments that
+// a page left out.
+// Upstream: third_party/blink/renderer/bindings/core/v8/generated_code_helper.h
+inline int NonUndefinedArgumentLength(
+    const v8::FunctionCallbackInfo<v8::Value>& info) {
+  for (int index = info.Length() - 1; 0 <= index; --index) {
+    if (!info[index]->IsUndefined()) {
+      return index + 1;
+    }
+  }
+  return 0;
+}
+
 // What a binding call that returns a promise does with an error thrown before
 // it returns: the call gives a promise rejected with it, as Web IDL says,
 // instead of throwing.
