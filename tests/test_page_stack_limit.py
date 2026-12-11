@@ -233,6 +233,22 @@ IDENTITY = {
         " w.Image.prototype === w.HTMLImageElement.prototype].join('|')",
         "value: true|true|true|false|true|true",
     ),
+    # Reading every interface object of a window grows the table of those its context made several times. Each read
+    # again is the same object, as is trivially true in Chrome, and one made before the growth is still found: the
+    # first wrapper of Crypto finds its interface object and installs nothing again, so a member of a secure context
+    # that the script deleted stays deleted.
+    "the interface objects of a window and a frame stay theirs as their contexts make hundreds": (
+        "const run = (w) => { const crypto = w.Crypto; const before = 'randomUUID' in crypto.prototype;"
+        " delete crypto.prototype.randomUUID;"
+        " const names = w.Object.getOwnPropertyNames(w).filter((name) => /^[A-Z]/.test(name));"
+        " const first = names.map((name) => w[name]); const again = names.map((name) => w[name]);"
+        " return [before, names.filter((name) => typeof w[name] === 'function').length > 300,"
+        " first.every((object, i) => Object.is(object, again[i])), Object.getPrototypeOf(w.crypto) === crypto.prototype,"
+        " 'randomUUID' in crypto.prototype].join('/'); };"
+        " const frame = document.createElement('iframe'); document.body.append(frame);"
+        " return [run(window), run(frame.contentWindow), frame.contentWindow.Crypto !== Crypto].join('|')",
+        "value: true/true/true/true/false|true/true/true/true/false|true",
+    ),
 }
 
 # What Chrome's console said of the ticket's script: the error that the window heard nothing of, and the one that
