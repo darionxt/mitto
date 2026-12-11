@@ -33,8 +33,9 @@
 #include "mitto/bindings/per_context_data.h"
 
 #include <stddef.h>
+#include <stdint.h>
 
-#include <algorithm>
+#include <bit>
 #include <new>
 #include <type_traits>
 
@@ -65,37 +66,59 @@ constexpr int kContextCrossOriginIsolatedIndex = 3;
 
 ContextGoneCheck g_context_gone_check = nullptr;
 
-// The interface objects that a context made, by WrapperTypeInfo::index, as
-// V8PerContextData's constructor map holds them. Their references follow the
-// object on V8's C++ heap, in the room that AdditionalBytes gave it, so that V8
-// finds the object that holds each and records the young functions of an old
-// one. V8's collector traces them on threads of its own while scripts run, so
-// the room of one never changes: a context that needs more gets a larger one,
-// and the collector takes the old.
+// The interface objects that a context made, in a table by
+// WrapperTypeInfo::index, as V8PerContextData's constructor map, a
+// HeapHashMap, holds them, so that its room follows how many the context made.
+// The table's entries follow the object on V8's C++ heap, in the room that
+// AdditionalBytes gave it, so that V8 finds the object that holds each
+// reference and records the young functions of an old one. V8's collector
+// traces them on threads of its own while scripts run, so the room of one never
+// changes: a context that needs more gets a larger one, and the collector takes
+// the old.
 class InterfaceObjects final : public v8::Object::Wrappable {
  public:
   using Reference = v8::TracedReference<v8::Function>;
 
-  // Room for `capacity`, with those that `smaller` holds, if any.
+  // The index of an empty entry, which no interface has.
+  static constexpr uint16_t kNoIndex = UINT16_MAX;
+
+  // An entry of the table, open addressing with linear probing.
+  struct Entry {
+    Reference reference;
+    uint16_t index = kNoIndex;
+  };
+
+  // The room of a context's first table, a power of two: a new frame's window
+  // makes a few interface objects.
+  static constexpr size_t kFirstCapacity = 16;
+
+  // Room for `capacity` entries, a power of two, with those that `smaller`
+  // holds, if any.
   static InterfaceObjects* Make(size_t capacity,
                                 const InterfaceObjects* smaller) {
     return cppgc::MakeGarbageCollected<InterfaceObjects>(
         v8::Isolate::GetCurrent()->GetCppHeap()->GetAllocationHandle(),
-        cppgc::AdditionalBytes(capacity * sizeof(Reference)), capacity,
-        smaller);
+        cppgc::AdditionalBytes(capacity * sizeof(Entry)), capacity, smaller);
   }
 
   // Only Make() calls this, with the room after the object.
   InterfaceObjects(size_t capacity, const InterfaceObjects* smaller)
       : capacity_(capacity) {
+    CHECK(std::has_single_bit(capacity_));
     for (size_t i = 0; i < capacity_; ++i) {
-      // SAFETY: AdditionalBytes made room for `capacity_` references.
-      new (UNSAFE_BUFFERS(references() + i)) Reference();
+      // SAFETY: AdditionalBytes made room for `capacity_` entries.
+      new (UNSAFE_BUFFERS(entries() + i)) Entry();
     }
     if (smaller) {
-      CHECK_LE(smaller->capacity_, capacity_);
+      CHECK_LE(smaller->size_ * 2, capacity_);
       for (size_t i = 0; i < smaller->capacity_; ++i) {
-        reference(i) = smaller->reference(i);
+        const Entry& old = smaller->entry(i);
+        if (old.index != kNoIndex) {
+          Entry& entry = Find(old.index);
+          entry.index = old.index;
+          entry.reference = old.reference;
+          ++size_;
+        }
       }
     }
   }
@@ -107,47 +130,73 @@ class InterfaceObjects final : public v8::Object::Wrappable {
   void Trace(cppgc::Visitor* visitor) const override {
     v8::Object::Wrappable::Trace(visitor);
     for (size_t i = 0; i < capacity_; ++i) {
-      visitor->Trace(reference(i));
+      visitor->Trace(entry(i).reference);
     }
   }
 
   size_t capacity() const { return capacity_; }
 
-  v8::Local<v8::Function> Get(v8::Isolate* isolate, size_t index) const {
-    if (index >= capacity_) {
+  // Whether one more keeps the table at most half full, so that a search
+  // always meets an empty entry.
+  bool HasRoomForOneMore() const { return (size_ + 1) * 2 <= capacity_; }
+
+  v8::Local<v8::Function> Get(v8::Isolate* isolate, uint16_t index) const {
+    const Entry& entry = Find(index);
+    if (entry.index == kNoIndex) {
       return v8::Local<v8::Function>();
     }
-    return reference(index).Get(isolate);
+    return entry.reference.Get(isolate);
   }
 
   void Set(v8::Isolate* isolate,
-           size_t index,
+           uint16_t index,
            v8::Local<v8::Function> interface_object) {
-    reference(index).Reset(isolate, interface_object);
+    CHECK_NE(index, kNoIndex);
+    Entry& entry = Find(index);
+    if (entry.index == kNoIndex) {
+      CHECK(HasRoomForOneMore());
+      entry.index = index;
+      ++size_;
+    }
+    entry.reference.Reset(isolate, interface_object);
   }
 
  private:
-  Reference* references() const {
-    // SAFETY: the references follow the object.
-    return reinterpret_cast<Reference*>(UNSAFE_BUFFERS(
+  Entry* entries() const {
+    // SAFETY: the entries follow the object.
+    return reinterpret_cast<Entry*>(UNSAFE_BUFFERS(
         reinterpret_cast<char*>(const_cast<InterfaceObjects*>(this)) +
         sizeof(InterfaceObjects)));
   }
 
-  Reference& reference(size_t index) const {
-    CHECK_LT(index, capacity_);
+  Entry& entry(size_t position) const {
+    CHECK_LT(position, capacity_);
     // SAFETY: checked against the capacity.
-    return UNSAFE_BUFFERS(references()[index]);
+    return UNSAFE_BUFFERS(entries()[position]);
+  }
+
+  // The entry of `index`, or the empty one where it would go. Fibonacci
+  // hashing, which takes the high bits of the product, spreads indexes that
+  // are close to each other.
+  Entry& Find(uint16_t index) const {
+    const size_t mask = capacity_ - 1;
+    size_t position =
+        (uint32_t{index} * 2654435769u) >> (32 - std::countr_zero(capacity_));
+    while (entry(position).index != kNoIndex &&
+           entry(position).index != index) {
+      position = (position + 1) & mask;
+    }
+    return entry(position);
   }
 
   const size_t capacity_;
+  size_t size_ = 0;
 };
 
-// The references after the object start where they may.
-static_assert(sizeof(InterfaceObjects) % alignof(InterfaceObjects::Reference) ==
-              0);
-// Nothing destroys them: the collector frees their nodes.
-static_assert(std::is_trivially_destructible_v<InterfaceObjects::Reference>);
+// The entries after the object start where they may.
+static_assert(sizeof(InterfaceObjects) % alignof(InterfaceObjects::Entry) == 0);
+// Nothing destroys them: the collector frees their references' nodes.
+static_assert(std::is_trivially_destructible_v<InterfaceObjects::Entry>);
 
 InterfaceObjects* InterfaceObjectsOf(v8::Isolate* isolate,
                                      v8::Local<v8::Context> context) {
@@ -181,12 +230,9 @@ void AddInterfaceObject(v8::Local<v8::Context> context,
                         v8::Local<v8::Function> interface_object) {
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
   InterfaceObjects* objects = InterfaceObjectsOf(isolate, context);
-  const size_t index = info.index;
-  if (!objects || index >= objects->capacity()) {
-    // Twice the room, at least, so that a context that makes many grows a
-    // few times.
+  if (!objects || !objects->HasRoomForOneMore()) {
     InterfaceObjects* const larger = InterfaceObjects::Make(
-        std::max(index + 1, objects ? objects->capacity() * 2 : size_t{0}),
+        objects ? objects->capacity() * 2 : InterfaceObjects::kFirstCapacity,
         objects);
     // Making a holder runs nothing of a script's.
     const v8::Local<v8::Object> holder = PerIsolateData::From(isolate)
@@ -197,7 +243,7 @@ void AddInterfaceObject(v8::Local<v8::Context> context,
     context->SetEmbedderDataV2(kContextInterfaceObjectsIndex, holder);
     objects = larger;
   }
-  objects->Set(isolate, index, interface_object);
+  objects->Set(isolate, info.index, interface_object);
 }
 
 void SetContextGoneCheck(ContextGoneCheck check) {
