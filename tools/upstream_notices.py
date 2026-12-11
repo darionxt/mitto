@@ -25,8 +25,9 @@ import json
 import re
 import sys
 import textwrap
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from itertools import chain
 from pathlib import Path, PurePosixPath
 
 from tools.workspace import upstream
@@ -511,9 +512,9 @@ def notices_in(text: str, suffix: str) -> tuple[Notice, ...]:
 # "(c) ...", so that form starts one only with a year.
 _OTHER_START = re.compile(r"^(?:Copyright\b|Portions (?:are )?Copyright\b|\([Cc]\) \d|©)")
 
-# A line that starts the text of a licence, which is a notice of its own where no copyright line is in its comment, as
-# a notice may only point at another project's files. A few of V8's files put their copyright line within the lines of
-# their licence, which is not such a notice.
+# A line that starts the text of a licence, which is a notice of its own where no copyright line is in its paragraph,
+# as a notice may only point at another project's files. A few of V8's files put their copyright line within the lines
+# of their licence, which is not such a notice.
 _LICENCE_ALONE = re.compile(
     r"^(?:use of this source code is governed|redistribution and use|this (?:library|program|file) is free software|"
     r"permission is hereby granted|permission to use, copy|licensed under|the contents of this file are subject|"
@@ -569,7 +570,7 @@ def other_notices(text: str, own: re.Pattern[str]) -> tuple[Notice, ...]:
     down, above the code it covers. Each run of comments up to a line of code is read on its own, as the notices that
     ports start with are read, from each copyright line that names another holder, from Mozilla's licence block, from a
     copyright line of an own holder that the text of a licence follows in its comment, and from the start of a licence's
-    text with no copyright line in its comment. A copyright line of an own holder that no licence follows, as
+    text with no copyright line in its paragraph. A copyright line of an own holder that no licence follows, as
     a file may say who adapted the code below, starts no notice.
 
     Raises:
@@ -587,23 +588,28 @@ def other_notices(text: str, own: re.Pattern[str]) -> tuple[Notice, ...]:
                 return not own.search(content) or any(
                     _LICENCE_START.match(line.content) for line in _rest_of_comment(run, at)
                 )
-            comment = (*_rest_of_comment(run, at, back=True), *_rest_of_comment(run, at))
-            return bool(_LICENCE_ALONE.match(content)) and not any(_starts_notice(line.content) for line in comment)
+            if not _LICENCE_ALONE.match(content):
+                return False
+            paragraph = chain(
+                _rest_of_comment(run, at, back=True, paragraph=True), _rest_of_comment(run, at, paragraph=True)
+            )
+            return not any(_starts_notice(line.content) for line in paragraph)
 
         found.extend(each.notice for each in _found_in(run, anywhere=True, starts=starts))
     return tuple(found)
 
 
-def _rest_of_comment(run: Sequence[_CommentLine], at: int, *, back: bool = False) -> list[_CommentLine]:
-    """Returns the lines of the comment of a run's line after it, or with `back` before it."""
+def _rest_of_comment(
+    run: Sequence[_CommentLine], at: int, *, back: bool = False, paragraph: bool = False
+) -> Iterator[_CommentLine]:
+    """Yields the lines of the comment of a run's line after it, or with `back` before it, and with `paragraph` only
+    those up to an empty line."""
     block = run[at].block
     step = -1 if back else 1
-    rest: list[_CommentLine] = []
     index = at + step
-    while 0 <= index < len(run) and run[index].block == block != -1:
-        rest.append(run[index])
+    while 0 <= index < len(run) and run[index].block == block != -1 and (run[index].content or not paragraph):
+        yield run[index]
         index += step
-    return rest
 
 
 # Recording the notices of upstream files.

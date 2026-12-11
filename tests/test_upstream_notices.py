@@ -5,6 +5,7 @@ from one at the Engine Release.
 """
 
 import re
+import time
 from pathlib import Path, PurePosixPath
 
 import pytest
@@ -495,6 +496,20 @@ def test_a_licence_with_no_copyright_line_in_its_comment_is_a_notice() -> None:
         V8_OWN,
         Notice(("Based on the code of a project.",), MIT_TEXT),
     )
+
+
+def test_a_licence_paragraphs_below_a_notice_in_one_comment_is_one_too() -> None:
+    text = line_comments(*V8_OWN.lines, *V8_OWN.text, "", "Adapted from a project.", *MIT_TEXT) + "int a;\n"
+
+    assert upstream_notices.other_notices(text, OWN) == (V8_OWN, Notice(("Adapted from a project.",), MIT_TEXT))
+
+
+def test_a_long_comment_reads_in_linear_time() -> None:
+    text = line_comments(*V8_OWN.lines, *V8_OWN.text, *(["A line of a long description."] * 20000)) + "int a;\n"
+
+    started = time.monotonic()
+    assert upstream_notices.other_notices(text, OWN) == (V8_OWN,)
+    assert time.monotonic() - started < 2
 
 
 def test_a_copyright_line_within_its_own_licence_s_lines_starts_no_notice() -> None:
