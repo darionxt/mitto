@@ -128,16 +128,17 @@ _CONTENT_OPTIONS = frozenset({None, "kDefault", "kSetOnlyIfOverridden"})
 # runtime-enabled features, and what its rules read and do.
 _RESOLVE = re.compile(r"\bvoid\s+ResolveInvalidConfigurations\(\)\s*\{")
 _RESOLVE_NAME = "ResolveInvalidConfigurations()"
+_RESOLVE_NAMED = re.compile(r"\bResolveInvalidConfigurations\b")
 _DIRECTIVE = re.compile(r"^\s*#", re.MULTILINE)
 _NOT_A_LINE_BREAK = re.compile(r"[^\n]")
-_IF = re.compile(r"\bif\s*\(")
-_ELSE = re.compile(r"\belse\b")
+_IF = re.compile(r"\bif\s*(?:constexpr\s*)?\(")
+_CONTROL = re.compile(r"\b(?:else|for|while|do|switch|case|return|goto|break|continue)\b")
 _CONDITION_TOKEN = re.compile(
     r"\s*(?:(?P<feature>base::FeatureList::IsEnabled\(\s*(?:\w+::)*k(?P<base>\w+)\s*\))|(?P<operator>&&|\|\||!|\(|\)))"
 )
-_ENABLER_CALL = re.compile(r"WebRuntimeFeatures::Enable\w*\(")
+_ENABLER_CALL = re.compile(r"WebRuntimeFeatures::Enable\w*\s*\(")
 _TURNS_OFF = re.compile(
-    r"WebRuntimeFeatures::Enable(?:(?P<enabler>\w+)\(\s*false\s*\)|FeatureFromString\(\s*\"(?P<name>\w+)\"\s*,\s*false\s*\))"
+    r"WebRuntimeFeatures::Enable(?:(?P<enabler>\w+)\s*\(\s*false\s*\)|FeatureFromString\s*\(\s*\"(?P<name>\w+)\"\s*,\s*false\s*\))"
 )
 
 
@@ -667,16 +668,19 @@ def _resolutions(content: str, names: set[str], build: str) -> tuple[Resolution,
 
     Each rule is an `if` on base::FeatureList::IsEnabled() of base::Features, joined by `!`, `&&`, `||` and parentheses,
     whose block turns runtime-enabled features off. A constant kName names the base::Feature Name, as in _copies(). A
-    statement outside such an `if` that reads a base::Feature, an `else`, whose rule would hold only where the one
-    before it does not, a preprocessor directive, which may leave a rule or a call out of Windows' build, or an `if` or a
-    block that this does not read, is an error, so that a release that resolves features in another way stops here
-    instead of being left out. Comments, and brackets in literals, count for nothing.
+    statement outside such an `if` that reads a base::Feature, control flow such as an `else`, whose rule would hold
+    only where the one before it does not, or a `return`, a preprocessor directive, which may leave a rule or a call out
+    of Windows' build, a definition of the function in another form, or an `if` or a block that this does not read, is an
+    error, so that a release that resolves features in another way stops here instead of being left out. Comments, and
+    brackets and calls in literals, count for nothing.
 
     Raises:
         PageFeaturesError: The function holds a rule that this does not read.
     """
     start = _RESOLVE.search(content)
     if start is None:
+        if _RESOLVE_NAMED.search(content):
+            raise PageFeaturesError(f"{build}: content/child defines {_RESOLVE_NAME} in a form unknown here")
         return ()
     # Brackets are matched in `masked`, which has no comments and no insides of literals, and read in `code`, which keeps
     # the literals: both are as long as the text, so a position is the same in each.
@@ -695,19 +699,27 @@ def _resolutions(content: str, names: set[str], build: str) -> tuple[Resolution,
         if block_start < 0 or masked[condition_end:block_start].strip():
             raise PageFeaturesError(f"{build}: {_RESOLVE_NAME} has an if without a block, unknown here")
         position = _balanced(masked, block_start, "{", "}", build)
-        block = body[block_start + 1 : position - 1]
-        turned_off = [match["enabler"] or match["name"] for match in _TURNS_OFF.finditer(block)]
+        block, masked_block = body[block_start + 1 : position - 1], masked[block_start + 1 : position - 1]
+        # A call counts where it is code, and not text in a literal.
+        turned_off = [
+            match["enabler"] or match["name"]
+            for match in _TURNS_OFF.finditer(block)
+            if _ENABLER_CALL.match(masked_block, match.start())
+        ]
         if (
-            _IF.search(masked[block_start + 1 : position - 1])
+            _IF.search(masked_block)
+            or _CONTROL.search(masked_block)
             or not turned_off
-            or len(_ENABLER_CALL.findall(block)) != len(turned_off)
+            or len(_ENABLER_CALL.findall(masked_block)) != len(turned_off)
         ):
             raise PageFeaturesError(
                 f"{build}: {_RESOLVE_NAME} does more than turn features off when {text}, unknown here"
             )
+        # Every condition is read, so that one in a form unknown here stops the run even where its rule turns off no
+        # feature of the file.
+        condition, shown = _condition(text, build)
         features = tuple(name for name in turned_off if name in names)
         if features:
-            condition, shown = _condition(text, build)
             rules.append(Resolution(condition=condition, text=shown, features=features))
     _refuse_reads(masked[position:], build)
     return tuple(rules)
@@ -749,11 +761,11 @@ def _blanked(text: str) -> tuple[str, str]:
 
 def _refuse_reads(statements: str, build: str) -> None:
     """Raise PageFeaturesError if statements outside a rule of ResolveInvalidConfigurations() read a base::Feature, or
-    hold an `else`."""
+    hold control flow, such as an `else` or a `return`, that would decide which rules run."""
     if "base::FeatureList" in statements:
         raise PageFeaturesError(f"{build}: {_RESOLVE_NAME} reads a base::Feature outside an if, unknown here")
-    if _ELSE.search(statements):
-        raise PageFeaturesError(f"{build}: {_RESOLVE_NAME} has an else, unknown here")
+    if (control := _CONTROL.search(statements)) is not None:
+        raise PageFeaturesError(f"{build}: {_RESOLVE_NAME} has control flow, {control[0]}, outside an if, unknown here")
 
 
 def _balanced(text: str, start: int, opening: str, closing: str, build: str) -> int:

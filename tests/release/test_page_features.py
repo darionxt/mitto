@@ -654,7 +654,7 @@ def test_a_rule_that_the_seed_decides_only_in_part_goes_to_review() -> None:
                 "  }\n\n  if (!base::FeatureList::IsEnabled(network",
                 "  } else if (!base::FeatureList::IsEnabled(network",
             ),
-            "has an else",
+            "has control flow, else,",
             id="else-if",
         ),
         pytest.param(
@@ -662,7 +662,7 @@ def test_a_rule_that_the_seed_decides_only_in_part_goes_to_review() -> None:
                 "  }\n\n  WebRuntimeFeatures::EnableFeatureFromString(",
                 "  } else {\n    WebRuntimeFeatures::EnableNotAFeature(false);\n  }\n\n  WebRuntimeFeatures::EnableFeatureFromString(",
             ),
-            "has an else",
+            "has control flow, else,",
             id="else",
         ),
         pytest.param(
@@ -683,6 +683,35 @@ def test_a_rule_that_the_seed_decides_only_in_part_goes_to_review() -> None:
             ),
             "has a preprocessor directive",
             id="directive-around-a-rule",
+        ),
+        pytest.param(
+            RESOLVE.replace(
+                "  if (!base::FeatureList::IsEnabled(network", "  return;\n  if (!base::FeatureList::IsEnabled(network"
+            ),
+            "has control flow, return,",
+            id="return",
+        ),
+        pytest.param(
+            RESOLVE.replace(
+                "    WebRuntimeFeatures::EnableNotAFeature(false);\n",
+                "    if constexpr (BUILDFLAG(IS_ANDROID)) {\n      WebRuntimeFeatures::EnableNotAFeature(false);\n    }\n",
+            ),
+            "does more than turn features off",
+            id="if-constexpr-in-a-rule",
+        ),
+        pytest.param(
+            RESOLVE.replace(
+                "  if (!base::FeatureList::IsEnabled(network",
+                "  if constexpr (BUILDFLAG(IS_ANDROID)) {\n    WebRuntimeFeatures::EnableNotAFeature(false);\n  }\n\n"
+                "  if (!base::FeatureList::IsEnabled(network",
+            ),
+            r"reads BUILDFLAG\(IS_ANDROID\)",
+            id="if-constexpr-rule",
+        ),
+        pytest.param(
+            RESOLVE.replace("void ResolveInvalidConfigurations() {", "void ResolveInvalidConfigurations(/* none */) {"),
+            r"defines ResolveInvalidConfigurations\(\) in a form",
+            id="definition",
         ),
     ],
 )
@@ -716,6 +745,16 @@ def test_a_brace_in_a_comment_or_a_literal_leaves_the_rules_as_they_are(resolve:
 
     assert result.page.disable_blink_features == ("Dependent",)
     assert result.review == ()
+
+
+def test_a_call_written_in_a_literal_turns_nothing_off() -> None:
+    release = resolving(RESOLVE.replace('<< "Use --"', '<< "WebRuntimeFeatures::EnablePlain(false); Use --"'))
+
+    result = persona_features(
+        release, release, SEED, [switch("AdsM1Override", True), switch("CopiedSupport", False)], baseline_seed=SEED
+    )
+
+    assert result.page.disable_blink_features == ("Copied",)
 
 
 def test_a_study_that_follows_the_machine_goes_to_review_if_it_switches_what_a_rule_reads() -> None:
