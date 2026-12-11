@@ -4,6 +4,7 @@ CI has no checkout of Chromium, so the ports are checked against tools/upstream_
 from one at the Engine Release.
 """
 
+import re
 from pathlib import Path, PurePosixPath
 
 import pytest
@@ -442,6 +443,134 @@ def test_copyright_lines_without_a_licence_are_an_error() -> None:
 
 def test_a_file_of_another_kind_holds_no_notice() -> None:
     assert upstream_notices.notices_in("# Copyright 2020 The Chromium Authors\n", ".json5x") == ()
+
+
+# Reading the notices of other holders anywhere in a source file.
+
+OWN = re.compile(r"The Chromium Authors|the V8 project authors", re.IGNORECASE)
+
+MIT_TEXT = (
+    "Permission is hereby granted, free of charge, to any person obtaining a copy",
+    "of this software, to deal in the Software without restriction.",
+    "",
+    'THE SOFTWARE IS PROVIDED "AS IS". IN NO EVENT SHALL THE AUTHORS BE LIABLE, ARISING FROM, OUT OF OR IN',
+    "CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.",
+)
+
+
+def test_a_notice_of_another_holder_is_read_after_the_file_s_own() -> None:
+    text = (
+        line_comments("Copyright 2026 the V8 project authors. All rights reserved.", *CHROMIUM_LICENCE)
+        + "\n"
+        + line_comments("Adapted from xsum.c.", "", "Copyright 2015 Radford M. Neal", "", *MIT_TEXT)
+        + "\n#include <a>\n"
+    )
+
+    assert upstream_notices.other_notices(text, OWN) == (
+        Notice(("Adapted from xsum.c.", "", "Copyright 2015 Radford M. Neal"), MIT_TEXT),
+    )
+
+
+def test_a_notice_further_down_is_read_up_to_the_code_after_it() -> None:
+    text = (
+        line_comments("Copyright 2012 The Chromium Authors", *CHROMIUM_LICENCE)
+        + "\nnamespace {\n// Based on ucnv_err.c.\n\n"
+        + line_comments("Copyright (c) 1995-2006 IBM Corporation", "and others", "", "All rights reserved.", "")
+        + "\n"
+        + line_comments(*MIT_TEXT)
+        + "\nint f();\n"
+    )
+
+    assert upstream_notices.other_notices(text, OWN) == (
+        Notice(("Copyright (c) 1995-2006 IBM Corporation", "and others", "", "All rights reserved."), MIT_TEXT),
+    )
+
+
+def test_a_file_with_only_its_own_notices_has_none_of_another_holder() -> None:
+    text = (
+        line_comments("Copyright 2022 The Chromium Authors", *CHROMIUM_LICENCE)
+        + "\n"
+        + line_comments(
+            "Slightly adapted for inclusion in V8.", "Copyright 2025 the V8 project authors. All rights reserved."
+        )
+        + "\nint a; // (c) a case of the switch below\n"
+        + line_comments("Cases:", "(a) one", "(c) the other")
+        + "\nint b;\n"
+    )
+
+    assert upstream_notices.other_notices(text, OWN) == ()
+
+
+def test_copyright_lines_of_another_holder_need_a_licence_before_the_code() -> None:
+    text = line_comments("Copyright 2009 Someone") + "\nint a;\n" + line_comments(*MIT_TEXT)
+
+    with pytest.raises(NoticeError, match="without a licence"):
+        upstream_notices.other_notices(text, OWN)
+
+
+def test_a_licence_named_in_a_footnote_goes_on_to_the_footnote() -> None:
+    text = line_comments(
+        "Copyright (c) 2014 the Dart project authors.  Please see the AUTHORS file [1]",
+        "for details. All rights reserved. Use of this source code is governed by a",
+        "BSD-style license that can be found in the LICENSE file [2].",
+        "",
+        "[1] https://github.com/dart-lang/sdk/blob/master/AUTHORS",
+        "[2] https://github.com/dart-lang/sdk/blob/master/LICENSE",
+        "",
+        "A description of the code below.",
+    )
+
+    assert upstream_notices.other_notices(text, OWN) == (
+        Notice(
+            (
+                "Copyright (c) 2014 the Dart project authors.  Please see the AUTHORS file [1]",
+                "for details. All rights reserved.",
+            ),
+            (
+                "Use of this source code is governed by a",
+                "BSD-style license that can be found in the LICENSE file [2].",
+                "",
+                "[1] https://github.com/dart-lang/sdk/blob/master/AUTHORS",
+                "[2] https://github.com/dart-lang/sdk/blob/master/LICENSE",
+            ),
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    "licence",
+    [
+        (
+            "Permission to use, copy, modify, and distribute this",
+            "software is freely granted, provided that this notice",
+            "is preserved.",
+        ),
+        (
+            "Permission is hereby granted, free of charge.",
+            "",
+            "Except as contained in this notice, the name of a copyright holder",
+            "shall not be used to promote the sale, use or other dealings in this",
+            "Software without prior written authorization of the copyright holder.",
+        ),
+    ],
+)
+def test_fdlibm_s_and_ibm_s_licences_end_as_they_do(licence: tuple[str, ...]) -> None:
+    text = "/*\n" + "".join(f" * {line}".rstrip() + "\n" for line in ("Copyright (C) 1993 Someone", "", *licence))
+    text += " *\n * The original code has been modified.\n * Copyright 2016 the V8 project authors.\n */\n"
+
+    assert upstream_notices.other_notices(text, OWN) == (Notice(("Copyright (C) 1993 Someone",), licence),)
+
+
+def test_mozilla_s_licence_block_after_the_file_s_own_notice_is_one() -> None:
+    block = "/* ***** BEGIN LICENSE BLOCK *****\n * Version: MPL 1.1\n *\n"
+    block += " * The contents of this file are subject to the Mozilla Public License Version 1.1.\n"
+    block += " *\n * ***** END LICENSE BLOCK ***** */\n"
+    text = line_comments("Copyright 2012 The Chromium Authors", *CHROMIUM_LICENCE) + "\n" + block + "\n#include <a>\n"
+
+    (notice,) = upstream_notices.other_notices(text, OWN)
+
+    assert [line.strip() for line in notice.lines] == ["***** BEGIN LICENSE BLOCK *****", "Version: MPL 1.1"]
+    assert notice.text[0].startswith("The contents of this file are subject to the Mozilla Public License")
 
 
 # Recording notices.
