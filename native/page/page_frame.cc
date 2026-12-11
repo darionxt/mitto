@@ -1984,6 +1984,13 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
   if (IgnoresLeavingDocument() || leaving_ == Leaving::kStays) {
     return;
   }
+  // NavigateFromFrameProxy(): Chrome's browser drops its pending entry as it
+  // takes a navigation that a document of another process asks it for, but
+  // for one that it ignores while the frame's history navigation waits, so
+  // the next go() counts from the current entry again.
+  if (request.from_another_process && !TraversalWaits()) {
+    history().SetPendingIndex(std::nullopt);
+  }
   // BlockedSchemeNavigationThrottle: the browser cancels it, and the top-level
   // document's console says so.
   if (request.url.SchemeIsFileSystem() && !TraversalWaits()) {

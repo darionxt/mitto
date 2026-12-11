@@ -1293,6 +1293,50 @@ def test_a_go_as_a_frame_s_failed_traversal_s_error_page_commits_counts_from_the
         ) == ["/f0", 4]
 
 
+def test_a_navigation_from_another_process_drops_the_entry_that_a_waiting_traversal_goes_to(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    url = server.page("/", "<title>Top</title>")
+    server.page("/g0", "<title>G</title>")
+    server.page("/g1", "<title>G</title>")
+    for path in ("/f0", "/f1", "/f2", "/f3"):
+        server.page(path, f"<title>{path}</title>", _NO_STORE)
+    held = threading.Event()
+
+    def requested(path: str) -> int:
+        return len(server.headers_of(path))
+
+    with _open_page(session, url) as page:
+        assert page.evaluate(_FRAME_ENTRIES) == 4
+        # A frame of another site, which another process has.
+        page.evaluate(
+            "new Promise(resolve => {"
+            " window.other = document.createElement('iframe');"
+            " other.src = `http://localhost:${location.port}/g0`;"
+            " other.addEventListener('load', () => setTimeout(resolve, 0), {once: true});"
+            " document.body.append(other);"
+            " })"
+        )
+        server.routes["/f1"] = Route(b"<title>/f1</title>", headers=[("Content-Type", HTML), *_NO_STORE], hold=held)
+        asked = requested("/f1")
+        try:
+            page.evaluate("history.go(-2); 0")
+            with server.requested:
+                assert server.requested.wait_for(lambda: requested("/f1") == asked + 1, TIMEOUT_SECONDS)
+            loads = (requested("/f0"), requested("/f2"))
+            # The top-level document navigates that frame, which Chrome's browser takes from a frame proxy, and drops
+            # its pending entry as it does (NavigateFromFrameProxy()), so history.back() goes back from the current
+            # entry, /f3, to /f2, as in Chrome for Testing 157.
+            page.evaluate(
+                "other.contentWindow.location.href = `http://localhost:${location.port}/g1`; history.back(); 0"
+            )
+            with server.requested:
+                assert server.requested.wait_for(lambda: (requested("/f0"), requested("/f2")) != loads, TIMEOUT_SECONDS)
+            assert (requested("/f0"), requested("/f2")) == (loads[0], loads[1] + 1)
+        finally:
+            held.set()
+
+
 def test_a_traversal_that_a_precommit_handler_held_keeps_a_later_one_s_entry_as_it_commits(
     session: mitto.Session, server: RecordingServer
 ) -> None:
