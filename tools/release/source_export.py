@@ -8,13 +8,23 @@ import hashlib
 import io
 import json
 import lzma
+import re
 import tarfile
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+from urllib.parse import urlsplit
 
 from tools.release.web import Fetch
 
-__all__ = ["PIN_PATH", "ExportError", "SourceExport", "pinned_export", "read_export"]
+__all__ = [
+    "PIN_PATH",
+    "ExportError",
+    "SourceExport",
+    "asset_name",
+    "pinned_export",
+    "read_export",
+    "save_pinned_export",
+]
 
 PIN_PATH = Path(__file__).resolve().parents[1] / "workspace" / "source_export.json"
 """Where the repository pins the export that CI and the release workflow build from."""
@@ -66,9 +76,50 @@ def pinned_export(fetch: Fetch, pin_path: Path = PIN_PATH) -> SourceExport:
         ExportError: The download is not the archive that the pin names by its SHA-256, or not a source export.
         WebError: The download failed.
     """
+    return read_export(_pinned_archive(fetch, pin_path)[1])
+
+
+def save_pinned_export(fetch: Fetch, directory: Path, engine_build: str, pin_path: Path = PIN_PATH) -> Path:
+    """Save the archive of the export that the repository pins in a directory, under the name of its asset, for the
+    GitHub release of a version, and return its path.
+
+    With the version's tag, the archive is the complete source of the library and the Page program, which
+    THIRD_PARTY_NOTICES says each release carries. So it must be the archive that the pin names by its SHA-256, and an
+    export of the build that the engine is built from.
+
+    Raises:
+        ExportError: The download is not the archive that the pin names, not a source export, or an export of another
+            build, or the pin's URL does not end in the name of an export of that build.
+        WebError: The download failed.
+    """
+    url, archive = _pinned_archive(fetch, pin_path)
+    build = read_export(archive).build
+    if build != engine_build:
+        raise ExportError(f"{url} is an export of Chromium {build}, and the engine is built from {engine_build}")
+    name = asset_name(url)
+    if not re.fullmatch(rf"mitto-chromium-{re.escape(build)}(?:-[0-9]+)?\.tar\.xz", name):
+        raise ExportError(f"{url} does not end in mitto-chromium-{build}.tar.xz or mitto-chromium-{build}-N.tar.xz")
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / name
+    path.write_bytes(archive)
+    return path
+
+
+def asset_name(url: str) -> str:
+    """Return the name of the file that a URL of a release's asset downloads, such as mitto-chromium-<build>.tar.xz."""
+    return PurePosixPath(urlsplit(url).path).name
+
+
+def _pinned_archive(fetch: Fetch, pin_path: Path) -> tuple[str, bytes]:
+    """Return the URL that the pin names and the archive downloaded from it.
+
+    Raises:
+        ExportError: The download is not the archive that the pin names by its SHA-256.
+        WebError: The download failed.
+    """
     pin = json.loads(pin_path.read_text(encoding="utf-8"))
     archive = fetch(pin["url"])
     digest = hashlib.sha256(archive).hexdigest()
     if digest != pin["sha256"]:
         raise ExportError(f"{pin['url']} has SHA-256 {digest}, not {pin['sha256']} as {pin_path.name} pins")
-    return read_export(archive)
+    return pin["url"], archive

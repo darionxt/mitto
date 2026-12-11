@@ -517,6 +517,44 @@ LGPL = Notice(
 )
 
 LGPL_FILE = "third_party/blink/renderer/core/LICENSE-LGPL-2"
+LGPL_TEXT = ("GNU LIBRARY GENERAL", "", "PUBLIC")
+
+# A notice that offers its code under any of three licences, the LGPL 2.1 among them, as some of Chromium's files have.
+TRI_LICENCE = Notice(
+    (),
+    (
+        "***** BEGIN LICENSE BLOCK *****",
+        "Version: MPL 1.1/GPL 2.0/LGPL 2.1",
+        "",
+        "The contents of this file are subject to the Mozilla Public License Version",
+        '1.1 (the "License").',
+        "",
+        "The Original Code is mozilla.org code.",
+        "",
+        "Portions created by the Initial Developer are Copyright (C) 2006",
+        "the Initial Developer. All Rights Reserved.",
+        "",
+        "Alternatively, the contents of this file may be used under the terms of",
+        'either the GNU General Public License Version 2 or later (the "GPL"), or',
+        'the GNU Lesser General Public License Version 2.1 or later (the "LGPL").',
+        "",
+        "***** END LICENSE BLOCK *****",
+    ),
+)
+
+GPL = Notice(
+    ("Copyright (C) 2006 Free Software Foundation, Inc.",),
+    (
+        "This program is free software; you can redistribute it and/or modify",
+        "it under the terms of the GNU General Public License as published by",
+        "the Free Software Foundation; either version 3 of the License, or",
+        "(at your option) any later version.",
+    ),
+)
+
+SOURCE = "https://example.com/mitto"
+EXPORT_URL = "https://example.com/mitto/releases/download/chromium-1.0.0.1/mitto-chromium-1.0.0.1-2.tar.xz"
+EXPORT_SHA256 = "0123456789abcdef" * 4
 
 
 def chromium_notice(holder: str = "The Chromium Authors") -> Notice:
@@ -537,6 +575,14 @@ def ported(root: Path, path: str, *found: Notice) -> upstream.PortFile:
 
 def record(licences: dict[str, tuple[str, ...]] | None = None) -> upstream_notices.Record:
     return upstream_notices.Record("1", {}, licences or {})
+
+
+def with_source(root: Path, url: str = EXPORT_URL, sha256: str = EXPORT_SHA256) -> Path:
+    """Writes what the notices say the source of the code under the LGPL is from: the repository's URL in
+    pyproject.toml and the pin of the source export."""
+    write(root, "pyproject.toml", f'[project]\nname = "mitto"\n\n[project.urls]\nSource = "{SOURCE}"\n')
+    write(root, "tools/workspace/source_export.json", f'{{"url": "{url}", "sha256": "{sha256}"}}\n')
+    return root
 
 
 def test_ported_files_share_the_entry_of_their_licence(tmp_path: Path) -> None:
@@ -571,10 +617,10 @@ def test_another_holder_under_chromium_s_licence_has_an_entry(tmp_path: Path) ->
 def test_a_licence_that_a_notice_names_follows_in_full(tmp_path: Path) -> None:
     files = [ported(tmp_path, "native/a.cc", LGPL)]
 
-    text = notices.ported_notices(record({LGPL_FILE: ("GNU LIBRARY GENERAL", "", "PUBLIC")}), files, tmp_path)
+    text = notices.ported_notices(record({LGPL_FILE: LGPL_TEXT}), files, with_source(tmp_path))
 
     assert f"\nFiles:\n  native/a.cc\nLicence texts:\n  //{LGPL_FILE}\n\nCopyright (C) 1999 Lars Knoll" in text
-    assert text.endswith(f"\n{notices.SEPARATOR}\nLicence file: //{LGPL_FILE}\n\nGNU LIBRARY GENERAL\n\nPUBLIC\n")
+    assert f"\n{notices.SEPARATOR}\nLicence file: //{LGPL_FILE}\n\nGNU LIBRARY GENERAL\n\nPUBLIC\n" in text
 
 
 def test_a_licence_that_the_record_lacks_stops_the_notices(tmp_path: Path) -> None:
@@ -595,6 +641,125 @@ def test_a_new_notice_of_a_ported_file_changes_the_notices(tmp_path: Path) -> No
     assert after != before
     assert "\nCopyright (C) 2015 Igalia S.L.\n" in after
     assert "\n  native/b.cc\n" in after
+
+
+@pytest.mark.parametrize(
+    ("notice", "lgpl"),
+    [(LGPL, True), (TRI_LICENCE, True), (APPLE, False), (GPL, False), (chromium_notice(), False)],
+)
+def test_a_notice_of_the_lgpl_is_one_that_offers_it(notice: Notice, lgpl: bool) -> None:
+    assert notices.under_lgpl(notice) is lgpl
+
+
+def test_the_files_under_the_lgpl_come_last_with_where_their_source_is(tmp_path: Path) -> None:
+    files = [
+        ported(tmp_path, "native/c.h", LGPL),
+        ported(tmp_path, "native/a.cc", APPLE, LGPL),
+        ported(tmp_path, "native/b.h", APPLE),
+    ]
+
+    text = notices.ported_notices(record({LGPL_FILE: LGPL_TEXT}), files, with_source(tmp_path))
+
+    assert text.endswith(
+        f"\n{notices.SEPARATOR}\nLicence file: //{LGPL_FILE}\n\nGNU LIBRARY GENERAL\n\nPUBLIC\n\n{notices.SEPARATOR}\n"
+        f"{notices.LGPL_TITLE}\n\n"
+        "The files below, of the library and of the Page program, carry a notice of the\n"
+        "GNU Library General Public License or of the GNU Lesser General Public License,\n"
+        "whose texts are above. Some of those notices also offer the code under other\n"
+        "licences, which they name.\n\n"
+        "Files:\n  native/a.cc\n  native/c.h\n\n"
+        "For a version X.Y.Z of mitto, the complete source of its library and of its Page\n"
+        "program is in two parts:\n\n"
+        f"- the tag vX.Y.Z of {SOURCE}, which holds mitto's own code,\n"
+        "  these files among it, and the scripts that build the two;\n"
+        "- the source export of Chromium that tools/workspace/source_export.json names at\n"
+        "  that tag, which holds the files of Chromium that the build reads. For the\n"
+        "  version that this file comes with, these are its URL and its SHA-256:\n"
+        f"  {EXPORT_URL}\n"
+        f"  {EXPORT_SHA256}\n\n"
+        "The GitHub release of mitto X.Y.Z,\n"
+        f"{SOURCE}/releases/tag/vX.Y.Z, carries that source export beside\n"
+        "the wheels. docs/building.md at the tag says how to build the library and the\n"
+        "Page program from the two parts, so that whoever has them can change these files\n"
+        "and build the two again.\n\n"
+        "Written offer: for at least three years after mitto X.Y.Z is published, mitto's\n"
+        "maintainers will give anyone who has a wheel of it a copy of this complete\n"
+        "source, for no more than what it costs to make and send the copy. Ask for it in\n"
+        f"an issue at {SOURCE}/issues.\n"
+    )
+
+
+def test_the_notices_name_the_pinned_source_export(tmp_path: Path) -> None:
+    files = [ported(tmp_path, "native/a.cc", LGPL)]
+    other = f"https://example.com/elsewhere/{PurePosixPath(EXPORT_URL).name}"
+
+    text = notices.ported_notices(record({LGPL_FILE: LGPL_TEXT}), files, with_source(tmp_path, other, "f" * 64))
+
+    assert f"\n  {other}\n  {'f' * 64}\n" in text
+
+
+def test_the_source_of_the_lgpl_s_code_needs_the_repository_and_the_pin(tmp_path: Path) -> None:
+    files = [ported(tmp_path, "native/a.cc", LGPL)]
+
+    with pytest.raises(notices.NoticesError, match="the pin of the source export cannot be read"):
+        notices.ported_notices(record({LGPL_FILE: LGPL_TEXT}), files, tmp_path)
+
+
+def test_a_file_under_the_lgpl_that_the_notices_do_not_list_is_named(tmp_path: Path) -> None:
+    files = [ported(tmp_path, "native/a.cc", LGPL), ported(tmp_path, "native/b.cc", APPLE)]
+    text = notices.ported_notices(record({LGPL_FILE: LGPL_TEXT}), files, with_source(tmp_path))
+    files += [ported(tmp_path, "native/c.cc", LGPL)]
+    ported(tmp_path, "native/b.cc", APPLE, LGPL)
+
+    assert notices.lgpl_problems(text, files, tmp_path) == [
+        "native/b.cc carries a notice of the LGPL, but the notices do not list it",
+        "native/c.cc carries a notice of the LGPL, but the notices do not list it",
+    ]
+    fresh = notices.ported_notices(record({LGPL_FILE: LGPL_TEXT}), files, tmp_path)
+    assert notices.lgpl_problems(fresh, files, tmp_path) == []
+
+
+def test_a_listed_file_without_a_notice_of_the_lgpl_is_named(tmp_path: Path) -> None:
+    files = [ported(tmp_path, "native/a.cc", LGPL), ported(tmp_path, "native/b.cc", LGPL)]
+    text = notices.ported_notices(record({LGPL_FILE: LGPL_TEXT}), files, with_source(tmp_path))
+    ported(tmp_path, "native/b.cc", APPLE)
+
+    assert notices.lgpl_problems(text, files, tmp_path) == [
+        "native/b.cc is listed under the LGPL, but carries no notice of it"
+    ]
+
+
+def test_notices_of_another_source_export_than_the_pinned_one_are_named(tmp_path: Path) -> None:
+    files = [ported(tmp_path, "native/a.cc", LGPL)]
+    text = notices.ported_notices(record({LGPL_FILE: LGPL_TEXT}), files, with_source(tmp_path))
+    url = EXPORT_URL.replace("-2.tar.xz", "-3.tar.xz")
+    with_source(tmp_path, url, "f" * 64)
+
+    assert notices.lgpl_problems(text, files, tmp_path) == [
+        f"the notices do not name {'f' * 64}, of the source export that tools/workspace/source_export.json pins",
+        f"the notices do not name {url}, of the source export that tools/workspace/source_export.json pins",
+    ]
+
+
+def test_notices_without_the_part_on_the_lgpl_are_named_once_a_file_is_under_it(tmp_path: Path) -> None:
+    files = [ported(tmp_path, "native/a.cc", APPLE)]
+    text = notices.ported_notices(record(), files, with_source(tmp_path))
+
+    assert notices.LGPL_TITLE not in text
+    assert notices.lgpl_problems(text, files, tmp_path) == []
+    assert notices.lgpl_problems(text, [*files, ported(tmp_path, "native/b.cc", LGPL)], tmp_path) == [
+        f"the notices have no part '{notices.LGPL_TITLE}'"
+    ]
+
+
+def test_the_notices_list_every_file_under_the_lgpl_and_where_its_source_is() -> None:
+    problems = notices.lgpl_problems(notices.NOTICES_FILE.read_text(encoding="utf-8"), upstream.port_files())
+
+    assert problems == [], (
+        f"{notices.NOTICES_FILE.name} does not list the files under the LGPL, or where their source is, as the ported "
+        "files and tools/workspace/source_export.json have them; run `uv run python -m tools.workspace.notices ported`:"
+        "\n" + "\n".join(problems)
+    )
 
 
 def test_the_notices_hold_every_notice_of_a_ported_file() -> None:

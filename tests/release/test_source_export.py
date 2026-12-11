@@ -1,4 +1,4 @@
-"""Tests of reading which files the source export holds, from archives made here."""
+"""Tests of reading which files the source export holds, and of saving it for a release, from archives made here."""
 
 import hashlib
 import io
@@ -8,7 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from tools.release.source_export import ExportError, SourceExport, pinned_export, read_export
+from tools.release.source_export import ExportError, SourceExport, pinned_export, read_export, save_pinned_export
+
+RELEASES = "https://example.test/mitto/releases/download/chromium-157.0.8103.39"
 
 
 def archive(*names: str, links: tuple[str, ...] = ()) -> bytes:
@@ -79,3 +81,64 @@ def test_a_download_that_is_not_the_pinned_archive_is_an_error(tmp_path: Path) -
 
     with pytest.raises(ExportError, match="not 0000"):
         pinned_export(lambda _url: archive("chromium-157.0.8103.39/export.json"), pin)
+
+
+def pinned(tmp_path: Path, body: bytes, name: str = "mitto-chromium-157.0.8103.39-5.tar.xz") -> Path:
+    """Write a pin of this archive, at a URL that ends in this name, and return the pin's path."""
+    pin = tmp_path / "source_export.json"
+    pin.write_text(json.dumps({"url": f"{RELEASES}/{name}", "sha256": hashlib.sha256(body).hexdigest()}))
+    return pin
+
+
+def test_the_pinned_export_is_saved_for_the_release_under_the_name_of_its_asset(tmp_path: Path) -> None:
+    body = archive("chromium-157.0.8103.39/export.json", "chromium-157.0.8103.39/src/DEPS")
+    asked: list[str] = []
+
+    def fetch(url: str) -> bytes:
+        asked.append(url)
+        return body
+
+    path = save_pinned_export(fetch, tmp_path / "assets", "157.0.8103.39", pinned(tmp_path, body))
+
+    assert path == tmp_path / "assets" / "mitto-chromium-157.0.8103.39-5.tar.xz"
+    assert path.read_bytes() == body
+    assert asked == [f"{RELEASES}/mitto-chromium-157.0.8103.39-5.tar.xz"]
+
+
+def test_the_first_export_of_a_build_is_saved_too(tmp_path: Path) -> None:
+    body = archive("chromium-157.0.8103.39/export.json", "chromium-157.0.8103.39/src/DEPS")
+    pin = pinned(tmp_path, body, "mitto-chromium-157.0.8103.39.tar.xz")
+
+    path = save_pinned_export(lambda _url: body, tmp_path / "assets", "157.0.8103.39", pin)
+
+    assert path.name == "mitto-chromium-157.0.8103.39.tar.xz"
+
+
+def test_a_download_that_is_not_the_pinned_archive_is_not_saved(tmp_path: Path) -> None:
+    body = archive("chromium-157.0.8103.39/export.json", "chromium-157.0.8103.39/src/DEPS")
+    pin = pinned(tmp_path, body)
+
+    with pytest.raises(ExportError, match="has SHA-256"):
+        save_pinned_export(lambda _url: body + b"\0", tmp_path / "assets", "157.0.8103.39", pin)
+    assert not (tmp_path / "assets").exists()
+
+
+def test_an_export_of_another_build_than_the_engine_s_is_not_saved(tmp_path: Path) -> None:
+    body = archive("chromium-157.0.8103.38/export.json", "chromium-157.0.8103.38/src/DEPS")
+    pin = pinned(tmp_path, body, "mitto-chromium-157.0.8103.38.tar.xz")
+
+    with pytest.raises(ExportError, match=r"an export of Chromium 157\.0\.8103\.38, and the engine is built from"):
+        save_pinned_export(lambda _url: body, tmp_path / "assets", "157.0.8103.39", pin)
+    assert not (tmp_path / "assets").exists()
+
+
+@pytest.mark.parametrize(
+    "name", ["export.tar.xz", "mitto-chromium-157.0.8103.38.tar.xz", "mitto-chromium-157.0.8103.39-a.tar.xz", ""]
+)
+def test_a_pin_whose_url_does_not_name_an_export_of_the_build_is_not_saved(tmp_path: Path, name: str) -> None:
+    body = archive("chromium-157.0.8103.39/export.json", "chromium-157.0.8103.39/src/DEPS")
+    pin = pinned(tmp_path, body, name)
+
+    with pytest.raises(ExportError, match=r"does not end in mitto-chromium-157\.0\.8103\.39\.tar\.xz or"):
+        save_pinned_export(lambda _url: body, tmp_path / "assets", "157.0.8103.39", pin)
+    assert not (tmp_path / "assets").exists()
