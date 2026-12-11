@@ -5,6 +5,7 @@ that the repository has, with a CHANGELOG.md of their own where they need an ent
 network.
 """
 
+import json
 import re
 import shutil
 import subprocess
@@ -19,6 +20,8 @@ from tools.release.publish import PublishError, dry_run_version, project_version
 REPOSITORY = Path(__file__).parents[2]
 PYPROJECT = Path("pyproject.toml")
 CHROMIUM_TAG = Path("tools/workspace/chromium_tag")
+SOURCE_EXPORT = Path("tools/workspace/source_export.json")
+RELEASE_WORKFLOW = Path(".github/workflows/release.yml")
 BASELINES = Path("tests/baselines")
 CHANGELOG = Path("CHANGELOG.md")
 SOURCE = "https://github.com/darionxt/mitto"
@@ -28,9 +31,15 @@ ENGINE = next(release for release, persona in WINDOWS_PERSONAS.items() if person
 
 @pytest.fixture
 def tree(tmp_path: Path) -> Path:
-    """Return a copy of what the checks and the notes read: pyproject.toml, the engine's tag, each Baseline's note and
-    CHANGELOG.md."""
-    paths = [PYPROJECT, CHROMIUM_TAG, CHANGELOG, *(BASELINES / release / "chrome.txt" for release in WINDOW)]
+    """Return a copy of what the checks and the notes read: pyproject.toml, the engine's tag, the pin of the source
+    export, each Baseline's note and CHANGELOG.md."""
+    paths = [
+        PYPROJECT,
+        CHROMIUM_TAG,
+        SOURCE_EXPORT,
+        CHANGELOG,
+        *(BASELINES / release / "chrome.txt" for release in WINDOW),
+    ]
     for path in paths:
         (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(REPOSITORY / path, tmp_path / path)
@@ -106,6 +115,34 @@ def test_the_notes_name_the_supported_window_and_the_engine_release(tree: Path) 
     assert "Install it on macOS on arm64, Linux on x86_64 or Windows on x64, with Python 3.12 or later:\n" in notes
     assert "pip install mitto==0.9.0\n" in notes
     assert "https://github.com/darionxt/mitto/blob/v0.9.0/docs/building.md#build-a-wheel" in notes
+
+
+def test_the_notes_name_the_source_export_that_the_release_carries(tree: Path) -> None:
+    with_changelog(tree, "## 0.9.0\n\nA change.\n")
+    url = "https://example.test/releases/download/chromium-1.0.0.1/mitto-chromium-1.0.0.1-2.tar.xz"
+    (tree / SOURCE_EXPORT).write_text(json.dumps({"url": url, "sha256": "0" * 64}), encoding="utf-8")
+
+    notes = release_notes("0.9.0", tree)
+
+    assert (
+        "`mitto-chromium-1.0.0.1-2.tar.xz` is the source export of Chromium that the wheels are built from: with this "
+        "tag, it is the complete source of the code under the LGPL that their `THIRD_PARTY_NOTICES` lists "
+        f"([building.md]({SOURCE}/blob/v0.9.0/docs/building.md#the-source-of-the-code-under-the-lgpl)). "
+        "`SHA256SUMS` holds the SHA-256 of each file.\n"
+    ) in notes
+
+
+def test_the_github_release_carries_the_source_export_that_the_first_job_checks() -> None:
+    """The first job fetches and checks it before anything builds, and the job of the GitHub release puts it beside
+    the wheels and the symbols archives, in the sums too."""
+    workflow = (REPOSITORY / RELEASE_WORKFLOW).read_text(encoding="utf-8")
+    jobs = dict(re.findall(r"(?ms)^  ([a-z-]+):\n(.*?)(?=^  [a-z-]+:\n|\Z)", workflow.partition("\njobs:\n")[2]))
+
+    assert 'run: uv run python -m tools.release source-export "$RUNNER_TEMP/source-export"\n' in jobs["check"]
+    assert "name: source-export\n          path: ${{ runner.temp }}/source-export/*.tar.xz\n" in jobs["check"]
+    assert "name: source-export\n          path: assets\n" in jobs["github-release"]
+    assert 'test "$(wc -l < SHA256SUMS)" -eq 7\n' in jobs["github-release"]
+    assert "assets/*" in jobs["github-release"]
 
 
 def test_the_notes_name_the_build_of_each_persona(tree: Path) -> None:

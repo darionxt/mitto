@@ -6,6 +6,7 @@ hold its entry in CHANGELOG.md, which says what changes for callers, as docs/rel
 request has gathered the files of changelog.d into it.
 """
 
+import json
 import re
 import tomllib
 from pathlib import Path
@@ -14,6 +15,7 @@ from urllib.parse import urljoin
 
 from mitto._persona import ENGINE_RELEASE_PERSONA, WINDOWS_PERSONAS
 from tools.release.changelog import CHANGELOG, CHANGES_DIRECTORY, ChangelogError, change_files, entries
+from tools.release.source_export import asset_name
 from tools.release.window import recorded_build
 
 __all__ = ["REPOSITORY", "PublishError", "dry_run_version", "project_version", "release_notes", "tag_version"]
@@ -22,6 +24,7 @@ REPOSITORY = Path(__file__).parents[2]
 
 _PYPROJECT = Path("pyproject.toml")
 _CHROMIUM_TAG = Path("tools/workspace/chromium_tag")
+_SOURCE_EXPORT = Path("tools/workspace/source_export.json")
 _BASELINES = Path("tests/baselines")
 
 _NUMBER = r"(?:0|[1-9][0-9]*)"
@@ -104,7 +107,9 @@ def release_notes(version: str, root: Path = REPOSITORY) -> str:
         builds[release] = build
     at_tag = f"{_project(root)['urls']['Source']}/blob/v{version}/"
     building = urljoin(at_tag, "docs/building.md#build-a-wheel")
+    lgpl = urljoin(at_tag, "docs/building.md#the-source-of-the-code-under-the-lgpl")
     changelog = urljoin(at_tag, CHANGELOG.as_posix())
+    source_export = asset_name(json.loads((root / _SOURCE_EXPORT).read_text(encoding="utf-8"))["url"])
 
     # GitHub shows each line of a release's notes on a line of its own, so a paragraph is one line.
     paragraphs = [
@@ -117,7 +122,9 @@ def release_notes(version: str, root: Path = REPOSITORY) -> str:
         f"```bash\npip install mitto=={version}\n```",
         "The wheels here are the ones on PyPI. Each symbols archive holds what stripping removed from the library in "
         "the wheel of the same name, to turn an address from a crash report into a function name "
-        f"([building.md]({building})). `SHA256SUMS` holds the SHA-256 of each file.",
+        f"([building.md]({building})). `{source_export}` is the source export of Chromium that the wheels are built "
+        "from: with this tag, it is the complete source of the code under the LGPL that their `THIRD_PARTY_NOTICES` "
+        f"lists ([building.md]({lgpl})). `SHA256SUMS` holds the SHA-256 of each file.",
     ]
     return "\n\n".join(paragraphs) + "\n"
 
