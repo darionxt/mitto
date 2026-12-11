@@ -4062,6 +4062,42 @@ def test_a_release_of_a_body_that_the_page_no_longer_holds_goes_unheard(session:
     assert session.refusal() == f"a release of Cache put body {body + 1}, which no put holds"
 
 
+def test_a_page_hears_a_put_body_release_while_the_back_forward_cache_keeps_its_document(session: _Session) -> None:
+    # Chrome's browser reads a put's blob and lets it go whatever its frame does, so the Page answers a request for a
+    # body of a document that the back/forward cache keeps, and hears its release, before any restore.
+    session.start()
+    _loaded(session, _SECURE_URL)
+    _open_cache(session, 1)
+    session.send(_EVALUATE, struct.pack("<Q", 2) + b"c.put('/a', new Response('abcd')); 1")
+    batch = None
+    evaluated = False
+    while batch is None or not evaluated:
+        message_type, payload = session.receive()
+        if message_type == _CACHE_STORAGE:
+            assert payload[:9] == _DOCUMENT + bytes([_CACHE_BATCH]), payload[:9]
+            batch = payload[9:]
+        elif message_type == _EVALUATED:
+            assert struct.unpack("<QB", payload[:9]) == (2, 0), payload
+            evaluated = True
+    (body,) = struct.unpack_from("<Q", batch, len(batch) - 8)
+    navigation = _run_for_request(session, 3, "location.href = '/next'; 'set'")
+    _respond(session, navigation, "https://www.example.test/next", "text/html", navigation=True)
+    _body(session, navigation, b"<link rel=icon href='data:,'><title>Next</title>")
+    while (message := session.receive())[0] != _DOCUMENT_STORED:
+        pass
+    assert message[1] == _DOCUMENT
+    _end(session, navigation)
+    while session.receive()[0] != _LOADED:
+        pass
+
+    _put_body_wanted(session, body, 2)
+    assert _cache_call(session, _CACHE_BODY_PART) == struct.pack("<Q", body) + b"ab"
+    _put_body_released(session, body)
+    _put_body_wanted(session, body, 1)
+    assert _nothing_comes(session)
+    assert session.evaluate("1 + 1", call=4) == (False, "2")
+
+
 def test_about_blank_is_no_secure_context_so_it_has_no_credentials(session: _Session) -> None:
     # The Page's first document is a tab's about:blank, whose opaque origin is not potentially trustworthy, so Web IDL's
     # [SecureContext] leaves out navigator.credentials, caches and the rest, as Chrome 157 does for a new tab.
