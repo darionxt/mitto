@@ -1,0 +1,1 @@
+- A Page, whose API stays private, fires `pagereveal` in a frame's srcdoc and about:blank documents, those that a navigation or a traversal commits and a new frame's synchronous about:blank, as Chrome 157 does, where they got none.
