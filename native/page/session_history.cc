@@ -276,6 +276,14 @@ SessionHistory::FramesToNavigate SessionHistory::FramesToNavigateTo(
     return to.entry->item().document_sequence_number ==
            from.entry->item().document_sequence_number;
   };
+  // A frame's entry stays within its document only of the origin of the
+  // document there now too, which the frame's current entry holds, as the
+  // controller compares it with the last committed origin of the frame.
+  const auto same_frame_document = [&same_document](const Node& to,
+                                                    const Node& from) {
+    return same_document(to, from) &&
+           to.entry->origin().IsSameOriginWith(from.entry->origin());
+  };
   if (target.entry->item().item_sequence_number !=
       current.entry->item().item_sequence_number) {
     result.root = true;
@@ -288,9 +296,9 @@ SessionHistory::FramesToNavigate SessionHistory::FramesToNavigateTo(
   // frames of one that stays in its document are compared too, as
   // FindFramesToNavigate() goes on below a same-document load, while those of
   // one that loads another document go with it.
-  const auto compare = [&result, &same_document](const Node& to,
-                                                 const Node& from,
-                                                 const auto& self) -> void {
+  const auto compare = [&result, &same_frame_document](
+                           const Node& to, const Node& from,
+                           const auto& self) -> void {
     for (const Node& child : to.children) {
       const auto found =
           std::ranges::find(from.children, child.frame_id, &Node::frame_id);
@@ -300,7 +308,7 @@ SessionHistory::FramesToNavigate SessionHistory::FramesToNavigateTo(
       if (child.entry->item().item_sequence_number !=
           found->entry->item().item_sequence_number) {
         result.frames.emplace_back(child.frame_id, child.entry);
-        if (!same_document(child, *found)) {
+        if (!same_frame_document(child, *found)) {
           continue;
         }
       }

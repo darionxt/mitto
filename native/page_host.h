@@ -325,6 +325,37 @@ class PageEvents : public base::RefCountedThreadSafe<PageEvents> {
   uint64_t dropped_reports_ GUARDED_BY(lock_) = 0;
 };
 
+// A frame's document's history bases, the URLs that the URLs of its entries
+// come from: the URL that it committed at and each that document.open() gave
+// it, one of each class of URL that CanChangeToUrlForHistoryApi() lets it take
+// within itself, each kept as far as its class needs, such as an HTTP URL's
+// origin. The documents of its document sequence share them, those
+// that traversals make again under its entries and one that a reload or a
+// replace of its URL makes, and so do the records of each, as Chrome's entries
+// of one document share its document sequence number, whichever of those
+// documents document.open() gave a URL.
+struct HistoryBases final : public base::RefCounted<HistoryBases> {
+  // One of them: what its class needs of a URL, and the origin of the
+  // document that it came from, for which alone it counts.
+  struct Base {
+    GURL url;
+    url::Origin origin;
+  };
+
+  // Those of a document of `origin` that committed at `committed_url`, which
+  // they keep unless it passes kMaxHistoryBaseBytes alone, as the document
+  // keeps it too (Context::committed_url).
+  HistoryBases(const GURL& committed_url, const url::Origin& origin);
+
+  std::vector<Base> bases;
+  // The bytes of their URLs, which kMaxHistoryBaseBytes bounds.
+  size_t bytes = 0;
+
+ private:
+  friend class base::RefCounted<HistoryBases>;
+  ~HistoryBases();
+};
+
 // One Page, on the network thread, where its Session owns it until the Page
 // closes or the Session goes. Its events go into its PageEvents, and each lists
 // the Page's handle in the Session's ReadyRequests, beside its requests.
@@ -408,6 +439,16 @@ class PageHost final : public PageChannel::Delegate {
     // A document's URL as it was before document.open() gave it another,
     // until a navigation within the document commits one.
     std::optional<GURL> url_before_open;
+    // A frame's document's URL as it committed, in whose class lie the URLs
+    // of the entries that it made before document.open() gave it another,
+    // which its history bases may not hold, such as for one that a traversal
+    // made again at another URL than the record's, as upgrade-insecure-
+    // requests gives its request.
+    GURL committed_url;
+    // A frame's document's history bases. None for an error page's, and for
+    // the top-level document's, whose entries MayHaveAboutBlankEntry()
+    // covers.
+    scoped_refptr<HistoryBases> history_bases;
     // For a replacement, the first document whose place a replacement took,
     // through any replacements since: the one document that Chrome's browser
     // counts them all as, since it hears of no navigation of a replacement.
@@ -1216,6 +1257,14 @@ class PageHost final : public PageChannel::Delegate {
     // document, before the response's own.
     std::optional<network::ContentSecurityPolicy> required_csp;
     bool blanket = false;
+    // Whether it is a traversal's, which repeats a record's navigation.
+    bool traversal = false;
+    // For a traversal's, the history bases of the document whose record it
+    // named, which its document shares, unless a redirect took it elsewhere.
+    scoped_refptr<HistoryBases> history_bases;
+    // Whether a redirect took a traversal's elsewhere, where the Page makes
+    // its document a new document sequence, with history bases of its own.
+    bool traversal_redirected = false;
   };
   std::map<uint64_t, FrameNavigationResponse> frame_navigation_responses_;
   // The errors that the console of the error page that commits in place of a
@@ -1251,8 +1300,10 @@ class PageHost final : public PageChannel::Delegate {
     std::optional<network::ContentSecurityPolicy> required_csp;
     // Whether a traversal to the entry of a document that the Page made
     // started it (type 72 of kind 7), from what the library kept of that
-    // document, whose source the new one has.
+    // document, whose source the new one has, and its history bases, which
+    // the new one shares.
     bool traversal = false;
+    scoped_refptr<HistoryBases> history_bases;
   };
   std::map<uint64_t, AboutBlankNavigation> about_blank_navigations_;
   // The responses of the scripts of workers that the Page has and has not
@@ -1368,6 +1419,9 @@ class PageHost final : public PageChannel::Delegate {
     PageRequestKind kind = PageRequestKind::kIframe;
     // Whether the bound let go of one of `same_document_urls`.
     bool same_document_urls_dropped = false;
+    // A frame's document's history bases, which the document that a
+    // traversal to its entry makes again shares.
+    scoped_refptr<HistoryBases> history_bases;
     // For a frame's document that the Page made without the network, an
     // about:blank's, a data: URL's or a blob: URL's, what a traversal to its
     // entry (type 72 of kind 7) commits a document with again, as Chrome's
