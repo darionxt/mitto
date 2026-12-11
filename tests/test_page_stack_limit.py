@@ -82,53 +82,62 @@ AT_THE_LIMIT = {
         "value: 0|true|true|true|none|0",
     ),
     "the first read of an interface object at the stack limit gives it, with its prototype chain": (
-        "let out = 'unreached'; const f = () => { try { f(); } catch { out = typeof HTMLMeterElement; } }; f();"
-        " return [out, Object.getPrototypeOf(HTMLMeterElement) === HTMLElement,"
+        "let out = 'unreached'; let caught = 0;"
+        " const f = () => { try { f(); } catch { caught++; out = typeof HTMLMeterElement; } }; f();"
+        " return [out, caught, Object.getPrototypeOf(HTMLMeterElement) === HTMLElement,"
         " Object.getPrototypeOf(HTMLMeterElement.prototype) === HTMLElement.prototype,"
         " Object.getOwnPropertyDescriptor(window, 'HTMLMeterElement').value === HTMLMeterElement,"
         " document.createElement('meter') instanceof HTMLMeterElement].join('|')",
-        "value: function|true|true|true|true",
+        "value: function|1|true|true|true|true",
     ),
     "an interface object whose ancestors no script read yet is made with theirs at the stack limit": (
-        "let out = 'unreached'; const f = () => { try { f(); } catch { out = typeof SVGFEDropShadowElement; } }; f();"
-        " return [out, Object.getPrototypeOf(SVGFEDropShadowElement) === SVGElement,"
+        "let out = 'unreached'; let caught = 0;"
+        " const f = () => { try { f(); } catch { caught++; out = typeof SVGFEDropShadowElement; } }; f();"
+        " return [out, caught, Object.getPrototypeOf(SVGFEDropShadowElement) === SVGElement,"
         " Object.getPrototypeOf(SVGElement) === Element, typeof SVGFEDropShadowElement.prototype.setStdDeviation]"
         ".join('|')",
-        "value: function|true|true|function",
+        "value: function|1|true|true|function",
     ),
     # MIDIInputMap has no class in the Runtime, and its @@iterator goes on its prototype for each context.
     "an interface object of a secure context with members for each context is made at the stack limit": (
-        "let out = 'unreached'; const f = () => { try { f(); } catch { out = typeof MIDIInputMap; } }; f();"
-        " return [out, MIDIInputMap.prototype[Symbol.iterator] === MIDIInputMap.prototype.entries,"
+        "let out = 'unreached'; let caught = 0;"
+        " const f = () => { try { f(); } catch { caught++; out = typeof MIDIInputMap; } }; f();"
+        " return [out, caught, MIDIInputMap.prototype[Symbol.iterator] === MIDIInputMap.prototype.entries,"
         " Object.getOwnPropertyNames(MIDIInputMap.prototype).length].join('|')",
-        "value: function|true|8",
+        "value: function|1|true|8",
     ),
     "the first wrapper of an interface made at the stack limit has its interface's prototype": (
-        "let element; let out = 'unreached';"
-        " const f = () => { try { f(); } catch {"
+        "let element; let out = 'unreached'; let caught = 0;"
+        " const f = () => { try { f(); } catch { caught++;"
         " try { element = document.createElement('output'); out = 'made'; } catch (e) { out = 'threw ' + e.name; } } };"
         " f();"
-        " return [out, Object.prototype.toString.call(element),"
+        " return [out, caught, Object.prototype.toString.call(element),"
         " Object.getPrototypeOf(element) === HTMLOutputElement.prototype, element.constructor === HTMLOutputElement]"
         ".join('|')",
-        "value: made|[object HTMLOutputElement]|true|true",
+        "value: made|1|[object HTMLOutputElement]|true|true",
     ),
     "the first read of a factory function at the stack limit gives it": (
-        "let out = 'unreached'; const f = () => { try { f(); } catch { out = typeof Audio; } }; f();"
-        " return [out, Audio === Audio, Audio.prototype === HTMLAudioElement.prototype,"
+        "let out = 'unreached'; let caught = 0;"
+        " const f = () => { try { f(); } catch { caught++; out = typeof Audio; } }; f();"
+        " return [out, caught, Audio === Audio, Audio.prototype === HTMLAudioElement.prototype,"
         " new Audio() instanceof HTMLAudioElement, Audio.name, Audio.length].join('|')",
-        "value: function|true|true|true|Audio|0",
+        "value: function|1|true|true|true|Audio|0",
     ),
     "the first read of a namespace at the stack limit gives it": (
-        "let out = 'unreached'; const f = () => { try { f(); } catch { out = typeof CSS; } }; f();"
-        " return [out, typeof CSS.supports, CSS.supports('color: red'), Object.prototype.toString.call(CSS)].join('|')",
-        "value: object|function|true|[object CSS]",
+        "let out = 'unreached'; let caught = 0;"
+        " const f = () => { try { f(); } catch { caught++; out = typeof CSS; } }; f();"
+        " return [out, caught, typeof CSS.supports, CSS.supports.length, Object.prototype.toString.call(CSS)].join('|')",
+        "value: object|1|function|1|[object CSS]",
     ),
-    "an ErrorEvent made at the stack limit is made": (
-        "let out = 'unreached';"
-        " const f = () => { try { f(); } catch { out = new ErrorEvent('x', { message: 'm' }).message; } }; f();"
-        " return [out, new ErrorEvent('y').type].join('|')",
-        "value: m|y",
+    # V8 checks the stack as it pushes the arguments of a `new`, so how many catches out the construction runs depends on
+    # where the limit falls in the frame: Chrome took 5 catches here, 1 without the read, and 6 without `out =` and
+    # `.message` as well.
+    "the first read of ErrorEvent at the stack limit gives it, and an ErrorEvent is made": (
+        "let out = 'unreached'; let first = 'unreached'; let caught = 0;"
+        " const f = () => { try { f(); } catch { caught++; if (caught === 1) first = typeof ErrorEvent;"
+        " out = new ErrorEvent('x', { message: 'm' }).message; } }; f();"
+        " return [first, out, new ErrorEvent('y').type].join('|')",
+        "value: function|m|y",
     ),
     "a RangeError that nothing catches is reported once the stack has unwound": (
         "setTimeout(() => { const g = () => g(); g(); }); await tick(); await tick(); return reported.join(';')",
@@ -136,11 +145,12 @@ AT_THE_LIMIT = {
     ),
     "a frame's factory function and interface object read first at the stack limit are the frame's": (
         "const frame = document.createElement('iframe'); document.body.append(frame); const w = frame.contentWindow;"
-        " let out = 'unreached'; const f = () => { try { f(); } catch { out = typeof w.Option; } }; f();"
-        " return [out, w.Option !== Option, w.Option === w.Option, new w.Option() instanceof w.HTMLOptionElement,"
+        " let out = 'unreached'; let caught = 0;"
+        " const f = () => { try { f(); } catch { caught++; out = typeof w.Option; } }; f();"
+        " return [out, caught, w.Option !== Option, w.Option === w.Option, new w.Option() instanceof w.HTMLOptionElement,"
         " new w.Option() instanceof HTMLOptionElement, w.Option.prototype === w.HTMLOptionElement.prototype,"
         " Object.getPrototypeOf(w.HTMLOptionElement) === w.HTMLElement].join('|')",
-        "value: function|true|true|true|false|true|true",
+        "value: function|1|true|true|true|false|true|true",
     ),
     # The worker's own listener cannot run at that depth, so the error goes on to the Worker object's error event.
     "a worker that reads an interface object and reports an error at the stack limit goes on": (
