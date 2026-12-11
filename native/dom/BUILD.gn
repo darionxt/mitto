@@ -640,6 +640,8 @@ source_set("dom") {
     "option_list.h",
     "origin.cc",
     "origin.h",
+    "page_animator.cc",
+    "page_animator.h",
     "page_dismissal_scope.cc",
     "page_dismissal_scope.h",
     "page_interfaces.cc",

@@ -52,12 +52,14 @@
 //
 // The animation frame callbacks of a window's context: requestAnimationFrame(),
 // webkitRequestAnimationFrame() and cancelAnimationFrame() as Chrome runs
-// them. A callback runs in the next frame that the event loop begins, with the
-// frame's time on the document's clock, coarsened, and every callback of a
-// frame gets the same time. A callback asked for in a frame runs in the next.
-// Events that the DOM queues for a frame, such as a dialog's close, fire in it
-// before the callbacks. The Page lays nothing out, so these are the only
-// rendering steps that its frames run.
+// them. A callback runs in the next frame that the page's animator begins,
+// with the frame's time on the document's clock, coarsened, and every
+// callback of a frame gets the same time. A callback asked for in a frame runs
+// in the next. Events that the DOM queues for a frame, such as a dialog's
+// close, fire in it before the callbacks, pagereveal first. The Page lays
+// nothing out, so these are the only rendering steps that its frames run. A
+// window with no frame, the program's given a script, asks the event loop for
+// its frames itself.
 //
 // A dedicated worker's, as Blink's WorkerAnimationFrameProvider runs them,
 // runs all of a frame's callbacks in one microtask, each with the frame's time
@@ -90,6 +92,7 @@ namespace mitto {
 
 class Event;
 class EventTarget;
+class PageAnimator;
 
 class AnimationFrameController {
  public:
@@ -139,14 +142,46 @@ class AnimationFrameController {
   void Freeze() { frozen_ = true; }
   void Resume();
 
+  // What the page's animator asks of a window's controller.
+  bool IsFrozen() const { return frozen_; }
+  bool LifecycleUpdatesDeferred() const { return lifecycle_updates_deferred_; }
+  bool CanBeginFrames() const {
+    return !frozen_ && !lifecycle_updates_deferred_;
+  }
+  // HasScheduledFrameTasks(): whether a callback, an event or post-lifecycle
+  // steps wait for a frame.
+  bool HasScheduledFrameTasks() const {
+    return !callbacks_.empty() || !events_.empty() ||
+           !post_lifecycle_steps_.empty();
+  }
+  base::WeakPtr<AnimationFrameController> GetWeakPtr() {
+    return weak_factory_.GetWeakPtr();
+  }
+  // The steps of a frame, each of which the animator runs for every document
+  // before the next. The document's animation clock takes the frame's time.
+  void UpdateAnimationTime(base::TimeTicks frame_time);
+  // ScriptedAnimationController::DispatchEvents() with a filter: the events
+  // of `step` that wait now fire, and the rest wait on.
+  enum class EventStep {
+    kPageReveal,
+    // Those of no other step, such as a dialog's close.
+    kOther,
+  };
+  void DispatchEvents(EventStep step);
+  void RunFrameCallbacks();
+  void RunPostLifecycleSteps();
+
  private:
   struct FrameCallback;
   struct QueuedEvent;
   struct WorkerFrame;
 
+  // The animator of the page of the window's frame, or null for a worker's
+  // controller and a window with no frame.
+  PageAnimator* GetPageAnimator() const;
   void ScheduleAnimationIfNeeded();
+  // A frame that this controller asked the event loop for itself.
   void ServiceScriptedAnimations(base::TimeTicks frame_time);
-  void DispatchEvents();
   void ExecuteFrameCallbacks(double high_res_now_ms,
                              double high_res_now_ms_legacy);
   // The microtask of a worker's frame.
@@ -165,8 +200,10 @@ class AnimationFrameController {
   bool frame_requested_ = false;
   bool lifecycle_updates_deferred_ = false;
   bool frozen_ = false;
-  // The document's animation clock, from its zero, which never goes back.
+  // The document's animation clock, from its zero, which never goes back,
+  // and that zero, the start of the navigation that loaded it.
   base::TimeDelta animation_time_;
+  base::TimeTicks animation_zero_time_;
   base::WeakPtrFactory<AnimationFrameController> weak_factory_{this};
 };
 
