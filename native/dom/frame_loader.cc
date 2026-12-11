@@ -804,8 +804,10 @@ void StartNavigation(Window& window,
       (frame && !frame->IsNavigationAllowed())) {
     return;
   }
-  // A navigation of the initial about:blank replaces it.
-  if (type == FrameLoadType::kStandard && document.IsInitialEmptyDocument()) {
+  // A navigation of the initial about:blank, or of the one that the first
+  // navigation committed at once, which document.open() has not opened,
+  // replaces it (FrameLoader::IsOnInitialEmptyDocument()).
+  if (type == FrameLoadType::kStandard && document.IsOnInitialEmptyDocument()) {
     type = FrameLoadType::kReplaceCurrentItem;
   }
   if (ShouldPerformFragmentNavigation(document, request, url, type)) {
@@ -1125,8 +1127,11 @@ void UpdateForSameDocumentNavigation(
   const bool was_loading = !window.GetFrame() ||
                            window.GetFrame()->IsLoading() ||
                            window.Navigation()->HoldsProgress();
-  // A new entry of the initial about:blank replaces it.
-  if (type == FrameLoadType::kStandard && document.IsInitialEmptyDocument()) {
+  // A new entry of the initial about:blank, or of the one that the first
+  // navigation committed at once, replaces it, until document.open() opens
+  // it, as the HTML Standard's URL and history update steps have it for a
+  // document whose "is initial about:blank" is true.
+  if (type == FrameLoadType::kStandard && document.IsOnInitialEmptyDocument()) {
     type = FrameLoadType::kReplaceCurrentItem;
   }
   // As Blink's is_history_api_or_app_history_navigation: pushState(),
