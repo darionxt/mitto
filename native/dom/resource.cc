@@ -31,6 +31,8 @@
 //
 // Copyright (C) 2006, 2008 Apple Inc. All rights reserved.
 // Copyright (C) 2009 Google Inc. All rights reserved.
+// Copyright (C) 2006, 2007, 2008 Apple Inc. All rights reserved.
+// Copyright (C) 2009 Torch Mobile, Inc.
 //
 // Redistribution and use in source and binary forms, with or without
 // modification, are permitted provided that the following conditions
@@ -81,6 +83,10 @@
 
 namespace mitto {
 namespace {
+
+// kMaximumLengthOfBOM: how much of a script's body the streamer waits for,
+// which may hold a byte order mark.
+constexpr size_t kMaximumLengthOfBom = 4;
 
 // Whether `feature` is on for the Page, or on, its setting for stable, with
 // no isolate that has the bindings' data.
@@ -280,9 +286,6 @@ bool Resource::ProcessorHoldsResponse() const {
   if (type_ == ResourceType::kFont) {
     return true;
   }
-  // ScriptResource's streamer waits for the first 4 bytes of the body, which
-  // may hold a byte order mark.
-  constexpr size_t kMaximumLengthOfBom = 4;
   if (type_ != ResourceType::kScript) {
     return false;
   }
@@ -291,14 +294,17 @@ bool Resource::ProcessorHoldsResponse() const {
   if (is_module_script_ && !IsSupportedJavaScriptMimeType(mime_type_)) {
     return false;
   }
-  if (body_.size() < kMaximumLengthOfBom) {
-    return true;
-  }
-  // BackgroundJSStreamManager: the encoding of its request, unless its
-  // response's charset or a byte order mark names another, as the script's
-  // decoder takes them, and ScriptStreamer::ConvertEncoding() streams only
-  // UTF-8 and windows-1252, which ISO-8859-1 and US-ASCII name too. For any
-  // other, the streamer lets the response go to Blink while the body loads.
+  // ScriptResource's streamer waits for the first 4 bytes of the body, and
+  // then lets a response of an encoding that V8 does not stream go to Blink
+  // while the body loads.
+  return streamer_takes_encoding_.value_or(true);
+}
+
+bool Resource::StreamerTakesEncoding() const {
+  // The encoding of its request, unless its response's charset or a byte
+  // order mark names another, as the script's decoder takes them, and
+  // ScriptStreamer::ConvertEncoding() streams only UTF-8 and windows-1252,
+  // which ISO-8859-1 and US-ASCII name too.
   const std::unique_ptr<TextResourceDecoder> decoder =
       BuildClassicScriptDecoder(
           charset_,
@@ -331,6 +337,10 @@ void Resource::AppendData(const std::string& bytes) {
   // kDoNotBufferData, and nothing in a Page reads one, so its body goes.
   if (type_ != ResourceType::kTextTrack) {
     body_ += bytes;
+  }
+  if (type_ == ResourceType::kScript && !streamer_takes_encoding_ &&
+      body_.size() >= kMaximumLengthOfBom) {
+    streamer_takes_encoding_ = StreamerTakesEncoding();
   }
   for (ResourceClient* client : clients_.ToVector()) {
     if (client) {

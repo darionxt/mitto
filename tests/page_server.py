@@ -2,6 +2,7 @@
 of each request it gets, in order, so a test can check what the Page sent and in which order."""
 
 import http.server
+import io
 import select
 import socket
 import struct
@@ -66,9 +67,10 @@ class Route:
 class RecordingServer:
     """A local server that records the header lines of each request it gets, in order, by path.
 
-    A path without a route gets a 404 of text. A CORS preflight, an OPTIONS, is refused, and its path recorded in
-    `preflights`. `cut_off` has the path of each response whose body a route held, once for each that the client cut
-    off, closing the connection while the rest of the body was held.
+    It writes a response's head and body at once, but for a body that a route holds or cuts. A path without a route gets
+    a 404 of text. A CORS preflight, an OPTIONS, is refused, and its path recorded in `preflights`. `cut_off` has the
+    path of each response whose body a route held, once for each that the client cut off, closing the connection while
+    the rest of the body was held.
     """
 
     def __init__(self) -> None:
@@ -98,6 +100,12 @@ class RecordingServer:
                     return
                 if route.hold is not None:
                     route.hold.wait(TIMEOUT_SECONDS)
+                split = bool(body) and (fails == "mid-body" or route.body_hold is not None)
+                socket_file = self.wfile
+                whole = io.BytesIO()
+                if not split:
+                    # The head and the body in one write, so that the client has the body as soon as the head.
+                    self.wfile = whole
                 self.send_response(304 if not_modified else route.status)
                 for name, value in route.headers:
                     self.send_header(name, value)
@@ -106,7 +114,7 @@ class RecordingServer:
                 if not not_modified:
                     self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
-                if body and (fails == "mid-body" or route.body_hold is not None):
+                if split:
                     self.wfile.write(body[: len(body) // 2])
                     self.wfile.flush()
                     if fails == "mid-body":
@@ -118,6 +126,9 @@ class RecordingServer:
                     self._hold_body(route.body_hold)
                     body = body[len(body) // 2 :]
                 self.wfile.write(body)
+                if not split:
+                    self.wfile = socket_file
+                    socket_file.write(whole.getvalue())
                 if route.written is not None:
                     route.written.set()
 
