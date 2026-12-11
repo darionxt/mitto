@@ -263,11 +263,13 @@ class ResourceFetcher final : public cppgc::GarbageCollected<ResourceFetcher> {
   // later request does not take, unless it is an unused preload.
   static bool IsRevokedBlob(const Resource& resource);
   void StartLoad(Resource& resource, const FetchParameters& params);
-  // ResourceLoader::Run(): the scheduler lets the fetch of `resource` start.
+  // ResourceLoader::Run(): the scheduler lets the fetch of `resource` start,
+  // `queued` if not at once, as StartLoad() asks for it.
   void RunLoad(Resource& resource,
                FetchRequestData request,
                std::optional<BlobUrlRegistry::Entry> blob,
-               std::unique_ptr<ResourceLoader> loader);
+               std::unique_ptr<ResourceLoader> loader,
+               bool queued);
   // The fetch of `resource` has ended, and lets the load event go if it held
   // it back.
   void LoadFinished(Resource& resource);
@@ -300,6 +302,8 @@ class ResourceFetcher final : public cppgc::GarbageCollected<ResourceFetcher> {
   uint64_t asks_ = 0;
   int boosted_image_count_ = 0;
   ResourceLoadScheduler scheduler_;
+  // The load that StartLoad() asks the scheduler for, while it asks.
+  std::optional<ResourceLoadScheduler::ClientId> starting_load_;
 };
 
 }  // namespace mitto

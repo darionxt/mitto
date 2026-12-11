@@ -61,10 +61,12 @@
 #include <utility>
 #include <vector>
 
+#include "base/auto_reset.h"
 #include "base/functional/bind.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
 #include "base/notreached.h"
+#include "base/strings/string_util.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/bindings/runtime_features.h"
@@ -845,7 +847,6 @@ Resource* ResourceFetcher::RequestUpgradedResource(
                                params.speculative_preload_type !=
                                    SpeculativePreloadType::kNotSpeculative);
   resource->SetIsLinkPreload(params.is_link_preload);
-  resource->SetIsModuleScript(params.module_destination.has_value());
   resource->SetSkipsServiceWorker(params.skip_service_worker);
   resource->SetLastAsked(++asks_);
   resource->SetFetcher(this);
@@ -954,20 +955,24 @@ void ResourceFetcher::StartLoad(Resource& resource,
     }
     blob = PublicUrlManager::Resolve(*document_->DefaultView(), params.url);
   }
+  const base::AutoReset<std::optional<ResourceLoadScheduler::ClientId>>
+      starting(&starting_load_, id);
   scheduler_.Request(
       id,
       base::BindOnce(
           [](const cppgc::WeakPersistent<ResourceFetcher>& self,
+             ResourceLoadScheduler::ClientId id,
              const cppgc::Persistent<Resource>& resource,
              FetchRequestData request,
              std::optional<BlobUrlRegistry::Entry> blob,
              std::unique_ptr<ResourceLoader> loader) {
             if (self) {
               self->RunLoad(*resource, std::move(request), std::move(blob),
-                            std::move(loader));
+                            std::move(loader),
+                            /*queued=*/self->starting_load_ != id);
             }
           },
-          cppgc::WeakPersistent<ResourceFetcher>(this),
+          cppgc::WeakPersistent<ResourceFetcher>(this), id,
           cppgc::Persistent<Resource>(&resource), std::move(request),
           std::move(blob), std::move(loader)),
       params.url.SchemeIsHTTPOrHTTPS()
@@ -979,10 +984,21 @@ void ResourceFetcher::StartLoad(Resource& resource,
 void ResourceFetcher::RunLoad(Resource& resource,
                               FetchRequestData request,
                               std::optional<BlobUrlRegistry::Entry> blob,
-                              std::unique_ptr<ResourceLoader> loader) {
+                              std::unique_ptr<ResourceLoader> loader,
+                              bool queued) {
   Document* const document = document_.Get();
   Window* const window = document ? document->DefaultView() : nullptr;
   const GURL url(request.url);
+  // ScriptTypeForStreamingTask(), as ResourceLoader::RequestAsynchronously()
+  // makes the streamer's factory: a module's, or a preload's that nothing has
+  // taken yet, of a URL whose path ends in .mjs (https://crbug.com/1178198).
+  // ResourceFetcher::RequestResource() marks a preload only once StartLoad()
+  // returns, so only one whose load the scheduler queued is one by now.
+  resource.SetStreamsAsModule(
+      request.is_module ||
+      (queued && resource.IsUnusedPreload() &&
+       base::EndsWith(url.path_piece(), ".mjs",
+                      base::CompareCase::INSENSITIVE_ASCII)));
   if (window && window->HasContext() && url.SchemeIsBlob()) {
     // The browser's BlobURLLoader answers it from the blob, with no request,
     // and one of another origin fails, as the browser's partition check

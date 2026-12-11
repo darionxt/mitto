@@ -291,7 +291,7 @@ bool Resource::ProcessorHoldsResponse() const {
   }
   // BackgroundProcessor::MaybeStartProcessingResponse(): a module script's
   // response whose MIME type is no JavaScript one goes to Blink at once.
-  if (is_module_script_ && !IsSupportedJavaScriptMimeType(mime_type_)) {
+  if (streams_as_module_ && !IsSupportedJavaScriptMimeType(mime_type_)) {
     return false;
   }
   // ScriptResource's streamer waits for the first 4 bytes of the body, and

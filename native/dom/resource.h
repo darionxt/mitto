@@ -275,10 +275,11 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   // has come: BackgroundFontProcessor a font's, and
   // BackgroundResourceScriptStreamer a script's while V8 streams it.
   bool ProcessorHoldsResponse() const;
-  // Whether it is a module script's, of any module type, whose response the
-  // streamer takes only with a JavaScript MIME type.
-  void SetIsModuleScript(bool module_script) {
-    is_module_script_ = module_script;
+  // Whether the streamer takes it as a module, whose response it takes only
+  // with a JavaScript MIME type, as ScriptTypeForStreamingTask() decides when
+  // its load starts.
+  void SetStreamsAsModule(bool streams_as_module) {
+    streams_as_module_ = streams_as_module;
   }
   // Whether its stale revalidation has started, which it has at most once,
   // and what sends it, once the response of a load that allowed a stale
@@ -346,7 +347,7 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   FetchReferrerPolicy referrer_policy_ = FetchReferrerPolicy::kDefault;
   bool is_unused_preload_ = false;
   bool is_link_preload_ = false;
-  bool is_module_script_ = false;
+  bool streams_as_module_ = false;
   // StreamerTakesEncoding() of a script, which the streamer asks once.
   std::optional<bool> streamer_takes_encoding_;
   bool skips_service_worker_ = false;

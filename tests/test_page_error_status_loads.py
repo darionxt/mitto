@@ -5,8 +5,9 @@ Blink's ResourceLoader::DidReceiveResponse() fails such a load as its response r
 before the body, so the entry counts none of the body and a later request of the URL asks the server again. A font's
 response, which BackgroundFontProcessor holds until all of the body has come, reaches it only then, and so does a
 script's whose head BackgroundResourceScriptStreamer holds, one of an http: or https: URL in UTF-8 or windows-1252, and
-of a JavaScript MIME type for a module, while V8 streams the body; a later request takes such a load meanwhile. A script
-in another encoding, which its response or its byte order mark names, reaches it once its first 4 bytes have come.
+of a JavaScript MIME type for a module, or for a preload of a .mjs URL whose load waited for the scheduler, which Blink
+streams as one, while V8 streams the body; a later request takes such a load meanwhile. A script in another encoding,
+which its response or its byte order mark names, reaches it once its first 4 bytes have come.
 
 A local server stands for the page's origin and records each request, and in some cases holds the second half of each
 body until the test lets it go. Such a response says Connection: close, so that //net closes the connection of a request
@@ -108,6 +109,21 @@ LOADS = [
         "/m.js",
         "text/html",
         "Object.assign(document.createElement('script'), {type: 'module', src: url})",
+    ),
+    # A script preload of HTML, of a .mjs URL and of another. The streamer would take the first as a module, which it
+    # does not hold, if the scheduler had queued its load, as Blink marks a preload only once its load has started;
+    # here neither waits, so it holds both as classic scripts.
+    Load(
+        "preload-mjs-html",
+        "/p.mjs",
+        "text/html",
+        "Object.assign(document.createElement('link'), {rel: 'preload', as: 'script', href: url})",
+    ),
+    Load(
+        "preload-js-html",
+        "/p.js",
+        "text/html",
+        "Object.assign(document.createElement('link'), {rel: 'preload', as: 'script', href: url})",
     ),
     Load(
         "style", "/c.css", "text/css", "Object.assign(document.createElement('link'), {rel: 'stylesheet', href: url})"
