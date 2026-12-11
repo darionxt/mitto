@@ -5,7 +5,8 @@ error, reads an interface object, a factory function or a namespace that nothing
 wrapper of an interface, goes on as in Chrome: the bindings make what it asks for, and an error event that cannot run
 its listener at that depth is heard by no one. Each expected value is what Chrome for Testing 157.0.8103.79 gave for
 the same script on the Mac, in a page that 127.0.0.1 serves. How deep a stack goes differs between the two programs, so
-a value that depends on it is checked by what holds in both, and its comment says what Chrome gave.
+a value that depends on it is checked by what holds in both, and its comment says what Chrome gave. Where Chrome's
+renderer aborts, the test says so, and checks that the Page goes on.
 
 These run on a Page that a Session opens, and so need the native library beside the Page program. The ticket's script
 also runs on the Page program alone, where MITTO_PAGE_PROGRAM names it, as tests/test_page_program.py does.
@@ -304,6 +305,23 @@ def test_what_the_window_heard_nothing_of_at_the_stack_limit_reaches_the_session
 
     assert value == chrome
     assert uncaught == CHROME_CONSOLE_OF_THE_REPORT
+
+
+def test_a_frame_inserted_at_the_stack_limit_has_its_window(native_library: Any, page_url: str) -> None:
+    # Chrome 157's renderer aborts here, as V8 reports an empty handle that Blink checked (v8_initializer.cc:919, "Empty
+    # MaybeLocal"). The Page goes on: the frame has its window, whose interface objects are its own.
+    script = (
+        "let out = 'unreached'; let caught = 0; let frame;"
+        " const f = () => { try { f(); } catch { caught++; if (caught === 1) {"
+        " frame = document.createElement('iframe'); document.body.append(frame); out = typeof frame.contentWindow; } } };"
+        " f(); await tick(); const w = frame.contentWindow;"
+        " return [out, caught, typeof w.Option, w.Option !== Option, w.document.URL,"
+        " new w.Option() instanceof w.HTMLOptionElement].join('|')"
+    )
+
+    value, uncaught = _evaluate_in_a_session(page_url, script)
+
+    assert (value, uncaught) == ("value: object|1|function|true|about:blank|true", [])
 
 
 def test_the_page_program_alone_runs_the_report_at_the_stack_limit_to_its_end() -> None:
