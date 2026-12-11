@@ -665,11 +665,57 @@ def test_a_rule_that_the_seed_decides_only_in_part_goes_to_review() -> None:
             "has an else",
             id="else",
         ),
+        pytest.param(
+            RESOLVE.replace(
+                "    WebRuntimeFeatures::EnableNotAFeature(false);\n",
+                "#if !BUILDFLAG(IS_WIN)\n    WebRuntimeFeatures::EnableNotAFeature(false);\n#endif\n",
+            ),
+            "has a preprocessor directive",
+            id="directive-in-a-rule",
+        ),
+        pytest.param(
+            RESOLVE.replace(
+                "  if (!base::FeatureList::IsEnabled(network",
+                "#if BUILDFLAG(IS_ANDROID)\n  if (!base::FeatureList::IsEnabled(network",
+            ).replace(
+                "  }\n\n  WebRuntimeFeatures::EnableFeatureFromString(",
+                "  }\n#endif\n\n  WebRuntimeFeatures::EnableFeatureFromString(",
+            ),
+            "has a preprocessor directive",
+            id="directive-around-a-rule",
+        ),
     ],
 )
 def test_a_resolve_invalid_configurations_that_is_not_what_this_reads_is_an_error(resolve: str, message: str) -> None:
     with pytest.raises(PageFeaturesError, match=message):
         resolving(resolve)
+
+
+@pytest.mark.parametrize(
+    "resolve",
+    [
+        pytest.param(RESOLVE.replace("browser process's support.", "browser process's support }."), id="line-comment"),
+        pytest.param(
+            RESOLVE.replace('"Dependent", false);', '"Dependent", false);  // as Dependent needs it }'),
+            id="trailing-comment",
+        ),
+        pytest.param(
+            RESOLVE.replace(
+                "  if (!base::FeatureList::IsEnabled(network", "  /* } */ if (!base::FeatureList::IsEnabled(network"
+            ),
+            id="block-comment",
+        ),
+        pytest.param(RESOLVE.replace('<< "Use --"', '<< "Use } --"'), id="string"),
+        pytest.param(RESOLVE.replace('<< "Use --"', "<< '}' << \"Use --\""), id="character"),
+    ],
+)
+def test_a_brace_in_a_comment_or_a_literal_leaves_the_rules_as_they_are(resolve: str) -> None:
+    release = resolving(resolve)
+
+    result = persona_features(release, release, SEED, [switch("DependentSupport", False)], baseline_seed=SEED)
+
+    assert result.page.disable_blink_features == ("Dependent",)
+    assert result.review == ()
 
 
 def test_a_study_that_follows_the_machine_goes_to_review_if_it_switches_what_a_rule_reads() -> None:

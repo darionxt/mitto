@@ -128,7 +128,8 @@ _CONTENT_OPTIONS = frozenset({None, "kDefault", "kSetOnlyIfOverridden"})
 # runtime-enabled features, and what its rules read and do.
 _RESOLVE = re.compile(r"\bvoid\s+ResolveInvalidConfigurations\(\)\s*\{")
 _RESOLVE_NAME = "ResolveInvalidConfigurations()"
-_LINE_COMMENT = re.compile(r"^\s*//.*$", re.MULTILINE)
+_DIRECTIVE = re.compile(r"^\s*#", re.MULTILINE)
+_NOT_A_LINE_BREAK = re.compile(r"[^\n]")
 _IF = re.compile(r"\bif\s*\(")
 _ELSE = re.compile(r"\belse\b")
 _CONDITION_TOKEN = re.compile(
@@ -667,8 +668,9 @@ def _resolutions(content: str, names: set[str], build: str) -> tuple[Resolution,
     Each rule is an `if` on base::FeatureList::IsEnabled() of base::Features, joined by `!`, `&&`, `||` and parentheses,
     whose block turns runtime-enabled features off. A constant kName names the base::Feature Name, as in _copies(). A
     statement outside such an `if` that reads a base::Feature, an `else`, whose rule would hold only where the one
-    before it does not, or an `if` or a block that this does not read, is an error, so that a release that resolves
-    features in another way stops here instead of being left out.
+    before it does not, a preprocessor directive, which may leave a rule or a call out of Windows' build, or an `if` or a
+    block that this does not read, is an error, so that a release that resolves features in another way stops here
+    instead of being left out. Comments, and brackets in literals, count for nothing.
 
     Raises:
         PageFeaturesError: The function holds a rule that this does not read.
@@ -676,20 +678,30 @@ def _resolutions(content: str, names: set[str], build: str) -> tuple[Resolution,
     start = _RESOLVE.search(content)
     if start is None:
         return ()
-    body = _LINE_COMMENT.sub("", content[start.end() : _balanced(content, start.end() - 1, "{", "}", build) - 1])
+    # Brackets are matched in `masked`, which has no comments and no insides of literals, and read in `code`, which keeps
+    # the literals: both are as long as the text, so a position is the same in each.
+    code, masked = _blanked(content[start.end() - 1 :])
+    end = _balanced(masked, 0, "{", "}", build)
+    body, masked = code[1 : end - 1], masked[1 : end - 1]
+    if _DIRECTIVE.search(masked):
+        raise PageFeaturesError(f"{build}: {_RESOLVE_NAME} has a preprocessor directive, unknown here")
     rules: list[Resolution] = []
     position = 0
-    while (found := _IF.search(body, position)) is not None:
-        _refuse_reads(body[position : found.start()], build)
-        condition_end = _balanced(body, found.end() - 1, "(", ")", build)
+    while (found := _IF.search(masked, position)) is not None:
+        _refuse_reads(masked[position : found.start()], build)
+        condition_end = _balanced(masked, found.end() - 1, "(", ")", build)
         text = body[found.end() : condition_end - 1]
-        block_start = body.find("{", condition_end)
-        if block_start < 0 or body[condition_end:block_start].strip():
+        block_start = masked.find("{", condition_end)
+        if block_start < 0 or masked[condition_end:block_start].strip():
             raise PageFeaturesError(f"{build}: {_RESOLVE_NAME} has an if without a block, unknown here")
-        position = _balanced(body, block_start, "{", "}", build)
+        position = _balanced(masked, block_start, "{", "}", build)
         block = body[block_start + 1 : position - 1]
         turned_off = [match["enabler"] or match["name"] for match in _TURNS_OFF.finditer(block)]
-        if _IF.search(block) or not turned_off or len(_ENABLER_CALL.findall(block)) != len(turned_off):
+        if (
+            _IF.search(masked[block_start + 1 : position - 1])
+            or not turned_off
+            or len(_ENABLER_CALL.findall(block)) != len(turned_off)
+        ):
             raise PageFeaturesError(
                 f"{build}: {_RESOLVE_NAME} does more than turn features off when {text}, unknown here"
             )
@@ -697,8 +709,42 @@ def _resolutions(content: str, names: set[str], build: str) -> tuple[Resolution,
         if features:
             condition, shown = _condition(text, build)
             rules.append(Resolution(condition=condition, text=shown, features=features))
-    _refuse_reads(body[position:], build)
+    _refuse_reads(masked[position:], build)
     return tuple(rules)
+
+
+def _blanked(text: str) -> tuple[str, str]:
+    """Return C++ text with its comments blanked out, and the same with the insides of its string and character literals
+    blanked out too. Both are as long as the text, and keep its line breaks."""
+    code: list[str] = []
+    masked: list[str] = []
+    index = 0
+    while index < len(text):
+        if text.startswith("//", index):
+            end = text.find("\n", index)
+            end = len(text) if end < 0 else end
+            code.append(blank := " " * (end - index))
+            masked.append(blank)
+        elif text.startswith("/*", index):
+            close = text.find("*/", index + 2)
+            end = len(text) if close < 0 else close + 2
+            code.append(blank := _NOT_A_LINE_BREAK.sub(" ", text[index:end]))
+            masked.append(blank)
+        elif text[index] in "\"'":
+            end = index + 1
+            while end < len(text) and text[end] not in (text[index], "\n"):
+                end += 2 if text[end] == "\\" else 1
+            end = min(end + 1, len(text))
+            code.append(literal := text[index:end])
+            masked.append(
+                literal[0] + _NOT_A_LINE_BREAK.sub(" ", literal[1:-1]) + literal[-1] if end - index > 1 else literal
+            )
+        else:
+            end = index + 1
+            code.append(text[index])
+            masked.append(text[index])
+        index = end
+    return "".join(code), "".join(masked)
 
 
 def _refuse_reads(statements: str, build: str) -> None:
