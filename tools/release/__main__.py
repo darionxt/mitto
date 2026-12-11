@@ -19,7 +19,7 @@ from tools.release.publish import PublishError, dry_run_version, release_notes, 
 from tools.release.source_export import ExportError, pinned_export, read_export, save_pinned_export
 from tools.release.time_zones import TIME_ZONES_PATH
 from tools.release.version_history import stable_builds
-from tools.release.web import WebError, fetch_from_the_network, version_parts
+from tools.release.web import WebError, fetch_from_the_network, patiently, version_parts
 from tools.release.window import builds_report, next_window
 
 ENGINE_BUILD_PATH = Path(__file__).resolve().parents[1] / "workspace" / "chromium_tag"
@@ -104,7 +104,7 @@ def _notes(args: argparse.Namespace) -> int:
 
 def _source_export(args: argparse.Namespace) -> int:
     engine_build = ENGINE_BUILD_PATH.read_text(encoding="utf-8").strip()
-    print(save_pinned_export(fetch_from_the_network, args.directory, engine_build))
+    print(save_pinned_export(patiently(fetch_from_the_network), args.directory, engine_build))
     return 0
 
 

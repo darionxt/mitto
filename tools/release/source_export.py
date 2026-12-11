@@ -53,20 +53,7 @@ def read_export(archive: bytes) -> SourceExport:
     Raises:
         ExportError: The archive is not a source export.
     """
-    try:
-        with tarfile.open(fileobj=io.BytesIO(archive), mode="r:xz") as tar:
-            names = [member.name for member in tar if member.isfile() or member.issym()]
-    except (tarfile.TarError, lzma.LZMAError, EOFError) as error:
-        raise ExportError(f"the archive cannot be read: {error}") from error
-    roots = {name.split("/", 1)[0] for name in names}
-    root = roots.pop() if len(roots) == 1 else ""
-    if not root.startswith("chromium-") or f"{root}/export.json" not in names:
-        raise ExportError("the archive has no chromium-<build>/export.json, so it is not a source export")
-    prefix = f"{root}/src/"
-    files = frozenset(name.removeprefix(prefix) for name in names if name.startswith(prefix))
-    if not files:
-        raise ExportError(f"the archive holds nothing under {prefix}")
-    return SourceExport(build=root.removeprefix("chromium-"), files=files)
+    return _read(archive)[0]
 
 
 def pinned_export(fetch: Fetch, pin_path: Path = PIN_PATH) -> SourceExport:
@@ -89,13 +76,18 @@ def save_pinned_export(fetch: Fetch, directory: Path, engine_build: str, pin_pat
 
     Raises:
         ExportError: The download is not the archive that the pin names, not a source export, or an export of another
-            build, or the pin's URL does not end in the name of an export of that build.
+            build by its folder or its export.json, or the pin's URL does not end in the name of an export of that
+            build.
         WebError: The download failed.
     """
     url, archive = _pinned_archive(fetch, pin_path)
-    build = read_export(archive).build
+    export, manifest = _read(archive)
+    build = export.build
     if build != engine_build:
         raise ExportError(f"{url} is an export of Chromium {build}, and the engine is built from {engine_build}")
+    if (tag := _named_build(manifest)) != build:
+        named = f"Chromium {tag}" if tag else "no build of Chromium"
+        raise ExportError(f"the export.json of {url} names {named}, not {build}")
     name = asset_name(url)
     if not re.fullmatch(rf"mitto-chromium-{re.escape(build)}(?:-[0-9]+)?\.tar\.xz", name):
         raise ExportError(f"{url} does not end in mitto-chromium-{build}.tar.xz or mitto-chromium-{build}-N.tar.xz")
@@ -108,6 +100,46 @@ def save_pinned_export(fetch: Fetch, directory: Path, engine_build: str, pin_pat
 def asset_name(url: str) -> str:
     """Return the name of the file that a URL of a release's asset downloads, such as mitto-chromium-<build>.tar.xz."""
     return PurePosixPath(urlsplit(url).path).name
+
+
+def _read(archive: bytes) -> tuple[SourceExport, bytes]:
+    """Return what the archive of a source export holds, and its export.json.
+
+    Raises:
+        ExportError: The archive is not a source export.
+    """
+    names: list[str] = []
+    manifests: dict[str, bytes] = {}
+    try:
+        with tarfile.open(fileobj=io.BytesIO(archive), mode="r:xz") as tar:
+            for member in tar:
+                if not (member.isfile() or member.issym()):
+                    continue
+                names.append(member.name)
+                # Read here, where the archive is, as a later read would decompress it again from the start.
+                if member.isfile() and re.fullmatch(r"[^/]+/export\.json", member.name):
+                    manifest = tar.extractfile(member)
+                    manifests[member.name] = manifest.read() if manifest else b""
+    except (tarfile.TarError, lzma.LZMAError, EOFError) as error:
+        raise ExportError(f"the archive cannot be read: {error}") from error
+    roots = {name.split("/", 1)[0] for name in names}
+    root = roots.pop() if len(roots) == 1 else ""
+    if not root.startswith("chromium-") or f"{root}/export.json" not in names:
+        raise ExportError("the archive has no chromium-<build>/export.json, so it is not a source export")
+    prefix = f"{root}/src/"
+    files = frozenset(name.removeprefix(prefix) for name in names if name.startswith(prefix))
+    if not files:
+        raise ExportError(f"the archive holds nothing under {prefix}")
+    return SourceExport(build=root.removeprefix("chromium-"), files=files), manifests.get(f"{root}/export.json", b"")
+
+
+def _named_build(manifest: bytes) -> str | None:
+    """Return the Chromium build that an export's export.json names as its `chromium_tag`, or None if it names none."""
+    try:
+        tag = json.loads(manifest).get("chromium_tag")
+    except (ValueError, AttributeError):
+        return None
+    return tag if isinstance(tag, str) and tag else None
 
 
 def _pinned_archive(fetch: Fetch, pin_path: Path) -> tuple[str, bytes]:
