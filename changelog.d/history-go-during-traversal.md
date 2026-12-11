@@ -1,0 +1,1 @@
+- A Page, whose API stays private, counts a `history.back()`, `forward()` or `go()` that a page asks for while a frame's traversal to another document waits for its response from the entry that the traversal goes to, as Chrome 157 does, where it counted from the entry before it ([runtime.md](docs/runtime.md#session-history)).

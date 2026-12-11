@@ -218,6 +218,13 @@ class SessionHistory final {
 
   // Where the history is: the current entry's index and how many there are.
   HistoryCounts Counts() const;
+  // The entry that the latest traversal that the page asked for goes to, as
+  // Chrome's controller keeps its pending entry from GoToIndex() on, until
+  // the traversal goes nowhere or a commit of any frame discards it
+  // (RendererDidNavigate()), but for one within the top-level document that
+  // adds no entry (keep_pending_entry). None once a commit has.
+  std::optional<size_t> pending_index() const { return pending_index_; }
+  void SetPendingIndex(std::optional<size_t> index);
   // The top-level frame's entry at `index`, which must be one.
   const FrameNavigationEntry& RootAt(size_t index) const;
   // The current entry's top-level frame entry.
@@ -437,6 +444,7 @@ class SessionHistory final {
 
   std::vector<Entry> entries_;
   size_t current_ = 0;
+  std::optional<size_t> pending_index_;
   uint64_t last_entry_id_ = 0;
   std::map<uint64_t, std::vector<std::u16string>> removed_keys_;
 };

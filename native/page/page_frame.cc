@@ -2882,7 +2882,36 @@ size_t PageFrame::CurrentEntryIndex() const {
   if (committing_traversal_index_) {
     return *committing_traversal_index_;
   }
+  // The entry that the frames' traversals that wait for their responses go
+  // to, until one of them, or any other navigation, commits.
+  if (const std::optional<size_t> pending = history().pending_index();
+      pending && WaitsToTraverseTo(*pending)) {
+    return *pending;
+  }
   return static_cast<size_t>(history().Counts().index);
+}
+
+bool PageFrame::WaitsToTraverseTo(size_t index) const {
+  if (TraversalWaits()) {
+    // An about:blank's or a srcdoc's keeps its index with its commit.
+    const std::optional<size_t> waiting =
+        pending_local_navigation_ && pending_local_navigation_->traversal_item
+            ? pending_local_navigation_->traversed_index
+            : traversal_index_;
+    if (waiting == index) {
+      return true;
+    }
+  }
+  if (deferred_frame_traversals_ &&
+      history().IndexOfId(deferred_frame_traversals_->entry_id) == index) {
+    return true;
+  }
+  for (const std::unique_ptr<PageFrame>& child : children_) {
+    if (child->WaitsToTraverseTo(index)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 bool PageFrame::TraversalWaits() const {
@@ -2927,6 +2956,7 @@ void PageFrame::GoBackForward(int offset, PageFrame& asker) {
   if (held && !TraversalStaysWithin(asker, static_cast<size_t>(index))) {
     // GoToIndex() discards the pending entry before it asks.
     pending_traversal_index_.reset();
+    history().SetPendingIndex(std::nullopt);
     return;
   }
   QueueTraversal(static_cast<size_t>(index), std::nullopt,
@@ -2959,6 +2989,7 @@ void PageFrame::NavigateToNavigationApiKey(const std::u16string& key) {
   if (held && !Top().TraversalStaysWithin(*this, *index)) {
     // GoToIndex() discards the pending entry before it asks.
     Top().pending_traversal_index_.reset();
+    history().SetPendingIndex(std::nullopt);
     cancel(Navigation::TraverseCancelledReason::kSandboxViolation);
     return;
   }
@@ -3026,6 +3057,7 @@ void PageFrame::GoToEntry(uint64_t entry_id,
   // entry meanwhile, where Chrome's controller goes on with the loads that it
   // found as the ask came.
   if (held && (!asker || !TraversalStaysWithin(*asker, *index))) {
+    history().SetPendingIndex(std::nullopt);
     if (key && asker) {
       asker->CancelTraverseTo(*key);
     }
@@ -3041,8 +3073,12 @@ void PageFrame::GoToEntry(uint64_t entry_id,
       &committing_traversal_index_, *index);
   const base::AutoReset<std::optional<size_t>> target(&traversal_target_index_,
                                                       *index);
+  // The entry becomes the pending one, which the next go() counts from while
+  // the loads that this traversal starts wait (GoToIndex()).
+  history().SetPendingIndex(*index);
   // A traversal that went nowhere ends the traverseTo() that asked for it.
   if (!GoToIndex(*index)) {
+    history().SetPendingIndex(std::nullopt);
     if (key && asker) {
       asker->CancelTraverseTo(*key);
     }

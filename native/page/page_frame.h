@@ -456,6 +456,11 @@ class PageFrame final : public NavigationClient, public Frame {
   void EnsureHistoryNode();
   // The index that Chrome's controller counts a renderer's traversal from.
   size_t CurrentEntryIndex() const;
+  // Whether a traversal to the session history's entry at `index` waits in
+  // this frame or in a frame under it, or, for the top-level frame, waits
+  // for its document to commit, as a NavigationRequest of a traversal holds
+  // Chrome's pending entry while it lives.
+  bool WaitsToTraverseTo(size_t index) const;
   // The tab's session history, which the top-level frame keeps entries in,
   // and the top-level frame, which a child's traversals go through until
   // frames have entries of their own.
