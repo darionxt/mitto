@@ -93,9 +93,9 @@ $ScriptDebuggingPort = '--remote-debugging-port=9207'
 # installations are in. A study that the seed does not hold for a Chrome Release puts its directories in none. A
 # directory in another group, which the seed draws for each one, records again. From the seed of 2026-12-10, every
 # installation of Chrome 157 is in the launch groups, which add navigator.globalPrivacyControl and take Fenced Frames
-# away (#662), and V8Turbolev holds for none of the three. Everyone names the first Chrome Release whose every
-# installation the seed puts in the group, so that a directory of that release or a later one in none of its groups,
-# which a page without them would show, stops the session too.
+# away (#662), and V8Turbolev holds for none of the three. Everyone, where a study has it, names the first Chrome
+# Release whose every installation the seed puts in the group, so that a directory of that release or a later one in
+# none of its groups, which a page without them would show, stops the session too.
 $PageStudies = [ordered]@{
     'FencedFramesDeprecation' = @{ Group = 'DisabledLaunch'; Everyone = 157 }
     'UniversalOptOutSettings' = @{ Group = 'EnabledLaunch'; Everyone = 157 }
@@ -439,7 +439,8 @@ try {
             $groups = Get-PageStudyGroups $pages[$run.name]
             $release = [int]($installed -split '\.')[0]
             $missing = @($groups.Keys | Where-Object {
-                    $groups[$_] -eq 'none' -and $PageStudies[$_].Everyone -and $release -ge $PageStudies[$_].Everyone
+                    $everyone = $PageStudies[$_]['Everyone']
+                    $groups[$_] -eq 'none' -and $null -ne $everyone -and $release -ge $everyone
                 })
             if ($missing.Count -gt 0) {
                 throw "This directory is in no group of $($missing -join ', '), which the seed gives every installation of Chrome $release. Check the seed that chrome://version names."
