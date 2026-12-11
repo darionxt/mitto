@@ -410,6 +410,13 @@ class PageFrame final : public NavigationClient, public Frame {
   // navigate event, which may cancel it, but false where the top-level
   // document's canceled it, which cancels the frames' traversals too.
   bool GoToIndex(size_t index);
+  // Whether a traversal of frame `frame_id` to `entry`, of its document's
+  // sequence, makes the document again: one that has committed no navigation,
+  // as Chrome's controller asks each frame's RenderFrameHost
+  // (DetermineActionForHistoryNavigation()), to an entry that the document
+  // made again may be at, while it stays within the document for another, a
+  // Known Gap, where Chrome's browser loads that URL.
+  bool MakesDocumentAgain(uint64_t frame_id, const FrameNavigationEntry& entry);
   // A traversal of this child frame to `entry`, of entry `index`: within the
   // document for one of the document's, a srcdoc's as BeginSrcdocTraversal()
   // says, else as BeginTraversal() for another document whose navigation the
@@ -437,7 +444,9 @@ class PageFrame final : public NavigationClient, public Frame {
   // The ID by which the session history knows the frame's parent: 0 for the
   // top-level frame, whose entry is the root.
   uint64_t HistoryParentId() const;
-  // Adds the records that the traversals of this frame and its frames keep.
+  // Adds the records that the traversals of this frame and its frames keep,
+  // and that of each first document that one of them shows, whose entry may
+  // name it yet.
   void CollectTraversalRecords(std::set<uint64_t>& records) const;
   // Cancels the traversals of this frame and of its frames that wait.
   void CancelFrameTraversals();
@@ -466,6 +475,11 @@ class PageFrame final : public NavigationClient, public Frame {
   // Tells the Session of the records that no entry holds any more, nor the
   // document `live_document`.
   void ReleaseRecords(uint64_t live_document);
+  // ReleaseRecords() from a task of its own, once for the frames that a task
+  // removes, however many, so that the history is gone through once, or
+  // before the library makes another frame's record, whichever comes first.
+  void ReleaseRecordsSoon();
+  void ReleaseRecordsOfRemovedFrames();
   // Whether a traversal to another document waits for its response, or runs
   // its beforeunload and navigate events, which Chrome's browser lets nothing
   // that the page starts take the place of.
@@ -1042,6 +1056,17 @@ class PageFrame final : public NavigationClient, public Frame {
   // Whether a navigation of the frame has committed, or started, since its
   // initial about:blank, which only its first may replace synchronously.
   bool navigated_ = false;
+  // RenderFrameHostImpl::has_committed_any_navigation(): whether a navigation
+  // has committed in the frame, which neither its initial about:blank nor the
+  // one that it commits at once as it is inserted is, nor a document that
+  // takes another's place. A frame that has committed none shows its first
+  // document, whose record the library made as the frame was made.
+  bool committed_any_navigation_ = false;
+  // Whether ReleaseRecordsSoon() has a task that waits.
+  bool release_records_soon_ = false;
+  // What a child frame's first document took of its parent as the frame was
+  // made, as the request that a traversal to its entry repeats.
+  std::optional<NavigationRequest> first_document_request_;
   // Whether Detach() has started, whose unload events may remove the element
   // again, and whether the frame's children and window have started to go
   // after them.

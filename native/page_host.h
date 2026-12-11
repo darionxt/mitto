@@ -1419,12 +1419,17 @@ class PageHost final : public PageChannel::Delegate {
     PageRequestKind kind = PageRequestKind::kIframe;
     // Whether the bound let go of one of `same_document_urls`.
     bool same_document_urls_dropped = false;
+    // Whether the library made it of a frame's first document, as it does for
+    // every frame, which a bound of their own holds, so that no frame that
+    // never navigates takes a response's record.
+    bool first_document = false;
     // A frame's document's history bases, which the document that a
     // traversal to its entry makes again shares.
     scoped_refptr<HistoryBases> history_bases;
     // For a frame's document that the Page made without the network, an
-    // about:blank's, a data: URL's or a blob: URL's, what a traversal to its
-    // entry (type 72 of kind 7) commits a document with again, as Chrome's
+    // about:blank's, a data: URL's or a blob: URL's, and its first document,
+    // which took them of its parent, what a traversal to its entry (type 72
+    // of kind 7) commits a document with again, as Chrome's
     // FrameNavigationEntry keeps the initiator's origin and the policy
     // container that the document took: none for a response's.
     struct LocalDocument {
@@ -1461,6 +1466,9 @@ class PageHost final : public PageChannel::Delegate {
   // session history may go back to, until the Page releases it, the oldest
   // first past a bound.
   void KeepRecord(uint64_t document, std::optional<NavigationRecord> record);
+  // Lets the oldest records of frames' first documents, or the oldest of the
+  // others, go past `bound` of them.
+  void EvictRecordsPast(bool first_document, size_t bound);
   // The record of a frame's document under `parent` that `started` commits,
   // an about:blank's, a data: URL's or a blob: URL's, before it takes what
   // `started` holds: none for a top-level document's.

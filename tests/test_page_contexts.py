@@ -298,7 +298,8 @@ _BLOB_START = 'send(72, struct.pack("<QQBI", 2, 2, 3, 0) + b"{url}")'
 _BLOB_COMMIT = 'send(70, struct.pack("<QBBQQQ", 3, 6, 0, 0, 2, 2) + b"{url}")'
 
 # A top-level document with two frames: the first goes to about:blank twice, as the top-level document starts each, so
-# that the library keeps a record of each of documents 4 and 5, and the second, document 6, stays at its first. Then
+# that the library keeps a record of each of documents 4 and 5, and the second, document 6, stays at its first. The
+# library keeps one of each frame's first document too, 3 and 6, which the Page tells nothing of. Then
 # what `steps` does, where answer(number) waits for the library's end of a local traversal and writes its net error to
 # `answers`.
 _FAKE_PAGE_OF_LOCAL_TRAVERSALS = _FAKE_PAGE_HELPERS + textwrap.dedent(
@@ -815,6 +816,77 @@ def test_a_frames_local_traversal_to_what_the_library_let_go_of_goes_nowhere(
     assert output == (
         "the library refused a message from the Page: a local traversal to a document that the library has no record of"
     )
+
+
+def test_the_records_of_frames_first_documents_have_a_bound_of_their_own(tmp_path: Path, top: _Server) -> None:
+    # The library makes a record of each frame's first document, and keeps 100 of them apart from the records of
+    # navigations, so that frames that never navigate take none of those. 101 more frames let the oldest first document's
+    # go, 3, whose local traversal goes nowhere, while 4, the record of a navigation of that frame from before them all,
+    # takes its frame there, and the top-level response's, 2, is still one that the network gave.
+    answers = tmp_path / "answers"
+    steps = [
+        "for document in range(7, 108):",
+        '    send(70, struct.pack("<QBBQ", document, 0, 0, 2))',
+        _local_traversal(5, 4),
+        "answer(1)",
+        _local_traversal(5, 3, number=2),
+        "answer(2)",
+        _local_traversal(5, 2, number=3),
+    ]
+    program = _FAKE_PAGE_OF_LOCAL_TRAVERSALS.format(python=sys.executable, answers=answers, steps="\n".join(steps))
+
+    output = _run_fake_page(tmp_path, program, _SESSION_OF_AN_ENDED_PAGE, top.url("/page"))
+
+    assert answers.read_text() == "0\n-3\n"
+    assert (
+        output == "the library refused a message from the Page: a local traversal to a document that the network gave"
+    )
+
+
+@pytest.mark.parametrize(
+    ("steps", "printed"),
+    [
+        pytest.param(
+            [
+                _local_traversal(5, 3),
+                "answer(1)",
+                'send(70, struct.pack("<QBBQQQ", 7, 2, 0, 2, 3, 5))',
+                _local_traversal(6, 3, number=2),
+            ],
+            "a local traversal to a document of another frame",
+            id="from-a-later-document",
+        ),
+        pytest.param(
+            [
+                _local_traversal(6, 6),
+                "answer(1)",
+                'send(70, struct.pack("<QBBQQQ", 7, 2, 0, 2, 6, 6))',
+                _local_traversal(7, 3, number=2),
+            ],
+            "a local traversal to a document of another frame",
+            id="from-itself",
+        ),
+        pytest.param(
+            ['send(281, struct.pack("<Q", 3))', _local_traversal(5, 3)],
+            "a local traversal to a document that the library has no record of",
+            id="released",
+        ),
+    ],
+)
+def test_a_frames_local_traversal_to_its_first_document_takes_the_record_that_the_library_made_of_it(
+    tmp_path: Path, top: _Server, steps: list[str], printed: str
+) -> None:
+    # The library makes a record of each frame's first document as the frame is made, of what it took of its parent,
+    # with no message of the Page's, as the about:blank that the frame commits at once as it is inserted goes on as that
+    # document. The frame's traversal to that document's entry may name it, from that document itself too, and commits
+    # an about:blank with it. Another frame's is refused, as is one after the Page released it.
+    answers = tmp_path / "answers"
+    program = _FAKE_PAGE_OF_LOCAL_TRAVERSALS.format(python=sys.executable, answers=answers, steps="\n".join(steps))
+
+    output = _run_fake_page(tmp_path, program, _SESSION_OF_AN_ENDED_PAGE, top.url("/page"))
+
+    assert output == f"the library refused a message from the Page: {printed}"
+    assert (answers.read_text() if answers.exists() else "") == ("0\n" if "answer(1)" in steps else "")
 
 
 def _opened(document: int, opener: int) -> str:

@@ -267,7 +267,10 @@ std::optional<size_t> SessionHistory::IndexOfFrameKey(uint64_t frame_id,
 }
 
 SessionHistory::FramesToNavigate SessionHistory::FramesToNavigateTo(
-    size_t index) const {
+    size_t index,
+    base::FunctionRef<bool(uint64_t frame_id,
+                           const FrameNavigationEntry& entry)>
+        makes_document_again) const {
   CHECK_LT(index, entries_.size());
   FramesToNavigate result;
   const Node& target = entries_[index].root;
@@ -295,8 +298,9 @@ SessionHistory::FramesToNavigate SessionHistory::FramesToNavigateTo(
   // Each frame that both have: one whose entry differs navigates, and the
   // frames of one that stays in its document are compared too, as
   // FindFramesToNavigate() goes on below a same-document load, while those of
-  // one that loads another document go with it.
-  const auto compare = [&result, &same_frame_document](
+  // one that loads another document go with it, as do those of one that
+  // makes its document again.
+  const auto compare = [&result, &same_frame_document, makes_document_again](
                            const Node& to, const Node& from,
                            const auto& self) -> void {
     for (const Node& child : to.children) {
@@ -308,7 +312,8 @@ SessionHistory::FramesToNavigate SessionHistory::FramesToNavigateTo(
       if (child.entry->item().item_sequence_number !=
           found->entry->item().item_sequence_number) {
         result.frames.emplace_back(child.frame_id, child.entry);
-        if (!same_frame_document(child, *found)) {
+        if (!same_frame_document(child, *found) ||
+            makes_document_again(child.frame_id, *child.entry)) {
           continue;
         }
       }
