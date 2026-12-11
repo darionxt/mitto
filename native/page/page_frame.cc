@@ -1380,6 +1380,9 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
   }
   LocalNavigation navigation = std::move(*pending_local_navigation_);
   pending_local_navigation_.reset();
+  // A traversal's, its error page's too, as in CommitNavigation().
+  const base::AutoReset<std::optional<size_t>> unload_traversal(
+      &unload_traversal_index_, navigation.traversed_index);
   committed_any_navigation_ = true;
   const base::AutoReset<std::optional<uint64_t>> failed_traversal_record(
       &failed_traversal_record_,
@@ -2892,6 +2895,9 @@ size_t PageFrame::CurrentEntryIndex() const {
 }
 
 bool PageFrame::WaitsToTraverseTo(size_t index) const {
+  if (unload_traversal_index_ == index) {
+    return true;
+  }
   if (TraversalWaits()) {
     // An about:blank's or a srcdoc's keeps its index with its commit.
     const std::optional<size_t> waiting =
@@ -4079,6 +4085,8 @@ Document* PageFrame::CommitNavigation(
     traversal_entry_.reset();
   }
   const bool traversal = traversal_target.has_value();
+  const base::AutoReset<std::optional<size_t>> unload_traversal(
+      &unload_traversal_index_, traversal ? traversal_index_ : std::nullopt);
   // How the navigation goes in the session history, and the entry it comes
   // from.
   const FrameLoadType type =

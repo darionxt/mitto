@@ -434,11 +434,19 @@ void SessionHistory::DidCommitSameDocumentNavigation(
                                             /*same_document_entry=*/true,
                                             referrer_policy, nullptr);
       return;
-    case FrameLoadType::kBackForward:
-      pending_index_.reset();
+    case FrameLoadType::kBackForward: {
+      // A traversal's commit discards the pending entry that it goes to, but
+      // keeps a later traversal's, as keep_pending_entry has it for one
+      // within the document that is not the pending entry's request.
+      const std::optional<size_t> pending =
+          std::exchange(pending_index_, std::nullopt);
       MoveToTraversedEntry(/*frame_id=*/0, item.item_sequence_number,
                            traversed_index);
+      if (pending != current_) {
+        pending_index_ = pending;
+      }
       return;
+    }
   }
 }
 

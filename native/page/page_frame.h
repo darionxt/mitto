@@ -457,9 +457,10 @@ class PageFrame final : public NavigationClient, public Frame {
   // The index that Chrome's controller counts a renderer's traversal from.
   size_t CurrentEntryIndex() const;
   // Whether a traversal to the session history's entry at `index` waits in
-  // this frame or in a frame under it, or, for the top-level frame, waits
-  // for its document to commit, as a NavigationRequest of a traversal holds
-  // Chrome's pending entry while it lives.
+  // this frame or in a frame under it, or commits there until the session
+  // history has it, or, for the top-level frame, waits for its document to
+  // commit, as a NavigationRequest of a traversal holds Chrome's pending
+  // entry while it lives.
   bool WaitsToTraverseTo(size_t index) const;
   // The tab's session history, which the top-level frame keeps entries in,
   // and the top-level frame, which a child's traversals go through until
@@ -1218,6 +1219,11 @@ class PageFrame final : public NavigationClient, public Frame {
   // for a child frame's the index of the session history's entry.
   std::optional<HistoryItem> traversal_item_;
   std::optional<size_t> traversal_index_;
+  // The entry that the frame's traversal goes to while it commits, from when
+  // the commit takes the traversal until the session history has it, as
+  // Chrome's browser keeps its pending entry until it hears of the commit:
+  // what the old document's unload listeners ask counts from there.
+  std::optional<size_t> unload_traversal_index_;
   // A child frame's traversal's frame entry, of the item of traversal_item_
   // while it waits.
   scoped_refptr<FrameNavigationEntry> traversal_entry_;
