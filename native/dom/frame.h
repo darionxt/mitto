@@ -40,6 +40,7 @@
 #include <stddef.h>
 
 #include <deque>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -57,6 +58,7 @@ namespace mitto {
 enum class FetchReferrerPolicy;
 class HTMLFrameOwnerElement;
 class NavigationRateLimiter;
+class PageAnimator;
 class RemoteWindow;
 struct RendererProcess;
 class Window;
@@ -136,6 +138,9 @@ class Frame {
   RemoteWindow* RemoteWindowFor(const RendererProcess& viewer);
   // The top-level frame of this one's tree.
   Frame& Top();
+  // What runs the animation frames of the documents of this frame's tree, as
+  // Blink's Page holds its PageAnimator, which the top-level frame holds.
+  PageAnimator& GetPageAnimator();
   // FrameTree::ScopedChild(): the first child whose name is `name`, or null,
   // of the children whose element is in no shadow tree, which a window's
   // length, indices and names leave out. No child has an empty name.
@@ -182,6 +187,8 @@ class Frame {
   // One for each process, for the frame's document now.
   std::vector<cppgc::WeakPersistent<RemoteWindow>> remote_windows_;
   base::WeakPtr<Frame> opener_;
+  // The top-level frame's, once a document of its tree asks for a frame.
+  std::unique_ptr<PageAnimator> page_animator_;
   base::WeakPtrFactory<Frame> opener_factory_{this};
 };
 

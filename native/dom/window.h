@@ -555,6 +555,9 @@ class Window final : public WindowProperties, public ExecutionContext {
   void SetAnimationFrames(AnimationFrameController* animation_frames) {
     animation_frames_ = animation_frames;
   }
+  AnimationFrameController* GetAnimationFrames() const {
+    return animation_frames_;
+  }
   // How many animation frame callbacks and events wait for a frame.
   size_t AnimationFrameCallbackCount() const;
   // `event` fires at `target` in the next animation frame, before its

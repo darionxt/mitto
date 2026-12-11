@@ -14,6 +14,7 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/html_frame_owner_element.h"
+#include "mitto/dom/page_animator.h"
 #include "mitto/dom/remote_window.h"
 #include "mitto/dom/window.h"
 
@@ -95,6 +96,14 @@ Frame& Frame::Top() {
     frame = parent;
   }
   return *frame;
+}
+
+PageAnimator& Frame::GetPageAnimator() {
+  Frame& top = Top();
+  if (!top.page_animator_) {
+    top.page_animator_ = std::make_unique<PageAnimator>(top);
+  }
+  return *top.page_animator_;
 }
 
 namespace {
