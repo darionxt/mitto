@@ -219,13 +219,26 @@ _FAILED_BATCHES = {
         'cache = open_cache(1, open_bucket(1, b"q", quota=1))',
         'batch(2, cache, [put("/a", 4, 1), put("/b", 5, 1)])',
     ),
-    # A bucket whose data goes as the batch waits for the room it has, so that the cache's backend closes before the
-    # puts run.
-    "closed": (
-        'cache = open_cache(1, open_bucket(1, b"z"))',
-        'channel.sendall(batch_frame(2, cache, [put("/a", 4, 1), put("/b", 5, 1)]) + bucket_deleted(2, b"z"))',
-    ),
 }
+
+# A batch of two puts of one byte each in a bucket whose data goes as the batch waits for the room it has or runs, then
+# an open of a cache of the default bucket. What comes first, the room or the bucket's end, is the threads' to decide:
+# the batch may fail as its cache's backend closes or as its bucket goes, before its puts run, or its puts may run, as
+# they did in each run on a Mac.
+_BUCKET_GOES_DURING_BATCH = """\
+cache = open_cache(1, open_bucket(1, b"z"))
+channel.sendall(batch_frame(2, cache, [put("/a", 4, 1), put("/b", 5, 1)]) + bucket_deleted(2, b"z"))
+events = []
+record(
+    {4: b"a", 5: b"b"},
+    events,
+    lambda: sum(event[0] == "released" for event in events) == 2 and any(event[0] == "done" for event in events),
+)
+later = []
+cache_call(struct.pack("<BQQI", 1, 3, 0, 1) + "d".encode("utf-16-le"))
+record({}, later, lambda: answered(later, 1))
+result = {"events": events, "later": later[:-1]}
+"""
 
 _SESSION = textwrap.dedent(
     """\
@@ -322,17 +335,30 @@ def test_the_puts_of_a_batch_in_a_bucket_that_has_gone_let_their_bodies_go_unrea
     assert outcome == {"events": [["done", 3], ["released", 4], ["released", 5]], "later": []}
 
 
-@pytest.mark.parametrize(("case", "error"), [("duplicate", 8), ("quota", 4), ("closed", 2)])
+@pytest.mark.parametrize(("case", "error"), [("duplicate", 8), ("quota", 4)])
 def test_the_puts_of_a_batch_that_fails_before_they_run_let_their_bodies_go_unread(
     tmp_path: Path, origin: str, case: str, error: int
 ) -> None:
-    # Chrome's CacheStorageCache answers a batch of a duplicate request with kErrorDuplicateOperation, one past its
-    # quota with kErrorQuotaExceeded and one whose backend has closed with kErrorStorage, before any put runs, and drops
-    # its operations, each with its blob.
+    # Chrome's CacheStorageCache answers a batch of a duplicate request with kErrorDuplicateOperation and one past its
+    # quota with kErrorQuotaExceeded before any put runs, and drops its operations, each with its blob.
     setup, send_batch = _FAILED_BATCHES[case]
     outcome = _run_page(tmp_path, origin, _FAILED_BATCH.format(setup=setup, batch=send_batch))
 
     events = outcome["events"]
     assert events[0] == ["done", error]
     assert sorted(events[1:]) == [["released", 4], ["released", 5]]
+    assert outcome["later"] == []
+
+
+def test_each_put_body_of_a_batch_whose_bucket_goes_meanwhile_goes_once(tmp_path: Path, origin: str) -> None:
+    # Chrome's CacheStorageCache answers a batch whose backend closed as it waited for its quota with kErrorStorage,
+    # and one whose bucket went with kErrorQuotaExceeded, as the quota of a bucket that has gone is unknown, and drops
+    # its operations with their blobs; a put that runs on a closed backend fails and drops its own. Whichever comes
+    # first, each body goes once and the batch answers once.
+    outcome = _run_page(tmp_path, origin, _BUCKET_GOES_DURING_BATCH)
+
+    events = outcome["events"]
+    assert sorted(event for event in events if event[0] == "released") == [["released", 4], ["released", 5]]
+    assert [event[0] for event in events].count("done") == 1
+    assert all(event[0] in {"wanted", "released", "done"} for event in events), events
     assert outcome["later"] == []
