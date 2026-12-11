@@ -25,6 +25,33 @@
 // THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright (C) 1998 Lars Knoll (knoll@mpi-hd.mpg.de)
+// Copyright (C) 2001 Dirk Mueller (mueller@kde.org)
+// Copyright (C) 2002 Waldo Bastian (bastian@kde.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
+// rights reserved.
+// Copyright (C) 2009 Torch Mobile Inc. http://www.torchmobile.com/
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
+// Copyright 2023 The Chromium Authors
+// Copyright 2018 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
 
 #include "mitto/page/page_fetcher.h"
 
@@ -38,6 +65,8 @@
 #include "base/notreached.h"
 #include "base/task/sequenced_task_runner.h"
 #include "mitto/dom/execution_context.h"
+#include "mitto/dom/window_task.h"
+#include "mitto/dom/worker_global_scope.h"
 #include "mitto/page_messages.h"
 #include "url/gurl.h"
 #include "url/scheme_host_port.h"
@@ -211,12 +240,27 @@ class PageFetcher::Request final : public PageRequests::Client,
     redirect_checks_ = std::move(checks);
     context_ = context;
   }
+  // For a request that allows a stale response: the copy of it that its stale
+  // revalidation sends, and whether Blink sees that finish.
+  void set_stale_revalidation(PageRequest request, bool finishes) {
+    stale_revalidation_ = std::move(request);
+    revalidation_finishes_ = finishes;
+  }
 
   // PageRequests::Client:
   void OnResponseStarted(const PageResponseStarted& response) override {
     response_url_ = response.url;
-    CallClient(
-        [&] { client_->OnResponseStarted(ToFetchResponseHead(response)); });
+    async_revalidation_requested_ = response.async_revalidation_requested;
+    std::optional<PageRequest> stale_revalidation =
+        std::exchange(stale_revalidation_, std::nullopt);
+    CallClient([&] {
+      if (stale_revalidation) {
+        client_->OnStaleRevalidator(fetcher_->StaleRevalidatorFor(
+            *std::move(stale_revalidation), redirect_checks_,
+            revalidation_finishes_));
+      }
+      client_->OnResponseStarted(ToFetchResponseHead(response));
+    });
   }
   void OnResponseBody(std::string bytes) override {
     CallClient([&] { client_->OnResponseBody(std::move(bytes)); });
@@ -226,6 +270,9 @@ class PageFetcher::Request final : public PageRequests::Client,
       fetcher_->finished_responses_.insert(*response_url_);
     }
     calling_client_ = true;
+    if (net_error == 0 && async_revalidation_requested_) {
+      client_->OnStaleRevalidationRequested();
+    }
     client_->OnResponseEnded(net_error);
     // Destroys this.
     fetcher_->Finished(number_);
@@ -319,6 +366,11 @@ class PageFetcher::Request final : public PageRequests::Client,
   bool cancel_pending_ = false;
   // The response's URL, once it has started.
   std::optional<std::string> response_url_;
+  // Until its response starts.
+  std::optional<PageRequest> stale_revalidation_;
+  bool revalidation_finishes_ = false;
+  // Whether the response asked for its stale revalidation.
+  bool async_revalidation_requested_ = false;
 };
 
 namespace {
@@ -580,6 +632,8 @@ std::optional<PageRequest> PageFetcher::ToPageRequest(FetchRequestData& data) {
   page_request.redirect_mode = ToPageRedirectMode(data.redirect_mode);
   page_request.upgrade_if_insecure = data.upgrade_if_insecure;
   page_request.ping_from = data.ping_from;
+  // PrepareResourceRequestForCacheAccess(): any GET may take a stale response.
+  page_request.allows_stale = page_request.method == "GET";
   return page_request;
 }
 
@@ -619,6 +673,10 @@ void PageFetcher::Fetch(FetchRequestData data,
     started.set_keepalive_bytes(body_size);
     keepalive_bytes_ += body_size;
   }
+  // fetchLater()'s response never reaches the document that asked.
+  if (page_request->allows_stale && !data.deferred) {
+    started.set_stale_revalidation(*page_request, !data.use_stream_on_response);
+  }
   started.set_number(requests_->Start(*std::move(page_request), started,
                                       data.render_blocking,
                                       std::move(data.initiator_type)));
@@ -633,12 +691,18 @@ namespace {
 // What the Page's requests tell of a synchronous one, for the DOM's client.
 class SynchronousClient final : public PageRequests::Client {
  public:
+  // `stale_revalidation` is the copy of a request that allows a stale
+  // response, which its stale revalidation sends through `fetcher`.
   SynchronousClient(FetchClient& client,
                     FetchRedirectChecks redirect_checks,
-                    ExecutionContext* context)
+                    ExecutionContext* context,
+                    PageFetcher& fetcher,
+                    std::optional<PageRequest> stale_revalidation)
       : client_(client),
         redirect_checks_(std::move(redirect_checks)),
-        context_(context) {}
+        context_(context),
+        fetcher_(fetcher),
+        stale_revalidation_(std::move(stale_revalidation)) {}
 
   // The final URL of a response that came whole.
   const std::optional<std::string>& finished_url() const {
@@ -647,6 +711,12 @@ class SynchronousClient final : public PageRequests::Client {
 
   void OnResponseStarted(const PageResponseStarted& response) override {
     response_url_ = response.url;
+    async_revalidation_requested_ = response.async_revalidation_requested;
+    if (stale_revalidation_) {
+      client_->OnStaleRevalidator(fetcher_->StaleRevalidatorFor(
+          *std::exchange(stale_revalidation_, std::nullopt), redirect_checks_,
+          /*finishes=*/true));
+    }
     client_->OnResponseStarted(ToFetchResponseHead(response));
   }
   void OnResponseBody(std::string bytes) override {
@@ -655,6 +725,9 @@ class SynchronousClient final : public PageRequests::Client {
   void OnResponseEnded(int net_error) override {
     if (net_error == 0) {
       finished_url_ = response_url_;
+      if (async_revalidation_requested_) {
+        client_->OnStaleRevalidationRequested();
+      }
     }
     client_->OnResponseEnded(net_error);
   }
@@ -671,9 +744,52 @@ class SynchronousClient final : public PageRequests::Client {
   const raw_ref<FetchClient> client_;
   const FetchRedirectChecks redirect_checks_;
   const cppgc::WeakPersistent<ExecutionContext> context_;
+  const raw_ref<PageFetcher> fetcher_;
+  std::optional<PageRequest> stale_revalidation_;
+  bool async_revalidation_requested_ = false;
   std::optional<std::string> response_url_;
   std::optional<std::string> finished_url_;
 };
+
+// What hears a stale revalidation, as StaleRevalidationResourceClient: it
+// takes the body, which the HTTP cache keeps, and runs `ended` as the
+// revalidation finishes or fails. One whose request copies one that streamed
+// its body to the page, as fetch()'s does, streams it to no one: Chrome 157
+// still has the HTTP cache take all of it, but Blink never sees it finish, only
+// fail.
+// Upstream: third_party/blink/renderer/platform/loader/fetch/resource_fetcher.cc
+// Upstream: third_party/blink/renderer/platform/loader/fetch/resource_request_utils.cc
+// Upstream: third_party/blink/renderer/platform/loader/fetch/stale_revalidation_resource_client.cc
+class StaleRevalidationClient final : public FetchClient {
+ public:
+  StaleRevalidationClient(base::OnceClosure ended, bool finishes)
+      : ended_(std::move(ended)), finishes_(finishes) {}
+
+  // FetchClient:
+  void OnStarted(FetchController& controller) override {
+    controller_ = &controller;
+  }
+  void OnResponseStarted(const FetchResponseHead& head) override {}
+  void OnResponseBody(std::string bytes) override {
+    controller_->TookBody(bytes.size());
+  }
+  void OnResponseEnded(int net_error) override {
+    if ((finishes_ || net_error != 0) && ended_) {
+      std::move(ended_).Run();
+    }
+  }
+
+ private:
+  base::OnceClosure ended_;
+  const bool finishes_;
+  raw_ptr<FetchController> controller_ = nullptr;
+};
+
+// The initiator type of a stale revalidation's entry, whose
+// ResourceLoaderOptions name no initiator.
+constexpr char16_t kStaleRevalidationInitiatorType[] = u"other";
+// A response that is used as it arrives, as the messages say it.
+constexpr uint8_t kIncrementalResponse = 2;
 
 }  // namespace
 
@@ -696,9 +812,14 @@ void PageFetcher::FetchSynchronously(FetchRequestData data,
     client.OnResponseEnded(kFailed);
     return;
   }
+  std::optional<PageRequest> stale_revalidation;
+  if (page_request->allows_stale) {
+    stale_revalidation = *page_request;
+  }
   page_request->synchronous = true;
   SynchronousClient page_client(client, std::move(redirect_checks),
-                                context_.Get());
+                                context_.Get(), *this,
+                                std::move(stale_revalidation));
   requests_->StartSynchronous(*std::move(page_request), page_client, timeout,
                               std::move(initiator_type));
   if (page_client.finished_url()) {
@@ -723,6 +844,84 @@ void PageFetcher::Preconnect(const GURL& url, bool allow_credentials) {
   hint.allow_credentials = allow_credentials;
   hint.url = url::SchemeHostPort(url).GetURL().spec();
   requests_->Hint(hint);
+}
+
+StaleRevalidator PageFetcher::StaleRevalidatorFor(
+    PageRequest request,
+    const FetchRedirectChecks& checks,
+    bool finishes) {
+  // RevalidateStaleResource(): ResourceLoaderOptions of its own, which hold
+  // no nonce, no integrity metadata and the default parser disposition.
+  FetchRedirectChecks revalidation_checks;
+  revalidation_checks.request_context = checks.request_context;
+  revalidation_checks.url_before_redirects = GURL(request.url);
+  revalidation_checks.outside_settings = checks.outside_settings;
+  return base::BindOnce(&PageFetcher::ScheduleStaleRevalidation,
+                        weak_factory_.GetWeakPtr(), std::move(request),
+                        std::move(revalidation_checks), finishes);
+}
+
+void PageFetcher::ScheduleStaleRevalidation(PageRequest request,
+                                            FetchRedirectChecks checks,
+                                            bool finishes,
+                                            base::OnceClosure ended) {
+  PostTaskInContext(
+      context_.Get(), TaskType::kNetworking,
+      base::BindOnce(&PageFetcher::RevalidateStale, weak_factory_.GetWeakPtr(),
+                     std::move(request), std::move(checks), finishes,
+                     std::move(ended)));
+}
+
+void PageFetcher::RevalidateStale(PageRequest request,
+                                  FetchRedirectChecks checks,
+                                  bool finishes,
+                                  base::OnceClosure ended) {
+  ExecutionContext* const context = context_.Get();
+  if (!context) {
+    return;
+  }
+  // CanRequest() holds it to the enforced policies again, which may have
+  // changed since, as a meta element can, but reports nothing
+  // (CalculateReportingDisposition()). One that they block ends before it
+  // goes, with an entry of its own, as any blocked request.
+  ContentSecurityPolicy* const csp =
+      checks.outside_settings && !context->IsWindow()
+          ? static_cast<WorkerGlobalScope*>(context)
+                ->OutsideContentSecurityPolicy()
+          : context->GetContentSecurityPolicy();
+  const RequestCSPOptions options{
+      .reporting =
+          ContentSecurityPolicy::ReportingDisposition::kSuppressReporting};
+  if (!ExecutionContext::AllowedByEnforcedCSP(
+          csp, checks.request_context,
+          checks.url_before_redirects.GetWithoutRef(), options)) {
+    requests_->AddBlockedResourceTiming(request, /*render_blocking=*/false,
+                                        kStaleRevalidationInitiatorType);
+    std::move(ended).Run();
+    return;
+  }
+  // The copy of its request's head, at the lowest priority, which takes no
+  // stale response, and goes as any request that the fetcher has open.
+  // RawResource::Fetch() makes it a raw resource's, which
+  // ShouldLoadIncremental() loads incrementally.
+  request.allows_stale = false;
+  request.synchronous = false;
+  request.priority = ToPagePriority(FetchPriority::kVeryLow);
+  request.incremental = kIncrementalResponse;
+  auto revalidation = std::make_unique<Request>(
+      *this,
+      std::make_unique<StaleRevalidationClient>(std::move(ended), finishes),
+      request.keepalive, /*deferred=*/false);
+  Request& started = *revalidation;
+  started.client().OnStarted(started);
+  started.set_redirect_checks(std::move(checks), context);
+  started.set_number(requests_->Start(std::move(request), started,
+                                      /*render_blocking=*/false,
+                                      kStaleRevalidationInitiatorType));
+  if (!finishes) {
+    requests_->DropResourceTimingUnlessFailed(started.number());
+  }
+  open_.emplace(started.number(), std::move(revalidation));
 }
 
 void PageFetcher::Finished(uint64_t number) {

@@ -177,6 +177,12 @@ void PageRequests::DropResourceTiming(uint64_t number) {
   }
 }
 
+void PageRequests::DropResourceTimingUnlessFailed(uint64_t number) {
+  if (std::optional<Timed>& timed = open_[number].timed) {
+    timed->entry_only_if_failed = true;
+  }
+}
+
 uint64_t PageRequests::StartWorkerScript(PageRequest request,
                                          Client& client,
                                          std::string_view entry_url) {
@@ -1144,6 +1150,7 @@ void PageRequests::ProcessResponseEnded(const PageResponseEnded& ended) {
   // end, so that a script sees its own. A request that the Session refused
   // before it started never loaded, as Blink fails such a fetch first.
   if (timed && ended.completion_time != 0 &&
+      !(timed->entry_only_if_failed && ended.net_error == 0) &&
       (!timed->worker_script || WorkerScriptLoaded(*timed, ended))) {
     AddResourceTiming(*timed, TicksOf(ended.completion_time), &ended);
   }

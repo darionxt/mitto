@@ -147,6 +147,10 @@ class PageRequests {
 
   // Gives request `number`, which has just started, no entry.
   void DropResourceTiming(uint64_t number);
+  // Gives request `number`, which has just started, an entry only if it fails,
+  // as Blink's of a body that no one reads, which never finishes but fails as
+  // any load does.
+  void DropResourceTimingUnlessFailed(uint64_t number);
   // Adds the entry of `request`, of the current context, which its policies
   // refused before it went, as ResourceFetcher::RequestResource() adds that of
   // a blocked resource: for a module of a module worker's top-level graph, to
@@ -308,8 +312,10 @@ class PageRequests {
     bool outside_settings = false;
     // Whether it is a dedicated worker's script (StartWorkerScript()).
     bool worker_script = false;
-    // Whether it gets no entry after all (DropResourceTiming()).
+    // Whether it gets no entry after all (DropResourceTiming()), or none
+    // unless it fails (DropResourceTimingUnlessFailed()).
     bool no_entry = false;
+    bool entry_only_if_failed = false;
     std::optional<PageResponseStarted> response;
     uint64_t decoded_body_size = 0;
     // The window or worker that asked, whose timeline gets the entry while it

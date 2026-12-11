@@ -6,6 +6,7 @@
 // rights reserved.
 // Copyright (C) 2001 Dirk Mueller <mueller@kde.org>
 // Copyright (C) 2004, 2005, 2006, 2007 Apple Inc. All rights reserved.
+// Copyright (C) 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -24,21 +25,57 @@
 //
 // Copyright 2024 The Chromium Authors
 // Copyright 2018 The Chromium Authors
+// Copyright 2014 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
+//
+// Copyright (C) 2006, 2008 Apple Inc. All rights reserved.
+// Copyright (C) 2009 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+// 1. Redistributions of source code must retain the above copyright
+//    notice, this list of conditions and the following disclaimer.
+// 2. Redistributions in binary form must reproduce the above copyright
+//    notice, this list of conditions and the following disclaimer in the
+//    documentation and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE COMPUTER, INC. ``AS IS'' AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+// PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL APPLE COMPUTER, INC. OR
+// CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+// EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+// PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+// PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
+// OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "mitto/dom/resource.h"
 
 #include <algorithm>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 #include "base/check.h"
+#include "base/containers/span.h"
+#include "base/strings/string_number_conversions.h"
+#include "base/time/time.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/bindings/runtime_features.h"
 #include "mitto/dom/pending_script.h"
 #include "mitto/dom/resource_fetcher.h"
+#include "mitto/encoding/content_type.h"
+#include "mitto/encoding/text_resource_decoder.h"
+#include "mitto/encoding/text_resource_decoder_builder.h"
+#include "mitto/header_rules.h"
 #include "v8/include/v8-isolate.h"
 
 namespace mitto {
@@ -49,14 +86,6 @@ namespace {
 // not ignore fails as ResourceError::HttpError(),
 // net::ERR_HTTP_RESPONSE_CODE_FAILURE.
 constexpr int kHttpResponseCodeFailure = -379;
-
-// Resource::ShouldIgnoreHTTPStatusCodeErrors(): an image takes any status.
-bool IgnoresHttpStatusErrors(ResourceType type) {
-  // ImageResource's and RawResource's ShouldIgnoreHTTPStatusCodeErrors(), a
-  // text track's too.
-  return type == ResourceType::kImage || type == ResourceType::kRaw ||
-         type == ResourceType::kTextTrack;
-}
 
 // Whether `feature` is on for the Page, or on, its setting for stable, with
 // no isolate that has the bindings' data.
@@ -90,6 +119,73 @@ bool SameMetadata(const std::vector<IntegrityMetadata>& a,
          std::ranges::all_of(b, [&a](const IntegrityMetadata& item) {
            return HasMetadata(a, item);
          });
+}
+
+// ParseDateValueInHeader(): the date of header `name`, by the formats of RFC
+// 2616, where an Expires of "0" has expired.
+std::optional<base::Time> DateHeader(const FetchResponseHead& response,
+                                     std::string_view name) {
+  const std::string value = HeaderField(response.headers, name);
+  if (value.empty()) {
+    return std::nullopt;
+  }
+  if (name == "expires" && value == "0") {
+    return base::Time::Min();
+  }
+  base::Time date;
+  if (!base::Time::FromUTCString(value.c_str(), &date) || date.is_max()) {
+    return std::nullopt;
+  }
+  return date;
+}
+
+// RFC 2616's 13.2.3, as Blink's CurrentAge() reckons it, with no allowance for
+// latency.
+base::TimeDelta CurrentAge(const FetchResponseHead& response,
+                           base::Time response_time) {
+  const std::optional<base::Time> date = DateHeader(response, "date");
+  base::TimeDelta apparent_age;
+  if (date && response_time >= *date) {
+    apparent_age = response_time - *date;
+  }
+  double age_seconds = 0;
+  const std::string age = HeaderField(response.headers, "age");
+  const base::TimeDelta corrected_received_age =
+      base::StringToDouble(age, &age_seconds)
+          ? std::max(apparent_age, base::Seconds(age_seconds))
+          : apparent_age;
+  return corrected_received_age + (base::Time::Now() - response_time);
+}
+
+// RFC 2616's 13.2.4, as Blink's FreshnessLifetime() reckons it.
+base::TimeDelta FreshnessLifetime(const FetchResponseHead& response,
+                                  const CacheControlDirectives& cache_control,
+                                  base::Time response_time) {
+  const GURL url(response.url);
+  // On desktop, local files should be reloaded in case they change.
+  if (url.SchemeIsFile()) {
+    return base::TimeDelta();
+  }
+  // Cache other non-http / non-filesystem resources liberally.
+  if (!url.SchemeIsHTTPOrHTTPS() && !url.SchemeIsFileSystem()) {
+    return base::TimeDelta::Max();
+  }
+  if (cache_control.max_age) {
+    return *cache_control.max_age;
+  }
+  const std::optional<base::Time> expires = DateHeader(response, "expires");
+  const std::optional<base::Time> date = DateHeader(response, "date");
+  const base::Time creation_time = date.value_or(response_time);
+  if (expires) {
+    return *expires - creation_time;
+  }
+  if (const std::optional<base::Time> last_modified =
+          DateHeader(response, "last-modified")) {
+    return (creation_time - *last_modified) * 0.1;
+  }
+  // If no cache headers are present, the specification leaves the decision to
+  // the UA. Other browsers seem to opt for 0.
+  return base::TimeDelta();
 }
 
 }  // namespace
@@ -158,6 +254,7 @@ void Resource::Block() {
 }
 
 void Resource::ResponseReceived(FetchResponseHead head, std::string mime_type) {
+  response_time_ = base::Time::Now();
   response_ = std::move(head);
   mime_type_ = std::move(mime_type);
   for (ResourceClient* client : clients_.ToVector()) {
@@ -165,6 +262,55 @@ void Resource::ResponseReceived(FetchResponseHead head, std::string mime_type) {
       client->ResponseReceived(*this);
     }
   }
+}
+
+bool Resource::ShouldIgnoreHTTPStatusCodeErrors() const {
+  // ImageResource's and RawResource's, a text track's too.
+  return type_ == ResourceType::kImage || type_ == ResourceType::kRaw ||
+         type_ == ResourceType::kTextTrack;
+}
+
+bool Resource::StreamerHoldsResponse() const {
+  // ScriptResource streams a script of an http: or https: URL alone, which a
+  // document's BackgroundURLLoader loads, and its streamer then waits for the
+  // first 4 bytes of the body, which may hold a byte order mark.
+  constexpr size_t kMaximumLengthOfBom = 4;
+  if (type_ != ResourceType::kScript || !url_.SchemeIsHTTPOrHTTPS()) {
+    return false;
+  }
+  if (body_.size() < kMaximumLengthOfBom) {
+    return true;
+  }
+  // BackgroundJSStreamManager: the encoding of its request, unless its
+  // response's charset or a byte order mark names another, as the script's
+  // decoder takes them, and ScriptStreamer::ConvertEncoding() streams only
+  // UTF-8 and windows-1252, which ISO-8859-1 and US-ASCII name too. For any
+  // other, the streamer lets the response go to Blink while the body loads.
+  const std::unique_ptr<TextResourceDecoder> decoder =
+      BuildClassicScriptDecoder(
+          charset_,
+          GetMimeTypeAndCharset(HeaderField(response_.headers, "content-type"))
+              .charset);
+  decoder->Decode(base::as_byte_span(body_).first(kMaximumLengthOfBom));
+  return decoder->encoding() == "UTF-8" ||
+         decoder->encoding() == "windows-1252";
+}
+
+bool Resource::ShouldRevalidateStaleResponse() const {
+  // A streamed script's response reaches Blink only once all of its body has,
+  // so one that still loads has none to go by.
+  if (IsLoading() && StreamerHoldsResponse()) {
+    return false;
+  }
+  const CacheControlDirectives cache_control = ParseCacheControlDirectives(
+      HeaderField(response_.headers, "cache-control"));
+  // CacheControlStaleWhileRevalidate(): none, or a negative one, is 0.
+  if (!cache_control.stale_while_revalidate ||
+      !cache_control.stale_while_revalidate->is_positive()) {
+    return false;
+  }
+  return CurrentAge(response_, response_time_) >
+         FreshnessLifetime(response_, cache_control, response_time_);
 }
 
 void Resource::AppendData(const std::string& bytes) {
@@ -187,7 +333,7 @@ void Resource::Finish(int net_error) {
   // ResourceLoader::DidReceiveResponse(): a status of 400 or more fails a
   // resource that does not ignore it.
   if (!net_error && response_.status >= 400 &&
-      !IgnoresHttpStatusErrors(type_)) {
+      !ShouldIgnoreHTTPStatusCodeErrors()) {
     net_error = kHttpResponseCodeFailure;
   }
   // Resource::CheckResourceIntegrity(), of Resource::Data(), which a fetch

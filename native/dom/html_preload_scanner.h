@@ -25,6 +25,7 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
 // Copyright 2015 The Chromium Authors
+// Copyright 2018 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -69,6 +70,7 @@
 // Upstream: third_party/blink/renderer/core/html/parser/html_preload_scanner.cc
 // Upstream: third_party/blink/renderer/core/html/parser/css_preload_scanner.cc
 // Upstream: third_party/blink/renderer/core/html/parser/preload_request.cc
+// Upstream: third_party/blink/renderer/core/loader/preload_helper.cc
 // Upstream: third_party/blink/renderer/core/html/html_dimension.cc
 
 #ifndef MITTO_DOM_HTML_PRELOAD_SCANNER_H_

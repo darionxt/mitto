@@ -88,6 +88,7 @@
 #include <algorithm>
 #include <utility>
 
+#include "base/functional/callback_helpers.h"
 #include "base/notreached.h"
 #include "base/strings/string_split.h"
 #include "base/strings/string_util.h"
@@ -403,12 +404,26 @@ size_t FetchController::BodyRoom() const {
   return 0;
 }
 
+FetchClient::FetchClient() = default;
+
+FetchClient::~FetchClient() = default;
+
 bool FetchClient::IsUnusedPreload() const {
   return false;
 }
 
 bool FetchClient::EndsAsFrameGoes() const {
   return false;
+}
+
+void FetchClient::OnStaleRevalidator(StaleRevalidator revalidator) {
+  stale_revalidator_ = std::move(revalidator);
+}
+
+void FetchClient::OnStaleRevalidationRequested() {
+  if (stale_revalidator_) {
+    std::move(stale_revalidator_).Run(base::DoNothing());
+  }
 }
 
 }  // namespace mitto

@@ -67,6 +67,7 @@
 
 #include "base/check.h"
 #include "base/functional/bind.h"
+#include "base/functional/callback_helpers.h"
 #include "base/location.h"
 #include "base/memory/weak_ptr.h"
 #include "base/numerics/safe_conversions.h"
@@ -747,6 +748,7 @@ class ImportedScriptClient final : public PageRequests::Client {
     script_.status = response.status;
     script_.headers = response.headers;
     script_.opaque = response.opaque;
+    async_revalidation_requested_ = response.async_revalidation_requested;
     started_ = true;
   }
   void OnResponseBody(std::string bytes) override { body_ += bytes; }
@@ -760,6 +762,16 @@ class ImportedScriptClient final : public PageRequests::Client {
     return !scope || ::mitto::AllowsRedirect(*scope, redirect_checks_, new_url,
                                              insecure_scheme_was_upgraded,
                                              /*unused_preload=*/false);
+  }
+
+  // Whether its response has ended with all of its body, and the HTTP cache
+  // answered it with a stale response and asks for its stale revalidation.
+  bool AsksForStaleRevalidation() const {
+    return started_ && ended_ && net_error_ == 0 &&
+           async_revalidation_requested_;
+  }
+  const FetchRedirectChecks& redirect_checks() const {
+    return redirect_checks_;
   }
 
   // The script, once its response has ended with all of its body.
@@ -777,6 +789,7 @@ class ImportedScriptClient final : public PageRequests::Client {
   ImportedScript script_;
   std::string body_;
   int net_error_ = 0;
+  bool async_revalidation_requested_ = false;
   bool started_ = false;
   bool ended_ = false;
 };
@@ -866,9 +879,20 @@ std::optional<ImportedScript> DedicatedWorkerThread::Scope::Load(
   request.referrer_policy = ToPageReferrerPolicy(scope_->GetReferrerPolicy());
   request.priority = kHighestPriority;
   request.incremental = kIncremental;
+  // It may take a stale response, as any GET of a ResourceFetcher, whose
+  // revalidation the worker's fetcher sends, as HandleLoaderFinish()
+  // schedules it.
+  request.allows_stale = true;
+  PageRequest stale_revalidation = request;
   ImportedScriptClient client(*scope_, url);
   requests_->StartSynchronous(std::move(request), client, base::TimeDelta(),
                               kImportedScriptInitiatorType);
+  if (client.AsksForStaleRevalidation() && fetcher_) {
+    fetcher_
+        ->StaleRevalidatorFor(std::move(stale_revalidation),
+                              client.redirect_checks(), /*reads_body=*/true)
+        .Run(base::DoNothing());
+  }
   return client.Take();
 }
 

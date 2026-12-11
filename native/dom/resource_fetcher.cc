@@ -24,6 +24,33 @@
 // Copyright 2018 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
+//
+// Copyright (C) 2006, 2007, 2010, 2011 Apple Inc. All rights reserved.
+//           (C) 2007 Graham Dennis (graham.dennis@gmail.com)
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+//
+// 1.  Redistributions of source code must retain the above copyright
+//     notice, this list of conditions and the following disclaimer.
+// 2.  Redistributions in binary form must reproduce the above copyright
+//     notice, this list of conditions and the following disclaimer in the
+//     documentation and/or other materials provided with the distribution.
+// 3.  Neither the name of Apple Computer, Inc. ("Apple") nor the names of
+//     its contributors may be used to endorse or promote products derived
+//     from this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE AND ITS CONTRIBUTORS "AS IS" AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+// WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+// DISCLAIMED. IN NO EVENT SHALL APPLE OR ITS CONTRIBUTORS BE LIABLE FOR ANY
+// DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+// (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+// LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+// ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
+// THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "mitto/dom/resource_fetcher.h"
 
@@ -300,6 +327,25 @@ class ResourceFetcher::ResourceLoader final : public FetchClient {
     resource_->ResponseReceived(head, std::move(mime_type));
   }
   bool IsUnusedPreload() const override { return resource_->IsUnusedPreload(); }
+  void OnStaleRevalidator(StaleRevalidator revalidator) override {
+    // The resource keeps it for a later request that takes it once stale,
+    // even while it still loads.
+    resource_->SetStaleRevalidator(std::move(revalidator));
+  }
+  void OnStaleRevalidationRequested() override {
+    // HandleLoaderFinish() sends it now only if the network asked, not by how
+    // fresh the response is by now, which a response of max-age=0 never is.
+    // A status of 400 or more that the resource does not ignore never gets
+    // there: ResourceLoader::DidReceiveResponse() fails the load, whose
+    // HandleLoaderError() sends none.
+    if (resource_->HttpStatus() >= 400 &&
+        !resource_->ShouldIgnoreHTTPStatusCodeErrors()) {
+      return;
+    }
+    if (ResourceFetcher* const fetcher = fetcher_.Get()) {
+      fetcher->ScheduleStaleRevalidate(*resource_);
+    }
+  }
   void OnResponseBody(std::string bytes) override {
     resource_->AppendData(bytes);
     // A resource's body is taken as it comes.
@@ -524,6 +570,10 @@ Resource* ResourceFetcher::MatchPreload(const FetchParameters& params) {
   if (resource->HttpStatus() == 304) {
     return nullptr;
   }
+  // RevalidationPolicy::kUse, as for any request that a preload answers.
+  if (resource->ShouldRevalidateStaleResponse()) {
+    ScheduleStaleRevalidate(*resource);
+  }
   return resource;
 }
 
@@ -731,6 +781,7 @@ Resource* ResourceFetcher::RequestUpgradedResource(
     existing = CachedResource(params.url, params.type);
   }
   if (existing && CanUse(*existing, params)) {
+    const bool matches_preload = existing->IsUnusedPreload();
     if (existing->IsUnusedPreload() && !params.is_link_preload) {
       // A speculative preload takes it and leaves it unused, as
       // MatchPreload() returns it before it marks it.
@@ -748,6 +799,18 @@ Resource* ResourceFetcher::RequestUpgradedResource(
       // link preload's, whose integrity result each element honours, but not
       // the scanner's own request for a link, which it returns first.
       existing->SetIsLinkPreload(true);
+    }
+    // RevalidationPolicy::kUse: a resource whose response has gone stale,
+    // though stale-while-revalidate lets it be used, is revalidated. Blink's
+    // load fails at a status of 400 or more that the resource does not
+    // ignore, as ResourceLoader::DidReceiveResponse() has it, and its memory
+    // cache then loads it again, where a Page's load still reads the body;
+    // a preload that failed so stays one that a request takes, and
+    // revalidates.
+    if (existing->ShouldRevalidateStaleResponse() &&
+        (matches_preload || existing->HttpStatus() < 400 ||
+         existing->ShouldIgnoreHTTPStatusCodeErrors())) {
+      ScheduleStaleRevalidate(*existing);
     }
     existing->SetLastAsked(++asks_);
     return existing;
@@ -838,6 +901,7 @@ void ResourceFetcher::StartLoad(Resource& resource,
   request.render_blocking = params.render_blocking;
   request.initiator_type = params.initiator_name;
   request.no_resource_timing = params.from_origin_dirty_style_sheet;
+  request.use_stream_on_response = params.use_stream_on_response;
   // What its redirects are held to, as its first URL was.
   request.csp_nonce = params.nonce;
   request.csp_integrity = params.integrity;
@@ -1044,6 +1108,27 @@ void ResourceFetcher::LoadFinished(Resource& resource) {
   if (was_blocking && document) {
     document->DecrementLoadEventDelayCount();
   }
+}
+
+void ResourceFetcher::ScheduleStaleRevalidate(Resource& resource) {
+  if (resource.StaleRevalidationStarted()) {
+    return;
+  }
+  resource.SetStaleRevalidationStarted();
+  // A resource that the Session did not fetch, such as a blob: URL's, has
+  // none.
+  StaleRevalidator revalidator = resource.TakeStaleRevalidator();
+  if (!revalidator) {
+    return;
+  }
+  std::move(revalidator)
+      .Run(base::BindOnce(
+          [](const cppgc::WeakPersistent<Resource>& stale) {
+            if (stale) {
+              stale->RemoveFromMemoryCache();
+            }
+          },
+          cppgc::WeakPersistent<Resource>(&resource)));
 }
 
 FetchPriority ResourceFetcher::ComputeLoadPriority(

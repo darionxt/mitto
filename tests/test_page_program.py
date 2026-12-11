@@ -828,6 +828,8 @@ _REDIRECT = 320
 _BODY_WINDOW = 64 * 1024
 _SCRIPT_KIND = 1
 _FAVICON_KIND = 12
+# The Kinds of a navigation and of a frame's, which never take a stale response.
+_NAVIGATION_KINDS = frozenset({3, 11, 20, 21})
 _DOCUMENT_URL = "http://www.example.test/page"
 # A document of a potentially trustworthy origin, for what Web IDL's [SecureContext] puts behind one, which the Page's
 # first document, about:blank with an opaque origin, is not, as in Chrome.
@@ -860,19 +862,24 @@ def _request(
     source_location: tuple[int, int] = (0, 0),
     upgrade_if_insecure: bool = False,
     ping_from: bool = False,
+    allows_stale: bool | None = None,
 ) -> bytes:
     """The payload of a Request of the navigation's document: its number, Kind, flags, mode (same-origin, `mode`, or the
     kind's own), credentials mode, referrer policy and priority, the kind's own incremental, the default cache and
-    redirect modes, no target, its URL, method, lines and referrer, the public keys that its integrity metadata expects,
-    each after its size, no form submission, a source location of `source_url` at `source_location`'s line and column,
-    whether the Session upgrades its redirects to `http:` URLs, whether it sends Ping-From, and its body, if it has
-    one."""
+    redirect modes, whether it allows a stale response (by default as any GET but a navigation's), no target, its URL,
+    method, lines and referrer, the public keys that its integrity metadata expects, each after its size, no form
+    submission, a source location of `source_url` at `source_location`'s line and column, whether the Session upgrades
+    its redirects to `http:` URLs, whether it sends Ping-From, and its body, if it has one."""
+    if allows_stale is None:
+        allows_stale = method == "GET" and kind not in _NAVIGATION_KINDS
     has_body = b"\x00" if body is None else b"\x01" + body
     keys = bytes([len(expected_public_keys)]) + b"".join(bytes([len(key)]) + key for key in expected_public_keys)
     return (
         _DOCUMENT
         + struct.pack("<QBB", number, kind, flags)
-        + struct.pack("<BBBBBBBQ", 2 if same_origin else mode, credentials, referrer_policy, priority, 0, 0, 0, 0)
+        + struct.pack(
+            "<BBBBBBBBQ", 2 if same_origin else mode, credentials, referrer_policy, priority, 0, 0, 0, allows_stale, 0
+        )
         + _sized(url.encode())
         + _sized(method.encode())
         + _sized(headers.encode())
@@ -896,12 +903,24 @@ def _timing(
     padding: int = 0,
     *,
     posted: int = 0,
+    async_revalidation_requested: int = 0,
 ) -> bytes:
     """The Performance Timeline's part of a response: //net's ten times of its last hop, its six flags (socket reused,
-    TAO passed, validated, cross-origin redirect, Critical-CH restart, opaque) and whether its last hop was a POST, the
-    bytes that had come, its redirects, and when its first hop started, its last redirect ended and the navigation
-    restarted for Critical-CH. Then an opaque response's padding."""
-    return struct.pack("<10q7BqI3qq", *times, *flags, posted, received_bytes, redirect_count, *ends, padding)
+    TAO passed, validated, cross-origin redirect, Critical-CH restart, opaque), whether its last hop was a POST and
+    whether the HTTP cache asked for its stale revalidation, the bytes that had come, its redirects, and when its first
+    hop started, its last redirect ended and the navigation restarted for Critical-CH. Then an opaque response's
+    padding."""
+    return struct.pack(
+        "<10q8BqI3qq",
+        *times,
+        *flags,
+        posted,
+        async_revalidation_requested,
+        received_bytes,
+        redirect_count,
+        *ends,
+        padding,
+    )
 
 
 def _agent_cluster_request(number: int, url: str, value: int = 0) -> bytes:
@@ -1413,11 +1432,11 @@ def test_a_fetch_that_a_worker_starts_as_it_closes_reaches_the_session_before_th
         elif message_type == _WORKER_STARTED:
             seen.append(("started", context))
         elif message_type == _REQUEST and context != _DOCUMENT:
-            # Its URL, method, lines and referrer follow its number, Kind, flags and the 15 bytes of its mode and the
+            # Its URL, method, lines and referrer follow its number, Kind, flags and the 16 bytes of its mode and the
             # rest, each with its size, then its count of expected public keys, none here, no form submission, no
             # source location, no upgrade and no Ping-From, whether it has a body, and the body.
             fields: list[bytes] = []
-            at = 33
+            at = 34
             for _ in range(4):
                 size = struct.unpack_from("<I", payload, at)[0]
                 fields.append(payload[at + 4 : at + 4 + size])
@@ -1794,14 +1813,14 @@ def test_a_fetch_whose_body_fills_a_frame_after_its_documents_id_is_sent_and_one
     script = "fetch('/upload', {{method: 'POST', body: new Uint8Array({})}}).then(() => 'sent', error => String(error))"
 
     # What the frame holds beside the body: the document's ID, the number, the kind, the flags, seven bytes of modes,
-    # policy and priority, and the target, then the URL, the method, the header lines and the referrer, each after its
+    # policy and priority, the byte of what it allows of the cache, and the target, then the URL, the method, the header lines and the referrer, each after its
     # size, the count of expected public keys, none here, the form byte, the size of an empty source URL, its line and
     # column, the upgrade byte, the Ping-From byte, and the byte that says a body follows.
     session.send(_EVALUATE, struct.pack("<Q", 1) + script.format(1).encode())
     message_type, payload = session.receive()
     assert message_type == _REQUEST
     (number,) = struct.unpack_from("<Q", payload, 8)
-    offset = 33
+    offset = 34
     for _ in range(4):
         (size,) = struct.unpack_from("<I", payload, offset)
         offset += 4 + size
@@ -3410,6 +3429,7 @@ def test_a_page_refuses_parts_larger_than_any_storage_event(session: _Session) -
         pytest.param(_timing(received_bytes=-1), id="negative-bytes"),
         pytest.param(_timing(redirect_count=21), id="more-redirects-than-net-follows"),
         pytest.param(_timing(ends=(0, -5, 0)), id="negative-redirect-end"),
+        pytest.param(_timing(async_revalidation_requested=2), id="revalidation-flag-of-two"),
     ],
 )
 def test_a_page_refuses_a_response_whose_timing_net_cannot_give(session: _Session, timing: bytes) -> None:

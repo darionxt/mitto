@@ -76,11 +76,11 @@ A Session replays the cases of documents as a caller would make them. A page mak
 
 The other cases of documents, the frames' own navigations and `frame_nested` among them, have checks now, and what a Session cannot replay of them yet is in the known-gaps list, as for any case.
 
-The `document_*` cases, what a document's markup asks for, replay through a Page that opens the document's page and stays until its own script asks for its last path (`until` in their `Replay`), so that a Page's preload scanner and load scheduler give each request Blink's priority, and over HTTP/2 and HTTP/3 Blink's order. `favicon` replays the same way, as the Page asks for the icon once the document has loaded, as Chrome's favicon driver does, and so do `prefetch` and `prefetch_cross_site`, and `preload_track` and `preload_track_cross_site`, the links that the document's script adds once it has loaded.
+The `document_*` cases, what a document's markup asks for, replay through a Page that opens the document's page and stays until its own script asks for its last path (`until` in their `Replay`), so that a Page's preload scanner and load scheduler give each request Blink's priority, and over HTTP/2 and HTTP/3 Blink's order. `favicon` replays the same way, as the Page asks for the icon once the document has loaded, as Chrome's favicon driver does, and so do `prefetch` and `prefetch_cross_site`, and `preload_track` and `preload_track_cross_site`, the links that the document's script adds once it has loaded. `stale_revalidation_script` and `stale_revalidation_image`, a script and an image that the script asks for twice then, replay the same way on a Session with a [cache in a directory](#the-http-cache), from which the second request takes the stale response, so that the revalidation goes with `If-None-Match`.
 
 `order`, which a normal form of documents holds over HTTP/2 and HTTP/3, belongs to the fingerprint of each case it names, and to no other, so it shows only in the `document_*` cases.
 
-When a **Session** gains what a case needs, change its replay to pass it on, and write the list again. `cookie` and the hops of a redirect need no change, because they already make the requests that show it. Only `revalidation` has a cache, since a Session has none by default, and `tests/parity/test_replay.py` checks that every other case sends the same with one.
+When a **Session** gains what a case needs, change its replay to pass it on, and write the list again. `cookie` and the hops of a redirect need no change, because they already make the requests that show it. Only `revalidation` and the two `stale_revalidation_*` cases have a cache, since a Session has none by default, and `tests/parity/test_replay.py` checks that every other case sends the same with one.
 
 ## Gaps
 
@@ -397,7 +397,7 @@ Session cookies are saved too, as a browser does that restores its last session.
 
 `Session(cache="memory")` or `Session(cache=path)` gives a **Session** the `HttpCache` of `//net`, through `URLRequestContextBuilder::EnableHttpCache()`, so `//net` decides what to keep, when to revalidate and what that sends, as it does in Chrome. The default is no cache. `Response.from_cache` is `URLRequest::was_cached()`, as `was_fetched_via_cache` is in Chrome: it says where the body came from, so a 304 makes it true although a request went out.
 
-The `revalidation` **Recording Case** shows that `If-None-Match` reaches the wire in the place Chrome puts it, over each protocol. `tests/test_cache.py` checks what no **Baseline** holds: a response that saves a request, a revalidation, a directory that outlives its Session and its process, a `POST` that drops what the cache holds, a 206 response that runs past its range, and which requests share a response.
+The `revalidation` **Recording Case** shows that `If-None-Match` reaches the wire in the place Chrome puts it, over each protocol, and the `stale_revalidation_*` cases show the same for the revalidation that a stale response's `stale-while-revalidate` asks for ([runtime.md](runtime.md#stale-responses)). `tests/test_cache.py` checks what no **Baseline** holds: a response that saves a request, a revalidation, a directory that outlives its Session and its process, a `POST` that drops what the cache holds, a 206 response that runs past its range, and which requests share a response.
 
 ### Which backend
 
