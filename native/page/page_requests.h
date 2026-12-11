@@ -151,6 +151,9 @@ class PageRequests {
   // as Blink's of a body that no one reads, which never finishes but fails as
   // any load does.
   void DropResourceTimingUnlessFailed(uint64_t number);
+  // Has the entry of request `number`, whose response has started, count none
+  // of its body, as Blink's of a load that fails as its response comes.
+  void CountNoBodyInEntry(uint64_t number);
   // Adds the entry of `request`, of the current context, which its policies
   // refused before it went, as ResourceFetcher::RequestResource() adds that of
   // a blocked resource: for a module of a module worker's top-level graph, to
@@ -316,6 +319,8 @@ class PageRequests {
     // unless it fails (DropResourceTimingUnlessFailed()).
     bool no_entry = false;
     bool entry_only_if_failed = false;
+    // Whether its entry counts none of the body (CountNoBodyInEntry()).
+    bool counts_no_body = false;
     std::optional<PageResponseStarted> response;
     uint64_t decoded_body_size = 0;
     // The window or worker that asked, whose timeline gets the entry while it

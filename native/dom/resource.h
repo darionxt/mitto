@@ -96,6 +96,11 @@ class ResourceFetcher;
 // its redirects does, as ResourceError::CancelledDueToAccessCheckError().
 inline constexpr int kBlockedByClient = -20;
 
+// net::ERR_HTTP_RESPONSE_CODE_FAILURE, which the Page program cannot name
+// either: what a load that its response's status fails ends with, as
+// ResourceError::HttpError().
+inline constexpr int kHttpResponseCodeFailure = -379;
+
 // Blink's ResourceType, of those a Page fetches through its ResourceFetcher.
 enum class ResourceType {
   kImage,
@@ -258,6 +263,18 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   // and a text track, where ResourceLoader::DidReceiveResponse() fails any
   // other's load.
   bool ShouldIgnoreHTTPStatusCodeErrors() const;
+  // Whether its response's status fails its load, as
+  // ResourceLoader::DidReceiveResponse() fails it once the response reaches
+  // Blink: one of 400 or more, of a resource that does not ignore it.
+  bool StatusFailsLoad() const;
+  // Whether BackgroundResourceScriptStreamer keeps its response from Blink
+  // until all of its body has come, as it does while V8 streams the script.
+  bool StreamerHoldsResponse() const;
+  // Whether it is a module script's, of any module type, whose response the
+  // streamer takes only with a JavaScript MIME type.
+  void SetIsModuleScript(bool module_script) {
+    is_module_script_ = module_script;
+  }
   // Whether its stale revalidation has started, which it has at most once,
   // and what sends it, once the response of a load that allowed a stale
   // response has started.
@@ -300,10 +317,6 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   void Finish(int net_error);
 
  private:
-  // Whether BackgroundResourceScriptStreamer keeps its response from Blink
-  // until all of its body has come, as it does while V8 streams the script.
-  bool StreamerHoldsResponse() const;
-
   const ResourceType type_;
   const GURL url_;
   const FetchMode mode_;
@@ -324,6 +337,7 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   FetchReferrerPolicy referrer_policy_ = FetchReferrerPolicy::kDefault;
   bool is_unused_preload_ = false;
   bool is_link_preload_ = false;
+  bool is_module_script_ = false;
   bool skips_service_worker_ = false;
   bool in_memory_cache_ = true;
   uint64_t last_asked_ = 0;

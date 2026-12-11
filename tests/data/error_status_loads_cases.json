@@ -1,0 +1,29 @@
+{
+ "chrome": "157.0.8103.79",
+ "cases": {
+  "script-404-whole": {"entries": [["/s.js", "script", 300, 0, 0, 404, ""], ["/s.js", "script", 0, 0, 0, 404, "cache"], ["/s.js", "script", 0, 0, 0, 404, "cache"]], "ends": ["error", "error", "error"], "requests": 1},
+  "script-404-held": {"ends_while_held": [null, null], "requests_while_held": 1, "entries": [["/s.js", "script", 300, 0, 0, 404, ""], ["/s.js", "script", 0, 0, 0, 404, "cache"]], "ends": ["error", "error", "error"], "requests": 1},
+  "script-500-whole": {"entries": [["/s.js", "script", 300, 0, 0, 500, ""], ["/s.js", "script", 0, 0, 0, 500, "cache"], ["/s.js", "script", 0, 0, 0, 500, "cache"]], "ends": ["error", "error", "error"], "requests": 1},
+  "script-500-held": {"ends_while_held": [null, null], "requests_while_held": 1, "entries": [["/s.js", "script", 300, 0, 0, 500, ""], ["/s.js", "script", 0, 0, 0, 500, "cache"]], "ends": ["error", "error", "error"], "requests": 1},
+  "script-shift-jis-404-whole": {"entries": [["/s.js", "script", 300, 0, 0, 404, ""], ["/s.js", "script", 0, 0, 0, 404, "cache"], ["/s.js", "script", 0, 0, 0, 404, "cache"]], "ends": ["error", "error", "error"], "requests": 1},
+  "script-shift-jis-404-held": {"ends_while_held": ["error", "error"], "requests_while_held": 2, "entries": [["/s.js", "script", 300, 0, 0, 404, ""], ["/s.js", "script", 300, 0, 0, 404, ""], ["/s.js", "script", 300, 0, 0, 404, ""]], "ends": ["error", "error", "error"], "requests": 3},
+  "script-shift-jis-500-whole": {"entries": [["/s.js", "script", 300, 0, 0, 500, ""], ["/s.js", "script", 0, 0, 0, 500, "cache"], ["/s.js", "script", 0, 0, 0, 500, "cache"]], "ends": ["error", "error", "error"], "requests": 1},
+  "script-shift-jis-500-held": {"ends_while_held": ["error", "error"], "requests_while_held": 2, "entries": [["/s.js", "script", 300, 0, 0, 500, ""], ["/s.js", "script", 300, 0, 0, 500, ""], ["/s.js", "script", 300, 0, 0, 500, ""]], "ends": ["error", "error", "error"], "requests": 3},
+  "module-404-whole": {"entries": [["/m.js", "script", 300, 0, 0, 404, ""], ["/m.js", "script", 0, 0, 0, 404, "cache"], ["/m.js", "script", 0, 0, 0, 404, "cache"]], "ends": ["error", "error", "error"], "requests": 1},
+  "module-404-held": {"ends_while_held": [null, null], "requests_while_held": 1, "entries": [["/m.js", "script", 300, 0, 0, 404, ""], ["/m.js", "script", 0, 0, 0, 404, "cache"]], "ends": ["error", "error", "error"], "requests": 1},
+  "module-500-whole": {"entries": [["/m.js", "script", 300, 0, 0, 500, ""], ["/m.js", "script", 0, 0, 0, 500, "cache"], ["/m.js", "script", 0, 0, 0, 500, "cache"]], "ends": ["error", "error", "error"], "requests": 1},
+  "module-500-held": {"ends_while_held": [null, null], "requests_while_held": 1, "entries": [["/m.js", "script", 300, 0, 0, 500, ""], ["/m.js", "script", 0, 0, 0, 500, "cache"]], "ends": ["error", "error", "error"], "requests": 1},
+  "module-html-404-whole": {"entries": [["/m.js", "script", 300, 0, 0, 404, ""], ["/m.js", "script", 0, 0, 0, 404, "cache"], ["/m.js", "script", 0, 0, 0, 404, "cache"]], "ends": ["error", "error", "error"], "requests": 1},
+  "module-html-404-held": {"ends_while_held": ["error", "error"], "requests_while_held": 2, "entries": [["/m.js", "script", 300, 0, 0, 404, ""], ["/m.js", "script", 300, 0, 0, 404, ""], ["/m.js", "script", 300, 0, 0, 404, ""]], "ends": ["error", "error", "error"], "requests": 3},
+  "module-html-500-whole": {"entries": [["/m.js", "script", 300, 0, 0, 500, ""], ["/m.js", "script", 0, 0, 0, 500, "cache"], ["/m.js", "script", 0, 0, 0, 500, "cache"]], "ends": ["error", "error", "error"], "requests": 1},
+  "module-html-500-held": {"ends_while_held": ["error", "error"], "requests_while_held": 2, "entries": [["/m.js", "script", 300, 0, 0, 500, ""], ["/m.js", "script", 300, 0, 0, 500, ""], ["/m.js", "script", 300, 0, 0, 500, ""]], "ends": ["error", "error", "error"], "requests": 3},
+  "style-404-whole": {"entries": [["/c.css", "link", 300, 0, 0, 404, ""], ["/c.css", "link", 0, 0, 0, 404, "cache"], ["/c.css", "link", 0, 0, 0, 404, "cache"]], "ends": ["error", "error", "error"], "requests": 1},
+  "style-404-held": {"ends_while_held": ["error", "error"], "requests_while_held": 2, "entries": [["/c.css", "link", 300, 0, 0, 404, ""], ["/c.css", "link", 300, 0, 0, 404, ""], ["/c.css", "link", 300, 0, 0, 404, ""]], "ends": ["error", "error", "error"], "requests": 3},
+  "style-500-whole": {"entries": [["/c.css", "link", 300, 0, 0, 500, ""], ["/c.css", "link", 0, 0, 0, 500, "cache"], ["/c.css", "link", 0, 0, 0, 500, "cache"]], "ends": ["error", "error", "error"], "requests": 1},
+  "style-500-held": {"ends_while_held": ["error", "error"], "requests_while_held": 2, "entries": [["/c.css", "link", 300, 0, 0, 500, ""], ["/c.css", "link", 300, 0, 0, 500, ""], ["/c.css", "link", 300, 0, 0, 500, ""]], "ends": ["error", "error", "error"], "requests": 3},
+  "import-404-whole": {"entries": [["/i.css", "css", 300, 0, 0, 404, ""], ["/i.css", "css", 0, 0, 0, 404, "cache"], ["/i.css", "css", 0, 0, 0, 404, "cache"]], "ends": ["error", "error", "error"], "requests": 1},
+  "import-404-held": {"ends_while_held": ["error", "error"], "requests_while_held": 2, "entries": [["/i.css", "css", 300, 0, 0, 404, ""], ["/i.css", "css", 300, 0, 0, 404, ""], ["/i.css", "css", 300, 0, 0, 404, ""]], "ends": ["error", "error", "error"], "requests": 3},
+  "import-500-whole": {"entries": [["/i.css", "css", 300, 0, 0, 500, ""], ["/i.css", "css", 0, 0, 0, 500, "cache"], ["/i.css", "css", 0, 0, 0, 500, "cache"]], "ends": ["error", "error", "error"], "requests": 1},
+  "import-500-held": {"ends_while_held": ["error", "error"], "requests_while_held": 2, "entries": [["/i.css", "css", 300, 0, 0, 500, ""], ["/i.css", "css", 300, 0, 0, 500, ""], ["/i.css", "css", 300, 0, 0, 500, ""]], "ends": ["error", "error", "error"], "requests": 3}
+ }
+}

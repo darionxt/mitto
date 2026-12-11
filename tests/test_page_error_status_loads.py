@@ -1,0 +1,213 @@
+"""Tests of a Page's script and style sheet loads that a status of 400 or more fails, through Session._open_page(), which
+stays private until M10.
+
+Blink's ResourceLoader::DidReceiveResponse() fails such a load as its response comes, and cancels its request before
+the body, so the entry counts none of the body and a later request of the URL asks the server again. A script whose head
+BackgroundResourceScriptStreamer holds, one of an http: or https: URL in UTF-8 or windows-1252, and of a JavaScript MIME
+type for a module, reaches it only once V8 has streamed all of the body, and a later request takes its load meanwhile.
+
+A local server stands for the page's origin and records each request, and in some cases holds the second half of each
+body until the test lets it go. tests/data/error_status_loads_cases.json keeps what headless Chrome for Testing
+157.0.8103.79 gave for each case, each in a profile of its own, through the same server and scripts: the end of each
+element's load, the requests that reached the server, and the resource entries.
+"""
+
+import json
+import threading
+import time
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Literal
+
+import pytest
+
+import mitto
+from mitto import _native
+from tests.page_server import TIMEOUT_SECONDS, RecordingServer, Route
+
+# A body of 24 bytes, of which a held response writes 12 first, enough for the streamer to tell the encoding.
+BODY = b"console.log('script 1');"
+# Fresh for a minute, so that the HTTP cache may answer a later request with it.
+_FRESH = ("Cache-Control", "max-age=60")
+
+# What the page runs a case with: add() appends an element and gives a promise of the type of the event that ends its
+# load, which ends[] keeps in the order the elements came, and loads[] keeps each promise.
+_PAGE = """<!doctype html><link rel=icon href='data:,'><script>
+window.ends = [];
+window.loads = [];
+window.add = (element) => {
+  const index = ends.push(null) - 1;
+  const load = new Promise((resolve) => {
+    element.onload = element.onerror = (event) => resolve(ends[index] = event.type);
+  });
+  loads.push(load);
+  (element.localName === 'script' ? document.body : document.head).append(element);
+  return load;
+};
+</script>"""
+
+# The page's resource entries, 300 ms after the last element's load has ended: of each, its path, initiatorType,
+# transferSize, encodedBodySize, decodedBodySize, responseStatus and deliveryType.
+_ENTRIES = """Promise.all(loads).then(() => new Promise((resolve) => setTimeout(resolve, 300))).then(() =>
+  performance.getEntriesByType('resource').filter((e) => e.name.startsWith('http')).map((e) =>
+    [new URL(e.name).pathname, e.initiatorType, e.transferSize, e.encodedBodySize, e.decodedBodySize,
+     e.responseStatus, e.deliveryType]))"""
+
+
+@dataclass(frozen=True)
+class Load:
+    """One kind of load: what the server answers at `path`, and the script that adds an element of it to the page."""
+
+    name: str
+    path: str
+    content_type: str
+    # The element, as an expression of `url`.
+    element: str
+
+
+LOADS = [
+    # A classic script in UTF-8, which the streamer holds.
+    Load("script", "/s.js", "text/javascript", "Object.assign(document.createElement('script'), {src: url})"),
+    # One in Shift_JIS, which V8 does not stream, so its head goes to Blink once the first 4 bytes have come.
+    Load(
+        "script-shift-jis",
+        "/s.js",
+        "text/javascript; charset=shift_jis",
+        "Object.assign(document.createElement('script'), {src: url})",
+    ),
+    # A module script of a JavaScript MIME type, which the streamer holds, and one of HTML, which it does not.
+    Load(
+        "module",
+        "/m.js",
+        "text/javascript",
+        "Object.assign(document.createElement('script'), {type: 'module', src: url})",
+    ),
+    Load(
+        "module-html",
+        "/m.js",
+        "text/html",
+        "Object.assign(document.createElement('script'), {type: 'module', src: url})",
+    ),
+    Load(
+        "style", "/c.css", "text/css", "Object.assign(document.createElement('link'), {rel: 'stylesheet', href: url})"
+    ),
+    Load(
+        "import",
+        "/i.css",
+        "text/css",
+        "Object.assign(document.createElement('style'), {textContent: `@import url(${url});`})",
+    ),
+]
+
+
+@dataclass(frozen=True)
+class Case:
+    """A load of `status`, whose body comes whole with its head, or `held`: its second half comes only once the test
+    lets it go."""
+
+    load: Load
+    status: int
+    timing: Literal["whole", "held"]
+
+    @property
+    def id(self) -> str:
+        return f"{self.load.name}-{self.status}-{self.timing}"
+
+
+CASES = [Case(load, status, timing) for load in LOADS for status in (404, 500) for timing in ("whole", "held")]
+
+
+def _add(case: Case, index: int) -> str:
+    """The script that adds the case's `index`th element, whose URL has a fragment of its own for a module, which the
+    module map would otherwise answer from the first."""
+    url = f"{case.load.path}#{index}" if case.load.name.startswith("module") else case.load.path
+    return f"add((() => {{ const url = {json.dumps(url)}; return {case.load.element}; }})())"
+
+
+def run_case(
+    case: Case, server: RecordingServer, evaluate: Callable[[str], Any], open_page: Callable[[str], None]
+) -> dict[str, Any]:
+    """Run `case` against `server` in a page that `open_page` opens and `evaluate` runs scripts in, and return what came
+    of it.
+
+    The page adds an element of the load, and a second one: once the first has ended, or 300 ms after the server has
+    written half of the first's body while it holds the rest. Then, once both have ended, a third. It returns the end of
+    each element's load, those of the first two also as they were while the body was held, how many requests reached
+    the server, and the entries.
+    """
+    hold = threading.Event()
+    half_written = threading.Event()
+    route = Route(
+        BODY,
+        case.status,
+        headers=[("Content-Type", case.load.content_type), _FRESH],
+        body_hold=hold if case.timing == "held" else None,
+        half_written=half_written,
+    )
+    server.routes[case.load.path] = route
+    open_page(server.page("/", _PAGE))
+    result: dict[str, Any] = {}
+    try:
+        if case.timing == "whole":
+            evaluate(f"{_add(case, 1)}.then(() => {_add(case, 2)})")
+        else:
+            evaluate(f"void {_add(case, 1)}")
+            assert half_written.wait(TIMEOUT_SECONDS)
+            time.sleep(0.3)
+            evaluate(f"void {_add(case, 2)}")
+            time.sleep(0.3)
+            result["ends_while_held"] = evaluate("ends.slice()")
+            result["requests_while_held"] = _requests(server, case.load.path)
+    finally:
+        hold.set()
+    evaluate(f"Promise.all(loads).then(() => {_add(case, 3)})")
+    result["entries"] = evaluate(_ENTRIES)
+    result["ends"] = evaluate("ends.slice()")
+    result["requests"] = _requests(server, case.load.path)
+    return result
+
+
+def _requests(server: RecordingServer, path: str) -> int:
+    return sum(requested == path for requested, _ in server.requests)
+
+
+_RECORDED = Path(__file__).parent / "data" / "error_status_loads_cases.json"
+
+
+@pytest.fixture
+def server() -> Iterator[RecordingServer]:
+    with RecordingServer() as page_server:
+        yield page_server
+
+
+@pytest.fixture
+def session(native_library: Any) -> Iterator[mitto.Session]:
+    """Return a Session with an HTTP cache, or skip if no Page program lies beside the library."""
+    library_path = _native.find_library()
+    assert library_path is not None
+    if not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
+        pytest.skip("no Page program beside the library")
+    with mitto.Session(cache="memory") as session:
+        yield session
+
+
+@pytest.mark.parametrize("case", CASES, ids=[case.id for case in CASES])
+def test_a_load_that_a_status_fails_ends_as_chrome_ends_it(
+    session: mitto.Session, server: RecordingServer, case: Case
+) -> None:
+    pages: list[Any] = []
+
+    def open_page(url: str) -> None:
+        pages.append(session._open_page(url, timeout=TIMEOUT_SECONDS))  # pyright: ignore[reportPrivateUsage]
+
+    def evaluate(script: str) -> Any:
+        return pages[0].evaluate(script, timeout=TIMEOUT_SECONDS)
+
+    try:
+        result = run_case(case, server, evaluate, open_page)
+    finally:
+        for page in pages:
+            page.close()
+
+    assert result == json.loads(_RECORDED.read_text(encoding="utf-8"))["cases"][case.id]

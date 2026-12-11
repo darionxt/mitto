@@ -76,16 +76,11 @@
 #include "mitto/encoding/text_resource_decoder.h"
 #include "mitto/encoding/text_resource_decoder_builder.h"
 #include "mitto/header_rules.h"
+#include "mitto/mime_types.h"
 #include "v8/include/v8-isolate.h"
 
 namespace mitto {
 namespace {
-
-// What a request's network error would be named if the Page program, with no
-// //net, could name it: a response of an error status that a resource does
-// not ignore fails as ResourceError::HttpError(),
-// net::ERR_HTTP_RESPONSE_CODE_FAILURE.
-constexpr int kHttpResponseCodeFailure = -379;
 
 // Whether `feature` is on for the Page, or on, its setting for stable, with
 // no isolate that has the bindings' data.
@@ -270,12 +265,21 @@ bool Resource::ShouldIgnoreHTTPStatusCodeErrors() const {
          type_ == ResourceType::kTextTrack;
 }
 
+bool Resource::StatusFailsLoad() const {
+  return response_.status >= 400 && !ShouldIgnoreHTTPStatusCodeErrors();
+}
+
 bool Resource::StreamerHoldsResponse() const {
   // ScriptResource streams a script of an http: or https: URL alone, which a
   // document's BackgroundURLLoader loads, and its streamer then waits for the
   // first 4 bytes of the body, which may hold a byte order mark.
   constexpr size_t kMaximumLengthOfBom = 4;
   if (type_ != ResourceType::kScript || !url_.SchemeIsHTTPOrHTTPS()) {
+    return false;
+  }
+  // BackgroundProcessor::MaybeStartProcessingResponse(): a module script's
+  // response whose MIME type is no JavaScript one goes to Blink at once.
+  if (is_module_script_ && !IsSupportedJavaScriptMimeType(mime_type_)) {
     return false;
   }
   if (body_.size() < kMaximumLengthOfBom) {
@@ -330,10 +334,10 @@ void Resource::Finish(int net_error) {
   if (!IsLoading()) {
     return;
   }
-  // ResourceLoader::DidReceiveResponse(): a status of 400 or more fails a
-  // resource that does not ignore it.
-  if (!net_error && response_.status >= 400 &&
-      !ShouldIgnoreHTTPStatusCodeErrors()) {
+  // ResourceLoader::DidReceiveResponse(), for a script whose head the
+  // streamer held until all of its body had come: a status of 400 or more
+  // fails a resource that does not ignore it.
+  if (!net_error && StatusFailsLoad()) {
     net_error = kHttpResponseCodeFailure;
   }
   // Resource::CheckResourceIntegrity(), of Resource::Data(), which a fetch

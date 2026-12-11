@@ -413,9 +413,8 @@ def test_a_script_whose_404_still_loads_in_an_encoding_that_v8_does_not_stream_s
     session: mitto.Session, server: RecordingServer
 ) -> None:
     # Chrome fails a script's load as its 404 comes, so the second script, once that head has come, takes nothing
-    # stale and sends no revalidation. Chrome asks the server again then, where a Page's second script takes the
-    # first's load, which still reads the body, a difference that has nothing to do with stale responses, so only
-    # revalidations count.
+    # stale and sends no revalidation, but asks the server again while the first's body is held. Neither request has an
+    # If-None-Match, as the HTTP cache conditionalizes only a 200 or a 206, and neither entry counts the body.
     held = threading.Event()
     route = Route(
         _SCRIPT,
@@ -430,12 +429,16 @@ def test_a_script_whose_404_still_loads_in_an_encoding_that_v8_does_not_stream_s
 
     with _open_page(session, url) as page:
         _add_while_held(page, route, add, add)
-        page.evaluate("new Promise((resolve) => setTimeout(resolve, 300))", timeout=TIMEOUT_SECONDS)
+        requested_while_held = _wait_for_count(server, "/s.js", 2)
         held.set()
-        entries = _entries(page, 1)
+        entries = _entries(page, 2)
 
-    assert set(_if_none_match(server, "/s.js")) == {None}
-    assert [entry for entry in entries if entry[1] != "script"] == []
+    assert requested_while_held
+    assert _if_none_match(server, "/s.js") == [None, None]
+    assert entries == [
+        ["/s.js", "script", _HEADER_BYTES, 0, 404, ""],
+        ["/s.js", "script", _HEADER_BYTES, 0, 404, ""],
+    ]
 
 
 @pytest.mark.parametrize("held", [False, True], ids=["after-it-failed", "while-it-loads"])
@@ -444,9 +447,9 @@ def test_a_style_sheet_that_takes_a_stale_preload_whose_404_failed_it_sends_a_re
 ) -> None:
     # A preload that a status failed stays one that a request takes, as Blink's HandleLoaderError() keeps it, so the
     # style sheet takes its stale 404 and sends a revalidation, both once the preload has failed and once its head has
-    # come while its body is held. Chrome counts none of a 404's body and sends its revalidation with no
-    # If-None-Match, as its HTTP cache never got the body, where a Page reads it all, so only the requests' count and
-    # the entries' kinds and statuses are checked.
+    # come while its body is held. The preload's entry counts none of the body, where the revalidation, which ignores
+    # the status as Blink's RawResource does, reads all of it, and sends no If-None-Match, as the HTTP cache
+    # conditionalizes only a 200 or a 206.
     hold = threading.Event()
     route = Route(
         b"p {}", 404, headers=[("Content-Type", "text/css"), *_STALE], etag='"c1"', body_hold=hold if held else None
@@ -471,7 +474,11 @@ def test_a_style_sheet_that_takes_a_stale_preload_whose_404_failed_it_sends_a_re
         entries = _entries(page, 2)
 
     assert revalidated
-    assert [[entry[0], entry[1], entry[4]] for entry in entries] == [["/c.css", "link", 404], ["/c.css", "other", 404]]
+    assert _if_none_match(server, "/c.css") == [None, None]
+    assert entries == [
+        ["/c.css", "link", _HEADER_BYTES, 0, 404, ""],
+        ["/c.css", "other", _HEADER_BYTES + len(b"p {}"), len(b"p {}"), 404, ""],
+    ]
 
 
 @pytest.mark.parametrize(
@@ -497,9 +504,8 @@ def test_a_stale_response_of_a_status_that_fails_the_load_sends_no_revalidation(
     session: mitto.Session, server: RecordingServer, path: str, content_type: str, make: str, initiator: str
 ) -> None:
     # The HTTP cache answers the second element with the first's 404, stale, but a script or a style sheet fails at a
-    # status of 400 or more, and a load that fails sends no revalidation. Chrome counts none of a 404's body in the
-    # entries, as its load stops at the response, where a Page counts all of it, which has nothing to do with stale
-    # responses, so the sizes are not checked.
+    # status of 400 or more, and a load that fails sends no revalidation. Neither entry counts the body, as the load
+    # stops at the response.
     server.routes[path] = Route(_SCRIPT, 404, headers=[("Content-Type", content_type), *_STALE], etag='"v1"')
     url = _page(server, "")
 
@@ -508,9 +514,9 @@ def test_a_stale_response_of_a_status_that_fails_the_load_sends_no_revalidation(
         entries = _entries(page, 2)
 
     assert _if_none_match(server, path) == [None]
-    assert [[entry[0], entry[1], entry[4], entry[5]] for entry in entries] == [
-        [path, initiator, 404, ""],
-        [path, initiator, 404, "cache"],
+    assert entries == [
+        [path, initiator, _HEADER_BYTES, 0, 404, ""],
+        [path, initiator, 0, 0, 404, "cache"],
     ]
 
 
