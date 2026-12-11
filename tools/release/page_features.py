@@ -8,7 +8,8 @@ features for stable on Windows unless its start message says otherwise, so a Per
   (native/bindings/bindings_generator/runtime_features.py). A feature that its file does not have is off.
 - What the variations seed of its milestone switches for most installations (tools/release/variations_seed.py), through
   the base::Feature whose state Chrome copies into a runtime-enabled feature: the one that the feature's entry names, and
-  those of the table in content/child/runtime_features.cc.
+  those of the table in content/child/runtime_features.cc. Then what ResolveInvalidConfigurations() in that file turns
+  off when the seed turns a base::Feature off, such as fenced frames.
 - V8's features that the Engine Release's V8 ships and its release's V8 did not, from v8/src/flags/feature-flags.h at the
   V8 that its DEPS pins, and the V8 flags of the seed's V8Flag_ features, as gin sets them.
 
@@ -64,6 +65,7 @@ __all__ = [
     "PageFeaturesError",
     "PersonaFeatures",
     "ReleaseSource",
+    "Resolution",
     "fetch_release",
     "persona_features",
     "read_release",
@@ -122,9 +124,71 @@ _CONTENT_ENTRY = re.compile(
 )
 _CONTENT_OPTIONS = frozenset({None, "kDefault", "kSetOnlyIfOverridden"})
 
+# ResolveInvalidConfigurations() in content/child/runtime_features.cc, the last of Chrome's switches of a renderer's
+# runtime-enabled features, and what its rules read and do.
+_RESOLVE = re.compile(r"\bvoid\s+ResolveInvalidConfigurations\(\)\s*\{")
+_RESOLVE_NAME = "ResolveInvalidConfigurations()"
+_LINE_COMMENT = re.compile(r"^\s*//.*$", re.MULTILINE)
+_IF = re.compile(r"\bif\s*\(")
+_CONDITION_TOKEN = re.compile(
+    r"\s*(?:(?P<feature>base::FeatureList::IsEnabled\(\s*(?:\w+::)*k(?P<base>\w+)\s*\))|(?P<operator>&&|\|\||!|\(|\)))"
+)
+_ENABLER_CALL = re.compile(r"WebRuntimeFeatures::Enable\w*\(")
+_TURNS_OFF = re.compile(
+    r"WebRuntimeFeatures::Enable(?:(?P<enabler>\w+)\(\s*false\s*\)|FeatureFromString\(\s*\"(?P<name>\w+)\"\s*,\s*false\s*\))"
+)
+
 
 class PageFeaturesError(Exception):
     """A release's files are not what this reads."""
+
+
+@dataclass(frozen=True, slots=True)
+class _FeatureOn:
+    """That a base::Feature is on: base::FeatureList::IsEnabled(kName)."""
+
+    name: str
+
+
+@dataclass(frozen=True, slots=True)
+class _Not:
+    """That a condition does not hold: `!`."""
+
+    operand: "_Condition"
+
+
+@dataclass(frozen=True, slots=True)
+class _AllOf:
+    """That every condition holds: `&&`."""
+
+    operands: tuple["_Condition", ...]
+
+
+@dataclass(frozen=True, slots=True)
+class _AnyOf:
+    """That a condition holds: `||`."""
+
+    operands: tuple["_Condition", ...]
+
+
+type _Condition = _FeatureOn | _Not | _AllOf | _AnyOf
+
+
+@dataclass(frozen=True, slots=True)
+class Resolution:
+    """A rule of ResolveInvalidConfigurations(), which Chrome runs after every other switch of a renderer's features: when
+    its condition on base::Features holds, it turns runtime-enabled features off, such as FencedFrames, whose entry copies
+    no base::Feature, when blink::features::kFencedFrames is off.
+
+    Attributes:
+        condition: When it turns them off.
+        text: The condition as its source has it, with each base::Feature by its name alone, such as "!FencedFrames".
+        features: The runtime-enabled features of the release that it turns off.
+    """
+
+    condition: _Condition
+    text: str
+    features: tuple[str, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -140,6 +204,7 @@ class ReleaseSource:
         v8_features: The stage of each of its V8's features, by the feature's flag, such as "js_iterator_join".
         v8_flags: The name of every flag of its V8.
         compared: The text of each of COMPARED_FILES, by path.
+        resolutions: The rules of ResolveInvalidConfigurations() that turn off a feature of its file, in their order.
     """
 
     build: str
@@ -148,6 +213,7 @@ class ReleaseSource:
     v8_features: Mapping[str, str]
     v8_flags: frozenset[str]
     compared: Mapping[str, str]
+    resolutions: tuple[Resolution, ...] = ()
 
     @property
     def copied(self) -> frozenset[str]:
@@ -235,13 +301,15 @@ def read_release(build: str, files: Mapping[str, str]) -> ReleaseSource:
         raise PageFeaturesError(f"{build}: {error}") from error
     v8_features = _v8_features(files[f"v8/{V8_FEATURE_FLAGS}"], build)
     v8_defined = set(_V8_FLAG_DEFINITION.findall(files[f"v8/{V8_FLAG_DEFINITIONS}"]))
+    names = {feature.name for feature in features}
     return ReleaseSource(
         build=build,
         features=features,
-        copies=_copies(entries, files[CONTENT_RUNTIME_FEATURES], {feature.name for feature in features}),
+        copies=_copies(entries, files[CONTENT_RUNTIME_FEATURES], names),
         v8_features=v8_features,
         v8_flags=frozenset(v8_defined | v8_features.keys()),
         compared={path: files[path] for path in COMPARED_FILES},
+        resolutions=_resolutions(files[CONTENT_RUNTIME_FEATURES], names, build),
     )
 
 
@@ -280,7 +348,8 @@ def persona_features(
         for study in undecided
         if any(feature in release.copied or feature.startswith(_V8_FLAG_PREFIX) for feature in study.features)
     ]
-    states, switched = _release_states(release, switches)
+    states, switched, resolved = _release_states(release, switches)
+    review += resolved
     enable, disable = _blink_switches(states, engine)
     review += _blink_review(release, engine, states)
     flags, flag_review = _v8_flags(release, engine, switches)
@@ -396,9 +465,11 @@ def _report(name: str, features: PersonaFeatures, before: Mapping[str, Any]) -> 
     return "\n".join(lines)
 
 
-def _release_states(release: ReleaseSource, switches: Sequence[FeatureSwitch]) -> tuple[dict[str, bool], list[str]]:
-    """Return the state of each runtime-enabled feature of a release with what its seed switches, and lines that say what
-    the seed switched."""
+def _release_states(
+    release: ReleaseSource, switches: Sequence[FeatureSwitch]
+) -> tuple[dict[str, bool], list[str], list[str]]:
+    """Return the state of each runtime-enabled feature of a release with what its seed switches, lines that say what the
+    seed switched, and the rules of ResolveInvalidConfigurations() that the seed only half decides, for review."""
     states = {feature.name: feature.stable for feature in release.features}
     # A base::Feature takes part in one field trial only: the first that switches it.
     overrides: dict[str, FeatureSwitch] = {}
@@ -411,10 +482,32 @@ def _release_states(release: ReleaseSource, switches: Sequence[FeatureSwitch]) -
             continue
         states[name] = switch.enabled
         state = "on" if switch.enabled else "off"
-        switched.append(
-            f"{name} {state}: {switch.feature} in {switch.study}/{switch.group}, {switch.share:.0%} of installations"
+        switched.append(f"{name} {state}: {switch.feature} in {_where(switch)}")
+    review: list[str] = []
+    for rule in release.resolutions:
+        decided = {name: overrides[name] for name in _read_by(rule.condition) if name in overrides}
+        holds = _holds(rule.condition, {name: switch.enabled for name, switch in decided.items()})
+        if holds is None and decided:
+            review.append(
+                f"{_RESOLVE_NAME} turns {', '.join(rule.features)} off when {rule.text}, which the seed decides only in"
+                f" part, through {', '.join(decided)}: the defaults of the other base::Features decide it, which this"
+                " does not read"
+            )
+        if not holds:
+            # Without the seed, Chrome's defaults decide it, which the Engine Release's set has as they are.
+            continue
+        why = "; ".join(
+            f"{switch.feature} {'on' if switch.enabled else 'off'} in {_where(switch)}" for switch in decided.values()
         )
-    return states, switched
+        for name in rule.features:
+            states[name] = False
+            switched.append(f"{name} off: {_RESOLVE_NAME} on {rule.text}, with {why}")
+    return states, switched, review
+
+
+def _where(switch: FeatureSwitch) -> str:
+    """Return where a switch of the seed comes from, as "Study/Group, 100% of installations"."""
+    return f"{switch.study}/{switch.group}, {switch.share:.0%} of installations"
 
 
 def _blink_switches(states: Mapping[str, bool], engine: ReleaseSource) -> tuple[tuple[str, ...], tuple[str, ...]]:
@@ -555,6 +648,153 @@ def _copies(entries: Iterable[Mapping[str, Any]], content: str, names: set[str])
         if base != "none":
             copies.append((base, str(entry["name"])))
     return tuple(copies)
+
+
+def _resolutions(content: str, names: set[str], build: str) -> tuple[Resolution, ...]:
+    """Return the rules of ResolveInvalidConfigurations() in a release's content/child/runtime_features.cc that turn off a
+    feature of its file, in their order.
+
+    Each rule is an `if` on base::FeatureList::IsEnabled() of base::Features, joined by `!`, `&&`, `||` and parentheses,
+    whose block turns runtime-enabled features off. A constant kName names the base::Feature Name, as in _copies(). A
+    statement outside such an `if` that reads a base::Feature, or an `if` or a block that this does not read, is an error,
+    so that a release that resolves features in another way stops here instead of being left out.
+
+    Raises:
+        PageFeaturesError: The function holds a rule that this does not read.
+    """
+    start = _RESOLVE.search(content)
+    if start is None:
+        return ()
+    body = _LINE_COMMENT.sub("", content[start.end() : _balanced(content, start.end() - 1, "{", "}", build) - 1])
+    rules: list[Resolution] = []
+    position = 0
+    while (found := _IF.search(body, position)) is not None:
+        _refuse_reads(body[position : found.start()], build)
+        condition_end = _balanced(body, found.end() - 1, "(", ")", build)
+        text = body[found.end() : condition_end - 1]
+        block_start = body.find("{", condition_end)
+        if block_start < 0 or body[condition_end:block_start].strip():
+            raise PageFeaturesError(f"{build}: {_RESOLVE_NAME} has an if without a block, unknown here")
+        position = _balanced(body, block_start, "{", "}", build)
+        block = body[block_start + 1 : position - 1]
+        turned_off = [match["enabler"] or match["name"] for match in _TURNS_OFF.finditer(block)]
+        if _IF.search(block) or not turned_off or len(_ENABLER_CALL.findall(block)) != len(turned_off):
+            raise PageFeaturesError(
+                f"{build}: {_RESOLVE_NAME} does more than turn features off when {text}, unknown here"
+            )
+        features = tuple(name for name in turned_off if name in names)
+        if features:
+            condition, shown = _condition(text, build)
+            rules.append(Resolution(condition=condition, text=shown, features=features))
+    _refuse_reads(body[position:], build)
+    return tuple(rules)
+
+
+def _refuse_reads(statements: str, build: str) -> None:
+    """Raise PageFeaturesError if statements outside a rule of ResolveInvalidConfigurations() read a base::Feature."""
+    if "base::FeatureList" in statements:
+        raise PageFeaturesError(f"{build}: {_RESOLVE_NAME} reads a base::Feature outside an if, unknown here")
+
+
+def _balanced(text: str, start: int, opening: str, closing: str, build: str) -> int:
+    """Return the index after the bracket that closes the one at `start`."""
+    depth = 0
+    for index in range(start, len(text)):
+        if text[index] == opening:
+            depth += 1
+        elif text[index] == closing:
+            depth -= 1
+            if depth == 0:
+                return index + 1
+    raise PageFeaturesError(f"{build}: {_RESOLVE_NAME} has a {opening} that nothing closes")
+
+
+def _condition(text: str, build: str) -> tuple[_Condition, str]:
+    """Return the condition of a rule of ResolveInvalidConfigurations(), and its text with each base::Feature by its name.
+
+    `!` binds tightest, then `&&`, then `||`, as in C++.
+    """
+    tokens: list[str] = []
+    position = 0
+    while position < len(text.rstrip()):
+        match = _CONDITION_TOKEN.match(text, position)
+        if match is None:
+            raise PageFeaturesError(f"{build}: {_RESOLVE_NAME} reads {text.strip()}, unknown here")
+        tokens.append(match["base"] or match["operator"])
+        position = match.end()
+    operators = {"&&", "||", "!", "(", ")"}
+    index = 0
+
+    def peek() -> str | None:
+        return tokens[index] if index < len(tokens) else None
+
+    def take() -> str:
+        nonlocal index
+        token = peek()
+        if token is None:
+            raise PageFeaturesError(f"{build}: {_RESOLVE_NAME} reads {text.strip()}, which ends too soon")
+        index += 1
+        return token
+
+    def either() -> _Condition:
+        operands = [both()]
+        while peek() == "||":
+            take()
+            operands.append(both())
+        return operands[0] if len(operands) == 1 else _AnyOf(tuple(operands))
+
+    def both() -> _Condition:
+        operands = [one()]
+        while peek() == "&&":
+            take()
+            operands.append(one())
+        return operands[0] if len(operands) == 1 else _AllOf(tuple(operands))
+
+    def one() -> _Condition:
+        token = take()
+        if token == "!":
+            return _Not(one())
+        if token == "(":
+            inner = either()
+            if take() != ")":
+                raise PageFeaturesError(f"{build}: {_RESOLVE_NAME} reads {text.strip()}, whose ( nothing closes")
+            return inner
+        if token in operators:
+            raise PageFeaturesError(f"{build}: {_RESOLVE_NAME} reads {text.strip()}, with {token} out of place")
+        return _FeatureOn(token)
+
+    condition = either()
+    if peek() is not None:
+        raise PageFeaturesError(f"{build}: {_RESOLVE_NAME} reads {text.strip()}, with {peek()} out of place")
+    return condition, re.sub(r"(?<=[!(]) | (?=\))", "", " ".join(tokens))
+
+
+def _read_by(condition: _Condition) -> list[str]:
+    """Return the base::Features that a condition reads, in its order, each once."""
+    match condition:
+        case _FeatureOn(name):
+            return [name]
+        case _Not(operand):
+            return _read_by(operand)
+        case _AllOf(operands) | _AnyOf(operands):
+            return list(dict.fromkeys(name for operand in operands for name in _read_by(operand)))
+
+
+def _holds(condition: _Condition, states: Mapping[str, bool]) -> bool | None:
+    """Return whether a condition holds with these states of base::Features, or None if it depends on one that `states`
+    leaves out, as C++ decides it: `&&` is false once one side is, and `||` true once one side is."""
+    match condition:
+        case _FeatureOn(name):
+            return states.get(name)
+        case _Not(operand):
+            inner = _holds(operand, states)
+            return None if inner is None else not inner
+        case _AllOf(operands):
+            found = [_holds(operand, states) for operand in operands]
+            return False if False in found else None if None in found else True
+        case _AnyOf(operands):
+            found = [_holds(operand, states) for operand in operands]
+            return True if True in found else None if None in found else False
 
 
 def _v8_features(text: str, build: str) -> dict[str, str]:

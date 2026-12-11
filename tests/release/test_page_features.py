@@ -5,7 +5,7 @@ import base64
 import datetime
 import json
 import shutil
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import pytest
@@ -23,6 +23,7 @@ from tools.release.page_features import (
     V8_URL,
     PageFeatures,
     PageFeaturesError,
+    PersonaFeatures,
     ReleaseSource,
     persona_features,
     read_release,
@@ -529,3 +530,127 @@ def test_a_feature_new_in_the_engine_release_that_an_older_feature_implies_goes_
     review = persona_features(OLDER_SOURCE, engine, SEED, (), baseline_seed=SEED).review
 
     assert any(line.startswith(f"Not in Chrome {OLDER}'s file") and line.endswith(": NewImplied") for line in review)
+
+
+# ResolveInvalidConfigurations() as Chrome 155 to 157 have it: rules on base::Features that turn features off, the
+# first with a feature whose entry copies no base::Feature, and a statement that reads no base::Feature.
+RESOLVE = """
+void ResolveInvalidConfigurations() {
+  // Copied cannot be enabled without the browser process's support.
+  if ((base::FeatureList::IsEnabled(features::kAdsOverride) ||
+       base::FeatureList::IsEnabled(features::kAdsM1Override)) &&
+      !base::FeatureList::IsEnabled(blink::features::kCopiedSupport)) {
+    LOG_IF(WARNING, WebRuntimeFeatures::IsCopiedEnabled())
+        << "Use --" << switches::kEnableFeatures << "=" << blink::features::kCopiedSupport.name << " instead.";
+    WebRuntimeFeatures::EnableCopied(false);
+  }
+
+  if (!base::FeatureList::IsEnabled(network::features::kDependentSupport)) {
+    WebRuntimeFeatures::EnableFeatureFromString(
+        "Dependent", false);
+    WebRuntimeFeatures::EnableNotAFeature(false);
+  }
+
+  WebRuntimeFeatures::EnableFeatureFromString(
+      "Shared", !WebRuntimeFeatures::IsOpaqueRangeEnabled());
+}
+"""
+
+
+def resolving(resolve: str = RESOLVE) -> ReleaseSource:
+    """Return the Engine Release's files with ResolveInvalidConfigurations() in its content layer's file."""
+    return read_release(
+        ENGINE, {**files(ENGINE_FEATURES, ENGINE_V8_FEATURES), CONTENT_RUNTIME_FEATURES: CONTENT + resolve}
+    )
+
+
+def resolved(switches: Sequence[FeatureSwitch]) -> PersonaFeatures:
+    """Return what a Page of the Engine Release with ResolveInvalidConfigurations() starts with under these switches."""
+    release = resolving()
+    return persona_features(release, release, SEED, switches, baseline_seed=SEED)
+
+
+def test_resolve_invalid_configurations_turns_off_what_the_seed_leaves_no_support_for() -> None:
+    result = resolved([switch("DependentSupport", False)])
+
+    assert result.page.disable_blink_features == ("Dependent",)
+    assert result.switched == (
+        "Dependent off: ResolveInvalidConfigurations() on !DependentSupport, with DependentSupport off in Study/Group,"
+        " 100% of installations",
+    )
+    assert result.review == ()
+
+
+@pytest.mark.parametrize(
+    "switches",
+    [
+        pytest.param((), id="no-seed"),
+        pytest.param((switch("DependentSupport", True),), id="support-on"),
+        pytest.param((switch("CopiedSupport", True), switch("AdsOverride", False)), id="or-decided-false"),
+    ],
+)
+def test_a_rule_whose_condition_the_seed_does_not_make_hold_changes_nothing(
+    switches: tuple[FeatureSwitch, ...],
+) -> None:
+    result = resolved(switches)
+
+    assert result.page == PageFeatures()
+    assert result.review == ()
+
+
+def test_a_rule_holds_as_cpp_decides_it_once_the_seed_decides_enough() -> None:
+    switches = [switch("AdsM1Override", True), switch("CopiedSupport", False)]
+
+    result = resolved(switches)
+
+    assert result.page.disable_blink_features == ("Copied",)
+    assert result.switched == (
+        "Copied off: ResolveInvalidConfigurations() on (AdsOverride || AdsM1Override) && !CopiedSupport, with"
+        " AdsM1Override on in Study/Group, 100% of installations; CopiedSupport off in Study/Group, 100% of installations",
+    )
+
+
+def test_a_rule_that_the_seed_decides_only_in_part_goes_to_review() -> None:
+    result = resolved([switch("CopiedSupport", False)])
+
+    assert result.page == PageFeatures()
+    assert result.review == (
+        "ResolveInvalidConfigurations() turns Copied off when (AdsOverride || AdsM1Override) && !CopiedSupport, which"
+        " the seed decides only in part, through CopiedSupport: the defaults of the other base::Features decide it,"
+        " which this does not read",
+    )
+
+
+@pytest.mark.parametrize(
+    ("resolve", "message"),
+    [
+        pytest.param(
+            RESOLVE.replace("EnableCopied(false)", "EnableCopied(true)"), "does more than turn features off", id="on"
+        ),
+        pytest.param(
+            RESOLVE.replace(
+                "!base::FeatureList::IsEnabled(blink", "!IsSupported() && !base::FeatureList::IsEnabled(blink"
+            ),
+            r"reads \(base::FeatureList",
+            id="unknown-call",
+        ),
+        pytest.param(
+            RESOLVE.replace('"Shared", !', '"Shared", base::FeatureList::IsEnabled(kShared) && !'),
+            "reads a base::Feature outside an if",
+            id="read-outside",
+        ),
+        pytest.param(
+            RESOLVE.replace("kDependentSupport)) {", "kDependentSupport)) return;\n  {"),
+            "has an if without a block",
+            id="no-block",
+        ),
+        pytest.param(
+            RESOLVE.replace("    WebRuntimeFeatures::EnableNotAFeature(false);\n", "    if (true) {}\n"),
+            "does more than turn features off",
+            id="nested-if",
+        ),
+    ],
+)
+def test_a_resolve_invalid_configurations_that_is_not_what_this_reads_is_an_error(resolve: str, message: str) -> None:
+    with pytest.raises(PageFeaturesError, match=message):
+        resolving(resolve)
