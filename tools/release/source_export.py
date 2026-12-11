@@ -134,9 +134,12 @@ def _read(archive: bytes) -> tuple[SourceExport, bytes]:
 
 
 def _named_build(manifest: bytes) -> str | None:
-    """Return the Chromium build that an export's export.json names as its `chromium_tag`, or None if it names none."""
+    """Return the Chromium build that an export's export.json names as its `chromium_tag`, or None if it names none.
+
+    It reads the file as the build does, as text, so that what the build cannot read names none.
+    """
     try:
-        tag = json.loads(manifest).get("chromium_tag")
+        tag = json.loads(manifest.decode("utf-8")).get("chromium_tag")
     except (ValueError, AttributeError):
         return None
     return tag if isinstance(tag, str) and tag else None

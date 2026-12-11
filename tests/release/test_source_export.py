@@ -150,6 +150,7 @@ def test_an_export_of_another_build_than_the_engine_s_is_not_saved(tmp_path: Pat
     [
         (b'{"chromium_tag": "157.0.8103.38"}', r"names Chromium 157\.0\.8103\.38, not 157\.0\.8103\.39"),
         (b"", "names no build of Chromium"),
+        (b'\xef\xbb\xbf{"chromium_tag": "157.0.8103.39"}', "names no build of Chromium"),
         (b"[]", "names no build of Chromium"),
         (b'{"chromium_tag": 157}', "names no build of Chromium"),
     ],

@@ -47,8 +47,10 @@ def test_a_request_that_fails_every_time_fails_after_the_last_attempt() -> None:
 
 
 @pytest.fixture
-def cut_short() -> Iterator[str]:
+def cut_short(monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
     """Yield the URL of a server on the loopback address that answers with fewer bytes than it says, then closes."""
+    # So that no proxy of the environment or of the system gets the request instead.
+    monkeypatch.setenv("no_proxy", "*")
     with socket.create_server(("127.0.0.1", 0)) as server:
         # So that the thread ends even when the request never comes.
         server.settimeout(10)
