@@ -142,6 +142,26 @@ LOADS = [
         "text/css",
         "Object.assign(document.createElement('style'), {textContent: `@import url(${url});`})",
     ),
+    # A style sheet, a module and an import of text/plain, whose head the network service holds back until it has
+    # sniffed the type, here once the body has ended.
+    Load(
+        "style-plain",
+        "/c.css",
+        "text/plain",
+        "Object.assign(document.createElement('link'), {rel: 'stylesheet', href: url})",
+    ),
+    Load(
+        "module-plain",
+        "/m.js",
+        "text/plain",
+        "Object.assign(document.createElement('script'), {type: 'module', src: url})",
+    ),
+    Load(
+        "import-plain",
+        "/i.css",
+        "text/plain",
+        "Object.assign(document.createElement('style'), {textContent: `@import url(${url});`})",
+    ),
 ]
 
 

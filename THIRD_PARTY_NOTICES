@@ -15188,6 +15188,7 @@ Files:
   native/page/session_history.h
   native/page/session_indexed_db.cc
   native/page/session_indexed_db.h
+  native/page_host.cc
 
 Copyright (C) 2007, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2007 Apple Inc. All rights reserved.
