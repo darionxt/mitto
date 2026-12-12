@@ -15,7 +15,7 @@ import pytest
 import mitto
 from mitto import _native
 from mitto._page import Page, PageNavigation
-from tests.page_server import HTML, TIMEOUT_SECONDS, RecordingServer, Route
+from tests.page_server import HTML, TIMEOUT_SECONDS, RecordingServer, Route, without_favicon
 
 pytestmark = pytest.mark.usefixtures("both_apis")
 
@@ -30,7 +30,8 @@ document.addEventListener('resume', () => log('resume'));
 </script>"""
 _LEFT = ["pagehide:true", "visibilitychange:hidden", "freeze"]
 _KEPT = [*_LEFT, "resume", "visibilitychange:visible", "pageshow:true"]
-# The cache let it go once it had it, with no more events, and the traversal loaded it again.
+# The cache let it go once it had it, with no more events, so with no unload events, which would log
+# "pagehide:false", and the traversal loaded it again, from the HTTP cache, with no request.
 _NOT_KEPT = [*_LEFT, "pageshow:false"]
 _SANDBOX = [("Content-Security-Policy", "sandbox allow-scripts allow-same-origin")]
 # What a frame does once it has loaded, and then it goes.
@@ -184,7 +185,7 @@ def test_a_window_that_the_pop_up_blocker_refuses_keeps_the_page_out_of_the_cach
     rest = [entry for entry in log if entry not in asked][1:]
     assert len(asked) == act.count("=== null")
     assert rest == (_KEPT if kept else _NOT_KEPT)
-    assert "/popup" not in server.paths()
+    assert without_favicon(server.paths()) == ["/a", *(["/child"] if "/child" in act else []), "/b"]
     blocked = [text for text in messages if text.startswith("Blocked ")]
     assert blocked == (
         [
@@ -217,6 +218,7 @@ def test_a_page_that_the_blocker_kept_out_lets_the_refusal_go_with_its_next_docu
             "pageshow:false",
             *_KEPT,
         ]
+    assert without_favicon(server.paths()) == ["/a", "/b", "/c"]
 
 
 @pytest.mark.parametrize(
@@ -266,4 +268,4 @@ def test_a_window_asked_for_as_the_page_is_left_is_refused(
         assert page.evaluate("JSON.parse(sessionStorage.log)") == ["pageshow:false", *log]
         errors = [(item.level, item.text) for item in page.console_messages if item.text.startswith("Blocked ")]
     assert errors == ([("error", message)] if message else [])
-    assert "/popup" not in server.paths()
+    assert without_favicon(server.paths()) == ["/a", "/child", "/b"]
