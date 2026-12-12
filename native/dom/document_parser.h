@@ -251,6 +251,7 @@ class DocumentParser final : public cppgc::GarbageCollected<DocumentParser> {
 
   class ScopedCounter;
   class InsertionPointRecord;
+  struct PumpBudget;
 
   // HTMLDocumentParserState's.
   bool IsSynchronous() const {
@@ -286,6 +287,16 @@ class DocumentParser final : public cppgc::GarbageCollected<DocumentParser> {
   void PumpTokenizerIfPossible();
   // Returns whether the parser yielded.
   bool PumpTokenizer();
+  // Whether the pump that runs now yields here: once the document has a body,
+  // when its budget has run out.
+  bool ShouldYield();
+  // Whether the budget of the pump that runs now has run out where it is not
+  // paused, which says that it yields.
+  bool BudgetRanOut();
+  // What the tree asks after each token: whether the pump yields there, which
+  // it asks after the first token that follows a script and begins with a
+  // body in the document.
+  bool ShouldYieldAfterToken();
   void ResumeParsingAfterPause();
   // ShouldDelayEnd(), AttemptToEnd(), EndIfDelayed().
   bool ShouldDelayEnd() const;
@@ -360,6 +371,9 @@ class DocumentParser final : public cppgc::GarbageCollected<DocumentParser> {
   int pump_session_nesting_level_ = 0;
   // How often the parser has yielded, after which it has a longer budget.
   int times_yielded_ = 0;
+  // The budget of the pump that runs now, or null while it takes all that it
+  // can.
+  raw_ptr<PumpBudget> pump_budget_ = nullptr;
   bool should_attempt_to_end_on_eof_ = false;
   bool end_was_delayed_ = false;
 

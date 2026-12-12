@@ -119,11 +119,15 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
           CHECK((frame->request.target != 0) ==
                 mitto::IsFrameNavigationKind(frame->request.kind));
           CHECK(!frame->request.no_referrer || frame->request.referrer.empty());
-          // Only a fetch has a cache mode or a redirect mode of its own.
-          CHECK((frame->request.cache_mode == mitto::PageCacheMode::kDefault &&
-                 frame->request.redirect_mode ==
-                     mitto::PageRedirectMode::kFollow) ||
-                frame->request.kind == mitto::PageRequestKind::kFetch);
+          // Only a fetch has a cache mode or a redirect mode of its own, but
+          // another request may take its frame's force-cache.
+          CHECK(frame->request.kind == mitto::PageRequestKind::kFetch ||
+                (frame->request.redirect_mode ==
+                     mitto::PageRedirectMode::kFollow &&
+                 (frame->request.cache_mode == mitto::PageCacheMode::kDefault ||
+                  (frame->request.cache_mode ==
+                       mitto::PageCacheMode::kForceCache &&
+                   mitto::TakesFrameCacheMode(frame->request.kind)))));
           // Only an XMLHttpRequest forces a preflight, and only an asynchronous
           // one with a body reports its upload.
           CHECK(!frame->request.force_preflight ||

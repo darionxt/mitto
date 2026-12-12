@@ -1,4 +1,5 @@
 // Copyright (C) 2009 Google Inc. All rights reserved.
+// Copyright (C) 2013 Google Inc. All rights reserved.
 //
 // Redistribution and use in source and binary forms, with or without
 // modification, are permitted provided that the following conditions are
@@ -64,7 +65,11 @@
 #include "base/memory/raw_ptr.h"
 #include "base/notreached.h"
 #include "base/task/sequenced_task_runner.h"
+#include "mitto/dom/document.h"
 #include "mitto/dom/execution_context.h"
+#include "mitto/dom/frame.h"
+#include "mitto/dom/remote_window.h"
+#include "mitto/dom/window.h"
 #include "mitto/dom/window_task.h"
 #include "mitto/dom/worker_global_scope.h"
 #include "mitto/page_messages.h"
@@ -441,12 +446,57 @@ PageRequestKind KindOf(const FetchRequestData& data) {
   }
 }
 
+// Blink's DetermineFrameCacheMode() for `window`'s frame, of what a page can
+// reach: whether it is force-cache, which a traversal of the session history
+// gives the document that it loads until its load event, and its frame
+// passes to the documents of the frames under it in its process while they
+// load. A frame of another process is a RemoteFrame there, which the walk
+// passes over to its parent, and a detached window's requests keep theirs.
+// Upstream: third_party/blink/renderer/core/loader/frame_fetch_context.cc
+bool FrameLoadsFromCache(const Window& window) {
+  const RendererProcess process = window.Process();
+  for (const Frame* frame = window.GetFrame(); frame; frame = frame->Parent()) {
+    const Window* const local = frame->DomWindow();
+    if (!local || !local->HasDocument() ||
+        !IsInSameProcess(local->Process(), process)) {
+      continue;
+    }
+    const Document& document = local->GetDocument();
+    if (document.LoadEventFinished()) {
+      return false;
+    }
+    if (document.IsLoadedByTraversal()) {
+      return true;
+    }
+  }
+  return false;
+}
+
 }  // namespace
 
 PageFetcher::PageFetcher(PageRequests& requests,
                          Kind kind,
                          ExecutionContext& context)
     : requests_(requests), kind_(kind), context_(&context) {}
+
+void PageFetcher::TakeFrameCacheMode(FetchRequestData& request) const {
+  // PrepareResourceRequestForCacheAccess(): a request of the default mode
+  // takes the one that FrameFetchContext::ResourceRequestCachePolicy() gives,
+  // where a worker's FetchContext leaves the default. An EventSource's has
+  // no-store of its own, and Chrome's browser fetches a favicon. A document's
+  // fetcher is its window's.
+  // Upstream: third_party/blink/renderer/platform/loader/fetch/resource_request_utils.cc
+  ExecutionContext* const context = context_.Get();
+  if (request.cache_mode != FetchCacheMode::kDefault ||
+      kind_ != Kind::kDocument || !context ||
+      request.destination == FetchDestination::kEventSource ||
+      request.destination == FetchDestination::kFavicon) {
+    return;
+  }
+  if (FrameLoadsFromCache(static_cast<const Window&>(*context))) {
+    request.cache_mode = FetchCacheMode::kForceCache;
+  }
+}
 
 PageFetcher::~PageFetcher() {
   Stop();
@@ -644,6 +694,7 @@ std::optional<PageRequest> PageFetcher::ToPageRequest(FetchRequestData& data) {
 
 void PageFetcher::Fetch(FetchRequestData data,
                         std::unique_ptr<FetchClient> client) {
+  TakeFrameCacheMode(data);
   auto request = std::make_unique<Request>(*this, std::move(client),
                                            data.keepalive, data.deferred);
   Request& started = *request;
@@ -801,6 +852,7 @@ constexpr uint8_t kIncrementalResponse = 2;
 void PageFetcher::FetchSynchronously(FetchRequestData data,
                                      base::TimeDelta timeout,
                                      FetchClient& client) {
+  TakeFrameCacheMode(data);
   std::u16string initiator_type = std::move(data.initiator_type);
   // What its redirects are held to, before its URL goes to the request.
   FetchRedirectChecks redirect_checks = RedirectChecksOf(data);
