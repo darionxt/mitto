@@ -217,6 +217,33 @@ def test_a_window_that_the_pop_up_blocker_refuses_keeps_the_page_out_of_the_cach
     )
 
 
+def test_a_frame_that_a_policy_removes_as_it_asks_for_a_window_marks_nothing(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    first = server.page("/a", "<title>A</title>" + _LOGGING)
+    second = server.page("/b", "<title>B</title>")
+    server.page(
+        "/child",
+        "<title>child</title><script>trustedTypes.createPolicy('default', {createScript: (s) => {"
+        " frameElement.remove(); return s; }}); window.go = () => open('javascript:1');</script>",
+        [("Content-Security-Policy", "require-trusted-types-for 'script'")],
+    )
+
+    with _open_page(session, first) as page:
+        # Chrome 157's renderer crashes as its CreateNewWindow() reaches the page of the frame that the policy took
+        # away. The Page opens nothing, and the page that the frame was in keeps its place in the cache.
+        assert page.evaluate(
+            "new Promise(r => { const f = document.createElement('iframe'); f.src = '/child';"
+            " f.onload = () => r(f); document.body.append(f); })"
+            ".then(f => { const opened = f.contentWindow.go(); return [opened === null, f.isConnected]; })"
+        ) == [True, False]
+        page.evaluate("location.href = '/b'; 0")
+        assert _next_document(page).url == second
+        page.evaluate("history.back()")
+        assert _next_document(page) == PageNavigation(url=first, status=200, restored=True)
+    assert without_favicon(server.paths()) == ["/a", "/child", "/b"]
+
+
 def test_a_page_that_the_blocker_kept_out_lets_the_refusal_go_with_its_next_document(
     session: mitto.Session, server: RecordingServer
 ) -> None:

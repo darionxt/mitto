@@ -402,6 +402,13 @@ Frame* FindFrameForNavigation(Frame& source,
                       "set."}));
     return nullptr;
   }
+  // A frame that a script took away meanwhile, as a Trusted Types default
+  // policy may for a javascript: URL, has no page to ask for a window, as
+  // Blink's detached frame has none, which Chrome 157's renderer then crashes
+  // on: nothing opens, and its old page is marked for nothing.
+  if (window.GetFrame() != &source) {
+    return nullptr;
+  }
   // ChromeClient::CanOpenUIElementIfDuringPageDismissal(): no window opens
   // while a document of the opener's page in its process dispatches the
   // events of a page that is left, which says so in its own console, as
