@@ -505,9 +505,16 @@ class PageFrame final : public NavigationClient, public Frame {
   // leaves, if Chrome would keep it, stays with its context and what runs in
   // it, frozen, until a traversal to its own entry restores it, or it goes.
   struct StoredDocument;
+  // Whether `document`, in `window`, has one of the reasons of Chrome's that
+  // keep its page out of the cache for good, those of a document of a no-store
+  // page's origin too where `no_store_context`.
+  static bool HasStickyBlocker(const Document& document,
+                               const Window& window,
+                               bool no_store_context);
   // The reasons of Chrome's that keep the current document, `document`, out
   // of the cache whenever it is left, and that the browser knows before a
-  // navigation starts: GetFutureBackForwardCacheEligibilityPotential().
+  // navigation starts, its frames' among them:
+  // GetFutureBackForwardCacheEligibilityPotential().
   bool MayStoreDocument(const Document& document) const;
   // RenderFrameHostManager::ShouldProactivelySwapBrowsingInstance(): whether
   // a navigation of `type` to `url` gives the next document a browsing
