@@ -56,6 +56,7 @@
 #include <algorithm>
 #include <utility>
 
+#include "base/auto_reset.h"
 #include "base/check.h"
 #include "base/check_op.h"
 #include "base/functional/bind.h"
@@ -125,6 +126,18 @@ PendingScript* TakeFirst(HeapVector<PendingScript>& scripts) {
 
 }  // namespace
 
+// The budget of a pump that may yield: since when it parses, for how long,
+// whether it looks at the clock after the next token, whether the document
+// had a body as that token began, which it waits for, and whether it found
+// the budget run out.
+struct DocumentParser::PumpBudget {
+  const base::ElapsedTimer timer;
+  base::TimeDelta budget;
+  bool check_after_next_token = false;
+  bool body_before_next_token = false;
+  bool should_yield = false;
+};
+
 // A counter that is one higher while the scope lasts, as Blink's
 // ShouldCompleteScope, EndIfDelayedForbiddenScope and NestingLevelIncrementer
 // keep theirs.
@@ -182,11 +195,12 @@ DocumentParser::DocumentParser(Document& document, Client* client, Kind kind)
   // The tree stops after the token that added a style sheet that blocks the
   // parser, which owns it, or that stopped the parser, as a custom element's
   // callback that calls document.open() does, as Blink's pump checks
-  // IsStopped() after each token.
+  // IsStopped() after each token, and after the token that follows a script
+  // once the pump's budget has run out.
   tree_->SetShouldPause(base::BindRepeating(
-      [](const DocumentParser* parser) {
+      [](DocumentParser* parser) {
         return parser->added_pending_parser_blocking_stylesheet_ ||
-               parser->IsStopped();
+               parser->IsStopped() || parser->ShouldYieldAfterToken();
       },
       base::Unretained(this)));
 }
@@ -573,19 +587,17 @@ bool DocumentParser::PumpTokenizer() {
   const bool should_run_until_completion =
       ShouldComplete() || IsSynchronous() || InNestedPumpSession() || xml_;
   // Once the document has a body, the parser yields when its budget has run
-  // out, which it checks after each script and each piece of the body.
-  const base::ElapsedTimer timer;
-  base::TimeDelta budget = times_yielded_ <= kNumYieldsWithDefaultBudget
-                               ? kDefaultParserBudget
-                               : kLongParserBudget;
-  bool should_yield = false;
-  const auto check_yield = [&] {
-    if (should_run_until_completion || IsPaused() || !document_->Body()) {
-      return false;
-    }
-    should_yield = timer.Elapsed() >= budget;
-    return should_yield;
-  };
+  // out, which it checks after each piece of the body and after the first
+  // token that follows each script and begins with a body, as Blink's
+  // PumpTokenizer(), which checks after each such token, first does after a
+  // script: CanTakeNextToken() runs the script, and the check follows the next
+  // token. A pump within this one, as a write's, has its own, and none while
+  // it takes all that it can.
+  PumpBudget budget{.budget = times_yielded_ <= kNumYieldsWithDefaultBudget
+                                  ? kDefaultParserBudget
+                                  : kLongParserBudget};
+  const base::AutoReset<raw_ptr<PumpBudget>> current_budget(
+      &pump_budget_, should_run_until_completion ? nullptr : &budget);
   while (!IsStopped() && !IsPaused()) {
     Element* const script = xml_ ? xml_->Pump() : tree_->Pump();
     // Blink's XML parser does not wait for style sheets.
@@ -603,12 +615,17 @@ bool DocumentParser::PumpTokenizer() {
       // After a script in the body, the parser yields within the default
       // budget at the latest, even in its longer budget.
       if (document_->Body()) {
-        budget = std::min(budget, timer.Elapsed() + kDefaultParserBudget);
+        budget.budget = std::min(budget.budget,
+                                 budget.timer.Elapsed() + kDefaultParserBudget);
       }
-      if (check_yield()) {
-        break;
-      }
+      budget.check_after_next_token = true;
+      budget.body_before_next_token = document_->Body() != nullptr;
       continue;
+    }
+    // The tree stopped after the token that followed a script, for the pump
+    // to yield.
+    if (budget.should_yield) {
+      break;
     }
     // The tokenizer has given what it has. A response's parser takes the
     // next piece of the body, but not within a write, which reads only what
@@ -617,7 +634,9 @@ bool DocumentParser::PumpTokenizer() {
         !client_->FeedParser()) {
       break;
     }
-    if (check_yield()) {
+    // After a script, the parser looks at the clock only once it has taken
+    // the next token, which may be in this piece.
+    if (!budget.check_after_next_token && ShouldYield()) {
       break;
     }
   }
@@ -631,10 +650,39 @@ bool DocumentParser::PumpTokenizer() {
     }
     ScanAndPreload(*preload_scanner_);
   }
-  if (should_yield) {
+  if (budget.should_yield) {
     ++times_yielded_;
   }
-  return should_yield;
+  return budget.should_yield;
+}
+
+bool DocumentParser::ShouldYield() {
+  return pump_budget_ && document_->Body() && BudgetRanOut();
+}
+
+bool DocumentParser::BudgetRanOut() {
+  if (IsPaused()) {
+    return false;
+  }
+  pump_budget_->should_yield =
+      pump_budget_->timer.Elapsed() >= pump_budget_->budget;
+  return pump_budget_->should_yield;
+}
+
+// Blink's pump yields only once it has exited the header, which it marks as a
+// token begins with a body in the document: so after a script in the head, it
+// first looks after the token that follows the one that made the body, and it
+// yields even if that token took the body away.
+bool DocumentParser::ShouldYieldAfterToken() {
+  if (!pump_budget_ || !pump_budget_->check_after_next_token) {
+    return false;
+  }
+  if (!pump_budget_->body_before_next_token) {
+    pump_budget_->body_before_next_token = document_->Body() != nullptr;
+    return false;
+  }
+  pump_budget_->check_after_next_token = false;
+  return BudgetRanOut();
 }
 
 void DocumentParser::CheckIfBlockingStylesheetAdded() {

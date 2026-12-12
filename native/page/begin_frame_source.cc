@@ -198,10 +198,18 @@ void BeginFrameSource::BeginFrame(base::TimeTicks frame_time) {
   const base::TimeTicks now = base::TimeTicks::Now();
   const base::TimeTicks next_begin_frame = NextBeginFrameAfter(now);
   if (!requests_.empty()) {
-    // The next main frame goes with the next BeginFrame, and
-    // DidCommitFrameToCompositor() starts a short idle period until the next
-    // frame is expected.
-    PostFrame(next_begin_frame, next_begin_frame + kBeginFrameLatency);
+    // The next main frame goes with the next BeginFrame, unless one has reached
+    // the compositor since this frame's: cc's Scheduler then sends it at once
+    // in that BeginFrame's frame, which waits for a main frame until its
+    // deadline, the vsync after its own. DidCommitFrameToCompositor() starts a
+    // short idle period until the next frame is expected.
+    const base::TimeTicks arrived =
+        LastVSyncAtOrBefore(now - kBeginFrameLatency);
+    if (arrived > frame_time && now < arrived + vsync_interval_) {
+      PostFrame(arrived, now);
+    } else {
+      PostFrame(next_begin_frame, next_begin_frame + kBeginFrameLatency);
+    }
     if (now < estimated_next_frame_begin) {
       idle_helper_->StartShortIdlePeriod(now, estimated_next_frame_begin);
     }
