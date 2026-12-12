@@ -293,6 +293,39 @@
     "body": "<!doctype html><html><head></head><body><script>\nwindow.out = {events: [], log: [], args: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (r === undefined ? '' : ' ' + String(r))); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\nconst wait = ms => new Promise(r => setTimeout(r, ms));\nattempt('navigate', () => { location.href = 'javascript:out.j = 1'; });wait(300).then(() => { out.j_after = out.j ?? 'not run'; out.done = true; });</script></body></html>"
    }
   },
+  "javascript-url-slow-script": {
+   "/p": {
+    "headers": [
+     [
+      "Content-Security-Policy",
+      "require-trusted-types-for 'script'"
+     ]
+    ],
+    "body": "<!doctype html><html><head></head><body><script>{ const t0 = performance.now(); while (performance.now() - t0 < 15); }\nwindow.out = {events: [], log: [], args: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (r === undefined ? '' : ' ' + String(r))); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\nconst wait = ms => new Promise(r => setTimeout(r, ms));\nattempt('navigate', () => { location.href = 'javascript:out.j = 1'; });wait(300).then(() => { out.j_after = out.j ?? 'not run'; out.done = true; });</script></body></html>"
+   }
+  },
+  "javascript-url-report-only-slow-script": {
+   "/p": {
+    "headers": [
+     [
+      "Content-Security-Policy-Report-Only",
+      "require-trusted-types-for 'script'"
+     ]
+    ],
+    "body": "<!doctype html><html><head></head><body><script>{ const t0 = performance.now(); while (performance.now() - t0 < 15); }\nwindow.out = {events: [], log: [], args: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (r === undefined ? '' : ' ' + String(r))); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\nconst wait = ms => new Promise(r => setTimeout(r, ms));\nattempt('navigate', () => { location.href = 'javascript:out.j = 1'; });wait(300).then(() => { out.j_after = out.j ?? 'not run'; out.done = true; });</script></body></html>"
+   }
+  },
+  "javascript-url-slow-head-script": {
+   "/p": {
+    "headers": [
+     [
+      "Content-Security-Policy",
+      "require-trusted-types-for 'script'"
+     ]
+    ],
+    "body": "<!doctype html><html><head><script>{ const t0 = performance.now(); while (performance.now() - t0 < 15); }\nwindow.out = {events: [], log: [], args: []};\ndocument.addEventListener('securitypolicyviolation', e => out.events.push([e.blockedURI, e.violatedDirective,\n  e.effectiveDirective, e.disposition, e.sample, e.statusCode, e.sourceFile.replace(location.origin, ''), e.lineNumber,\n  e.columnNumber, e.documentURI.replace(location.origin, ''), e.originalPolicy, e.referrer, e.target.nodeName]));\nfunction attempt(name, f) {\n  try { const r = f(); out.log.push(name + ' ok' + (r === undefined ? '' : ' ' + String(r))); }\n  catch (e) { out.log.push(name + ' ' + e.name + ': ' + e.message); }\n}\nconst wait = ms => new Promise(r => setTimeout(r, ms));\nattempt('navigate', () => { location.href = 'javascript:out.j = 1'; });wait(300).then(() => { out.j_after = out.j ?? 'not run'; out.done = true; });</script><body><p>after</p></body></html>"
+   }
+  },
   "script-text-split-before-policy": {
    "/p": {
     "headers": [],
@@ -2104,6 +2137,106 @@
     "done": true
    },
    "console": []
+  },
+  "javascript-url-slow-script": {
+   "value": {
+    "events": [
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "Location href|out.j = 1",
+      200,
+      "/p",
+      11,
+      165,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ]
+    ],
+    "log": [
+     "navigate ok"
+    ],
+    "args": [],
+    "j_after": "not run",
+    "done": true
+   },
+   "console": [
+    [
+     "error",
+     "This document requires 'TrustedScript' assignment. Navigating to a javascript:-URL is equivalent to a 'TrustedScript' assignment. The action has been blocked."
+    ]
+   ]
+  },
+  "javascript-url-report-only-slow-script": {
+   "value": {
+    "events": [
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "report",
+      "Location href|out.j = 1",
+      200,
+      "/p",
+      11,
+      165,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ]
+    ],
+    "log": [
+     "navigate ok"
+    ],
+    "args": [],
+    "j": 1,
+    "j_after": 1,
+    "done": true
+   },
+   "console": [
+    [
+     "info",
+     "This document requires 'TrustedScript' assignment. Navigating to a javascript:-URL is equivalent to a 'TrustedScript' assignment. The policy is report-only, so the violation has been logged but no further action has been taken."
+    ]
+   ]
+  },
+  "javascript-url-slow-head-script": {
+   "value": {
+    "events": [
+     [
+      "trusted-types-sink",
+      "require-trusted-types-for",
+      "require-trusted-types-for",
+      "enforce",
+      "Location href|out.j = 1",
+      200,
+      "/p",
+      11,
+      167,
+      "/p",
+      "require-trusted-types-for 'script'",
+      "",
+      "#document"
+     ]
+    ],
+    "log": [
+     "navigate ok"
+    ],
+    "args": [],
+    "j_after": "not run",
+    "done": true
+   },
+   "console": [
+    [
+     "error",
+     "This document requires 'TrustedScript' assignment. Navigating to a javascript:-URL is equivalent to a 'TrustedScript' assignment. The action has been blocked."
+    ]
+   ]
   }
  }
 }

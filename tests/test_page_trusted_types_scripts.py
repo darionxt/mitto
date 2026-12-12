@@ -24,7 +24,9 @@ page's console lines, which a worker's lines are among. Those eight were recorde
 protocol, which can change what a same-text child change does; their console lines come from Chrome's log, at the level
 that the DevTools records give the same lines. The violation of a page that navigates itself to a javascript: URL names
 no place where its parser has ended its pump, and the parser's place where it has yielded, as on a busy machine, which
-Chrome for Testing gave for the same page with its script slowed past the parser's budget.
+Chrome for Testing gave now and then for the same page. Three more cases slow its script past the parser's budget, so
+that the parser always yields, as Chrome's did each time: two in the body, and one in the head right before the body,
+where Chrome's parser first looks at the clock after the token that follows the one that made the body.
 """
 
 from __future__ import annotations
@@ -58,7 +60,8 @@ _AS_CHROME: dict[str, Any] = _DATA["record"]
 # Once the parser's budget of 10 milliseconds has run out, it yields after the token that follows the script, so the
 # URL's task runs while the parser is there, and the violation names that place, the sourceFile, lineNumber and
 # columnNumber of its event, as Blink's CaptureSourceLocation() takes it from a parser that is parsing. Chrome for
-# Testing 157.0.8103.79 gave it each time for the same page with a script that waits 15 milliseconds on its first line.
+# Testing 157.0.8103.79 gave it now and then for these pages, and each time for the same pages with a script that waits
+# 15 milliseconds on its first line, which javascript-url-slow-script and javascript-url-report-only-slow-script record.
 _PLACE_ONCE_THE_PARSER_YIELDED = {
     "javascript-url": ["/p", 11, 165],
     "javascript-url-report-only": ["/p", 11, 165],

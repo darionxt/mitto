@@ -291,7 +291,8 @@ class DocumentParser final : public cppgc::GarbageCollected<DocumentParser> {
   // when its budget has run out.
   bool ShouldYield();
   // What the tree asks after each token: whether the pump yields there, which
-  // it asks after the token that follows a script.
+  // it asks after the first token that follows a script and begins with a
+  // body in the document.
   bool ShouldYieldAfterToken();
   void ResumeParsingAfterPause();
   // ShouldDelayEnd(), AttemptToEnd(), EndIfDelayed().

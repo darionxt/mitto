@@ -127,12 +127,14 @@ PendingScript* TakeFirst(HeapVector<PendingScript>& scripts) {
 }  // namespace
 
 // The budget of a pump that may yield: since when it parses, for how long,
-// whether it looks at the clock after the next token, and whether it found
+// whether it looks at the clock after the next token, whether the document
+// had a body as that token began, which it waits for, and whether it found
 // the budget run out.
 struct DocumentParser::PumpBudget {
   const base::ElapsedTimer timer;
   base::TimeDelta budget;
   bool check_after_next_token = false;
+  bool body_before_next_token = false;
   bool should_yield = false;
 };
 
@@ -585,11 +587,12 @@ bool DocumentParser::PumpTokenizer() {
   const bool should_run_until_completion =
       ShouldComplete() || IsSynchronous() || InNestedPumpSession() || xml_;
   // Once the document has a body, the parser yields when its budget has run
-  // out, which it checks after each piece of the body and after the token
-  // that follows each script, as Blink's PumpTokenizer(), which checks after
-  // each token, first does after a script: CanTakeNextToken() runs the script,
-  // and the check follows the next token. A pump within this one, as a
-  // write's, has its own, and none while it takes all that it can.
+  // out, which it checks after each piece of the body and after the first
+  // token that follows each script and begins with a body, as Blink's
+  // PumpTokenizer(), which checks after each such token, first does after a
+  // script: CanTakeNextToken() runs the script, and the check follows the next
+  // token. A pump within this one, as a write's, has its own, and none while
+  // it takes all that it can.
   PumpBudget budget{.budget = times_yielded_ <= kNumYieldsWithDefaultBudget
                                   ? kDefaultParserBudget
                                   : kLongParserBudget};
@@ -616,6 +619,7 @@ bool DocumentParser::PumpTokenizer() {
                                  budget.timer.Elapsed() + kDefaultParserBudget);
       }
       budget.check_after_next_token = true;
+      budget.body_before_next_token = document_->Body() != nullptr;
       continue;
     }
     // The tree stopped after the token that followed a script, for the pump
@@ -630,7 +634,9 @@ bool DocumentParser::PumpTokenizer() {
         !client_->FeedParser()) {
       break;
     }
-    if (ShouldYield()) {
+    // After a script, the parser looks at the clock only once it has taken
+    // the next token, which may be in this piece.
+    if (!budget.check_after_next_token && ShouldYield()) {
       break;
     }
   }
@@ -659,8 +665,15 @@ bool DocumentParser::ShouldYield() {
   return pump_budget_->should_yield;
 }
 
+// Blink's pump yields only once it has exited the header, which it marks as a
+// token begins with a body in the document: so after a script in the head, it
+// first looks after the token that follows the one that made the body.
 bool DocumentParser::ShouldYieldAfterToken() {
   if (!pump_budget_ || !pump_budget_->check_after_next_token) {
+    return false;
+  }
+  if (!pump_budget_->body_before_next_token) {
+    pump_budget_->body_before_next_token = document_->Body() != nullptr;
     return false;
   }
   pump_budget_->check_after_next_token = false;
