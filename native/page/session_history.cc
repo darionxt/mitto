@@ -147,6 +147,11 @@ HistoryCounts SessionHistory::Counts() const {
   return counts;
 }
 
+void SessionHistory::SetPendingIndex(std::optional<size_t> index) {
+  CHECK(!index || *index < entries_.size());
+  pending_index_ = index;
+}
+
 const FrameNavigationEntry& SessionHistory::RootAt(size_t index) const {
   CHECK_LT(index, entries_.size());
   return *entries_[index].root.entry;
@@ -330,6 +335,9 @@ Navigation::EntryArrays SessionHistory::DidCommitNavigation(
     uint64_t record,
     int64_t traversed_item_sequence_number,
     std::optional<size_t> traversed_index) {
+  // RendererDidNavigate() discards the pending entry, as every commit below
+  // does.
+  pending_index_.reset();
   const url::Origin origin = url::Origin::Create(item.url);
   Navigation::EntryArrays arrays;
   arrays.type = type;
@@ -365,6 +373,7 @@ Navigation::EntryArrays SessionHistory::DidCommitNavigation(
 Navigation::EntryArrays SessionHistory::DidRestoreDocument(
     scoped_refptr<FrameNavigationEntry> entry,
     std::optional<size_t> traversed_index) {
+  pending_index_.reset();
   const HistoryItem item = entry->item();
   const url::Origin origin = entry->origin();
   // What it came from, before the current entry moves.
@@ -407,6 +416,7 @@ void SessionHistory::DidCommitSameDocumentNavigation(
   // keeps its frames, and so does the entry.
   switch (type) {
     case FrameLoadType::kStandard: {
+      pending_index_.reset();
       Entry copy = CopyCurrentEntry();
       copy.root.entry = base::MakeRefCounted<FrameNavigationEntry>(
           std::string(), item, origin, record, /*same_document_entry=*/true,
@@ -418,15 +428,25 @@ void SessionHistory::DidCommitSameDocumentNavigation(
     case FrameLoadType::kReload:
       // Within its document, the entry changes where it is, so that the
       // entries that a frame's navigation made from it show the change too,
-      // as Chrome's controller updates the main frame's entry.
+      // as Chrome's controller updates the main frame's entry, and keeps its
+      // pending entry for another traversal (keep_pending_entry).
       entries_[current_].root.entry->Update(item, origin, record,
                                             /*same_document_entry=*/true,
                                             referrer_policy, nullptr);
       return;
-    case FrameLoadType::kBackForward:
+    case FrameLoadType::kBackForward: {
+      // A traversal's commit discards the pending entry that it goes to, but
+      // keeps a later traversal's, as keep_pending_entry has it for one
+      // within the document that is not the pending entry's request.
+      const std::optional<size_t> pending =
+          std::exchange(pending_index_, std::nullopt);
       MoveToTraversedEntry(/*frame_id=*/0, item.item_sequence_number,
                            traversed_index);
+      if (pending != current_) {
+        pending_index_ = pending;
+      }
       return;
+    }
   }
 }
 
@@ -458,6 +478,13 @@ Navigation::EntryArrays SessionHistory::DidCommitFrameNavigation(
     bool from_initial_empty_document,
     const GURL& url,
     scoped_refptr<const LocalDocumentState> local_state) {
+  // RendererDidNavigate() discards the pending entry for a frame's document
+  // that adds an entry, and RendererDidNavigateAutoSubframe() keeps it for
+  // one that adds none but for a traversal to another entry, which
+  // MoveToTraversedEntry() discards it for.
+  if (type == FrameLoadType::kStandard) {
+    pending_index_.reset();
+  }
   Navigation::EntryArrays arrays;
   arrays.type = type;
   // The frame's entry that it came from, if it is of the new origin.
@@ -518,6 +545,10 @@ void SessionHistory::DidCommitFrameSameDocumentNavigation(
     PageReferrerPolicy referrer_policy,
     std::optional<size_t> traversed_index,
     scoped_refptr<const LocalDocumentState> local_state) {
+  // As for DidCommitFrameNavigation().
+  if (type == FrameLoadType::kStandard) {
+    pending_index_.reset();
+  }
   if (type == FrameLoadType::kBackForward) {
     MoveToTraversedEntry(frame_id, item.item_sequence_number, traversed_index);
     return;
@@ -573,6 +604,7 @@ void SessionHistory::UpdateCurrentFrameItem(uint64_t frame_id,
 
 void SessionHistory::SetCurrentIndex(size_t index) {
   CHECK_LT(index, entries_.size());
+  pending_index_.reset();
   current_ = index;
 }
 
@@ -765,14 +797,23 @@ bool SessionHistory::MoveToTraversedEntry(
     const FrameNavigationEntry* const entry = EntryOfFrame(index, frame_id);
     return entry && entry->item().item_sequence_number == item_sequence_number;
   };
+  // A frame's commit of a traversal to another entry discards the pending
+  // entry, as RendererDidNavigateAutoSubframe() does, and one to the current
+  // entry keeps it.
+  const auto move_to = [this](size_t index) {
+    if (index != current_) {
+      pending_index_.reset();
+      current_ = index;
+    }
+  };
   if (traversed_index && *traversed_index < entries_.size() &&
       has_item(*traversed_index)) {
-    current_ = *traversed_index;
+    move_to(*traversed_index);
     return true;
   }
   for (size_t i = 0; i < entries_.size(); ++i) {
     if (has_item(i)) {
-      current_ = i;
+      move_to(i);
       return true;
     }
   }

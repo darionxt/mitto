@@ -1132,6 +1132,298 @@ def test_a_traversal_that_the_page_asks_for_while_one_waits_goes_nowhere(
         ) == ["/b", 3, 1]
 
 
+# Gives a frame the entries of /f0 to /f3, the last one current, and then has the frame keep the path of each document
+# that it loads in frameLoads.
+_FRAME_ENTRIES = """(async () => {
+  const loaded = (frame) => new Promise((resolve) => frame.addEventListener('load', resolve, {once: true}))
+    .then(() => new Promise((resolve) => setTimeout(resolve, 0)));
+  const frame = document.createElement('iframe');
+  frame.src = '/f0';
+  document.body.append(frame);
+  await loaded(frame);
+  for (const path of ['/f1', '/f2', '/f3']) {
+    const next = loaded(frame);
+    frame.contentWindow.location.href = path;
+    await next;
+  }
+  window.frame = frame;
+  window.frameLoads = [];
+  frame.addEventListener('load', () => frameLoads.push(frame.contentWindow.location.pathname));
+  return history.length;
+})()"""
+
+# Another frame, at /s, once it has loaded.
+_SIBLING = """new Promise((resolve) => {
+  window.sibling = document.createElement('iframe');
+  sibling.src = '/s';
+  sibling.addEventListener('load', resolve, {once: true});
+  document.body.append(sibling);
+})"""
+
+
+@pytest.mark.parametrize(
+    ("before", "held_path", "first", "second", "expected"),
+    [
+        # The first go() goes to /f1, and the second one back from there.
+        ("", "/f1", "history.go(-2)", "history.go(-1)", "/f0"),
+        # At /f2, the first go() goes to /f0, and the second one forward from there, which the frame's count of the
+        # entries after /f2 lets through.
+        ("history.go(-1)", "/f0", "history.go(-2)", "history.go(1)", "/f1"),
+        # A replacement within the top-level document keeps the entry that the first go() goes to.
+        ("", "/f1", "history.go(-2)", "history.replaceState(null, ''); history.go(-1)", "/f0"),
+        # So do another frame's first document and its replacement within its document, which add no entry.
+        ("", "/f1", "history.go(-2)", f"await {_SIBLING}; history.go(-1)", "/f0"),
+        (
+            "",
+            "/f1",
+            f"await {_SIBLING}; history.go(-2)",
+            "sibling.contentWindow.history.replaceState(null, ''); history.go(-1)",
+            "/f0",
+        ),
+    ],
+    ids=["back", "forward", "after-replace-state", "after-a-frame-s-first-document", "after-a-frame-s-replace-state"],
+)
+def test_a_go_while_a_frame_s_traversal_waits_counts_from_the_entry_that_it_goes_to(
+    session: mitto.Session, server: RecordingServer, before: str, held_path: str, first: str, second: str, expected: str
+) -> None:
+    url = server.page("/", "<title>Top</title>")
+    server.page("/s", "<title>S</title>")
+    # Of no-store, as Chrome's traversals would otherwise take them from its cache, without a request.
+    for path in ("/f0", "/f1", "/f2", "/f3"):
+        server.page(path, f"<title>{path}</title>", _NO_STORE)
+    held = threading.Event()
+
+    with _open_page(session, url) as page:
+        assert page.evaluate(_FRAME_ENTRIES) == 4
+        if before:
+            assert page.evaluate(
+                f"new Promise(r => {{ frame.addEventListener('load', () => r(frameLoads), {{once: true}}); {before}; }})"
+            ) == ["/f2"]
+            page.evaluate("frameLoads = []; 0")
+        server.routes[held_path] = Route(
+            f"<title>{held_path}</title>".encode(), headers=[("Content-Type", HTML), *_NO_STORE], hold=held
+        )
+        others = [path for path in ("/f0", "/f1", "/f2", "/f3") if path != held_path]
+
+        def requested(paths: list[str]) -> int:
+            return sum(len(server.headers_of(path)) for path in paths)
+
+        asked = requested([held_path])
+        try:
+            page.evaluate(f"(async () => {{ {first}; return 0; }})()")
+            # The frame's traversal waits for its response as the page asks for the second, in a later task, whose
+            # request the first's response waits for.
+            with server.requested:
+                assert server.requested.wait_for(lambda: requested([held_path]) == asked + 1, TIMEOUT_SECONDS)
+            loads = requested(others)
+            page.evaluate(f"(async () => {{ {second}; return 0; }})()")
+            with server.requested:
+                assert server.requested.wait_for(lambda: requested(others) == loads + 1, TIMEOUT_SECONDS)
+        finally:
+            held.set()
+        # Chrome's controller counts the second from the entry that the first goes to, its pending entry, while the
+        # frame's load of it waits, and the frame loads that entry's document in place of the first's, as Chrome for
+        # Testing 157 does.
+        assert page.evaluate(
+            "new Promise(resolve => {"
+            " const settle = () => setTimeout(() => resolve([frameLoads, history.length]), 300);"
+            " if (frameLoads.length) settle(); else frame.addEventListener('load', settle, {once: true});"
+            " })"
+        ) == [[expected], 4]
+
+
+def test_a_go_as_a_frame_s_traversal_commits_counts_from_the_entry_that_it_goes_to(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    url = server.page("/", "<title>Top</title>")
+    for path in ("/f0", "/f1", "/f2", "/f3"):
+        server.page(path, f"<title>{path}</title>", _NO_STORE)
+
+    with _open_page(session, url) as page:
+        assert page.evaluate(_FRAME_ENTRIES) == 4
+        # As the frame's traversal to /f1 commits, the pagehide listener of /f3, which it leaves, asks the top-level
+        # history to go back, from the entry that the traversal goes to, which Chrome's browser keeps as its pending
+        # entry until it hears of the commit, so the frame goes on to /f0, as in Chrome for Testing 157.
+        assert page.evaluate(
+            """(async () => {
+              const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+              const path = () => frame.contentWindow.location.pathname;
+              frame.contentWindow.eval("addEventListener('pagehide', () => parent.history.back())");
+              history.go(-2);
+              for (let i = 0; i < 250 && ['/f3', '/f1'].includes(path()); i++) await wait(20);
+              await wait(300);
+              return [path(), history.length];
+            })()"""
+        ) == ["/f0", 4]
+
+
+def test_a_go_as_a_frame_s_failed_traversal_s_error_page_commits_counts_from_the_traversal_s_entry(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    url = server.page("/", "<title>Top</title>")
+    for path in ("/f0", "/f2", "/f3"):
+        server.page(path, f"<title>{path}</title>", _NO_STORE)
+
+    with _open_page(session, url) as page:
+        # The frame's entries are /f0, a blob: URL, revoked since, /f2 and /f3. Its traversal to the blob: URL fails,
+        # and as its error page commits, the pagehide listener of /f3 asks the top-level history to go back, which
+        # goes from the traversal's entry, as Chrome's browser has committed the error page in a new frame by the time
+        # the old document unloads, so the frame goes to /f0, as in Chrome for Testing 157.
+        assert page.evaluate(
+            """(async () => {
+              const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+              const frame = document.createElement('iframe');
+              const loaded = () => new Promise((resolve) => frame.addEventListener('load', resolve, {once: true}))
+                .then(() => wait(0));
+              frame.src = '/f0';
+              document.body.append(frame);
+              await loaded();
+              const blob = URL.createObjectURL(new Blob(['<title>b</title>'], {type: 'text/html'}));
+              for (const path of [blob, '/f2', '/f3']) {
+                const next = loaded();
+                frame.contentWindow.location.href = path;
+                await next;
+              }
+              URL.revokeObjectURL(blob);
+              frame.contentWindow.eval("addEventListener('pagehide', () => parent.history.back())");
+              history.go(-2);
+              await wait(1500);
+              return [frame.contentWindow.location.pathname, history.length];
+            })()"""
+        ) == ["/f0", 4]
+
+
+# To another document of the frame, and within its document.
+@pytest.mark.parametrize("target", ["/g1", "/g0#section"], ids=["another-document", "fragment"])
+def test_a_navigation_from_another_process_drops_the_entry_that_a_waiting_traversal_goes_to(
+    session: mitto.Session, server: RecordingServer, target: str
+) -> None:
+    url = server.page("/", "<title>Top</title>")
+    server.page("/g0", "<title>G</title>")
+    server.page("/g1", "<title>G</title>")
+    for path in ("/f0", "/f1", "/f2", "/f3"):
+        server.page(path, f"<title>{path}</title>", _NO_STORE)
+    held = threading.Event()
+
+    def requested(path: str) -> int:
+        return len(server.headers_of(path))
+
+    with _open_page(session, url) as page:
+        assert page.evaluate(_FRAME_ENTRIES) == 4
+        # A frame of another site, which another process has.
+        page.evaluate(
+            "new Promise(resolve => {"
+            " window.other = document.createElement('iframe');"
+            " other.src = `http://localhost:${location.port}/g0`;"
+            " other.addEventListener('load', () => setTimeout(resolve, 0), {once: true});"
+            " document.body.append(other);"
+            " })"
+        )
+        server.routes["/f1"] = Route(b"<title>/f1</title>", headers=[("Content-Type", HTML), *_NO_STORE], hold=held)
+        asked = requested("/f1")
+        try:
+            page.evaluate("history.go(-2); 0")
+            with server.requested:
+                assert server.requested.wait_for(lambda: requested("/f1") == asked + 1, TIMEOUT_SECONDS)
+            loads = (requested("/f0"), requested("/f2"))
+            # The top-level document navigates that frame, which Chrome's browser takes from a frame proxy, and drops
+            # its pending entry as it does (NavigateFromFrameProxy()), so history.back() goes back from the current
+            # entry, /f3, to /f2, as in Chrome for Testing 157.
+            page.evaluate(
+                f"other.contentWindow.location.href = `http://localhost:${{location.port}}{target}`; history.back(); 0"
+            )
+            with server.requested:
+                assert server.requested.wait_for(lambda: (requested("/f0"), requested("/f2")) != loads, TIMEOUT_SECONDS)
+            assert (requested("/f0"), requested("/f2")) == (loads[0], loads[1] + 1)
+        finally:
+            held.set()
+
+
+def test_a_traversal_that_a_precommit_handler_held_keeps_a_later_one_s_entry_as_it_commits(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    url = server.page("/", "<title>Top</title>")
+    for path in ("/f0", "/f1", "/f2"):
+        server.page(path, f"<title>{path}</title>", _NO_STORE)
+    held = threading.Event()
+
+    def requested(paths: tuple[str, ...]) -> int:
+        return sum(len(server.headers_of(path)) for path in paths)
+
+    with _open_page(session, url) as page:
+        # The entries (/, /f0), (/?x, /f0), (/?x, /f1) and (/?x, /f2), at the second.
+        assert page.evaluate(
+            """(async () => {
+              const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+              window.frame = document.createElement('iframe');
+              const loaded = () => new Promise((resolve) => frame.addEventListener('load', resolve, {once: true}))
+                .then(() => wait(0));
+              frame.src = '/f0';
+              document.body.append(frame);
+              await loaded();
+              history.pushState(null, '', '?x');
+              for (const path of ['/f1', '/f2']) {
+                const next = loaded();
+                frame.contentWindow.location.href = path;
+                await next;
+              }
+              const back = loaded();
+              history.go(-2);
+              await back;
+              window.frameLoads = [];
+              frame.addEventListener('load', () => frameLoads.push(frame.contentWindow.location.pathname));
+              return [history.length, location.search, frame.contentWindow.location.pathname];
+            })()"""
+        ) == [4, "?x", "/f0"]
+        server.routes["/f1"] = Route(b"<title>/f1</title>", headers=[("Content-Type", HTML), *_NO_STORE], hold=held)
+        # A precommit handler holds the top-level document's traversal back to /.
+        assert page.evaluate(
+            """(async () => {
+              navigation.addEventListener('navigate', (event) => {
+                if (event.navigationType === 'traverse' && !window.release) {
+                  event.intercept({precommitHandler: () => new Promise((resolve) => { window.release = resolve; })});
+                }
+              });
+              history.back();
+              for (let i = 0; i < 100 && !window.release; i++) await new Promise((r) => setTimeout(r, 10));
+              return [Boolean(window.release), location.search];
+            })()"""
+        ) == [True, "?x"]
+        asked = requested(("/f1",))
+        try:
+            # The next goes from its entry to (/?x, /f1), which only the frame differs from the current one in, and
+            # waits for the frame's response.
+            page.evaluate("history.go(2); 0")
+            with server.requested:
+                assert server.requested.wait_for(lambda: requested(("/f1",)) == asked + 1, TIMEOUT_SECONDS)
+            loads = requested(("/f0", "/f2"))
+            # The held one commits, and the next go() counts from the later one's entry, which Chrome's controller
+            # keeps as its pending entry (keep_pending_entry).
+            assert (
+                page.evaluate(
+                    "(async () => {"
+                    " release();"
+                    " await new Promise((r) => setTimeout(r, 200));"
+                    " const search = location.search;"
+                    " history.go(1);"
+                    " return search;"
+                    " })()"
+                )
+                == ""
+            )
+            with server.requested:
+                assert server.requested.wait_for(lambda: requested(("/f0", "/f2")) == loads + 1, TIMEOUT_SECONDS)
+        finally:
+            held.set()
+        # As Chrome for Testing 157 does.
+        assert page.evaluate(
+            "new Promise(resolve => {"
+            " const settle = () => setTimeout(() => resolve([frameLoads, location.search, history.length]), 300);"
+            " if (frameLoads.length) settle(); else frame.addEventListener('load', settle, {once: true});"
+            " })"
+        ) == [["/f2"], "?x", 4]
+
+
 def test_a_traversal_whose_redirects_end_at_its_url_starts_its_entry_anew(
     session: mitto.Session, server: RecordingServer
 ) -> None:

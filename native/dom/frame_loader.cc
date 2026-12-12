@@ -815,6 +815,9 @@ void StartNavigation(Window& window,
       CommitSameDocumentNavigation(window, request, type,
                                    /*from_browser=*/false);
     } else if (window.GetTasks()) {
+      if (NavigationClient* const client = window.GetNavigationClient()) {
+        client->DidTakeNavigationFromAnotherProcess();
+      }
       // It comes from the browser, in a task of its own, with no element.
       FrameLoadRequest kept = request;
       kept.source_element = nullptr;
