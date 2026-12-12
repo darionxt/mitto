@@ -115,6 +115,13 @@ class Frame {
   // value and whether the element is credentialless, holds from the frame's
   // next navigation on.
   virtual void DidChangeIframeAttributes() = 0;
+  // PopupBlockerTabHelper::AddBlockedPopup(): Chrome's pop-up blocker has
+  // refused a window that the frame's document asked to open, which keeps the
+  // page of its top-level frame out of the back/forward cache when that frame
+  // next commits another document, if the browser takes the ask from the
+  // frame: not once the page is in the cache, as RenderFrameHostImpl::
+  // IsActive() is false then.
+  virtual void AddBlockedPopup() = 0;
   // XSLTProcessor::CreateDocumentFromSource() with a frame: `source`, the
   // result of the transform that the frame's document's xml-stylesheet
   // processing instruction asked for, of `mime_type` and in the encoding

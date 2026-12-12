@@ -929,15 +929,18 @@ void Document::SetReadiness(Readiness readiness) {
   DispatchEvent(event);
 }
 
-bool Document::PageDismissalEventBeingDispatched() const {
+Document::PageDismissalType Document::PageDismissal() const {
   switch (load_event_progress_) {
     case LoadEventProgress::kBeforeUnloadEventInProgress:
+      return PageDismissalType::kBeforeUnloadDismissal;
     case LoadEventProgress::kPageHideInProgress:
+      return PageDismissalType::kPageHideDismissal;
     case LoadEventProgress::kUnloadVisibilityChangeInProgress:
+      return PageDismissalType::kUnloadVisibilityChangeDismissal;
     case LoadEventProgress::kUnloadEventInProgress:
-      return true;
+      return PageDismissalType::kUnloadDismissal;
     default:
-      return false;
+      return PageDismissalType::kNoDismissal;
   }
 }
 

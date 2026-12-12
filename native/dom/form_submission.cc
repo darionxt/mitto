@@ -349,7 +349,8 @@ FormSubmission* FormSubmission::Create(HTMLFormElement& form,
   if (navigation_policy == NavigationPolicy::kCurrentTab) {
     if (Frame* const frame = origin_window->GetFrame()) {
       Frame* const found =
-          FindFrameForNavigation(*frame, target_or_base_target, action_url);
+          FindFrameForNavigation(*frame, target_or_base_target, action_url,
+                                 WindowContainerType::kNormal);
       target_window = found ? found->DomWindow() : nullptr;
     } else if (!target_or_base_target.empty() &&
                !base::EqualsCaseInsensitiveASCII(target_or_base_target,

@@ -194,6 +194,15 @@ class Document : public Node {
     kUnloadEventInProgress,
     kUnloadEventHandled,
   };
+  // Blink's PageDismissalType: which of the events of a page that is left is
+  // being dispatched, if any.
+  enum class PageDismissalType {
+    kNoDismissal,
+    kBeforeUnloadDismissal,
+    kPageHideDismissal,
+    kUnloadVisibilityChangeDismissal,
+    kUnloadDismissal,
+  };
 
   // new Document(): an XML document, which is not an HTML document.
   static Document* Create();
@@ -1059,8 +1068,11 @@ class Document : public Node {
   uint64_t TakeOwnerLoad() { return ++owner_load_; }
   uint64_t OwnerLoad() const { return owner_load_; }
   // Whether beforeunload, pagehide, the visibilitychange of unloading or
-  // unload is being dispatched, while which no navigation starts.
-  bool PageDismissalEventBeingDispatched() const;
+  // unload is being dispatched, while which no navigation starts, and which.
+  bool PageDismissalEventBeingDispatched() const {
+    return PageDismissal() != PageDismissalType::kNoDismissal;
+  }
+  PageDismissalType PageDismissal() const;
   // Whether it is the Page's initial about:blank, whose load finished as it
   // was made, as Blink's initial empty document's does.
   bool IsInitialEmptyDocument() const { return initial_empty_; }
