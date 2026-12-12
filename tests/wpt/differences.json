@@ -893,7 +893,7 @@
 {"test": "content-security-policy/script-src/worker-data-set-timeout.sub.html", "subtest": "Shared worker with data: url inherits CSP", "chrome": "PASS", "mitto": "FAIL: Failed to read the 'port' property from 'SharedWorker': Not implemented.", "owner": "out"},
 {"test": "content-security-policy/script-src/worker-importscripts.sub.html", "subtest": "Shared worker delivers its own CSP", "chrome": "PASS", "mitto": "FAIL: Failed to read the 'port' property from 'SharedWorker': Not implemented.", "owner": "out"},
 {"test": "content-security-policy/script-src/worker-set-timeout.sub.html", "subtest": "Shared worker delivers its own CSP", "chrome": "PASS", "mitto": "FAIL: Failed to read the 'port' property from 'SharedWorker': Not implemented.", "owner": "out"},
-{"test": "content-security-policy/securitypolicyviolation/blockeduri-ws-wss-scheme.html", "subtest": null, "chrome": "OK", "mitto": "TIMEOUT", "owner": "out"},
+{"test": "content-security-policy/securitypolicyviolation/blockeduri-ws-wss-scheme.html", "subtest": null, "chrome": null, "mitto": "FLAKY", "owner": "out"},
 {"test": "content-security-policy/securitypolicyviolation/inside-service-worker.https.html", "subtest": null, "chrome": "3 subtests", "mitto": "0 subtests", "owner": "out"},
 {"test": "content-security-policy/securitypolicyviolation/inside-service-worker.https.html", "subtest": null, "chrome": "OK", "mitto": "ERROR: Unhandled rejection: Cannot read properties of null (reading 'addEventListener')", "owner": "out"},
 {"test": "content-security-policy/securitypolicyviolation/inside-shared-worker.html", "subtest": null, "chrome": "3 subtests", "mitto": "0 subtests", "owner": "out"},
