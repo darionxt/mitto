@@ -584,7 +584,9 @@ def file_notices(
     found: dict[tuple[str, str], FileNotice] = {}
     for path in sorted(linked_source_files(graph, ROOT_TARGETS[binary])):
         project = project_of(src, str(PurePosixPath(path).parent))
-        if project not in _OWN_HOLDERS:
+        # The headers of Linux's sysroot, as of a toolchain, are the system's that the build fetches, as the SDKs of
+        # macOS and Windows are, and not Chromium's code: the export leaves them out.
+        if project not in _OWN_HOLDERS or not export.is_kept_path(path):
             continue
         own = _OWN_HOLDERS[project]
         for notice in _other_notices(src, path, own):

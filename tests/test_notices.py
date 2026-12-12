@@ -747,6 +747,26 @@ def test_a_linked_file_of_another_kind_needs_only_its_own_notice(tree: Path) -> 
     assert notices.file_notices(tree, graph, (notices.LIBRARY, MAC), []) == []
 
 
+def test_the_headers_of_linux_s_sysroot_are_not_read_as_chromium_s_code(tree: Path) -> None:
+    sysroot_header = "build/linux/debian_bullseye_amd64-sysroot/usr/include/X11/Xlib-xcb.h"
+    # A copyright line that no licence follows, which stops the script in a file of Chromium's code.
+    write(tree, sysroot_header, "/* Copyright (C) 2003 Example Authors */\n#ifndef XLIB_XCB_H\n")
+    write(tree, "net/cookies/cookie.cc", CHROMIUM_HEADER + MOZILLA_BLOCK)
+    graph = {
+        notices.ROOT_TARGET: target("shared_library", ["//net:net"]),
+        "//net:net": target("source_set", sources=[f"//{sysroot_header}", "//net/cookies/cookie.cc"]),
+    }
+    part = (notices.LIBRARY, export.LINUX.name)
+
+    found = notices.file_notices(tree, graph, part, [])
+
+    assert [notice.file for notice in found] == ["//net/cookies/cookie.cc"]
+    write(tree, "net/base/xlib.h", (tree / sysroot_header).read_text())
+    graph["//net:net"]["sources"].append("//net/base/xlib.h")
+    with pytest.raises(notices.NoticesError, match=r"xlib\.h: .*copyright lines without a licence"):
+        notices.file_notices(tree, graph, part, [])
+
+
 def test_the_licences_that_notices_in_linked_files_name_are_recorded() -> None:
     text = notices.render(
         [],
