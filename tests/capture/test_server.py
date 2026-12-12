@@ -544,6 +544,72 @@ def test_named_ports_may_share_a_number_across_tcp_and_udp() -> None:
         assert server.port(HTTP1) == server.port(HTTP3) == port
 
 
+def refuse_binds(
+    monkeypatch: pytest.MonkeyPatch, kind: socket.SocketKind, error_number: int, times: int | None
+) -> list[OSError]:
+    """Make the binds of sockets of a kind fail, as the system may refuse them, and return each error they raise.
+
+    So the server's socket factories fail as they would: socket.create_server() raises an error of its own with the same
+    errno, as it did on a hosted Windows runner, and a UDP socket raises the bind's error itself.
+
+    Args:
+        monkeypatch: Undoes this when the test ends.
+        kind: The kind of socket whose binds fail.
+        error_number: The errno they fail with. Each error's message is "bind N refused", N counting from 1.
+        times: How many binds fail before the rest go through, or None for all of them.
+    """
+    real_bind = socket.socket.bind
+    raised: list[OSError] = []
+
+    def bind(sock: socket.socket, address: tuple[str, int]) -> None:
+        if sock.type == kind and (times is None or len(raised) < times):
+            error = OSError(error_number, f"bind {len(raised) + 1} refused")
+            raised.append(error)
+            raise error
+        real_bind(sock, address)
+
+    monkeypatch.setattr(socket.socket, "bind", bind)
+    return raised
+
+
+@pytest.mark.parametrize("kind", [socket.SOCK_STREAM, socket.SOCK_DGRAM], ids=["tcp", "udp"])
+def test_tries_a_bind_again_that_finds_no_buffer_space(
+    monkeypatch: pytest.MonkeyPatch, kind: socket.SocketKind
+) -> None:
+    """Windows refuses a bind of a loopback port now and then with WSAENOBUFS, for which errno.ENOBUFS stands there."""
+    refused = refuse_binds(monkeypatch, kind, errno.ENOBUFS, times=2)
+
+    with CaptureServer() as server, connect(server.port(HTTP1)), Http3Client(server.port(HTTP3)) as client:
+        assert client.get("/fetch")[0] == b"200"
+
+    assert len(refused) == 2
+
+
+@pytest.mark.parametrize("kind", [socket.SOCK_STREAM, socket.SOCK_DGRAM], ids=["tcp", "udp"])
+def test_gives_up_on_a_bind_that_finds_no_buffer_space_try_after_try(
+    monkeypatch: pytest.MonkeyPatch, kind: socket.SocketKind
+) -> None:
+    refused = refuse_binds(monkeypatch, kind, errno.ENOBUFS, times=None)
+
+    with pytest.raises(OSError, match="refused") as caught:
+        CaptureServer().start()
+
+    assert len(refused) > 1
+    assert caught.value.errno == errno.ENOBUFS
+    # The error of the last try, whose message socket.create_server() gives the address too.
+    assert str(caught.value).startswith(str(refused[-1]))
+
+
+def test_does_not_try_again_a_bind_that_fails_otherwise(monkeypatch: pytest.MonkeyPatch) -> None:
+    refused = refuse_binds(monkeypatch, socket.SOCK_STREAM, errno.EACCES, times=None)
+
+    with pytest.raises(OSError, match="bind 1 refused") as caught:
+        CaptureServer().start()
+
+    assert len(refused) == 1
+    assert caught.value.errno == errno.EACCES
+
+
 def test_command_line_writes_the_recordings_of_its_runs(tmp_path: Path) -> None:
     # Named ports, as by default: a server that starts twice gets away with it on port 0.
     http1_port, http2_port, plain_http_port, proxy_port, script_port = free_ports(5)
