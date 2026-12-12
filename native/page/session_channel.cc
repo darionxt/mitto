@@ -352,9 +352,16 @@ class SessionLink final : public PageChannel::Delegate
                ", which no script waits for"}));
         }
         return;
-      case PageMessage::kCookieStoreChange:
-        cookie_jar_->CookieStoreChanged(std::move(frame->cookie_store_change));
+      case PageMessage::kCookieStoreChange: {
+        const uint64_t subscription = frame->cookie_store_change.subscription;
+        if (!cookie_jar_->CookieStoreChanged(
+                std::move(frame->cookie_store_change))) {
+          Refuse(base::StrCat({"a change of CookieStore subscription ",
+                               base::NumberToString(subscription),
+                               ", which the Page has not made"}));
+        }
         return;
+      }
       case PageMessage::kStorageEntries: {
         // The main thread waits for this, so it is handed over here.
         const uint64_t area = frame->storage_entries.area;

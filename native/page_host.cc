@@ -4877,34 +4877,38 @@ void PageHost::OnCookieStoreSet(PageCookieStoreSet set,
       net::CookieAccessResult(status));
 }
 
-// RestrictedCookieManager::AddChangeListener(), and dropping the listener's
-// pipe.
-void PageHost::OnCookieStoreListen(bool listen,
+// RestrictedCookieManager::AddChangeListener() on a new pipe, which takes the
+// place of the one before it, and dropping the listener's pipe, for 0.
+void PageHost::OnCookieStoreListen(uint64_t subscription,
                                    uint64_t document,
                                    const CookieContext& context) {
-  if (!listen) {
-    cookie_store_listeners_.erase(document);
-    return;
+  if (subscription != 0) {
+    if (subscription <= last_cookie_store_subscription_) {
+      Refuse("a CookieStore subscription numbered as one before it");
+      return;
+    }
+    last_cookie_store_subscription_ = subscription;
   }
-  if (cookie_store_listeners_.contains(document) ||
-      !DocumentHasCookies(context.url)) {
+  cookie_store_listeners_.erase(document);
+  if (subscription == 0 || !DocumentHasCookies(context.url)) {
     return;
   }
   CookieStoreListener& listener = cookie_store_listeners_[document];
   listener.context = context;
   // The dispatcher stops calling once the subscription goes, which this
-  // owns.
+  // owns, and each change names the Page's subscription that heard of it.
   listener.subscription =
       network_->cookie_store().GetChangeDispatcher().AddCallbackForUrl(
           context.url, context.partition_key,
           base::BindRepeating(&PageHost::OnCookieStoreChange,
-                              base::Unretained(this), document));
+                              base::Unretained(this), document, subscription));
 }
 
 // RestrictedCookieManager::Listener::OnCookieChange() and
 // CookieChangeEvent::ToEventInfo(): a change that the document's script may
 // see, but for an overwrite, which the insertion after it stands for.
 void PageHost::OnCookieStoreChange(uint64_t document,
+                                   uint64_t subscription,
                                    const net::CookieChangeInfo& change) {
   const auto listener = cookie_store_listeners_.find(document);
   if (!channel_ || listener == cookie_store_listeners_.end()) {
@@ -4928,6 +4932,7 @@ void PageHost::OnCookieStoreChange(uint64_t document,
   }
   PageCookieStoreChange page_change;
   page_change.document = document;
+  page_change.subscription = subscription;
   switch (change.cause) {
     case net::CookieChangeCause::INSERTED:
     case net::CookieChangeCause::INSERTED_NO_VALUE_CHANGE_OVERWRITE:
@@ -7616,7 +7621,7 @@ void PageHost::OnFrame(uint32_t type, std::string payload) {
                        CookieContextOf(frame->document));
       return;
     case PageMessage::kCookieStoreListen:
-      OnCookieStoreListen(frame->cookie_store_listen, frame->document,
+      OnCookieStoreListen(frame->cookie_store_subscription, frame->document,
                           CookieContextOf(frame->document));
       return;
     case PageMessage::kBroadcast:

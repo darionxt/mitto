@@ -815,6 +815,7 @@ _RESPONSE_BODY = 14
 _RESPONSE_ENDED = 15
 _COOKIES = 16
 _COOKIE_STORE_GET = 19
+_COOKIE_STORE_LISTEN = 21
 _COOKIE_STORE_COOKIES = 22
 _COOKIE_STORE_STORED = 23
 _COOKIE_STORE_CHANGE = 24
@@ -836,6 +837,19 @@ _DOCUMENT_URL = "http://www.example.test/page"
 _SECURE_URL = "https://www.example.test/page"
 # The ID that the Page gives the document of its navigation, after about:blank's 1, as its messages carry it.
 _DOCUMENT = struct.pack("<Q", 2)
+
+
+def _cookie_store_change(subscription: int, name: bytes) -> bytes:
+    """The payload of a change to the document's cookie `name`, a secure, strict session cookie of value 1 at /, for
+    its CookieStore's subscription `subscription`."""
+    return (
+        _DOCUMENT
+        + struct.pack("<QBBBq", subscription, 0, 1, 1, 0)
+        + _sized(name)
+        + _sized(b"1")
+        + _sized(b"")
+        + _sized(b"/")
+    )
 
 
 def _sized(data: bytes) -> bytes:
@@ -1179,6 +1193,35 @@ def test_a_page_keeps_local_storage_in_its_session(session: _Session) -> None:
         "null",
     )
     assert session.close() == 0
+
+
+def test_a_cookie_store_hears_no_change_of_a_subscription_that_has_ended(session: _Session) -> None:
+    # The Session sent a change of the store's first subscription before it read that the store stopped listening, and
+    # it reaches the Page only once the store listens again. Chrome 157 drops it with the first subscription's pipe, so
+    # the second listener hears only the changes of its own, as tests/test_page_cookie_store.py's cases of Chrome for
+    # Testing 157.0.8103.79 have it.
+    session.start()
+    _loaded(session, _SECURE_URL)
+
+    first = "window.heard = []; cookieStore.onchange = (e) => heard.push(['first', e.changed[0].name]); 0"
+    session.send(_EVALUATE, struct.pack("<Q", 1) + first.encode())
+    assert session.receive() == (_COOKIE_STORE_LISTEN, _DOCUMENT + struct.pack("<Q", 1))
+    assert session.evaluated() == (1, False, "0")
+    second = "cookieStore.onchange = null; cookieStore.onchange = (e) => heard.push(['second', e.changed[0].name]); 0"
+    session.send(_EVALUATE, struct.pack("<Q", 2) + second.encode())
+    assert session.receive() == (_COOKIE_STORE_LISTEN, _DOCUMENT + struct.pack("<Q", 0))
+    assert session.receive() == (_COOKIE_STORE_LISTEN, _DOCUMENT + struct.pack("<Q", 2))
+    assert session.evaluated() == (2, False, "0")
+
+    session.send(_COOKIE_STORE_CHANGE, _cookie_store_change(1, b"a"))
+    session.send(_COOKIE_STORE_CHANGE, _cookie_store_change(2, b"b"))
+    assert session.evaluate("new Promise((r) => setTimeout(() => r(heard), 50))", call=3) == (
+        False,
+        '[["second","b"]]',
+    )
+    # The Session cannot name a subscription that the Page has not made.
+    session.send(_COOKIE_STORE_CHANGE, _cookie_store_change(3, b"c"))
+    assert session.refusal() == "a change of CookieStore subscription 3, which the Page has not made"
 
 
 # What a page reads of the browser and the machine, from what the Page starts with.
@@ -1973,9 +2016,21 @@ def _started_with_digests(digests: bytes, sniffed_mime_type: bytes = b"") -> byt
         ),
         pytest.param(
             _COOKIE_STORE_CHANGE,
-            _DOCUMENT + b"\x01\x08\x00" + bytes(8) + bytes(16),
+            _DOCUMENT + struct.pack("<Q", 1) + b"\x01\x08\x00" + bytes(8) + bytes(16),
             "a change of cookies that is not valid",
             id="cookie-store-unknown-flag",
+        ),
+        pytest.param(
+            _COOKIE_STORE_CHANGE,
+            _cookie_store_change(0, b"a"),
+            "a change of CookieStore subscription 0, which the Page has not made",
+            id="cookie-store-change-of-no-subscription",
+        ),
+        pytest.param(
+            _COOKIE_STORE_CHANGE,
+            _cookie_store_change(1, b"a"),
+            "a change of CookieStore subscription 1, which the Page has not made",
+            id="cookie-store-change-of-a-subscription-not-made",
         ),
         pytest.param(
             _COOKIE_STORE_GET, struct.pack("<QB", 1, 1), "message type 19 only goes to a Session", id="cookie-store-get"

@@ -114,23 +114,23 @@ void SessionCookieJar::ListenForCookieStore(uint64_t document,
                                             ChangeListener listener) {
   if (listener.is_null()) {
     if (cookie_store_listeners_.erase(document) > 0) {
-      {
-        base::AutoLock lock(lock_);
-        cookie_store_subscriptions_.erase(document);
-      }
-      send_.Run(EncodeCookieStoreListen(document, /*listen=*/false));
+      send_.Run(EncodeCookieStoreListen(document, /*subscription=*/0));
     }
     return;
   }
-  const bool listened = cookie_store_listeners_.contains(document);
-  cookie_store_listeners_.insert_or_assign(document, std::move(listener));
-  if (!listened) {
-    {
-      base::AutoLock lock(lock_);
-      cookie_store_subscriptions_[document] = ++last_cookie_store_subscription_;
-    }
-    send_.Run(EncodeCookieStoreListen(document, /*listen=*/true));
+  const auto found = cookie_store_listeners_.find(document);
+  if (found != cookie_store_listeners_.end()) {
+    found->second.listener = std::move(listener);
+    return;
   }
+  uint64_t subscription = 0;
+  {
+    base::AutoLock lock(lock_);
+    subscription = ++last_cookie_store_subscription_;
+  }
+  cookie_store_listeners_.emplace(
+      document, CookieStoreListener{subscription, std::move(listener)});
+  send_.Run(EncodeCookieStoreListen(document, subscription));
 }
 
 bool SessionCookieJar::AnswerCookieStoreGet(PageCookieStoreCookies cookies) {
@@ -178,40 +178,31 @@ bool SessionCookieJar::AnswerCookieStoreSet(uint64_t number, bool stored) {
   return true;
 }
 
-void SessionCookieJar::CookieStoreChanged(PageCookieStoreChange change) {
-  // A change may come after the CookieStore stopped listening, while its
-  // message to stop was on the way, or after its document went, and then
-  // nothing hears of it.
-  uint64_t subscription = 0;
+bool SessionCookieJar::CookieStoreChanged(PageCookieStoreChange change) {
   {
     base::AutoLock lock(lock_);
-    const auto found = cookie_store_subscriptions_.find(change.document);
-    if (found == cookie_store_subscriptions_.end()) {
-      return;
+    if (change.subscription == 0 ||
+        change.subscription > last_cookie_store_subscription_) {
+      return false;
     }
-    subscription = found->second;
   }
   main_thread_->PostTask(
-      FROM_HERE,
-      base::BindOnce(
-          [](SessionCookieJar* jar, uint64_t subscription,
-             PageCookieStoreChange change) {
-            {
-              base::AutoLock lock(jar->lock_);
-              const auto found =
-                  jar->cookie_store_subscriptions_.find(change.document);
-              if (found == jar->cookie_store_subscriptions_.end() ||
-                  found->second != subscription) {
-                return;
-              }
-            }
-            const auto found =
-                jar->cookie_store_listeners_.find(change.document);
-            if (found != jar->cookie_store_listeners_.end()) {
-              found->second.Run(change);
-            }
-          },
-          base::Unretained(this), subscription, std::move(change)));
+      FROM_HERE, base::BindOnce(&SessionCookieJar::DeliverCookieStoreChange,
+                                base::Unretained(this), std::move(change)));
+  return true;
+}
+
+void SessionCookieJar::DeliverCookieStoreChange(PageCookieStoreChange change) {
+  // A change of a subscription that has ended, which the Session sent before
+  // it read that the CookieStore stopped listening, or that its document went,
+  // goes unheard, as it goes with Blink's pipe, even once the store listens
+  // again.
+  const auto found = cookie_store_listeners_.find(change.document);
+  if (found == cookie_store_listeners_.end() ||
+      found->second.subscription != change.subscription) {
+    return;
+  }
+  found->second.listener.Run(change);
 }
 
 }  // namespace mitto

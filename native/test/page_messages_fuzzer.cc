@@ -266,7 +266,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
           break;
         }
         case mitto::PageMessage::kCookieStoreListen:
-          CHECK_EQ(payload.size(), 9u);
+          CHECK_EQ(payload.size(), 16u);
           break;
         case mitto::PageMessage::kBroadcast: {
           const mitto::PageBroadcast& broadcast = frame->broadcast;
