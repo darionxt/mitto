@@ -28,7 +28,8 @@ ENGINE_RELEASE = next(release for release, persona in WINDOWS_PERSONAS.items() i
 
 # The features that a Persona's chrome.txt lists and a Session leaves as they are, with why. Most live outside what a
 # Session runs of Chrome's code. chrome.txt names a feature that has to do with the network in its name, whether or not
-# it is //net's.
+# it is //net's. A key "Feature<Study", as chrome.txt writes it, leaves the feature alone only where that study switches
+# it, as for a study that is not at 100%, so that another study of it shows up.
 LEFT_ALONE = {
     "AdjustPreconnectRetryInterval": "chrome/browser/navigation_predictor: the search engine's preconnects",
     "AomVpxUsePresentationThreadType": "media: video decoding threads",
@@ -45,9 +46,9 @@ LEFT_ALONE = {
     "FontDataServiceForCSSLocalFonts": "content: fonts",
     "HistogramDenylist": "components/metrics",
     "HttpsFirstBalancedModeAutoEnable": "chrome/common: HTTPS-First mode's setting",
-    "LogicalClearHttpCache": (
-        "not at 100%: SpeedUpClearSiteDataCacheDeletion turns it on for half the installations of 156.0.8078.12 and "
-        "later, so a Session keeps //net's default"
+    "LogicalClearHttpCache<SpeedUpClearSiteDataCacheDeletion": (
+        "not at 100%: the study turns it on for half the installations of 156.0.8078.12 and later, so a Session keeps "
+        "//net's default"
     ),
     "NtpMostVisitedHighDpiFavicons": "components/search: the New Tab page",
     "OptimizeWebRequestProxyForServiceWorkerAutoPreload": "content: extensions and service workers",
@@ -204,7 +205,7 @@ def differences(library: LibraryFeatures, chrome_txt: Mapping[str, str], left_al
     Args:
         library: What feature_list.cc turns on and off.
         chrome_txt: The text of each Persona's chrome.txt, by Chrome Release.
-        left_alone: The features that a Session leaves as they are.
+        left_alone: The features that a Session leaves as they are, by name or as "Feature<Study".
     """
     engine = chrome_switches(chrome_txt[ENGINE_RELEASE]) if ENGINE_RELEASE in chrome_txt else {}
     decided_by_engine = {switch.feature for switches in engine.values() for switch in switches}
@@ -212,7 +213,7 @@ def differences(library: LibraryFeatures, chrome_txt: Mapping[str, str], left_al
     for release, text in chrome_txt.items():
         for run, switches in chrome_switches(text).items():
             for switch in switches:
-                if switch.feature in left_alone or (release, switch.feature) in found:
+                if _left_alone(switch, left_alone) or (release, switch.feature) in found:
                     continue
                 if release != ENGINE_RELEASE and switch.feature in decided_by_engine:
                     continue
@@ -230,6 +231,10 @@ def differences(library: LibraryFeatures, chrome_txt: Mapping[str, str], left_al
                     )
                     break
     return sorted(found.values())
+
+
+def _left_alone(switch: Switch, left_alone: Mapping[str, str]) -> bool:
+    return switch.feature in left_alone or f"{switch.feature}<{switch.study}" in left_alone
 
 
 def _is_launch(switch: Switch, feature: str, launch: Launch) -> bool:
@@ -275,7 +280,7 @@ def test_each_feature_that_a_personas_chrome_switched_is_set_alike_or_left_alone
 
 
 def test_each_feature_left_alone_is_in_a_personas_chrome_txt() -> None:
-    listed = {switch.feature for _, _, switch in _all_switches()}
+    listed = {name for _, _, switch in _all_switches() for name in (switch.feature, f"{switch.feature}<{switch.study}")}
 
     assert sorted(set(LEFT_ALONE) - listed) == []
 
@@ -286,7 +291,7 @@ def test_a_feature_left_alone_is_not_set_too() -> None:
         library.enabled | library.disabled | {feature for launch in library.launches for feature in launch.features}
     )
 
-    assert sorted(set(LEFT_ALONE) & set_features) == []
+    assert sorted({name.partition("<")[0] for name in LEFT_ALONE} & set_features) == []
 
 
 def test_each_run_of_the_wire_lists_what_its_chrome_had_switched() -> None:
@@ -301,7 +306,7 @@ def test_each_run_of_the_wire_lists_what_its_chrome_had_switched() -> None:
 
 def test_the_hints_that_a_session_states_are_the_seeds() -> None:
     configurator = (NATIVE / "network_session_configurator.cc").read_text(encoding="utf-8")
-    stated = ",".join(",".join(hint) for hint in _QUIC_HINT.findall(configurator))
+    stated = ",".join(",".join(hint) for hint in _QUIC_HINT.findall(_COMMENT.sub("", configurator)))
     hints: dict[tuple[str, str], list[tuple[bool, str | None]]] = {
         (release, run): [] for release, text in _baseline_texts().items() for run in chrome_switches(text)
     }
@@ -462,3 +467,10 @@ def test_a_feature_that_only_an_older_release_switches_is_compared() -> None:
         f"{_OLDER_RELEASE} http1.json: Other is off through OtherStudy with {{}}, and native/feature_list.cc does not "
         "set it: set it there if every installation of that Chrome has it so, or name it in LEFT_ALONE"
     ]
+
+
+def test_a_feature_left_alone_where_one_study_switches_it_is_compared_where_another_does() -> None:
+    text = _chrome_txt(enabled=("AlsoLaunched<Study", "Launched<Study", "New<NewStudy", "OnByName<OnStudy"))
+
+    assert _differences({ENGINE_RELEASE: text}, {"New<NewStudy": "why"}) == []
+    assert len(_differences({ENGINE_RELEASE: text}, {"New<OtherStudy": "why"})) == 1

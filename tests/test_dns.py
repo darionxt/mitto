@@ -5,13 +5,14 @@ tests need no network connection, and are skipped when this machine has no nativ
 """
 
 import dataclasses
+import socket
 import socketserver
 import threading
 import time
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from types import TracebackType
-from typing import Self, cast
+from typing import Any, Self, cast
 
 import pytest
 from cryptography.exceptions import InvalidTag
@@ -59,8 +60,6 @@ _INNER_ECH: Json = {"type": "encrypted_client_hello", "client_hello": "inner"}
 _DNS_CACHE_SECONDS = 60
 # How long a test waits for something that comes at once when the Session works, before the test fails.
 _EVENT_SECONDS = 15
-# How many requests a test makes at most before its Session's cache holds an answer.
-_CACHING_TRIES = 5
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -146,12 +145,15 @@ def inner_form(outer: dict[str, Json], *, tls_1_2: bool) -> dict[str, Json]:
 
 
 class CountingListener(socketserver.TCPServer):
-    """Accepts connections on loopback and closes each at once, counting them. Use it as a context manager."""
+    """Accepts connections on loopback and counts them. It closes each at once, or keeps it open between hold() and
+    release(). Use it as a context manager."""
 
     def __init__(self) -> None:
         super().__init__(("127.0.0.1", 0), socketserver.BaseRequestHandler)
         self._accepted = 0
         self._changed = threading.Condition()
+        self._holding = False
+        self._held: list[socket.socket] = []
 
     def __enter__(self) -> Self:
         # A short interval, because shutdown() takes this long to be noticed.
@@ -162,6 +164,7 @@ class CountingListener(socketserver.TCPServer):
         self, exc_type: type[BaseException] | None, exc: BaseException | None, traceback: TracebackType | None
     ) -> None:
         self.shutdown()
+        self.release()
         self.server_close()
 
     @property
@@ -174,15 +177,32 @@ class CountingListener(socketserver.TCPServer):
         with self._changed:
             return self._accepted
 
+    def hold(self) -> None:
+        """Keep each connection that it accepts from now on open, until release()."""
+        with self._changed:
+            self._holding = True
+
+    def release(self) -> None:
+        """Close the connections kept open, and close each at once again."""
+        with self._changed:
+            self._holding = False
+            for connection in self._held:
+                self.shutdown_request(connection)
+            self._held.clear()
+
     def wait_for(self, accepted: int, timeout: float) -> bool:
         """Wait until it has accepted that many connections. Returns whether it has."""
         with self._changed:
             return self._changed.wait_for(lambda: self._accepted >= accepted, timeout)
 
-    def finish_request(self, request: object, client_address: object) -> None:
+    def process_request(self, request: Any, client_address: Any) -> None:
         with self._changed:
             self._accepted += 1
             self._changed.notify_all()
+            if self._holding:
+                self._held.append(request)
+                return
+        self.shutdown_request(request)
 
 
 @pytest.fixture
@@ -340,32 +360,44 @@ def test_an_h3_https_record_brings_a_first_request_over_h3(capture_server: Captu
 def test_a_connection_over_tls_starts_on_a_stale_answer_while_dns_answers_again() -> None:
     with CountingListener() as listener, LocalDnsServer() as dns, Session(dns_nameserver=dns.address) as session:
         url = f"https://{HOST}:{listener.port}/"
+        address = DnsQuery(HOST, TYPE_A)
         deadline = Timeout(total=_EVENT_SECONDS)
-        # The listener closes each connection, so each request fails. A lookup that its connection outran is cancelled
-        # before it can go into the cache, so the cache holds the answer once a request asks DNS nothing.
-        for _ in range(_CACHING_TRIES):
-            asked = len(dns.queries)
-            with pytest.raises(RequestError):
-                session.request(url, timeout=deadline)
-            if len(dns.queries) == asked:
-                break
-        else:
-            pytest.fail(f"no answer went into the cache in {_CACHING_TRIES} requests")
+        # A lookup that a connection outruns is cancelled before it goes into the cache, so the first answers to the
+        # address last: //net sends AAAA before A, and puts the lookup in the cache as the last answer comes, before
+        # any connection can start on it. The listener closes each connection, so each request fails.
+        dns.hold(TYPE_A)
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            first = pool.submit(session.request, url, timeout=deadline)
+            try:
+                asked = dns.wait_for(address, _EVENT_SECONDS) and dns.wait_for(
+                    DnsQuery(f"_{listener.port}._https.{HOST}", TYPE_HTTPS), _EVENT_SECONDS
+                )
+            finally:
+                dns.release()
+            assert isinstance(first.exception(2 * _EVENT_SECONDS), RequestError)
+        assert asked
+        cached = len(dns.queries)
+        with pytest.raises(RequestError):
+            session.request(url, timeout=deadline)
+        assert len(dns.queries) == cached
         time.sleep(_DNS_CACHE_SECONDS + 1)
-        accepted = listener.accepted
-        asked = len(dns.queries)
 
+        accepted = listener.accepted
         dns.hold()
+        listener.hold()
         with ThreadPoolExecutor(max_workers=1) as pool:
             second = pool.submit(session.request, url, timeout=deadline)
             try:
+                # The connection stays open, so nothing about it can be what starts the new lookup.
                 connected = listener.wait_for(accepted + 1, _EVENT_SECONDS)
+                refreshing = dns.wait_for(address, _EVENT_SECONDS, since=cached)
             finally:
+                listener.release()
                 dns.release()
             failure = second.exception(2 * _EVENT_SECONDS)
 
     assert connected
-    assert DnsQuery(HOST, TYPE_A) in dns.queries[asked:]
+    assert refreshing
     # It failed as the listener closed the connection, and not on its deadline.
     assert isinstance(failure, RequestError)
     assert not isinstance(failure, RequestTimeoutError)
