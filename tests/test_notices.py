@@ -5,6 +5,7 @@ every project its library and its Page program link is in test_wheel.py, because
 core. The test that THIRD_PARTY_NOTICES holds every notice of a ported file, other than The Chromium Authors', is here.
 """
 
+import dataclasses
 import difflib
 import tomllib
 from pathlib import Path, PurePosixPath
@@ -474,14 +475,463 @@ def test_the_notices_are_as_the_script_writes_them_and_go_into_each_wheel() -> N
     entries = notices.parse(text)
     project = tomllib.loads((REPOSITORY / "pyproject.toml").read_text())["project"]
 
-    assert notices.render(entries, notices.ported_part(text)) == text
+    linked = notices.parse_linked(text)
+
+    assert notices.render(entries, notices.ported_part(text), linked) == text
     assert entries[0].name == "The Chromium Project"
     assert {part for entry in entries for part in entry.parts} == {
+        (binary, host) for binary in notices.ROOT_TARGETS for host in notices.HOST_NAMES
+    }
+    assert {part for notice in linked for part in notice.parts} == {
         (binary, host) for binary in notices.ROOT_TARGETS for host in notices.HOST_NAMES
     }
     assert sorted(project["license-files"]) == sorted(
         ["LICENSE", "MACHINE_TABLE_NOTICE", "TIME_ZONES_NOTICE", notices.NOTICES_FILE.name]
     )
+
+
+# The notices in linked files.
+
+CHROMIUM_HEADER = (
+    "// Copyright 2012 The Chromium Authors\n"
+    "// Use of this source code is governed by a BSD-style license that can be\n"
+    "// found in the LICENSE file.\n\n"
+)
+
+MOZILLA_BLOCK = (
+    "/* ***** BEGIN LICENSE BLOCK *****\n"
+    " * Version: MPL 1.1/GPL 2.0/LGPL 2.1\n"
+    " *\n"
+    " * The contents of this file are subject to the Mozilla Public License Version\n"
+    ' * 1.1 (the "License").\n'
+    " *\n"
+    " * Portions created by the Initial Developer are Copyright (C) 2003\n"
+    " * the Initial Developer. All Rights Reserved.\n"
+    " *\n"
+    " * Alternatively, the contents of this file may be used under the terms of\n"
+    ' * either the GNU General Public License Version 2 or later (the "GPL"), or\n'
+    ' * the GNU Lesser General Public License Version 2.1 or later (the "LGPL").\n'
+    " *\n"
+    " * ***** END LICENSE BLOCK ***** */\n"
+)
+
+GOOGLE_BSD = (
+    "/*\n"
+    " * Copyright (C) 2012 Google Inc. All rights reserved.\n"
+    " *\n"
+    " * Redistribution and use in source and binary forms, with or without\n"
+    " * modification, are permitted. IN NO EVENT SHALL GOOGLE BE LIABLE, EVEN IF\n"
+    " * ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.\n"
+    " */\n"
+)
+
+APACHE = (
+    "// Copyright 2013 Google Inc.\n"
+    "//\n"
+    '// Licensed under the Apache License, Version 2.0 (the "License");\n'
+    "// You may obtain a copy of the License at\n"
+    "//\n"
+    "//      http://www.apache.org/licenses/LICENSE-2.0\n"
+    "//\n"
+    "// See the License for the specific language governing permissions and\n"
+    "// limitations under the License.\n"
+)
+
+TRI_LICENCE_FILES = (
+    "//net/third_party/mozilla_security_manager/LICENSE",
+    "//third_party/rust-toolchain/share/doc/rustc/licenses/GPL-2.0-only.txt",
+    "//third_party/blink/renderer/core/LICENSE-LGPL-2.1",
+)
+
+
+@pytest.fixture
+def linked_tree(tree: Path) -> tuple[Path, dict[str, Any]]:
+    """A source tree whose files of Chromium's own code and of V8's carry notices of other holders, and the graph of a
+    library that links them."""
+    write(tree, "net/cookies/cookie.cc", CHROMIUM_HEADER + "// Rewritten from Mozilla's code.\n" + MOZILLA_BLOCK)
+    write(tree, "net/base/plain.cc", CHROMIUM_HEADER + "int a;\n")
+    write(tree, "net/base/later.cc", CHROMIUM_HEADER + "namespace {\n\n" + APACHE + "\nint b;\n")
+    write(tree, "v8/src/inspector/script.h", GOOGLE_BSD.replace("2012 Google", "2010 Google") + "\n#pragma once\n")
+    v8_header = CHROMIUM_HEADER.replace(
+        "2012 The Chromium Authors", "2016 the V8 project authors. All rights reserved."
+    )
+    write(tree, "v8/src/inspector/script.cc", v8_header + GOOGLE_BSD)
+    write(tree, "third_party/boringssl/src/ssl/ssl.cc", GOOGLE_BSD)
+    graph = {
+        notices.ROOT_TARGET: target("shared_library", ["//net:net", "//v8:v8"], ["//mitto/mitto_core.cc"]),
+        "//net:net": target(
+            "static_library",
+            ["//third_party/boringssl:boringssl"],
+            ["//net/cookies/cookie.cc", "//net/base/plain.cc", "//net/base/later.cc", "//out/mitto/gen/net/a.cc"],
+        ),
+        "//v8:v8": target("source_set", sources=["//v8/src/inspector/script.cc", "//v8/src/inspector/script.h"]),
+        "//third_party/boringssl:boringssl": target("source_set", sources=["//third_party/boringssl/src/ssl/ssl.cc"]),
+    }
+    return tree, graph
+
+
+def file_notice(
+    file: str, items: tuple[tuple[str, ...], ...], text: tuple[str, ...], *parts: tuple[str, str]
+) -> notices.FileNotice:
+    return notices.FileNotice(file, items, text, frozenset(parts or {(notices.LIBRARY, MAC)}))
+
+
+BSD_TEXT = (
+    "Redistribution and use in source and binary forms, with or without",
+    "modification, are permitted. IN NO EVENT SHALL GOOGLE BE LIABLE, EVEN IF",
+    "ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.",
+)
+
+
+def test_linked_files_of_chromium_and_v8_give_the_notices_of_other_holders(
+    linked_tree: tuple[Path, dict[str, Any]],
+) -> None:
+    src, graph = linked_tree
+    part = (notices.LIBRARY, MAC)
+
+    found = notices.file_notices(src, graph, part, notices.entries_of(src, graph, part))
+
+    assert sorted(found, key=lambda notice: notice.file) == [
+        file_notice(
+            "//net/base/later.cc",
+            (("Copyright 2013 Google Inc.",),),
+            (
+                'Licensed under the Apache License, Version 2.0 (the "License");',
+                "You may obtain a copy of the License at",
+                "",
+                "     http://www.apache.org/licenses/LICENSE-2.0",
+                "",
+                "See the License for the specific language governing permissions and",
+                "limitations under the License.",
+            ),
+        ),
+        file_notice(
+            "//net/cookies/cookie.cc",
+            (("***** BEGIN LICENSE BLOCK *****", "Version: MPL 1.1/GPL 2.0/LGPL 2.1"),),
+            (
+                *(line.removeprefix(" * ").removeprefix(" *") for line in MOZILLA_BLOCK.splitlines()[3:-1]),
+                "***** END LICENSE BLOCK *****",
+            ),
+        ),
+        file_notice(
+            "//v8/src/inspector/script.cc", (("Copyright (C) 2012 Google Inc. All rights reserved.",),), BSD_TEXT
+        ),
+        file_notice(
+            "//v8/src/inspector/script.h", (("Copyright (C) 2010 Google Inc. All rights reserved.",),), BSD_TEXT
+        ),
+    ]
+
+
+def test_a_notice_whose_licence_and_copyright_lines_an_entry_holds_is_left_out(
+    linked_tree: tuple[Path, dict[str, Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    src, graph = linked_tree
+    part = (notices.LIBRARY, MAC)
+    monkeypatch.setitem(notices.HELD_LICENCES, upstream_notices.text_id(BSD_TEXT), ("//v8", "Strongtalk"))
+    entries = notices.entries_of(src, graph, part)
+    strongtalk = next(entry for entry in entries if entry.name == "Strongtalk")
+    others = [entry for entry in entries if entry is not strongtalk]
+
+    def holding(*lines: str) -> list[notices.Entry]:
+        return [*others, dataclasses.replace(strongtalk, body="\n".join((strongtalk.body, *lines, *BSD_TEXT, "")))]
+
+    both = holding(
+        "Copyright (C) 2010 Google Inc. All rights reserved.", "Copyright (C) 2012 Google Inc. All rights reserved."
+    )
+    wrapped = holding("Copyright (C) 2010 Google Inc.", "Copyright (C) 2012 Google Inc. All rights reserved.")
+    one = holding("Copyright (C) 2012 Google Inc. All rights reserved.")
+
+    assert sorted(notice.file for notice in notices.file_notices(src, graph, part, both)) == [
+        "//net/base/later.cc",
+        "//net/cookies/cookie.cc",
+    ]
+    assert sorted(notice.file for notice in notices.file_notices(src, graph, part, one)) == [
+        "//net/base/later.cc",
+        "//net/cookies/cookie.cc",
+        "//v8/src/inspector/script.h",
+    ]
+    (src / "v8/src/inspector/script.h").write_text(
+        GOOGLE_BSD.replace("2012 Google Inc. All rights reserved.", "2010 Google Inc.\n *           and Someone Else")
+    )
+    assert [notice.items for notice in notices.file_notices(src, graph, part, wrapped) if "script" in notice.file] == [
+        (("Copyright (C) 2010 Google Inc.", "and Someone Else"),)
+    ]
+    with pytest.raises(notices.NoticesError, match=r"does not hold the licence of a notice in //v8/src/inspector/"):
+        notices.file_notices(src, graph, part, entries)
+    with pytest.raises(notices.NoticesError, match=r"the library does not link it on macOS arm64"):
+        notices.file_notices(src, graph, part, [entry for entry in entries if entry is not strongtalk])
+
+
+@pytest.mark.parametrize(
+    ("path", "content", "error"),
+    [
+        (
+            "base/win/x.asm",
+            ";; Copyright 2026 The Chromium Authors\n;; Copyright 2009 Someone\n",
+            r"cannot read the comments of //base/win/x.asm, .* names another holder's copyright: ;; Copyright 2009",
+        ),
+        ("base/x.cc", "// Copyright 2009 Someone\n\nint a;\n", r"//base/x.cc: its notices cannot be read"),
+        ("base/x.cc", b"\xff\xfe", r"//base/x.cc, which a binary links, cannot be read"),
+        (
+            "base/x.cc",
+            "// Copyright 2009 The Go Authors. All rights reserved.\n// Use of this source code is governed by a "
+            "BSD-style\n// license that can be found in the LICENSE file [1].\n//\n// [1] https://example.com/LICENSE\n",
+            "names a licence whose text the script does not know",
+        ),
+    ],
+)
+def test_a_linked_file_whose_notices_the_script_cannot_take_stops_it(
+    tree: Path, path: str, content: str | bytes, error: str
+) -> None:
+    file = tree / path
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_bytes(content if isinstance(content, bytes) else content.encode())
+    graph = {
+        notices.ROOT_TARGET: target("shared_library", ["//base:base"]),
+        "//base:base": target("source_set", sources=[f"//{path}"]),
+    }
+
+    with pytest.raises(notices.NoticesError, match=error):
+        notices.file_notices(tree, graph, (notices.LIBRARY, MAC), [])
+
+
+def test_own_holders_under_another_licence_and_a_licence_alone_are_listed(tree: Path) -> None:
+    v8_header = CHROMIUM_HEADER.replace(
+        "2012 The Chromium Authors", "2016 the V8 project authors. All rights reserved."
+    )
+    v8_bsd = "// Copyright 2014 the V8 project authors. All rights reserved.\n" + "".join(
+        f"// {line}\n" for line in BSD_TEXT
+    )
+    write(tree, "v8/LICENSE", "Copyright 2014, the V8 project authors. All rights reserved.\n" + "\n".join(BSD_TEXT))
+    write(tree, "v8/src/own.cc", v8_bsd + "\nint a;\n")
+    write(tree, "v8/src/apache.cc", APACHE.replace("2013 Google Inc.", "2020 the V8 project authors") + "int b;\n")
+    write(
+        tree, "v8/src/alone.cc", v8_header + "// Ported from a project.\n//\n" + APACHE.split("//\n", 1)[1] + "int c;\n"
+    )
+    sources = ["//v8/src/own.cc", "//v8/src/apache.cc", "//v8/src/alone.cc"]
+    graph = {
+        notices.ROOT_TARGET: target("shared_library", ["//v8:v8"]),
+        "//v8:v8": target("source_set", sources=sources),
+    }
+    part = (notices.LIBRARY, MAC)
+
+    found = sorted(notices.file_notices(tree, graph, part, notices.entries_of(tree, graph, part)), key=lambda n: n.file)
+
+    assert [(notice.file, notice.items, notice.text[0]) for notice in found] == [
+        (
+            "//v8/src/alone.cc",
+            (("Ported from a project.",),),
+            'Licensed under the Apache License, Version 2.0 (the "License");',
+        ),
+        (
+            "//v8/src/apache.cc",
+            (("Copyright 2020 the V8 project authors",),),
+            'Licensed under the Apache License, Version 2.0 (the "License");',
+        ),
+    ]
+    assert notices.parse_linked(notices.render([], linked=[dataclasses.replace(found[0], items=())])) == [
+        dataclasses.replace(found[0], items=())
+    ]
+
+
+def test_a_linked_file_of_another_kind_needs_only_its_own_notice(tree: Path) -> None:
+    write(tree, "v8/src/heap/x64/push.asm", ";; Copyright 2020 the V8 project authors. All rights reserved.\n\n.code\n")
+    write(tree, "v8/src/heap/x64/data.bin")
+    (tree / "v8/src/heap/x64/data.bin").write_bytes(b"\xff\xfe\x00Copyleft")
+    sources = ["//v8/src/heap/x64/push.asm", "//v8/src/heap/x64/data.bin"]
+    graph = {
+        notices.ROOT_TARGET: target("shared_library", ["//v8:v8"]),
+        "//v8:v8": target("source_set", sources=sources),
+    }
+
+    assert notices.file_notices(tree, graph, (notices.LIBRARY, MAC), []) == []
+
+
+def test_the_headers_of_linux_s_sysroot_are_not_read_as_chromium_s_code(tree: Path) -> None:
+    sysroot_header = "build/linux/debian_bullseye_amd64-sysroot/usr/include/X11/Xlib-xcb.h"
+    # A copyright line that no licence follows, which stops the script in a file of Chromium's code.
+    write(tree, sysroot_header, "/* Copyright (C) 2003 Example Authors */\n#ifndef XLIB_XCB_H\n")
+    write(tree, "net/cookies/cookie.cc", CHROMIUM_HEADER + MOZILLA_BLOCK)
+    graph = {
+        notices.ROOT_TARGET: target("shared_library", ["//net:net"]),
+        "//net:net": target("source_set", sources=[f"//{sysroot_header}", "//net/cookies/cookie.cc"]),
+    }
+    part = (notices.LIBRARY, export.LINUX.name)
+
+    found = notices.file_notices(tree, graph, part, [])
+
+    assert [notice.file for notice in found] == ["//net/cookies/cookie.cc"]
+    write(tree, "net/base/xlib.h", (tree / sysroot_header).read_text())
+    graph["//net:net"]["sources"].append("//net/base/xlib.h")
+    with pytest.raises(notices.NoticesError, match=r"xlib\.h: .*copyright lines without a licence"):
+        notices.file_notices(tree, graph, part, [])
+
+
+def test_the_licences_that_notices_in_linked_files_name_are_recorded() -> None:
+    text = notices.render(
+        [],
+        linked=[
+            file_notice("//net/a.cc", (("x",),), TRI_LICENCE.text),
+            file_notice("//v8/b.cc", (("y",),), ("http://www.apache.org/licenses/LICENSE-2.0",)),
+            file_notice("//v8/c.cc", (("z",),), BSD_TEXT),
+        ],
+    )
+
+    moved = notices.render(
+        [entry("zlib", {MAC})],
+        linked=[file_notice("//net/a.cc", (("x",),), GPL.text)],
+    )
+
+    assert notices.linked_licence_files(text) == {key.removeprefix("//") for key in TRI_LICENCE_FILES}
+    assert notices.linked_licence_files(notices.render([])) == set()
+    assert notices.linked_licence_files(text, [moved]) == {
+        "third_party/rust-toolchain/share/doc/rustc/licenses/GPL-3.0-or-later.txt"
+    }
+
+
+def test_a_notice_names_the_licences_it_points_to() -> None:
+    mozilla = notices.parse_linked(notices.render([], linked=[file_notice("//a.cc", (("x",),), TRI_LICENCE.text)]))[0]
+
+    assert notices.named_licences(mozilla.text) == TRI_LICENCE_FILES
+    assert notices.named_licences(
+        ("You may obtain a copy of the License at", "http://www.apache.org/licenses/LICENSE-2.0")
+    ) == ("http://www.apache.org/licenses/LICENSE-2.0",)
+    assert notices.named_licences(BSD_TEXT) == ()
+    assert notices.named_licences(chromium_notice().text) == ()
+
+
+def test_another_holder_under_chromium_s_licence_is_listed_with_it(tree: Path) -> None:
+    write(tree, "base/x.cc", CHROMIUM_HEADER.replace("2012 The Chromium Authors", "2012 Someone Else") + "int a;\n")
+    graph = {
+        notices.ROOT_TARGET: target("shared_library", ["//base:base"]),
+        "//base:base": target("source_set", sources=["//base/x.cc"]),
+    }
+
+    (found,) = notices.file_notices(tree, graph, (notices.LIBRARY, MAC), [])
+
+    assert (found.file, found.items) == ("//base/x.cc", (("Copyright 2012 Someone Else",),))
+    assert upstream_notices.chromium_licence(found.text)
+
+
+def test_notices_in_linked_files_read_back_as_they_were_written() -> None:
+    linked = [
+        file_notice("//v8/b.cc", (("Copyright (C) 2010 Google Inc.",),), BSD_TEXT, (notices.PAGE_PROGRAM, LINUX)),
+        file_notice(
+            "//v8/a.cc",
+            (("Adapted from xsum.c by Someone.", "https://example.com/xsum"), ("Copyright 2015 Someone",)),
+            BSD_TEXT,
+            (notices.PAGE_PROGRAM, LINUX),
+            (notices.PAGE_PROGRAM, MAC),
+        ),
+        file_notice("//net/c.cc", (("***** BEGIN LICENSE BLOCK *****",),), TRI_LICENCE.text, (notices.LIBRARY, MAC)),
+    ]
+    entries = [entry("zlib", {LINUX, MAC})]
+    ported = f"{notices.SEPARATOR}\n{notices.PORTED_HEADER}\n{notices.SEPARATOR}\nFiles:\n  native/a.cc\n"
+
+    text = notices.render(entries, ported, linked)
+
+    assert notices.parse(text) == entries
+    assert sorted(notices.parse_linked(text), key=lambda notice: notice.file) == sorted(
+        linked, key=lambda notice: notice.file
+    )
+    assert notices.ported_part(text) == ported
+    assert notices.parse_linked(notices.render(entries, ported)) == []
+    assert (
+        f"\n{notices.SEPARATOR}\nFiles:\n"
+        "  //v8/a.cc\n"
+        "    Page program on: Linux x86_64, macOS arm64\n"
+        "    Adapted from xsum.c by Someone.\n"
+        "      https://example.com/xsum\n"
+        "    Copyright 2015 Someone\n"
+        "  //v8/b.cc\n"
+        "    Page program on: Linux x86_64\n"
+        "    Copyright (C) 2010 Google Inc.\n\n" + "\n".join(BSD_TEXT) + "\n"
+    ) in text
+    assert "\n    Library on: macOS arm64\n    ***** BEGIN LICENSE BLOCK *****\nLicence texts:\n" in text
+    assert text.index(notices.LINKED_TITLE) < text.index(notices.PORTED_TITLE)
+
+
+def test_text_that_render_linked_did_not_write_is_refused() -> None:
+    text = notices.render([], linked=[file_notice("//a.cc", (("Copyright 2015 Someone",),), BSD_TEXT)])
+
+    with pytest.raises(notices.NoticesError, match="not as the script writes it"):
+        notices.parse_linked(text.replace("    Copyright 2015", " Copyright 2015"))
+    with pytest.raises(notices.NoticesError, match="names a Host"):
+        notices.parse_linked(text.replace("macOS arm64", "FreeBSD"))
+    with pytest.raises(notices.NoticesError, match=r"name no Host for //a\.cc"):
+        notices.parse_linked(text.replace("    Library on: macOS arm64\n", ""))
+
+
+def test_a_part_replaces_only_that_binary_s_notices_in_linked_files_on_that_host() -> None:
+    library_mac = (notices.LIBRARY, MAC)
+    found = [
+        file_notice("//both.cc", (("a",),), BSD_TEXT, library_mac, (notices.LIBRARY, LINUX)),
+        file_notice("//gone.cc", (("b",),), BSD_TEXT, library_mac),
+        file_notice("//page.cc", (("c",),), BSD_TEXT, (notices.PAGE_PROGRAM, MAC)),
+    ]
+    fresh = [file_notice("//both.cc", (("a", "changed"),), BSD_TEXT), file_notice("//new.cc", (("d",),), BSD_TEXT)]
+
+    merged = notices.merge(found, library_mac, fresh)
+
+    assert sorted(merged, key=lambda notice: notice.file) == [
+        file_notice("//both.cc", (("a", "changed"),), BSD_TEXT, library_mac, (notices.LIBRARY, LINUX)),
+        file_notice("//new.cc", (("d",),), BSD_TEXT),
+        file_notice("//page.cc", (("c",),), BSD_TEXT, (notices.PAGE_PROGRAM, MAC)),
+    ]
+
+
+def test_differences_name_each_notice_in_a_linked_file_that_a_host_s_notices_get_wrong() -> None:
+    part = (notices.LIBRARY, MAC)
+    found = [
+        file_notice("//stale.cc", (("Copyright 1 Stale",),), BSD_TEXT),
+        file_notice("//other.cc", (("Copyright 2 Other",),), BSD_TEXT, (notices.LIBRARY, LINUX)),
+        file_notice("//changed.cc", (("Copyright 3 Old",),), BSD_TEXT),
+        file_notice("//same.cc", (("Copyright 4 Same",),), BSD_TEXT),
+    ]
+    fresh = [
+        file_notice("//other.cc", (("Copyright 2 Other",),), BSD_TEXT),
+        file_notice("//changed.cc", (("Copyright 3 New",),), BSD_TEXT),
+        file_notice("//same.cc", (("Copyright 4 Same",),), BSD_TEXT),
+    ]
+
+    assert notices.linked_differences(found, part, fresh) == [
+        "the copyright lines of a notice in //changed.cc differ from the file's",
+        "the notices hold a notice in //stale.cc as linked into the library on macOS arm64, but the file is not or "
+        "carries no such notice: Copyright 1 Stale",
+        "the notices lack a notice in //other.cc, which the library links on macOS arm64: Copyright 2 Other",
+    ]
+    assert notices.linked_differences(notices.merge(found, part, fresh), part, fresh) == []
+
+
+def test_a_part_with_notices_in_linked_files_is_for_one_binary_on_one_host() -> None:
+    linux = [file_notice("//a.cc", (("a",),), BSD_TEXT, (notices.LIBRARY, LINUX))]
+
+    assert notices.part_of([entry("a", {LINUX})], linux) == (notices.LIBRARY, LINUX)
+    with pytest.raises(notices.NoticesError, match="one Host"):
+        notices.part_of([entry("a", {MAC})], linux)
+
+
+def test_this_host_s_part_holds_the_notices_in_the_files_it_links(
+    linked_tree: tuple[Path, dict[str, Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    src, graph = linked_tree
+
+    def describe(src: Path, build_dir: Path) -> dict[str, Any]:
+        return graph
+
+    monkeypatch.setattr(notices, "describe", describe)
+
+    entries, found = notices.host_part(src, src / "out/mitto")
+
+    part = (notices.LIBRARY, export.current_host().name)
+    assert {entry.parts for entry in entries} == {frozenset({part})}
+    assert sorted(notice.file for notice in found) == [
+        "//net/base/later.cc",
+        "//net/cookies/cookie.cc",
+        "//v8/src/inspector/script.cc",
+        "//v8/src/inspector/script.h",
+    ]
+    assert {notice.parts for notice in found} == {frozenset({part})}
 
 
 # The notices of ported code.
@@ -766,7 +1216,7 @@ def test_the_notices_hold_every_notice_of_a_ported_file() -> None:
     text = notices.NOTICES_FILE.read_text(encoding="utf-8")
     record = upstream_notices.parse_record(upstream_notices.RECORD.read_text(encoding="utf-8"))
 
-    fresh = notices.ported_notices(record, upstream.port_files())
+    fresh = notices.ported_notices(record, upstream.port_files(), linked=notices.parse_linked(text))
 
     held = notices.ported_part(text)
     diff = "\n".join(list(difflib.unified_diff(held.splitlines(), fresh.splitlines(), lineterm="", n=1))[:40])
@@ -774,3 +1224,11 @@ def test_the_notices_hold_every_notice_of_a_ported_file() -> None:
         f"{notices.NOTICES_FILE.name} does not hold the notices of ported code as the ported files have them; run "
         f"`uv run python -m tools.workspace.notices ported`:\n{diff}"
     )
+
+
+def test_tools_licences_holds_the_text_of_each_licence_that_a_url_names() -> None:
+    held = sorted(path.relative_to(REPOSITORY).as_posix() for path in (REPOSITORY / "tools/licences").iterdir())
+
+    assert held == sorted(notices.LICENCE_URLS.values())
+    for path in held:
+        assert notices.licence_text(REPOSITORY / path).strip()

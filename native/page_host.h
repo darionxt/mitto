@@ -592,7 +592,7 @@ class PageHost final : public PageChannel::Delegate {
   // answers it, always for the document that the Session loaded.
   void OnCookieStoreGet(PageCookieStoreGet get, const CookieContext& context);
   void OnCookieStoreSet(PageCookieStoreSet set, const CookieContext& context);
-  void OnCookieStoreListen(bool listen,
+  void OnCookieStoreListen(uint64_t subscription,
                            uint64_t document,
                            const CookieContext& context);
   // A message of one of the document's BroadcastChannels, for the Session's
@@ -1082,6 +1082,7 @@ class PageHost final : public PageChannel::Delegate {
                               const net::CookieAccessResultList& cookies,
                               const net::CookieAccessResultList& excluded);
   void OnCookieStoreChange(uint64_t document,
+                           uint64_t subscription,
                            const net::CookieChangeInfo& change);
 
   // Whether a document at `document_url` can have cookies, which only one that
@@ -1500,6 +1501,8 @@ class PageHost final : public PageChannel::Delegate {
     CookieContext context;
   };
   std::map<uint64_t, CookieStoreListener> cookie_store_listeners_;
+  // The number of the last subscription that the Page's CookieStores made.
+  uint64_t last_cookie_store_subscription_ = 0;
   // The storage areas that the Page has bound, by number, the largest number
   // it has used, and its sessionStorage, which lasts as long as the Page.
   class StorageArea;

@@ -170,8 +170,11 @@ enum class PageMessage : uint32_t {
   // To the Session: the ID of the document, and a cookie for its CookieStore
   // to store, as PageCookieStoreSet says. kCookieStoreStored answers it.
   kCookieStoreSet = 20,
-  // To the Session: the ID of the document, and a byte, 1 for its CookieStore
-  // to hear of each change to its cookies, and 0 to stop.
+  // To the Session: the ID of the document, and a 64-bit number: that of a
+  // new subscription of its CookieStore, larger than that of each subscription
+  // of the Page before it, for the store to hear of each change to its cookies
+  // from then on, in place of any subscription it had, or 0 to stop, as Blink's
+  // CookieStore binds a new pipe for each subscription and drops it to stop.
   kCookieStoreListen = 21,
   // To the Page: the cookies that a kCookieStoreGet asked for, as
   // PageCookieStoreCookies says.
@@ -180,7 +183,8 @@ enum class PageMessage : uint32_t {
   // byte, 1 if the cookie was stored and 0 if not.
   kCookieStoreStored = 23,
   // To the Page, while a document's CookieStore listens: a change to its
-  // cookies, as PageCookieStoreChange says.
+  // cookies, for the subscription that heard of it, as PageCookieStoreChange
+  // says.
   kCookieStoreChange = 24,
   // To the Session: the ID of the document, and a message of one of its
   // BroadcastChannels, as PageBroadcast says, for the Session's other Pages
@@ -1517,9 +1521,14 @@ struct PageCookieStoreCookies {
 
 // A change to the document's cookies that a CookieStore hears of: a cookie
 // that was set, or one that went, whose value and expiry it does not hand on.
-// Its payload names the document whose CookieStore listens first.
+// Its payload names the document whose CookieStore listens first, then the
+// subscription that heard of the change, a 64-bit number that a
+// kCookieStoreListen gave, so that a change of a subscription that has ended
+// goes unheard, as it goes with Blink's pipe, then a byte that is 1 for a
+// cookie that went, and the cookie.
 struct PageCookieStoreChange {
   uint64_t document = kNoDocument;
+  uint64_t subscription = 0;
   bool deleted = false;
   PageCookie cookie;
 };
@@ -1692,8 +1701,8 @@ struct FrameFromPage {
   PageCookieStoreGet cookie_store_get;
   // kCookieStoreSet.
   PageCookieStoreSet cookie_store_set;
-  // kCookieStoreListen.
-  bool cookie_store_listen = false;
+  // kCookieStoreListen: the number of a new subscription, or 0 to stop.
+  uint64_t cookie_store_subscription = 0;
   // kBroadcast.
   PageBroadcast broadcast;
   // kCacheStorage.
@@ -1901,7 +1910,8 @@ std::string EncodeCookieStoreGet(uint64_t document,
 // The cookie fits in a frame.
 std::string EncodeCookieStoreSet(uint64_t document,
                                  const PageCookieStoreSet& set);
-std::string EncodeCookieStoreListen(uint64_t document, bool listen);
+// `subscription` is that of a new subscription, or 0 to stop.
+std::string EncodeCookieStoreListen(uint64_t document, uint64_t subscription);
 // The cookies fit in a frame.
 std::string EncodeCookieStoreCookies(const PageCookieStoreCookies& cookies);
 std::string EncodeCookieStoreStored(uint64_t answer, bool stored);

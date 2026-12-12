@@ -24,10 +24,12 @@
     The Chrome executable: the installed one, or one that tools/baselines/unpack.ps1 unpacked.
 
 .PARAMETER NoDebuggingPort
-    Starts Chrome without a debugging port, so that it holds nothing but the flags of the procedure. This script reads
-    chrome://version through that port, so chrome.txt then has no field trials or features, and nothing checks the
-    groups of the studies that change what a page sees. The case pages get their clicks through it too, so this records
-    the Script Fingerprint's cases and the main Request Kinds only.
+    Starts Chrome without a debugging port for every run, so that it holds nothing but the flags of the procedure. This
+    script reads chrome://version through that port, so chrome.txt then has no field trials or features of the runs. The
+    groups of the studies that change what a page sees are the user data directory's, so the script reads them in one
+    more start of Chrome from that directory after the runs, through a debugging port, and stops if the seed changed
+    before then or a start may have taken the safe seed. The case pages get their clicks through the port too, so this
+    records the Script Fingerprint's cases and the main Request Kinds only.
 
 .PARAMETER NoVariationsSeed
     For a Chrome that fetches no variations seed, such as Chrome for Testing as it comes. The first start lasts as long
@@ -95,7 +97,10 @@ $ScriptDebuggingPort = '--remote-debugging-port=9207'
 # installation of Chrome 157 is in the launch groups, which add navigator.globalPrivacyControl and take Fenced Frames
 # away (#662), and V8Turbolev holds for none of the three. Everyone, where a study has it, names the first Chrome
 # Release whose every installation the seed puts in the group, so that a directory of that release or a later one in
-# none of its groups, which a page without them would show, stops the session too.
+# none of its groups, which a page without them would show, stops the session too. Each study here has permanent
+# consistency, so every start of Chrome from a directory with the same seed draws the same group, which a session
+# without a debugging port reads in a start after its runs (#690). A study of session consistency, which each start
+# draws again, would not hold there.
 $PageStudies = [ordered]@{
     'FencedFramesDeprecation' = @{ Group = 'DisabledLaunch'; Everyone = 157 }
     'UniversalOptOutSettings' = @{ Group = 'EnabledLaunch'; Everyone = 157 }
@@ -106,6 +111,11 @@ $SeedTimeoutSeconds = 360
 $FirstStartWithoutSeedSeconds = 15
 $PageTimeoutSeconds = 120
 $CloseTimeoutSeconds = 60
+# Chrome takes its safe seed from this many failed fetches in a row (SafeSeedManager::GetSeedType), and its beacon file
+# names the last exit with this key. What Get-StartSeed gives for a start that may take the safe seed or none.
+$FailedFetchesForSafeSeed = 25
+$ExitedCleanly = 'user_experience_metrics.stability.exited_cleanly'
+$MaybeSafeSeed = 'a safe seed or none'
 
 function Write-Step([string]$Message) {
     Write-Output "$(Get-Date -Format 'HH:mm:ss') $Message"
@@ -200,6 +210,28 @@ function Get-SeedSerialNumber {
     return 'none'
 }
 
+function Get-StartSeed {
+    # The seed that the next start of Chrome takes its field trials from: the latest one, by its serial number, unless a
+    # crash or a streak of failed fetches can make Chrome take its safe seed or none (SafeSeedManager::GetSeedType, which
+    # reads both streaks in Local State). The beacon file says whether the last start exited cleanly, and if not, Chrome
+    # counts one more crash after the beacon file's streak (CleanExitBeacon).
+    $path = Join-Path $UserDataDir 'Variations'
+    $beacon = $null
+    if (Test-Path $path) {
+        try { $beacon = [IO.File]::ReadAllText($path) | ConvertFrom-Json } catch { $beacon = $null }
+    }
+    $names = @(if ($null -ne $beacon) { $beacon.PSObject.Properties.Name })
+    $clean = ($names -contains $ExitedCleanly) -and ($beacon.$ExitedCleanly -eq $true)
+    $crashes = if ($names -contains 'variations_crash_streak') { [int]$beacon.variations_crash_streak } else { -1 }
+    $state = Read-LocalState
+    $counted = 0
+    if (Test-LocalStateHas $state 'variations_crash_streak') { $counted = [int]$state.variations_crash_streak }
+    $failures = 0
+    if (Test-LocalStateHas $state 'variations_failed_to_fetch_seed_streak') { $failures = [int]$state.variations_failed_to_fetch_seed_streak }
+    if (-not $clean -or $crashes -ne 0 -or $counted -ne 0 -or $failures -ge $FailedFetchesForSafeSeed) { return $MaybeSafeSeed }
+    return Get-SeedSerialNumber
+}
+
 function Invoke-PageScript([string]$WebSocketUrl, [string]$Expression) {
     $none = [Threading.CancellationToken]::None
     $serializer = New-Object System.Web.Script.Serialization.JavaScriptSerializer
@@ -268,6 +300,13 @@ function Get-Switch([string]$Command, [string]$Name) {
     return ''
 }
 
+function Assert-VersionPage($Page, [string]$Name) {
+    if (-not $Page.version.StartsWith($installed)) { throw "chrome://version says $($Page.version), not $installed." }
+    if (-not $NoVariationsSeed -and -not $Page.active) {
+        throw "chrome://version lists no active variations for $Name, so the seed did not apply."
+    }
+}
+
 function Format-NetworkPart($Page) {
     # A feature names its field trial as Feature<Trial, and a star marks what has been used so far, which says nothing
     # about what the page load did, so it goes away.
@@ -317,6 +356,37 @@ function Get-PageStudyGroups($Page) {
         if ($groups.Contains($name)) { $groups[$name] = $fields[$i + 1] }
     }
     return $groups
+}
+
+function Assert-PageStudyGroups($Page) {
+    # A group of these is a choice of the directory, which a new one draws again.
+    $groups = Get-PageStudyGroups $Page
+    $release = [int]($installed -split '\.')[0]
+    $missing = @($groups.Keys | Where-Object {
+            $everyone = $PageStudies[$_]['Everyone']
+            $groups[$_] -eq 'none' -and $null -ne $everyone -and $release -ge $everyone
+        })
+    if ($missing.Count -gt 0) {
+        throw "This directory is in no group of $($missing -join ', '), which the seed gives every installation of Chrome $release. Check the seed that chrome://version names."
+    }
+    $drawn = @($groups.Keys | Where-Object { $groups[$_] -notin $PageStudies[$_].Group, 'none' } |
+            ForEach-Object { "$_/$($groups[$_])" })
+    if ($drawn.Count -gt 0) {
+        throw "This directory drew $($drawn -join ', '), which changes what a page sees. Record again from a new user data directory."
+    }
+}
+
+function Assert-SameSeed($Seeds, [string]$Seed) {
+    # The seed of each start, by its run's name, against the seed of a later start, as Get-StartSeed gives them.
+    $unsure = @($Seeds.Keys | Where-Object { $Seeds[$_] -eq $MaybeSafeSeed } | ForEach-Object { "the start of $_" })
+    if ($Seed -eq $MaybeSafeSeed) { $unsure += 'the start after the runs' }
+    if ($unsure.Count -gt 0) {
+        throw "Chrome may have taken its safe seed in $($unsure -join ', '), after a crash or failed fetches, so no other start shows the groups of the Script Fingerprint. Record again from a new user data directory."
+    }
+    $changed = @($Seeds.Keys | Where-Object { $Seeds[$_] -ne $Seed })
+    if ($changed.Count -gt 0) {
+        throw "A new variations seed came after the start of $($changed -join ', '), so no later start shows the groups that it had. Record again from a new user data directory."
+    }
 }
 
 function Assert-ScriptRecording([string]$Name) {
@@ -379,6 +449,10 @@ function Get-DebuggingFlags($Run) {
 }
 $server = $null
 $pages = @{}
+# For a session without a debugging port: the seed of each start of the Script Fingerprint, and chrome://version of the
+# start after the runs that reads the directory's groups.
+$scriptSeeds = [ordered]@{}
+$groupsPage = $null
 try {
     if ($ExistingUserDataDir) {
         Write-Step 'The directory holds a variations seed already'
@@ -419,6 +493,8 @@ try {
     foreach ($run in $runs) {
         Write-Step "Recording $($run.label)"
         $flags = @($run.flags | ForEach-Object { Format-Flag $_ }) + @(Get-DebuggingFlags $run)
+        # Chrome takes the seed that it stored before it starts. A start with a port shows its own groups.
+        if ($NoDebuggingPort -and $run.fingerprint -eq 'script') { $scriptSeeds[$run.name] = Get-StartSeed }
         Remove-Item (Join-Path $UserDataDir 'DevToolsActivePort') -ErrorAction SilentlyContinue
         if ($SettleSeconds -gt 0) {
             # The second start only hands the address to the Chrome that is running.
@@ -435,21 +511,7 @@ try {
         }
         if (-not $NoDebuggingPort) { $pages[$run.name] = Read-VersionPage (@(Get-DebuggingFlags $run)[0]) }
         if ($isBaseline -and $run.fingerprint -eq 'script' -and $pages.ContainsKey($run.name)) {
-            # A group of these is a choice of the directory, which a new one draws again.
-            $groups = Get-PageStudyGroups $pages[$run.name]
-            $release = [int]($installed -split '\.')[0]
-            $missing = @($groups.Keys | Where-Object {
-                    $everyone = $PageStudies[$_]['Everyone']
-                    $groups[$_] -eq 'none' -and $null -ne $everyone -and $release -ge $everyone
-                })
-            if ($missing.Count -gt 0) {
-                throw "This directory is in no group of $($missing -join ', '), which the seed gives every installation of Chrome $release. Check the seed that chrome://version names."
-            }
-            $drawn = @($groups.Keys | Where-Object { $groups[$_] -notin $PageStudies[$_].Group, 'none' } |
-                    ForEach-Object { "$_/$($groups[$_])" })
-            if ($drawn.Count -gt 0) {
-                throw "This directory drew $($drawn -join ', '), which changes what a page sees. Record again from a new user data directory."
-            }
+            Assert-PageStudyGroups $pages[$run.name]
         }
         Stop-Chrome
     }
@@ -457,6 +519,20 @@ try {
     if (-not $server.WaitForExit(30000)) { throw 'The capture server did not finish.' }
     if ($server.ExitCode -ne 0) { throw "The capture server failed: $(Get-Content $serverErrors -Raw)" }
     $server = $null
+    # The seed of the runs, which chrome.txt names, before the start after the runs could fetch a newer one.
+    $seed = Get-SeedSerialNumber
+
+    if ($NoDebuggingPort) {
+        # The starts of the Script Fingerprint had no port to read their groups through. The groups are the
+        # directory's, so a start after the runs has them, unless a new seed came, which can draw again.
+        Assert-SameSeed $scriptSeeds (Get-StartSeed)
+        Write-Step 'Reading the groups of the directory in a start after the runs'
+        Remove-Item (Join-Path $UserDataDir 'DevToolsActivePort') -ErrorAction SilentlyContinue
+        Start-Chrome @($WireDebuggingPort) 'about:blank'
+        $groupsPage = Read-VersionPage $WireDebuggingPort
+        Stop-Chrome
+        if ($isBaseline -and $scriptSeeds.Count -gt 0) { Assert-PageStudyGroups $groupsPage }
+    }
 
     foreach ($run in $runs) {
         if ($run.fingerprint -eq 'script') { Assert-ScriptRecording $run.name } else { Assert-Recording $run.name }
@@ -480,18 +556,15 @@ try {
         $names = @($run.flags | ForEach-Object { ($_ -split '=', 2)[0] } | Where-Object { $_ -ne $CertificateFlag })
         $note += "  $($run.name).json: $((@($names) + @(Get-DebuggingFlags $run)) -join ' ')"
     }
-    $note += "Variations seed: $(Get-SeedSerialNumber)"
-    if ($pages.Count -gt 0) {
-        $first = $pages[$runs[0].name]
+    $note += "Variations seed: $seed"
+    $first = if ($pages.Count -gt 0) { $pages[$runs[0].name] } else { $groupsPage }
+    if ($null -ne $first) {
         $note += @("Version: $($first.version)", "System: $($first.system)", "User agent: $($first.userAgent)")
     }
     foreach ($run in $runs) {
         if (-not $pages.ContainsKey($run.name)) { continue }
         $page = $pages[$run.name]
-        if (-not $page.version.StartsWith($installed)) { throw "chrome://version says $($page.version), not $installed." }
-        if (-not $NoVariationsSeed -and -not $page.active) {
-            throw "chrome://version lists no active variations for $($run.name), so the seed did not apply."
-        }
+        Assert-VersionPage $page $run.name
         if ($run.fingerprint -eq 'script') {
             $note += @('', "$($run.name).json: the groups of the studies that change what a page sees, in the Chrome that recorded it")
             $groups = Get-PageStudyGroups $page
@@ -500,6 +573,12 @@ try {
         }
         $note += @('', "$($run.name).json: the network-related part of chrome://version/?show-variations-cmd in the Chrome that recorded it")
         $note += Format-NetworkPart $page
+    }
+    if ($null -ne $groupsPage) {
+        Assert-VersionPage $groupsPage 'the start after the runs'
+        $note += @('', 'Every file of the Script Fingerprint: the groups of the studies that change what a page sees, which are the user data directory''s, in a start of Chrome from it after the runs, with the same seed')
+        $groups = Get-PageStudyGroups $groupsPage
+        foreach ($study in $groups.Keys) { $note += "  ${study}: $($groups[$study])" }
     }
     [IO.File]::WriteAllText((Join-Path $Out 'chrome.txt'), (($note -join "`n") + "`n"), (New-Object Text.UTF8Encoding($false)))
     Write-Step "Done: $Out"
