@@ -24,6 +24,40 @@
 // along with this library; see the file COPYING.LIB.  If not, write to
 // the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
 // Boston, MA 02110-1301, USA.
+//
+// Copyright (C) 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All rights
+// reserved.
+// Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
+// Copyright (C) 2008, 2009 Torch Mobile Inc. All rights reserved.
+// (http://www.torchmobile.com/)
+// Copyright (C) 2008 Alp Toker <alp@atoker.com>
+// Copyright (C) Research In Motion Limited 2009. All rights reserved.
+// Copyright (C) 2011 Kris Jordan <krisjordan@gmail.com>
+// Copyright (C) 2011 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+//
+// 1.  Redistributions of source code must retain the above copyright
+//     notice, this list of conditions and the following disclaimer.
+// 2.  Redistributions in binary form must reproduce the above copyright
+//     notice, this list of conditions and the following disclaimer in the
+//     documentation and/or other materials provided with the distribution.
+// 3.  Neither the name of Apple Computer, Inc. ("Apple") nor the names of
+//     its contributors may be used to endorse or promote products derived
+//     from this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE AND ITS CONTRIBUTORS "AS IS" AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+// WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+// DISCLAIMED. IN NO EVENT SHALL APPLE OR ITS CONTRIBUTORS BE LIABLE FOR ANY
+// DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+// (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+// LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+// ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
+// THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "mitto/dom/document.h"
 
@@ -2350,11 +2384,21 @@ void Document::DecrementLoadEventDelayCountAndCheckLoadEvent() {
   }
 }
 
+// Upstream: third_party/blink/renderer/core/loader/frame_loader.cc
 void Document::DidFinishNavigation() {
-  if (load_event_dispatched_ &&
+  if (sent_did_finish_load_ &&
       !(window_ && window_->Navigation()->HasNonDroppedOngoingNavigation())) {
     loaded_by_traversal_ = false;
   }
+}
+
+void Document::CheckDidFinishLoad() {
+  if (load_event_progress_ != LoadEventProgress::kLoadEventCompleted ||
+      !AllDescendantsAreComplete()) {
+    return;
+  }
+  sent_did_finish_load_ = true;
+  DidFinishNavigation();
 }
 
 void Document::SetLoadTiming(DocumentLoadTiming* timing) {
@@ -2606,6 +2650,8 @@ void Document::CheckCompleted() {
   if (load_event_runs) {
     DispatchLoadEventAndFinalize();
   }
+  // Again, for the frames that the load event's listeners started.
+  CheckDidFinishLoad();
   // The refresh's delay starts once the load event has finished.
   if (window_ && http_refresh_scheduler_) {
     http_refresh_scheduler_->MaybeStartTimer();
@@ -2702,7 +2748,6 @@ void Document::DispatchLoadEventAndFinalize() {
   }
   load_event_progress_ = LoadEventProgress::kLoadEventCompleted;
   load_event_dispatched_ = true;
-  DidFinishNavigation();
   if (window_ && !did_dispatch_load_event_.is_null()) {
     did_dispatch_load_event_.Run();
   }

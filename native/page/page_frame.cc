@@ -1788,6 +1788,13 @@ void PageFrame::Detach() {
   if (goes_alone) {
     parent.Top().ReleaseRecordsSoon();
   }
+  // FrameLoader::DidFinishNavigation() for a frame that goes: its parent
+  // checks at once whether it has finished loading, before document.open(),
+  // which removes the frame, starts the parent's parser again.
+  if (goes_alone && parent.window_ && parent.window_->HasDocument()) {
+    const v8::Context::Scope context_scope(parent.context());
+    parent.window_->GetDocument().CheckDidFinishLoad();
+  }
   CheckParentLoadSoon();
 }
 

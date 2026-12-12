@@ -1978,7 +1978,8 @@ def test_an_intercepted_navigation_keeps_a_traversal_s_cache_mode_for_what_docum
 ) -> None:
     url = server.page("/", "<title>Top</title>")
     # Its load listener starts a navigation within the document that a handler holds, then opens the document again,
-    # whose script asks for a stale response, and lets the navigation finish once that script has been asked for.
+    # whose script asks for a stale response, and once that document has loaded, lets the navigation finish and then
+    # fetches.
     server.page(
         "/f0",
         """<title>/f0</title>
@@ -1987,12 +1988,16 @@ def test_an_intercepted_navigation_keeps_a_traversal_s_cache_mode_for_what_docum
             navigation.addEventListener('navigate', (event) => event.intercept({
               handler: () => new Promise((resolve) => { window.release = resolve; }),
             }), {once: true});
-            navigation.navigate('#x');
+            const held = navigation.navigate('#x');
             setTimeout(() => {
               document.open();
+              addEventListener('load', async () => {
+                window.release();
+                await held.finished;
+                fetch('/r?released');
+              }, {once: true});
               document.write('<p>opened<script src="/r?opened"><\\/script>');
               document.close();
-              setTimeout(() => { window.release(); fetch('/r?released'); }, 300);
             }, 0);
           });
         </script>""",
@@ -2026,3 +2031,90 @@ def test_an_intercepted_navigation_keeps_a_traversal_s_cache_mode_for_what_docum
     # load type then: the script that document.open() loads comes from the cache, with no request, and the fetch
     # after the navigation has finished goes to the server, as in Chrome for Testing 157.
     assert (asked("/f0"), asked("/r?opened"), asked("/r?released")) == (2, 1, 2)
+
+
+@pytest.mark.parametrize(
+    ("held", "opened"),
+    [
+        # Chrome for Testing 157 took the script from the cache, with no request, the same twice.
+        pytest.param(True, 1, id="held-navigation"),
+        # Chrome for Testing 157 asked for the script again, the same twice.
+        pytest.param(False, 2, id="no-navigation"),
+    ],
+)
+def test_a_frame_that_a_traversal_s_document_starts_at_its_load_holds_back_its_finish(
+    cached_session: mitto.Session, server: RecordingServer, held: bool, opened: int
+) -> None:
+    url = server.page("/", "<title>Top</title>")
+    # Its load listener starts a frame, which goes on loading. In a task after the load event, a navigation within the
+    # document starts that a handler holds, or none does, and in the next, the document opens again, and its script
+    # asks for a stale response. Once that document has loaded, the navigation finishes and the document fetches.
+    server.page(
+        "/f0",
+        f"""<title>/f0</title>
+        <script>
+          addEventListener('load', () => {{
+            const slow = document.createElement('iframe');
+            slow.src = '/slow';
+            document.body.append(slow);
+            setTimeout(() => {{
+              let navigated = null;
+              if ({"true" if held else "false"}) {{
+                navigation.addEventListener('navigate', (event) => event.intercept({{
+                  handler: () => new Promise((resolve) => {{ window.release = resolve; }}),
+                }}), {{once: true}});
+                navigated = navigation.navigate('#x');
+              }}
+              setTimeout(() => {{
+                document.open();
+                addEventListener('load', async () => {{
+                  if (navigated) {{
+                    window.release();
+                    await navigated.finished;
+                  }}
+                  fetch('/r?released');
+                }}, {{once: true}});
+                document.write('<p>opened<script src="/r?opened"><\\/script>');
+                document.close();
+              }}, 0);
+            }}, 0);
+          }});
+        </script>""",
+        _NO_STORE,
+    )
+    server.page("/f1", "<title>/f1</title>", _NO_STORE)
+    slow = threading.Event()
+    server.routes["/slow"] = Route(b"<title>Slow</title>", headers=[("Content-Type", HTML)], hold=slow)
+    stale = [("Cache-Control", "max-age=0")]
+    server.route("/r?opened", b"0;", "text/javascript", stale)
+    server.route("/r?released", b"0", "text/plain", stale)
+
+    def asked(path: str) -> int:
+        return len(server.headers_of(path))
+
+    def wait_for(path: str, count: int) -> None:
+        with server.requested:
+            assert server.requested.wait_for(lambda: asked(path) >= count, TIMEOUT_SECONDS)
+
+    try:
+        with _open_page(cached_session, url) as page:
+            page.evaluate(
+                "window.frame = document.createElement('iframe'); frame.src = '/f0'; document.body.append(frame)"
+            )
+            wait_for("/r?released", 1)
+            page.evaluate(
+                "new Promise(resolve => {"
+                " frame.addEventListener('load', resolve, {once: true});"
+                " frame.contentWindow.location.href = '/f1';"
+                " })"
+            )
+            page.evaluate("history.back(); 0")
+            wait_for("/r?released", 2)
+    finally:
+        slow.set()
+    # The frame that the load listener started holds back the finish of the frame of the document that the traversal
+    # loaded, as Blink's Document::CheckCompletedInternal() has it, so the document keeps force-cache after its load
+    # event. document.open() removes that frame, and with it gone, the frame finishes but while a navigation is
+    # ongoing, as FrameLoader::DidFinishNavigation() has it: the script that the open document loads comes from the
+    # cache with the held navigation and from the server with none, and the fetch after both goes to the server.
+    assert (asked("/f0"), asked("/r?opened"), asked("/r?released")) == (2, opened, 2)
