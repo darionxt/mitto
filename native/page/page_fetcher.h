@@ -108,6 +108,10 @@ class PageFetcher final : public Fetcher {
   // a frame holds, a Known Gap.
   static std::optional<PageRequest> ToPageRequest(FetchRequestData& data);
 
+  // Gives a document's request of the default cache mode its frame's, as
+  // Blink's ResourceFetcher does before it asks the cache.
+  void TakeFrameCacheMode(FetchRequestData& data) const;
+
   // Destroys request `number` and its client.
   void Finished(uint64_t number);
 

@@ -17,7 +17,7 @@ import pytest
 import mitto
 from mitto import _native
 from mitto._page import Page, PageNavigation
-from tests.page_server import HTML, TIMEOUT_SECONDS, RecordingServer, Route, without_favicon
+from tests.page_server import HTML, TIMEOUT_SECONDS, RecordingServer, Route, png, without_favicon
 
 pytestmark = pytest.mark.usefixtures("both_apis")
 
@@ -1854,3 +1854,95 @@ def test_document_open_from_a_srcdoc_leaves_the_document_its_url(
         assert page.evaluate(opened) == [first, server.origin, first]
         assert page.evaluate(f"history.pushState(2, ''); {state}") == [first, 2, ["/a", "/a"]]
         assert page.evaluate(f"history.pushState(3, '', '/z'); {state}") == [server.url("/z"), 3, ["/a", "/a", "/z"]]
+
+
+def test_a_frame_s_traversal_takes_its_document_s_subresources_from_the_cache_until_its_load(
+    cached_session: mitto.Session, server: RecordingServer
+) -> None:
+    url = server.page("/", "<title>Top</title>")
+    # A document of no-store, which the traversal fetches again, whose subresources the cache keeps but says are stale.
+    server.page(
+        "/f0",
+        """<title>/f0</title>
+        <link rel=stylesheet href="/r?style">
+        <script src="/r?script"></script>
+        <script type=module src="/r?module"></script>
+        <img src="/r?image">
+        <script>
+          fetch('/r?fetch');
+          fetch('/r?no-cache', {cache: 'no-cache'});
+          const xhr = new XMLHttpRequest();
+          xhr.open('GET', '/r?xhr');
+          xhr.send();
+          const sync = new XMLHttpRequest();
+          sync.open('GET', '/r?sync-xhr', false);
+          sync.send();
+          new Worker('/r?worker');
+          addEventListener('load', () => setTimeout(() => fetch('/r?after-load'), 0));
+        </script>
+        <iframe src="/g0"></iframe>
+        <script>
+          // Frames of no entry of their own, whose names are new: one of the site, and one of another.
+          for (const [name, src] of [['same', '/s0'], ['other', `http://localhost:${location.port}/o0`]]) {
+            const frame = document.createElement('iframe');
+            frame.name = name + Math.random();
+            frame.src = src;
+            document.body.append(frame);
+          }
+        </script>""",
+        _NO_STORE,
+    )
+    server.page("/f1", "<title>/f1</title>", _NO_STORE)
+    for path, script in (("/g0", "child"), ("/s0", "same-site"), ("/o0", "other-site")):
+        server.page(path, f'<script src="/r?{script}"></script>', _NO_STORE)
+    stale = [("Cache-Control", "max-age=0")]
+    for name in ("script", "module", "child", "same-site", "other-site"):
+        server.route(f"/r?{name}", b"0;", "text/javascript", stale)
+    server.route("/r?worker", b"fetch('/r?worker-fetch');", "text/javascript", stale)
+    server.route("/r?style", b"p { color: red }", "text/css", stale)
+    server.image("/r?image", png(1, 1), headers=stale)
+    for name in ("fetch", "no-cache", "xhr", "sync-xhr", "after-load", "worker-fetch"):
+        server.route(f"/r?{name}", b"0", "text/plain", stale)
+    every = [
+        "/r?style", "/r?script", "/r?module", "/r?image", "/r?fetch", "/r?no-cache", "/r?xhr", "/r?sync-xhr",
+        "/r?worker", "/r?worker-fetch", "/r?after-load", "/r?child", "/r?same-site", "/r?other-site",
+    ]  # fmt: skip
+    # What a traversal's document asks for after its load, what it asks for with a mode of its own, and what a worker,
+    # whose fetches take no frame's mode, or a frame of another process, which walks past its remote parent, asks for.
+    asked_again = {"/r?after-load", "/r?no-cache", "/r?worker", "/r?worker-fetch", "/r?other-site"}
+
+    def asked() -> dict[str, int]:
+        return {path: len(server.headers_of(path)) for path in every}
+
+    def wait_for(counts: dict[str, int]) -> None:
+        with server.requested:
+            assert server.requested.wait_for(
+                lambda: all(len(server.headers_of(path)) >= count for path, count in counts.items()), TIMEOUT_SECONDS
+            )
+
+    with _open_page(cached_session, url) as page:
+        page.evaluate(
+            "new Promise(resolve => {"
+            " window.frame = document.createElement('iframe');"
+            " frame.src = '/f0';"
+            " frame.addEventListener('load', resolve, {once: true});"
+            " document.body.append(frame);"
+            " })"
+        )
+        wait_for(dict.fromkeys(every, 1))
+        assert asked() == dict.fromkeys(every, 1)
+        page.evaluate(
+            "new Promise(resolve => {"
+            " frame.addEventListener('load', resolve, {once: true});"
+            " frame.contentWindow.location.href = '/f1';"
+            " })"
+        )
+        page.evaluate(
+            "new Promise(resolve => { frame.addEventListener('load', resolve, {once: true}); history.back(); })"
+        )
+        assert page.evaluate("frame.contentWindow.location.pathname") == "/f0"
+        wait_for(dict.fromkeys(asked_again, 2))
+    # Until its load event, the document that the traversal loaded takes force-cache for each request of the default
+    # mode, and so do the frames of its process under it, as Blink's DetermineFrameCacheMode() gives them, which the
+    # cache answers with no request, as in Chrome for Testing 157.
+    assert asked() == {path: 2 if path in asked_again else 1 for path in every}

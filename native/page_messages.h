@@ -473,6 +473,13 @@ enum class PageRequestKind : uint8_t {
 // an embed's, which names the frame's document.
 bool IsFrameNavigationKind(PageRequestKind kind);
 
+// Whether a request of `kind` goes through Blink's ResourceFetcher with the
+// default cache mode, which takes its frame's force-cache while a document
+// that a traversal of the session history loaded loads: not a navigation's
+// or a worker's script, which the browser starts, a favicon's, which it
+// fetches, or an EventSource's, which has no-store of its own.
+bool TakesFrameCacheMode(PageRequestKind kind);
+
 // What a Page's request says of its mode, as Fetch names it, where 0 leaves
 // the Request Kind's own.
 enum class PageRequestMode : uint8_t {

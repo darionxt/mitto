@@ -2433,6 +2433,7 @@ void Document::CancelParsing() {
   if (load_event_progress_ < LoadEventProgress::kLoadEventCompleted) {
     load_event_progress_ = LoadEventProgress::kLoadEventCompleted;
   }
+  loaded_by_traversal_ = false;
   // A navigation that starts, which aborts the document, takes the place of
   // the javascript: URLs that wait, as does window.stop().
   CancelPendingJavaScriptUrls();
@@ -2693,6 +2694,7 @@ void Document::DispatchLoadEventAndFinalize() {
   }
   load_event_progress_ = LoadEventProgress::kLoadEventCompleted;
   load_event_dispatched_ = true;
+  loaded_by_traversal_ = false;
   if (window_ && !did_dispatch_load_event_.is_null()) {
     did_dispatch_load_event_.Run();
   }

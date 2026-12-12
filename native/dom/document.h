@@ -1029,6 +1029,13 @@ class Document : public Node {
   bool LoadEventStillNeeded() const {
     return load_event_progress_ == LoadEventProgress::kLoadEventNotRun;
   }
+  // Whether a traversal of the session history loaded the document, which
+  // has not finished loading since, as Blink's DocumentLoader::LoadType() is
+  // kBackForward until FrameLoader::DidFinishNavigation() makes it kStandard.
+  // Its frame's load timing cannot keep it: the next navigation restarts that
+  // as it starts.
+  bool IsLoadedByTraversal() const { return loaded_by_traversal_; }
+  void SetLoadedByTraversal(bool loaded) { loaded_by_traversal_ = loaded; }
   // Whether the Session has heard that the document stopped loading, as
   // Chrome's browser hears DidStopLoading(): from its load event, which has
   // started, from window.stop() before it, or from a navigation that the
@@ -1460,6 +1467,7 @@ class Document : public Node {
   ParsingState parsing_state_ = ParsingState::kFinishedParsing;
   LoadEventProgress load_event_progress_ =
       LoadEventProgress::kLoadEventCompleted;
+  bool loaded_by_traversal_ = false;
   bool stopped_loading_ = true;
   std::vector<std::u16string> pending_javascript_urls_;
   // The task that the list waits for, if any, and the last task's number.

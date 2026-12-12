@@ -246,6 +246,35 @@ bool IsFrameNavigationKind(PageRequestKind kind) {
          kind == PageRequestKind::kEmbed;
 }
 
+bool TakesFrameCacheMode(PageRequestKind kind) {
+  switch (kind) {
+    case PageRequestKind::kScript:
+    case PageRequestKind::kFetch:
+    case PageRequestKind::kImage:
+    case PageRequestKind::kStyle:
+    case PageRequestKind::kFont:
+    case PageRequestKind::kModule:
+    case PageRequestKind::kXhr:
+    case PageRequestKind::kBeacon:
+    case PageRequestKind::kModuleJson:
+    case PageRequestKind::kPrefetch:
+    case PageRequestKind::kXslt:
+    case PageRequestKind::kPing:
+    case PageRequestKind::kObjectImage:
+    case PageRequestKind::kEmbedImage:
+    case PageRequestKind::kTrack:
+      return true;
+    case PageRequestKind::kNavigation:
+    case PageRequestKind::kWorker:
+    case PageRequestKind::kIframe:
+    case PageRequestKind::kFavicon:
+    case PageRequestKind::kEventSource:
+    case PageRequestKind::kObject:
+    case PageRequestKind::kEmbed:
+      return false;
+  }
+}
+
 namespace {
 
 bool IsRequestKind(uint8_t kind) {
@@ -1018,10 +1047,14 @@ std::optional<std::string> CheckRequestModes(const PageRequest& request) {
   const PageRequestMode mode = request.mode;
   const PageCredentialsMode credentials = request.credentials;
   const bool is_default_mode = mode == PageRequestMode::kKindDefault;
-  // Only a fetch's RequestInit sets a cache mode and a redirect mode.
-  if ((request.cache_mode != PageCacheMode::kDefault ||
-       request.redirect_mode != PageRedirectMode::kFollow) &&
-      request.kind != PageRequestKind::kFetch) {
+  // Only a fetch's RequestInit sets a cache mode and a redirect mode, but
+  // another request may take its frame's force-cache.
+  const bool frame_cache_mode =
+      request.cache_mode == PageCacheMode::kForceCache &&
+      TakesFrameCacheMode(request.kind);
+  if (request.kind != PageRequestKind::kFetch &&
+      ((request.cache_mode != PageCacheMode::kDefault && !frame_cache_mode) ||
+       request.redirect_mode != PageRedirectMode::kFollow)) {
     return "a request with a cache or redirect mode that its kind never has";
   }
   // Request's constructor throws for any other.

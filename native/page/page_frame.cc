@@ -1616,6 +1616,7 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
   TimeLocalCommit(document_load_timing(), url,
                   base::UTF16ToUTF8(navigation.body).size(), navigation.reload,
                   navigation.traversal_item.has_value());
+  document->SetLoadedByTraversal(navigation.traversal_item.has_value());
   document->SetUrl(base::UTF8ToUTF16(url.spec()));
   // HTMLDocument's constructor: a srcdoc document stays in no-quirks mode,
   // whatever its doctype.
@@ -4274,6 +4275,7 @@ Document* PageFrame::CommitNavigation(
       IsInSameProcess(old_process, document.DefaultView()->Process());
   timing.is_reload = !traversal && !opening && provisional_request_.reload;
   timing.is_back_forward = traversal;
+  document.SetLoadedByTraversal(traversal);
   // The new document's entry, which the session history takes, before any of
   // its scripts runs. The isolate's current context is the old document's
   // again here.

@@ -253,6 +253,7 @@ def _fetch_request(
     keys: bytes = b"\x00",
     upgrade: int = 0,
     ping_from: int = 0,
+    cache_mode: int = 0,
     cache_flags: int = 0,
     body: bytes | None = None,
 ) -> str:
@@ -263,11 +264,11 @@ def _fetch_request(
     kind's own, `referrer` the referrer that it names, none for the document's own, and `keys` its expected public keys,
     their count and each one's size and bytes. No form submission and no source location follow them, then `upgrade`,
     the byte that says whether the Session upgrades its redirects to `http:` URLs, and `ping_from`, the byte that says
-    whether a ping sends Ping-From. `cache_flags` is the byte of what it allows of the cache, whose bit 1 lets it take
-    a stale response."""
+    whether a ping sends Ping-From. `cache_mode` is the byte of its cache mode, 4 for force-cache, and `cache_flags`
+    the byte of what it allows of the cache, whose bit 1 lets it take a stale response."""
     return (
         f"struct.pack('<QQBB', {document}, {number}, {kind}, {flags}) "
-        f"+ struct.pack('<BBBBBBBBQ', *{fixed}, 0, 0, {cache_flags}, {target}) "
+        f"+ struct.pack('<BBBBBBBBQ', *{fixed}, {cache_mode}, 0, {cache_flags}, {target}) "
         f"+ struct.pack('<I', {len(url)}) + b'{url}' + struct.pack('<I', {len(method)}) "
         f"+ b'{method}' + struct.pack('<I', {len(lines)}) + {lines.encode()!r} "
         f"+ struct.pack('<I', {len(referrer)}) + b'{referrer}' + {keys!r} + bytes(13) "
@@ -615,6 +616,24 @@ _DATA_WORKER = "send(100, struct.pack('<QQBBQ', 2, 1, 3, 0, 0))"
             f"{_HELLO}\n{_DATA_WORKER}\nsend(8, ({_ping_request(document=2)})[:-1] + b'\\x01PING')",
             "the library refused a message from the Page: a ping that a worker sends",
             id="ping-of-a-worker",
+        ),
+        pytest.param(
+            "worker-image-from-the-cache",
+            f"{_HELLO}\n{_DATA_WORKER}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', kind=4, document=2, cache_mode=4)})",
+            "the library refused a message from the Page: a worker's request with its frame's cache mode",
+            id="worker-image-from-the-cache",
+        ),
+        pytest.param(
+            "script-of-no-cache",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', kind=1, cache_mode=3)})",
+            "the library refused a message from the Page: a request with a cache or redirect mode that its kind never has",
+            id="script-of-no-cache",
+        ),
+        pytest.param(
+            "event-source-from-the-cache",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', kind=19, cache_mode=4)})",
+            "the library refused a message from the Page: a request with a cache or redirect mode that its kind never has",
+            id="event-source-from-the-cache",
         ),
         pytest.param(
             "event-source-with-another-line",
