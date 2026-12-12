@@ -234,7 +234,9 @@ class Navigation final : public EventTarget {
   // ProgressTracker::ProgressCompleted().
   void CompleteProgress();
   // FrameLoader::DidFinishNavigation(): the progress completes once the frame
-  // loads nothing and no intercepted navigation is ongoing.
+  // loads nothing and no intercepted navigation is ongoing, and so does the
+  // load type of a document that a traversal loaded, as
+  // Document::DidFinishNavigation() says.
   void DidFinishNavigation();
   // FrameLoader::DidFinishNavigation() as the document's load completes:
   // returns whether its progress completes now, rather than once the

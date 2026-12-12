@@ -1029,13 +1029,17 @@ class Document : public Node {
   bool LoadEventStillNeeded() const {
     return load_event_progress_ == LoadEventProgress::kLoadEventNotRun;
   }
-  // Whether a traversal of the session history loaded the document, which
-  // has not finished loading since, as Blink's DocumentLoader::LoadType() is
-  // kBackForward until FrameLoader::DidFinishNavigation() makes it kStandard.
-  // Its frame's load timing cannot keep it: the next navigation restarts that
-  // as it starts.
+  // Whether a traversal of the session history loaded the document, as
+  // Blink's DocumentLoader::LoadType() is kBackForward until
+  // FrameLoader::DidFinishNavigation() makes it kStandard. Its frame's load
+  // timing cannot keep it: the next navigation restarts that as it starts.
   bool IsLoadedByTraversal() const { return loaded_by_traversal_; }
   void SetLoadedByTraversal(bool loaded) { loaded_by_traversal_ = loaded; }
+  // FrameLoader::DidFinishNavigation() for the load type: the document is no
+  // longer one that a traversal loaded once its load event has run and no
+  // intercepted navigation is ongoing. One that is keeps it so until it
+  // finishes, though document.open() has had the document load again since.
+  void DidFinishNavigation();
   // Whether the Session has heard that the document stopped loading, as
   // Chrome's browser hears DidStopLoading(): from its load event, which has
   // started, from window.stop() before it, or from a navigation that the

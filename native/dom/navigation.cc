@@ -1127,6 +1127,9 @@ void Navigation::CompleteProgress() {
 }
 
 void Navigation::DidFinishNavigation() {
+  if (window_->HasDocument()) {
+    window_->GetDocument().DidFinishNavigation();
+  }
   const Frame* const frame = window_->GetFrame();
   if (holds_progress_ && frame && !frame->IsLoading() &&
       !HasNonDroppedOngoingNavigation()) {

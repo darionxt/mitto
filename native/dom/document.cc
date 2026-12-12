@@ -92,6 +92,7 @@
 #include "mitto/dom/id_target_observer.h"
 #include "mitto/dom/mathml_element.h"
 #include "mitto/dom/miscellaneous_operations.h"
+#include "mitto/dom/navigation.h"
 #include "mitto/dom/navigation_client.h"
 #include "mitto/dom/node_iterator.h"
 #include "mitto/dom/node_lists_node_data.h"
@@ -2349,6 +2350,13 @@ void Document::DecrementLoadEventDelayCountAndCheckLoadEvent() {
   }
 }
 
+void Document::DidFinishNavigation() {
+  if (load_event_dispatched_ &&
+      !(window_ && window_->Navigation()->HasNonDroppedOngoingNavigation())) {
+    loaded_by_traversal_ = false;
+  }
+}
+
 void Document::SetLoadTiming(DocumentLoadTiming* timing) {
   load_timing_ = timing;
 }
@@ -2694,7 +2702,7 @@ void Document::DispatchLoadEventAndFinalize() {
   }
   load_event_progress_ = LoadEventProgress::kLoadEventCompleted;
   load_event_dispatched_ = true;
-  loaded_by_traversal_ = false;
+  DidFinishNavigation();
   if (window_ && !did_dispatch_load_event_.is_null()) {
     did_dispatch_load_event_.Run();
   }

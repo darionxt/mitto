@@ -1864,7 +1864,7 @@ def test_a_frame_s_traversal_takes_its_document_s_subresources_from_the_cache_un
     server.page(
         "/f0",
         """<title>/f0</title>
-        <link rel=stylesheet href="/r?style">
+        <link rel=stylesheet href="/r?style" onload="window.styled = true">
         <script src="/r?script"></script>
         <script type=module src="/r?module"></script>
         <img src="/r?image">
@@ -1875,12 +1875,13 @@ def test_a_frame_s_traversal_takes_its_document_s_subresources_from_the_cache_un
           // Once the responses that do not hold back the load event have come whole, for the cache to keep them.
           window.done = Promise.all([
             fetch('/r?fetch').then((response) => response.text()),
-            new Promise((resolve) => { xhr.onloadend = resolve; }),
+            new Promise((resolve) => { xhr.onloadend = () => resolve([xhr.status, xhr.responseText]); }),
           ]);
           xhr.send();
           const sync = new XMLHttpRequest();
           sync.open('GET', '/r?sync-xhr', false);
           sync.send();
+          window.synchronous = [sync.status, sync.responseText];
           new Worker('/r?worker');
           addEventListener('load', () => setTimeout(() => fetch('/r?after-load'), 0));
         </script>
@@ -1901,12 +1902,14 @@ def test_a_frame_s_traversal_takes_its_document_s_subresources_from_the_cache_un
         server.page(path, f'<script src="/r?{script}"></script>', _NO_STORE)
     stale = [("Cache-Control", "max-age=0")]
     for name in ("script", "module", "child", "same-site", "other-site"):
-        server.route(f"/r?{name}", b"0;", "text/javascript", stale)
+        server.route(
+            f"/r?{name}", f"window.ran = (window.ran || []).concat('{name}');".encode(), "text/javascript", stale
+        )
     server.route("/r?worker", b"fetch('/r?worker-fetch');", "text/javascript", stale)
     server.route("/r?style", b"p { color: red }", "text/css", stale)
     server.image("/r?image", png(1, 1), headers=stale)
     for name in ("fetch", "no-cache", "xhr", "sync-xhr", "after-load", "worker-fetch"):
-        server.route(f"/r?{name}", b"0", "text/plain", stale)
+        server.route(f"/r?{name}", name.encode(), "text/plain", stale)
     every = [
         "/r?style", "/r?script", "/r?module", "/r?image", "/r?fetch", "/r?no-cache", "/r?xhr", "/r?sync-xhr",
         "/r?worker", "/r?worker-fetch", "/r?after-load", "/r?child", "/r?same-site", "/r?other-site",
@@ -1914,6 +1917,22 @@ def test_a_frame_s_traversal_takes_its_document_s_subresources_from_the_cache_un
     # What a traversal's document asks for after its load, what it asks for with a mode of its own, and what a worker,
     # whose fetches take no frame's mode, or a frame of another process, which walks past its remote parent, asks for.
     asked_again = {"/r?after-load", "/r?no-cache", "/r?worker", "/r?worker-fetch", "/r?other-site"}
+    # What the document's subresources gave it, once the responses have come whole: those of the fetch, the
+    # XMLHttpRequests, the scripts, its own and those of its frames of the site, the style sheet's load and the image.
+    loaded = """frame.contentWindow.done.then(([text, xhr]) => {
+      const w = frame.contentWindow;
+      return [text, xhr, w.synchronous, w.ran, w.styled,
+              w.document.querySelector('img').naturalWidth, [w.frames[0].ran, w.frames[1].ran]];
+    })"""
+    gave = [
+        "fetch",
+        [200, "xhr"],
+        [200, "sync-xhr"],
+        ["script", "module"],
+        True,
+        1,
+        [["child"], ["same-site"]],
+    ]
 
     def asked() -> dict[str, int]:
         return {path: len(server.headers_of(path)) for path in every}
@@ -1933,7 +1952,7 @@ def test_a_frame_s_traversal_takes_its_document_s_subresources_from_the_cache_un
             " document.body.append(frame);"
             " })"
         )
-        page.evaluate("frame.contentWindow.done.then(() => 0)")
+        assert page.evaluate(loaded) == gave
         wait_for(dict.fromkeys(every, 1))
         assert asked() == dict.fromkeys(every, 1)
         page.evaluate(
@@ -1945,9 +1964,65 @@ def test_a_frame_s_traversal_takes_its_document_s_subresources_from_the_cache_un
         page.evaluate(
             "new Promise(resolve => { frame.addEventListener('load', resolve, {once: true}); history.back(); })"
         )
-        assert page.evaluate("frame.contentWindow.done.then(() => frame.contentWindow.location.pathname)") == "/f0"
+        assert page.evaluate("frame.contentWindow.location.pathname") == "/f0"
+        assert page.evaluate(loaded) == gave
         wait_for(dict.fromkeys(asked_again, 2))
     # Until its load event, the document that the traversal loaded takes force-cache for each request of the default
     # mode, and so do the frames of its process under it, as Blink's DetermineFrameCacheMode() gives them, which the
     # cache answers with no request, as in Chrome for Testing 157.
     assert asked() == {path: 2 if path in asked_again else 1 for path in every}
+
+
+def test_an_intercepted_navigation_keeps_a_traversal_s_cache_mode_for_what_document_open_loads(
+    cached_session: mitto.Session, server: RecordingServer
+) -> None:
+    url = server.page("/", "<title>Top</title>")
+    # Its load listener starts a navigation within the document that a handler holds, then opens the document again,
+    # whose script asks for a stale response, and lets the navigation finish once that script has been asked for.
+    server.page(
+        "/f0",
+        """<title>/f0</title>
+        <script>
+          addEventListener('load', () => {
+            navigation.addEventListener('navigate', (event) => event.intercept({
+              handler: () => new Promise((resolve) => { window.release = resolve; }),
+            }), {once: true});
+            navigation.navigate('#x');
+            setTimeout(() => {
+              document.open();
+              document.write('<p>opened<script src="/r?opened"><\\/script>');
+              document.close();
+              setTimeout(() => { window.release(); fetch('/r?released'); }, 300);
+            }, 0);
+          });
+        </script>""",
+        _NO_STORE,
+    )
+    server.page("/f1", "<title>/f1</title>", _NO_STORE)
+    stale = [("Cache-Control", "max-age=0")]
+    server.route("/r?opened", b"0;", "text/javascript", stale)
+    server.route("/r?released", b"0", "text/plain", stale)
+
+    def asked(path: str) -> int:
+        return len(server.headers_of(path))
+
+    def wait_for(path: str, count: int) -> None:
+        with server.requested:
+            assert server.requested.wait_for(lambda: asked(path) >= count, TIMEOUT_SECONDS)
+
+    with _open_page(cached_session, url) as page:
+        page.evaluate("window.frame = document.createElement('iframe'); frame.src = '/f0'; document.body.append(frame)")
+        wait_for("/r?released", 1)
+        page.evaluate(
+            "new Promise(resolve => {"
+            " frame.addEventListener('load', resolve, {once: true});"
+            " frame.contentWindow.location.href = '/f1';"
+            " })"
+        )
+        page.evaluate("history.back(); 0")
+        wait_for("/r?released", 2)
+    # The document that the traversal loaded, at its entry of #x, which the navigation made, keeps force-cache while
+    # the navigation is ongoing, though its load event has run, as Blink's FrameLoader::DidFinishNavigation() keeps its
+    # load type then: the script that document.open() loads comes from the cache, with no request, and the fetch
+    # after the navigation has finished goes to the server, as in Chrome for Testing 157.
+    assert (asked("/f0"), asked("/r?opened"), asked("/r?released")) == (2, 1, 2)
