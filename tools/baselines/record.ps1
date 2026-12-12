@@ -212,8 +212,9 @@ function Get-SeedSerialNumber {
 
 function Get-StartSeed {
     # The seed that the next start of Chrome takes its field trials from: the latest one, by its serial number, unless a
-    # crash or a streak of failed fetches can make Chrome take its safe seed or none (SafeSeedManager::GetSeedType). The
-    # beacon file says whether the last start exited cleanly and how many crashes came before (CleanExitBeacon).
+    # crash or a streak of failed fetches can make Chrome take its safe seed or none (SafeSeedManager::GetSeedType, which
+    # reads both streaks in Local State). The beacon file says whether the last start exited cleanly, and if not, Chrome
+    # counts one more crash after the beacon file's streak (CleanExitBeacon).
     $path = Join-Path $UserDataDir 'Variations'
     $beacon = $null
     if (Test-Path $path) {
@@ -223,9 +224,11 @@ function Get-StartSeed {
     $clean = ($names -contains $ExitedCleanly) -and ($beacon.$ExitedCleanly -eq $true)
     $crashes = if ($names -contains 'variations_crash_streak') { [int]$beacon.variations_crash_streak } else { -1 }
     $state = Read-LocalState
+    $counted = 0
+    if (Test-LocalStateHas $state 'variations_crash_streak') { $counted = [int]$state.variations_crash_streak }
     $failures = 0
     if (Test-LocalStateHas $state 'variations_failed_to_fetch_seed_streak') { $failures = [int]$state.variations_failed_to_fetch_seed_streak }
-    if (-not $clean -or $crashes -ne 0 -or $failures -ge $FailedFetchesForSafeSeed) { return $MaybeSafeSeed }
+    if (-not $clean -or $crashes -ne 0 -or $counted -ne 0 -or $failures -ge $FailedFetchesForSafeSeed) { return $MaybeSafeSeed }
     return Get-SeedSerialNumber
 }
 
@@ -375,10 +378,10 @@ function Assert-PageStudyGroups($Page) {
 
 function Assert-SameSeed($Seeds, [string]$Seed) {
     # The seed of each start, by its run's name, against the seed of a later start, as Get-StartSeed gives them.
-    $unsure = @($Seeds.Keys | Where-Object { $Seeds[$_] -eq $MaybeSafeSeed })
+    $unsure = @($Seeds.Keys | Where-Object { $Seeds[$_] -eq $MaybeSafeSeed } | ForEach-Object { "the start of $_" })
     if ($Seed -eq $MaybeSafeSeed) { $unsure += 'the start after the runs' }
     if ($unsure.Count -gt 0) {
-        throw "Chrome may have taken its safe seed in the start of $($unsure -join ', '), after a crash or failed fetches, so no later start shows the groups that it had. Record again from a new user data directory."
+        throw "Chrome may have taken its safe seed in $($unsure -join ', '), after a crash or failed fetches, so no other start shows the groups of the Script Fingerprint. Record again from a new user data directory."
     }
     $changed = @($Seeds.Keys | Where-Object { $Seeds[$_] -ne $Seed })
     if ($changed.Count -gt 0) {
