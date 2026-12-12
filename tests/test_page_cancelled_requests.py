@@ -7,6 +7,12 @@ HTTP cache whole, and a later request of the URL takes it from there, while one 
 later request asks the server again. The Session's request, whose job reads what has come as the Page cancels it,
 does the same (PageHost::OnCancel()).
 
+Each case runs with an HTTP cache in memory, and a case whose body is held runs with one in a directory too. A Session's
+cache in a directory is blockfile, as Chrome's is on Windows, and blockfile's writes never end at once. So whether a
+body that has all come reaches that cache whole depends on whether its write has ended by the time the page lets the
+request go, as it does in Chrome on Windows, and a case whose body has all come leaves that cache out. Chrome for
+Testing recorded the cases on macOS, whose cache backend can end such a write at once, as the one in memory does.
+
 A local server stands for the page's origin and records each request, and in some cases holds the second half of the
 body until the test lets it go. Such a response says Connection: close, so that //net closes the connection of the
 request that the page let go, which the server sees. tests/data/cancelled_requests_cases.json keeps what headless
@@ -84,6 +90,11 @@ class Case:
 
 CASES = [Case(cancel, timing) for cancel in ("fetch", "xhr") for timing in ("whole", "held")]
 
+# The HTTP caches that each case runs with. A body that has all come reaches a cache in a directory, which is blockfile,
+# only when its write ends before the page lets the request go, as in Chrome on Windows, so such a case leaves it out.
+_CACHES = {"whole": ("memory",), "held": ("memory", "directory")}
+_RUNS = [(cache, case) for case in CASES for cache in _CACHES[case.timing]]
+
 
 def run_case(
     case: Case, server: RecordingServer, evaluate: Callable[[str], Any], open_page: Callable[[str], None]
@@ -128,10 +139,10 @@ def server() -> Iterator[RecordingServer]:
         yield page_server
 
 
-@pytest.fixture(params=["memory", "directory"])
+@pytest.fixture
 def session(native_library: Any, request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[mitto.Session]:
-    """Return a Session with an HTTP cache in memory or, as Chrome's is, in a directory, or skip if no Page program
-    lies beside the library."""
+    """Return a Session with an HTTP cache in memory or, as Chrome's is, in a directory, as the test's parameter says,
+    or skip if no Page program lies beside the library."""
     library_path = _native.find_library()
     assert library_path is not None
     if not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
@@ -140,7 +151,9 @@ def session(native_library: Any, request: pytest.FixtureRequest, tmp_path: Path)
         yield session
 
 
-@pytest.mark.parametrize("case", CASES, ids=[case.id for case in CASES])
+@pytest.mark.parametrize(
+    ("session", "case"), _RUNS, ids=[f"{cache}-{case.id}" for cache, case in _RUNS], indirect=["session"]
+)
 def test_a_request_that_the_page_lets_go_leaves_the_cache_as_chrome_leaves_it(
     session: mitto.Session, server: RecordingServer, case: Case
 ) -> None:
