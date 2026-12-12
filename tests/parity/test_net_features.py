@@ -272,6 +272,9 @@ def differences(
                     "leave it to its default there, or name it in ENGINE_DEFAULTS if that is its default"
                 )
                 break
+    # //base lets the list of features off win, so a feature in both lists says one thing and does another.
+    for feature in sorted(library.enabled & library.disabled):
+        found["", feature] = f"native/feature_list.cc turns {feature} both on and off"
     return sorted(found.values())
 
 
@@ -556,3 +559,13 @@ def test_a_parameter_with_two_slashes_and_a_comment_after_it_is_read_whole() -> 
         "time": "100ms",
         "url": "https://example.test/",
     }
+
+
+def test_a_feature_turned_both_on_and_off_is_noticed() -> None:
+    text = _FEATURE_LIST.replace("kOffByName.name,", "kOffByName.name, net::features::kOnByName.name,")
+
+    assert differences(library_features(text), {ENGINE_RELEASE: _chrome_txt()}, {}, {"OnByName": True}) == [
+        f"{ENGINE_RELEASE} http1.json: OnByName is on through OnStudy/EnabledLaunch with {{}}, and "
+        "native/feature_list.cc turns it off",
+        "native/feature_list.cc turns OnByName both on and off",
+    ]
