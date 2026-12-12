@@ -22,6 +22,7 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
 // Copyright 2021 The Chromium Authors
+// Copyright 2026 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 
@@ -118,6 +119,12 @@ StorageManager* WorkerNavigator::Storage() {
 
 StorageBucketManager* WorkerNavigator::StorageBuckets() {
   return navigator_->StorageBuckets();
+}
+
+// A worker reads the setting from the preferences of its creator's renderer.
+// Upstream: third_party/blink/renderer/modules/global_privacy_control/navigator_global_privacy_control.cc
+bool WorkerNavigator::GlobalPrivacyControl() const {
+  return navigator_->GlobalPrivacyControl();
 }
 
 // LockManager::locks(): the worker's own, made the first time.

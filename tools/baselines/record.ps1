@@ -88,13 +88,19 @@ $CertificateFlag = '--ignore-certificate-errors-spki-list'
 # reads chrome://version once the page has posted its record (#207).
 $WireDebuggingPort = '--remote-debugging-port=0'
 $ScriptDebuggingPort = '--remote-debugging-port=9207'
-# The studies of the variations seed that split what a page sees by user data directory, which #207 found in the seed of
-# 2026-11-11 for Chrome 155, 156 and 157. A Baseline of the Script Fingerprint comes from a directory in none of their
-# groups but Default, as most installations are, or one that sees what Default does: from the seed of 2026-11-18, Chrome
-# 157 puts each directory in Enabled or Control of UniversalOptOutSettings, and only Enabled adds
-# navigator.globalPrivacyControl (#272).
-$PageStudies = @('FencedFramesDeprecation', 'UniversalOptOutSettings', 'V8Turbolev')
-$AsDefault = @{ 'UniversalOptOutSettings' = 'Control_*' }
+# The studies of the variations seed that change what a page sees, which #207 found in the seed of 2026-11-11 for Chrome
+# 155, 156 and 157, each with the group that a Baseline of the Script Fingerprint comes from: the one that most
+# installations are in. A study that the seed does not hold for a Chrome Release puts its directories in none. A
+# directory in another group, which the seed draws for each one, records again. From the seed of 2026-12-10, every
+# installation of Chrome 157 is in the launch groups, which add navigator.globalPrivacyControl and take Fenced Frames
+# away (#662), and V8Turbolev holds for none of the three. Everyone, where a study has it, names the first Chrome
+# Release whose every installation the seed puts in the group, so that a directory of that release or a later one in
+# none of its groups, which a page without them would show, stops the session too.
+$PageStudies = [ordered]@{
+    'FencedFramesDeprecation' = @{ Group = 'DisabledLaunch'; Everyone = 157 }
+    'UniversalOptOutSettings' = @{ Group = 'EnabledLaunch'; Everyone = 157 }
+    'V8Turbolev'              = @{ Group = 'Default' }
+}
 $TaskPrefix = 'mitto-baselines'
 $SeedTimeoutSeconds = 360
 $FirstStartWithoutSeedSeconds = 15
@@ -305,7 +311,7 @@ function Get-PageStudyGroups($Page) {
     # A study that the seed does not hold for this Chrome Release, or that the directory is not in, has no group.
     $fields = (Get-Switch $Page.command 'force-fieldtrials') -split '/'
     $groups = [ordered]@{}
-    foreach ($study in $PageStudies) { $groups[$study] = 'none' }
+    foreach ($study in $PageStudies.Keys) { $groups[$study] = 'none' }
     for ($i = 0; $i + 1 -lt $fields.Count; $i += 2) {
         $name = $fields[$i].TrimStart('*')
         if ($groups.Contains($name)) { $groups[$name] = $fields[$i + 1] }
@@ -431,9 +437,16 @@ try {
         if ($isBaseline -and $run.fingerprint -eq 'script' -and $pages.ContainsKey($run.name)) {
             # A group of these is a choice of the directory, which a new one draws again.
             $groups = Get-PageStudyGroups $pages[$run.name]
-            $drawn = @($groups.Keys | Where-Object {
-                    $groups[$_] -notin 'Default', 'none' -and -not ($AsDefault.Contains($_) -and $groups[$_] -like $AsDefault[$_])
-                } | ForEach-Object { "$_/$($groups[$_])" })
+            $release = [int]($installed -split '\.')[0]
+            $missing = @($groups.Keys | Where-Object {
+                    $everyone = $PageStudies[$_]['Everyone']
+                    $groups[$_] -eq 'none' -and $null -ne $everyone -and $release -ge $everyone
+                })
+            if ($missing.Count -gt 0) {
+                throw "This directory is in no group of $($missing -join ', '), which the seed gives every installation of Chrome $release. Check the seed that chrome://version names."
+            }
+            $drawn = @($groups.Keys | Where-Object { $groups[$_] -notin $PageStudies[$_].Group, 'none' } |
+                    ForEach-Object { "$_/$($groups[$_])" })
             if ($drawn.Count -gt 0) {
                 throw "This directory drew $($drawn -join ', '), which changes what a page sees. Record again from a new user data directory."
             }

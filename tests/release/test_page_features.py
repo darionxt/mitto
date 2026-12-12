@@ -5,7 +5,7 @@ import base64
 import datetime
 import json
 import shutil
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import pytest
@@ -23,6 +23,7 @@ from tools.release.page_features import (
     V8_URL,
     PageFeatures,
     PageFeaturesError,
+    PersonaFeatures,
     ReleaseSource,
     persona_features,
     read_release,
@@ -529,3 +530,237 @@ def test_a_feature_new_in_the_engine_release_that_an_older_feature_implies_goes_
     review = persona_features(OLDER_SOURCE, engine, SEED, (), baseline_seed=SEED).review
 
     assert any(line.startswith(f"Not in Chrome {OLDER}'s file") and line.endswith(": NewImplied") for line in review)
+
+
+# ResolveInvalidConfigurations() as Chrome 155 to 157 have it: rules on base::Features that turn features off, the
+# first with a feature whose entry copies no base::Feature, and a statement that reads no base::Feature.
+RESOLVE = """
+void ResolveInvalidConfigurations() {
+  // Copied cannot be enabled without the browser process's support.
+  if ((base::FeatureList::IsEnabled(features::kAdsOverride) ||
+       base::FeatureList::IsEnabled(features::kAdsM1Override)) &&
+      !base::FeatureList::IsEnabled(blink::features::kCopiedSupport)) {
+    LOG_IF(WARNING, WebRuntimeFeatures::IsCopiedEnabled())
+        << "Use --" << switches::kEnableFeatures << "=" << blink::features::kCopiedSupport.name << " instead.";
+    WebRuntimeFeatures::EnableCopied(false);
+  }
+
+  if (!base::FeatureList::IsEnabled(network::features::kDependentSupport)) {
+    WebRuntimeFeatures::EnableFeatureFromString(
+        "Dependent", false);
+    WebRuntimeFeatures::EnableNotAFeature(false);
+  }
+
+  WebRuntimeFeatures::EnableFeatureFromString(
+      "Shared", !WebRuntimeFeatures::IsOpaqueRangeEnabled());
+}
+"""
+
+
+def resolving(resolve: str = RESOLVE) -> ReleaseSource:
+    """Return the Engine Release's files with ResolveInvalidConfigurations() in its content layer's file."""
+    return read_release(
+        ENGINE, {**files(ENGINE_FEATURES, ENGINE_V8_FEATURES), CONTENT_RUNTIME_FEATURES: CONTENT + resolve}
+    )
+
+
+def resolved(switches: Sequence[FeatureSwitch]) -> PersonaFeatures:
+    """Return what a Page of the Engine Release with ResolveInvalidConfigurations() starts with under these switches."""
+    release = resolving()
+    return persona_features(release, release, SEED, switches, baseline_seed=SEED)
+
+
+def test_resolve_invalid_configurations_turns_off_what_the_seed_leaves_no_support_for() -> None:
+    result = resolved([switch("DependentSupport", False)])
+
+    assert result.page.disable_blink_features == ("Dependent",)
+    assert result.switched == (
+        "Dependent off: ResolveInvalidConfigurations() on !DependentSupport, with DependentSupport off in Study/Group,"
+        " 100% of installations",
+    )
+    assert result.review == ()
+
+
+@pytest.mark.parametrize(
+    "switches",
+    [
+        pytest.param((), id="no-seed"),
+        pytest.param((switch("DependentSupport", True),), id="support-on"),
+        pytest.param((switch("CopiedSupport", True), switch("AdsOverride", False)), id="or-decided-false"),
+    ],
+)
+def test_a_rule_whose_condition_the_seed_does_not_make_hold_changes_nothing(
+    switches: tuple[FeatureSwitch, ...],
+) -> None:
+    result = resolved(switches)
+
+    assert result.page == PageFeatures()
+    assert result.review == ()
+
+
+def test_a_rule_holds_as_cpp_decides_it_once_the_seed_decides_enough() -> None:
+    switches = [switch("AdsM1Override", True), switch("CopiedSupport", False)]
+
+    result = resolved(switches)
+
+    assert result.page.disable_blink_features == ("Copied",)
+    assert result.switched == (
+        "Copied off: ResolveInvalidConfigurations() on (AdsOverride || AdsM1Override) && !CopiedSupport, with"
+        " AdsM1Override on in Study/Group, 100% of installations; CopiedSupport off in Study/Group, 100% of installations",
+    )
+
+
+def test_a_rule_that_the_seed_decides_only_in_part_goes_to_review() -> None:
+    result = resolved([switch("CopiedSupport", False)])
+
+    assert result.page == PageFeatures()
+    assert result.review == (
+        "ResolveInvalidConfigurations() turns Copied off when (AdsOverride || AdsM1Override) && !CopiedSupport, which"
+        " the seed decides only in part, through CopiedSupport: the defaults of the other base::Features decide it,"
+        " which this does not read",
+    )
+
+
+@pytest.mark.parametrize(
+    ("resolve", "message"),
+    [
+        pytest.param(
+            RESOLVE.replace("EnableCopied(false)", "EnableCopied(true)"), "does more than turn features off", id="on"
+        ),
+        pytest.param(
+            RESOLVE.replace(
+                "!base::FeatureList::IsEnabled(blink", "!IsSupported() && !base::FeatureList::IsEnabled(blink"
+            ),
+            r"reads \(base::FeatureList",
+            id="unknown-call",
+        ),
+        pytest.param(
+            RESOLVE.replace('"Shared", !', '"Shared", base::FeatureList::IsEnabled(kShared) && !'),
+            "reads a base::Feature outside an if",
+            id="read-outside",
+        ),
+        pytest.param(
+            RESOLVE.replace("kDependentSupport)) {", "kDependentSupport)) return;\n  {"),
+            "has an if without a block",
+            id="no-block",
+        ),
+        pytest.param(
+            RESOLVE.replace("    WebRuntimeFeatures::EnableNotAFeature(false);\n", "    if (true) {}\n"),
+            "does more than turn features off",
+            id="nested-if",
+        ),
+        pytest.param(
+            RESOLVE.replace(
+                "  }\n\n  if (!base::FeatureList::IsEnabled(network",
+                "  } else if (!base::FeatureList::IsEnabled(network",
+            ),
+            "has control flow, else,",
+            id="else-if",
+        ),
+        pytest.param(
+            RESOLVE.replace(
+                "  }\n\n  WebRuntimeFeatures::EnableFeatureFromString(",
+                "  } else {\n    WebRuntimeFeatures::EnableNotAFeature(false);\n  }\n\n  WebRuntimeFeatures::EnableFeatureFromString(",
+            ),
+            "has control flow, else,",
+            id="else",
+        ),
+        pytest.param(
+            RESOLVE.replace(
+                "    WebRuntimeFeatures::EnableNotAFeature(false);\n",
+                "#if !BUILDFLAG(IS_WIN)\n    WebRuntimeFeatures::EnableNotAFeature(false);\n#endif\n",
+            ),
+            "has a preprocessor directive",
+            id="directive-in-a-rule",
+        ),
+        pytest.param(
+            RESOLVE.replace(
+                "  if (!base::FeatureList::IsEnabled(network",
+                "#if BUILDFLAG(IS_ANDROID)\n  if (!base::FeatureList::IsEnabled(network",
+            ).replace(
+                "  }\n\n  WebRuntimeFeatures::EnableFeatureFromString(",
+                "  }\n#endif\n\n  WebRuntimeFeatures::EnableFeatureFromString(",
+            ),
+            "has a preprocessor directive",
+            id="directive-around-a-rule",
+        ),
+        pytest.param(
+            RESOLVE.replace(
+                "  if (!base::FeatureList::IsEnabled(network", "  return;\n  if (!base::FeatureList::IsEnabled(network"
+            ),
+            "has control flow, return,",
+            id="return",
+        ),
+        pytest.param(
+            RESOLVE.replace(
+                "    WebRuntimeFeatures::EnableNotAFeature(false);\n",
+                "    if constexpr (BUILDFLAG(IS_ANDROID)) {\n      WebRuntimeFeatures::EnableNotAFeature(false);\n    }\n",
+            ),
+            "does more than turn features off",
+            id="if-constexpr-in-a-rule",
+        ),
+        pytest.param(
+            RESOLVE.replace(
+                "  if (!base::FeatureList::IsEnabled(network",
+                "  if constexpr (BUILDFLAG(IS_ANDROID)) {\n    WebRuntimeFeatures::EnableNotAFeature(false);\n  }\n\n"
+                "  if (!base::FeatureList::IsEnabled(network",
+            ),
+            r"reads BUILDFLAG\(IS_ANDROID\)",
+            id="if-constexpr-rule",
+        ),
+        pytest.param(
+            RESOLVE.replace("void ResolveInvalidConfigurations() {", "void ResolveInvalidConfigurations(/* none */) {"),
+            r"defines ResolveInvalidConfigurations\(\) in a form",
+            id="definition",
+        ),
+    ],
+)
+def test_a_resolve_invalid_configurations_that_is_not_what_this_reads_is_an_error(resolve: str, message: str) -> None:
+    with pytest.raises(PageFeaturesError, match=message):
+        resolving(resolve)
+
+
+@pytest.mark.parametrize(
+    "resolve",
+    [
+        pytest.param(RESOLVE.replace("browser process's support.", "browser process's support }."), id="line-comment"),
+        pytest.param(
+            RESOLVE.replace('"Dependent", false);', '"Dependent", false);  // as Dependent needs it }'),
+            id="trailing-comment",
+        ),
+        pytest.param(
+            RESOLVE.replace(
+                "  if (!base::FeatureList::IsEnabled(network", "  /* } */ if (!base::FeatureList::IsEnabled(network"
+            ),
+            id="block-comment",
+        ),
+        pytest.param(RESOLVE.replace('<< "Use --"', '<< "Use } --"'), id="string"),
+        pytest.param(RESOLVE.replace('<< "Use --"', "<< '}' << \"Use --\""), id="character"),
+    ],
+)
+def test_a_brace_in_a_comment_or_a_literal_leaves_the_rules_as_they_are(resolve: str) -> None:
+    release = resolving(resolve)
+
+    result = persona_features(release, release, SEED, [switch("DependentSupport", False)], baseline_seed=SEED)
+
+    assert result.page.disable_blink_features == ("Dependent",)
+    assert result.review == ()
+
+
+def test_a_call_written_in_a_literal_turns_nothing_off() -> None:
+    release = resolving(RESOLVE.replace('<< "Use --"', '<< "WebRuntimeFeatures::EnablePlain(false); Use --"'))
+
+    result = persona_features(
+        release, release, SEED, [switch("AdsM1Override", True), switch("CopiedSupport", False)], baseline_seed=SEED
+    )
+
+    assert result.page.disable_blink_features == ("Copied",)
+
+
+def test_a_study_that_follows_the_machine_goes_to_review_if_it_switches_what_a_rule_reads() -> None:
+    release = resolving()
+    undecided = [UndecidedStudy("Win11", ("min_os_version",), ("DependentSupport",))]
+
+    review = persona_features(release, release, SEED, (), undecided, baseline_seed=SEED).review
+
+    assert [line.split()[3] for line in review] == ["Win11"]
