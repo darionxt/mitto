@@ -202,8 +202,8 @@ def test_a_window_that_the_pop_up_blocker_refuses_keeps_the_page_out_of_the_cach
         # The traversal asks for the page again, where the back/forward cache would have asked nothing.
         assert paths == [*loaded, "/a"]
     else:
-        # Chrome's HTTP cache answers the traversal of a response that it stored, which the Session asks the server
-        # for again, whatever kept the page out.
+        # Chrome's HTTP cache answers the traversal of a response that it stored, which a Session with no cache, the
+        # default, asks the server for again, whatever kept the page out.
         assert paths[: len(loaded)] == loaded
         assert "/popup" not in paths
     blocked = [text for text in messages if text.startswith("Blocked ")]
