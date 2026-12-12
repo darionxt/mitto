@@ -126,6 +126,9 @@
 "components":{
 "components_locale_settings.grd":[]
 },
+"components/blocked_content":{
+"popup_blocker_tab_helper.cc":[["0a940c1a","Copyright 2013 The Chromium Authors"]]
+},
 "components/client_hints/browser":{
 "client_hints.cc":[["0a940c1a","Copyright 2017 The Chromium Authors"]]
 },
@@ -1359,6 +1362,8 @@
 "navigation_transition.cc":[["0a940c1a","Copyright 2021 The Chromium Authors"]]
 },
 "third_party/blink/renderer/core/page":{
+"chrome_client.cc":[["874c456c","Copyright (C) 2006, 2007, 2009, 2011 Apple Inc. All rights reserved.","Copyright (C) 2008, 2010 Nokia Corporation and/or its subsidiary(-ies)","Copyright (C) 2012, Samsung Electronics. All rights reserved."]],
+"chrome_client_impl.cc":[["62026297","Copyright (C) 2009 Google Inc. All rights reserved.","Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies)."]],
 "create_window.cc":[["69563e15","Copyright (C) 2006, 2007, 2008, 2010 Apple Inc. All rights reserved.","Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies)"]],
 "frame_tree.cc":[["874c456c","Copyright (C) Research In Motion Limited 2010. All rights reserved.","Copyright (C) 2006 Apple Computer, Inc."]],
 "page.cc":[["874c456c","Copyright (C) 2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013 Apple Inc. All","Rights Reserved.","Copyright (C) 2008 Torch Mobile Inc. All rights reserved.","(http://www.torchmobile.com/)"]],

@@ -403,7 +403,8 @@ void FollowLink(Element& link,
   }
   Window* navigated = window;
   if (Frame* const frame = window->GetFrame()) {
-    Frame* const found = FindFrameForNavigation(*frame, target, url);
+    Frame* const found = FindFrameForNavigation(*frame, target, url,
+                                                WindowContainerType::kNormal);
     navigated = found ? found->DomWindow() : nullptr;
   } else if (!target.empty() &&
              !base::EqualsCaseInsensitiveASCII(target, u"_self") &&
