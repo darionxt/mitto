@@ -346,9 +346,10 @@ HistoryBaseAdded AddHistoryBase(HistoryBases& bases,
   return HistoryBaseAdded::kKept;
 }
 
-// How many documents' navigations the library keeps for traversals: past
-// this, the oldest go. The session history holds 50 entries, each with a
-// record for each of its frames, and the Page releases what none holds.
+// How many documents' navigations the library keeps for traversals, and as
+// many records of frames' first documents, apart: past each, the oldest of
+// them go. The session history holds 50 entries, each with a record for each
+// of its frames, and the Page releases what none holds.
 constexpr size_t kMaxNavigationRecords = 100;
 
 // The source of the document that a navigation of type 72 of `kind` commits,
@@ -5587,6 +5588,21 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
         // takes a copy of its parent's policies.
         context.policy_container = base::MakeRefCounted<PolicyContainer>(
             parent.policy_container->data);
+        // The record of the frame's first document, which the about:blank
+        // that the frame commits at once as it is inserted goes on as, which
+        // Chrome's controller keeps a FrameNavigationEntry of: a traversal
+        // to its entry (type 72 of kind 7) makes it again with what it took
+        // of its parent. The library makes it, as the Page tells of none.
+        record.emplace();
+        record->parent = committed.parent;
+        record->first_document = true;
+        NavigationRecord::LocalDocument& local = record->local.emplace();
+        local.kind = PageLocalNavigationKind::kAboutBlank;
+        local.origin = context.origin;
+        local.coep = context.coep;
+        local.dip = context.dip;
+        local.cookie_url = context.cookie_url;
+        local.policies = parent.policy_container->data;
       }
       context.url = GURL(url::kAboutBlankURL);
       break;
@@ -6417,7 +6433,8 @@ void PageHost::OnLocalTraversal(uint64_t document,
     return;
   }
   // Only of the same frame's, as the record of each document that its frame
-  // showed is, under the parent that the frame has always had.
+  // showed is, its first document's too, under the parent that the frame has
+  // always had.
   if (record.frame != context.frame || record.parent != context.parent) {
     Refuse("a local traversal to a document of another frame");
     return;
@@ -6917,10 +6934,24 @@ void PageHost::KeepRecord(uint64_t document,
   if (record->local) {
     record->url = context.url;
   }
+  const bool first_document = record->first_document;
   records_.insert_or_assign(document, *std::move(record));
-  while (records_.size() > kMaxNavigationRecords) {
-    evicted_records_.insert(records_.begin()->first);
-    records_.erase(records_.begin());
+  EvictRecordsPast(first_document, kMaxNavigationRecords);
+}
+
+void PageHost::EvictRecordsPast(bool first_document, size_t bound) {
+  size_t count = static_cast<size_t>(
+      std::ranges::count_if(records_, [first_document](const auto& entry) {
+        return entry.second.first_document == first_document;
+      }));
+  for (auto it = records_.begin(); count > bound && it != records_.end();) {
+    if (it->second.first_document != first_document) {
+      ++it;
+      continue;
+    }
+    evicted_records_.insert(it->first);
+    it = records_.erase(it);
+    --count;
   }
 }
 
@@ -6973,11 +7004,9 @@ void PageHost::CopyRecord(uint64_t from, uint64_t to) {
     const Context& context = contexts_.at(to);
     copy.frame = context.frame;
     copy.origin = context.origin;
+    const bool first_document = copy.first_document;
     records_.insert_or_assign(to, std::move(copy));
-    while (records_.size() > kMaxNavigationRecords + 1) {
-      evicted_records_.insert(records_.begin()->first);
-      records_.erase(records_.begin());
-    }
+    EvictRecordsPast(first_document, kMaxNavigationRecords + 1);
   } else if (evicted_records_.contains(from)) {
     evicted_records_.insert(to);
   }

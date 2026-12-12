@@ -186,6 +186,7 @@ class Navigator final : public bindings::ScriptWrappable {
   mitto::LockManager* GetLocksIfExists() const { return locks_.Get(); }
   int32_t MaxTouchPoints() const;
   std::optional<std::u16string> DoNotTrack() const;
+  bool GlobalPrivacyControl() const;
   // [SameObject], each made the first time a page asks.
   mitto::Permissions* Permissions();
   mitto::Geolocation* Geolocation();

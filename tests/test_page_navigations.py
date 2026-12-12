@@ -742,6 +742,70 @@ def test_a_new_document_gets_pagereveal_before_its_first_animation_frame(
     release.cancel()
 
 
+def test_a_frame_s_document_of_no_response_gets_pagereveal(session: mitto.Session, server: _Server) -> None:
+    # A srcdoc, the synchronous about:blank of a new frame, an about:blank that a navigation commits and one that a
+    # traversal makes again each hear pagereveal, as Blink's loader enqueues it for each document that it installs,
+    # and a srcdoc that takes the place of a new frame's synchronous about:blank in its window hears one.
+    server.page("/next", "<p>next")
+    url = server.page("/", "<body>")
+    script = """(async () => {
+      const seen = [];
+      const waiting = [];
+      const note = (what) => {
+        seen.push(what);
+        waiting.splice(0).forEach((check) => check());
+      };
+      // Resolves once `what` has been seen, at once if it has.
+      const heard = (what) => new Promise((resolve) => {
+        const check = () => (seen.includes(what) ? resolve() : waiting.push(check));
+        check();
+      });
+      const loaded = (frame) => new Promise((resolve) => frame.addEventListener('load', resolve, {once: true}));
+      onmessage = (event) => note(event.data);
+      const listen = (frame, name) => frame.contentWindow.addEventListener('pagereveal', () => note(name));
+      const counting = (name) =>
+        '<script>let n = 0; onpagereveal = () => parent.postMessage("' + name + ' " + (++n), "*");<\\/script>';
+      const s = document.createElement('iframe');
+      s.srcdoc = counting('srcdoc');
+      document.body.appendChild(s);
+      await heard('srcdoc 1');
+      const b = document.createElement('iframe');
+      b.src = 'about:blank';
+      document.body.appendChild(b);
+      listen(b, 'synchronous about:blank');
+      await heard('synchronous about:blank');
+      const replaced = document.createElement('iframe');
+      document.body.appendChild(replaced);
+      replaced.srcdoc = counting('srcdoc in its place');
+      await heard('srcdoc in its place 1');
+      const a = document.createElement('iframe');
+      a.src = '/next';
+      document.body.appendChild(a);
+      await loaded(a);
+      a.onload = () => listen(a, 'about:blank');
+      a.src = 'about:blank';
+      await heard('about:blank');
+      a.onload = null;
+      a.src = '/next';
+      await loaded(a);
+      a.onload = () => listen(a, 'about:blank again');
+      history.back();
+      await heard('about:blank again');
+      // Two more frames of the page, in which a second pagereveal of any of them would come.
+      for (let i = 0; i < 2; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
+      return seen;
+    })()"""
+
+    with _open_page(session, url) as page:
+        assert page.evaluate(script, timeout=_TIMEOUT_SECONDS) == [
+            "srcdoc 1",
+            "synchronous about:blank",
+            "srcdoc in its place 1",
+            "about:blank",
+            "about:blank again",
+        ]
+
+
 def test_location_refuses_a_url_that_does_not_resolve(session: mitto.Session, server: _Server) -> None:
     url = server.page("/", "<body>")
 

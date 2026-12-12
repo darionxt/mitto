@@ -67,6 +67,7 @@
 #include <utility>
 #include <vector>
 
+#include "base/functional/function_ref.h"
 #include "base/memory/ref_counted.h"
 #include "base/memory/scoped_refptr.h"
 #include "mitto/dom/frame_loader.h"
@@ -247,8 +248,16 @@ class SessionHistory final {
   std::optional<size_t> IndexOfFrameKey(uint64_t frame_id,
                                         const std::u16string& key,
                                         size_t from) const;
-  // What a traversal to the entry at `index` navigates.
-  FramesToNavigate FramesToNavigateTo(size_t index) const;
+  // What a traversal to the entry at `index` navigates, where
+  // `makes_document_again` says whether a frame's traversal to an entry of its
+  // document makes the document again, as for a frame that has committed no
+  // navigation (DetermineActionForHistoryNavigation()), whose frames go with
+  // it then.
+  FramesToNavigate FramesToNavigateTo(
+      size_t index,
+      base::FunctionRef<bool(uint64_t frame_id,
+                             const FrameNavigationEntry& entry)>
+          makes_document_again) const;
 
   // The top-level frame committed a new document of `item`, the response of
   // the navigation that made document `record`: a new entry, in place of

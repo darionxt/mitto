@@ -10,7 +10,9 @@
 // Bodies travel apart, so that neither side holds more of one than it asked
 // for: a put's body goes to the Session as it asks for it, a part at a time,
 // and a stored body comes to the Page as the Page gives credit for it, as a
-// response's body does.
+// response's body does. The Page keeps a put's body until the Session lets it
+// go, as Chrome's browser holds the blob of each put of a batch until that put
+// ends, though the batch has answered.
 //
 // docs/runtime.md describes each message.
 
@@ -78,7 +80,10 @@ enum class CacheStorageAnswerOp : uint8_t {
   // To kEstimate: the usage, the quota that estimate() reports, and the usage
   // of IndexedDB and of the caches, each a 64-bit number.
   kEstimated = 10,
-  kMaxValue = kEstimated,
+  // Lets a put's body go: the Session asks no more of it, once for each body
+  // of a batch, as its put ends or the batch ends before it runs.
+  kBodyReleased = 11,
+  kMaxValue = kBodyReleased,
 };
 
 // blink.mojom.CacheQueryOptions.
@@ -197,7 +202,7 @@ struct PageCacheStorageAnswer {
   std::vector<PageCacheResponse> responses;
   std::vector<PageCacheRequest> requests;
   std::optional<std::string> message;
-  // kBodyWanted's, kBodyData's and kBodyEnd's body.
+  // kBodyWanted's, kBodyData's, kBodyEnd's and kBodyReleased's body.
   uint64_t body = 0;
   // kBodyWanted's.
   uint32_t most = 0;

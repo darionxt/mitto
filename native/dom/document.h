@@ -34,6 +34,11 @@
 // found in the LICENSE file of Chromium's source tree.
 //
 // Copyright (C) 2007 Apple Inc. All rights reserved.
+// Copyright (C) 2006, 2007, 2008, 2009, 2011 Apple Inc. All rights reserved.
+// Copyright (C) 2008, 2009 Torch Mobile Inc. All rights reserved.
+// (http://www.torchmobile.com/)
+// Copyright (C) Research In Motion Limited 2009. All rights reserved.
+// Copyright (C) 2011 Google Inc. All rights reserved.
 //
 // Redistribution and use in source and binary forms, with or without
 // modification, are permitted provided that the following conditions
@@ -69,6 +74,7 @@
 //
 // Upstream: third_party/blink/renderer/core/dom/document.h
 // Upstream: third_party/blink/renderer/core/dom/document.cc
+// Upstream: third_party/blink/renderer/core/loader/frame_loader.h
 // Upstream: third_party/blink/renderer/modules/storage_access/document_storage_access.cc
 // Upstream: third_party/blink/renderer/platform/weborigin/security_origin.cc
 // Upstream: services/network/public/cpp/cors/origin_access_entry.cc
@@ -1118,6 +1124,13 @@ class Document : public Node {
   // status in Chrome's browser (RenderFrameHostImpl's
   // DidOpenDocumentInputStream()).
   bool WasOpened() const { return opened_; }
+  // Blink's FrameLoader::IsOnInitialEmptyDocument(), the HTML Standard's "is
+  // initial about:blank": whether it is its frame's initial about:blank, or
+  // the about:blank that the first navigation commits at once, which
+  // document.open() has not opened.
+  bool IsOnInitialEmptyDocument() const {
+    return initial_or_synchronous_about_blank_ && !opened_;
+  }
   // Document::DispatchBeforeUnloadEvent(): fires beforeunload at the window,
   // with the document as its target, if the document has a body. Returns
   // whether the navigation goes on, which it does even when the page cancels

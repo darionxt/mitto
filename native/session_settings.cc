@@ -47,6 +47,7 @@ constexpr std::string_view kDnsNameserverKey = "dns_nameserver";
 constexpr std::string_view kHostResolverRulesKey = "host_resolver_rules";
 constexpr std::string_view kAcceptCHViaALPSKey = "accept_ch_via_alps";
 constexpr std::string_view kRefusedConnectsKey = "refused_connects";
+constexpr std::string_view kFailedCachePutsKey = "failed_cache_puts";
 constexpr std::string_view kHttpCacheKey = "http_cache";
 constexpr std::string_view kMemoryCache = "memory";
 constexpr std::string_view kStorageKey = "storage";
@@ -189,6 +190,25 @@ bool ReadAcceptCHViaALPS(const base::Value& value, SessionSettings& settings) {
       return false;
     }
     settings.accept_ch_via_alps[url::Origin::Create(url)] = frame.GetString();
+  }
+  return true;
+}
+
+// Reads each URL as a cache keys its entries, without its fragment. A put
+// takes only a URL of HTTP or HTTPS, so any other names nothing and is refused.
+bool ReadFailedCachePuts(const base::Value& value, SessionSettings& settings) {
+  if (!value.is_list()) {
+    return false;
+  }
+  for (const base::Value& entry : value.GetList()) {
+    if (!entry.is_string()) {
+      return false;
+    }
+    const GURL url(entry.GetString());
+    if (!url.is_valid() || !url.SchemeIsHTTPOrHTTPS()) {
+      return false;
+    }
+    settings.failed_cache_puts.insert(url.GetWithoutRef().spec());
   }
   return true;
 }
@@ -396,6 +416,12 @@ std::optional<SessionSettings> ParseSessionSettings(std::string_view json) {
         return std::nullopt;
       }
       settings.refused_connects = value.GetInt();
+      continue;
+    }
+    if (key == kFailedCachePutsKey) {
+      if (!ReadFailedCachePuts(value, settings)) {
+        return std::nullopt;
+      }
       continue;
     }
     if (key == kHttpCacheKey) {

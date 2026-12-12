@@ -20,7 +20,9 @@ update rewrites this Host's part of THIRD_PARTY_NOTICES for one binary from a bu
 of a checkout. host prints only that part, which a test compares with a wheel's notices, and merge takes such a part
 from another Host, such as one that CI made. ported rewrites the notices of ported code, which follow the projects:
 each notice other than The Chromium Authors' that a ported file starts with, and the full text of each licence that
-those notices name, which tools/upstream_notices.json holds. See docs/building.md.
+those notices name, which tools/upstream_notices.json holds. Last come the ported files that carry a notice of the LGPL,
+where their complete source is, the tag of a version and the source export that tools/workspace/source_export.json pins,
+and a written offer of that source. See docs/building.md.
 """
 
 import argparse
@@ -31,6 +33,8 @@ import re
 import subprocess
 import sys
 import tempfile
+import textwrap
+import tomllib
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path, PurePosixPath
 from typing import Any, cast
@@ -109,11 +113,20 @@ much of Blink's code came to Chromium from WebKit, KDE and other projects, whose
 notices it keeps. Each entry below is a licence, other than The Chromium
 Authors', that ported files carry: the files, the copyright lines under the
 licence, and its text as the files have it. After them come the full texts of
-the licences that those notices name rather than hold.
+the licences that those notices name rather than hold, and last where the source
+of the code under the LGPL is.
 
 tools/workspace/notices.py writes this part from the ported files and the
 licences that tools/upstream_notices.json holds. See docs/building.md.
 """
+
+LGPL_TITLE = "The source of the code under the LGPL"
+
+# A notice of the GNU Library or Lesser General Public License, of any version, alone or beside other licences.
+_LGPL = re.compile(r"\bGNU (?:Library|Lesser) General Public License\b|\bLGPL\b", re.IGNORECASE)
+
+# The width of the lines of the part on the source of the code under the LGPL, as of the rest of the notices.
+_WIDTH = 80
 
 
 class NoticesError(Exception):
@@ -444,18 +457,23 @@ def ported_notices(
 
     Each notice that a ported file starts with goes in, except The Chromium Authors' copyright lines under The Chromium
     Project's licence, which the project's entry carries. Notices with one licence text share an entry, with the record's
-    wording of it where the record has one. The full text of each licence that a notice names follows, from the record.
+    wording of it where the record has one. The full text of each licence that a notice names follows, from the record,
+    and last, if a ported file carries a notice of the LGPL, where the source of the code under it is.
 
     Raises:
-        NoticesError: If a ported file's notices cannot be read, or the record lacks a licence that a notice names.
+        NoticesError: If a ported file's notices cannot be read, the record lacks a licence that a notice names, or
+            the repository's URL or the pin of the source export cannot be read.
     """
     wording = {upstream_notices.text_id(n.text): n.text for found in record.notices.values() for n in found}
     licences: dict[str, _PortedNotice] = {}
     named: set[str] = set()
+    lgpl: set[str] = set()
     for port in upstream_notices.sources(files):
         try:
             found = upstream_notices.notices_in((root / port).read_text(encoding="utf-8"), port.suffix)
             for notice in found:
+                if under_lgpl(notice):
+                    lgpl.add(str(port))
                 items = upstream_notices.copyright_items(notice)
                 if upstream_notices.chromium_licence(notice.text):
                     items = [item for item in items if not any(_CHROMIUM_AUTHORS in line for line in item)]
@@ -486,7 +504,116 @@ def ported_notices(
         blocks.append(_ported_block("\n".join(lines)))
     for path in sorted(named):
         blocks.append(_ported_block(f"Licence file: //{path}\n\n" + "\n".join(record.licences[path]).strip("\n")))
+    if lgpl:
+        blocks.append(_ported_block(lgpl_source(sorted(lgpl), root)))
     return "\n".join(blocks)
+
+
+def under_lgpl(notice: upstream_notices.Notice) -> bool:
+    """Says whether a notice puts its code under the GNU Library or Lesser General Public License, of any version,
+    alone or as one of the licences that it offers."""
+    return _LGPL.search(" ".join(" ".join(notice.text).split())) is not None
+
+
+def lgpl_source(files: Sequence[str], root: Path = export.REPO) -> str:
+    """Returns the part of the notices that lists the ported files under the LGPL and says where the complete source of
+    the library and the Page program is, with a written offer of that source.
+
+    That source is the tag of a version in the repository that pyproject.toml names, and the source export that
+    tools/workspace/source_export.json pins, whose URL and SHA-256 the part names as the pin has them.
+
+    Raises:
+        NoticesError: If pyproject.toml names no repository, or the pin of the source export cannot be read.
+    """
+    repository, pin_file, url, sha256 = _source(root)
+    paragraphs = [
+        LGPL_TITLE,
+        _wrapped(
+            "The files below, of the library and of the Page program, carry a notice of the GNU Library General Public "
+            "License or of the GNU Lesser General Public License, whose texts are above. Some of those notices also "
+            "offer the code under other licences, which they name."
+        ),
+        "\n".join(["Files:", *(f"  {file}" for file in files)]),
+        _wrapped(
+            "For a version X.Y.Z of mitto, the complete source of its library and of its Page program is in two parts:"
+        ),
+        _wrapped(
+            f"- the tag vX.Y.Z of {repository}, which holds mitto's own code, these files among it, and the scripts "
+            "that build the two;",
+            "  ",
+        )
+        + "\n"
+        + _wrapped(
+            f"- the source export of Chromium that {pin_file} names at that tag, which holds the files of Chromium "
+            "that the build reads. For the version that this file comes with, these are its URL and its SHA-256:",
+            "  ",
+        )
+        + f"\n  {url}\n  {sha256}",
+        _wrapped(
+            f"The GitHub release of mitto X.Y.Z, {repository}/releases/tag/vX.Y.Z, carries that source export beside "
+            "the wheels. docs/building.md at the tag says how to build the library and the Page program from the two "
+            "parts, so that whoever has them can change these files and build the two again."
+        ),
+        _wrapped(
+            "Written offer: for at least three years after mitto X.Y.Z is published, mitto's maintainers will give "
+            "anyone who has a wheel of it a copy of this complete source, for no more than what it costs to make and "
+            f"send the copy. Ask for it in an issue at {repository}/issues."
+        ),
+    ]
+    return "\n\n".join(paragraphs)
+
+
+def lgpl_problems(text: str, files: Sequence[upstream.PortFile], root: Path = export.REPO) -> list[str]:
+    """Says where the notices' list of ported files under the LGPL, or where it says their source is, is wrong.
+
+    Raises:
+        NoticesError: If a ported file's notices cannot be read, or the repository's URL or the pin of the source
+            export cannot be read.
+    """
+    wanted: set[str] = set()
+    for port in upstream_notices.sources(files):
+        try:
+            found = upstream_notices.notices_in((root / port).read_text(encoding="utf-8"), port.suffix)
+        except upstream_notices.NoticeError as error:
+            raise NoticesError(f"{port}: its notices cannot be read:{error}") from None
+        if any(under_lgpl(notice) for notice in found):
+            wanted.add(str(port))
+    _, marker, part = text.partition(f"\n{SEPARATOR}\n{LGPL_TITLE}\n")
+    if not marker:
+        return [f"the notices have no part '{LGPL_TITLE}'"] if wanted else []
+    listed = set(re.findall(r"^  (\S+)$", part.partition("\nFiles:\n")[2].partition("\n\n")[0], re.MULTILINE))
+    problems = [f"{file} carries a notice of the LGPL, but the notices do not list it" for file in wanted - listed]
+    problems += [f"{file} is listed under the LGPL, but carries no notice of it" for file in listed - wanted]
+    _, pin_file, url, sha256 = _source(root)
+    problems += [
+        f"the notices do not name {value}, of the source export that {pin_file} pins"
+        for value in (url, sha256)
+        if value not in part.split()
+    ]
+    return sorted(problems)
+
+
+def _source(root: Path) -> tuple[str, str, str, str]:
+    """Returns the repository's URL, as pyproject.toml names it, and the path of the pin of the source export, with the
+    URL and the SHA-256 that it pins.
+
+    Raises:
+        NoticesError: If pyproject.toml names no repository, or the pin cannot be read.
+    """
+    pin_file = export.PIN_FILE.relative_to(export.REPO).as_posix()
+    try:
+        project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+        pin = json.loads((root / pin_file).read_text(encoding="utf-8"))
+        return str(project["urls"]["Source"]), pin_file, str(pin["url"]), str(pin["sha256"])
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        raise NoticesError(f"the repository's URL or the pin of the source export cannot be read: {error!r}") from None
+
+
+def _wrapped(paragraph: str, indent: str = "") -> str:
+    """Returns a paragraph of prose in lines of the notices' width, with an indent after its first line."""
+    return textwrap.fill(
+        paragraph, width=_WIDTH, subsequent_indent=indent, break_long_words=False, break_on_hyphens=False
+    )
 
 
 def _dedented(text: Sequence[str]) -> list[str]:

@@ -58,10 +58,12 @@ struct CacheStorage::LoadedIndex {
 
 CacheStorage::CacheStorage(base::FilePath directory,
                            CacheStorageQuota& quota,
-                           scoped_refptr<base::SequencedTaskRunner> file_runner)
+                           scoped_refptr<base::SequencedTaskRunner> file_runner,
+                           const std::set<std::string>& failed_puts)
     : directory_(std::move(directory)),
       quota_(quota),
-      file_runner_(std::move(file_runner)) {}
+      file_runner_(std::move(file_runner)),
+      failed_puts_(failed_puts) {}
 
 CacheStorage::~CacheStorage() = default;
 
@@ -572,7 +574,7 @@ std::unique_ptr<CacheStorageCache> CacheStorage::CreateCache(
       entry.name,
       directory_.empty() ? base::FilePath()
                          : directory_.AppendASCII(entry.directory),
-      *quota_, this, entry.padding);
+      *quota_, this, entry.padding, *failed_puts_);
 }
 
 void CacheStorage::WriteIndex(base::OnceCallback<void(bool)> callback) {
