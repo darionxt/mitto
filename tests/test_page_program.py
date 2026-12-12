@@ -3342,10 +3342,11 @@ def _about_blank_documents(session: _Session) -> int:
 
 def test_a_page_cancels_a_frames_waiting_about_blank_traversal_for_a_newer_traversal(session: _Session) -> None:
     # Frame f goes back to its about:blank and frame g to its first data: URL, both waiting for the Session's answer,
-    # when a newer traversal, one entry back from the last that committed, leaves f where it is and sends g to that URL
-    # again. As an HTTP traversal that waits, f's takes its end: its number is cancelled, the about:blank that the
-    # Session took for it ends, and the end that comes late commits nothing, so the history stays at the newer entry,
-    # from which going back sends f to its about:blank again.
+    # when a newer traversal, one entry forward from the one that they go to, leaves f where it is and sends g to that
+    # URL again. An entry of the top-level document's, which it made and went back from, lets that offset through. As
+    # an HTTP traversal that waits, f's takes its end: its number is cancelled, the about:blank that the Session took
+    # for it ends, and the end that comes late commits nothing, so the history stays at the newer entry, from which
+    # going back sends f to its about:blank again.
     session.start()
     _loaded(session)
     script = """
@@ -3363,13 +3364,16 @@ def test_a_page_cancels_a_frames_waiting_about_blank_traversal_for_a_newer_trave
         await wait(200);
         g.src = 'data:text/html,g1';
         await wait(200);
+        history.pushState(null, '');
+        history.back();
+        await wait(200);
         history.go(-2);
         await wait(200);
         return history.length;
       })()
     """
     result, seen = _messages_until(session, 1, script)
-    assert result == "4"
+    assert result == "5"
     first = dict(_local_traversal_numbers(seen))
     assert list(first) == ["about:blank", "data:text/html,g0"]
     blank_documents = _about_blank_documents(session)
@@ -3377,7 +3381,7 @@ def test_a_page_cancels_a_frames_waiting_about_blank_traversal_for_a_newer_trave
     def g_goes_again(messages: list[tuple[int, bytes]]) -> bool:
         return any(url == "data:text/html,g0" for url, _ in _local_traversal_numbers(messages))
 
-    _, seen = _messages_until(session, 2, "history.go(-1); 2", g_goes_again)
+    _, seen = _messages_until(session, 2, "history.go(1); 2", g_goes_again)
     assert (_CANCEL, struct.pack("<Q", first["about:blank"])) in seen
     assert (_CANCEL, struct.pack("<Q", first["data:text/html,g0"])) in seen
     assert _local_navigation_kinds(seen) == [_LOCAL_ENDED, _LOCAL_ENDED, _LOCAL_TRAVERSAL]
@@ -3386,7 +3390,7 @@ def test_a_page_cancels_a_frames_waiting_about_blank_traversal_for_a_newer_trave
     _end(session, first["about:blank"], 0)
     _end(session, again, 0)
     result, _ = _messages_until(session, 3, "new Promise((resolve) => setTimeout(() => resolve(history.length), 300))")
-    assert result == "4"
+    assert result == "5"
     assert _about_blank_documents(session) == blank_documents
 
     _, seen = _messages_until(

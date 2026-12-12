@@ -1380,6 +1380,11 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
   }
   LocalNavigation navigation = std::move(*pending_local_navigation_);
   pending_local_navigation_.reset();
+  // A traversal's, and its error page's, which Chrome commits in a new
+  // RenderFrameHost before the old document unloads, though the request that
+  // failed let the pending entry go.
+  const base::AutoReset<std::optional<size_t>> unload_traversal(
+      &unload_traversal_index_, navigation.traversed_index);
   committed_any_navigation_ = true;
   const base::AutoReset<std::optional<uint64_t>> failed_traversal_record(
       &failed_traversal_record_,
@@ -1973,11 +1978,23 @@ void PageFrame::ExpectOpeningNavigation() {
   runner_->requests().SetNavigationClient(*opening_);
 }
 
+void PageFrame::DidTakeNavigationFromAnotherProcess() {
+  // Chrome's browser drops its pending entry as it takes the navigation, but
+  // for one that it ignores while the frame's history navigation waits, so
+  // the next go() counts from the current entry again.
+  if (!TraversalWaits()) {
+    history().SetPendingIndex(std::nullopt);
+  }
+}
+
 void PageFrame::BeginNavigation(const NavigationRequest& request) {
   // A navigation that a pagehide listener of a document that the back/forward
   // cache takes starts goes nowhere, a Known Gap: Chrome's goes on.
   if (IgnoresLeavingDocument() || leaving_ == Leaving::kStays) {
     return;
+  }
+  if (request.from_another_process) {
+    DidTakeNavigationFromAnotherProcess();
   }
   // BlockedSchemeNavigationThrottle: the browser cancels it, and the top-level
   // document's console says so.
@@ -2882,7 +2899,39 @@ size_t PageFrame::CurrentEntryIndex() const {
   if (committing_traversal_index_) {
     return *committing_traversal_index_;
   }
+  // The entry that the frames' traversals that wait for their responses go
+  // to, until one of them, or any other navigation, commits.
+  if (const std::optional<size_t> pending = history().pending_index();
+      pending && WaitsToTraverseTo(*pending)) {
+    return *pending;
+  }
   return static_cast<size_t>(history().Counts().index);
+}
+
+bool PageFrame::WaitsToTraverseTo(size_t index) const {
+  if (unload_traversal_index_ == index) {
+    return true;
+  }
+  if (TraversalWaits()) {
+    // An about:blank's or a srcdoc's keeps its index with its commit.
+    const std::optional<size_t> waiting =
+        pending_local_navigation_ && pending_local_navigation_->traversal_item
+            ? pending_local_navigation_->traversed_index
+            : traversal_index_;
+    if (waiting == index) {
+      return true;
+    }
+  }
+  if (deferred_frame_traversals_ &&
+      history().IndexOfId(deferred_frame_traversals_->entry_id) == index) {
+    return true;
+  }
+  for (const std::unique_ptr<PageFrame>& child : children_) {
+    if (child->WaitsToTraverseTo(index)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 bool PageFrame::TraversalWaits() const {
@@ -2907,14 +2956,8 @@ void PageFrame::GoBackForward(int offset, PageFrame& asker) {
   if (!IsNavigationAllowed()) {
     return;
   }
-  // GoToOffsetFromRenderer(): from the entry that a waiting traversal goes
-  // to, or the current one, and nowhere past the entries.
-  const HistoryCounts counts = history().Counts();
-  const int index = static_cast<int>(CurrentEntryIndex()) + offset;
-  if (index < 0 || index >= counts.length) {
-    return;
-  }
-  // As a navigation of a document that leaves.
+  // As a navigation of a document that leaves, which Chrome's browser
+  // evicts from its cache before it counts the offset.
   if (IgnoresLeavingDocument() || leaving_ == Leaving::kStays) {
     return;
   }
@@ -2923,10 +2966,18 @@ void PageFrame::GoBackForward(int offset, PageFrame& asker) {
   if (TraversalWaits()) {
     return;
   }
+  // GoToOffsetFromRenderer(): from the entry that a waiting traversal goes
+  // to, or the current one, and nowhere past the entries.
+  const HistoryCounts counts = history().Counts();
+  const int index = static_cast<int>(CurrentEntryIndex()) + offset;
+  if (index < 0 || index >= counts.length) {
+    return;
+  }
   const bool held = asker.SandboxedFromTop();
   if (held && !TraversalStaysWithin(asker, static_cast<size_t>(index))) {
     // GoToIndex() discards the pending entry before it asks.
     pending_traversal_index_.reset();
+    history().SetPendingIndex(std::nullopt);
     return;
   }
   QueueTraversal(static_cast<size_t>(index), std::nullopt,
@@ -2959,6 +3010,7 @@ void PageFrame::NavigateToNavigationApiKey(const std::u16string& key) {
   if (held && !Top().TraversalStaysWithin(*this, *index)) {
     // GoToIndex() discards the pending entry before it asks.
     Top().pending_traversal_index_.reset();
+    history().SetPendingIndex(std::nullopt);
     cancel(Navigation::TraverseCancelledReason::kSandboxViolation);
     return;
   }
@@ -3026,6 +3078,7 @@ void PageFrame::GoToEntry(uint64_t entry_id,
   // entry meanwhile, where Chrome's controller goes on with the loads that it
   // found as the ask came.
   if (held && (!asker || !TraversalStaysWithin(*asker, *index))) {
+    history().SetPendingIndex(std::nullopt);
     if (key && asker) {
       asker->CancelTraverseTo(*key);
     }
@@ -3041,8 +3094,12 @@ void PageFrame::GoToEntry(uint64_t entry_id,
       &committing_traversal_index_, *index);
   const base::AutoReset<std::optional<size_t>> target(&traversal_target_index_,
                                                       *index);
+  // The entry becomes the pending one, which the next go() counts from while
+  // the loads that this traversal starts wait (GoToIndex()).
+  history().SetPendingIndex(*index);
   // A traversal that went nowhere ends the traverseTo() that asked for it.
   if (!GoToIndex(*index)) {
+    history().SetPendingIndex(std::nullopt);
     if (key && asker) {
       asker->CancelTraverseTo(*key);
     }
@@ -4042,6 +4099,8 @@ Document* PageFrame::CommitNavigation(
     traversal_entry_.reset();
   }
   const bool traversal = traversal_target.has_value();
+  const base::AutoReset<std::optional<size_t>> unload_traversal(
+      &unload_traversal_index_, traversal ? traversal_index_ : std::nullopt);
   // How the navigation goes in the session history, and the entry it comes
   // from.
   const FrameLoadType type =

@@ -1,5 +1,6 @@
 // Copyright 2014 The Chromium Authors
 // Copyright 2025 The Chromium Authors
+// Copyright 2026 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 
@@ -389,6 +390,15 @@ int32_t Navigator::MaxTouchPoints() const {
 std::optional<std::u16string> Navigator::DoNotTrack() const {
   // Chrome's setting that sends DNT is off by default.
   return std::nullopt;
+}
+
+// Chrome gives true only when the user turns on its setting that sends the
+// signal, which is off in a new profile, or with GlobalPrivacyControlForce,
+// which it keeps for testing.
+// Upstream: third_party/blink/renderer/modules/global_privacy_control/navigator_global_privacy_control.cc
+// Upstream: third_party/blink/common/global_privacy_control/global_privacy_control_util.cc
+bool Navigator::GlobalPrivacyControl() const {
+  return false;
 }
 
 mitto::Permissions* Navigator::Permissions() {

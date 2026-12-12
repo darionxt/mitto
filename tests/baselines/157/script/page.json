@@ -1163,7 +1163,6 @@
   ["viewport", "ec", ["function", 0], ["function", 1]],
   ["onpageswap", "ec", ["function", 0], ["function", 1]],
   ["credentialless", "ec", ["function", 0], null],
-  ["fence", "ec", ["function", 0], null],
   ["launchQueue", "ec", ["function", 0], null],
   ["speechSynthesis", "ec", ["function", 0], null],
   ["onscrollsnapchange", "ec", ["function", 0], ["function", 1]],
@@ -1183,9 +1182,6 @@
   ["ChapterInformation", "w-c", ["object", "ChapterInformation"]],
   ["CropTarget", "w-c", ["object", "CropTarget"]],
   ["DocumentPictureInPictureEvent", "w-c", ["object", "DocumentPictureInPictureEvent"]],
-  ["Fence", "w-c", ["object", "Fence"]],
-  ["FencedFrameConfig", "w-c", ["object", "FencedFrameConfig"]],
-  ["HTMLFencedFrameElement", "w-c", ["object", "HTMLFencedFrameElement"]],
   ["HTMLCameraElement", "w-c", ["object", "HTMLCameraElement"]],
   ["HTMLMicrophoneElement", "w-c", ["object", "HTMLMicrophoneElement"]],
   ["HTMLGeolocationElement", "w-c", ["object", "HTMLGeolocationElement"]],
@@ -1424,7 +1420,6 @@
   ["viewport", ["object", "viewport"]],
   ["onpageswap", null],
   ["credentialless", false],
-  ["fence", ["skipped"]],
   ["launchQueue", ["object", "launchQueue"]],
   ["speechSynthesis", ["object", "speechSynthesis"]],
   ["onscrollsnapchange", null],
@@ -9526,27 +9521,6 @@
   ["prototype", "---", ["object", "DocumentPictureInPictureEvent.prototype"]]
  ]
 },
-{"path": "Fence", "kind": "function", "tag": "Function", "proto": ["object", "Function.prototype"], "function": ["Fence", 0], "new": ["throws", "TypeError: Illegal constructor"],
- "own": [
-  ["length", "--c", 0],
-  ["name", "--c", "Fence"],
-  ["prototype", "---", ["object", "Fence.prototype"]]
- ]
-},
-{"path": "FencedFrameConfig", "kind": "function", "tag": "Function", "proto": ["object", "Function.prototype"], "function": ["FencedFrameConfig", 0], "new": ["throws", "TypeError: Illegal constructor"],
- "own": [
-  ["length", "--c", 0],
-  ["name", "--c", "FencedFrameConfig"],
-  ["prototype", "---", ["object", "FencedFrameConfig.prototype"]]
- ]
-},
-{"path": "HTMLFencedFrameElement", "kind": "function", "tag": "Function", "proto": ["object", "HTMLElement"], "function": ["HTMLFencedFrameElement", 0], "new": ["throws", "TypeError: Failed to construct 'HTMLFencedFrameElement': Please use the 'new' operator, this DOM object constructor cannot be called as a function."],
- "own": [
-  ["length", "--c", 0],
-  ["name", "--c", "HTMLFencedFrameElement"],
-  ["prototype", "---", ["object", "HTMLFencedFrameElement.prototype"]]
- ]
-},
 {"path": "HTMLCameraElement", "kind": "function", "tag": "Function", "proto": ["object", "HTMLElement"], "function": ["HTMLCameraElement", 0], "new": ["throws", "TypeError: Illegal constructor"],
  "own": [
   ["length", "--c", 0],
@@ -10240,6 +10214,7 @@
   ["pdfViewerEnabled", true],
   ["connection", ["object", "navigator.connection"]],
   ["mediaSession", ["object", "navigator.mediaSession"]],
+  ["globalPrivacyControl", false],
   ["cpuPerformance", "<machine>"],
   ["bluetooth", ["object", "navigator.bluetooth"]],
   ["clipboard", ["object", "navigator.clipboard"]],
@@ -16673,6 +16648,7 @@
   ["sendBeacon", "wec", ["function", 1]],
   ["vibrate", "wec", ["function", 1]],
   ["mediaSession", "ec", ["function", 0], null],
+  ["globalPrivacyControl", "ec", ["function", 0], null],
   ["constructor", "w-c", ["object", "Navigator"]],
   ["cpuPerformance", "ec", ["function", 0], null],
   ["bluetooth", "ec", ["function", 0], null],
@@ -24933,32 +24909,6 @@
   ["window", "ec", ["function", 0], null],
   ["constructor", "w-c", ["object", "DocumentPictureInPictureEvent"]],
   ["@@toStringTag", "--c", "DocumentPictureInPictureEvent"]
- ]
-},
-{"path": "Fence.prototype", "kind": "prototype", "tag": "Fence", "proto": ["object", "Object.prototype"],
- "own": [
-  ["getNestedConfigs", "wec", ["function", 0]],
-  ["reportEvent", "wec", ["function", 1]],
-  ["setReportEventDataForAutomaticBeacons", "wec", ["function", 1]],
-  ["constructor", "w-c", ["object", "Fence"]],
-  ["@@toStringTag", "--c", "Fence"]
- ]
-},
-{"path": "FencedFrameConfig.prototype", "kind": "prototype", "tag": "FencedFrameConfig", "proto": ["object", "Object.prototype"],
- "own": [
-  ["constructor", "w-c", ["object", "FencedFrameConfig"]],
-  ["@@toStringTag", "--c", "FencedFrameConfig"]
- ]
-},
-{"path": "HTMLFencedFrameElement.prototype", "kind": "prototype", "tag": "HTMLFencedFrameElement", "proto": ["object", "HTMLElement.prototype"],
- "own": [
-  ["width", "ec", ["function", 0], ["function", 1]],
-  ["height", "ec", ["function", 0], ["function", 1]],
-  ["sandbox", "ec", ["function", 0], ["function", 1]],
-  ["config", "ec", ["function", 0], ["function", 1]],
-  ["allow", "ec", ["function", 0], ["function", 1]],
-  ["constructor", "w-c", ["object", "HTMLFencedFrameElement"]],
-  ["@@toStringTag", "--c", "HTMLFencedFrameElement"]
  ]
 },
 {"path": "HTMLCameraElement.prototype", "kind": "prototype", "tag": "HTMLCameraElement", "proto": ["object", "HTMLElement.prototype"],

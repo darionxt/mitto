@@ -869,10 +869,14 @@
     }
   },
   "page_features": {
-    "seed": "20261112-010037.919000-production",
-    "enable_blink_features": [],
+    "seed": "20261210-170048.001000-production",
+    "enable_blink_features": [
+      "GlobalPrivacyControlApi"
+    ],
     "disable_blink_features": [
       "AttributionReporting",
+      "FencedFrames",
+      "FencedFramesAPIChanges",
       "TopicsAPI",
       "XMLRustForNonXslt"
     ],

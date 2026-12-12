@@ -454,6 +454,11 @@ class FetchController {
   // For a deferred request: has the Session send it now, and destroys the
   // client before it returns, as Cancel() does.
   virtual void SendDeferred() {}
+  // Has the request's entry in the Performance Timeline count none of its
+  // body, as that of a load that ResourceLoader::DidReceiveResponse() fails,
+  // whose response never gets its body's length, even where all of the body
+  // came first, as for a script whose head the streamer held.
+  virtual void CountNoBodyInEntry() {}
 
   // For a body that streams: how many more bytes of it the Session takes now,
   // none until it starts reading the body. A request whose body does not

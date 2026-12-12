@@ -161,6 +161,11 @@ class NavigationClient {
   // the navigation go on: the Session starts it, and its response, unless it
   // has no document, takes the place of the window's document.
   virtual void BeginNavigation(const NavigationRequest& request) = 0;
+  // NavigateFromFrameProxy(): Chrome's browser takes a navigation of the
+  // window's frame that a document of another process asked it for, one
+  // within the window's document among them, which BeginNavigation() tells
+  // of for the others.
+  virtual void DidTakeNavigationFromAnotherProcess() = 0;
 
   // A navigation within the window's document gave it the entry `item`: a
   // new one for kStandard, one in place of the current one for
