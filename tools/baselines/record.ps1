@@ -28,8 +28,8 @@
     script reads chrome://version through that port, so chrome.txt then has no field trials or features of the runs. The
     groups of the studies that change what a page sees are the user data directory's, so the script reads them in one
     more start of Chrome from that directory after the runs, through a debugging port, and stops if the seed changed
-    before then. It refuses -ExistingUserDataDir, whose Chrome may start from its safe seed. The case pages get their
-    clicks through the port too, so this records the Script Fingerprint's cases and the main Request Kinds only.
+    before then or a start may have taken the safe seed. The case pages get their clicks through the port too, so this
+    records the Script Fingerprint's cases and the main Request Kinds only.
 
 .PARAMETER NoVariationsSeed
     For a Chrome that fetches no variations seed, such as Chrome for Testing as it comes. The first start lasts as long
@@ -111,6 +111,11 @@ $SeedTimeoutSeconds = 360
 $FirstStartWithoutSeedSeconds = 15
 $PageTimeoutSeconds = 120
 $CloseTimeoutSeconds = 60
+# Chrome takes its safe seed from this many failed fetches in a row (SafeSeedManager::GetSeedType), and its beacon file
+# names the last exit with this key. What Get-StartSeed gives for a start that may take the safe seed or none.
+$FailedFetchesForSafeSeed = 25
+$ExitedCleanly = 'user_experience_metrics.stability.exited_cleanly'
+$MaybeSafeSeed = 'a safe seed or none'
 
 function Write-Step([string]$Message) {
     Write-Output "$(Get-Date -Format 'HH:mm:ss') $Message"
@@ -203,6 +208,25 @@ function Get-SeedSerialNumber {
     $state = Read-LocalState
     if (Test-LocalStateHas $state 'variations_seed_serial_number') { return $state.variations_seed_serial_number }
     return 'none'
+}
+
+function Get-StartSeed {
+    # The seed that the next start of Chrome takes its field trials from: the latest one, by its serial number, unless a
+    # crash or a streak of failed fetches can make Chrome take its safe seed or none (SafeSeedManager::GetSeedType). The
+    # beacon file says whether the last start exited cleanly and how many crashes came before (CleanExitBeacon).
+    $path = Join-Path $UserDataDir 'Variations'
+    $beacon = $null
+    if (Test-Path $path) {
+        try { $beacon = [IO.File]::ReadAllText($path) | ConvertFrom-Json } catch { $beacon = $null }
+    }
+    $names = @(if ($null -ne $beacon) { $beacon.PSObject.Properties.Name })
+    $clean = ($names -contains $ExitedCleanly) -and ($beacon.$ExitedCleanly -eq $true)
+    $crashes = if ($names -contains 'variations_crash_streak') { [int]$beacon.variations_crash_streak } else { -1 }
+    $state = Read-LocalState
+    $failures = 0
+    if (Test-LocalStateHas $state 'variations_failed_to_fetch_seed_streak') { $failures = [int]$state.variations_failed_to_fetch_seed_streak }
+    if (-not $clean -or $crashes -ne 0 -or $failures -ge $FailedFetchesForSafeSeed) { return $MaybeSafeSeed }
+    return Get-SeedSerialNumber
 }
 
 function Invoke-PageScript([string]$WebSocketUrl, [string]$Expression) {
@@ -350,7 +374,12 @@ function Assert-PageStudyGroups($Page) {
 }
 
 function Assert-SameSeed($Seeds, [string]$Seed) {
-    # The seed's serial number before each start, by its run's name, against the one before a later start.
+    # The seed of each start, by its run's name, against the seed of a later start, as Get-StartSeed gives them.
+    $unsure = @($Seeds.Keys | Where-Object { $Seeds[$_] -eq $MaybeSafeSeed })
+    if ($Seed -eq $MaybeSafeSeed) { $unsure += 'the start after the runs' }
+    if ($unsure.Count -gt 0) {
+        throw "Chrome may have taken its safe seed in the start of $($unsure -join ', '), after a crash or failed fetches, so no later start shows the groups that it had. Record again from a new user data directory."
+    }
     $changed = @($Seeds.Keys | Where-Object { $Seeds[$_] -ne $Seed })
     if ($changed.Count -gt 0) {
         throw "A new variations seed came after the start of $($changed -join ', '), so no later start shows the groups that it had. Record again from a new user data directory."
@@ -387,12 +416,6 @@ if (-not (Test-Path $Chrome)) { throw "No Chrome at $Chrome." }
 $Chrome = (Resolve-Path $Chrome).Path
 if ((Test-Path $UserDataDir) -and -not $ExistingUserDataDir) { throw "$UserDataDir exists. Each session needs a new user data directory." }
 if ($Tickets -and $NoDebuggingPort) { throw 'The runs that resume are not the main runs, which is all -NoDebuggingPort records.' }
-if ($ExistingUserDataDir -and $NoDebuggingPort) {
-    # A streak of crashes or failed fetches from before can make Chrome start from its safe seed, and a later start from
-    # its latest one with the same serial number (SafeSeedManager::GetSeedType). A new directory has no streak, each
-    # start here closes through its window, and a session has too few starts for 25 failed fetches.
-    throw 'A directory that has run before can start from its safe seed, which a start after the runs need not show, so -NoDebuggingPort cannot read its groups.'
-}
 if ($ExistingUserDataDir) {
     # Before the try below, whose cleanup closes every Chrome on this directory.
     if (@(Get-OurChromeProcesses).Count -gt 0) { throw "A Chrome is still running from $UserDataDir." }
@@ -468,7 +491,7 @@ try {
         Write-Step "Recording $($run.label)"
         $flags = @($run.flags | ForEach-Object { Format-Flag $_ }) + @(Get-DebuggingFlags $run)
         # Chrome takes the seed that it stored before it starts.
-        if ($run.fingerprint -eq 'script') { $scriptSeeds[$run.name] = Get-SeedSerialNumber }
+        if ($run.fingerprint -eq 'script') { $scriptSeeds[$run.name] = Get-StartSeed }
         Remove-Item (Join-Path $UserDataDir 'DevToolsActivePort') -ErrorAction SilentlyContinue
         if ($SettleSeconds -gt 0) {
             # The second start only hands the address to the Chrome that is running.
@@ -499,7 +522,7 @@ try {
     if ($NoDebuggingPort) {
         # The starts of the Script Fingerprint had no port to read their groups through. The groups are the
         # directory's, so a start after the runs has them, unless a new seed came, which can draw again.
-        Assert-SameSeed $scriptSeeds $seed
+        Assert-SameSeed $scriptSeeds (Get-StartSeed)
         Write-Step 'Reading the groups of the directory in a start after the runs'
         Remove-Item (Join-Path $UserDataDir 'DevToolsActivePort') -ErrorAction SilentlyContinue
         Start-Chrome @($WireDebuggingPort) 'about:blank'
