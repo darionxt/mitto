@@ -30,10 +30,8 @@ _DEFAULT_REFRESH_RATE = 60
 # How far the clamping of 100 microseconds can take a time from the one it coarsens, either way.
 _CLAMPING_MS = 0.1
 
-# How long after its vsync a frame starts, which the Page takes from Chrome, and how much later than a callback's end
-# the Page can pick the next frame, beside the clamping of both times.
+# How long after its vsync a frame starts, which the Page takes from Chrome.
 _BEGIN_FRAME_LATENCY_MS = 1.2
-_SLACK_MS = 0.5
 
 
 @pytest.fixture(scope="module")
@@ -70,38 +68,51 @@ def _is_whole_periods(difference: float, period: float) -> bool:
     return periods >= 1 and abs(difference - periods * period) < 2 * _CLAMPING_MS
 
 
-def _assert_frames_a_period_apart(frames: list[list[float]], period: float) -> None:
-    """Assert that frames come at the vsyncs of a period, from what each callback got and when it ended.
+def _assert_frames_a_period_apart(frames: list[list[float]], period: float) -> int:
+    """Assert that frames come at the vsyncs of a period, from what each callback got and by when its frame had ended.
 
-    Each frame's time is a whole number of periods after the last. A frame whose callback ended before the BeginFrame
-    of the next vsync reached the compositor, which is a frame's start after that vsync, is followed by the frame of
-    that vsync. One that ended later, as when a busy runner wakes the Page late, misses vsyncs, as a busy Chrome does,
-    so its successor is only held to whole periods.
+    Each frame's time is a whole number of periods after the last. A frame that ended before the deadline of the next
+    vsync's BeginFrame is followed by the frame of that vsync: the vsync after it, as the compositor's frame waits for a
+    main frame until then, or on a display faster than a frame takes to start, that BeginFrame's arrival, which is a
+    frame's start after its vsync. One that ended later, as when a busy runner holds up the Page, misses vsyncs, as a
+    busy Chrome does, so its successor is only held to whole periods. Each end is read in a task that the frame's
+    callback posts, which runs once the frame has ended, so a runner that holds up the Page can only make it look
+    later.
+
+    Returns how many frames ended in time to be held to the next vsync.
     """
     times = [time for time, _ in frames]
     differences = [later - earlier for earlier, later in itertools.pairwise(times)]
 
     assert all(_is_whole_periods(difference, period) for difference in differences), differences
     assert all(round(time * 10) / 10 == time for time in times)
-    deadline = period + _BEGIN_FRAME_LATENCY_MS - _SLACK_MS
+    deadline = period + max(period, _BEGIN_FRAME_LATENCY_MS) - 2 * _CLAMPING_MS
     in_time = [later - time for (time, end), later in zip(frames, times[1:], strict=False) if end - time < deadline]
     assert all(abs(difference - period) < 2 * _CLAMPING_MS for difference in in_time), (frames, period)
+    return len(in_time)
 
 
-# Records the time that each of a run of animation frame callbacks gets, each requested from the one before, and when
-# the callback ended. It starts a while after the document's zero, which a frame's time counts from: a frame that began
-# before it gets 0.
+# Records the time that each of a run of animation frame callbacks gets, each requested from the one before, and by
+# when its frame had ended, which a task that the callback posts reads. Each callback holds the thread until the given
+# number of milliseconds after its frame's time, as a busy script would. It starts a while after the document's zero,
+# which a frame's time counts from: a frame that began before it gets 0.
 _FRAMES_SCRIPT = """
   new Promise((resolve) => {
     const frames = [];
     const loop = (time) => {
-      if (frames.length + 1 < %d) {
+      const frame = [time];
+      frames.push(frame);
+      const last = frames.length >= %d;
+      if (!last) {
         requestAnimationFrame(loop);
-        frames.push([time, performance.now()]);
-      } else {
-        frames.push([time, performance.now()]);
-        resolve(frames);
       }
+      while (performance.now() < time + %r);
+      setTimeout(() => {
+        frame.push(performance.now());
+        if (last) {
+          resolve(frames);
+        }
+      });
     };
     setTimeout(() => requestAnimationFrame(loop), 50);
   })
@@ -200,7 +211,18 @@ def test_animation_frame_callbacks_run_as_chrome_runs_them(program: Path) -> Non
 
 def test_frames_come_a_vsync_apart_at_60_hz_without_a_session(program: Path) -> None:
     # Chrome gave 16.6 and 16.7 at 60 Hz.
-    _assert_frames_a_period_apart(_evaluate(program, _FRAMES_SCRIPT % 30), _period_ms(_DEFAULT_REFRESH_RATE))
+    _assert_frames_a_period_apart(_evaluate(program, _FRAMES_SCRIPT % (30, 0)), _period_ms(_DEFAULT_REFRESH_RATE))
+
+
+def test_a_frame_that_ends_after_the_next_vsyncs_begin_frame_is_followed_by_that_vsyncs(program: Path) -> None:
+    # Chrome for Testing 157.0.8103.79 gave each frame of a script that held every callback until 19 to 32 milliseconds
+    # after its frame's vsync, past the BeginFrame of the next, the time of that vsync, a period after the last, as its
+    # compositor's frame for that vsync waits for a main frame until the vsync after it. Here each callback holds the
+    # thread until 2 milliseconds past that BeginFrame, and at least one frame ends before the deadline.
+    period = _period_ms(_DEFAULT_REFRESH_RATE)
+    frames = _evaluate(program, _FRAMES_SCRIPT % (20, period + _BEGIN_FRAME_LATENCY_MS + 2))
+
+    assert _assert_frames_a_period_apart(frames, period) > 0, frames
 
 
 def test_idle_periods_end_with_each_frame_and_are_long_again_once_frames_stop(program: Path) -> None:
@@ -281,4 +303,4 @@ def machine_page(request: pytest.FixtureRequest, page_program: None) -> Iterator
 def test_frames_come_at_the_machines_refresh_rate(machine_page: tuple[mitto.Machine, Page]) -> None:
     # Even a display faster than a frame takes to start, such as one of 1000 Hz, gets the next vsync's frame.
     machine, page = machine_page
-    _assert_frames_a_period_apart(page.evaluate(_FRAMES_SCRIPT % 60), _period_ms(machine.refresh_rate))
+    _assert_frames_a_period_apart(page.evaluate(_FRAMES_SCRIPT % (60, 0)), _period_ms(machine.refresh_rate))
