@@ -107,15 +107,15 @@ _FAKE_PAGE = textwrap.dedent(
     # A frame's initial about:blank, of the top-level document's origin, whose CookieStore listens beside the
     # top-level document's. Each hears of a change, until the frame goes.
     send(70, struct.pack("<QBBQ", 6, 0, 0, 2))
-    send(21, struct.pack("<QB", 2, 1))
-    send(21, struct.pack("<QB", 6, 1))
+    send(21, struct.pack("<QQ", 2, 1))
+    send(21, struct.pack("<QQ", 6, 2))
     changes = []
 
     def wait_for_changes(count):
         while len(changes) < count:
             message_type, payload = receive()
             if message_type == 24:
-                changes.append(struct.unpack_from("<Q", payload)[0])
+                changes.append(struct.unpack_from("<QQ", payload))
 
     send(11, struct.pack("<Q", 2) + b"a=1")
     wait_for_changes(2)
@@ -125,7 +125,7 @@ _FAKE_PAGE = textwrap.dedent(
     # A worker of a blob: URL of the document's origin, which broadcasts as that origin.
     send(100, struct.pack("<QQBBQ", 7, 2, 2, 0, 0) + b"{blob}")
     send(25, struct.pack("<Q", 7) + sized(b"channel") + b"\\x00" + b"data")
-    result = "[" + ",".join(str(document) for document in sorted(changes[:2])) + "," + str(changes[2]) + "]"
+    result = "[" + ",".join("[%d,%d]" % change for change in sorted(changes[:2]) + changes[2:]) + "]"
     send(5, struct.pack("<QB", call, 0) + result.encode())
     while channel.recv(65536):
         pass
@@ -277,6 +277,40 @@ _FAKE_PAGE_OF_A_LOCAL_URL = _FAKE_PAGE_HELPERS + textwrap.dedent(
     send(70, struct.pack("<QBBQQ", 2, 1, 0, 0, 0))
     send(70, struct.pack("<QBBQ", 3, 0, 0, 2))
     send(71, struct.pack("<Q", 3) + b"{other}")
+    while channel.recv(65536):
+        pass
+    """
+)
+
+# A top-level document whose CookieStore listens as subscription 1, then as 3 in its place, stops, has a cookie set
+# while it has stopped, listens as 4, and then asks for 4 again. It writes the subscription and the cookie's name of each
+# change that it hears to the file {heard}.
+_FAKE_PAGE_OF_COOKIE_STORE_SUBSCRIPTIONS = _FAKE_PAGE_HELPERS + textwrap.dedent(
+    """\
+    def set_and_hear(name):
+        send(11, struct.pack("<Q", 2) + name + b"=1")
+        while True:
+            message_type, payload = receive()
+            if message_type == 24:
+                subscription = struct.unpack_from("<Q", payload, 8)[0]
+                size = struct.unpack_from("<I", payload, 27)[0]
+                with open({heard!r}, "a") as heard:
+                    heard.write(str(subscription) + " " + payload[31 : 31 + size].decode() + "\\n")
+                return
+
+    hello()
+    send(70, struct.pack("<QBBQ", 1, 0, 0, 0))
+    wait_for_end(0)
+    send(70, struct.pack("<QBBQQ", 2, 1, 0, 0, 0))
+    send(21, struct.pack("<QQ", 2, 1))
+    set_and_hear(b"a")
+    send(21, struct.pack("<QQ", 2, 3))
+    set_and_hear(b"b")
+    send(21, struct.pack("<QQ", 2, 0))
+    send(11, struct.pack("<Q", 2) + b"c=1")
+    send(21, struct.pack("<QQ", 2, 4))
+    set_and_hear(b"d")
+    send(21, struct.pack("<QQ", 2, 4))
     while channel.recv(65536):
         pass
     """
@@ -674,7 +708,20 @@ def test_each_documents_cookie_store_listens_on_its_own_and_a_blob_worker_speaks
     # The top-level document and a frame's about:blank of its origin each hear of the change to the cookie that the
     # document set, under their own IDs, and once the frame goes only the document hears. The broadcast of a worker of
     # a blob: URL goes as its origin's, where the library would refuse one of a URL that is not HTTP or HTTPS.
-    assert _run_page(tmp_path, top, frame_site) == "[2, 6, 2]"
+    assert _run_page(tmp_path, top, frame_site) == "[[2, 1], [6, 2], [2, 1]]"
+
+
+def test_a_cookie_store_s_changes_name_the_subscription_that_heard_of_them(tmp_path: Path, top: _Server) -> None:
+    # Each listen is a new subscription, which takes the place of the one before it, as Blink's CookieStore binds a new
+    # pipe for each: the changes that it hears carry its number, none comes while the store has stopped, and the
+    # library refuses a number that is not larger than the one before.
+    heard = tmp_path / "heard"
+    program = _FAKE_PAGE_OF_COOKIE_STORE_SUBSCRIPTIONS.format(python=sys.executable, heard=str(heard))
+
+    output = _run_fake_page(tmp_path, program, _SESSION_OF_AN_ENDED_PAGE, top.url("/page"))
+
+    assert output == "the library refused a message from the Page: a CookieStore subscription numbered as one before it"
+    assert heard.read_text() == "1 a\n3 b\n4 d\n"
 
 
 def test_an_about_blank_takes_no_http_url_from_a_navigation_within_it(tmp_path: Path, top: _Server) -> None:

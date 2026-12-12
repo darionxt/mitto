@@ -67,9 +67,15 @@ class SessionCookieJar final : public CookieJar {
   // question that was not asked, which the Page refuses.
   bool AnswerCookieStoreGet(PageCookieStoreCookies cookies);
   bool AnswerCookieStoreSet(uint64_t number, bool stored);
-  void CookieStoreChanged(PageCookieStoreChange change);
+  // Returns false for a change of a subscription that no document's
+  // CookieStore made, which the Page refuses.
+  bool CookieStoreChanged(PageCookieStoreChange change);
 
  private:
+  // On the main thread: hands a change to its document's listener, if its
+  // subscription is the one that listens.
+  void DeliverCookieStoreChange(PageCookieStoreChange change);
+
   SendFrame send_;
   base::Lock lock_;
   base::ConditionVariable answered_{&lock_};
@@ -86,13 +92,17 @@ class SessionCookieJar final : public CookieJar {
   scoped_refptr<base::SingleThreadTaskRunner> main_thread_;
   std::map<uint64_t, CookiesAnswer> cookie_store_gets_;
   std::map<uint64_t, StoredAnswer> cookie_store_sets_;
-  // The listener of each document that listens, by the document's ID.
-  std::map<uint64_t, ChangeListener> cookie_store_listeners_;
-  // The subscription of each document whose CookieStore listens, by a number
-  // that no other has had, so that a change that came for an earlier one goes
-  // unheard, as it goes with Blink's pipe.
-  std::map<uint64_t, uint64_t> cookie_store_subscriptions_ GUARDED_BY(lock_);
-  uint64_t last_cookie_store_subscription_ = 0;
+  // The listener of each document that listens, by the document's ID, with
+  // the number of its subscription, which no other has had, so that a change
+  // that the Session sent for an earlier one goes unheard, as it goes with
+  // Blink's pipe.
+  struct CookieStoreListener {
+    uint64_t subscription = 0;
+    ChangeListener listener;
+  };
+  std::map<uint64_t, CookieStoreListener> cookie_store_listeners_;
+  // The number of the last subscription, which the I/O thread reads too.
+  uint64_t last_cookie_store_subscription_ GUARDED_BY(lock_) = 0;
   uint64_t last_cookie_store_question_ = 0;
   std::set<uint64_t> cookie_store_questions_ GUARDED_BY(lock_);
 };

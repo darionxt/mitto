@@ -92,13 +92,18 @@ def _answer(record_type: int, data: bytes) -> bytes:
 class LocalDnsServer(socketserver.UDPServer):
     """Answers every name with 127.0.0.1 and, if it has one, an HTTPS record, and has no records of any other type.
 
-    Use it as a context manager. It records what it was asked in `queries`.
+    Use it as a context manager. It records in `queries` each query that it has answered or holds the answer to, and
+    holds answers back between hold() and release().
     """
 
     def __init__(self, https_record: bytes | None = None) -> None:
         super().__init__(("127.0.0.1", 0), _DnsHandler)
         self.https_record = https_record
         self.queries: list[DnsQuery] = []
+        self._changed = threading.Condition()
+        self._holding = False
+        self._held_types: frozenset[int] = frozenset()
+        self._held: list[tuple[bytes, tuple[str, int]]] = []
 
     def __enter__(self) -> Self:
         # A short interval, because shutdown() takes this long to be noticed.
@@ -116,6 +121,39 @@ class LocalDnsServer(socketserver.UDPServer):
         """The value for the dns_nameserver setting of a Session."""
         return f"127.0.0.1:{self.server_address[1]}"
 
+    def hold(self, *types: int) -> None:
+        """Hold back the answers to queries of these types, or of every type if it names none, until release()."""
+        with self._changed:
+            self._holding = True
+            self._held_types = frozenset(types)
+
+    def release(self) -> None:
+        """Send the answers held back, in the order of their queries, and answer at once again."""
+        with self._changed:
+            self._holding = False
+            for answer, address in self._held:
+                self.socket.sendto(answer, address)
+            self._held.clear()
+
+    def wait_for(self, query: DnsQuery, timeout: float, *, since: int = 0) -> bool:
+        """Wait until the server has answered `query`, or holds its answer, after its first `since` queries.
+
+        Returns:
+            Whether it has.
+        """
+        with self._changed:
+            return self._changed.wait_for(lambda: query in self.queries[since:], timeout)
+
+    def send(self, query: DnsQuery, answer: bytes, address: tuple[str, int]) -> None:
+        """Send the answer to a query, or hold it back, and record the query."""
+        with self._changed:
+            if self._holding and (not self._held_types or query.type in self._held_types):
+                self._held.append((answer, address))
+            else:
+                self.socket.sendto(answer, address)
+            self.queries.append(query)
+            self._changed.notify_all()
+
     def records_for(self, query: DnsQuery) -> list[bytes]:
         """Return the answer section for `query`."""
         if query.type == TYPE_A:
@@ -128,7 +166,7 @@ class LocalDnsServer(socketserver.UDPServer):
 class _DnsHandler(socketserver.BaseRequestHandler):
     def handle(self) -> None:
         server = cast(LocalDnsServer, self.server)
-        message, sock = cast(tuple[bytes, socket.socket], self.request)
+        message, _ = cast(tuple[bytes, socket.socket], self.request)
         reader = Reader(message[_HEADER_SIZE:])
         labels: list[str] = []
         while size := reader.uint(1):
@@ -137,7 +175,6 @@ class _DnsHandler(socketserver.BaseRequestHandler):
         reader.uint(2)
         question = message[_HEADER_SIZE : len(message) - reader.left]
 
-        server.queries.append(query)
         answers = server.records_for(query)
         header = b"".join(
             (
@@ -149,4 +186,4 @@ class _DnsHandler(socketserver.BaseRequestHandler):
                 bytes(4),
             )
         )
-        sock.sendto(header + question + b"".join(answers), self.client_address)
+        server.send(query, header + question + b"".join(answers), cast(tuple[str, int], self.client_address))

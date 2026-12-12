@@ -12,6 +12,9 @@
 // Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
 // Copyright (C) 2008 Eric Seidel <eric@webkit.org>
 // Copyright (C) 2008 Google Inc.
+// Copyright (C) 2006, 2007, 2009, 2011 Apple Inc. All rights reserved.
+// Copyright (C) 2008, 2010 Nokia Corporation and/or its subsidiary(-ies)
+// Copyright (C) 2012, Samsung Electronics. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -51,6 +54,39 @@
 // OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright (C) 2009 Google Inc. All rights reserved.
+// Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies).
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright 2012 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
 
 #include "mitto/dom/frame_navigation.h"
 
@@ -63,6 +99,7 @@
 #include <string_view>
 #include <vector>
 
+#include "base/notreached.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
@@ -138,6 +175,23 @@ Frame* FindUnder(Frame& root, const Found& found) {
     }
   }
   return nullptr;
+}
+
+// DismissalTypeToString().
+std::string_view PageDismissalTypeName(Document::PageDismissalType type) {
+  switch (type) {
+    case Document::PageDismissalType::kBeforeUnloadDismissal:
+      return "beforeunload";
+    case Document::PageDismissalType::kPageHideDismissal:
+      return "pagehide";
+    case Document::PageDismissalType::kUnloadVisibilityChangeDismissal:
+      return "visibilitychange";
+    case Document::PageDismissalType::kUnloadDismissal:
+      return "unload";
+    case Document::PageDismissalType::kNoDismissal:
+      break;
+  }
+  NOTREACHED();
 }
 
 // FrameTree::FindFrameForNavigationInternal(): the frame that `name` names, or
@@ -311,7 +365,8 @@ bool AllowInlineJavascriptUrl(Window& window,
 
 Frame* FindFrameForNavigation(Frame& source,
                               std::u16string_view name,
-                              const GURL& url) {
+                              const GURL& url,
+                              WindowContainerType container_type) {
   if (Frame* const frame = FindFrame(source, name, url)) {
     return CanNavigate(source, *frame, url) ? frame : nullptr;
   }
@@ -335,14 +390,51 @@ Frame* FindFrameForNavigation(Frame& source,
       return nullptr;
     }
   }
-  if (CanDisplay(window, url) &&
-      window.GetDocument().IsSandboxed(SandboxFlags::kPopups)) {
+  if (!CanDisplay(window, url)) {
+    return nullptr;
+  }
+  if (window.GetDocument().IsSandboxed(SandboxFlags::kPopups)) {
     window.AddConsoleMessage(
         ConsoleLevel::kError,
         base::StrCat({"Blocked opening '", ElidedUrl(url),
                       "' in a new window because the request was made in a "
                       "sandboxed frame whose 'allow-popups' permission is not "
                       "set."}));
+    return nullptr;
+  }
+  // A frame that a script took away meanwhile, as a Trusted Types default
+  // policy may for a javascript: URL, has no page to ask for a window, as
+  // Blink's detached frame has none, which Chrome 157's renderer then crashes
+  // on: nothing opens, and its old page is marked for nothing.
+  if (window.GetFrame() != &source) {
+    return nullptr;
+  }
+  // ChromeClient::CanOpenUIElementIfDuringPageDismissal(): no window opens
+  // while a document of the opener's page in its process dispatches the
+  // events of a page that is left, which says so in its own console, as
+  // ChromeClientImpl::ShouldOpenUIElementDuringPageDismissal() has it.
+  const RendererProcess process = window.Process();
+  Frame* const dismissing = FindUnder(source.Top(), [&](Frame& frame) {
+    Window* const frame_window = frame.DomWindow();
+    return frame_window && frame_window->HasDocument() &&
+           IsInSameProcess(frame_window->Process(), process) &&
+           frame_window->GetDocument().PageDismissalEventBeingDispatched();
+  });
+  if (dismissing) {
+    Window& dismissing_window = *dismissing->DomWindow();
+    dismissing_window.AddConsoleMessage(
+        ConsoleLevel::kError,
+        base::StrCat({"Blocked popup during ",
+                      PageDismissalTypeName(
+                          dismissing_window.GetDocument().PageDismissal()),
+                      "."}));
+    return nullptr;
+  }
+  // ChromeContentBrowserClient::CanCreateWindow(): Chrome opens no
+  // background window for a page, and its pop-up blocker refuses any other
+  // window that no user activation lets open, which a Page never has.
+  if (container_type != WindowContainerType::kBackground) {
+    source.AddBlockedPopup();
   }
   return nullptr;
 }

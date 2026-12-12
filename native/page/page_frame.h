@@ -239,6 +239,7 @@ class PageFrame final : public NavigationClient, public Frame {
   void Detach() override;
   NavigationRateLimiter& GetNavigationRateLimiter() override;
   void DidChangeIframeAttributes() override;
+  void AddBlockedPopup() override;
   void CommitXsltResult(std::u16string source,
                         const std::u16string& mime_type,
                         const std::optional<std::u16string>& encoding) override;
@@ -1213,6 +1214,14 @@ class PageFrame final : public NavigationClient, public Frame {
   std::optional<DeferredFrameTraversals> deferred_frame_traversals_;
   // How the old document leaves, as its last events run.
   Leaving leaving_ = Leaving::kNo;
+  // Whether the browser still has the document that hides for the cache as
+  // its pagehide and visibilitychange run, as it has when the next document
+  // commits in the same process.
+  bool hides_active_ = false;
+  // PopupBlockerTabHelper's blocked_popups_, of the top-level frame: whether
+  // the pop-up blocker has refused a window to a document of the page since
+  // the frame last committed another document.
+  bool blocked_popup_ = false;
   // Whether the document that leaves asked something once the cache had it.
   bool left_page_evicted_ = false;
   NavigationRateLimiter navigation_rate_limiter_;

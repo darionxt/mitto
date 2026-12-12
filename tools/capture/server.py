@@ -63,6 +63,8 @@ _CLOSE_TIMEOUT_SECONDS = 5.0
 _LOOPBACKS = ((socket.AF_INET, "127.0.0.1"), (socket.AF_INET6, "::1"))
 _NO_IPV6_ERRORS = (errno.EADDRNOTAVAIL, errno.EAFNOSUPPORT)
 _BIND_ATTEMPTS = 20
+_NO_BUFFER_SPACE_ATTEMPTS = 5
+_NO_BUFFER_SPACE_WAIT_SECONDS = 0.1
 # On loopback a handshake can end before a client has written a request, so what it would send early would not show.
 _QUIC_DELAY_WITH_TICKETS_SECONDS = 0.1
 
@@ -735,7 +737,7 @@ def _bind_loopback(
     try:
         for family, address in _LOOPBACKS:
             try:
-                sock = open_socket(family, address, port)
+                sock = _open_with_buffer_space(open_socket, family, address, port)
             except OSError as error:
                 if family == socket.AF_INET6 and error.errno in _NO_IPV6_ERRORS:
                     continue
@@ -747,3 +749,24 @@ def _bind_loopback(
             sock.close()
         raise
     return sockets
+
+
+def _open_with_buffer_space(
+    open_socket: Callable[[socket.AddressFamily, str, int], socket.socket],
+    family: socket.AddressFamily,
+    address: str,
+    port: int,
+) -> socket.socket:
+    """Open a socket, trying again a few times, a moment apart, while the system has no buffer space for it.
+
+    Windows refuses a bind of a loopback port now and then with WSAENOBUFS, for which errno.ENOBUFS stands there. Any
+    other error goes to the caller at once, and so does the error of the last try.
+    """
+    for _ in range(_NO_BUFFER_SPACE_ATTEMPTS - 1):
+        try:
+            return open_socket(family, address, port)
+        except OSError as error:
+            if error.errno != errno.ENOBUFS:
+                raise
+        time.sleep(_NO_BUFFER_SPACE_WAIT_SECONDS)
+    return open_socket(family, address, port)

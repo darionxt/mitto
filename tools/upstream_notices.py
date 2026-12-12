@@ -13,7 +13,9 @@ than holds, such as the LGPL's, which THIRD_PARTY_NOTICES carries (tools/workspa
     uv run python -m tools.upstream_notices write
 
 record reads each upstream file and each licence that a notice names from a checkout at the Engine Release, check says which port lacks a notice of its
-upstream files, and write puts the missing notices into each such port. A patch build changes no notice that the
+upstream files, and write puts the missing notices into each such port. record also reads each licence file that a
+notice in a file which mitto links names, as THIRD_PARTY_NOTICES holds those notices once each part that
+`tools.workspace.notices host` printed and `--notices` names replaces those of its binary on its Host. A patch build changes no notice that the
 record holds unless the diff of an upstream file shows it. See docs/building.md.
 """
 
@@ -23,8 +25,9 @@ import json
 import re
 import sys
 import textwrap
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from itertools import chain
 from pathlib import Path, PurePosixPath
 
 from tools.workspace import upstream
@@ -40,6 +43,7 @@ __all__ = [
     "leading_comment",
     "named_licence_files",
     "notices_in",
+    "other_notices",
     "parse_record",
     "problems",
     "read_upstream",
@@ -108,20 +112,22 @@ _LICENCE_START = re.compile(
     r"^(?:use of this source code is governed|redistribution and use|this (?:library|program|file) is free software|"
     r"permission is hereby granted|permission to use, copy|licensed under|the contents of this file are subject|"
     r"alternatively,|this software is provided|this code is licensed|as a special exception|"
-    r"this special exception was added|except as contained in this notice)",
+    r"this special exception was added|except as contained in this notice|\[\d+\] https?://)",
     re.IGNORECASE,
 )
 
 # Chromium's notice in one line with the copyright, as a few files have it.
 _LICENCE_IN_LINE = re.compile(r" (?=Use of this source code is governed)")
 
-# The last line of the text of a licence, of those that notices of ported files have.
+# The last line of the text of a licence, of those that notices of ported files and of Chromium's own files have. A
+# notice that names where its licence is in a footnote, as "found in the LICENSE file [1]", goes on to the footnote.
 _LICENCE_END = re.compile(
-    r"(?:found in the LICENSE file(?: of Chromium's source tree)?|found in the file \S+ of Chromium's source tree|"
+    r"(?:found in the LICENSE file(?: of Chromium's source tree| \[\d+\])?|found in the file \S+ of Chromium's source tree|"
     r"such damage|(?:boston, )?ma\s+0211\d-\d{4},?\s+usa|^usa|<https?://www\.gnu\.org/licenses/>|dealings in the software|"
     r"without this special exception|under (?:the terms of )?any (?:one )?of the [LMG]+PL, the [LMG]+PL,? or the [LMG]+PL|"
     r"limitations under the license|fitness for any particular purpose|version [\d.]+ of bison|"
-    r"without prior written authorization from \w+)\.?$",
+    r"without prior written authorization (?:from \w+|of the copyright holder)|provided that this notice is preserved|"
+    r"^\[\d+\] https?://\S+)\.?$",
     re.IGNORECASE,
 )
 
@@ -342,20 +348,28 @@ def leading_comment(text: str, suffix: str) -> list[str]:
     return [line.text for line in _comment_lines(text, suffix)]
 
 
-def _found_in(lines: Sequence[_CommentLine], *, anywhere: bool = False) -> list[_Found]:
+def _found_in(
+    lines: Sequence[_CommentLine], *, anywhere: bool = False, starts: Callable[[int], bool] | None = None
+) -> list[_Found]:
     """Returns the notices in a file's leading comments, or with `anywhere` in any of `lines`.
 
     A notice takes up the comment of its first copyright line, from the start of that comment or the end of the notice
     before it. The lines up to the start of a licence's text are its copyright lines. Its text ends at a line that ends
     a known licence, or where its block comment does if none does. Mozilla's licence block is a notice from its first
     line to its last. Another notice may follow, from a copyright line or a title above one. What comes after them,
-    such as a description of the file, is not a notice, unless `anywhere` says to look on.
+    such as a description of the file, is not a notice, unless `anywhere` says to look on. `starts` says by its index
+    which line of `lines` starts a notice, if not every copyright line and licence block does.
 
     Raises:
         NoticeError: If copyright lines are not followed by the text of a licence that ends as known licences end.
     """
+
+    def every_notice(at: int) -> bool:
+        return _starts_notice(lines[at].content)
+
+    starts = starts or every_notice
     found: list[_Found] = []
-    index = next((index for index, line in enumerate(lines) if _starts_notice(line.content)), None)
+    index = next((index for index in range(len(lines)) if starts(index)), None)
     floor = 0
     while index is not None:
         block = lines[index].block
@@ -383,7 +397,7 @@ def _found_in(lines: Sequence[_CommentLine], *, anywhere: bool = False) -> list[
             found.append(_Found(notice, lines[start].number, lines[end].number, tail=False))
         floor = end + 1
         if anywhere:
-            index = next((at for at in range(end + 1, len(lines)) if _starts_notice(lines[at].content)), None)
+            index = next((at for at in range(end + 1, len(lines)) if starts(at)), None)
         else:
             following = _next_paragraph(lines, end)
             index = _notice_start(lines, following) if following is not None else None
@@ -490,6 +504,120 @@ def notices_in(text: str, suffix: str) -> tuple[Notice, ...]:
     """
     lines = _comment_lines(text, suffix)
     return tuple(found.notice for found in _found_in(lines, anywhere=suffix in _XML_COMMENTS | _PLAIN_TEXT))
+
+
+# Reading the notices of other holders anywhere in a source file.
+
+# A copyright line that starts a notice of another holder in a source file's comments. A comment may list cases as
+# "(c) ...", so that form starts one only with a year.
+_OTHER_START = re.compile(r"^(?:Copyright\b|Portions (?:are )?Copyright\b|\([Cc]\) \d|©)")
+
+# A line that starts the text of a licence, which is a notice of its own where no copyright line is in its paragraph,
+# as a notice may only point at another project's files. A few of V8's files put their copyright line within the lines
+# of their licence, which is not such a notice.
+_LICENCE_ALONE = re.compile(
+    r"^(?:use of this source code is governed|redistribution and use|this (?:library|program|file) is free software|"
+    r"permission is hereby granted|permission to use, copy|licensed under|the contents of this file are subject|"
+    r"this code is licensed)",
+    re.IGNORECASE,
+)
+
+# Where the text of Chromium's licence starts within a line of a comment, after a sentence.
+_LICENCE_WITHIN = re.compile(r"(?<=\.) +(?=Use of this source code is governed)")
+
+
+def _source_comments(text: str) -> list[list[_CommentLine]]:
+    """Returns the runs of comments of a C-like source file, in line comments and block comments, each run up to a line
+    of code. A line of a comment goes on to the next where the text of Chromium's licence starts within it."""
+    runs: list[list[_CommentLine]] = [[]]
+    block = -1
+    in_block = False
+    for number, raw in enumerate(text.splitlines()):
+        line = raw.strip()
+        if in_block:
+            in_block = "*/" not in line
+            body = raw.split("*/")[0]
+            if body.lstrip().startswith("*"):
+                body = body.lstrip()[1:].removeprefix(" ")
+            runs[-1].append(_CommentLine(number, _unstarred(body), block, enclosed=True))
+            if _code_after(line):
+                runs.append([])
+        elif not line:
+            runs[-1].append(_CommentLine(number, "", -1, enclosed=False))
+        elif line.startswith("//"):
+            if not runs[-1] or runs[-1][-1].block == -1 or runs[-1][-1].enclosed:
+                block += 1
+            body = line.removeprefix("//").removeprefix(" ")
+            runs[-1].extend(_CommentLine(number, part, block, enclosed=False) for part in _LICENCE_WITHIN.split(body))
+        elif line.startswith("/*"):
+            block += 1
+            body = re.sub(r"^\*+ ?", "", line.removeprefix("/*"))
+            in_block = "*/" not in body
+            runs[-1].append(_CommentLine(number, _unstarred(body.split("*/")[0]), block, enclosed=True))
+            if _code_after(body):
+                runs.append([])
+        elif runs[-1]:
+            runs.append([])
+    return [run for run in runs if run]
+
+
+def other_notices(text: str, own: re.Pattern[str]) -> tuple[Notice, ...]:
+    """Returns the notices anywhere in the comments of a C-like source file: those of other holders than the ones that
+    `own` finds in a copyright line, and those of its own holders, so that the caller can tell which licence those are
+    under.
+
+    A file of Chromium's or V8's own code may keep the notice of code that came from elsewhere beside its own, or further
+    down, above the code it covers. Each run of comments up to a line of code is read on its own, as the notices that
+    ports start with are read, from each copyright line that names another holder, from Mozilla's licence block, from a
+    copyright line of an own holder that the text of a licence follows in its comment, and from the start of a licence's
+    text with no copyright line in its paragraph. A copyright line of an own holder that no licence follows, as
+    a file may say who adapted the code below, starts no notice.
+
+    Raises:
+        NoticeError: If a copyright line of another holder is not followed by the text of a licence that ends as known
+            ones do.
+    """
+    found: list[Notice] = []
+    for run in _source_comments(text):
+
+        def starts(at: int, run: Sequence[_CommentLine] = run) -> bool:
+            content = run[at].content
+            if _BLOCK_BEGIN.match(content):
+                return True
+            if _OTHER_START.match(content):
+                return not own.search(content) or any(
+                    _LICENCE_START.match(line.content) for line in _rest_of_comment(run, at)
+                )
+            if not _LICENCE_ALONE.match(content):
+                return False
+            paragraph = chain(
+                _rest_of_comment(run, at, back=True, paragraph=True), _rest_of_comment(run, at, paragraph=True)
+            )
+            if any(_starts_notice(line.content) for line in paragraph):
+                return False
+            # A line that only leads to a licence below a copyright line further down its comment starts no notice of
+            # its own: that copyright line does, with the line above it.
+            following = next(
+                (index for index, line in enumerate(_rest_of_comment(run, at), at + 1) if _starts_notice(line.content)),
+                None,
+            )
+            return following is None or _licence_end(run, at, following) is not None
+
+        found.extend(each.notice for each in _found_in(run, anywhere=True, starts=starts))
+    return tuple(found)
+
+
+def _rest_of_comment(
+    run: Sequence[_CommentLine], at: int, *, back: bool = False, paragraph: bool = False
+) -> Iterator[_CommentLine]:
+    """Yields the lines of the comment of a run's line after it, or with `back` before it, and with `paragraph` only
+    those up to an empty line."""
+    block = run[at].block
+    step = -1 if back else 1
+    index = at + step
+    while 0 <= index < len(run) and run[index].block == block != -1 and (run[index].content or not paragraph):
+        yield run[index]
+        index += step
 
 
 # Recording the notices of upstream files.
@@ -990,8 +1118,16 @@ def _ported_notices(ported: Iterable[PurePosixPath], root: Path = upstream.REPO)
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("record", help=f"rewrite {RECORD.name} from Chromium's source").add_argument(
+    record_command = commands.add_parser("record", help=f"rewrite {RECORD.name} from Chromium's source")
+    record_command.add_argument(
         "src", type=Path, help="Chromium's src at the Engine Release, such as chromium-<tag>/src"
+    )
+    record_command.add_argument(
+        "--notices",
+        type=Path,
+        nargs="+",
+        default=[],
+        help="parts that `tools.workspace.notices host` printed, whose notices in linked files name licences too",
     )
     commands.add_parser("check", help="say which port lacks a notice of its upstream files")
     commands.add_parser("write", help="put the missing notices into the ports")
@@ -1004,11 +1140,19 @@ def main(argv: Sequence[str] | None = None) -> int:
                 ported = sources(files)
                 paths = {path for paths in ported.values() for path in paths}
                 record = read_upstream(src, paths)
+                # tools/workspace/notices.py reads this module, so it is read only here.
+                from tools.workspace import notices
+
                 named = {
                     file
                     for notice in (*_ported_notices(ported), *(n for found in record.notices.values() for n in found))
                     for file in named_licence_files(notice.text)
                 }
+                try:
+                    texts = [path.read_text(encoding="utf-8") for path in (notices.NOTICES_FILE, *arguments.notices)]
+                    named |= notices.linked_licence_files(texts[0], texts[1:])
+                except (OSError, notices.NoticesError) as error:
+                    raise NoticeError(f"the notices in linked files: {error}") from None
                 record = replace(record, licences=read_licences(src, named))
                 RECORD.write_text(render_record(record), encoding="utf-8", newline="\n")
                 print(

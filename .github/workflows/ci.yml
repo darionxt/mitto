@@ -239,21 +239,22 @@ jobs:
         with:
           # As in the Python job.
           save-cache: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/main' }}
-      # tools/workspace holds the pin of the source export, so this key covers it too. The nightly run neither
-      # restores nor saves a cache.
+      # tools/workspace holds the pin of the source export, so this key covers it too, and the notices beside the
+      # library come from tools/workspace/notices.py and the parser of tools/upstream_notices.py. The nightly run
+      # neither restores nor saves a cache.
       - id: cached-library
         if: ${{ !inputs.from-nothing }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/native-core
-          key: native-core-${{ matrix.runner }}-${{ hashFiles('native/**', 'tools/workspace/**') }}
+          key: native-core-${{ matrix.runner }}-${{ hashFiles('native/**', 'tools/workspace/**', 'tools/upstream_notices.py') }}
       # The Runtime's Page program, from the same files as the library.
       - id: cached-runtime
         if: ${{ !inputs.from-nothing }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/runtime
-          key: runtime-${{ matrix.runner }}-${{ hashFiles('native/**', 'tools/workspace/**') }}
+          key: runtime-${{ matrix.runner }}-${{ hashFiles('native/**', 'tools/workspace/**', 'tools/upstream_notices.py') }}
       - id: tag
         run: echo "tag=$(cat tools/workspace/chromium_tag)" >> "$GITHUB_OUTPUT"
       # Over a build directory saved on another image, ninja can rerun every step, so on Windows and macOS the keys of
