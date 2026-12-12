@@ -84,6 +84,7 @@ class PageFetcher final : public Fetcher {
   void FetchSynchronously(FetchRequestData request,
                           base::TimeDelta timeout,
                           FetchClient& client) override;
+  void TakeFrameCacheMode(FetchRequestData& request) const override;
   bool HasFinishedResponse(std::string_view url) const override;
   void PrefetchDns(const GURL& url) override;
   void Preconnect(const GURL& url, bool allow_credentials) override;
@@ -107,10 +108,6 @@ class PageFetcher final : public Fetcher {
   // The Session's request for `data`, or nothing for one that takes more than
   // a frame holds, a Known Gap.
   static std::optional<PageRequest> ToPageRequest(FetchRequestData& data);
-
-  // Gives a document's request of the default cache mode its frame's, as
-  // Blink's ResourceFetcher does before it asks the cache.
-  void TakeFrameCacheMode(FetchRequestData& data) const;
 
   // Destroys request `number` and its client.
   void Finished(uint64_t number);

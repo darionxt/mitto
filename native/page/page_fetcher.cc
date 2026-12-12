@@ -479,7 +479,7 @@ PageFetcher::PageFetcher(PageRequests& requests,
                          ExecutionContext& context)
     : requests_(requests), kind_(kind), context_(&context) {}
 
-void PageFetcher::TakeFrameCacheMode(FetchRequestData& data) const {
+void PageFetcher::TakeFrameCacheMode(FetchRequestData& request) const {
   // PrepareResourceRequestForCacheAccess(): a request of the default mode
   // takes the one that FrameFetchContext::ResourceRequestCachePolicy() gives,
   // where a worker's FetchContext leaves the default. An EventSource's has
@@ -487,13 +487,14 @@ void PageFetcher::TakeFrameCacheMode(FetchRequestData& data) const {
   // fetcher is its window's.
   // Upstream: third_party/blink/renderer/platform/loader/fetch/resource_request_utils.cc
   ExecutionContext* const context = context_.Get();
-  if (data.cache_mode != FetchCacheMode::kDefault || kind_ != Kind::kDocument ||
-      !context || data.destination == FetchDestination::kEventSource ||
-      data.destination == FetchDestination::kFavicon) {
+  if (request.cache_mode != FetchCacheMode::kDefault ||
+      kind_ != Kind::kDocument || !context ||
+      request.destination == FetchDestination::kEventSource ||
+      request.destination == FetchDestination::kFavicon) {
     return;
   }
   if (FrameLoadsFromCache(static_cast<const Window&>(*context))) {
-    data.cache_mode = FetchCacheMode::kForceCache;
+    request.cache_mode = FetchCacheMode::kForceCache;
   }
 }
 

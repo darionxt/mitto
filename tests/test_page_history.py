@@ -1869,10 +1869,14 @@ def test_a_frame_s_traversal_takes_its_document_s_subresources_from_the_cache_un
         <script type=module src="/r?module"></script>
         <img src="/r?image">
         <script>
-          fetch('/r?fetch');
           fetch('/r?no-cache', {cache: 'no-cache'});
           const xhr = new XMLHttpRequest();
           xhr.open('GET', '/r?xhr');
+          // Once the responses that do not hold back the load event have come whole, for the cache to keep them.
+          window.done = Promise.all([
+            fetch('/r?fetch').then((response) => response.text()),
+            new Promise((resolve) => { xhr.onloadend = resolve; }),
+          ]);
           xhr.send();
           const sync = new XMLHttpRequest();
           sync.open('GET', '/r?sync-xhr', false);
@@ -1929,6 +1933,7 @@ def test_a_frame_s_traversal_takes_its_document_s_subresources_from_the_cache_un
             " document.body.append(frame);"
             " })"
         )
+        page.evaluate("frame.contentWindow.done.then(() => 0)")
         wait_for(dict.fromkeys(every, 1))
         assert asked() == dict.fromkeys(every, 1)
         page.evaluate(
@@ -1940,7 +1945,7 @@ def test_a_frame_s_traversal_takes_its_document_s_subresources_from_the_cache_un
         page.evaluate(
             "new Promise(resolve => { frame.addEventListener('load', resolve, {once: true}); history.back(); })"
         )
-        assert page.evaluate("frame.contentWindow.location.pathname") == "/f0"
+        assert page.evaluate("frame.contentWindow.done.then(() => frame.contentWindow.location.pathname)") == "/f0"
         wait_for(dict.fromkeys(asked_again, 2))
     # Until its load event, the document that the traversal loaded takes force-cache for each request of the default
     # mode, and so do the frames of its process under it, as Blink's DetermineFrameCacheMode() gives them, which the
