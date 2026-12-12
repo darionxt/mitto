@@ -15189,6 +15189,7 @@ Files:
   native/page/session_history.h
   native/page/session_indexed_db.cc
   native/page/session_indexed_db.h
+  native/page_host.cc
 
 Copyright (C) 2007, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2007 Apple Inc. All rights reserved.
@@ -15629,6 +15630,7 @@ Copyright (C) 2009, 2011 Google Inc. All Rights Reserved.
 Copyright (C) 2007, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2011, 2012 Apple Inc.
     All rights reserved.
+Copyright (C) 2009 Torch Mobile, Inc.
 Copyright (C) 2009 Apple Inc. All rights reserved.
 Copyright (C) 2005, 2006 Apple Computer, Inc.  All rights reserved.
     2010 Dirk Schulze <krit@webkit.org>

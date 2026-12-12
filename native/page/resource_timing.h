@@ -108,8 +108,9 @@ ResourceTimingInfo CreateResourceTimingInfo(base::TimeTicks start_time,
                                             const PageResponseStarted* response,
                                             base::TimeTicks response_end);
 
-// What the end of a request adds: the sizes of its body, and the cache's
-// state, which Blink takes from the bytes it received in all.
+// The sizes of a request's body, and the cache's state, which Blink takes
+// from the bytes it had received, headers included: in all at its end, or by
+// its response's start for a load that failed before that end.
 void SetResourceTimingSizes(ResourceTimingInfo& info,
                             const PageResponseStarted& response,
                             int64_t encoded_body_size,

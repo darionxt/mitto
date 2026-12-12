@@ -1,0 +1,9 @@
+{
+ "chrome": "157.0.8103.79",
+ "cases": {
+  "fetch-whole": {"status": 200, "text": "\"the body of a small response\"", "later_entry": ["/r.json", "fetch", 0, 30, 30, 200, "cache"], "requests": 1},
+  "fetch-held": {"status": 200, "cut_off": 1, "text": "\"the body of a small response\"", "later_entry": ["/r.json", "fetch", 330, 30, 30, 200, ""], "requests": 2},
+  "xhr-whole": {"status": 200, "text": "\"the body of a small response\"", "later_entry": ["/r.json", "fetch", 0, 30, 30, 200, "cache"], "requests": 1},
+  "xhr-held": {"status": 200, "cut_off": 1, "text": "\"the body of a small response\"", "later_entry": ["/r.json", "fetch", 330, 30, 30, 200, ""], "requests": 2}
+ }
+}

@@ -1,0 +1,19 @@
+{
+ "chrome": "Chrome/157.0.8103.79",
+ "cases": {
+  "image-png-whole": {"ends": ["load"], "requests": 1},
+  "image-png-held": {"ends_while_held": [null], "width_while_held": 0, "ends": ["load"], "requests": 1},
+  "image-text-whole": {"ends": ["error"], "requests": 1},
+  "image-text-held": {"ends_while_held": [null], "width_while_held": 0, "ends": ["error"], "requests": 1},
+  "image-text-typed-whole": {"ends": ["error"], "requests": 1},
+  "image-text-typed-held": {"ends_while_held": ["error"], "width_while_held": 0, "ends": ["error"], "requests": 1},
+  "worker-whole": {"ends": ["message"], "requests": 1},
+  "worker-held": {"ends_while_held": [null], "ends": ["message"], "requests": 1},
+  "worker-404-whole": {"ends": ["error"], "requests": 1},
+  "worker-404-held": {"ends_while_held": ["error"], "ends": ["error"], "requests": 1},
+  "module-worker-import-404-whole": {"ends": ["error"], "requests": 1},
+  "module-worker-import-404-held": {"ends_while_held": [null], "ends": ["error"], "requests": 1},
+  "module-worker-import-404-typed-whole": {"ends": ["error"], "requests": 1},
+  "module-worker-import-404-typed-held": {"ends_while_held": ["error"], "ends": ["error"], "requests": 1}
+ }
+}

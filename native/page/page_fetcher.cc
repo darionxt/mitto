@@ -321,6 +321,11 @@ class PageFetcher::Request final : public PageRequests::Client,
     // Destroys this.
     fetcher_->Finished(number_);
   }
+  void CountNoBodyInEntry() override {
+    if (!stopped_) {
+      fetcher_->requests_->CountNoBodyInEntry(number_);
+    }
+  }
   void SendDeferred() override {
     fetcher_->requests_->SendDeferred(number_);
     // Destroys this.

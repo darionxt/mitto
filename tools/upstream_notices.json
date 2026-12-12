@@ -1331,6 +1331,7 @@
 "module_tree_linker_registry.cc":[["0a940c1a","Copyright 2017 The Chromium Authors"]]
 },
 "third_party/blink/renderer/core/loader/resource":{
+"font_resource.cc":[["69563e15","Copyright (C) 2006, 2007, 2008 Apple Inc. All rights reserved.","Copyright (C) 2009 Torch Mobile, Inc."]],
 "image_resource.cc":[["874c456c","Copyright (C) 1998 Lars Knoll (knoll@mpi-hd.mpg.de)","Copyright (C) 2001 Dirk Mueller (mueller@kde.org)","Copyright (C) 2002 Waldo Bastian (bastian@kde.org)","Copyright (C) 2006 Samuel Weinig (sam.weinig@gmail.com)","Copyright (C) 2004, 2005, 2006, 2007 Apple Inc. All rights reserved."]],
 "script_resource.cc":[["874c456c","Copyright (C) 1998 Lars Knoll (knoll@mpi-hd.mpg.de)","Copyright (C) 2001 Dirk Mueller (mueller@kde.org)","Copyright (C) 2002 Waldo Bastian (bastian@kde.org)","Copyright (C) 2006 Samuel Weinig (sam.weinig@gmail.com)","Copyright (C) 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved."]],
 "svg_document_resource.cc":[["0a940c1a","Copyright 2024 The Chromium Authors"]],

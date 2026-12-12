@@ -183,6 +183,13 @@ void PageRequests::DropResourceTimingUnlessFailed(uint64_t number) {
   }
 }
 
+void PageRequests::CountNoBodyInEntry(uint64_t number) {
+  const auto found = open_.find(number);
+  if (found != open_.end() && found->second.timed) {
+    found->second.timed->counts_no_body = true;
+  }
+}
+
 uint64_t PageRequests::StartWorkerScript(PageRequest request,
                                          Client& client,
                                          std::string_view entry_url) {
@@ -525,9 +532,17 @@ void PageRequests::AddResourceTiming(Timed& timed,
     if (info.allow_timing_details) {
       info.last_redirect_end_time = TicksOf(response->last_redirect_end);
     }
-    if (ended) {
+    // Blink's response has the sizes of its body once the load has finished
+    // or failed on its way, and only its head's cache state when the load
+    // failed before that, as a cancelled one does, or one that its status
+    // failed as the response came.
+    if (ended && !timed.counts_no_body) {
       SetResourceTimingSizes(info, *response, ended->encoded_body_size,
                              ended->received_bytes, timed.decoded_body_size);
+    } else {
+      SetResourceTimingSizes(info, *response, /*encoded_body_size=*/0,
+                             response->received_bytes,
+                             /*decoded_body_size=*/0);
     }
   }
   info.render_blocking_status = timed.render_blocking;

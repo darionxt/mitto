@@ -31,6 +31,8 @@
 //
 // Copyright (C) 2006, 2008 Apple Inc. All rights reserved.
 // Copyright (C) 2009 Google Inc. All rights reserved.
+// Copyright (C) 2006, 2007, 2008 Apple Inc. All rights reserved.
+// Copyright (C) 2009 Torch Mobile, Inc.
 //
 // Redistribution and use in source and binary forms, with or without
 // modification, are permitted provided that the following conditions
@@ -64,6 +66,7 @@
 // Upstream: third_party/blink/renderer/core/loader/resource/svg_document_resource.cc
 // Upstream: third_party/blink/renderer/core/loader/preload_helper.cc
 // Upstream: third_party/blink/renderer/core/loader/resource/script_resource.cc
+// Upstream: third_party/blink/renderer/core/loader/resource/font_resource.cc
 // Upstream: third_party/blink/renderer/bindings/core/v8/script_streamer.cc
 
 #ifndef MITTO_DOM_RESOURCE_H_
@@ -95,6 +98,11 @@ class ResourceFetcher;
 // name: what a request that an access check refuses ends with, or that one of
 // its redirects does, as ResourceError::CancelledDueToAccessCheckError().
 inline constexpr int kBlockedByClient = -20;
+
+// net::ERR_HTTP_RESPONSE_CODE_FAILURE, which the Page program cannot name
+// either: what a load that its response's status fails ends with, as
+// ResourceError::HttpError().
+inline constexpr int kHttpResponseCodeFailure = -379;
 
 // Blink's ResourceType, of those a Page fetches through its ResourceFetcher.
 enum class ResourceType {
@@ -258,6 +266,21 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   // and a text track, where ResourceLoader::DidReceiveResponse() fails any
   // other's load.
   bool ShouldIgnoreHTTPStatusCodeErrors() const;
+  // Whether its response's status fails its load, as
+  // ResourceLoader::DidReceiveResponse() fails it once the response reaches
+  // Blink: one of 400 or more, of a resource that does not ignore it.
+  bool StatusFailsLoad() const;
+  // Whether the BackgroundResponseProcessor of a document's
+  // BackgroundURLLoader keeps its response from Blink until all of its body
+  // has come: BackgroundFontProcessor a font's, and
+  // BackgroundResourceScriptStreamer a script's while V8 streams it.
+  bool ProcessorHoldsResponse() const;
+  // Whether the streamer takes it as a module, whose response it takes only
+  // with a JavaScript MIME type, as ScriptTypeForStreamingTask() decides when
+  // its load starts.
+  void SetStreamsAsModule(bool streams_as_module) {
+    streams_as_module_ = streams_as_module;
+  }
   // Whether its stale revalidation has started, which it has at most once,
   // and what sends it, once the response of a load that allowed a stale
   // response has started.
@@ -300,9 +323,9 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   void Finish(int net_error);
 
  private:
-  // Whether BackgroundResourceScriptStreamer keeps its response from Blink
-  // until all of its body has come, as it does while V8 streams the script.
-  bool StreamerHoldsResponse() const;
+  // BackgroundJSStreamManager::TryStartStreaming(), once the first 4 bytes of
+  // the body have come: whether V8 streams the script in its encoding.
+  bool StreamerTakesEncoding() const;
 
   const ResourceType type_;
   const GURL url_;
@@ -324,6 +347,9 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   FetchReferrerPolicy referrer_policy_ = FetchReferrerPolicy::kDefault;
   bool is_unused_preload_ = false;
   bool is_link_preload_ = false;
+  bool streams_as_module_ = false;
+  // StreamerTakesEncoding() of a script, which the streamer asks once.
+  std::optional<bool> streamer_takes_encoding_;
   bool skips_service_worker_ = false;
   bool in_memory_cache_ = true;
   uint64_t last_asked_ = 0;

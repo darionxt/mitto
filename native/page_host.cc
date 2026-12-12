@@ -63,6 +63,33 @@
 // OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright (C) 2006, 2007, 2010, 2011 Apple Inc. All rights reserved.
+//           (C) 2007 Graham Dennis (graham.dennis@gmail.com)
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+//
+// 1.  Redistributions of source code must retain the above copyright
+//     notice, this list of conditions and the following disclaimer.
+// 2.  Redistributions in binary form must reproduce the above copyright
+//     notice, this list of conditions and the following disclaimer in the
+//     documentation and/or other materials provided with the distribution.
+// 3.  Neither the name of Apple Computer, Inc. ("Apple") nor the names of
+//     its contributors may be used to endorse or promote products derived
+//     from this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE AND ITS CONTRIBUTORS "AS IS" AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+// WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+// DISCLAIMED. IN NO EVENT SHALL APPLE OR ITS CONTRIBUTORS BE LIABLE FOR ANY
+// DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+// (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+// LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+// ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
+// THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "mitto/page_host.h"
 
@@ -1220,13 +1247,16 @@ bool SandboxesOrigin(std::string_view headers) {
 }
 
 // URLLoader's ShouldSniffContent() for a request that asks for
-// kURLLoadOptionSniffMimeType, as a navigation and all of Blink's but a fetch()
-// do: Chrome's network service holds back a
-// response whose MIME type net::ShouldSniffMimeType() would sniff, such as
-// text/plain or none, unless the first value of X-Content-Type-Options is
-// nosniff.
+// kURLLoadOptionSniffMimeType, as a navigation and every request of Blink's
+// URLLoader but a fetch()'s do, and a dedicated worker's own script, which the
+// browser's WorkerScriptFetcher loads, does not (FetchChecks::sniffs): Chrome's
+// network service holds back a response whose MIME type
+// net::ShouldSniffMimeType() would sniff, such as text/plain or none, until
+// sniffing ends, unless the first value of X-Content-Type-Options is nosniff.
 // Upstream: services/network/url_loader.cc
 // Upstream: net/base/mime_sniffer.cc
+// Upstream: third_party/blink/renderer/platform/loader/fetch/resource_loader.cc
+// Upstream: content/browser/worker_host/worker_script_fetcher.cc
 bool ShouldSniffContent(const RequestEvent& event,
                         const std::string& mime_type) {
   if (const std::optional<std::string> options =
@@ -3106,10 +3136,12 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
       .browser_follows_redirects = asked.keepalive && !context.is_worker,
       .is_navigation = is_navigation,
       .top_level = top_level,
-      // Of what a Page asks for beside navigations, only the response of an
-      // XHR shows a script that it was held back, and Blink has no fetch()
-      // sniffed.
-      .sniffs = asked.kind == PageRequestKind::kXhr,
+      // Blink's URLLoader asks for kURLLoadOptionSniffMimeType for every
+      // request but a fetch()'s, a module of a worker's graph's too, and the
+      // browser's WorkerScriptFetcher for no dedicated worker's own script
+      // (ShouldSniffContent()).
+      .sniffs = asked.kind != PageRequestKind::kFetch &&
+                (asked.kind != PageRequestKind::kWorker || outside_settings),
       .empty_destination = asked.kind == PageRequestKind::kFetch ||
                            asked.kind == PageRequestKind::kBeacon ||
                            asked.kind == PageRequestKind::kPing ||
@@ -3327,7 +3359,13 @@ void PageHost::OnCancel(uint64_t number) {
   if (found->second->keeps_document()) {
     return;
   }
-  // The Request abandons its job as it goes.
+  // Its job reads what has come of the body before it ends, as Chrome's
+  // network service, whose URLLoader reads on into the body's pipe from the
+  // moment the response starts, has read it when the renderer lets the
+  // URLLoader go: a body that has all come reaches the HTTP cache whole, and
+  // one that is still coming is cut off
+  // (RunningRequest::AbandonAfterReading()).
+  found->second->AbandonAfterReading();
   requests_.erase(found);
   PageResponseEnded ended;
   ended.number = number;
@@ -3712,6 +3750,22 @@ void PageHost::FinishOrbSniffing(
     return;
   }
   request.EndOrb();
+  // URLLoader sends the response once neither ORB nor the MIME type's
+  // sniffing needs more of the body, so one that ORB allows waits on for the
+  // MIME type's, which goes on from what ORB has read.
+  if (request.checks().sniffs) {
+    if (std::string mime_type = MimeTypeOf(sniffing.response);
+        ShouldSniffContent(sniffing.response, mime_type)) {
+      request.HoldForSniffing(std::move(sniffing.response),
+                              std::move(mime_type));
+      if (request.Sniff(base::as_byte_span(sniffing.body), finished)) {
+        FinishSniffing(request);
+      } else {
+        request.ReadIfCredited();
+      }
+      return;
+    }
+  }
   if (StartResponse(request, sniffing.response) && channel_ &&
       !sniffing.body.empty()) {
     channel_->Send(EncodeResponseBody(request.number(), sniffing.body));

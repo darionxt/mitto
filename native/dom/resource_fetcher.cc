@@ -61,10 +61,12 @@
 #include <utility>
 #include <vector>
 
+#include "base/auto_reset.h"
 #include "base/functional/bind.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
 #include "base/notreached.h"
+#include "base/strings/string_util.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/bindings/runtime_features.h"
@@ -325,6 +327,17 @@ class ResourceFetcher::ResourceLoader final : public FetchClient {
       return;
     }
     resource_->ResponseReceived(head, std::move(mime_type));
+    // ResourceLoader::DidReceiveResponseInternal(): a status of 400 or more
+    // fails a resource that does not ignore it, as the response reaches
+    // Blink, which is now unless a background processor holds it, and the
+    // entry counts none of the body, whose length Blink's response then never
+    // gets.
+    if (resource_->StatusFailsLoad()) {
+      controller_->CountNoBodyInEntry();
+      if (!resource_->ProcessorHoldsResponse()) {
+        Fail(kHttpResponseCodeFailure);
+      }
+    }
   }
   bool IsUnusedPreload() const override { return resource_->IsUnusedPreload(); }
   void OnStaleRevalidator(StaleRevalidator revalidator) override {
@@ -337,9 +350,9 @@ class ResourceFetcher::ResourceLoader final : public FetchClient {
     // fresh the response is by now, which a response of max-age=0 never is.
     // A status of 400 or more that the resource does not ignore never gets
     // there: ResourceLoader::DidReceiveResponse() fails the load, whose
-    // HandleLoaderError() sends none.
-    if (resource_->HttpStatus() >= 400 &&
-        !resource_->ShouldIgnoreHTTPStatusCodeErrors()) {
+    // HandleLoaderError() sends none, also once a streamed script's response
+    // reaches Blink with all of its body.
+    if (resource_->StatusFailsLoad()) {
       return;
     }
     if (ResourceFetcher* const fetcher = fetcher_.Get()) {
@@ -350,6 +363,11 @@ class ResourceFetcher::ResourceLoader final : public FetchClient {
     resource_->AppendData(bytes);
     // A resource's body is taken as it comes.
     controller_->TookBody(bytes.size());
+    // The streamer lets the response go to Blink once the start of the body
+    // shows an encoding that V8 does not stream, and Blink fails it then.
+    if (resource_->StatusFailsLoad() && !resource_->ProcessorHoldsResponse()) {
+      Fail(kHttpResponseCodeFailure);
+    }
   }
   void OnResponseEnded(int net_error) override {
     resource_->SetCancelLoad(base::OnceClosure());
@@ -380,13 +398,11 @@ class ResourceFetcher::ResourceLoader final : public FetchClient {
   }
 
  private:
-  // HandleError() of a response that the check blocked: the request ends,
-  // which destroys this, and the resource fails.
+  // A response that the check blocked: the console's error, then the load
+  // fails as ResourceError::CancelledDueToAccessCheckError(), ERR_ABORTED.
   void FailNosniffStyle(const FetchResponseHead& head,
                         const std::string& mime_type) {
-    const cppgc::Persistent<Resource> resource = resource_;
-    ResourceFetcher* const fetcher = fetcher_.Get();
-    if (fetcher) {
+    if (ResourceFetcher* const fetcher = fetcher_.Get()) {
       Document* const document = fetcher->document_.Get();
       if (Window* const window = document ? document->DefaultView() : nullptr) {
         window->AddConsoleMessage(
@@ -397,10 +413,18 @@ class ResourceFetcher::ResourceLoader final : public FetchClient {
                 "checking is enabled.");
       }
     }
+    Fail(kAborted);
+  }
+
+  // HandleError(), under a call to this from the fetch: the request ends,
+  // which destroys this once that call has returned, before the body that is
+  // still to come, and the resource fails with `net_error`.
+  void Fail(int net_error) {
+    const cppgc::Persistent<Resource> resource = resource_;
+    ResourceFetcher* const fetcher = fetcher_.Get();
     resource->SetCancelLoad(base::OnceClosure());
     Cancel();
-    // ResourceError::CancelledDueToAccessCheckError(): ERR_ABORTED.
-    resource->Finish(kAborted);
+    resource->Finish(net_error);
     if (fetcher) {
       fetcher->LoadFinished(*resource);
     }
@@ -781,7 +805,6 @@ Resource* ResourceFetcher::RequestUpgradedResource(
     existing = CachedResource(params.url, params.type);
   }
   if (existing && CanUse(*existing, params)) {
-    const bool matches_preload = existing->IsUnusedPreload();
     if (existing->IsUnusedPreload() && !params.is_link_preload) {
       // A speculative preload takes it and leaves it unused, as
       // MatchPreload() returns it before it marks it.
@@ -801,15 +824,10 @@ Resource* ResourceFetcher::RequestUpgradedResource(
       existing->SetIsLinkPreload(true);
     }
     // RevalidationPolicy::kUse: a resource whose response has gone stale,
-    // though stale-while-revalidate lets it be used, is revalidated. Blink's
-    // load fails at a status of 400 or more that the resource does not
-    // ignore, as ResourceLoader::DidReceiveResponse() has it, and its memory
-    // cache then loads it again, where a Page's load still reads the body;
-    // a preload that failed so stays one that a request takes, and
-    // revalidates.
-    if (existing->ShouldRevalidateStaleResponse() &&
-        (matches_preload || existing->HttpStatus() < 400 ||
-         existing->ShouldIgnoreHTTPStatusCodeErrors())) {
+    // though stale-while-revalidate lets it be used, is revalidated. A load
+    // that a status of 400 or more failed is loaded again, but a preload that
+    // failed so stays one that a request takes, and revalidates.
+    if (existing->ShouldRevalidateStaleResponse()) {
       ScheduleStaleRevalidate(*existing);
     }
     existing->SetLastAsked(++asks_);
@@ -937,20 +955,24 @@ void ResourceFetcher::StartLoad(Resource& resource,
     }
     blob = PublicUrlManager::Resolve(*document_->DefaultView(), params.url);
   }
+  const base::AutoReset<std::optional<ResourceLoadScheduler::ClientId>>
+      starting(&starting_load_, id);
   scheduler_.Request(
       id,
       base::BindOnce(
           [](const cppgc::WeakPersistent<ResourceFetcher>& self,
+             ResourceLoadScheduler::ClientId id,
              const cppgc::Persistent<Resource>& resource,
              FetchRequestData request,
              std::optional<BlobUrlRegistry::Entry> blob,
              std::unique_ptr<ResourceLoader> loader) {
             if (self) {
               self->RunLoad(*resource, std::move(request), std::move(blob),
-                            std::move(loader));
+                            std::move(loader),
+                            /*queued=*/self->starting_load_ != id);
             }
           },
-          cppgc::WeakPersistent<ResourceFetcher>(this),
+          cppgc::WeakPersistent<ResourceFetcher>(this), id,
           cppgc::Persistent<Resource>(&resource), std::move(request),
           std::move(blob), std::move(loader)),
       params.url.SchemeIsHTTPOrHTTPS()
@@ -962,10 +984,21 @@ void ResourceFetcher::StartLoad(Resource& resource,
 void ResourceFetcher::RunLoad(Resource& resource,
                               FetchRequestData request,
                               std::optional<BlobUrlRegistry::Entry> blob,
-                              std::unique_ptr<ResourceLoader> loader) {
+                              std::unique_ptr<ResourceLoader> loader,
+                              bool queued) {
   Document* const document = document_.Get();
   Window* const window = document ? document->DefaultView() : nullptr;
   const GURL url(request.url);
+  // ScriptTypeForStreamingTask(), as ResourceLoader::RequestAsynchronously()
+  // makes the streamer's factory: a module's, or a preload's that nothing has
+  // taken yet, of a URL whose path ends in .mjs (https://crbug.com/1178198).
+  // ResourceFetcher::RequestResource() marks a preload only once StartLoad()
+  // returns, so only one whose load the scheduler queued is one by now.
+  resource.SetStreamsAsModule(
+      request.is_module ||
+      (queued && resource.IsUnusedPreload() &&
+       base::EndsWith(url.path(), ".mjs",
+                      base::CompareCase::INSENSITIVE_ASCII)));
   if (window && window->HasContext() && url.SchemeIsBlob()) {
     // The browser's BlobURLLoader answers it from the blob, with no request,
     // and one of another origin fails, as the browser's partition check

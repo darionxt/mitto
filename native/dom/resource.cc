@@ -31,6 +31,8 @@
 //
 // Copyright (C) 2006, 2008 Apple Inc. All rights reserved.
 // Copyright (C) 2009 Google Inc. All rights reserved.
+// Copyright (C) 2006, 2007, 2008 Apple Inc. All rights reserved.
+// Copyright (C) 2009 Torch Mobile, Inc.
 //
 // Redistribution and use in source and binary forms, with or without
 // modification, are permitted provided that the following conditions
@@ -76,16 +78,15 @@
 #include "mitto/encoding/text_resource_decoder.h"
 #include "mitto/encoding/text_resource_decoder_builder.h"
 #include "mitto/header_rules.h"
+#include "mitto/mime_types.h"
 #include "v8/include/v8-isolate.h"
 
 namespace mitto {
 namespace {
 
-// What a request's network error would be named if the Page program, with no
-// //net, could name it: a response of an error status that a resource does
-// not ignore fails as ResourceError::HttpError(),
-// net::ERR_HTTP_RESPONSE_CODE_FAILURE.
-constexpr int kHttpResponseCodeFailure = -379;
+// kMaximumLengthOfBOM: how much of a script's body the streamer waits for,
+// which may hold a byte order mark.
+constexpr size_t kMaximumLengthOfBom = 4;
 
 // Whether `feature` is on for the Page, or on, its setting for stable, with
 // no isolate that has the bindings' data.
@@ -270,22 +271,40 @@ bool Resource::ShouldIgnoreHTTPStatusCodeErrors() const {
          type_ == ResourceType::kTextTrack;
 }
 
-bool Resource::StreamerHoldsResponse() const {
-  // ScriptResource streams a script of an http: or https: URL alone, which a
-  // document's BackgroundURLLoader loads, and its streamer then waits for the
-  // first 4 bytes of the body, which may hold a byte order mark.
-  constexpr size_t kMaximumLengthOfBom = 4;
-  if (type_ != ResourceType::kScript || !url_.SchemeIsHTTPOrHTTPS()) {
+bool Resource::StatusFailsLoad() const {
+  return response_.status >= 400 && !ShouldIgnoreHTTPStatusCodeErrors();
+}
+
+bool Resource::ProcessorHoldsResponse() const {
+  // A document's BackgroundURLLoader loads a resource of an http: or https:
+  // URL, which alone has a status to fail it.
+  if (!url_.SchemeIsHTTPOrHTTPS()) {
     return false;
   }
-  if (body_.size() < kMaximumLengthOfBom) {
+  // FontResource::BackgroundFontProcessor drains all of the body before the
+  // response goes to Blink.
+  if (type_ == ResourceType::kFont) {
     return true;
   }
-  // BackgroundJSStreamManager: the encoding of its request, unless its
-  // response's charset or a byte order mark names another, as the script's
-  // decoder takes them, and ScriptStreamer::ConvertEncoding() streams only
-  // UTF-8 and windows-1252, which ISO-8859-1 and US-ASCII name too. For any
-  // other, the streamer lets the response go to Blink while the body loads.
+  if (type_ != ResourceType::kScript) {
+    return false;
+  }
+  // BackgroundProcessor::MaybeStartProcessingResponse(): a module script's
+  // response whose MIME type is no JavaScript one goes to Blink at once.
+  if (streams_as_module_ && !IsSupportedJavaScriptMimeType(mime_type_)) {
+    return false;
+  }
+  // ScriptResource's streamer waits for the first 4 bytes of the body, and
+  // then lets a response of an encoding that V8 does not stream go to Blink
+  // while the body loads.
+  return streamer_takes_encoding_.value_or(true);
+}
+
+bool Resource::StreamerTakesEncoding() const {
+  // The encoding of its request, unless its response's charset or a byte
+  // order mark names another, as the script's decoder takes them, and
+  // ScriptStreamer::ConvertEncoding() streams only UTF-8 and windows-1252,
+  // which ISO-8859-1 and US-ASCII name too.
   const std::unique_ptr<TextResourceDecoder> decoder =
       BuildClassicScriptDecoder(
           charset_,
@@ -297,9 +316,9 @@ bool Resource::StreamerHoldsResponse() const {
 }
 
 bool Resource::ShouldRevalidateStaleResponse() const {
-  // A streamed script's response reaches Blink only once all of its body has,
-  // so one that still loads has none to go by.
-  if (IsLoading() && StreamerHoldsResponse()) {
+  // A streamed script's or a font's response reaches Blink only once all of
+  // its body has, so one that still loads has none to go by.
+  if (IsLoading() && ProcessorHoldsResponse()) {
     return false;
   }
   const CacheControlDirectives cache_control = ParseCacheControlDirectives(
@@ -319,6 +338,10 @@ void Resource::AppendData(const std::string& bytes) {
   if (type_ != ResourceType::kTextTrack) {
     body_ += bytes;
   }
+  if (type_ == ResourceType::kScript && !streamer_takes_encoding_ &&
+      body_.size() >= kMaximumLengthOfBom) {
+    streamer_takes_encoding_ = StreamerTakesEncoding();
+  }
   for (ResourceClient* client : clients_.ToVector()) {
     if (client) {
       client->DataReceived(*this);
@@ -330,10 +353,10 @@ void Resource::Finish(int net_error) {
   if (!IsLoading()) {
     return;
   }
-  // ResourceLoader::DidReceiveResponse(): a status of 400 or more fails a
-  // resource that does not ignore it.
-  if (!net_error && response_.status >= 400 &&
-      !ShouldIgnoreHTTPStatusCodeErrors()) {
+  // ResourceLoader::DidReceiveResponse(), for a resource whose head a
+  // background processor held until all of its body had come: a status of
+  // 400 or more fails a resource that does not ignore it.
+  if (!net_error && StatusFailsLoad()) {
     net_error = kHttpResponseCodeFailure;
   }
   // Resource::CheckResourceIntegrity(), of Resource::Data(), which a fetch
