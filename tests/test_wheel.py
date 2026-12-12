@@ -4,9 +4,9 @@ Tests of the tag read made-up headers. Tests of the build run hatchling on this 
 compile a stub with cc, and are skipped when there is no C compiler and on Windows, whose DLL and PDB are made up instead.
 Those that take the built_wheel fixture check a wheel of the real native core, named in MITTO_WHEEL, and the package
 installed from it. The test of its notices also needs
-what the library links, which `python -m tools.workspace.notices host` prints from the library's build, in
-MITTO_HOST_NOTICES, and the test of the Page program's what it links, which `host --page-program` prints from the
-Runtime's build, in MITTO_PAGE_NOTICES. A wheel of the real native core holds the Page program only where MITTO_PAGE_PROGRAM names the one
+what the library links, its projects and the notices in the files of Chromium and V8 that it links, which
+`python -m tools.workspace.notices host` prints from the library's build, in MITTO_HOST_NOTICES, and the test of the Page
+program's what it links, which `host --page-program` prints from the Runtime's build, in MITTO_PAGE_NOTICES. A wheel of the real native core holds the Page program only where MITTO_PAGE_PROGRAM names the one
 installed from it, as in CI. The release workflow names none, so its wheels must hold none.
 """
 
@@ -889,15 +889,17 @@ def test_the_wheel_holds_a_page_program_only_if_the_tests_run_the_installed_one(
 @pytest.mark.parametrize(
     ("binary", "variable"), [(notices.LIBRARY, HOST_NOTICES_ENV_VAR), (notices.PAGE_PROGRAM, PAGE_NOTICES_ENV_VAR)]
 )
-def test_the_wheel_holds_the_notice_of_every_project_each_binary_links(
+def test_the_wheel_holds_the_notice_of_every_project_and_file_each_binary_links(
     built_wheel: Path, binary: str, variable: str
 ) -> None:
     value = os.environ.get(variable)
     if not value:
         pytest.skip(f"nothing says what the {binary} links; set {variable} to run this test")
-    linked = notices.parse(Path(value).read_text(encoding="utf-8"))
+    text = Path(value).read_text(encoding="utf-8")
+    linked, in_files = notices.parse(text), notices.parse_linked(text)
     part = (binary, export.current_host().name)
-    in_wheel = notices.parse(licence_files_of(built_wheel)[notices.NOTICES_FILE.name].decode())
+    wheel_text = licence_files_of(built_wheel)[notices.NOTICES_FILE.name].decode()
 
-    assert notices.part_of(linked) == part
-    assert notices.differences(in_wheel, part, linked) == []
+    assert notices.part_of(linked, in_files) == part
+    assert notices.differences(notices.parse(wheel_text), part, linked) == []
+    assert notices.linked_differences(notices.parse_linked(wheel_text), part, in_files) == []
