@@ -24,9 +24,10 @@ page's console lines, which a worker's lines are among. Those eight were recorde
 protocol, which can change what a same-text child change does; their console lines come from Chrome's log, at the level
 that the DevTools records give the same lines. The violation of a page that navigates itself to a javascript: URL names
 no place where its parser has ended its pump, and the parser's place where it has yielded, as on a busy machine, which
-Chrome for Testing gave now and then for the same page. Three more cases slow its script past the parser's budget, so
-that the parser always yields, as Chrome's did each time: two in the body, and one in the head right before the body,
-where Chrome's parser first looks at the clock after the token that follows the one that made the body.
+Chrome for Testing gave now and then for the same page. Four more cases slow its script past the parser's budget, so
+that the parser always yields, as Chrome's did each time: two in the body, one in the head right before the body, where
+Chrome's parser first looks at the clock after the token that follows the one that made the body, and one followed by
+an element that removes the body as it is inserted, after which Chrome's parser still yields.
 """
 
 from __future__ import annotations

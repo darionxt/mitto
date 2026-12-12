@@ -290,6 +290,9 @@ class DocumentParser final : public cppgc::GarbageCollected<DocumentParser> {
   // Whether the pump that runs now yields here: once the document has a body,
   // when its budget has run out.
   bool ShouldYield();
+  // Whether the budget of the pump that runs now has run out where it is not
+  // paused, which says that it yields.
+  bool BudgetRanOut();
   // What the tree asks after each token: whether the pump yields there, which
   // it asks after the first token that follows a script and begins with a
   // body in the document.

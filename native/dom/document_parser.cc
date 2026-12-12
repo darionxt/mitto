@@ -657,7 +657,11 @@ bool DocumentParser::PumpTokenizer() {
 }
 
 bool DocumentParser::ShouldYield() {
-  if (!pump_budget_ || IsPaused() || !document_->Body()) {
+  return pump_budget_ && document_->Body() && BudgetRanOut();
+}
+
+bool DocumentParser::BudgetRanOut() {
+  if (IsPaused()) {
     return false;
   }
   pump_budget_->should_yield =
@@ -667,7 +671,8 @@ bool DocumentParser::ShouldYield() {
 
 // Blink's pump yields only once it has exited the header, which it marks as a
 // token begins with a body in the document: so after a script in the head, it
-// first looks after the token that follows the one that made the body.
+// first looks after the token that follows the one that made the body, and it
+// yields even if that token took the body away.
 bool DocumentParser::ShouldYieldAfterToken() {
   if (!pump_budget_ || !pump_budget_->check_after_next_token) {
     return false;
@@ -677,7 +682,7 @@ bool DocumentParser::ShouldYieldAfterToken() {
     return false;
   }
   pump_budget_->check_after_next_token = false;
-  return ShouldYield();
+  return BudgetRanOut();
 }
 
 void DocumentParser::CheckIfBlockingStylesheetAdded() {
