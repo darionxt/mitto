@@ -2393,8 +2393,9 @@ void Document::DidFinishNavigation() {
 }
 
 void Document::CheckDidFinishLoad() {
-  if (load_event_progress_ != LoadEventProgress::kLoadEventCompleted ||
-      !AllDescendantsAreComplete()) {
+  // Past the load event, as after a navigation whose beforeunload has run
+  // and which went nowhere.
+  if (!LoadEventFinished() || !AllDescendantsAreComplete()) {
     return;
   }
   sent_did_finish_load_ = true;

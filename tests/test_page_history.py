@@ -2118,3 +2118,61 @@ def test_a_frame_that_a_traversal_s_document_starts_at_its_load_holds_back_its_f
     # ongoing, as FrameLoader::DidFinishNavigation() has it: the script that the open document loads comes from the
     # cache with the held navigation and from the server with none, and the fetch after both goes to the server.
     assert (asked("/f0"), asked("/r?opened"), asked("/r?released")) == (2, opened, 2)
+
+
+def test_a_traversal_that_goes_nowhere_leaves_the_frame_of_a_traversal_s_document_to_finish(
+    cached_session: mitto.Session, server: RecordingServer
+) -> None:
+    url = server.page("/", "<title>Top</title>")
+    # A document of no-store with a beforeunload listener, which Chrome's browser has the renderer run before a
+    # traversal leaves it, whose load listener starts a frame that goes on loading, and which can open itself again.
+    server.page(
+        "/f0",
+        """<title>/f0</title>
+        <script>
+          addEventListener('beforeunload', () => {});
+          addEventListener('load', () => {
+            const slow = document.createElement('iframe');
+            slow.src = '/slow';
+            document.body.append(slow);
+          });
+          window.reopen = () => {
+            document.open();
+            addEventListener('load', () => fetch('/r?loaded'), {once: true});
+            document.write('<script src="/r?opened"><\\/script>');
+            document.close();
+          };
+        </script>""",
+        _NO_STORE,
+    )
+    server.page("/f1", "<title>/f1</title>", _NO_STORE)
+    slow = threading.Event()
+    server.routes["/slow"] = Route(b"<title>Slow</title>", headers=[("Content-Type", HTML)], hold=slow)
+    server.route("/r?opened", b"0;", "text/javascript", [("Cache-Control", "max-age=0")])
+    server.route("/r?loaded", b"0", "text/plain")
+    dropped = threading.Event()
+    loaded = "new Promise(resolve => { frame.addEventListener('load', resolve, {once: true}); %s; })"
+
+    def asked(path: str) -> int:
+        return len(server.headers_of(path))
+
+    try:
+        with _open_page(cached_session, url) as page:
+            # A stale response of the script, in the cache.
+            page.evaluate("fetch('/r?opened').then(response => response.text())")
+            page.evaluate("window.frame = document.createElement('iframe'); 0")
+            page.evaluate(loaded % "frame.src = '/f0'; document.body.append(frame)")
+            page.evaluate(loaded % "frame.contentWindow.location.href = '/f1'")
+            server.routes["/f1"] = Route(b"", 204, list(_NO_STORE), written=dropped)
+            page.evaluate(loaded % "history.back()")
+            page.evaluate("history.forward(); 0")
+            assert dropped.wait(TIMEOUT_SECONDS)
+            page.evaluate("frame.contentWindow.setTimeout(frame.contentWindow.reopen, 0); 0")
+            assert server.wait_for_path("/r?loaded")
+    finally:
+        slow.set()
+    # The traversal forward ran the beforeunload listener, and its 204 left the document of the traversal back, whose
+    # frame has not finished loading: once document.open() removes the frame that its load listener started, it
+    # finishes, as Blink's Document::ShouldComplete() asks only that no load event is running, and the script that
+    # the open document loads asks the server again, as in Chrome for Testing 157, the same twice.
+    assert (asked("/f0"), asked("/f1"), asked("/r?opened")) == (2, 2, 2)
