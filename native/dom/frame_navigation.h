@@ -12,6 +12,9 @@
 // Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
 // Copyright (C) 2008 Eric Seidel <eric@webkit.org>
 // Copyright (C) 2008 Google Inc.
+// Copyright (C) 2006, 2007, 2009, 2011 Apple Inc. All rights reserved.
+// Copyright (C) 2008, 2010 Nokia Corporation and/or its subsidiary(-ies)
+// Copyright (C) 2012, Samsung Electronics. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -52,6 +55,39 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
+// Copyright (C) 2009 Google Inc. All rights reserved.
+// Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies).
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright 2012 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // Which frame a link or window.open() names as its target, and whether a
 // frame's document may navigate it, as Blink's FrameTree and LocalFrame have
 // it.
@@ -60,6 +96,9 @@
 // Upstream: third_party/blink/renderer/core/page/create_window.cc
 // Upstream: third_party/blink/renderer/core/frame/local_frame.cc
 // Upstream: third_party/blink/renderer/core/frame/local_dom_window.cc
+// Upstream: third_party/blink/renderer/core/page/chrome_client.cc
+// Upstream: third_party/blink/renderer/core/page/chrome_client_impl.cc
+// Upstream: chrome/browser/chrome_content_browser_client.cc
 
 #ifndef MITTO_DOM_FRAME_NAVIGATION_H_
 #define MITTO_DOM_FRAME_NAVIGATION_H_
@@ -103,13 +142,21 @@ bool AllowInlineJavascriptUrl(Window& window,
                               std::u16string_view source,
                               Element* element);
 
+// mojom::WindowContainerType: what window.open()'s features ask of a new
+// window, which a link or a form never asks: a background window, a
+// persistent one, or a normal one.
+enum class WindowContainerType { kNormal, kBackground, kPersistent };
+
 // FrameTree::FindOrCreateFrameForNavigation(): the frame that `name` names for
 // a navigation of `source` to `url`, or null for one that it may not navigate,
 // and for a new window, which a sandbox withholds, with its error in the
-// console, or Chrome's pop-up blocker refuses.
+// console, as do the events of a page that is left, or Chrome's pop-up
+// blocker refuses, which `source` hears of unless the window is to be of
+// `container_type` kBackground.
 Frame* FindFrameForNavigation(Frame& source,
                               std::u16string_view name,
-                              const GURL& url);
+                              const GURL& url,
+                              WindowContainerType container_type);
 
 }  // namespace mitto
 

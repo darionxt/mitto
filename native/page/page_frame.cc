@@ -20,6 +20,7 @@
 //
 // Copyright 2021 The Chromium Authors
 // Copyright 2014 The Chromium Authors
+// Copyright 2013 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -964,6 +965,23 @@ void PageFrame::DidChangeIframeAttributes() {
   SendFrameAttributes(sent_downloads_sandboxed_);
 }
 
+void PageFrame::AddBlockedPopup() {
+  // Upstream: components/blocked_content/popup_blocker_tab_helper.cc
+  // Upstream: content/browser/renderer_host/render_frame_host_impl.cc
+  // RenderFrameHostImpl::CreateNewWindow() creates no window for a frame that
+  // is not active, so the blocker never sees it: the browser has a page in the
+  // back/forward cache once it freezes, or as its pagehide runs, unless the
+  // next document commits in its process, whose renderer dispatches its
+  // pagehide and visibilitychange as that document commits, before the
+  // browser hears of it.
+  PageFrame& top = Top();
+  if (top.leaving_ == Leaving::kCached ||
+      (top.leaving_ == Leaving::kStays && !top.hides_active_)) {
+    return;
+  }
+  top.blocked_popup_ = true;
+}
+
 void PageFrame::CommitXsltResult(
     std::u16string source,
     const std::u16string& mime_type,
@@ -1500,6 +1518,11 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
   const url::Origin old_origin = old_document.GetOrigin();
   const bool old_document_was_initial_or_synchronous =
       old_document.IsInitialOrSynchronousAboutBlank();
+  // PopupBlockerTabHelper::DidFinishNavigation(), as for a response, and for
+  // an error page too.
+  if (!parent_) {
+    blocked_popup_ = false;
+  }
   // The session history holds its origin now, but an opaque one.
   if (MayAskForOriginAgentCluster(origin)) {
     Top().origin_agent_clusters_.NoteCommitted(Top().browsing_instance_,
@@ -4219,6 +4242,11 @@ Document* PageFrame::CommitNavigation(
     current_ = std::move(committing);
     replacement_has_record_ = false;
   }
+  // PopupBlockerTabHelper::DidFinishNavigation(): the top-level frame's
+  // commit of another document lets the blocked pop-ups go.
+  if (!parent_) {
+    blocked_popup_ = false;
+  }
   // A page of another browsing instance than the one it leaves, as
   // RenderFrameHostManager::ShouldProactivelySwapBrowsingInstance() swaps
   // it for the back/forward cache, has nothing of that one open it.
@@ -4404,6 +4432,9 @@ void PageFrame::RestoreDocument(DocumentLoader& loader) {
       context()->DetachGlobal();
     }
   }
+  // PopupBlockerTabHelper::DidFinishNavigation(), as for a response, which a
+  // restore is to the browser.
+  blocked_popup_ = false;
   // RestoreEntry(): the stored window becomes the frame's again.
   context_ = std::move(stored->context);
   window_ = stored->window.Get();
@@ -4525,6 +4556,7 @@ bool PageFrame::LeaveForBackForwardCache(Document& document,
   }
   {
     const base::AutoReset<Leaving> hiding(&leaving_, leaving);
+    const base::AutoReset<bool> hiding_active(&hides_active_, hides_active);
     document.HideForBackForwardCache();
   }
   if (window_) {
@@ -4534,9 +4566,12 @@ bool PageFrame::LeaveForBackForwardCache(Document& document,
   }
   // A feature that is not sticky counts only now, as the browser asks once the
   // page has frozen: kWebAuthentication and kIndexedDBEvent. The library
-  // evicts a page whose version change it has sent meanwhile.
-  if (window_ && !left_page_evicted_ && !window_->HasPublicKeyRequest() &&
-      !storage_->KeepsDocumentActive() &&
+  // evicts a page whose version change it has sent meanwhile. A page that the
+  // pop-up blocker refused a window goes as the next document commits, as
+  // PopupBlockerTabHelper::DidFinishNavigation() disables the cache for it
+  // (kPopupBlockerTabHelper).
+  if (window_ && !left_page_evicted_ && !blocked_popup_ &&
+      !window_->HasPublicKeyRequest() && !storage_->KeepsDocumentActive() &&
       CanStoreDocument(document, next_browsing_instance)) {
     return true;
   }

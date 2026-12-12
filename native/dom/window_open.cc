@@ -22,6 +22,10 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
+// Copyright 2013 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The window's open(), as Blink's LocalDOMWindow::open() runs it. A target that
 // names a frame navigates it, and any other asks for a new window, which
 // Chrome's pop-up blocker refuses, since no user ever activates a Page: no
@@ -29,6 +33,7 @@
 //
 // Upstream: third_party/blink/renderer/core/frame/local_dom_window.cc
 // Upstream: third_party/blink/renderer/core/page/create_window.cc
+// Upstream: content/renderer/render_frame_impl.cc
 
 #include <stddef.h>
 
@@ -56,11 +61,15 @@ namespace mitto {
 
 namespace {
 
-// What a frame that is there takes of GetWindowFeaturesFromString(), whose
-// other features only change a new window.
+// What window.open() takes of GetWindowFeaturesFromString(): its opener and
+// referrer, and the window container that Chrome's pop-up blocker passes
+// over, whose other features only change a new window.
 struct WindowFeatures {
   bool noopener = false;
   bool noreferrer = false;
+  // Whatever their values.
+  bool background = false;
+  bool persistent = false;
 };
 
 // Blink's unicode::IsSpaceOrNewline().
@@ -126,6 +135,10 @@ WindowFeatures ParseWindowFeatures(const std::u16string& features) {
       result.noopener = set;
     } else if (key == "noreferrer") {
       result.noreferrer = set;
+    } else if (key == "background") {
+      result.background = true;
+    } else if (key == "persistent") {
+      result.persistent = true;
     }
   }
   result.noopener = result.noopener || result.noreferrer;
@@ -193,9 +206,14 @@ Window* Window::Open(const std::u16string& url,
   mitto::Frame* frame = nullptr;
   Window* opened = nullptr;
   if (frame_) {
+    // WindowFeaturesToContainerType().
+    const WindowContainerType container_type =
+        !window_features.background  ? WindowContainerType::kNormal
+        : window_features.persistent ? WindowContainerType::kPersistent
+                                     : WindowContainerType::kBackground;
     frame = FindFrameForNavigation(
         *frame_, target.empty() ? std::u16string_view(u"_blank") : target,
-        completed);
+        completed, container_type);
     opened = frame ? frame->DomWindow() : nullptr;
   } else if (IsKeyword(target)) {
     opened = this;
