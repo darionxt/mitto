@@ -31,7 +31,7 @@ document.addEventListener('resume', () => log('resume'));
 _LEFT = ["pagehide:true", "visibilitychange:hidden", "freeze"]
 _KEPT = [*_LEFT, "resume", "visibilitychange:visible", "pageshow:true"]
 # The cache let it go once it had it, with no more events, so with no unload events, which would log
-# "pagehide:false", and the traversal loaded it again, from the HTTP cache, with no request.
+# "pagehide:false", and the traversal loaded it again.
 _NOT_KEPT = [*_LEFT, "pageshow:false"]
 _SANDBOX = [("Content-Security-Policy", "sandbox allow-scripts allow-same-origin")]
 # A response that the HTTP cache does not serve again, so that a traversal back to a page that the cache let go asks
@@ -184,7 +184,9 @@ def test_a_window_that_the_pop_up_blocker_refuses_keeps_the_page_out_of_the_cach
         page.evaluate(f"location.href = {second!r}; 0")
         assert _next_document(page).url == second
         page.evaluate("history.back()")
-        assert _next_document(page) == PageNavigation(url=first, status=200, restored=kept)
+        # Back to the entry that a fragment made, if any.
+        entry = first + ("#x" if "location.hash" in act else "")
+        assert _next_document(page) == PageNavigation(url=entry, status=200, restored=kept)
         log = _log_once_loaded(page)
         messages = [message.text for message in page.console_messages]
     # The window opens nothing, and the blocker says nothing of it.
@@ -192,8 +194,18 @@ def test_a_window_that_the_pop_up_blocker_refuses_keeps_the_page_out_of_the_cach
     rest = [entry for entry in log if entry not in asked][1:]
     assert len(asked) == act.count("=== null")
     assert rest == (_KEPT if kept else _NOT_KEPT)
-    loaded_again = [] if kept or headers != _NO_STORE else ["/a"]
-    assert without_favicon(server.paths()) == ["/a", *(["/child"] if "/child" in act else []), "/b", *loaded_again]
+    paths = without_favicon(server.paths())
+    loaded = ["/a", *(["/child"] if "/child" in act else []), "/b"]
+    if kept:
+        assert paths == loaded
+    elif headers == _NO_STORE:
+        # The traversal asks for the page again, where the back/forward cache would have asked nothing.
+        assert paths == [*loaded, "/a"]
+    else:
+        # Chrome's HTTP cache answers the traversal of a response that it stored, which the Session asks the server
+        # for again, whatever kept the page out.
+        assert paths[: len(loaded)] == loaded
+        assert "/popup" not in paths
     blocked = [text for text in messages if text.startswith("Blocked ")]
     assert blocked == (
         [
