@@ -366,6 +366,42 @@ def test_what_a_frame_s_initial_about_blank_asked_counts_no_more_once_its_first_
         assert page.evaluate("window.marker ?? null") == (1 if swapped else None)
 
 
+@pytest.mark.parametrize(
+    ("then", "swapped"),
+    [
+        pytest.param("", False, id="nothing"),
+        pytest.param(" f.src = 'about:blank';", True, id="about-blank"),
+    ],
+)
+def test_what_a_lazy_frame_s_initial_about_blank_asked_counts_no_more_once_about_blank_commits_at_once(
+    session: mitto.Session, server: RecordingServer, then: str, swapped: bool
+) -> None:
+    first = server.page("/a", "<title>A</title>")
+    second = server.page("/b", "<title>B</title>" + _LOGGING)
+    held = threading.Event()
+    server.routes["/frame"] = Route(b"<p>after</p>", headers=[("Content-Type", "text/html")], hold=held)
+
+    with _open_page(session, first) as page:
+        # The lazy frame waits with its navigation until the next rendering opportunity, so about:blank, in the same
+        # task, is its first, which commits at once in the window of its initial about:blank, as Blink's does, where
+        # Blink's frame scheduler resets the features that the old document used.
+        page.evaluate(
+            "(() => { const f = window.f = document.createElement('iframe'); f.loading = 'lazy'; f.src = '/frame';"
+            " document.body.append(f); const w = f.contentWindow; w.expando = 1;"
+            f" w.navigator.credentials.get({{otp: {{transport: ['sms']}}}}).catch(() => {{}});{then} return 0; }})()"
+        )
+        assert page.evaluate("f.contentWindow.expando ?? null") == 1
+        page.evaluate("location.href = '/b'")
+        assert _next_document(page).url == second
+        held.set()
+        page.evaluate("window.marker = 1; history.back()")
+        assert _next_document(page).url == first
+        assert page.evaluate("sessionStorage.hide") == ("true," if swapped else "false,")
+        page.evaluate("history.forward()")
+        assert _next_document(page) == PageNavigation(url=second, status=200, restored=swapped)
+        assert page.evaluate("window.marker ?? null") == (1 if swapped else None)
+
+
 def test_a_page_of_another_status_is_not_kept(session: mitto.Session, server: RecordingServer) -> None:
     start = server.page("/start", "<title>Start</title>")
     server.routes["/missing"] = Route(

@@ -1970,6 +1970,10 @@ void PageFrame::CommitAboutBlankSynchronously(const GURL& url) {
   if (parent_ && parent_->window_ && parent_->window_->HasDocument()) {
     document->SetReferrer(parent_->window_->GetDocument().UrlForBinding());
   }
+  // DocumentLoader::DidCommitNavigation(): what kept the old document's page
+  // out of the back/forward cache for good stays behind, as Blink's
+  // FrameSchedulerImpl::ResetForNavigation() resets it for this commit too.
+  window.ResetBackForwardCacheBlockers();
   window.SetDocument(document);
   window.SetCurrentHistoryItem(HistoryItem::Create(url));
   // RendererDidNavigateAutoSubframe(): it takes the frame's entry in the
