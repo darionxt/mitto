@@ -1,0 +1,1 @@
+- A Page, whose API stays private, gives a `CookieStore`'s `change` listener only the changes of the subscription that it came with, as Chrome 157 does: a change that the Session sent before it heard that the store stopped listening, as its last listener went, no longer reaches a listener that came after it ([runtime.md](docs/runtime.md#web-locks-and-the-cookie-store)).

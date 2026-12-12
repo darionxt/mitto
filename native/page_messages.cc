@@ -1592,13 +1592,14 @@ base::expected<PageCookieStoreCookies, std::string> ReadCookieStoreCookies(
 
 base::expected<PageCookieStoreChange, std::string> ReadCookieStoreChange(
     std::string_view payload) {
-  if (payload.size() < 9 || static_cast<uint8_t>(payload[8]) > 1) {
+  if (payload.size() < 17 || static_cast<uint8_t>(payload[16]) > 1) {
     return base::unexpected("a change of cookies that is not valid");
   }
   PageCookieStoreChange change;
   change.document = DecodeUint64(payload.substr(0, 8));
-  change.deleted = payload[8] == 1;
-  std::string_view bytes = payload.substr(9);
+  change.subscription = DecodeUint64(payload.substr(8, 8));
+  change.deleted = payload[16] == 1;
+  std::string_view bytes = payload.substr(17);
   std::optional<PageCookie> cookie = TakeCookie(bytes);
   if (!cookie || !bytes.empty()) {
     return base::unexpected("a change of cookies that is not valid");
@@ -2904,10 +2905,9 @@ std::string EncodeCookieStoreSet(uint64_t document,
                     set.path}));
 }
 
-std::string EncodeCookieStoreListen(uint64_t document, bool listen) {
-  const char byte = listen ? 1 : 0;
+std::string EncodeCookieStoreListen(uint64_t document, uint64_t subscription) {
   return EncodeDocumentFrame(PageMessage::kCookieStoreListen, document,
-                             std::string_view(&byte, 1));
+                             EncodeUint64(subscription));
 }
 
 std::string EncodeCookieStoreCookies(const PageCookieStoreCookies& cookies) {
@@ -2929,10 +2929,11 @@ std::string EncodeCookieStoreStored(uint64_t answer, bool stored) {
 
 std::string EncodeCookieStoreChange(const PageCookieStoreChange& change) {
   const char deleted = change.deleted ? 1 : 0;
-  return EncodeFrame(PageMessage::kCookieStoreChange,
-                     base::StrCat({EncodeUint64(change.document),
-                                   std::string_view(&deleted, 1),
-                                   EncodeCookie(change.cookie)}));
+  return EncodeFrame(
+      PageMessage::kCookieStoreChange,
+      base::StrCat(
+          {EncodeUint64(change.document), EncodeUint64(change.subscription),
+           std::string_view(&deleted, 1), EncodeCookie(change.cookie)}));
 }
 
 bool BroadcastFits(const PageBroadcast& broadcast) {
@@ -3481,10 +3482,10 @@ base::expected<FrameFromPage, std::string> ReadFrameFromPage(
       return frame;
     }
     case PageMessage::kCookieStoreListen:
-      if (payload.size() != 1 || static_cast<uint8_t>(payload[0]) > 1) {
+      if (payload.size() != 8) {
         return base::unexpected("a CookieStore's listening that is not valid");
       }
-      frame.cookie_store_listen = payload[0] == 1;
+      frame.cookie_store_subscription = DecodeUint64(payload);
       return frame;
     case PageMessage::kBroadcast: {
       base::expected<PageBroadcast, std::string> broadcast =

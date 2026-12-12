@@ -322,6 +322,71 @@ _COOKIES_EXPECTED: dict[str, Any] = {
     "constructedEmpty": [0, True],
 }
 
+# A page whose CookieStore has a first `change` listener from an earlier task, then the steps of a case, then a cookie
+# that a later task sets. It gives what each listener heard, by its name, with a "-" before a cookie that went.
+_RESUBSCRIPTION = """
+new Promise(async (resolve) => {
+  const heard = [];
+  const listener = (name) => (e) =>
+      heard.push([name, ...e.changed.map((c) => c.name), ...e.deleted.map((c) => `-${c.name}`)]);
+  const later = (ms) => new Promise((r) => setTimeout(r, ms));
+  const busy = (ms) => { const end = performance.now() + ms; while (performance.now() < end) {} };
+  const first = listener('first');
+  const second = listener('second');
+  cookieStore.onchange = first;
+  await later(200);
+  STEPS
+  await later(300);
+  document.cookie = 'z=1';
+  await later(300);
+  resolve(heard);
+})
+"""
+
+# The store stops listening as its last listener goes, and listens again as one comes. A cookie that changed before it
+# stopped is a change of the subscription that ended, which Chrome drops with the pipe it came on: even one that was on
+# its way to the page, as a busy loop of 300 ms makes it, and even when the store listens again in the same task. A
+# handler that takes another's place ends no subscription. Chrome for Testing 157.0.8103.79 gave these, 15 times each.
+_RESUBSCRIPTIONS: list[tuple[str, str, list[list[str]]]] = [
+    (
+        "set-then-listen-again",
+        "document.cookie = 'a=1'; cookieStore.onchange = null; cookieStore.onchange = second;",
+        [["second", "z"]],
+    ),
+    (
+        "change-on-its-way-as-it-listens-again",
+        "document.cookie = 'a=1'; busy(300); cookieStore.onchange = null; cookieStore.onchange = second;",
+        [["second", "z"]],
+    ),
+    (
+        "change-on-its-way-as-a-listener-is-added-again",
+        "document.cookie = 'a=1'; busy(300); cookieStore.onchange = null;"
+        " cookieStore.addEventListener('change', second);",
+        [["second", "z"]],
+    ),
+    (
+        "change-on-its-way-then-listens-later",
+        "document.cookie = 'a=1'; busy(300); cookieStore.onchange = null; await later(300);"
+        " cookieStore.onchange = second;",
+        [["second", "z"]],
+    ),
+    (
+        "listens-again-with-no-change",
+        "cookieStore.onchange = null; cookieStore.onchange = second; await later(300); document.cookie = 'b=1';",
+        [["second", "b"], ["second", "z"]],
+    ),
+    (
+        "listens-again-then-a-change",
+        "cookieStore.onchange = null; cookieStore.onchange = second; document.cookie = 'b=1';",
+        [["second", "b"], ["second", "z"]],
+    ),
+    (
+        "change-on-its-way-to-a-handler-that-took-its-place",
+        "document.cookie = 'a=1'; busy(300); cookieStore.onchange = second;",
+        [["second", "a"], ["second", "z"]],
+    ),
+]
+
 
 @pytest.fixture
 def page_program(native_library: Any) -> None:
@@ -365,6 +430,16 @@ def _evaluate(url: str, script: str) -> Any:
 @pytest.mark.usefixtures("page_program")
 def test_the_cookie_store_reads_writes_and_tells_of_changes_as_chrome_s(blank_page: str) -> None:
     assert _evaluate(blank_page, _COOKIES) == _COOKIES_EXPECTED
+
+
+@pytest.mark.usefixtures("page_program")
+@pytest.mark.parametrize(
+    ("steps", "heard"), [pytest.param(steps, heard, id=name) for name, steps, heard in _RESUBSCRIPTIONS]
+)
+def test_a_listener_hears_only_the_changes_of_its_own_subscription_as_in_chrome(
+    blank_page: str, steps: str, heard: list[list[str]]
+) -> None:
+    assert _evaluate(blank_page, _RESUBSCRIPTION.replace("STEPS", steps)) == heard
 
 
 @pytest.mark.usefixtures("page_program")
