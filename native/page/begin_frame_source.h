@@ -13,8 +13,10 @@
 // A frame that is asked for while frames are not coming is a missed one, as
 // Viz sends a compositor that starts to observe it: it begins at once, with the
 // time of the last vsync. While they come, each frame begins with the first
-// BeginFrame that reaches the compositor after the last frame ended, and they
-// stop coming with the next one after a frame that asked for no other. Each
+// BeginFrame that reaches the compositor after the last frame ended, or at once
+// with one that reached it while the last frame ran, if that frame ended before
+// the vsync after that BeginFrame's, and they stop coming with the next one
+// after a frame that asked for no other. Each
 // frame runs as a task of the compositor's queue, which waits behind a frame
 // that has not run yet, so a busy main thread runs a frame late with the time
 // of the vsync it was sent for. The queue has the normal priority, and a very
