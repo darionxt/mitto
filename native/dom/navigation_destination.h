@@ -3,8 +3,8 @@
 // found in the LICENSE file of Chromium's source tree.
 //
 // The HTML Standard's NavigationDestination, a navigate event's destination:
-// where a navigation goes, the entry of a traversal, which #280's are, and the
-// state that it carries, which getState() gives a copy of.
+// where a navigation goes, the entry of a traversal of the session history,
+// and the state that it carries, which getState() gives a copy of.
 //
 // Upstream: third_party/blink/renderer/core/navigation_api/navigation_destination.h
 

@@ -1639,6 +1639,7 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
   TimeLocalCommit(document_load_timing(), url,
                   base::UTF16ToUTF8(navigation.body).size(), navigation.reload,
                   navigation.traversal_item.has_value());
+  document->SetLoadedByTraversal(navigation.traversal_item.has_value());
   document->SetUrl(base::UTF8ToUTF16(url.spec()));
   // HTMLDocument's constructor: a srcdoc document stays in no-quirks mode,
   // whatever its doctype.
@@ -1809,6 +1810,13 @@ void PageFrame::Detach() {
   // takes the place of the document that a frame went with.
   if (goes_alone) {
     parent.Top().ReleaseRecordsSoon();
+  }
+  // FrameLoader::DidFinishNavigation() for a frame that goes: its parent
+  // checks at once whether it has finished loading, before document.open(),
+  // which removes the frame, starts the parent's parser again.
+  if (goes_alone && parent.window_ && parent.window_->HasDocument()) {
+    const v8::Context::Scope context_scope(parent.context());
+    parent.window_->GetDocument().CheckDidFinishLoad();
   }
   CheckParentLoadSoon();
 }
@@ -4302,6 +4310,7 @@ Document* PageFrame::CommitNavigation(
       IsInSameProcess(old_process, document.DefaultView()->Process());
   timing.is_reload = !traversal && !opening && provisional_request_.reload;
   timing.is_back_forward = traversal;
+  document.SetLoadedByTraversal(traversal);
   // The new document's entry, which the session history takes, before any of
   // its scripts runs. The isolate's current context is the old document's
   // again here.

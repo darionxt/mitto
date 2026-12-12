@@ -84,6 +84,7 @@ class PageFetcher final : public Fetcher {
   void FetchSynchronously(FetchRequestData request,
                           base::TimeDelta timeout,
                           FetchClient& client) override;
+  void TakeFrameCacheMode(FetchRequestData& request) const override;
   bool HasFinishedResponse(std::string_view url) const override;
   void PrefetchDns(const GURL& url) override;
   void Preconnect(const GURL& url, bool allow_credentials) override;

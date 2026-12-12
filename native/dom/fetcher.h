@@ -540,6 +540,12 @@ class Fetcher {
   virtual void FetchSynchronously(FetchRequestData request,
                                   base::TimeDelta timeout,
                                   FetchClient& client) = 0;
+  // Gives a request of the default cache mode the one that its context's
+  // frame gives it, as FrameFetchContext::ResourceRequestCachePolicy() does.
+  // Fetch() and FetchSynchronously() ask it, and ResourceFetcher asks it
+  // before its scheduler may queue the request, as Blink's RequestResource()
+  // does; a second ask changes nothing.
+  virtual void TakeFrameCacheMode(FetchRequestData& request) const = 0;
   // Whether a response at `url`, after its redirects, has come whole, which a
   // later request may name as its referrer, as the Session allows it.
   virtual bool HasFinishedResponse(std::string_view url) const = 0;

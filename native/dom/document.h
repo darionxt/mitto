@@ -1038,6 +1038,25 @@ class Document : public Node {
   bool LoadEventStillNeeded() const {
     return load_event_progress_ == LoadEventProgress::kLoadEventNotRun;
   }
+  // Whether a traversal of the session history loaded the document, as
+  // Blink's DocumentLoader::LoadType() is kBackForward until
+  // FrameLoader::DidFinishNavigation() makes it kStandard. Its frame's load
+  // timing cannot keep it: the next navigation restarts that as it starts.
+  bool IsLoadedByTraversal() const { return loaded_by_traversal_; }
+  void SetLoadedByTraversal(bool loaded) { loaded_by_traversal_ = loaded; }
+  // Document::CheckCompletedInternal() once the load event has run: the
+  // frame has finished loading, as Blink's DocumentLoader::SentDidFinishLoad()
+  // says, once the frames that the load event's listeners started have loaded
+  // too, and FrameLoader::DidFinishNavigation() follows. A frame that goes has
+  // its parent check at once, as Blink's FrameLoader::DidFinishNavigation()
+  // does for a frame that LocalFrame::Detach() takes away, before
+  // document.open(), which removes the frame, starts its parser again.
+  void CheckDidFinishLoad();
+  // FrameLoader::DidFinishNavigation() for the load type: the document is no
+  // longer one that a traversal loaded once its frame has finished loading
+  // and no intercepted navigation is ongoing. One that is keeps it so until it
+  // finishes, though document.open() has had the document load again since.
+  void DidFinishNavigation();
   // Whether the Session has heard that the document stopped loading, as
   // Chrome's browser hears DidStopLoading(): from its load event, which has
   // started, from window.stop() before it, or from a navigation that the
@@ -1472,6 +1491,10 @@ class Document : public Node {
   ParsingState parsing_state_ = ParsingState::kFinishedParsing;
   LoadEventProgress load_event_progress_ =
       LoadEventProgress::kLoadEventCompleted;
+  bool loaded_by_traversal_ = false;
+  // Whether the frame has finished loading the document, its frames too,
+  // which document.open() leaves so, as Blink's DocumentLoader keeps it.
+  bool sent_did_finish_load_ = false;
   bool stopped_loading_ = true;
   std::vector<std::u16string> pending_javascript_urls_;
   // The task that the list waits for, if any, and the last task's number.

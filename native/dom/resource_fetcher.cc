@@ -926,6 +926,12 @@ void ResourceFetcher::StartLoad(Resource& resource,
   request.csp_parser_disposition = params.parser_disposition;
   request.image_set = params.image_set;
   request.upgrade_if_insecure = params.upgrade_if_insecure;
+  // PrepareResourceRequestForCacheAccess(): the cache mode that the frame
+  // gives it as it is asked for, which it keeps while the scheduler queues
+  // it, past the load event too.
+  if (fetcher) {
+    fetcher->TakeFrameCacheMode(request);
+  }
   // A fetch of a type that blocks the load event holds it back, unless it is
   // a link preload or nothing lets it go.
   if (IsLoadEventBlockingResourceType(params.type) && params.load_blocking &&

@@ -2634,6 +2634,13 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
     Refuse("a ping that a worker sends");
     return;
   }
+  // A worker's FetchContext gives its requests no frame's cache mode, so only
+  // its fetch()'s RequestInit sets one.
+  if (context.is_worker && asked.kind != PageRequestKind::kFetch &&
+      asked.cache_mode != PageCacheMode::kDefault) {
+    Refuse("a worker's request with its frame's cache mode");
+    return;
+  }
   uint64_t frame_parent = kNoDocument;
   // IsDocumentToCommitAnonymous(): a frame's navigation makes a credentialless
   // document where its frame's element is credentialless as it starts, or its
