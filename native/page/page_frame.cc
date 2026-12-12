@@ -967,10 +967,13 @@ void PageFrame::DidChangeIframeAttributes() {
 
 void PageFrame::AddBlockedPopup() {
   // Upstream: components/blocked_content/popup_blocker_tab_helper.cc
-  // The browser has a page in the back/forward cache once it freezes, or as
-  // its pagehide runs, unless the next document commits in its process,
-  // whose renderer dispatches its pagehide and visibilitychange as that
-  // document commits, before the browser hears of it.
+  // Upstream: content/browser/renderer_host/render_frame_host_impl.cc
+  // RenderFrameHostImpl::CreateNewWindow() creates no window for a frame that
+  // is not active, so the blocker never sees it: the browser has a page in the
+  // back/forward cache once it freezes, or as its pagehide runs, unless the
+  // next document commits in its process, whose renderer dispatches its
+  // pagehide and visibilitychange as that document commits, before the
+  // browser hears of it.
   PageFrame& top = Top();
   if (top.leaving_ == Leaving::kCached ||
       (top.leaving_ == Leaving::kStays && !top.hides_active_)) {
