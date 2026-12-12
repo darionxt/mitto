@@ -16,7 +16,7 @@ from typing import Self, cast
 import pytest
 from cryptography.exceptions import InvalidTag
 
-from mitto import RequestError
+from mitto import RequestError, RequestTimeoutError, Timeout
 from mitto._native import Session
 from tests.local_dns_server import (
     ECH_AEAD_AES_128_GCM,
@@ -338,21 +338,25 @@ def test_an_h3_https_record_brings_a_first_request_over_h3(capture_server: Captu
 def test_a_connection_over_tls_starts_on_a_stale_answer_while_dns_answers_again() -> None:
     with CountingListener() as listener, LocalDnsServer() as dns, Session(dns_nameserver=dns.address) as session:
         url = f"https://{HOST}:{listener.port}/"
+        deadline = Timeout(total=_EVENT_SECONDS)
         # The listener closes the connection, so the request fails, and the answer stays in the Session's cache.
         with pytest.raises(RequestError):
-            session.request(url)
+            session.request(url, timeout=deadline)
         time.sleep(_DNS_CACHE_SECONDS + 1)
         accepted = listener.accepted
         asked = len(dns.queries)
 
         dns.hold()
         with ThreadPoolExecutor(max_workers=1) as pool:
-            second = pool.submit(session.request, url)
+            second = pool.submit(session.request, url, timeout=deadline)
             try:
                 connected = listener.wait_for(accepted + 1, _EVENT_SECONDS)
             finally:
                 dns.release()
-            assert isinstance(second.exception(_EVENT_SECONDS), RequestError)
+            failure = second.exception(2 * _EVENT_SECONDS)
 
     assert connected
     assert DnsQuery(HOST, TYPE_A) in dns.queries[asked:]
+    # It failed as the listener closed the connection, and not on its deadline.
+    assert isinstance(failure, RequestError)
+    assert not isinstance(failure, RequestTimeoutError)

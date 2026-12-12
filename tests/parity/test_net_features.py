@@ -4,8 +4,10 @@ A Session runs with the //net features that native/feature_list.cc states: one l
 base::FeatureList is the process's. chrome.txt beside each Persona's Baselines lists, for each run of the wire, the
 network-related features that its Chrome had switched, each with the field trial that switched it and that trial's
 parameters. Each feature that it lists is set the same way in feature_list.cc, with the same parameters, or is one that
-LEFT_ALONE names with the reason a Session leaves it. So the launches of the seed that the next Baselines are recorded
-with show up here, and so do the studies that end. docs/baselines.md, "The features of //net", says how each is decided.
+LEFT_ALONE names with the reason a Session leaves it. Where an older Chrome Release's chrome.txt switches a feature that
+the Engine Release's switches too, the Engine Release's decides. So the launches of the seed that the next Baselines are
+recorded with show up here, and so do the studies that end. docs/baselines.md, "The features of //net", says how each is
+decided.
 
 These tests need no native library.
 """
@@ -15,8 +17,6 @@ import urllib.parse
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-
-import pytest
 
 from mitto._persona import ENGINE_RELEASE_PERSONA, WINDOWS_PERSONAS
 from tools.parity import BASELINES_DIRECTORY
@@ -205,17 +205,20 @@ def differences(library: LibraryFeatures, chrome_txt: Mapping[str, str], left_al
         chrome_txt: The text of each Persona's chrome.txt, by Chrome Release.
         left_alone: The features that a Session leaves as they are.
     """
+    engine = chrome_switches(chrome_txt[ENGINE_RELEASE]) if ENGINE_RELEASE in chrome_txt else {}
+    decided_by_engine = {switch.feature for switches in engine.values() for switch in switches}
     found: dict[tuple[str, str], str] = {}
     for release, text in chrome_txt.items():
         for run, switches in chrome_switches(text).items():
             for switch in switches:
                 if switch.feature in left_alone or (release, switch.feature) in found:
                     continue
+                if release != ENGINE_RELEASE and switch.feature in decided_by_engine:
+                    continue
                 where = f"{release} {run}: {switch.feature} is {_wanted(switch)}"
                 problem = _difference(library, switch)
                 if problem:
                     found[release, switch.feature] = f"{where}, and native/feature_list.cc {problem}"
-    engine = chrome_switches(chrome_txt[ENGINE_RELEASE]) if ENGINE_RELEASE in chrome_txt else {}
     for launch in library.launches:
         for feature in launch.features:
             for run, switches in engine.items():
@@ -297,93 +300,161 @@ def test_the_hints_that_a_session_states_are_the_seeds() -> None:
     configurator = (NATIVE / "network_session_configurator.cc").read_text(encoding="utf-8")
     stated = ",".join(",".join(hint) for hint in _QUIC_HINT.findall(configurator))
     hints = {
-        (release, switch.params.get("quic_hints"))
+        (release, switch.enabled, switch.params.get("quic_hints"))
         for release, _, switch in _all_switches()
         if switch.feature == "ConfigureQuicHints"
     }
 
     assert stated
-    assert hints == {(release, stated) for release in WINDOWS_PERSONAS}
+    assert hints == {(release, True, stated) for release in WINDOWS_PERSONAS}
 
 
-def test_the_seeds_launch_of_optimistic_dns_is_read_with_its_parameters() -> None:
-    launch = _library().launch_of("OptimisticDnsForTcp")
+# A feature_list.cc and a chrome.txt of their own, for the tests of the comparison, so that a new seed changes none of
+# them.
+_FEATURE_LIST = """
+  // A comment that names net::features::kInAComment.name counts for nothing.
+  const std::vector<std::string_view> enable_features = {
+      net::features::kOnByName.name,
+  };
+  const std::vector<std::string_view> disable_features = {
+      net::features::kOffByName.name,
+  };
+  const std::vector<SeedLaunch> launches = {
+      {
+          .study = "Study",
+          .group = "Group",
+          .params = {{"ratio", "1.1"}, {"time", "100ms"}},
+          .features = {&net::features::kLaunched, &other::kAlsoLaunched},
+      },
+  };
+"""
+_OLDER_RELEASE = min(set(WINDOWS_PERSONAS) - {ENGINE_RELEASE})
 
-    assert launch == Launch(
-        "OptimisticDnsForTcp",
-        "OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1",
-        {
-            "IPv6FallbackMax": "1500ms",
-            "IPv6FallbackMin": "50ms",
-            "IPv6FallbackRTTMultiplier": "1.1",
-            "fallback_time": "100ms",
-            "use_stale_connectors": "true",
-        },
-        ("AdjustIPv6FallbackTime", "EnableIntermediateDnsResults", "IPv6FallbackBasedOnRTT", "OptimisticDnsForTcp"),
+
+def _chrome_txt(
+    *,
+    run: str = "http1.json",
+    params: str = "Study.Group:ratio/1%2E1/time/100ms",
+    enabled: tuple[str, ...] = ("AlsoLaunched<Study", "Launched<Study", "OnByName<OnStudy"),
+    disabled: tuple[str, ...] = ("OffByName<OffStudy",),
+) -> str:
+    """Return a chrome.txt with one run, whose Chrome had what _FEATURE_LIST states, unless told otherwise."""
+    lines = [
+        f"{run}: the network-related part of chrome://version/?show-variations-cmd in the Chrome that recorded it",
+        "--force-fieldtrials:",
+        "  OffStudy/Disabled",
+        "  OnStudy/EnabledLaunch",
+        "  Study/Group",
+        "--force-fieldtrial-params:",
+        *(f"  {line}" for line in params.splitlines()),
+        "--enable-features:",
+        *(f"  {feature}" for feature in enabled),
+        "--disable-features:",
+        *(f"  {feature}" for feature in disabled),
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def _differences(chrome_txt: Mapping[str, str], left_alone: Mapping[str, str] | None = None) -> list[str]:
+    return differences(library_features(_FEATURE_LIST), chrome_txt, left_alone or {})
+
+
+def test_the_text_of_feature_list_cc_is_read() -> None:
+    assert library_features(_FEATURE_LIST) == LibraryFeatures(
+        enabled=frozenset({"OnByName"}),
+        disabled=frozenset({"OffByName"}),
+        launches=(Launch("Study", "Group", {"ratio": "1.1", "time": "100ms"}, ("Launched", "AlsoLaunched")),),
     )
 
 
-def _with_line(text: str, run: str, heading: str, line: str) -> str:
-    """Return chrome.txt's text with a line added under a heading of a run's part."""
-    start = text.index(f"{run}: the network-related part")
-    position = text.index(f"{heading}\n", start) + len(heading) + 1
-    return text[:position] + f"  {line}\n" + text[position:]
+def test_the_switches_of_chrome_txt_are_read() -> None:
+    assert chrome_switches(_chrome_txt()) == {
+        "http1.json": [
+            Switch("AlsoLaunched", True, "Study", "Group", {"ratio": "1.1", "time": "100ms"}),
+            Switch("Launched", True, "Study", "Group", {"ratio": "1.1", "time": "100ms"}),
+            Switch("OnByName", True, "OnStudy", "EnabledLaunch"),
+            Switch("OffByName", False, "OffStudy", "Disabled"),
+        ]
+    }
 
 
-def _engine_text() -> str:
-    return _baseline_texts()[ENGINE_RELEASE]
+def test_switches_set_alike_differ_in_nothing() -> None:
+    assert _differences({ENGINE_RELEASE: _chrome_txt(), _OLDER_RELEASE: _chrome_txt()}) == []
 
 
 def test_a_launch_that_feature_list_cc_does_not_set_is_noticed() -> None:
-    text = _with_line(_engine_text(), "http2.json", "--enable-features:", "HappyEyeballsV3<HappyEyeballsV3")
+    text = _chrome_txt(enabled=("AlsoLaunched<Study", "Launched<Study", "New<NewStudy", "OnByName<OnStudy"))
 
-    assert differences(_library(), {ENGINE_RELEASE: text}, LEFT_ALONE) == [
-        f"{ENGINE_RELEASE} http2.json: HappyEyeballsV3 is on through HappyEyeballsV3 with {{}}, and "
-        "native/feature_list.cc does not set it: set it there if every installation of that Chrome has it so, or name "
-        "it in LEFT_ALONE"
+    assert _differences({ENGINE_RELEASE: text}) == [
+        f"{ENGINE_RELEASE} http1.json: New is on through NewStudy with {{}}, and native/feature_list.cc does not set "
+        "it: set it there if every installation of that Chrome has it so, or name it in LEFT_ALONE"
     ]
 
 
-def test_a_feature_that_a_personas_chrome_had_off_is_noticed() -> None:
-    text = _with_line(_engine_text(), "http1.json", "--disable-features:", "TryQuicByDefault<KillSwitch")
+def test_a_feature_left_alone_is_not_compared() -> None:
+    text = _chrome_txt(enabled=("AlsoLaunched<Study", "Launched<Study", "New<NewStudy", "OnByName<OnStudy"))
 
-    assert differences(_library(), {ENGINE_RELEASE: text}, LEFT_ALONE) == [
-        f"{ENGINE_RELEASE} http1.json: TryQuicByDefault is off through KillSwitch with {{}}, and "
-        "native/feature_list.cc turns it on"
+    assert _differences({ENGINE_RELEASE: text}, {"New": "why"}) == []
+
+
+def test_a_feature_that_a_personas_chrome_had_off_is_noticed() -> None:
+    text = _chrome_txt(
+        enabled=("AlsoLaunched<Study", "Launched<Study"), disabled=("OffByName<OffStudy", "OnByName<KillSwitch")
+    )
+
+    assert _differences({ENGINE_RELEASE: text}) == [
+        f"{ENGINE_RELEASE} http1.json: OnByName is off through KillSwitch with {{}}, and native/feature_list.cc turns "
+        "it on"
     ]
 
 
 def test_other_parameters_are_noticed() -> None:
-    text = _engine_text().replace("fallback_time/100ms", "fallback_time/150ms")
+    text = _chrome_txt(params="Study.Group:ratio/1%2E1/time/150ms")
 
-    found = differences(_library(), {ENGINE_RELEASE: text}, LEFT_ALONE)
-
-    assert len(found) == 4
-    assert all("'fallback_time': '150ms'" in line and "'fallback_time': '100ms'" in line for line in found)
+    assert _differences({ENGINE_RELEASE: text}) == [
+        f"{ENGINE_RELEASE} http1.json: {feature} is on through Study/Group with {{'ratio': '1.1', 'time': '150ms'}}, "
+        "and native/feature_list.cc turns it on through Study/Group with {'ratio': '1.1', 'time': '100ms'}"
+        for feature in ("AlsoLaunched", "Launched")
+    ]
 
 
 def test_parameters_of_a_feature_that_feature_list_cc_turns_on_without_them_are_noticed() -> None:
-    text = _with_line(
-        _engine_text(), "http3.json", "--force-fieldtrial-params:", "StructuredHeadersInRust.EnabledLaunch:a/b"
-    )
+    text = _chrome_txt(params="OnStudy.EnabledLaunch:a/b\nStudy.Group:ratio/1%2E1/time/100ms")
 
-    assert differences(_library(), {ENGINE_RELEASE: text}, LEFT_ALONE) == [
-        f"{ENGINE_RELEASE} http3.json: StructuredHeadersInRust is on through StructuredHeadersInRust/EnabledLaunch "
-        "with {'a': 'b'}, and native/feature_list.cc turns it on with no parameters"
+    assert _differences({ENGINE_RELEASE: text}) == [
+        f"{ENGINE_RELEASE} http1.json: OnByName is on through OnStudy/EnabledLaunch with {{'a': 'b'}}, and "
+        "native/feature_list.cc turns it on with no parameters"
     ]
 
 
 def test_a_launch_that_the_engine_releases_chrome_no_longer_has_is_noticed() -> None:
-    text = _engine_text().replace("  EnableIntermediateDnsResults<OptimisticDnsForTcp\n", "")
+    text = _chrome_txt(enabled=("Launched<Study", "OnByName<OnStudy"))
 
-    assert differences(_library(), {ENGINE_RELEASE: text}, LEFT_ALONE) == [
-        f"{ENGINE_RELEASE} http1.json: EnableIntermediateDnsResults is not on through "
-        "OptimisticDnsForTcp/OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1, as native/feature_list.cc turns it on"
+    assert _differences({ENGINE_RELEASE: text}) == [
+        f"{ENGINE_RELEASE} http1.json: AlsoLaunched is not on through Study/Group, as native/feature_list.cc turns it on"
     ]
 
 
-@pytest.mark.parametrize("release", sorted(set(WINDOWS_PERSONAS) - {ENGINE_RELEASE}))
-def test_an_older_chrome_release_may_lack_a_launch_of_the_engine_release(release: str) -> None:
-    text = _baseline_texts()[release].replace("  OptimisticDnsForTcp<OptimisticDnsForTcp\n", "")
+def test_an_older_chrome_release_may_lack_a_launch_of_the_engine_release() -> None:
+    older = _chrome_txt(enabled=("OnByName<OnStudy",), params="")
 
-    assert differences(_library(), {release: text}, LEFT_ALONE) == []
+    assert _differences({ENGINE_RELEASE: _chrome_txt(), _OLDER_RELEASE: older}) == []
+
+
+def test_the_engine_release_decides_a_feature_that_an_older_release_switches_otherwise() -> None:
+    older = _chrome_txt(
+        params="Study.Group:ratio/1%2E1/time/120ms",
+        enabled=("AlsoLaunched<Study", "Launched<Study"),
+        disabled=("OffByName<OffStudy", "OnByName<KillSwitch"),
+    )
+
+    assert _differences({ENGINE_RELEASE: _chrome_txt(), _OLDER_RELEASE: older}) == []
+
+
+def test_a_feature_that_only_an_older_release_switches_is_compared() -> None:
+    older = _chrome_txt(disabled=("OffByName<OffStudy", "Other<OtherStudy"))
+
+    assert _differences({ENGINE_RELEASE: _chrome_txt(), _OLDER_RELEASE: older}) == [
+        f"{_OLDER_RELEASE} http1.json: Other is off through OtherStudy with {{}}, and native/feature_list.cc does not "
+        "set it: set it there if every installation of that Chrome has it so, or name it in LEFT_ALONE"
+    ]
