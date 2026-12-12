@@ -14659,10 +14659,10 @@ and the Page program and from the files they link. See docs/building.md.
 ================================================================================
 Files:
   //v8/src/utils/sha-256.cc
-    Page program on: Linux x86_64, macOS arm64
+    Page program on: Linux x86_64, macOS arm64, Windows x64
     Copyright 2013 Google Inc.
   //v8/src/utils/sha-256.h
-    Page program on: Linux x86_64, macOS arm64
+    Page program on: Linux x86_64, macOS arm64, Windows x64
     Copyright 2013 Google Inc.
 Licence texts:
   http://www.apache.org/licenses/LICENSE-2.0
@@ -14682,8 +14682,8 @@ limitations under the License.
 ================================================================================
 Files:
   //base/i18n/icu_string_conversions.cc
-    Library on: Linux x86_64, macOS arm64
-    Page program on: Linux x86_64, macOS arm64
+    Library on: Linux x86_64, macOS arm64, Windows x64
+    Page program on: Linux x86_64, macOS arm64, Windows x64
     Copyright (c) 1995-2006 International Business Machines Corporation
       and others
     All rights reserved.
@@ -14716,7 +14716,7 @@ of the copyright holder.
 ================================================================================
 Files:
   //v8/src/builtins/builtins-math-xsum.cc
-    Page program on: Linux x86_64, macOS arm64
+    Page program on: Linux x86_64, macOS arm64, Windows x64
     Adapted from xsum.c and xsum.h by Radford M. Neal.
       https://gitlab.com/radfordneal/xsum
     Original license header:
@@ -14744,7 +14744,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ================================================================================
 Files:
   //v8/src/base/ieee754.cc
-    Page program on: Linux x86_64, macOS arm64
+    Page program on: Linux x86_64, macOS arm64, Windows x64
     The following is adapted from fdlibm (http://www.netlib.org/fdlibm).
     ====================================================
     Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
@@ -14757,22 +14757,22 @@ is preserved.
 ================================================================================
 Files:
   //v8/src/inspector/injected-script.cc
-    Page program on: Linux x86_64, macOS arm64
+    Page program on: Linux x86_64, macOS arm64, Windows x64
     Copyright (C) 2012 Google Inc. All rights reserved.
   //v8/src/inspector/injected-script.h
-    Page program on: Linux x86_64, macOS arm64
+    Page program on: Linux x86_64, macOS arm64, Windows x64
     Copyright (C) 2012 Google Inc. All rights reserved.
   //v8/src/inspector/v8-inspector-impl.cc
-    Page program on: Linux x86_64, macOS arm64
+    Page program on: Linux x86_64, macOS arm64, Windows x64
     Copyright (c) 2010-2011 Google Inc. All rights reserved.
   //v8/src/inspector/v8-inspector-impl.h
-    Page program on: Linux x86_64, macOS arm64
+    Page program on: Linux x86_64, macOS arm64, Windows x64
     Copyright (c) 2010, Google Inc. All rights reserved.
   //v8/src/inspector/v8-runtime-agent-impl.cc
-    Page program on: Linux x86_64, macOS arm64
+    Page program on: Linux x86_64, macOS arm64, Windows x64
     Copyright (C) 2011 Google Inc. All rights reserved.
   //v8/src/inspector/v8-runtime-agent-impl.h
-    Page program on: Linux x86_64, macOS arm64
+    Page program on: Linux x86_64, macOS arm64, Windows x64
     Copyright (C) 2011 Google Inc. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
@@ -14804,7 +14804,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ================================================================================
 Files:
   //v8/src/inspector/v8-debugger-script.h
-    Page program on: Linux x86_64, macOS arm64
+    Page program on: Linux x86_64, macOS arm64, Windows x64
     Copyright (C) 2008 Apple Inc. All rights reserved.
     Copyright (C) 2010 Google Inc. All rights reserved.
 
@@ -14835,8 +14835,8 @@ THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ================================================================================
 Files:
   //net/base/registry_controlled_domains/registry_controlled_domain.cc
-    Library on: Linux x86_64, macOS arm64
-    Page program on: Linux x86_64, macOS arm64
+    Library on: Linux x86_64, macOS arm64, Windows x64
+    Page program on: Linux x86_64, macOS arm64, Windows x64
     ***** BEGIN LICENSE BLOCK *****
       Version: MPL 1.1/GPL 2.0/LGPL 2.1
 Licence texts:
@@ -14882,8 +14882,8 @@ the terms of any one of the MPL, the GPL or the LGPL.
 ================================================================================
 Files:
   //net/base/registry_controlled_domains/registry_controlled_domain.h
-    Library on: Linux x86_64, macOS arm64
-    Page program on: Linux x86_64, macOS arm64
+    Library on: Linux x86_64, macOS arm64, Windows x64
+    Page program on: Linux x86_64, macOS arm64, Windows x64
     ***** BEGIN LICENSE BLOCK *****
       Version: MPL 1.1/GPL 2.0/LGPL 2.1
 Licence texts:
@@ -14928,11 +14928,11 @@ the terms of any one of the MPL, the GPL or the LGPL.
 ================================================================================
 Files:
   //net/http/http_chunked_decoder.cc
-    Library on: Linux x86_64, macOS arm64
+    Library on: Linux x86_64, macOS arm64, Windows x64
     ***** BEGIN LICENSE BLOCK *****
       Version: MPL 1.1/GPL 2.0/LGPL 2.1
   //net/http/http_chunked_decoder.h
-    Library on: Linux x86_64, macOS arm64
+    Library on: Linux x86_64, macOS arm64, Windows x64
     ***** BEGIN LICENSE BLOCK *****
       Version: MPL 1.1/GPL 2.0/LGPL 2.1
 Licence texts:
@@ -14977,15 +14977,15 @@ the terms of any one of the MPL, the GPL or the LGPL.
 ================================================================================
 Files:
   //net/cookies/canonical_cookie.cc
-    Library on: Linux x86_64, macOS arm64
+    Library on: Linux x86_64, macOS arm64, Windows x64
     ***** BEGIN LICENSE BLOCK *****
       Version: MPL 1.1/GPL 2.0/LGPL 2.1
   //net/cookies/cookie_monster.cc
-    Library on: Linux x86_64, macOS arm64
+    Library on: Linux x86_64, macOS arm64, Windows x64
     ***** BEGIN LICENSE BLOCK *****
       Version: MPL 1.1/GPL 2.0/LGPL 2.1
   //net/cookies/parsed_cookie.cc
-    Library on: Linux x86_64, macOS arm64
+    Library on: Linux x86_64, macOS arm64, Windows x64
     ***** BEGIN LICENSE BLOCK *****
       Version: MPL 1.1/GPL 2.0/LGPL 2.1
 Licence texts:
@@ -15031,12 +15031,12 @@ the terms of any one of the MPL, the GPL or the LGPL.
 ================================================================================
 Files:
   //v8/src/bigint/div-schoolbook.cc
-    Page program on: Linux x86_64, macOS arm64
+    Page program on: Linux x86_64, macOS arm64, Windows x64
     "Schoolbook" division. This is loosely based on Go's implementation
       found at https://golang.org/src/math/big/nat.go, licensed as follows:
     Copyright 2009 The Go Authors. All rights reserved.
   //v8/src/bigint/mul-karatsuba.cc
-    Page program on: Linux x86_64, macOS arm64
+    Page program on: Linux x86_64, macOS arm64, Windows x64
     Karatsuba multiplication. This is loosely based on Go's implementation
       found at https://golang.org/src/math/big/nat.go, licensed as follows:
     Copyright 2009 The Go Authors. All rights reserved.
@@ -15051,7 +15051,7 @@ license that can be found in the LICENSE file [1].
 ================================================================================
 Files:
   //v8/src/objects/bigint.cc
-    Page program on: Linux x86_64, macOS arm64
+    Page program on: Linux x86_64, macOS arm64, Windows x64
     Copyright (c) 2014 the Dart project authors.  Please see the AUTHORS file [1]
       for details. All rights reserved.
 Licence texts:
@@ -15066,7 +15066,7 @@ BSD-style license that can be found in the LICENSE file [2].
 ================================================================================
 Files:
   //v8/src/objects/bigint.cc
-    Page program on: Linux x86_64, macOS arm64
+    Page program on: Linux x86_64, macOS arm64, Windows x64
     Copyright 2009 The Go Authors. All rights reserved.
 Licence texts:
   https://golang.org/LICENSE
