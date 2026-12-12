@@ -92,13 +92,17 @@ def _answer(record_type: int, data: bytes) -> bytes:
 class LocalDnsServer(socketserver.UDPServer):
     """Answers every name with 127.0.0.1 and, if it has one, an HTTPS record, and has no records of any other type.
 
-    Use it as a context manager. It records what it was asked in `queries`.
+    Use it as a context manager. It records what it was asked in `queries`, and holds its answers back between hold()
+    and release().
     """
 
     def __init__(self, https_record: bytes | None = None) -> None:
         super().__init__(("127.0.0.1", 0), _DnsHandler)
         self.https_record = https_record
         self.queries: list[DnsQuery] = []
+        self._lock = threading.Lock()
+        self._holding = False
+        self._held: list[tuple[bytes, tuple[str, int]]] = []
 
     def __enter__(self) -> Self:
         # A short interval, because shutdown() takes this long to be noticed.
@@ -116,6 +120,27 @@ class LocalDnsServer(socketserver.UDPServer):
         """The value for the dns_nameserver setting of a Session."""
         return f"127.0.0.1:{self.server_address[1]}"
 
+    def hold(self) -> None:
+        """Hold back the answer to each query from now on, until release()."""
+        with self._lock:
+            self._holding = True
+
+    def release(self) -> None:
+        """Send the answers held back, and answer at once again."""
+        with self._lock:
+            self._holding = False
+            held, self._held = self._held, []
+        for answer, address in held:
+            self.socket.sendto(answer, address)
+
+    def send(self, answer: bytes, address: tuple[str, int]) -> None:
+        """Send an answer, or hold it back."""
+        with self._lock:
+            if self._holding:
+                self._held.append((answer, address))
+                return
+        self.socket.sendto(answer, address)
+
     def records_for(self, query: DnsQuery) -> list[bytes]:
         """Return the answer section for `query`."""
         if query.type == TYPE_A:
@@ -128,7 +153,7 @@ class LocalDnsServer(socketserver.UDPServer):
 class _DnsHandler(socketserver.BaseRequestHandler):
     def handle(self) -> None:
         server = cast(LocalDnsServer, self.server)
-        message, sock = cast(tuple[bytes, socket.socket], self.request)
+        message, _ = cast(tuple[bytes, socket.socket], self.request)
         reader = Reader(message[_HEADER_SIZE:])
         labels: list[str] = []
         while size := reader.uint(1):
@@ -149,4 +174,4 @@ class _DnsHandler(socketserver.BaseRequestHandler):
                 bytes(4),
             )
         )
-        sock.sendto(header + question + b"".join(answers), self.client_address)
+        server.send(header + question + b"".join(answers), cast(tuple[str, int], self.client_address))

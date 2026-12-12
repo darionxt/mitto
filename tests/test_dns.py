@@ -5,8 +5,13 @@ tests need no network connection, and are skipped when this machine has no nativ
 """
 
 import dataclasses
+import socketserver
+import threading
+import time
 from collections.abc import Iterator
-from typing import cast
+from concurrent.futures import ThreadPoolExecutor
+from types import TracebackType
+from typing import Self, cast
 
 import pytest
 from cryptography.exceptions import InvalidTag
@@ -47,6 +52,13 @@ _TLS_1_3_CIPHER_SUITES = frozenset(
     {"GREASE", "TLS_AES_128_GCM_SHA256", "TLS_AES_256_GCM_SHA384", "TLS_CHACHA20_POLY1305_SHA256"}
 )
 _INNER_ECH: Json = {"type": "encrypted_client_hello", "client_hello": "inner"}
+
+# //net keeps an answer that it got over DNS for at least this long, whatever the record's time to live
+# (kMinimumTTLSeconds in net/dns/host_resolver_manager_job.cc). Only then is the answer stale, and a connection starts on
+# a stale answer only on the network that it came from, so nothing but waiting makes one.
+_DNS_CACHE_SECONDS = 60
+# How long a test waits for something that comes at once when the Session works, before the test fails.
+_EVENT_SECONDS = 15
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -129,6 +141,46 @@ def inner_form(outer: dict[str, Json], *, tls_1_2: bool) -> dict[str, Json]:
         suites = [suite for suite in suites if suite in _TLS_1_3_CIPHER_SUITES]
     form: dict[str, Json] = {**outer, "cipher_suites": suites, "extensions": extensions}
     return form
+
+
+class CountingListener(socketserver.TCPServer):
+    """Accepts connections on loopback and closes each at once, counting them. Use it as a context manager."""
+
+    def __init__(self) -> None:
+        super().__init__(("127.0.0.1", 0), socketserver.BaseRequestHandler)
+        self._accepted = 0
+        self._changed = threading.Condition()
+
+    def __enter__(self) -> Self:
+        # A short interval, because shutdown() takes this long to be noticed.
+        threading.Thread(target=self.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
+        return self
+
+    def __exit__(
+        self, exc_type: type[BaseException] | None, exc: BaseException | None, traceback: TracebackType | None
+    ) -> None:
+        self.shutdown()
+        self.server_close()
+
+    @property
+    def port(self) -> int:
+        return self.server_address[1]
+
+    @property
+    def accepted(self) -> int:
+        """How many connections it has accepted."""
+        with self._changed:
+            return self._accepted
+
+    def wait_for(self, accepted: int, timeout: float) -> bool:
+        """Wait until it has accepted that many connections. Returns whether it has."""
+        with self._changed:
+            return self._changed.wait_for(lambda: self._accepted >= accepted, timeout)
+
+    def finish_request(self, request: object, client_address: object) -> None:
+        with self._changed:
+            self._accepted += 1
+            self._changed.notify_all()
 
 
 @pytest.fixture
@@ -281,3 +333,26 @@ def test_an_h3_https_record_brings_a_first_request_over_h3(capture_server: Captu
         response = session.request(f"https://{HOST}:{capture_server.port(HTTP3)}/")
 
     assert response.protocol == HTTP3
+
+
+def test_a_connection_over_tls_starts_on_a_stale_answer_while_dns_answers_again() -> None:
+    with CountingListener() as listener, LocalDnsServer() as dns, Session(dns_nameserver=dns.address) as session:
+        url = f"https://{HOST}:{listener.port}/"
+        # The listener closes the connection, so the request fails, and the answer stays in the Session's cache.
+        with pytest.raises(RequestError):
+            session.request(url)
+        time.sleep(_DNS_CACHE_SECONDS + 1)
+        accepted = listener.accepted
+        asked = len(dns.queries)
+
+        dns.hold()
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            second = pool.submit(session.request, url)
+            try:
+                connected = listener.wait_for(accepted + 1, _EVENT_SECONDS)
+            finally:
+                dns.release()
+            assert isinstance(second.exception(_EVENT_SECONDS), RequestError)
+
+    assert connected
+    assert DnsQuery(HOST, TYPE_A) in dns.queries[asked:]
