@@ -449,8 +449,8 @@ function Get-DebuggingFlags($Run) {
 }
 $server = $null
 $pages = @{}
-# The seed's serial number before each start of the Script Fingerprint, and chrome://version of the start after the runs
-# that a session without a debugging port reads the directory's groups in.
+# For a session without a debugging port: the seed of each start of the Script Fingerprint, and chrome://version of the
+# start after the runs that reads the directory's groups.
 $scriptSeeds = [ordered]@{}
 $groupsPage = $null
 try {
@@ -493,8 +493,8 @@ try {
     foreach ($run in $runs) {
         Write-Step "Recording $($run.label)"
         $flags = @($run.flags | ForEach-Object { Format-Flag $_ }) + @(Get-DebuggingFlags $run)
-        # Chrome takes the seed that it stored before it starts.
-        if ($run.fingerprint -eq 'script') { $scriptSeeds[$run.name] = Get-StartSeed }
+        # Chrome takes the seed that it stored before it starts. A start with a port shows its own groups.
+        if ($NoDebuggingPort -and $run.fingerprint -eq 'script') { $scriptSeeds[$run.name] = Get-StartSeed }
         Remove-Item (Join-Path $UserDataDir 'DevToolsActivePort') -ErrorAction SilentlyContinue
         if ($SettleSeconds -gt 0) {
             # The second start only hands the address to the Chrome that is running.
