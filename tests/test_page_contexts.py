@@ -294,7 +294,7 @@ _FAKE_PAGE_OF_COOKIE_STORE_SUBSCRIPTIONS = _FAKE_PAGE_HELPERS + textwrap.dedent(
             if message_type == 24:
                 subscription = struct.unpack_from("<Q", payload, 8)[0]
                 size = struct.unpack_from("<I", payload, 27)[0]
-                with open("{heard}", "a") as heard:
+                with open({heard!r}, "a") as heard:
                     heard.write(str(subscription) + " " + payload[31 : 31 + size].decode() + "\\n")
                 return
 
@@ -716,7 +716,7 @@ def test_a_cookie_store_s_changes_name_the_subscription_that_heard_of_them(tmp_p
     # pipe for each: the changes that it hears carry its number, none comes while the store has stopped, and the
     # library refuses a number that is not larger than the one before.
     heard = tmp_path / "heard"
-    program = _FAKE_PAGE_OF_COOKIE_STORE_SUBSCRIPTIONS.format(python=sys.executable, heard=heard)
+    program = _FAKE_PAGE_OF_COOKIE_STORE_SUBSCRIPTIONS.format(python=sys.executable, heard=str(heard))
 
     output = _run_fake_page(tmp_path, program, _SESSION_OF_AN_ENDED_PAGE, top.url("/page"))
 

@@ -323,12 +323,17 @@ _COOKIES_EXPECTED: dict[str, Any] = {
 }
 
 # A page whose CookieStore has a first `change` listener from an earlier task, then the steps of a case, then a cookie
-# that a later task sets. It gives what each listener heard, by its name, with a "-" before a cookie that went.
+# that a later task sets. It gives what each listener heard, by its name, with a "-" before a cookie that went, once a
+# listener hears of that last cookie, or after 10 seconds.
 _RESUBSCRIPTION = """
 new Promise(async (resolve) => {
   const heard = [];
-  const listener = (name) => (e) =>
-      heard.push([name, ...e.changed.map((c) => c.name), ...e.deleted.map((c) => `-${c.name}`)]);
+  let last;
+  const lastHeard = new Promise((r) => { last = r; });
+  const listener = (name) => (e) => {
+    heard.push([name, ...e.changed.map((c) => c.name), ...e.deleted.map((c) => `-${c.name}`)]);
+    if (e.changed.some((c) => c.name === 'z')) last();
+  };
   const later = (ms) => new Promise((r) => setTimeout(r, ms));
   const busy = (ms) => { const end = performance.now() + ms; while (performance.now() < end) {} };
   const first = listener('first');
@@ -338,7 +343,7 @@ new Promise(async (resolve) => {
   STEPS
   await later(300);
   document.cookie = 'z=1';
-  await later(300);
+  await Promise.race([lastHeard, later(10000)]);
   resolve(heard);
 })
 """
