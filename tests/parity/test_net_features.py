@@ -14,7 +14,7 @@ These tests need no native library.
 
 import re
 import urllib.parse
-from collections.abc import Iterator, Mapping
+from collections.abc import Collection, Iterator, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -63,6 +63,27 @@ LEFT_ALONE = {
     "WebRTCBoostMediaIOThreads": "components/webrtc",
     "WebRtcUseMediaThreadTypes": "third_party/blink/common: WebRTC",
 }
+
+# The features that native/feature_list.cc sets by name as the Engine Release has them by default, by their BASE_FEATURE,
+# so that its chrome.txt need not list them. Each other feature that it sets by name is the seed's, which that chrome.txt
+# shows, so that a study that ends shows up.
+ENGINE_DEFAULTS = frozenset(
+    {
+        "AddTLSServerHandshakePadding",
+        "AlpsForHttp2",
+        "EnableTLS13EarlyData",
+        "HttpCacheZstdCompression",
+        "HttpCacheZstdDecompression",
+        "IgnoreIpMatching",
+        "IgnoreQuicCryptoConfigMemoryPressure",
+        "NonMtcTrustAnchorIDs",
+        "TLSTrustAnchorIDs",
+        "TlsGreaseSigalgs",
+        "TryQuicByDefault",
+        "UseNewAlpsCodepointHttp2",
+        "VerifyMTCs",
+    }
+)
 
 _RUN = re.compile(r"(?P<run>\S+\.json): the network-related part of chrome://version/\?show-variations-cmd in the ")
 _NAME = re.compile(r"\bk(\w+)\.name\b")
@@ -199,13 +220,19 @@ def _wanted(switch: Switch) -> str:
     return f"{state}{through} with {dict(switch.params)}"
 
 
-def differences(library: LibraryFeatures, chrome_txt: Mapping[str, str], left_alone: Mapping[str, str]) -> list[str]:
+def differences(
+    library: LibraryFeatures,
+    chrome_txt: Mapping[str, str],
+    left_alone: Mapping[str, str],
+    engine_defaults: Collection[str],
+) -> list[str]:
     """Return how the switches of each Persona's chrome.txt differ from feature_list.cc, one line each.
 
     Args:
         library: What feature_list.cc turns on and off.
         chrome_txt: The text of each Persona's chrome.txt, by Chrome Release.
         left_alone: The features that a Session leaves as they are, by name or as "Feature<Study".
+        engine_defaults: The features that feature_list.cc sets by name as the Engine Release has them by default.
     """
     engine = chrome_switches(chrome_txt[ENGINE_RELEASE]) if ENGINE_RELEASE in chrome_txt else {}
     decided_by_engine = {switch.feature for switches in engine.values() for switch in switches}
@@ -230,6 +257,15 @@ def differences(library: LibraryFeatures, chrome_txt: Mapping[str, str], left_al
                         "as native/feature_list.cc turns it on"
                     )
                     break
+    for feature in sorted((library.enabled | library.disabled) - set(engine_defaults)):
+        for run, switches in engine.items():
+            if not any(switch.feature == feature for switch in switches):
+                state = "on" if feature in library.enabled else "off"
+                found[ENGINE_RELEASE, feature] = (
+                    f"{ENGINE_RELEASE} {run}: {feature} is not switched, as native/feature_list.cc turns it {state}: "
+                    "leave it to its default there, or name it in ENGINE_DEFAULTS if that is its default"
+                )
+                break
     return sorted(found.values())
 
 
@@ -276,7 +312,13 @@ def _all_switches() -> Iterator[tuple[str, str, Switch]]:
 
 
 def test_each_feature_that_a_personas_chrome_switched_is_set_alike_or_left_alone() -> None:
-    assert differences(_library(), _baseline_texts(), LEFT_ALONE) == []
+    assert differences(_library(), _baseline_texts(), LEFT_ALONE, ENGINE_DEFAULTS) == []
+
+
+def test_each_engine_default_is_set_by_name_in_feature_list_cc() -> None:
+    library = _library()
+
+    assert sorted(ENGINE_DEFAULTS - (library.enabled | library.disabled)) == []
 
 
 def test_each_feature_left_alone_is_in_a_personas_chrome_txt() -> None:
@@ -365,7 +407,7 @@ def _chrome_txt(
 
 
 def _differences(chrome_txt: Mapping[str, str], left_alone: Mapping[str, str] | None = None) -> list[str]:
-    return differences(library_features(_FEATURE_LIST), chrome_txt, left_alone or {})
+    return differences(library_features(_FEATURE_LIST), chrome_txt, left_alone or {}, frozenset())
 
 
 def test_the_text_of_feature_list_cc_is_read() -> None:
@@ -474,3 +516,13 @@ def test_a_feature_left_alone_where_one_study_switches_it_is_compared_where_anot
 
     assert _differences({ENGINE_RELEASE: text}, {"New<NewStudy": "why"}) == []
     assert len(_differences({ENGINE_RELEASE: text}, {"New<OtherStudy": "why"})) == 1
+
+
+def test_a_study_of_a_feature_set_by_name_that_the_engine_releases_chrome_no_longer_has_is_noticed() -> None:
+    text = _chrome_txt(enabled=("AlsoLaunched<Study", "Launched<Study"))
+
+    assert _differences({ENGINE_RELEASE: text}) == [
+        f"{ENGINE_RELEASE} http1.json: OnByName is not switched, as native/feature_list.cc turns it on: leave it to its "
+        "default there, or name it in ENGINE_DEFAULTS if that is its default"
+    ]
+    assert differences(library_features(_FEATURE_LIST), {ENGINE_RELEASE: text}, {}, {"OnByName"}) == []
