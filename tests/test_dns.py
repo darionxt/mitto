@@ -59,6 +59,8 @@ _INNER_ECH: Json = {"type": "encrypted_client_hello", "client_hello": "inner"}
 _DNS_CACHE_SECONDS = 60
 # How long a test waits for something that comes at once when the Session works, before the test fails.
 _EVENT_SECONDS = 15
+# How many requests a test makes at most before its Session's cache holds an answer.
+_CACHING_TRIES = 5
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -339,9 +341,16 @@ def test_a_connection_over_tls_starts_on_a_stale_answer_while_dns_answers_again(
     with CountingListener() as listener, LocalDnsServer() as dns, Session(dns_nameserver=dns.address) as session:
         url = f"https://{HOST}:{listener.port}/"
         deadline = Timeout(total=_EVENT_SECONDS)
-        # The listener closes the connection, so the request fails, and the answer stays in the Session's cache.
-        with pytest.raises(RequestError):
-            session.request(url, timeout=deadline)
+        # The listener closes each connection, so each request fails. A lookup that its connection outran is cancelled
+        # before it can go into the cache, so the cache holds the answer once a request asks DNS nothing.
+        for _ in range(_CACHING_TRIES):
+            asked = len(dns.queries)
+            with pytest.raises(RequestError):
+                session.request(url, timeout=deadline)
+            if len(dns.queries) == asked:
+                break
+        else:
+            pytest.fail(f"no answer went into the cache in {_CACHING_TRIES} requests")
         time.sleep(_DNS_CACHE_SECONDS + 1)
         accepted = listener.accepted
         asked = len(dns.queries)

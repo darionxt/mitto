@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from mitto._persona import ENGINE_RELEASE_PERSONA, WINDOWS_PERSONAS
+from tools.capture import DOCUMENT_RUNS, RUNS
 from tools.parity import BASELINES_DIRECTORY
 
 NATIVE = Path(__file__).resolve().parents[2] / "native"
@@ -289,24 +290,27 @@ def test_a_feature_left_alone_is_not_set_too() -> None:
 
 
 def test_each_run_of_the_wire_lists_what_its_chrome_had_switched() -> None:
+    wire_runs = {f"{run.name}.json" for run in (*RUNS, *DOCUMENT_RUNS)}
+
     for release, text in _baseline_texts().items():
         runs = chrome_switches(text)
 
-        assert {"http1.json", "http2.json", "http3.json"} <= set(runs), release
+        assert set(runs) == wire_runs, release
         assert all(runs.values()), release
 
 
 def test_the_hints_that_a_session_states_are_the_seeds() -> None:
     configurator = (NATIVE / "network_session_configurator.cc").read_text(encoding="utf-8")
     stated = ",".join(",".join(hint) for hint in _QUIC_HINT.findall(configurator))
-    hints = {
-        (release, switch.enabled, switch.params.get("quic_hints"))
-        for release, _, switch in _all_switches()
-        if switch.feature == "ConfigureQuicHints"
+    hints: dict[tuple[str, str], list[tuple[bool, str | None]]] = {
+        (release, run): [] for release, text in _baseline_texts().items() for run in chrome_switches(text)
     }
+    for release, run, switch in _all_switches():
+        if switch.feature == "ConfigureQuicHints":
+            hints[release, run].append((switch.enabled, switch.params.get("quic_hints")))
 
     assert stated
-    assert hints == {(release, True, stated) for release in WINDOWS_PERSONAS}
+    assert hints == {where: [(True, stated)] for where in hints}
 
 
 # A feature_list.cc and a chrome.txt of their own, for the tests of the comparison, so that a new seed changes none of
