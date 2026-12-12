@@ -28,8 +28,8 @@
     script reads chrome://version through that port, so chrome.txt then has no field trials or features of the runs. The
     groups of the studies that change what a page sees are the user data directory's, so the script reads them in one
     more start of Chrome from that directory after the runs, through a debugging port, and stops if the seed changed
-    before then. The case pages get their clicks through the port too, so this records the Script Fingerprint's cases
-    and the main Request Kinds only.
+    before then. It refuses -ExistingUserDataDir, whose Chrome may start from its safe seed. The case pages get their
+    clicks through the port too, so this records the Script Fingerprint's cases and the main Request Kinds only.
 
 .PARAMETER NoVariationsSeed
     For a Chrome that fetches no variations seed, such as Chrome for Testing as it comes. The first start lasts as long
@@ -387,6 +387,12 @@ if (-not (Test-Path $Chrome)) { throw "No Chrome at $Chrome." }
 $Chrome = (Resolve-Path $Chrome).Path
 if ((Test-Path $UserDataDir) -and -not $ExistingUserDataDir) { throw "$UserDataDir exists. Each session needs a new user data directory." }
 if ($Tickets -and $NoDebuggingPort) { throw 'The runs that resume are not the main runs, which is all -NoDebuggingPort records.' }
+if ($ExistingUserDataDir -and $NoDebuggingPort) {
+    # A streak of crashes or failed fetches from before can make Chrome start from its safe seed, and a later start from
+    # its latest one with the same serial number (SafeSeedManager::GetSeedType). A new directory has no streak, each
+    # start here closes through its window, and a session has too few starts for 25 failed fetches.
+    throw 'A directory that has run before can start from its safe seed, which a start after the runs need not show, so -NoDebuggingPort cannot read its groups.'
+}
 if ($ExistingUserDataDir) {
     # Before the try below, whose cleanup closes every Chrome on this directory.
     if (@(Get-OurChromeProcesses).Count -gt 0) { throw "A Chrome is still running from $UserDataDir." }
@@ -487,11 +493,13 @@ try {
     if (-not $server.WaitForExit(30000)) { throw 'The capture server did not finish.' }
     if ($server.ExitCode -ne 0) { throw "The capture server failed: $(Get-Content $serverErrors -Raw)" }
     $server = $null
+    # The seed of the runs, which chrome.txt names, before the start after the runs could fetch a newer one.
+    $seed = Get-SeedSerialNumber
 
     if ($NoDebuggingPort) {
         # The starts of the Script Fingerprint had no port to read their groups through. The groups are the
         # directory's, so a start after the runs has them, unless a new seed came, which can draw again.
-        Assert-SameSeed $scriptSeeds (Get-SeedSerialNumber)
+        Assert-SameSeed $scriptSeeds $seed
         Write-Step 'Reading the groups of the directory in a start after the runs'
         Remove-Item (Join-Path $UserDataDir 'DevToolsActivePort') -ErrorAction SilentlyContinue
         Start-Chrome @($WireDebuggingPort) 'about:blank'
@@ -522,7 +530,7 @@ try {
         $names = @($run.flags | ForEach-Object { ($_ -split '=', 2)[0] } | Where-Object { $_ -ne $CertificateFlag })
         $note += "  $($run.name).json: $((@($names) + @(Get-DebuggingFlags $run)) -join ' ')"
     }
-    $note += "Variations seed: $(Get-SeedSerialNumber)"
+    $note += "Variations seed: $seed"
     $first = if ($pages.Count -gt 0) { $pages[$runs[0].name] } else { $groupsPage }
     if ($null -ne $first) {
         $note += @("Version: $($first.version)", "System: $($first.system)", "User agent: $($first.userAgent)")
