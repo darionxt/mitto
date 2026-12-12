@@ -751,8 +751,9 @@ class PageFrame final : public NavigationClient, public Frame {
   void CancelProvisionalNavigation();
   // The window that a frame's initial about:blank leaves to a document of
   // its origin keeps it, as Blink's does, but the Session forgets the old
-  // document: its fetches fail, as Chrome's do, and its dedicated workers,
-  // which Chrome keeps with the window, are terminated.
+  // document: its fetches fail, as Chrome's do, its dedicated workers, which
+  // Chrome keeps with the window, are terminated, and what kept its page out
+  // of the back/forward cache for good stays behind.
   void EndOldDocumentInWindow();
   // The about:blank, data: or blob: URL of type 72 that waited ends with no
   // document, as `kind` says: the Session forgets what it took of the

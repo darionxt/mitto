@@ -317,6 +317,55 @@ def test_a_frame_s_sticky_reason_keeps_the_next_page_in_the_browsing_instance(
             assert page.evaluate("window.marker ?? null") == (1 if swapped else None)
 
 
+_NO_STORE_FETCH = "w.fetch('/kept-out').then(r => r.text())"
+_WEB_OTP = (
+    "(w.navigator.credentials.get({otp: {transport: ['sms']}}).catch(() => {}), new Promise(r => setTimeout(r, 100)))"
+)
+
+
+@pytest.mark.parametrize(
+    ("ask", "commits", "swapped"),
+    [
+        # A frame with no src keeps the about:blank that it commits at once.
+        pytest.param(_NO_STORE_FETCH, False, False, id="no-store-answer"),
+        pytest.param(_WEB_OTP, False, False, id="web-otp"),
+        # A frame's first document of the page's origin takes the window of its initial about:blank, as Blink's does,
+        # but not the features that the old document used, as Blink's frame scheduler resets them as it commits.
+        pytest.param(_NO_STORE_FETCH, True, True, id="no-store-answer-then-a-document"),
+        pytest.param(_WEB_OTP, True, True, id="web-otp-then-a-document"),
+    ],
+)
+def test_what_a_frame_s_initial_about_blank_asked_counts_no_more_once_its_first_document_commits(
+    session: mitto.Session, server: RecordingServer, ask: str, commits: bool, swapped: bool
+) -> None:
+    first = server.page("/a", "<title>A</title>", _NO_STORE)
+    second = server.page("/b", "<title>B</title>" + _LOGGING)
+    held = threading.Event()
+    server.routes["/frame"] = Route(
+        f"<script>{_READY}</script><p>after</p>".encode(), headers=[("Content-Type", "text/html")], hold=held
+    )
+    server.route("/kept-out", b"x", "text/plain", _NO_STORE)
+
+    with _open_page(session, first) as page:
+        source = " f.src = '/frame';" if commits else ""
+        page.evaluate(
+            "(async () => { window.ready = new Promise(r => addEventListener('message', () => r()));"
+            f" const f = document.createElement('iframe');{source} document.body.append(f);"
+            f" const w = f.contentWindow; await ({ask}); return 0; }})()"
+        )
+        if commits:
+            held.set()
+            page.evaluate("window.ready.then(() => 0)", timeout=TIMEOUT_SECONDS)
+        page.evaluate("location.href = '/b'; 0")
+        assert _next_document(page).url == second
+        page.evaluate("window.marker = 1; history.back()")
+        assert _next_document(page).url == first
+        assert page.evaluate("sessionStorage.hide") == ("true," if swapped else "false,")
+        page.evaluate("history.forward()")
+        assert _next_document(page) == PageNavigation(url=second, status=200, restored=swapped)
+        assert page.evaluate("window.marker ?? null") == (1 if swapped else None)
+
+
 def test_a_page_of_another_status_is_not_kept(session: mitto.Session, server: RecordingServer) -> None:
     start = server.page("/start", "<title>Start</title>")
     server.routes["/missing"] = Route(

@@ -21,6 +21,7 @@
 // Copyright 2021 The Chromium Authors
 // Copyright 2014 The Chromium Authors
 // Copyright 2013 The Chromium Authors
+// Copyright 2018 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -4633,6 +4634,7 @@ bool PageFrame::HasStickyBlocker(const Document& document,
 }
 
 bool PageFrame::MayStoreDocument(const Document& document) const {
+  // Upstream: content/browser/back_forward_cache/back_forward_cache_impl.cc
   // PopulateReasonsForMainDocument(): a response of status 200, and a document
   // whose method is GET, as Chrome's last_http_method() is the method of its
   // navigation's last hop until pushState() or replaceState() makes it GET.
@@ -5791,6 +5793,7 @@ void PageFrame::EndOldDocumentInWindow() {
       runner_->requests(), PageFetcher::Kind::kDocument, *window_);
   window_->SetFetcher(fetcher_.get());
   worker_starter_->TerminateWorkers();
+  window_->ResetBackForwardCacheBlockers();
   // Document::Shutdown(): its slots fire no slotchange that waits.
   if (window_->HasDocument()) {
     MutationObserver::CleanSlotChangeList(window_->GetDocument());
