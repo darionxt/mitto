@@ -34,6 +34,9 @@ _KEPT = [*_LEFT, "resume", "visibilitychange:visible", "pageshow:true"]
 # "pagehide:false", and the traversal loaded it again, from the HTTP cache, with no request.
 _NOT_KEPT = [*_LEFT, "pageshow:false"]
 _SANDBOX = [("Content-Security-Policy", "sandbox allow-scripts allow-same-origin")]
+# A response that the HTTP cache does not serve again, so that a traversal back to a page that the cache let go asks
+# for it again, where the back/forward cache asks nothing.
+_NO_STORE = [("Cache-Control", "no-store")]
 # What a frame does once it has loaded, and then it goes.
 _IN_FRAME = (
     "const f = await new Promise(r => { const f = document.createElement('iframe'); f.src = '/child';"
@@ -85,6 +88,8 @@ _OPENED = "log('open:' + (open('/popup'{features}) === null));"
     [
         ("", "", [], False, True),
         (_OPENED.format(features=""), "", [], False, False),
+        ("", "", _NO_STORE, False, True),
+        (_OPENED.format(features=""), "", _NO_STORE, False, False),
         (_OPENED.format(features=", 'nosuchframe'"), "", [], False, False),
         (_OPENED.format(features=", '_blank', 'noopener'"), "", [], False, False),
         # A background window is Chrome's for no page, whatever the feature's value, unless it is persistent too.
@@ -137,6 +142,8 @@ _OPENED = "log('open:' + (open('/popup'{features}) === null));"
     ids=[
         "nothing",
         "open",
+        "no-store-nothing",
+        "no-store",
         "named",
         "noopener",
         "background",
@@ -185,14 +192,15 @@ def test_a_window_that_the_pop_up_blocker_refuses_keeps_the_page_out_of_the_cach
     rest = [entry for entry in log if entry not in asked][1:]
     assert len(asked) == act.count("=== null")
     assert rest == (_KEPT if kept else _NOT_KEPT)
-    assert without_favicon(server.paths()) == ["/a", *(["/child"] if "/child" in act else []), "/b"]
+    loaded_again = [] if kept or headers != _NO_STORE else ["/a"]
+    assert without_favicon(server.paths()) == ["/a", *(["/child"] if "/child" in act else []), "/b", *loaded_again]
     blocked = [text for text in messages if text.startswith("Blocked ")]
     assert blocked == (
         [
             f"Blocked opening '{server.url('/popup')}' in a new window because the request was made in a sandboxed"
             " frame whose 'allow-popups' permission is not set."
         ]
-        if headers and act
+        if headers == _SANDBOX and act
         else []
     )
 
