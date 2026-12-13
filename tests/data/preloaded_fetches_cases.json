@@ -1,0 +1,8 @@
+{
+ "chrome": "Chrome/157.0.8103.79",
+ "cases": {
+  "preload-text-plain": {"status_while_held": null, "status": 200, "requests": 1},
+  "fetch-text-plain": {"status_while_held": 200, "status": 200, "requests": 1},
+  "preload-application-json": {"status_while_held": 200, "status": 200, "requests": 1}
+ }
+}
