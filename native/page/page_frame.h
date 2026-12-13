@@ -502,6 +502,25 @@ class PageFrame final : public NavigationClient, public Frame {
   void EnsureHistoryNode();
   // The index that Chrome's controller counts a renderer's traversal from.
   size_t CurrentEntryIndex() const;
+  // Where the history is once the error page of unloading_error_page_
+  // commits, from the entries as they are, or null. Top-level only.
+  std::optional<HistoryCounts> UnloadingErrorPageCounts() const;
+  // The index of the new entry that the error page of unloading_error_page_
+  // adds after the current one, in place of the forward ones, or null.
+  // Top-level only.
+  std::optional<size_t> UnloadingErrorPageNewEntryIndex() const;
+  // The session history's entries that the error page of
+  // unloading_error_page_ leaves, from `first` up to before `end`, as they
+  // are before it commits: all of them where it adds no entry, and else
+  // none of those that its entry prunes or drops. Top-level only.
+  struct EntryRange {
+    size_t first = 0;
+    size_t end = 0;
+  };
+  EntryRange EntriesLeftByUnloadingErrorPage() const;
+  // The ID of the session history's entry at `index`, or of the new entry
+  // that the error page of unloading_error_page_ adds there. Top-level only.
+  uint64_t EntryIdAt(size_t index) const;
   // Whether a traversal to the session history's entry at `index` waits in
   // this frame or in a frame under it, or commits there until the session
   // history has it, or, for the top-level frame, waits for its document to
@@ -928,6 +947,11 @@ class PageFrame final : public NavigationClient, public Frame {
     // For an about:blank's, its request as it started, which its entry keeps
     // for a traversal to start again.
     std::optional<NavigationRequest> request;
+
+    // How it goes in the session history: kBackForward for a traversal to a
+    // srcdoc's or an about:blank's entry, kReload, kReplaceCurrentItem, or
+    // else kStandard.
+    FrameLoadType LoadType() const;
   };
   // Commits `navigation` from a later task, as Chrome's browser commits it,
   // unless a newer navigation of the frame takes its place first.
@@ -1297,6 +1321,29 @@ class PageFrame final : public NavigationClient, public Frame {
   // one where the next document, an error page among them, commits in a new
   // RenderFrameHost before the old one unloads.
   std::optional<size_t> unload_traversal_index_;
+  // A frame's error page that commits, while the document that it takes the
+  // place of, and that document's frames, run their unload listeners: what
+  // they ask of the history counts from the error page's entry, and fits the
+  // entries that it leaves, as Chrome's browser has committed the error page
+  // by then, in a new RenderFrameHost before the old document unloads. Where
+  // the entry is comes of the entries as they are when they ask, which their
+  // own pushState() may have changed. Top-level only.
+  struct UnloadingErrorPage {
+    uint64_t frame_id = 0;
+    FrameLoadType type = FrameLoadType::kStandard;
+    // A traversal's entry's item, and the index of that entry.
+    std::optional<int64_t> traversed_item_sequence_number;
+    std::optional<size_t> traversed_index;
+    // The ID that the session history keeps for the new entry that it adds,
+    // if any, or 0.
+    uint64_t new_entry_id = 0;
+    // What the frame shows once it has committed, which a check of the
+    // frames that a traversal navigates compares with: the item of a
+    // traversal's entry, or else one of no entry, and the error page's
+    // origin.
+    SessionHistory::ShownEntry shown;
+  };
+  std::optional<UnloadingErrorPage> unloading_error_page_;
   // A child frame's traversal's frame entry, of the item of traversal_item_
   // while it waits.
   scoped_refptr<FrameNavigationEntry> traversal_entry_;

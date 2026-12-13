@@ -234,9 +234,13 @@ class SessionHistory final {
   // The index of the entry whose top-level frame entry has the Navigation
   // API key `key`, as Chrome's controller finds it from the entry at `from`,
   // its pending one or else the current one: the nearest before it, then the
-  // nearest after it, of the current entry's origin, and never that entry.
+  // nearest after it, of the current entry's origin, and never that entry,
+  // among the entries from `first` up to before `end`, those that a frame's
+  // error page that commits leaves of them.
   std::optional<size_t> IndexOfKey(const std::u16string& key,
-                                   size_t from) const;
+                                   size_t from,
+                                   size_t first,
+                                   size_t end) const;
   // The index of the entry whose top-level frame entry is the item of
   // sequence number `item_sequence_number`, if one still is.
   std::optional<size_t> IndexOfItem(int64_t item_sequence_number) const;
@@ -256,7 +260,9 @@ class SessionHistory final {
   // entries.
   std::optional<size_t> IndexOfFrameKey(uint64_t frame_id,
                                         const std::u16string& key,
-                                        size_t from) const;
+                                        size_t from,
+                                        size_t first,
+                                        size_t end) const;
   // What a frame shows now, which FindFramesToNavigate() compares an entry
   // with: the item that its document is at, and the document's origin, as
   // Chrome's controller takes the frame's last committed FrameNavigationEntry
@@ -385,6 +391,31 @@ class SessionHistory final {
       uint64_t frame_id,
       const scoped_refptr<FrameNavigationEntry>& entry,
       std::optional<size_t> traversed_index);
+  // Where the history is once frame `frame_id`'s error page commits, for what
+  // the unload listeners of the document that it takes the place of ask of
+  // it, as Chrome's browser has committed the error page by then, in a new
+  // RenderFrameHost before the old document unloads: the error page's entry,
+  // the one that DidFailFrameTraversal() goes to for a traversal to
+  // `traversed` at `traversed_index`, or else the one that a navigation of
+  // `type` takes as DidCommitFrameNavigation() adds it, and the number of
+  // entries up to the last that the commit leaves, counted among the
+  // entries as they are before it. Null where the commit keeps the current
+  // entry and the pending one, as a reload, a replacement and a traversal
+  // to the current entry, or to an entry that is gone, do. A traversal's is
+  // to the item of `traversed_item_sequence_number`.
+  std::optional<HistoryCounts> CountsAfterFrameErrorPage(
+      uint64_t frame_id,
+      FrameLoadType type,
+      std::optional<int64_t> traversed_item_sequence_number,
+      std::optional<size_t> traversed_index) const;
+  // How many of the oldest entries a new entry after the current one drops,
+  // as PushEntry() drops the oldest past kMaxEntries.
+  size_t OldestDroppedByNewEntry() const;
+  // Keeps an ID for the entry that frame `frame_id`'s next commit of
+  // DidCommitFrameNavigation() adds, if it adds one, and returns it: an
+  // error page's, which what the unload listeners of the document that it
+  // takes the place of ask for goes to before it is there.
+  uint64_t KeepNewEntryId(uint64_t frame_id);
   // The item of frame `frame_id` that its document is at changed in place:
   // the frame's entry in the current entry takes it, if it is of the same
   // item and document, as Chrome's UpdateStateForFrame() updates the frame
@@ -452,10 +483,15 @@ class SessionHistory final {
   // The entry of `frame_id` at `index`, or null.
   const FrameNavigationEntry* EntryOfFrame(size_t index,
                                            uint64_t frame_id) const;
-  // Makes the entry at `traversed_index` the current one if frame
-  // `frame_id`'s entry there is the item of `item_sequence_number`, or else
-  // the nearest entry whose frame entry is that item. Returns whether one
-  // was.
+  // The entry at `traversed_index` if frame `frame_id`'s entry there is the
+  // item of `item_sequence_number`, or else the nearest entry whose frame
+  // entry is that item, or null.
+  std::optional<size_t> FindTraversedEntry(
+      uint64_t frame_id,
+      int64_t item_sequence_number,
+      std::optional<size_t> traversed_index) const;
+  // Makes the entry that FindTraversedEntry() finds the current one. Returns
+  // whether one was.
   bool MoveToTraversedEntry(uint64_t frame_id,
                             int64_t item_sequence_number,
                             std::optional<size_t> traversed_index);
@@ -471,6 +507,9 @@ class SessionHistory final {
   size_t current_ = 0;
   std::optional<size_t> pending_index_;
   uint64_t last_entry_id_ = 0;
+  // The frame that KeepNewEntryId() kept an ID for, and that ID.
+  uint64_t kept_entry_frame_id_ = 0;
+  uint64_t kept_entry_id_ = 0;
   std::map<uint64_t, std::vector<std::u16string>> removed_keys_;
 };
 
