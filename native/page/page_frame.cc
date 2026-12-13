@@ -1697,12 +1697,24 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
       unloading.emplace();
       unloading->frame_id = id_;
       unloading->type = navigation.LoadType();
+      unloading->shown.origin = navigation.origin;
       if (navigation.traversed_entry) {
+        const HistoryItem& traversed = navigation.traversed_entry->item();
         unloading->traversed_item_sequence_number =
-            navigation.traversed_entry->item().item_sequence_number;
+            traversed.item_sequence_number;
         unloading->traversed_index = navigation.traversed_index;
-      } else if (unloading->type == FrameLoadType::kStandard) {
-        unloading->new_entry_id = history().KeepNewEntryId(id_);
+        unloading->shown.item_sequence_number = traversed.item_sequence_number;
+        unloading->shown.document_sequence_number =
+            traversed.document_sequence_number;
+      } else {
+        // The error page's new item, which no entry has.
+        unloading->shown.item_sequence_number =
+            HistoryItem::GenerateSequenceNumber();
+        unloading->shown.document_sequence_number =
+            HistoryItem::GenerateSequenceNumber();
+        if (unloading->type == FrameLoadType::kStandard) {
+          unloading->new_entry_id = history().KeepNewEntryId(id_);
+        }
       }
     }
     const base::AutoReset<std::optional<UnloadingErrorPage>> unload_error_page(
@@ -3220,16 +3232,24 @@ std::optional<HistoryCounts> PageFrame::UnloadingErrorPageCounts() const {
       unloading_error_page_->traversed_index);
 }
 
+std::optional<size_t> PageFrame::UnloadingErrorPageNewEntryIndex() const {
+  if (!unloading_error_page_ || !unloading_error_page_->new_entry_id) {
+    return std::nullopt;
+  }
+  const size_t next = static_cast<size_t>(history().Counts().index) + 1;
+  const std::optional<HistoryCounts> counts = UnloadingErrorPageCounts();
+  if (!counts || static_cast<size_t>(counts->index) != next) {
+    return std::nullopt;
+  }
+  return next;
+}
+
 uint64_t PageFrame::EntryIdAt(size_t index) const {
-  // The error page's new entry, after the current one, which its commit adds
-  // with the ID that the session history keeps for it, so that a traversal
-  // to it goes to the entry that the history is then at.
-  if (unloading_error_page_ && unloading_error_page_->new_entry_id &&
-      index == static_cast<size_t>(history().Counts().index) + 1) {
-    if (const std::optional<HistoryCounts> counts = UnloadingErrorPageCounts();
-        counts && static_cast<size_t>(counts->index) == index) {
-      return unloading_error_page_->new_entry_id;
-    }
+  // The error page's new entry, which its commit adds with the ID that the
+  // session history keeps for it, so that a traversal to it goes to the
+  // entry that the history is then at.
+  if (UnloadingErrorPageNewEntryIndex() == index) {
+    return unloading_error_page_->new_entry_id;
   }
   return history().IdAt(index);
 }
@@ -3324,9 +3344,17 @@ void PageFrame::NavigateToNavigationApiKey(const std::u16string& key) {
     return;
   }
   // A child frame's key is among its own entries.
-  const std::optional<size_t> index =
+  std::optional<size_t> index =
       parent_ ? history().IndexOfFrameKey(id_, key, CurrentEntryIndex())
               : history().IndexOfKey(key, CurrentEntryIndex());
+  // None of those that a frame's error page's new entry prunes, which Chrome's
+  // browser has committed by then, as the document that it takes the place
+  // of unloads.
+  if (const std::optional<size_t> pruned_from =
+          Top().UnloadingErrorPageNewEntryIndex();
+      index && pruned_from && *index >= *pruned_from) {
+    index.reset();
+  }
   const auto cancel = [&](Navigation::TraverseCancelledReason reason) {
     PostHistoryTask(base::BindOnce(
         [](std::u16string key, Navigation::TraverseCancelledReason reason) {
@@ -3505,6 +3533,11 @@ std::optional<SessionHistory::ShownEntry> PageFrame::ShownEntryOf(
   PageFrame* const frame = frame_id == 0 ? this : FindFrame(frame_id);
   if (!frame) {
     return std::nullopt;
+  }
+  // A frame's error page, which Chrome's browser has committed as the
+  // document that it takes the place of unloads.
+  if (unloading_error_page_ && unloading_error_page_->frame_id == frame_id) {
+    return unloading_error_page_->shown;
   }
   // The item that the frame's document is at, as the frame's last committed
   // entry is, which a frame's traversal that committed while the history was

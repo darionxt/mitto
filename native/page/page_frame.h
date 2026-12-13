@@ -505,6 +505,10 @@ class PageFrame final : public NavigationClient, public Frame {
   // Where the history is once the error page of unloading_error_page_
   // commits, from the entries as they are, or null. Top-level only.
   std::optional<HistoryCounts> UnloadingErrorPageCounts() const;
+  // The index of the new entry that the error page of unloading_error_page_
+  // adds after the current one, in place of the forward ones, or null.
+  // Top-level only.
+  std::optional<size_t> UnloadingErrorPageNewEntryIndex() const;
   // The ID of the session history's entry at `index`, or of the new entry
   // that the error page of unloading_error_page_ adds there. Top-level only.
   uint64_t EntryIdAt(size_t index) const;
@@ -1324,6 +1328,11 @@ class PageFrame final : public NavigationClient, public Frame {
     // The ID that the session history keeps for the new entry that it adds,
     // if any, or 0.
     uint64_t new_entry_id = 0;
+    // What the frame shows once it has committed, which a check of the
+    // frames that a traversal navigates compares with: the item of a
+    // traversal's entry, or else one of no entry, and the error page's
+    // origin.
+    SessionHistory::ShownEntry shown;
   };
   std::optional<UnloadingErrorPage> unloading_error_page_;
   // A child frame's traversal's frame entry, of the item of traversal_item_

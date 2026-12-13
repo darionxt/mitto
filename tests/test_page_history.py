@@ -2861,6 +2861,7 @@ def _a_back_from_pagehide(
     if forward_first:
         evaluate(f"history.go(-2); until(() => loads.includes('F /f1'), {_LOAD_WAIT_MS})")
         asks = "parent.history.forward(); parent.history.back()"
+    mark = evaluate("loads.length")
     held = threading.Event()
     _hold(server, path, held, no_response=fails)
     before, asked = len(server.paths()), _asked(server, path)
@@ -2878,7 +2879,7 @@ def _a_back_from_pagehide(
             lambda: len(without_favicon(requested for requested, _ in server.requests[before:])) >= 2, TIMEOUT_SECONDS
         )
     paths = without_favicon(server.paths()[before:])
-    evaluate(f"until(() => loads.at(-1) === 'F {paths[-1]}', {_LOAD_WAIT_MS})")
+    evaluate(f"until(() => loads.slice({mark}).includes('F {paths[-1]}'), {_LOAD_WAIT_MS})")
     return [*evaluate("[pathOf(F), history.length]"), paths]
 
 
@@ -2998,3 +2999,97 @@ def test_a_frame_stays_on_its_error_page_where_unload_listeners_push_an_entry_an
     url = _frame_pages(server)
     with _open_page(session, url) as page:
         assert _a_push_state_and_back_from_pagehide(page.evaluate, server) == "error"
+
+
+def _a_back_and_navigation_forward_from_pagehide(evaluate: Evaluate, server: RecordingServer) -> list[Any]:
+    """The frame's entries are /f0 to /f3, and the top-level document pushes ?a beside /f3's and goes back, so the
+    pushed entry is the one after the current one. /f3's pagehide listener goes back in the top-level history and then
+    forward with the top-level navigation.forward(), as the frame goes to /f4, whose server gives no HTTP response.
+    Returns the frame's path once it has loaded /f3 again, history.length, the top-level document's query and how
+    navigation.forward()'s committed promise ended."""
+    evaluate(_WATCH_LOADS)
+    assert evaluate(_FRAME_ENTRIES) == 4
+    evaluate(
+        "window.F = frame; watch('F', F); history.pushState(null, '', '?a');"
+        " window.forwardNow = () => {"
+        " window.forwarded = navigation.forward().committed.then(() => 'committed', (error) => error.name); };"
+        " new Promise((resolve) => {"
+        " addEventListener('popstate', () => setTimeout(resolve, 0), {once: true}); history.back(); })"
+        ".then(() => history.length)"
+    )
+    held = threading.Event()
+    _hold(server, "/f4", held, no_response=True)
+    asked = _asked(server, "/f4")
+    try:
+        evaluate(
+            "F.contentWindow.eval(\"addEventListener('pagehide', () => {"
+            ' parent.history.back(); parent.forwardNow(); })");'
+            " F.contentWindow.location.href = '/f4'; 0"
+        )
+        _wait_until_asked(server, {"/f4": asked + 1})
+    finally:
+        held.set()
+    evaluate(f"until(() => loads.at(-1) === 'F /f3', {_LOAD_WAIT_MS})")
+    return evaluate("forwarded.then((forward) => [pathOf(F), history.length, location.search, forward])")
+
+
+def test_a_key_that_unload_listeners_ask_for_is_not_among_the_entries_that_an_error_page_prunes(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    # The error page's entry takes the place of the pushed one, so navigation.forward()'s key is among no entry, and its
+    # traversal goes nowhere, while back() takes the frame from its error page to /f3, as Chrome for Testing 157 does.
+    url = _frame_pages(server)
+    with _open_page(session, url) as page:
+        assert _a_back_and_navigation_forward_from_pagehide(page.evaluate, server) == [
+            "/f3",
+            5,
+            "",
+            "InvalidStateError",
+        ]
+
+
+def _a_back_from_pagehide_under_a_sandboxed_frame(evaluate: Evaluate, server: RecordingServer) -> list[Any]:
+    """Frame P, sandboxed with allow-scripts allow-same-origin, at /p0, holds frame C at /c0, which goes to /c1. /c1's
+    pagehide listener goes back in P's history, the top-level one, as C goes to /f4, whose server gives no HTTP
+    response. Returns C's path once the history has had time to settle, and history.length."""
+    evaluate(_WATCH_LOADS)
+    evaluate(
+        "new Promise((resolve) => {"
+        " window.P = document.createElement('iframe'); P.sandbox = 'allow-scripts allow-same-origin';"
+        " P.addEventListener('load', () => setTimeout(resolve, 0), {once: true});"
+        " P.src = '/p0'; document.body.append(P); })"
+        ".then(() => { window.C = P.contentDocument.querySelector('iframe'); watch('C', C); return 0; })"
+    )
+    assert (
+        evaluate(
+            "new Promise((resolve) => {"
+            " C.addEventListener('load', () => setTimeout(resolve, 0), {once: true});"
+            " C.contentWindow.location.href = '/c1'; }).then(() => history.length)"
+        )
+        == 2
+    )
+    mark = evaluate("loads.length")
+    held = threading.Event()
+    _hold(server, "/f4", held, no_response=True)
+    asked = _asked(server, "/f4")
+    try:
+        evaluate(
+            "C.contentWindow.eval(\"addEventListener('pagehide', () => parent.history.back())\");"
+            " C.contentWindow.location.href = '/f4'; 0"
+        )
+        _wait_until_asked(server, {"/f4": asked + 1})
+    finally:
+        held.set()
+    evaluate(f"until(() => loads.slice({mark}).includes('C /c1'), {_LOAD_WAIT_MS})")
+    return evaluate("[pathOf(C), history.length]")
+
+
+def test_a_traversal_that_unload_listeners_under_a_sandboxed_frame_ask_for_compares_the_error_page(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    # P's sandbox keeps its traversals to P and the frames under it: back() from C's error page's entry goes to /c1's,
+    # which navigates C alone, as Chrome's controller compares the entry with C's error page, its last committed one,
+    # and so C goes back to /c1, as Chrome for Testing 157 does.
+    url = _frame_pages(server)
+    with _open_page(session, url) as page:
+        assert _a_back_from_pagehide_under_a_sandboxed_frame(page.evaluate, server) == ["/c1", 3]
