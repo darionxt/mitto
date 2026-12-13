@@ -647,6 +647,12 @@ _DATA_WORKER = "send(100, struct.pack('<QQBBQ', 2, 1, 3, 0, 0))"
             id="ping-of-a-worker",
         ),
         pytest.param(
+            "link-preload-of-a-worker",
+            f"{_HELLO}\n{_DATA_WORKER}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', document=2, link_preload=1)})",
+            "the library refused a message from the Page: a link's preload that a worker makes",
+            id="link-preload-of-a-worker",
+        ),
+        pytest.param(
             "worker-image-from-the-cache",
             f"{_HELLO}\n{_DATA_WORKER}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', kind=4, document=2, cache_mode=4)})",
             "the library refused a message from the Page: a worker's request with its frame's cache mode",

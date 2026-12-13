@@ -2660,6 +2660,11 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
     Refuse("a ping that a worker sends");
     return;
   }
+  // Only a document's links preload.
+  if (context.is_worker && asked.link_preload) {
+    Refuse("a link's preload that a worker makes");
+    return;
+  }
   // A worker's FetchContext gives its requests no frame's cache mode, so only
   // its fetch()'s RequestInit sets one.
   if (context.is_worker && asked.kind != PageRequestKind::kFetch &&
