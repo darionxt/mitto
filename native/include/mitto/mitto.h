@@ -13,7 +13,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define MITTO_ABI_VERSION 13
+#define MITTO_ABI_VERSION 14
 
 // The version of the settings that mitto_session_create() reads. Adding a
 // setting changes neither this nor MITTO_ABI_VERSION. Increase this one when an
@@ -106,6 +106,15 @@
 // A navigation within the document, such as one to a fragment, gave it
 // another URL, with no request.
 #define MITTO_PAGE_EVENT_URL_CHANGED 9
+// A page of the Page opened a window, a popup, with window.open(), which only a
+// Page whose "start" option has "allow_popups" may. Its document is
+// about:blank, until a MITTO_PAGE_EVENT_NAVIGATION_STARTED of the window says
+// where it goes. The window's number, in `window`, names it from then on: 1
+// for the first, then 2 and so on, never used again.
+#define MITTO_PAGE_EVENT_WINDOW_OPENED 10
+// A window that a page of the Page opened has closed, as its own script or
+// another window's closed it, after each of its events.
+#define MITTO_PAGE_EVENT_WINDOW_CLOSED 11
 
 // The level of a console message, as the console method that wrote it says:
 // console.debug(), console.log(), console.info(), console.warn() and
@@ -240,14 +249,21 @@ typedef struct MittoPageEvent {
   int32_t net_error;
   // NAVIGATED: the URL of the document, after any redirects, or the URL that
   // the navigation failed or ended at. NAVIGATION_STARTED: the URL that it
-  // goes to. URL_CHANGED: the document's new URL. In UTF-8 with a trailing
-  // NUL byte.
+  // goes to. URL_CHANGED: the document's new URL. WINDOW_OPENED: about:blank,
+  // the URL of the window's initial document. In UTF-8 with a trailing NUL
+  // byte.
   char* url;
   size_t url_size;
   // NAVIGATED with no net error: 1 if the Page's back/forward cache restored
   // the document that the navigation goes to, a traversal of the session
   // history, with no request, and 0 otherwise.
   int32_t restored;
+  // EVALUATED, NAVIGATED, LOADED, NAVIGATION_STARTED, URL_CHANGED,
+  // WINDOW_OPENED and WINDOW_CLOSED: the window that it concerns, 0 for the
+  // Page's own and otherwise the number that a WINDOW_OPENED gave. 0 for the
+  // others, whose console messages, uncaught errors and Known Gaps are of any
+  // window.
+  uint64_t window;
 } MittoPageEvent;
 
 // Returns the ABI version of the loaded library. Callers compare it with the
@@ -890,8 +906,9 @@ MITTO_EXPORT void mitto_event_free(MittoEvent* event);
 // - "version" is required and must be MITTO_PAGE_OPTIONS_VERSION.
 // - "start" is required: what the Page starts with, which it would otherwise
 //   read from the machine and the browser, as the Session's Machine, Persona
-//   and Accept-Language say, with every key above and no other. Places and
-//   sizes are in device-independent pixels, from the display's top left corner:
+//   and Accept-Language say, with every key above and no other, but
+//   "allow_popups", which may be left out. Places and sizes are in
+//   device-independent pixels, from the display's top left corner:
 //   - "time_zone" is the IANA name of the time zone that the Page's Date and
 //     Intl report, and "locale" the BCP 47 tag of the locale that its Intl
 //     falls back to. The Page process checks both, because only it holds ICU's
@@ -926,6 +943,14 @@ MITTO_EXPORT void mitto_event_free(MittoEvent* event);
 //     "reduced_transparency" each "no-preference" or "reduce", and
 //     "effective_type" the effective connection type that the Session's ect
 //     hint gives: "slow-2g", "2g", "3g" or "4g".
+//   - "allow_popups", which may only be true, lets the Page's pages open
+//     windows without the user's activation, as Chrome lets them where its
+//     content setting allows pop-ups. Without it, Chrome's pop-up blocker
+//     blocks each window that a page opens, as a Page has no user activation.
+//     It is a setting of each Page that a caller opens, not of the Session,
+//     so a caller whose Session allows pop-ups, as Python's does with
+//     _allow_popups, puts it in every Page that it opens. The windows that the
+//     Page's pages open take it from the Page.
 //   - "navigator" is what the browser tells the Page of itself: "user_agent",
 //     the Session's User-Agent, "platform", what navigator.platform gives,
 //     "languages", the languages of Chrome's setting separated by commas, from
@@ -1022,10 +1047,14 @@ MITTO_EXPORT int32_t mitto_page_process_id(MittoPage* page,
                                            int64_t* process_id);
 
 // Sends `script`, `script_size` bytes of UTF-8 that need no trailing NUL byte,
-// to the Page, which runs it as a classic script in its context, and returns
-// without waiting for it. May be called from any thread. Scripts run in the
-// order they are sent, in the same context, so each sees what the ones before
-// it left there.
+// to the Page, which runs it as a classic script in the context of `window`'s
+// document, and returns without waiting for it. `window` is 0 for the Page's
+// own, or the number of a window that a MITTO_PAGE_EVENT_WINDOW_OPENED event
+// gave. May be called from any thread. Scripts run in the order they are
+// sent, in the window's context, so each sees what the ones before it left
+// there. A script for a window that has closed fails with
+// MITTO_PAGE_ERROR_SCRIPT and "Execution context was destroyed.", as one does
+// whose window's document went before it settled.
 //
 // The result comes as a MITTO_PAGE_EVENT_EVALUATED event with the number that
 // this stores in `call`. Each call gets one such event, also when it fails.
@@ -1035,9 +1064,11 @@ MITTO_EXPORT int32_t mitto_page_process_id(MittoPage* page,
 // settles keeps its call in progress until the Page ends.
 //
 // Returns 0 on success. On failure, returns -4 (ERR_INVALID_ARGUMENT) for an
-// invalid argument, such as a script that is not UTF-8, or -142
-// (ERR_MSG_TOO_BIG) for a script of more than 16 MiB less 8 bytes, and stores 0.
+// invalid argument, such as a script that is not UTF-8 or a window that no
+// event gave, or -142 (ERR_MSG_TOO_BIG) for a script of more than 16 MiB less
+// 16 bytes, and stores 0.
 MITTO_EXPORT int32_t mitto_page_evaluate(MittoPage* page,
+                                         uint64_t window,
                                          const char* script,
                                          size_t script_size,
                                          uint64_t* call);

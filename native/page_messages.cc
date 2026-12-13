@@ -47,6 +47,8 @@ constexpr uint8_t kMixedContentFlags =
     kMixedContentAllowed | kMixedContentHadRedirect;
 constexpr std::string_view kFeaturesKey = "features";
 constexpr std::string_view kMediaDevicesKey = "media_devices";
+// Present, and true, only for a Session that allows pop-ups.
+constexpr std::string_view kAllowPopupsKey = "allow_popups";
 constexpr std::string_view kAudioInputKey = "audio_input";
 constexpr std::string_view kVideoInputKey = "video_input";
 constexpr std::string_view kAudioOutputKey = "audio_output";
@@ -229,7 +231,9 @@ bool IsKnown(uint32_t type) {
          (type >= static_cast<uint32_t>(PageMessage::kIsolation) &&
           type <= static_cast<uint32_t>(PageMessage::kAgentClusterRequest)) ||
          (type >= static_cast<uint32_t>(PageMessage::kRedirect) &&
-          type <= static_cast<uint32_t>(PageMessage::kMixedContentFound));
+          type <= static_cast<uint32_t>(PageMessage::kMixedContentFound)) ||
+         (type >= static_cast<uint32_t>(PageMessage::kWindowOpened) &&
+          type <= static_cast<uint32_t>(PageMessage::kWindowClosed));
 }
 
 // The frame of a message that names `document`, which comes first.
@@ -591,6 +595,7 @@ bool IsStartKey(std::string_view key) {
   return key == kWindowStateKey || key == kInvertedColorsKey ||
          key == kMemoryKey || key == kScaleKey || key == kNavigatorKey ||
          key == kFeaturesKey || key == kMediaDevicesKey ||
+         key == kAllowPopupsKey ||
          std::ranges::any_of(
              kStartNames,
              [key](const StartName& name) { return name.key == key; }) ||
@@ -1467,9 +1472,13 @@ base::expected<PageRequest, std::string> ReadRequest(std::string_view bytes) {
         "a body that streams on a request that is not a fetch with a method "
         "that has a body, or that has a body");
   }
-  if ((request.target != 0) != IsFrameNavigationKind(request.kind)) {
+  // A frame's navigation always names its target, and a top-level one names
+  // the window that it navigates where that is not the asking document's.
+  if (request.target == 0 ? IsFrameNavigationKind(request.kind)
+                          : !IsFrameNavigationKind(request.kind) &&
+                                request.kind != PageRequestKind::kNavigation) {
     return base::unexpected(
-        "a target that only a frame's navigation names, and always names");
+        "a target that only a navigation names, and a frame's always names");
   }
   if (!request.expected_public_keys.empty() &&
       !CarriesIntegrity(request.kind)) {
@@ -2511,6 +2520,9 @@ std::string EncodeStart(const PageStart& start) {
                .Set(kAudioInputKey, start.media_devices.audio_input)
                .Set(kVideoInputKey, start.media_devices.video_input)
                .Set(kAudioOutputKey, start.media_devices.audio_output));
+  if (start.allow_popups) {
+    dict.Set(kAllowPopupsKey, true);
+  }
   return EncodeFrame(PageMessage::kStart, *base::WriteJson(dict));
 }
 
@@ -2615,13 +2627,22 @@ base::expected<PageStart, std::string> ReadStart(const base::DictValue& dict) {
   start.media_devices = {.audio_input = *audio_input,
                          .video_input = *video_input,
                          .audio_output = *audio_output};
+  if (const base::Value* const allow_popups = dict.Find(kAllowPopupsKey)) {
+    if (!allow_popups->is_bool() || !allow_popups->GetBool()) {
+      return base::unexpected(NotA(kAllowPopupsKey, "true"));
+    }
+    start.allow_popups = true;
+  }
   return start;
 }
 
-std::string EncodeEvaluate(uint64_t call, std::string_view script) {
+std::string EncodeEvaluate(uint64_t call,
+                           uint64_t window,
+                           std::string_view script) {
   CHECK_LE(script.size(), kMaxScriptSize);
-  return EncodeFrame(PageMessage::kEvaluate,
-                     base::StrCat({EncodeUint64(call), script}));
+  return EncodeFrame(
+      PageMessage::kEvaluate,
+      base::StrCat({EncodeUint64(call), EncodeUint64(window), script}));
 }
 
 std::string EncodeEvaluated(const PageEvaluated& evaluated) {
@@ -3124,6 +3145,18 @@ std::string EncodeLocalTraversal(uint64_t document,
 std::string EncodeDocumentOpened(uint64_t document, uint64_t opener) {
   return EncodeDocumentFrame(PageMessage::kDocumentOpened, document,
                              EncodeUint64(opener));
+}
+
+std::string EncodeWindowOpened(const PageWindowOpened& opened) {
+  const char flags = static_cast<char>(opened.flags);
+  return EncodeFrame(PageMessage::kWindowOpened,
+                     base::StrCat({EncodeUint64(opened.window),
+                                   EncodeUint64(opened.opener),
+                                   std::string_view(&flags, 1)}));
+}
+
+std::string EncodeWindowClosed(uint64_t window) {
+  return EncodeFrame(PageMessage::kWindowClosed, EncodeUint64(window));
 }
 
 std::string EncodeTraversalRequest(uint64_t document,
@@ -3754,6 +3787,32 @@ base::expected<FrameFromPage, std::string> ReadFrameFromPage(
         return base::unexpected("document 0 in the back/forward cache");
       }
       return frame;
+    case PageMessage::kWindowOpened: {
+      if (payload.size() != 17) {
+        return base::unexpected(WrongSize("window opened", payload.size()));
+      }
+      const std::string_view bytes = payload;
+      frame.window_opened.window = DecodeUint64(bytes.substr(0, 8));
+      frame.window_opened.opener = DecodeUint64(bytes.substr(8, 8));
+      frame.window_opened.flags = static_cast<uint8_t>(bytes[16]);
+      if (frame.window_opened.window == kNoDocument ||
+          frame.window_opened.opener == kNoDocument) {
+        return base::unexpected("a window opened of document 0, or by it");
+      }
+      if ((frame.window_opened.flags & ~kWindowNoOpener) != 0) {
+        return base::unexpected("a window opened with unknown flags");
+      }
+      return frame;
+    }
+    case PageMessage::kWindowClosed:
+      if (payload.size() != 8) {
+        return base::unexpected(WrongSize("window closed", payload.size()));
+      }
+      frame.closed_window = DecodeUint64(payload);
+      if (frame.closed_window == kOwnWindow) {
+        return base::unexpected("the Page's own window closed");
+      }
+      return frame;
     case PageMessage::kStorageBind: {
       base::expected<PageStorageBind, std::string> bind =
           ReadStorageBind(payload);
@@ -3887,15 +3946,16 @@ base::expected<FrameFromSession, std::string> ReadFrameFromSession(
       return frame;
     }
     case PageMessage::kEvaluate: {
-      if (payload.size() < 8) {
+      if (payload.size() < 16) {
         return base::unexpected(WrongSize("script", payload.size()));
       }
       const std::string_view bytes = payload;
-      if (!IsText(bytes.substr(8))) {
+      if (!IsText(bytes.substr(16))) {
         return base::unexpected("a script that is not UTF-8");
       }
       frame.call = DecodeUint64(bytes.substr(0, 8));
-      frame.script = payload.substr(8);
+      frame.window = DecodeUint64(bytes.substr(8, 8));
+      frame.script = payload.substr(16);
       return frame;
     }
     case PageMessage::kResponseStarted: {
@@ -4158,6 +4218,8 @@ base::expected<FrameFromSession, std::string> ReadFrameFromSession(
     case PageMessage::kDocumentEvicted:
     case PageMessage::kFrameAttributes:
     case PageMessage::kPolicyAdded:
+    case PageMessage::kWindowOpened:
+    case PageMessage::kWindowClosed:
       return base::unexpected(WrongWay(type, "a Session"));
   }
   NOTREACHED();

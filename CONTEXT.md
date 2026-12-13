@@ -51,8 +51,12 @@ The headless JavaScript environment, without rendering, that runs a Page's scrip
 _Avoid_: browser, headless browser, engine
 
 **Page**:
-What a tab holds in Chrome, in a Session: the document loaded in it, its frames, its scripts and their state, run by the Runtime in a process of its own. Its requests are its Session's.
+What a tab holds in Chrome, in a Session: the document loaded in it, its frames, its scripts and their state, and the windows that its pages open, run by the Runtime in a process of its own. Its requests are its Session's.
 _Avoid_: tab, window, browser context, document
+
+**Popup**:
+A window that a page of a Page opens, with `window.open()`, which runs in the Page's process, as Chrome runs it in another tab or a popup window of the same browsing context group.
+_Avoid_: tab, auxiliary browsing context
 
 ### Fidelity
 

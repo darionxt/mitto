@@ -11,6 +11,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -55,7 +56,7 @@ void mitto_request_release(void* request) {{}}
 void mitto_event_free(void* event) {{}}
 int32_t mitto_page_open(void* session, const char* options, unsigned long size, void** page) {{ return -2; }}
 int32_t mitto_page_process_id(void* page, int64_t* process_id) {{ return -2; }}
-int32_t mitto_page_evaluate(void* page, const char* script, unsigned long size, uint64_t* call) {{ return -2; }}
+int32_t mitto_page_evaluate(void* page, uint64_t window, const char* script, unsigned long size, uint64_t* call) {{ return -2; }}
 int32_t mitto_page_next_event(void* page, int64_t timeout_ms, void* event) {{ return -2; }}
 void mitto_page_event_free(void* event) {{}}
 void mitto_page_end_waits(void* page) {{}}
@@ -1227,8 +1228,8 @@ def blank_page_options(**start: Any) -> bytes:
 
 BLANK_PAGE_OPTIONS = blank_page_options()
 ERR_MSG_TOO_BIG = -142
-# The longest script that one message to a Page carries.
-MAX_SCRIPT_SIZE = 16 * 1024 * 1024 - 8
+# The longest script that one message to a Page carries, beside the call's number and its window's.
+MAX_SCRIPT_SIZE = 16 * 1024 * 1024 - 16
 
 
 def open_page(library: ctypes.CDLL, session: Any, options: bytes | None) -> tuple[int, Any]:
@@ -1267,10 +1268,10 @@ def next_page_report(library: ctypes.CDLL, page: Any) -> tuple[int, int, int, st
         library.mitto_page_event_free(ctypes.byref(event))
 
 
-def evaluate(library: ctypes.CDLL, page: Any, script: bytes) -> tuple[int, int]:
-    """Call mitto_page_evaluate and return its result and the call it stored."""
+def evaluate(library: ctypes.CDLL, page: Any, script: bytes, window: int = _native.OWN_WINDOW) -> tuple[int, int]:
+    """Call mitto_page_evaluate for `window` and return its result and the call it stored."""
     call = ctypes.c_uint64(99)
-    error: int = library.mitto_page_evaluate(page, script, len(script), ctypes.byref(call))
+    error: int = library.mitto_page_evaluate(page, window, script, len(script), ctypes.byref(call))
     return error, call.value
 
 
@@ -1474,6 +1475,9 @@ def _template(headers: Any = (("Accept", "*/*"),), **fetch: Any) -> dict[str, An
         pytest.param(blank_page_options(features=page_features(v8_flags=["--a=b c"])), id="space-in-a-value"),
         pytest.param(blank_page_options(features=page_features(v8_flags=["--a" * 100])), id="long-flag"),
         pytest.param(blank_page_options(features=page_features(v8_flags=["--a"] * 257)), id="too-many-flags"),
+        # Only a Page that may open windows names it.
+        pytest.param(blank_page_options(allow_popups=False), id="pop-ups-not-allowed"),
+        pytest.param(blank_page_options(allow_popups=1), id="pop-ups-not-a-boolean"),
     ],
 )
 def test_page_open_refuses_invalid_options(native_library: ctypes.CDLL, session_handle: Any, options: bytes) -> None:
@@ -1497,6 +1501,7 @@ def test_page_open_refuses_invalid_options(native_library: ctypes.CDLL, session_
         {"memory": 32, "scale": 1.25, "screen_width": 1536, "screen_height": 864},
         {"color_scheme": "dark", "reduced_motion": "reduce", "reduced_transparency": "reduce", "effective_type": "3g"},
         {"navigator": {**PAGE_START["navigator"], "languages": ""}},
+        {"allow_popups": True},
         {
             "features": page_features(
                 enable_blink_features=["CSSTextDecorationSkipSpaces"],
@@ -1603,12 +1608,48 @@ def test_a_script_that_throws_fails_its_call_and_the_page_goes_on(
     assert next_page_event(native_library, page_handle)[2:4] == (call, "42")
 
 
-def test_page_evaluate_refuses_a_script_that_is_not_utf8_or_too_long(
+def test_page_evaluate_refuses_a_script_that_is_not_utf8_or_too_long_or_a_window_that_no_event_gave(
     native_library: ctypes.CDLL, page_handle: Any
 ) -> None:
     assert evaluate(native_library, page_handle, b"'\xff'") == (ERR_INVALID_ARGUMENT, 0)
     assert evaluate(native_library, page_handle, b" " * (MAX_SCRIPT_SIZE + 1)) == (ERR_MSG_TOO_BIG, 0)
-    assert native_library.mitto_page_evaluate(page_handle, b"1", 1, None) == ERR_INVALID_ARGUMENT
+    assert evaluate(native_library, page_handle, b"1", window=1) == (ERR_INVALID_ARGUMENT, 0)
+    assert native_library.mitto_page_evaluate(page_handle, _native.OWN_WINDOW, b"1", 1, None) == ERR_INVALID_ARGUMENT
+
+
+def test_a_call_in_a_popup_that_comes_after_the_page_ended_fails_in_the_popups_window(
+    native_library: ctypes.CDLL, session_handle: Any, page_program: None
+) -> None:
+    error, page = open_page(native_library, session_handle, blank_page_options(allow_popups=True))
+    assert error == 0
+    try:
+        evaluate(native_library, page, b"window.open(); 1")
+        opened = _next_page_event_of_type(native_library, page, _native.PageEventType.WINDOW_OPENED)
+        assert (opened[1], opened[3]) == (1, "about:blank")
+        process_id = ctypes.c_int64()
+        native_library.mitto_page_process_id(page, ctypes.byref(process_id))
+        os.kill(process_id.value, signal.SIGTERM if sys.platform == "win32" else signal.SIGKILL)
+        _next_page_event_of_type(native_library, page, _native.PageEventType.ENDED)
+
+        _, call = evaluate(native_library, page, b"2", window=1)
+
+        evaluated = _next_page_event_of_type(native_library, page, _native.PageEventType.EVALUATED)
+        assert evaluated == (call, 1, _native.PageErrorCode.PROCESS_ENDED, "")
+    finally:
+        native_library.mitto_page_close(page)
+
+
+def _next_page_event_of_type(library: ctypes.CDLL, page: Any, wanted: int) -> tuple[int, int, int, str]:
+    """Take the Page's events up to the next of type `wanted`, and return its call, window, error and URL."""
+    while True:
+        event = _native.MittoPageEvent()
+        assert library.mitto_page_next_event(page, EVENT_TIMEOUT_MS, ctypes.byref(event)) == 0
+        try:
+            if event.type == wanted:
+                url = ctypes.string_at(event.url, event.url_size).decode() if event.url else ""
+                return event.call, event.window, event.error, url
+        finally:
+            library.mitto_page_event_free(ctypes.byref(event))
 
 
 def test_page_next_event_says_when_no_event_is_waiting(native_library: ctypes.CDLL, page_handle: Any) -> None:

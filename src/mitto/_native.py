@@ -28,6 +28,7 @@ __all__ = [
     "LIBRARY_ENV_VAR",
     "LIBRARY_NAME",
     "MEMORY_CACHE",
+    "OWN_WINDOW",
     "PAGE_OPTIONS_VERSION",
     "REQUEST_OPTIONS_VERSION",
     "SETTINGS_VERSION",
@@ -68,6 +69,8 @@ __all__ = [
     "PageStart",
     "PageUrlChanged",
     "PageUserAgentData",
+    "PageWindowClosed",
+    "PageWindowOpened",
     "Priority",
     "PrivateSettings",
     "ReadyKind",
@@ -87,7 +90,7 @@ __all__ = [
 ]
 
 # The MITTO_ABI_VERSION of the C header this module is written against. Change it together with the declarations below.
-ABI_VERSION = 13
+ABI_VERSION = 14
 
 # The MITTO_SETTINGS_VERSION of the C header this module is written against.
 SETTINGS_VERSION = 1
@@ -126,8 +129,12 @@ _ERR_MSG_TOO_BIG = -142
 # What a Page's navigation that ended with no document, as a 204 or a download does, ends with, beside its status.
 _ERR_ABORTED = -3
 
-# The longest script, in bytes of UTF-8, that a Page takes: what one message over its channel carries.
-MAX_SCRIPT_SIZE = 16 * 1024 * 1024 - 8
+# The longest script, in bytes of UTF-8, that a Page takes: what one message over its channel carries beside the call's
+# number and its window's.
+MAX_SCRIPT_SIZE = 16 * 1024 * 1024 - 16
+
+# The window of a Page's own document, as the C API names it.
+OWN_WINDOW = 0
 
 # The file name of the Page program, which a build with the Runtime puts beside the library.
 PAGE_PROGRAM_NAME = "mitto_page.exe" if sys.platform == "win32" else "mitto_page"
@@ -186,6 +193,8 @@ class PageEventType(enum.IntEnum):
     KNOWN_GAP = 7
     NAVIGATION_STARTED = 8
     URL_CHANGED = 9
+    WINDOW_OPENED = 10
+    WINDOW_CLOSED = 11
 
 
 class ConsoleLevel(enum.IntEnum):
@@ -267,6 +276,7 @@ class MittoPageEvent(ctypes.Structure):
         ("url", ctypes.POINTER(ctypes.c_char)),
         ("url_size", ctypes.c_size_t),
         ("restored", ctypes.c_int32),
+        ("window", ctypes.c_uint64),
     )
 
 
@@ -388,6 +398,7 @@ def load_library() -> ctypes.CDLL:
         library.mitto_page_process_id.restype = ctypes.c_int32
         library.mitto_page_evaluate.argtypes = (
             page_pointer,
+            ctypes.c_uint64,
             ctypes.c_char_p,
             ctypes.c_size_t,
             ctypes.POINTER(ctypes.c_uint64),
@@ -712,12 +723,14 @@ class PageEvaluated:
         result: The result as JSON, as JSON.stringify() writes it. Empty if it writes nothing, as for undefined, and if the
             call failed. The Page process writes it, so a caller reads it as it would read JSON from a server.
         message: Why the call failed, such as "Uncaught TypeError: x is not a function", or empty.
+        window: The window that the script ran in: OWN_WINDOW, or the number that a PageWindowOpened gave.
     """
 
     call: int
     error: PageErrorCode
     result: str = ""
     message: str = ""
+    window: int = OWN_WINDOW
 
 
 @dataclass(frozen=True, slots=True)
@@ -784,12 +797,14 @@ class PageNavigated:
             that a request raises for it.
         restored: Whether the Page's back/forward cache restored the document, which a traversal of the session history
             went back to with no request.
+        window: The window whose navigation it is: OWN_WINDOW, or the number that a PageWindowOpened gave.
     """
 
     url: str
     status: int
     net_error: int
     restored: bool = False
+    window: int = OWN_WINDOW
 
     @property
     def kept_document(self) -> bool:
@@ -810,9 +825,11 @@ class PageNavigationStarted:
 
     Attributes:
         url: Where it goes.
+        window: The window whose top-level document it replaces: OWN_WINDOW, or the number that a PageWindowOpened gave.
     """
 
     url: str
+    window: int = OWN_WINDOW
 
 
 @dataclass(frozen=True, slots=True)
@@ -821,16 +838,50 @@ class PageUrlChanged:
 
     Attributes:
         url: The document's new URL.
+        window: The window of the document: OWN_WINDOW, or the number that a PageWindowOpened gave.
     """
 
     url: str
+    window: int = OWN_WINDOW
 
 
 @dataclass(frozen=True, slots=True)
 class PageLoaded:
     """The top-level document has stopped loading, as Chrome's browser hears it: its window's load event has been
     dispatched, as the document and its classic scripts have loaded and run, or window.stop(), or a navigation that it
-    started and that Chrome's browser dropped, ended its loading first."""
+    started and that Chrome's browser dropped, ended its loading first.
+
+    Attributes:
+        window: The window of the document: OWN_WINDOW, or the number that a PageWindowOpened gave.
+    """
+
+    window: int = OWN_WINDOW
+
+
+@dataclass(frozen=True, slots=True)
+class PageWindowOpened:
+    """A page of the Page opened a window, a Popup, with window.open(), which only a Page that allows pop-ups lets it.
+
+    Its document is about:blank, until a PageNavigationStarted of the window says where it goes.
+
+    Attributes:
+        window: The window's number, which names it from now on: 1 for the first, then 2 and so on, never used again.
+        url: The URL of its document: about:blank.
+    """
+
+    window: int
+    url: str
+
+
+@dataclass(frozen=True, slots=True)
+class PageWindowClosed:
+    """A window that a page of the Page opened has closed, after each of its events.
+
+    Attributes:
+        window: The window's number, as the PageWindowOpened gave it.
+    """
+
+    window: int
 
 
 NativePageEvent = (
@@ -843,6 +894,8 @@ NativePageEvent = (
     | PageLoaded
     | PageNavigationStarted
     | PageUrlChanged
+    | PageWindowOpened
+    | PageWindowClosed
 )
 
 
@@ -865,15 +918,21 @@ class NativePage:
         library.mitto_page_process_id(handle, ctypes.byref(process_id))
         self.process_id: int = process_id.value
 
-    def evaluate(self, script: str) -> int:
-        """Send `script` to the Page, which runs it as a classic script after the ones sent before it, without waiting.
+    def evaluate(self, script: str, window: int = OWN_WINDOW) -> int:
+        """Send `script` to the Page, which runs it as a classic script in `window` after the ones sent before it, without
+        waiting.
+
+        Args:
+            script: The script.
+            window: OWN_WINDOW, or the number of a window that a PageWindowOpened gave. A script for one that has closed
+                fails, with "Execution context was destroyed.".
 
         Returns:
             The number of the call, which the PageEvaluated event of its result holds.
 
         Raises:
             ValueError: If `script` holds a lone surrogate, which UTF-8 cannot encode, or is longer than MAX_SCRIPT_SIZE
-                bytes of UTF-8, or this Page has been closed.
+                bytes of UTF-8, no event gave `window`, or this Page has been closed.
         """
         try:
             encoded = script.encode()
@@ -881,9 +940,11 @@ class NativePage:
             # Its own message shows the character, which is part of the script.
             raise ValueError("the script holds a lone surrogate, which UTF-8 cannot encode") from None
         call = ctypes.c_uint64()
-        result: int = self._library.mitto_page_evaluate(self._handle, encoded, len(encoded), ctypes.byref(call))
+        result: int = self._library.mitto_page_evaluate(self._handle, window, encoded, len(encoded), ctypes.byref(call))
         if result == _ERR_MSG_TOO_BIG:
             raise ValueError(f"the script is {len(encoded)} bytes of UTF-8, and a Page takes at most {MAX_SCRIPT_SIZE}")
+        if result != 0 and self._handle:
+            raise ValueError(f"no event of this Page has given the window {window}")
         if result != 0:
             raise ValueError("this Page has been closed")
         return call.value
@@ -1205,6 +1266,8 @@ class PageStart:
         navigator: What the browser tells the Page of itself.
         features: What the Persona's Chrome Release turns on and off.
         media_devices: The kinds of media device that the computer has.
+        allow_popups: Whether the Page's pages may open windows without the user's activation, as Chrome lets them where
+            its content setting allows pop-ups, rather than its pop-up blocker blocking each.
     """
 
     time_zone: str
@@ -1236,13 +1299,16 @@ class PageStart:
     navigator: PageNavigator
     features: PageFeatures
     media_devices: PageMediaDevices
+    allow_popups: bool = False
 
     def to_option(self) -> dict[str, object]:
-        """Return the "start" option of mitto_page_open()."""
+        """Return the "start" option of mitto_page_open(), which holds "allow_popups" only where it is true."""
         option = {start_field.name: getattr(self, start_field.name) for start_field in fields(self)}
         option["navigator"] = self.navigator.to_option()
         option["features"] = self.features.to_option()
         option["media_devices"] = self.media_devices.to_option()
+        if not self.allow_popups:
+            del option["allow_popups"]
         return option
 
 
@@ -1836,7 +1902,13 @@ def _copy_page_event(native: MittoPageEvent) -> NativePageEvent:
     match PageEventType(native.type):
         case PageEventType.EVALUATED:
             result = ctypes.string_at(native.json, native.json_size).decode(errors="replace") if native.json else ""
-            return PageEvaluated(call=native.call, error=PageErrorCode(native.error), result=result, message=message)
+            return PageEvaluated(
+                call=native.call,
+                error=PageErrorCode(native.error),
+                result=result,
+                message=message,
+                window=native.window,
+            )
         case PageEventType.ENDED:
             return PageEnded(error=PageErrorCode(native.error), message=message)
         case PageEventType.CONSOLE:
@@ -1851,13 +1923,18 @@ def _copy_page_event(native: MittoPageEvent) -> NativePageEvent:
                 status=native.status,
                 net_error=native.net_error,
                 restored=bool(native.restored),
+                window=native.window,
             )
         case PageEventType.LOADED:
-            return PageLoaded()
+            return PageLoaded(window=native.window)
         case PageEventType.NAVIGATION_STARTED:
-            return PageNavigationStarted(url=_event_url(native))
+            return PageNavigationStarted(url=_event_url(native), window=native.window)
         case PageEventType.URL_CHANGED:
-            return PageUrlChanged(url=_event_url(native))
+            return PageUrlChanged(url=_event_url(native), window=native.window)
+        case PageEventType.WINDOW_OPENED:
+            return PageWindowOpened(window=native.window, url=_event_url(native))
+        case PageEventType.WINDOW_CLOSED:
+            return PageWindowClosed(window=native.window)
 
 
 def _event_url(native: MittoPageEvent) -> str:

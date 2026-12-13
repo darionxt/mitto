@@ -90,18 +90,38 @@ void SessionSender::SendForRequest(uint64_t number, std::string frame) {
 }
 
 uint64_t SessionSender::SendTopLevelDocument(
+    uint64_t window,
     base::FunctionRef<std::string(uint64_t id)> encode) {
   const base::AutoLock lock(lock_);
   const uint64_t id = ++last_context_;
   // A top-level document takes the place of the one before it and of
   // everything under it, as the Session has it.
-  for (const auto& [context, parent] : parents_) {
-    forgotten_.insert(context);
-  }
-  parents_.clear();
+  ForgetWindow(window);
+  tops_[window] = id;
   parents_.emplace(id, kNoDocument);
   send_.Run(encode(id));
   return id;
+}
+
+uint64_t SessionSender::SendWindowOpened(
+    uint64_t opener,
+    uint8_t flags,
+    base::FunctionRef<std::string(uint64_t id)> encode) {
+  const base::AutoLock lock(lock_);
+  const uint64_t id = ++last_context_;
+  tops_[id] = id;
+  parents_.emplace(id, kNoDocument);
+  send_.Run(EncodeWindowOpened(
+      PageWindowOpened{.window = id, .opener = opener, .flags = flags}));
+  send_.Run(encode(id));
+  return id;
+}
+
+void SessionSender::SendWindowClosed(uint64_t window) {
+  const base::AutoLock lock(lock_);
+  ForgetWindow(window);
+  tops_.erase(window);
+  send_.Run(EncodeWindowClosed(window));
 }
 
 uint64_t SessionSender::SendContext(
@@ -150,13 +170,11 @@ void SessionSender::SendDocumentStored(uint64_t document) {
   send_.Run(EncodeDocumentStored(document));
 }
 
-void SessionSender::SendDocumentRestored(uint64_t document) {
+void SessionSender::SendDocumentRestored(uint64_t window, uint64_t document) {
   const base::AutoLock lock(lock_);
-  for (const auto& [context, parent] : parents_) {
-    forgotten_.insert(context);
-  }
-  parents_.clear();
+  ForgetWindow(window);
   stored_.erase(document);
+  tops_[window] = document;
   parents_.emplace(document, kNoDocument);
   send_.Run(EncodeDocumentRestored(document));
 }
@@ -179,6 +197,28 @@ void SessionSender::ForgetUnder(uint64_t context) {
   for (const uint64_t id : under) {
     parents_.erase(id);
     forgotten_.insert(id);
+  }
+}
+
+void SessionSender::ForgetWindow(uint64_t window) {
+  // What comes under another window's top-level document stays, and the rest
+  // goes, as the Session has none of it once the window's top-level document
+  // changes: workers of documents that went among it.
+  std::set<uint64_t> kept;
+  for (const auto& [other, top] : tops_) {
+    if (other != window) {
+      kept.insert(top);
+    }
+  }
+  // Each context comes after its parent, as the IDs do.
+  for (auto entry = parents_.begin(); entry != parents_.end();) {
+    if (kept.contains(entry->first) || kept.contains(entry->second)) {
+      kept.insert(entry->first);
+      ++entry;
+      continue;
+    }
+    forgotten_.insert(entry->first);
+    entry = parents_.erase(entry);
   }
 }
 

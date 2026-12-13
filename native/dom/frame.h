@@ -63,6 +63,26 @@ class RemoteWindow;
 struct RendererProcess;
 class Window;
 
+// What a new window takes of window.open()'s features, as Blink's
+// CreateNewWindow() hands them to ChromeClient::CreateWindow().
+struct NewWindowParams {
+  // Its name, which a later navigation may target: empty for _blank.
+  std::u16string name;
+  // Whether noopener or noreferrer asked for no opener, so that the opener's
+  // renderer copies none of its sessionStorage for it.
+  bool noopener = false;
+  // Whether it has no opener, as noopener asked, or as Chrome's browser
+  // decides for a window that a credentialless document opens, which the
+  // browser opens in a browsing context group of its own.
+  bool opener_suppressed = false;
+  // WebWindowFeatures::is_popup: a popup rather than a tab, whose bars are
+  // not visible to its pages.
+  bool popup = false;
+  // What its documents take of the opener's sandbox, which the opener's
+  // allow-popups-to-escape-sandbox leaves out.
+  SandboxFlags sandbox_flags = SandboxFlags::kNone;
+};
+
 class Frame {
  public:
   Frame(const Frame&) = delete;
@@ -122,6 +142,35 @@ class Frame {
   // frame: not once the page is in the cache, as RenderFrameHostImpl::
   // IsActive() is false then.
   virtual void AddBlockedPopup() = 0;
+  // ChromeClient::CreateWindow(): a new window, whose top-level frame this
+  // returns, opened by this frame's document as `params` asks, whose first
+  // window has an initial about:blank of this frame's document's origin, or an
+  // opaque one for no opener or a sandbox that makes its origin opaque. Null if
+  // the Page may open none: Chrome's pop-up blocker refuses every window that
+  // no user activation lets open, but in a Session that allows pop-ups.
+  virtual Frame* CreateNewWindow(const NewWindowParams& params) = 0;
+  // Page::RelatedPages(): the top-level frames of the other windows of this
+  // frame's browsing context group, in the order they opened, but those that
+  // close, which no name finds.
+  virtual std::vector<Frame*> RelatedPages() = 0;
+  // Page::OpenedByDOM(): whether a script opened the window of this frame's
+  // tree.
+  virtual bool OpenedByDom() const = 0;
+  // RendererContentSettings::allow_popup of the frame's document: whether the
+  // Session allows pop-ups, as Chrome's content setting "Sites can send
+  // pop-ups and use redirects" does, which also lets the frame navigate its
+  // top-level frame with no user activation.
+  virtual bool AllowsPopups() const = 0;
+  // The sessionStorage namespace of the window of this frame's tree, as
+  // Blink's Page keeps one: the window's ID, kOwnWindow for the Page's own.
+  virtual uint64_t SessionStorageNamespace() const = 0;
+  // Whether a script may close the window of this frame's tree, a popup, and
+  // if not, reports the Known Gap of window.close(): the Page's own window.
+  virtual bool MayCloseWindow() = 0;
+  // Page::CloseSoon(): the window of this frame's tree, a top-level one,
+  // stops loading and closes from a later task, as Chrome's browser closes
+  // the window that its renderer asks to.
+  virtual void CloseSoon() = 0;
   // XSLTProcessor::CreateDocumentFromSource() with a frame: `source`, the
   // result of the transform that the frame's document's xml-stylesheet
   // processing instruction asked for, of `mime_type` and in the encoding
@@ -172,6 +221,16 @@ class Frame {
   Frame* Opener() const;
   void SetOpener(Frame* opener);
 
+  // Page::GetWindowFeatures().is_popup: whether this frame's window is a
+  // popup, whose bars are not visible, as its top-level frame says.
+  bool IsPopup() { return Top().popup_; }
+  // A top-level frame's window is a popup, and its documents take
+  // `sandbox_flags` of its opener's sandbox, as Chrome's browser gives the
+  // main frame of a window that CreateNewWindow() made.
+  void SetNewWindowPolicy(bool popup, SandboxFlags sandbox_flags) {
+    popup_ = popup;
+    window_sandbox_flags_ = sandbox_flags;
+  }
   // Blink's LocalFrame::IsNavigationAllowed(): no navigation of the frame
   // starts while a FrameNavigationDisabler holds it.
   bool IsNavigationAllowed() const { return navigation_disable_count_ == 0; }
@@ -194,6 +253,10 @@ class Frame {
   // One for each process, for the frame's document now.
   std::vector<cppgc::WeakPersistent<RemoteWindow>> remote_windows_;
   base::WeakPtr<Frame> opener_;
+  // A top-level frame's: whether its window is a popup, and what its opener's
+  // sandbox gives each of its documents.
+  bool popup_ = false;
+  SandboxFlags window_sandbox_flags_ = SandboxFlags::kNone;
   // The top-level frame's, once a document of its tree asks for a frame.
   std::unique_ptr<PageAnimator> page_animator_;
   base::WeakPtrFactory<Frame> opener_factory_{this};

@@ -107,9 +107,11 @@ class PageRequests {
 
   // What hears each navigation's agent cluster request, whether or not its
   // client is there still, as Chrome's browser took the request in when the
-  // response reached it: the response's URL and what it asks for.
+  // response reached it: the window whose frame tree navigates, the
+  // response's URL and what it asks for.
   using AgentClusterRecorder =
-      base::RepeatingCallback<void(const GURL& url,
+      base::RepeatingCallback<void(uint64_t window,
+                                   const GURL& url,
                                    OriginAgentClusterValue requested)>;
   // What hears a frame's response once Chrome's browser would have picked its
   // frame host, whether or not the frame is there still: as the response
@@ -190,19 +192,21 @@ class PageRequests {
   }
 
   // Asks the Session for `request`, a navigation that document `initiator`
-  // starts, whose number this sets, and returns it: of a frame whose page is
-  // in browsing instance `frame_browsing_instance`, or of the top-level frame
-  // if none. Its response is a document's, which gets no entry in the
-  // Performance Timeline of the window that asked.
+  // starts, whose number this sets, and returns it: of a frame of `window`
+  // whose page is in browsing instance `frame_browsing_instance`, or of its
+  // top-level frame if none. Its response is a document's, which gets no
+  // entry in the Performance Timeline of the window that asked.
   uint64_t StartNavigation(uint64_t initiator,
                            PageRequest request,
                            Client& client,
+                           uint64_t window,
                            std::optional<uint64_t> frame_browsing_instance);
   // The same for a traversal of the session history to an entry of another
   // document, which the Session makes from what it kept of the navigation it
   // repeats.
   uint64_t StartTraversal(PageTraversalRequest traversal,
                           Client& client,
+                          uint64_t window,
                           std::optional<uint64_t> frame_browsing_instance);
   // The same for a traversal of `document`'s frame to the entry of `record`,
   // a document that the Page made, at `url` (message 72 of kind 7), which the
@@ -218,6 +222,15 @@ class PageRequests {
   void Cancel(uint64_t number);
   // The same for every request that has a client, as when a worker ends.
   void CancelAll();
+  // Cancels request `number` as Blink's ThreadableLoader::Cancel() lets a
+  // fetch() or an XMLHttpRequest go: its client hears nothing more of it, and
+  // its response counts as an error's in its entry. Blink's resource, which
+  // has lost its last client, cancels its loader only from a later task
+  // (ResourceLoader::ScheduleCancel()), so the entry waits for the Session's
+  // end: one that the Session sent before the cancel reached it gives the
+  // entry the sizes of the body, and the Session's answer to the cancel gives
+  // it none.
+  void FailAndCancel(uint64_t number);
 
   // Lets keepalive request `number` go on without its client, which hears
   // nothing more of it, and without its document, which is going and adds no
@@ -275,7 +288,8 @@ class PageRequests {
   // Page may have let it go.
   bool IsOpen(uint64_t number) const { return open_.contains(number); }
   // Cancels each request of `context`, as when the back/forward cache drops
-  // its window, which hears nothing more of them.
+  // its window, which hears nothing more of them, and lets go of the entries
+  // that wait for the Session's ends (FailAndCancel()).
   void CancelAllOf(const ExecutionContext& context);
 
   // What the Session sends.
@@ -321,7 +335,16 @@ class PageRequests {
     bool entry_only_if_failed = false;
     // Whether its entry counts none of the body (CountNoBodyInEntry()).
     bool counts_no_body = false;
+    // When FailAndCancel() let it go, if it has: its response is an error's
+    // then, as ThreadableLoader's DispatchDidFail() makes the type of a
+    // resource's response, and its entry waits for the Session's end.
+    base::TimeTicks cancelled;
     std::optional<PageResponseStarted> response;
+    // The response that came once FailAndCancel() had let it go, which the
+    // entry shows only if the Session's end says that the load completed
+    // before the cancel reached it, as Blink's cancelled loader hears nothing
+    // more.
+    std::optional<PageResponseStarted> response_after_cancel;
     uint64_t decoded_body_size = 0;
     // The window or worker that asked, whose timeline gets the entry while it
     // runs, and its context, in which the entry is added, whoever ends the
@@ -365,8 +388,10 @@ class PageRequests {
     // Session refuses that response, and whether it has said whether its
     // document is cross-origin isolated.
     bool navigation = false;
-    // For a frame's navigation, not the top-level frame's, the browsing
-    // instance of its page as it started.
+    // The window whose frame tree a navigation is of, and for a frame's
+    // navigation, not the top-level frame's, the browsing instance of its page
+    // as it started.
+    uint64_t window = kOwnWindow;
     std::optional<uint64_t> frame_browsing_instance;
     bool agent_cluster_said = false;
     // The URL of the final response that the agent cluster request is of, and

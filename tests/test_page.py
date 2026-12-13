@@ -24,8 +24,21 @@ import pytest
 import mitto
 from mitto import _native, _page
 from mitto._errors import PageEndedError, PageError, PageTimeoutError, ScriptError
-from mitto._native import ConsoleMessage, KnownGap, PageEnded, PageErrorCode, PageEvaluated, UncaughtError
-from mitto._page import KEPT_REPORTS, Page, PageRecord, outcome_of
+from mitto._native import (
+    ConsoleMessage,
+    KnownGap,
+    PageEnded,
+    PageErrorCode,
+    PageEvaluated,
+    PageLoaded,
+    PageNavigated,
+    PageNavigationStarted,
+    PageUrlChanged,
+    PageWindowClosed,
+    PageWindowOpened,
+    UncaughtError,
+)
+from mitto._page import KEPT_REPORTS, Page, PageRecord, WindowRecord, outcome_of
 from mitto._persona import WINDOWS_PERSONAS, load_persona
 from mitto._timeout import to_seconds
 from tests.local_server import QuietServer
@@ -38,7 +51,7 @@ _URL = "about:blank"
 _SHORT_TIMEOUT = 0.3
 # Long enough for a timer or a failing request on a busy runner.
 _TIMEOUT = 10
-_MAX_SCRIPT_SIZE = 16 * 1024 * 1024 - 8
+_MAX_SCRIPT_SIZE = 16 * 1024 * 1024 - 16
 
 
 @pytest.fixture
@@ -559,6 +572,93 @@ def test_a_page_record_fails_a_call_with_no_result_once_the_page_has_ended() -> 
 
     assert record.take(1) == PageEvaluated(1, PageErrorCode.NONE, "1")
     assert record.take(2) == PageEvaluated(2, PageErrorCode.SESSION_DESTROYED, "", "the Session was destroyed")
+
+
+def test_a_page_record_sorts_the_events_of_each_window() -> None:
+    record = PageRecord()
+
+    record.add(PageWindowOpened(1, "about:blank"))
+    record.add(PageWindowOpened(2, "about:blank"))
+    record.add(PageNavigationStarted("http://a.test/1", window=1))
+    record.add(PageNavigated("http://a.test/1", 200, 0, window=1))
+    record.add(PageUrlChanged("http://a.test/own#x"))
+
+    first, second = record.popups
+    assert (first.number, second.number) == (1, 2)
+    assert (first.document_url, second.document_url) == ("http://a.test/1", "about:blank")
+    assert record.document_url == "http://a.test/own#x"
+    assert record.popup_load_outcome(first) is None
+    assert record.popup_load_outcome(second) == PageLoaded(window=2)
+    record.add(PageLoaded(window=1))
+    assert record.popup_load_outcome(first) == PageNavigated("http://a.test/1", 200, 0, window=1)
+    assert record.load_outcome() is None
+
+
+def test_a_page_record_waits_for_the_document_of_a_popups_first_navigation_after_an_earlier_one_loaded() -> None:
+    record = PageRecord()
+    record.add(PageWindowOpened(1, "about:blank"))
+    (popup,) = record.popups
+    # A javascript: URL gave the Popup a document that loaded before its opener navigated it.
+    record.add(PageLoaded(window=1))
+    record.add(PageNavigationStarted("http://a.test/1", window=1))
+    record.add(PageNavigated("http://a.test/1", 200, 0, window=1))
+
+    assert record.popup_load_outcome(popup) is None
+    record.add(PageLoaded(window=1))
+    assert record.popup_load_outcome(popup) == PageNavigated("http://a.test/1", 200, 0, window=1)
+
+
+def test_a_page_record_gives_each_popup_once_and_forgets_one_that_closed() -> None:
+    record = PageRecord()
+    record.add(PageWindowOpened(1, "about:blank"))
+    record.add(PageWindowOpened(2, "about:blank"))
+
+    record.add(PageWindowClosed(1))
+    record.add(PageUrlChanged("about:blank#late", window=1))
+
+    first = record.take_popup()
+    assert isinstance(first, WindowRecord)
+    assert first.closed == PageWindowClosed(1)
+    assert first.document_url == "about:blank"
+    assert record.take_navigation(first) == PageWindowClosed(1)
+    assert [popup.number for popup in record.popups] == [2]
+    second = record.take_popup()
+    assert isinstance(second, WindowRecord)
+    assert second.number == 2
+    assert record.take_popup() is None
+    record.add(PageEnded(PageErrorCode.PROCESS_ENDED, "gone"))
+    assert record.take_popup() == PageEnded(PageErrorCode.PROCESS_ENDED, "gone")
+    # A Page that has ended has no Popup open.
+    assert record.popups == []
+
+
+def test_a_page_record_lets_the_oldest_untaken_popups_that_closed_go_behind_one_that_stays_open(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(_page, "KEPT_REPORTS", 2)
+    record = PageRecord()
+    record.add(PageWindowOpened(1, "about:blank"))
+    for number in range(2, 6):
+        record.add(PageWindowOpened(number, "about:blank"))
+        record.add(PageWindowClosed(number))
+
+    taken = [record.take_popup() for _ in range(3)]
+
+    assert [popup.number for popup in taken if isinstance(popup, WindowRecord)] == [1, 5]
+    assert taken[2] is None
+
+
+def test_a_page_record_says_that_a_blank_popup_closed_or_its_page_ended() -> None:
+    record = PageRecord()
+    record.add(PageWindowOpened(1, "about:blank"))
+    record.add(PageWindowOpened(2, "about:blank"))
+    first, second = record.popups
+
+    assert record.popup_load_outcome(first) == PageLoaded(window=1)
+    record.add(PageWindowClosed(1))
+    assert record.popup_load_outcome(first) == PageWindowClosed(1)
+    record.add(PageEnded(PageErrorCode.PROCESS_ENDED, "gone"))
+    assert record.popup_load_outcome(second) == PageEnded(PageErrorCode.PROCESS_ENDED, "gone")
 
 
 def test_a_page_record_keeps_the_last_reports() -> None:

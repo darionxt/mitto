@@ -3533,6 +3533,7 @@ mitto_bindings_interfaces = [
       "parent",
       "frameElement",
       "name",
+      "close",
       "closed",
       "opener",
       "origin",

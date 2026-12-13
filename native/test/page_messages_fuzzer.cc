@@ -107,8 +107,8 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
         case mitto::PageMessage::kRequest:
           CHECK_NE(frame->request.number, mitto::kNavigationRequest);
           // Only a navigation has a navigation's flags, only a fetch, a beacon
-          // or a ping outlives its document, and only a frame's navigation
-          // names a target.
+          // or a ping outlives its document, a frame's navigation always names
+          // a target, and a top-level one may name another window's.
           CHECK((!frame->request.user_activation && !frame->request.reload) ||
                 frame->request.kind == mitto::PageRequestKind::kNavigation ||
                 mitto::IsFrameNavigationKind(frame->request.kind));
@@ -116,8 +116,11 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
                 frame->request.kind == mitto::PageRequestKind::kFetch ||
                 frame->request.kind == mitto::PageRequestKind::kBeacon ||
                 frame->request.kind == mitto::PageRequestKind::kPing);
-          CHECK((frame->request.target != 0) ==
-                mitto::IsFrameNavigationKind(frame->request.kind));
+          CHECK(mitto::IsFrameNavigationKind(frame->request.kind)
+                    ? frame->request.target != 0
+                    : frame->request.target == 0 ||
+                          frame->request.kind ==
+                              mitto::PageRequestKind::kNavigation);
           CHECK(!frame->request.no_referrer || frame->request.referrer.empty());
           // Only a fetch has a cache mode or a redirect mode of its own, but
           // another request may take its frame's force-cache.
@@ -442,6 +445,19 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
           break;
         case mitto::PageMessage::kContextGone:
           CHECK_NE(frame->gone_context, mitto::kNoDocument);
+          CHECK_EQ(payload.size(), 8u);
+          break;
+        case mitto::PageMessage::kWindowOpened:
+          CHECK_NE(frame->window_opened.window, mitto::kNoDocument);
+          CHECK_NE(frame->window_opened.opener, mitto::kNoDocument);
+          CHECK_EQ(frame->window_opened.flags & ~mitto::kWindowNoOpener, 0);
+          // Read back, it is the same frame.
+          CHECK_EQ(mitto::EncodeWindowOpened(frame->window_opened)
+                       .substr(mitto::kFrameHeaderSize),
+                   payload);
+          break;
+        case mitto::PageMessage::kWindowClosed:
+          CHECK_NE(frame->closed_window, mitto::kOwnWindow);
           CHECK_EQ(payload.size(), 8u);
           break;
         case mitto::PageMessage::kStorageBind:

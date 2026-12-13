@@ -2511,6 +2511,7 @@ int32_t mitto_page_process_id(MittoPage* page, int64_t* process_id) {
 }
 
 int32_t mitto_page_evaluate(MittoPage* page,
+                            uint64_t window,
                             const char* script,
                             size_t script_size,
                             uint64_t* call) {
@@ -2530,19 +2531,23 @@ int32_t mitto_page_evaluate(MittoPage* page,
   if (!base::IsStringUTF8AllowingNoncharacters(text)) {
     return net::ERR_INVALID_ARGUMENT;
   }
+  // A window that no event has given yet.
+  if (window > page->events->LastWindow()) {
+    return net::ERR_INVALID_ARGUMENT;
+  }
   *call = page->events->NewCall();
   mitto::NetworkCore::Get().PostTask(base::BindOnce(
       [](base::WeakPtr<mitto::PageHost> host,
          scoped_refptr<mitto::PageEvents> events, uint64_t call,
-         std::string script) {
+         uint64_t window, std::string script) {
         if (host) {
-          host->Evaluate(call, std::move(script));
+          host->Evaluate(call, window, std::move(script));
         } else {
           // The Session has gone, and the Page with it.
-          events->PushCallAfterEnd(call);
+          events->PushCallAfterEnd(call, window);
         }
       },
-      page->host, page->events, *call, std::string(text)));
+      page->host, page->events, *call, window, std::string(text)));
   return net::OK;
 }
 
@@ -2568,6 +2573,7 @@ int32_t mitto_page_next_event(MittoPage* page,
   event->type = next.type;
   event->error = next.error;
   event->call = next.call;
+  event->window = next.window;
   if (next.type == MITTO_PAGE_EVENT_EVALUATED &&
       next.error == MITTO_PAGE_ERROR_NONE) {
     event->json = mitto::CopyToNewBuffer(next.json);
@@ -2587,7 +2593,8 @@ int32_t mitto_page_next_event(MittoPage* page,
   }
   if (next.type == MITTO_PAGE_EVENT_NAVIGATED ||
       next.type == MITTO_PAGE_EVENT_NAVIGATION_STARTED ||
-      next.type == MITTO_PAGE_EVENT_URL_CHANGED) {
+      next.type == MITTO_PAGE_EVENT_URL_CHANGED ||
+      next.type == MITTO_PAGE_EVENT_WINDOW_OPENED) {
     event->url = mitto::CopyToNewBuffer(next.url);
     event->url_size = next.url.size();
   }

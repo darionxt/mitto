@@ -146,6 +146,7 @@
 #include "mitto/dom/navigation_rate_limiter.h"
 #include "mitto/dom/permissions_policy_state.h"
 #include "mitto/dom/sandbox_flags.h"
+#include "mitto/page/browsing_context_groups.h"
 #include "mitto/page/origin_agent_cluster.h"
 #include "mitto/page/session_history.h"
 #include "mitto/page_messages.h"
@@ -168,6 +169,7 @@ class IdleTaskController;
 class PageFetcher;
 class HTMLFrameOwnerElement;
 class PageStorageHosts;
+class PageWindow;
 class PageWorkerStarter;
 class ScriptRunner;
 class Window;
@@ -198,6 +200,30 @@ class PageFrame final : public NavigationClient, public Frame {
   // `connection`: a top-level frame's has an opaque origin, as a tab's has,
   // and a child's its parent's document's origin.
   void Start(const PageConnection& connection);
+  // The same for the top-level frame of a window that `opener`'s current
+  // document opens as `params` asks, as Chrome's browser makes its main frame
+  // and Blink its initial about:blank: of the opener's document's origin, with
+  // its policies, in its agent cluster, and a secure context if the opener's
+  // is, unless the window has no opener or the sandbox that it takes of the
+  // opener's makes its origin opaque. The Session hears that the window opened
+  // before it hears of the document.
+  void StartWindow(const PageConnection& connection,
+                   PageFrame& opener,
+                   const NewWindowParams& params);
+  // The window that the frame's tree is of, as its top-level frame belongs to
+  // it.
+  PageWindow& page_window();
+  void SetPageWindow(PageWindow* window) { page_window_ = window; }
+  // The top-level frame's: the browsing instance of its current document, and
+  // those that it keeps the agent clusters of, which are that one, those that
+  // a traversal may go into and those of the documents that its records hold.
+  uint64_t browsing_instance() const { return browsing_instance_; }
+  void CollectLiveBrowsingInstances(std::set<uint64_t>& live) const;
+  // The top-level frame of a window that closes, as Chrome's browser closes
+  // its WebContents: the window's page goes hidden, its loading stops, its
+  // documents unload and go, and so does each that its back/forward cache
+  // keeps.
+  void CloseWindow();
 
   // The context of the frame's current window, or an empty one before
   // Start().
@@ -239,6 +265,13 @@ class PageFrame final : public NavigationClient, public Frame {
   NavigationRateLimiter& GetNavigationRateLimiter() override;
   void DidChangeIframeAttributes() override;
   void AddBlockedPopup() override;
+  Frame* CreateNewWindow(const NewWindowParams& params) override;
+  std::vector<Frame*> RelatedPages() override;
+  bool OpenedByDom() const override;
+  bool AllowsPopups() const override;
+  uint64_t SessionStorageNamespace() const override;
+  bool MayCloseWindow() override;
+  void CloseSoon() override;
   void CommitXsltResult(std::u16string source,
                         const std::u16string& mime_type,
                         const std::optional<std::u16string>& encoding) override;
@@ -666,8 +699,8 @@ class PageFrame final : public NavigationClient, public Frame {
       v8::Local<v8::Object> global_proxy = v8::Local<v8::Object>());
   // The security token of a context of the Page whose document has
   // `origin`, an opaque one, in the same isolation by
-  // Document-Isolation-Policy, or an empty handle if no frame's document has
-  // it.
+  // Document-Isolation-Policy, or an empty handle if no frame's document of
+  // any window has it.
   v8::Local<v8::Value> TokenOfOpaqueOrigin(
       const url::Origin& origin,
       bool isolated_by_document_policy) const;
@@ -798,6 +831,12 @@ class PageFrame final : public NavigationClient, public Frame {
   // event and its element's fire then. Chrome keeps the document's token, so
   // the Session knows it by the initial document's ID.
   void CommitAboutBlankSynchronously(const GURL& url);
+  // The frame whose document a synchronous about:blank takes its origin and
+  // referrer of: its parent, or a top-level frame's opener while it is there.
+  PageFrame* Creator() const;
+  // Start() and StartWindow(): the frame's first window, whose document takes
+  // what `creator`'s current one gives it, if there is one.
+  void StartFrom(const PageConnection& connection, PageFrame* creator);
   // A navigation of the frame that commits without the network: to a srcdoc
   // or an about:blank.
   // A child frame's navigation to a data: URL, or one to a blob: URL, which
@@ -1231,6 +1270,9 @@ class PageFrame final : public NavigationClient, public Frame {
     uint64_t ask = 0;
   };
   std::optional<DeferredFrameTraversals> deferred_frame_traversals_;
+  // Whether the browser has the page as an active one, which it may open a
+  // window from, and not in its back/forward cache.
+  bool ActiveToTheBrowser();
   // How the old document leaves, as its last events run.
   Leaving leaving_ = Leaving::kNo;
   // Whether the browser still has the document that hides for the cache as
@@ -1287,17 +1329,23 @@ class PageFrame final : public NavigationClient, public Frame {
   // pageshow gives as its timeStamp.
   base::TimeTicks traversal_start_;
   // The browsing instance of the current document, as Chrome's
-  // BrowsingInstance, the largest yet, and that of each document that the
-  // records hold, which the next document of a traversal takes, as the
-  // traversal that waits does.
-  uint64_t browsing_instance_ = 1;
-  uint64_t last_browsing_instance_ = 1;
+  // BrowsingInstance, and that of each document that the records hold, which
+  // the next document of a traversal takes, as the traversal that waits does.
+  // The Page's BrowsingContextGroups numbers them, and keeps the isolation of
+  // each origin in each, while a window's current document or a record holds
+  // a document of it.
+  uint64_t browsing_instance_ = BrowsingContextGroups::kFirstBrowsingInstance;
   std::map<uint64_t, uint64_t> browsing_instances_;
-  // The isolation of each origin in each browsing instance, which the
-  // top-level frame keeps for the Page while its browsing instance is current
-  // or the records hold a document of it.
-  OriginAgentClusters origin_agent_clusters_;
-  uint64_t traversal_browsing_instance_ = 1;
+  uint64_t traversal_browsing_instance_ =
+      BrowsingContextGroups::kFirstBrowsingInstance;
+  // The top-level frame's: the window that its tree is of, and while it starts
+  // a window that a document opened, that document and the flags of its
+  // message 340.
+  raw_ptr<PageWindow> page_window_ = nullptr;
+  std::optional<PageWindowOpened> window_opened_;
+  // Whether the window that the top-level frame's tree is of closes, from
+  // when close() asked for it, which stops what would load in it.
+  bool closing_ = false;
   base::WeakPtrFactory<PageFrame> weak_factory_{this};
 };
 
