@@ -629,11 +629,17 @@ void PageFrame::StartWindow(const PageConnection& connection,
   if (!params.opener_suppressed) {
     SetOpener(&opener);
   }
-  // The library tells for itself which windows of a credentialless document
-  // have no opener, as Chrome's browser does.
+  // The library tells for itself which windows of a credentialless document,
+  // or of a document that its top-level document's COOP cuts from them, have
+  // no opener, as Chrome's browser does, and holds the navigations of a window
+  // with sandbox flags to Cross-Origin-Opener-Policy, as SanitizeResponse()
+  // reads the main frame's.
   window_opened_ = PageWindowOpened{
       .opener = opener.window_->DocumentId(),
-      .flags = static_cast<uint8_t>(params.noopener ? kWindowNoOpener : 0)};
+      .flags = static_cast<uint8_t>((params.noopener ? kWindowNoOpener : 0) |
+                                    (params.sandbox_flags != SandboxFlags::kNone
+                                         ? kWindowSandboxed
+                                         : 0))};
   StartFrom(connection, params.opener_suppressed ? nullptr : &opener);
   browsing_instances_[window_->DocumentId()] = browsing_instance_;
 }
@@ -4580,11 +4586,19 @@ Document* PageFrame::CommitNavigation(
   EndRestore();
   // The next document's browsing instance: a traversal's entry's, a new one
   // where the browser swaps proactively, and otherwise the current one's.
-  const uint64_t next_browsing_instance =
-      traversal ? traversal_browsing_instance_
-      : SwapsBrowsingInstance(old_document, type, url)
-          ? runner_->groups().NewBrowsingInstance()
-          : browsing_instance_;
+  const bool proactive_swap =
+      !traversal && SwapsBrowsingInstance(old_document, type, url);
+  uint64_t next_browsing_instance =
+      traversal        ? traversal_browsing_instance_
+      : proactive_swap ? runner_->groups().NewBrowsingInstance()
+                       : browsing_instance_;
+  // A new one too where the response's Cross-Origin-Opener-Policy, or that of
+  // a redirect before it, takes the window into a browsing context group of
+  // its own, as the Session said (BrowsingContextGroupSwap::kCoopSwap).
+  const bool coop_swap = !parent_ && committing->coop_swap();
+  if (coop_swap && next_browsing_instance == browsing_instance_) {
+    next_browsing_instance = runner_->groups().NewBrowsingInstance();
+  }
   // What Chrome's browser keeps of the response's origin and decides of the
   // next document's agent cluster as the response starts, while the old
   // document is still there, of the origin that it commits with
@@ -4696,6 +4710,26 @@ Document* PageFrame::CommitNavigation(
   if (!parent_ && next_browsing_instance != browsing_instance_) {
     SetOpener(nullptr);
   }
+  // RenderFrameHostManager::CommitPending() for a COOP swap: each window that
+  // this one opened loses its opener too, the window goes into a browsing
+  // context group of its own, where no window of the old one finds it by its
+  // name, and the old one's windows hold its old window, which reads closed,
+  // as the browser deletes the proxies of the old browsing instance. Its name
+  // goes, as the browser commits with ShouldClearWindowName(), but where the
+  // browser had swapped proactively, as it made the new frame host with the
+  // name as the navigation started.
+  if (coop_swap) {
+    for (PageWindow* const window : runner_->Windows()) {
+      if (window->frame().Opener() == this) {
+        window->frame().SetOpener(nullptr);
+      }
+    }
+    page_window().SetGroup(runner_->groups().NewGroup());
+    ForgetRemoteWindows();
+    if (!proactive_swap) {
+      name_.clear();
+    }
+  }
   // The new document's entry, which the Session hears of before the
   // document: whether it goes on with the document sequence of the entry
   // before it. A traversal's document takes the entry's own item, its state,
@@ -4723,10 +4757,12 @@ Document* PageFrame::CommitNavigation(
       : old_history_item
           ? std::optional(old_history_item->document_sequence_number)
           : std::nullopt;
+  new_window_proxy_ = coop_swap;
   Document& document = CommitDocument(
       current_->number(), url, navigation_start, connection, isolation,
       policy_headers, origin_agent_cluster, agent_cluster, xml_content_type,
       item.document_sequence_number == sequence_before);
+  new_window_proxy_ = false;
   RetellAttributesOnSwap(old_process, old_committed);
   if (!parent_) {
     browsing_instance_ = next_browsing_instance;
@@ -5205,13 +5241,19 @@ std::optional<uint64_t> PageFrame::PickBrowsingInstance(
     return Top().browsing_instance_;
   }
   const bool opening = &loader == opening_.get();
+  std::optional<uint64_t> picked;
   if (!opening && traversal_item_) {
-    return traversal_browsing_instance_;
+    picked = traversal_browsing_instance_;
+  } else if (!SwapsBrowsingInstance(window_->GetDocument(), LoadTypeOf(opening),
+                                    url)) {
+    picked = browsing_instance_;
   }
-  if (SwapsBrowsingInstance(window_->GetDocument(), LoadTypeOf(opening), url)) {
+  // A response whose Cross-Origin-Opener-Policy takes the window into a
+  // browsing context group of its own leaves the current one.
+  if (loader.coop_swap() && picked == browsing_instance_) {
     return std::nullopt;
   }
-  return browsing_instance_;
+  return picked;
 }
 
 FrameLoadType PageFrame::LoadTypeOf(bool opening) const {
@@ -5803,7 +5845,8 @@ Document& PageFrame::CommitDocument(
       window_->AgentClusterOriginKeyed() == origin_keyed &&
       window_->CrossOriginIsolatedCapability() == isolated &&
       window_->IsolatedByDocumentPolicy() == isolated_by_dip &&
-      window_->GetDocument().IsCredentialless() == credentialless;
+      window_->GetDocument().IsCredentialless() == credentialless &&
+      !new_window_proxy_;
   CookieStore* const cookie_store =
       reuse_window ? window_->GetCookieStoreIfExists() : nullptr;
   if (reuse_window) {
@@ -5820,12 +5863,18 @@ Document& PageFrame::CommitDocument(
     // LocalWindowProxy detaches the old global object from it. A window that
     // the back/forward cache took keeps its context and its global proxy, and
     // the new window gets a WindowProxy of its own, as Chrome's proactive
-    // browsing instance swap gives the next page a new frame.
+    // browsing instance swap gives the next page a new frame. So does one
+    // that a COOP swap leaves, whose old WindowProxy keeps the old window,
+    // which has no frame, as what the old browsing instance held of the frame.
     v8::Local<v8::Object> global_proxy;
     if (!context_.IsEmpty()) {
-      global_proxy = context()->Global();
-      DetachWindow();
-      context()->DetachGlobal();
+      if (new_window_proxy_) {
+        DetachWindow();
+      } else {
+        global_proxy = context()->Global();
+        DetachWindow();
+        context()->DetachGlobal();
+      }
     }
     // What the new document's DOMHighResTimeStamp counts from, as Blink takes
     // it from the navigation's start.

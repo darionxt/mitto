@@ -242,6 +242,10 @@ class Frame {
   // The frame shows the document of `window`, whose window takes the place of
   // the frame's remote one in its process.
   void DidShowDocument(Window& window);
+  // The frame's remote windows stay with the window that it shows now, as
+  // Chrome's browser deletes the proxies of a browsing instance that a
+  // top-level frame leaves for its Cross-Origin-Opener-Policy.
+  void ForgetRemoteWindows() { remote_windows_.clear(); }
   void ClearPolicyMessages() { policy_messages_.clear(); }
 
  private:

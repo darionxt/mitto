@@ -332,8 +332,9 @@ class PageFrame final : public NavigationClient, public Frame {
   // RenderFrameHostManager's pick of the frame host for the response of
   // `loader`'s navigation at `url`, which has started: its browsing instance,
   // as CommitNavigation() picks it, a traversal's entry's, a new one, which
-  // this gives as none, where the browser swaps proactively, and otherwise
-  // the current one, the top-level frame's for a frame.
+  // this gives as none, where the browser swaps proactively or for the
+  // response's Cross-Origin-Opener-Policy, and otherwise the current one, the
+  // top-level frame's for a frame.
   std::optional<uint64_t> PickBrowsingInstance(const DocumentLoader& loader,
                                                const GURL& url);
   // The response of `loader`'s navigation has come: the frame's document
@@ -1138,6 +1139,9 @@ class PageFrame final : public NavigationClient, public Frame {
   // The element that holds the frame in its parent's document.
   cppgc::WeakPersistent<HTMLFrameOwnerElement> owner_;
   std::u16string name_;
+  // Whether the commit under way is a COOP swap's, whose new window gets a
+  // WindowProxy of its own (CommitDocument()).
+  bool new_window_proxy_ = false;
   // The frame's children, in the order they were made.
   std::vector<std::unique_ptr<PageFrame>> children_;
   v8::Global<v8::Context> context_;
