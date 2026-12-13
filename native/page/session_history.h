@@ -315,7 +315,9 @@ class SessionHistory final {
       uint64_t record,
       PageReferrerPolicy referrer_policy,
       std::optional<size_t> traversed_index = std::nullopt);
-  // The current entry's item changed in place.
+  // The item that the top-level document is at changed in place: the
+  // current entry's takes it, if it is of the same item and document, as
+  // UpdateStateForFrame() drops it otherwise.
   void UpdateCurrentItem(const HistoryItem& item);
   // The current entry's frame entry of frame `frame_id`, 0 for the top-level
   // frame, whose document a replacement took the place of, stays one that a
@@ -379,12 +381,11 @@ class SessionHistory final {
       const scoped_refptr<FrameNavigationEntry>& entry,
       std::optional<size_t> traversed_index);
   // The item of frame `frame_id` that its document is at changed in place:
-  // the frame's entry of the same item and document takes it, the current
-  // entry's or else the nearest one's, as Chrome's UpdateStateForFrame()
-  // updates the frame entry of the entry that the frame last committed in,
-  // once it is of the same item and document. A frame's traversal that
-  // committed while the history was elsewhere keeps it apart from the
-  // current entry.
+  // the frame's entry in the current entry takes it, if it is of the same
+  // item and document, as Chrome's UpdateStateForFrame() updates the frame
+  // entry of the entry that each commit gives every frame (nav_entry_id),
+  // and drops it otherwise, as for a frame whose traversal committed while
+  // the history was elsewhere.
   void UpdateCurrentFrameItem(uint64_t frame_id, const HistoryItem& item);
   // Makes the entry at `index` the current one, for a traversal that found
   // no frame to navigate.

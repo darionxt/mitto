@@ -3961,6 +3961,20 @@ void PageFrame::ReleaseRecords(uint64_t live_document) {
     held.insert(live_document);
   }
   CollectTraversalRecords(held);
+  // A document that a frame shows keeps the record that it holds, as the
+  // frame's last committed entry keeps Chrome's FrameNavigationEntry, also
+  // once no entry holds it, as after the frame's traversal that committed
+  // while the history was elsewhere, whose same-document entries name it.
+  const auto keep_shown = [this, &held](const PageFrame& frame,
+                                        const auto& self) -> void {
+    if (frame.window_ && held_records_.contains(frame.window_->DocumentId())) {
+      held.insert(frame.window_->DocumentId());
+    }
+    for (const std::unique_ptr<PageFrame>& child : frame.children_) {
+      self(*child, self);
+    }
+  };
+  keep_shown(Top(), keep_shown);
   // A stored document's own, which no entry may hold though one restores it,
   // repeats its navigation for the entries that it makes once it is back.
   for (const std::unique_ptr<StoredDocument>& stored : stored_documents_) {

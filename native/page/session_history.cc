@@ -65,6 +65,14 @@ Navigation::ApiEntry ToApiEntry(const HistoryItem& item,
   return entry;
 }
 
+// Whether `entry` is of the item and document of `item`, as
+// UpdateStateForFrame() checks the frame entry that a state update goes to.
+bool IsOfItem(const FrameNavigationEntry& entry, const HistoryItem& item) {
+  return entry.item().item_sequence_number == item.item_sequence_number &&
+         entry.item().document_sequence_number ==
+             item.document_sequence_number;
+}
+
 }  // namespace
 
 LocalDocumentState::LocalDocumentState(
@@ -447,7 +455,10 @@ void SessionHistory::DidCommitSameDocumentNavigation(
 }
 
 void SessionHistory::UpdateCurrentItem(const HistoryItem& item) {
-  entries_[current_].root.entry->set_item(item);
+  FrameNavigationEntry& entry = *entries_[current_].root.entry;
+  if (IsOfItem(entry, item)) {
+    entry.set_item(item);
+  }
 }
 
 void SessionHistory::KeepSameDocumentEntry(uint64_t frame_id,
@@ -593,26 +604,8 @@ Navigation::EntryArrays SessionHistory::DidFailFrameTraversal(
 
 void SessionHistory::UpdateCurrentFrameItem(uint64_t frame_id,
                                             const HistoryItem& item) {
-  const auto of_item = [this, frame_id, &item](size_t index) -> Node* {
-    Node* const node = FindNode(entries_[index].root, frame_id);
-    return node && node->entry &&
-                   node->entry->item().item_sequence_number ==
-                       item.item_sequence_number &&
-                   node->entry->item().document_sequence_number ==
-                       item.document_sequence_number
-               ? node
-               : nullptr;
-  };
-  Node* node = of_item(current_);
-  for (size_t distance = 1; !node && distance < entries_.size(); ++distance) {
-    if (distance <= current_) {
-      node = of_item(current_ - distance);
-    }
-    if (!node && current_ + distance < entries_.size()) {
-      node = of_item(current_ + distance);
-    }
-  }
-  if (node) {
+  if (Node* const node = FindNode(entries_[current_].root, frame_id);
+      node && node->entry && IsOfItem(*node->entry, item)) {
     node->entry->set_item(item);
   }
 }
