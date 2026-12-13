@@ -33,6 +33,9 @@ _CLAMPING_MS = 0.1
 # How long after its vsync a frame starts, which the Page takes from Chrome.
 _BEGIN_FRAME_LATENCY_MS = 1.2
 
+# How long after a request a missed frame starts, which the Page takes from Chrome too.
+_MISSED_BEGIN_FRAME_LATENCY_MS = 0.15
+
 
 @pytest.fixture(scope="module")
 def program() -> Path:
@@ -121,9 +124,10 @@ _FRAMES_SCRIPT = """
 
 def test_animation_frame_callbacks_run_as_chrome_runs_them(program: Path) -> None:
     # What Chrome 157 gave: IDs from 1 up, shared with webkitRequestAnimationFrame(); every callback of a frame gets
-    # its time, which is a vsync before it runs and never later than when it was asked for; undefined as `this`; the
-    # microtasks of each callback before the next; a callback cancelled by an earlier one of its frame does not run, and
-    # one that throws is reported and stops none of the others; a callback asked for in a frame runs in the next.
+    # its time, which is a vsync before it runs and, but for one asked for just before a vsync, never later than when
+    # it was asked for; undefined as `this`; the microtasks of each callback before the next; a callback cancelled by an
+    # earlier one of its frame does not run, and one that throws is reported and stops none of the others; a callback
+    # asked for in a frame runs in the next.
     script = """
       new Promise((started) => setTimeout(started, 50)).then(() => new Promise((resolve) => {
         const error = (f) => { try { f(); return null; } catch (e) { return `${e.name}: ${e.message}`; } };
@@ -152,6 +156,7 @@ def test_animation_frame_callbacks_run_as_chrome_runs_them(program: Path) -> Non
             resolve(out);
           });
         });
+        const askedBy = performance.now();
         second = requestAnimationFrame(() => log.push('second'));
         const third = requestAnimationFrame(function (time) {
           log.push('third');
@@ -167,6 +172,7 @@ def test_animation_frame_callbacks_run_as_chrome_runs_them(program: Path) -> Non
         const fourth = requestAnimationFrame((time) => { log.push('fourth'); out.fourth = time; });
         out.ids = [first, second, third, legacy, cancelled, fourth];
         out.asked = asked;
+        out.askedBy = askedBy;
         out.timeOrigin = performance.timeOrigin;
       }))
     """
@@ -197,9 +203,12 @@ def test_animation_frame_callbacks_run_as_chrome_runs_them(program: Path) -> Non
     assert out["log"] == ["first", "microtask of first", "third", "legacy", "fourth", "next"]
     first = out["first"]
     assert (first["thisIsUndefined"], first["args"], out["third"]["thisIsWindow"]) == (True, 1, True)
-    # The frame that a request starts is a missed one, with the time of the vsync before it.
+    # The frame that a request starts is a missed one, with the time of the vsync before it, unless the request came so
+    # close before the next vsync that the missed frame would start after it, past its deadline: the frame is then the
+    # next vsync's, which is less than the missed frame's latency after the request. The request comes between `asked`
+    # and `askedBy`.
     assert out["asked"] - _period_ms(_DEFAULT_REFRESH_RATE) - 2 * _CLAMPING_MS < first["time"]
-    assert first["time"] < out["asked"] + 2 * _CLAMPING_MS
+    assert first["time"] < out["askedBy"] + _MISSED_BEGIN_FRAME_LATENCY_MS + 2 * _CLAMPING_MS
     assert first["time"] < first["now"] + 2 * _CLAMPING_MS
     assert out["third"]["time"] == out["fourth"] == first["time"]
     # The frame's time is coarsened from the document's zero, to whole tenths of a millisecond.

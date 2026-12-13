@@ -43,6 +43,11 @@ _CHILD = "<!doctype html><script>parent.postMessage('child ran ' + location.sear
 # parses, as it does in Chrome, whose first rendering opportunity comes before DOMContentLoaded.
 _GATE = "<!--gate-->"
 _RELEASE = "; fetch('/release')"
+# What comes before a lazy frame that a script right after it acts on. Once the head's script has run, the parser looks at
+# the clock after the token that follows the one that makes the body, and yields there if its budget has run out, as
+# Chrome's does; with the frame's own tokens there, its deferred load could start in a rendering opportunity before the
+# script runs. An element first takes that look before the frame is there.
+_BEFORE_FRAME = "<p></p>"
 
 
 def _frame(name: str, extra: str = "", src: str | None = None, then: str = "") -> str:
@@ -54,46 +59,53 @@ def _frame(name: str, extra: str = "", src: str | None = None, then: str = "") -
 
 _LAZY: dict[str, tuple[str, list[str], list[str]]] = {
     "parsed": (
-        _frame("a", "loading=lazy", then=_RELEASE)
+        _BEFORE_FRAME
+        + _frame("a", "loading=lazy", then=_RELEASE)
         + "<script>log('script ' + where(document.querySelector('iframe')))</script>"
         + _GATE,
         ["script about:blank", "frame load a /child?a", "DOMContentLoaded", "parent load"],
         ["/child?a referer http://A/parsed"],
     ),
     "eager": (
-        _frame("a", "loading=lazy")
+        _BEFORE_FRAME
+        + _frame("a", "loading=lazy")
         + "<script>document.querySelector('iframe').loading = 'eager'; log('set eager')</script>",
         ["set eager", "DOMContentLoaded", "frame load a /child?a", "parent load"],
         ["/child?a referer http://A/eager"],
     ),
     "removed": (
-        _frame("a", "loading=lazy")
+        _BEFORE_FRAME
+        + _frame("a", "loading=lazy")
         + "<script>document.querySelector('iframe').removeAttribute('loading'); log('removed loading')</script>",
         ["removed loading", "DOMContentLoaded", "frame load a /child?a", "parent load"],
         ["/child?a referer http://A/removed"],
     ),
     "navigated": (
-        _frame("a", "loading=lazy")
+        _BEFORE_FRAME
+        + _frame("a", "loading=lazy")
         + "<script>document.querySelector('iframe').contentWindow.location.href = '/child?b'; log('navigated')</script>",
         ["navigated", "DOMContentLoaded", "frame load a /child?b", "parent load"],
         ["/child?b referer http://A/navigated"],
     ),
     "src": (
-        _frame("a", "loading=lazy", then=_RELEASE)
+        _BEFORE_FRAME
+        + _frame("a", "loading=lazy", then=_RELEASE)
         + "<script>document.querySelector('iframe').src = '/child?b'; log('src b')</script>"
         + _GATE,
         ["src b", "frame load a /child?b", "DOMContentLoaded", "parent load"],
         ["/child?b referer http://A/src"],
     ),
     "nosrc": (
-        _frame("a", "loading=lazy")
+        _BEFORE_FRAME
+        + _frame("a", "loading=lazy")
         + "<script>document.querySelector('iframe').removeAttribute('src');"
         + " log('no src ' + where(document.querySelector('iframe')))</script>",
         ["frame load a about:blank", "no src about:blank", "DOMContentLoaded", "parent load"],
         [],
     ),
     "policy": (
-        _frame("a", "loading=lazy referrerpolicy=no-referrer", then=_RELEASE)
+        _BEFORE_FRAME
+        + _frame("a", "loading=lazy referrerpolicy=no-referrer", then=_RELEASE)
         + "<script>document.querySelector('iframe').referrerPolicy = 'unsafe-url'; log('unsafe-url')</script>"
         + _GATE,
         ["unsafe-url", "frame load a /child?a", "DOMContentLoaded", "parent load"],
@@ -107,7 +119,9 @@ _LAZY: dict[str, tuple[str, list[str], list[str]]] = {
         ["/child?a referer http://A/inserted"],
     ),
     "detached": (
-        _frame("a", "loading=lazy") + "<script>const f = document.querySelector('iframe'); f.remove(); log('removed');"
+        _BEFORE_FRAME
+        + _frame("a", "loading=lazy")
+        + "<script>const f = document.querySelector('iframe'); f.remove(); log('removed');"
         " setTimeout(() => { document.body.append(f); log('back'); }, 200);</script>",
         ["removed", "DOMContentLoaded", "parent load", "back", "frame load a /child?a"],
         ["/child?a referer http://A/detached"],
