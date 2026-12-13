@@ -509,6 +509,15 @@ class PageFrame final : public NavigationClient, public Frame {
   // adds after the current one, in place of the forward ones, or null.
   // Top-level only.
   std::optional<size_t> UnloadingErrorPageNewEntryIndex() const;
+  // The session history's entries that the error page of
+  // unloading_error_page_ leaves, from `first` up to before `end`, as they
+  // are before it commits: all of them where it adds no entry, and else
+  // none of those that its entry prunes or drops. Top-level only.
+  struct EntryRange {
+    size_t first = 0;
+    size_t end = 0;
+  };
+  EntryRange EntriesLeftByUnloadingErrorPage() const;
   // The ID of the session history's entry at `index`, or of the new entry
   // that the error page of unloading_error_page_ adds there. Top-level only.
   uint64_t EntryIdAt(size_t index) const;

@@ -234,9 +234,13 @@ class SessionHistory final {
   // The index of the entry whose top-level frame entry has the Navigation
   // API key `key`, as Chrome's controller finds it from the entry at `from`,
   // its pending one or else the current one: the nearest before it, then the
-  // nearest after it, of the current entry's origin, and never that entry.
+  // nearest after it, of the current entry's origin, and never that entry,
+  // among the entries from `first` up to before `end`, those that a frame's
+  // error page that commits leaves of them.
   std::optional<size_t> IndexOfKey(const std::u16string& key,
-                                   size_t from) const;
+                                   size_t from,
+                                   size_t first,
+                                   size_t end) const;
   // The index of the entry whose top-level frame entry is the item of
   // sequence number `item_sequence_number`, if one still is.
   std::optional<size_t> IndexOfItem(int64_t item_sequence_number) const;
@@ -256,7 +260,9 @@ class SessionHistory final {
   // entries.
   std::optional<size_t> IndexOfFrameKey(uint64_t frame_id,
                                         const std::u16string& key,
-                                        size_t from) const;
+                                        size_t from,
+                                        size_t first,
+                                        size_t end) const;
   // What a frame shows now, which FindFramesToNavigate() compares an entry
   // with: the item that its document is at, and the document's origin, as
   // Chrome's controller takes the frame's last committed FrameNavigationEntry
@@ -402,6 +408,9 @@ class SessionHistory final {
       FrameLoadType type,
       std::optional<int64_t> traversed_item_sequence_number,
       std::optional<size_t> traversed_index) const;
+  // How many of the oldest entries a new entry after the current one drops,
+  // as PushEntry() drops the oldest past kMaxEntries.
+  size_t OldestDroppedByNewEntry() const;
   // Keeps an ID for the entry that frame `frame_id`'s next commit of
   // DidCommitFrameNavigation() adds, if it adds one, and returns it: an
   // error page's, which what the unload listeners of the document that it

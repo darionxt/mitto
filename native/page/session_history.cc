@@ -170,7 +170,9 @@ const FrameNavigationEntry& SessionHistory::CurrentRoot() const {
 }
 
 std::optional<size_t> SessionHistory::IndexOfKey(const std::u16string& key,
-                                                 size_t from) const {
+                                                 size_t from,
+                                                 size_t first,
+                                                 size_t end) const {
   // NavigateToNavigationApiKey(): back from `from` first, then forward, as
   // far as the entries of the current entry's origin go, each as
   // ShouldNavigateToEntryForNavigationApiKey() says.
@@ -184,7 +186,7 @@ std::optional<size_t> SessionHistory::IndexOfKey(const std::u16string& key,
     return std::optional<bool>(entry.root.entry->item().navigation_api_key ==
                                key);
   };
-  for (size_t index = from; index-- > 0;) {
+  for (size_t index = std::min(from, end); index-- > first;) {
     const std::optional<bool> found = matches(index);
     if (!found) {
       break;
@@ -193,7 +195,7 @@ std::optional<size_t> SessionHistory::IndexOfKey(const std::u16string& key,
       return index;
     }
   }
-  for (size_t index = from + 1; index < entries_.size(); ++index) {
+  for (size_t index = from + 1; index < end; ++index) {
     const std::optional<bool> found = matches(index);
     if (!found) {
       break;
@@ -244,7 +246,9 @@ const FrameNavigationEntry* SessionHistory::CurrentFrameEntry(
 
 std::optional<size_t> SessionHistory::IndexOfFrameKey(uint64_t frame_id,
                                                       const std::u16string& key,
-                                                      size_t from) const {
+                                                      size_t from,
+                                                      size_t first,
+                                                      size_t end) const {
   const FrameNavigationEntry* const current = EntryOfFrame(current_, frame_id);
   if (!current) {
     return std::nullopt;
@@ -258,7 +262,7 @@ std::optional<size_t> SessionHistory::IndexOfFrameKey(uint64_t frame_id,
     }
     return std::optional<bool>(entry->item().navigation_api_key == key);
   };
-  for (size_t index = from; index-- > 0;) {
+  for (size_t index = std::min(from, end); index-- > first;) {
     const std::optional<bool> found = matches(index);
     if (!found) {
       break;
@@ -267,7 +271,7 @@ std::optional<size_t> SessionHistory::IndexOfFrameKey(uint64_t frame_id,
       return index;
     }
   }
-  for (size_t index = from + 1; index < entries_.size(); ++index) {
+  for (size_t index = from + 1; index < end; ++index) {
     const std::optional<bool> found = matches(index);
     if (!found) {
       break;
@@ -650,6 +654,10 @@ std::optional<HistoryCounts> SessionHistory::CountsAfterFrameErrorPage(
     counts.length = counts.index + 1;
   }
   return counts;
+}
+
+size_t SessionHistory::OldestDroppedByNewEntry() const {
+  return current_ + 1 >= kMaxEntries ? 1 : 0;
 }
 
 uint64_t SessionHistory::KeepNewEntryId(uint64_t frame_id) {

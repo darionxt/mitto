@@ -3244,6 +3244,14 @@ std::optional<size_t> PageFrame::UnloadingErrorPageNewEntryIndex() const {
   return next;
 }
 
+PageFrame::EntryRange PageFrame::EntriesLeftByUnloadingErrorPage() const {
+  const std::optional<size_t> new_entry = UnloadingErrorPageNewEntryIndex();
+  if (!new_entry) {
+    return {.first = 0, .end = static_cast<size_t>(history().Counts().length)};
+  }
+  return {.first = history().OldestDroppedByNewEntry(), .end = *new_entry};
+}
+
 uint64_t PageFrame::EntryIdAt(size_t index) const {
   // The error page's new entry, which its commit adds with the ID that the
   // session history keeps for it, so that a traversal to it goes to the
@@ -3314,11 +3322,13 @@ void PageFrame::GoBackForward(int offset, PageFrame& asker) {
   }
   // GoToOffsetFromRenderer(): from the entry that a waiting traversal goes
   // to, or the current one, and nowhere past the entries, those that a
-  // frame's error page that commits leaves of them too.
+  // frame's error page that commits leaves of them too, whose new entry may
+  // drop the oldest.
   const HistoryCounts counts =
       UnloadingErrorPageCounts().value_or(history().Counts());
   const int index = static_cast<int>(CurrentEntryIndex()) + offset;
-  if (index < 0 || index >= counts.length) {
+  if (index < static_cast<int>(EntriesLeftByUnloadingErrorPage().first) ||
+      index >= counts.length) {
     return;
   }
   const bool held = asker.SandboxedFromTop();
@@ -3343,18 +3353,16 @@ void PageFrame::NavigateToNavigationApiKey(const std::u16string& key) {
       Top().leaving_ == Leaving::kStays || Top().TraversalWaits()) {
     return;
   }
-  // A child frame's key is among its own entries.
-  std::optional<size_t> index =
-      parent_ ? history().IndexOfFrameKey(id_, key, CurrentEntryIndex())
-              : history().IndexOfKey(key, CurrentEntryIndex());
-  // None of those that a frame's error page's new entry prunes, which Chrome's
-  // browser has committed by then, as the document that it takes the place
-  // of unloads.
-  if (const std::optional<size_t> pruned_from =
-          Top().UnloadingErrorPageNewEntryIndex();
-      index && pruned_from && *index >= *pruned_from) {
-    index.reset();
-  }
+  // A child frame's key is among its own entries, and none of those that a
+  // frame's error page's new entry prunes or drops, which Chrome's browser
+  // has committed by then, as the document that it takes the place of
+  // unloads.
+  const EntryRange left = Top().EntriesLeftByUnloadingErrorPage();
+  const std::optional<size_t> index =
+      parent_ ? history().IndexOfFrameKey(id_, key, CurrentEntryIndex(),
+                                          left.first, left.end)
+              : history().IndexOfKey(key, CurrentEntryIndex(), left.first,
+                                     left.end);
   const auto cancel = [&](Navigation::TraverseCancelledReason reason) {
     PostHistoryTask(base::BindOnce(
         [](std::u16string key, Navigation::TraverseCancelledReason reason) {

@@ -3093,3 +3093,74 @@ def test_a_traversal_that_unload_listeners_under_a_sandboxed_frame_ask_for_compa
     url = _frame_pages(server)
     with _open_page(session, url) as page:
         assert _a_back_from_pagehide_under_a_sandboxed_frame(page.evaluate, server) == ["/c1", 3]
+
+
+def _asks_from_pagehide_past_the_entry_that_an_error_page_drops(
+    evaluate: Evaluate, server: RecordingServer, asks: str
+) -> list[Any]:
+    """The top-level document has entry 0 with frame F at /f0, pushes ?b for entry 1, and F goes to /f1 for entry 2;
+    the top-level document then pushes ?p1 to ?p47, so the history holds 50 entries, the most it keeps. As F goes to
+    /f4, whose server gives no HTTP response, so that F's error page adds a 51st entry, which drops entry 0, /f1's
+    pagehide listener asks, by `asks`: "go" goes back 49 entries in the top-level history and then back again, "key"
+    traverses the top-level navigation to the key of entry 0's item, and "go-key" goes back 49 entries and back again,
+    and then traverses to the key of ?b's item. Returns F's path once it has loaded the document that it ends at,
+    history.length, the top-level document's query and how the traversal to a key ended, if one was asked for."""
+    evaluate(_WATCH_LOADS)
+    assert (
+        evaluate(
+            "new Promise((resolve) => {"
+            " window.F = document.createElement('iframe');"
+            " F.addEventListener('load', () => setTimeout(resolve, 0), {once: true});"
+            " F.src = '/f0'; document.body.append(F); })"
+            ".then(() => { window.firstKey = navigation.currentEntry.key; watch('F', F);"
+            " history.pushState(null, '', '?b'); window.bKey = navigation.currentEntry.key;"
+            " return new Promise((resolve) => {"
+            " F.addEventListener('load', () => setTimeout(resolve, 0), {once: true});"
+            " F.contentWindow.location.href = '/f1'; }); })"
+            ".then(() => { for (let i = 1; i <= 47; i++) history.pushState(null, '', '?p' + i);"
+            " return history.length; })"
+        )
+        == 50
+    )
+    ask, last = {
+        "go": ("parent.history.go(-49); parent.history.back()", "F /f0"),
+        "key": ("parent.traverseTo(parent.firstKey)", "F error"),
+        "go-key": ("parent.history.go(-49); parent.history.back(); parent.traverseTo(parent.bKey)", "F /f1"),
+    }[asks]
+    mark = evaluate(
+        "window.keyResult = Promise.resolve(null); window.traverseTo = (key) => {"
+        " keyResult = navigation.traverseTo(key).committed.then(() => 'committed', (error) => error.name); };"
+        " loads.length"
+    )
+    held = threading.Event()
+    _hold(server, "/f4", held, no_response=True)
+    asked = _asked(server, "/f4")
+    try:
+        evaluate(
+            f"F.contentWindow.eval(\"addEventListener('pagehide', () => {{ {ask}; }})\");"
+            " F.contentWindow.location.href = '/f4'; 0"
+        )
+        _wait_until_asked(server, {"/f4": asked + 1})
+    finally:
+        held.set()
+    evaluate(f"until(() => loads.slice({mark}).includes('{last}'), {_LOAD_WAIT_MS})")
+    return evaluate("keyResult.then((result) => [pathOf(F), history.length, location.search, result])")
+
+
+@pytest.mark.parametrize(
+    ("asks", "expected"),
+    [
+        ("go", ["/f0", 50, "?b", None]),
+        ("key", ["error", 50, "?p47", "InvalidStateError"]),
+        ("go-key", ["/f1", 50, "?b", "committed"]),
+    ],
+)
+def test_what_unload_listeners_ask_of_the_history_misses_the_entry_that_an_error_page_s_entry_drops(
+    session: mitto.Session, server: RecordingServer, asks: str, expected: list[Any]
+) -> None:
+    # F's error page's entry is the 51st, so it drops entry 0: going back 49 entries reaches entry 1, as the error
+    # page's entry is the 50th then, and nothing reaches entry 0 after it, neither going back again nor a traversal to
+    # its key, which finds no entry, while a traversal to a key goes on from entry 1, as Chrome for Testing 157 does.
+    url = _frame_pages(server)
+    with _open_page(session, url) as page:
+        assert _asks_from_pagehide_past_the_entry_that_an_error_page_drops(page.evaluate, server, asks) == expected
