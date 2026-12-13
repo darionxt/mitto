@@ -52,6 +52,7 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
 // Copyright 2016 The Chromium Authors
+// Copyright 2020 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -69,6 +70,7 @@
 // Upstream: third_party/blink/renderer/core/workers/worker_backing_thread.cc
 // Upstream: third_party/blink/renderer/core/workers/worker_global_scope.cc
 // Upstream: third_party/blink/renderer/core/workers/worker_classic_script_loader.cc
+// Upstream: third_party/blink/renderer/platform/loader/fetch/url_loader/worker_main_script_loader.cc
 
 #ifndef MITTO_PAGE_DEDICATED_WORKER_THREAD_H_
 #define MITTO_PAGE_DEDICATED_WORKER_THREAD_H_
@@ -76,6 +78,7 @@
 #include <stdint.h>
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -205,6 +208,9 @@ class DedicatedWorkerThread final : public base::PlatformThread::Delegate {
     std::string body;
     // net::OK once all of the body came.
     int net_error = 0;
+    // The creator's request of the script, still open, when the status failed
+    // the script as its response started: the worker's thread lets it go.
+    std::optional<uint64_t> request;
   };
 
   // Starts the thread, which makes the worker's isolate and context.

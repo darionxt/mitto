@@ -3,6 +3,33 @@
 // Copyright 2017 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
+//
+// Copyright (C) 2006, 2007, 2010, 2011 Apple Inc. All rights reserved.
+//           (C) 2007 Graham Dennis (graham.dennis@gmail.com)
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+//
+// 1.  Redistributions of source code must retain the above copyright
+//     notice, this list of conditions and the following disclaimer.
+// 2.  Redistributions in binary form must reproduce the above copyright
+//     notice, this list of conditions and the following disclaimer in the
+//     documentation and/or other materials provided with the distribution.
+// 3.  Neither the name of Apple Computer, Inc. ("Apple") nor the names of
+//     its contributors may be used to endorse or promote products derived
+//     from this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE AND ITS CONTRIBUTORS "AS IS" AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+// WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+// DISCLAIMED. IN NO EVENT SHALL APPLE OR ITS CONTRIBUTORS BE LIABLE FOR ANY
+// DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+// (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+// LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+// ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
+// THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "mitto/dom/module_script_loader.h"
 
@@ -136,7 +163,9 @@ std::optional<ResolvedModuleType> ResolveFetchedModuleType(
   return std::nullopt;
 }
 
-// What a module's fetch hears, which keeps the loader until the fetch ends.
+// What a module's fetch hears, which keeps the loader until the fetch ends,
+// and fails it as a worker's ResourceLoader does.
+// Upstream: third_party/blink/renderer/platform/loader/fetch/resource_loader.cc
 class ModuleScriptLoader::FetchClient final : public mitto::FetchClient {
  public:
   explicit FetchClient(ModuleScriptLoader& loader) : loader_(&loader) {}
@@ -156,6 +185,13 @@ class ModuleScriptLoader::FetchClient final : public mitto::FetchClient {
     headers_ = head.headers;
     opaque_ = head.opaque;
     unencoded_digests_ = head.unencoded_digests;
+    // ResourceLoader::DidReceiveResponseInternal(): a status of 400 or more
+    // fails a script resource as its response comes, which in a worker no
+    // background processor holds back, and its entry counts none of the body.
+    if (status_ >= 400) {
+      controller_->CountNoBodyInEntry();
+      Fail();
+    }
   }
   void OnResponseBody(std::string bytes) override {
     body_ += bytes;
@@ -176,6 +212,21 @@ class ModuleScriptLoader::FetchClient final : public mitto::FetchClient {
   }
 
  private:
+  // HandleError(): the request ends, which destroys this once the call to it
+  // has returned, if not at once, and the module fails, with none of the body
+  // that was still to come.
+  void Fail() {
+    const cppgc::Persistent<ModuleScriptLoader> loader = loader_;
+    const int status = status_;
+    const GURL response_url = response_url_;
+    const std::string headers = headers_;
+    const bool opaque = opaque_;
+    controller_->Cancel();
+    loader->NotifyFetchFinished(kHttpResponseCodeFailure, status, response_url,
+                                headers, opaque, /*body=*/std::string(),
+                                IntegrityResult());
+  }
+
   const cppgc::Persistent<ModuleScriptLoader> loader_;
   raw_ptr<FetchController> controller_ = nullptr;
   int status_ = 0;
