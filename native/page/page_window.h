@@ -63,6 +63,10 @@ class PageWindow final {
   PageFrame& frame() const { return *frame_; }
   SessionHistory& history() const { return *history_; }
   uint64_t group() const { return group_; }
+  // A window whose document's Cross-Origin-Opener-Policy took it into a
+  // browsing context group of its own, as Chrome's browser gives its page a
+  // new BrowsingInstance, and Blink a Page that no other opened.
+  void SetGroup(uint64_t group) { group_ = group; }
   bool opened_by_dom() const { return opened_by_dom_; }
 
   // Page::IsClosing(): whether close() has asked for the window to close,
@@ -72,7 +76,7 @@ class PageWindow final {
 
  private:
   uint64_t id_ = 0;
-  const uint64_t group_;
+  uint64_t group_;
   const bool opened_by_dom_;
   bool closing_ = false;
   // The window's session history, which outlives its documents.

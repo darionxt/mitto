@@ -504,6 +504,19 @@ class PageHost final : public PageChannel::Delegate {
     // CrossOriginIsolatedCapability(), with its cross-origin-isolated
     // feature, which its permissions policy says.
     bool cross_origin_isolated = false;
+    // A top-level document's Cross-Origin-Opener-Policy, as the same policy
+    // container holds it: its response's, sanitized and augmented with its
+    // embedder policy, its opener's for a window's initial about:blank
+    // (OpenerCoopOf()), and its initiator's for a blob: URL's document, as the
+    // navigation started, as Chrome's browser gives a local URL's document its
+    // initiator's policy container. A frame's document has the one that
+    // OpenerCoopOf() works out.
+    CrossOriginOpenerPolicyValue coop =
+        CrossOriginOpenerPolicyValue::kUnsafeNone;
+    // Whether a top-level document is its window's initial about:blank, as
+    // FrameTreeNode::is_on_initial_empty_document() says, until another
+    // window's document.open() opens it (message 73).
+    bool initial_empty_document = false;
     // Whether a document is credentialless, as each under it is, and a
     // worker's creator: its policy container's is_credentialless, fixed as
     // its navigation started.
@@ -1129,6 +1142,40 @@ class PageHost final : public PageChannel::Delegate {
   void AddContext(uint64_t id, Context context);
   // The top-level document over context `id`, or `id` itself.
   uint64_t TopDocumentOf(uint64_t id) const;
+  // IsOpenerSameOriginFrame() of render_frame_host_impl.cc: whether document
+  // `id` has the origin that its top-level document last committed, as an
+  // opaque one only the top-level document itself does here.
+  bool IsSameOriginWithTop(uint64_t id) const;
+  // The COOP that the policy container of document `id` holds, which the
+  // initial about:blank of a window that it opens takes: a top-level
+  // document's own, and for a frame's, as NavigationRequest sets it as the
+  // frame's response commits, its top-level document's where it is of the
+  // same origin, and unsafe-none otherwise, which its local documents take.
+  CrossOriginOpenerPolicyValue OpenerCoopOf(uint64_t id) const;
+  // CrossOriginOpenerPolicyStatus of a top-level navigation of a window: the
+  // COOP and the origin of where it is, from the window's document as the
+  // navigation started through each of its responses so far, whether that
+  // document was the window's initial about:blank, and whether a response
+  // takes the window into a browsing context group of its own, which the
+  // navigation's message 300 says.
+  struct CoopStatus {
+    CrossOriginOpenerPolicyValue coop =
+        CrossOriginOpenerPolicyValue::kUnsafeNone;
+    url::Origin origin;
+    bool from_initial_empty_document = true;
+    bool swap = false;
+  };
+  // Where a top-level navigation of window `window` starts from: its current
+  // top-level document, or the Page's first about:blank before it has one.
+  CoopStatus CoopStatusOf(uint64_t window) const;
+  // SanitizeResponse() and EnforceCOOP() of a response of a top-level
+  // navigation of window `window`, a redirect's or the last, with `status`
+  // as the hops before left it: net::ERR_BLOCKED_BY_RESPONSE for a response
+  // whose COOP is not unsafe-none in a window of sandbox flags, which the
+  // navigation fails with, and net::OK otherwise.
+  int EnforceCoop(CoopStatus& status,
+                  uint64_t window,
+                  const RequestEvent& event) const;
   // The nonce of the credentialless frames under top-level document `top`,
   // made at the first, as Chrome's PageImpl keeps one for each main document.
   const base::UnguessableToken& CredentiallessNonce(uint64_t top);
@@ -1313,6 +1360,10 @@ class PageHost final : public PageChannel::Delegate {
     url::Origin origin;
     CrossOriginEmbedderPolicy coep;
     DocumentIsolationPolicy dip;
+    // The Cross-Origin-Opener-Policy of the initiator's policy container as it
+    // started (OpenerCoopOf()), which a top-level blob: URL's document takes.
+    CrossOriginOpenerPolicyValue coop =
+        CrossOriginOpenerPolicyValue::kUnsafeNone;
     GURL cookie_url;
     // Whether its document is credentialless, as it started.
     bool credentialless = false;
@@ -1355,6 +1406,8 @@ class PageHost final : public PageChannel::Delegate {
     GURL url;
     int32_t status = 0;
     CrossOriginEmbedderPolicy coep;
+    CrossOriginOpenerPolicyValue coop =
+        CrossOriginOpenerPolicyValue::kUnsafeNone;
     DocumentIsolationPolicy dip;
     bool cross_origin_isolated = false;
     int coop_ignored = 0;
@@ -1413,6 +1466,11 @@ class PageHost final : public PageChannel::Delegate {
     // has none.
     bool sandboxed_origin = false;
     bool downloads_sandboxed = false;
+    // Whether it took any sandbox flags of its opener (flag kWindowSandboxed
+    // of message 340), which Chrome's browser keeps as the frame policy of its
+    // top-level frame: CrossOriginOpenerPolicyStatus::SanitizeResponse() fails
+    // each of its navigations at a response whose COOP is not unsafe-none.
+    bool sandboxed = false;
     // The status of its top-level document's response, which a stored
     // document keeps.
     int32_t top_level_status = 0;

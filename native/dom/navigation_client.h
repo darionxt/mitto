@@ -104,6 +104,10 @@ struct NavigationRequest {
   // isolation policy, which it takes too, isolates it.
   bool initiator_embedder_policy_isolates = false;
   bool initiator_isolated_by_document_policy = false;
+  // Whether the Cross-Origin-Opener-Policy of the initiator's policy container
+  // suppresses openers (PolicyContainerCoopSuppressesOpeners()), which a
+  // top-level blob: URL's document takes too.
+  bool initiator_coop_suppresses_openers = false;
   // For a blob: URL, whether what it names was resolved as the navigation
   // started, before its navigate and beforeunload listeners ran, as Blink's
   // FrameLoadRequest::SetFrameType() resolves its BlobURLToken, and what it

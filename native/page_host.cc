@@ -1130,6 +1130,22 @@ PageEmbedderPolicy ToPageEmbedderPolicy(CrossOriginEmbedderPolicyValue value) {
   NOTREACHED();
 }
 
+PageOpenerPolicy ToPageOpenerPolicy(CrossOriginOpenerPolicyValue value) {
+  switch (value) {
+    case CrossOriginOpenerPolicyValue::kUnsafeNone:
+      return PageOpenerPolicy::kUnsafeNone;
+    case CrossOriginOpenerPolicyValue::kSameOriginAllowPopups:
+      return PageOpenerPolicy::kSameOriginAllowPopups;
+    case CrossOriginOpenerPolicyValue::kSameOrigin:
+      return PageOpenerPolicy::kSameOrigin;
+    case CrossOriginOpenerPolicyValue::kSameOriginPlusCoep:
+      return PageOpenerPolicy::kSameOriginPlusCoep;
+    case CrossOriginOpenerPolicyValue::kNoopenerAllowPopups:
+      return PageOpenerPolicy::kNoopenerAllowPopups;
+  }
+  NOTREACHED();
+}
+
 // What the Page hears of the document that the response of navigation
 // `navigation` makes: whether its page's agent cluster is isolated, and
 // whether a document isolation policy gives it an agent cluster of its own,
@@ -2158,6 +2174,10 @@ class PageHost::Request final : public RequestClient {
   // The window that a top-level navigation navigates.
   uint64_t window() const { return window_; }
   void set_window(uint64_t window) { window_ = window; }
+  // A top-level navigation's COOP status, which each of its responses moves
+  // on, as Chrome's NavigationRequest keeps its coop_status_.
+  const std::optional<CoopStatus>& coop_status() const { return coop_status_; }
+  void set_coop_status(CoopStatus status) { coop_status_ = std::move(status); }
   void set_started() { started_ = true; }
   // The URL of the response, after any redirects, once it has started.
   const GURL& response_url() const { return response_url_; }
@@ -2231,6 +2251,15 @@ class PageHost::Request final : public RequestClient {
 
   // RequestClient:
   int CheckResponse(const RequestEvent& event) override {
+    // NavigationRequest's OnRequestRedirected() and OnResponseStarted()
+    // sanitize a top-level navigation's COOP and enforce it before the
+    // throttles see a redirect, and before anything else of a response.
+    if (coop_status_) {
+      if (const int error = host_->EnforceCoop(*coop_status_, window_, event);
+          error != net::OK) {
+        return error;
+      }
+    }
     const int net_error = response_checks_.Check(event);
     // The violations that a navigation's redirect found go to their
     // documents before the navigation's end.
@@ -2375,6 +2404,7 @@ class PageHost::Request final : public RequestClient {
   std::unique_ptr<KeepaliveShare> keepalive_share_;
   uint64_t context_ = kNoDocument;
   uint64_t window_ = kOwnWindow;
+  std::optional<CoopStatus> coop_status_;
   GURL response_url_;
   const base::TimeTicks start_;
   const scoped_refptr<net::IOBufferWithSize> buffer_;
@@ -2584,6 +2614,9 @@ void PageHost::StartRequest(uint64_t number,
       std::make_unique<Request>(*this, number, document_origin, url, checks);
   request->set_context(context_id);
   request->set_window(window);
+  if (checks.top_level) {
+    request->set_coop_status(CoopStatusOf(window));
+  }
   // Its context's ORB state, or one of its own if its context has gone.
   Context* const context = FindContext(context_id);
   request->set_orb_state(
@@ -4276,6 +4309,7 @@ bool PageHost::StartResponse(Request& request,
         .url = url,
         .status = event.status,
         .coep = policies->coep,
+        .coop = policies->coop.value,
         .dip = dip.dip,
         .cross_origin_isolated = policies->cross_origin_isolated,
         .coop_ignored =
@@ -4303,6 +4337,13 @@ bool PageHost::StartResponse(Request& request,
     isolation = IsolationOf(request.number(), policies->cross_origin_isolated,
                             policies->coep,
                             navigation_responses_.at(request.number()).dip);
+    // The policy that the document commits with, and whether the response,
+    // or one before it, takes its window into a browsing context group of its
+    // own.
+    isolation->opener_policy = ToPageOpenerPolicy(policies->coop.value);
+    if (request.coop_status() && request.coop_status()->swap) {
+      isolation->flags |= kIsolationCoopSwap;
+    }
   }
   if (const auto frame = frame_navigation_responses_.find(request.number());
       frame != frame_navigation_responses_.end()) {
@@ -5705,6 +5746,7 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
           Refuse("an initial about:blank after another document");
           return;
         }
+        context.initial_empty_document = true;
       } else {
         // A frame's first document, which has its parent's origin,
         // embedder policy, document isolation policy, cookie URL and
@@ -5767,6 +5809,7 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
         context.window = found->second.window;
         context.url = std::move(found->second.url);
         context.coep = found->second.coep;
+        context.coop = found->second.coop;
         context.dip = found->second.dip;
         context.cross_origin_isolated = found->second.cross_origin_isolated;
         context.policy_headers = std::move(found->second.policy_headers);
@@ -5863,6 +5906,9 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
       context.origin = started->second.origin;
       context.coep = started->second.coep;
       context.dip = started->second.dip;
+      if (top_level) {
+        context.coop = started->second.coop;
+      }
       context.response_sandboxed_origin =
           started->second.response_sandboxed_origin;
       context.policy_container = base::MakeRefCounted<PolicyContainer>(
@@ -6521,6 +6567,7 @@ void PageHost::OnAboutBlankNavigation(uint64_t document,
                     ContextWithholdsDownloads(contexts_.at(current.parent))));
   started.coep = initiator->second.coep;
   started.dip = initiator->second.dip;
+  started.coop = OpenerCoopOf(initiator_id);
   started.cookie_url = CookieUrlOf(initiator->second);
   // The policies that the Page took of the initiator as the navigation
   // started, before its navigate event and beforeunload, whose listeners may
@@ -6698,6 +6745,10 @@ void PageHost::OnDocumentOpened(uint64_t document, uint64_t opener_id) {
     Refuse("a document that no document of its origin opened");
     return;
   }
+  // The window's initial about:blank is no longer its initial empty document,
+  // so the next response's Cross-Origin-Opener-Policy has no exception for it.
+  // Upstream: content/browser/renderer_host/frame_tree_node.cc
+  context.initial_empty_document = false;
   const GURL url = opener->second.url.GetWithoutRef();
   // Document::open() sets no URL for an about:srcdoc opener.
   const bool changed = url != context.url && !url.IsAboutSrcdoc();
@@ -6777,6 +6828,7 @@ void PageHost::OnWindowOpened(const PageWindowOpened& opened) {
   Context& initial = opening.initial;
   initial.window = opened.window;
   initial.url = GURL(url::kAboutBlankURL);
+  initial.initial_empty_document = true;
   // Blink's CreateNewWindow() has the opener's window's sessionStorage copied
   // for a window that noopener does not ask to have no opener, which the two
   // change apart from then on.
@@ -6788,9 +6840,13 @@ void PageHost::OnWindowOpened(const PageWindowOpened& opened) {
   }
   // RenderFrameHostImpl::CreateNewWindow() opens a window that a
   // credentialless document opens with no opener, as one that noopener asks
-  // for. One with no opener, which Chrome's browser opens, has an opaque
-  // origin and nothing else of the opener's.
-  if ((opened.flags & kWindowNoOpener) || opener_context.frame_tree.nonce) {
+  // for, and so one that CoopSuppressOpener() suppresses the opener of, with
+  // the copy of the sessionStorage all the same. One with no opener, which
+  // Chrome's browser opens, has an opaque origin and nothing else of the
+  // opener's. The library tells both for itself.
+  if ((opened.flags & kWindowNoOpener) || opener_context.frame_tree.nonce ||
+      CoopSuppressOpener(contexts_.at(TopDocumentOf(opened.opener)).coop,
+                         IsSameOriginWithTop(opened.opener))) {
     return;
   }
   // RenderFrameHostImpl::CreateNewWindow(): the initial about:blank of a
@@ -6803,6 +6859,7 @@ void PageHost::OnWindowOpened(const PageWindowOpened& opened) {
   initial.cookie_url = CookieUrlOf(opener_context);
   initial.policy_container = base::MakeRefCounted<PolicyContainer>(
       opener_context.policy_container->data);
+  initial.coop = OpenerCoopOf(opened.opener);
 }
 
 bool PageHost::OpenWindow(const PageDocumentCommitted& committed,
@@ -6815,6 +6872,12 @@ bool PageHost::OpenWindow(const PageDocumentCommitted& committed,
     Refuse("a window in a sandbox that its opener is not in");
     return false;
   }
+  const bool sandboxed = (opening.opened.flags & kWindowSandboxed) != 0;
+  if ((committed.sandboxed_origin || committed.downloads_sandboxed) &&
+      !sandboxed) {
+    Refuse("a window in a sandbox that message 340 did not tell of");
+    return false;
+  }
   const bool credentialless = context.credentialless;
   const bool downloads_sandboxed = context.downloads_sandboxed;
   context = std::move(opening.initial);
@@ -6824,6 +6887,7 @@ bool PageHost::OpenWindow(const PageDocumentCommitted& committed,
   window.number = ++last_window_number_;
   window.sandboxed_origin = committed.sandboxed_origin;
   window.downloads_sandboxed = committed.downloads_sandboxed;
+  window.sandboxed = sandboxed;
   window.session_storage = std::move(opening.session_storage);
   PageEvent event;
   event.type = MITTO_PAGE_EVENT_WINDOW_OPENED;
@@ -7779,6 +7843,82 @@ uint64_t PageHost::TopDocumentOf(uint64_t id) const {
     id = contexts_.at(id).parent;
   }
   return id;
+}
+
+bool PageHost::IsSameOriginWithTop(uint64_t id) const {
+  const uint64_t top = TopDocumentOf(id);
+  if (top == id) {
+    return true;
+  }
+  // RenderFrameHostImpl::IsOpenerSameOriginFrame(). An origin that a sandbox
+  // makes opaque is its document's own here, as a data: URL's is, which
+  // url::Origin compares by its nonce.
+  // Upstream: content/browser/renderer_host/render_frame_host_impl.cc
+  const Context& context = contexts_.at(id);
+  const Context& top_context = contexts_.at(top);
+  return !ContextSandboxesOrigin(context) &&
+         !ContextSandboxesOrigin(top_context) &&
+         context.origin == top_context.origin;
+}
+
+CrossOriginOpenerPolicyValue PageHost::OpenerCoopOf(uint64_t id) const {
+  return IsSameOriginWithTop(id) ? contexts_.at(TopDocumentOf(id)).coop
+                                 : CrossOriginOpenerPolicyValue::kUnsafeNone;
+}
+
+PageHost::CoopStatus PageHost::CoopStatusOf(uint64_t window) const {
+  // CrossOriginOpenerPolicyStatus's constructor: the frame host's COOP and
+  // last committed origin as the navigation starts.
+  // Upstream: content/browser/security/coop/cross_origin_opener_policy_status.cc
+  CoopStatus status;
+  for (const auto& [id, context] : contexts_) {
+    if (context.window == window && context.parent == kNoDocument &&
+        !context.is_worker) {
+      status.coop = context.coop;
+      if (!ContextSandboxesOrigin(context)) {
+        status.origin = context.origin;
+      }
+      status.from_initial_empty_document = context.initial_empty_document;
+      break;
+    }
+  }
+  return status;
+}
+
+int PageHost::EnforceCoop(CoopStatus& status,
+                          uint64_t window,
+                          const RequestEvent& event) const {
+  // SanitizeCoopHeaders(): the response's COOP, of a redirect at the URL that
+  // redirects, which a URL that is not potentially trustworthy drops, as
+  // TopLevelDocumentPoliciesOf() works it out.
+  // Upstream: content/browser/security/coop/cross_origin_opener_policy_status.cc
+  const GURL url(event.url);
+  const CrossOriginOpenerPolicyValue coop =
+      TopLevelDocumentPoliciesOf(url, PolicyHeadersOf(event.headers))
+          .coop.value;
+  const auto scope = windows_.find(window);
+  const bool sandboxed = scope != windows_.end() && scope->second.sandboxed;
+  // SanitizeResponse(): kCoopSandboxedIFrameCannotNavigateToCoopPage, whose
+  // error page Chrome commits in a browsing context group of its own.
+  if (coop != CrossOriginOpenerPolicyValue::kUnsafeNone && sandboxed) {
+    status.swap = true;
+    return net::ERR_BLOCKED_BY_RESPONSE;
+  }
+  // EnforceCOOP(), with the origin of the URL loader factory: an opaque one
+  // where the window's sandbox makes it so, or the last response's
+  // Content-Security-Policy sandbox.
+  url::Origin origin;
+  if (!(scope != windows_.end() && scope->second.sandboxed_origin) &&
+      !(event.type == MITTO_EVENT_RESPONSE_STARTED &&
+        SandboxesOrigin(event.headers))) {
+    origin = url::Origin::Create(url);
+  }
+  status.swap |= ShouldSwapBrowsingInstanceForCrossOriginOpenerPolicy(
+      status.coop, status.origin, status.from_initial_empty_document, coop,
+      origin);
+  status.coop = coop;
+  status.origin = std::move(origin);
+  return net::OK;
 }
 
 const base::UnguessableToken& PageHost::CredentiallessNonce(uint64_t top) {

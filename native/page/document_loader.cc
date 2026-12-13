@@ -89,6 +89,10 @@ void DocumentLoader::OnIsolation(const PageIsolation& isolation) {
   isolation_ = isolation.isolation;
   embedder_policy_isolates_ =
       isolation.embedder_policy != PageEmbedderPolicy::kNone;
+  coop_suppresses_openers_ =
+      isolation.opener_policy == PageOpenerPolicy::kSameOrigin ||
+      isolation.opener_policy == PageOpenerPolicy::kSameOriginPlusCoep;
+  coop_swap_ = (isolation.flags & kIsolationCoopSwap) != 0;
 }
 
 void DocumentLoader::OnRestore() {
@@ -257,6 +261,7 @@ void DocumentLoader::CommitResponse(const PageResponseStarted& response) {
   document_ = document;
   document_id_ = document_->DefaultView()->DocumentId();
   document_->SetEmbedderPolicyIsolates(embedder_policy_isolates_);
+  document_->SetCoopSuppressesOpeners(coop_suppresses_openers_);
   // The Referer that the navigation's last hop sent, as //net kept it through
   // its redirects.
   document_->SetReferrer(base::UTF8ToUTF16(response.referrer));

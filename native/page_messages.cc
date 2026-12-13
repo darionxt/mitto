@@ -2055,7 +2055,7 @@ base::expected<PageCredit, std::string> ReadCredit(std::string_view payload) {
 
 base::expected<PageIsolation, std::string> ReadIsolation(
     std::string_view payload) {
-  if (payload.size() != 10) {
+  if (payload.size() != 12) {
     return base::unexpected(
         WrongSize("cross-origin isolation", payload.size()));
   }
@@ -2076,6 +2076,20 @@ base::expected<PageIsolation, std::string> ReadIsolation(
                       base::NumberToString(policy)}));
   }
   isolation.embedder_policy = static_cast<PageEmbedderPolicy>(policy);
+  const uint8_t opener_policy = static_cast<uint8_t>(payload[10]);
+  if (opener_policy >
+      static_cast<uint8_t>(PageOpenerPolicy::kNoopenerAllowPopups)) {
+    return base::unexpected(
+        base::StrCat({"an opener policy of the unknown kind ",
+                      base::NumberToString(opener_policy)}));
+  }
+  isolation.opener_policy = static_cast<PageOpenerPolicy>(opener_policy);
+  isolation.flags = static_cast<uint8_t>(payload[11]);
+  if ((isolation.flags & ~kIsolationCoopSwap) != 0) {
+    return base::unexpected(base::StrCat(
+        {"an isolation with the unknown flags ",
+         base::NumberToString(isolation.flags & ~kIsolationCoopSwap)}));
+  }
   return isolation;
 }
 
@@ -2753,9 +2767,11 @@ std::string EncodeCredit(const PageCredit& credit) {
 }
 
 std::string EncodeIsolation(const PageIsolation& isolation) {
-  const std::array<char, 2> values = {
+  const std::array<char, 4> values = {
       static_cast<char>(isolation.isolation),
-      static_cast<char>(isolation.embedder_policy)};
+      static_cast<char>(isolation.embedder_policy),
+      static_cast<char>(isolation.opener_policy),
+      static_cast<char>(isolation.flags)};
   return EncodeFrame(
       PageMessage::kIsolation,
       base::StrCat({EncodeUint64(isolation.navigation),
@@ -3827,7 +3843,8 @@ base::expected<FrameFromPage, std::string> ReadFrameFromPage(
           frame.window_opened.opener == kNoDocument) {
         return base::unexpected("a window opened of document 0, or by it");
       }
-      if ((frame.window_opened.flags & ~kWindowNoOpener) != 0) {
+      if ((frame.window_opened.flags & ~(kWindowNoOpener | kWindowSandboxed)) !=
+          0) {
         return base::unexpected("a window opened with unknown flags");
       }
       return frame;

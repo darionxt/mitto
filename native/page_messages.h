@@ -338,9 +338,10 @@ enum class PageMessage : uint32_t {
   // said, and the frame's navigations take the last.
   kFrameAttributes = 250,
   // To the Page: whether the document that a navigation's response makes is
-  // cross-origin isolated, and its embedder policy, as PageIsolation says, just
-  // before the response starts, as Chrome's browser gives the renderer the
-  // document's agent cluster and policy container.
+  // cross-origin isolated, its embedder policy, its opener policy and whether
+  // it commits in a browsing context group of its own for that, as
+  // PageIsolation says, just before the response starts, as Chrome's browser
+  // gives the renderer the document's agent cluster and policy container.
   kIsolation = 300,
   // To the Page: what a navigation's final response asks of its document's
   // agent cluster with its Origin-Agent-Cluster header, as
@@ -1005,6 +1006,27 @@ enum class PageEmbedderPolicy : uint8_t {
   kRequireCorp = 2,
 };
 
+// network::mojom::CrossOriginOpenerPolicyValue: a top-level document's
+// Cross-Origin-Opener-Policy, as Chrome's browser commits it with the
+// document's policy container, augmented with its embedder policy.
+enum class PageOpenerPolicy : uint8_t {
+  kUnsafeNone = 0,
+  kSameOriginAllowPopups = 1,
+  kSameOrigin = 2,
+  kSameOriginPlusCoep = 3,
+  kNoopenerAllowPopups = 4,
+};
+
+// The flags of a navigation's PageIsolation.
+enum PageIsolationFlags : uint8_t {
+  // The document commits in a browsing context group of its own, as Chrome's
+  // browser swaps browsing instances for its opener policy
+  // (BrowsingContextGroupSwap's kCoopSwap): its window loses its opener, each
+  // window that it opened loses theirs, its name is cleared, and the windows
+  // of its old group see it closed.
+  kIsolationCoopSwap = 1 << 0,
+};
+
 // The cross-origin isolation of the document that the response of
 // navigation `navigation` makes, kNavigationRequest for the navigation that
 // opened the Page: its agent cluster's, the top-level document's, but none for
@@ -1012,11 +1034,15 @@ enum class PageEmbedderPolicy : uint8_t {
 // for isolated, which the Page ANDs with the document's cross-origin-isolated
 // feature, and kDocumentIsolationPolicy too for one that its own response's
 // policy isolates. And its embedder policy, which its frames' documents of no
-// response take from it.
+// response take from it, a top-level document's opener policy, unsafe-none
+// for a frame's, and PageIsolationFlags. Its payload is the navigation's
+// number, then a byte for each of the four.
 struct PageIsolation {
   uint64_t navigation = kNavigationRequest;
   PageCrossOriginIsolation isolation = PageCrossOriginIsolation::kNone;
   PageEmbedderPolicy embedder_policy = PageEmbedderPolicy::kNone;
+  PageOpenerPolicy opener_policy = PageOpenerPolicy::kUnsafeNone;
+  uint8_t flags = 0;
 };
 
 // network::mojom::OriginAgentClusterValue: what a navigation's final response
@@ -1329,6 +1355,13 @@ enum PageWindowFlags : uint8_t {
   // credentialless document opens has no opener either, as the library tells
   // for itself, but a copy of the sessionStorage all the same, without it.
   kWindowNoOpener = 1 << 0,
+  // It took sandbox flags of its opener's document, as Blink's
+  // CreateNewWindow() gives a window those that propagate to auxiliary
+  // browsing contexts, which Chrome's browser keeps as the frame policy of its
+  // top-level frame: CrossOriginOpenerPolicyStatus::SanitizeResponse() fails
+  // each of its navigations to a response whose opener policy is not
+  // unsafe-none.
+  kWindowSandboxed = 1 << 1,
 };
 
 // A window that a page of a Page opened. Its payload is the ID of the window's

@@ -2,6 +2,7 @@
 // Copyright 2019 The Chromium Authors
 // Copyright 2024 The Chromium Authors
 // Copyright 2014 The Chromium Authors
+// Copyright 2013 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -9,9 +10,11 @@
 // Document-Isolation-Policy, as Chrome's network service parses them from a
 // response, and what Chrome's browser makes of them for a document of a
 // navigation's response: its embedder policy, whether a top-level document is
-// cross-origin isolated, and its document isolation policy. The source export
-// leaves services/network and content/browser out, so this is ported with the
-// upstream names kept.
+// cross-origin isolated, and its document isolation policy, and of a window's
+// Cross-Origin-Opener-Policy: whether a navigation takes the window into a
+// browsing context group of its own, and whether a window that a document
+// opens has no opener. The source export leaves services/network and
+// content/browser out, so this is ported with the upstream names kept.
 //
 // Upstream: services/network/public/cpp/cross_origin_embedder_policy.cc
 // Upstream: services/network/public/cpp/cross_origin_embedder_policy_parser.cc
@@ -20,6 +23,7 @@
 // Upstream: services/network/public/cpp/document_isolation_policy_parser.cc
 // Upstream: content/browser/renderer_host/navigation_request.cc
 // Upstream: content/browser/security/coop/cross_origin_opener_policy_status.cc
+// Upstream: content/browser/renderer_host/render_frame_host_impl.cc
 
 #ifndef MITTO_CROSS_ORIGIN_POLICIES_H_
 #define MITTO_CROSS_ORIGIN_POLICIES_H_
@@ -29,6 +33,7 @@
 #include <string_view>
 
 #include "url/gurl.h"
+#include "url/origin.h"
 
 namespace mitto {
 
@@ -177,6 +182,30 @@ TopLevelDocumentPolicies TopLevelDocumentPoliciesOf(
 // response at `url`, a redirect's or the last, with its console error: one
 // that has COOP, at a URL that is not potentially trustworthy.
 bool IgnoresCoop(const GURL& url, const PolicyHeaders& headers);
+
+// ShouldSwapBrowsingInstanceForCrossOriginOpenerPolicy(): whether a top-level
+// navigation takes its window into a browsing context group of its own, from
+// a document of COOP `initiator_coop` at `initiator_origin` to one of
+// `destination_coop` at `destination_origin`, where
+// `is_navigation_from_initial_empty_document` says that it leaves the window's
+// initial about:blank. CrossOriginOpenerPolicyStatus::EnforceCOOP() asks it
+// for each of a navigation's redirects, its response and its error page, each
+// from where the one before left the window.
+bool ShouldSwapBrowsingInstanceForCrossOriginOpenerPolicy(
+    CrossOriginOpenerPolicyValue initiator_coop,
+    const url::Origin& initiator_origin,
+    bool is_navigation_from_initial_empty_document,
+    CrossOriginOpenerPolicyValue destination_coop,
+    const url::Origin& destination_origin);
+
+// CoopSuppressOpener() of render_frame_host_impl.cc: whether
+// RenderFrameHostImpl::CreateNewWindow() opens a window with no opener for the
+// COOP of its opener's top-level document, `top_coop`: "same-origin", with
+// COEP or not, where the opener is not of the origin that the top-level
+// document last committed, as `is_opener_same_origin_frame` says
+// (IsOpenerSameOriginFrame()).
+bool CoopSuppressOpener(CrossOriginOpenerPolicyValue top_coop,
+                        bool is_opener_same_origin_frame);
 
 // The console error of Chrome's browser for a response whose
 // Document-Isolation-Policy it ignored, at a URL that is not potentially
