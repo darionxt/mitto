@@ -2291,7 +2291,7 @@ void Document::DidChangeReferrerPolicy() {
   }
   item->protect_url_in_navigation_api = protect;
   if (NavigationClient* const client = window_->GetNavigationClient()) {
-    client->DidUpdateCurrentHistoryItem(*item);
+    client->DidChangeProtectUrlInNavigationApi(protect);
   }
 }
 

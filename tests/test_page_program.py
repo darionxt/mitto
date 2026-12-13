@@ -3519,13 +3519,17 @@ def _about_blank_documents(session: _Session) -> int:
     return sum(document[8] == _ABOUT_BLANK_SOURCE for document in session.documents)
 
 
-def test_a_page_cancels_a_frames_waiting_about_blank_traversal_for_a_newer_traversal(session: _Session) -> None:
+def test_a_newer_traversal_leaves_a_frames_waiting_about_blank_traversal_that_it_does_not_navigate(
+    session: _Session,
+) -> None:
     # Frame f goes back to its about:blank and frame g to its first data: URL, both waiting for the Session's answer,
     # when a newer traversal, one entry forward from the one that they go to, leaves f where it is and sends g to that
     # URL again. An entry of the top-level document's, which it made and went back from, lets that offset through. As
-    # an HTTP traversal that waits, f's takes its end: its number is cancelled, the about:blank that the Session took
-    # for it ends, and the end that comes late commits nothing, so the history stays at the newer entry, from which
-    # going back sends f to its about:blank again.
+    # an HTTP traversal that waits, and as Chrome's controller takes the place of g's request alone
+    # (FrameTreeNode::TakeNavigationRequest()), g's number is cancelled, while f's goes on: its about:blank commits
+    # once the Session answers and moves the history to the entry of f's traversal, before g's commit moves it to the
+    # newer one, so going forward from there sends f to its data: URL again, as f's entry there differs from the
+    # about:blank that f shows (tests/test_page_history.py).
     session.start()
     _loaded(session)
     script = """
@@ -3561,21 +3565,21 @@ def test_a_page_cancels_a_frames_waiting_about_blank_traversal_for_a_newer_trave
         return any(url == "data:text/html,g0" for url, _ in _local_traversal_numbers(messages))
 
     _, seen = _messages_until(session, 2, "history.go(1); 2", g_goes_again)
-    assert (_CANCEL, struct.pack("<Q", first["about:blank"])) in seen
+    assert (_CANCEL, struct.pack("<Q", first["about:blank"])) not in seen
     assert (_CANCEL, struct.pack("<Q", first["data:text/html,g0"])) in seen
-    assert _local_navigation_kinds(seen) == [_LOCAL_ENDED, _LOCAL_ENDED, _LOCAL_TRAVERSAL]
+    assert _local_navigation_kinds(seen) == [_LOCAL_ENDED, _LOCAL_TRAVERSAL]
     [(_, again)] = _local_traversal_numbers(seen)
 
     _end(session, first["about:blank"], 0)
     _end(session, again, 0)
     result, _ = _messages_until(session, 3, "new Promise((resolve) => setTimeout(() => resolve(history.length), 300))")
     assert result == "5"
-    assert _about_blank_documents(session) == blank_documents
+    assert _about_blank_documents(session) == blank_documents + 1
 
     _, seen = _messages_until(
-        session, 4, "history.back(); 4", lambda messages: bool(_local_traversal_numbers(messages))
+        session, 4, "history.forward(); 4", lambda messages: len(_local_traversal_numbers(messages)) >= 2
     )
-    assert [url for url, _ in _local_traversal_numbers(seen)] == ["about:blank"]
+    assert sorted(url for url, _ in _local_traversal_numbers(seen)) == ["data:text/html,f2", "data:text/html,g1"]
 
 
 def _next(session: _Session, message_type: int) -> bytes:

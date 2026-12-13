@@ -257,13 +257,24 @@ class SessionHistory final {
   std::optional<size_t> IndexOfFrameKey(uint64_t frame_id,
                                         const std::u16string& key,
                                         size_t from) const;
-  // What a traversal to the entry at `index` navigates, where
-  // `makes_document_again` says whether a frame's traversal to an entry of its
-  // document makes the document again, as for a frame that has committed no
-  // navigation (DetermineActionForHistoryNavigation()), whose frames go with
-  // it then.
+  // What a frame shows now, which FindFramesToNavigate() compares an entry
+  // with: the item that its document is at, and the document's origin, as
+  // Chrome's controller takes the frame's last committed FrameNavigationEntry
+  // and origin.
+  struct ShownEntry {
+    int64_t item_sequence_number = 0;
+    int64_t document_sequence_number = 0;
+    url::Origin origin;
+  };
+  // What a traversal to the entry at `index` navigates, where `shown` gives
+  // what the frame of ID `frame_id`, 0 for the top-level one, shows now, or
+  // nothing for a frame that is not there, and `makes_document_again` says
+  // whether a frame's traversal to an entry of its document makes the
+  // document again, as for a frame that has committed no navigation
+  // (DetermineActionForHistoryNavigation()), whose frames go with it then.
   FramesToNavigate FramesToNavigateTo(
       size_t index,
+      base::FunctionRef<std::optional<ShownEntry>(uint64_t frame_id)> shown,
       base::FunctionRef<bool(uint64_t frame_id,
                              const FrameNavigationEntry& entry)>
           makes_document_again) const;
@@ -304,7 +315,14 @@ class SessionHistory final {
       uint64_t record,
       PageReferrerPolicy referrer_policy,
       std::optional<size_t> traversed_index = std::nullopt);
-  // The current entry's item changed in place.
+  // Whether frame `frame_id`'s entry in the current entry, the top-level
+  // one's for 0, keeps its URL from other documents' Navigation API entries,
+  // as NavigationControllerImpl::DidChangeReferrerPolicy() sets it whatever
+  // item the entry is of.
+  void SetCurrentProtectUrl(uint64_t frame_id, bool protect);
+  // The item that the top-level document is at changed in place: the
+  // current entry's takes it, if it is of the same item and document, as
+  // UpdateStateForFrame() drops it otherwise.
   void UpdateCurrentItem(const HistoryItem& item);
   // The current entry's frame entry of frame `frame_id`, 0 for the top-level
   // frame, whose document a replacement took the place of, stays one that a
@@ -367,7 +385,12 @@ class SessionHistory final {
       uint64_t frame_id,
       const scoped_refptr<FrameNavigationEntry>& entry,
       std::optional<size_t> traversed_index);
-  // The current entry's item of frame `frame_id` changed in place.
+  // The item of frame `frame_id` that its document is at changed in place:
+  // the frame's entry in the current entry takes it, if it is of the same
+  // item and document, as Chrome's UpdateStateForFrame() updates the frame
+  // entry of the entry that each commit gives every frame (nav_entry_id),
+  // and drops it otherwise, as for a frame whose traversal committed while
+  // the history was elsewhere.
   void UpdateCurrentFrameItem(uint64_t frame_id, const HistoryItem& item);
   // Makes the entry at `index` the current one, for a traversal that found
   // no frame to navigate.

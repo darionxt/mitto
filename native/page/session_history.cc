@@ -65,6 +65,14 @@ Navigation::ApiEntry ToApiEntry(const HistoryItem& item,
   return entry;
 }
 
+// Whether `entry` is of the item and document of `item`, as
+// UpdateStateForFrame() checks the frame entry that a state update goes to.
+bool IsOfItem(const FrameNavigationEntry& entry, const HistoryItem& item) {
+  return entry.item().item_sequence_number == item.item_sequence_number &&
+         entry.item().document_sequence_number ==
+             item.document_sequence_number;
+}
+
 }  // namespace
 
 LocalDocumentState::LocalDocumentState(
@@ -273,59 +281,55 @@ std::optional<size_t> SessionHistory::IndexOfFrameKey(uint64_t frame_id,
 
 SessionHistory::FramesToNavigate SessionHistory::FramesToNavigateTo(
     size_t index,
+    base::FunctionRef<std::optional<ShownEntry>(uint64_t frame_id)> shown,
     base::FunctionRef<bool(uint64_t frame_id,
                            const FrameNavigationEntry& entry)>
         makes_document_again) const {
   CHECK_LT(index, entries_.size());
   FramesToNavigate result;
   const Node& target = entries_[index].root;
-  const Node& current = entries_[current_].root;
-  const auto same_document = [](const Node& to, const Node& from) {
-    return to.entry->item().document_sequence_number ==
-           from.entry->item().document_sequence_number;
-  };
-  // A frame's entry stays within its document only of the origin of the
-  // document there now too, which the frame's current entry holds, as the
-  // controller compares it with the last committed origin of the frame.
-  const auto same_frame_document = [&same_document](const Node& to,
-                                                    const Node& from) {
-    return same_document(to, from) &&
-           to.entry->origin().IsSameOriginWith(from.entry->origin());
-  };
+  // Each frame's entry is compared with what the frame shows now, which a
+  // frame's traversal that commits while the history is elsewhere keeps
+  // apart from the current entry, as the controller compares it with the
+  // frame's last committed entry (DetermineActionForHistoryNavigation()).
+  const std::optional<ShownEntry> top = shown(0);
+  CHECK(top);
   if (target.entry->item().item_sequence_number !=
-      current.entry->item().item_sequence_number) {
+      top->item_sequence_number) {
     result.root = true;
     // Another document's frames go with it.
-    if (!same_document(target, current)) {
+    if (target.entry->item().document_sequence_number !=
+        top->document_sequence_number) {
       return result;
     }
   }
-  // Each frame that both have: one whose entry differs navigates, and the
+  // Each frame that is there: one whose entry differs navigates, and the
   // frames of one that stays in its document are compared too, as
   // FindFramesToNavigate() goes on below a same-document load, while those of
   // one that loads another document go with it, as do those of one that
-  // makes its document again.
-  const auto compare = [&result, &same_frame_document, makes_document_again](
-                           const Node& to, const Node& from,
-                           const auto& self) -> void {
+  // makes its document again. A frame stays within its document only for an
+  // entry of the origin of the document there now too, as the controller
+  // compares it with the last committed origin of the frame.
+  const auto compare = [&result, shown, makes_document_again](
+                           const Node& to, const auto& self) -> void {
     for (const Node& child : to.children) {
-      const auto found =
-          std::ranges::find(from.children, child.frame_id, &Node::frame_id);
-      if (found == from.children.end()) {
+      const std::optional<ShownEntry> now = shown(child.frame_id);
+      if (!now) {
         continue;
       }
-      if (child.entry->item().item_sequence_number !=
-          found->entry->item().item_sequence_number) {
+      const HistoryItem& item = child.entry->item();
+      if (item.item_sequence_number != now->item_sequence_number) {
         result.frames.emplace_back(child.frame_id, child.entry);
-        if (!same_frame_document(child, *found) ||
+        if (item.document_sequence_number != now->document_sequence_number ||
+            !child.entry->origin().IsSameOriginWith(now->origin) ||
             makes_document_again(child.frame_id, *child.entry)) {
           continue;
         }
       }
-      self(child, *found, self);
+      self(child, self);
     }
   };
-  compare(target, current, compare);
+  compare(target, compare);
   return result;
 }
 
@@ -450,8 +454,22 @@ void SessionHistory::DidCommitSameDocumentNavigation(
   }
 }
 
+void SessionHistory::SetCurrentProtectUrl(uint64_t frame_id, bool protect) {
+  Node& root = entries_[current_].root;
+  Node* const node = frame_id == 0 ? &root : FindNode(root, frame_id);
+  if (!node || !node->entry) {
+    return;
+  }
+  HistoryItem item = node->entry->item();
+  item.protect_url_in_navigation_api = protect;
+  node->entry->set_item(item);
+}
+
 void SessionHistory::UpdateCurrentItem(const HistoryItem& item) {
-  entries_[current_].root.entry->set_item(item);
+  FrameNavigationEntry& entry = *entries_[current_].root.entry;
+  if (IsOfItem(entry, item)) {
+    entry.set_item(item);
+  }
 }
 
 void SessionHistory::KeepSameDocumentEntry(uint64_t frame_id,
@@ -597,7 +615,8 @@ Navigation::EntryArrays SessionHistory::DidFailFrameTraversal(
 
 void SessionHistory::UpdateCurrentFrameItem(uint64_t frame_id,
                                             const HistoryItem& item) {
-  if (Node* const node = FindNode(entries_[current_].root, frame_id)) {
+  if (Node* const node = FindNode(entries_[current_].root, frame_id);
+      node && node->entry && IsOfItem(*node->entry, item)) {
     node->entry->set_item(item);
   }
 }

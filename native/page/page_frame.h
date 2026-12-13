@@ -148,6 +148,7 @@
 #include "mitto/dom/sandbox_flags.h"
 #include "mitto/page/browsing_context_groups.h"
 #include "mitto/page/origin_agent_cluster.h"
+#include "mitto/page/session_history.h"
 #include "mitto/page_messages.h"
 #include "url/gurl.h"
 #include "url/origin.h"
@@ -164,7 +165,6 @@ class DOMTimerCoordinator;
 class Document;
 class DocumentLoadTiming;
 class DocumentLoader;
-class FrameNavigationEntry;
 class IdleTaskController;
 class PageFetcher;
 class HTMLFrameOwnerElement;
@@ -172,7 +172,6 @@ class PageStorageHosts;
 class PageWindow;
 class PageWorkerStarter;
 class ScriptRunner;
-class SessionHistory;
 class Window;
 class WindowTasks;
 
@@ -284,6 +283,7 @@ class PageFrame final : public NavigationClient, public Frame {
   void DidCommitSameDocumentNavigation(const HistoryItem& item,
                                        FrameLoadType type) override;
   void DidUpdateCurrentHistoryItem(const HistoryItem& item) override;
+  void DidChangeProtectUrlInNavigationApi(bool protect) override;
   HistoryCounts GetHistoryCounts() const override;
   void NavigateBackForward(int offset) override;
   void NavigateToNavigationApiKey(const std::u16string& key) override;
@@ -452,6 +452,11 @@ class PageFrame final : public NavigationClient, public Frame {
   // made again may be at, while it stays within the document for another, a
   // Known Gap, where Chrome's browser loads that URL.
   bool MakesDocumentAgain(uint64_t frame_id, const FrameNavigationEntry& entry);
+  // What frame `frame_id`, 0 for this top-level frame, shows now, as
+  // SessionHistory::FramesToNavigateTo() compares an entry with it: its
+  // window's item and its document's origin, or its entry in the current
+  // entry for a window with no item. Nothing for a frame that is not there.
+  std::optional<SessionHistory::ShownEntry> ShownEntryOf(uint64_t frame_id);
   // A traversal of this child frame to `entry`, of entry `index`: within the
   // document for one of the document's, a srcdoc's as BeginSrcdocTraversal()
   // says, else as BeginTraversal() for another document whose navigation the
@@ -483,8 +488,14 @@ class PageFrame final : public NavigationClient, public Frame {
   // and that of each first document that one of them shows, whose entry may
   // name it yet.
   void CollectTraversalRecords(std::set<uint64_t>& records) const;
-  // Cancels the traversals of this frame and of its frames that wait.
-  void CancelFrameTraversals();
+  // NavigateToExistingPendingEntry() for a traversal to the entry that the
+  // history is at: discards the pending entry and stops every frame's
+  // loading. Called on the top-level frame.
+  void StopLoadingForTraversal();
+  // FrameTreeNode::StopLoading() for this frame and its frames: ends each
+  // one's navigation that has not committed, but for one that began after
+  // the page asked for the running traversal.
+  void ResetNavigations();
   // Gives this frame, and each frame above it, an entry in the current entry
   // where it has none yet, from its document's current item, such as the
   // about:blank of a frame that holds a frame.

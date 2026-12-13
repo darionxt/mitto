@@ -178,6 +178,11 @@ class NavigationClient {
   // Navigation API state, as Blink's DidUpdateCurrentHistoryItem() and
   // NotifyCurrentHistoryItemChanged() say.
   virtual void DidUpdateCurrentHistoryItem(const HistoryItem& item) = 0;
+  // The document's referrer policy changed whether its entry keeps its URL
+  // from other documents' Navigation API entries, which Chrome's
+  // NavigationControllerImpl::DidChangeReferrerPolicy() sets on the frame's
+  // entry in the last committed entry, whatever item that is of.
+  virtual void DidChangeProtectUrlInNavigationApi(bool protect) = 0;
 
   // LocalFrameClient::BackForwardLength() and the counts behind it.
   virtual HistoryCounts GetHistoryCounts() const = 0;

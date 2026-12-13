@@ -1743,6 +1743,13 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
     item.url = url;
     item.protect_url_in_navigation_api = false;
   }
+  // RenderFrameImpl::CommitFailedNavigation(): the error page of a traversal
+  // takes the item of the entry's page state, with its sequence numbers, as
+  // the frame's last committed entry is then the one that the traversal went
+  // to, which a later traversal compares the frame's entry with.
+  if (navigation.traversed_entry) {
+    item = navigation.traversed_entry->item();
+  }
   std::optional<Navigation::ApiEntry> reloaded_from;
   if (navigation.reload) {
     if (old_history_item && from_item &&
@@ -3141,6 +3148,13 @@ void PageFrame::DidUpdateCurrentHistoryItem(const HistoryItem& item) {
   }
 }
 
+void PageFrame::DidChangeProtectUrlInNavigationApi(bool protect) {
+  if (leaving_ == Leaving::kUnloads) {
+    return;
+  }
+  history().SetCurrentProtectUrl(parent_ ? id_ : 0, protect);
+}
+
 HistoryCounts PageFrame::GetHistoryCounts() const {
   // The joint session history's, for every frame of the tab, as each of
   // Blink's frames reads its WebView's.
@@ -3235,7 +3249,11 @@ void PageFrame::GoBackForward(int offset, PageFrame& asker) {
     return;
   }
   const bool held = asker.SandboxedFromTop();
-  if (held && !TraversalStaysWithin(asker, static_cast<size_t>(index))) {
+  // NavigateToExistingPendingEntry() stops the loading for the entry that the
+  // history is at before it checks the sandbox, which the traversal's task
+  // does again (GoToEntry()).
+  if (held && index != counts.index &&
+      !TraversalStaysWithin(asker, static_cast<size_t>(index))) {
     // GoToIndex() discards the pending entry before it asks.
     pending_traversal_index_.reset();
     history().SetPendingIndex(std::nullopt);
@@ -3333,6 +3351,16 @@ void PageFrame::GoToEntry(uint64_t entry_id,
     }
     return;
   }
+  // NavigateToExistingPendingEntry(): a traversal to the entry that the
+  // history is at navigates nothing, and stops every frame's loading, as
+  // FrameTree::StopLoading() does (tests/test_page_history.py).
+  if (*index == static_cast<size_t>(history().Counts().index)) {
+    StopLoadingForTraversal();
+    if (key && asker) {
+      asker->CancelTraverseTo(*key);
+    }
+    return;
+  }
   // A frame that its sandbox held to itself and the frames under it as it
   // asked still is: the traversal goes nowhere once the frame has gone, or
   // once it would navigate outside the frame, as after its parent made an
@@ -3345,11 +3373,13 @@ void PageFrame::GoToEntry(uint64_t entry_id,
     }
     return;
   }
-  // It takes the place of a frame's traversal that waits, as Chrome's
-  // controller discards the pending entry that it was for.
-  for (const std::unique_ptr<PageFrame>& child : children_) {
-    child->CancelFrameTraversals();
-  }
+  // Chrome's controller discards the pending entry, and with it the frames'
+  // traversals that wait for the top-level document's commit, while a frame's
+  // traversal that waits for its response or its commit goes on, and moves
+  // the history to its own entry as it commits, but for a frame that this
+  // traversal navigates (BeginFrameTraversal()). Those of the frames under a
+  // frame that goes to another document go as its document commits, as
+  // FindFramesToNavigate() does not look below that frame.
   DropDeferredFrameTraversals(std::nullopt);
   const base::AutoReset<std::optional<size_t>> committing(
       &committing_traversal_index_, *index);
@@ -3396,7 +3426,8 @@ bool PageFrame::TraversalStaysWithin(PageFrame& frame, size_t index) {
   // FindFramesToNavigate()'s loads, of frames that are there, or else the
   // top-level frame's.
   const SessionHistory::FramesToNavigate frames = history().FramesToNavigateTo(
-      index, [this](uint64_t id, const FrameNavigationEntry& entry) {
+      index, [this](uint64_t id) { return ShownEntryOf(id); },
+      [this](uint64_t id, const FrameNavigationEntry& entry) {
         return MakesDocumentAgain(id, entry);
       });
   if (frames.root) {
@@ -3415,6 +3446,37 @@ bool PageFrame::TraversalStaysWithin(PageFrame& frame, size_t index) {
   return any;
 }
 
+std::optional<SessionHistory::ShownEntry> PageFrame::ShownEntryOf(
+    uint64_t frame_id) {
+  CHECK(!parent_);
+  PageFrame* const frame = frame_id == 0 ? this : FindFrame(frame_id);
+  if (!frame) {
+    return std::nullopt;
+  }
+  // The item that the frame's document is at, as the frame's last committed
+  // entry is, which a frame's traversal that committed while the history was
+  // elsewhere keeps apart from the current entry.
+  if (frame->window_ && frame->window_->HasDocument()) {
+    if (const HistoryItem* const item = frame->window_->CurrentHistoryItem()) {
+      return SessionHistory::ShownEntry{
+          .item_sequence_number = item->item_sequence_number,
+          .document_sequence_number = item->document_sequence_number,
+          .origin = frame->window_->GetDocument().GetOrigin()};
+    }
+  }
+  // A frame whose window has no item: its entry in the current one.
+  const FrameNavigationEntry* const entry =
+      frame == this ? &history().CurrentRoot()
+                    : history().CurrentFrameEntry(frame_id);
+  if (!entry) {
+    return std::nullopt;
+  }
+  return SessionHistory::ShownEntry{
+      .item_sequence_number = entry->item().item_sequence_number,
+      .document_sequence_number = entry->item().document_sequence_number,
+      .origin = entry->origin()};
+}
+
 bool PageFrame::MakesDocumentAgain(uint64_t frame_id,
                                    const FrameNavigationEntry& entry) {
   const PageFrame* const frame = FindFrame(frame_id);
@@ -3429,7 +3491,8 @@ bool PageFrame::GoToIndex(size_t index) {
     return false;
   }
   SessionHistory::FramesToNavigate frames = history().FramesToNavigateTo(
-      index, [this](uint64_t id, const FrameNavigationEntry& entry) {
+      index, [this](uint64_t id) { return ShownEntryOf(id); },
+      [this](uint64_t id, const FrameNavigationEntry& entry) {
         return MakesDocumentAgain(id, entry);
       });
   bool started = false;
@@ -3589,15 +3652,25 @@ bool PageFrame::BeginFrameTraversal(scoped_refptr<FrameNavigationEntry> entry,
     }
     // FrameTreeNode::TakeNavigationRequest(): the traversal's navigation,
     // within the document too, takes the place of the frame's own that has
-    // not committed, which it resets with ERR_ABORTED, if that began before
-    // the page asked for the traversal.
-    if (navigation_began_at_ask_ < Top().running_traversal_ask_ &&
-        (HasProvisionalNavigation() || Traverses())) {
+    // not committed, which it resets with ERR_ABORTED: a traversal, which an
+    // earlier ask started, and any other if it began before the page asked
+    // for this traversal.
+    if (Traverses() ||
+        (navigation_began_at_ask_ < Top().running_traversal_ask_ &&
+         HasProvisionalNavigation())) {
       CancelProvisionalNavigation();
       CheckParentLoadSoon();
     }
     CommitSameDocumentHistoryNavigation(window, target);
     return true;
+  }
+  // FrameTreeNode::TakeNavigationRequest(): the traversal's navigation to
+  // another document takes the place of the frame's traversal that waits as
+  // the controller makes it, before the beforeunload listeners run, also
+  // where it goes nowhere below.
+  if (Traverses()) {
+    CancelProvisionalNavigation();
+    CheckParentLoadSoon();
   }
   // A srcdoc's, which Chrome's browser loads from the iframe's srcdoc as it is
   // now, with the policies that the parent and the csp attribute give it now,
@@ -3921,16 +3994,35 @@ void PageFrame::EnsureHistoryNode() {
   }
 }
 
-void PageFrame::CancelFrameTraversals() {
-  // Also an about:blank's or a srcdoc's, which waits for the Session's answer
-  // or for its task.
-  if (traversal_item_ || (pending_local_navigation_ &&
-                          pending_local_navigation_->traversal_item)) {
+void PageFrame::StopLoadingForTraversal() {
+  CHECK(!parent_);
+  // DiscardNonCommittedEntries(): the pending entry goes, with the frames'
+  // traversals that wait for the top-level document's commit.
+  history().SetPendingIndex(std::nullopt);
+  DropDeferredFrameTraversals(std::nullopt);
+  // FrameTreeNode::StopLoading() for each frame, then the top-level frame's
+  // renderer stops as window.stop() stops it, with the frames in its process:
+  // their documents' loading, their navigations that Blink's FrameLoader
+  // starts, and the Navigation API's navigations, which end with
+  // navigateerror, the frames' traversals too.
+  ResetNavigations();
+  StopAllLoaders(/*reopens=*/false);
+}
+
+void PageFrame::ResetNavigations() {
+  // The frame's navigation that has not committed ends with ERR_ABORTED, as
+  // FrameTreeNode::StopLoading() resets its request: a traversal, an
+  // about:blank's or a srcdoc's that waits for the Session's answer or for
+  // its task too, but for one that began after the page asked for the
+  // traversal, which Chrome's browser has not heard of yet.
+  if (Traverses() ||
+      (navigation_began_at_ask_ < Top().running_traversal_ask_ &&
+       HasProvisionalNavigation())) {
     CancelProvisionalNavigation();
     CheckParentLoadSoon();
   }
   for (const std::unique_ptr<PageFrame>& child : children_) {
-    child->CancelFrameTraversals();
+    child->ResetNavigations();
   }
 }
 
@@ -4107,6 +4199,20 @@ void PageFrame::ReleaseRecords(uint64_t live_document) {
     held.insert(live_document);
   }
   CollectTraversalRecords(held);
+  // A document that a frame shows keeps the record that it holds, as the
+  // frame's last committed entry keeps Chrome's FrameNavigationEntry, also
+  // once no entry holds it, as after the frame's traversal that committed
+  // while the history was elsewhere, whose same-document entries name it.
+  const auto keep_shown = [this, &held](const PageFrame& frame,
+                                        const auto& self) -> void {
+    if (frame.window_ && held_records_.contains(frame.window_->DocumentId())) {
+      held.insert(frame.window_->DocumentId());
+    }
+    for (const std::unique_ptr<PageFrame>& child : frame.children_) {
+      self(*child, self);
+    }
+  };
+  keep_shown(Top(), keep_shown);
   // A stored document's own, which no entry may hold though one restores it,
   // repeats its navigation for the entries that it makes once it is back.
   for (const std::unique_ptr<StoredDocument>& stored : stored_documents_) {
