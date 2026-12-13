@@ -220,6 +220,15 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
           // Only a ping says whether it sends Ping-From.
           CHECK(!frame->request.ping_from ||
                 frame->request.kind == mitto::PageRequestKind::kPing);
+          // Only a fetch's GET as an element makes it is a link's preload.
+          CHECK(!frame->request.link_preload ||
+                (frame->request.kind == mitto::PageRequestKind::kFetch &&
+                 frame->request.method == "GET" &&
+                 frame->request.headers.empty() && !frame->request.body &&
+                 !frame->request.keepalive && !frame->request.deferred &&
+                 !frame->request.synchronous && !frame->request.streams_body &&
+                 frame->request.redirect_mode ==
+                     mitto::PageRedirectMode::kFollow));
           // Read back, it is the same frame.
           CHECK_EQ(mitto::EncodeRequest(frame->document, frame->request)
                        .substr(mitto::kFrameHeaderSize),

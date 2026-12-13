@@ -1351,6 +1351,11 @@ base::expected<PageRequest, std::string> ReadRequest(std::string_view bytes) {
   }
   request.ping_from = bytes[0] == 1;
   bytes.remove_prefix(1);
+  if (bytes.empty() || static_cast<uint8_t>(bytes[0]) > 1) {
+    return base::unexpected("a request that does not hold what it says");
+  }
+  request.link_preload = bytes[0] == 1;
+  bytes.remove_prefix(1);
   if (bytes.empty() || static_cast<uint8_t>(bytes[0]) > 2 ||
       (bytes[0] == 0 && bytes.size() != 1)) {
     return base::unexpected("a request that does not hold what it says");
@@ -1433,6 +1438,16 @@ base::expected<PageRequest, std::string> ReadRequest(std::string_view bytes) {
   }
   if (request.ping_from && request.kind != PageRequestKind::kPing) {
     return base::unexpected("a request that is not a ping with Ping-From");
+  }
+  // A link's preload as fetch, which its element makes as it makes any of
+  // its loads.
+  if (request.link_preload &&
+      (request.kind != PageRequestKind::kFetch || request.method != "GET" ||
+       !request.headers.empty() || request.body || request.keepalive ||
+       request.deferred || request.synchronous || request.streams_body ||
+       request.redirect_mode != PageRedirectMode::kFollow)) {
+    return base::unexpected(
+        "a link's preload that is not a fetch's GET as an element makes one");
   }
   if (request.keepalive && request.kind != PageRequestKind::kFetch &&
       request.kind != PageRequestKind::kBeacon &&
@@ -2694,6 +2709,7 @@ std::string EncodeRequest(uint64_t document, const PageRequest& request) {
   const char form_submission = request.form_submission ? 1 : 0;
   const char upgrade_if_insecure = request.upgrade_if_insecure ? 1 : 0;
   const char ping_from = request.ping_from ? 1 : 0;
+  const char link_preload = request.link_preload ? 1 : 0;
   return EncodeDocumentFrame(
       PageMessage::kRequest, document,
       base::StrCat(
@@ -2706,8 +2722,8 @@ std::string EncodeRequest(uint64_t document, const PageRequest& request) {
            EncodeSized(request.source_url), EncodeUint32(request.source_line),
            EncodeUint32(request.source_column),
            std::string_view(&upgrade_if_insecure, 1),
-           std::string_view(&ping_from, 1), std::string_view(&has_body, 1),
-           request.body.value_or("")}));
+           std::string_view(&ping_from, 1), std::string_view(&link_preload, 1),
+           std::string_view(&has_body, 1), request.body.value_or("")}));
 }
 
 std::string EncodeCancel(uint64_t number) {

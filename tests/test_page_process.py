@@ -253,6 +253,7 @@ def _fetch_request(
     keys: bytes = b"\x00",
     upgrade: int = 0,
     ping_from: int = 0,
+    link_preload: int = 0,
     cache_mode: int = 0,
     cache_flags: int = 0,
     body: bytes | None = None,
@@ -263,16 +264,17 @@ def _fetch_request(
     `fixed` holds its mode, credentials mode, referrer policy, priority and whether it is incremental, 0 each for the
     kind's own, `referrer` the referrer that it names, none for the document's own, and `keys` its expected public keys,
     their count and each one's size and bytes. No form submission and no source location follow them, then `upgrade`,
-    the byte that says whether the Session upgrades its redirects to `http:` URLs, and `ping_from`, the byte that says
-    whether a ping sends Ping-From. `cache_mode` is the byte of its cache mode, 4 for force-cache, and `cache_flags`
-    the byte of what it allows of the cache, whose bit 1 lets it take a stale response."""
+    the byte that says whether the Session upgrades its redirects to `http:` URLs, `ping_from`, the byte that says
+    whether a ping sends Ping-From, and `link_preload`, the byte that says whether a fetch is a link's preload.
+    `cache_mode` is the byte of its cache mode, 4 for force-cache, and `cache_flags` the byte of what it allows of
+    the cache, whose bit 1 lets it take a stale response."""
     return (
         f"struct.pack('<QQBB', {document}, {number}, {kind}, {flags}) "
         f"+ struct.pack('<BBBBBBBBQ', *{fixed}, {cache_mode}, 0, {cache_flags}, {target}) "
         f"+ struct.pack('<I', {len(url)}) + b'{url}' + struct.pack('<I', {len(method)}) "
         f"+ b'{method}' + struct.pack('<I', {len(lines)}) + {lines.encode()!r} "
         f"+ struct.pack('<I', {len(referrer)}) + b'{referrer}' + {keys!r} + bytes(13) "
-        f"+ {bytes([upgrade])!r} + {bytes([ping_from])!r} "
+        f"+ {bytes([upgrade])!r} + {bytes([ping_from])!r} + {bytes([link_preload])!r} "
         f"+ {b'\x00' if body is None else b'\x01' + body!r}"
     )
 
@@ -489,6 +491,33 @@ _DATA_WORKER = "send(100, struct.pack('<QQBBQ', 2, 1, 3, 0, 0))"
             f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', ping_from=2)})",
             "the library refused a message from the Page: a request that does not hold what it says",
             id="ping-from-of-two",
+        ),
+        pytest.param(
+            "link-preload-of-two",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', link_preload=2)})",
+            "the library refused a message from the Page: a request that does not hold what it says",
+            id="link-preload-of-two",
+        ),
+        pytest.param(
+            "link-preload-of-a-script",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', kind=1, link_preload=1)})",
+            "the library refused a message from the Page: a link's preload that is not a fetch's GET as an element "
+            "makes one",
+            id="link-preload-of-a-script",
+        ),
+        pytest.param(
+            "link-preload-with-lines",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', lines='X-A: b\n', link_preload=1)})",
+            "the library refused a message from the Page: a link's preload that is not a fetch's GET as an element "
+            "makes one",
+            id="link-preload-with-lines",
+        ),
+        pytest.param(
+            "link-preload-keepalive",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', flags=8, link_preload=1)})",
+            "the library refused a message from the Page: a link's preload that is not a fetch's GET as an element "
+            "makes one",
+            id="link-preload-keepalive",
         ),
         pytest.param(
             "navigation-post-of-no-form-s-type",

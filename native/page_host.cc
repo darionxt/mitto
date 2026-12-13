@@ -3195,10 +3195,10 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
       .is_navigation = is_navigation,
       .top_level = top_level,
       // Blink's URLLoader asks for kURLLoadOptionSniffMimeType for every
-      // request but a fetch()'s, a module of a worker's graph's too, and the
-      // browser's WorkerScriptFetcher for no dedicated worker's own script
-      // (ShouldSniffContent()).
-      .sniffs = asked.kind != PageRequestKind::kFetch &&
+      // request but a fetch()'s, a link's preload as fetch and a module of a
+      // worker's graph's too, and the browser's WorkerScriptFetcher for no
+      // dedicated worker's own script (ShouldSniffContent()).
+      .sniffs = (asked.kind != PageRequestKind::kFetch || asked.link_preload) &&
                 (asked.kind != PageRequestKind::kWorker || outside_settings),
       .empty_destination = asked.kind == PageRequestKind::kFetch ||
                            asked.kind == PageRequestKind::kBeacon ||
