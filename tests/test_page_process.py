@@ -520,6 +520,27 @@ _DATA_WORKER = "send(100, struct.pack('<QQBBQ', 2, 1, 3, 0, 0))"
             id="link-preload-keepalive",
         ),
         pytest.param(
+            "link-preload-same-origin",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', fixed=(2, 0, 0, 0, 0), link_preload=1)})",
+            "the library refused a message from the Page: a link's preload that is not a fetch's GET as an element "
+            "makes one",
+            id="link-preload-same-origin",
+        ),
+        pytest.param(
+            "link-preload-without-credentials",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', fixed=(4, 1, 0, 0, 0), link_preload=1)})",
+            "the library refused a message from the Page: a link's preload that is not a fetch's GET as an element "
+            "makes one",
+            id="link-preload-without-credentials",
+        ),
+        pytest.param(
+            "link-preload-no-store",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', cache_mode=1, link_preload=1)})",
+            "the library refused a message from the Page: a link's preload that is not a fetch's GET as an element "
+            "makes one",
+            id="link-preload-no-store",
+        ),
+        pytest.param(
             "navigation-post-of-no-form-s-type",
             f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', method='POST', lines='Content-Type: application/json\n', kind=11, body=b'{}')})",
             "the library refused a message from the Page: a navigation that is not a POST of a body whose only line is "

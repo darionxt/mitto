@@ -1046,6 +1046,26 @@ std::optional<std::string> CheckEventSource(const PageRequest& request) {
   return std::nullopt;
 }
 
+// Whether a request that says it is a link's preload as fetch is one that
+// PreloadHelper makes: a fetch's GET with no lines and no body, which follows
+// its redirects, in mode no-cors with credentials, or cors with the
+// credentials mode of its crossorigin attribute, and of the default cache
+// mode or the force-cache that its frame gives it.
+bool IsLinkPreload(const PageRequest& request) {
+  const bool cors = request.mode == PageRequestMode::kKindDefault ||
+                    request.mode == PageRequestMode::kCors;
+  const bool modes =
+      cors ? request.credentials != PageCredentialsMode::kOmit
+           : request.mode == PageRequestMode::kNoCors &&
+                 request.credentials == PageCredentialsMode::kInclude;
+  return request.kind == PageRequestKind::kFetch && request.method == "GET" &&
+         request.headers.empty() && !request.body && !request.keepalive &&
+         !request.deferred && !request.synchronous && !request.streams_body &&
+         request.redirect_mode == PageRedirectMode::kFollow && modes &&
+         (request.cache_mode == PageCacheMode::kDefault ||
+          request.cache_mode == PageCacheMode::kForceCache);
+}
+
 // Whether a request of `kind` may be in `mode` with `credentials`, which 0
 // leaves to the kind, as the Page's elements and scripts can ask.
 std::optional<std::string> CheckRequestModes(const PageRequest& request) {
@@ -1439,13 +1459,7 @@ base::expected<PageRequest, std::string> ReadRequest(std::string_view bytes) {
   if (request.ping_from && request.kind != PageRequestKind::kPing) {
     return base::unexpected("a request that is not a ping with Ping-From");
   }
-  // A link's preload as fetch, which its element makes as it makes any of
-  // its loads.
-  if (request.link_preload &&
-      (request.kind != PageRequestKind::kFetch || request.method != "GET" ||
-       !request.headers.empty() || request.body || request.keepalive ||
-       request.deferred || request.synchronous || request.streams_body ||
-       request.redirect_mode != PageRedirectMode::kFollow)) {
+  if (request.link_preload && !IsLinkPreload(request)) {
     return base::unexpected(
         "a link's preload that is not a fetch's GET as an element makes one");
   }
