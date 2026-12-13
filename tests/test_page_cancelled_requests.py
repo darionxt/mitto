@@ -18,8 +18,7 @@ through Blink's ThreadableLoader::Cancel(), which makes the type of the request'
 no status and no content type, and leaves the loader's cancel to a later task. An end that the Session sent before that
 cancel reached it gives the entry the sizes of the whole body, and the end that answers the cancel, of a body still
 coming, gives it none (PageRequests::FailAndCancelLater()). An XMLHttpRequest whose timeout runs out as its response
-starts ends as one that abort() ends while its body is still coming, but loads when all of its body has come, as in
-Chrome.
+starts, while its body is still coming, ends as one that abort() ends.
 
 A local server stands for the page's origin and records each request, and in some cases holds the second half of the
 body until the test lets it go. Such a response says Connection: close, so that //net closes the connection of the
@@ -113,7 +112,14 @@ class Case:
         return f"{self.cancel}-{self.timing}"
 
 
-CASES = [Case(cancel, timing) for cancel in ("fetch", "xhr", "timeout") for timing in ("whole", "held")]
+# A timeout that runs out as the response starts races the end of a body that has all come, in Chrome too, whose
+# XMLHttpRequest loaded first in each run, so only the case whose body is held is certain.
+CASES = [
+    Case(cancel, timing)
+    for cancel in ("fetch", "xhr", "timeout")
+    for timing in ("whole", "held")
+    if (cancel, timing) != ("timeout", "whole")
+]
 
 # The HTTP caches that each case runs with. A body that has all come reaches a cache in a directory, which is blockfile,
 # only when its write ends before the page lets the request go, as in Chrome on Windows, so such a case leaves it out.

@@ -788,6 +788,11 @@ void PageRequests::HoldBody(PageResponseBody body) {
     return;
   }
   if (!open->client) {
+    // One that waits to be cancelled counts it in its entry all the same, as
+    // ProcessResponseBody() does.
+    if (open->timed) {
+      open->timed->decoded_body_size += size;
+    }
     return;
   }
   // ResponseBodyLoader reads on while its page is frozen, so that the
@@ -993,8 +998,12 @@ void PageRequests::ProcessResponseStarted(const PageResponseStarted& response) {
   }
   if (open->timed) {
     // A redirect that is not followed ends the load, as Blink's
-    // WillFollowRedirect() cancels it, so its entry tells nothing of it.
-    if (open->timed->follows_redirects || !IsRedirect(response)) {
+    // WillFollowRedirect() cancels it, so its entry tells nothing of it. Nor
+    // does a response that comes once the Page has cancelled the request that
+    // FailAndCancelLater() let go, as Blink's loader is gone by then, so its
+    // entry keeps the error's response.
+    if ((open->timed->follows_redirects || !IsRedirect(response)) &&
+        open->timed->cancelled.is_null()) {
       open->timed->response = response;
       open->timed->response_failed = false;
     }
