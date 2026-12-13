@@ -708,6 +708,15 @@ def test_record_reads_an_inc_file(tmp_path: Path) -> None:
     assert upstream_notices.read_upstream(src, ["base/a.inc"]).notices["base/a.inc"] == (chromium(2014),)
 
 
+def test_record_reads_a_rust_file(tmp_path: Path) -> None:
+    src = chromium_src(tmp_path, engine_release())
+    add(src, "third_party/a/src/b.rs", CHROMIUM_FILE)
+
+    assert upstream_notices.read_upstream(src, ["third_party/a/src/b.rs"]).notices["third_party/a/src/b.rs"] == (
+        chromium(2014),
+    )
+
+
 @pytest.mark.parametrize(
     ("path", "text", "error"),
     [

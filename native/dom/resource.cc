@@ -258,6 +258,13 @@ void Resource::ResponseReceived(FetchResponseHead head, std::string mime_type) {
   response_time_ = base::Time::Now();
   response_ = std::move(head);
   mime_type_ = std::move(mime_type);
+  // ImageResource::ResponseReceived(): a MultipartImageResourceParser takes
+  // a stream with a boundary, and one without loads as any image does.
+  image_in_parts_ =
+      type_ == ResourceType::kImage &&
+      mime_type_ == "multipart/x-mixed-replace" &&
+      !ParseMultipartBoundary(HeaderField(response_.headers, "content-type"))
+           .empty();
   for (ResourceClient* client : clients_.ToVector()) {
     if (client) {
       client->ResponseReceived(*this);
@@ -333,6 +340,27 @@ bool Resource::ShouldRevalidateStaleResponse() const {
 }
 
 void Resource::AppendData(const std::string& bytes) {
+  AppendBody(bytes);
+  NotifyDataReceived();
+}
+
+bool Resource::AppendDataFromLoader(const std::string& bytes) {
+  AppendBody(bytes);
+  // Only the start of the body decides, so a decoder that took it once takes
+  // it on, as BitmapImage keeps the decoder it made. An SVGImage gets nothing
+  // before the end, and Blink's MultipartImageResourceParser hands the
+  // decoders only the parts of a stream that it splits, which the Page does
+  // not.
+  if (type_ == ResourceType::kImage && mime_type_ != "image/svg+xml" &&
+      !image_in_parts_ &&
+      SniffLoadingImage(body_) == LoadingImageSniff::kNoDecoder) {
+    return false;
+  }
+  NotifyDataReceived();
+  return true;
+}
+
+void Resource::AppendBody(const std::string& bytes) {
   // PreloadHelper::StartPreload() fetches a text track with
   // kDoNotBufferData, and nothing in a Page reads one, so its body goes.
   if (type_ != ResourceType::kTextTrack) {
@@ -342,6 +370,9 @@ void Resource::AppendData(const std::string& bytes) {
       body_.size() >= kMaximumLengthOfBom) {
     streamer_takes_encoding_ = StreamerTakesEncoding();
   }
+}
+
+void Resource::NotifyDataReceived() {
   for (ResourceClient* client : clients_.ToVector()) {
     if (client) {
       client->DataReceived(*this);
@@ -425,6 +456,21 @@ void Resource::Finish(int net_error) {
   } else {
     status_ = ResourceStatus::kCached;
   }
+  NotifyFinished();
+}
+
+void Resource::FinishAsDecodeError() {
+  if (!IsLoading()) {
+    return;
+  }
+  status_ = ResourceStatus::kDecodeError;
+  passed_integrity_checks_ = false;
+  body_.clear();
+  body_.shrink_to_fit();
+  NotifyFinished();
+}
+
+void Resource::NotifyFinished() {
   for (ResourceClient* client : clients_.ToVector()) {
     if (client) {
       client->NotifyFinished(*this);

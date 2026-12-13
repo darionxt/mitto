@@ -75,6 +75,7 @@ _SLASH_COMMENTS = {
     ".mm",
     ".mojom",
     ".proto",
+    ".rs",
     ".y",
 }
 

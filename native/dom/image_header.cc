@@ -68,6 +68,24 @@
 // OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright 2024 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// Copyright 2024 Google LLC
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
 
 #include "mitto/dom/image_header.h"
 
@@ -487,23 +505,57 @@ std::optional<Box> ReadBox(const ByteReader& reader,
              static_cast<size_t>(size) - header};
 }
 
-// crabbyavif's avifPeekCompatibleFileType(): an ftyp box whose major brand
-// or one of its first 32 compatible brands is avif or avis.
+// AVIFImageDecoder::MatchesAVIFSignature(): crabbyavif's
+// peek_compatible_file_type() of the first 144 bytes, as many as a File Type
+// Box with 32 compatible brands takes. The box, which comes first, may not
+// have come whole, as in a body that still loads or a box of more brands,
+// and then its brands are those that have.
 bool MatchesAvifSignature(const ByteReader& reader) {
-  const std::optional<Box> ftyp =
-      ReadBox(reader, 0, std::min<size_t>(reader.size(), 144));
-  if (!ftyp || ftyp->type != "ftyp" || ftyp->length < 8) {
+  const size_t end = std::min<size_t>(reader.size(), 144);
+  // parse_header(): a 32-bit size and the type, then a 64-bit 'largesize'
+  // where the size is 1.
+  if (end < 8 || reader.Bytes(4, 4) != "ftyp") {
     return false;
+  }
+  uint64_t size = reader.U32(0);
+  size_t offset = 8;
+  if (size == 1) {
+    if (end < 16) {
+      return false;
+    }
+    size = (uint64_t{reader.U32(8)} << 32) | reader.U32(12);
+    offset = 16;
+  }
+  // A box of size 0 runs to the end of the file, which a File Type Box that
+  // names a brand needing more never does.
+  if (size == 0 || size < offset) {
+    return false;
+  }
+  const uint64_t length = size - offset;
+  const bool whole = length <= end - offset;
+  // parse_ftyp() fails a whole box whose brands do not fill it, where
+  // parse_truncated_ftyp() takes each brand that has come whole.
+  if (whole && (length < 8 || (length - 8) % 4 != 0)) {
+    return false;
+  }
+  const ByteReader box(
+      reader.Bytes(0, whole ? offset + static_cast<size_t>(length) : end));
+  const std::string_view major_brand = box.Bytes(offset, 4);
+  const std::string_view minor_version = box.Bytes(offset + 4, 4);
+  // FileTypeBox::is_supported(), with none of crabbyavif's optional
+  // features, which Chromium builds without: a MinimizedImageBox's brands,
+  // or avif or avis as the major brand or a compatible one.
+  if (major_brand == "mif3" && minor_version == "avif") {
+    return true;
   }
   auto is_avif = [](std::string_view brand) {
     return brand == "avif" || brand == "avis";
   };
-  if (is_avif(reader.Bytes(ftyp->content, 4))) {
+  if (is_avif(major_brand)) {
     return true;
   }
-  const size_t brands = std::min<size_t>((ftyp->length - 8) / 4, 32);
-  for (size_t i = 0; i < brands; ++i) {
-    if (is_avif(reader.Bytes(ftyp->content + 8 + i * 4, 4))) {
+  for (size_t at = offset + 8; box.Has(at, 4); at += 4) {
+    if (is_avif(box.Bytes(at, 4))) {
       return true;
     }
   }
@@ -513,6 +565,13 @@ bool MatchesAvifSignature(const ByteReader& reader) {
 // The primary item's ispe property, turned by its irot, as AVIFImageDecoder
 // gives the size of a still image.
 std::optional<ImageHeader> ReadAvif(const ByteReader& reader) {
+  // crabbyavif's parse of the whole file reads the File Type Box, which the
+  // signature made the first, with parse_ftyp(), which fails one whose brands
+  // do not fill it, also one longer than the signature reads.
+  const std::optional<Box> ftyp = ReadBox(reader, 0, reader.size());
+  if (!ftyp || ftyp->length < 8 || (ftyp->length - 8) % 4 != 0) {
+    return std::nullopt;
+  }
   size_t offset = 0;
   std::optional<Box> meta;
   while (std::optional<Box> box = ReadBox(reader, offset, reader.size())) {
@@ -1018,6 +1077,58 @@ std::optional<ImageHeader> ReadSvg(std::string_view body) {
   return header;
 }
 
+// The decoders of Chrome's, in the order that ImageDecoder::SniffMimeType()
+// tries their signatures.
+enum class ImageFormat {
+  kJpeg,
+  kPng,
+  kGif,
+  kWebP,
+  kIco,
+  kBmp,
+  kAvif,
+  kJxl,
+};
+
+// SniffMimeTypeInternal(): the decoder whose signature `body` starts with.
+// JPEG XL's, a codestream's or a container's, needs 12 bytes, as
+// JXLImageDecoder::MatchesJXLSignature() reads them.
+std::optional<ImageFormat> SniffImageFormat(std::string_view body) {
+  const ByteReader big(body, /*big_endian=*/true);
+  if (body.starts_with("\xFF\xD8\xFF")) {
+    return ImageFormat::kJpeg;
+  }
+  if (body.starts_with("\x89PNG\r\n\x1A\n")) {
+    return ImageFormat::kPng;
+  }
+  if (body.starts_with("GIF87a") || body.starts_with("GIF89a")) {
+    return ImageFormat::kGif;
+  }
+  if (body.starts_with("RIFF") && big.Bytes(8, 6) == "WEBPVP") {
+    return ImageFormat::kWebP;
+  }
+  if (body.starts_with(std::string_view("\0\0\1\0", 4)) ||
+      body.starts_with(std::string_view("\0\0\2\0", 4))) {
+    return ImageFormat::kIco;
+  }
+  if (body.starts_with("BM") || body.starts_with("BA")) {
+    return ImageFormat::kBmp;
+  }
+  if (MatchesAvifSignature(big)) {
+    return ImageFormat::kAvif;
+  }
+  if (body.size() >= 12 &&
+      (body.starts_with("\xFF\x0A") ||
+       body.starts_with(std::string_view("\0\0\0\x0CJXL \r\n\x87\n", 12)))) {
+    return ImageFormat::kJxl;
+  }
+  return std::nullopt;
+}
+
+// kLongestSignatureLength: the length of "RIFF????WEBPVP", WebP's signature,
+// which a body that still loads needs before any signature is read.
+constexpr size_t kLongestSignatureLength = 14;
+
 }  // namespace
 
 std::optional<ImageHeader> ReadImageHeader(std::string_view body,
@@ -1025,34 +1136,45 @@ std::optional<ImageHeader> ReadImageHeader(std::string_view body,
   if (mime_type == "image/svg+xml") {
     return ReadSvg(body);
   }
+  const std::optional<ImageFormat> format = SniffImageFormat(body);
+  if (!format) {
+    return std::nullopt;
+  }
   const ByteReader big(body, /*big_endian=*/true);
   const ByteReader little(body, /*big_endian=*/false);
-  if (body.starts_with("\xFF\xD8\xFF")) {
-    return ReadJpeg(big);
+  switch (*format) {
+    case ImageFormat::kJpeg:
+      return ReadJpeg(big);
+    case ImageFormat::kPng:
+      return ReadPng(big);
+    case ImageFormat::kGif:
+      return ReadGif(little);
+    case ImageFormat::kWebP:
+      return ReadWebP(little);
+    case ImageFormat::kIco:
+      return ReadIco(little);
+    case ImageFormat::kBmp:
+      return ReadBmp(little);
+    case ImageFormat::kAvif:
+      return ReadAvif(big);
+    case ImageFormat::kJxl:
+      return ReadJxl(big, body);
   }
-  if (body.starts_with("\x89PNG\r\n\x1A\n")) {
-    return ReadPng(big);
+}
+
+LoadingImageSniff SniffLoadingImage(std::string_view body) {
+  // ImageDecoder::HasSufficientDataToSniffMimeType(): kLongestSignatureLength
+  // bytes, and all of an ISO BMFF File Type Box that they start, whose
+  // 'largesize' Blink assumes unused.
+  if (body.size() < kLongestSignatureLength) {
+    return LoadingImageSniff::kNeedsMoreData;
   }
-  if (body.starts_with("GIF87a") || body.starts_with("GIF89a")) {
-    return ReadGif(little);
+  const ByteReader big(body, /*big_endian=*/true);
+  if (big.Bytes(4, 4) == "ftyp" && big.U32(0) > body.size()) {
+    return LoadingImageSniff::kNeedsMoreData;
   }
-  if (body.starts_with("RIFF") && big.Bytes(8, 6) == "WEBPVP") {
-    return ReadWebP(little);
-  }
-  if (body.starts_with(std::string_view("\0\0\1\0", 4)) ||
-      body.starts_with(std::string_view("\0\0\2\0", 4))) {
-    return ReadIco(little);
-  }
-  if (body.starts_with("BM") || body.starts_with("BA")) {
-    return ReadBmp(little);
-  }
-  if (MatchesAvifSignature(big)) {
-    return ReadAvif(big);
-  }
-  if (body.size() >= 12) {
-    return ReadJxl(big, body);
-  }
-  return std::nullopt;
+  return SniffImageFormat(body) ? LoadingImageSniff::kDecoderFound
+                                : LoadingImageSniff::kNoDecoder;
 }
 
 void ConcreteObjectSize(const NaturalSizingInfo& sizing,

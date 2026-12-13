@@ -69,14 +69,34 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
+// Copyright 2024 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// Copyright 2024 Google LLC
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
 // What Blink's image decoders read of an image before they decode a pixel:
-// which decoder takes it, by its first bytes, and its size, with the
-// orientation and density that its EXIF metadata gives. An SVG image's
-// natural dimensions come from its root element, as Blink's SVGImage lays
-// it out. The Page decodes no pixels, so an image whose header reads is
-// one that loads.
+// which decoder takes it, by its first bytes, also while the rest of it still
+// loads, and its size, with the orientation and density that its EXIF
+// metadata gives. An SVG image's natural dimensions come from its root
+// element, as Blink's SVGImage lays it out. The Page decodes no pixels, so an
+// image whose header reads is one that loads.
 //
 // Upstream: third_party/blink/renderer/platform/image-decoders/image_decoder.cc
+// Upstream: third_party/blink/renderer/platform/image-decoders/avif/avif_image_decoder.cc
+// Upstream: third_party/crabbyavif/src/src/parser/mp4box.rs
 // Upstream: third_party/blink/renderer/platform/graphics/bitmap_image.cc
 // Upstream: third_party/blink/renderer/core/svg/graphics/svg_image.cc
 // Upstream: third_party/blink/renderer/core/layout/svg/layout_svg_root.cc
@@ -125,6 +145,20 @@ struct ImageHeader {
 // size, or an SVG image without an svg root element.
 std::optional<ImageHeader> ReadImageHeader(std::string_view body,
                                            std::string_view mime_type);
+
+// What BitmapImage::SetData() finds of a bitmap's body that still loads, of
+// which `body` is what has come.
+enum class LoadingImageSniff {
+  // Too little to choose a decoder by, as
+  // ImageDecoder::HasSufficientDataToSniffMimeType() says.
+  kNeedsMoreData,
+  // A decoder of Chrome's takes it by its signature.
+  kDecoderFound,
+  // None does, which ImageResourceContent::UpdateImage() makes a decode
+  // error.
+  kNoDecoder,
+};
+LoadingImageSniff SniffLoadingImage(std::string_view body);
 
 // Blink's ConcreteObjectSize(): the CSS default sizing algorithm, for an
 // object with `sizing` in a box of `default_width` by `default_height`.

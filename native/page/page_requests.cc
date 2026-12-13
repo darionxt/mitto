@@ -469,6 +469,17 @@ void PageRequests::FailAndCancel(uint64_t number) {
   Cancel(number);
 }
 
+void PageRequests::FinishAndCancel(uint64_t number) {
+  const auto found = open_.find(number);
+  if (found == open_.end() || !found->second.client) {
+    return;
+  }
+  if (found->second.timed) {
+    found->second.timed->finished_at_cancel = true;
+  }
+  Cancel(number);
+}
+
 void PageRequests::Hint(const PageNetworkHint& hint) {
   const uint64_t document = Window::Current().DocumentId();
   sender_->SendFromContext(document, EncodeNetworkHint(document, hint));
@@ -562,6 +573,13 @@ void PageRequests::AddResourceTiming(Timed& timed,
     if (ended && !timed.counts_no_body) {
       SetResourceTimingSizes(info, *response, ended->encoded_body_size,
                              ended->received_bytes, timed.decoded_body_size);
+    } else if (timed.finished_at_cancel) {
+      // ImageResource::DecodeError(): what had come of the body is the length
+      // of the encoded data too, so its cache state is none, unless the
+      // response was validated.
+      const auto length = base::checked_cast<int64_t>(timed.decoded_body_size);
+      SetResourceTimingSizes(info, *response, length, length,
+                             timed.decoded_body_size);
     } else {
       SetResourceTimingSizes(info, *response, /*encoded_body_size=*/0,
                              response->received_bytes,

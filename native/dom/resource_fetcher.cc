@@ -4,6 +4,8 @@
 // Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
 // rights reserved.
 // Copyright (C) 2009 Torch Mobile Inc. http://www.torchmobile.com/
+// Copyright (C) 2006 Samuel Weinig (sam.weinig@gmail.com)
+// Copyright (C) 2004, 2005, 2006, 2007 Apple Inc. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -360,7 +362,10 @@ class ResourceFetcher::ResourceLoader final : public FetchClient {
     }
   }
   void OnResponseBody(std::string bytes) override {
-    resource_->AppendData(bytes);
+    if (!resource_->AppendDataFromLoader(bytes)) {
+      FinishAsDecodeError();
+      return;
+    }
     // A resource's body is taken as it comes.
     controller_->TookBody(bytes.size());
     // The streamer lets the response go to Blink once the start of the body
@@ -414,6 +419,25 @@ class ResourceFetcher::ResourceLoader final : public FetchClient {
       }
     }
     Fail(kAborted);
+  }
+
+  // ImageResource::DecodeError() of an image whose body no decoder takes,
+  // under OnResponseBody(): AbortResponseBodyLoading(), then
+  // DidFinishLoading() with what had come, whose loader goes, and the next
+  // fetch that waits starts, before the resource ends as a decode error.
+  void FinishAsDecodeError() {
+    const cppgc::Persistent<Resource> resource = resource_;
+    ResourceFetcher* const fetcher = fetcher_.Get();
+    const ResourceLoadScheduler::ClientId id = scheduler_client_id_;
+    resource->SetCancelLoad(base::OnceClosure());
+    controller_->FinishAndCancel();
+    if (fetcher) {
+      fetcher->scheduler_.Release(id, /*schedule=*/true);
+    }
+    resource->FinishAsDecodeError();
+    if (fetcher) {
+      fetcher->LoadFinished(*resource);
+    }
   }
 
   // HandleError(), under a call to this from the fetch: the request ends,
