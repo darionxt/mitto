@@ -49,6 +49,25 @@ _AVIF_LARGE_FTYP = (
     + b"free"
     + bytes(92)
 )
+
+
+def _box(kind: bytes, content: bytes) -> bytes:
+    """An ISO BMFF box of `kind` that holds `content`."""
+    return (8 + len(content)).to_bytes(4, "big") + kind + content
+
+
+# An AVIF's File Type Box longer than the 144 bytes that its signature reads, whose brands end in half of one, which
+# crabbyavif's parse of the whole file fails, then a MetaBox whose primary item's ispe gives a size of 4 by 3.
+_AVIF_PARTIAL_BRAND = _box(b"ftyp", b"avif" + bytes(4) + b"mif1" * 40 + b"av") + _box(
+    b"meta",
+    bytes(4)
+    + _box(b"pitm", bytes(4) + (1).to_bytes(2, "big"))
+    + _box(
+        b"iprp",
+        _box(b"ipco", _box(b"ispe", bytes(4) + (4).to_bytes(4, "big") + (3).to_bytes(4, "big")))
+        + _box(b"ipma", bytes(4) + (1).to_bytes(4, "big") + (1).to_bytes(2, "big") + bytes([1, 0x81])),
+    ),
+)
 # A multipart/x-mixed-replace stream of two parts of a PNG, as its boundary "b" splits it.
 _MULTIPART = (
     b"--b\r\nContent-Type: image/png\r\n\r\n"
@@ -111,6 +130,7 @@ LOADS = [
     Load("image-text", "/t.png", "image", _TEXT),
     Load("image-text-typed", "/t.png", "image", _TEXT, content_type="image/png"),
     Load("image-avif-large-ftyp", "/a.avif", "image", _AVIF_LARGE_FTYP, content_type="image/avif"),
+    Load("image-avif-partial-brand", "/a.avif", "image", _AVIF_PARTIAL_BRAND, content_type="image/avif"),
     # A stream without a boundary, which Blink does not split, so that its start fails it as any image's would.
     Load("image-multipart-no-boundary", "/m.png", "image", _MULTIPART, content_type="multipart/x-mixed-replace"),
     Load("worker", "/w.js", "worker", _WORKER),

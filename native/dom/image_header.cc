@@ -565,6 +565,13 @@ bool MatchesAvifSignature(const ByteReader& reader) {
 // The primary item's ispe property, turned by its irot, as AVIFImageDecoder
 // gives the size of a still image.
 std::optional<ImageHeader> ReadAvif(const ByteReader& reader) {
+  // crabbyavif's parse of the whole file reads the File Type Box, which the
+  // signature made the first, with parse_ftyp(), which fails one whose brands
+  // do not fill it, also one longer than the signature reads.
+  const std::optional<Box> ftyp = ReadBox(reader, 0, reader.size());
+  if (!ftyp || ftyp->length < 8 || (ftyp->length - 8) % 4 != 0) {
+    return std::nullopt;
+  }
   size_t offset = 0;
   std::optional<Box> meta;
   while (std::optional<Box> box = ReadBox(reader, offset, reader.size())) {

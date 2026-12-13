@@ -9,6 +9,8 @@
   "image-text-typed-held": {"ends_while_held": ["error"], "width_while_held": 0, "ends": ["error"], "events": [["Event", false]], "entries": [["img", 326, 26, 26, 200]], "requests": 1, "cut_off": 1},
   "image-avif-large-ftyp-whole": {"ends": ["error"], "events": [["Event", false]], "entries": [["img", 584, 284, 284, 200]], "requests": 1},
   "image-avif-large-ftyp-held": {"ends_while_held": [null], "width_while_held": 0, "ends": ["error"], "events": [["Event", false]], "entries": [["img", 584, 284, 284, 200]], "requests": 1, "cut_off": 0},
+  "image-avif-partial-brand-whole": {"ends": ["error"], "events": [["Event", false]], "entries": [["img", 560, 260, 260, 200]], "requests": 1},
+  "image-avif-partial-brand-held": {"ends_while_held": [null], "width_while_held": 0, "ends": ["error"], "events": [["Event", false]], "entries": [["img", 560, 260, 260, 200]], "requests": 1, "cut_off": 0},
   "image-multipart-no-boundary-whole": {"ends": ["error"], "events": [["Event", false]], "entries": [["img", 511, 211, 211, 200]], "requests": 1},
   "image-multipart-no-boundary-held": {"ends_while_held": ["error"], "width_while_held": 0, "ends": ["error"], "events": [["Event", false]], "entries": [["img", 405, 105, 105, 200]], "requests": 1, "cut_off": 1},
   "worker-whole": {"ends": ["message"], "events": [["MessageEvent", false]], "entries": [["other", 319, 19, 19, 200]], "requests": 1},
