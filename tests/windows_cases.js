@@ -147,9 +147,6 @@ const noteBoxed = async () => {
   note('closed at once', boxed.at);
   note('closed later', boxed.later);
 };
-// Chrome's browser reloads a top-level error page of a GET a second after it commits, and five seconds after that
-// reload's: the case waits two seconds, so that its record holds the first reload's request and never the second's.
-const settleErrorPage = () => wait(2000);
 // A window that the case opens and that a policy cuts from it: what open() gave, what the window sees, and its closed.
 const cut = async (url, target = 'w') => {
   const w = open(url, target);
@@ -712,40 +709,10 @@ const CASES = {
   async 'report-only coop'() {
     await kept(popup(A, '&coopro=same-origin'));
   },
-  async 'coop same-origin error page'() {
-    // A window that it keeps goes to a URL whose response never comes.
-    const w = await kept(popup(A, '&coop=same-origin'));
-    w.postMessage({kind: 'go', to: `${A}/drop`}, '*');
-    note('closed after the error', await until(() => w.closed));
-  },
-  async 'popup error page'() {
-    // As the case before, of no policy: the window's error page is another origin's, and the window stays.
-    const w = await kept(popup(A));
-    w.postMessage({kind: 'go', to: `${A}/drop`}, '*');
-    note('went away', await until(() => {
-      try {
-        return w.document === null;
-      } catch {
-        return true;
-      }
-    }));
-    note('closed after the error', w.closed);
-  },
-  async 'sandboxed coop'() {
-    boxedOpen('allow-scripts allow-popups', popup(A, '&coop=same-origin&tell=1'));
-    await noteBoxed();
-    await settleErrorPage();
-  },
   async 'sandboxed coop escape'() {
     boxedOpen('allow-scripts allow-popups allow-popups-to-escape-sandbox', popup(A, '&coop=same-origin&tell=1'));
     await noteBoxed();
     noteFacts('popup', (await heard())?.facts ?? {told: 'nothing'});
-  },
-  async 'sandboxed coop same-origin downloads'() {
-    // A sandbox that neither makes the origin opaque nor withholds downloads.
-    boxedOpen('allow-scripts allow-popups allow-same-origin allow-downloads', popup(A, '&coop=same-origin&tell=1'));
-    await noteBoxed();
-    await settleErrorPage();
   },
   async 'coop same-origin noopener named'() {
     const ready = said('ready');

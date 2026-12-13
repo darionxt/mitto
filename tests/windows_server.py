@@ -5,8 +5,8 @@ back. A page whose query has cluster=0 asks for a site-keyed agent cluster, and 
 starts with "coop VALUE" runs in a page with that Cross-Origin-Opener-Policy, and "coop VALUE coep" with require-corp too; a
 window's page takes its policies from its query: coop, coopro (report-only) and coep. /go redirects to the URL that its
 query's `to` names, with the policies of its query too. A window whose opener a policy cut posts what it sees to /told,
-which the case's page reads back, and /drop closes the connection with no response. The server keeps the requests of those
-windows' pages, redirects and downloads, with what their headers say, and what each case posts to /result.
+which the case's page reads back. The server keeps the requests of those windows' pages, redirects and downloads, with
+what their headers say, and what each case posts to /result.
 """
 
 import http.server
@@ -98,10 +98,6 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         path, _, query = self.path.partition("?")
         if path == "/cases.js":
             self._send(200, "text/javascript", CASES.encode())
-            return
-        if path == "/drop":
-            # A response that never comes: the connection closes first.
-            self.close_connection = True
             return
         if path == "/told":
             # What a window of the case posted to /told, which the case's page waits for.

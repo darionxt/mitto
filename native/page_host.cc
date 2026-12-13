@@ -7837,8 +7837,10 @@ bool PageHost::IsSameOriginWithTop(uint64_t id) const {
   if (top == id) {
     return true;
   }
-  // An origin that a sandbox makes opaque is its document's own here, as a
-  // data: URL's is, which url::Origin compares by its nonce.
+  // RenderFrameHostImpl::IsOpenerSameOriginFrame(). An origin that a sandbox
+  // makes opaque is its document's own here, as a data: URL's is, which
+  // url::Origin compares by its nonce.
+  // Upstream: content/browser/renderer_host/render_frame_host_impl.cc
   const Context& context = contexts_.at(id);
   const Context& top_context = contexts_.at(top);
   return !ContextSandboxesOrigin(context) &&
@@ -7854,6 +7856,7 @@ CrossOriginOpenerPolicyValue PageHost::OpenerCoopOf(uint64_t id) const {
 PageHost::CoopStatus PageHost::CoopStatusOf(uint64_t window) const {
   // CrossOriginOpenerPolicyStatus's constructor: the frame host's COOP and
   // last committed origin as the navigation starts.
+  // Upstream: content/browser/security/coop/cross_origin_opener_policy_status.cc
   CoopStatus status;
   for (const auto& [id, context] : contexts_) {
     if (context.window == window && context.parent == kNoDocument &&
@@ -7875,6 +7878,7 @@ int PageHost::EnforceCoop(CoopStatus& status,
   // SanitizeCoopHeaders(): the response's COOP, of a redirect at the URL that
   // redirects, which a URL that is not potentially trustworthy drops, as
   // TopLevelDocumentPoliciesOf() works it out.
+  // Upstream: content/browser/security/coop/cross_origin_opener_policy_status.cc
   const GURL url(event.url);
   const CrossOriginOpenerPolicyValue coop =
       TopLevelDocumentPoliciesOf(url, PolicyHeadersOf(event.headers))
