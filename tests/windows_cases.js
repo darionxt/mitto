@@ -165,6 +165,19 @@ const kept = async (url, target = 'w') => {
   note('closed', w.closed);
   return w;
 };
+// A window of about:blank that the case's window opens, whose document it opens and writes to where `opens` says, and
+// which it then sends to a page of no policy that tells what it sees.
+const blankGoes = async (opens) => {
+  const w = open('about:blank', 'w');
+  if (opens) {
+    w.document.open();
+    w.document.write('<!doctype html><p>written</p>');
+    w.document.close();
+  }
+  w.location.href = popup(A, '&tell=1');
+  noteFacts('popup', (await heard())?.facts ?? {told: 'nothing'});
+  return w;
+};
 
 const CASES = {
   async 'tab'() {
@@ -692,6 +705,17 @@ const CASES = {
   },
   async 'coop same-origin-allow-popups strict'() {
     await cut(popup(A, '&coop=same-origin&tell=1'));
+  },
+  async 'coop same-origin-allow-popups blank goes'() {
+    // Its window's first navigation from its initial empty document, which it stays in the group for. The case's
+    // window, behind it, reads closed once, as Chrome's timers of a hidden page wait a second.
+    const w = await blankGoes(false);
+    note('closed', w.closed);
+  },
+  async 'coop same-origin-allow-popups opened blank goes'() {
+    // document.open() ends the initial empty document's status, and the window leaves the group.
+    const w = await blankGoes(true);
+    note('closed later', await until(() => w.closed));
   },
   async 'coop noopener-allow-popups'() {
     // Kept on its first document, then cut as it goes to a page of the same policy.

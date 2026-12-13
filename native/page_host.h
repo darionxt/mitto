@@ -514,7 +514,8 @@ class PageHost final : public PageChannel::Delegate {
     CrossOriginOpenerPolicyValue coop =
         CrossOriginOpenerPolicyValue::kUnsafeNone;
     // Whether a top-level document is its window's initial about:blank, as
-    // FrameTreeNode::is_on_initial_empty_document() says.
+    // FrameTreeNode::is_on_initial_empty_document() says, until another
+    // window's document.open() opens it (message 73).
     bool initial_empty_document = false;
     // Whether a document is credentialless, as each under it is, and a
     // worker's creator: its policy container's is_credentialless, fixed as

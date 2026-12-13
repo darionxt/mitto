@@ -6745,6 +6745,10 @@ void PageHost::OnDocumentOpened(uint64_t document, uint64_t opener_id) {
     Refuse("a document that no document of its origin opened");
     return;
   }
+  // The window's initial about:blank is no longer its initial empty document,
+  // so the next response's Cross-Origin-Opener-Policy has no exception for it.
+  // Upstream: content/browser/renderer_host/frame_tree_node.cc
+  context.initial_empty_document = false;
   const GURL url = opener->second.url.GetWithoutRef();
   // Document::open() sets no URL for an about:srcdoc opener.
   const bool changed = url != context.url && !url.IsAboutSrcdoc();

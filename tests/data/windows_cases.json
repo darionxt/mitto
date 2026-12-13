@@ -1145,6 +1145,44 @@
     "Permissions policy violation: unload is not allowed in this document."
    ]
   },
+  "coop same-origin-allow-popups blank goes": {
+   "log": [
+    "popup bars true,true,true,true,true,true",
+    "popup length 1",
+    "popup name \"w\"",
+    "popup opener set",
+    "popup origin A",
+    "popup referrer A/case?c=coop%20same-origin-allow-popups%20blank%20goes",
+    "popup session -",
+    "popup visibility visible",
+    "closed false"
+   ],
+   "requests": [
+    "A /popup?tell=1 A/case?c=coop%20same-origin-allow-popups%20blank%20goes - same-origin navigate document - 1"
+   ],
+   "console": [
+    "Permissions policy violation: unload is not allowed in this document."
+   ]
+  },
+  "coop same-origin-allow-popups opened blank goes": {
+   "log": [
+    "popup bars true,true,true,true,true,true",
+    "popup length 1",
+    "popup name \"\"",
+    "popup opener null",
+    "popup origin A",
+    "popup referrer A/case?c=coop%20same-origin-allow-popups%20opened%20blank%20goes",
+    "popup session -",
+    "popup visibility visible",
+    "closed later true"
+   ],
+   "requests": [
+    "A /popup?tell=1 A/case?c=coop%20same-origin-allow-popups%20opened%20blank%20goes - same-origin navigate document - 1"
+   ],
+   "console": [
+    "Permissions policy violation: unload is not allowed in this document."
+   ]
+  },
   "coop noopener-allow-popups": {
    "log": [
     "source is it true",
