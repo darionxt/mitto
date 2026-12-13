@@ -49,7 +49,9 @@ class Route:
     With `body_hold`, it writes the first half of a body, sets `half_written`, and the rest only once `body_hold` is
     set, noting the path in the server's `cut_off` as soon as the client closes the connection meanwhile, unless
     `body_hold` was set already. With `revalidation_fails`, a request with an If-None-Match fails: "at once" closes
-    the connection before any answer, and "mid-body" closes it halfway through the body of a 200."""
+    the connection before any answer, and "mid-body" closes it halfway through the body of a 200. With `no_response`,
+    it answers, once `hold` lets it, with a line that is no HTTP response, which a client refuses on a port other than
+    80 without trying again, as Chrome does, and closes the connection."""
 
     body: bytes = b""
     status: int = 200
@@ -62,6 +64,7 @@ class Route:
     body_hold: threading.Event | None = None
     half_written: threading.Event | None = None
     revalidation_fails: Literal["at once", "mid-body"] | None = None
+    no_response: bool = False
 
 
 class RecordingServer:
@@ -100,6 +103,10 @@ class RecordingServer:
                     return
                 if route.hold is not None:
                     route.hold.wait(TIMEOUT_SECONDS)
+                if route.no_response:
+                    self.close_connection = True
+                    self.wfile.write(b"XYZ\r\n")
+                    return
                 split = bool(body) and (fails == "mid-body" or route.body_hold is not None)
                 socket_file = self.wfile
                 whole = io.BytesIO()

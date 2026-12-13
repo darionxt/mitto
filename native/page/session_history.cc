@@ -593,7 +593,26 @@ Navigation::EntryArrays SessionHistory::DidFailFrameTraversal(
 
 void SessionHistory::UpdateCurrentFrameItem(uint64_t frame_id,
                                             const HistoryItem& item) {
-  if (Node* const node = FindNode(entries_[current_].root, frame_id)) {
+  const auto of_item = [this, frame_id, &item](size_t index) -> Node* {
+    Node* const node = FindNode(entries_[index].root, frame_id);
+    return node && node->entry &&
+                   node->entry->item().item_sequence_number ==
+                       item.item_sequence_number &&
+                   node->entry->item().document_sequence_number ==
+                       item.document_sequence_number
+               ? node
+               : nullptr;
+  };
+  Node* node = of_item(current_);
+  for (size_t distance = 1; !node && distance < entries_.size(); ++distance) {
+    if (distance <= current_) {
+      node = of_item(current_ - distance);
+    }
+    if (!node && current_ + distance < entries_.size()) {
+      node = of_item(current_ + distance);
+    }
+  }
+  if (node) {
     node->entry->set_item(item);
   }
 }

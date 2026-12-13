@@ -1554,6 +1554,13 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
     item.url = url;
     item.protect_url_in_navigation_api = false;
   }
+  // RenderFrameImpl::CommitFailedNavigation(): the error page of a traversal
+  // takes the item of the entry's page state, with its sequence numbers, as
+  // the frame's last committed entry is then the one that the traversal went
+  // to, which a later traversal compares the frame's entry with.
+  if (navigation.traversed_entry) {
+    item = navigation.traversed_entry->item();
+  }
   std::optional<Navigation::ApiEntry> reloaded_from;
   if (navigation.reload) {
     if (old_history_item && from_item &&

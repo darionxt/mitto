@@ -378,7 +378,13 @@ class SessionHistory final {
       uint64_t frame_id,
       const scoped_refptr<FrameNavigationEntry>& entry,
       std::optional<size_t> traversed_index);
-  // The current entry's item of frame `frame_id` changed in place.
+  // The item of frame `frame_id` that its document is at changed in place:
+  // the frame's entry of the same item and document takes it, the current
+  // entry's or else the nearest one's, as Chrome's UpdateStateForFrame()
+  // updates the frame entry of the entry that the frame last committed in,
+  // once it is of the same item and document. A frame's traversal that
+  // committed while the history was elsewhere keeps it apart from the
+  // current entry.
   void UpdateCurrentFrameItem(uint64_t frame_id, const HistoryItem& item);
   // Makes the entry at `index` the current one, for a traversal that found
   // no frame to navigate.

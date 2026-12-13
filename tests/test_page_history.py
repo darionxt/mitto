@@ -2259,12 +2259,12 @@ def _asked(server: RecordingServer, path: str) -> int:
 
 
 def _a_later_traversal_beside_a_waiting_one(
-    evaluate: Evaluate, server: RecordingServer, first: str, then_forward: bool = False
+    evaluate: Evaluate, server: RecordingServer, first: str, then_forward: bool = False, update_entry: bool = False
 ) -> list[Any]:
     """Two frames' traversals wait for their responses as a later one asks for an entry where only one of the frames
     differs; the server answers the frame named `first` first, and with `then_forward`, the page goes forward once both
-    have committed. Returns the frames' paths, their loads, history.length and the index of the entry where the
-    history ends."""
+    have committed, after F's document has updated its entry's state with `update_entry`. Returns the frames' paths,
+    their loads, history.length and the index of the entry where the history ends."""
     evaluate(_WATCH_LOADS)
     assert evaluate(_TWO_FRAMES) == 6
     # Back to /f2 /g2, which G loads.
@@ -2291,6 +2291,8 @@ def _a_later_traversal_beside_a_waiting_one(
         dropped.set()
     if not then_forward:
         return evaluate(f"[pathOf(F), pathOf(G), loads, history.length, {_ENTRY_INDEX}]")
+    if update_entry:
+        evaluate("F.contentWindow.navigation.updateCurrentEntry({state: 1}); 0")
     # Forward from where the commits left the history, to /f2 /g2, which the frames load together, in either order.
     evaluate(f"history.forward(); settled(5, {_LOAD_WAIT_MS})")
     return evaluate(
@@ -2405,20 +2407,76 @@ def test_a_traversal_leaves_a_waiting_traversal_of_a_frame_that_it_does_not_navi
         assert _a_later_traversal_beside_a_waiting_one(page.evaluate, server, first) == expected
 
 
+@pytest.mark.parametrize(
+    "update_entry",
+    [
+        pytest.param(False, id="forward"),
+        # F's state goes to its entry of /f1, not to the current entry's of /f2, as Chrome's UpdateStateForFrame()
+        # updates the frame entry of the entry that the frame committed in.
+        pytest.param(True, id="forward-after-update-current-entry"),
+    ],
+)
 def test_a_traversal_compares_each_frame_s_entry_with_the_document_that_it_shows(
-    session: mitto.Session, server: RecordingServer
+    session: mitto.Session, server: RecordingServer, update_entry: bool
 ) -> None:
     # Once F's older traversal and G's later one have committed, the history is at /f2 /g1 while F shows /f1, and a
     # forward() to /f2 /g2 loads /f2 in F too, as Chrome's controller compares each frame's entry with the frame's last
     # committed one (DetermineActionForHistoryNavigation()), as Chrome for Testing 157 does.
     url = _frame_pages(server)
     with _open_page(session, url) as page:
-        assert _a_later_traversal_beside_a_waiting_one(page.evaluate, server, "F", then_forward=True) == [
+        assert _a_later_traversal_beside_a_waiting_one(
+            page.evaluate, server, "F", then_forward=True, update_entry=update_entry
+        ) == [
             "/f2",
             "/g2",
             ["G /g2", "F /f1", "G /g1", "F /f2", "G /g2"],
             6,
             4,
+        ]
+
+
+def _a_traversal_of_a_frame_beside_a_failed_one(evaluate: Evaluate, server: RecordingServer) -> list[Any]:
+    """F's traversal back to /f1 fails beside G's to /g0, and then the page goes forward to the entry of /f1 /g1, where
+    only G's entry differs. Returns the frames' paths, history.length, the index of the entry where the history ends,
+    and the paths that the server was asked for by the traversal back, in order, and then by the one forward."""
+    evaluate(_WATCH_LOADS)
+    assert evaluate(_TWO_FRAMES) == 6
+    # Whether Chrome's error page fires a load event differs from run to run, so only G's loads are waited for.
+    evaluate(
+        "window.loadOf = (load, ms) => new Promise((resolve) => {"
+        " const deadline = performance.now() + ms;"
+        " const check = () => loads.includes(load) || performance.now() >= deadline"
+        " ? setTimeout(() => resolve(loads.includes(load)), 0) : setTimeout(check, 20);"
+        " check(); }); 0"
+    )
+    quiet = f"new Promise((resolve) => setTimeout(() => resolve(0), {_QUIET_MS}))"
+    server.routes["/f1"] = Route(b"", headers=[("Content-Type", HTML), *_NO_STORE], no_response=True)
+    asked, before = _asked(server, "/f1"), len(server.paths())
+    # Back to /f1 /g0, the second entry: F's error page commits in place of /f1, beside G's /g0.
+    assert evaluate(f"history.go(-4); loadOf('G /g0', {_LOAD_WAIT_MS})") is True
+    _wait_until_asked(server, {"/f1": asked + 1})
+    evaluate(quiet)
+    back = sorted(without_favicon(server.paths()[before:]))
+    before = len(server.paths())
+    assert evaluate(f"history.forward(); loadOf('G /g1', {_LOAD_WAIT_MS})") is True
+    evaluate(quiet)
+    forward = without_favicon(server.paths()[before:])
+    return [*evaluate(f"[pathOf(F), pathOf(G), history.length, {_ENTRY_INDEX}]"), back, forward]
+
+
+def test_a_traversal_leaves_a_frame_s_error_page_of_its_entry(session: mitto.Session, server: RecordingServer) -> None:
+    # The error page of F's traversal takes the item of the entry that it went to, as Chrome's
+    # RenderFrameImpl::CommitFailedNavigation() takes the entry's page state, so the forward(), which F's entry of /f1
+    # does not change, asks for nothing of F, as Chrome for Testing 157 does.
+    url = _frame_pages(server)
+    with _open_page(session, url) as page:
+        assert _a_traversal_of_a_frame_beside_a_failed_one(page.evaluate, server) == [
+            "error",
+            "/g1",
+            6,
+            2,
+            ["/f1", "/g0"],
+            ["/g1"],
         ]
 
 
