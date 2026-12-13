@@ -1,0 +1,396 @@
+{
+ "chrome": "157.0.8103.79",
+ "how": "headless Chrome for Testing on macOS with --disable-popup-blocking, on the server of tests/windows_server.py",
+ "record": {
+  "tab": {
+   "log": [
+    "open gave a window",
+    "closed false",
+    "name \"\"",
+    "url at once about:blank",
+    "opener of it true",
+    "source is it true",
+    "from A",
+    "popup bars true,true,true,true,true,true",
+    "popup length 1",
+    "popup name \"\"",
+    "popup opener set",
+    "popup origin A",
+    "popup referrer A/case?c=tab",
+    "popup session opener",
+    "popup visibility visible",
+    "url A/popup?c=tab",
+    "session here opener",
+    "pong A opener",
+    "popup beforeunload",
+    "closed after close() true",
+    "closed a task later true",
+    "popup visibilitychange hidden",
+    "popup pagehide false",
+    "closed later true true 0 \"\"",
+    "posted to it"
+   ],
+   "requests": [
+    "A /popup A/case?c=tab - same-origin navigate document - 1"
+   ],
+   "console": [
+    "Permissions policy violation: unload is not allowed in this document."
+   ]
+  },
+  "popup": {
+   "log": [
+    "popup bars false,false,false,false,false,false",
+    "popup length 1",
+    "popup name \"\"",
+    "popup opener set",
+    "popup origin A",
+    "popup referrer A/case?c=popup",
+    "popup session -",
+    "popup visibility visible",
+    "name \"\"",
+    "popup beforeunload",
+    "popup visibilitychange hidden",
+    "popup pagehide false",
+    "closed true"
+   ],
+   "requests": [
+    "A /popup A/case?c=popup - same-origin navigate document - 1"
+   ],
+   "console": [
+    "Permissions policy violation: unload is not allowed in this document."
+   ]
+  },
+  "popup=1": {
+   "log": [
+    "popup bars false,false,false,false,false,false",
+    "popup length 1",
+    "popup name \"\"",
+    "popup opener set",
+    "popup origin A",
+    "popup referrer A/case?c=popup=1",
+    "popup session -",
+    "popup visibility visible",
+    "popup beforeunload"
+   ],
+   "requests": [
+    "A /popup A/case?c=popup=1 - same-origin navigate document - 1"
+   ],
+   "console": [
+    "Permissions policy violation: unload is not allowed in this document."
+   ]
+  },
+  "popup=0": {
+   "log": [
+    "popup bars true,true,true,true,true,true",
+    "popup length 1",
+    "popup name \"\"",
+    "popup opener set",
+    "popup origin A",
+    "popup referrer A/case?c=popup=0",
+    "popup session -",
+    "popup visibility visible",
+    "popup beforeunload"
+   ],
+   "requests": [
+    "A /popup A/case?c=popup=0 - same-origin navigate document - 1"
+   ],
+   "console": [
+    "Permissions policy violation: unload is not allowed in this document."
+   ]
+  },
+  "cross": {
+   "log": [
+    "source is it true",
+    "from B",
+    "popup bars true,true,true,true,true,true",
+    "popup length 1",
+    "popup name \"\"",
+    "popup opener set",
+    "popup origin B",
+    "popup referrer A/",
+    "popup session -",
+    "popup visibility visible",
+    "document SecurityError: Failed to read a named property 'document' from 'Window': Blocked a frame with origin \"A\" from accessing a cross-origin frame.",
+    "closed false",
+    "pong A opener",
+    "closed after close() true",
+    "closed later true"
+   ],
+   "requests": [
+    "B /popup A/ - cross-site navigate document - 1"
+   ],
+   "console": []
+  },
+  "noopener": {
+   "log": [
+    "open gave null",
+    "popup bars true,true,true,true,true,true",
+    "popup length 1",
+    "popup name \"\"",
+    "popup opener null",
+    "popup origin A",
+    "popup referrer A/case?c=noopener",
+    "popup session -",
+    "popup visibility visible"
+   ],
+   "requests": [
+    "A /popup?channel=1 A/case?c=noopener - same-origin navigate document - 1"
+   ],
+   "console": [
+    "Permissions policy violation: unload is not allowed in this document."
+   ]
+  },
+  "noopener named": {
+   "log": [
+    "open gave null",
+    "popup bars true,true,true,true,true,true",
+    "popup length 1",
+    "popup name \"named\"",
+    "popup opener null",
+    "popup origin A",
+    "popup referrer A/case?c=noopener%20named",
+    "popup session -",
+    "popup visibility visible"
+   ],
+   "requests": [
+    "A /popup?channel=1 A/case?c=noopener%20named - same-origin navigate document - 1"
+   ],
+   "console": [
+    "Permissions policy violation: unload is not allowed in this document."
+   ]
+  },
+  "noreferrer": {
+   "log": [
+    "open gave null",
+    "popup bars true,true,true,true,true,true",
+    "popup length 1",
+    "popup name \"\"",
+    "popup opener null",
+    "popup origin A",
+    "popup referrer -",
+    "popup session -",
+    "popup visibility visible"
+   ],
+   "requests": [
+    "A /popup?channel=1 - - same-origin navigate document - 1"
+   ],
+   "console": [
+    "Permissions policy violation: unload is not allowed in this document."
+   ]
+  },
+  "session": {
+   "log": [
+    "popup bars true,true,true,true,true,true",
+    "popup length 1",
+    "popup name \"\"",
+    "popup opener set",
+    "popup origin A",
+    "popup referrer A/case?c=session",
+    "popup session popup",
+    "popup visibility visible",
+    "session here opener",
+    "session there popup",
+    "popup beforeunload"
+   ],
+   "requests": [
+    "A /popup?set=popup A/case?c=session - same-origin navigate document - 1"
+   ],
+   "console": [
+    "Permissions policy violation: unload is not allowed in this document."
+   ]
+  },
+  "named": {
+   "log": [
+    "first bars true,true,true,true,true,true",
+    "first length 1",
+    "first name \"w\"",
+    "first opener set",
+    "first origin A",
+    "first referrer A/case?c=named",
+    "first session -",
+    "first visibility visible",
+    "popup beforeunload",
+    "same window true",
+    "popup pagehide false",
+    "popup visibilitychange hidden",
+    "second bars true,true,true,true,true,true",
+    "second length 2",
+    "second name \"w\"",
+    "second opener set",
+    "second origin A",
+    "second referrer A/case?c=named",
+    "second session -",
+    "second visibility visible",
+    "found true",
+    "url A/popup?c=named&n=2",
+    "found the opener its opener",
+    "disowned null",
+    "found again true",
+    "opener again null"
+   ],
+   "requests": [
+    "A /popup?n=1 A/case?c=named - same-origin navigate document - 1",
+    "A /p?find=1 A/popup?c=named&n=1 - same-origin navigate iframe - 1",
+    "A /popup?n=2 A/case?c=named - same-origin navigate document - 1",
+    "A /p?find=1 A/popup?c=named&n=2 - same-origin navigate iframe - 1"
+   ],
+   "console": [
+    "Permissions policy violation: unload is not allowed in this document.",
+    "Permissions policy violation: unload is not allowed in this document."
+   ]
+  },
+  "blank": {
+   "log": [
+    "url about:blank",
+    "ready state complete",
+    "same origin true",
+    "loaded body",
+    "ready state later complete",
+    "url later about:blank"
+   ],
+   "requests": [],
+   "console": []
+  },
+  "about:blank": {
+   "log": [
+    "url about:blank",
+    "ready state complete",
+    "name b",
+    "ready state later complete"
+   ],
+   "requests": [],
+   "console": []
+  },
+  "data": {
+   "log": [
+    "open gave a window",
+    "url about:blank",
+    "closed false"
+   ],
+   "requests": [],
+   "console": [
+    "Not allowed to navigate top frame to data URL: data:text/html,<p>data"
+   ]
+  },
+  "javascript": {
+   "log": [
+    "open gave a window",
+    "ran about:blank false",
+    "url about:blank"
+   ],
+   "requests": [],
+   "console": []
+  },
+  "navigated": {
+   "log": [
+    "popup bars true,true,true,true,true,true",
+    "popup length 3",
+    "popup name \"\"",
+    "popup opener set",
+    "popup origin A",
+    "popup referrer A/popup?c=navigated&hops=1&from=19",
+    "popup session -",
+    "popup visibility visible",
+    "popup beforeunload",
+    "popup visibilitychange hidden",
+    "popup pagehide false",
+    "closed true"
+   ],
+   "requests": [
+    "A /popup?hops=2 A/case?c=navigated - same-origin navigate document - 1",
+    "A /popup?from=19&hops=1 A/popup?c=navigated&hops=2 - same-origin navigate document - 1",
+    "A /popup?from=27&hops=0 A/popup?c=navigated&hops=1&from=19 - same-origin navigate document - 1"
+   ],
+   "console": [
+    "Permissions policy violation: unload is not allowed in this document."
+   ]
+  },
+  "beforeunload": {
+   "log": [
+    "popup beforeunload",
+    "closed after close() true",
+    "popup visibilitychange hidden",
+    "popup pagehide false",
+    "closed later true"
+   ],
+   "requests": [
+    "A /popup?keep=1 A/case?c=beforeunload - same-origin navigate document - 1"
+   ],
+   "console": [
+    "Permissions policy violation: unload is not allowed in this document.",
+    "Blocked attempt to show a 'beforeunload' confirmation panel for a frame that never had a user gesture since its load. https://www.chromestatus.com/feature/5082396709879808"
+   ]
+  },
+  "frame": {
+   "log": [
+    "frame there true true false"
+   ],
+   "requests": [],
+   "console": []
+  },
+  "opener closes": {
+   "log": [
+    "it opened a window",
+    "popup beforeunload",
+    "popup visibilitychange hidden",
+    "popup pagehide false",
+    "closed true",
+    "grandchild bars false,false,false,false,false,false",
+    "grandchild length 1",
+    "grandchild name \"\"",
+    "grandchild opener null",
+    "grandchild origin A",
+    "grandchild referrer A/popup?c=opener%20closes&opens=1",
+    "grandchild session -",
+    "grandchild visibility visible"
+   ],
+   "requests": [
+    "A /popup?opens=1 A/case?c=opener%20closes - same-origin navigate document - 1",
+    "A /p?grandchild=1 A/popup?c=opener%20closes&opens=1 - same-origin navigate document - 1"
+   ],
+   "console": [
+    "Permissions policy violation: unload is not allowed in this document."
+   ]
+  },
+  "self": {
+   "log": [
+    "popup beforeunload",
+    "popup visibilitychange hidden",
+    "popup pagehide false",
+    "closed true"
+   ],
+   "requests": [
+    "A /popup?self=1 A/case?c=self - same-origin navigate document - 1"
+   ],
+   "console": [
+    "Permissions policy violation: unload is not allowed in this document."
+   ]
+  },
+  "bfcache": {
+   "log": [
+    "back loaded",
+    "popup beforeunload",
+    "popup visibilitychange hidden",
+    "popup pagehide false",
+    "back restored"
+   ],
+   "requests": [
+    "A /popup A/case?c=bfcache - same-origin navigate document - 1"
+   ],
+   "console": [
+    "Permissions policy violation: unload is not allowed in this document."
+   ]
+  },
+  "bfcache noopener": {
+   "log": [
+    "back restored"
+   ],
+   "requests": [
+    "A /popup?channel=1 A/case?c=bfcache%20noopener - same-origin navigate document - 1"
+   ],
+   "console": [
+    "Permissions policy violation: unload is not allowed in this document."
+   ]
+  }
+ }
+}
