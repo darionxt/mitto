@@ -84,7 +84,11 @@ class FetchLoader final : public FetchClient, public BodyLoader {
   void Abort();
 
  private:
+  // Ends the request. Destroys this.
   void Cancel();
+  // What goes before the request ends: the upload stops, and a body that has
+  // not all come fails, unless what reads it has gone.
+  void LetGoOfRequest();
 
   const raw_ptr<v8::Isolate> isolate_;
   v8::Global<v8::Context> context_;

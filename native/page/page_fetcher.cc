@@ -312,19 +312,20 @@ class PageFetcher::Request final : public PageRequests::Client,
     } else {
       fetcher_->requests_->Cancel(number_);
     }
-    // A cancel under a call to the client, as when page code that resolving
-    // the fetch's promise runs aborts it: the client goes once the call has
-    // returned, not under it.
-    if (calling_client_) {
-      stopped_ = true;
-      cancel_pending_ = true;
-      // Its bytes are not in flight any more.
-      fetcher_->keepalive_bytes_ -= keepalive_bytes_;
-      keepalive_bytes_ = 0;
+    // Destroys this.
+    LetGo();
+  }
+  void FailAndCancel() override {
+    if (stopped_) {
       return;
     }
+    if (deferred_) {
+      Cancel();
+      return;
+    }
+    fetcher_->requests_->FailAndCancel(number_);
     // Destroys this.
-    fetcher_->Finished(number_);
+    LetGo();
   }
   void CountNoBodyInEntry() override {
     if (!stopped_) {
@@ -351,6 +352,23 @@ class PageFetcher::Request final : public PageRequests::Client,
   }
 
  private:
+  // The client hears nothing more of the request, which the Page's requests
+  // have let go of: destroys this.
+  void LetGo() {
+    // A cancel under a call to the client, as when page code that resolving
+    // the fetch's promise runs aborts it: the client goes once the call has
+    // returned, not under it.
+    if (calling_client_) {
+      stopped_ = true;
+      cancel_pending_ = true;
+      // Its bytes are not in flight any more.
+      fetcher_->keepalive_bytes_ -= keepalive_bytes_;
+      keepalive_bytes_ = 0;
+      return;
+    }
+    // Destroys this.
+    fetcher_->Finished(number_);
+  }
   // Runs a call to the client. Nothing may touch this afterwards.
   void CallClient(base::FunctionRef<void()> call) {
     calling_client_ = true;
