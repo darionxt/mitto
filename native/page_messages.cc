@@ -1049,8 +1049,8 @@ std::optional<std::string> CheckEventSource(const PageRequest& request) {
 // Whether a request that says it is a link's preload as fetch is one that
 // PreloadHelper makes: a fetch's GET with no lines and no body, which follows
 // its redirects, in mode no-cors with credentials, or cors with the
-// credentials mode of its crossorigin attribute, and of the default cache
-// mode or the force-cache that its frame gives it.
+// credentials mode of its crossorigin attribute. Its cache mode is its
+// frame's, which a traversal or a reload sets.
 bool IsLinkPreload(const PageRequest& request) {
   const bool cors = request.mode == PageRequestMode::kKindDefault ||
                     request.mode == PageRequestMode::kCors;
@@ -1061,9 +1061,7 @@ bool IsLinkPreload(const PageRequest& request) {
   return request.kind == PageRequestKind::kFetch && request.method == "GET" &&
          request.headers.empty() && !request.body && !request.keepalive &&
          !request.deferred && !request.synchronous && !request.streams_body &&
-         request.redirect_mode == PageRedirectMode::kFollow && modes &&
-         (request.cache_mode == PageCacheMode::kDefault ||
-          request.cache_mode == PageCacheMode::kForceCache);
+         request.redirect_mode == PageRedirectMode::kFollow && modes;
 }
 
 // Whether a request of `kind` may be in `mode` with `credentials`, which 0

@@ -934,8 +934,7 @@ struct PageRequest {
   // for any request context but FETCH. Only on a fetch that an element would
   // make: a GET with no header lines, no body and redirect mode follow, that
   // is neither keepalive, deferred, synchronous nor streaming, in mode no-cors
-  // with credentials or cors with any but none, of the default cache mode or
-  // its frame's force-cache.
+  // with credentials or cors with any but none.
   bool link_preload = false;
 };
 

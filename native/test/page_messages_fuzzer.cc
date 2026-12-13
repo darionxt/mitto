@@ -221,8 +221,8 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
           CHECK(!frame->request.ping_from ||
                 frame->request.kind == mitto::PageRequestKind::kPing);
           // Only a fetch's GET as an element makes it is a link's preload,
-          // never in mode same-origin, without credentials or with a cache
-          // mode of its own.
+          // never in mode same-origin or without credentials, and in mode
+          // no-cors only with them.
           CHECK(!frame->request.link_preload ||
                 (frame->request.kind == mitto::PageRequestKind::kFetch &&
                  frame->request.method == "GET" &&
@@ -234,9 +234,9 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
                  frame->request.mode != mitto::PageRequestMode::kSameOrigin &&
                  frame->request.credentials !=
                      mitto::PageCredentialsMode::kOmit &&
-                 (frame->request.cache_mode == mitto::PageCacheMode::kDefault ||
-                  frame->request.cache_mode ==
-                      mitto::PageCacheMode::kForceCache)));
+                 (frame->request.mode != mitto::PageRequestMode::kNoCors ||
+                  frame->request.credentials ==
+                      mitto::PageCredentialsMode::kInclude)));
           // Read back, it is the same frame.
           CHECK_EQ(mitto::EncodeRequest(frame->document, frame->request)
                        .substr(mitto::kFrameHeaderSize),

@@ -534,11 +534,11 @@ _DATA_WORKER = "send(100, struct.pack('<QQBBQ', 2, 1, 3, 0, 0))"
             id="link-preload-without-credentials",
         ),
         pytest.param(
-            "link-preload-no-store",
-            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', cache_mode=1, link_preload=1)})",
+            "link-preload-no-cors-same-origin",
+            f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', fixed=(3, 2, 0, 0, 0), link_preload=1)})",
             "the library refused a message from the Page: a link's preload that is not a fetch's GET as an element "
             "makes one",
-            id="link-preload-no-store",
+            id="link-preload-no-cors-same-origin",
         ),
         pytest.param(
             "navigation-post-of-no-form-s-type",
