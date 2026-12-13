@@ -653,13 +653,23 @@ void FetchLoader::Abort() {
   upload_stream_.Clear();
   const v8::Local<v8::Value> reason = signal_->Reason();
   v8::Isolate* const isolate = isolate_;
-  Cancel();
+  // FetchManager::Loader::Abort() cancels its ThreadableLoader, which fails
+  // the response and lets its resource cancel the load from a later task.
+  LetGoOfRequest();
+  // Destroys this.
+  controller_->FailAndCancelLater();
   if (stream) {
     std::ignore = ReadableStream::Cancel(isolate, stream.Get(), reason);
   }
 }
 
 void FetchLoader::Cancel() {
+  LetGoOfRequest();
+  // Destroys this.
+  controller_->Cancel();
+}
+
+void FetchLoader::LetGoOfRequest() {
   if (uploader_) {
     const v8::HandleScope handle_scope(isolate_);
     const v8::Context::Scope context_scope(context_.Get(isolate_));
@@ -672,8 +682,6 @@ void FetchLoader::Cancel() {
     consumer->SignalErrorLater();
     consumer_.Clear();
   }
-  // Destroys this.
-  controller_->Cancel();
 }
 
 }  // namespace mitto

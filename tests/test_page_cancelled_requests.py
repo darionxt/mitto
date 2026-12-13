@@ -13,12 +13,18 @@ body that has all come reaches that cache whole depends on whether its write has
 request go, as it does in Chrome on Windows, and a case whose body has all come leaves that cache out. Chrome for
 Testing recorded the cases on macOS, whose cache backend can end such a write at once, as the one in memory does.
 
+The request that the page lets go has an entry of its own. fetch()'s abort and XMLHttpRequest's go through Blink's
+ThreadableLoader::Cancel(), which makes the type of the request's response an error, so its entry shows no status and
+no content type, and leaves the loader's cancel to a later task: an end that had come by then gives the entry the sizes
+of the whole body, and a body still coming gives it none (PageRequests::FailAndCancelLater()).
+
 A local server stands for the page's origin and records each request, and in some cases holds the second half of the
 body until the test lets it go. Such a response says Connection: close, so that //net closes the connection of the
 request that the page let go, which the server sees. tests/data/cancelled_requests_cases.json keeps what headless
 Chrome for Testing 157.0.8103.79 gave for each case, each in a profile of its own, through the same server and scripts:
-the status the page saw, how many of the requests the client cut off, the text of a later fetch() of the URL and its
-resource entry, and how many requests reached the server.
+the status the page saw, how many of the requests the client cut off, the text of a later fetch() of the URL, the
+resource entries of the request that the page let go and of the later fetch(), and how many requests reached the
+server.
 """
 
 import json
@@ -67,13 +73,13 @@ window.xhrHead = (url) => new Promise((resolve) => {
 });
 </script>"""
 
-# The later fetch()'s resource entry, which says whether the HTTP cache answered it: its path, initiatorType,
-# transferSize, encodedBodySize, decodedBodySize, responseStatus and deliveryType.
-_LATER_ENTRY = """new Promise((resolve) => setTimeout(resolve, 300)).then(() => {
-  const e = performance.getEntriesByType('resource').filter((e) => e.name.startsWith('http')).at(-1);
-  return [new URL(e.name).pathname, e.initiatorType, e.transferSize, e.encodedBodySize, e.decodedBodySize,
-          e.responseStatus, e.deliveryType];
-})"""
+# The resource entries of the URL, in the order of their start: that of the request that the page let go, and that of
+# the later fetch(), which says whether the HTTP cache answered it. Each as its initiatorType, transferSize,
+# encodedBodySize, decodedBodySize, responseStatus, contentType and deliveryType.
+_ENTRIES = f"""new Promise((resolve) => setTimeout(resolve, 300)).then(() => performance.getEntriesByType('resource')
+  .filter((e) => e.name.startsWith('http') && new URL(e.name).pathname === '{_PATH}')
+  .map((e) => [e.initiatorType, e.transferSize, e.encodedBodySize, e.decodedBodySize, e.responseStatus, e.contentType,
+               e.deliveryType]))"""
 
 
 @dataclass(frozen=True)
@@ -104,7 +110,7 @@ def run_case(
 
     The page lets the request go once its response has come. When the server holds the rest of the body, the test
     waits for the client to close the connection, or for TIMEOUT_SECONDS, and lets the body go. Then the page fetches
-    the URL again.
+    the URL again, and gives the entries of both requests.
     """
     hold = threading.Event()
     held = case.timing == "held"
@@ -125,7 +131,7 @@ def run_case(
     finally:
         hold.set()
     result["text"] = evaluate(f"fetch('{_PATH}').then((response) => response.text())")
-    result["later_entry"] = evaluate(_LATER_ENTRY)
+    result["entries"] = evaluate(_ENTRIES)
     result["requests"] = sum(requested == _PATH for requested, _ in server.requests)
     return result
 
@@ -154,7 +160,7 @@ def session(native_library: Any, request: pytest.FixtureRequest, tmp_path: Path)
 @pytest.mark.parametrize(
     ("session", "case"), _RUNS, ids=[f"{cache}-{case.id}" for cache, case in _RUNS], indirect=["session"]
 )
-def test_a_request_that_the_page_lets_go_leaves_the_cache_as_chrome_leaves_it(
+def test_a_request_that_the_page_lets_go_leaves_its_entry_and_the_cache_as_chrome_does(
     session: mitto.Session, server: RecordingServer, case: Case
 ) -> None:
     pages: list[Any] = []

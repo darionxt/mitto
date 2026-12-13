@@ -21,6 +21,7 @@
 #include "base/functional/callback.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/scoped_refptr.h"
+#include "base/memory/weak_ptr.h"
 #include "base/synchronization/waitable_event.h"
 #include "base/time/time.h"
 #include "mitto/page/page_reporter.h"
@@ -216,8 +217,17 @@ class PageRequests {
   // Tells the Session that request `number` is no longer wanted. Its client
   // hears nothing more of it.
   void Cancel(uint64_t number);
-  // The same for every request that has a client, as when a worker ends.
+  // The same for every request that has a client, or waits to be cancelled,
+  // as when a worker ends.
   void CancelAll();
+  // Lets request `number` go as Blink's ThreadableLoader::Cancel() lets a
+  // fetch() or an XMLHttpRequest go: its client hears nothing more of it, its
+  // response counts as an error's in its entry, and the Session hears of its
+  // cancel from a task after what the Session has sent meanwhile, as Blink's
+  // ResourceLoader::ScheduleCancel() cancels the loader of a resource that has
+  // lost its last client. An end that comes first ends it, with the sizes of
+  // its body in its entry.
+  void FailAndCancelLater(uint64_t number);
 
   // Lets keepalive request `number` go on without its client, which hears
   // nothing more of it, and without its document, which is going and adds no
@@ -275,7 +285,8 @@ class PageRequests {
   // Page may have let it go.
   bool IsOpen(uint64_t number) const { return open_.contains(number); }
   // Cancels each request of `context`, as when the back/forward cache drops
-  // its window, which hears nothing more of them.
+  // its window, which hears nothing more of them, and each that waits to be
+  // cancelled.
   void CancelAllOf(const ExecutionContext& context);
 
   // What the Session sends.
@@ -321,6 +332,11 @@ class PageRequests {
     bool entry_only_if_failed = false;
     // Whether its entry counts none of the body (CountNoBodyInEntry()).
     bool counts_no_body = false;
+    // Whether its loader failed its response, as ThreadableLoader's
+    // DispatchDidFail() makes the type of a resource's response an error
+    // (FailAndCancelLater()), until a response that starts after that takes
+    // its place, as Resource::ResponseReceived() sets it.
+    bool response_failed = false;
     std::optional<PageResponseStarted> response;
     uint64_t decoded_body_size = 0;
     // The window or worker that asked, whose timeline gets the entry while it
@@ -387,6 +403,9 @@ class PageRequests {
     // Whether its body takes credit as it comes, with no client: a keepalive
     // request that window.stop() let go of.
     bool drains = false;
+    // Whether it has no client and waits for the task that cancels it
+    // (FailAndCancelLater()).
+    bool cancels_later = false;
   };
 
   // What the Session sent of a request of a frozen window.
@@ -449,6 +468,7 @@ class PageRequests {
   AgentClusterRecorder agent_cluster_recorder_;
   AgentClusterRegistrar agent_cluster_registrar_;
   bool navigation_seen_ = false;
+  base::WeakPtrFactory<PageRequests> weak_factory_{this};
 };
 
 }  // namespace mitto

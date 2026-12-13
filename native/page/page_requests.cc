@@ -10,6 +10,7 @@
 #include "base/check.h"
 #include "base/check_op.h"
 #include "base/functional/bind.h"
+#include "base/location.h"
 #include "base/memory/ref_counted.h"
 #include "base/memory/stack_allocated.h"
 #include "base/notreached.h"
@@ -19,9 +20,11 @@
 #include "base/strings/utf_string_conversions.h"
 #include "base/synchronization/lock.h"
 #include "base/synchronization/waitable_event.h"
+#include "base/task/single_thread_task_runner.h"
 #include "base/thread_annotations.h"
 #include "mitto/dom/dedicated_worker_global_scope.h"
 #include "mitto/dom/dedicated_worker_messaging.h"
+#include "mitto/dom/event_loop.h"
 #include "mitto/dom/execution_context.h"
 #include "mitto/dom/performance.h"
 #include "mitto/dom/window.h"
@@ -421,9 +424,11 @@ void PageRequests::StartSynchronous(
 
 void PageRequests::Cancel(uint64_t number) {
   const auto found = open_.find(number);
-  if (found == open_.end() || !found->second.client) {
+  if (found == open_.end() ||
+      (!found->second.client && !found->second.cancels_later)) {
     return;
   }
+  found->second.cancels_later = false;
   // ResourceFetcher::HandleLoaderError() adds the entry of a request that the
   // page let go, as of now, but for a worker's script, whose worker never
   // loads it and so gets none, even if the Session has finished the response.
@@ -444,13 +449,36 @@ void PageRequests::Cancel(uint64_t number) {
 void PageRequests::CancelAll() {
   std::vector<uint64_t> numbers;
   for (const auto& [number, open] : open_) {
-    if (open.client) {
+    if (open.client || open.cancels_later) {
       numbers.push_back(number);
     }
   }
   for (const uint64_t number : numbers) {
     Cancel(number);
   }
+}
+
+void PageRequests::FailAndCancelLater(uint64_t number) {
+  const auto found = open_.find(number);
+  if (found == open_.end() || !found->second.client) {
+    return;
+  }
+  Open& open = found->second;
+  open.client = nullptr;
+  open.cancels_later = true;
+  if (open.timed) {
+    open.timed->response_failed = true;
+  }
+  // The networking queue, which the Session's messages come on, so that what
+  // came before the cancel goes first, as the messages of Blink's loader do
+  // before the cancel timer that ScheduleCancel() starts.
+  EventLoop* const event_loop = EventLoop::Get();
+  CHECK(event_loop);
+  event_loop->TaskRunner(TaskType::kNetworking)
+      ->PostTask(FROM_HERE, base::BindOnce(&PageRequests::Cancel,
+                                           weak_factory_.GetWeakPtr(), number));
+  // What waited of it goes nowhere, but for its body's size and its end.
+  DeliverHeld(number);
 }
 
 void PageRequests::Hint(const PageNetworkHint& hint) {
@@ -528,6 +556,13 @@ void PageRequests::AddResourceTiming(Timed& timed,
       timed.response ? &*timed.response : nullptr;
   ResourceTimingInfo info = CreateResourceTimingInfo(
       timed.start_time, std::move(timed.url), response, response_end);
+  // An error's response is not CORS same-origin, so Blink's
+  // CreateResourceTimingInfo() gives none of its status, type and coding.
+  if (timed.response_failed) {
+    info.response_status = 0;
+    info.content_type.clear();
+    info.content_encoding.clear();
+  }
   if (response) {
     if (info.allow_timing_details) {
       info.last_redirect_end_time = TicksOf(response->last_redirect_end);
@@ -700,7 +735,7 @@ bool PageRequests::IsLoading(const ExecutionContext& context) const {
 void PageRequests::CancelAllOf(const ExecutionContext& context) {
   std::vector<uint64_t> numbers;
   for (const auto& [number, open] : open_) {
-    if (open.client && open.timed &&
+    if ((open.client || open.cancels_later) && open.timed &&
         open.timed->execution_context == &context) {
       numbers.push_back(number);
     }
@@ -950,6 +985,7 @@ void PageRequests::ProcessResponseStarted(const PageResponseStarted& response) {
     // WillFollowRedirect() cancels it, so its entry tells nothing of it.
     if (open->timed->follows_redirects || !IsRedirect(response)) {
       open->timed->response = response;
+      open->timed->response_failed = false;
     }
     // WorkerMainScriptLoader starts once the browser hands the response over.
     // Chrome's starts once the worker's thread has, which often puts a small
@@ -987,6 +1023,11 @@ void PageRequests::ProcessResponseBody(PageResponseBody body, bool held) {
                               " than the Page has given credit for"}));
     return;
   }
+  // One that waits to be cancelled has kept its entry, whose decoded size
+  // counts what comes until then, as the network service counts it.
+  if (open->timed) {
+    open->timed->decoded_body_size += body.bytes.size();
+  }
   if (!open->client) {
     // Cancelled: the Session needs no credit for what it sent meanwhile,
     // but a request that goes on without its client reads on.
@@ -994,9 +1035,6 @@ void PageRequests::ProcessResponseBody(PageResponseBody body, bool held) {
       SendCredit(body.number, body.bytes.size());
     }
     return;
-  }
-  if (open->timed) {
-    open->timed->decoded_body_size += body.bytes.size();
   }
   if (!held) {
     open->untaken += body.bytes.size();
