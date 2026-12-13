@@ -24,6 +24,7 @@
 //
 // Copyright 2012 The Chromium Authors
 // Copyright 2013 The Chromium Authors
+// Copyright 2014 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -34,6 +35,8 @@
 // Upstream: third_party/blink/renderer/core/page/create_window.cc
 // Upstream: content/browser/web_contents/web_contents_impl.cc
 // Upstream: content/renderer/render_frame_impl.cc
+// Upstream: content/browser/renderer_host/render_frame_host_impl.cc
+// Upstream: content/browser/renderer_host/navigation_request.cc
 
 #ifndef MITTO_DOM_CREATE_WINDOW_H_
 #define MITTO_DOM_CREATE_WINDOW_H_

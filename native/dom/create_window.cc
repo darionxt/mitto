@@ -24,12 +24,15 @@
 //
 // Copyright 2012 The Chromium Authors
 // Copyright 2013 The Chromium Authors
+// Copyright 2014 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
 // Upstream: third_party/blink/renderer/core/page/create_window.cc
 // Upstream: content/browser/web_contents/web_contents_impl.cc
 // Upstream: content/renderer/render_frame_impl.cc
+// Upstream: content/browser/renderer_host/render_frame_host_impl.cc
+// Upstream: content/browser/renderer_host/navigation_request.cc
 
 #include "mitto/dom/create_window.h"
 
@@ -215,8 +218,19 @@ Frame* CreateNewWindow(Frame& opener_frame,
   // that noopener asks for, though its renderer copied its sessionStorage.
   const bool credentialless =
       opener_frame.DomWindow()->GetDocument().InCredentiallessPartition();
-  params.opener_suppressed = features.noopener || credentialless;
-  if (credentialless) {
+  // And CoopSuppressOpener(): one that a document opens which is not of the
+  // origin of its top-level document, whose COOP is "same-origin".
+  // IsOpenerSameOriginFrame() compares the two origins, opaque ones by their
+  // nonces.
+  const Document& top_document = opener_frame.Top().DomWindow()->GetDocument();
+  const bool same_origin_with_top =
+      opener_frame.DomWindow()->GetSecurityOrigin() ==
+      opener_frame.Top().DomWindow()->GetSecurityOrigin();
+  const bool coop_suppressed =
+      top_document.CoopSuppressesOpeners() && !same_origin_with_top;
+  params.opener_suppressed =
+      features.noopener || credentialless || coop_suppressed;
+  if (credentialless || coop_suppressed) {
     params.name.clear();
   }
   // A window that Chrome's browser opens for no opener is a tab or a popup
@@ -231,6 +245,15 @@ Frame* CreateNewWindow(Frame& opener_frame,
   Frame* const frame = opener_frame.CreateNewWindow(params);
   if (!frame) {
     opener_frame.AddBlockedPopup();
+    return nullptr;
+  }
+  // The initial about:blank of a window with an opener takes the opener's
+  // policy container, whose COOP is its top-level document's where the
+  // opener is of the same origin (NavigationRequest), and the default
+  // otherwise.
+  if (!params.opener_suppressed) {
+    frame->DomWindow()->GetDocument().SetCoopSuppressesOpeners(
+        same_origin_with_top && top_document.CoopSuppressesOpeners());
   }
   return frame;
 }

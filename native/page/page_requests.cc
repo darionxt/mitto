@@ -908,6 +908,16 @@ void PageRequests::OnIsolation(const PageIsolation& isolation) {
          "the Session has not refused, after its agent cluster request"}));
     return;
   }
+  // Only a top-level document has an opener policy, and only its window
+  // goes into a browsing context group of its own.
+  if (open->frame_browsing_instance &&
+      (isolation.opener_policy != PageOpenerPolicy::kUnsafeNone ||
+       isolation.flags != 0)) {
+    refuse_.Run(base::StrCat({"an opener policy of request ",
+                              base::NumberToString(isolation.navigation),
+                              ", a frame's navigation"}));
+    return;
+  }
   open->isolation_said = true;
   if (open->client) {
     open->client->OnIsolation(isolation);

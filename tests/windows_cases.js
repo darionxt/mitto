@@ -120,6 +120,54 @@ const namedFrame = async () => {
   await new Promise((resolve) => { frame.onload = resolve; document.body.append(frame); });
   return {loaded: new Promise((resolve) => { frame.onload = resolve; })};
 };
+// What a window of the case posted to /told, as it can tell no opener, or null if none did in time.
+const heard = async () => JSON.parse(await (await fetch(`${A}/told?c=${encodeURIComponent(C)}`)).text());
+const tell = (seen) => fetch(`${A}/told?c=${encodeURIComponent(C)}`, {method: 'POST', mode: 'no-cors', body: JSON.stringify(seen)});
+// What `read` gives once it holds, or once three seconds have passed.
+const until = async (read) => {
+  for (let tries = 0; tries < 60 && !read(); tries++) await wait(50);
+  return read();
+};
+// A frame in a sandbox of `tokens` opens a window of `url`, and tells the case's window what open() gave and whether the
+// window reads closed, at once and once it is closed or three seconds have passed.
+const boxedOpen = (tokens, url) => {
+  const frame = document.createElement('iframe');
+  frame.sandbox = tokens;
+  frame.srcdoc = `<script>(async () => {
+    const w = open(${JSON.stringify(url)});
+    const at = w === null ? 'null' : w.closed;
+    for (let tries = 0; w && tries < 60 && !w.closed; tries++) await new Promise((resolve) => setTimeout(resolve, 50));
+    parent.postMessage({kind: 'boxed', gave: w === null ? 'null' : 'a window', at, later: w === null ? 'null' : w.closed}, '*');
+  })();<\/script>`;
+  document.body.append(frame);
+};
+const noteBoxed = async () => {
+  const boxed = (await message('boxed')).data;
+  note('open gave', boxed.gave);
+  note('closed at once', boxed.at);
+  note('closed later', boxed.later);
+};
+// Chrome's browser reloads a top-level error page of a GET a second after it commits, and five seconds after that
+// reload's: the case waits two seconds, so that its record holds the first reload's request and never the second's.
+const settleErrorPage = () => wait(2000);
+// A window that the case opens and that a policy cuts from it: what open() gave, what the window sees, and its closed.
+const cut = async (url, target = 'w') => {
+  const w = open(url, target);
+  note('open gave', w === null ? 'null' : 'a window');
+  note('closed at once', w?.closed);
+  noteFacts('popup', (await heard())?.facts ?? {told: 'nothing'});
+  note('closed later', await until(() => w.closed));
+  return w;
+};
+// A window that the case opens and keeps, which tells it what it sees.
+const kept = async (url, target = 'w') => {
+  const w = open(url, target);
+  const ready = await message('ready');
+  note('source is it', ready.source === w);
+  noteFacts('popup', ready.data.facts);
+  note('closed', w.closed);
+  return w;
+};
 
 const CASES = {
   async 'tab'() {
@@ -602,6 +650,150 @@ const CASES = {
     },
     async () => {},
   ],
+  // Cross-Origin-Opener-Policy: a case named "coop VALUE ..." runs in a page with that policy. A window whose first
+  // document's response has a policy that its opener's does not allow loses its opener, its name and its handle, which
+  // reads closed; one that a frame of another origin than a same-origin page opens has no opener from the start.
+  async 'coop same-origin kept'() {
+    await kept(popup(A, '&coop=same-origin'));
+  },
+  async 'coop same-origin cross'() {
+    await cut(popup(B, '&tell=1'));
+  },
+  async 'coop same-origin unsafe-none'() {
+    await cut(popup(A, '&tell=1'));
+  },
+  async 'coop same-origin coep kept'() {
+    await kept(popup(A, '&coop=same-origin&coep=require-corp'));
+  },
+  async 'coop same-origin coep mismatch'() {
+    await cut(popup(A, '&coop=same-origin&tell=1'));
+  },
+  async 'coop same-origin frame opens'() {
+    // Whether the window, which Chrome's browser opens with no opener, has a copy of the sessionStorage all the same.
+    sessionStorage.setItem('x', 'opener');
+    const frame = document.createElement('iframe');
+    frame.src = `${B}/p?c=${encodeURIComponent(C)}&coopopens=1`;
+    document.body.append(frame);
+    note('open gave', (await message('opened')).data.gave);
+    noteFacts('popup', (await heard())?.facts ?? {told: 'nothing'});
+  },
+  async 'coop same-origin-allow-popups kept'() {
+    await kept(popup(A));
+  },
+  async 'coop same-origin-allow-popups strict'() {
+    await cut(popup(A, '&coop=same-origin&tell=1'));
+  },
+  async 'coop noopener-allow-popups'() {
+    // Kept on its first document, then cut as it goes to a page of the same policy.
+    const w = await kept(popup(A));
+    w.postMessage({kind: 'go', to: popup(A, '&coop=noopener-allow-popups&tell=1')}, '*');
+    noteFacts('popup then', (await heard())?.facts ?? {told: 'nothing'});
+    note('closed later', await until(() => w.closed));
+  },
+  async 'popup coop'() {
+    await cut(popup(A, '&coop=same-origin&tell=1'));
+  },
+  async 'opener moves coop'() {
+    // A window that the case's window opened opens one, then goes to a page whose policy cuts it from both.
+    const w = open(popup(A, '&opens=1'), 'w');
+    note('it opened', (await message('ready')).data.opened);
+    w.postMessage({kind: 'go', to: popup(A, '&coop=same-origin&tell=1')}, '*');
+    noteFacts('popup then', (await heard())?.facts ?? {told: 'nothing'});
+    note('closed later', await until(() => w.closed));
+    channel().postMessage({kind: 'ask'});
+    noteFacts('grandchild', (await said('answer')).facts);
+  },
+  async 'redirect coop'() {
+    // Its redirect has the policy that its last response has not.
+    await cut(`${A}/go?c=${encodeURIComponent(C)}&coop=same-origin&to=${encodeURIComponent(popup(A, '&tell=1'))}`);
+  },
+  async 'report-only coop'() {
+    await kept(popup(A, '&coopro=same-origin'));
+  },
+  async 'coop same-origin error page'() {
+    // A window that it keeps goes to a URL whose response never comes.
+    const w = await kept(popup(A, '&coop=same-origin'));
+    w.postMessage({kind: 'go', to: `${A}/drop`}, '*');
+    note('closed after the error', await until(() => w.closed));
+  },
+  async 'popup error page'() {
+    // As the case before, of no policy: the window's error page is another origin's, and the window stays.
+    const w = await kept(popup(A));
+    w.postMessage({kind: 'go', to: `${A}/drop`}, '*');
+    note('went away', await until(() => {
+      try {
+        return w.document === null;
+      } catch {
+        return true;
+      }
+    }));
+    note('closed after the error', w.closed);
+  },
+  async 'sandboxed coop'() {
+    boxedOpen('allow-scripts allow-popups', popup(A, '&coop=same-origin&tell=1'));
+    await noteBoxed();
+    await settleErrorPage();
+  },
+  async 'sandboxed coop escape'() {
+    boxedOpen('allow-scripts allow-popups allow-popups-to-escape-sandbox', popup(A, '&coop=same-origin&tell=1'));
+    await noteBoxed();
+    noteFacts('popup', (await heard())?.facts ?? {told: 'nothing'});
+  },
+  async 'sandboxed coop same-origin downloads'() {
+    // A sandbox that neither makes the origin opaque nor withholds downloads.
+    boxedOpen('allow-scripts allow-popups allow-same-origin allow-downloads', popup(A, '&coop=same-origin&tell=1'));
+    await noteBoxed();
+    await settleErrorPage();
+  },
+  async 'coop same-origin noopener named'() {
+    const ready = said('ready');
+    note('open gave', open(popup(A, '&channel=1'), 'w', 'noopener'));
+    noteFacts('popup', (await ready).facts);
+  },
+  async 'coop same-origin lookup'() {
+    // The window that a policy cut takes its name again, which the case's window does not find.
+    const w = await cut(popup(A, '&tell=1&rename=w'));
+    const again = open('', 'w');
+    note('found', again === w ? 'the cut window' : 'another window');
+    try {
+      note('found url', again.location.href);
+    } catch (error) {
+      note('found url', told(error));
+    }
+    again.close();
+  },
+  // The case's own window goes to a page of a policy and back.
+  'own name coop': [
+    async () => {
+      // After the load event, which a navigation during it would replace the entry of.
+      await task();
+      name = 'x';
+      return `${A}/p?c=${encodeURIComponent(C)}&coop=same-origin&report=1`;
+    },
+    async () => {
+      noteFacts('there', (await heard())?.facts ?? {told: 'nothing'});
+      note('name back', JSON.stringify(name));
+    },
+  ],
+  'coop same-origin own name': [
+    async () => {
+      // After the load event, which a navigation during it would replace the entry of.
+      await task();
+      name = 'x';
+      return `${A}/p?c=${encodeURIComponent(C)}&coop=same-origin&report=1`;
+    },
+    async () => {
+      noteFacts('there', (await heard())?.facts ?? {told: 'nothing'});
+      note('name back', JSON.stringify(name));
+    },
+  ],
+  // The case's window, whose window a policy cut, goes away and back: the cache keeps it, as nothing related is open.
+  'bfcache coop': [
+    async () => {
+      await cut(popup(A, '&coop=same-origin&tell=1'));
+    },
+    async () => {},
+  ],
 };
 
 // The window that a case opens: it tells its opener, or the page's origin's channel, what it sees, and answers.
@@ -665,6 +857,7 @@ const POPUP = async () => {
       reply({kind: 'disowned', value: String(opener)});
     } else if (kind === 'opener') reply({kind: 'opener', value: opener === null ? 'null' : 'set'});
     else if (kind === 'close') close();
+    else if (kind === 'go') location.href = event.data.to;
   });
   let grandchild;
   if (query.get('opens')) grandchild = open(`${A}/p?grandchild=1&c=${encodeURIComponent(C)}`, '', 'popup') === null ? 'null' : 'a window';
@@ -681,13 +874,25 @@ const POPUP = async () => {
     if (w.location.pathname !== '/case') w.close();
   }
   const seen = {kind: 'ready', facts: facts(), opened: grandchild, found};
-  if (query.get('channel')) channel().postMessage(seen);
+  // A window whose opener a policy may have cut tells the server, and takes the name that its query asks for after.
+  if (query.get('rename')) name = query.get('rename');
+  if (query.get('tell')) tell(seen);
+  else if (query.get('channel')) channel().postMessage(seen);
   else opener.postMessage(seen, '*');
   if (query.get('self')) close();
 };
 
 // A plain window's page: a frame that finds the case's window by name, or a window that an opened window opened.
-const PLAIN = () => {
+const PLAIN = async () => {
+  if (query.get('coopopens')) {
+    const w = open(popup(A, '&tell=1'), 'w');
+    parent.postMessage({kind: 'opened', gave: w === null ? 'null' : 'a window'}, '*');
+  }
+  // The case's own window on a page of a policy, which tells the server what it sees and goes back.
+  if (query.get('report')) {
+    await tell({facts: facts()});
+    setTimeout(() => history.back(), 100);
+  }
   if (query.get('mover')) {
     try {
       top.location.href = `${B}/popup?c=${encodeURIComponent(C)}&moved=1`;
@@ -707,16 +912,16 @@ const PLAIN = () => {
   }
 };
 
-// Runs the steps of a case from `step` on, and leaves for /back after each but the last, with what the case saw kept in
-// sessionStorage, which the page has again whether the cache restores it or it loads anew.
+// Runs the steps of a case from `step` on, and leaves for /back, or the URL that the step gives, after each but the last,
+// with what the case saw kept in sessionStorage, which the page has again whether the cache restores it or it loads anew.
 const runSteps = async (steps, step) => {
   for (; step < steps.length; step++) {
-    await steps[step]();
+    const away = await steps[step]();
     if (step === steps.length - 1) break;
     sessionStorage.setItem('log', JSON.stringify(LOG));
     sessionStorage.setItem('step', String(step + 1));
     const back = new Promise((resolve) => addEventListener('pageshow', (event) => event.persisted && resolve(), {once: true}));
-    location.href = `${A}/back`;
+    location.href = away ?? `${A}/back`;
     await back;
     note('back', 'restored');
   }

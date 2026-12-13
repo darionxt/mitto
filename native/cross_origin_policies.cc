@@ -2,6 +2,7 @@
 // Copyright 2019 The Chromium Authors
 // Copyright 2024 The Chromium Authors
 // Copyright 2014 The Chromium Authors
+// Copyright 2013 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 
@@ -236,6 +237,61 @@ bool IgnoresCoop(const GURL& url, const PolicyHeaders& headers) {
   return coop.value != CrossOriginOpenerPolicyValue::kUnsafeNone ||
          coop.report_only_value != CrossOriginOpenerPolicyValue::kUnsafeNone ||
          coop.reporting_endpoint || coop.report_only_reporting_endpoint;
+}
+
+bool ShouldSwapBrowsingInstanceForCrossOriginOpenerPolicy(
+    CrossOriginOpenerPolicyValue initiator_coop,
+    const url::Origin& initiator_origin,
+    bool is_navigation_from_initial_empty_document,
+    CrossOriginOpenerPolicyValue destination_coop,
+    const url::Origin& destination_origin) {
+  switch (initiator_coop) {
+    case CrossOriginOpenerPolicyValue::kUnsafeNone:
+      return destination_coop != CrossOriginOpenerPolicyValue::kUnsafeNone;
+    // "same-origin-allow-popups" stays in the browsing context group despite
+    // a COOP mismatch during the first navigation of the popup.
+    case CrossOriginOpenerPolicyValue::kSameOriginAllowPopups:
+      switch (destination_coop) {
+        case CrossOriginOpenerPolicyValue::kUnsafeNone:
+          return !is_navigation_from_initial_empty_document;
+        case CrossOriginOpenerPolicyValue::kSameOriginAllowPopups:
+          return !initiator_origin.IsSameOriginWith(destination_origin);
+        case CrossOriginOpenerPolicyValue::kSameOrigin:
+        case CrossOriginOpenerPolicyValue::kSameOriginPlusCoep:
+        case CrossOriginOpenerPolicyValue::kNoopenerAllowPopups:
+          return true;
+      }
+    case CrossOriginOpenerPolicyValue::kNoopenerAllowPopups:
+      switch (destination_coop) {
+        case CrossOriginOpenerPolicyValue::kUnsafeNone:
+          return false;
+        case CrossOriginOpenerPolicyValue::kNoopenerAllowPopups:
+          return is_navigation_from_initial_empty_document ||
+                 !initiator_origin.IsSameOriginWith(destination_origin);
+        case CrossOriginOpenerPolicyValue::kSameOriginAllowPopups:
+        case CrossOriginOpenerPolicyValue::kSameOrigin:
+        case CrossOriginOpenerPolicyValue::kSameOriginPlusCoep:
+          return true;
+      }
+    // "same-origin" requires that both policies and origins match.
+    case CrossOriginOpenerPolicyValue::kSameOrigin:
+    case CrossOriginOpenerPolicyValue::kSameOriginPlusCoep:
+      return initiator_coop != destination_coop ||
+             !initiator_origin.IsSameOriginWith(destination_origin);
+  }
+}
+
+bool CoopSuppressOpener(CrossOriginOpenerPolicyValue top_coop,
+                        bool is_opener_same_origin_frame) {
+  switch (top_coop) {
+    case CrossOriginOpenerPolicyValue::kUnsafeNone:
+    case CrossOriginOpenerPolicyValue::kSameOriginAllowPopups:
+    case CrossOriginOpenerPolicyValue::kNoopenerAllowPopups:
+      return false;
+    case CrossOriginOpenerPolicyValue::kSameOrigin:
+    case CrossOriginOpenerPolicyValue::kSameOriginPlusCoep:
+      return !is_opener_same_origin_frame;
+  }
 }
 
 NavigationDocumentIsolationPolicy NavigationDocumentIsolationPolicyOf(

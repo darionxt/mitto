@@ -857,6 +857,16 @@ class Document : public Node {
   void SetEmbedderPolicyIsolates(bool isolates) {
     embedder_policy_isolates_ = isolates;
   }
+  // For a top-level document: whether its Cross-Origin-Opener-Policy, as its
+  // policy container holds it, is "same-origin", with COEP or not, under which
+  // Chrome's browser opens a window that a document of another origin of its
+  // page opens with no opener (CoopSuppressOpener()): its response's, as the
+  // Session said with message 300, or for a window's initial about:blank its
+  // opener's.
+  bool CoopSuppressesOpeners() const { return coop_suppresses_openers_; }
+  void SetCoopSuppressesOpeners(bool suppresses) {
+    coop_suppresses_openers_ = suppresses;
+  }
   // Whether the document is credentialless, as its policy container's
   // is_credentialless says, which Chrome's browser fixes as its navigation
   // starts: its frame's element is credentialless, or its parent's document
@@ -1474,6 +1484,7 @@ class Document : public Node {
   FetchReferrerPolicy policy_container_referrer_policy_ =
       FetchReferrerPolicy::kDefault;
   bool embedder_policy_isolates_ = false;
+  bool coop_suppresses_openers_ = false;
   bool credentialless_ = false;
   bool credentialless_partition_ = false;
   mutable std::optional<base::UnguessableToken> credentialless_nonce_;

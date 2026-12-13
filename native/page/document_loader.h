@@ -97,6 +97,11 @@ class DocumentLoader final : public PageRequests::Client,
   // the document's loader keeps the form's POST for, as Blink's DocumentLoader
   // takes its http_method_ from the browser.
   bool posted() const { return posted_; }
+  // Whether the Session said that the response takes the window into a
+  // browsing context group of its own for its COOP, which the frame's pick of
+  // a browsing instance and its commit read, as Chrome's
+  // BrowsingContextGroupSwap::kCoopSwap.
+  bool coop_swap() const { return coop_swap_; }
   void SetNumber(uint64_t number) { number_ = number; }
   // The navigation's start, as the frame took it when it began the
   // navigation, before the Session heard of it, as RenderFrameImpl takes the
@@ -247,6 +252,12 @@ class DocumentLoader final : public PageRequests::Client,
   PermissionsPolicyHeaders policy_headers_;
   // Whether its embedder policy is compatible with cross-origin isolation.
   bool embedder_policy_isolates_ = false;
+  // Whether the response's COOP, a top-level document's, is "same-origin",
+  // with COEP or not (Document::CoopSuppressesOpeners()), and whether it, or a
+  // response before it, takes the window into a browsing context group of its
+  // own, as the Session said with message 300.
+  bool coop_suppresses_openers_ = false;
+  bool coop_swap_ = false;
 
   GURL url_;
   cppgc::Persistent<Document> document_;

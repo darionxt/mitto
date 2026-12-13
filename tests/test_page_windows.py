@@ -10,6 +10,7 @@ the cases of tests/windows_cases.js. Each test goes through both APIs, and needs
 beside it, as CI's native job installs it on every Host.
 """
 
+import json
 import time
 import urllib.parse
 from collections.abc import Callable, Iterator
@@ -83,8 +84,14 @@ def _until[T](read: Callable[[], T], wanted: Callable[[T], bool], seconds: float
 # HTTP or HTTPS (docs/persona.md, "What a Page of each Persona turns on and off", "Unload's deprecation"): the window of
 # localhost refuses its unload listener too, as Chrome does with that seed.
 _PERSONA_CONSOLE = {
-    case: ["Permissions policy violation: unload is not allowed in this document."] for case in ("cross", "link cross")
+    case: ["Permissions policy violation: unload is not allowed in this document."]
+    for case in ("cross", "link cross", "coop same-origin cross")
 }
+
+# Known Gaps (docs/runtime.md): a Page writes none of the console warnings of report-only COOP's access monitors,
+# which Chrome writes as a window reads the closed of one that the policy would have put in another browsing context
+# group, or calls its postMessage().
+_GAP_CONSOLE = {"report-only coop": ["Permissions policy violation: unload is not allowed in this document."]}
 
 
 # The cases that Chrome ran with its pop-up blocker on, as a Session has it by default, and the others.
@@ -107,7 +114,8 @@ def test_a_link_or_a_form_opens_no_window_where_the_pop_up_blocker_refuses_it(
 def _check_case(server: WindowsServer, session: mitto.Session, case: str) -> None:
     """Run case `case` of tests/windows_cases.js in a Page of `session`, and check what it saw, the requests of its
     windows' pages and the console against Chrome's record."""
-    expected = {**_RECORD[case], "console": _PERSONA_CONSOLE.get(case, _RECORD[case]["console"])}
+    console = _PERSONA_CONSOLE.get(case, _GAP_CONSOLE.get(case, _RECORD[case]["console"]))
+    expected = {**_RECORD[case], "console": console}
 
     with _open_page(session, f"{server.url}/case?c={urllib.parse.quote(case, safe='=:')}") as page:
         log = server.wait_for_result(case, TIMEOUT_SECONDS)
@@ -219,6 +227,41 @@ def test_a_popup_that_a_sandboxed_frame_opens_with_no_opener_and_no_url_is_in_it
         assert frames == 1
         assert storage.endswith("The document is sandboxed and lacks the 'allow-same-origin' flag.")
         assert page.evaluate("1") == 1
+
+
+@pytest.mark.parametrize(
+    "tokens",
+    [
+        pytest.param("allow-scripts allow-popups", id="opaque-origin"),
+        # A sandbox that neither makes the origin opaque nor withholds downloads, which message 340 tells of all the same.
+        pytest.param("allow-scripts allow-popups allow-same-origin allow-downloads", id="same-origin-downloads"),
+    ],
+)
+def test_a_popup_in_its_opener_s_sandbox_never_runs_a_page_whose_opener_policy_is_not_unsafe_none(
+    server: WindowsServer, session: mitto.Session, tokens: str
+) -> None:
+    case = f"sandbox {tokens}"
+    url = f"{server.url}/popup?c={urllib.parse.quote(case)}&coop=same-origin&tell=1"
+    with _open_page(session, f"{server.url}/p") as page:
+        page.evaluate(
+            "const frame = document.createElement('iframe');"
+            f" frame.sandbox = {json.dumps(tokens)};"
+            f" frame.srcdoc = `<script>open({json.dumps(url)})<\\/script>`; document.body.append(frame); undefined"
+        )
+        popup = page.wait_for_popup(timeout=TIMEOUT_SECONDS)
+
+        with pytest.raises(mitto.RequestError) as caught:
+            popup.wait_for_navigation(timeout=TIMEOUT_SECONDS)
+        kept = popup.evaluate("[location.href, document.readyState]")
+
+        assert caught.value.name == "ERR_BLOCKED_BY_RESPONSE"
+        # Chrome for Testing 157 blocked the response for both sandboxes, and the page never ran, which would have told
+        # the server what it saw. Its opener then read the window's closed as true, as Chrome's error page committed in
+        # a browsing context group of its own, where the window keeps its document (Known Gaps, docs/runtime.md).
+        assert kept == ["about:blank", "complete"]
+        assert server.take_told(case, 0.5) is None
+        assert len(server.requests[case]) == 1
+        assert popup.closed is False
 
 
 def test_a_page_that_the_back_forward_cache_takes_opens_no_window_as_it_freezes(

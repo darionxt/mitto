@@ -2219,24 +2219,42 @@ def _started_with_digests(digests: bytes, sniffed_mime_type: bytes = b"") -> byt
         ),
         pytest.param(
             _ISOLATION,
-            struct.pack("<QBB", 5, 1, 2),
+            struct.pack("<QBBBB", 5, 1, 2, 3, 1),
             "a cross-origin isolation of request 5, which is not in progress",
             id="isolation-of-no-request",
         ),
         pytest.param(
             _ISOLATION,
-            struct.pack("<QBB", 5, 4, 0),
+            struct.pack("<QBBBB", 5, 4, 0, 0, 0),
             "an isolation of the unknown kind 4",
             id="isolation-of-unknown-kind",
         ),
         pytest.param(
             _ISOLATION,
-            struct.pack("<QBB", 5, 0, 3),
+            struct.pack("<QBBBB", 5, 0, 3, 0, 0),
             "an embedder policy of the unknown kind 3",
             id="embedder-policy-of-unknown-kind",
         ),
         pytest.param(
+            _ISOLATION,
+            struct.pack("<QBBBB", 5, 0, 0, 5, 0),
+            "an opener policy of the unknown kind 5",
+            id="opener-policy-of-unknown-kind",
+        ),
+        pytest.param(
+            _ISOLATION,
+            struct.pack("<QBBBB", 5, 0, 0, 2, 2),
+            "an isolation with the unknown flags 2",
+            id="isolation-with-unknown-flags",
+        ),
+        pytest.param(
             _ISOLATION, struct.pack("<QB", 5, 1), "a cross-origin isolation of 9 bytes", id="isolation-too-short"
+        ),
+        pytest.param(
+            _ISOLATION,
+            struct.pack("<QBB", 5, 1, 0),
+            "a cross-origin isolation of 10 bytes",
+            id="isolation-without-its-opener-policy",
         ),
         pytest.param(
             _AGENT_CLUSTER_REQUEST,
@@ -2335,7 +2353,7 @@ def test_a_page_refuses_what_a_session_should_not_send_of_its_requests(
     assert session.refusal() == why
 
 
-_ISOLATION_OF_NAVIGATION = struct.pack("<QBB", 0, 0, 0)
+_ISOLATION_OF_NAVIGATION = struct.pack("<QBBBB", 0, 0, 0, 0, 0)
 _POLICY_OF_NAVIGATION = struct.pack("<QIIII", 0, 0, 0, 0, 0)
 _NOT_THE_FIRST_SAID = (
     "an agent cluster request of request 0, which is not a navigation whose response has yet to start and has said "
@@ -2734,6 +2752,29 @@ def test_the_page_s_opening_navigation_counts_for_its_response_s_origin_until_it
 
 _ERR_CONNECTION_REFUSED = -102
 _ERR_INVALID_RESPONSE = -320
+
+
+@pytest.mark.parametrize(
+    ("opener_policy", "flags"),
+    [pytest.param(2, 0, id="opener-policy"), pytest.param(0, 1, id="swap")],
+)
+def test_the_page_refuses_an_opener_policy_or_a_swap_for_a_frame_s_navigation(
+    session: _Session, opener_policy: int, flags: int
+) -> None:
+    session.start()
+    _loaded(session, _SECURE_URL)
+    asking = _run_for_request(
+        session,
+        1,
+        f"asking = document.createElement('iframe'); asking.src = '{_FRAME_ORIGIN}/asks';"
+        "document.body.append(asking); 'added'",
+    )
+    _ask_for_agent_cluster(session, asking, f"{_FRAME_ORIGIN}/asks")
+
+    # Only a top-level document has an opener policy, and only its window goes into a browsing context group of its
+    # own.
+    session.send(_ISOLATION, struct.pack("<QBBBB", asking, 0, 0, opener_policy, flags))
+    assert session.refusal() == f"an opener policy of request {asking}, a frame's navigation"
 
 
 def _add_failing_frame(session: _Session, call: int, url: str) -> int:

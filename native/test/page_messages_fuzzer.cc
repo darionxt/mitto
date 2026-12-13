@@ -450,7 +450,9 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
         case mitto::PageMessage::kWindowOpened:
           CHECK_NE(frame->window_opened.window, mitto::kNoDocument);
           CHECK_NE(frame->window_opened.opener, mitto::kNoDocument);
-          CHECK_EQ(frame->window_opened.flags & ~mitto::kWindowNoOpener, 0);
+          CHECK_EQ(frame->window_opened.flags &
+                       ~(mitto::kWindowNoOpener | mitto::kWindowSandboxed),
+                   0);
           // Read back, it is the same frame.
           CHECK_EQ(mitto::EncodeWindowOpened(frame->window_opened)
                        .substr(mitto::kFrameHeaderSize),
