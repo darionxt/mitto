@@ -421,12 +421,13 @@ const CASES = {
     note('frame there', frame.isConnected, frame.contentWindow !== null, frame.contentWindow.closed);
   },
   async 'opener closes'() {
+    const listening = said('listening');
     const w = open(popup(A, '&opens=1'));
     const ready = await message('ready');
     note('it opened', ready.data.opened);
     w.postMessage({kind: 'close'}, '*');
-    await wait(500);
-    note('closed', w.closed);
+    note('closed', await until(() => w.closed));
+    await listening;
     channel().postMessage({kind: 'ask'});
     noteFacts('grandchild', (await said('answer')).facts);
   },
@@ -730,12 +731,14 @@ const CASES = {
   async 'opener moves coop'() {
     // A window that the case's window opened opens one, then goes to a page whose policy cuts it from both, after its
     // load event, which a navigation before would replace the entry of.
+    const listening = said('listening');
     const w = open(popup(A, '&opens=1'), 'w');
     note('it opened', (await message('ready')).data.opened);
     await until(() => w.document.readyState === 'complete');
     w.postMessage({kind: 'go', to: popup(A, '&coop=same-origin&tell=1')}, '*');
     noteFacts('popup then', (await heard())?.facts ?? {told: 'nothing'});
     note('closed later', await until(() => w.closed));
+    await listening;
     channel().postMessage({kind: 'ask'});
     noteFacts('grandchild', (await said('answer')).facts);
   },
@@ -930,6 +933,8 @@ const PLAIN = async () => {
     channel().addEventListener('message', (event) => {
       if (event.data?.kind === 'ask') channel().postMessage({kind: 'answer', facts: facts()});
     });
+    // It says once it listens, which a case that asks as soon as its opener has gone waits for.
+    channel().postMessage({kind: 'listening'});
   }
 };
 
