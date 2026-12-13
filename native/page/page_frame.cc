@@ -3214,9 +3214,9 @@ std::optional<SessionHistory::ShownEntry> PageFrame::ShownEntryOf(
   if (!frame) {
     return std::nullopt;
   }
-  // The item that the frame's document is at, which an unload listener's
-  // traversal sees as that of the document that leaves, as Chrome's browser
-  // has not heard of the commit yet.
+  // The item that the frame's document is at, as the frame's last committed
+  // entry is, which a frame's traversal that committed while the history was
+  // elsewhere keeps apart from the current entry.
   if (frame->window_ && frame->window_->HasDocument()) {
     if (const HistoryItem* const item = frame->window_->CurrentHistoryItem()) {
       return SessionHistory::ShownEntry{
