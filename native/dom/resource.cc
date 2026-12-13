@@ -340,8 +340,12 @@ void Resource::AppendData(const std::string& bytes) {
 bool Resource::AppendDataFromLoader(const std::string& bytes) {
   AppendBody(bytes);
   // Only the start of the body decides, so a decoder that took it once takes
-  // it on, as BitmapImage keeps the decoder it made.
+  // it on, as BitmapImage keeps the decoder it made. An SVGImage gets nothing
+  // before the end, and Blink's MultipartImageResourceParser hands the
+  // decoders only the parts of a multipart/x-mixed-replace stream, which the
+  // Page does not split.
   if (type_ == ResourceType::kImage && mime_type_ != "image/svg+xml" &&
+      mime_type_ != "multipart/x-mixed-replace" &&
       SniffLoadingImage(body_) == LoadingImageSniff::kNoDecoder) {
     return false;
   }

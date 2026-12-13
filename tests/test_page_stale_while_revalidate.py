@@ -348,6 +348,32 @@ def test_an_image_that_the_document_takes_while_it_loads_is_revalidated_then(
     ]
 
 
+def test_an_image_that_no_decoder_takes_from_a_stale_response_sends_its_revalidation(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    # Blink's ImageResource::DecodeError() fails the image at the start of its body and ends its load through
+    # DidFinishLoading(), whose HandleLoaderFinish() schedules the revalidation that the network asked for. The image's
+    # entry counts what had come as though the network brought it, as DecodeError() gives its length as the encoded
+    # data's.
+    text = b"not an image, just some text bytes"
+    server.routes["/i.png"] = Route(text, headers=[("Content-Type", PNG), *_STALE])
+    url = _page(server, "")
+
+    with _open_page(session, url) as page:
+        page.evaluate("fetch('/i.png').then((r) => r.arrayBuffer()).then(() => {})", timeout=TIMEOUT_SECONDS)
+        width = page.evaluate(_ADD_IMAGE, timeout=TIMEOUT_SECONDS)
+        revalidated = _wait_for_count(server, "/i.png", 2)
+        entries = _entries(page, 3)
+
+    assert (width, revalidated) == (-1, True)
+    assert server.paths().count("/i.png") == 2
+    assert entries == [
+        ["/i.png", "fetch", _HEADER_BYTES + len(text), len(text), 200, ""],
+        ["/i.png", "img", _HEADER_BYTES + len(text), len(text), 200, ""],
+        ["/i.png", "other", _HEADER_BYTES + len(text), len(text), 200, ""],
+    ]
+
+
 @pytest.mark.parametrize("content_type", ["text/javascript", "text/javascript; charset=iso-8859-1"])
 def test_a_script_that_the_document_takes_while_it_loads_is_not_revalidated(
     session: mitto.Session, server: RecordingServer, content_type: str

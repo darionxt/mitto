@@ -98,6 +98,21 @@ LOADS = [
 ]
 
 
+# A stream of two parts of a PNG, which Blink's MultipartImageResourceParser splits, handing the decoders only the
+# parts, so that the start of the body, which no decoder takes, fails nothing.
+MULTIPART_IMAGE = Load(
+    "image-multipart",
+    "/m.png",
+    "image",
+    b"--b\r\nContent-Type: image/png\r\n\r\n"
+    + _PNG
+    + b"\r\n--b\r\nContent-Type: image/png\r\n\r\n"
+    + _PNG
+    + b"\r\n--b--\r\n",
+    content_type="multipart/x-mixed-replace; boundary=b",
+)
+
+
 @dataclass(frozen=True)
 class Case:
     """A load whose body comes whole with its head, or `held`: its second half comes only once the test lets it go."""
@@ -192,10 +207,8 @@ def session(native_library: Any) -> Iterator[mitto.Session]:
         yield session
 
 
-@pytest.mark.parametrize("case", [pytest.param(case, id=case.id) for case in CASES])
-def test_a_sniffed_response_reaches_the_page_when_chrome_lets_it(
-    session: mitto.Session, server: RecordingServer, case: Case
-) -> None:
+def _run_in_page(session: mitto.Session, server: RecordingServer, case: Case) -> dict[str, Any]:
+    """Run `case` against `server` in a Page of `session`, and return what came of it, as run_case() gives it."""
     pages: list[Any] = []
 
     def open_page(url: str) -> None:
@@ -205,9 +218,32 @@ def test_a_sniffed_response_reaches_the_page_when_chrome_lets_it(
         return pages[0].evaluate(script, timeout=TIMEOUT_SECONDS)
 
     try:
-        result = run_case(case, server, evaluate, open_page)
+        return run_case(case, server, evaluate, open_page)
     finally:
         for page in pages:
             page.close()
 
+
+@pytest.mark.parametrize("case", [pytest.param(case, id=case.id) for case in CASES])
+def test_a_sniffed_response_reaches_the_page_when_chrome_lets_it(
+    session: mitto.Session, server: RecordingServer, case: Case
+) -> None:
+    result = _run_in_page(session, server, case)
+
     assert result == json.loads(_RECORDED.read_text(encoding="utf-8"))["cases"][case.id]
+
+
+def test_a_multipart_image_is_not_failed_while_its_stream_still_comes(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    # As Chrome for Testing 157.0.8103.79 gave on the same page: the image has not ended while the rest of the stream is
+    # held, and its request goes on. Chrome then loads it with the last part, where a Page, which does not split the
+    # stream, breaks it once it has all come (docs/runtime.md, Images).
+    result = _run_in_page(session, server, Case(MULTIPART_IMAGE, "held"))
+
+    assert (result["ends_while_held"], result["width_while_held"], result["cut_off"], result["requests"]) == (
+        [None],
+        0,
+        0,
+        1,
+    )

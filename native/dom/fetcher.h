@@ -466,7 +466,10 @@ class FetchController {
   // ResourceLoader::DidFinishLoading() gives the length of the body that has
   // come as the encoded data's, the encoded body's and the decoded body's, so
   // the request's entry in the Performance Timeline counts that much of the
-  // body, with the response's status, and then lets its URLLoader go.
+  // body, with the response's status, and then lets its URLLoader go. First,
+  // as HandleLoaderFinish() then schedules it, a stale response whose stale
+  // revalidation the network asked for has the client's
+  // OnStaleRevalidationRequested().
   virtual void FinishAndCancel();
   // For a deferred request: has the Session send it now, and destroys the
   // client before it returns, as Cancel() does.
@@ -535,9 +538,10 @@ class FetchClient {
   // resource keeps for a later request that takes it once stale. The default
   // keeps it for OnStaleRevalidationRequested().
   virtual void OnStaleRevalidator(StaleRevalidator revalidator);
-  // Once all of its body has come, just before OnResponseEnded(0), if the HTTP
-  // cache answered it, or a redirect on its way, with a stale response and
-  // asks for its stale revalidation. The default sends it then, as
+  // Once all of its body has come, just before OnResponseEnded(0), or under
+  // FetchController::FinishAndCancel(), if the HTTP cache answered it, or a
+  // redirect on its way, with a stale response and asks for its stale
+  // revalidation. The default sends it then, as
   // ResourceFetcher::HandleLoaderFinish() schedules it.
   virtual void OnStaleRevalidationRequested();
 

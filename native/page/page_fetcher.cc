@@ -335,6 +335,9 @@ class PageFetcher::Request final : public PageRequests::Client,
       Cancel();
       return;
     }
+    if (async_revalidation_requested_) {
+      client_->OnStaleRevalidationRequested();
+    }
     fetcher_->requests_->FinishAndCancel(number_);
     // Destroys this.
     LetGo();
