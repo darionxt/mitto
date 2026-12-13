@@ -236,10 +236,15 @@ Frame* CreateNewWindow(Frame& opener_frame,
 }
 
 void LoadWindowWithNoOpener(Window& window, const FrameLoadRequest& request) {
-  if (request.url.SchemeIs(url::kJavaScriptScheme)) {
+  if (!request.url.SchemeIs(url::kJavaScriptScheme)) {
+    Navigate(window, request, FrameLoadType::kStandard);
     return;
   }
-  Navigate(window, request, FrameLoadType::kStandard);
+  FrameLoadRequest blank = request;
+  blank.url = GURL(url::kAboutBlankURL);
+  blank.post_body.reset();
+  blank.post_content_type.clear();
+  Navigate(window, blank, FrameLoadType::kStandard);
 }
 
 }  // namespace mitto

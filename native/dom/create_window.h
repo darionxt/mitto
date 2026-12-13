@@ -84,9 +84,9 @@ Frame* CreateNewWindow(Frame& opener_frame,
 
 // WebContentsImpl::CreateNewWindow(): what Chrome's browser does at once with
 // a new window that has no opener, which the opener's renderer cannot reach:
-// it loads `request` in `window`, the window's top-level one, but for a
-// javascript: URL, which RenderFrameImpl::CreateNewWindow() sends the browser
-// as about:blank, the window keeps its initial about:blank.
+// it loads `request` in `window`, the window's top-level one, but about:blank
+// for a javascript: URL, which RenderFrameImpl::CreateNewWindow() sends the
+// browser as about:blank, with no body.
 void LoadWindowWithNoOpener(Window& window, const FrameLoadRequest& request);
 
 }  // namespace mitto
