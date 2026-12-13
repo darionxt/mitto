@@ -13,10 +13,12 @@ body that has all come reaches that cache whole depends on whether its write has
 request go, as it does in Chrome on Windows, and a case whose body has all come leaves that cache out. Chrome for
 Testing recorded the cases on macOS, whose cache backend can end such a write at once, as the one in memory does.
 
-The request that the page lets go has an entry of its own. fetch()'s abort and XMLHttpRequest's go through Blink's
-ThreadableLoader::Cancel(), which makes the type of the request's response an error, so its entry shows no status and
-no content type, and leaves the loader's cancel to a later task: an end that had come by then gives the entry the sizes
-of the whole body, and a body still coming gives it none (PageRequests::FailAndCancelLater()).
+The request that the page lets go has an entry of its own. fetch()'s abort, and XMLHttpRequest's abort and timeout, go
+through Blink's ThreadableLoader::Cancel(), which makes the type of the request's response an error, so its entry shows
+no status and no content type, and leaves the loader's cancel to a later task: an end that had come by then gives the
+entry the sizes of the whole body, and a body still coming gives it none (PageRequests::FailAndCancelLater()). An
+XMLHttpRequest whose timeout runs out as its response starts ends as one that abort() ends while its body is still
+coming, but loads when all of its body has come, as in Chrome.
 
 A local server stands for the page's origin and records each request, and in some cases holds the second half of the
 body until the test lets it go. Such a response says Connection: close, so that //net closes the connection of the
@@ -49,8 +51,10 @@ _TYPE = "application/json"
 # Fresh for a minute, so that the HTTP cache may answer a later request with it.
 _FRESH = ("Cache-Control", "max-age=60")
 
-# What the page lets go: fetch() with an AbortController, aborted once its response has come, and an XMLHttpRequest,
-# aborted at readyState HEADERS_RECEIVED. Each gives a promise of the status of the response.
+# What the page lets go: fetch() with an AbortController, aborted once its response has come, an XMLHttpRequest,
+# aborted at readyState HEADERS_RECEIVED, and one whose timeout, set to 1 ms there, has run out, as it counts from the
+# request's start. Each gives a promise of the status of the response, or 'load' if the XMLHttpRequest ended before
+# its timeout.
 _PAGE = """<!doctype html><link rel=icon href='data:,'><script>
 window.fetchHead = (url) => {
   const controller = new AbortController();
@@ -71,6 +75,20 @@ window.xhrHead = (url) => new Promise((resolve) => {
   };
   request.send();
 });
+window.timeoutHead = (url) => new Promise((resolve) => {
+  const request = new XMLHttpRequest();
+  request.open('GET', url);
+  let status;
+  request.onreadystatechange = () => {
+    if (request.readyState === XMLHttpRequest.HEADERS_RECEIVED) {
+      status = request.status;
+      request.timeout = 1;
+    }
+  };
+  request.ontimeout = () => resolve(status);
+  request.onload = () => resolve('load');
+  request.send();
+});
 </script>"""
 
 # The resource entries of the URL, in the order of their start: that of the request that the page let go, and that of
@@ -86,7 +104,7 @@ _ENTRIES = f"""new Promise((resolve) => setTimeout(resolve, 300)).then(() => per
 class Case:
     """What lets the request go, and whether all of the body has come by then or its second half is held."""
 
-    cancel: Literal["fetch", "xhr"]
+    cancel: Literal["fetch", "xhr", "timeout"]
     timing: Literal["whole", "held"]
 
     @property
@@ -94,7 +112,7 @@ class Case:
         return f"{self.cancel}-{self.timing}"
 
 
-CASES = [Case(cancel, timing) for cancel in ("fetch", "xhr") for timing in ("whole", "held")]
+CASES = [Case(cancel, timing) for cancel in ("fetch", "xhr", "timeout") for timing in ("whole", "held")]
 
 # The HTTP caches that each case runs with. A body that has all come reaches a cache in a directory, which is blockfile,
 # only when its write ends before the page lets the request go, as in Chrome on Windows, so such a case leaves it out.
