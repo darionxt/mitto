@@ -319,10 +319,28 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   // What the fetch hears, in order.
   void ResponseReceived(FetchResponseHead head, std::string mime_type);
   void AppendData(const std::string& bytes);
+  // AppendData() from the resource's loader, as ImageResource::AppendData()
+  // hands each part of an image's body to the decoders at once while its size
+  // is unknown, which it is until a decoder takes it: false, having told no
+  // client, once enough of a bitmap's body has come to choose a decoder by
+  // and none takes it, which the loader then ends as
+  // ImageResource::DecodeError() does (FinishAsDecodeError()). An SVG image,
+  // which Blink's SVGImage reads only once all of it has come, never fails
+  // so.
+  [[nodiscard]] bool AppendDataFromLoader(const std::string& bytes);
   // 0 when all of the body has come, or else a net error.
   void Finish(int net_error);
+  // ImageResource::DecodeError() of an image whose load still runs: it ends
+  // as a decode error, which passes no integrity check and reports none, as
+  // Resource::CheckResourceIntegrity() takes a load that failed, and keeps
+  // nothing of its body.
+  void FinishAsDecodeError();
 
  private:
+  // AppendData()'s steps: the body takes `bytes`, then each client hears.
+  void AppendBody(const std::string& bytes);
+  void NotifyDataReceived();
+  void NotifyFinished();
   // BackgroundJSStreamManager::TryStartStreaming(), once the first 4 bytes of
   // the body have come: whether V8 streams the script in its encoding.
   bool StreamerTakesEncoding() const;

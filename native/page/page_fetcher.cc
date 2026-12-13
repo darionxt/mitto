@@ -327,6 +327,18 @@ class PageFetcher::Request final : public PageRequests::Client,
     // Destroys this.
     LetGo();
   }
+  void FinishAndCancel() override {
+    if (stopped_) {
+      return;
+    }
+    if (deferred_) {
+      Cancel();
+      return;
+    }
+    fetcher_->requests_->FinishAndCancel(number_);
+    // Destroys this.
+    LetGo();
+  }
   void CountNoBodyInEntry() override {
     if (!stopped_) {
       fetcher_->requests_->CountNoBodyInEntry(number_);

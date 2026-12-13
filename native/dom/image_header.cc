@@ -1018,6 +1018,58 @@ std::optional<ImageHeader> ReadSvg(std::string_view body) {
   return header;
 }
 
+// The decoders of Chrome's, in the order that ImageDecoder::SniffMimeType()
+// tries their signatures.
+enum class ImageFormat {
+  kJpeg,
+  kPng,
+  kGif,
+  kWebP,
+  kIco,
+  kBmp,
+  kAvif,
+  kJxl,
+};
+
+// SniffMimeTypeInternal(): the decoder whose signature `body` starts with.
+// JPEG XL's, a codestream's or a container's, needs 12 bytes, as
+// JXLImageDecoder::MatchesJXLSignature() reads them.
+std::optional<ImageFormat> SniffImageFormat(std::string_view body) {
+  const ByteReader big(body, /*big_endian=*/true);
+  if (body.starts_with("\xFF\xD8\xFF")) {
+    return ImageFormat::kJpeg;
+  }
+  if (body.starts_with("\x89PNG\r\n\x1A\n")) {
+    return ImageFormat::kPng;
+  }
+  if (body.starts_with("GIF87a") || body.starts_with("GIF89a")) {
+    return ImageFormat::kGif;
+  }
+  if (body.starts_with("RIFF") && big.Bytes(8, 6) == "WEBPVP") {
+    return ImageFormat::kWebP;
+  }
+  if (body.starts_with(std::string_view("\0\0\1\0", 4)) ||
+      body.starts_with(std::string_view("\0\0\2\0", 4))) {
+    return ImageFormat::kIco;
+  }
+  if (body.starts_with("BM") || body.starts_with("BA")) {
+    return ImageFormat::kBmp;
+  }
+  if (MatchesAvifSignature(big)) {
+    return ImageFormat::kAvif;
+  }
+  if (body.size() >= 12 &&
+      (body.starts_with("\xFF\x0A") ||
+       body.starts_with(std::string_view("\0\0\0\x0CJXL \r\n\x87\n", 12)))) {
+    return ImageFormat::kJxl;
+  }
+  return std::nullopt;
+}
+
+// kLongestSignatureLength: the length of "RIFF????WEBPVP", WebP's signature,
+// which a body that still loads needs before any signature is read.
+constexpr size_t kLongestSignatureLength = 14;
+
 }  // namespace
 
 std::optional<ImageHeader> ReadImageHeader(std::string_view body,
@@ -1025,34 +1077,45 @@ std::optional<ImageHeader> ReadImageHeader(std::string_view body,
   if (mime_type == "image/svg+xml") {
     return ReadSvg(body);
   }
+  const std::optional<ImageFormat> format = SniffImageFormat(body);
+  if (!format) {
+    return std::nullopt;
+  }
   const ByteReader big(body, /*big_endian=*/true);
   const ByteReader little(body, /*big_endian=*/false);
-  if (body.starts_with("\xFF\xD8\xFF")) {
-    return ReadJpeg(big);
+  switch (*format) {
+    case ImageFormat::kJpeg:
+      return ReadJpeg(big);
+    case ImageFormat::kPng:
+      return ReadPng(big);
+    case ImageFormat::kGif:
+      return ReadGif(little);
+    case ImageFormat::kWebP:
+      return ReadWebP(little);
+    case ImageFormat::kIco:
+      return ReadIco(little);
+    case ImageFormat::kBmp:
+      return ReadBmp(little);
+    case ImageFormat::kAvif:
+      return ReadAvif(big);
+    case ImageFormat::kJxl:
+      return ReadJxl(big, body);
   }
-  if (body.starts_with("\x89PNG\r\n\x1A\n")) {
-    return ReadPng(big);
+}
+
+LoadingImageSniff SniffLoadingImage(std::string_view body) {
+  // ImageDecoder::HasSufficientDataToSniffMimeType(): kLongestSignatureLength
+  // bytes, and all of an ISO BMFF File Type Box that they start, whose
+  // 'largesize' Blink assumes unused.
+  if (body.size() < kLongestSignatureLength) {
+    return LoadingImageSniff::kNeedsMoreData;
   }
-  if (body.starts_with("GIF87a") || body.starts_with("GIF89a")) {
-    return ReadGif(little);
+  const ByteReader big(body, /*big_endian=*/true);
+  if (big.Bytes(4, 4) == "ftyp" && big.U32(0) > body.size()) {
+    return LoadingImageSniff::kNeedsMoreData;
   }
-  if (body.starts_with("RIFF") && big.Bytes(8, 6) == "WEBPVP") {
-    return ReadWebP(little);
-  }
-  if (body.starts_with(std::string_view("\0\0\1\0", 4)) ||
-      body.starts_with(std::string_view("\0\0\2\0", 4))) {
-    return ReadIco(little);
-  }
-  if (body.starts_with("BM") || body.starts_with("BA")) {
-    return ReadBmp(little);
-  }
-  if (MatchesAvifSignature(big)) {
-    return ReadAvif(big);
-  }
-  if (body.size() >= 12) {
-    return ReadJxl(big, body);
-  }
-  return std::nullopt;
+  return SniffImageFormat(body) ? LoadingImageSniff::kDecoderFound
+                                : LoadingImageSniff::kNoDecoder;
 }
 
 void ConcreteObjectSize(const NaturalSizingInfo& sizing,

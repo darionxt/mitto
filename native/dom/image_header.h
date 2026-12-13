@@ -70,7 +70,8 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
 // What Blink's image decoders read of an image before they decode a pixel:
-// which decoder takes it, by its first bytes, and its size, with the
+// which decoder takes it, by its first bytes, also while the rest of it still
+// loads, and its size, with the
 // orientation and density that its EXIF metadata gives. An SVG image's
 // natural dimensions come from its root element, as Blink's SVGImage lays
 // it out. The Page decodes no pixels, so an image whose header reads is
@@ -125,6 +126,20 @@ struct ImageHeader {
 // size, or an SVG image without an svg root element.
 std::optional<ImageHeader> ReadImageHeader(std::string_view body,
                                            std::string_view mime_type);
+
+// What BitmapImage::SetData() finds of a bitmap's body that still loads, of
+// which `body` is what has come.
+enum class LoadingImageSniff {
+  // Too little to choose a decoder by, as
+  // ImageDecoder::HasSufficientDataToSniffMimeType() says.
+  kNeedsMoreData,
+  // A decoder of Chrome's takes it by its signature.
+  kDecoderFound,
+  // None does, which ImageResourceContent::UpdateImage() makes a decode
+  // error.
+  kNoDecoder,
+};
+LoadingImageSniff SniffLoadingImage(std::string_view body);
 
 // Blink's ConcreteObjectSize(): the CSS default sizing algorithm, for an
 // object with `sizing` in a box of `default_width` by `default_height`.

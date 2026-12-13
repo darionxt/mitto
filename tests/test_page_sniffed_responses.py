@@ -13,8 +13,8 @@ ended, also while the body was held, with the interface of the event that ended 
 image's naturalWidth while the body was held, how many requests reached the server, and how many of those the client
 cut off while the body was held. An image of image/png, which is not sniffed, a dedicated worker's own script, which is
 not either, and a module worker's import of a JavaScript type show what comes of a load whose head reaches the page at
-once: Blink fails a worker's script or module of 404 then, and lets its request go, so that the rest of the body never
-comes.
+once: Blink fails a worker's script or module of 404 then, and an image as soon as enough of its body has come to show
+that no decoder takes it, and lets its request go, so that the rest of the body never comes.
 """
 
 import json
@@ -97,11 +97,6 @@ LOADS = [
     Load("module-worker-import-404-typed", "/w.js", "module-worker", _WORKER, 404, content_type="text/javascript"),
 ]
 
-# Where a Page's loader waits for the end of the body before it does what Blink does once the head comes.
-_KNOWN_GAPS = {
-    "image-text-typed-held": "a Page's image fails to decode only once all of its body has come",
-}
-
 
 @dataclass(frozen=True)
 class Case:
@@ -125,11 +120,11 @@ def run_case(
     came of it.
 
     The page makes the image or worker. While the server holds the rest of the body, the test waits until the load has
-    ended, or for two seconds, past the second that Blink waits before it first decodes a loading image, then, for a
-    load that has ended, until the server sees the client close the connection, and lets the body go. It returns how
-    the load ended, also while the body was held, with the interface of the event that ended it and whether it was
-    cancelable, an image's naturalWidth while it was held, which is 1 once the first half has reached Blink, how many
-    requests reached the server, and how many of those the client cut off while the body was held.
+    ended, or for two seconds, then, for a load that has ended, until the server sees the client close the connection,
+    and lets the body go. It returns how the load ended, also while the body was held, with the interface of the event
+    that ended it and whether it was cancelable, an image's naturalWidth while it was held, which is 1 once the first
+    half has reached Blink, how many requests reached the server, and how many of those the client cut off while the
+    body was held.
     """
     hold = threading.Event()
     half_written = threading.Event()
@@ -197,15 +192,7 @@ def session(native_library: Any) -> Iterator[mitto.Session]:
         yield session
 
 
-@pytest.mark.parametrize(
-    "case",
-    [
-        pytest.param(case, id=case.id, marks=pytest.mark.xfail(reason=_KNOWN_GAPS[case.id], strict=True))
-        if case.id in _KNOWN_GAPS
-        else pytest.param(case, id=case.id)
-        for case in CASES
-    ],
-)
+@pytest.mark.parametrize("case", [pytest.param(case, id=case.id) for case in CASES])
 def test_a_sniffed_response_reaches_the_page_when_chrome_lets_it(
     session: mitto.Session, server: RecordingServer, case: Case
 ) -> None:

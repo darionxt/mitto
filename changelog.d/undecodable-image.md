@@ -1,0 +1,1 @@
+- A Page, whose API stays private, fails an image whose body no decoder of Chrome's takes as soon as enough of the body has come to tell, 14 bytes or a whole ISO BMFF `ftyp` box, as Chrome 157 does, where it waited for the body's end: its request is cancelled then, and its entry in the Performance Timeline counts the body that had come ([runtime.md](docs/runtime.md#images)).

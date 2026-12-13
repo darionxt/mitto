@@ -461,6 +461,13 @@ class FetchController {
   // sizes of the body, as ResourceLoader::DidFinishLoading() sets them before
   // it waits for the body to be read.
   virtual void FailAndCancel();
+  // Ends the request for its client as Cancel() does, as Blink's
+  // ImageResource::DecodeError() ends an image's load that still runs: its
+  // ResourceLoader::DidFinishLoading() gives the length of the body that has
+  // come as the encoded data's, the encoded body's and the decoded body's, so
+  // the request's entry in the Performance Timeline counts that much of the
+  // body, with the response's status, and then lets its URLLoader go.
+  virtual void FinishAndCancel();
   // For a deferred request: has the Session send it now, and destroys the
   // client before it returns, as Cancel() does.
   virtual void SendDeferred() {}

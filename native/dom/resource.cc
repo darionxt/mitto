@@ -333,6 +333,23 @@ bool Resource::ShouldRevalidateStaleResponse() const {
 }
 
 void Resource::AppendData(const std::string& bytes) {
+  AppendBody(bytes);
+  NotifyDataReceived();
+}
+
+bool Resource::AppendDataFromLoader(const std::string& bytes) {
+  AppendBody(bytes);
+  // Only the start of the body decides, so a decoder that took it once takes
+  // it on, as BitmapImage keeps the decoder it made.
+  if (type_ == ResourceType::kImage && mime_type_ != "image/svg+xml" &&
+      SniffLoadingImage(body_) == LoadingImageSniff::kNoDecoder) {
+    return false;
+  }
+  NotifyDataReceived();
+  return true;
+}
+
+void Resource::AppendBody(const std::string& bytes) {
   // PreloadHelper::StartPreload() fetches a text track with
   // kDoNotBufferData, and nothing in a Page reads one, so its body goes.
   if (type_ != ResourceType::kTextTrack) {
@@ -342,6 +359,9 @@ void Resource::AppendData(const std::string& bytes) {
       body_.size() >= kMaximumLengthOfBom) {
     streamer_takes_encoding_ = StreamerTakesEncoding();
   }
+}
+
+void Resource::NotifyDataReceived() {
   for (ResourceClient* client : clients_.ToVector()) {
     if (client) {
       client->DataReceived(*this);
@@ -425,6 +445,21 @@ void Resource::Finish(int net_error) {
   } else {
     status_ = ResourceStatus::kCached;
   }
+  NotifyFinished();
+}
+
+void Resource::FinishAsDecodeError() {
+  if (!IsLoading()) {
+    return;
+  }
+  status_ = ResourceStatus::kDecodeError;
+  passed_integrity_checks_ = false;
+  body_.clear();
+  body_.shrink_to_fit();
+  NotifyFinished();
+}
+
+void Resource::NotifyFinished() {
   for (ResourceClient* client : clients_.ToVector()) {
     if (client) {
       client->NotifyFinished(*this);
