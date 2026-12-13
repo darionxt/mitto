@@ -1,0 +1,1 @@
+- A Page, whose API stays private, counts what the unload listeners of a frame's document ask of the history as an error page takes its place, such as a `back()` from `pagehide`, from the error page's entry and within the entries that it leaves, where it counted from the entries before the error page, as Chrome 157 does ([runtime.md](docs/runtime.md#session-history)).
