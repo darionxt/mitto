@@ -985,11 +985,10 @@ void PageRequests::ProcessResponseStarted(const PageResponseStarted& response) {
   }
   if (open->timed) {
     // A redirect that is not followed ends the load, as Blink's
-    // WillFollowRedirect() cancels it, so its entry tells nothing of it. Nor
-    // does a response that comes once FailAndCancel() has let the request go,
-    // as Blink's loader has failed it, so its entry keeps the error's.
-    if ((open->timed->follows_redirects || !IsRedirect(response)) &&
-        open->timed->cancelled.is_null()) {
+    // WillFollowRedirect() cancels it, so its entry tells nothing of it. One
+    // that FailAndCancel() let go keeps its error's status, type and coding
+    // all the same (AddResourceTiming()).
+    if (open->timed->follows_redirects || !IsRedirect(response)) {
       open->timed->response = response;
     }
     // WorkerMainScriptLoader starts once the browser hands the response over.
@@ -1211,11 +1210,12 @@ void PageRequests::ProcessResponseEnded(const PageResponseEnded& ended) {
     // FailAndCancel()'s: an end that the Session sent before the cancel reached
     // it came with all of the body, as Blink's network service had completed
     // the load before the task that cancels Blink's loader ran. The Session's
-    // answer to the cancel, which has no completion time, ends it as of the
-    // cancel, with none of the body.
+    // answer to the cancel, ERR_ABORTED with no completion time, ends it as of
+    // the cancel, with none of the body, and a refusal before the request
+    // started, as another error with no completion time, adds none.
     if (ended.completion_time != 0) {
       AddResourceTiming(*timed, TicksOf(ended.completion_time), &ended);
-    } else {
+    } else if (ended.net_error == kNetErrorAborted) {
       AddResourceTiming(*timed, timed->cancelled, nullptr);
     }
   } else if (timed && ended.completion_time != 0 &&

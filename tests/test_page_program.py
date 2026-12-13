@@ -1612,7 +1612,8 @@ def test_an_aborted_fetchs_entry_counts_the_body_only_of_an_end_that_the_session
     number = struct.unpack_from("<Q", payload, 8)[0]
     assert session.evaluated() == (1, False, "1")
 
-    _respond(session, number, "http://www.example.test/a", "application/json")
+    # The TAO check passed, so that the entry shows the sizes.
+    _respond(session, number, "http://www.example.test/a", "application/json", timing=_timing(flags=(0, 1, 0, 0, 0, 0)))
     if end == "before the cancel":
         _body(session, number, b'"body"')
         session.send(_RESPONSE_ENDED, _ended(number, 0, (6, 306, time.monotonic_ns() // 1000)))
@@ -1633,9 +1634,9 @@ def test_an_aborted_fetchs_entry_counts_the_body_only_of_an_end_that_the_session
 
 
 def test_a_response_that_comes_after_an_aborted_fetchs_cancel_leaves_its_entry_an_errors(session: _Session) -> None:
-    # A fetch() that its signal aborts before its response is let go at once, and the response that the Session sent
-    # before it heard of the cancel comes to no loader, as Blink's ThreadableLoader has failed it, so the entry, which
-    # waits for the Session's end, shows no status or content type.
+    # A fetch() that its signal aborts before its response is let go at once, and a response that the Session sent
+    # before it heard of the cancel leaves the entry, which waits for the Session's end, an error's, with no status or
+    # content type, as Blink's ThreadableLoader has failed it.
     session.start()
     _loaded(session)
     session.send(
