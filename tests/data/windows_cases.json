@@ -1439,6 +1439,21 @@
     "Permissions policy violation: unload is not allowed in this document."
    ]
   },
+  "bfcache coop opens": {
+   "log": [
+    "back restored",
+    "name back \"main\"",
+    "found a new window",
+    "kid closed false",
+    "kid found a new window",
+    "kid opener set"
+   ],
+   "requests": [
+    "A /p?coop=same-origin-allow-popups&opensback=1 A/case?c=bfcache%20coop%20opens - same-origin navigate document - 1",
+    "A /p?kid=1 A/p?c=bfcache%20coop%20opens&coop=same-origin-allow-popups&opensback=1 - same-origin navigate document - 1"
+   ],
+   "console": []
+  },
   "coop same-origin blob then coop": {
    "log": [
     "source is it true",

@@ -812,6 +812,28 @@ const CASES = {
     },
     async () => {},
   ],
+  // The case's window goes to a page of same-origin-allow-popups, whose policy cuts it, which opens a window of no
+  // policy, kid, and goes back: the cache restores the case's window, which kid keeps as its opener, but neither finds
+  // the other by name.
+  'bfcache coop opens': [
+    async () => {
+      // After the load event, which a navigation during it would replace the entry of.
+      await task();
+      name = 'main';
+      return `${A}/p?c=${encodeURIComponent(C)}&coop=same-origin-allow-popups&opensback=1`;
+    },
+    async () => {
+      note('name back', JSON.stringify(name));
+      const w = open('', 'kid');
+      const found = w.location.pathname === '/p' ? 'kid' : 'a new window';
+      note('found', found);
+      if (found !== 'kid') w.close();
+      const answer = said('answer');
+      channel().postMessage({kind: 'ask'});
+      noteFacts('kid', (await answer).facts);
+      channel().close();
+    },
+  ],
 };
 
 // The window that a case opens: it tells its opener, or the page's origin's channel, what it sees, and answers.
@@ -929,6 +951,26 @@ const PLAIN = async () => {
     parent.postMessage({kind: 'opened', gave: w === null ? 'null' : 'a window'}, '*');
   }
   if (query.get('find')) window.findMain = () => open('', 'main') === parent.opener ? 'its opener' : 'another window';
+  // A page of a policy that opens a window, kid, and goes back once kid listens.
+  if (query.get('opensback')) {
+    const listening = said('listening');
+    open(`${A}/p?c=${encodeURIComponent(C)}&kid=1`, 'kid');
+    await listening;
+    setTimeout(() => history.back(), 100);
+  }
+  // kid, which tells what it has of its opener, and what the name main finds, once the case's window asks, and closes.
+  if (query.get('kid')) {
+    channel().addEventListener('message', (event) => {
+      if (event.data?.kind !== 'ask') return;
+      const w = open('', 'main');
+      const found = w === opener ? 'its opener' : w.location.pathname === '/case' ? 'the case window' : 'a new window';
+      if (found === 'a new window') w.close();
+      const seen = {opener: opener === null ? 'null' : 'set', closed: opener?.closed ?? '-', found};
+      channel().postMessage({kind: 'answer', facts: seen});
+      close();
+    });
+    channel().postMessage({kind: 'listening'});
+  }
   if (query.get('grandchild')) {
     channel().addEventListener('message', (event) => {
       if (event.data?.kind === 'ask') channel().postMessage({kind: 'answer', facts: facts()});

@@ -547,6 +547,9 @@ struct PageFrame::StoredDocument {
   int64_t item_sequence_number = 0;
   scoped_refptr<FrameNavigationEntry> entry;
   uint64_t browsing_instance = 0;
+  // The browsing context group of the window as the page was stored, which a
+  // Cross-Origin-Opener-Policy swap may move the window out of meanwhile.
+  uint64_t group = 0;
   // The frame's name, which Chrome's frame of the page keeps with it.
   std::u16string name;
   // Whether the page's own frame opened it, as its renderer keeps the opener
@@ -4942,6 +4945,15 @@ void PageFrame::RestoreDocument(DocumentLoader& loader) {
   current_ = std::move(stored->loader);
   replacement_has_record_ = false;
   browsing_instance_ = stored->browsing_instance;
+  // NavigationRequest restores the page in the browsing instance that it had,
+  // which no other window shares, with a security swap, which keeps proxies,
+  // openers and names. So a window that a Cross-Origin-Opener-Policy swap took
+  // into another group since goes into a group of its own again, where no
+  // window that it opened meanwhile finds it by its name, nor it them.
+  // Upstream: content/browser/renderer_host/navigation_request.cc
+  if (stored->group != page_window().group()) {
+    page_window().SetGroup(runner_->groups().NewGroup());
+  }
   MemoryInfo::SetProcessLockedToSite(true);
   const v8::Local<v8::Context> context = this->context();
   const v8::Context::Scope context_scope(context);
@@ -5354,6 +5366,7 @@ void PageFrame::StoreDocument(std::unique_ptr<DocumentLoader> loader) {
   Window& window = *window_;
   stored->document = window.DocumentId();
   stored->browsing_instance = browsing_instance_;
+  stored->group = page_window().group();
   stored->item_sequence_number =
       window.CurrentHistoryItem()
           ? window.CurrentHistoryItem()->item_sequence_number
