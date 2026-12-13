@@ -1542,8 +1542,9 @@ def test_a_fetch_that_page_code_aborts_while_its_promise_resolves_outlives_the_c
 
     _respond(session, 1, "http://www.example.test/a", "text/plain", headers="Cache-Control: no-store\n")
     if when == "response":
-        assert session.receive() == (_CANCEL, struct.pack("<Q", 1))
+        # The cancel comes from a later task, as Blink's ResourceLoader::ScheduleCancel() cancels the loader.
         assert session.evaluated() == (1, False, '["basic",true,4000]')
+        assert session.receive() == (_CANCEL, struct.pack("<Q", 1))
         _end(session, 1, _ERR_ABORTED)
     else:
         _body(session, 1, b"body")
@@ -1577,11 +1578,50 @@ def test_a_keepalive_fetch_that_page_code_aborts_frees_its_bytes_at_once(session
 
     _respond(session, 1, "http://www.example.test/a", "text/plain")
 
-    assert session.receive() == (_CANCEL, struct.pack("<Q", 1))
+    # The second goes at once, and the first's cancel from a later task, as Blink's ResourceLoader::ScheduleCancel()
+    # cancels the loader.
     message_type, payload = session.receive()
     assert message_type == _REQUEST
     assert b"http://www.example.test/b" in payload
+    assert session.receive() == (_CANCEL, struct.pack("<Q", 1))
     _end(session, 1, _ERR_ABORTED)
+    assert session.close() == 0
+
+
+def test_a_keepalive_fetch_that_page_code_aborts_as_its_frame_goes_ends_before_the_frame(session: _Session) -> None:
+    # An aborted fetch's cancel waits for a later task, as Blink's ResourceLoader::ScheduleCancel() starts it, but a
+    # frame that goes in the same task cancels it first, as ResourceFetcher::StopFetching() cancels the loader, so that
+    # the Session does not let the aborted keepalive request outlive its frame.
+    session.start()
+    _loaded(session)
+    session.send(
+        _EVALUATE,
+        struct.pack("<Q", 1)
+        + b"""(() => {
+            const f = document.createElement('iframe'); document.body.append(f);
+            const controller = new AbortController();
+            f.contentWindow.fetch('/k', { method: 'POST', body: 'kept', keepalive: true, signal: controller.signal })
+                .catch(() => {});
+            controller.abort();
+            f.remove();
+        })()""",
+    )
+    seen: list[tuple[str, bytes | int]] = []
+    number = 0
+    while (message := session.receive())[0] != _EVALUATED:
+        message_type, payload = message
+        if message_type == _REQUEST and payload[:8] != _DOCUMENT:
+            seen.append(("request", payload[:8]))
+            number = struct.unpack_from("<Q", payload, 8)[0]
+        elif message_type == _CANCEL:
+            seen.append(("cancel", struct.unpack("<Q", payload)[0]))
+        elif message_type == _CONTEXT_GONE:
+            seen.append(("gone", payload[:8]))
+    assert [event[0] for event in seen] == ["request", "cancel", "gone"]
+    frame = seen[0][1]
+    assert seen == [("request", frame), ("cancel", number), ("gone", frame)]
+    _end(session, number, _ERR_ABORTED)
+    assert session.evaluate("1 + 1", 2) == (False, "2")
     assert session.close() == 0
 
 

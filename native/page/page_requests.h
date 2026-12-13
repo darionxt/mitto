@@ -225,9 +225,13 @@ class PageRequests {
   // response counts as an error's in its entry, and the Session hears of its
   // cancel from a task after what the Session has sent meanwhile, as Blink's
   // ResourceLoader::ScheduleCancel() cancels the loader of a resource that has
-  // lost its last client. An end that comes first ends it, with the sizes of
-  // its body in its entry.
+  // lost its last client. Its entry waits for the Session's end: one that the
+  // Session sent before the cancel reached it gives the entry the sizes of
+  // the body, and the Session's answer to the cancel gives it none.
   void FailAndCancelLater(uint64_t number);
+  // Whether request `number` waits for the task that FailAndCancelLater()
+  // posted. Cancel() cancels it at once.
+  bool CancelsLater(uint64_t number) const;
 
   // Lets keepalive request `number` go on without its client, which hears
   // nothing more of it, and without its document, which is going and adds no
@@ -337,6 +341,9 @@ class PageRequests {
     // (FailAndCancelLater()), until a response that starts after that takes
     // its place, as Resource::ResponseReceived() sets it.
     bool response_failed = false;
+    // When the Page cancelled the request that FailAndCancelLater() let go, if
+    // it has: its entry then waits for the Session's end.
+    base::TimeTicks cancelled;
     std::optional<PageResponseStarted> response;
     uint64_t decoded_body_size = 0;
     // The window or worker that asked, whose timeline gets the entry while it

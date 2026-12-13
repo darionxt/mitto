@@ -111,6 +111,14 @@ class PageFetcher final : public Fetcher {
 
   // Destroys request `number` and its client.
   void Finished(uint64_t number);
+  // Request `number`, which fetch() or an XMLHttpRequest let go of, waits for
+  // the task that cancels it (PageRequests::FailAndCancelLater()).
+  void WaitForCancel(uint64_t number);
+  // Cancels at once each request that waits for that task, as Blink's
+  // ResourceFetcher::StopFetching() cancels the loaders of its resources, so
+  // that the Session hears of each cancel before it hears that the document
+  // or the frame has gone, and lets no such keepalive request go on.
+  void CancelThoseLetGo();
 
   // ScheduleStaleRevalidate(): the revalidation goes from a later task of the
   // context's networking task runner, and RevalidateStaleResource() sends it.
@@ -131,6 +139,8 @@ class PageFetcher final : public Fetcher {
   const cppgc::WeakPersistent<ExecutionContext> context_;
   // The bytes of the bodies of the open keepalive requests.
   size_t keepalive_bytes_ = 0;
+  // The requests that wait for the task that cancels them (WaitForCancel()).
+  std::vector<uint64_t> cancels_later_;
   // The final URLs of the responses that have come whole, as the Session
   // keeps them for the document.
   std::set<std::string, std::less<>> finished_responses_;

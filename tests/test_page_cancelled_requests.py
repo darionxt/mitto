@@ -15,10 +15,11 @@ Testing recorded the cases on macOS, whose cache backend can end such a write at
 
 The request that the page lets go has an entry of its own. fetch()'s abort, and XMLHttpRequest's abort and timeout, go
 through Blink's ThreadableLoader::Cancel(), which makes the type of the request's response an error, so its entry shows
-no status and no content type, and leaves the loader's cancel to a later task: an end that had come by then gives the
-entry the sizes of the whole body, and a body still coming gives it none (PageRequests::FailAndCancelLater()). An
-XMLHttpRequest whose timeout runs out as its response starts ends as one that abort() ends while its body is still
-coming, but loads when all of its body has come, as in Chrome.
+no status and no content type, and leaves the loader's cancel to a later task. An end that the Session sent before that
+cancel reached it gives the entry the sizes of the whole body, and the end that answers the cancel, of a body still
+coming, gives it none (PageRequests::FailAndCancelLater()). An XMLHttpRequest whose timeout runs out as its response
+starts ends as one that abort() ends while its body is still coming, but loads when all of its body has come, as in
+Chrome.
 
 A local server stands for the page's origin and records each request, and in some cases holds the second half of the
 body until the test lets it go. Such a response says Connection: close, so that //net closes the connection of the

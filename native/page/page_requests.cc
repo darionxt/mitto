@@ -428,19 +428,25 @@ void PageRequests::Cancel(uint64_t number) {
       (!found->second.client && !found->second.cancels_later)) {
     return;
   }
-  found->second.cancels_later = false;
-  // ResourceFetcher::HandleLoaderError() adds the entry of a request that the
-  // page let go, as of now, but for a worker's script, whose worker never
-  // loads it and so gets none, even if the Session has finished the response.
-  if (found->second.timed) {
-    if (!found->second.timed->worker_script) {
-      AddResourceTiming(*found->second.timed, base::TimeTicks::Now(), nullptr);
+  Open& open = found->second;
+  const bool failed = std::exchange(open.cancels_later, false);
+  if (open.timed && failed) {
+    // FailAndCancelLater()'s: its entry waits for the Session's end, which
+    // tells whether all of the body had come before the cancel.
+    open.timed->cancelled = base::TimeTicks::Now();
+  } else if (open.timed) {
+    // ResourceFetcher::HandleLoaderError() adds the entry of a request that
+    // the page let go, as of now, but for a worker's script, whose worker
+    // never loads it and so gets none, even if the Session has finished the
+    // response.
+    if (!open.timed->worker_script) {
+      AddResourceTiming(*open.timed, base::TimeTicks::Now(), nullptr);
     }
-    found->second.timed.reset();
+    open.timed.reset();
   }
   // It stays open until the Session ends it, so that what the Session sent
   // meanwhile still counts against its credit.
-  found->second.client = nullptr;
+  open.client = nullptr;
   sender_->SendForRequest(number, EncodeCancel(number));
   // What waited of it goes nowhere, but for its end, if that came.
   DeliverHeld(number);
@@ -479,6 +485,11 @@ void PageRequests::FailAndCancelLater(uint64_t number) {
                                            weak_factory_.GetWeakPtr(), number));
   // What waited of it goes nowhere, but for its body's size and its end.
   DeliverHeld(number);
+}
+
+bool PageRequests::CancelsLater(uint64_t number) const {
+  const auto found = open_.find(number);
+  return found != open_.end() && found->second.cancels_later;
 }
 
 void PageRequests::Hint(const PageNetworkHint& hint) {
@@ -1202,9 +1213,20 @@ void PageRequests::ProcessResponseEnded(const PageResponseEnded& ended) {
   // ResourceFetcher adds the entry before the resource's clients hear of the
   // end, so that a script sees its own. A request that the Session refused
   // before it started never loaded, as Blink fails such a fetch first.
-  if (timed && ended.completion_time != 0 &&
-      !(timed->entry_only_if_failed && ended.net_error == 0) &&
-      (!timed->worker_script || WorkerScriptLoaded(*timed, ended))) {
+  if (timed && !timed->cancelled.is_null()) {
+    // FailAndCancelLater()'s, which the Page has cancelled: an end that the
+    // Session sent before the cancel reached it came with all of the body, as
+    // Blink's network service had completed the load before the cancel task
+    // ran. The Session's answer to the cancel, which has no completion time,
+    // ends it as of the cancel, with none of the body.
+    if (ended.completion_time != 0) {
+      AddResourceTiming(*timed, TicksOf(ended.completion_time), &ended);
+    } else {
+      AddResourceTiming(*timed, timed->cancelled, nullptr);
+    }
+  } else if (timed && ended.completion_time != 0 &&
+             !(timed->entry_only_if_failed && ended.net_error == 0) &&
+             (!timed->worker_script || WorkerScriptLoaded(*timed, ended))) {
     AddResourceTiming(*timed, TicksOf(ended.completion_time), &ended);
   }
   if (client) {

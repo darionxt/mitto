@@ -456,10 +456,11 @@ class FetchController {
   // DispatchDidFail() makes the type of the resource's response an error, so
   // the request's entry in the Performance Timeline shows no status, content
   // type or coding, and the resource, which has lost its last client, cancels
-  // its loader from a later task. An end that came before that still gives the
-  // entry the sizes of the body, as ResourceLoader::DidFinishLoading() sets
-  // them before it waits for the body to be read.
-  virtual void FailAndCancelLater() { Cancel(); }
+  // its loader from a later task. An end that the Session sent before that
+  // cancel reached it still gives the entry the sizes of the body, as
+  // ResourceLoader::DidFinishLoading() sets them before it waits for the body
+  // to be read.
+  virtual void FailAndCancelLater();
   // For a deferred request: has the Session send it now, and destroys the
   // client before it returns, as Cancel() does.
   virtual void SendDeferred() {}
