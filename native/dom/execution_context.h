@@ -428,6 +428,13 @@ class ExecutionContext : public cppgc::GarbageCollectedMixin {
   void DidReceiveNoStoreForScriptRequest() {
     received_no_store_for_script_request_ = true;
   }
+  // The window that a new document takes leaves the old one's features
+  // behind, as Blink's FrameSchedulerImpl::ResetForNavigation() resets them as
+  // another document commits in the frame.
+  void ResetBackForwardCacheBlockers() {
+    used_back_forward_cache_blocker_ = false;
+    received_no_store_for_script_request_ = false;
+  }
   // The timer of an AbortSignal.timeout(), which counts among the context's
   // timers until RemoveSignalTimer() takes it back with the ID that this
   // returns. Its `cancel` runs once the Page lets the context go, as Blink's

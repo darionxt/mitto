@@ -21,6 +21,7 @@
 // Copyright 2021 The Chromium Authors
 // Copyright 2014 The Chromium Authors
 // Copyright 2013 The Chromium Authors
+// Copyright 2018 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -1977,6 +1978,10 @@ void PageFrame::CommitAboutBlankSynchronously(const GURL& url) {
   if (parent_ && parent_->window_ && parent_->window_->HasDocument()) {
     document->SetReferrer(parent_->window_->GetDocument().UrlForBinding());
   }
+  // DocumentLoader::DidCommitNavigation(): what kept the old document's page
+  // out of the back/forward cache for good stays behind, as Blink's
+  // FrameSchedulerImpl::ResetForNavigation() resets it for this commit too.
+  window.ResetBackForwardCacheBlockers();
   window.SetDocument(document);
   window.SetCurrentHistoryItem(HistoryItem::Create(url));
   // RendererDidNavigateAutoSubframe(): it takes the frame's entry in the
@@ -4627,19 +4632,56 @@ bool PageFrame::IgnoresLeavingDocument() {
   return leaving_ == Leaving::kCached || leaving_ == Leaving::kUnloads;
 }
 
+// static
+bool PageFrame::HasStickyBlocker(const Document& document,
+                                 const Window& window,
+                                 bool no_store_context) {
+  // PopulateStickyReasonsForDocument(): an unload listener, which the window
+  // has where the seed does not deprecate unload for its document. The sticky
+  // features that a Page has: a parser that was stopped while it parsed,
+  // WebOTP and the password store, and, in a no-store context, a script's
+  // request whose response said no-store too.
+  return window.HasEventListeners(u"unload") || document.ParserAborted() ||
+         window.UsedBackForwardCacheBlocker() ||
+         (no_store_context && window.ReceivedNoStoreForScriptRequest());
+}
+
 bool PageFrame::MayStoreDocument(const Document& document) const {
-  // PopulateReasonsForMainDocument(): a response of status 200, a document
+  // Upstream: content/browser/back_forward_cache/back_forward_cache_impl.cc
+  // PopulateReasonsForMainDocument(): a response of status 200, and a document
   // whose method is GET, as Chrome's last_http_method() is the method of its
-  // navigation's last hop until pushState() or replaceState() makes it GET,
-  // and no unload listener, which the window has where the seed does not
-  // deprecate unload for its document. The sticky features that a Page has:
-  // a parser that was stopped while it parsed, WebOTP and the password store,
-  // and, for a no-store response, a script's request whose response said
-  // no-store too.
-  return current_ && window_ && current_->status() == 200 &&
-         !document.LoaderPostBody() && !window_->HasEventListeners(u"unload") &&
-         !document.ParserAborted() && !window_->UsedBackForwardCacheBlocker() &&
-         !(current_->no_store() && window_->ReceivedNoStoreForScriptRequest());
+  // navigation's last hop until pushState() or replaceState() makes it GET.
+  if (!current_ || !window_ || current_->status() != 200 ||
+      document.LoaderPostBody()) {
+    return false;
+  }
+  // The sticky reasons of each document of the page, as
+  // NotRestoredReasonBuilder walks the frame tree, where a frame's document of
+  // the page's origin is in the no-store context of a no-store page.
+  const bool no_store = current_->no_store();
+  if (HasStickyBlocker(document, *window_, no_store)) {
+    return false;
+  }
+  const url::Origin origin = window_->GetSecurityOrigin();
+  std::vector<const PageFrame*> frames;
+  for (const std::unique_ptr<PageFrame>& child : children_) {
+    frames.push_back(child.get());
+  }
+  while (!frames.empty()) {
+    const PageFrame* const frame = frames.back();
+    frames.pop_back();
+    const Window* const window = frame->window_.Get();
+    if (window && window->HasDocument() &&
+        HasStickyBlocker(
+            window->GetDocument(), *window,
+            no_store && window->GetSecurityOrigin().IsSameOriginWith(origin))) {
+      return false;
+    }
+    for (const std::unique_ptr<PageFrame>& child : frame->children_) {
+      frames.push_back(child.get());
+    }
+  }
+  return true;
 }
 
 bool PageFrame::SwapsBrowsingInstance(const Document& document,
@@ -5764,6 +5806,7 @@ void PageFrame::EndOldDocumentInWindow() {
       runner_->requests(), PageFetcher::Kind::kDocument, *window_);
   window_->SetFetcher(fetcher_.get());
   worker_starter_->TerminateWorkers();
+  window_->ResetBackForwardCacheBlockers();
   // Document::Shutdown(): its slots fire no slotchange that waits.
   if (window_->HasDocument()) {
     MutationObserver::CleanSlotChangeList(window_->GetDocument());

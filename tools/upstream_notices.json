@@ -201,6 +201,9 @@
 "site_info.cc":[["0a940c1a","Copyright 2021 The Chromium Authors"]],
 "storage_partition_impl.cc":[["0a940c1a","Copyright 2012 The Chromium Authors"]]
 },
+"content/browser/back_forward_cache":{
+"back_forward_cache_impl.cc":[["0a940c1a","Copyright 2018 The Chromium Authors"]]
+},
 "content/browser/broadcast_channel":{
 "broadcast_channel_service.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]]
 },
