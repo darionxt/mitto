@@ -395,12 +395,18 @@ class SessionHistory final {
   // entries up to the last that the commit leaves, counted among the
   // entries as they are before it. Null where the commit keeps the current
   // entry and the pending one, as a reload, a replacement and a traversal
-  // to the current entry, or to an entry that is gone, do.
+  // to the current entry, or to an entry that is gone, do. A traversal's is
+  // to the item of `traversed_item_sequence_number`.
   std::optional<HistoryCounts> CountsAfterFrameErrorPage(
       uint64_t frame_id,
       FrameLoadType type,
-      const FrameNavigationEntry* traversed,
+      std::optional<int64_t> traversed_item_sequence_number,
       std::optional<size_t> traversed_index) const;
+  // Keeps an ID for the entry that frame `frame_id`'s next commit of
+  // DidCommitFrameNavigation() adds, if it adds one, and returns it: an
+  // error page's, which what the unload listeners of the document that it
+  // takes the place of ask for goes to before it is there.
+  uint64_t KeepNewEntryId(uint64_t frame_id);
   // The item of frame `frame_id` that its document is at changed in place:
   // the frame's entry in the current entry takes it, if it is of the same
   // item and document, as Chrome's UpdateStateForFrame() updates the frame
@@ -492,6 +498,9 @@ class SessionHistory final {
   size_t current_ = 0;
   std::optional<size_t> pending_index_;
   uint64_t last_entry_id_ = 0;
+  // The frame that KeepNewEntryId() kept an ID for, and that ID.
+  uint64_t kept_entry_frame_id_ = 0;
+  uint64_t kept_entry_id_ = 0;
   std::map<uint64_t, std::vector<std::u16string>> removed_keys_;
 };
 

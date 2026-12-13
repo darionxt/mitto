@@ -503,6 +503,12 @@ Navigation::EntryArrays SessionHistory::DidCommitFrameNavigation(
   if (type == FrameLoadType::kStandard) {
     pending_index_.reset();
   }
+  // The ID that KeepNewEntryId() kept for the frame's new entry.
+  uint64_t kept_id = 0;
+  if (kept_entry_frame_id_ == frame_id) {
+    kept_id = std::exchange(kept_entry_id_, 0);
+    kept_entry_frame_id_ = 0;
+  }
   Navigation::EntryArrays arrays;
   arrays.type = type;
   // The frame's entry that it came from, if it is of the new origin.
@@ -524,6 +530,9 @@ Navigation::EntryArrays SessionHistory::DidCommitFrameNavigation(
   if (type == FrameLoadType::kStandard &&
       FindNode(entries_[current_].root, frame_id)) {
     Entry copy = CopyCurrentEntry();
+    if (kept_id) {
+      copy.id = kept_id;
+    }
     node = FindNode(copy.root, frame_id);
     node->entry = std::move(entry);
     node->children.clear();
@@ -616,14 +625,14 @@ Navigation::EntryArrays SessionHistory::DidFailFrameTraversal(
 std::optional<HistoryCounts> SessionHistory::CountsAfterFrameErrorPage(
     uint64_t frame_id,
     FrameLoadType type,
-    const FrameNavigationEntry* traversed,
+    std::optional<int64_t> traversed_item_sequence_number,
     std::optional<size_t> traversed_index) const {
   HistoryCounts counts = Counts();
   // DidFailFrameTraversal() moves to the traversal's entry, or keeps the
   // current one where the traversal's is gone.
-  if (traversed) {
+  if (traversed_item_sequence_number) {
     const std::optional<size_t> index = FindTraversedEntry(
-        frame_id, traversed->item().item_sequence_number, traversed_index);
+        frame_id, *traversed_item_sequence_number, traversed_index);
     if (!index || *index == current_) {
       return std::nullopt;
     }
@@ -641,6 +650,12 @@ std::optional<HistoryCounts> SessionHistory::CountsAfterFrameErrorPage(
     counts.length = counts.index + 1;
   }
   return counts;
+}
+
+uint64_t SessionHistory::KeepNewEntryId(uint64_t frame_id) {
+  kept_entry_frame_id_ = frame_id;
+  kept_entry_id_ = ++last_entry_id_;
+  return kept_entry_id_;
 }
 
 void SessionHistory::UpdateCurrentFrameItem(uint64_t frame_id,

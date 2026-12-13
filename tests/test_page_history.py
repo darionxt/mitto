@@ -2918,3 +2918,83 @@ def test_what_the_unload_listeners_ask_of_the_history_fits_the_entries_that_an_e
             3,
             ["/f4", "/f1"],
         ]
+
+
+def _a_back_and_forward_from_pagehide(evaluate: Evaluate, server: RecordingServer, back_to_f1: bool) -> list[Any]:
+    """The frame's document at /f3, the last of /f0 to /f3, or at /f1 with `back_to_f1`, once the history has gone back
+    to /f1's entry, has a pagehide listener that goes back and then forward in the top-level history, as the frame goes
+    to /f4, whose server gives no HTTP response. Returns the frame's path once the history has had time to settle, and
+    history.length."""
+    evaluate(_WATCH_LOADS)
+    assert evaluate(_FRAME_ENTRIES) == 4
+    evaluate("window.F = frame; watch('F', F); 0")
+    if back_to_f1:
+        evaluate(f"history.go(-2); until(() => loads.includes('F /f1'), {_LOAD_WAIT_MS})")
+    held = threading.Event()
+    _hold(server, "/f4", held, no_response=True)
+    asked = _asked(server, "/f4")
+    try:
+        evaluate(
+            "F.contentWindow.eval(\"addEventListener('pagehide', () => {"
+            ' parent.history.back(); parent.history.forward(); })");'
+            " F.contentWindow.location.href = '/f4'; 0"
+        )
+        _wait_until_asked(server, {"/f4": asked + 1})
+    finally:
+        held.set()
+    evaluate(f"new Promise((resolve) => setTimeout(() => resolve(0), {_QUIET_MS}))")
+    return evaluate("[pathOf(F), history.length]")
+
+
+@pytest.mark.parametrize(
+    ("back_to_f1", "expected"),
+    [
+        # From the last entry, forward() goes nowhere, as the top-level renderer checks the offset against the counts
+        # that it has, which have no forward entry, so back() goes on, from the error page's entry to /f3's.
+        pytest.param(False, ["/f3", 5], id="last-entry"),
+        # From /f1's, forward() goes from back()'s pending entry to the error page's, which is then the one that the
+        # history is at, so Chrome's controller stops the frame's loading, back()'s traversal among it, and the frame
+        # stays on its error page, whose entry takes the place of /f2's and /f3's.
+        pytest.param(True, ["error", 3], id="middle-entry"),
+    ],
+)
+def test_a_traversal_that_unload_listeners_ask_for_to_an_error_page_s_entry_goes_to_it(
+    session: mitto.Session, server: RecordingServer, back_to_f1: bool, expected: list[Any]
+) -> None:
+    url = _frame_pages(server)
+    with _open_page(session, url) as page:
+        assert _a_back_and_forward_from_pagehide(page.evaluate, server, back_to_f1) == expected
+
+
+def _a_push_state_and_back_from_pagehide(evaluate: Evaluate, server: RecordingServer) -> str:
+    """The history goes back to /f0's entry, the first of the frame's /f0 to /f3, whose document has a pagehide
+    listener that pushes a top-level entry and then goes back, as a traversal forward to /f3's entry, which the server
+    gives no HTTP response for, ends in the frame's error page. Returns the frame's path once the history has had time
+    to settle."""
+    evaluate(_WATCH_LOADS)
+    assert evaluate(_FRAME_ENTRIES) == 4
+    evaluate(f"window.F = frame; watch('F', F); history.go(-3); until(() => loads.includes('F /f0'), {_LOAD_WAIT_MS})")
+    held = threading.Event()
+    _hold(server, "/f3", held, no_response=True)
+    asked = _asked(server, "/f3")
+    try:
+        evaluate(
+            "F.contentWindow.eval(\"addEventListener('pagehide', () => {"
+            " parent.history.pushState(null, '', '?p'); parent.history.back(); })\");"
+            " history.go(3); 0"
+        )
+        _wait_until_asked(server, {"/f3": asked + 1})
+    finally:
+        held.set()
+    evaluate(f"new Promise((resolve) => setTimeout(() => resolve(0), {_QUIET_MS}))")
+    return evaluate("pathOf(F)")
+
+
+def test_a_frame_stays_on_its_error_page_where_unload_listeners_push_an_entry_and_go_back(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    # The pushState() prunes the entry that the error page goes to before the error page has it, a Known Gap, so back()
+    # goes from the entries as they are then; the frame stays on its error page, as in Chrome for Testing 157.
+    url = _frame_pages(server)
+    with _open_page(session, url) as page:
+        assert _a_push_state_and_back_from_pagehide(page.evaluate, server) == "error"

@@ -1597,8 +1597,8 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
   pending_local_navigation_.reset();
   // A traversal's, and its error page's, which Chrome commits in a new
   // RenderFrameHost before the old document unloads, though the request that
-  // failed let the pending entry go, where unload_error_page_counts_ holds
-  // no other entry.
+  // failed let the pending entry go, where unloading_error_page_ gives no
+  // other entry.
   const base::AutoReset<std::optional<size_t>> unload_traversal(
       &unload_traversal_index_, navigation.traversed_index);
   committed_any_navigation_ = true;
@@ -1692,13 +1692,21 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
     const FrameNavigationDisabler navigation_disabler(*this);
     // What their unload listeners ask of the history counts from an error
     // page's entry, as the session history is to take it.
-    const base::AutoReset<std::optional<HistoryCounts>> unload_error_page(
-        &Top().unload_error_page_counts_,
-        error_page
-            ? history().CountsAfterFrameErrorPage(
-                  id_, navigation.LoadType(), navigation.traversed_entry.get(),
-                  navigation.traversed_index)
-            : std::nullopt);
+    std::optional<UnloadingErrorPage> unloading;
+    if (error_page) {
+      unloading.emplace();
+      unloading->frame_id = id_;
+      unloading->type = navigation.LoadType();
+      if (navigation.traversed_entry) {
+        unloading->traversed_item_sequence_number =
+            navigation.traversed_entry->item().item_sequence_number;
+        unloading->traversed_index = navigation.traversed_index;
+      } else if (unloading->type == FrameLoadType::kStandard) {
+        unloading->new_entry_id = history().KeepNewEntryId(id_);
+      }
+    }
+    const base::AutoReset<std::optional<UnloadingErrorPage>> unload_error_page(
+        &Top().unloading_error_page_, std::move(unloading));
     {
       const v8::Context::Scope old_scope(context());
       if (current_) {
@@ -3190,8 +3198,8 @@ size_t PageFrame::CurrentEntryIndex() const {
   // The entry of a frame's error page, which Chrome's browser has committed
   // as the document that it takes the place of unloads, where the commit
   // discards the pending entry.
-  if (unload_error_page_counts_) {
-    return static_cast<size_t>(unload_error_page_counts_->index);
+  if (const std::optional<HistoryCounts> counts = UnloadingErrorPageCounts()) {
+    return static_cast<size_t>(counts->index);
   }
   // The entry that the frames' traversals that wait for their responses go
   // to, until one of them, or any other navigation, commits.
@@ -3200,6 +3208,30 @@ size_t PageFrame::CurrentEntryIndex() const {
     return *pending;
   }
   return static_cast<size_t>(history().Counts().index);
+}
+
+std::optional<HistoryCounts> PageFrame::UnloadingErrorPageCounts() const {
+  if (!unloading_error_page_) {
+    return std::nullopt;
+  }
+  return history().CountsAfterFrameErrorPage(
+      unloading_error_page_->frame_id, unloading_error_page_->type,
+      unloading_error_page_->traversed_item_sequence_number,
+      unloading_error_page_->traversed_index);
+}
+
+uint64_t PageFrame::EntryIdAt(size_t index) const {
+  // The error page's new entry, after the current one, which its commit adds
+  // with the ID that the session history keeps for it, so that a traversal
+  // to it goes to the entry that the history is then at.
+  if (unloading_error_page_ && unloading_error_page_->new_entry_id &&
+      index == static_cast<size_t>(history().Counts().index) + 1) {
+    if (const std::optional<HistoryCounts> counts = UnloadingErrorPageCounts();
+        counts && static_cast<size_t>(counts->index) == index) {
+      return unloading_error_page_->new_entry_id;
+    }
+  }
+  return history().IdAt(index);
 }
 
 bool PageFrame::WaitsToTraverseTo(size_t index) const {
@@ -3264,7 +3296,7 @@ void PageFrame::GoBackForward(int offset, PageFrame& asker) {
   // to, or the current one, and nowhere past the entries, those that a
   // frame's error page that commits leaves of them too.
   const HistoryCounts counts =
-      unload_error_page_counts_.value_or(history().Counts());
+      UnloadingErrorPageCounts().value_or(history().Counts());
   const int index = static_cast<int>(CurrentEntryIndex()) + offset;
   if (index < 0 || index >= counts.length) {
     return;
@@ -3326,7 +3358,7 @@ void PageFrame::QueueTraversal(size_t index,
   // Behind the tasks that the document has queued, hashchange among them, as
   // the browser's answer comes in Chrome.
   PostHistoryTask(base::BindOnce(&PageFrame::GoToEntry, base::Unretained(this),
-                                 history().IdAt(index), std::move(key),
+                                 EntryIdAt(index), std::move(key),
                                  std::move(asker), held, ++traversal_asks_));
 }
 
