@@ -1207,7 +1207,7 @@
     "popup pagehide false",
     "popup visibilitychange hidden",
     "popup then bars true,true,true,true,true,true",
-    "popup then length 1",
+    "popup then length 2",
     "popup then name \"\"",
     "popup then opener null",
     "popup then origin A",

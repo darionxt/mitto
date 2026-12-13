@@ -694,9 +694,11 @@ const CASES = {
     await cut(popup(A, '&coop=same-origin&tell=1'));
   },
   async 'opener moves coop'() {
-    // A window that the case's window opened opens one, then goes to a page whose policy cuts it from both.
+    // A window that the case's window opened opens one, then goes to a page whose policy cuts it from both, after its
+    // load event, which a navigation before would replace the entry of.
     const w = open(popup(A, '&opens=1'), 'w');
     note('it opened', (await message('ready')).data.opened);
+    await until(() => w.document.readyState === 'complete');
     w.postMessage({kind: 'go', to: popup(A, '&coop=same-origin&tell=1')}, '*');
     noteFacts('popup then', (await heard())?.facts ?? {told: 'nothing'});
     note('closed later', await until(() => w.closed));
