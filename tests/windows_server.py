@@ -14,7 +14,7 @@ from typing import Any
 
 from tests.local_server import QuietServer
 
-CASES = (Path(__file__).parent / "windows_cases.js").read_text()
+CASES = (Path(__file__).parent / "windows_cases.js").read_text(encoding="utf-8")
 # What a request of a window's page says, which the record keeps.
 HEADERS = (
     "Referer",
@@ -117,4 +117,4 @@ class _Handler(http.server.BaseHTTPRequestHandler):
 
 def recorded() -> dict[str, Any]:
     """What Chrome gave for each case, as tests/data/windows_cases.json holds it."""
-    return json.loads((Path(__file__).parent / "data" / "windows_cases.json").read_text())
+    return json.loads((Path(__file__).parent / "data" / "windows_cases.json").read_text(encoding="utf-8"))
