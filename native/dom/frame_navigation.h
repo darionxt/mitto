@@ -106,6 +106,7 @@
 #include <string>
 #include <string_view>
 
+#include "base/memory/raw_ptr_exclusion.h"
 #include "url/gurl.h"
 #include "url/origin.h"
 
@@ -147,16 +148,44 @@ bool AllowInlineJavascriptUrl(Window& window,
 // persistent one, or a normal one.
 enum class WindowContainerType { kNormal, kBackground, kPersistent };
 
-// FrameTree::FindOrCreateFrameForNavigation(): the frame that `name` names for
-// a navigation of `source` to `url`, or null for one that it may not navigate,
-// and for a new window, which a sandbox withholds, with its error in the
-// console, as do the events of a page that is left, or Chrome's pop-up
-// blocker refuses, which `source` hears of unless the window is to be of
-// `container_type` kBackground.
+struct WindowFeatures;
+
+// FrameTree::FindOrCreateFrameForNavigation() of a link or a form: the frame
+// that `name` names for a navigation of `source` to `url`, in its tree or in
+// another window of its browsing context group, or null for one that it may
+// not navigate, and for a new window, which MayOpenWindow() withholds, or
+// Chrome's pop-up blocker refuses, which `source` hears of unless the window
+// is to be of `container_type` kBackground. A link or a form opens no window
+// yet, a Known Gap.
 Frame* FindFrameForNavigation(Frame& source,
                               std::u16string_view name,
                               const GURL& url,
                               WindowContainerType container_type);
+
+// FrameTree::FindOrCreateFrameForNavigation() of window.open(): the frame that
+// `name` names, as FindFrameForNavigation() finds it, or a new window's
+// top-level frame, which CreateNewWindow() opens as `features` ask, and
+// whether it is one.
+struct FrameForNavigation {
+  // A frame of the Page, which outlives the call that this is the result of,
+  // as Blink's FrameTree::FindResult is stack allocated.
+  RAW_PTR_EXCLUSION Frame* frame = nullptr;
+  bool new_window = false;
+};
+FrameForNavigation FindOrCreateFrameForNavigation(
+    Frame& source,
+    std::u16string_view name,
+    const GURL& url,
+    const WindowFeatures& features,
+    WindowContainerType container_type);
+
+// The checks of CreateNewWindow() and ChromeClientImpl::CreateWindow() before
+// a new window that `opener_frame`'s document asks for to navigate to `url`:
+// none while a document of the opener's page dispatches the events of a page
+// that is left, none for a javascript: URL that the opener's policies refuse
+// or a URL that it may not display, and none in a sandbox without
+// allow-popups, which the console says.
+bool MayOpenWindow(Frame& opener_frame, const GURL& url);
 
 }  // namespace mitto
 

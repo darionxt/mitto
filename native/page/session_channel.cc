@@ -207,6 +207,7 @@ class SessionLink final : public PageChannel::Delegate
         inspector_->PostTask(FROM_HERE,
                              base::BindOnce(&SessionLink::EvaluateOnMainThread,
                                             base::Unretained(this), frame->call,
+                                            frame->window,
                                             std::move(frame->script)));
         return;
       case PageMessage::kResponseStarted:
@@ -473,6 +474,8 @@ class SessionLink final : public PageChannel::Delegate
       case PageMessage::kDocumentEvicted:
       case PageMessage::kFrameAttributes:
       case PageMessage::kPolicyAdded:
+      case PageMessage::kWindowOpened:
+      case PageMessage::kWindowClosed:
         // Handled above, or refused by ReadFrameFromSession().
         NOTREACHED();
     }
@@ -542,10 +545,12 @@ class SessionLink final : public PageChannel::Delegate
     }
   }
 
-  void EvaluateOnMainThread(uint64_t call, std::string script) {
+  void EvaluateOnMainThread(uint64_t call,
+                            uint64_t window,
+                            std::string script) {
     // None after a start that the Page refused, while the process ends.
     if (runner_) {
-      runner_->Evaluate(call, script);
+      runner_->Evaluate(call, window, script);
     }
   }
 

@@ -66,6 +66,13 @@ void StorageAreaImpl::InitializeAsEmpty() {
   OnMapLoaded(StorageValueMap());
 }
 
+void StorageAreaImpl::InitializeAsCopyOf(const StorageAreaImpl& source) {
+  DCHECK_EQ(map_state_, MapState::kUnloaded);
+  CHECK_EQ(source.map_state_, MapState::kLoaded);
+  map_state_ = MapState::kLoading;
+  OnMapLoaded(source.keys_values_map_);
+}
+
 void StorageAreaImpl::Bind() {
   ++bindings_;
 }

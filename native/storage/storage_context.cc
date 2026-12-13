@@ -37,13 +37,19 @@ StorageAreaImpl::Options LocalStorageOptions() {
 // An area of sessionStorage, which keeps no usage and is never written.
 class SessionStorageNamespace::Holder final : public StorageAreaImpl::Delegate {
  public:
-  explicit Holder(const StorageKey& storage_key)
+  // Empty, or with a copy of what `source` holds.
+  Holder(const StorageKey& storage_key, const StorageAreaImpl* source)
       // The same quota as localStorage's, and nothing to write.
       : area_(nullptr, storage_key, this, LocalStorageOptions()) {
-    area_.InitializeAsEmpty();
+    if (source) {
+      area_.InitializeAsCopyOf(*source);
+    } else {
+      area_.InitializeAsEmpty();
+    }
   }
 
   StorageAreaImpl& area() { return area_; }
+  const StorageAreaImpl& area() const { return area_; }
 
   // StorageAreaImpl::Delegate:
   void OnNoBindings() override {}
@@ -60,9 +66,19 @@ SessionStorageNamespace::~SessionStorageNamespace() = default;
 StorageAreaImpl& SessionStorageNamespace::Area(const StorageKey& storage_key) {
   std::unique_ptr<Holder>& holder = areas_[storage_key];
   if (!holder) {
-    holder = std::make_unique<Holder>(storage_key);
+    holder = std::make_unique<Holder>(storage_key, /*source=*/nullptr);
   }
   return holder->area();
+}
+
+std::unique_ptr<SessionStorageNamespace> SessionStorageNamespace::Clone()
+    const {
+  auto clone = std::make_unique<SessionStorageNamespace>();
+  for (const auto& [storage_key, holder] : areas_) {
+    clone->areas_.emplace(
+        storage_key, std::make_unique<Holder>(storage_key, &holder->area()));
+  }
+  return clone;
 }
 
 // An area of localStorage, with the usage that Chrome writes beside it.

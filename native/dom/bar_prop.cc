@@ -27,6 +27,7 @@
 #include "mitto/dom/bar_prop.h"
 
 #include "mitto/bindings/v8_bar_prop.h"
+#include "mitto/dom/frame.h"
 #include "mitto/dom/window.h"
 
 namespace mitto {
@@ -57,7 +58,12 @@ void BarProp::Trace(cppgc::Visitor* visitor) const {
 
 bool BarProp::Visible() const {
   const Window* const window = window_.Get();
-  return window && window->HasContext();
+  if (!window || !window->HasContext()) {
+    return false;
+  }
+  // Each bar of a popup's window is hidden, and each of a tab's shown.
+  mitto::Frame* const frame = window->GetFrame();
+  return !frame || !frame->IsPopup();
 }
 
 }  // namespace mitto

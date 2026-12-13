@@ -87,11 +87,25 @@ class SessionSender final : public base::RefCountedThreadSafe<SessionSender> {
   // of the body it sends, unless the request went nowhere. Any thread.
   void SendForRequest(uint64_t number, std::string frame);
 
-  // Takes the ID of the next context, a top-level document, sends the frame
-  // that `encode` makes of it, and returns it. It takes the place of every
-  // context before it, which the Session forgets. Any thread.
+  // Takes the ID of the next context, a top-level document of `window`, sends
+  // the frame that `encode` makes of it, and returns it. It takes the place of
+  // every context of the window before it, which the Session forgets. Any
+  // thread.
   uint64_t SendTopLevelDocument(
+      uint64_t window,
       base::FunctionRef<std::string(uint64_t id)> encode);
+
+  // Takes the ID of the next context, the initial about:blank of a window
+  // that the current document `opener` opened, which names the window from
+  // then on, and sends that the window opened, with `flags` of
+  // PageWindowFlags, then the frame that `encode` makes of the document. Any
+  // thread.
+  uint64_t SendWindowOpened(uint64_t opener,
+                            uint8_t flags,
+                            base::FunctionRef<std::string(uint64_t id)> encode);
+  // Says that `window` has closed, and forgets its contexts, which the
+  // Session forgets with it. Any thread.
+  void SendWindowClosed(uint64_t window);
 
   // Takes the ID of the next context, a worker that `parent` started, sends
   // the frame that `encode` makes of it, and returns it. One under a context
@@ -126,9 +140,10 @@ class SessionSender final : public base::RefCountedThreadSafe<SessionSender> {
   // stored, but for what it asks of the Session's storage, and a request of
   // its goes nowhere. The main thread.
   void SendDocumentStored(uint64_t document);
-  // The stored document `document` is the top-level one again, in place of
-  // every context that the Session knows, which it forgets.
-  void SendDocumentRestored(uint64_t document);
+  // The stored document `document` is the top-level one of `window` again, in
+  // place of every context of the window that the Session knows, which it
+  // forgets.
+  void SendDocumentRestored(uint64_t window, uint64_t document);
   // The stored document `document` goes, and the Session forgets it.
   void SendDocumentEvicted(uint64_t document);
 
@@ -215,15 +230,19 @@ class SessionSender final : public base::RefCountedThreadSafe<SessionSender> {
 
   // Forgets `context` and the contexts under it.
   void ForgetUnder(uint64_t context) EXCLUSIVE_LOCKS_REQUIRED(lock_);
+  // Forgets every context but those of the windows other than `window`.
+  void ForgetWindow(uint64_t window) EXCLUSIVE_LOCKS_REQUIRED(lock_);
 
   const base::RepeatingCallback<void(std::string)> send_;
   base::Lock lock_;
   uint64_t last_request_ GUARDED_BY(lock_) = 0;
   uint64_t last_context_ GUARDED_BY(lock_) = kNoDocument;
   std::map<uint64_t, ResponseRoute> routes_ GUARDED_BY(lock_);
-  // The parent of each context that the Session knows, kNoDocument for the
+  // The parent of each context that the Session knows, kNoDocument for a
   // top-level document. Each comes after its parent.
   std::map<uint64_t, uint64_t> parents_ GUARDED_BY(lock_);
+  // The current top-level document of each window that is open.
+  std::map<uint64_t, uint64_t> tops_ GUARDED_BY(lock_);
   // The contexts that the Session has forgotten, and the requests of theirs
   // that went nowhere.
   std::set<uint64_t> forgotten_ GUARDED_BY(lock_);
