@@ -300,7 +300,7 @@ class _Session:
 
     def evaluate(self, script: str, call: int = 1) -> tuple[bool, str]:
         """Return whether the script failed, and its result as JSON or why it failed."""
-        self.send(_EVALUATE, struct.pack("<Q", call) + script.encode())
+        self.send(_EVALUATE, struct.pack("<QQ", call, 0) + script.encode())
         answered, failed, text = self.evaluated()
         assert answered == call
         return failed, text
@@ -422,10 +422,10 @@ def test_a_promise_gives_what_it_settles_with(session: _Session, script: str, ou
 
 def test_a_promise_that_a_later_script_settles_gives_its_result_then(session: _Session) -> None:
     session.start()
-    session.send(_EVALUATE, struct.pack("<Q", 1) + b"new Promise(resolve => globalThis.settle = resolve)")
-    session.send(_EVALUATE, struct.pack("<Q", 2) + b"settle([1, 2]); 'settled'")
-    session.send(_EVALUATE, struct.pack("<Q", 3) + b"new Promise((_, reject) => globalThis.fail = reject)")
-    session.send(_EVALUATE, struct.pack("<Q", 4) + b"fail(new Error('later')); 4")
+    session.send(_EVALUATE, struct.pack("<QQ", 1, 0) + b"new Promise(resolve => globalThis.settle = resolve)")
+    session.send(_EVALUATE, struct.pack("<QQ", 2, 0) + b"settle([1, 2]); 'settled'")
+    session.send(_EVALUATE, struct.pack("<QQ", 3, 0) + b"new Promise((_, reject) => globalThis.fail = reject)")
+    session.send(_EVALUATE, struct.pack("<QQ", 4, 0) + b"fail(new Error('later')); 4")
 
     assert [session.evaluated() for _ in range(4)] == [
         (1, False, "[1,2]"),
@@ -440,8 +440,8 @@ def test_a_promise_settled_by_a_later_script_gives_its_result_after_that_scripts
     session: _Session,
 ) -> None:
     session.start()
-    session.send(_EVALUATE, struct.pack("<Q", 1) + b"new Promise(resolve => globalThis.settle = resolve)")
-    session.send(_EVALUATE, struct.pack("<Q", 2) + b"settle({toJSON() { Promise.reject('lost'); return 1; }}); 2")
+    session.send(_EVALUATE, struct.pack("<QQ", 1, 0) + b"new Promise(resolve => globalThis.settle = resolve)")
+    session.send(_EVALUATE, struct.pack("<QQ", 2, 0) + b"settle({toJSON() { Promise.reject('lost'); return 1; }}); 2")
 
     assert session.evaluated() == (1, False, "1")
     assert session.reports == [(_UNCAUGHT_ERROR, b"Uncaught (in promise) lost")]
@@ -752,7 +752,7 @@ def test_a_page_refuses_a_message_it_does_not_know_and_says_why(
 
 def test_a_page_refuses_a_script_before_its_start(session: _Session) -> None:
     session.hello()
-    session.send(_EVALUATE, struct.pack("<Q", 1) + b"1")
+    session.send(_EVALUATE, struct.pack("<QQ", 1, 0) + b"1")
 
     assert session.refusal() == "a script came before the start"
 
@@ -767,7 +767,7 @@ def test_a_page_refuses_a_frame_larger_than_the_channel_carries(session: _Sessio
 
 def test_a_page_ends_when_its_channel_closes_even_in_a_script_that_never_ends(session: _Session) -> None:
     session.start()
-    session.send(_EVALUATE, struct.pack("<Q", 1) + b"while (true) {}")
+    session.send(_EVALUATE, struct.pack("<QQ", 1, 0) + b"while (true) {}")
 
     assert session.close() == 0
 
@@ -1137,7 +1137,7 @@ def test_a_page_keeps_local_storage_in_its_session(session: _Session) -> None:
     # The first read binds the area for the document, with its observer, and waits for all it holds, which may come
     # in more than one frame.
     session.send(
-        _EVALUATE, struct.pack("<Q", 1) + rb"[localStorage.getItem('k'), localStorage.getItem('\u00e9\u65e5')]"
+        _EVALUATE, struct.pack("<QQ", 1, 0) + rb"[localStorage.getItem('k'), localStorage.getItem('\u00e9\u65e5')]"
     )
     assert session.receive() == (_STORAGE_BIND, _DOCUMENT + struct.pack("<QBQ", 1, 1, 1))
     assert session.receive() == (_STORAGE_GET_ALL, struct.pack("<QQ", 1, 2))
@@ -1151,7 +1151,7 @@ def test_a_page_keeps_local_storage_in_its_session(session: _Session) -> None:
     # A write goes on its own, before the script ends, with the window's token and its document's URL.
     session.send(
         _EVALUATE,
-        struct.pack("<Q", 2)
+        struct.pack("<QQ", 2, 0)
         + "localStorage.setItem('n', '\u00e9'); addEventListener('storage', (e) => "
         "(window.heard = [e.key, e.oldValue, e.newValue, e.url, e.storageArea === localStorage]))"
         "; localStorage.n".encode(),
@@ -1204,11 +1204,11 @@ def test_a_cookie_store_hears_no_change_of_a_subscription_that_has_ended(session
     _loaded(session, _SECURE_URL)
 
     first = "window.heard = []; cookieStore.onchange = (e) => heard.push(['first', e.changed[0].name]); 0"
-    session.send(_EVALUATE, struct.pack("<Q", 1) + first.encode())
+    session.send(_EVALUATE, struct.pack("<QQ", 1, 0) + first.encode())
     assert session.receive() == (_COOKIE_STORE_LISTEN, _DOCUMENT + struct.pack("<Q", 1))
     assert session.evaluated() == (1, False, "0")
     second = "cookieStore.onchange = null; cookieStore.onchange = (e) => heard.push(['second', e.changed[0].name]); 0"
-    session.send(_EVALUATE, struct.pack("<Q", 2) + second.encode())
+    session.send(_EVALUATE, struct.pack("<QQ", 2, 0) + second.encode())
     assert session.receive() == (_COOKIE_STORE_LISTEN, _DOCUMENT + struct.pack("<Q", 0))
     assert session.receive() == (_COOKIE_STORE_LISTEN, _DOCUMENT + struct.pack("<Q", 2))
     assert session.evaluated() == (2, False, "0")
@@ -1379,7 +1379,7 @@ def test_a_fetch_asks_the_session_for_what_its_script_gives_and_resolves_with_th
     _loaded(session)
     session.send(
         _EVALUATE,
-        struct.pack("<Q", 1) + b"fetch('/data', {method: 'POST', body: 'hi', headers: {'X-A': '1'}})"
+        struct.pack("<QQ", 1, 0) + b"fetch('/data', {method: 'POST', body: 'hi', headers: {'X-A': '1'}})"
         b".then(async r => [r.status, r.statusText, r.redirected, r.headers.get('x-b'), await r.text()])",
     )
 
@@ -1415,7 +1415,7 @@ def test_a_page_takes_a_response_whose_sniffed_type_is_the_longest_that_chrome_s
     # net::SniffMimeType() gives OOXML's presentation type, of 73 characters, for a held-back response.
     session.start()
     _loaded(session)
-    session.send(_EVALUATE, struct.pack("<Q", 1) + b"fetch('/deck').then(r => r.text())")
+    session.send(_EVALUATE, struct.pack("<QQ", 1, 0) + b"fetch('/deck').then(r => r.text())")
     assert session.receive()[0] == _REQUEST
     _respond(
         session,
@@ -1441,7 +1441,7 @@ def test_a_document_takes_the_mime_type_that_the_session_sniffed(session: _Sessi
     _end(session, 0)
     assert session.receive() == (_LOADED, _DOCUMENT)
     session.send(
-        _EVALUATE, struct.pack("<Q", 1) + b"document.contentType + ' ' + document.querySelector('p').localName"
+        _EVALUATE, struct.pack("<QQ", 1, 0) + b"document.contentType + ' ' + document.querySelector('p').localName"
     )
     assert session.evaluated() == (1, False, '"text/html p"')
     assert session.close() == 0
@@ -1459,7 +1459,7 @@ def test_a_fetch_that_a_worker_starts_as_it_closes_reaches_the_session_before_th
     # POST reached its server each time. What the Page owes is the order: the request before the worker's end.
     session.start()
     _loaded(session)
-    session.send(_EVALUATE, struct.pack("<Q", 1) + b"new Worker('/closing.js'); 'started'")
+    session.send(_EVALUATE, struct.pack("<QQ", 1, 0) + b"new Worker('/closing.js'); 'started'")
     script = b"fetch('/beacon', { method: 'POST', body: 'kept' }); close();"
     # What came of anything but the document, in order: the worker's start, its requests, any cancel and its end. A
     # cancel before the end would let the Session abort the POST before it heard that the worker went.
@@ -1514,7 +1514,7 @@ def test_a_fetch_that_page_code_aborts_while_its_promise_resolves_outlives_the_c
     _loaded(session)
     session.send(
         _EVALUATE,
-        struct.pack("<Q", 1)
+        struct.pack("<QQ", 1, 0)
         + b"""(async () => {
             const controller = new AbortController(); const { signal } = controller; window.kept = [];
             const aborts = (value) => %s;
@@ -1561,7 +1561,7 @@ def test_a_keepalive_fetch_that_page_code_aborts_frees_its_bytes_at_once(session
     _loaded(session)
     session.send(
         _EVALUATE,
-        struct.pack("<Q", 1)
+        struct.pack("<QQ", 1, 0)
         + b"""(() => {
             const controller = new AbortController(); const { signal } = controller;
             const init = { method: 'POST', body: 'a'.repeat(40 * 1024), keepalive: true };
@@ -1592,7 +1592,7 @@ def test_a_fetchs_request_init_reaches_the_session_in_its_request(session: _Sess
     _loaded(session)
     session.send(
         _EVALUATE,
-        struct.pack("<Q", 1) + b"fetch('/a', {mode: 'no-cors', credentials: 'include', referrer: '/from',"
+        struct.pack("<QQ", 1, 0) + b"fetch('/a', {mode: 'no-cors', credentials: 'include', referrer: '/from',"
         b" referrerPolicy: 'origin', priority: 'low', keepalive: true, headers: {'X-A': '1', 'Accept': 'text/plain'}})"
         b".catch(() => null); null",
     )
@@ -1616,7 +1616,7 @@ def test_a_fetchs_request_init_reaches_the_session_in_its_request(session: _Sess
     # No referrer is flag 32, and a referrer of another origin leaves the document's.
     session.send(
         _EVALUATE,
-        struct.pack("<Q", 2) + b"fetch('/b', {referrer: ''}).catch(() => null);"
+        struct.pack("<QQ", 2, 0) + b"fetch('/b', {referrer: ''}).catch(() => null);"
         b" fetch('/c', {referrer: 'http://other.test/', credentials: 'omit'}).catch(() => null); null",
     )
     assert session.receive() == (_REQUEST, _request(2, _FETCH_KIND, "http://www.example.test/b", flags=32))
@@ -1656,7 +1656,7 @@ def test_a_no_store_fetchs_body_gets_credit_only_once_a_script_reads_it(session:
     session.start()
     _loaded(session)
     session.send(
-        _EVALUATE, struct.pack("<Q", 1) + b"window.got = fetch('/large').then(r => { window.response = r; }); null"
+        _EVALUATE, struct.pack("<QQ", 1, 0) + b"window.got = fetch('/large').then(r => { window.response = r; }); null"
     )
     # fetch() asks the Session at once, before the script that calls it returns.
     assert session.receive()[0] == _REQUEST
@@ -1668,7 +1668,7 @@ def test_a_no_store_fetchs_body_gets_credit_only_once_a_script_reads_it(session:
     # gets no room for more.
     assert _nothing_comes(session)
 
-    session.send(_EVALUATE, struct.pack("<Q", 2) + b"response.text().then(text => text.length)")
+    session.send(_EVALUATE, struct.pack("<QQ", 2, 0) + b"response.text().then(text => text.length)")
     assert session.receive() == (_CREDIT, struct.pack("<QI", 1, _BODY_WINDOW))
     _body(session, 1, b"y" * 10)
     assert session.receive() == (_CREDIT, struct.pack("<QI", 1, 10))
@@ -1689,7 +1689,7 @@ def test_a_requests_integrity_carries_its_public_keys_to_the_session(session: _S
     _loaded(session)
     session.send(
         _EVALUATE,
-        struct.pack("<Q", 1)
+        struct.pack("<QQ", 1, 0)
         + f"fetch('/a', {{integrity: '{integrity}'}}).catch(() => null);"
         f" document.body.append(Object.assign(document.createElement('script'),"
         f" {{src: '/s.js', integrity: 'ed25519-{a}'}})); null".encode(),
@@ -1723,7 +1723,7 @@ def test_an_xml_http_request_hears_how_its_body_goes(session: _Session) -> None:
       xhr.send('0123456789');
       null
     """
-    session.send(_EVALUATE, struct.pack("<Q", 1) + script.encode())
+    session.send(_EVALUATE, struct.pack("<QQ", 1, 0) + script.encode())
     message_type, payload = session.receive()
     # Kind xhr, with a forced preflight because the upload has listeners, and no other flag, and a body whose upload the
     # Page hears of.
@@ -1737,7 +1737,7 @@ def test_an_xml_http_request_hears_how_its_body_goes(session: _Session) -> None:
     _respond(session, 1, "http://www.example.test/upload", "text/plain", headers="Content-Length: 2\n")
     _body(session, 1, b"ok")
     _end(session, 1)
-    session.send(_EVALUATE, struct.pack("<Q", 2) + b"log.join()")
+    session.send(_EVALUATE, struct.pack("<QQ", 2, 0) + b"log.join()")
 
     assert session.receive() == (_CREDIT, struct.pack("<QI", 1, 2))
     assert session.evaluated() == (
@@ -1761,7 +1761,7 @@ def test_an_xml_http_request_hears_how_its_body_goes(session: _Session) -> None:
 def test_a_page_refuses_the_upload_progress_of_a_request_that_asked_for_none(session: _Session, script: bytes) -> None:
     session.start()
     _loaded(session)
-    session.send(_EVALUATE, struct.pack("<Q", 1) + script)
+    session.send(_EVALUATE, struct.pack("<QQ", 1, 0) + script)
     message_type, payload = session.receive()
     assert message_type == _REQUEST
     assert payload.endswith((b"\x01x", b"\x00"))
@@ -1776,7 +1776,7 @@ def test_a_page_refuses_the_upload_progress_of_a_synchronous_request(session: _S
     session.start()
     _loaded(session)
     script = b"const xhr = new XMLHttpRequest(); xhr.open('POST', '/a', false); xhr.upload; xhr.send('x'); null"
-    session.send(_EVALUATE, struct.pack("<Q", 1) + script)
+    session.send(_EVALUATE, struct.pack("<QQ", 1, 0) + script)
     assert session.receive()[0] == _REQUEST
 
     session.send(_UPLOAD_PROGRESS, struct.pack("<QQQ", 1, 1, 1))
@@ -1788,7 +1788,7 @@ def test_a_fetchs_body_gets_credit_once_blink_would_buffer_it(session: _Session)
     session.start()
     _loaded(session)
     session.send(
-        _EVALUATE, struct.pack("<Q", 1) + b"window.got = fetch('/large').then(r => { window.response = r; }); null"
+        _EVALUATE, struct.pack("<QQ", 1, 0) + b"window.got = fetch('/large').then(r => { window.response = r; }); null"
     )
     assert session.receive()[0] == _REQUEST
     assert session.evaluated() == (1, False, "null")
@@ -1800,7 +1800,7 @@ def test_a_fetchs_body_gets_credit_once_blink_would_buffer_it(session: _Session)
     _body(session, 1, b"y" * 10)
     assert session.receive() == (_CREDIT, struct.pack("<QI", 1, 10))
     _end(session, 1)
-    session.send(_EVALUATE, struct.pack("<Q", 2) + b"got.then(() => response.text()).then(text => text.length)")
+    session.send(_EVALUATE, struct.pack("<QQ", 2, 0) + b"got.then(() => response.text()).then(text => text.length)")
     assert session.evaluated() == (2, False, str(_BODY_WINDOW + 10))
     assert session.close() == 0
 
@@ -1808,12 +1808,14 @@ def test_a_fetchs_body_gets_credit_once_blink_would_buffer_it(session: _Session)
 def test_a_fetch_that_the_session_fails_rejects_and_a_failed_body_rejects_its_read(session: _Session) -> None:
     session.start()
     _loaded(session)
-    session.send(_EVALUATE, struct.pack("<Q", 1) + b"fetch('/a').then(() => 'ok', e => String(e))")
+    session.send(_EVALUATE, struct.pack("<QQ", 1, 0) + b"fetch('/a').then(() => 'ok', e => String(e))")
     assert session.receive()[0] == _REQUEST
     _end(session, 1, -102)
     assert session.evaluated() == (1, False, '"TypeError: Failed to fetch"')
 
-    session.send(_EVALUATE, struct.pack("<Q", 2) + b"fetch('/b').then(r => r.text()).then(() => 'ok', e => String(e))")
+    session.send(
+        _EVALUATE, struct.pack("<QQ", 2, 0) + b"fetch('/b').then(r => r.text()).then(() => 'ok', e => String(e))"
+    )
     assert session.receive()[0] == _REQUEST
     _respond(session, 2, "http://www.example.test/b", "text/plain")
     _body(session, 2, b"part")
@@ -1859,7 +1861,7 @@ def test_a_fetch_whose_body_fills_a_frame_after_its_documents_id_is_sent_and_one
     # policy and priority, the byte of what it allows of the cache, and the target, then the URL, the method, the header lines and the referrer, each after its
     # size, the count of expected public keys, none here, the form byte, the size of an empty source URL, its line and
     # column, the upgrade byte, the Ping-From byte, and the byte that says a body follows.
-    session.send(_EVALUATE, struct.pack("<Q", 1) + script.format(1).encode())
+    session.send(_EVALUATE, struct.pack("<QQ", 1, 0) + script.format(1).encode())
     message_type, payload = session.receive()
     assert message_type == _REQUEST
     (number,) = struct.unpack_from("<Q", payload, 8)
@@ -1875,7 +1877,7 @@ def test_a_fetch_whose_body_fills_a_frame_after_its_documents_id_is_sent_and_one
     assert session.evaluated() == (1, False, '"TypeError: Failed to fetch"')
 
     assert session.evaluate(script.format(room + 1), call=2) == (False, '"TypeError: Failed to fetch"')
-    session.send(_EVALUATE, struct.pack("<Q", 3) + script.format(room).encode())
+    session.send(_EVALUATE, struct.pack("<QQ", 3, 0) + script.format(room).encode())
     message_type, payload = session.receive()
     assert (message_type, len(payload)) == (_REQUEST, _MAX_PAYLOAD_SIZE)
     (number,) = struct.unpack_from("<Q", payload, 8)
@@ -1890,7 +1892,8 @@ def test_a_cors_response_shows_only_the_header_names_that_cors_lets_through(sess
     _loaded(session)
     session.send(
         _EVALUATE,
-        struct.pack("<Q", 1) + b"fetch('/back').then(r => [r.type, r.headers.get('x-hidden'), r.headers.get('x-shown'),"
+        struct.pack("<QQ", 1, 0)
+        + b"fetch('/back').then(r => [r.type, r.headers.get('x-hidden'), r.headers.get('x-shown'),"
         b" r.headers.get('content-type')])",
     )
     assert session.receive()[0] == _REQUEST
@@ -1913,7 +1916,7 @@ def test_timers_run_while_the_page_waits_for_a_response(session: _Session) -> No
     _loaded(session)
     session.send(
         _EVALUATE,
-        struct.pack("<Q", 1) + b"window.ticks = 0; const id = setInterval(() => ++ticks, 5);"
+        struct.pack("<QQ", 1, 0) + b"window.ticks = 0; const id = setInterval(() => ++ticks, 5);"
         b"fetch('/slow').then(r => r.text()).then(text => { clearInterval(id); return [text, ticks > 2]; })",
     )
     assert session.receive()[0] == _REQUEST
@@ -2326,7 +2329,7 @@ def test_a_page_refuses_an_agent_cluster_request_after_the_response(session: _Se
 def test_a_page_refuses_an_agent_cluster_request_of_a_request_that_is_not_a_navigation(session: _Session) -> None:
     session.start()
     _loaded(session)
-    session.send(_EVALUATE, struct.pack("<Q", 1) + b"fetch('/a'); null")
+    session.send(_EVALUATE, struct.pack("<QQ", 1, 0) + b"fetch('/a'); null")
     assert session.receive()[0] == _REQUEST
     assert session.evaluated() == (1, False, "null")
 
@@ -2354,7 +2357,7 @@ _RESTORE = 283
 def test_a_page_refuses_a_restore_after_an_agent_cluster_request(session: _Session) -> None:
     session.start()
     _loaded(session)
-    session.send(_EVALUATE, struct.pack("<Q", 1) + b"location.href = '/next'; 'set'")
+    session.send(_EVALUATE, struct.pack("<QQ", 1, 0) + b"location.href = '/next'; 'set'")
     assert session.receive()[0] == _REQUEST
     assert session.evaluated() == (1, False, '"set"')
     document = b"<title>Next</title>"
@@ -2366,7 +2369,7 @@ def test_a_page_refuses_a_restore_after_an_agent_cluster_request(session: _Sessi
     assert session.receive() == (_LOADED, struct.pack("<Q", 3))
     # A traversal back to the document that the back/forward cache keeps, which the Session may restore, until it says
     # that a final response came.
-    session.send(_EVALUATE, struct.pack("<Q", 2) + b"history.back(); 'back'")
+    session.send(_EVALUATE, struct.pack("<QQ", 2, 0) + b"history.back(); 'back'")
     while (message := session.receive())[0] != _TRAVERSAL_REQUEST:
         pass
     number, _record, stored = struct.unpack("<QQQ", message[1][8:32])
@@ -2420,7 +2423,7 @@ _TELLS_AGENT_CLUSTER = b"<script>parent.postMessage(originAgentCluster, '*')</sc
 
 def _run_for_request(session: _Session, call: int, script: str) -> int:
     """Run `script`, which starts a navigation, and return the navigation's number, once both have come."""
-    session.send(_EVALUATE, struct.pack("<Q", call) + script.encode())
+    session.send(_EVALUATE, struct.pack("<QQ", call, 0) + script.encode())
     number = None
     evaluated = False
     while number is None or not evaluated:
@@ -2449,7 +2452,7 @@ def _later_frame_s_agent_cluster(session: _Session, call: int, agent_cluster: in
     _end(session, number)
     session.send(
         _EVALUATE,
-        struct.pack("<Q", call + 1)
+        struct.pack("<QQ", call + 1, 0)
         + b"new Promise((resolve) => { const tell = () => window.told === undefined ? setTimeout(tell, 10) : "
         b"resolve(window.told); tell(); })",
     )
@@ -2470,7 +2473,7 @@ def test_a_frame_s_response_fixes_its_agent_cluster_once_it_starts_whether_or_no
         f"asking = document.createElement('iframe'); asking.src = '{_FRAME_ORIGIN}/asks';"
         "document.body.append(asking); 'added'",
     )
-    session.send(_EVALUATE, struct.pack("<Q", 2) + b"asking.remove(); 'removed'")
+    session.send(_EVALUATE, struct.pack("<QQ", 2, 0) + b"asking.remove(); 'removed'")
     assert _CANCEL in _types_until_evaluated(session, 2)
 
     # The Session had passed the response, which asks for ?0, before it heard that the frame went: Chrome's browser
@@ -2576,7 +2579,7 @@ def test_a_top_level_response_that_has_started_counts_in_the_browsing_instance_i
     # document's, which waits for the first piece of its body, where Chrome's browser has picked its frame host, by the
     # page as it was then, whatever the page does after.
     _respond(session, navigation, url, "text/xml", navigation=True)
-    session.send(_EVALUATE, struct.pack("<Q", 2) + (after or "'nothing'").encode())
+    session.send(_EVALUATE, struct.pack("<QQ", 2, 0) + (after or "'nothing'").encode())
     _types_until_evaluated(session, 2)
 
     # A frame that the page adds asks for ?0, the origin's first request. The navigation counts in the browsing
@@ -2601,7 +2604,7 @@ def test_the_page_s_opening_navigation_counts_for_its_response_s_origin_until_it
     _end(session, 0)
     while session.receive()[0] != _LOADED:
         pass
-    session.send(_EVALUATE, struct.pack("<Q", 3) + b"originAgentCluster")
+    session.send(_EVALUATE, struct.pack("<QQ", 3, 0) + b"originAgentCluster")
     while (message := session.receive())[0] != _EVALUATED:
         pass
     assert message[1] == struct.pack("<QB", 3, 0) + b"true"
@@ -2625,7 +2628,7 @@ def _add_failing_frame(session: _Session, call: int, url: str) -> int:
 
 def _wait_for_error_page(session: _Session, call: int) -> None:
     """Wait until the frame that _add_failing_frame() added has loaded its error page."""
-    session.send(_EVALUATE, struct.pack("<Q", call) + b"failing.loaded.then(() => 'loaded')")
+    session.send(_EVALUATE, struct.pack("<QQ", call, 0) + b"failing.loaded.then(() => 'loaded')")
     _types_until_evaluated(session, call)
 
 
@@ -2666,7 +2669,7 @@ def test_a_frame_s_error_page_comes_of_its_final_response_s_url(session: _Sessio
 def _value_of(session: _Session, call: int, script: str) -> Any:
     """Return the value of `script`, which succeeds, as JSON gives it; the console messages and uncaught errors before
     it go to `reports`."""
-    session.send(_EVALUATE, struct.pack("<Q", call) + script.encode())
+    session.send(_EVALUATE, struct.pack("<QQ", call, 0) + script.encode())
     while (message := session.receive())[0] != _EVALUATED:
         if message[0] in {_CONSOLE, _UNCAUGHT_ERROR}:
             session.reports.append(message)
@@ -2826,7 +2829,7 @@ def test_a_page_takes_mixed_content_of_a_frames_navigation_only_until_its_end(se
         ),
         start=1,
     ):
-        session.send(_EVALUATE, struct.pack("<Q", call) + script.encode())
+        session.send(_EVALUATE, struct.pack("<QQ", call, 0) + script.encode())
         # The frame's request, and the script's result, in either order.
         answered = False
         while len(numbers) < call or not answered:
@@ -2900,7 +2903,7 @@ def _local_traversal(session: _Session) -> tuple[int, int, list[int]]:
         return history.length;
       })()
     """
-    session.send(_EVALUATE, struct.pack("<Q", 1) + script.encode())
+    session.send(_EVALUATE, struct.pack("<QQ", 1, 0) + script.encode())
     kinds: list[int] = []
     released: list[int] = []
     traversal: tuple[int, int] | None = None
@@ -2941,7 +2944,7 @@ def _messages_until(
 ) -> tuple[str, list[tuple[int, bytes]]]:
     """Run `script` as `call`, and return its result as JSON once it has come and `done` holds of the messages that
     came meanwhile, but for the frames' loads and the records that the Page releases, with those messages."""
-    session.send(_EVALUATE, struct.pack("<Q", call) + script.encode())
+    session.send(_EVALUATE, struct.pack("<QQ", call, 0) + script.encode())
     seen: list[tuple[int, bytes]] = []
     result: str | None = None
     while result is None or not done(seen):
@@ -3352,7 +3355,7 @@ def test_a_page_lets_go_of_the_record_of_a_frames_first_document_as_its_frame_go
         " const g = document.createElement('iframe'); document.body.append(g);"
         " history.pushState(null, '', '#next'); 1"
     )
-    session.send(_EVALUATE, struct.pack("<Q", 1) + script.encode())
+    session.send(_EVALUATE, struct.pack("<QQ", 1, 0) + script.encode())
     released: list[int] = []
     same_document_urls: list[bytes] = []
     documents_before_release = 0
@@ -3468,7 +3471,7 @@ def _next(session: _Session, message_type: int) -> bytes:
 def _frames_request_and_result(session: _Session, call: int, script: str) -> int:
     """Evaluate `script` as `call`, which starts a frame's request, and return the request's number, whether it comes
     before the result or after it."""
-    session.send(_EVALUATE, struct.pack("<Q", call) + script.encode())
+    session.send(_EVALUATE, struct.pack("<QQ", call, 0) + script.encode())
     number = None
     answered = False
     while number is None or not answered:
@@ -3608,7 +3611,7 @@ def test_a_page_refuses_a_response_whose_post_flag_is_not_a_flag(session: _Sessi
 
 def test_a_document_of_a_session_runs_in_a_context_of_its_own_and_ends_waiting_calls(session: _Session) -> None:
     session.start()
-    session.send(_EVALUATE, struct.pack("<Q", 1) + b"window.before = 1; new Promise(() => {})")
+    session.send(_EVALUATE, struct.pack("<QQ", 1, 0) + b"window.before = 1; new Promise(() => {})")
     _respond(session, 0, _DOCUMENT_URL, "text/html")
 
     # The document's response replaces the context, as a navigation does.
@@ -4062,7 +4065,7 @@ def _batch_done(session: _Session, question: int, error: int) -> None:
 
 def _open_cache(session: _Session, call: int) -> None:
     """Open cache c of the document, as window.c, which the Session numbers 1."""
-    session.send(_EVALUATE, struct.pack("<Q", call) + b"caches.open('c').then((c) => { window.c = c; return 1; })")
+    session.send(_EVALUATE, struct.pack("<QQ", call, 0) + b"caches.open('c').then((c) => { window.c = c; return 1; })")
     (question,) = struct.unpack_from("<Q", _cache_call(session, _CACHE_OPEN))
     session.send(_CACHE_STORAGE_ANSWER, struct.pack("<BQBQ", _CACHE_OPENED, question, 0, 1))
     assert session.evaluated() == (call, False, "1")
@@ -4087,7 +4090,8 @@ def test_a_page_keeps_a_put_body_until_the_session_releases_it(session: _Session
 
     session.send(
         _EVALUATE,
-        struct.pack("<Q", 2) + b"c.put('/a', new Response('abcd')).then(() => 'put', (e) => `${e.name}: ${e.message}`)",
+        struct.pack("<QQ", 2, 0)
+        + b"c.put('/a', new Response('abcd')).then(() => 'put', (e) => `${e.name}: ${e.message}`)",
     )
     question, body = _put_batch(session, 4)
     # A part of the body, then the batch's answer, then the rest of the body, which the Page still holds.
@@ -4111,7 +4115,9 @@ def test_a_page_keeps_a_put_body_until_the_session_releases_it(session: _Session
     assert session.evaluate("1 + 1", call=3) == (False, "2")
 
     # A body may go with no request for it, as when its quota refuses its batch before its put runs.
-    session.send(_EVALUATE, struct.pack("<Q", 4) + b"c.put('/b', new Response('ef')).then(() => 'put', (e) => e.name)")
+    session.send(
+        _EVALUATE, struct.pack("<QQ", 4, 0) + b"c.put('/b', new Response('ef')).then(() => 'put', (e) => e.name)"
+    )
     question, body = _put_batch(session, 2)
     _put_body_released(session, body)
     _batch_done(session, question, _CACHE_ERROR_QUOTA_EXCEEDED)
@@ -4141,7 +4147,7 @@ def test_a_release_of_a_body_that_the_page_no_longer_holds_goes_unheard(session:
         ) == (False, '"AbortError"')
         body = 1
     else:
-        session.send(_EVALUATE, struct.pack("<Q", 2) + b"c.put('/a', new Response('abcd')); 1")
+        session.send(_EVALUATE, struct.pack("<QQ", 2, 0) + b"c.put('/a', new Response('abcd')); 1")
         batch = None
         evaluated = False
         while batch is None or not evaluated:
@@ -4175,7 +4181,7 @@ def test_a_page_hears_a_put_body_release_while_the_back_forward_cache_keeps_its_
     session.start()
     _loaded(session, _SECURE_URL)
     _open_cache(session, 1)
-    session.send(_EVALUATE, struct.pack("<Q", 2) + b"c.put('/a', new Response('abcd')); 1")
+    session.send(_EVALUATE, struct.pack("<QQ", 2, 0) + b"c.put('/a', new Response('abcd')); 1")
     batch = None
     evaluated = False
     while batch is None or not evaluated:
@@ -4240,7 +4246,7 @@ def test_a_document_starts_a_navigation_that_its_session_makes_and_whose_respons
 
     # The navigation goes to the Session before the script's result, from the document that started it.
     # A navigation carries where its script set the URL, in the script that the Session evaluates, which has no URL.
-    session.send(_EVALUATE, struct.pack("<Q", 1) + b"location.href = '/next'; 'set'")
+    session.send(_EVALUATE, struct.pack("<QQ", 1, 0) + b"location.href = '/next'; 'set'")
     assert session.receive() == (
         _REQUEST,
         _request(1, _NAVIGATION_KIND, "http://www.example.test/next", source_location=(1, 15)),
@@ -4274,7 +4280,7 @@ def test_a_navigation_whose_script_name_is_longer_than_a_url_goes_with_no_source
     # navigation leaves out, with its line and column, so that its request fits in a frame, and the Page goes on.
     size = 2 * 1024 * 1024 + past
     script = f"eval(\"location.href = '/next'; 'set'\\n//# sourceURL=\" + 'a'.repeat({size}))"
-    session.send(_EVALUATE, struct.pack("<Q", 1) + script.encode())
+    session.send(_EVALUATE, struct.pack("<QQ", 1, 0) + script.encode())
     assert session.receive() == (
         _REQUEST,
         _request(
@@ -4309,7 +4315,7 @@ def test_a_navigation_that_the_library_drops_while_the_document_loads_has_it_sto
 
     # The navigation's start aborts the document, which parses still, so its load event never fires, and the library
     # ends the navigation with ERR_ABORTED, as it does one that a policy refuses: the document has stopped loading.
-    session.send(_EVALUATE, struct.pack("<Q", 1) + b"location.href = '/next'; 'set'")
+    session.send(_EVALUATE, struct.pack("<QQ", 1, 0) + b"location.href = '/next'; 'set'")
     assert session.receive()[0] == _REQUEST
     assert session.evaluated() == (1, False, '"set"')
     _end(session, 1, _ERR_ABORTED)
@@ -4323,7 +4329,7 @@ def test_a_navigation_that_the_library_drops_while_the_document_loads_has_it_sto
         " f.action = URL.createObjectURL(new Blob(['b'], {type: 'text/html'})); document.body.append(f); f.submit();"
         " new Promise(r => setTimeout(() => r([document.readyState, document.URL]), 200))"
     )
-    session.send(_EVALUATE, struct.pack("<Q", 2) + script.encode())
+    session.send(_EVALUATE, struct.pack("<QQ", 2, 0) + script.encode())
     assert _LOADED not in _types_until_evaluated(session, 2)
     assert _nothing_comes(session)
     assert session.evaluate("document.querySelector('p').textContent", call=3) == (False, '"parsing"')
@@ -4339,7 +4345,7 @@ def test_a_navigation_that_the_library_drops_after_document_open_has_the_documen
     # document.open() has the document load anew, and the navigation's start aborts it, so its load event never
     # fires: once the library drops the navigation, the document has stopped loading again.
     script = b"document.open(); document.write('<p>opened'); location.href = '/next'; 'set'"
-    session.send(_EVALUATE, struct.pack("<Q", 1) + script)
+    session.send(_EVALUATE, struct.pack("<QQ", 1, 0) + script)
     while session.receive()[0] != _REQUEST:
         pass
     assert session.evaluated() == (1, False, '"set"')
@@ -4356,7 +4362,7 @@ def test_a_navigation_within_the_document_tells_the_session_its_new_url(session:
     session.start()
     _loaded(session)
 
-    session.send(_EVALUATE, struct.pack("<Q", 1) + b"location.hash = 'part'; location.href")
+    session.send(_EVALUATE, struct.pack("<QQ", 1, 0) + b"location.hash = 'part'; location.href")
     assert session.receive() == (_SAME_DOCUMENT_NAVIGATION, _DOCUMENT + f"{_DOCUMENT_URL}#part".encode())
     assert session.evaluated() == (1, False, f'"{_DOCUMENT_URL}#part"')
     assert session.close() == 0
@@ -4366,7 +4372,7 @@ def test_a_navigation_that_ends_with_no_response_keeps_the_document(session: _Se
     session.start()
     _loaded(session)
 
-    session.send(_EVALUATE, struct.pack("<Q", 1) + b"window.marker = 'kept'; location.href = '/nothing'")
+    session.send(_EVALUATE, struct.pack("<QQ", 1, 0) + b"window.marker = 'kept'; location.href = '/nothing'")
     assert session.receive()[0] == _REQUEST
     assert session.evaluated() == (1, False, '"/nothing"')
     session.send(_RESPONSE_ENDED, _ended(1, _ERR_ABORTED))

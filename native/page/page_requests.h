@@ -107,9 +107,11 @@ class PageRequests {
 
   // What hears each navigation's agent cluster request, whether or not its
   // client is there still, as Chrome's browser took the request in when the
-  // response reached it: the response's URL and what it asks for.
+  // response reached it: the window whose frame tree navigates, the
+  // response's URL and what it asks for.
   using AgentClusterRecorder =
-      base::RepeatingCallback<void(const GURL& url,
+      base::RepeatingCallback<void(uint64_t window,
+                                   const GURL& url,
                                    OriginAgentClusterValue requested)>;
   // What hears a frame's response once Chrome's browser would have picked its
   // frame host, whether or not the frame is there still: as the response
@@ -190,19 +192,21 @@ class PageRequests {
   }
 
   // Asks the Session for `request`, a navigation that document `initiator`
-  // starts, whose number this sets, and returns it: of a frame whose page is
-  // in browsing instance `frame_browsing_instance`, or of the top-level frame
-  // if none. Its response is a document's, which gets no entry in the
-  // Performance Timeline of the window that asked.
+  // starts, whose number this sets, and returns it: of a frame of `window`
+  // whose page is in browsing instance `frame_browsing_instance`, or of its
+  // top-level frame if none. Its response is a document's, which gets no
+  // entry in the Performance Timeline of the window that asked.
   uint64_t StartNavigation(uint64_t initiator,
                            PageRequest request,
                            Client& client,
+                           uint64_t window,
                            std::optional<uint64_t> frame_browsing_instance);
   // The same for a traversal of the session history to an entry of another
   // document, which the Session makes from what it kept of the navigation it
   // repeats.
   uint64_t StartTraversal(PageTraversalRequest traversal,
                           Client& client,
+                          uint64_t window,
                           std::optional<uint64_t> frame_browsing_instance);
   // The same for a traversal of `document`'s frame to the entry of `record`,
   // a document that the Page made, at `url` (message 72 of kind 7), which the
@@ -365,8 +369,10 @@ class PageRequests {
     // Session refuses that response, and whether it has said whether its
     // document is cross-origin isolated.
     bool navigation = false;
-    // For a frame's navigation, not the top-level frame's, the browsing
-    // instance of its page as it started.
+    // The window whose frame tree a navigation is of, and for a frame's
+    // navigation, not the top-level frame's, the browsing instance of its page
+    // as it started.
+    uint64_t window = kOwnWindow;
     std::optional<uint64_t> frame_browsing_instance;
     bool agent_cluster_said = false;
     // The URL of the final response that the agent cluster request is of, and

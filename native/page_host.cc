@@ -952,8 +952,16 @@ void PageEvents::EndWaits() {
 
 void PageEvents::Push(PageEvent event) {
   base::AutoLock lock(lock_);
+  if (event.type == MITTO_PAGE_EVENT_WINDOW_OPENED) {
+    last_window_ = event.window;
+  }
   events_.push_back(std::move(event));
   event_waiting_.Signal();
+}
+
+uint64_t PageEvents::LastWindow() {
+  base::AutoLock lock(lock_);
+  return last_window_;
 }
 
 int PageEvents::PushReport(PageEvent event) {
@@ -2145,6 +2153,9 @@ class PageHost::Request final : public RequestClient {
   // The context that asked, or kNoDocument for the Session's navigation.
   uint64_t context() const { return context_; }
   void set_context(uint64_t context) { context_ = context; }
+  // The window that a top-level navigation navigates.
+  uint64_t window() const { return window_; }
+  void set_window(uint64_t window) { window_ = window; }
   void set_started() { started_ = true; }
   // The URL of the response, after any redirects, once it has started.
   const GURL& response_url() const { return response_url_; }
@@ -2361,6 +2372,7 @@ class PageHost::Request final : public RequestClient {
   bool follows_redirects_ = true;
   std::unique_ptr<KeepaliveShare> keepalive_share_;
   uint64_t context_ = kNoDocument;
+  uint64_t window_ = kOwnWindow;
   GURL response_url_;
   const base::TimeTicks start_;
   const scoped_refptr<net::IOBufferWithSize> buffer_;
@@ -2512,7 +2524,9 @@ PageHost::PageHost(scoped_refptr<PageEvents> events,
       process_(std::move(process)),
       ready_(ready),
       handle_(handle),
-      network_(network) {}
+      network_(network) {
+  windows_.emplace(kOwnWindow, WindowScope());
+}
 
 PageHost::~PageHost() {
   indexed_db_.reset();
@@ -2538,7 +2552,8 @@ bool PageHost::Start(PageChannelEnd ours, PageOptions options) {
         options_.requests.at(PageRequestKind::kNavigation);
     RequestOptions navigation_options = navigation.options;
     navigation_options.fetch->initiator = std::nullopt;
-    StartRequest(kNavigationRequest, kNoDocument, url::Origin(), *options_.url,
+    StartRequest(kNavigationRequest, kNoDocument, kOwnWindow, url::Origin(),
+                 *options_.url,
                  navigation.headers, std::move(navigation_options),
                  std::nullopt, nullptr,
                  FetchChecks{.is_navigation = true, .top_level = true});
@@ -2548,6 +2563,7 @@ bool PageHost::Start(PageChannelEnd ours, PageOptions options) {
 
 void PageHost::StartRequest(uint64_t number,
                             uint64_t context_id,
+                            uint64_t window,
                             const url::Origin& document_origin,
                             GURL url,
                             net::HttpRequestHeaders headers,
@@ -2558,6 +2574,7 @@ void PageHost::StartRequest(uint64_t number,
   auto request =
       std::make_unique<Request>(*this, number, document_origin, url, checks);
   request->set_context(context_id);
+  request->set_window(window);
   // Its context's ORB state, or one of its own if its context has gone.
   Context* const context = FindContext(context_id);
   request->set_orb_state(
@@ -2641,6 +2658,23 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
     Refuse("a worker's request with its frame's cache mode");
     return;
   }
+  // A top-level navigation navigates its document's window, or the one whose
+  // current top-level document it names, such as a window that a page
+  // opened, whose first navigation takes the place of its initial
+  // about:blank, or one whose name a page found.
+  uint64_t navigation_window = context.window;
+  if (asked.kind == PageRequestKind::kNavigation &&
+      asked.target != kNoDocument) {
+    const auto target = contexts_.find(asked.target);
+    if (target == contexts_.end() || target->second.is_worker ||
+        target->second.parent != kNoDocument) {
+      Refuse(
+          "a top-level navigation whose target is no window's top-level "
+          "document");
+      return;
+    }
+    navigation_window = target->second.window;
+  }
   uint64_t frame_parent = kNoDocument;
   // IsDocumentToCommitAnonymous(): a frame's navigation makes a credentialless
   // document where its frame's element is credentialless as it starts, or its
@@ -2659,6 +2693,7 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
       return;
     }
     frame_parent = target->second.parent;
+    navigation_window = target->second.window;
     credentialless_navigation = target->second.frame_credentialless ||
                                 contexts_.at(frame_parent).credentialless;
     // The frame's sandbox holds its parent's, which the library knows.
@@ -2715,7 +2750,7 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
     PageEvent started;
     started.type = MITTO_PAGE_EVENT_NAVIGATION_STARTED;
     started.url = asked.url;
-    Push(std::move(started));
+    PushOfWindow(navigation_window, std::move(started));
   }
   const PageRequestKind template_kind =
       outside_settings ? PageRequestKind::kModule : asked.kind;
@@ -2836,7 +2871,7 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
     ended.net_error = net_error;
     channel_->Send(EncodeResponseEnded(ended));
     if (top_level) {
-      PushNavigated(asked.url, 0, net_error);
+      PushNavigated(navigation_window, asked.url, 0, net_error);
     }
     return;
   }
@@ -3065,8 +3100,9 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
   // Content-Type goes with it, which the reload of a javascript: URL's or an
   // XSLT result's document leaves out.
   if (asked.reload && is_navigation && body && asked.method == "POST") {
-    const auto record =
-        records_.find(top_level ? TopDocumentOf(context_id) : asked.target);
+    const auto record = records_.find(
+        top_level && asked.target == kNoDocument ? TopDocumentOf(context_id)
+                                                 : asked.target);
     if (record != records_.end() && record->second.post &&
         record->second.post->body->bytes() == *body) {
       options.upload_identifier = record->second.post->upload_identifier;
@@ -3201,8 +3237,9 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
     deferred.checks = std::move(checks);
     return;
   }
-  StartRequest(asked.number, context_id, document_origin, std::move(url),
-               std::move(headers), std::move(options), std::move(body),
+  StartRequest(asked.number, context_id, navigation_window, document_origin,
+               std::move(url), std::move(headers), std::move(options),
+               std::move(body),
                std::move(body_channel), std::move(checks));
 }
 
@@ -3248,8 +3285,10 @@ void PageHost::SendDeferredRequest(uint64_t number) {
   if (IsPastKeepaliveLimits(deferred.url, deferred.headers)) {
     return;
   }
-  StartRequest(number, deferred.context_id, deferred.document_origin,
-               std::move(deferred.url), std::move(deferred.headers),
+  // No navigation, so of no window.
+  StartRequest(number, deferred.context_id, kOwnWindow,
+               deferred.document_origin, std::move(deferred.url),
+               std::move(deferred.headers),
                std::move(deferred.options), std::move(deferred.body),
                /*body_channel=*/nullptr, deferred.checks);
   // It may have ended as it started.
@@ -3314,11 +3353,16 @@ void PageHost::OnFollowRedirect(uint64_t number) {
 void PageHost::OnCancel(uint64_t number) {
   // A traversal that the library answered with a restore, which the Page let
   // go before it came, has ended, and the Page lets the document go.
-  if (pending_restore_ && pending_restore_->number == number) {
-    const auto stored = stored_documents_.find(pending_restore_->document);
-    pending_restore_.reset();
+  for (auto& [window, scope] : windows_) {
+    if (!scope.pending_restore || scope.pending_restore->number != number) {
+      continue;
+    }
+    const auto stored =
+        stored_documents_.find(scope.pending_restore->document);
+    scope.pending_restore.reset();
     if (stored != stored_documents_.end()) {
-      PushNavigated(stored->second.context.url.spec(), 0, net::ERR_ABORTED);
+      PushNavigated(window, stored->second.context.url.spec(), 0,
+                    net::ERR_ABORTED);
     }
     return;
   }
@@ -3334,7 +3378,8 @@ void PageHost::OnCancel(uint64_t number) {
   // made a document of it, as when another takes its place, has ended too.
   if (const auto pending = navigation_responses_.find(number);
       pending != navigation_responses_.end()) {
-    PushNavigated(pending->second.url.spec(), 0, net::ERR_ABORTED);
+    PushNavigated(pending->second.window, pending->second.url.spec(), 0,
+                  net::ERR_ABORTED);
     navigation_responses_.erase(pending);
   }
   // So has a frame's, whose response the Page made no document of.
@@ -3352,12 +3397,13 @@ void PageHost::OnCancel(uint64_t number) {
   // takes its place, has ended, and so has one whose response is held back
   // while it is sniffed, as one that the Page let go after its response came.
   if (found->second->is_top_level_navigation()) {
+    const uint64_t window = found->second->window();
     if (!found->second->started()) {
-      PushNavigated(found->second->first_url().possibly_invalid_spec(), 0,
-                    net::ERR_ABORTED);
+      PushNavigated(window, found->second->first_url().possibly_invalid_spec(),
+                    0, net::ERR_ABORTED);
     } else if (const RequestEvent* const held =
                    found->second->held_response()) {
-      PushNavigated(held->url, 0, net::ERR_ABORTED);
+      PushNavigated(window, held->url, 0, net::ERR_ABORTED);
     }
   }
   // A navigation that keeps its document has told the Page that it ended
@@ -3595,7 +3641,8 @@ void PageHost::DropNavigation(Request& request, const RequestEvent& event) {
   // ends.
   request.set_keeps_document();
   if (request.is_top_level_navigation()) {
-    PushNavigated(event.url, event.status, net::ERR_ABORTED);
+    PushNavigated(request.window(), event.url, event.status,
+                  net::ERR_ABORTED);
   }
   frame_navigation_responses_.erase(request.number());
   // The Page's frame lets its navigation go.
@@ -3658,7 +3705,8 @@ void PageHost::FailDownloadNavigation(Request& request,
     frame_navigation_responses_.erase(frame);
   }
   if (request.is_top_level_navigation()) {
-    PushNavigated(event.url, event.status, net::ERR_INVALID_RESPONSE);
+    PushNavigated(request.window(), event.url, event.status,
+                  net::ERR_INVALID_RESPONSE);
   }
   if (channel_) {
     PageResponseEnded ended;
@@ -3921,16 +3969,17 @@ void PageHost::WarnIfDownloadWithheld(const Request& request) {
   // Enforcement, the MHTML and embedder policy checks and the parent's
   // frame-src check of the response, which may refuse it after.
   if (request.checks().downloads_withheld) {
-    WarnOfDownloadInSandbox();
+    WarnOfDownloadInSandbox(request.window());
   }
 }
 
-void PageHost::WarnOfDownloadInSandbox() {
+void PageHost::WarnOfDownloadInSandbox(uint64_t window) {
   // NavigationRequest records kDownloadInSandbox for a download that the
   // sandbox withholds, and its page's use counters warn of a feature the
   // first time in the page's life, which goes on in the back/forward cache.
   for (auto& [id, context] : contexts_) {
-    if (context.parent != kNoDocument || context.is_worker) {
+    if (context.parent != kNoDocument || context.is_worker ||
+        context.window != window) {
       continue;
     }
     if (!context.warned_download_in_sandbox) {
@@ -4217,7 +4266,8 @@ bool PageHost::StartResponse(Request& request,
         .post = request.navigation_post(),
         .no_store = CacheControlContainsNoStore(
             HeaderField(event.headers, "cache-control")),
-        .sandboxes_origin = SandboxesOrigin(event.headers)};
+        .sandboxes_origin = SandboxesOrigin(event.headers),
+        .window = request.window()};
     // The Content-Security-Policies that the network service parses from its
     // header lines, 'self' being the response's origin.
     network::AddContentSecurityPolicyFromHeaders(
@@ -4533,7 +4583,8 @@ void PageHost::OnRequestFinished(Request& request, int net_error) {
     // The Page's frame lets the navigation go: the top-level frame keeps its
     // document, and another commits Chrome's error page.
     if (request.is_top_level_navigation()) {
-      PushNavigated(request.first_url().possibly_invalid_spec(), 0,
+      PushNavigated(request.window(),
+                    request.first_url().possibly_invalid_spec(), 0,
                     net_error == net::OK ? net::ERR_FAILED : net_error);
     }
     if (channel_) {
@@ -5231,7 +5282,12 @@ std::optional<StorageKey> PageHost::CalculateStorageKey(
 
 void PageHost::ReleaseStorage() {
   storage_areas_.clear();
-  session_storage_.reset();
+  for (auto& [id, window] : windows_) {
+    window.session_storage.reset();
+  }
+  if (opening_window_) {
+    opening_window_->session_storage.reset();
+  }
   opaque_top_storage_.clear();
   credentialless_storage_.clear();
 }
@@ -5265,10 +5321,13 @@ void PageHost::OnStorageBind(const PageStorageBind& bind, uint64_t document) {
     if (bind.kind == PageStorageKind::kLocal) {
       area = &network_->storage_context().LocalStorageArea(*storage_key);
     } else {
-      if (!session_storage_) {
-        session_storage_ = std::make_unique<SessionStorageNamespace>();
+      // The window's, as each tab and popup has a namespace of its own.
+      std::unique_ptr<SessionStorageNamespace>& session_storage =
+          windows_.at(context.window).session_storage;
+      if (!session_storage) {
+        session_storage = std::make_unique<SessionStorageNamespace>();
       }
-      area = &session_storage_->Area(*storage_key);
+      area = &session_storage->Area(*storage_key);
     }
   } else if (const std::optional<base::UnguessableToken>& nonce =
                  context.frame_tree.nonce) {
@@ -5438,16 +5497,34 @@ void PageHost::DeliverBroadcast(const StorageKey& storage_key,
   channel_->Send(EncodeBroadcastReceived(received));
 }
 
-void PageHost::Evaluate(uint64_t call, std::string script) {
+void PageHost::Evaluate(uint64_t call, uint64_t window, std::string script) {
   if (ended_) {
     events_->PushCallAfterEnd(call);
     ready_->Add(handle_, MITTO_READY_PAGE);
     return;
   }
-  calls_.insert(call);
+  // The window that the caller numbered, which a WINDOW_OPENED event gave.
+  const auto found =
+      std::ranges::find(windows_, window, [](const auto& entry) {
+        return entry.second.number;
+      });
+  // One that has closed has no context to run in, as the Page answers a call
+  // that reaches it after the window closed. mitto_page_evaluate() takes no
+  // number that no event gave.
+  if (found == windows_.end() || found->second.closed) {
+    PageEvent event;
+    event.type = MITTO_PAGE_EVENT_EVALUATED;
+    event.call = call;
+    event.window = window;
+    event.error = MITTO_PAGE_ERROR_SCRIPT;
+    event.message = std::string(kContextDestroyed);
+    Push(std::move(event));
+    return;
+  }
+  calls_.emplace(call, window);
   // Once the channel has closed, the call fails when the Page ends.
   if (channel_) {
-    channel_->Send(EncodeEvaluate(call, script));
+    channel_->Send(EncodeEvaluate(call, found->first, script));
   }
 }
 
@@ -5488,6 +5565,14 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
     return;
   }
   const bool top_level = committed.parent == kNoDocument;
+  // The initial about:blank of a window that message 340 told of is the next
+  // document that the Page tells of.
+  if (opening_window_ &&
+      (committed.document != opening_window_->opened.window || !top_level ||
+       committed.source != PageDocumentSource::kInitialEmpty)) {
+    Refuse("a document before the initial about:blank of a window that opened");
+    return;
+  }
   if (!top_level) {
     const auto parent = contexts_.find(committed.parent);
     if (parent == contexts_.end() || parent->second.is_worker) {
@@ -5566,7 +5651,12 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
   }
   switch (committed.source) {
     case PageDocumentSource::kInitialEmpty:
-      if (top_level) {
+      if (top_level && opening_window_) {
+        // The first document of a window that a page opened.
+        if (!OpenWindow(committed, context)) {
+          return;
+        }
+      } else if (top_level) {
         // The Page's first document, before any other, whose origin is
         // opaque.
         if (last_context_id_ != kNoDocument) {
@@ -5632,6 +5722,7 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
         record->url = found->second.url;
         record->referrer = std::move(found->second.referrer);
         record->post = std::move(found->second.post);
+        context.window = found->second.window;
         context.url = std::move(found->second.url);
         context.coep = found->second.coep;
         context.dip = found->second.dip;
@@ -5725,6 +5816,7 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
         return;
       }
       record = LocalRecordOf(started->second, committed.parent);
+      context.window = replaces->window;
       context.url = url;
       context.origin = started->second.origin;
       context.coep = started->second.coep;
@@ -5777,6 +5869,7 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
             "a document that does not take the place of its frame's document");
         return;
       }
+      context.window = replaces->second.window;
       if (committed.source == PageDocumentSource::kAboutBlank) {
         // RenderFrameHostImpl::SetOriginDependentStateOfNewFrame() and
         // NavigationRequest::GetOriginToCommit(): about:blank takes the origin
@@ -5947,16 +6040,24 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
   // under one that lacks it has.
   // A replacement keeps the opaque origin of the document that it replaces,
   // as Blink takes the previous one for it.
+  // A top-level document is in the sandbox of its window, which only a
+  // window that a page opened may have, of its opener's.
+  const WindowScope* const window = top_level ? &windows_.at(context.window)
+                                              : nullptr;
+  if (window && window->closed) {
+    Refuse("a document of a window that has closed");
+    return;
+  }
   if (committed.source == PageDocumentSource::kReplacement) {
   } else if (committed.sandboxed_origin) {
-    if (top_level) {
+    if (window && !window->sandboxed_origin) {
       Refuse("a top-level document in a sandbox");
       return;
     }
     context.sandboxed_origin = true;
     context.origin = context.origin.DeriveNewOpaqueOrigin();
-  } else if (!top_level &&
-             ContextSandboxesOrigin(contexts_.at(committed.parent))) {
+  } else if (window ? window->sandboxed_origin
+                    : ContextSandboxesOrigin(contexts_.at(committed.parent))) {
     // A frame's sandbox takes its parent's active sandbox flags, those of
     // its policies too.
     Refuse("a document outside the sandbox of its parent");
@@ -5971,12 +6072,14 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
     context.origin = context.origin.DeriveNewOpaqueOrigin();
   }
   // So does a sandbox that withholds downloads.
-  if (committed.downloads_sandboxed && top_level) {
+  if (committed.downloads_sandboxed && window &&
+      !window->downloads_sandboxed) {
     Refuse("a top-level document in a sandbox");
     return;
   }
-  if (!committed.downloads_sandboxed && !top_level &&
-      ContextWithholdsDownloads(contexts_.at(committed.parent))) {
+  if (!committed.downloads_sandboxed &&
+      (window ? window->downloads_sandboxed
+              : ContextWithholdsDownloads(contexts_.at(committed.parent)))) {
     Refuse("a document outside the sandbox of its parent");
     return;
   }
@@ -6064,6 +6167,7 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
     return;
   }
   const GURL url = context.url;
+  const uint64_t window_id = context.window;
   // A replacement goes where the document that it replaces went, with a copy
   // of that document's record, which a traversal to their entry repeats,
   // while the entries that the replaced document made before keep its own,
@@ -6078,10 +6182,11 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
     // A restore that the Page has been asked for, and a navigation to
     // about:blank or to a blob: URL that waits, go on in its place, as a
     // frame's do.
-    std::optional<PendingRestore> restore = std::move(pending_restore_);
+    std::optional<PendingRestore> restore =
+        std::move(windows_.at(window_id).pending_restore);
     auto started = about_blank_navigations_.extract(replaced);
     ReplaceTopLevelDocument(committed.document, std::move(context));
-    pending_restore_ = std::move(restore);
+    windows_.at(window_id).pending_restore = std::move(restore);
     if (started) {
       started.key() = committed.document;
       about_blank_navigations_.insert(std::move(started));
@@ -6096,7 +6201,7 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
   }
   ReplaceTopLevelDocument(committed.document, std::move(context));
   KeepRecord(committed.document, std::move(record));
-  top_level_status_ = navigated_status.value_or(0);
+  windows_.at(window_id).top_level_status = navigated_status.value_or(0);
   // A document of a no-store response is watched for changes to its URL's
   // cookies, which keep the back/forward cache from restoring it, from now:
   // its response's own have come by then, which Chrome's listener ignores.
@@ -6106,7 +6211,7 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
   // The navigation's document has taken the place of the Page's, after every
   // message of the old one, its load among them.
   if (navigated_status) {
-    PushNavigated(url.spec(), *navigated_status, net::OK);
+    PushNavigated(window_id, url.spec(), *navigated_status, net::OK);
   }
   // NavigationRequest's deferred console messages, which go to the console of
   // the document that it commits.
@@ -6145,28 +6250,28 @@ void PageHost::WatchNoStoreCookies(uint64_t document, const GURL& url) {
 
 void PageHost::ReplaceTopLevelDocument(uint64_t id, Context context) {
   // A restore that the Page has not made by now never comes.
-  pending_restore_.reset();
-  // Its keepalive requests go on without it and everything under it, and
-  // the Page, which let them go, hears that they ended. A stored document's
-  // stay its own.
-  std::set<uint64_t> going;
-  for (const auto& [context_id, going_context] : contexts_) {
-    going.insert(context_id);
-  }
-  LetKeepaliveRequestsGo(&going);
-  contexts_.clear();
-  error_page_console_.clear();
-  frame_navigation_responses_.clear();
-  failed_frame_navigations_.clear();
-  about_blank_navigations_.clear();
-  worker_scripts_.clear();
+  WindowScope& window = windows_.at(context.window);
+  window.pending_restore.reset();
+  // The window's contexts go, with what waits for them, and their keepalive
+  // requests go on without them, which the Page, which let them go, hears
+  // ended. A stored document's stay its own, as its storage does.
+  const std::set<uint64_t> going = ContextsOfWindow(context.window);
+  ForgetContexts(going);
   AddContext(id, std::move(context));
-  // A stored document's storage stays its own.
-  ForgetStorageOf(going);
-  // Only the top-level document and the stored ones stay watched.
-  std::erase_if(no_store_watches_, [this, id](const auto& entry) {
-    return entry.first != id && !stored_documents_.contains(entry.first);
+  // Only the top-level documents and the stored ones stay watched.
+  std::erase_if(no_store_watches_, [&going](const auto& entry) {
+    return going.contains(entry.first);
   });
+}
+
+std::set<uint64_t> PageHost::ContextsOfWindow(uint64_t window) const {
+  std::set<uint64_t> of_window;
+  for (const auto& [id, context] : contexts_) {
+    if (context.window == window) {
+      of_window.insert(id);
+    }
+  }
+  return of_window;
 }
 
 void PageHost::OnDocumentStored(uint64_t document) {
@@ -6177,15 +6282,20 @@ void PageHost::OnDocumentStored(uint64_t document) {
     return;
   }
   // The Page's cache keeps a document with no frames or workers under it,
-  // and no more than six besides one that a traversal may restore.
+  // and no more than six of a window besides one that a traversal may
+  // restore, as each tab's cache in Chrome.
+  const uint64_t window = found->second.window;
   if (ContextsUnder(document).size() != 1 ||
-      stored_documents_.size() > kBackForwardCacheSize) {
+      static_cast<size_t>(std::ranges::count_if(
+          stored_documents_, [window](const auto& entry) {
+            return entry.second.context.window == window;
+          })) > kBackForwardCacheSize) {
     Refuse("a stored document that the back/forward cache cannot keep");
     return;
   }
   StoredDocument& stored = stored_documents_[document];
   stored.context = std::move(found->second);
-  stored.status = top_level_status_;
+  stored.status = windows_.at(window).top_level_status;
   contexts_.erase(found);
   if (indexed_db_) {
     indexed_db_->DidBecomeInactive(document);
@@ -6194,8 +6304,12 @@ void PageHost::OnDocumentStored(uint64_t document) {
 
 bool PageHost::DisallowInactiveContext(uint64_t id) {
   const auto found = stored_documents_.find(id);
-  if (found == stored_documents_.end() ||
-      (pending_restore_ && pending_restore_->document == id)) {
+  if (found == stored_documents_.end()) {
+    return true;
+  }
+  if (const std::optional<PendingRestore>& restore =
+          windows_.at(found->second.context.window).pending_restore;
+      restore && restore->document == id) {
     return true;
   }
   if (!found->second.evicting) {
@@ -6215,32 +6329,40 @@ bool PageHost::DisallowInactiveContext(uint64_t id) {
 
 void PageHost::OnDocumentRestored(uint64_t document) {
   const auto found = stored_documents_.find(document);
-  if (!pending_restore_ || pending_restore_->document != document ||
-      found == stored_documents_.end()) {
+  const std::optional<PendingRestore>* const restore =
+      found != stored_documents_.end()
+          ? &windows_.at(found->second.context.window).pending_restore
+          : nullptr;
+  if (!restore || !*restore || (*restore)->document != document) {
     Refuse("a restored document that the library did not ask to restore");
     return;
   }
   StoredDocument stored = std::move(found->second);
   stored_documents_.erase(found);
   const std::string url = stored.context.url.spec();
+  const uint64_t window = stored.context.window;
   ReplaceTopLevelDocument(document, std::move(stored.context));
-  top_level_status_ = stored.status;
-  PushNavigated(url, stored.status, net::OK, /*restored=*/true);
+  windows_.at(window).top_level_status = stored.status;
+  PushNavigated(window, url, stored.status, net::OK, /*restored=*/true);
 }
 
 void PageHost::OnDocumentEvicted(uint64_t document) {
-  if (stored_documents_.erase(document) == 0) {
+  const auto found = stored_documents_.find(document);
+  if (found == stored_documents_.end()) {
     Refuse("an evicted document that the back/forward cache does not keep");
     return;
   }
+  std::optional<PendingRestore>& restore =
+      windows_.at(found->second.context.window).pending_restore;
+  stored_documents_.erase(found);
   no_store_watches_.erase(document);
   // Its keepalive requests outlive it, and the Page, which let them go,
   // hears that they ended.
   const std::set<uint64_t> gone = {document};
   LetKeepaliveRequestsGo(&gone);
   ForgetStorageOf(gone);
-  if (pending_restore_ && pending_restore_->document == document) {
-    pending_restore_.reset();
+  if (restore && restore->document == document) {
+    restore.reset();
   }
 }
 
@@ -6256,6 +6378,7 @@ void PageHost::OnAboutBlankNavigation(uint64_t document,
   // ended with no document leaves nothing to commit. The caller hears of the
   // top-level frame's blob: navigations, as of those through the Session.
   const bool top_level = contexts_.at(document).parent == kNoDocument;
+  const uint64_t window = contexts_.at(document).window;
   if (LocalNavigationEnded(kind)) {
     const auto ended = about_blank_navigations_.find(document);
     if (ended == about_blank_navigations_.end()) {
@@ -6265,9 +6388,9 @@ void PageHost::OnAboutBlankNavigation(uint64_t document,
       // A download, as a response that is no document is, or with no
       // response, as a newer navigation took its place.
       if (kind == PageLocalNavigationKind::kDownloaded) {
-        PushNavigated(ended->second.url.spec(), 200, net::ERR_ABORTED);
+        PushNavigated(window, ended->second.url.spec(), 200, net::ERR_ABORTED);
       } else {
-        PushNavigated(ended->second.url.spec(), 0, net::ERR_ABORTED);
+        PushNavigated(window, ended->second.url.spec(), 0, net::ERR_ABORTED);
       }
     }
     // A blob: URL's download that a sandbox withholds warns as a response's
@@ -6275,7 +6398,7 @@ void PageHost::OnAboutBlankNavigation(uint64_t document,
     // whether it was a download (Known Gap).
     if (kind == PageLocalNavigationKind::kDownloaded &&
         ended->second.downloads_withheld) {
-      WarnOfDownloadInSandbox();
+      WarnOfDownloadInSandbox(window);
     }
     about_blank_navigations_.erase(ended);
     return;
@@ -6311,8 +6434,8 @@ void PageHost::OnAboutBlankNavigation(uint64_t document,
       PageEvent started;
       started.type = MITTO_PAGE_EVENT_NAVIGATION_STARTED;
       started.url = url.spec();
-      Push(std::move(started));
-      PushNavigated(url.spec(), 0, net::ERR_FILE_NOT_FOUND);
+      PushOfWindow(window, std::move(started));
+      PushNavigated(window, url.spec(), 0, net::ERR_FILE_NOT_FOUND);
     }
     return;
   }
@@ -6332,7 +6455,7 @@ void PageHost::OnAboutBlankNavigation(uint64_t document,
       PageEvent started;
       started.type = MITTO_PAGE_EVENT_NAVIGATION_STARTED;
       started.url = url.spec();
-      Push(std::move(started));
+      PushOfWindow(window, std::move(started));
     }
   }
   // It takes the place of an error page that waits to commit, with what was
@@ -6573,6 +6696,130 @@ void PageHost::OnDocumentOpened(uint64_t document, uint64_t opener_id) {
   PageEvent event;
   event.type = MITTO_PAGE_EVENT_URL_CHANGED;
   event.url = url.spec();
+  PushOfWindow(context.window, std::move(event));
+}
+
+void PageHost::OnWindowOpened(const PageWindowOpened& opened) {
+  // Chrome's pop-up blocker lets a page open a window only with the user's
+  // activation, which a Page never has, or where its content setting allows
+  // pop-ups, as a Session that allows them does.
+  if (!options_.start.allow_popups) {
+    Refuse("a window opened in a Session that blocks pop-ups");
+    return;
+  }
+  if (opening_window_) {
+    Refuse("a window opened before the initial about:blank of the one before");
+    return;
+  }
+  if (opened.window <= last_context_id_) {
+    Refuse(base::StrCat({"a window numbered ",
+                         base::NumberToString(opened.window),
+                         ", after a context numbered ",
+                         base::NumberToString(last_context_id_)}));
+    return;
+  }
+  const auto opener = contexts_.find(opened.opener);
+  if (opener == contexts_.end() || opener->second.is_worker) {
+    Refuse("a window opened by no current document of the Page's");
+    return;
+  }
+  const Context& opener_context = opener->second;
+  OpeningWindow& opening = opening_window_.emplace();
+  opening.opened = opened;
+  // Blink's CreateNewWindow() gives the window the sandbox flags of the
+  // opener's document, those of its policies too, unless they let it escape.
+  opening.opener_sandboxes_origin = ContextSandboxesOrigin(opener_context);
+  opening.opener_withholds_downloads =
+      ContextWithholdsDownloads(opener_context);
+  Context& initial = opening.initial;
+  initial.window = opened.window;
+  initial.url = GURL(url::kAboutBlankURL);
+  if (opened.flags & kWindowNoOpener) {
+    // One with no opener, which Chrome's browser opens, has an opaque origin
+    // and nothing of the opener's.
+    return;
+  }
+  // RenderFrameHostImpl::CreateNewWindow(): the initial about:blank of a
+  // window with an opener has the opener's origin, its policy container,
+  // with its embedder policy and its document isolation policy, and its
+  // cookie URL, as a frame's has its parent's, and the window a copy of the
+  // opener's window's sessionStorage, which the two change apart from then
+  // on.
+  initial.origin = opener_context.origin;
+  initial.coep = opener_context.coep;
+  initial.dip = opener_context.dip;
+  initial.cookie_url = CookieUrlOf(opener_context);
+  initial.policy_container = base::MakeRefCounted<PolicyContainer>(
+      opener_context.policy_container->data);
+  if (const std::unique_ptr<SessionStorageNamespace>& session_storage =
+          windows_.at(opener_context.window).session_storage) {
+    opening.session_storage = session_storage->Clone();
+  }
+}
+
+bool PageHost::OpenWindow(const PageDocumentCommitted& committed,
+                          Context& context) {
+  OpeningWindow opening = *std::move(opening_window_);
+  opening_window_.reset();
+  // Its sandbox is its opener's, or none, where the opener's lets it escape.
+  if ((committed.sandboxed_origin && !opening.opener_sandboxes_origin) ||
+      (committed.downloads_sandboxed && !opening.opener_withholds_downloads)) {
+    Refuse("a window in a sandbox that its opener is not in");
+    return false;
+  }
+  const bool credentialless = context.credentialless;
+  const bool downloads_sandboxed = context.downloads_sandboxed;
+  context = std::move(opening.initial);
+  context.credentialless = credentialless;
+  context.downloads_sandboxed = downloads_sandboxed;
+  WindowScope& window = windows_[committed.document];
+  window.number = ++last_window_number_;
+  window.sandboxed_origin = committed.sandboxed_origin;
+  window.downloads_sandboxed = committed.downloads_sandboxed;
+  window.session_storage = std::move(opening.session_storage);
+  PageEvent event;
+  event.type = MITTO_PAGE_EVENT_WINDOW_OPENED;
+  event.window = window.number;
+  event.url = url::kAboutBlankURL;
+  Push(std::move(event));
+  return true;
+}
+
+void PageHost::OnWindowClosed(uint64_t window_id) {
+  WindowScope* const window = OpenWindowScope(window_id);
+  if (!window || window_id == kOwnWindow) {
+    Refuse("the close of a window that is not open");
+    return;
+  }
+  // The Page lets each document of the window that its back/forward cache
+  // kept go first.
+  if (std::ranges::any_of(stored_documents_, [window_id](const auto& entry) {
+        return entry.second.context.window == window_id;
+      })) {
+    Refuse("the close of a window whose stored document has not gone");
+    return;
+  }
+  // Its contexts go, with what waits for them, and their keepalive requests
+  // go on without them, as a tab's that closes in Chrome; its records with
+  // its session history; and the navigations whose responses came for it,
+  // which no document of it takes now. Its sessionStorage stays while the
+  // Page lives, as areas of it that the Page bound may outlive it.
+  const std::set<uint64_t> going = ContextsOfWindow(window_id);
+  ForgetContexts(going);
+  std::erase_if(no_store_watches_, [&going](const auto& entry) {
+    return going.contains(entry.first);
+  });
+  std::erase_if(records_, [window_id](const auto& entry) {
+    return entry.second.window == window_id;
+  });
+  std::erase_if(navigation_responses_, [window_id](const auto& entry) {
+    return entry.second.window == window_id;
+  });
+  window->pending_restore.reset();
+  window->closed = true;
+  PageEvent event;
+  event.type = MITTO_PAGE_EVENT_WINDOW_CLOSED;
+  event.window = window->number;
   Push(std::move(event));
 }
 
@@ -6580,6 +6827,7 @@ bool PageHost::MayHaveAboutBlankEntry(const Context& context) const {
   return context.parent == kNoDocument && !context.is_worker &&
          std::ranges::any_of(records_, [&context](const auto& entry) {
            return entry.second.had_about_blank &&
+                  entry.second.window == context.window &&
                   context.origin.IsSameOriginWith(entry.second.url);
          });
 }
@@ -6640,7 +6888,7 @@ void PageHost::OnSameDocumentNavigation(uint64_t document,
   PageEvent changed;
   changed.type = MITTO_PAGE_EVENT_URL_CHANGED;
   changed.url = new_url.spec();
-  Push(std::move(changed));
+  PushOfWindow(context.window, std::move(changed));
 }
 
 void PageHost::OnTraversalRequest(const PageTraversalRequest& traversal,
@@ -6672,7 +6920,7 @@ void PageHost::OnTraversalRequest(const PageTraversalRequest& traversal,
       ended.net_error = net::ERR_ABORTED;
       channel_->Send(EncodeResponseEnded(ended));
       if (top_level) {
-        PushNavigated(traversal.url, 0, net::ERR_ABORTED);
+        PushNavigated(context.window, traversal.url, 0, net::ERR_ABORTED);
       }
       return;
     }
@@ -6682,7 +6930,8 @@ void PageHost::OnTraversalRequest(const PageTraversalRequest& traversal,
   // Only a navigation of the same frame's, as the record of each document
   // that its frame showed is.
   if (found->second.frame != context.frame ||
-      found->second.parent != context.parent) {
+      found->second.parent != context.parent ||
+      found->second.window != context.window) {
     Refuse("a traversal to a document of another frame");
     return;
   }
@@ -6708,7 +6957,8 @@ void PageHost::OnTraversalRequest(const PageTraversalRequest& traversal,
   }
   const auto stored = stored_documents_.find(traversal.stored_document);
   if (traversal.stored_document != kNoDocument &&
-      stored == stored_documents_.end()) {
+      (stored == stored_documents_.end() ||
+       stored->second.context.window != context.window)) {
     Refuse("a traversal to the entry of a document that is not stored");
     return;
   }
@@ -6719,7 +6969,7 @@ void PageHost::OnTraversalRequest(const PageTraversalRequest& traversal,
     PageEvent started;
     started.type = MITTO_PAGE_EVENT_NAVIGATION_STARTED;
     started.url = traversal.url;
-    Push(std::move(started));
+    PushOfWindow(context.window, std::move(started));
   }
   // Only to a URL that the library saw the document take: its navigation's,
   // or one that a navigation within it gave it, which the library may have
@@ -6734,7 +6984,7 @@ void PageHost::OnTraversalRequest(const PageTraversalRequest& traversal,
     ended.net_error = net::ERR_ABORTED;
     channel_->Send(EncodeResponseEnded(ended));
     if (top_level) {
-      PushNavigated(traversal.url, 0, net::ERR_ABORTED);
+      PushNavigated(context.window, traversal.url, 0, net::ERR_ABORTED);
     }
     return;
   }
@@ -6750,8 +7000,9 @@ void PageHost::OnTraversalRequest(const PageTraversalRequest& traversal,
       stored->second.context.url == url) {
     const auto watch = no_store_watches_.find(traversal.stored_document);
     if (watch == no_store_watches_.end() || !watch->second.cookie_changed) {
-      pending_restore_ = PendingRestore{.number = traversal.number,
-                                        .document = traversal.stored_document};
+      windows_.at(context.window).pending_restore =
+          PendingRestore{.number = traversal.number,
+                         .document = traversal.stored_document};
       channel_->Send(EncodeRestore(traversal.number));
       return;
     }
@@ -6791,7 +7042,8 @@ void PageHost::OnTraversalRequest(const PageTraversalRequest& traversal,
     ended.net_error = net::ERR_NOT_IMPLEMENTED;
     channel_->Send(EncodeResponseEnded(ended));
     if (top_level) {
-      PushNavigated(traversal.url, 0, net::ERR_NOT_IMPLEMENTED);
+      PushNavigated(context.window, traversal.url, 0,
+                    net::ERR_NOT_IMPLEMENTED);
     }
     return;
   }
@@ -6835,8 +7087,8 @@ void PageHost::OnTraversalRequest(const PageTraversalRequest& traversal,
   }
   options.skip_cache_validation = true;
   if (top_level) {
-    StartRequest(traversal.number, document, context.origin, url,
-                 std::move(headers), std::move(options), std::move(body),
+    StartRequest(traversal.number, document, context.window, context.origin,
+                 url, std::move(headers), std::move(options), std::move(body),
                  nullptr,
                  FetchChecks{.is_navigation = true, .top_level = true});
     return;
@@ -6917,8 +7169,8 @@ void PageHost::OnTraversalRequest(const PageTraversalRequest& traversal,
       .traversal = true,
       .history_bases = record.history_bases};
   StartRequest(
-      traversal.number, document, context.origin, url, std::move(headers),
-      std::move(options), std::move(body), nullptr,
+      traversal.number, document, context.window, context.origin, url,
+      std::move(headers), std::move(options), std::move(body), nullptr,
       FetchChecks{
           .is_navigation = true,
           .downloads_withheld = context.frame_downloads_sandboxed ||
@@ -6940,6 +7192,7 @@ void PageHost::KeepRecord(uint64_t document,
   }
   const Context& context = contexts_.at(document);
   record->frame = context.frame;
+  record->window = context.window;
   record->origin = context.origin;
   record->history_bases = context.history_bases;
   // A local document's is at the URL that it committed at.
@@ -7015,6 +7268,7 @@ void PageHost::CopyRecord(uint64_t from, uint64_t to) {
     NavigationRecord copy = found->second;
     const Context& context = contexts_.at(to);
     copy.frame = context.frame;
+    copy.window = context.window;
     copy.origin = context.origin;
     const bool first_document = copy.first_document;
     records_.insert_or_assign(to, std::move(copy));
@@ -7031,7 +7285,8 @@ void PageHost::OnRecordsReleased(const std::vector<uint64_t>& records) {
   }
 }
 
-void PageHost::PushNavigated(std::string url,
+void PageHost::PushNavigated(uint64_t window,
+                             std::string url,
                              int32_t status,
                              int32_t net_error,
                              bool restored) {
@@ -7041,7 +7296,24 @@ void PageHost::PushNavigated(std::string url,
   navigated.net_error = net_error;
   navigated.url = std::move(url);
   navigated.restored = restored;
-  Push(std::move(navigated));
+  PushOfWindow(window, std::move(navigated));
+}
+
+void PageHost::PushOfWindow(uint64_t window, PageEvent event) {
+  // A window that has closed tells the caller of nothing more, as its
+  // requests end with it.
+  const WindowScope* const scope = OpenWindowScope(window);
+  if (!scope) {
+    return;
+  }
+  event.window = scope->number;
+  Push(std::move(event));
+}
+
+PageHost::WindowScope* PageHost::OpenWindowScope(uint64_t id) {
+  const auto found = windows_.find(id);
+  return found != windows_.end() && !found->second.closed ? &found->second
+                                                          : nullptr;
 }
 
 // static
@@ -7294,14 +7566,17 @@ void PageHost::FillContextFetch(uint64_t id,
           DocumentIsolationPolicyValue::kIsolateAndCredentialless;
 }
 
-GURL PageHost::TopDocumentUrl() const {
-  for (const auto& [id, context] : contexts_) {
-    if (context.parent == kNoDocument && !context.is_worker) {
-      return context.url;
-    }
-  }
-  return GURL();
-}
+PageHost::WindowScope::WindowScope() = default;
+PageHost::WindowScope::WindowScope(WindowScope&&) = default;
+PageHost::WindowScope& PageHost::WindowScope::operator=(WindowScope&&) =
+    default;
+PageHost::WindowScope::~WindowScope() = default;
+
+PageHost::OpeningWindow::OpeningWindow() = default;
+PageHost::OpeningWindow::OpeningWindow(OpeningWindow&&) = default;
+PageHost::OpeningWindow& PageHost::OpeningWindow::operator=(OpeningWindow&&) =
+    default;
+PageHost::OpeningWindow::~OpeningWindow() = default;
 
 PageHost::NoStoreWatch::NoStoreWatch() = default;
 PageHost::NoStoreWatch::NoStoreWatch(NoStoreWatch&&) = default;
@@ -7416,12 +7691,14 @@ void PageHost::OnWorkerStarted(const PageWorkerStarted& started) {
 }
 
 void PageHost::AddContext(uint64_t id, Context context) {
-  // Neither its origin nor its place in the frame tree changes while it lasts.
+  // Neither its origin nor its place in the frame tree changes while it lasts,
+  // nor its window, its parent's.
   FrameTree& tree = context.frame_tree;
   if (context.parent == kNoDocument) {
     tree.top_frame_origin = context.origin;
   } else {
     tree = contexts_.at(context.parent).frame_tree;
+    context.window = contexts_.at(context.parent).window;
   }
   if (context.parent != kNoDocument && !context.is_worker) {
     tree.is_top_level = false;
@@ -7537,7 +7814,8 @@ void PageHost::OnFrame(uint32_t type, std::string payload) {
       return;
     case PageMessage::kEvaluated: {
       PageEvaluated& evaluated = frame->evaluated;
-      if (calls_.erase(evaluated.call) == 0) {
+      const auto call = calls_.find(evaluated.call);
+      if (call == calls_.end()) {
         Refuse(base::StrCat({"a result of call ",
                              base::NumberToString(evaluated.call),
                              ", which is not in progress"}));
@@ -7546,6 +7824,8 @@ void PageHost::OnFrame(uint32_t type, std::string payload) {
       PageEvent event;
       event.type = MITTO_PAGE_EVENT_EVALUATED;
       event.call = evaluated.call;
+      event.window = call->second;
+      calls_.erase(call);
       if (evaluated.failed) {
         event.error = MITTO_PAGE_ERROR_SCRIPT;
         event.message = std::move(evaluated.text);
@@ -7584,14 +7864,14 @@ void PageHost::OnFrame(uint32_t type, std::string payload) {
       OnSetCookie(frame->cookie_line, CookieContextOf(frame->document));
       return;
     case PageMessage::kLoaded: {
-      // The Page has loaded once its top-level window has, whatever its
+      // A window has loaded once its top-level document has, whatever its
       // frames do.
       if (context->parent != kNoDocument) {
         return;
       }
       PageEvent event;
       event.type = MITTO_PAGE_EVENT_LOADED;
-      Push(std::move(event));
+      PushOfWindow(context->window, std::move(event));
       return;
     }
     case PageMessage::kUploadProgressTaken:
@@ -7713,6 +7993,12 @@ void PageHost::OnFrame(uint32_t type, std::string payload) {
     case PageMessage::kNetworkHint:
       OnNetworkHint(frame->network_hint, frame->document);
       return;
+    case PageMessage::kWindowOpened:
+      OnWindowOpened(frame->window_opened);
+      return;
+    case PageMessage::kWindowClosed:
+      OnWindowClosed(frame->closed_window);
+      return;
     case PageMessage::kStart:
     case PageMessage::kEvaluate:
     case PageMessage::kResponseStarted:
@@ -7811,11 +8097,12 @@ void PageHost::OnExited(std::string how) {
 
 void PageHost::End(int32_t error, std::string message) {
   ended_ = true;
-  for (const uint64_t call : calls_) {
+  for (const auto& [call, window] : calls_) {
     PageEvent event;
     event.type = MITTO_PAGE_EVENT_EVALUATED;
     event.error = error;
     event.call = call;
+    event.window = window;
     event.message = message;
     Push(std::move(event));
   }

@@ -105,6 +105,7 @@
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/dom/blob_url_registry.h"
 #include "mitto/dom/content_security_policy.h"
+#include "mitto/dom/create_window.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/pending_script.h"
@@ -210,13 +211,27 @@ Frame* FindFrame(Frame& source, std::u16string_view name, const GURL& url) {
     return nullptr;
   }
   // Its own frames first, then the rest of the tree.
-  Frame* const under = FindUnder(source, [&](Frame& frame) {
-    return frame.Name() == name && CanNavigate(source, frame, url);
-  });
-  return under ? under : FindUnder(source.Top(), [&](Frame& frame) {
-    return frame.Name() == name && !frame.IsDescendantOf(source) &&
-           CanNavigate(source, frame, url);
-  });
+  if (Frame* const under = FindUnder(source, [&](Frame& frame) {
+        return frame.Name() == name && CanNavigate(source, frame, url);
+      })) {
+    return under;
+  }
+  if (Frame* const in_tree = FindUnder(source.Top(), [&](Frame& frame) {
+        return frame.Name() == name && !frame.IsDescendantOf(source) &&
+               CanNavigate(source, frame, url);
+      })) {
+    return in_tree;
+  }
+  // Then the trees of the other windows of its browsing context group, but
+  // those that close, as Blink searches its related pages.
+  for (Frame* const top : source.RelatedPages()) {
+    if (Frame* const found = FindUnder(*top, [&](Frame& frame) {
+          return frame.Name() == name && CanNavigate(source, frame, url);
+        })) {
+      return found;
+    }
+  }
+  return nullptr;
 }
 
 }  // namespace
@@ -239,12 +254,27 @@ bool CanNavigate(Frame& source, Frame& target, const GURL& url) {
         "if navigating to a javascript: url");
   }
   const Document& document = window.GetDocument();
+  // The source's own top-level frame, and a top-level frame of any window,
+  // which another window's frame may navigate as its opener's.
   const bool is_top = &target == &source.Top();
+  const bool is_main_frame = !target.Parent();
   if (document.IsSandboxed(SandboxFlags::kNavigation)) {
-    if (!is_top && !target.IsDescendantOf(source)) {
+    if (!is_main_frame && !target.IsDescendantOf(source)) {
       return refuse(
           "The frame attempting navigation is sandboxed, and is therefore "
           "disallowed from navigating its ancestors.");
+    }
+    // A window that the sandboxed frame did not open, or one that it opened
+    // where its sandbox would not have reached the window.
+    if (is_main_frame && !is_top &&
+        document.IsSandboxed(
+            SandboxFlags::kPropagatesToAuxiliaryBrowsingContexts) &&
+        (document.IsSandboxed(SandboxFlags::kPopups) ||
+         target.Opener() != &source)) {
+      return refuse(
+          "The frame attempting navigation is sandboxed and is trying to "
+          "navigate a popup, but is not the popup's opener and is not set to "
+          "propagate sandboxing to popups.");
     }
     if (is_top) {
       if (!document.IsSandboxed(SandboxFlags::kTopNavigation)) {
@@ -272,18 +302,22 @@ bool CanNavigate(Frame& source, Frame& target, const GURL& url) {
   if (CanAccessAncestor(window, target)) {
     return true;
   }
+  // A top-level frame, of any window, which opened the document, or which
+  // one that the document may navigate opened.
+  if (is_main_frame &&
+      (source.Opener() == &target ||
+       (target.Opener() && CanAccessAncestor(window, *target.Opener())))) {
+    return true;
+  }
   if (!is_top) {
     return refuse(
         "The frame attempting navigation is neither same-origin with the "
         "target, nor is it the target's parent or opener.");
   }
-  // The top-level frame, which opened the document, or which one that the
-  // document may navigate opened, or to its own origin, unless document.domain
-  // set its domain, or its own site.
-  if (source.Opener() == &target ||
-      (target.Opener() && CanAccessAncestor(window, *target.Opener())) ||
-      (target_origin.IsSameOriginWith(url) &&
-       !target_window.DomainSeenFrom(window))) {
+  // Its own top-level frame, to the frame's own origin, unless
+  // document.domain set its domain, or its own site.
+  if (target_origin.IsSameOriginWith(url) &&
+      !target_window.DomainSeenFrom(window)) {
     return true;
   }
   // Or of its site, the registrable domain of the target's origin-domain as
@@ -363,35 +397,30 @@ bool AllowInlineJavascriptUrl(Window& window,
       {.url = window.Url(), .line = 1, .column = 0});
 }
 
-Frame* FindFrameForNavigation(Frame& source,
-                              std::u16string_view name,
-                              const GURL& url,
-                              WindowContainerType container_type) {
-  if (Frame* const frame = FindFrame(source, name, url)) {
-    return CanNavigate(source, *frame, url) ? frame : nullptr;
-  }
+bool MayOpenWindow(Frame& opener_frame, const GURL& url) {
   // CreateNewWindow().
-  Window& window = *source.DomWindow();
+  Window& window = *opener_frame.DomWindow();
   if (window.GetDocument().PageDismissalEventBeingDispatched()) {
-    return nullptr;
+    return false;
   }
   // A javascript: URL that the new window would run goes through the
   // opener's policies and then its Trusted Types first, as
   // LocalDOMWindow::CheckAndGetJavascriptUrl() has them, which a report or a
-  // default policy shows though Chrome's pop-up blocker then opens nothing.
+  // default policy shows though Chrome's pop-up blocker may then open
+  // nothing.
   if (url.SchemeIs(url::kJavaScriptScheme)) {
     const std::u16string script_source = JavascriptUrlSource(url);
     if (!AllowInlineJavascriptUrl(window, script_source, /*element=*/nullptr)) {
-      return nullptr;
+      return false;
     }
     const std::optional<std::u16string> source_text =
         TrustedTypesCheckForJavascriptURLinNavigation(script_source, &window);
     if (!source_text || source_text->empty()) {
-      return nullptr;
+      return false;
     }
   }
   if (!CanDisplay(window, url)) {
-    return nullptr;
+    return false;
   }
   if (window.GetDocument().IsSandboxed(SandboxFlags::kPopups)) {
     window.AddConsoleMessage(
@@ -400,21 +429,21 @@ Frame* FindFrameForNavigation(Frame& source,
                       "' in a new window because the request was made in a "
                       "sandboxed frame whose 'allow-popups' permission is not "
                       "set."}));
-    return nullptr;
+    return false;
   }
   // A frame that a script took away meanwhile, as a Trusted Types default
   // policy may for a javascript: URL, has no page to ask for a window, as
   // Blink's detached frame has none, which Chrome 157's renderer then crashes
   // on: nothing opens, and its old page is marked for nothing.
-  if (window.GetFrame() != &source) {
-    return nullptr;
+  if (window.GetFrame() != &opener_frame) {
+    return false;
   }
   // ChromeClient::CanOpenUIElementIfDuringPageDismissal(): no window opens
   // while a document of the opener's page in its process dispatches the
   // events of a page that is left, which says so in its own console, as
   // ChromeClientImpl::ShouldOpenUIElementDuringPageDismissal() has it.
   const RendererProcess process = window.Process();
-  Frame* const dismissing = FindUnder(source.Top(), [&](Frame& frame) {
+  Frame* const dismissing = FindUnder(opener_frame.Top(), [&](Frame& frame) {
     Window* const frame_window = frame.DomWindow();
     return frame_window && frame_window->HasDocument() &&
            IsInSameProcess(frame_window->Process(), process) &&
@@ -428,15 +457,43 @@ Frame* FindFrameForNavigation(Frame& source,
                       PageDismissalTypeName(
                           dismissing_window.GetDocument().PageDismissal()),
                       "."}));
+    return false;
+  }
+  return true;
+}
+
+Frame* FindFrameForNavigation(Frame& source,
+                              std::u16string_view name,
+                              const GURL& url,
+                              WindowContainerType container_type) {
+  if (Frame* const frame = FindFrame(source, name, url)) {
+    return CanNavigate(source, *frame, url) ? frame : nullptr;
+  }
+  if (!MayOpenWindow(source, url)) {
     return nullptr;
   }
   // ChromeContentBrowserClient::CanCreateWindow(): Chrome opens no
   // background window for a page, and its pop-up blocker refuses any other
-  // window that no user activation lets open, which a Page never has.
+  // window that no user activation lets open, which a Page never has. A link
+  // or a form opens no window yet, a Known Gap, whatever the Session allows.
   if (container_type != WindowContainerType::kBackground) {
     source.AddBlockedPopup();
   }
   return nullptr;
+}
+
+FrameForNavigation FindOrCreateFrameForNavigation(
+    Frame& source,
+    std::u16string_view name,
+    const GURL& url,
+    const WindowFeatures& features,
+    WindowContainerType container_type) {
+  if (Frame* const frame = FindFrame(source, name, url)) {
+    return {.frame = CanNavigate(source, *frame, url) ? frame : nullptr};
+  }
+  Frame* const frame =
+      CreateNewWindow(source, url, name, features, container_type);
+  return {.frame = frame, .new_window = frame != nullptr};
 }
 
 }  // namespace mitto

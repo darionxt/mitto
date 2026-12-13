@@ -1187,6 +1187,10 @@ class Document : public Node {
   // DispatchPagehide() with persisted true at the window, then the page goes
   // hidden, with visibilitychange at the document if it was visible.
   void HideForBackForwardCache();
+  // The page goes hidden as its window closes, as Chrome's browser hides a
+  // WebContents before it closes it: visibilitychange at the document if it
+  // was visible, so that its unload events that follow have none.
+  void HideForClose();
   // Document::DispatchFreezeEvent(): freeze at the document.
   void DispatchFreezeEvent();
   // FrameFetchContext::CanRequest(): whether the document's freeze event runs,

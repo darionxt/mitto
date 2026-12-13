@@ -288,10 +288,19 @@ class Window final : public WindowProperties, public ExecutionContext {
   std::u16string CrossDomainAccessErrorMessage(
       const Window* accessing,
       CrossDocumentAccessPolicy cross_document_access) const;
-  // DOMWindow::closed(): whether the window has lost its frame, as one whose
-  // frame went or whose document a navigation replaced. The Page program's own
-  // window, which has no frame, is open.
-  bool Closed() const { return !frame_ && !HasContext(); }
+  // DOMWindow::closed(): whether close() has asked for the window's page to
+  // close, or the window has lost its frame, as one whose frame went or whose
+  // document a navigation replaced. The Page program's own window, which has
+  // no frame, is open.
+  bool Closed() const {
+    return window_is_closing_ || (!frame_ && !HasContext());
+  }
+  // DOMWindow::Close(): a top-level window that the incumbent window's
+  // document may navigate closes, if a script opened it or its history holds
+  // one entry, else the console warns, once its documents' beforeunload
+  // listeners let it, from a later task, and reads closed from now on. The
+  // Page's own window does not close, a Known Gap.
+  void Close();
   // LocalDOMWindow::stop(): the window's frame stops loading, as
   // FrameLoader::StopAllLoaders() has it with abort_client: its frames', its
   // document's parse and fetches, and the navigation that waits. A window
@@ -647,6 +656,9 @@ class Window final : public WindowProperties, public ExecutionContext {
   base::RepeatingClosure back_forward_cache_eviction_;
   // The name of the Page program's own window, which has no frame to keep it.
   std::u16string frameless_name_;
+  // DOMWindow's window_is_closing_: whether close() asked for its page to
+  // close, which closed reads before the page has.
+  bool window_is_closing_ = false;
   raw_ptr<IdleTaskController> idle_tasks_ = nullptr;
   raw_ptr<AnimationFrameController> animation_frames_ = nullptr;
   scoped_refptr<DeferredFetches> deferred_fetches_;

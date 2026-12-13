@@ -1099,6 +1099,18 @@ void Document::HideForBackForwardCache() {
   }
 }
 
+void Document::HideForClose() {
+  if (!window_ ||
+      load_event_progress_ >= LoadEventProgress::kPageHideInProgress) {
+    return;
+  }
+  const bool was_visible = !Hidden();
+  page_hidden_ = true;
+  if (was_visible) {
+    DidChangePageVisibility();
+  }
+}
+
 void Document::DispatchFreezeEvent() {
   const base::AutoReset<bool> freezing(&freezing_in_progress_, true);
   bindings::EventInit init;

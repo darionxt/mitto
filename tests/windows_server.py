@@ -15,7 +15,15 @@ from tests.local_server import QuietServer
 
 CASES = (Path(__file__).parent / "windows_cases.js").read_text()
 # What a request of a window's page says, which the record keeps.
-HEADERS = ("Referer", "Origin", "Sec-Fetch-Site", "Sec-Fetch-Mode", "Sec-Fetch-Dest", "Sec-Fetch-User", "Upgrade-Insecure-Requests")
+HEADERS = (
+    "Referer",
+    "Origin",
+    "Sec-Fetch-Site",
+    "Sec-Fetch-Mode",
+    "Sec-Fetch-Dest",
+    "Sec-Fetch-User",
+    "Upgrade-Insecure-Requests",
+)
 _PAGE = "<!doctype html><body><script src='/cases.js'></script><script>run()</script>"
 
 
@@ -94,7 +102,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             return
         self._send(404, "text/plain", b"")
 
-    def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+    def log_message(self, format: str, *args: Any) -> None:
         pass
 
 

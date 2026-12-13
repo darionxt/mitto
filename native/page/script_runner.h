@@ -13,9 +13,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <map>
 #include <memory>
 #include <optional>
-#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -24,10 +24,12 @@
 #include "base/memory/raw_ptr.h"
 #include "base/task/task_observer.h"
 #include "base/time/time.h"
+#include "mitto/page/browsing_context_groups.h"
 #include "mitto/page/chrome_object.h"
 #include "mitto/page/page_reporter.h"
 #include "mitto/page/session_sender.h"
 #include "mitto/page_messages.h"
+#include "url/gurl.h"
 #include "url/origin.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-function-callback.h"
@@ -42,11 +44,13 @@ class Isolate;
 
 namespace mitto {
 
+class Frame;
 class PageFrame;
 class PageStorageHosts;
-class SessionHistory;
+class PageWindow;
 class PageRequests;
 class SessionCookieJar;
+struct NewWindowParams;
 
 // Fills `buffer` from the system's random source, which needs no file, for
 // V8's random numbers, as Chrome's renderers do.
@@ -86,11 +90,13 @@ class ScriptRunner final : public base::TaskObserver {
       base::RepeatingCallback<void(std::string why)> refuse,
       SessionCookieJar& cookie_jar);
 
-  // Runs `script` in the context of the top-level frame's window, and sends
-  // its result as JSON, or why it has none. When the result is a promise, that
-  // waits until the promise settles, which another script may do, and later
-  // scripts run meanwhile.
-  void Evaluate(uint64_t call, std::string_view script);
+  // Runs `script` in the context of the top-level frame's window of
+  // `window`, the Page's own for kOwnWindow, and sends its result as JSON, or
+  // why it has none: a window that has closed has no context. When the result
+  // is a promise, that waits until the promise settles, which another script
+  // may do, and later scripts run meanwhile. Refuses a window that the Page
+  // never opened.
+  void Evaluate(uint64_t call, uint64_t window, std::string_view script);
 
   // What the Session sends of the Page's requests, each as a task, which
   // runs in the context that made the request.
@@ -126,19 +132,46 @@ class ScriptRunner final : public base::TaskObserver {
   PageReporter& reporter() { return *reporter_; }
   PageRequests& requests() { return *requests_; }
   SessionCookieJar& cookie_jar() { return *cookie_jar_; }
-  // The tab's session history, which the top-level frame keeps.
-  SessionHistory& session_history() { return *session_history_; }
+  // What the Page's windows share of their browsing instances.
+  BrowsingContextGroups& groups() { return groups_; }
   // What window.chrome of a new window reads, whose loading starts at
   // `navigation_start`, which lives as long as the Page, for a callback of a
   // window that has gone.
   ChromeObjectData& NewChromeObjectData(base::TimeTicks navigation_start);
-  // The top-level frame's window loses its context: the calls that wait for
-  // a promise of it fail, as DevTools' do when a page navigates.
-  void TopLevelContextGoes();
+  // The top-level frame's window of `window` loses its context: the calls
+  // that wait for a promise of it fail, as DevTools' do when a page
+  // navigates.
+  void TopLevelContextGoes(uint64_t window);
   // The ID of the Page's next frame, larger than each before it.
   uint64_t NextFrameId() { return ++last_frame_id_; }
-  // How many frames the Page has, its top-level one among them.
-  size_t FrameCount() const;
+  // How many frames `window` has, its top-level one among them, which Blink
+  // counts for each Page.
+  size_t FrameCount(const PageWindow& window) const;
+  // The frame of an open window whose window's document the Session knows as
+  // `document`, or null.
+  PageFrame* FindFrameOfDocument(uint64_t document);
+
+  // The Page's windows that are open, its own first.
+  std::vector<PageWindow*> Windows() const;
+  // A new window that `opener`'s document opens as `params` asks, whose
+  // top-level frame this returns, with its initial about:blank, or null if
+  // the Session allows no pop-ups.
+  PageFrame* OpenWindow(PageFrame& opener, const NewWindowParams& params);
+  // Page::RelatedPages(): the top-level frames of the open windows of
+  // `window`'s browsing context group but `window`, from the one after it on,
+  // and none that closes.
+  std::vector<Frame*> RelatedPages(const PageWindow& window) const;
+  // Whether another open window than `window` is in `browsing_instance`, as
+  // Chrome's SiteInstance counts its related active contents.
+  bool HasRelatedWindow(const PageWindow& window,
+                        uint64_t browsing_instance) const;
+  // The browsing instances that each open window's top-level frame keeps,
+  // whose agent clusters stay.
+  void KeepLiveOriginAgentClusters();
+  // `window`, which close() asked to close, closes: its documents unload, as
+  // they do when Chrome's browser closes a WebContents, and the Session hears
+  // that it has gone.
+  void CloseWindow(PageWindow& window);
   // Keeps the storage of a removed frame, or of a document that the
   // back/forward cache let go, until the Page ends: what its scripts made of
   // it may still call it, though the Session hears nothing more of a document
@@ -154,6 +187,16 @@ class ScriptRunner final : public base::TaskObserver {
   void DidProcessTask(const base::PendingTask& pending_task) override;
 
  private:
+  // The window of the Page that `id` names, while it is open, or null.
+  PageWindow* FindWindow(uint64_t id) const;
+  // What the browser records of each navigation's agent cluster request and
+  // of each frame's response whose frame host it picked.
+  void RecordOriginAgentClusterRequest(uint64_t window,
+                                       const GURL& url,
+                                       OriginAgentClusterValue requested);
+  void RegisterOriginAgentClusterResponse(const GURL& url,
+                                          OriginAgentClusterValue requested,
+                                          uint64_t browsing_instance);
   // OnViolation()'s task.
   void ReportViolation(const PageViolation& found);
   // OnMixedContentFound()'s task.
@@ -185,6 +228,7 @@ class ScriptRunner final : public base::TaskObserver {
   // Returns the result of `call` if `promise` has settled. If not, returns
   // nullopt and queues the result in `settled_` once it settles.
   std::optional<PageEvaluated> SettledResultOf(uint64_t call,
+                                               uint64_t window,
                                                v8::Local<v8::Context> context,
                                                v8::Local<v8::Promise> promise);
 
@@ -206,14 +250,17 @@ class ScriptRunner final : public base::TaskObserver {
   // The results of the calls that the current task has settled, which go to
   // the Session once the task's uncaught errors have.
   std::vector<PageEvaluated> settled_;
-  // The calls that wait for a promise to settle.
-  std::set<uint64_t> waiting_calls_;
+  // The calls that wait for a promise to settle, and the window of each.
+  std::map<uint64_t, uint64_t> waiting_calls_;
   raw_ptr<SessionCookieJar> cookie_jar_ = nullptr;
   std::unique_ptr<PageRequests> requests_;
-  // The tab's session history, which outlives its documents.
-  std::unique_ptr<SessionHistory> session_history_;
-  // The Page's top-level frame, which loads its documents.
-  std::unique_ptr<PageFrame> frame_;
+  BrowsingContextGroups groups_;
+  // The Page's open windows, its own first, each after the window of its
+  // opener, as Blink links a new Page after its opener's in the ring of
+  // related pages, and those that have closed, which live as long as the
+  // Page, for what still holds them.
+  std::vector<std::unique_ptr<PageWindow>> windows_;
+  std::vector<std::unique_ptr<PageWindow>> closed_windows_;
   // The frames removed in the current task, as KeepRemovedFrame() keeps them.
   std::vector<std::unique_ptr<PageFrame>> removed_frames_;
   // What window.chrome of each window that the Page has made reads. They live

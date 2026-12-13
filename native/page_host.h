@@ -255,6 +255,8 @@ struct PageEvent {
   std::string url;
   // NAVIGATED: whether the back/forward cache restored the document.
   bool restored = false;
+  // The window that it concerns, by the number that the caller knows it by.
+  uint64_t window = 0;
 };
 
 // Carries a Page's events from the network thread to whichever thread holds the
@@ -303,6 +305,10 @@ class PageEvents : public base::RefCountedThreadSafe<PageEvents> {
   // Pushes the failure of `call`, which came after the Page ended.
   void PushCallAfterEnd(uint64_t call);
 
+  // Called on any thread. The number of the last window that a
+  // MITTO_PAGE_EVENT_WINDOW_OPENED event gave, 0 before the first.
+  uint64_t LastWindow();
+
  private:
   friend class base::RefCountedThreadSafe<PageEvents>;
 
@@ -318,6 +324,7 @@ class PageEvents : public base::RefCountedThreadSafe<PageEvents> {
   int32_t ended_error_ GUARDED_BY(lock_) = 0;
   std::string ended_message_ GUARDED_BY(lock_);
   bool waits_ended_ GUARDED_BY(lock_) = false;
+  uint64_t last_window_ GUARDED_BY(lock_) = 0;
   // The console messages and uncaught errors among `events_`, and their text.
   size_t waiting_reports_ GUARDED_BY(lock_) = 0;
   size_t waiting_report_bytes_ GUARDED_BY(lock_) = 0;
@@ -384,7 +391,9 @@ class PageHost final : public PageChannel::Delegate {
   // `ours`.
   bool Start(PageChannelEnd ours, PageOptions options);
 
-  void Evaluate(uint64_t call, std::string script);
+  // Runs `script` in the window that the caller knows by the number `window`,
+  // 0 for the Page's own, which a MITTO_PAGE_EVENT_WINDOW_OPENED event gave.
+  void Evaluate(uint64_t call, uint64_t window, std::string script);
 
   // Ends each call in progress and the Page, because its Session is being
   // destroyed, and closes the channel.
@@ -516,6 +525,10 @@ class PageHost final : public PageChannel::Delegate {
     // The frame that the document is in, which each document of the frame
     // keeps, as Chrome's FrameTreeNode: 0 for the top-level frame.
     uint64_t frame = 0;
+    // The window that the context is in, as the Page names it: kOwnWindow,
+    // or the ID of the initial about:blank of a window that a page opened.
+    // AddContext() takes a frame's document's and a worker's from its parent.
+    uint64_t window = kOwnWindow;
     // Whether the Content-Security-Policy of a document's response sandboxes
     // its origin, or for an about:blank or a data: URL's document that of its
     // initiator or of a document above that, as the policy container that it
@@ -625,6 +638,15 @@ class PageHost final : public PageChannel::Delegate {
                               const std::string& url);
   // Document `opener` of another window opened document `document`.
   void OnDocumentOpened(uint64_t document, uint64_t opener);
+  // A page of the Page opened a window, whose initial about:blank the next
+  // document that the Page tells of is.
+  void OnWindowOpened(const PageWindowOpened& opened);
+  // Takes the window that message 340 told of into `context`, the initial
+  // about:blank that the Page tells of next, which the window opens with as
+  // `committed` says. False after refusing it.
+  bool OpenWindow(const PageDocumentCommitted& committed, Context& context);
+  // A window that a page of the Page opened has closed.
+  void OnWindowClosed(uint64_t window);
   // A traversal of the session history that leaves document `document` for
   // an entry of another document: the navigation that made the record's
   // document again, from what the library kept of it, never from what the
@@ -656,15 +678,21 @@ class PageHost final : public PageChannel::Delegate {
   // keep the back/forward cache from restoring `document`.
   void WatchNoStoreCookies(uint64_t document, const GURL& url);
   // Top-level document `id`, of `context`, takes the place of the one before
-  // it and of everything under it, whose messages all came before this.
+  // it in its window and of everything under it, whose messages all came
+  // before this.
   void ReplaceTopLevelDocument(uint64_t id, Context context);
-  // Pushes MITTO_PAGE_EVENT_NAVIGATED for a navigation that ended at `url`
-  // with `net_error`, and `status` for one that kept the document, or that
-  // the back/forward cache `restored`.
-  void PushNavigated(std::string url,
+  // The contexts of `window`, but its stored documents.
+  std::set<uint64_t> ContextsOfWindow(uint64_t window) const;
+  // Pushes MITTO_PAGE_EVENT_NAVIGATED for a navigation of `window` that ended
+  // at `url` with `net_error`, and `status` for one that kept the document, or
+  // that the back/forward cache `restored`.
+  void PushNavigated(uint64_t window,
+                     std::string url,
                      int32_t status,
                      int32_t net_error,
                      bool restored = false);
+  // Pushes `event`, which concerns `window`, unless the window has closed.
+  void PushOfWindow(uint64_t window, PageEvent event);
   // Context `id`, a stored document's included, or null.
   Context* FindContext(uint64_t id);
   // Context `id`, or null after refusing a message of `type` that names a
@@ -705,9 +733,6 @@ class PageHost final : public PageChannel::Delegate {
   // tree. For a frame's navigation, `parent` is the frame's parent, from
   // which the tree counts.
   void FillContextFetch(uint64_t id, uint64_t parent, FetchParams& fetch) const;
-  // The URL of the Page's top-level document, or an empty one before the Page
-  // has made one.
-  GURL TopDocumentUrl() const;
   // What the cookie calls of document `id` are made for.
   CookieContext CookieContextOf(uint64_t id) const;
   // The cookie URL of a context, which a frame's document that takes the
@@ -813,8 +838,8 @@ class PageHost final : public PageChannel::Delegate {
   // Pushes what was deferred to the console of a document as it commits.
   void PushDeferredConsole(std::vector<std::string> messages);
   // Chrome's warning of a navigation's download that a sandbox withholds,
-  // the first in the life of the top-level document's page.
-  void WarnOfDownloadInSandbox();
+  // the first in the life of the page of `window`'s top-level document.
+  void WarnOfDownloadInSandbox(uint64_t window);
   // That warning, for a response of `request`, a navigation, that is a
   // download, as soon as it is known to be one, where a sandbox withholds
   // its downloads, whatever comes of it after.
@@ -952,9 +977,11 @@ class PageHost final : public PageChannel::Delegate {
 
   // Starts a request numbered `number`, whose client is a Request that
   // `requests_` holds, and which goes on only as `checks` allow, for context
-  // `context_id` of `document_origin`, opaque for a navigation.
+  // `context_id` of `document_origin`, opaque for a navigation, and for a
+  // top-level navigation, of `window`.
   void StartRequest(uint64_t number,
                     uint64_t context_id,
+                    uint64_t window,
                     const url::Origin& document_origin,
                     GURL url,
                     net::HttpRequestHeaders headers,
@@ -1344,6 +1371,8 @@ class PageHost final : public PageChannel::Delegate {
     // The Content-Security-Policies of its header lines, which its document
     // takes.
     std::vector<network::ContentSecurityPolicy> policies;
+    // The window that it navigates.
+    uint64_t window = kOwnWindow;
   };
   std::map<uint64_t, NavigationResponse> navigation_responses_;
   // The top-level documents that the Page's back/forward cache keeps, by ID:
@@ -1356,9 +1385,6 @@ class PageHost final : public PageChannel::Delegate {
     bool evicting = false;
   };
   std::map<uint64_t, StoredDocument> stored_documents_;
-  // The status of the top-level document's response, which a stored
-  // document keeps.
-  int32_t top_level_status_ = 0;
   // The traversal to the entry of a stored document that the library may
   // restore, until the Page restores the document, or the library makes the
   // request after all, or the Page lets it go.
@@ -1366,7 +1392,61 @@ class PageHost final : public PageChannel::Delegate {
     uint64_t number = 0;
     uint64_t document = kNoDocument;
   };
-  std::optional<PendingRestore> pending_restore_;
+  // A window of the Page's, each with a top-level document of its own, as
+  // Chrome's tabs and popups have: its own, and each that a page of its
+  // opened.
+  struct WindowScope {
+    WindowScope();
+    WindowScope(WindowScope&&);
+    WindowScope& operator=(WindowScope&&);
+    ~WindowScope();
+
+    // The number that the caller knows it by: 0 for the Page's own, and from
+    // 1 for those that its pages opened, in the order they opened.
+    uint64_t number = 0;
+    bool closed = false;
+    // Whether the sandbox that a window took of its opener makes the origin
+    // of each of its documents opaque, and withholds downloads, as Blink's
+    // frame keeps the sandbox flags that CreateNewWindow() gave it: each
+    // top-level document of the window is in it, and the Page's own window
+    // has none.
+    bool sandboxed_origin = false;
+    bool downloads_sandboxed = false;
+    // The status of its top-level document's response, which a stored
+    // document keeps.
+    int32_t top_level_status = 0;
+    // The traversal of the window that the library may restore a document
+    // for.
+    std::optional<PendingRestore> pending_restore;
+    // Its sessionStorage, which lasts as long as the window, as Chrome's
+    // session storage namespace lasts as long as its tab.
+    std::unique_ptr<SessionStorageNamespace> session_storage;
+  };
+  // The windows, by the ID that the Page names each by, kOwnWindow for its
+  // own and the ID of its initial about:blank for one that a page opened
+  // (message 340), which stays after it closes.
+  std::map<uint64_t, WindowScope> windows_;
+  // The number of the last window that a page of the Page opened.
+  uint64_t last_window_number_ = 0;
+  // A window that message 340 told of, until the Page tells of its initial
+  // about:blank: what the message said, what the about:blank takes of the
+  // opener's document, and the copy of the opener's window's sessionStorage
+  // that the window takes, as Chrome clones it as it opens the window.
+  struct OpeningWindow {
+    OpeningWindow();
+    OpeningWindow(OpeningWindow&&);
+    OpeningWindow& operator=(OpeningWindow&&);
+    ~OpeningWindow();
+
+    PageWindowOpened opened;
+    Context initial;
+    bool opener_sandboxes_origin = false;
+    bool opener_withholds_downloads = false;
+    std::unique_ptr<SessionStorageNamespace> session_storage;
+  };
+  std::optional<OpeningWindow> opening_window_;
+  // The window that `id` names, if it is open, or null.
+  WindowScope* OpenWindowScope(uint64_t id);
   // For each top-level document of a no-store response, the current one or a
   // stored one, by ID: whether a cookie of its URL has changed since it
   // committed, which keeps it from being restored, as Chrome's
@@ -1411,6 +1491,9 @@ class PageHost final : public PageChannel::Delegate {
     // and the frame that it was in, which that traversal has to be of.
     uint64_t parent = kNoDocument;
     uint64_t frame = 0;
+    // The window that the document was in, which a traversal to its entry
+    // has to be of, and whose records go as it closes.
+    uint64_t window = kOwnWindow;
     // The origin that the document committed with, an opaque one under a
     // sandbox, which an entry within the document goes as.
     url::Origin origin;
@@ -1503,13 +1586,12 @@ class PageHost final : public PageChannel::Delegate {
   std::map<uint64_t, CookieStoreListener> cookie_store_listeners_;
   // The number of the last subscription that the Page's CookieStores made.
   uint64_t last_cookie_store_subscription_ = 0;
-  // The storage areas that the Page has bound, by number, the largest number
-  // it has used, and its sessionStorage, which lasts as long as the Page.
+  // The storage areas that the Page has bound, by number, and the largest
+  // number it has used. Each window keeps its sessionStorage.
   class StorageArea;
   std::map<uint64_t, std::unique_ptr<StorageArea>> storage_areas_;
   uint64_t last_storage_area_ = 0;
   uint64_t last_storage_observer_ = 0;
-  std::unique_ptr<SessionStorageNamespace> session_storage_;
   // The localStorage and sessionStorage of the frames under a top-level
   // document of an opaque origin, by that document's ID, which stay in memory
   // for as long as the Page.
@@ -1551,8 +1633,9 @@ class PageHost final : public PageChannel::Delegate {
   std::optional<std::string> refused_by_library_;
   bool waiting_for_exit_ = false;
   bool ended_ = false;
-  // The calls in progress, which the Page answers in any order.
-  std::set<uint64_t> calls_;
+  // The calls in progress, which the Page answers in any order, with the
+  // number of the window that each runs in.
+  std::map<uint64_t, uint64_t> calls_;
   // The Cache API of the Page's contexts, from its first call until the Page
   // goes.
   std::unique_ptr<PageCacheStorage> cache_storage_;

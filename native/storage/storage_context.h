@@ -8,7 +8,7 @@
 // writes it, and localStorage's areas. A Session with a storage directory
 // keeps localStorage in the file LocalStorage there; one without keeps it in
 // memory until it closes, and drops it then. sessionStorage is never written:
-// each Page has a namespace of its own, which goes with it.
+// each window of a Page has a namespace of its own, which goes with it.
 //
 // IndexedDB and the Cache API hang off the same context, under the same
 // directory.
@@ -48,8 +48,8 @@ inline constexpr size_t kPerStorageAreaOverQuotaAllowance = 100 * 1024;
 inline constexpr base::FilePath::CharType kLocalStorageFileName[] =
     FILE_PATH_LITERAL("LocalStorage");
 
-// The sessionStorage of one Page: its areas, by storage key, for as long as the
-// Page lasts, whether or not its documents still use them.
+// The sessionStorage of one window of a Page: its areas, by storage key, for as
+// long as the window lasts, whether or not its documents still use them.
 class SessionStorageNamespace {
  public:
   SessionStorageNamespace();
@@ -61,6 +61,11 @@ class SessionStorageNamespace {
 
   // The area of `storage_key`, which the namespace keeps until it goes.
   StorageAreaImpl& Area(const StorageKey& storage_key);
+
+  // A new namespace with a copy of each area of this one, which the two
+  // change apart from then on, as Chrome clones the sessionStorage of a
+  // window's opener for the window as it opens.
+  std::unique_ptr<SessionStorageNamespace> Clone() const;
 
  private:
   class Holder;

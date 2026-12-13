@@ -159,6 +159,25 @@
     "Permissions policy violation: unload is not allowed in this document."
    ]
   },
+  "noopener popup": {
+   "log": [
+    "open gave null",
+    "popup bars true,true,true,true,true,true",
+    "popup length 1",
+    "popup name \"\"",
+    "popup opener null",
+    "popup origin A",
+    "popup referrer A/case?c=noopener%20popup",
+    "popup session -",
+    "popup visibility visible"
+   ],
+   "requests": [
+    "A /popup?channel=1 A/case?c=noopener%20popup - same-origin navigate document - 1"
+   ],
+   "console": [
+    "Permissions policy violation: unload is not allowed in this document."
+   ]
+  },
   "noreferrer": {
    "log": [
     "open gave null",

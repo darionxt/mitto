@@ -53,7 +53,7 @@ inline constexpr size_t kMaxPayloadSize = 16 * 1024 * 1024;
 inline constexpr size_t kRequestOverhead = 67;
 
 // The longest script that one kEvaluate carries.
-inline constexpr size_t kMaxScriptSize = kMaxPayloadSize - 8;
+inline constexpr size_t kMaxScriptSize = kMaxPayloadSize - 16;
 
 // The longest result or reason that one kEvaluated carries.
 inline constexpr size_t kMaxEvaluatedTextSize = kMaxPayloadSize - 9;
@@ -114,8 +114,9 @@ enum class PageMessage : uint32_t {
   // To the Page, once, right after kHello: what the Page starts with, as the
   // JSON object that EncodeStart() writes.
   kStart = 3,
-  // To the Page: the number of a call, as a 64-bit number, and then a script,
-  // in UTF-8.
+  // To the Page: the number of a call, as a 64-bit number, the window that it
+  // runs in, a 64-bit number, 0 for the Page's own and otherwise one that
+  // kWindowOpened named, and then a script, in UTF-8.
   kEvaluate = 4,
   // To the Session: the number of the call, a byte that is 0 if the script has
   // a result and 1 if it failed, and then the result as JSON, or why it
@@ -373,6 +374,15 @@ enum class PageMessage : uint32_t {
   // browser tells the navigating frame of with MixedContentFound(), whether
   // it blocked the navigation or not. It comes before the navigation's end.
   kMixedContentFound = 324,
+  // To the Session: a page of the Page opened a window, which a Session that
+  // allows pop-ups lets it, as PageWindowOpened says. A kDocumentCommitted of
+  // the window's initial about:blank, which names the window from then on,
+  // follows at once.
+  kWindowOpened = 340,
+  // To the Session: the ID of a window that closed, a 64-bit number, once its
+  // documents' unload listeners have run and each document of its that the
+  // back/forward cache kept has gone.
+  kWindowClosed = 341,
 };
 
 // The quota of an area of localStorage or sessionStorage, as Blink's
@@ -753,6 +763,9 @@ struct PageStart {
   // What the Persona's Chrome Release turns on and off.
   PageFeatures features;
   PageMediaDevices media_devices;
+  // Whether the Session lets the Page's pages open windows without the user's
+  // activation, as Chrome does where its content setting allows pop-ups.
+  bool allow_popups = false;
 };
 
 // What a call to a Page gave back.
@@ -867,7 +880,11 @@ struct PageRequest {
   // ResourceFetcher makes but a stale revalidation's, which Chrome sends with
   // net::LOAD_SUPPORT_ASYNC_REVALIDATION. Never for a navigation.
   bool allows_stale = false;
-  // For a frame's navigation, the document that it replaces. 0 otherwise.
+  // For a frame's navigation, the document that it replaces. For a top-level
+  // one, the current top-level document of the window that it navigates, where
+  // that is another window than the asking document's, such as a window that
+  // window.open() opened, whose first navigation replaces its initial
+  // about:blank. 0 otherwise.
   uint64_t target = 0;
   // In UTF-8: a URL of the document's origin that Referer starts from, as
   // fetch()'s referrer asks, or empty for the document's own URL.
@@ -1285,6 +1302,33 @@ struct PageDocumentCommitted {
   // has it, which the library takes for whether it shares that document's
   // history bases, or the record's, in a frame.
   bool continues_document_sequence = false;
+};
+
+// The window of a Page that it started with, which Evaluate names as 0.
+inline constexpr uint64_t kOwnWindow = 0;
+
+// Why a call fails whose context went before it settled, or that came for a
+// window that has closed, as DevTools says when a page navigates while it
+// waits.
+inline constexpr std::string_view kContextDestroyed =
+    "Execution context was destroyed.";
+
+// The flags of a window that a page opened.
+enum PageWindowFlags : uint8_t {
+  // It has no opener, as noopener or noreferrer asked: a browsing context
+  // group of its own, with no copy of its opener's sessionStorage, which
+  // counts for no related window of its opener's.
+  kWindowNoOpener = 1 << 0,
+};
+
+// A window that a page of a Page opened. Its payload is the ID of the window's
+// initial about:blank, which names the window from then on, a 64-bit number,
+// the ID of the current document of the frame whose window.open() opened it, a
+// 64-bit number, and a byte of PageWindowFlags.
+struct PageWindowOpened {
+  uint64_t window = kNoDocument;
+  uint64_t opener = kNoDocument;
+  uint8_t flags = 0;
 };
 
 // Where a dedicated worker's script comes from.
@@ -1766,6 +1810,10 @@ struct FrameFromPage {
   std::vector<uint64_t> released_records;
   // kDocumentStored, kDocumentRestored and kDocumentEvicted.
   uint64_t cached_document = kNoDocument;
+  // kWindowOpened.
+  PageWindowOpened window_opened;
+  // kWindowClosed.
+  uint64_t closed_window = kNoDocument;
 };
 
 // A frame from a Session, once checked. Which fields it uses depends on
@@ -1785,6 +1833,7 @@ struct FrameFromSession {
   PageStart start;
   // kEvaluate.
   uint64_t call = 0;
+  uint64_t window = kOwnWindow;
   std::string script;
   // kResponseStarted.
   PageResponseStarted response;
@@ -1865,7 +1914,9 @@ std::string EncodeStart(const PageStart& start);
 // before it sends the start on.
 base::expected<PageStart, std::string> ReadStart(const base::DictValue& dict);
 // `script` is at most kMaxScriptSize bytes.
-std::string EncodeEvaluate(uint64_t call, std::string_view script);
+std::string EncodeEvaluate(uint64_t call,
+                           uint64_t window,
+                           std::string_view script);
 // `evaluated.text` is at most kMaxEvaluatedTextSize bytes.
 std::string EncodeEvaluated(const PageEvaluated& evaluated);
 // `message.text` is at most kMaxConsoleTextSize bytes.
@@ -1976,6 +2027,8 @@ std::string EncodeLocalTraversal(uint64_t document,
                                  std::string_view url,
                                  uint64_t number);
 std::string EncodeDocumentOpened(uint64_t document, uint64_t opener);
+std::string EncodeWindowOpened(const PageWindowOpened& opened);
+std::string EncodeWindowClosed(uint64_t window);
 std::string EncodeStorageBind(uint64_t document, const PageStorageBind& bind);
 std::string EncodeStorageGetAll(const PageStorageGetAll& get_all);
 // Whether a mutation fits in a frame.

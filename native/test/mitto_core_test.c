@@ -30,6 +30,7 @@
 
 #define ERR_IO_PENDING (-1)
 #define ERR_ABORTED (-3)
+#define ERR_INVALID_ARGUMENT (-4)
 #define ERR_NOT_IMPLEMENTED (-11)
 #define ERR_UPLOAD_FILE_CHANGED (-14)
 
@@ -910,9 +911,10 @@ static int OpenPage(void) {
   return 0;
 }
 
+// Runs `script` in the Page's own window.
 static int Evaluate(const char* script, uint64_t* call) {
   const int32_t error =
-      mitto_page_evaluate(g_page, script, strlen(script), call);
+      mitto_page_evaluate(g_page, 0, script, strlen(script), call);
   if (error != 0) {
     fprintf(stderr, "evaluating failed with net error %" PRId32 "\n", error);
     return 1;
@@ -997,7 +999,20 @@ static int Page(const char* url) {
     return 1;
   }
   uint64_t call;
-  if (OpenPage() != 0 || Evaluate("1 + 1", &call) != 0) {
+  if (OpenPage() != 0) {
+    return 1;
+  }
+  // No window that a page opened is there to run in before an event gives
+  // its number.
+  error = mitto_page_evaluate(g_page, 1, "1", 1, &call);
+  if (error != ERR_INVALID_ARGUMENT || call != 0) {
+    fprintf(stderr,
+            "a script for a window that no event gave: net error %" PRId32
+            "\n",
+            error);
+    return 1;
+  }
+  if (Evaluate("1 + 1", &call) != 0) {
     return 1;
   }
   error = mitto_session_wait_for_event(g_session, EVENT_TIMEOUT_MS);

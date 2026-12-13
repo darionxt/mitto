@@ -49,6 +49,10 @@
 // THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright 2014 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
 
 #include "mitto/dom/window.h"
 
@@ -89,6 +93,8 @@
 #include "mitto/dom/fetch_later_result.h"
 #include "mitto/dom/fetcher.h"
 #include "mitto/dom/frame.h"
+#include "mitto/dom/frame_loader.h"
+#include "mitto/dom/frame_navigation.h"
 #include "mitto/dom/headers.h"
 #include "mitto/dom/history.h"
 #include "mitto/dom/history_item.h"
@@ -586,6 +592,41 @@ void Window::Stop() {
   if (NavigationClient* const client = GetNavigationClient()) {
     client->StopAllLoaders(/*reopens=*/false);
   }
+}
+
+// Upstream: third_party/blink/renderer/core/frame/dom_window.cc
+void Window::Close() {
+  // Only a top-level window, which the incumbent window's document, while its
+  // frame shows it, may navigate.
+  if (!frame_ || frame_->Parent()) {
+    return;
+  }
+  Window* const incumbent = Incumbent();
+  if (!incumbent || !incumbent->HasDocument() || !incumbent->GetFrame() ||
+      !CanNavigate(*incumbent->GetFrame(), *frame_, GURL())) {
+    return;
+  }
+  // The HTML Standard's script-closable: a window that a script opened, or
+  // one whose session history holds one entry.
+  const NavigationClient* const client = GetNavigationClient();
+  if (!frame_->OpenedByDom() && client &&
+      client->GetHistoryCounts().length > 1) {
+    incumbent->AddConsoleMessage(
+        ConsoleLevel::kWarning,
+        "Scripts may close only the windows that were opened by them.");
+    return;
+  }
+  if (!frame_->MayCloseWindow()) {
+    return;
+  }
+  // LocalFrame::ShouldClose(): its documents' beforeunload listeners, which
+  // Chrome lets show no dialog with no user activation, so that the window
+  // closes whatever they do, but for one that takes its frame away.
+  if (!DispatchBeforeUnloadEvents(*this) || !frame_) {
+    return;
+  }
+  frame_->CloseSoon();
+  window_is_closing_ = true;
 }
 
 Window* Window::AnonymousIndexedGetter(uint32_t index) {

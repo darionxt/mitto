@@ -13,7 +13,17 @@ import functools
 import os
 import sys
 import threading
-from collections.abc import AsyncGenerator, AsyncIterable, AsyncIterator, Buffer, Callable, Iterable, Iterator, Sequence
+from collections.abc import (
+    AsyncGenerator,
+    AsyncIterable,
+    AsyncIterator,
+    Awaitable,
+    Buffer,
+    Callable,
+    Iterable,
+    Iterator,
+    Sequence,
+)
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from types import TracebackType
@@ -23,9 +33,10 @@ from mitto import _native
 from mitto._arguments import require_type
 from mitto._body import ReadableFile, StreamBody, async_stream_chunks
 from mitto._cookies import AsyncCookies
-from mitto._errors import PageTimeoutError, request_error
+from mitto._errors import PageEndedError, PageTimeoutError, request_error
 from mitto._machine import Machine
 from mitto._native import (
+    OWN_WINDOW,
     WRITE_SIZE,
     BodyAvailable,
     BodyWanted,
@@ -34,6 +45,7 @@ from mitto._native import (
     NativeEvent,
     NativePage,
     NativeRequest,
+    PageEnded,
     PrivateSettings,
     RedirectFollowed,
     ResponseStarted,
@@ -44,9 +56,11 @@ from mitto._page import (
     KEPT_REPORTS,
     PageNavigation,
     PageRecord,
+    WindowRecord,
     loaded_url,
     navigation_of,
     outcome_of,
+    popup_loaded,
     take_waiting_events,
 )
 from mitto._persona import ENGINE_RELEASE_PERSONA
@@ -55,7 +69,7 @@ from mitto._response import AsyncResponseStream, Response, join_chunks, to_async
 from mitto._session_state import ABOUT_BLANK, SessionState
 from mitto._timeout import Timeout, to_seconds
 
-__all__ = ["AsyncPage", "AsyncSession"]
+__all__ = ["AsyncPage", "AsyncPagePopup", "AsyncSession"]
 
 # What a request on a closed Session ends with, as in Session.
 _ERR_INVALID_ARGUMENT = -4
@@ -276,6 +290,85 @@ class _Driver:
             self._unsent_body = self._unsent_body[written:]
 
 
+@dataclass(frozen=True, slots=True)
+class _AsyncPopupCalls:
+    """What an AsyncPagePopup asks of its AsyncPage, which takes the events of every window of the Page.
+
+    Attributes:
+        url: Returns the URL of a Popup's document.
+        closed: Returns whether a Popup has closed.
+        evaluate: Runs a script in a window, with a timeout, and returns its result.
+        wait_for_load: Waits, with a timeout, until a Popup's document has loaded.
+        wait_for_navigation: Waits, with a timeout, for the next navigation of a window, and returns how it ended.
+    """
+
+    url: Callable[[WindowRecord], str]
+    closed: Callable[[WindowRecord], bool]
+    evaluate: Callable[[str, float | None, int], Awaitable[Any]]
+    wait_for_load: Callable[[float | None, WindowRecord], Awaitable[None]]
+    wait_for_navigation: Callable[[float | None, WindowRecord], Awaitable[PageNavigation]]
+
+
+class AsyncPagePopup:
+    """A Popup of an AsyncPage: what PagePopup has, with each call awaited. AsyncPage.popups and
+    AsyncPage.wait_for_popup() give it. It stays on the event loop of its AsyncSession. Private until the Runtime ships.
+    """
+
+    def __init__(self, record: WindowRecord, calls: _AsyncPopupCalls) -> None:
+        self._record = record
+        self._calls = calls
+
+    @property
+    def url(self) -> str:
+        """The URL of the Popup's document, as PagePopup.url says."""
+        return self._calls.url(self._record)
+
+    @property
+    def closed(self) -> bool:
+        """Whether the Popup has closed, as PagePopup.closed says."""
+        return self._calls.closed(self._record)
+
+    async def evaluate(self, expression: str, *, timeout: float | None = None) -> Any:
+        """Run a script in the Popup's document, and return its result once it has arrived, as PagePopup.evaluate() does.
+
+        Raises:
+            TypeError: As PagePopup.evaluate() does.
+            ValueError: As PagePopup.evaluate() does.
+            ScriptError: As PagePopup.evaluate() does.
+            PageEndedError: As PagePopup.evaluate() does.
+            PageTimeoutError: As PagePopup.evaluate() does.
+            RuntimeError: If this runs on another event loop than its AsyncSession's.
+        """
+        return await self._calls.evaluate(expression, timeout, self._record.number)
+
+    async def wait_for_load(self, *, timeout: float | None = None) -> None:
+        """Return once the document that the Popup's first navigation goes to has loaded, as PagePopup.wait_for_load()
+        does.
+
+        Raises:
+            TypeError: As PagePopup.wait_for_load() does.
+            ValueError: As PagePopup.wait_for_load() does.
+            RequestError: As PagePopup.wait_for_load() does.
+            PageEndedError: As PagePopup.wait_for_load() does.
+            PageTimeoutError: As PagePopup.wait_for_load() does.
+            RuntimeError: If this runs on another event loop than its AsyncSession's.
+        """
+        await self._calls.wait_for_load(timeout, self._record)
+
+    async def wait_for_navigation(self, *, timeout: float | None = None) -> PageNavigation:
+        """Return how the next navigation of the Popup ended, once it has, as PagePopup.wait_for_navigation() does.
+
+        Raises:
+            TypeError: As PagePopup.wait_for_navigation() does.
+            ValueError: As PagePopup.wait_for_navigation() does.
+            RequestError: As PagePopup.wait_for_navigation() does.
+            PageEndedError: As PagePopup.wait_for_navigation() does.
+            PageTimeoutError: As PagePopup.wait_for_navigation() does.
+            RuntimeError: If this runs on another event loop than its AsyncSession's.
+        """
+        return await self._calls.wait_for_navigation(timeout, self._record)
+
+
 class AsyncPage:
     """A Page on an AsyncSession: what Page has, with each call awaited. Close it with an async with statement or close().
 
@@ -290,6 +383,15 @@ class AsyncPage:
         self._loop = loop
         self._record = PageRecord()
         self._closing: asyncio.Future[None] | None = None
+        # What stands for each Popup that a caller has had and that is open, and what each asks of this Page.
+        self._popups: dict[int, AsyncPagePopup] = {}
+        self._popup_calls = _AsyncPopupCalls(
+            url=self._popup_url,
+            closed=self._popup_closed,
+            evaluate=self._evaluate,
+            wait_for_load=self._wait_for_popup_load,
+            wait_for_navigation=self._wait_for_navigation,
+        )
 
     async def __aenter__(self) -> Self:
         return self
@@ -328,6 +430,35 @@ class AsyncPage:
         self._take_waiting_events()
         return list(self._record.known_gaps)
 
+    @property
+    def popups(self) -> list[AsyncPagePopup]:
+        """The Popups that the Page's pages opened and that are open, as Page.popups says."""
+        self._take_waiting_events()
+        return [self._popup(popup) for popup in self._record.popups]
+
+    async def wait_for_popup(self, *, timeout: float | None = None) -> AsyncPagePopup:
+        """Return the oldest Popup that no call has returned, once the Page's pages have opened one, as
+        Page.wait_for_popup() does.
+
+        Raises:
+            TypeError: As Page.wait_for_popup() does.
+            ValueError: As Page.wait_for_popup() does.
+            PageEndedError: As Page.wait_for_popup() does.
+            PageTimeoutError: As Page.wait_for_popup() does.
+            RuntimeError: If this runs on another event loop than its AsyncSession's.
+        """
+        seconds = to_seconds(timeout)
+        self._require_open()
+        try:
+            async with asyncio.timeout(seconds):
+                outcome = await self._wait_until(self._record.take_popup)
+        except TimeoutError:
+            assert seconds is not None
+            raise PageTimeoutError(seconds) from None
+        if isinstance(outcome, PageEnded):
+            raise PageEndedError(outcome.message)
+        return self._popup(outcome)
+
     async def evaluate(self, expression: str, *, timeout: float | None = None) -> Any:
         """Run a script in the Page, and return its result once it has arrived, as Page.evaluate() does.
 
@@ -341,10 +472,14 @@ class AsyncPage:
             PageTimeoutError: As Page.evaluate() does.
             RuntimeError: If this runs on another event loop than its AsyncSession's.
         """
+        return await self._evaluate(expression, timeout, OWN_WINDOW)
+
+    async def _evaluate(self, expression: str, timeout: float | None, window: int) -> Any:
+        """Run a script in `window`, as evaluate() does in the Page's own."""
         require_type("expression", expression, str, "text")
         seconds = to_seconds(timeout)
         self._require_open()
-        call = self._native.evaluate(expression)
+        call = self._native.evaluate(expression, window)
         self._record.expect(call)
         try:
             async with asyncio.timeout(seconds):
@@ -386,15 +521,31 @@ class AsyncPage:
             PageTimeoutError: As Page.wait_for_navigation() does.
             RuntimeError: If this runs on another event loop than its AsyncSession's.
         """
+        return await self._wait_for_navigation(timeout, self._record.own)
+
+    async def _wait_for_navigation(self, timeout: float | None, window: WindowRecord) -> PageNavigation:
+        """Return how the next navigation of `window` ended, as wait_for_navigation() does for the Page's own."""
         seconds = to_seconds(timeout)
         self._require_open()
         try:
             async with asyncio.timeout(seconds):
-                outcome = await self._wait_until(self._record.take_navigation)
+                outcome = await self._wait_until(lambda: self._record.take_navigation(window))
         except TimeoutError:
             assert seconds is not None
             raise PageTimeoutError(seconds) from None
         return navigation_of(self._native, outcome)
+
+    async def _wait_for_popup_load(self, timeout: float | None, popup: WindowRecord) -> None:
+        """Return once the document of `popup` has loaded, as PagePopup.wait_for_load() says."""
+        seconds = to_seconds(timeout)
+        self._require_open()
+        try:
+            async with asyncio.timeout(seconds):
+                outcome = await self._wait_until(lambda: self._record.popup_load_outcome(popup))
+        except TimeoutError:
+            assert seconds is not None
+            raise PageTimeoutError(seconds) from None
+        popup_loaded(self._native, outcome)
 
     async def close(self) -> None:
         """Close the Page, as Page.close() does, off the event loop for the wait, which goes on if the caller is cancelled.
@@ -418,6 +569,28 @@ class AsyncPage:
         self._require_its_loop()
         if self._closing is not None:
             raise ValueError("this Page has been closed")
+
+    def _popup(self, popup: WindowRecord) -> AsyncPagePopup:
+        """Return what stands for `popup`, the same while it is open."""
+        open_popups = {open_popup.number for open_popup in self._record.popups}
+        for number in [number for number in self._popups if number not in open_popups]:
+            del self._popups[number]
+        if (known := self._popups.get(popup.number)) is not None:
+            return known
+        made = AsyncPagePopup(popup, self._popup_calls)
+        if popup.closed is None:
+            self._popups[popup.number] = made
+        return made
+
+    def _popup_url(self, popup: WindowRecord) -> str:
+        """Return the URL of the document of `popup`, as PagePopup.url says."""
+        self._take_waiting_events()
+        return popup.document_url or ABOUT_BLANK
+
+    def _popup_closed(self, popup: WindowRecord) -> bool:
+        """Return whether `popup` has closed, as PagePopup.closed says."""
+        self._take_waiting_events()
+        return popup.closed is not None or self._record.ended is not None or self._closing is not None
 
     async def _wait_until[T](self, outcome: Callable[[], T | None]) -> T:
         """Return what `outcome` gives once it gives something.
@@ -566,6 +739,7 @@ class AsyncSession:
         cache: str | os.PathLike[str] | None = None,
         _settings: PrivateSettings | None = None,
         _storage: str | os.PathLike[str] | None = None,
+        _allow_popups: bool = False,
     ) -> None:
         """Keep the arguments for when this opens, which is when they are checked. See Session() for what they mean.
 
@@ -580,6 +754,7 @@ class AsyncSession:
             cache: As for Session().
             _settings: Settings that only tests need, which are not part of the public API.
             _storage: As for Session(). Private until the Runtime ships.
+            _allow_popups: As for Session(). Private until the Runtime ships.
         """
         # A proxy's URL may hold a password, which Python keeps only until the native core has it.
         self._arguments: dict[str, Any] = {
@@ -593,6 +768,7 @@ class AsyncSession:
             "cache": cache,
             "settings": _settings,
             "storage": _storage,
+            "allow_popups": _allow_popups,
         }
         self._loop: asyncio.AbstractEventLoop | None = None
         self._opening: asyncio.Task[_Opened] | None = None

@@ -37,6 +37,7 @@
 #include "mitto/bindings/exception_state.h"
 #include "mitto/dom/cached_storage_area.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/frame.h"
 #include "mitto/dom/storage.h"
 #include "mitto/dom/storage_backend.h"
 #include "mitto/dom/window.h"
@@ -93,10 +94,17 @@ Storage* WindowStorage(Window& window,
     return nullptr;
   }
   // Documents of one origin in two partitions, as a top-level document's and
-  // a frame's of the same origin under another site, have an area each.
+  // a frame's of the same origin under another site, have an area each, and
+  // so do two windows' sessionStorage, as each page has a namespace of its
+  // own in Blink.
+  const Frame* const frame = window.GetFrame();
   scoped_refptr<CachedStorageArea> area =
-      StorageController::Get().GetCachedArea(kind, window.StorageKey(),
-                                             window.DocumentId());
+      StorageController::Get().GetCachedArea(
+          kind, window.StorageKey(),
+          kind == PageStorageKind::kSession && frame
+              ? frame->SessionStorageNamespace()
+              : kOwnWindow,
+          window.DocumentId());
   if (area) {
     slot = Storage::Create(window, std::move(area));
   }
@@ -136,9 +144,10 @@ StorageController::~StorageController() = default;
 scoped_refptr<CachedStorageArea> StorageController::GetCachedArea(
     PageStorageKind kind,
     const std::string& storage_key,
+    uint64_t session_storage_namespace,
     uint64_t document) {
   ClearAreasIfNeeded();
-  const std::pair<PageStorageKind, std::string> key(kind, storage_key);
+  const AreaKey key(kind, storage_key, session_storage_namespace);
   const auto found = areas_.find(key);
   if (found != areas_.end()) {
     return found->second;

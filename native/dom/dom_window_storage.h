@@ -29,8 +29,9 @@
 // What gives a window its localStorage and sessionStorage: Blink's
 // DOMWindowStorage, with its checks of who may have storage, and the Page's
 // cached areas, which Blink's StorageController and StorageNamespace keep.
-// A Page is a renderer process with one tab, so one controller keeps the
-// areas of both kinds, by kind and storage key.
+// A Page is a renderer process with its windows, so one controller keeps the
+// areas of both kinds, by kind and storage key, and sessionStorage's by the
+// window's namespace too.
 //
 // Upstream: third_party/blink/renderer/modules/storage/dom_window_storage.cc
 // Upstream: third_party/blink/renderer/modules/storage/storage_controller.cc
@@ -43,7 +44,7 @@
 
 #include <map>
 #include <string>
-#include <utility>
+#include <tuple>
 
 #include "base/memory/scoped_refptr.h"
 #include "mitto/page_messages.h"
@@ -79,21 +80,23 @@ class StorageController {
   StorageController& operator=(const StorageController&) = delete;
   ~StorageController();
 
-  // The cached area of `kind` for `storage_key`, made the first time for the
-  // window of the document numbered `document`, or null once the Page has
-  // bound as many as the Session lets it.
-  scoped_refptr<CachedStorageArea> GetCachedArea(PageStorageKind kind,
-                                                 const std::string& storage_key,
-                                                 uint64_t document);
+  // The cached area of `kind` for `storage_key`, of sessionStorage's
+  // `session_storage_namespace` (Frame::SessionStorageNamespace()), made the
+  // first time for the window of the document numbered `document`, or null
+  // once the Page has bound as many as the Session lets it.
+  scoped_refptr<CachedStorageArea> GetCachedArea(
+      PageStorageKind kind,
+      const std::string& storage_key,
+      uint64_t session_storage_namespace,
+      uint64_t document);
 
  private:
   // ClearAreasIfNeeded(): past the limit of the cache, in bytes or in areas,
   // the areas that no window holds go, and are bound again when one asks.
   void ClearAreasIfNeeded();
 
-  std::map<std::pair<PageStorageKind, std::string>,
-           scoped_refptr<CachedStorageArea>>
-      areas_;
+  using AreaKey = std::tuple<PageStorageKind, std::string, uint64_t>;
+  std::map<AreaKey, scoped_refptr<CachedStorageArea>> areas_;
 };
 
 }  // namespace mitto

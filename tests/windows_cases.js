@@ -136,6 +136,11 @@ const CASES = {
     note('open gave', open(popup(A, '&channel=1'), 'named', 'noopener'));
     noteFacts('popup', (await ready).facts);
   },
+  async 'noopener popup'() {
+    const ready = said('ready');
+    note('open gave', open(popup(A, '&channel=1'), '_blank', 'noopener,width=500'));
+    noteFacts('popup', (await ready).facts);
+  },
   async 'noreferrer'() {
     sessionStorage.setItem('x', 'opener');
     const ready = said('ready');
