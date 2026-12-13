@@ -507,8 +507,10 @@ class PageHost final : public PageChannel::Delegate {
     // A top-level document's Cross-Origin-Opener-Policy, as the same policy
     // container holds it: its response's, sanitized and augmented with its
     // embedder policy, its opener's for a window's initial about:blank
-    // (OpenerCoopOf()), and unsafe-none for another of no response. A
-    // frame's document has the one that OpenerCoopOf() works out.
+    // (OpenerCoopOf()), and its initiator's for an about:blank or a blob:
+    // URL's document, as the navigation started, as Chrome's browser gives a
+    // local URL's document its initiator's policy container. A frame's
+    // document has the one that OpenerCoopOf() works out.
     CrossOriginOpenerPolicyValue coop =
         CrossOriginOpenerPolicyValue::kUnsafeNone;
     // Whether a top-level document is its window's initial about:blank, as
@@ -1357,6 +1359,10 @@ class PageHost final : public PageChannel::Delegate {
     url::Origin origin;
     CrossOriginEmbedderPolicy coep;
     DocumentIsolationPolicy dip;
+    // The Cross-Origin-Opener-Policy of the initiator's policy container as it
+    // started (OpenerCoopOf()), which a top-level document takes with it.
+    CrossOriginOpenerPolicyValue coop =
+        CrossOriginOpenerPolicyValue::kUnsafeNone;
     GURL cookie_url;
     // Whether its document is credentialless, as it started.
     bool credentialless = false;

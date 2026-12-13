@@ -913,6 +913,10 @@ class PageFrame final : public NavigationClient, public Frame {
     // isolation policy, which it takes from the same, isolates it.
     bool embedder_policy_isolates = false;
     bool isolated_by_document_policy = false;
+    // Whether its document's Cross-Origin-Opener-Policy suppresses openers
+    // (Document::CoopSuppressesOpeners()), which only a top-level document's
+    // does: the initiator's for an about:blank.
+    bool coop_suppresses_openers = false;
     // Its document's Content-Security-Policies, the parent document's for a
     // srcdoc, the initiator's for an about:blank and none for an error page,
     // as Chrome's browser gives a local URL's document its policy container.

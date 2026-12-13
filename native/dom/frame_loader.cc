@@ -66,6 +66,7 @@
 #include "mitto/bindings/v8_conversions.h"
 #include "mitto/dom/blob_url_registry.h"
 #include "mitto/dom/content_security_policy.h"
+#include "mitto/dom/create_window.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/error_reporting.h"
 #include "mitto/dom/event_loop.h"
@@ -987,6 +988,8 @@ void StartNavigation(Window& window,
       origin_window.GetDocument().EmbedderPolicyIsolates();
   navigation.initiator_isolated_by_document_policy =
       origin_window.IsolatedByDocumentPolicy();
+  navigation.initiator_coop_suppresses_openers =
+      PolicyContainerCoopSuppressesOpeners(origin_window);
   navigation.blob_url_resolved = url.SchemeIsBlob();
   navigation.blob_url_entry = std::move(blob_url_entry);
   navigation.post_body = request.post_body;

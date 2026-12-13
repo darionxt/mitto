@@ -702,6 +702,15 @@ const CASES = {
     channel().postMessage({kind: 'ask'});
     noteFacts('grandchild', (await said('answer')).facts);
   },
+  async 'coop same-origin blob then coop'() {
+    // A window of the policy that it keeps goes, after its load, to a blob: URL of its own, whose document takes the
+    // window's policy with its initiator's policy container, and from there to a page of that policy, which keeps it.
+    const w = await kept(popup(A, '&coop=same-origin'));
+    await until(() => w.document.readyState === 'complete');
+    w.postMessage({kind: 'blob', then: popup(A, '&coop=same-origin&tell=1')}, '*');
+    noteFacts('popup then', (await heard())?.facts ?? {told: 'nothing'});
+    note('closed later', w.closed);
+  },
   async 'redirect coop'() {
     // Its redirect has the policy that its last response has not.
     await cut(`${A}/go?c=${encodeURIComponent(C)}&coop=same-origin&to=${encodeURIComponent(popup(A, '&tell=1'))}`);
@@ -827,6 +836,12 @@ const POPUP = async () => {
     } else if (kind === 'opener') reply({kind: 'opener', value: opener === null ? 'null' : 'set'});
     else if (kind === 'close') close();
     else if (kind === 'go') location.href = event.data.to;
+    else if (kind === 'blob') {
+      // A document of a blob: URL of the window's own, which goes to `then` after its load.
+      const go = `onload = () => setTimeout(() => { location.href = ${JSON.stringify(event.data.then)}; });`;
+      const html = `<!doctype html><script>${go}<\/script>`;
+      location.href = URL.createObjectURL(new Blob([html], {type: 'text/html'}));
+    }
   });
   let grandchild;
   if (query.get('opens')) grandchild = open(`${A}/p?grandchild=1&c=${encodeURIComponent(C)}`, '', 'popup') === null ? 'null' : 'a window';

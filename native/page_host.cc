@@ -5906,6 +5906,9 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
       context.origin = started->second.origin;
       context.coep = started->second.coep;
       context.dip = started->second.dip;
+      if (top_level) {
+        context.coop = started->second.coop;
+      }
       context.response_sandboxed_origin =
           started->second.response_sandboxed_origin;
       context.policy_container = base::MakeRefCounted<PolicyContainer>(
@@ -5977,6 +5980,9 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
         context.origin = started->second.origin;
         context.coep = started->second.coep;
         context.dip = started->second.dip;
+        if (top_level) {
+          context.coop = started->second.coop;
+        }
         context.cookie_url = started->second.cookie_url;
         context.response_sandboxed_origin =
             started->second.response_sandboxed_origin;
@@ -6564,6 +6570,7 @@ void PageHost::OnAboutBlankNavigation(uint64_t document,
                     ContextWithholdsDownloads(contexts_.at(current.parent))));
   started.coep = initiator->second.coep;
   started.dip = initiator->second.dip;
+  started.coop = OpenerCoopOf(initiator_id);
   started.cookie_url = CookieUrlOf(initiator->second);
   // The policies that the Page took of the initiator as the navigation
   // started, before its navigate event and beforeunload, whose listeners may

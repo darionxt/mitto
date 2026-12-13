@@ -92,6 +92,7 @@
 #include "mitto/dom/blob_url_registry.h"
 #include "mitto/dom/content_security_policy.h"
 #include "mitto/dom/cookie_store.h"
+#include "mitto/dom/create_window.h"
 #include "mitto/dom/data_url.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/document_load_timing.h"
@@ -220,6 +221,8 @@ NavigationRequest ParentStartedRequest(Window& parent_window, const GURL& url) {
       parent_document.EmbedderPolicyIsolates();
   request.initiator_isolated_by_document_policy =
       parent_window.IsolatedByDocumentPolicy();
+  request.initiator_coop_suppresses_openers =
+      PolicyContainerCoopSuppressesOpeners(parent_window);
   return request;
 }
 
@@ -1234,6 +1237,7 @@ void PageFrame::CommitReplacement(std::u16string source,
   const std::u16string referrer = old_document->Referrer();
   const FetchReferrerPolicy referrer_policy = old_document->GetReferrerPolicy();
   const bool embedder_policy_isolates = old_document->EmbedderPolicyIsolates();
+  const bool coop_suppresses_openers = old_document->CoopSuppressesOpeners();
   const GURL about_base_url = old_document->AboutBaseUrl();
   const bool agent_isolated = window_->AgentCrossOriginIsolated();
   const bool isolated = window_->CrossOriginIsolatedCapability();
@@ -1422,6 +1426,7 @@ void PageFrame::CommitReplacement(std::u16string source,
   document->SetReferrer(referrer);
   document->SetReferrerPolicy(referrer_policy);
   document->SetEmbedderPolicyIsolates(embedder_policy_isolates);
+  document->SetCoopSuppressesOpeners(coop_suppresses_openers);
   // It keeps the old document's Content-Security-Policies as its unload
   // listeners left them, as Blink's CreateCSP() takes them from the previous
   // window's policy container.
@@ -1912,6 +1917,7 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
   document->SetReferrer(navigation.referrer);
   document->SetReferrerPolicy(navigation.referrer_policy);
   document->SetEmbedderPolicyIsolates(navigation.embedder_policy_isolates);
+  document->SetCoopSuppressesOpeners(navigation.coop_suppresses_openers);
   document->SetAboutBaseUrl(navigation.about_base_url);
   // A srcdoc takes its parent's cookie URL as it commits, as Blink's
   // DocumentInit does from its owner document, and as the Session does.
@@ -2617,6 +2623,8 @@ void PageFrame::BeginLocalDocumentNavigation(
         request.initiator_embedder_policy_isolates;
     navigation.isolated_by_document_policy =
         request.initiator_isolated_by_document_policy;
+    navigation.coop_suppresses_openers =
+        !parent_ && request.initiator_coop_suppresses_openers;
     navigation.content_security_policies =
         request.initiator_content_security_policies;
     navigation.about_base_url = request.initiator_base_url;
@@ -2958,6 +2966,8 @@ void PageFrame::AnswerLocalUrl(uint64_t number) {
       request.initiator_embedder_policy_isolates);
   provisional_->SetIsolatedByDocumentPolicy(
       request.initiator_isolated_by_document_policy);
+  provisional_->SetCoopSuppressesOpeners(
+      !parent_ && request.initiator_coop_suppresses_openers);
   const base::WeakPtr<DocumentLoader> loader = provisional_->GetWeakPtr();
   PageResponseStarted response;
   response.status = 200;
@@ -4213,6 +4223,8 @@ bool PageFrame::BeginTraversal(const FrameNavigationEntry& entry,
         document.EmbedderPolicyIsolates();
     request.initiator_isolated_by_document_policy =
         window.IsolatedByDocumentPolicy();
+    request.initiator_coop_suppresses_openers =
+        PolicyContainerCoopSuppressesOpeners(window);
     if (!BeginBlobUrlNavigation(request, /*traversal=*/nullptr)) {
       return false;
     }

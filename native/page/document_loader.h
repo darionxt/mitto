@@ -123,6 +123,11 @@ class DocumentLoader final : public PageRequests::Client,
   void SetEmbedderPolicyIsolates(bool isolates) {
     embedder_policy_isolates_ = isolates;
   }
+  // For a top-level blob: URL's document: whether its initiator's
+  // Cross-Origin-Opener-Policy, which it takes, suppresses openers.
+  void SetCoopSuppressesOpeners(bool suppresses) {
+    coop_suppresses_openers_ = suppresses;
+  }
   // For a data: URL's document: whether its initiator's document isolation
   // policy, which it takes, isolates it, as no Session says of it.
   void SetIsolatedByDocumentPolicy(bool isolated) {

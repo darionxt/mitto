@@ -10,9 +10,11 @@
 // Document-Isolation-Policy, as Chrome's network service parses them from a
 // response, and what Chrome's browser makes of them for a document of a
 // navigation's response: its embedder policy, whether a top-level document is
-// cross-origin isolated, and its document isolation policy. The source export
-// leaves services/network and content/browser out, so this is ported with the
-// upstream names kept.
+// cross-origin isolated, and its document isolation policy, and of a window's
+// Cross-Origin-Opener-Policy: whether a navigation takes the window into a
+// browsing context group of its own, and whether a window that a document
+// opens has no opener. The source export leaves services/network and
+// content/browser out, so this is ported with the upstream names kept.
 //
 // Upstream: services/network/public/cpp/cross_origin_embedder_policy.cc
 // Upstream: services/network/public/cpp/cross_origin_embedder_policy_parser.cc
@@ -182,13 +184,13 @@ TopLevelDocumentPolicies TopLevelDocumentPoliciesOf(
 bool IgnoresCoop(const GURL& url, const PolicyHeaders& headers);
 
 // ShouldSwapBrowsingInstanceForCrossOriginOpenerPolicy(): whether a top-level
-// navigation from a document of COOP `initiator_coop` at `initiator_origin`,
-// its window's initial about:blank's where
-// `is_navigation_from_initial_empty_document`, to one of `destination_coop` at
-// `destination_origin` takes the window into a browsing context group of its
-// own, as CrossOriginOpenerPolicyStatus::EnforceCOOP() asks for each of a
-// navigation's responses, its redirects' and its error page's among them,
-// from where the hop before left it.
+// navigation takes its window into a browsing context group of its own, from
+// a document of COOP `initiator_coop` at `initiator_origin` to one of
+// `destination_coop` at `destination_origin`, where
+// `is_navigation_from_initial_empty_document` says that it leaves the window's
+// initial about:blank. CrossOriginOpenerPolicyStatus::EnforceCOOP() asks it
+// for each of a navigation's redirects, its response and its error page, each
+// from where the one before left the window.
 bool ShouldSwapBrowsingInstanceForCrossOriginOpenerPolicy(
     CrossOriginOpenerPolicyValue initiator_coop,
     const url::Origin& initiator_origin,

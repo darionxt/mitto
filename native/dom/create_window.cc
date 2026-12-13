@@ -248,14 +248,22 @@ Frame* CreateNewWindow(Frame& opener_frame,
     return nullptr;
   }
   // The initial about:blank of a window with an opener takes the opener's
-  // policy container, whose COOP is its top-level document's where the
-  // opener is of the same origin (NavigationRequest), and the default
-  // otherwise.
+  // policy container.
   if (!params.opener_suppressed) {
     frame->DomWindow()->GetDocument().SetCoopSuppressesOpeners(
-        same_origin_with_top && top_document.CoopSuppressesOpeners());
+        PolicyContainerCoopSuppressesOpeners(*opener_frame.DomWindow()));
   }
   return frame;
+}
+
+bool PolicyContainerCoopSuppressesOpeners(const Window& window) {
+  Frame* const frame = window.GetFrame();
+  if (!frame) {
+    return false;
+  }
+  const Window& top = *frame->Top().DomWindow();
+  return window.GetSecurityOrigin() == top.GetSecurityOrigin() &&
+         top.GetDocument().CoopSuppressesOpeners();
 }
 
 void LoadWindowWithNoOpener(Window& window, const FrameLoadRequest& request) {

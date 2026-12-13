@@ -1400,6 +1400,40 @@
    "console": [
     "Permissions policy violation: unload is not allowed in this document."
    ]
+  },
+  "coop same-origin blob then coop": {
+   "log": [
+    "source is it true",
+    "popup bars true,true,true,true,true,true",
+    "popup length 1",
+    "popup name \"w\"",
+    "popup opener set",
+    "popup origin A",
+    "popup referrer A/case?c=coop%20same-origin%20blob%20then%20coop",
+    "popup session -",
+    "popup visibility visible",
+    "closed false",
+    "popup beforeunload",
+    "popup pagehide false",
+    "popup visibilitychange hidden",
+    "popup then bars true,true,true,true,true,true",
+    "popup then length 3",
+    "popup then name \"w\"",
+    "popup then opener set",
+    "popup then origin A",
+    "popup then referrer -",
+    "popup then session -",
+    "popup then visibility visible",
+    "closed later false"
+   ],
+   "requests": [
+    "A /popup?coop=same-origin A/case?c=coop%20same-origin%20blob%20then%20coop - same-origin navigate document - 1",
+    "A /popup?coop=same-origin&tell=1 - - same-origin navigate document - 1"
+   ],
+   "console": [
+    "Permissions policy violation: unload is not allowed in this document.",
+    "Permissions policy violation: unload is not allowed in this document."
+   ]
   }
  }
 }
