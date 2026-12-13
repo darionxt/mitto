@@ -336,6 +336,11 @@ class PageRequests {
     // resource's response, and its entry waits for the Session's end.
     base::TimeTicks cancelled;
     std::optional<PageResponseStarted> response;
+    // The response that came once FailAndCancel() had let it go, which the
+    // entry shows only if the Session's end says that the load completed
+    // before the cancel reached it, as Blink's cancelled loader hears nothing
+    // more.
+    std::optional<PageResponseStarted> response_after_cancel;
     uint64_t decoded_body_size = 0;
     // The window or worker that asked, whose timeline gets the entry while it
     // runs, and its context, in which the entry is added, whoever ends the

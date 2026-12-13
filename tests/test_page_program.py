@@ -1635,8 +1635,9 @@ def test_an_aborted_fetchs_entry_counts_the_body_only_of_an_end_that_the_session
 
 def test_a_response_that_comes_after_an_aborted_fetchs_cancel_leaves_its_entry_an_errors(session: _Session) -> None:
     # A fetch() that its signal aborts before its response is let go at once, and a response that the Session sent
-    # before it heard of the cancel leaves the entry, which waits for the Session's end, an error's, with no status or
-    # content type, as Blink's ThreadableLoader has failed it.
+    # before it heard of the cancel comes to no loader, as Blink's cancelled loader hears nothing more. The Session's
+    # answer to the cancel ends the entry as of the cancel, so it shows neither the response's status and content type
+    # nor its times, which came later, even though the TAO check passed.
     session.start()
     _loaded(session)
     session.send(
@@ -1650,10 +1651,22 @@ def test_a_response_that_comes_after_an_aborted_fetchs_cancel_leaves_its_entry_a
     assert session.receive() == (_CANCEL, struct.pack("<Q", number))
     assert session.evaluated() == (1, False, "1")
 
-    _respond(session, number, "http://www.example.test/a", "application/json")
+    later = time.monotonic_ns() // 1000 + 60_000_000
+    _respond(
+        session,
+        number,
+        "http://www.example.test/a",
+        "application/json",
+        timing=_timing(times=(later,) * 10, flags=(0, 1, 0, 0, 0, 0), received_bytes=300),
+    )
     _end(session, number, _ERR_ABORTED)
 
     assert session.evaluate(_ABORTED_ENTRY, 2) == (False, '[["http://www.example.test/a",0,"",0,0]]')
+    assert session.evaluate(
+        "(() => { const [e] = performance.getEntriesByType('resource');"
+        " return [e.transferSize, e.responseStart <= e.responseEnd]; })()",
+        3,
+    ) == (False, "[0,true]")
     assert session.close() == 0
 
 
