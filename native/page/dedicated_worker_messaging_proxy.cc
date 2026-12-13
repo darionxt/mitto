@@ -2,6 +2,7 @@
 // Copyright 2017 The Chromium Authors
 // Copyright 2016 The Chromium Authors
 // Copyright 2018 The Chromium Authors
+// Copyright 2020 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -73,6 +74,9 @@ namespace {
 // Blink's kForcibleTerminationDelay: how long a worker's script may run once
 // its Worker has terminated it.
 constexpr base::TimeDelta kForcibleTerminationDelay = base::Seconds(2);
+
+// net::ERR_FAILED, which the Page program, with no //net, cannot name.
+constexpr int kFailed = -2;
 
 // The worker's side of the proxy, DedicatedWorkerObjectProxy: what the worker
 // tells its Worker, each posted to the creator's thread on the queue of its
@@ -420,6 +424,17 @@ void DedicatedWorkerMessagingProxy::OnResponseStarted(
   started.request = script_request_;
   StartThread(std::move(started));
   GiveOutsideContentSecurityPolicies();
+  // WorkerMainScriptLoader::Start(): a status that is not 2xx, 0 among them,
+  // fails the script on the worker's thread, once it has started, before any
+  // of its body, with ERR_FAILED, and the loader lets the request go there.
+  // Its MIME type waits for the body's end, as WorkerClassicScriptLoader
+  // checks it only then.
+  if (response.status < 200 || response.status > 299) {
+    failed_at_head_ = true;
+    response_.net_error = kFailed;
+    response_.request = script_request_;
+    thread_->RunClassicScript(std::move(response_));
+  }
 }
 
 void DedicatedWorkerMessagingProxy::GiveOutsideContentSecurityPolicies() {
@@ -440,6 +455,11 @@ void DedicatedWorkerMessagingProxy::StartThread(PageWorkerStarted started) {
 }
 
 void DedicatedWorkerMessagingProxy::OnResponseBody(std::string bytes) {
+  // A body that no loader reads, which waits in its pipe until the worker's
+  // thread lets the request go.
+  if (failed_at_head_) {
+    return;
+  }
   const size_t size = bytes.size();
   response_.body += bytes;
   creator_.requests->TookBody(script_request_, size);
@@ -447,7 +467,7 @@ void DedicatedWorkerMessagingProxy::OnResponseBody(std::string bytes) {
 
 void DedicatedWorkerMessagingProxy::OnResponseEnded(int net_error) {
   script_requested_ = false;
-  if (terminated_) {
+  if (terminated_ || failed_at_head_) {
     return;
   }
   if (!response_started_) {
@@ -536,6 +556,13 @@ void DedicatedWorkerMessagingProxy::DidEvaluateScript() {
 }
 
 void DedicatedWorkerMessagingProxy::DidFailToFetchScript() {
+  // The worker's thread has told the Session to cancel a request whose status
+  // failed the script, so that no more of its body comes: the creator lets it
+  // go too, with no entry, as WorkerMainScriptLoader adds none.
+  if (script_requested_) {
+    script_requested_ = false;
+    creator_.requests->LetGo(script_request_);
+  }
   if (terminated_) {
     return;
   }

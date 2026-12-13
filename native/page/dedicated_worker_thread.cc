@@ -52,6 +52,7 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
 // Copyright 2016 The Chromium Authors
+// Copyright 2020 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 
@@ -538,6 +539,13 @@ void DedicatedWorkerThread::Scope::SetOutsideContentSecurityPolicies(
 void DedicatedWorkerThread::Scope::RunClassicScript(ScriptResponse response) {
   if (shut_down_) {
     return;
+  }
+  // WorkerMainScriptLoader::Start(): a status that fails the script as its
+  // response starts lets the request go from the worker's thread, which drops
+  // the loader there, before the creator hears that the script failed.
+  if (response.request) {
+    params_.sender->SendForRequest(*response.request,
+                                   EncodeCancel(*response.request));
   }
   if (params_.module) {
     RunModuleScript(std::move(response));
