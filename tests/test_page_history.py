@@ -2441,6 +2441,22 @@ def test_a_traversal_compares_each_frame_s_entry_with_the_document_that_it_shows
         )
 
 
+def test_a_traversal_to_the_current_entry_tells_a_frame_of_another_process_nothing(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    # The traversal of X, a frame of another site, ends with the others, and X's navigate event and its back()'s
+    # promises stay as they were: FrameTreeNode::StopLoading() resets X's request, whose NavigationRequest tells the
+    # frame only of a same-document load that holds a Navigation API key, and the top-level renderer's stop reaches the
+    # frames of its process alone, as Chrome for Testing 157 does.
+    url = _frame_pages(server)
+    with _open_page(session, url) as page:
+        assert _a_cross_site_frame_s_traversal_to_the_current_entry(page.evaluate, server) == [
+            "/x1",
+            ["navigate /x0"],
+            3,
+        ]
+
+
 def _a_frame_s_referrer_policy_beside_another_entry(evaluate: Evaluate, server: RecordingServer) -> list[Any]:
     """F's document, at /f1 while the history is at /f2 /g1 once the older traversal has answered first, takes the
     referrer policy no-referrer from a meta element, and F goes to /f3. Returns the paths of F's Navigation API
@@ -2660,6 +2676,64 @@ _WATCH_NAVIGATE_ERRORS = """
     (event) => events.push(`${name} navigateerror ${event.error && event.error.name}`));
   0
 """
+
+
+_REPORTING_FRAME = """<title>{path}</title><script>
+const record = [];
+navigation.addEventListener('navigate', (e) => record.push(`navigate ${new URL(e.destination.url).pathname}`));
+navigation.addEventListener('navigateerror', (e) => record.push(`navigateerror ${e.error && e.error.name}`));
+addEventListener('message', (e) => {
+  if (e.data === 'back') {
+    const result = navigation.back();
+    result.committed.then(() => record.push('committed'), (error) => record.push(`committed ${error.name}`));
+    result.finished.then(() => record.push('finished'), (error) => record.push(`finished ${error.name}`));
+    e.source.postMessage('asked', '*');
+  } else if (e.data === 'report') {
+    e.source.postMessage([location.pathname, record], '*');
+  }
+});
+</script>"""
+
+_ASK_FRAME = (
+    "new Promise((resolve) => {{ addEventListener('message', (e) => resolve(e.data), {{once: true}});"
+    " X.contentWindow.postMessage('{message}', '*'); }})"
+)
+
+
+def _a_cross_site_frame_s_traversal_to_the_current_entry(evaluate: Evaluate, server: RecordingServer) -> list[Any]:
+    """Frame X, of another site than the page, and so in another process, goes back from /x2 to /x1, then waits for its
+    response as its navigation.back() goes to /x0, as the page asks for one forward, to the current entry. Returns X's
+    path, X's navigate and navigateerror events and how the committed and finished promises of its back() ended, as X
+    reports them, and history.length."""
+    for path in ("/x0", "/x1", "/x2"):
+        server.page(path, _REPORTING_FRAME.replace("{path}", path), _NO_STORE)
+    for path in ("/x0", "/x1", "/x2"):
+        src = server.url(path).replace("127.0.0.1", "localhost")
+        evaluate(
+            "new Promise((resolve) => {"
+            " window.X = window.X || document.body.appendChild(document.createElement('iframe'));"
+            f" X.addEventListener('load', () => setTimeout(resolve, 0), {{once: true}}); X.src = '{src}';"
+            " }).then(() => 0)"
+        )
+    evaluate(
+        "new Promise((resolve) => {"
+        " X.addEventListener('load', () => setTimeout(resolve, 0), {once: true}); history.back();"
+        " }).then(() => history.length)"
+    )
+    held = threading.Event()
+    server.routes["/x0"] = Route(
+        _REPORTING_FRAME.replace("{path}", "/x0").encode(), headers=[("Content-Type", HTML), *_NO_STORE], hold=held
+    )
+    asked = _asked(server, "/x0")
+    try:
+        assert evaluate(_ASK_FRAME.format(message="back")) == "asked"
+        _wait_until_asked(server, {"/x0": asked + 1})
+        # Forward from the entry that X's traversal goes to, which is the current one.
+        evaluate("history.forward(); new Promise((resolve) => setTimeout(resolve, 300))")
+    finally:
+        held.set()
+    evaluate(f"new Promise((resolve) => setTimeout(resolve, {_QUIET_MS})).then(() => 0)")
+    return [*evaluate(_ASK_FRAME.format(message="report")), evaluate("history.length")]
 
 
 def _a_traversal_to_the_current_entry(
