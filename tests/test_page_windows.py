@@ -77,8 +77,9 @@ def _until[T](read: Callable[[], T], wanted: Callable[[T], bool], seconds: float
 
 
 # Chrome for Testing ran Chromium's field trial testing config, which deprecates unload on an allow list that holds
-# 127.0.0.1 but not localhost, where the seed of the Session's Persona deprecates it on every page of HTTP or HTTPS: the
-# window of localhost refuses its unload listener too, as Chrome does with that seed.
+# 127.0.0.1 but not localhost, where a Page deprecates it as the seed of the Session's Persona says, on every page of
+# HTTP or HTTPS (docs/persona.md, "What a Page of each Persona turns on and off", "Unload's deprecation"): the window of
+# localhost refuses its unload listener too, as Chrome does with that seed.
 _PERSONA_CONSOLE = {"cross": ["Permissions policy violation: unload is not allowed in this document."]}
 
 
