@@ -1606,7 +1606,7 @@ def test_an_aborted_fetchs_entry_counts_the_body_only_of_an_end_that_the_session
     # answer to the cancel, which has no completion time, none of it, whatever came of the body.
     session.start()
     _loaded(session)
-    session.send(_EVALUATE, struct.pack("<Q", 1) + _ABORTS_AT_RESPONSE)
+    session.send(_EVALUATE, struct.pack("<QQ", 1, 0) + _ABORTS_AT_RESPONSE)
     message_type, payload = session.receive()
     assert message_type == _REQUEST
     number = struct.unpack_from("<Q", payload, 8)[0]
@@ -1642,7 +1642,7 @@ def test_a_response_that_comes_after_an_aborted_fetchs_cancel_leaves_its_entry_a
     _loaded(session)
     session.send(
         _EVALUATE,
-        struct.pack("<Q", 1) + b"const controller = new AbortController();"
+        struct.pack("<QQ", 1, 0) + b"const controller = new AbortController();"
         b" fetch('/a', { signal: controller.signal }).catch(() => {}); controller.abort(); 1",
     )
     message_type, payload = session.receive()
@@ -1678,7 +1678,7 @@ def test_a_keepalive_fetch_that_page_code_aborts_as_its_frame_goes_ends_before_t
     _loaded(session)
     session.send(
         _EVALUATE,
-        struct.pack("<Q", 1)
+        struct.pack("<QQ", 1, 0)
         + b"""(() => {
             const f = document.createElement('iframe'); document.body.append(f);
             const controller = new AbortController();
