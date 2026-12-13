@@ -9,6 +9,7 @@ closing a Page, which waits for its process to end.
 
 import asyncio
 import concurrent.futures
+import contextlib
 import functools
 import os
 import sys
@@ -33,7 +34,7 @@ from mitto import _native
 from mitto._arguments import require_type
 from mitto._body import ReadableFile, StreamBody, async_stream_chunks
 from mitto._cookies import AsyncCookies
-from mitto._errors import PageEndedError, PageTimeoutError, request_error
+from mitto._errors import PageEndedError, PageTimeoutError, ScriptError, request_error
 from mitto._machine import Machine
 from mitto._native import (
     OWN_WINDOW,
@@ -54,6 +55,7 @@ from mitto._native import (
 )
 from mitto._page import (
     KEPT_REPORTS,
+    OPENING_PASSED,
     PageNavigation,
     PageRecord,
     WindowRecord,
@@ -433,6 +435,8 @@ class AsyncPage:
     @property
     def popups(self) -> list[AsyncPagePopup]:
         """The Popups that the Page's pages opened and that are open, as Page.popups says."""
+        if self._closing is not None:
+            return []
         self._take_waiting_events()
         return [self._popup(popup) for popup in self._record.popups]
 
@@ -541,6 +545,10 @@ class AsyncPage:
         self._require_open()
         try:
             async with asyncio.timeout(seconds):
+                if popup.blank:
+                    # As Page's wait does, so that the navigation that the Popup's open() started has arrived.
+                    with contextlib.suppress(ScriptError, PageEndedError):
+                        await self._evaluate(OPENING_PASSED, None, popup.number)
                 outcome = await self._wait_until(lambda: self._record.popup_load_outcome(popup))
         except TimeoutError:
             assert seconds is not None

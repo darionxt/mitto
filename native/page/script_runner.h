@@ -16,6 +16,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -257,12 +258,14 @@ class ScriptRunner final : public base::TaskObserver {
   BrowsingContextGroups groups_;
   // The Page's open windows, its own first, each after the window of its
   // opener, as Blink links a new Page after its opener's in the ring of
-  // related pages, and those that have closed, which live as long as the
-  // Page, for what still holds them.
+  // related pages, and the IDs of those that have closed, whose calls find no
+  // context.
   std::vector<std::unique_ptr<PageWindow>> windows_;
-  std::vector<std::unique_ptr<PageWindow>> closed_windows_;
-  // The frames removed in the current task, as KeepRemovedFrame() keeps them.
+  std::set<uint64_t> closed_windows_;
+  // The frames removed and the windows closed in the current task, which go
+  // once it ends, as a script of theirs may still run until then.
   std::vector<std::unique_ptr<PageFrame>> removed_frames_;
+  std::vector<std::unique_ptr<PageWindow>> removed_windows_;
   // What window.chrome of each window that the Page has made reads. They live
   // as long as the Page, for a callback of a window that has gone.
   std::vector<std::unique_ptr<ChromeObjectData>> chrome_object_data_;

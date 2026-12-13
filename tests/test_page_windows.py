@@ -119,6 +119,24 @@ def test_a_page_gives_each_popup_that_its_pages_open_once_and_in_order(
         with pytest.raises(PageTimeoutError):
             page.wait_for_popup(timeout=0.2)
 
+    # A Page that has closed has no Popup open.
+    assert page.popups == []
+    assert first.closed is True
+
+
+def test_a_popup_that_a_task_opens_loads_the_document_that_its_open_asked_for(
+    server: WindowsServer, session: mitto.Session
+) -> None:
+    with _open_page(session, f"{server.url}/p") as page:
+        page.evaluate("for (let n = 1; n <= 5; n++) setTimeout(() => open(`/p?n=${n}`), 20 * n); undefined")
+
+        for number in range(1, 6):
+            popup = page.wait_for_popup(timeout=TIMEOUT_SECONDS)
+            # Its opening reaches the caller before the navigation that open() started, which the wait still takes.
+            popup.wait_for_load(timeout=TIMEOUT_SECONDS)
+            assert popup.url == f"{server.url}/p?n={number}"
+            assert popup.evaluate("document.readyState") == "complete"
+
 
 def test_a_popup_closes_as_its_own_script_closes_it(server: WindowsServer, session: mitto.Session) -> None:
     with _open_page(session, f"{server.url}/p") as page:

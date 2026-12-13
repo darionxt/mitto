@@ -229,6 +229,16 @@ const CASES = {
     await wait(500);
     note('closed later', w.closed);
   },
+  async 'sandboxed'() {
+    // A frame whose sandbox reaches the windows that it opens opens one, which tells the case's window what it sees.
+    const frame = document.createElement('iframe');
+    frame.sandbox = 'allow-scripts allow-popups';
+    frame.srcdoc = `<script>open(${JSON.stringify(popup(A, '&sandboxed=1'))});<\/script>`;
+    document.body.append(frame);
+    const ready = await message('ready');
+    note('from', ready.origin);
+    for (const key of Object.keys(ready.data.seen).sort()) note('popup', key, ready.data.seen[key]);
+  },
   async 'frame'() {
     const frame = document.createElement('iframe');
     frame.src = `${A}/p`;
@@ -281,6 +291,22 @@ const CASES = {
 
 // The window that a case opens: it tells its opener, or the page's origin's channel, what it sees, and answers.
 const POPUP = async () => {
+  if (query.get('sandboxed')) {
+    // A window in its opener's sandbox, of an opaque origin, with no storage, whose requests go as that origin.
+    const seen = {origin: plain(origin), opener: opener === null ? 'null' : 'set'};
+    try {
+      seen.session = sessionStorage.getItem('x') ?? '-';
+    } catch (error) {
+      seen.session = told(error);
+    }
+    try {
+      seen.fetched = (await fetch(`${A}/p?fetched=1&c=${encodeURIComponent(C)}`, {mode: 'no-cors'})).type;
+    } catch (error) {
+      seen.fetched = told(error);
+    }
+    opener.parent.postMessage({kind: 'ready', seen}, '*');
+    return;
+  }
   if (query.get('set')) sessionStorage.setItem('x', query.get('set'));
   const hops = Number(query.get('hops') || 0);
   if (hops > 0) {

@@ -346,10 +346,11 @@ HistoryBaseAdded AddHistoryBase(HistoryBases& bases,
   return HistoryBaseAdded::kKept;
 }
 
-// How many documents' navigations the library keeps for traversals, and as
-// many records of frames' first documents, apart: past each, the oldest of
-// them go. The session history holds 50 entries, each with a record for each
-// of its frames, and the Page releases what none holds.
+// How many documents' navigations the library keeps for traversals of each
+// window, and as many records of frames' first documents, apart: past each,
+// the oldest of them go. A window's session history holds 50 entries, each
+// with a record for each of its frames, and the Page releases what none
+// holds.
 constexpr size_t kMaxNavigationRecords = 100;
 
 // The source of the document that a navigation of type 72 of `kind` commits,
@@ -2840,12 +2841,13 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
     net_error = net::ERR_NOT_IMPLEMENTED;
   } else if (document_origin.opaque() && !context.is_worker &&
              context.parent == kNoDocument &&
-             !context.response_sandboxed_origin) {
+             !ContextSandboxesOrigin(context)) {
     // The Page's first document, about:blank, which the Session did not load,
     // has no Initiator that a request can name. A frame's document of an
     // opaque origin, such as a data: URL's or Chrome's error page, asks as
     // that origin, as a worker of a data: URL does, and so does a document
-    // whose policies sandbox the origin of its URL.
+    // whose policies sandbox the origin of its URL, or a document of a window
+    // that a sandboxed document opened.
     net_error = net::ERR_ACCESS_DENIED;
   } else if (asked.mode == PageRequestMode::kSameOrigin &&
              !document_origin.IsSameOriginWith(url)) {
@@ -7200,17 +7202,21 @@ void PageHost::KeepRecord(uint64_t document,
     record->url = context.url;
   }
   const bool first_document = record->first_document;
+  const uint64_t window = record->window;
   records_.insert_or_assign(document, *std::move(record));
-  EvictRecordsPast(first_document, kMaxNavigationRecords);
+  EvictRecordsPast(window, first_document, kMaxNavigationRecords);
 }
 
-void PageHost::EvictRecordsPast(bool first_document, size_t bound) {
-  size_t count = static_cast<size_t>(
-      std::ranges::count_if(records_, [first_document](const auto& entry) {
-        return entry.second.first_document == first_document;
-      }));
+void PageHost::EvictRecordsPast(uint64_t window,
+                                bool first_document,
+                                size_t bound) {
+  const auto counted = [window, first_document](const NavigationRecord& kept) {
+    return kept.window == window && kept.first_document == first_document;
+  };
+  size_t count = static_cast<size_t>(std::ranges::count_if(
+      records_, [&](const auto& entry) { return counted(entry.second); }));
   for (auto it = records_.begin(); count > bound && it != records_.end();) {
-    if (it->second.first_document != first_document) {
+    if (!counted(it->second)) {
       ++it;
       continue;
     }
@@ -7271,8 +7277,9 @@ void PageHost::CopyRecord(uint64_t from, uint64_t to) {
     copy.window = context.window;
     copy.origin = context.origin;
     const bool first_document = copy.first_document;
+    const uint64_t window = copy.window;
     records_.insert_or_assign(to, std::move(copy));
-    EvictRecordsPast(first_document, kMaxNavigationRecords + 1);
+    EvictRecordsPast(window, first_document, kMaxNavigationRecords + 1);
   } else if (evicted_records_.contains(from)) {
     evicted_records_.insert(to);
   }

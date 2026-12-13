@@ -410,6 +410,20 @@
    "console": [
     "Permissions policy violation: unload is not allowed in this document."
    ]
+  },
+  "sandboxed": {
+   "log": [
+    "from null",
+    "popup fetched opaque",
+    "popup opener set",
+    "popup origin null",
+    "popup session SecurityError: Failed to read the 'sessionStorage' property from 'Window': The document is sandboxed and lacks the 'allow-same-origin' flag."
+   ],
+   "requests": [
+    "A /popup?sandboxed=1 - - cross-site navigate document - 1",
+    "A /p?fetched=1 - - cross-site no-cors empty - -"
+   ],
+   "console": []
   }
  }
 }

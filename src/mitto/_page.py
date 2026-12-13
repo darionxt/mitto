@@ -10,6 +10,7 @@ What a Page's process sends waits in the native core, as a request's events do. 
 the requests of Session do, and AsyncPage when the Session's event fd, or its waiting thread on Windows, names the Page.
 """
 
+import contextlib
 import json
 import threading
 import time
@@ -45,6 +46,7 @@ __all__ = [
     "EVENTS_PER_TURN",
     "KEPT_REPORTS",
     "KEPT_REPORT_TEXT",
+    "OPENING_PASSED",
     "ConsoleMessage",
     "Page",
     "PageNavigation",
@@ -66,6 +68,11 @@ KEPT_REPORT_TEXT = 32 * 1024 * 1024
 # How many events a call takes at most before it looks for its result again, so that a Page that writes to the console
 # without end cannot keep a call from its result or its timeout.
 EVENTS_PER_TURN = 100
+
+# The script that a wait for a Popup's load runs in a Popup that no navigation has started in yet, whose result comes
+# after the start of the navigation that the Popup's open() started, if any, so that the wait can tell a Popup that stays
+# at about:blank from one whose navigation has not arrived yet.
+OPENING_PASSED = "0"
 
 
 class LastReports[T]:
@@ -230,7 +237,8 @@ class WindowRecord:
     @property
     def blank(self) -> bool:
         """Whether the window is a Popup in which no navigation to another document has started, so that its document is
-        the about:blank that it opened with, which is complete at once."""
+        the about:blank that it opened with, which is complete at once. Until a script has run in the Popup after the task
+        that opened it, the navigation that its open() started may not have arrived yet."""
         return self.number != OWN_WINDOW and self._first is None
 
     def load_outcome(self) -> PageNavigated | None:
@@ -278,8 +286,8 @@ class PageRecord:
 
     @property
     def popups(self) -> list[WindowRecord]:
-        """The Popups that are open, in the order they opened."""
-        return list(self._popups.values())
+        """The Popups that are open, in the order they opened, and none once the Page has ended."""
+        return [] if self.ended is not None else list(self._popups.values())
 
     def expect(self, call: int) -> None:
         """Keep the result of `call` when it arrives, until take() or forget() asks for it."""
@@ -652,6 +660,8 @@ class Page:
         uncaught errors and Known Gaps of a Popup are the Page's, which hold every window's.
         """
         with self._lock:
+            if self._closed:
+                return []
             self._take_waiting_events()
             return [self._popup(popup) for popup in self._record.popups]
 
@@ -789,6 +799,12 @@ class Page:
         """Block until the document of `popup` has loaded, as PagePopup.wait_for_load() says."""
         seconds = to_seconds(timeout)
         deadline = None if seconds is None else time.monotonic() + seconds
+        if popup.blank:
+            # A script that runs in the Popup after the task that opened it gives its result after the start of the
+            # navigation that its open() started, if any. One that fails says that the Popup has closed or the Page has
+            # ended, as the wait below does.
+            with contextlib.suppress(ScriptError, PageEndedError):
+                self._evaluate(OPENING_PASSED, seconds, popup.number)
         with self._lock:
             self._require_open()
             outcome = self._wait_until(lambda: self._record.popup_load_outcome(popup), deadline)

@@ -336,10 +336,12 @@ void ScriptRunner::CloseWindow(PageWindow& window) {
   }
   const uint64_t id = window.id();
   window.frame().CloseWindow();
-  // What its scripts made of it may still be held, so it lives on, closed.
-  const auto at = std::ranges::find(windows_, &window,
-                                    &std::unique_ptr<PageWindow>::get);
-  closed_windows_.push_back(std::move(*at));
+  // Its frames go once the task ends, as a removed frame's do. What its
+  // scripts made of its windows stays, closed, with no frame.
+  const auto at =
+      std::ranges::find(windows_, &window, &std::unique_ptr<PageWindow>::get);
+  closed_windows_.insert(id);
+  removed_windows_.push_back(std::move(*at));
   windows_.erase(at);
   TopLevelContextGoes(id);
   sender_->SendWindowClosed(id);
@@ -372,9 +374,12 @@ void ScriptRunner::WillProcessTask(const base::PendingTask& pending_task,
 
 void ScriptRunner::DidProcessTask(const base::PendingTask& pending_task) {
   EndTask();
-  // No script runs now, so the frames that the task removed go.
+  // No script runs now, so the frames that the task removed go, and the
+  // windows that it closed.
   std::vector<std::unique_ptr<PageFrame>> removed;
   removed.swap(removed_frames_);
+  std::vector<std::unique_ptr<PageWindow>> closed;
+  closed.swap(removed_windows_);
 }
 
 void ScriptRunner::Evaluate(uint64_t call,
@@ -388,8 +393,7 @@ void ScriptRunner::Evaluate(uint64_t call,
   PageWindow* const found = FindWindow(window);
   if (!found) {
     // A window that has closed has no context, as one whose document went.
-    if (std::ranges::find(closed_windows_, window, &PageWindow::id) !=
-        closed_windows_.end()) {
+    if (closed_windows_.contains(window)) {
       settled_.push_back(FailureOf(call, std::string(kContextDestroyed)));
       return;
     }

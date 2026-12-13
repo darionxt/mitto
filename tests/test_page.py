@@ -614,6 +614,8 @@ def test_a_page_record_gives_each_popup_once_and_forgets_one_that_closed() -> No
     assert record.take_popup() is None
     record.add(PageEnded(PageErrorCode.PROCESS_ENDED, "gone"))
     assert record.take_popup() == PageEnded(PageErrorCode.PROCESS_ENDED, "gone")
+    # A Page that has ended has no Popup open.
+    assert record.popups == []
 
 
 def test_a_page_record_keeps_the_last_reports() -> None:

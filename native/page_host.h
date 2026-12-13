@@ -1550,9 +1550,9 @@ class PageHost final : public PageChannel::Delegate {
   // session history may go back to, until the Page releases it, the oldest
   // first past a bound.
   void KeepRecord(uint64_t document, std::optional<NavigationRecord> record);
-  // Lets the oldest records of frames' first documents, or the oldest of the
-  // others, go past `bound` of them.
-  void EvictRecordsPast(bool first_document, size_t bound);
+  // Lets the oldest records of `window`'s frames' first documents, or the
+  // oldest of its others, go past `bound` of them.
+  void EvictRecordsPast(uint64_t window, bool first_document, size_t bound);
   // The record of a frame's document under `parent` that `started` commits,
   // an about:blank's, a data: URL's or a blob: URL's, before it takes what
   // `started` holds: none for a top-level document's.
