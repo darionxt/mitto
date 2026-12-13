@@ -331,14 +331,22 @@ class PageRecord:
                 popup = WindowRecord(number, url)
                 self._popups[number] = popup
                 self._new_popups.append(popup)
-                # The oldest that have closed go first, so that a caller that takes none cannot fill the memory.
-                while len(self._new_popups) > KEPT_REPORTS and self._new_popups[0].closed is not None:
-                    self._new_popups.popleft()
+                self._bound_new_popups()
             case PageWindowClosed(window=number):
                 if (popup := self._popups.pop(number, None)) is not None:
                     popup.closed = event
+                    self._bound_new_popups()
             case PageEvaluated():
                 pass
+
+    def _bound_new_popups(self) -> None:
+        """Let the oldest Popups that no caller has taken and that have closed go past KEPT_REPORTS of them, wherever
+        they are among the open ones, so that a caller that takes none cannot fill the memory."""
+        while len(self._new_popups) > KEPT_REPORTS:
+            oldest_closed = next((popup for popup in self._new_popups if popup.closed is not None), None)
+            if oldest_closed is None:
+                return
+            self._new_popups.remove(oldest_closed)
 
     def take_popup(self) -> WindowRecord | PageEnded | None:
         """Return the oldest Popup that no caller has taken, which may have closed since, or how the Page ended first."""
@@ -360,9 +368,9 @@ class PageRecord:
         self, popup: WindowRecord
     ) -> PageNavigated | PageLoaded | PageEnded | PageWindowClosed | None:
         """Return how loading the document of `popup` went, once it has, as WindowRecord.load_outcome() says, a
-        PageLoaded for one that is still blank, or how the Page ended or the Popup closed first."""
+        PageLoaded for one that is still blank and open, or how the Page ended or the Popup closed first."""
         if popup.blank:
-            return PageLoaded(window=popup.number)
+            return self.ended or popup.closed or PageLoaded(window=popup.number)
         return popup.load_outcome() or self.ended or popup.closed
 
 

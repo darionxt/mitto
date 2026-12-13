@@ -1,7 +1,8 @@
 """The local server of the cases of windows that a page opens, tests/windows_cases.js, which both the Page and Chrome run.
 
 /case?c=NAME is the page that runs case NAME, /popup and /p the pages of the windows that it opens, and /back a page that goes
-back. The server keeps the requests of those windows' pages, with what their headers say, and what each case posts to /result.
+back. A page whose query has cluster=0 asks for a site-keyed agent cluster. The server keeps the requests of those windows'
+pages, with what their headers say, and what each case posts to /result.
 """
 
 import http.server
@@ -65,9 +66,11 @@ class WindowsServer(QuietServer):
 class _Handler(http.server.BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
-    def _send(self, status: int, kind: str, body: bytes) -> None:
+    def _send(self, status: int, kind: str, body: bytes, cluster: str | None = None) -> None:
         self.send_response(status)
         self.send_header("Content-Type", kind)
+        if cluster is not None:
+            self.send_header("Origin-Agent-Cluster", cluster)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -89,6 +92,9 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             # The query says which case and which window, beside what the window does, which only the case's own say.
             shown = "&".join(f"{key}={value[0]}" for key, value in sorted(fields.items()) if key != "c")
             self.server.add_request(case, " ".join([host, path + (f"?{shown}" if shown else ""), *said]))
+            if "cluster" in fields:
+                self._send(200, "text/html", _PAGE.encode(), cluster="?0")
+                return
         self._send(200, "text/html", _PAGE.encode())
 
     def do_POST(self) -> None:

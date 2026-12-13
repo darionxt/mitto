@@ -615,17 +615,19 @@ void PageFrame::StartWindow(const PageConnection& connection,
   // Of its opener's browsing instance, as Chrome's browser makes a new
   // window's main frame in its opener's SiteInstance, or of a new one for no
   // opener, which Chrome's browser opens itself.
-  browsing_instance_ = params.noopener
+  browsing_instance_ = params.opener_suppressed
                            ? runner_->groups().NewBrowsingInstance()
                            : opener.Top().browsing_instance_;
   traversal_browsing_instance_ = browsing_instance_;
-  if (!params.noopener) {
+  if (!params.opener_suppressed) {
     SetOpener(&opener);
   }
+  // The library tells for itself which windows of a credentialless document
+  // have no opener, as Chrome's browser does.
   window_opened_ = PageWindowOpened{
       .opener = opener.window_->DocumentId(),
       .flags = static_cast<uint8_t>(params.noopener ? kWindowNoOpener : 0)};
-  StartFrom(connection, params.noopener ? nullptr : &opener);
+  StartFrom(connection, params.opener_suppressed ? nullptr : &opener);
   browsing_instances_[window_->DocumentId()] = browsing_instance_;
 }
 
@@ -5009,30 +5011,34 @@ void PageFrame::RecordOriginAgentClusterRequest(
   if (!MayAskForOriginAgentCluster(origin)) {
     return;
   }
-  PageFrame& top = Top();
   OriginAgentClusters& clusters = runner_->groups().origin_agent_clusters();
   if (requested != OriginAgentClusterValue::kAbsent &&
       clusters.RecordRequest(origin)) {
-    // FrameTree::RegisterExistingOriginAsHavingDefaultIsolation(): a frame
-    // whose document's opaque origin, of a sandbox or a data: URL, has it as
-    // its precursor counts as one of it.
-    std::vector<const PageFrame*> frames = {&top};
-    while (!frames.empty()) {
-      const PageFrame* const frame = frames.back();
-      frames.pop_back();
-      const url::Origin& shown = frame->window_->GetSecurityOrigin();
-      if (shown.opaque() && shown.GetTupleOrPrecursorTupleIfOpaque() ==
-                                origin.GetTupleOrPrecursorTupleIfOpaque()) {
-        clusters.RegisterDefault(top.browsing_instance_, origin);
-      }
-      // So does a navigation of the frame other than the one that asks, which
-      // has reached its response at a URL of the origin, from its own agent
-      // cluster request on, and has yet to commit, as the walk asks each
-      // frame's navigation whether it HasCommittingOrigin().
-      frame->RegisterCommittingNavigations(origin, top.browsing_instance_,
-                                           clusters);
-      for (const std::unique_ptr<PageFrame>& child : frame->children_) {
-        frames.push_back(child.get());
+    // WebContentsImpl::RegisterExistingOriginAsHavingDefaultIsolation(), which
+    // walks the frame tree of every tab, each window's here, as
+    // FrameTree::RegisterExistingOriginAsHavingDefaultIsolation() walks one: a
+    // frame whose document's opaque origin, of a sandbox or a data: URL, has
+    // it as its precursor counts as one of it, in its own browsing instance.
+    for (PageWindow* const window : runner_->Windows()) {
+      const PageFrame& top = window->frame();
+      std::vector<const PageFrame*> frames = {&top};
+      while (!frames.empty()) {
+        const PageFrame* const frame = frames.back();
+        frames.pop_back();
+        const url::Origin& shown = frame->window_->GetSecurityOrigin();
+        if (shown.opaque() && shown.GetTupleOrPrecursorTupleIfOpaque() ==
+                                  origin.GetTupleOrPrecursorTupleIfOpaque()) {
+          clusters.RegisterDefault(top.browsing_instance_, origin);
+        }
+        // So does a navigation of the frame other than the one that asks,
+        // which has reached its response at a URL of the origin, from its own
+        // agent cluster request on, and has yet to commit, as the walk asks
+        // each frame's navigation whether it HasCommittingOrigin().
+        frame->RegisterCommittingNavigations(origin, top.browsing_instance_,
+                                             clusters);
+        for (const std::unique_ptr<PageFrame>& child : frame->children_) {
+          frames.push_back(child.get());
+        }
       }
     }
   }

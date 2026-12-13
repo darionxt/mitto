@@ -57,6 +57,20 @@ const noteFacts = (who, seen) => {
 
 const popup = (origin = A, rest = '') => `${origin}/popup?c=${encodeURIComponent(C)}${rest}`;
 
+// A credentialless frame of the case's origin opens a window, with the features that `opens` names, which tells the case's
+// window what it sees through the origin's channel.
+const credentialless = async (opens) => {
+  sessionStorage.setItem('x', 'opener');
+  const ready = said('ready');
+  const frame = document.createElement('iframe');
+  frame.credentialless = true;
+  frame.src = `${A}/p?c=${encodeURIComponent(C)}&credentialless=${opens}`;
+  document.body.append(frame);
+  note('open gave', (await message('opened')).data.gave);
+  noteFacts('popup', (await ready).facts);
+  channel().close();
+};
+
 const CASES = {
   async 'tab'() {
     sessionStorage.setItem('x', 'opener');
@@ -239,6 +253,30 @@ const CASES = {
     note('from', ready.origin);
     for (const key of Object.keys(ready.data.seen).sort()) note('popup', key, ready.data.seen[key]);
   },
+  async 'credentialless'() {
+    // A credentialless frame opens a window by name, which Chrome's browser opens with no opener and no name, though the
+    // frame's renderer copied the sessionStorage of its tab for it, as it does for a window that it opens with an opener.
+    await credentialless('1');
+  },
+  async 'credentialless noopener'() {
+    // With noopener, the frame's renderer copies none.
+    await credentialless('noopener');
+  },
+  async 'cluster'() {
+    // A frame of B in a sandbox, whose opaque origin's precursor is B, is there as a window that the case's window opens
+    // asks for a site-keyed agent cluster for B, which the browsing context group that the two share keeps at its default.
+    const frame = document.createElement('iframe');
+    frame.sandbox = 'allow-scripts';
+    frame.src = `${B}/p?c=${encodeURIComponent(C)}&inner=1`;
+    await new Promise((resolve) => { frame.onload = resolve; document.body.append(frame); });
+    open(popup(B, '&cluster=0'));
+    note('popup cluster', (await message('ready')).data.cluster);
+  },
+  async 'cluster alone'() {
+    // With no document of B there before, it has the site-keyed one that it asks for.
+    open(popup(B, '&cluster=0'));
+    note('popup cluster', (await message('ready')).data.cluster);
+  },
   async 'frame'() {
     const frame = document.createElement('iframe');
     frame.src = `${A}/p`;
@@ -307,6 +345,10 @@ const POPUP = async () => {
     opener.parent.postMessage({kind: 'ready', seen}, '*');
     return;
   }
+  if (query.get('cluster')) {
+    opener.postMessage({kind: 'ready', cluster: originAgentCluster}, '*');
+    return;
+  }
   if (query.get('set')) sessionStorage.setItem('x', query.get('set'));
   const hops = Number(query.get('hops') || 0);
   if (hops > 0) {
@@ -349,6 +391,10 @@ const POPUP = async () => {
 
 // A plain window's page: a frame that finds the case's window by name, or a window that an opened window opened.
 const PLAIN = () => {
+  if (query.get('credentialless')) {
+    const w = open(popup(A, '&channel=1'), 'named', query.get('credentialless') === 'noopener' ? 'noopener' : '');
+    parent.postMessage({kind: 'opened', gave: w === null ? 'null' : 'a window'}, '*');
+  }
   if (query.get('find')) window.findMain = () => open('', 'main') === parent.opener ? 'its opener' : 'another window';
   if (query.get('grandchild')) {
     channel().addEventListener('message', (event) => {

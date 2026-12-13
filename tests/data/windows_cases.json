@@ -424,6 +424,67 @@
     "A /p?fetched=1 - - cross-site no-cors empty - -"
    ],
    "console": []
+  },
+  "cluster": {
+   "log": [
+    "popup cluster true"
+   ],
+   "requests": [
+    "B /p?inner=1 A/ - cross-site navigate iframe - 1",
+    "B /popup?cluster=0 A/ - cross-site navigate document - 1"
+   ],
+   "console": [
+    "The page did not request an origin-keyed agent cluster, but was put in one anyway because the origin 'B' had previously been placed in an origin-keyed agent cluster. Update your headers to uniformly request origin-keying for all pages on the origin."
+   ]
+  },
+  "cluster alone": {
+   "log": [
+    "popup cluster false"
+   ],
+   "requests": [
+    "B /popup?cluster=0 A/ - cross-site navigate document - 1"
+   ],
+   "console": []
+  },
+  "credentialless": {
+   "log": [
+    "open gave null",
+    "popup bars true,true,true,true,true,true",
+    "popup length 1",
+    "popup name \"\"",
+    "popup opener null",
+    "popup origin A",
+    "popup referrer A/p?c=credentialless&credentialless=1",
+    "popup session opener",
+    "popup visibility visible"
+   ],
+   "requests": [
+    "A /p?credentialless=1 A/case?c=credentialless - same-origin navigate iframe - 1",
+    "A /popup?channel=1 A/p?c=credentialless&credentialless=1 - same-origin navigate document - 1"
+   ],
+   "console": [
+    "Permissions policy violation: unload is not allowed in this document."
+   ]
+  },
+  "credentialless noopener": {
+   "log": [
+    "open gave null",
+    "popup bars true,true,true,true,true,true",
+    "popup length 1",
+    "popup name \"\"",
+    "popup opener null",
+    "popup origin A",
+    "popup referrer A/p?c=credentialless%20noopener&credentialless=noopener",
+    "popup session -",
+    "popup visibility visible"
+   ],
+   "requests": [
+    "A /p?credentialless=noopener A/case?c=credentialless%20noopener - same-origin navigate iframe - 1",
+    "A /popup?channel=1 A/p?c=credentialless%20noopener&credentialless=noopener - same-origin navigate document - 1"
+   ],
+   "console": [
+    "Permissions policy violation: unload is not allowed in this document."
+   ]
   }
  }
 }

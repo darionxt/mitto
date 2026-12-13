@@ -68,9 +68,13 @@ class Window;
 struct NewWindowParams {
   // Its name, which a later navigation may target: empty for _blank.
   std::u16string name;
-  // Whether it has no opener, as noopener or noreferrer asked, which Chrome's
-  // browser opens in a browsing context group of its own.
+  // Whether noopener or noreferrer asked for no opener, so that the opener's
+  // renderer copies none of its sessionStorage for it.
   bool noopener = false;
+  // Whether it has no opener, as noopener asked, or as Chrome's browser
+  // decides for a window that a credentialless document opens, which the
+  // browser opens in a browsing context group of its own.
+  bool opener_suppressed = false;
   // WebWindowFeatures::is_popup: a popup rather than a tab, whose bars are
   // not visible to its pages.
   bool popup = false;

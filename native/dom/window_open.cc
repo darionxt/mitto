@@ -155,9 +155,10 @@ Window* Window::Open(const std::u16string& url,
   if (IsKeyword(target) || !frame) {
     return frame ? frame->DomWindow() : opened;
   }
-  // A window that has no opener, which Chrome's browser opens, is none that
-  // the opener's renderer has.
-  if (window_features.noopener) {
+  // A window that has no opener, which Chrome's browser opens, as it does
+  // one that a credentialless document opens, is none that the opener's
+  // renderer has.
+  if (window_features.noopener || (result.new_window && !frame->Opener())) {
     return nullptr;
   }
   // A new window has the opener from the start, and one that a name found

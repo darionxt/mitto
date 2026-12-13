@@ -11,6 +11,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -1614,6 +1615,39 @@ def test_page_evaluate_refuses_a_script_that_is_not_utf8_or_too_long_or_a_window
     assert evaluate(native_library, page_handle, b" " * (MAX_SCRIPT_SIZE + 1)) == (ERR_MSG_TOO_BIG, 0)
     assert evaluate(native_library, page_handle, b"1", window=1) == (ERR_INVALID_ARGUMENT, 0)
     assert native_library.mitto_page_evaluate(page_handle, _native.OWN_WINDOW, b"1", 1, None) == ERR_INVALID_ARGUMENT
+
+
+def test_a_call_in_a_popup_that_comes_after_the_page_ended_fails_in_the_popups_window(
+    native_library: ctypes.CDLL, session_handle: Any, page_program: None
+) -> None:
+    error, page = open_page(native_library, session_handle, blank_page_options(allow_popups=True))
+    assert error == 0
+    try:
+        evaluate(native_library, page, b"window.open(); 1")
+        assert _next_page_event_of_type(native_library, page, _native.PageEventType.WINDOW_OPENED)[1] == 1
+        process_id = ctypes.c_int64()
+        native_library.mitto_page_process_id(page, ctypes.byref(process_id))
+        os.kill(process_id.value, signal.SIGTERM if sys.platform == "win32" else signal.SIGKILL)
+        _next_page_event_of_type(native_library, page, _native.PageEventType.ENDED)
+
+        _, call = evaluate(native_library, page, b"2", window=1)
+
+        evaluated = _next_page_event_of_type(native_library, page, _native.PageEventType.EVALUATED)
+        assert evaluated == (call, 1, _native.PageErrorCode.PROCESS_ENDED)
+    finally:
+        native_library.mitto_page_close(page)
+
+
+def _next_page_event_of_type(library: ctypes.CDLL, page: Any, wanted: int) -> tuple[int, int, int]:
+    """Take the Page's events up to the next of type `wanted`, and return its call, window and error."""
+    while True:
+        event = _native.MittoPageEvent()
+        assert library.mitto_page_next_event(page, EVENT_TIMEOUT_MS, ctypes.byref(event)) == 0
+        try:
+            if event.type == wanted:
+                return event.call, event.window, event.error
+        finally:
+            library.mitto_page_event_free(ctypes.byref(event))
 
 
 def test_page_next_event_says_when_no_event_is_waiting(native_library: ctypes.CDLL, page_handle: Any) -> None:

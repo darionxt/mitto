@@ -618,6 +618,35 @@ def test_a_page_record_gives_each_popup_once_and_forgets_one_that_closed() -> No
     assert record.popups == []
 
 
+def test_a_page_record_lets_the_oldest_untaken_popups_that_closed_go_behind_one_that_stays_open(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(_page, "KEPT_REPORTS", 2)
+    record = PageRecord()
+    record.add(PageWindowOpened(1, "about:blank"))
+    for number in range(2, 6):
+        record.add(PageWindowOpened(number, "about:blank"))
+        record.add(PageWindowClosed(number))
+
+    taken = [record.take_popup() for _ in range(3)]
+
+    assert [popup.number for popup in taken if isinstance(popup, WindowRecord)] == [1, 5]
+    assert taken[2] is None
+
+
+def test_a_page_record_says_that_a_blank_popup_closed_or_its_page_ended() -> None:
+    record = PageRecord()
+    record.add(PageWindowOpened(1, "about:blank"))
+    record.add(PageWindowOpened(2, "about:blank"))
+    first, second = record.popups
+
+    assert record.popup_load_outcome(first) == PageLoaded(window=1)
+    record.add(PageWindowClosed(1))
+    assert record.popup_load_outcome(first) == PageWindowClosed(1)
+    record.add(PageEnded(PageErrorCode.PROCESS_ENDED, "gone"))
+    assert record.popup_load_outcome(second) == PageEnded(PageErrorCode.PROCESS_ENDED, "gone")
+
+
 def test_a_page_record_keeps_the_last_reports() -> None:
     record = PageRecord()
     for number in range(KEPT_REPORTS + 1):

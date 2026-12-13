@@ -1317,7 +1317,9 @@ inline constexpr std::string_view kContextDestroyed =
 enum PageWindowFlags : uint8_t {
   // It has no opener, as noopener or noreferrer asked: a browsing context
   // group of its own, with no copy of its opener's sessionStorage, which
-  // counts for no related window of its opener's.
+  // counts for no related window of its opener's. A window that a
+  // credentialless document opens has no opener either, as the library tells
+  // for itself, but a copy of the sessionStorage all the same, without it.
   kWindowNoOpener = 1 << 0,
 };
 

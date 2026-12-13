@@ -2544,7 +2544,7 @@ int32_t mitto_page_evaluate(MittoPage* page,
           host->Evaluate(call, window, std::move(script));
         } else {
           // The Session has gone, and the Page with it.
-          events->PushCallAfterEnd(call);
+          events->PushCallAfterEnd(call, window);
         }
       },
       page->host, page->events, *call, window, std::string(text)));

@@ -1018,12 +1018,13 @@ void PageEvents::PushEnded(int32_t error, std::string message) {
   event_waiting_.Signal();
 }
 
-void PageEvents::PushCallAfterEnd(uint64_t call) {
+void PageEvents::PushCallAfterEnd(uint64_t call, uint64_t window) {
   base::AutoLock lock(lock_);
   PageEvent event;
   event.type = MITTO_PAGE_EVENT_EVALUATED;
   event.error = ended_error_;
   event.call = call;
+  event.window = window;
   event.message = ended_message_;
   events_.push_back(std::move(event));
   event_waiting_.Signal();
@@ -2411,8 +2412,13 @@ class PageHost::Request final : public RequestClient {
 // Page no longer reads, as a new Mojo pipe would.
 class PageHost::StorageArea {
  public:
-  StorageArea(PageHost& host, StorageAreaImpl& area, PageStorageKind kind)
-      : host_(host), area_(area), kind_(kind) {
+  // `window` is the window whose sessionStorage holds the area, or nullopt
+  // for an area that no window's holds.
+  StorageArea(PageHost& host,
+              StorageAreaImpl& area,
+              PageStorageKind kind,
+              std::optional<uint64_t> window)
+      : host_(host), area_(area), kind_(kind), window_(window) {
     area_->Bind();
   }
 
@@ -2426,6 +2432,7 @@ class PageHost::StorageArea {
 
   StorageAreaImpl& area() { return *area_; }
   PageStorageKind kind() const { return kind_; }
+  std::optional<uint64_t> window() const { return window_; }
 
   // Puts an observer numbered `number` in the place of the one before, and
   // returns it for the area to add when it should. An area of sessionStorage
@@ -2513,6 +2520,7 @@ class PageHost::StorageArea {
   const raw_ref<PageHost> host_;
   const raw_ref<StorageAreaImpl> area_;
   const PageStorageKind kind_;
+  const std::optional<uint64_t> window_;
   std::unique_ptr<Observer> observer_;
 };
 
@@ -5319,6 +5327,7 @@ void PageHost::OnStorageBind(const PageStorageBind& bind, uint64_t document) {
     return;
   }
   StorageAreaImpl* area = nullptr;
+  std::optional<uint64_t> window;
   if (const std::optional<StorageKey>& storage_key = context.storage_key) {
     if (bind.kind == PageStorageKind::kLocal) {
       area = &network_->storage_context().LocalStorageArea(*storage_key);
@@ -5330,6 +5339,7 @@ void PageHost::OnStorageBind(const PageStorageBind& bind, uint64_t document) {
         session_storage = std::make_unique<SessionStorageNamespace>();
       }
       area = &session_storage->Area(*storage_key);
+      window = context.window;
     }
   } else if (const std::optional<base::UnguessableToken>& nonce =
                  context.frame_tree.nonce) {
@@ -5359,7 +5369,8 @@ void PageHost::OnStorageBind(const PageStorageBind& bind, uint64_t document) {
     }
     area = &storage->Area(StorageKey::CreateFirstParty(context.origin));
   }
-  auto storage_area = std::make_unique<StorageArea>(*this, *area, bind.kind);
+  auto storage_area =
+      std::make_unique<StorageArea>(*this, *area, bind.kind, window);
   if (base::WeakPtr<StorageAreaObserver> observer =
           storage_area->ReplaceObserver(bind.observer)) {
     area->AddObserver(observer.get());
@@ -5437,8 +5448,27 @@ void PageHost::OnStorageMutation(PageMessage type,
 }
 
 void PageHost::OnStorageUnbind(uint64_t area) {
-  if (storage_areas_.erase(area) == 0) {
+  const auto found = storage_areas_.find(area);
+  if (found == storage_areas_.end()) {
     Refuse("a storage area that is not bound");
+    return;
+  }
+  const std::optional<uint64_t> window = found->second->window();
+  storage_areas_.erase(found);
+  if (window) {
+    ReleaseSessionStorageOfClosedWindow(*window);
+  }
+}
+
+void PageHost::ReleaseSessionStorageOfClosedWindow(uint64_t window_id) {
+  // As Chrome's session storage namespace goes with its tab, but for the
+  // areas that the Page still binds, which last until it unbinds them.
+  WindowScope& window = windows_.at(window_id);
+  if (window.closed &&
+      std::ranges::none_of(storage_areas_, [window_id](const auto& entry) {
+        return entry.second->window() == window_id;
+      })) {
+    window.session_storage.reset();
   }
 }
 
@@ -5501,7 +5531,7 @@ void PageHost::DeliverBroadcast(const StorageKey& storage_key,
 
 void PageHost::Evaluate(uint64_t call, uint64_t window, std::string script) {
   if (ended_) {
-    events_->PushCallAfterEnd(call);
+    events_->PushCallAfterEnd(call, window);
     ready_->Add(handle_, MITTO_READY_PAGE);
     return;
   }
@@ -6736,27 +6766,32 @@ void PageHost::OnWindowOpened(const PageWindowOpened& opened) {
   Context& initial = opening.initial;
   initial.window = opened.window;
   initial.url = GURL(url::kAboutBlankURL);
-  if (opened.flags & kWindowNoOpener) {
-    // One with no opener, which Chrome's browser opens, has an opaque origin
-    // and nothing of the opener's.
+  // Blink's CreateNewWindow() has the opener's window's sessionStorage copied
+  // for a window that noopener does not ask to have no opener, which the two
+  // change apart from then on.
+  if (!(opened.flags & kWindowNoOpener)) {
+    if (const std::unique_ptr<SessionStorageNamespace>& session_storage =
+            windows_.at(opener_context.window).session_storage) {
+      opening.session_storage = session_storage->Clone();
+    }
+  }
+  // RenderFrameHostImpl::CreateNewWindow() opens a window that a
+  // credentialless document opens with no opener, as one that noopener asks
+  // for. One with no opener, which Chrome's browser opens, has an opaque
+  // origin and nothing else of the opener's.
+  if ((opened.flags & kWindowNoOpener) || opener_context.frame_tree.nonce) {
     return;
   }
   // RenderFrameHostImpl::CreateNewWindow(): the initial about:blank of a
   // window with an opener has the opener's origin, its policy container,
   // with its embedder policy and its document isolation policy, and its
-  // cookie URL, as a frame's has its parent's, and the window a copy of the
-  // opener's window's sessionStorage, which the two change apart from then
-  // on.
+  // cookie URL, as a frame's has its parent's.
   initial.origin = opener_context.origin;
   initial.coep = opener_context.coep;
   initial.dip = opener_context.dip;
   initial.cookie_url = CookieUrlOf(opener_context);
   initial.policy_container = base::MakeRefCounted<PolicyContainer>(
       opener_context.policy_container->data);
-  if (const std::unique_ptr<SessionStorageNamespace>& session_storage =
-          windows_.at(opener_context.window).session_storage) {
-    opening.session_storage = session_storage->Clone();
-  }
 }
 
 bool PageHost::OpenWindow(const PageDocumentCommitted& committed,
@@ -6804,8 +6839,8 @@ void PageHost::OnWindowClosed(uint64_t window_id) {
   // Its contexts go, with what waits for them, and their keepalive requests
   // go on without them, as a tab's that closes in Chrome; its records with
   // its session history; and the navigations whose responses came for it,
-  // which no document of it takes now. Its sessionStorage stays while the
-  // Page lives, as areas of it that the Page bound may outlive it.
+  // which no document of it takes now. Its sessionStorage goes once the
+  // Page binds no area of it.
   const std::set<uint64_t> going = ContextsOfWindow(window_id);
   ForgetContexts(going);
   std::erase_if(no_store_watches_, [&going](const auto& entry) {
@@ -6819,6 +6854,7 @@ void PageHost::OnWindowClosed(uint64_t window_id) {
   });
   window->pending_restore.reset();
   window->closed = true;
+  ReleaseSessionStorageOfClosedWindow(window_id);
   PageEvent event;
   event.type = MITTO_PAGE_EVENT_WINDOW_CLOSED;
   event.window = window->number;

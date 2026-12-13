@@ -302,8 +302,9 @@ class PageEvents : public base::RefCountedThreadSafe<PageEvents> {
   // that come later.
   void PushEnded(int32_t error, std::string message);
 
-  // Pushes the failure of `call`, which came after the Page ended.
-  void PushCallAfterEnd(uint64_t call);
+  // Pushes the failure of `call`, of the caller's `window`, which came after
+  // the Page ended.
+  void PushCallAfterEnd(uint64_t call, uint64_t window);
 
   // Called on any thread. The number of the last window that a
   // MITTO_PAGE_EVENT_WINDOW_OPENED event gave, 0 before the first.
@@ -1419,7 +1420,8 @@ class PageHost final : public PageChannel::Delegate {
     // for.
     std::optional<PendingRestore> pending_restore;
     // Its sessionStorage, which lasts as long as the window, as Chrome's
-    // session storage namespace lasts as long as its tab.
+    // session storage namespace lasts as long as its tab, and the areas of it
+    // that the Page still binds after it closes.
     std::unique_ptr<SessionStorageNamespace> session_storage;
   };
   // The windows, by the ID that the Page names each by, kOwnWindow for its
@@ -1447,6 +1449,9 @@ class PageHost final : public PageChannel::Delegate {
   std::optional<OpeningWindow> opening_window_;
   // The window that `id` names, if it is open, or null.
   WindowScope* OpenWindowScope(uint64_t id);
+  // Lets the sessionStorage of the window that `window_id` names go, if it
+  // has closed and the Page binds no area of it.
+  void ReleaseSessionStorageOfClosedWindow(uint64_t window_id);
   // For each top-level document of a no-store response, the current one or a
   // stored one, by ID: whether a cookie of its URL has changed since it
   // committed, which keeps it from being restored, as Chrome's

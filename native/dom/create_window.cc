@@ -201,10 +201,19 @@ Frame* CreateNewWindow(Frame& opener_frame,
     params.name = std::u16string(name);
   }
   params.noopener = features.noopener;
+  // RenderFrameHostImpl::CreateNewWindow(): Chrome's browser opens a window
+  // that a credentialless document opens with no opener and no name, as one
+  // that noopener asks for, though its renderer copied its sessionStorage.
+  const bool credentialless =
+      opener_frame.DomWindow()->GetDocument().InCredentiallessPartition();
+  params.opener_suppressed = features.noopener || credentialless;
+  if (credentialless) {
+    params.name.clear();
+  }
   // A window that Chrome's browser opens for no opener is a tab or a popup
   // as its browser decides, which Blink's page has no features of: its bars
   // are visible.
-  params.popup = features.is_popup && !features.noopener;
+  params.popup = features.is_popup && !params.opener_suppressed;
   params.sandbox_flags =
       (opener_sandbox & SandboxFlags::kPropagatesToAuxiliaryBrowsingContexts) !=
               SandboxFlags::kNone
