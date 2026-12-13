@@ -68,6 +68,10 @@
 // OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright 2024 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
 
 #include "mitto/dom/image_header.h"
 
@@ -487,23 +491,57 @@ std::optional<Box> ReadBox(const ByteReader& reader,
              static_cast<size_t>(size) - header};
 }
 
-// crabbyavif's avifPeekCompatibleFileType(): an ftyp box whose major brand
-// or one of its first 32 compatible brands is avif or avis.
+// AVIFImageDecoder::MatchesAVIFSignature(): crabbyavif's
+// peek_compatible_file_type() of the first 144 bytes, as many as a File Type
+// Box with 32 compatible brands takes. The box, which comes first, may not
+// have come whole, as in a body that still loads or a box of more brands,
+// and then its brands are those that have.
 bool MatchesAvifSignature(const ByteReader& reader) {
-  const std::optional<Box> ftyp =
-      ReadBox(reader, 0, std::min<size_t>(reader.size(), 144));
-  if (!ftyp || ftyp->type != "ftyp" || ftyp->length < 8) {
+  const size_t end = std::min<size_t>(reader.size(), 144);
+  // parse_header(): a 32-bit size and the type, then a 64-bit 'largesize'
+  // where the size is 1.
+  if (end < 8 || reader.Bytes(4, 4) != "ftyp") {
     return false;
+  }
+  uint64_t size = reader.U32(0);
+  size_t offset = 8;
+  if (size == 1) {
+    if (end < 16) {
+      return false;
+    }
+    size = (uint64_t{reader.U32(8)} << 32) | reader.U32(12);
+    offset = 16;
+  }
+  // A box of size 0 runs to the end of the file, which a File Type Box that
+  // names a brand needing more never does.
+  if (size == 0 || size < offset) {
+    return false;
+  }
+  const uint64_t length = size - offset;
+  const bool whole = length <= end - offset;
+  // parse_ftyp() fails a whole box whose brands do not fill it, where
+  // parse_truncated_ftyp() takes each brand that has come whole.
+  if (whole && (length < 8 || (length - 8) % 4 != 0)) {
+    return false;
+  }
+  const ByteReader box(
+      reader.Bytes(0, whole ? offset + static_cast<size_t>(length) : end));
+  const std::string_view major_brand = box.Bytes(offset, 4);
+  const std::string_view minor_version = box.Bytes(offset + 4, 4);
+  // FileTypeBox::is_supported(), with none of crabbyavif's optional
+  // features, which Chromium builds without: a MinimizedImageBox's brands,
+  // or avif or avis as the major brand or a compatible one.
+  if (major_brand == "mif3" && minor_version == "avif") {
+    return true;
   }
   auto is_avif = [](std::string_view brand) {
     return brand == "avif" || brand == "avis";
   };
-  if (is_avif(reader.Bytes(ftyp->content, 4))) {
+  if (is_avif(major_brand)) {
     return true;
   }
-  const size_t brands = std::min<size_t>((ftyp->length - 8) / 4, 32);
-  for (size_t i = 0; i < brands; ++i) {
-    if (is_avif(reader.Bytes(ftyp->content + 8 + i * 4, 4))) {
+  for (size_t at = offset + 8; box.Has(at, 4); at += 4) {
+    if (is_avif(box.Bytes(at, 4))) {
       return true;
     }
   }

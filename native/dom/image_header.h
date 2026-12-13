@@ -69,15 +69,19 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
+// Copyright 2024 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // What Blink's image decoders read of an image before they decode a pixel:
 // which decoder takes it, by its first bytes, also while the rest of it still
-// loads, and its size, with the
-// orientation and density that its EXIF metadata gives. An SVG image's
-// natural dimensions come from its root element, as Blink's SVGImage lays
-// it out. The Page decodes no pixels, so an image whose header reads is
-// one that loads.
+// loads, and its size, with the orientation and density that its EXIF
+// metadata gives. An SVG image's natural dimensions come from its root
+// element, as Blink's SVGImage lays it out. The Page decodes no pixels, so an
+// image whose header reads is one that loads.
 //
 // Upstream: third_party/blink/renderer/platform/image-decoders/image_decoder.cc
+// Upstream: third_party/blink/renderer/platform/image-decoders/avif/avif_image_decoder.cc
 // Upstream: third_party/blink/renderer/platform/graphics/bitmap_image.cc
 // Upstream: third_party/blink/renderer/core/svg/graphics/svg_image.cc
 // Upstream: third_party/blink/renderer/core/layout/svg/layout_svg_root.cc

@@ -258,6 +258,13 @@ void Resource::ResponseReceived(FetchResponseHead head, std::string mime_type) {
   response_time_ = base::Time::Now();
   response_ = std::move(head);
   mime_type_ = std::move(mime_type);
+  // ImageResource::ResponseReceived(): a MultipartImageResourceParser takes
+  // a stream with a boundary, and one without loads as any image does.
+  image_in_parts_ =
+      type_ == ResourceType::kImage &&
+      mime_type_ == "multipart/x-mixed-replace" &&
+      !ParseMultipartBoundary(HeaderField(response_.headers, "content-type"))
+           .empty();
   for (ResourceClient* client : clients_.ToVector()) {
     if (client) {
       client->ResponseReceived(*this);
@@ -342,10 +349,10 @@ bool Resource::AppendDataFromLoader(const std::string& bytes) {
   // Only the start of the body decides, so a decoder that took it once takes
   // it on, as BitmapImage keeps the decoder it made. An SVGImage gets nothing
   // before the end, and Blink's MultipartImageResourceParser hands the
-  // decoders only the parts of a multipart/x-mixed-replace stream, which the
-  // Page does not split.
+  // decoders only the parts of a stream that it splits, which the Page does
+  // not.
   if (type_ == ResourceType::kImage && mime_type_ != "image/svg+xml" &&
-      mime_type_ != "multipart/x-mixed-replace" &&
+      !image_in_parts_ &&
       SniffLoadingImage(body_) == LoadingImageSniff::kNoDecoder) {
     return false;
   }

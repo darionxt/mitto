@@ -1,4 +1,5 @@
 // Copyright 2012 The Chromium Authors
+// Copyright 2016 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 
@@ -98,11 +99,13 @@ bool ParseMimeType(std::string_view type_str,
   return true;
 }
 
-// HttpUtil::ParseContentType(), without the boundary.
+// HttpUtil::ParseContentType(), with the boundary only if `boundary` is not
+// null.
 void ParseContentType(std::string_view content_type_str,
                       std::string& mime_type,
                       std::string& charset,
-                      bool& had_charset) {
+                      bool& had_charset,
+                      std::string* boundary = nullptr) {
   std::string mime_type_value;
   std::vector<std::pair<std::string, std::string>> params;
   // "*/*" says nothing, and a type without a slash is junk, such as what some
@@ -113,11 +116,18 @@ void ParseContentType(std::string_view content_type_str,
   }
   std::string charset_value;
   bool type_has_charset = false;
+  bool type_has_boundary = false;
   for (const auto& [name, value] : params) {
     if (!type_has_charset &&
         base::EqualsCaseInsensitiveASCII(name, "charset")) {
       type_has_charset = true;
       charset_value = std::string(TrimLws(value));
+      continue;
+    }
+    if (boundary && !type_has_boundary &&
+        base::EqualsCaseInsensitiveASCII(name, "boundary")) {
+      type_has_boundary = true;
+      *boundary = std::string(TrimLws(value));
     }
   }
   // The same type again only changes the charset, and keeps the one there is
@@ -149,6 +159,16 @@ MimeTypeAndCharset GetMimeTypeAndCharset(std::string_view content_type) {
     ParseContentType(value, result.mime_type, result.charset, had_charset);
   }
   return result;
+}
+
+std::string ParseMultipartBoundary(std::string_view content_type) {
+  std::string mime_type;
+  std::string charset;
+  bool had_charset = false;
+  std::string boundary;
+  ParseContentType(content_type, mime_type, charset, had_charset, &boundary);
+  base::TrimString(boundary, " \"", &boundary);
+  return boundary;
 }
 
 std::string HttpContentType(std::string_view headers) {

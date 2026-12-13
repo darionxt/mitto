@@ -358,6 +358,9 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   FetchResponseHead response_;
   base::Time response_time_;
   std::string mime_type_;
+  // Whether Blink's ImageResource splits the image's response into parts, a
+  // multipart/x-mixed-replace stream with a boundary.
+  bool image_in_parts_ = false;
   std::string body_;
   std::optional<ImageHeader> image_;
   IntegrityMetadataSet integrity_;

@@ -36,6 +36,27 @@ _PNG = bytes.fromhex(
     "7a5eab3f0000000049454e44ae426082"
 )
 _TEXT = b"a text that is no image, of no more than a few bytes"
+# An ISO BMFF File Type Box of a 64-bit size whose major brand is AVIF's and whose compatible brands run past the first
+# half of the body, which crabbyavif reads while the box has come only in part, then a box of nothing: no image.
+_AVIF_LARGE_FTYP = (
+    (1).to_bytes(4, "big")
+    + b"ftyp"
+    + (16 + 8 + 4 * 40).to_bytes(8, "big")
+    + b"avif"
+    + bytes(4)
+    + b"mif1" * 40
+    + (100).to_bytes(4, "big")
+    + b"free"
+    + bytes(92)
+)
+# A multipart/x-mixed-replace stream of two parts of a PNG, as its boundary "b" splits it.
+_MULTIPART = (
+    b"--b\r\nContent-Type: image/png\r\n\r\n"
+    + _PNG
+    + b"\r\n--b\r\nContent-Type: image/png\r\n\r\n"
+    + _PNG
+    + b"\r\n--b--\r\n"
+)
 # A worker's script, which says that it ran.
 _WORKER = b"postMessage('ran');"
 # A module worker's own script, which imports the one that the case loads, at the path that _PAGE makes it of.
@@ -89,6 +110,9 @@ LOADS = [
     Load("image-png", "/i.png", "image", _PNG),
     Load("image-text", "/t.png", "image", _TEXT),
     Load("image-text-typed", "/t.png", "image", _TEXT, content_type="image/png"),
+    Load("image-avif-large-ftyp", "/a.avif", "image", _AVIF_LARGE_FTYP, content_type="image/avif"),
+    # A stream without a boundary, which Blink does not split, so that its start fails it as any image's would.
+    Load("image-multipart-no-boundary", "/m.png", "image", _MULTIPART, content_type="multipart/x-mixed-replace"),
     Load("worker", "/w.js", "worker", _WORKER),
     # One of 404, which fails the worker as soon as its response comes, as the browser does not hold it back, where a
     # module of text/plain that a module worker's graph imports is held, as the worker's own loader asks for it.
@@ -98,18 +122,10 @@ LOADS = [
 ]
 
 
-# A stream of two parts of a PNG, which Blink's MultipartImageResourceParser splits, handing the decoders only the
-# parts, so that the start of the body, which no decoder takes, fails nothing.
+# The stream with its boundary, which Blink's MultipartImageResourceParser splits, handing the decoders only the parts,
+# so that the start of the body, which no decoder takes, fails nothing.
 MULTIPART_IMAGE = Load(
-    "image-multipart",
-    "/m.png",
-    "image",
-    b"--b\r\nContent-Type: image/png\r\n\r\n"
-    + _PNG
-    + b"\r\n--b\r\nContent-Type: image/png\r\n\r\n"
-    + _PNG
-    + b"\r\n--b--\r\n",
-    content_type="multipart/x-mixed-replace; boundary=b",
+    "image-multipart", "/m.png", "image", _MULTIPART, content_type="multipart/x-mixed-replace; boundary=b"
 )
 
 

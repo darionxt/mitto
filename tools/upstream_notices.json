@@ -1983,6 +1983,9 @@
 "third_party/blink/renderer/platform/image-decoders":{
 "image_decoder.cc":[["874c456c","Copyright (C) Research In Motion Limited 2009-2010. All rights reserved."]]
 },
+"third_party/blink/renderer/platform/image-decoders/avif":{
+"avif_image_decoder.cc":[["0a940c1a","Copyright 2024 The Chromium Authors"]]
+},
 "third_party/blink/renderer/platform/json":{
 "json_parser.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
 "json_values.cc":[["62026297","Copyright (C) 2010 Google Inc. All rights reserved."]]
@@ -2033,6 +2036,7 @@
 "http_parsers.cc":[["7732241c","Copyright (C) 2006 Alexey Proskuryakov (ap@webkit.org)","Copyright (C) 2006, 2007, 2008, 2009 Apple Inc. All rights reserved.","Copyright (C) 2009 Torch Mobile Inc. http://www.torchmobile.com/","Copyright (C) 2009 Google Inc. All rights reserved.","Copyright (C) 2011 Apple Inc. All Rights Reserved."]],
 "network_state_notifier.cc":[["490846d7","Copyright (C) 2008 Apple Inc. All Rights Reserved."]],
 "network_state_notifier.h":[["490846d7","Copyright (C) 2008 Apple Inc. All Rights Reserved."]],
+"network_utils.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
 "parsed_content_disposition.cc":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
 "parsed_content_header_field_parameters.cc":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
 "parsed_content_type.cc":[["62026297","Copyright (C) 2011 Google Inc. All rights reserved.","Copyright (C) 2012 Intel Corporation. All rights reserved."]],
