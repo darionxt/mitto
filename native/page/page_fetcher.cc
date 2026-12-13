@@ -720,6 +720,7 @@ std::optional<PageRequest> PageFetcher::ToPageRequest(FetchRequestData& data) {
   page_request.redirect_mode = ToPageRedirectMode(data.redirect_mode);
   page_request.upgrade_if_insecure = data.upgrade_if_insecure;
   page_request.ping_from = data.ping_from;
+  page_request.link_preload = data.is_link_preload;
   // PrepareResourceRequestForCacheAccess(): any GET may take a stale response.
   page_request.allows_stale = page_request.method == "GET";
   return page_request;

@@ -516,6 +516,13 @@ PageFrame::LocalNavigation& PageFrame::LocalNavigation::operator=(
     LocalNavigation&&) = default;
 PageFrame::LocalNavigation::~LocalNavigation() = default;
 
+FrameLoadType PageFrame::LocalNavigation::LoadType() const {
+  return traversal_item ? FrameLoadType::kBackForward
+         : reload       ? FrameLoadType::kReload
+         : replace      ? FrameLoadType::kReplaceCurrentItem
+                        : FrameLoadType::kStandard;
+}
+
 struct PageFrame::StoredDocument {
   StoredDocument() = default;
   StoredDocument(const StoredDocument&) = delete;
@@ -1590,7 +1597,8 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
   pending_local_navigation_.reset();
   // A traversal's, and its error page's, which Chrome commits in a new
   // RenderFrameHost before the old document unloads, though the request that
-  // failed let the pending entry go.
+  // failed let the pending entry go, where unloading_error_page_ gives no
+  // other entry.
   const base::AutoReset<std::optional<size_t>> unload_traversal(
       &unload_traversal_index_, navigation.traversed_index);
   committed_any_navigation_ = true;
@@ -1682,6 +1690,35 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
     // DocumentLoader::CommitNavigation(): no script of the old document or
     // of its frames starts a navigation of this frame meanwhile.
     const FrameNavigationDisabler navigation_disabler(*this);
+    // What their unload listeners ask of the history counts from an error
+    // page's entry, as the session history is to take it.
+    std::optional<UnloadingErrorPage> unloading;
+    if (error_page) {
+      unloading.emplace();
+      unloading->frame_id = id_;
+      unloading->type = navigation.LoadType();
+      unloading->shown.origin = navigation.origin;
+      if (navigation.traversed_entry) {
+        const HistoryItem& traversed = navigation.traversed_entry->item();
+        unloading->traversed_item_sequence_number =
+            traversed.item_sequence_number;
+        unloading->traversed_index = navigation.traversed_index;
+        unloading->shown.item_sequence_number = traversed.item_sequence_number;
+        unloading->shown.document_sequence_number =
+            traversed.document_sequence_number;
+      } else {
+        // The error page's new item, which no entry has.
+        unloading->shown.item_sequence_number =
+            HistoryItem::GenerateSequenceNumber();
+        unloading->shown.document_sequence_number =
+            HistoryItem::GenerateSequenceNumber();
+        if (unloading->type == FrameLoadType::kStandard) {
+          unloading->new_entry_id = history().KeepNewEntryId(id_);
+        }
+      }
+    }
+    const base::AutoReset<std::optional<UnloadingErrorPage>> unload_error_page(
+        &Top().unloading_error_page_, std::move(unloading));
     {
       const v8::Context::Scope old_scope(context());
       if (current_) {
@@ -1899,11 +1936,7 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
           ? history().DidFailFrameTraversal(id_, navigation.traversed_entry,
                                             navigation.traversed_index)
           : history().DidCommitFrameNavigation(
-                id_, HistoryParentId(), item, origin,
-                navigation.traversal_item ? FrameLoadType::kBackForward
-                : navigation.reload       ? FrameLoadType::kReload
-                : navigation.replace      ? FrameLoadType::kReplaceCurrentItem
-                                          : FrameLoadType::kStandard,
+                id_, HistoryParentId(), item, origin, navigation.LoadType(),
                 record,
                 navigation.traversal_item
                     ? navigation.traversal_item->item_sequence_number
@@ -3174,6 +3207,12 @@ size_t PageFrame::CurrentEntryIndex() const {
   if (committing_traversal_index_) {
     return *committing_traversal_index_;
   }
+  // The entry of a frame's error page, which Chrome's browser has committed
+  // as the document that it takes the place of unloads, where the commit
+  // discards the pending entry.
+  if (const std::optional<HistoryCounts> counts = UnloadingErrorPageCounts()) {
+    return static_cast<size_t>(counts->index);
+  }
   // The entry that the frames' traversals that wait for their responses go
   // to, until one of them, or any other navigation, commits.
   if (const std::optional<size_t> pending = history().pending_index();
@@ -3181,6 +3220,46 @@ size_t PageFrame::CurrentEntryIndex() const {
     return *pending;
   }
   return static_cast<size_t>(history().Counts().index);
+}
+
+std::optional<HistoryCounts> PageFrame::UnloadingErrorPageCounts() const {
+  if (!unloading_error_page_) {
+    return std::nullopt;
+  }
+  return history().CountsAfterFrameErrorPage(
+      unloading_error_page_->frame_id, unloading_error_page_->type,
+      unloading_error_page_->traversed_item_sequence_number,
+      unloading_error_page_->traversed_index);
+}
+
+std::optional<size_t> PageFrame::UnloadingErrorPageNewEntryIndex() const {
+  if (!unloading_error_page_ || !unloading_error_page_->new_entry_id) {
+    return std::nullopt;
+  }
+  const size_t next = static_cast<size_t>(history().Counts().index) + 1;
+  const std::optional<HistoryCounts> counts = UnloadingErrorPageCounts();
+  if (!counts || static_cast<size_t>(counts->index) != next) {
+    return std::nullopt;
+  }
+  return next;
+}
+
+PageFrame::EntryRange PageFrame::EntriesLeftByUnloadingErrorPage() const {
+  const std::optional<size_t> new_entry = UnloadingErrorPageNewEntryIndex();
+  if (!new_entry) {
+    return {.first = 0, .end = static_cast<size_t>(history().Counts().length)};
+  }
+  return {.first = history().OldestDroppedByNewEntry(), .end = *new_entry};
+}
+
+uint64_t PageFrame::EntryIdAt(size_t index) const {
+  // The error page's new entry, which its commit adds with the ID that the
+  // session history keeps for it, so that a traversal to it goes to the
+  // entry that the history is then at.
+  if (UnloadingErrorPageNewEntryIndex() == index) {
+    return unloading_error_page_->new_entry_id;
+  }
+  return history().IdAt(index);
 }
 
 bool PageFrame::WaitsToTraverseTo(size_t index) const {
@@ -3242,10 +3321,14 @@ void PageFrame::GoBackForward(int offset, PageFrame& asker) {
     return;
   }
   // GoToOffsetFromRenderer(): from the entry that a waiting traversal goes
-  // to, or the current one, and nowhere past the entries.
-  const HistoryCounts counts = history().Counts();
+  // to, or the current one, and nowhere past the entries, those that a
+  // frame's error page that commits leaves of them too, whose new entry may
+  // drop the oldest.
+  const HistoryCounts counts =
+      UnloadingErrorPageCounts().value_or(history().Counts());
   const int index = static_cast<int>(CurrentEntryIndex()) + offset;
-  if (index < 0 || index >= counts.length) {
+  if (index < static_cast<int>(EntriesLeftByUnloadingErrorPage().first) ||
+      index >= counts.length) {
     return;
   }
   const bool held = asker.SandboxedFromTop();
@@ -3270,10 +3353,16 @@ void PageFrame::NavigateToNavigationApiKey(const std::u16string& key) {
       Top().leaving_ == Leaving::kStays || Top().TraversalWaits()) {
     return;
   }
-  // A child frame's key is among its own entries.
+  // A child frame's key is among its own entries, and none of those that a
+  // frame's error page's new entry prunes or drops, which Chrome's browser
+  // has committed by then, as the document that it takes the place of
+  // unloads.
+  const EntryRange left = Top().EntriesLeftByUnloadingErrorPage();
   const std::optional<size_t> index =
-      parent_ ? history().IndexOfFrameKey(id_, key, CurrentEntryIndex())
-              : history().IndexOfKey(key, CurrentEntryIndex());
+      parent_ ? history().IndexOfFrameKey(id_, key, CurrentEntryIndex(),
+                                          left.first, left.end)
+              : history().IndexOfKey(key, CurrentEntryIndex(), left.first,
+                                     left.end);
   const auto cancel = [&](Navigation::TraverseCancelledReason reason) {
     PostHistoryTask(base::BindOnce(
         [](std::u16string key, Navigation::TraverseCancelledReason reason) {
@@ -3305,7 +3394,7 @@ void PageFrame::QueueTraversal(size_t index,
   // Behind the tasks that the document has queued, hashchange among them, as
   // the browser's answer comes in Chrome.
   PostHistoryTask(base::BindOnce(&PageFrame::GoToEntry, base::Unretained(this),
-                                 history().IdAt(index), std::move(key),
+                                 EntryIdAt(index), std::move(key),
                                  std::move(asker), held, ++traversal_asks_));
 }
 
@@ -3452,6 +3541,11 @@ std::optional<SessionHistory::ShownEntry> PageFrame::ShownEntryOf(
   PageFrame* const frame = frame_id == 0 ? this : FindFrame(frame_id);
   if (!frame) {
     return std::nullopt;
+  }
+  // A frame's error page, which Chrome's browser has committed as the
+  // document that it takes the place of unloads.
+  if (unloading_error_page_ && unloading_error_page_->frame_id == frame_id) {
+    return unloading_error_page_->shown;
   }
   // The item that the frame's document is at, as the frame's last committed
   // entry is, which a frame's traversal that committed while the history was

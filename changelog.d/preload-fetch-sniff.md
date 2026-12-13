@@ -1,0 +1,1 @@
+- A Page, whose API stays private, holds back the response to a `<link rel=preload as=fetch>` of a type that Chrome sniffs, such as `text/plain`, until the sniffing has decided, as Chrome 157 does, where it let it through as it does a `fetch()`'s: so a `fetch()` that takes the preload resolves no earlier ([runtime.md](docs/runtime.md#links-and-the-documents-resources)).

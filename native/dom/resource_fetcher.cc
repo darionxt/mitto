@@ -923,6 +923,10 @@ void ResourceFetcher::StartLoad(Resource& resource,
   } else {
     request.destination =
         params.plugin_destination.value_or(DestinationOf(params.type));
+    // Only a link's preload as fetch, the element's or the preload
+    // scanner's, asks for a raw resource here, whose request context
+    // DetermineRequestContext() makes SUBRESOURCE.
+    request.is_link_preload = params.type == ResourceType::kRaw;
     // Its modes go only where they are not its kind's own.
     const auto [kind_mode, kind_credentials] = KindModes(params.type);
     if (params.mode != kind_mode) {

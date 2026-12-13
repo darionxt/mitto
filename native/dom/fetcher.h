@@ -324,6 +324,12 @@ struct FetchRequestData {
   // Blink's request context PING says, and whether it sends Ping-From.
   bool is_ping = false;
   bool ping_from = false;
+  // Whether it is a link's preload as fetch, of destination "" and Blink's
+  // request context SUBRESOURCE, not a fetch()'s FETCH, which the Session
+  // sends as a fetch whose response's MIME type it sniffs, as Blink's
+  // ResourceLoader asks the network service to for any request context but
+  // FETCH.
+  bool is_link_preload = false;
   // Whether it is fetchLater()'s, keepalive too, which the Session holds
   // until FetchController::SendDeferred(), its document goes or its Page
   // ends, and whose client hears nothing of its response.
