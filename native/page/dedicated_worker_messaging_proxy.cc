@@ -423,11 +423,11 @@ void DedicatedWorkerMessagingProxy::OnResponseStarted(
   GiveOutsideContentSecurityPolicies();
   // WorkerMainScriptLoader::Start(): a status that is not 2xx fails the
   // script on the worker's thread, once it has started, before any of its
-  // body, and the loader lets the request go then (DidFailToFetchScript()).
-  // Its MIME type waits for the body's end, as WorkerClassicScriptLoader
-  // checks it only then.
+  // body, and the loader lets the request go there. Its MIME type waits for
+  // the body's end, as WorkerClassicScriptLoader checks it only then.
   if (response.status < 200 || response.status > 299) {
     failed_at_head_ = true;
+    response_.request = script_request_;
     thread_->RunClassicScript(std::move(response_));
   }
 }
@@ -551,11 +551,12 @@ void DedicatedWorkerMessagingProxy::DidEvaluateScript() {
 }
 
 void DedicatedWorkerMessagingProxy::DidFailToFetchScript() {
-  // WorkerMainScriptLoader::Start(): the loader lets a request go whose status
-  // failed the script, so that no more of its body comes, and adds no entry.
+  // The worker's thread has told the Session to cancel a request whose status
+  // failed the script, so that no more of its body comes: the creator lets it
+  // go too, with no entry, as WorkerMainScriptLoader adds none.
   if (script_requested_) {
     script_requested_ = false;
-    creator_.requests->Cancel(script_request_);
+    creator_.requests->LetGo(script_request_);
   }
   if (terminated_) {
     return;
