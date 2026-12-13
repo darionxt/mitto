@@ -315,7 +315,7 @@ class PageFetcher::Request final : public PageRequests::Client,
     // Destroys this.
     LetGo();
   }
-  void FailAndCancelLater() override {
+  void FailAndCancel() override {
     if (stopped_) {
       return;
     }
@@ -323,8 +323,7 @@ class PageFetcher::Request final : public PageRequests::Client,
       Cancel();
       return;
     }
-    fetcher_->requests_->FailAndCancelLater(number_);
-    fetcher_->WaitForCancel(number_);
+    fetcher_->requests_->FailAndCancel(number_);
     // Destroys this.
     LetGo();
   }
@@ -522,7 +521,6 @@ PageFetcher::~PageFetcher() {
 }
 
 void PageFetcher::Stop() {
-  CancelThoseLetGo();
   // A keepalive request goes on without its document, which lets it go
   // without a word: the Session lets it outlive the document once it hears
   // of the next one.
@@ -589,7 +587,6 @@ void PageFetcher::StopForWindow(const std::vector<uint64_t>& numbers) {
 }
 
 void PageFetcher::StopFetching() {
-  CancelThoseLetGo();
   std::vector<FetchClient*> clients;
   for (auto it = open_.begin(); it != open_.end();) {
     Request& request = *it->second;
@@ -1000,20 +997,6 @@ void PageFetcher::RevalidateStale(PageRequest request,
     requests_->DropResourceTimingUnlessFailed(started.number());
   }
   open_.emplace(started.number(), std::move(revalidation));
-}
-
-void PageFetcher::WaitForCancel(uint64_t number) {
-  // Those cancelled since need nothing more.
-  std::erase_if(cancels_later_, [this](uint64_t waiting) {
-    return !requests_->CancelsLater(waiting);
-  });
-  cancels_later_.push_back(number);
-}
-
-void PageFetcher::CancelThoseLetGo() {
-  for (const uint64_t number : std::exchange(cancels_later_, {})) {
-    requests_->Cancel(number);
-  }
 }
 
 void PageFetcher::Finished(uint64_t number) {

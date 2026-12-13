@@ -10,7 +10,6 @@
 #include "base/check.h"
 #include "base/check_op.h"
 #include "base/functional/bind.h"
-#include "base/location.h"
 #include "base/memory/ref_counted.h"
 #include "base/memory/stack_allocated.h"
 #include "base/notreached.h"
@@ -20,11 +19,9 @@
 #include "base/strings/utf_string_conversions.h"
 #include "base/synchronization/lock.h"
 #include "base/synchronization/waitable_event.h"
-#include "base/task/single_thread_task_runner.h"
 #include "base/thread_annotations.h"
 #include "mitto/dom/dedicated_worker_global_scope.h"
 #include "mitto/dom/dedicated_worker_messaging.h"
-#include "mitto/dom/event_loop.h"
 #include "mitto/dom/execution_context.h"
 #include "mitto/dom/performance.h"
 #include "mitto/dom/window.h"
@@ -424,29 +421,22 @@ void PageRequests::StartSynchronous(
 
 void PageRequests::Cancel(uint64_t number) {
   const auto found = open_.find(number);
-  if (found == open_.end() ||
-      (!found->second.client && !found->second.cancels_later)) {
+  if (found == open_.end() || !found->second.client) {
     return;
   }
-  Open& open = found->second;
-  const bool failed = std::exchange(open.cancels_later, false);
-  if (open.timed && failed) {
-    // FailAndCancelLater()'s: its entry waits for the Session's end, which
-    // tells whether all of the body had come before the cancel.
-    open.timed->cancelled = base::TimeTicks::Now();
-  } else if (open.timed) {
-    // ResourceFetcher::HandleLoaderError() adds the entry of a request that
-    // the page let go, as of now, but for a worker's script, whose worker
-    // never loads it and so gets none, even if the Session has finished the
-    // response.
-    if (!open.timed->worker_script) {
-      AddResourceTiming(*open.timed, base::TimeTicks::Now(), nullptr);
+  // ResourceFetcher::HandleLoaderError() adds the entry of a request that the
+  // page let go, as of now, but for a worker's script, whose worker never
+  // loads it and so gets none, even if the Session has finished the response.
+  // FailAndCancel()'s waits for the Session's end.
+  if (found->second.timed && found->second.timed->cancelled.is_null()) {
+    if (!found->second.timed->worker_script) {
+      AddResourceTiming(*found->second.timed, base::TimeTicks::Now(), nullptr);
     }
-    open.timed.reset();
+    found->second.timed.reset();
   }
   // It stays open until the Session ends it, so that what the Session sent
   // meanwhile still counts against its credit.
-  open.client = nullptr;
+  found->second.client = nullptr;
   sender_->SendForRequest(number, EncodeCancel(number));
   // What waited of it goes nowhere, but for its end, if that came.
   DeliverHeld(number);
@@ -455,7 +445,7 @@ void PageRequests::Cancel(uint64_t number) {
 void PageRequests::CancelAll() {
   std::vector<uint64_t> numbers;
   for (const auto& [number, open] : open_) {
-    if (open.client || open.cancels_later) {
+    if (open.client) {
       numbers.push_back(number);
     }
   }
@@ -464,32 +454,15 @@ void PageRequests::CancelAll() {
   }
 }
 
-void PageRequests::FailAndCancelLater(uint64_t number) {
+void PageRequests::FailAndCancel(uint64_t number) {
   const auto found = open_.find(number);
   if (found == open_.end() || !found->second.client) {
     return;
   }
-  Open& open = found->second;
-  open.client = nullptr;
-  open.cancels_later = true;
-  if (open.timed) {
-    open.timed->response_failed = true;
+  if (found->second.timed) {
+    found->second.timed->cancelled = base::TimeTicks::Now();
   }
-  // The networking queue, which the Session's messages come on, so that what
-  // came before the cancel goes first, as the messages of Blink's loader do
-  // before the cancel timer that ScheduleCancel() starts.
-  EventLoop* const event_loop = EventLoop::Get();
-  CHECK(event_loop);
-  event_loop->TaskRunner(TaskType::kNetworking)
-      ->PostTask(FROM_HERE, base::BindOnce(&PageRequests::Cancel,
-                                           weak_factory_.GetWeakPtr(), number));
-  // What waited of it goes nowhere, but for its body's size and its end.
-  DeliverHeld(number);
-}
-
-bool PageRequests::CancelsLater(uint64_t number) const {
-  const auto found = open_.find(number);
-  return found != open_.end() && found->second.cancels_later;
+  Cancel(number);
 }
 
 void PageRequests::Hint(const PageNetworkHint& hint) {
@@ -569,7 +542,7 @@ void PageRequests::AddResourceTiming(Timed& timed,
       timed.start_time, std::move(timed.url), response, response_end);
   // An error's response is not CORS same-origin, so Blink's
   // CreateResourceTimingInfo() gives none of its status, type and coding.
-  if (timed.response_failed) {
+  if (!timed.cancelled.is_null()) {
     info.response_status = 0;
     info.content_type.clear();
     info.content_encoding.clear();
@@ -745,14 +718,28 @@ bool PageRequests::IsLoading(const ExecutionContext& context) const {
 
 void PageRequests::CancelAllOf(const ExecutionContext& context) {
   std::vector<uint64_t> numbers;
+  std::vector<uint64_t> let_go;
   for (const auto& [number, open] : open_) {
-    if ((open.client || open.cancels_later) && open.timed &&
-        open.timed->execution_context == &context) {
+    if (!open.timed || open.timed->execution_context != &context) {
+      continue;
+    }
+    if (open.client) {
       numbers.push_back(number);
+    } else if (!open.timed->cancelled.is_null()) {
+      let_go.push_back(number);
     }
   }
   for (const uint64_t number : numbers) {
     Cancel(number);
+  }
+  // FailAndCancel()'s, whose entries wait for the Session's ends, get none,
+  // as the window goes with its timeline, and what came of them meanwhile
+  // goes nowhere.
+  for (const uint64_t number : let_go) {
+    if (const auto found = open_.find(number); found != open_.end()) {
+      found->second.timed.reset();
+    }
+    DeliverHeld(number);
   }
 }
 
@@ -788,7 +775,7 @@ void PageRequests::HoldBody(PageResponseBody body) {
     return;
   }
   if (!open->client) {
-    // One that waits to be cancelled counts it in its entry all the same, as
+    // One that FailAndCancel() let go counts it in its entry all the same, as
     // ProcessResponseBody() does.
     if (open->timed) {
       open->timed->decoded_body_size += size;
@@ -999,13 +986,11 @@ void PageRequests::ProcessResponseStarted(const PageResponseStarted& response) {
   if (open->timed) {
     // A redirect that is not followed ends the load, as Blink's
     // WillFollowRedirect() cancels it, so its entry tells nothing of it. Nor
-    // does a response that comes once the Page has cancelled the request that
-    // FailAndCancelLater() let go, as Blink's loader is gone by then, so its
-    // entry keeps the error's response.
+    // does a response that comes once FailAndCancel() has let the request go,
+    // as Blink's loader has failed it, so its entry keeps the error's.
     if ((open->timed->follows_redirects || !IsRedirect(response)) &&
         open->timed->cancelled.is_null()) {
       open->timed->response = response;
-      open->timed->response_failed = false;
     }
     // WorkerMainScriptLoader starts once the browser hands the response over.
     // Chrome's starts once the worker's thread has, which often puts a small
@@ -1043,8 +1028,8 @@ void PageRequests::ProcessResponseBody(PageResponseBody body, bool held) {
                               " than the Page has given credit for"}));
     return;
   }
-  // One that waits to be cancelled has kept its entry, whose decoded size
-  // counts what comes until then, as the network service counts it.
+  // One that FailAndCancel() let go has kept its entry, whose decoded size
+  // counts what comes until its end, as the network service counts it.
   if (open->timed) {
     open->timed->decoded_body_size += body.bytes.size();
   }
@@ -1223,11 +1208,11 @@ void PageRequests::ProcessResponseEnded(const PageResponseEnded& ended) {
   // end, so that a script sees its own. A request that the Session refused
   // before it started never loaded, as Blink fails such a fetch first.
   if (timed && !timed->cancelled.is_null()) {
-    // FailAndCancelLater()'s, which the Page has cancelled: an end that the
-    // Session sent before the cancel reached it came with all of the body, as
-    // Blink's network service had completed the load before the cancel task
-    // ran. The Session's answer to the cancel, which has no completion time,
-    // ends it as of the cancel, with none of the body.
+    // FailAndCancel()'s: an end that the Session sent before the cancel reached
+    // it came with all of the body, as Blink's network service had completed
+    // the load before the task that cancels Blink's loader ran. The Session's
+    // answer to the cancel, which has no completion time, ends it as of the
+    // cancel, with none of the body.
     if (ended.completion_time != 0) {
       AddResourceTiming(*timed, TicksOf(ended.completion_time), &ended);
     } else {

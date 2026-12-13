@@ -654,10 +654,10 @@ void FetchLoader::Abort() {
   const v8::Local<v8::Value> reason = signal_->Reason();
   v8::Isolate* const isolate = isolate_;
   // FetchManager::Loader::Abort() cancels its ThreadableLoader, which fails
-  // the response and lets its resource cancel the load from a later task.
+  // the response.
   LetGoOfRequest();
   // Destroys this.
-  controller_->FailAndCancelLater();
+  controller_->FailAndCancel();
   if (stream) {
     std::ignore = ReadableStream::Cancel(isolate, stream.Get(), reason);
   }

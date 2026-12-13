@@ -400,7 +400,7 @@ FetchResponseHead& FetchResponseHead::operator=(const FetchResponseHead&) =
     default;
 FetchResponseHead::~FetchResponseHead() = default;
 
-void FetchController::FailAndCancelLater() {
+void FetchController::FailAndCancel() {
   Cancel();
 }
 

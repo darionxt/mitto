@@ -175,10 +175,9 @@ void XMLHttpRequestLoader::RunSynchronously(LocalSchemeFetch::Answer answer) {
 void XMLHttpRequestLoader::Cancel() {
   Clear();
   if (controller_) {
-    // DispatchDidFail() fails the response and lets its resource cancel the
-    // load from a later task. Under a call to the client, the client goes
-    // once that has returned.
-    std::exchange(controller_, nullptr)->FailAndCancelLater();
+    // DispatchDidFail() fails the response. Under a call to the client, the
+    // client goes once that has returned.
+    std::exchange(controller_, nullptr)->FailAndCancel();
   }
 }
 

@@ -18,6 +18,7 @@ import socket
 import struct
 import subprocess
 import sys
+import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
@@ -1542,9 +1543,8 @@ def test_a_fetch_that_page_code_aborts_while_its_promise_resolves_outlives_the_c
 
     _respond(session, 1, "http://www.example.test/a", "text/plain", headers="Cache-Control: no-store\n")
     if when == "response":
-        # The cancel comes from a later task, as Blink's ResourceLoader::ScheduleCancel() cancels the loader.
-        assert session.evaluated() == (1, False, '["basic",true,4000]')
         assert session.receive() == (_CANCEL, struct.pack("<Q", 1))
+        assert session.evaluated() == (1, False, '["basic",true,4000]')
         _end(session, 1, _ERR_ABORTED)
     else:
         _body(session, 1, b"body")
@@ -1578,20 +1578,64 @@ def test_a_keepalive_fetch_that_page_code_aborts_frees_its_bytes_at_once(session
 
     _respond(session, 1, "http://www.example.test/a", "text/plain")
 
-    # The second goes at once, and the first's cancel from a later task, as Blink's ResourceLoader::ScheduleCancel()
-    # cancels the loader.
+    assert session.receive() == (_CANCEL, struct.pack("<Q", 1))
     message_type, payload = session.receive()
     assert message_type == _REQUEST
     assert b"http://www.example.test/b" in payload
-    assert session.receive() == (_CANCEL, struct.pack("<Q", 1))
     _end(session, 1, _ERR_ABORTED)
     assert session.close() == 0
 
 
+_ABORTS_AT_RESPONSE = (
+    b"const controller = new AbortController();"
+    b" fetch('/a', { signal: controller.signal }).then(() => controller.abort()).catch(() => {}); 1"
+)
+_ABORTED_ENTRY = (
+    "performance.getEntriesByType('resource')"
+    ".map((e) => [e.name, e.responseStatus, e.contentType, e.encodedBodySize, e.decodedBodySize])"
+)
+
+
+@pytest.mark.parametrize("end", ["before the cancel", "answering the cancel"])
+def test_an_aborted_fetchs_entry_counts_the_body_only_of_an_end_that_the_session_sent_first(
+    session: _Session, end: str
+) -> None:
+    # fetch()'s abort fails the response, as Blink's ThreadableLoader::Cancel() does, so the entry shows no status or
+    # content type. Blink cancels the loader only from a later task, after what had come, so the entry waits for the
+    # Session's end: one that the Session sent before the cancel reached it counts all of the body, and the Session's
+    # answer to the cancel, which has no completion time, none of it, whatever came of the body.
+    session.start()
+    _loaded(session)
+    session.send(_EVALUATE, struct.pack("<Q", 1) + _ABORTS_AT_RESPONSE)
+    message_type, payload = session.receive()
+    assert message_type == _REQUEST
+    number = struct.unpack_from("<Q", payload, 8)[0]
+    assert session.evaluated() == (1, False, "1")
+
+    _respond(session, number, "http://www.example.test/a", "application/json")
+    if end == "before the cancel":
+        _body(session, number, b'"body"')
+        session.send(_RESPONSE_ENDED, _ended(number, 0, (6, 306, time.monotonic_ns() // 1000)))
+    else:
+        _body(session, number, b'"bo')
+    while (message := session.receive())[0] == _CREDIT:
+        pass
+    assert message == (_CANCEL, struct.pack("<Q", number))
+    if end == "answering the cancel":
+        _end(session, number, _ERR_ABORTED)
+
+    sizes = [6, 6] if end == "before the cancel" else [0, 0]
+    assert session.evaluate(_ABORTED_ENTRY, 2) == (
+        False,
+        json.dumps([["http://www.example.test/a", 0, "", *sizes]], separators=(",", ":")),
+    )
+    assert session.close() == 0
+
+
 def test_a_response_that_comes_after_an_aborted_fetchs_cancel_leaves_its_entry_an_errors(session: _Session) -> None:
-    # fetch()'s abort fails the response, as Blink's ThreadableLoader::Cancel() does, and the Page cancels the request
-    # from a later task. A response that the Session sent before it heard of the cancel comes to no loader then, so
-    # the entry, which waits for the Session's end, shows no status or content type.
+    # A fetch() that its signal aborts before its response is let go at once, and the response that the Session sent
+    # before it heard of the cancel comes to no loader, as Blink's ThreadableLoader has failed it, so the entry, which
+    # waits for the Session's end, shows no status or content type.
     session.start()
     _loaded(session)
     session.send(
@@ -1602,22 +1646,20 @@ def test_a_response_that_comes_after_an_aborted_fetchs_cancel_leaves_its_entry_a
     message_type, payload = session.receive()
     assert message_type == _REQUEST
     number = struct.unpack_from("<Q", payload, 8)[0]
-    assert session.evaluated() == (1, False, "1")
     assert session.receive() == (_CANCEL, struct.pack("<Q", number))
+    assert session.evaluated() == (1, False, "1")
 
     _respond(session, number, "http://www.example.test/a", "application/json")
     _end(session, number, _ERR_ABORTED)
 
-    assert session.evaluate(
-        "performance.getEntriesByType('resource').map((e) => [e.name, e.responseStatus, e.contentType])", 2
-    ) == (False, '[["http://www.example.test/a",0,""]]')
+    assert session.evaluate(_ABORTED_ENTRY, 2) == (False, '[["http://www.example.test/a",0,"",0,0]]')
     assert session.close() == 0
 
 
 def test_a_keepalive_fetch_that_page_code_aborts_as_its_frame_goes_ends_before_the_frame(session: _Session) -> None:
-    # An aborted fetch's cancel waits for a later task, as Blink's ResourceLoader::ScheduleCancel() starts it, but a
-    # frame that goes in the same task cancels it first, as ResourceFetcher::StopFetching() cancels the loader, so that
-    # the Session does not let the aborted keepalive request outlive its frame.
+    # fetch()'s abort cancels the request at once, before the frame that goes in the same task tells the Session of
+    # its end, so that the Session, which lets a keepalive request outlive its document, never lets an aborted one go
+    # on.
     session.start()
     _loaded(session)
     session.send(
