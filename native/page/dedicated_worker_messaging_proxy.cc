@@ -421,14 +421,13 @@ void DedicatedWorkerMessagingProxy::OnResponseStarted(
   started.request = script_request_;
   StartThread(std::move(started));
   GiveOutsideContentSecurityPolicies();
-  // WorkerMainScriptLoader::Start(): once the thread has started, a status
-  // that is not 2xx fails the script before any of its body, and the loader
-  // lets the request go, so that no more of the body comes, and adds no
-  // entry. Its MIME type waits for the body's end, as
-  // WorkerClassicScriptLoader checks it only then.
+  // WorkerMainScriptLoader::Start(): a status that is not 2xx fails the
+  // script on the worker's thread, once it has started, before any of its
+  // body, and the loader lets the request go then (DidFailToFetchScript()).
+  // Its MIME type waits for the body's end, as WorkerClassicScriptLoader
+  // checks it only then.
   if (response.status < 200 || response.status > 299) {
-    script_requested_ = false;
-    creator_.requests->Cancel(script_request_);
+    failed_at_head_ = true;
     thread_->RunClassicScript(std::move(response_));
   }
 }
@@ -451,6 +450,11 @@ void DedicatedWorkerMessagingProxy::StartThread(PageWorkerStarted started) {
 }
 
 void DedicatedWorkerMessagingProxy::OnResponseBody(std::string bytes) {
+  // A body that no loader reads, which waits in its pipe until the worker's
+  // thread lets the request go.
+  if (failed_at_head_) {
+    return;
+  }
   const size_t size = bytes.size();
   response_.body += bytes;
   creator_.requests->TookBody(script_request_, size);
@@ -458,7 +462,7 @@ void DedicatedWorkerMessagingProxy::OnResponseBody(std::string bytes) {
 
 void DedicatedWorkerMessagingProxy::OnResponseEnded(int net_error) {
   script_requested_ = false;
-  if (terminated_) {
+  if (terminated_ || failed_at_head_) {
     return;
   }
   if (!response_started_) {
@@ -547,6 +551,12 @@ void DedicatedWorkerMessagingProxy::DidEvaluateScript() {
 }
 
 void DedicatedWorkerMessagingProxy::DidFailToFetchScript() {
+  // WorkerMainScriptLoader::Start(): the loader lets a request go whose status
+  // failed the script, so that no more of its body comes, and adds no entry.
+  if (script_requested_) {
+    script_requested_ = false;
+    creator_.requests->Cancel(script_request_);
+  }
   if (terminated_) {
     return;
   }

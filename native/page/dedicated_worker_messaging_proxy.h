@@ -177,6 +177,9 @@ class DedicatedWorkerMessagingProxy final : public WorkerMessagingProxy,
   bool script_requested_ = false;
   DedicatedWorkerThread::ScriptResponse response_;
   bool response_started_ = false;
+  // Whether the worker's thread has the response, whose status failed it,
+  // and none of its body.
+  bool failed_at_head_ = false;
   std::unique_ptr<DedicatedWorkerThread> thread_;
   bool evaluated_ = false;
   bool terminated_ = false;
