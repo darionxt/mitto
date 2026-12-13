@@ -936,6 +936,50 @@
    ],
    "requests": [],
    "console": []
+  },
+  "link blank opener upper": {
+   "log": [
+    "popup bars true,true,true,true,true,true",
+    "popup length 1",
+    "popup name \"\"",
+    "popup opener set",
+    "popup origin A",
+    "popup referrer A/case?c=link%20blank%20opener%20upper",
+    "popup session -",
+    "popup visibility visible",
+    "popup beforeunload"
+   ],
+   "requests": [
+    "A /popup A/case?c=link%20blank%20opener%20upper - same-origin navigate document - 1"
+   ],
+   "console": [
+    "Permissions policy violation: unload is not allowed in this document."
+   ]
+  },
+  "form post opener upper": {
+   "log": [
+    "popup bars true,true,true,true,true,true",
+    "popup length 1",
+    "popup name \"\"",
+    "popup opener null",
+    "popup origin A",
+    "popup referrer A/case?c=form%20post%20opener%20upper",
+    "popup session -",
+    "popup visibility visible"
+   ],
+   "requests": [
+    "A /popup?channel=1 A/case?c=form%20post%20opener%20upper A same-origin navigate document - 1 POST application/x-www-form-urlencoded q=1"
+   ],
+   "console": [
+    "Permissions policy violation: unload is not allowed in this document."
+   ]
+  },
+  "form csp": {
+   "log": [
+    "violation form-action A/popup?c=form%20csp&channel=1 enforce \"\" 0 0"
+   ],
+   "requests": [],
+   "console": []
   }
  }
 }

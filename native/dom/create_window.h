@@ -22,10 +22,18 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
-// What window.open()'s features ask of the window that it opens, and the
-// checks that Blink makes of a new window before it asks its browser for one.
+// Copyright 2012 The Chromium Authors
+// Copyright 2013 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// What window.open()'s features ask of the window that it opens, the checks
+// that Blink makes of a new window before it asks its browser for one, and the
+// load that Chrome's browser starts in a new window with no opener.
 //
 // Upstream: third_party/blink/renderer/core/page/create_window.cc
+// Upstream: content/browser/web_contents/web_contents_impl.cc
+// Upstream: content/renderer/render_frame_impl.cc
 
 #ifndef MITTO_DOM_CREATE_WINDOW_H_
 #define MITTO_DOM_CREATE_WINDOW_H_

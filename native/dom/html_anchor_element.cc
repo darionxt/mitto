@@ -212,16 +212,19 @@ const std::u16string* BaseTarget(Document& document) {
   return nullptr;
 }
 
-// AnchorElementUtils::HasRel(): whether the rel of a link, or of a form, as
-// HTMLFormElement::HasRel() reads it, has `token`.
-bool HasRel(const Element& link, std::u16string_view token) {
-  const std::u16string* const rel = link.FindAttribute(u"rel");
+// AnchorElementUtils::ParseRelAttribute(): whether the rel of a link has
+// `token`, in any case, or that of a form, whose HTMLFormElement asks its
+// relList, in exactly that case.
+bool HasRel(const Element& element, std::u16string_view token) {
+  const std::u16string* const rel = element.FindAttribute(u"rel");
+  const bool exact = element.IsHTMLElement() && element.LocalName() == u"form";
   return rel &&
          std::ranges::any_of(
              base::SplitStringPiece(*rel, u" \t\n\f\r", base::KEEP_WHITESPACE,
                                     base::SPLIT_WANT_NONEMPTY),
              [&](std::u16string_view relation) {
-               return base::EqualsCaseInsensitiveASCII(relation, token);
+               return exact ? relation == token
+                            : base::EqualsCaseInsensitiveASCII(relation, token);
              });
 }
 
@@ -236,16 +239,21 @@ bool IsSameSite(const url::Origin& a, const url::Origin& b) {
 
 // EnforceBlobUrlNoopenerIfNeeded(): whether a link of `window`, in `frame`,
 // to `url` takes no opener: one to a blob: URL of another site than the
-// top-level site of the document's storage key, the top-level frame's, or an
-// opaque document's own.
+// top-level site of the document's storage key, which is the top-level
+// frame's, or, for a credentialless document's key, which has a nonce, the
+// document's own, as Window::StorageKey() keys it.
 bool BlobUrlTakesNoOpener(const GURL& url, const Window& window, Frame& frame) {
   if (!url.SchemeIsBlob()) {
     return false;
   }
-  const url::Origin origin = window.GetSecurityOrigin();
-  return !IsSameSite(
-      BlobUrlRegistry::Get().OriginOf(url),
-      origin.opaque() ? origin : frame.Top().DomWindow()->GetSecurityOrigin());
+  const Window* const top = frame.Top().DomWindow();
+  const Window& keyed =
+      !top || (top != &window &&
+               window.GetDocument().InCredentiallessPartition())
+          ? window
+          : *top;
+  return !IsSameSite(BlobUrlRegistry::Get().OriginOf(url),
+                     keyed.GetSecurityOrigin());
 }
 
 // A ping's type, the line that says where the link goes, and its body.

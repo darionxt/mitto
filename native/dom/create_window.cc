@@ -22,7 +22,14 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
+// Copyright 2012 The Chromium Authors
+// Copyright 2013 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // Upstream: third_party/blink/renderer/core/page/create_window.cc
+// Upstream: content/browser/web_contents/web_contents_impl.cc
+// Upstream: content/renderer/render_frame_impl.cc
 
 #include "mitto/dom/create_window.h"
 

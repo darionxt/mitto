@@ -359,12 +359,11 @@ FormSubmission* FormSubmission::Create(HTMLFormElement& form,
       // WebContentsImpl::CreateNewWindow(): a new window with no opener,
       // which the form's renderer cannot reach, Chrome's browser loads at
       // once, with the form's method and body and the referrer of the request
-      // that found it, before the form's frame checks its sandbox, and the
-      // submission has no frame to navigate.
+      // that found it, but no place in a script, as LoadURLWithParams() has
+      // none, before the form's frame checks its sandbox, and the submission
+      // has no frame to navigate.
       if (found.new_window && !found.frame->Opener()) {
         FrameLoadRequest load = frame_request;
-        load.source_location =
-            ContentSecurityPolicy::CaptureSourceLocation(*origin_window);
         load.post_body = post_body;
         load.post_content_type = post_content_type;
         if (features.noreferrer) {

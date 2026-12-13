@@ -394,6 +394,13 @@ const CASES = {
     noteFacts('popup', ready.data.facts);
     ready.source.close();
   },
+  async 'link blank opener upper'() {
+    // A link's rel in any case.
+    follow({target: '_blank', rel: 'OPENER'}, popup());
+    const ready = await message('ready');
+    noteFacts('popup', ready.data.facts);
+    ready.source.close();
+  },
   async 'link blank noreferrer'() {
     const ready = said('ready');
     follow({target: '_blank', rel: 'noreferrer'});
@@ -493,6 +500,24 @@ const CASES = {
     const ready = await message('ready');
     noteFacts('popup', ready.data.facts);
     ready.source.close();
+  },
+  async 'form post opener upper'() {
+    // A form's rel in its own case alone.
+    const ready = said('ready');
+    post({target: '_blank', rel: 'OPENER'}).submit();
+    noteFacts('popup', (await ready).facts);
+  },
+  async 'form csp'() {
+    // A form's new window with no opener whose load the form's form-action refuses, which Chrome's browser reports.
+    const meta = document.createElement('meta');
+    meta.httpEquiv = 'Content-Security-Policy';
+    meta.content = "form-action 'none'";
+    document.head.append(meta);
+    const seen = new Promise((resolve) => addEventListener('securitypolicyviolation', resolve, {once: true}));
+    post({target: '_blank'}).submit();
+    const event = await Promise.race([seen, wait(2000)]);
+    note('violation', event ? [event.violatedDirective, event.blockedURI, event.disposition, `"${event.sourceFile}"`,
+                               event.lineNumber, event.columnNumber].join(' ') : 'none');
   },
   async 'form post noreferrer'() {
     const ready = said('ready');
