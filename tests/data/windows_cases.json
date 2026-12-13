@@ -1,6 +1,6 @@
 {
  "chrome": "157.0.8103.79",
- "how": "headless Chrome for Testing on macOS with --disable-popup-blocking and its pop-up content setting allowed, but for the cases whose names start with 'blocked', which ran with its pop-up blocker on, on the server of tests/windows_server.py",
+ "how": "headless Chrome for Testing on macOS with --disable-popup-blocking and its pop-up content setting allowed, but for the cases whose names start with 'blocked', which ran with its pop-up blocker on, on the server of tests/windows_server.py; the console of 'form csp', whose form-action line Chrome's browser sends the renderer and its log leaves out, came over the DevTools protocol, without the favicon's 404 that the others leave out too",
  "record": {
   "tab": {
    "log": [
@@ -979,7 +979,9 @@
     "violation form-action A/popup?c=form%20csp&channel=1 enforce \"\" 0 0"
    ],
    "requests": [],
-   "console": []
+   "console": [
+    "Sending form data to 'A/popup?c=form%20csp&channel=1' violates the following Content Security Policy directive: \"form-action 'none'\". The request has been blocked.\n"
+   ]
   }
  }
 }
