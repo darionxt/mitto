@@ -36,6 +36,7 @@ _SCRIPTS: dict[str, tuple[str, bytes]] = {
     ),
     "/html.js": ("text/html", b"postMessage('ran as text/html');"),
     "/image.js": ("image/png", b"postMessage('ran as an image');"),
+    "/status-0.js": ("text/javascript", b"postMessage('ran with status 0');"),
     "/nested.js": (
         "text/javascript",
         b"const inner = new Worker('/echo.js', {name: 'inner'});"
@@ -390,12 +391,13 @@ def server() -> Iterator[str]:
                 return
             if path in _SCRIPTS:
                 content_type, body = _SCRIPTS[path]
-                status = 200
+                status = 0 if path == "/status-0.js" else 200
             elif path == "/":
                 content_type, body, status = "text/html", _BLANK, 200
             else:
                 content_type, body, status = "text/plain", b"not found", 404
-            self.send_response(status)
+            # A status line of "0 OK", whose status //net takes as 0.
+            self.send_response(status, "OK" if status == 0 else None)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
@@ -544,6 +546,9 @@ def test_a_terminated_worker_sends_nothing_more(server: str) -> None:
         ("/html.js", "ran as text/html"),
         ("/image.js", "error Event"),
         ("/missing.js", "error Event"),
+        # A status of 0 is no 2xx either, whatever the MIME type: Chrome for Testing 157.0.8103.79 fires a plain,
+        # cancelable error and runs nothing.
+        ("/status-0.js", "error Event"),
     ],
 )
 def test_a_script_that_is_not_one_to_run_fires_a_plain_error(server: str, path: str, outcome: str) -> None:

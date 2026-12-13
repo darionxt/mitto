@@ -75,6 +75,9 @@ namespace {
 // its Worker has terminated it.
 constexpr base::TimeDelta kForcibleTerminationDelay = base::Seconds(2);
 
+// net::ERR_FAILED, which the Page program, with no //net, cannot name.
+constexpr int kFailed = -2;
+
 // The worker's side of the proxy, DedicatedWorkerObjectProxy: what the worker
 // tells its Worker, each posted to the creator's thread on the queue of its
 // task type.
@@ -421,12 +424,14 @@ void DedicatedWorkerMessagingProxy::OnResponseStarted(
   started.request = script_request_;
   StartThread(std::move(started));
   GiveOutsideContentSecurityPolicies();
-  // WorkerMainScriptLoader::Start(): a status that is not 2xx fails the
-  // script on the worker's thread, once it has started, before any of its
-  // body, and the loader lets the request go there. Its MIME type waits for
-  // the body's end, as WorkerClassicScriptLoader checks it only then.
+  // WorkerMainScriptLoader::Start(): a status that is not 2xx, 0 among them,
+  // fails the script on the worker's thread, once it has started, before any
+  // of its body, with ERR_FAILED, and the loader lets the request go there.
+  // Its MIME type waits for the body's end, as WorkerClassicScriptLoader
+  // checks it only then.
   if (response.status < 200 || response.status > 299) {
     failed_at_head_ = true;
+    response_.net_error = kFailed;
     response_.request = script_request_;
     thread_->RunClassicScript(std::move(response_));
   }
