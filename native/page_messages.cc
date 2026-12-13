@@ -1046,6 +1046,24 @@ std::optional<std::string> CheckEventSource(const PageRequest& request) {
   return std::nullopt;
 }
 
+// Whether a request that says it is a link's preload as fetch is one that
+// PreloadHelper makes: a fetch's GET with no lines and no body, which follows
+// its redirects, in mode no-cors with credentials, or cors with the
+// credentials mode of its crossorigin attribute. Its cache mode is its
+// frame's, which a traversal or a reload sets.
+bool IsLinkPreload(const PageRequest& request) {
+  const bool cors = request.mode == PageRequestMode::kKindDefault ||
+                    request.mode == PageRequestMode::kCors;
+  const bool modes =
+      cors ? request.credentials != PageCredentialsMode::kOmit
+           : request.mode == PageRequestMode::kNoCors &&
+                 request.credentials == PageCredentialsMode::kInclude;
+  return request.kind == PageRequestKind::kFetch && request.method == "GET" &&
+         request.headers.empty() && !request.body && !request.keepalive &&
+         !request.deferred && !request.synchronous && !request.streams_body &&
+         request.redirect_mode == PageRedirectMode::kFollow && modes;
+}
+
 // Whether a request of `kind` may be in `mode` with `credentials`, which 0
 // leaves to the kind, as the Page's elements and scripts can ask.
 std::optional<std::string> CheckRequestModes(const PageRequest& request) {
@@ -1351,6 +1369,11 @@ base::expected<PageRequest, std::string> ReadRequest(std::string_view bytes) {
   }
   request.ping_from = bytes[0] == 1;
   bytes.remove_prefix(1);
+  if (bytes.empty() || static_cast<uint8_t>(bytes[0]) > 1) {
+    return base::unexpected("a request that does not hold what it says");
+  }
+  request.link_preload = bytes[0] == 1;
+  bytes.remove_prefix(1);
   if (bytes.empty() || static_cast<uint8_t>(bytes[0]) > 2 ||
       (bytes[0] == 0 && bytes.size() != 1)) {
     return base::unexpected("a request that does not hold what it says");
@@ -1433,6 +1456,10 @@ base::expected<PageRequest, std::string> ReadRequest(std::string_view bytes) {
   }
   if (request.ping_from && request.kind != PageRequestKind::kPing) {
     return base::unexpected("a request that is not a ping with Ping-From");
+  }
+  if (request.link_preload && !IsLinkPreload(request)) {
+    return base::unexpected(
+        "a link's preload that is not a fetch's GET as an element makes one");
   }
   if (request.keepalive && request.kind != PageRequestKind::kFetch &&
       request.kind != PageRequestKind::kBeacon &&
@@ -2708,6 +2735,7 @@ std::string EncodeRequest(uint64_t document, const PageRequest& request) {
   const char form_submission = request.form_submission ? 1 : 0;
   const char upgrade_if_insecure = request.upgrade_if_insecure ? 1 : 0;
   const char ping_from = request.ping_from ? 1 : 0;
+  const char link_preload = request.link_preload ? 1 : 0;
   return EncodeDocumentFrame(
       PageMessage::kRequest, document,
       base::StrCat(
@@ -2720,8 +2748,8 @@ std::string EncodeRequest(uint64_t document, const PageRequest& request) {
            EncodeSized(request.source_url), EncodeUint32(request.source_line),
            EncodeUint32(request.source_column),
            std::string_view(&upgrade_if_insecure, 1),
-           std::string_view(&ping_from, 1), std::string_view(&has_body, 1),
-           request.body.value_or("")}));
+           std::string_view(&ping_from, 1), std::string_view(&link_preload, 1),
+           std::string_view(&has_body, 1), request.body.value_or("")}));
 }
 
 std::string EncodeCancel(uint64_t number) {

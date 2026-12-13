@@ -48,9 +48,9 @@ inline constexpr size_t kMaxPayloadSize = 16 * 1024 * 1024;
 // nine bytes of kind, flags, modes, policy, priority and the cache and
 // redirect modes, the byte of what it allows of the cache, the target, four
 // sizes, the count of keys, the byte of a form's submission, the source URL's
-// size, its line and column, the bytes of upgrade_if_insecure and ping_from,
-// and the byte that says whether a body follows.
-inline constexpr size_t kRequestOverhead = 67;
+// size, its line and column, the bytes of upgrade_if_insecure, ping_from and
+// link_preload, and the byte that says whether a body follows.
+inline constexpr size_t kRequestOverhead = 68;
 
 // The longest script that one kEvaluate carries.
 inline constexpr size_t kMaxScriptSize = kMaxPayloadSize - 16;
@@ -929,6 +929,14 @@ struct PageRequest {
   // URL of an origin that the window's can access. The Session writes the
   // window's URL, which it knows. Never for any other kind.
   bool ping_from = false;
+  // Whether a fetch is a link's preload as fetch, whose request context
+  // Blink makes SUBRESOURCE, not a fetch()'s FETCH, so that Chrome's network
+  // service sniffs its response's MIME type, as Blink's ResourceLoader asks
+  // for any request context but FETCH. Only on a fetch that an element would
+  // make: a GET with no header lines, no body and redirect mode follow, that
+  // is neither keepalive, deferred, synchronous nor streaming, in mode no-cors
+  // with credentials or cors with any but none.
+  bool link_preload = false;
 };
 
 // How much more of a request's body a Page has taken, or, for a body that
