@@ -167,6 +167,10 @@ SandboxFlags Frame::PendingSandboxFlags() const {
   const HTMLFrameOwnerElement* const owner = Owner();
   const Frame* const parent = Parent();
   const Window* const window = parent ? parent->DomWindow() : nullptr;
+  // A top-level frame has its window's, which its opener's sandbox gave it.
+  if (!parent) {
+    return window_sandbox_flags_;
+  }
   return (owner ? owner->GetSandboxFlags() : SandboxFlags::kNone) |
          (window && window->HasDocument()
               ? window->GetDocument().GetSandboxFlags()

@@ -734,7 +734,7 @@ _DATA_WORKER = "send(100, struct.pack('<QQBBQ', 2, 1, 3, 0, 0))"
         pytest.param(
             "fetch-with-a-target",
             f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/', target=5)})",
-            "the library refused a message from the Page: a target that only a frame's navigation names, and always names",
+            "the library refused a message from the Page: a target that only a navigation names, and a frame's always names",
             id="fetch-with-a-target",
         ),
         pytest.param(
@@ -930,7 +930,7 @@ _DATA_WORKER = "send(100, struct.pack('<QQBBQ', 2, 1, 3, 0, 0))"
         pytest.param(
             "embed-navigation-without-a-target",
             f"{_HELLO}\nsend(8, {_fetch_request(1, 'http://127.0.0.1:1/f', kind=21)})",
-            "the library refused a message from the Page: a target that only a frame's navigation names, and always names",
+            "the library refused a message from the Page: a target that only a navigation names, and a frame's always names",
             id="embed-navigation-without-a-target",
         ),
         pytest.param(

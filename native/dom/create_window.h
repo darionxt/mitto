@@ -1,0 +1,77 @@
+// Copyright (C) 2006, 2007, 2008, 2010 Apple Inc. All rights reserved.
+// Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies)
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+// 1. Redistributions of source code must retain the above copyright
+//    notice, this list of conditions and the following disclaimer.
+// 2. Redistributions in binary form must reproduce the above copyright
+//    notice, this list of conditions and the following disclaimer in the
+//    documentation and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE COMPUTER, INC. ``AS IS'' AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+// PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL APPLE COMPUTER, INC. OR
+// CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+// EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+// PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+// PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
+// OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// What window.open()'s features ask of the window that it opens, and the
+// checks that Blink makes of a new window before it asks its browser for one.
+//
+// Upstream: third_party/blink/renderer/core/page/create_window.cc
+
+#ifndef MITTO_DOM_CREATE_WINDOW_H_
+#define MITTO_DOM_CREATE_WINDOW_H_
+
+#include <string_view>
+
+#include "mitto/dom/frame_navigation.h"
+#include "url/gurl.h"
+
+namespace mitto {
+
+class Frame;
+
+// WebWindowFeatures: what of window.open()'s features a Page keeps. Its size
+// and place, which Blink keeps too, are the Machine's window's in every
+// window, a Known Gap.
+struct WindowFeatures {
+  // Whether the window is a popup rather than a tab, whose bars are not
+  // visible to its pages.
+  bool is_popup = false;
+  bool noopener = false;
+  bool noreferrer = false;
+  bool background = false;
+  bool persistent = false;
+};
+
+// GetWindowFeaturesFromString(): `features` read as Blink reads them, a list
+// of keys, each with a value or none, that white space, '=' and ',' part.
+WindowFeatures GetWindowFeaturesFromString(std::u16string_view features);
+
+// CreateNewWindow(): the top-level frame of a new window that `opener_frame`'s
+// document opens for a navigation to `url`, named `name`, or "" for _blank,
+// as `features` ask, or null. None opens while a document of the opener's
+// page dispatches the events of a page that is left, for a javascript: URL
+// that the opener's policies refuse, for a URL that the opener may not
+// display, or in a sandbox without allow-popups, which the console says. Once
+// the Page has asked for one, Chrome's pop-up blocker may refuse it, which
+// `opener_frame` hears of unless it is to be of `container_type` kBackground.
+// The new window takes the opener's sandbox, unless allow-popups-to-escape-
+// sandbox lets it go.
+Frame* CreateNewWindow(Frame& opener_frame,
+                       const GURL& url,
+                       std::u16string_view name,
+                       const WindowFeatures& features,
+                       WindowContainerType container_type);
+
+}  // namespace mitto
+
+#endif  // MITTO_DOM_CREATE_WINDOW_H_

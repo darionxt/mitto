@@ -205,10 +205,12 @@ uint64_t PageRequests::StartNavigation(
     uint64_t initiator,
     PageRequest request,
     Client& client,
+    uint64_t window,
     std::optional<uint64_t> frame_browsing_instance) {
   const uint64_t number = Send(initiator, request);
   open_[number].client = &client;
   open_[number].navigation = true;
+  open_[number].window = window;
   open_[number].frame_browsing_instance = frame_browsing_instance;
   return number;
 }
@@ -216,6 +218,7 @@ uint64_t PageRequests::StartNavigation(
 uint64_t PageRequests::StartTraversal(
     PageTraversalRequest traversal,
     Client& client,
+    uint64_t window,
     std::optional<uint64_t> frame_browsing_instance) {
   const uint64_t context = Window::Current().DocumentId();
   const uint64_t number = sender_->SendRequest(
@@ -229,6 +232,7 @@ uint64_t PageRequests::StartTraversal(
   // of first, as of any navigation, or which it answers with a restore.
   open_[number].client = &client;
   open_[number].navigation = true;
+  open_[number].window = window;
   open_[number].frame_browsing_instance = frame_browsing_instance;
   open_[number].may_restore = traversal.stored_document != kNoDocument;
   return number;
@@ -878,7 +882,7 @@ void PageRequests::OnAgentClusterRequest(
   // top-level frame keeps its document where Chrome would commit its error
   // page, and so its browsing instance.
   if (agent_cluster_recorder_) {
-    agent_cluster_recorder_.Run(url, request.requested);
+    agent_cluster_recorder_.Run(open->window, url, request.requested);
   }
   if (request.refused_after_frame_host_picked &&
       open->frame_browsing_instance && agent_cluster_registrar_) {

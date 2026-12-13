@@ -56,8 +56,9 @@ class BarProp final : public bindings::ScriptWrappable {
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
   void Trace(cppgc::Visitor* visitor) const override;
 
-  // The members of the interface. BarProp::visible(): false once the window
-  // has no context, and for none, as a Known Gap's bar has none.
+  // The members of the interface. BarProp::visible(): false for a popup's
+  // window, once the window has no context, and for none, as a Known Gap's
+  // bar has none.
   bool Visible() const;
 
  private:

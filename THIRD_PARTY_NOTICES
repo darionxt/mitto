@@ -15931,6 +15931,8 @@ Files:
   native/css/color.h
   native/dom/animation_frame_controller.cc
   native/dom/animation_frame_controller.h
+  native/dom/create_window.cc
+  native/dom/create_window.h
   native/dom/custom_event.cc
   native/dom/custom_event.h
   native/dom/data_transfer.cc
@@ -17195,6 +17197,8 @@ Files:
   native/page/page_fetcher.cc
   native/page/page_frame.cc
   native/page/page_frame.h
+  native/page/page_window.cc
+  native/page/page_window.h
   native/page_host.h
   native/string_hasher.cc
   native/string_hasher.h
@@ -20008,6 +20012,8 @@ Files of mitto:
   native/page/page_fetcher.cc
   native/page/page_frame.cc
   native/page/page_frame.h
+  native/page/page_window.cc
+  native/page/page_window.h
   native/page_host.h
   native/string_hasher.cc
   native/string_hasher.h

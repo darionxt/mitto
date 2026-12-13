@@ -7,13 +7,14 @@ on an AsyncSession and what it returns happens on that thread.
 
 import asyncio
 import threading
+import weakref
 from collections.abc import Callable, Coroutine, Generator, Iterator
 from contextlib import contextmanager, suppress
 from types import TracebackType
 from typing import Any, Self
 
 import mitto
-from mitto._async_api import AsyncPage
+from mitto._async_api import AsyncPage, AsyncPagePopup
 from mitto._native import ConsoleMessage
 from mitto._page import PageNavigation
 
@@ -98,6 +99,37 @@ class _BlockingStream:
         return self._run(self._stream.read())
 
 
+class _BlockingPopup:
+    """What AsyncPagePopup has, called on the event loop: what mitto._page.PagePopup has."""
+
+    def __init__(self, popup: AsyncPagePopup, run: _Run) -> None:
+        self._popup = popup
+        self._run = run
+
+    @property
+    def url(self) -> str:
+        async def read() -> str:
+            return self._popup.url
+
+        return self._run(read())
+
+    @property
+    def closed(self) -> bool:
+        async def read() -> bool:
+            return self._popup.closed
+
+        return self._run(read())
+
+    def evaluate(self, expression: str, **options: Any) -> Any:
+        return self._run(self._popup.evaluate(expression, **options))
+
+    def wait_for_load(self, **options: Any) -> None:
+        self._run(self._popup.wait_for_load(**options))
+
+    def wait_for_navigation(self, **options: Any) -> PageNavigation:
+        return self._run(self._popup.wait_for_navigation(**options))
+
+
 class _BlockingPage:
     """What AsyncPage has, called on the event loop: what mitto._page.Page has."""
 
@@ -105,6 +137,13 @@ class _BlockingPage:
         self._page = page
         self._run = run
         self.process_id = page.process_id
+        # The same for the same AsyncPagePopup, as Page gives the same PagePopup.
+        self._popups: weakref.WeakKeyDictionary[AsyncPagePopup, _BlockingPopup] = weakref.WeakKeyDictionary()
+
+    def _blocking(self, popup: AsyncPagePopup) -> _BlockingPopup:
+        if (known := self._popups.get(popup)) is None:
+            known = self._popups[popup] = _BlockingPopup(popup, self._run)
+        return known
 
     def __enter__(self) -> Self:
         return self
@@ -142,11 +181,21 @@ class _BlockingPage:
 
         return self._run(read())
 
+    @property
+    def popups(self) -> list[_BlockingPopup]:
+        async def read() -> list[AsyncPagePopup]:
+            return self._page.popups
+
+        return [self._blocking(popup) for popup in self._run(read())]
+
     def evaluate(self, expression: str, **options: Any) -> Any:
         return self._run(self._page.evaluate(expression, **options))
 
     def wait_for_navigation(self, **options: Any) -> PageNavigation:
         return self._run(self._page.wait_for_navigation(**options))
+
+    def wait_for_popup(self, **options: Any) -> _BlockingPopup:
+        return self._blocking(self._run(self._page.wait_for_popup(**options)))
 
     def close(self) -> None:
         self._run(self._page.close())

@@ -48,6 +48,7 @@ class Session:
         cache: str | os.PathLike[str] | None = None,
         _settings: PrivateSettings | None = None,
         _storage: str | os.PathLike[str] | None = None,
+        _allow_popups: bool = False,
     ) -> None:
         """Create the Session.
 
@@ -86,12 +87,17 @@ class Session:
                 keeps it in memory until the Session closes, though it acts as a normal window's: its quota comes from
                 the disk that holds the user's home folder, and IndexedDB keeps the locks of a profile on disk.
                 sessionStorage lasts as long as its Page either way. Private until the Runtime ships, as the Page API is.
+            _allow_popups: Whether this Session's Pages may open windows, Popups, without the user's activation, as Chrome
+                lets a page where its setting "Sites can send pop-ups and use redirects" allows them. The default blocks
+                each window that a page opens, as Chrome's pop-up blocker does where a page has no user activation, which a
+                Page never has. Private until the Runtime ships, as the Page API is.
 
         Raises:
             TypeError: If an argument is of a type it does not take, which the message names: `persona` that is not text,
                 `machine` that is neither a Machine nor None, `accept_language` or `proxy` that is neither text nor None,
                 `additional_trust_anchors` that is text, or holds anything but text, `timeout` that is neither a number, a
-                Timeout nor None, or `cookie_file` or `cache` that is neither text, a path nor None.
+                Timeout nor None, `cookie_file` or `cache` that is neither text, a path nor None, or `_allow_popups` that
+                is not True or False.
             ValueError: If there is no such Persona, the native core refuses `accept_language` or
                 `additional_trust_anchors`, `timeout` is not a positive number of at most 2,000,000 seconds,
                 `cookie_file` does not hold cookies that this Session can use or holds another Machine than `machine`,
@@ -112,6 +118,7 @@ class Session:
             cache=cache,
             settings=_settings,
             storage=_storage,
+            allow_popups=_allow_popups,
         )
         self._native = self._state.native
         self.cookies = self._state.cookies

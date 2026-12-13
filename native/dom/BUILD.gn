@@ -120,6 +120,8 @@ source_set("dom") {
     "count_queuing_strategy.h",
     "crash_report_context.cc",
     "crash_report_context.h",
+    "create_window.cc",
+    "create_window.h",
     "credentials_container.cc",
     "credentials_container.h",
     "crypto.cc",

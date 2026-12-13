@@ -6,8 +6,10 @@
 
 #include "mitto/page/script_runner.h"
 
+#include <algorithm>
 #include <array>
 #include <memory>
+#include <set>
 #include <utility>
 #include <vector>
 
@@ -27,15 +29,17 @@
 #include "mitto/content_security_policy.h"
 #include "mitto/dom/content_security_policy.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/dom_window_storage.h"
 #include "mitto/dom/event_loop.h"
 #include "mitto/dom/execution_context.h"
+#include "mitto/dom/frame.h"
 #include "mitto/dom/window.h"
 #include "mitto/page/chrome_object.h"
 #include "mitto/page/page_frame.h"
 #include "mitto/page/page_requests.h"
 #include "mitto/page/page_storage_hosts.h"
+#include "mitto/page/page_window.h"
 #include "mitto/page/session_cookie_jar.h"
-#include "mitto/page/session_history.h"
 #include "third_party/icu/source/common/unicode/locid.h"
 #include "third_party/icu/source/common/unicode/stringpiece.h"
 #include "third_party/icu/source/common/unicode/unistr.h"
@@ -60,11 +64,6 @@
 
 namespace mitto {
 namespace {
-
-// Why a call that waits for a promise fails when its context goes, as
-// DevTools says when a page navigates while it waits.
-constexpr std::string_view kContextDestroyed =
-    "Execution context was destroyed.";
 
 // net::HostStringIsLocalhost(): a loopback address, or the name localhost or
 // one under it.
@@ -139,18 +138,21 @@ std::optional<std::string> ScriptRunner::Start(
   cookie_jar_->SetSend(send_);
   refuse_ = refuse;
   requests_ = std::make_unique<PageRequests>(sender_, std::move(refuse));
-  session_history_ = std::make_unique<SessionHistory>();
-  // The top-level frame is the Page's first.
-  frame_ = std::make_unique<PageFrame>(*this, /*id=*/1);
-  // The browser's record of each navigation's agent cluster request, and of
-  // each frame's response that it picked the frame host of, for the whole
-  // tree.
+  // The Page's own window, the first of its browsing context group, whose
+  // top-level frame is the Page's first.
+  windows_.push_back(std::make_unique<PageWindow>(
+      *this, /*frame_id=*/1, BrowsingContextGroups::kFirstGroup,
+      /*opened_by_dom=*/false));
+  PageFrame& frame = windows_.front()->frame();
+  // The browser's record of each navigation's agent cluster request, for the
+  // tree of the window that navigates, and of each frame's response that it
+  // picked the frame host of.
   requests_->SetAgentClusterRecorders(
-      base::BindRepeating(&PageFrame::RecordOriginAgentClusterRequest,
-                          frame_->GetWeakPtr()),
-      base::BindRepeating(&PageFrame::RegisterOriginAgentClusterResponse,
-                          frame_->GetWeakPtr()));
-  frame_->ExpectOpeningNavigation();
+      base::BindRepeating(&ScriptRunner::RecordOriginAgentClusterRequest,
+                          base::Unretained(this)),
+      base::BindRepeating(&ScriptRunner::RegisterOriginAgentClusterResponse,
+                          base::Unretained(this)));
+  frame.ExpectOpeningNavigation();
   // As Blink sets the time zone that its browser process reads.
   // Upstream: third_party/blink/renderer/core/timezone/timezone_controller.cc
   std::unique_ptr<icu::TimeZone> time_zone(icu::TimeZone::createTimeZone(
@@ -193,7 +195,7 @@ std::optional<std::string> ScriptRunner::Start(
           send_));
 
   const v8::HandleScope handle_scope(isolate_);
-  frame_->Start(start_.connection);
+  frame.Start(start_.connection);
   started_ = true;
   base::CurrentThread::Get()->AddTaskObserver(this);
   isolate_->AddMicrotasksCompletedCallback(&ScriptRunner::OnMicrotasksCompleted,
@@ -216,12 +218,9 @@ void ScriptRunner::KeepRemovedFrame(std::unique_ptr<PageFrame> frame) {
   removed_frames_.push_back(std::move(frame));
 }
 
-size_t ScriptRunner::FrameCount() const {
-  if (!frame_) {
-    return 0;
-  }
+size_t ScriptRunner::FrameCount(const PageWindow& window) const {
   size_t count = 0;
-  std::vector<const Frame*> pending = {frame_.get()};
+  std::vector<const Frame*> pending = {&window.frame()};
   while (!pending.empty()) {
     const Frame* const frame = pending.back();
     pending.pop_back();
@@ -233,11 +232,143 @@ size_t ScriptRunner::FrameCount() const {
   return count;
 }
 
-void ScriptRunner::TopLevelContextGoes() {
-  for (const uint64_t call : waiting_calls_) {
-    settled_.push_back(FailureOf(call, std::string(kContextDestroyed)));
+void ScriptRunner::TopLevelContextGoes(uint64_t window) {
+  for (auto waiting = waiting_calls_.begin();
+       waiting != waiting_calls_.end();) {
+    if (waiting->second != window) {
+      ++waiting;
+      continue;
+    }
+    settled_.push_back(
+        FailureOf(waiting->first, std::string(kContextDestroyed)));
+    waiting = waiting_calls_.erase(waiting);
   }
-  waiting_calls_.clear();
+}
+
+PageFrame* ScriptRunner::FindFrameOfDocument(uint64_t document) {
+  for (const std::unique_ptr<PageWindow>& window : windows_) {
+    if (PageFrame* const frame = window->frame().FindFrameOfDocument(document)) {
+      return frame;
+    }
+  }
+  return nullptr;
+}
+
+std::vector<PageWindow*> ScriptRunner::Windows() const {
+  std::vector<PageWindow*> windows;
+  for (const std::unique_ptr<PageWindow>& window : windows_) {
+    windows.push_back(window.get());
+  }
+  return windows;
+}
+
+PageWindow* ScriptRunner::FindWindow(uint64_t id) const {
+  const auto found = std::ranges::find(windows_, id, &PageWindow::id);
+  return found != windows_.end() ? found->get() : nullptr;
+}
+
+PageFrame* ScriptRunner::OpenWindow(PageFrame& opener,
+                                    const NewWindowParams& params) {
+  // Chrome's pop-up blocker lets every window open in a Session that allows
+  // pop-ups, as the content setting does, and none else, as a Page has no
+  // user activation.
+  if (!start_.allow_popups) {
+    return nullptr;
+  }
+  PageWindow& opener_window = opener.page_window();
+  // A window with an opener is related to its opener's, after which Blink
+  // links it, and one with none, which Chrome's browser opens, as it does a
+  // credentialless document's, begins a browsing context group of its own.
+  const uint64_t group =
+      params.opener_suppressed ? groups_.NewGroup() : opener_window.group();
+  auto window = std::make_unique<PageWindow>(*this, NextFrameId(), group,
+                                             /*opened_by_dom=*/true);
+  PageWindow& opened = *window;
+  const auto after = std::ranges::find(windows_, &opener_window,
+                                       &std::unique_ptr<PageWindow>::get);
+  windows_.insert(after == windows_.end() ? after : std::next(after),
+                  std::move(window));
+  const v8::HandleScope handle_scope(isolate_);
+  opened.frame().StartWindow(start_.connection, opener, params);
+  return &opened.frame();
+}
+
+std::vector<Frame*> ScriptRunner::RelatedPages(const PageWindow& window) const {
+  const auto at = std::ranges::find(windows_, &window,
+                                    &std::unique_ptr<PageWindow>::get);
+  std::vector<Frame*> related;
+  if (at == windows_.end()) {
+    return related;
+  }
+  // The ring from the window after it, round to the one before it.
+  const size_t start = static_cast<size_t>(at - windows_.begin());
+  for (size_t step = 1; step < windows_.size(); ++step) {
+    const PageWindow& other = *windows_[(start + step) % windows_.size()];
+    if (other.group() == window.group() && !other.closing()) {
+      related.push_back(&other.frame());
+    }
+  }
+  return related;
+}
+
+bool ScriptRunner::HasRelatedWindow(const PageWindow& window,
+                                    uint64_t browsing_instance) const {
+  return std::ranges::any_of(
+      windows_, [&window, browsing_instance](const auto& other) {
+        return other.get() != &window &&
+               other->frame().browsing_instance() == browsing_instance;
+      });
+}
+
+void ScriptRunner::KeepLiveOriginAgentClusters() {
+  // The last browsing instance, which a commit may go into next, too.
+  std::set<uint64_t> live = {groups_.last_browsing_instance()};
+  for (const std::unique_ptr<PageWindow>& window : windows_) {
+    window->frame().CollectLiveBrowsingInstances(live);
+  }
+  groups_.origin_agent_clusters().KeepOnly(live);
+}
+
+void ScriptRunner::CloseWindow(PageWindow& window) {
+  const auto found = std::ranges::find(windows_, &window,
+                                       &std::unique_ptr<PageWindow>::get);
+  if (found == windows_.end()) {
+    return;
+  }
+  const uint64_t id = window.id();
+  window.frame().CloseWindow();
+  // Its frames go once the task ends, as a removed frame's do. What its
+  // scripts made of its windows stays, closed, with no frame.
+  const auto at =
+      std::ranges::find(windows_, &window, &std::unique_ptr<PageWindow>::get);
+  closed_windows_.insert(id);
+  removed_windows_.push_back(std::move(*at));
+  windows_.erase(at);
+  StorageController::Get().ReleaseSessionStorageNamespace(id);
+  TopLevelContextGoes(id);
+  sender_->SendWindowClosed(id);
+  KeepLiveOriginAgentClusters();
+}
+
+void ScriptRunner::RecordOriginAgentClusterRequest(
+    uint64_t window,
+    const GURL& url,
+    OriginAgentClusterValue requested) {
+  // The window whose frame tree the navigation is of, if it is still open.
+  if (PageWindow* const found = FindWindow(window)) {
+    found->frame().RecordOriginAgentClusterRequest(url, requested);
+  }
+}
+
+void ScriptRunner::RegisterOriginAgentClusterResponse(
+    const GURL& url,
+    OriginAgentClusterValue requested,
+    uint64_t browsing_instance) {
+  // Of no window's frame tree: the browsing instance names the record, which
+  // the Page's browsing context groups hold, so any window's frame can take
+  // it.
+  windows_.front()->frame().RegisterOriginAgentClusterResponse(
+      url, requested, browsing_instance);
 }
 
 void ScriptRunner::WillProcessTask(const base::PendingTask& pending_task,
@@ -245,19 +376,36 @@ void ScriptRunner::WillProcessTask(const base::PendingTask& pending_task,
 
 void ScriptRunner::DidProcessTask(const base::PendingTask& pending_task) {
   EndTask();
-  // No script runs now, so the frames that the task removed go.
+  // No script runs now, so the frames that the task removed go, and the
+  // windows that it closed.
   std::vector<std::unique_ptr<PageFrame>> removed;
   removed.swap(removed_frames_);
+  std::vector<std::unique_ptr<PageWindow>> closed;
+  closed.swap(removed_windows_);
 }
 
-void ScriptRunner::Evaluate(uint64_t call, std::string_view script) {
+void ScriptRunner::Evaluate(uint64_t call,
+                            uint64_t window,
+                            std::string_view script) {
   // Start() failed, and the Page is about to end.
   if (!started_) {
     send_.Run(EncodeEvaluated(FailureOf(call, "the Page did not start")));
     return;
   }
+  PageWindow* const found = FindWindow(window);
+  if (!found) {
+    // A window that has closed has no context, as one whose document went.
+    if (closed_windows_.contains(window)) {
+      settled_.push_back(FailureOf(call, std::string(kContextDestroyed)));
+      return;
+    }
+    refuse_.Run(base::StrCat({"an evaluation in window ",
+                              base::NumberToString(window),
+                              ", which the Page never opened"}));
+    return;
+  }
   const v8::HandleScope handle_scope(isolate_);
-  const v8::Local<v8::Context> context = frame_->context();
+  const v8::Local<v8::Context> context = found->frame().context();
   const v8::Context::Scope context_scope(context);
   std::optional<PageEvaluated> evaluated;
   v8::Local<v8::Value> result;
@@ -290,7 +438,8 @@ void ScriptRunner::Evaluate(uint64_t call, std::string_view script) {
     if (result->IsPromise()) {
       // The microtasks of the script have run, so what they settle has
       // settled.
-      evaluated = SettledResultOf(call, context, result.As<v8::Promise>());
+      evaluated =
+          SettledResultOf(call, window, context, result.As<v8::Promise>());
     } else {
       evaluated = ResultOf(call, context, result);
     }
@@ -308,8 +457,8 @@ void ScriptRunner::EndTask() {
   // As Blink's scheduler does after each task. Its end queues the report of
   // the promises left rejected with no handler, as every checkpoint's does.
   v8::MicrotasksScope::PerformCheckpoint(isolate_);
-  if (frame_) {
-    frame_->PauseStoredMicrotasks();
+  for (const std::unique_ptr<PageWindow>& window : windows_) {
+    window->frame().PauseStoredMicrotasks();
   }
   QueueRejectionReport();
   // Results wait for the reports queued before them.
@@ -404,8 +553,15 @@ void ScriptRunner::OnRestore(uint64_t number) {
 }
 
 void ScriptRunner::OnEvictDocument(uint64_t document) {
-  RunTask(base::BindOnce(&PageFrame::OnEvictDocument,
-                         base::Unretained(frame_.get()), document));
+  RunTask(base::BindOnce(
+      [](ScriptRunner* runner, uint64_t document) {
+        // The window whose back/forward cache keeps it, or waits to restore
+        // it: the others have no such document.
+        for (PageWindow* const window : runner->Windows()) {
+          window->frame().OnEvictDocument(document);
+        }
+      },
+      base::Unretained(this), document));
 }
 
 void ScriptRunner::OnPermissionsPolicy(PagePermissionsPolicy policy) {
@@ -420,7 +576,7 @@ void ScriptRunner::OnViolation(PageViolation violation) {
 
 void ScriptRunner::ReportViolation(const PageViolation& found) {
   // A document that has gone hears nothing.
-  PageFrame* const frame = frame_->FindFrameOfDocument(found.document);
+  PageFrame* const frame = FindFrameOfDocument(found.document);
   Window* const window = frame ? frame->DomWindow() : nullptr;
   if (!window || !window->HasContext()) {
     return;
@@ -450,9 +606,8 @@ void ScriptRunner::OnMixedContentFound(PageMixedContent found) {
 void ScriptRunner::ReportMixedContentFound(const PageMixedContent& found) {
   // A document that has gone hears nothing, nor does one that makes it mixed
   // content and has gone, whose frame's documents have gone with it.
-  PageFrame* const frame = frame_->FindFrameOfDocument(found.document);
-  PageFrame* const mixed =
-      frame_->FindFrameOfDocument(found.mixed_content_document);
+  PageFrame* const frame = FindFrameOfDocument(found.document);
+  PageFrame* const mixed = FindFrameOfDocument(found.mixed_content_document);
   Window* const window = frame ? frame->DomWindow() : nullptr;
   const Window* const mixed_window = mixed ? mixed->DomWindow() : nullptr;
   if (!window || !window->HasContext() || !mixed_window) {
@@ -523,6 +678,7 @@ PageEvaluated ScriptRunner::FailureOf(uint64_t call, std::string text) {
 
 std::optional<PageEvaluated> ScriptRunner::SettledResultOf(
     uint64_t call,
+    uint64_t window,
     v8::Local<v8::Context> context,
     v8::Local<v8::Promise> promise) {
   switch (promise->State()) {
@@ -535,7 +691,7 @@ std::optional<PageEvaluated> ScriptRunner::SettledResultOf(
           call, DescribeUncaught(isolate_, context, promise->Result(),
                                  kUncaughtInPromise, kMaxEvaluatedTextSize));
     case v8::Promise::kPending:
-      waiting_calls_.insert(call);
+      waiting_calls_.emplace(call, window);
       break;
   }
   // As V8's inspector waits for a promise that DevTools evaluates.

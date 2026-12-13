@@ -60,6 +60,8 @@ executable("mitto_page") {
   sources = [
     "begin_frame_source.cc",
     "begin_frame_source.h",
+    "browsing_context_groups.cc",
+    "browsing_context_groups.h",
     "chrome_object.cc",
     "chrome_object.h",
     "dedicated_worker_messaging_proxy.cc",
@@ -91,6 +93,8 @@ executable("mitto_page") {
     "page_scheduler.h",
     "page_storage_hosts.cc",
     "page_storage_hosts.h",
+    "page_window.cc",
+    "page_window.h",
     "resource_timing.cc",
     "resource_timing.h",
     "script_runner.cc",

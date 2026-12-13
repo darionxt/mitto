@@ -91,6 +91,9 @@ class StorageAreaImpl {
 
   // Starts the area loaded and empty, with nothing to read from a database.
   void InitializeAsEmpty();
+  // Starts the area loaded with a copy of what `source`, a loaded area,
+  // holds, as an area of a sessionStorage namespace's clone starts.
+  void InitializeAsCopyOf(const StorageAreaImpl& source);
 
   // A Page binds the area, and lets it go. Each Bind() has its Unbind().
   void Bind();

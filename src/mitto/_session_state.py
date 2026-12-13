@@ -63,6 +63,7 @@ class SessionState:
         cache: str | os.PathLike[str] | None,
         settings: PrivateSettings | None,
         storage: str | os.PathLike[str] | None = None,
+        allow_popups: bool = False,
     ) -> None:
         """Open a native Session and load any cookies, where Session() says what each argument means.
 
@@ -81,6 +82,8 @@ class SessionState:
         require_type("proxy", proxy, str | None, "text or None")
         require_path("cache", cache, or_none=True)
         require_path("_storage", storage, or_none=True)
+        require_type("_allow_popups", allow_popups, bool, "True or False")
+        self._allow_popups = allow_popups
         persona_data = load_persona(persona)
         self._timeout = to_timeout(timeout)
         # Before anything that needs closing exists, because this can raise. The working directory may change before the
@@ -190,6 +193,7 @@ class SessionState:
             media_devices=PageMediaDevices(
                 audio_input=machine.audio_input, video_input=machine.video_input, audio_output=machine.audio_output
             ),
+            allow_popups=self._allow_popups,
         )
 
     def _page_request_template(self, kind: RequestKind, *, with_body: bool = False) -> PageRequestTemplate:
