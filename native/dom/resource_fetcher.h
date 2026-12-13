@@ -4,6 +4,8 @@
 // Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
 // rights reserved.
 // Copyright (C) 2009 Torch Mobile Inc. http://www.torchmobile.com/
+// Copyright (C) 2006 Samuel Weinig (sam.weinig@gmail.com)
+// Copyright (C) 2004, 2005, 2006, 2007 Apple Inc. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -63,6 +65,7 @@
 // Upstream: third_party/blink/renderer/core/loader/preload_helper.cc
 // Upstream: third_party/blink/renderer/platform/loader/fetch/stale_revalidation_resource_client.cc
 // Upstream: third_party/blink/renderer/platform/loader/fetch/resource_loader.cc
+// Upstream: third_party/blink/renderer/core/loader/resource/image_resource.cc
 
 #ifndef MITTO_DOM_RESOURCE_FETCHER_H_
 #define MITTO_DOM_RESOURCE_FETCHER_H_

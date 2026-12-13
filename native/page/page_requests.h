@@ -231,6 +231,11 @@ class PageRequests {
   // entry the sizes of the body, and the Session's answer to the cancel gives
   // it none.
   void FailAndCancel(uint64_t number);
+  // Cancels request `number` as Cancel() does, as Blink's
+  // ImageResource::DecodeError() ends an image's load that still runs: its
+  // entry, added now, keeps the response's status and counts the body that
+  // has come to its client, as ResourceLoader::DidFinishLoading() gives it.
+  void FinishAndCancel(uint64_t number);
 
   // Lets keepalive request `number` go on without its client, which hears
   // nothing more of it, and without its document, which is going and adds no
@@ -335,6 +340,9 @@ class PageRequests {
     bool entry_only_if_failed = false;
     // Whether its entry counts none of the body (CountNoBodyInEntry()).
     bool counts_no_body = false;
+    // Whether FinishAndCancel() let it go, whose entry counts the body that
+    // had come to its client then.
+    bool finished_at_cancel = false;
     // When FailAndCancel() let it go, if it has: its response is an error's
     // then, as ThreadableLoader's DispatchDidFail() makes the type of a
     // resource's response, and its entry waits for the Session's end.

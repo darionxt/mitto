@@ -404,6 +404,10 @@ void FetchController::FailAndCancel() {
   Cancel();
 }
 
+void FetchController::FinishAndCancel() {
+  Cancel();
+}
+
 size_t FetchController::BodyRoom() const {
   return 0;
 }

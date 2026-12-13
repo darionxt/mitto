@@ -13,8 +13,8 @@ ended, also while the body was held, with the interface of the event that ended 
 image's naturalWidth while the body was held, how many requests reached the server, and how many of those the client
 cut off while the body was held. An image of image/png, which is not sniffed, a dedicated worker's own script, which is
 not either, and a module worker's import of a JavaScript type show what comes of a load whose head reaches the page at
-once: Blink fails a worker's script or module of 404 then, and lets its request go, so that the rest of the body never
-comes.
+once: Blink fails a worker's script or module of 404 then, and an image as soon as enough of its body has come to show
+that no decoder takes it, and lets its request go, so that the rest of the body never comes.
 """
 
 import json
@@ -36,6 +36,46 @@ _PNG = bytes.fromhex(
     "7a5eab3f0000000049454e44ae426082"
 )
 _TEXT = b"a text that is no image, of no more than a few bytes"
+# An ISO BMFF File Type Box of a 64-bit size whose major brand is AVIF's and whose compatible brands run past the first
+# half of the body, which crabbyavif reads while the box has come only in part, then a box of nothing: no image.
+_AVIF_LARGE_FTYP = (
+    (1).to_bytes(4, "big")
+    + b"ftyp"
+    + (16 + 8 + 4 * 40).to_bytes(8, "big")
+    + b"avif"
+    + bytes(4)
+    + b"mif1" * 40
+    + (100).to_bytes(4, "big")
+    + b"free"
+    + bytes(92)
+)
+
+
+def _box(kind: bytes, content: bytes) -> bytes:
+    """An ISO BMFF box of `kind` that holds `content`."""
+    return (8 + len(content)).to_bytes(4, "big") + kind + content
+
+
+# An AVIF's File Type Box longer than the 144 bytes that its signature reads, whose brands end in half of one, which
+# crabbyavif's parse of the whole file fails, then a MetaBox whose primary item's ispe gives a size of 4 by 3.
+_AVIF_PARTIAL_BRAND = _box(b"ftyp", b"avif" + bytes(4) + b"mif1" * 40 + b"av") + _box(
+    b"meta",
+    bytes(4)
+    + _box(b"pitm", bytes(4) + (1).to_bytes(2, "big"))
+    + _box(
+        b"iprp",
+        _box(b"ipco", _box(b"ispe", bytes(4) + (4).to_bytes(4, "big") + (3).to_bytes(4, "big")))
+        + _box(b"ipma", bytes(4) + (1).to_bytes(4, "big") + (1).to_bytes(2, "big") + bytes([1, 0x81])),
+    ),
+)
+# A multipart/x-mixed-replace stream of two parts of a PNG, as its boundary "b" splits it.
+_MULTIPART = (
+    b"--b\r\nContent-Type: image/png\r\n\r\n"
+    + _PNG
+    + b"\r\n--b\r\nContent-Type: image/png\r\n\r\n"
+    + _PNG
+    + b"\r\n--b--\r\n"
+)
 # A worker's script, which says that it ran.
 _WORKER = b"postMessage('ran');"
 # A module worker's own script, which imports the one that the case loads, at the path that _PAGE makes it of.
@@ -89,6 +129,10 @@ LOADS = [
     Load("image-png", "/i.png", "image", _PNG),
     Load("image-text", "/t.png", "image", _TEXT),
     Load("image-text-typed", "/t.png", "image", _TEXT, content_type="image/png"),
+    Load("image-avif-large-ftyp", "/a.avif", "image", _AVIF_LARGE_FTYP, content_type="image/avif"),
+    Load("image-avif-partial-brand", "/a.avif", "image", _AVIF_PARTIAL_BRAND, content_type="image/avif"),
+    # A stream without a boundary, which Blink does not split, so that its start fails it as any image's would.
+    Load("image-multipart-no-boundary", "/m.png", "image", _MULTIPART, content_type="multipart/x-mixed-replace"),
     Load("worker", "/w.js", "worker", _WORKER),
     # One of 404, which fails the worker as soon as its response comes, as the browser does not hold it back, where a
     # module of text/plain that a module worker's graph imports is held, as the worker's own loader asks for it.
@@ -97,10 +141,12 @@ LOADS = [
     Load("module-worker-import-404-typed", "/w.js", "module-worker", _WORKER, 404, content_type="text/javascript"),
 ]
 
-# Where a Page's loader waits for the end of the body before it does what Blink does once the head comes.
-_KNOWN_GAPS = {
-    "image-text-typed-held": "a Page's image fails to decode only once all of its body has come",
-}
+
+# The stream with its boundary, which Blink's MultipartImageResourceParser splits, handing the decoders only the parts,
+# so that the start of the body, which no decoder takes, fails nothing.
+MULTIPART_IMAGE = Load(
+    "image-multipart", "/m.png", "image", _MULTIPART, content_type="multipart/x-mixed-replace; boundary=b"
+)
 
 
 @dataclass(frozen=True)
@@ -125,11 +171,11 @@ def run_case(
     came of it.
 
     The page makes the image or worker. While the server holds the rest of the body, the test waits until the load has
-    ended, or for two seconds, past the second that Blink waits before it first decodes a loading image, then, for a
-    load that has ended, until the server sees the client close the connection, and lets the body go. It returns how
-    the load ended, also while the body was held, with the interface of the event that ended it and whether it was
-    cancelable, an image's naturalWidth while it was held, which is 1 once the first half has reached Blink, how many
-    requests reached the server, and how many of those the client cut off while the body was held.
+    ended, or for two seconds, then, for a load that has ended, until the server sees the client close the connection,
+    and lets the body go. It returns how the load ended, also while the body was held, with the interface of the event
+    that ended it and whether it was cancelable, an image's naturalWidth while it was held, which is 1 once the first
+    half has reached Blink, how many requests reached the server, and how many of those the client cut off while the
+    body was held.
     """
     hold = threading.Event()
     half_written = threading.Event()
@@ -197,18 +243,8 @@ def session(native_library: Any) -> Iterator[mitto.Session]:
         yield session
 
 
-@pytest.mark.parametrize(
-    "case",
-    [
-        pytest.param(case, id=case.id, marks=pytest.mark.xfail(reason=_KNOWN_GAPS[case.id], strict=True))
-        if case.id in _KNOWN_GAPS
-        else pytest.param(case, id=case.id)
-        for case in CASES
-    ],
-)
-def test_a_sniffed_response_reaches_the_page_when_chrome_lets_it(
-    session: mitto.Session, server: RecordingServer, case: Case
-) -> None:
+def _run_in_page(session: mitto.Session, server: RecordingServer, case: Case) -> dict[str, Any]:
+    """Run `case` against `server` in a Page of `session`, and return what came of it, as run_case() gives it."""
     pages: list[Any] = []
 
     def open_page(url: str) -> None:
@@ -218,9 +254,32 @@ def test_a_sniffed_response_reaches_the_page_when_chrome_lets_it(
         return pages[0].evaluate(script, timeout=TIMEOUT_SECONDS)
 
     try:
-        result = run_case(case, server, evaluate, open_page)
+        return run_case(case, server, evaluate, open_page)
     finally:
         for page in pages:
             page.close()
 
+
+@pytest.mark.parametrize("case", [pytest.param(case, id=case.id) for case in CASES])
+def test_a_sniffed_response_reaches_the_page_when_chrome_lets_it(
+    session: mitto.Session, server: RecordingServer, case: Case
+) -> None:
+    result = _run_in_page(session, server, case)
+
     assert result == json.loads(_RECORDED.read_text(encoding="utf-8"))["cases"][case.id]
+
+
+def test_a_multipart_image_is_not_failed_while_its_stream_still_comes(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    # As Chrome for Testing 157.0.8103.79 gave on the same page: the image has not ended while the rest of the stream is
+    # held, and its request goes on. Chrome then loads it with the last part, where a Page, which does not split the
+    # stream, breaks it once it has all come (docs/runtime.md, Images).
+    result = _run_in_page(session, server, Case(MULTIPART_IMAGE, "held"))
+
+    assert (result["ends_while_held"], result["width_while_held"], result["cut_off"], result["requests"]) == (
+        [None],
+        0,
+        0,
+        1,
+    )
