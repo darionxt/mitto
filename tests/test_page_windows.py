@@ -180,6 +180,25 @@ def test_a_popup_with_no_url_has_the_about_blank_it_opened_with(server: WindowsS
         assert popup.closed is False
 
 
+def test_a_popup_that_a_sandboxed_frame_opens_with_no_opener_and_no_url_is_in_its_sandbox(
+    server: WindowsServer, session: mitto.Session
+) -> None:
+    with _open_page(session, f"{server.url}/p") as page:
+        page.evaluate(
+            "const frame = document.createElement('iframe'); frame.sandbox = 'allow-scripts allow-popups';"
+            " frame.srcdoc = `<script>open('', '_blank', 'noopener')<\\/script>`; document.body.append(frame); undefined"
+        )
+        popup = page.wait_for_popup(timeout=TIMEOUT_SECONDS)
+
+        # A frame under it takes its sandbox, as the Session checks.
+        frames = popup.evaluate("document.body.append(document.createElement('iframe')); frames.length")
+        storage = popup.evaluate("try { sessionStorage; 'none' } catch (error) { error.message }")
+
+        assert frames == 1
+        assert storage.endswith("The document is sandboxed and lacks the 'allow-same-origin' flag.")
+        assert page.evaluate("1") == 1
+
+
 def test_a_popup_tells_of_its_navigations(server: WindowsServer, session: mitto.Session) -> None:
     with _open_page(session, f"{server.url}/p") as page:
         page.evaluate("open('/p?n=1'); undefined")

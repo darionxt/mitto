@@ -249,8 +249,9 @@ typedef struct MittoPageEvent {
   int32_t net_error;
   // NAVIGATED: the URL of the document, after any redirects, or the URL that
   // the navigation failed or ended at. NAVIGATION_STARTED: the URL that it
-  // goes to. URL_CHANGED: the document's new URL. In UTF-8 with a trailing
-  // NUL byte.
+  // goes to. URL_CHANGED: the document's new URL. WINDOW_OPENED: about:blank,
+  // the URL of the window's initial document. In UTF-8 with a trailing NUL
+  // byte.
   char* url;
   size_t url_size;
   // NAVIGATED with no net error: 1 if the Page's back/forward cache restored

@@ -741,6 +741,11 @@ void PageFrame::StartFrom(const PageConnection& connection,
       document.SetCookieJar(&runner_->cookie_jar());
       storage_->GiveTo(document);
     }
+  } else {
+    // A window with no opener has the sandbox that reaches it all the same,
+    // as Blink's CreateNewWindow() gives its page the flags of a sandboxed
+    // document that opens it.
+    window_->GetDocument().SetSandboxFlags(sandbox);
   }
   PageDocumentCommitted committed;
   committed.sandboxed_origin = IsOriginSandboxed(sandbox);

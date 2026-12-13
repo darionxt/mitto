@@ -276,10 +276,10 @@ PageFrame* ScriptRunner::OpenWindow(PageFrame& opener,
   }
   PageWindow& opener_window = opener.page_window();
   // A window with an opener is related to its opener's, after which Blink
-  // links it, and one with none, which Chrome's browser opens, begins a
-  // browsing context group of its own.
+  // links it, and one with none, which Chrome's browser opens, as it does a
+  // credentialless document's, begins a browsing context group of its own.
   const uint64_t group =
-      params.noopener ? groups_.NewGroup() : opener_window.group();
+      params.opener_suppressed ? groups_.NewGroup() : opener_window.group();
   auto window = std::make_unique<PageWindow>(*this, NextFrameId(), group,
                                              /*opened_by_dom=*/true);
   PageWindow& opened = *window;

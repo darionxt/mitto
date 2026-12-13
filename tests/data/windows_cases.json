@@ -456,11 +456,12 @@
     "popup origin A",
     "popup referrer A/p?c=credentialless&credentialless=1",
     "popup session opener",
-    "popup visibility visible"
+    "popup visibility visible",
+    "popup found a new window"
    ],
    "requests": [
     "A /p?credentialless=1 A/case?c=credentialless - same-origin navigate iframe - 1",
-    "A /popup?channel=1 A/p?c=credentialless&credentialless=1 - same-origin navigate document - 1"
+    "A /popup?channel=1&lookup=1 A/p?c=credentialless&credentialless=1 - same-origin navigate document - 1"
    ],
    "console": [
     "Permissions policy violation: unload is not allowed in this document."
@@ -476,11 +477,12 @@
     "popup origin A",
     "popup referrer A/p?c=credentialless%20noopener&credentialless=noopener",
     "popup session -",
-    "popup visibility visible"
+    "popup visibility visible",
+    "popup found a new window"
    ],
    "requests": [
     "A /p?credentialless=noopener A/case?c=credentialless%20noopener - same-origin navigate iframe - 1",
-    "A /popup?channel=1 A/p?c=credentialless%20noopener&credentialless=noopener - same-origin navigate document - 1"
+    "A /popup?channel=1&lookup=1 A/p?c=credentialless%20noopener&credentialless=noopener - same-origin navigate document - 1"
    ],
    "console": [
     "Permissions policy violation: unload is not allowed in this document."

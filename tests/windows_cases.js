@@ -58,8 +58,9 @@ const noteFacts = (who, seen) => {
 const popup = (origin = A, rest = '') => `${origin}/popup?c=${encodeURIComponent(C)}${rest}`;
 
 // A credentialless frame of the case's origin opens a window, with the features that `opens` names, which tells the case's
-// window what it sees through the origin's channel.
+// window what it sees through the origin's channel, and what the name of the case's window finds from there.
 const credentialless = async (opens) => {
+  name = 'main';
   sessionStorage.setItem('x', 'opener');
   const ready = said('ready');
   const frame = document.createElement('iframe');
@@ -67,7 +68,9 @@ const credentialless = async (opens) => {
   frame.src = `${A}/p?c=${encodeURIComponent(C)}&credentialless=${opens}`;
   document.body.append(frame);
   note('open gave', (await message('opened')).data.gave);
-  noteFacts('popup', (await ready).facts);
+  const seen = await ready;
+  noteFacts('popup', seen.facts);
+  note('popup found', seen.found);
   channel().close();
 };
 
@@ -383,7 +386,14 @@ const POPUP = async () => {
     frame.src = `${A}/p?find=1&c=${encodeURIComponent(C)}`;
     await new Promise((resolve) => { frame.onload = resolve; document.body.append(frame); });
   }
-  const seen = {kind: 'ready', facts: facts(), opened: grandchild};
+  // What the name of the case's window finds, which a window that it opens anew closes again.
+  let found;
+  if (query.get('lookup')) {
+    const w = open('', 'main');
+    found = w.location.pathname === '/case' ? 'the case window' : 'a new window';
+    if (w.location.pathname !== '/case') w.close();
+  }
+  const seen = {kind: 'ready', facts: facts(), opened: grandchild, found};
   if (query.get('channel')) channel().postMessage(seen);
   else opener.postMessage(seen, '*');
   if (query.get('self')) close();
@@ -392,7 +402,7 @@ const POPUP = async () => {
 // A plain window's page: a frame that finds the case's window by name, or a window that an opened window opened.
 const PLAIN = () => {
   if (query.get('credentialless')) {
-    const w = open(popup(A, '&channel=1'), 'named', query.get('credentialless') === 'noopener' ? 'noopener' : '');
+    const w = open(popup(A, '&channel=1&lookup=1'), 'named', query.get('credentialless') === 'noopener' ? 'noopener' : '');
     parent.postMessage({kind: 'opened', gave: w === null ? 'null' : 'a window'}, '*');
   }
   if (query.get('find')) window.findMain = () => open('', 'main') === parent.opener ? 'its opener' : 'another window';

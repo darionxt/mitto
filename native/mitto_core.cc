@@ -2593,7 +2593,8 @@ int32_t mitto_page_next_event(MittoPage* page,
   }
   if (next.type == MITTO_PAGE_EVENT_NAVIGATED ||
       next.type == MITTO_PAGE_EVENT_NAVIGATION_STARTED ||
-      next.type == MITTO_PAGE_EVENT_URL_CHANGED) {
+      next.type == MITTO_PAGE_EVENT_URL_CHANGED ||
+      next.type == MITTO_PAGE_EVENT_WINDOW_OPENED) {
     event->url = mitto::CopyToNewBuffer(next.url);
     event->url_size = next.url.size();
   }
