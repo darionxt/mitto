@@ -146,7 +146,8 @@ class WindowRecord:
         number: OWN_WINDOW for the Page's own window, or the number that the Popup's PageWindowOpened gave.
         navigated: How the navigation that opened the Page went, once its event has come, in the Page's own window.
         loaded: Whether a top-level document of the window has stopped loading as PageLoaded says: its window's load
-            event has been dispatched, or window.stop() or a dropped navigation ended its loading first.
+            event has been dispatched, or window.stop() or a dropped navigation ended its loading first. In a Popup,
+            only a document that its first navigation or a later one brought counts.
         stopped_loading: Whether a document stopped loading before it had loaded, with no new document to load after it:
             a navigation that it started ended with no document of its own, or the back/forward cache restored the
             document before it.
@@ -209,6 +210,11 @@ class WindowRecord:
             return
         if event.net_error == 0:
             self.document_url = event.url
+            # The document of a Popup's first navigation is the one that its loading is of, so what the documents
+            # before it did, such as one that a javascript: URL gave, counts no more.
+            if navigation is not None and navigation is self._first:
+                self.loaded = False
+                self.stopped_loading = False
             # A document that has not loaded before another takes its place never will.
             if self._loading is not None:
                 self._loading.done = True

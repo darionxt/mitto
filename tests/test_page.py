@@ -594,6 +594,20 @@ def test_a_page_record_sorts_the_events_of_each_window() -> None:
     assert record.load_outcome() is None
 
 
+def test_a_page_record_waits_for_the_document_of_a_popups_first_navigation_after_an_earlier_one_loaded() -> None:
+    record = PageRecord()
+    record.add(PageWindowOpened(1, "about:blank"))
+    (popup,) = record.popups
+    # A javascript: URL gave the Popup a document that loaded before its opener navigated it.
+    record.add(PageLoaded(window=1))
+    record.add(PageNavigationStarted("http://a.test/1", window=1))
+    record.add(PageNavigated("http://a.test/1", 200, 0, window=1))
+
+    assert record.popup_load_outcome(popup) is None
+    record.add(PageLoaded(window=1))
+    assert record.popup_load_outcome(popup) == PageNavigated("http://a.test/1", 200, 0, window=1)
+
+
 def test_a_page_record_gives_each_popup_once_and_forgets_one_that_closed() -> None:
     record = PageRecord()
     record.add(PageWindowOpened(1, "about:blank"))

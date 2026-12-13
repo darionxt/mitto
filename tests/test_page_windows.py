@@ -88,7 +88,7 @@ _PERSONA_CONSOLE = {"cross": ["Permissions policy violation: unload is not allow
 def test_a_window_that_a_page_opens_acts_as_chromes(server: WindowsServer, session: mitto.Session, case: str) -> None:
     expected = {**_RECORD[case], "console": _PERSONA_CONSOLE.get(case, _RECORD[case]["console"])}
 
-    with _open_page(session, f"{server.url}/case?c={urllib.parse.quote(case, safe='=')}") as page:
+    with _open_page(session, f"{server.url}/case?c={urllib.parse.quote(case, safe='=:')}") as page:
         log = server.wait_for_result(case, TIMEOUT_SECONDS)
         console = _until(
             lambda: [server.plain(message.text) for message in page.console_messages],

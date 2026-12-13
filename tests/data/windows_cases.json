@@ -261,6 +261,7 @@
   "blank": {
    "log": [
     "url about:blank",
+    "referrer A/case?c=blank",
     "ready state complete",
     "same origin true",
     "loaded body",
@@ -273,6 +274,7 @@
   "about:blank": {
    "log": [
     "url about:blank",
+    "referrer A/case?c=about:blank",
     "ready state complete",
     "name b",
     "ready state later complete"

@@ -54,6 +54,7 @@
 #include "net/base/registry_controlled_domains/registry_controlled_domain.h"
 #include "url/gurl.h"
 #include "url/origin.h"
+#include "url/url_constants.h"
 
 namespace mitto {
 
@@ -143,7 +144,7 @@ Window* Window::Open(const std::u16string& url,
   // which its initial about:blank commits at once.
   if (!url.empty() || result.new_window) {
     FrameLoadRequest request;
-    request.url = completed;
+    request.url = url.empty() ? GURL(url::kAboutBlankURL) : completed;
     request.reason = ClientNavigationReason::kNone;
     request.origin_window = entered;
     if (window_features.noreferrer) {

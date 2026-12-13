@@ -196,6 +196,7 @@ const CASES = {
   async 'blank'() {
     const w = open();
     note('url', w.location.href);
+    note('referrer', plain(w.document.referrer) || '-');
     note('ready state', w.document.readyState);
     note('same origin', w.origin === origin);
     note('loaded', w.document.body === null ? 'no body' : 'body');
@@ -208,6 +209,7 @@ const CASES = {
   async 'about:blank'() {
     const w = open('about:blank', 'b');
     note('url', w.location.href);
+    note('referrer', plain(w.document.referrer) || '-');
     note('ready state', w.document.readyState);
     note('name', w.name);
     w.addEventListener('load', () => note('load'));
