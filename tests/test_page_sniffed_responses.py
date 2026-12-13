@@ -9,9 +9,12 @@ it sniffs, such as one of text/plain, until net::SniffMimeType() has decided fro
 A local server stands for the page's origin and records each request, and in some cases holds the second half of the
 body until the test lets it go. tests/data/sniffed_responses_cases.json keeps what headless Chrome for Testing
 157.0.8103.79 gave for each case, each in a profile of its own, through the same server and scripts: how each load
-ended, also while the body was held, an image's naturalWidth while the body was held, and how many requests reached
-the server. An image of image/png, which is not sniffed, a dedicated worker's own script, which is not either, and a
-module worker's import of a JavaScript type show what comes of a load whose head reaches the page at once.
+ended, also while the body was held, with the interface of the event that ended it and whether it was cancelable, an
+image's naturalWidth while the body was held, how many requests reached the server, and how many of those the client
+cut off while the body was held. An image of image/png, which is not sniffed, a dedicated worker's own script, which is
+not either, and a module worker's import of a JavaScript type show what comes of a load whose head reaches the page at
+once: Blink fails a worker's script or module of 404 then, and lets its request go, so that the rest of the body never
+comes.
 """
 
 import json
@@ -40,25 +43,29 @@ _MODULE_WORKER_PATH = "/mw.js"
 
 # What the page runs a case with: add() makes an image, a dedicated worker or a module worker that imports a URL, and
 # keeps a promise of how its load ended, `load` or `error` for an image, `message` once a worker's script ran, or
-# `error`, in ends[] and loads[].
+# `error`, in ends[] and loads[], and the interface of the event that ended it and whether it was cancelable in events[].
 _PAGE = """<!doctype html><link rel=icon href='data:,'><script>
 window.ends = [];
+window.events = [];
 window.loads = [];
 window.images = [];
 window.add = (kind, url) => {
   const index = ends.push(null) - 1;
-  const end = (type) => ends[index] = type;
+  events.push(null);
+  const end = (event) => {
+    events[index] = [event.constructor.name, event.cancelable];
+    return ends[index] = event.type;
+  };
   if (kind !== 'image') {
     const worker = kind === 'worker' ? new Worker(url) : new Worker('/mw.js', {type: 'module'});
     loads.push(new Promise((resolve) => {
-      worker.onmessage = () => resolve(end('message'));
-      worker.onerror = () => resolve(end('error'));
+      worker.onmessage = worker.onerror = (event) => resolve(end(event));
     }));
   } else {
     const image = new Image();
     images[index] = image;
     loads.push(new Promise((resolve) => {
-      image.onload = image.onerror = (event) => resolve(end(event.type));
+      image.onload = image.onerror = (event) => resolve(end(event));
     }));
     image.src = url;
   }
@@ -84,7 +91,7 @@ LOADS = [
     Load("image-text-typed", "/t.png", "image", _TEXT, content_type="image/png"),
     Load("worker", "/w.js", "worker", _WORKER),
     # One of 404, which fails the worker as soon as its response comes, as the browser does not hold it back, where a
-    # module that a module worker's graph imports is held, as the worker's own loader asks for it.
+    # module of text/plain that a module worker's graph imports is held, as the worker's own loader asks for it.
     Load("worker-404", "/w.js", "worker", _WORKER, 404),
     Load("module-worker-import-404", "/w.js", "module-worker", _WORKER, 404),
     Load("module-worker-import-404-typed", "/w.js", "module-worker", _WORKER, 404, content_type="text/javascript"),
@@ -93,9 +100,6 @@ LOADS = [
 # Where a Page's loader waits for the end of the body before it does what Blink does once the head comes.
 _KNOWN_GAPS = {
     "image-text-typed-held": "a Page's image fails to decode only once all of its body has come",
-    "worker-404-held": "a Page fails a worker's script of a failing status only once all of its body has come",
-    "module-worker-import-404-typed-held": "a Page fails a worker's module of a failing status only once all of its "
-    "body has come",
 }
 
 
@@ -121,10 +125,11 @@ def run_case(
     came of it.
 
     The page makes the image or worker. While the server holds the rest of the body, the test waits until the load has
-    ended, or for two seconds, past the second that Blink waits before it first decodes a loading image, and lets the
-    body go. It returns how the load ended, also while the body was held, an
-    image's naturalWidth while it was held, which is 1 once the first half has reached Blink, and how many requests
-    reached the server.
+    ended, or for two seconds, past the second that Blink waits before it first decodes a loading image, then, for a
+    load that has ended, until the server sees the client close the connection, and lets the body go. It returns how
+    the load ended, also while the body was held, with the interface of the event that ended it and whether it was
+    cancelable, an image's naturalWidth while it was held, which is 1 once the first half has reached Blink, how many
+    requests reached the server, and how many of those the client cut off while the body was held.
     """
     hold = threading.Event()
     half_written = threading.Event()
@@ -132,7 +137,8 @@ def run_case(
     server.routes[case.load.path] = Route(
         case.load.body,
         case.load.status,
-        headers=[("Content-Type", case.load.content_type)],
+        # So that a client that lets the request go closes the connection, where it might read the rest to reuse it.
+        headers=[("Content-Type", case.load.content_type), *([("Connection", "close")] if held else [])],
         body_hold=hold if held else None,
         half_written=half_written,
     )
@@ -150,13 +156,26 @@ def run_case(
             result["ends_while_held"] = evaluate("ends.slice()")
             if case.load.kind == "image":
                 result["width_while_held"] = evaluate("images[0].naturalWidth")
+            ended = sum(end is not None for end in result["ends_while_held"])
+            with server.requested:
+                server.requested.wait_for(lambda: server.cut_off.count(case.load.path) >= ended, TIMEOUT_SECONDS)
     finally:
         hold.set()
     evaluate("Promise.all(loads).then(() => {})")
     result["ends"] = evaluate("ends.slice()")
+    result["events"] = evaluate("events.slice()")
+    result["entries"] = evaluate(_ENTRIES % json.dumps(case.load.path))
     result["requests"] = sum(requested == case.load.path for requested, _ in server.requests)
+    if held:
+        result["cut_off"] = server.cut_off.count(case.load.path)
     return result
 
+
+# The entries of the load's path in the page's Performance Timeline, a little after the loads have ended, as a worker
+# posts those of what it fetches through its creator's settings to its creator.
+_ENTRIES = """new Promise((resolve) => setTimeout(resolve, 300)).then(() =>
+  performance.getEntriesByType('resource').filter((e) => new URL(e.name).pathname === %s).map((e) =>
+    [e.initiatorType, e.transferSize, e.encodedBodySize, e.decodedBodySize, e.responseStatus]))"""
 
 _RECORDED = Path(__file__).parent / "data" / "sniffed_responses_cases.json"
 

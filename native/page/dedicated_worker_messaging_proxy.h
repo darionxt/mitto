@@ -2,6 +2,7 @@
 // Copyright 2015 The Chromium Authors
 // Copyright 2016 The Chromium Authors
 // Copyright 2018 The Chromium Authors
+// Copyright 2020 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -46,6 +47,7 @@
 // Upstream: third_party/blink/renderer/core/workers/dedicated_worker_object_proxy.cc
 // Upstream: third_party/blink/renderer/core/workers/threaded_messaging_proxy_base.cc
 // Upstream: content/browser/worker_host/worker_script_fetcher.cc
+// Upstream: third_party/blink/renderer/platform/loader/fetch/url_loader/worker_main_script_loader.cc
 
 #ifndef MITTO_PAGE_DEDICATED_WORKER_MESSAGING_PROXY_H_
 #define MITTO_PAGE_DEDICATED_WORKER_MESSAGING_PROXY_H_

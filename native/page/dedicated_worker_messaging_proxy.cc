@@ -2,6 +2,7 @@
 // Copyright 2017 The Chromium Authors
 // Copyright 2016 The Chromium Authors
 // Copyright 2018 The Chromium Authors
+// Copyright 2020 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -420,6 +421,16 @@ void DedicatedWorkerMessagingProxy::OnResponseStarted(
   started.request = script_request_;
   StartThread(std::move(started));
   GiveOutsideContentSecurityPolicies();
+  // WorkerMainScriptLoader::Start(): once the thread has started, a status
+  // that is not 2xx fails the script before any of its body, and the loader
+  // lets the request go, so that no more of the body comes, and adds no
+  // entry. Its MIME type waits for the body's end, as
+  // WorkerClassicScriptLoader checks it only then.
+  if (response.status < 200 || response.status > 299) {
+    script_requested_ = false;
+    creator_.requests->Cancel(script_request_);
+    thread_->RunClassicScript(std::move(response_));
+  }
 }
 
 void DedicatedWorkerMessagingProxy::GiveOutsideContentSecurityPolicies() {
