@@ -250,6 +250,7 @@ class PageFrame final : public NavigationClient, public Frame {
   void DidCommitSameDocumentNavigation(const HistoryItem& item,
                                        FrameLoadType type) override;
   void DidUpdateCurrentHistoryItem(const HistoryItem& item) override;
+  void DidChangeProtectUrlInNavigationApi(bool protect) override;
   HistoryCounts GetHistoryCounts() const override;
   void NavigateBackForward(int offset) override;
   void NavigateToNavigationApiKey(const std::u16string& key) override;

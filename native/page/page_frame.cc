@@ -2923,6 +2923,13 @@ void PageFrame::DidUpdateCurrentHistoryItem(const HistoryItem& item) {
   }
 }
 
+void PageFrame::DidChangeProtectUrlInNavigationApi(bool protect) {
+  if (leaving_ == Leaving::kUnloads) {
+    return;
+  }
+  history().SetCurrentProtectUrl(parent_ ? id_ : 0, protect);
+}
+
 HistoryCounts PageFrame::GetHistoryCounts() const {
   // The joint session history's, for every frame of the tab, as each of
   // Blink's frames reads its WebView's.

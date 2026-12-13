@@ -454,6 +454,17 @@ void SessionHistory::DidCommitSameDocumentNavigation(
   }
 }
 
+void SessionHistory::SetCurrentProtectUrl(uint64_t frame_id, bool protect) {
+  Node& root = entries_[current_].root;
+  Node* const node = frame_id == 0 ? &root : FindNode(root, frame_id);
+  if (!node || !node->entry) {
+    return;
+  }
+  HistoryItem item = node->entry->item();
+  item.protect_url_in_navigation_api = protect;
+  node->entry->set_item(item);
+}
+
 void SessionHistory::UpdateCurrentItem(const HistoryItem& item) {
   FrameNavigationEntry& entry = *entries_[current_].root.entry;
   if (IsOfItem(entry, item)) {

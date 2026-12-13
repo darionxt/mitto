@@ -315,6 +315,11 @@ class SessionHistory final {
       uint64_t record,
       PageReferrerPolicy referrer_policy,
       std::optional<size_t> traversed_index = std::nullopt);
+  // Whether frame `frame_id`'s entry in the current entry, the top-level
+  // one's for 0, keeps its URL from other documents' Navigation API entries,
+  // as NavigationControllerImpl::DidChangeReferrerPolicy() sets it whatever
+  // item the entry is of.
+  void SetCurrentProtectUrl(uint64_t frame_id, bool protect);
   // The item that the top-level document is at changed in place: the
   // current entry's takes it, if it is of the same item and document, as
   // UpdateStateForFrame() drops it otherwise.

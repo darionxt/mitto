@@ -2441,6 +2441,30 @@ def test_a_traversal_compares_each_frame_s_entry_with_the_document_that_it_shows
         )
 
 
+def _a_frame_s_referrer_policy_beside_another_entry(evaluate: Evaluate, server: RecordingServer) -> list[Any]:
+    """F's document, at /f1 while the history is at /f2 /g1 once the older traversal has answered first, takes the
+    referrer policy no-referrer from a meta element, and F goes to /f3. Returns the paths of F's Navigation API
+    entries, null for one whose URL is hidden."""
+    _a_later_traversal_beside_a_waiting_one(evaluate, server, "F")
+    evaluate(
+        "(() => { const meta = F.contentDocument.createElement('meta'); meta.name = 'referrer';"
+        " meta.content = 'no-referrer'; F.contentDocument.head.append(meta); return 0; })()"
+    )
+    evaluate(f"F.contentWindow.location.href = '/f3'; settled(4, {_LOAD_WAIT_MS})")
+    return evaluate("F.contentWindow.navigation.entries().map((entry) => entry.url && new URL(entry.url).pathname)")
+
+
+def test_a_frame_s_referrer_policy_hides_the_url_of_its_entry_where_the_history_is(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    # The policy hides the URL of F's entry in the entry that the history is at, /f2's, as Chrome's
+    # NavigationControllerImpl::DidChangeReferrerPolicy() sets it on the frame's entry in the last committed entry,
+    # whatever item that is of, and F's entry of /f1 keeps its URL, as Chrome for Testing 157 does.
+    url = _frame_pages(server)
+    with _open_page(session, url) as page:
+        assert _a_frame_s_referrer_policy_beside_another_entry(page.evaluate, server) == ["/f0", "/f1", None, "/f3"]
+
+
 def _a_traversal_of_a_frame_beside_a_failed_one(evaluate: Evaluate, server: RecordingServer) -> list[Any]:
     """F's traversal back to /f1 fails beside G's to /g0, and then the page goes forward to the entry of /f1 /g1, where
     only G's entry differs. Returns the frames' paths, history.length, the index of the entry where the history ends,
