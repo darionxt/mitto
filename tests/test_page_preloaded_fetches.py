@@ -122,6 +122,9 @@ def session(native_library: Any) -> Iterator[mitto.Session]:
         yield session
 
 
+# The two seconds that the page waits while the body is held are the wall clock's, which other tests beside it would
+# hold up.
+@pytest.mark.alone
 @pytest.mark.parametrize("case", [pytest.param(case, id=case.id) for case in CASES])
 def test_a_fetch_that_takes_a_preload_resolves_when_chrome_lets_it(
     session: mitto.Session, server: RecordingServer, case: Case
