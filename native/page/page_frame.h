@@ -450,8 +450,14 @@ class PageFrame final : public NavigationClient, public Frame {
   // and that of each first document that one of them shows, whose entry may
   // name it yet.
   void CollectTraversalRecords(std::set<uint64_t>& records) const;
-  // Cancels the traversals of this frame and of its frames that wait.
-  void CancelFrameTraversals();
+  // NavigateToExistingPendingEntry() for a traversal to the entry that the
+  // history is at: discards the pending entry and stops every frame's
+  // loading. Called on the top-level frame.
+  void StopLoadingForTraversal();
+  // FrameTreeNode::StopLoading() for this frame and its frames: ends each
+  // one's navigation that has not committed, but for one that began after
+  // the page asked for the running traversal.
+  void ResetNavigations();
   // Gives this frame, and each frame above it, an entry in the current entry
   // where it has none yet, from its document's current item, such as the
   // about:blank of a frame that holds a frame.

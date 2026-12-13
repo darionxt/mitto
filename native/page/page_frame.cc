@@ -3108,6 +3108,16 @@ void PageFrame::GoToEntry(uint64_t entry_id,
     }
     return;
   }
+  // NavigateToExistingPendingEntry(): a traversal to the entry that the
+  // history is at navigates nothing, and stops every frame's loading, as
+  // FrameTree::StopLoading() does (tests/test_page_history.py).
+  if (*index == static_cast<size_t>(history().Counts().index)) {
+    StopLoadingForTraversal();
+    if (key && asker) {
+      asker->CancelTraverseTo(*key);
+    }
+    return;
+  }
   // A frame that its sandbox held to itself and the frames under it as it
   // asked still is: the traversal goes nowhere once the frame has gone, or
   // once it would navigate outside the frame, as after its parent made an
@@ -3120,11 +3130,13 @@ void PageFrame::GoToEntry(uint64_t entry_id,
     }
     return;
   }
-  // It takes the place of a frame's traversal that waits, as Chrome's
-  // controller discards the pending entry that it was for.
-  for (const std::unique_ptr<PageFrame>& child : children_) {
-    child->CancelFrameTraversals();
-  }
+  // Chrome's controller discards the pending entry, and with it the frames'
+  // traversals that wait for the top-level document's commit, while a frame's
+  // traversal that waits for its response or its commit goes on, and moves
+  // the history to its own entry as it commits, but for a frame that this
+  // traversal navigates (BeginFrameTraversal()). Those of the frames under a
+  // frame that goes to another document go as its document commits, as
+  // FindFramesToNavigate() does not look below that frame.
   DropDeferredFrameTraversals(std::nullopt);
   const base::AutoReset<std::optional<size_t>> committing(
       &committing_traversal_index_, *index);
@@ -3364,15 +3376,25 @@ bool PageFrame::BeginFrameTraversal(scoped_refptr<FrameNavigationEntry> entry,
     }
     // FrameTreeNode::TakeNavigationRequest(): the traversal's navigation,
     // within the document too, takes the place of the frame's own that has
-    // not committed, which it resets with ERR_ABORTED, if that began before
-    // the page asked for the traversal.
-    if (navigation_began_at_ask_ < Top().running_traversal_ask_ &&
-        (HasProvisionalNavigation() || Traverses())) {
+    // not committed, which it resets with ERR_ABORTED: a traversal, which an
+    // earlier ask started, and any other if it began before the page asked
+    // for this traversal.
+    if (Traverses() ||
+        (navigation_began_at_ask_ < Top().running_traversal_ask_ &&
+         HasProvisionalNavigation())) {
       CancelProvisionalNavigation();
       CheckParentLoadSoon();
     }
     CommitSameDocumentHistoryNavigation(window, target);
     return true;
+  }
+  // FrameTreeNode::TakeNavigationRequest(): the traversal's navigation to
+  // another document takes the place of the frame's traversal that waits as
+  // the controller makes it, before the beforeunload listeners run, also
+  // where it goes nowhere below.
+  if (Traverses()) {
+    CancelProvisionalNavigation();
+    CheckParentLoadSoon();
   }
   // A srcdoc's, which Chrome's browser loads from the iframe's srcdoc as it is
   // now, with the policies that the parent and the csp attribute give it now,
@@ -3695,16 +3717,35 @@ void PageFrame::EnsureHistoryNode() {
   }
 }
 
-void PageFrame::CancelFrameTraversals() {
-  // Also an about:blank's or a srcdoc's, which waits for the Session's answer
-  // or for its task.
-  if (traversal_item_ || (pending_local_navigation_ &&
-                          pending_local_navigation_->traversal_item)) {
+void PageFrame::StopLoadingForTraversal() {
+  CHECK(!parent_);
+  // DiscardNonCommittedEntries(): the pending entry goes, with the frames'
+  // traversals that wait for the top-level document's commit.
+  history().SetPendingIndex(std::nullopt);
+  DropDeferredFrameTraversals(std::nullopt);
+  // FrameTreeNode::StopLoading() for each frame, then the top-level frame's
+  // renderer stops as window.stop() stops it, with the frames in its process:
+  // their documents' loading, their navigations that Blink's FrameLoader
+  // starts, and the Navigation API's navigations, which end with
+  // navigateerror, the frames' traversals too.
+  ResetNavigations();
+  StopAllLoaders(/*reopens=*/false);
+}
+
+void PageFrame::ResetNavigations() {
+  // The frame's navigation that has not committed ends with ERR_ABORTED, as
+  // FrameTreeNode::StopLoading() resets its request: a traversal, an
+  // about:blank's or a srcdoc's that waits for the Session's answer or for
+  // its task too, but for one that began after the page asked for the
+  // traversal, which Chrome's browser has not heard of yet.
+  if (Traverses() ||
+      (navigation_began_at_ask_ < Top().running_traversal_ask_ &&
+       HasProvisionalNavigation())) {
     CancelProvisionalNavigation();
     CheckParentLoadSoon();
   }
   for (const std::unique_ptr<PageFrame>& child : children_) {
-    child->CancelFrameTraversals();
+    child->ResetNavigations();
   }
 }
 
