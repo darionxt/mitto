@@ -22,10 +22,18 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
-// What window.open()'s features ask of the window that it opens, and the
-// checks that Blink makes of a new window before it asks its browser for one.
+// Copyright 2012 The Chromium Authors
+// Copyright 2013 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// What window.open()'s features ask of the window that it opens, the checks
+// that Blink makes of a new window before it asks its browser for one, and the
+// load that Chrome's browser starts in a new window with no opener.
 //
 // Upstream: third_party/blink/renderer/core/page/create_window.cc
+// Upstream: content/browser/web_contents/web_contents_impl.cc
+// Upstream: content/renderer/render_frame_impl.cc
 
 #ifndef MITTO_DOM_CREATE_WINDOW_H_
 #define MITTO_DOM_CREATE_WINDOW_H_
@@ -38,6 +46,8 @@
 namespace mitto {
 
 class Frame;
+class Window;
+struct FrameLoadRequest;
 
 // WebWindowFeatures: what of window.open()'s features a Page keeps. Its size
 // and place, which Blink keeps too, are the Machine's window's in every
@@ -71,6 +81,13 @@ Frame* CreateNewWindow(Frame& opener_frame,
                        std::u16string_view name,
                        const WindowFeatures& features,
                        WindowContainerType container_type);
+
+// WebContentsImpl::CreateNewWindow(): what Chrome's browser does at once with
+// a new window that has no opener, which the opener's renderer cannot reach:
+// it loads `request` in `window`, the window's top-level one, but about:blank
+// for a javascript: URL, which RenderFrameImpl::CreateNewWindow() sends the
+// browser as about:blank, with no body.
+void LoadWindowWithNoOpener(Window& window, const FrameLoadRequest& request);
 
 }  // namespace mitto
 

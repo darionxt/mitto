@@ -150,7 +150,11 @@ Window* Window::Open(const std::u16string& url,
     if (window_features.noreferrer) {
       request.referrer_policy = FetchReferrerPolicy::kNoReferrer;
     }
-    Navigate(*opened, request, FrameLoadType::kStandard);
+    if (result.new_window && !result.frame->Opener()) {
+      LoadWindowWithNoOpener(*opened, request);
+    } else {
+      Navigate(*opened, request, FrameLoadType::kStandard);
+    }
   }
   Frame* const frame = result.frame;
   if (IsKeyword(target) || !frame) {

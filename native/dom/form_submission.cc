@@ -40,6 +40,7 @@
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/content_security_policy.h"
+#include "mitto/dom/create_window.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/event.h"
@@ -48,6 +49,7 @@
 #include "mitto/dom/form_data_encoder.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/frame_navigation.h"
+#include "mitto/dom/html_anchor_element.h"
 #include "mitto/dom/html_form_control_element.h"
 #include "mitto/dom/html_form_element.h"
 #include "mitto/dom/html_parser_idioms.h"
@@ -323,11 +325,6 @@ FormSubmission* FormSubmission::Create(HTMLFormElement& form,
                                      ? static_cast<Element*>(submit_button)
                                      : static_cast<Element*>(&form);
   frame_request.origin_window = origin_window;
-  // A `rel` of noreferrer leaves the navigation's referrer as the document's
-  // policy makes it, Referer and Origin both: Blink's Create() calls
-  // SetNoReferrer() on the FrameLoadRequest that finds the target, and
-  // Navigate() makes a new one from the ResourceRequest that it kept, so
-  // Chrome 157 sends them. Its noopener finds a frame as any target does.
   // GetEffectiveTarget(): the target, else, or for an empty one, the
   // document's base target.
   std::u16string target_or_base_target;
@@ -338,20 +335,43 @@ FormSubmission* FormSubmission::Create(HTMLFormElement& form,
   }
   target_or_base_target =
       CleanNavigationTarget(std::move(target_or_base_target));
+  // The form's rel, as a link's. Its noreferrer holds for a new window alone:
+  // for a frame that is there, Navigate() makes a new FrameLoadRequest from
+  // the ResourceRequest that Create() kept, with the referrer that the
+  // document's policy makes, so Chrome 157 sends Referer and Origin.
+  const WindowFeatures features =
+      RelWindowFeatures(form, target_or_base_target);
 
   // FindOrCreateFrameForNavigation(): a policy of another tab or window lets
   // the user's action override any target, and the form's own frame asks for
   // it. Otherwise any name of no frame, _blank among them, opens a new
   // window, which Chrome's pop-up blocker refuses to a submission that the
-  // user did not start, and then nothing navigates. The Page program's own
-  // window has no frame, and names itself alone.
+  // user did not start, unless the Session allows pop-ups, and then nothing
+  // navigates. The Page program's own window has no frame, and names itself
+  // alone.
   Window* target_window = origin_window;
   if (navigation_policy == NavigationPolicy::kCurrentTab) {
     if (Frame* const frame = origin_window->GetFrame()) {
-      Frame* const found =
-          FindFrameForNavigation(*frame, target_or_base_target, action_url,
-                                 WindowContainerType::kNormal);
-      target_window = found ? found->DomWindow() : nullptr;
+      const FrameForNavigation found = FindOrCreateFrameForNavigation(
+          *frame, target_or_base_target, action_url, features,
+          WindowContainerType::kNormal);
+      target_window = found.frame ? found.frame->DomWindow() : nullptr;
+      // WebContentsImpl::CreateNewWindow(): a new window with no opener,
+      // which the form's renderer cannot reach, Chrome's browser loads at
+      // once, with the form's method and body and the referrer of the request
+      // that found it, but no place in a script, as LoadURLWithParams() has
+      // none, before the form's frame checks its sandbox, and the submission
+      // has no frame to navigate.
+      if (found.new_window && !found.frame->Opener()) {
+        FrameLoadRequest load = frame_request;
+        load.post_body = post_body;
+        load.post_content_type = post_content_type;
+        if (features.noreferrer) {
+          load.referrer_policy = FetchReferrerPolicy::kNoReferrer;
+        }
+        LoadWindowWithNoOpener(*target_window, load);
+        target_window = nullptr;
+      }
     } else if (!target_or_base_target.empty() &&
                !base::EqualsCaseInsensitiveASCII(target_or_base_target,
                                                  u"_self") &&

@@ -48,6 +48,7 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_html_anchor_element.h"
 #include "mitto/dom/blob_url_registry.h"
+#include "mitto/dom/create_window.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/fetcher.h"
@@ -62,6 +63,7 @@
 #include "mitto/dom/resolved_url.h"
 #include "mitto/dom/window.h"
 #include "mitto/header_rules.h"
+#include "net/base/registry_controlled_domains/registry_controlled_domain.h"
 #include "url/gurl.h"
 #include "url/origin.h"
 #include "url/url_constants.h"
@@ -210,16 +212,48 @@ const std::u16string* BaseTarget(Document& document) {
   return nullptr;
 }
 
-// AnchorElementUtils::HasRel(): whether the link's rel has `token`.
-bool HasRel(const Element& link, std::u16string_view token) {
-  const std::u16string* const rel = link.FindAttribute(u"rel");
+// AnchorElementUtils::ParseRelAttribute(): whether the rel of a link has
+// `token`, in any case, or that of a form, whose HTMLFormElement asks its
+// relList, in exactly that case.
+bool HasRel(const Element& element, std::u16string_view token) {
+  const std::u16string* const rel = element.FindAttribute(u"rel");
+  const bool exact = element.IsHTMLElement() && element.LocalName() == u"form";
   return rel &&
          std::ranges::any_of(
              base::SplitStringPiece(*rel, u" \t\n\f\r", base::KEEP_WHITESPACE,
                                     base::SPLIT_WANT_NONEMPTY),
              [&](std::u16string_view relation) {
-               return base::EqualsCaseInsensitiveASCII(relation, token);
+               return exact ? relation == token
+                            : base::EqualsCaseInsensitiveASCII(relation, token);
              });
+}
+
+// Whether `a` and `b` are of one site, as BlinkSchemefulSite compares them.
+bool IsSameSite(const url::Origin& a, const url::Origin& b) {
+  return a.IsSameOriginWith(b) ||
+         (!a.opaque() && !b.opaque() && a.scheme() == b.scheme() &&
+          net::registry_controlled_domains::SameDomainOrHost(
+              a, b,
+              net::registry_controlled_domains::INCLUDE_PRIVATE_REGISTRIES));
+}
+
+// EnforceBlobUrlNoopenerIfNeeded(): whether a link of `window`, in `frame`,
+// to `url` takes no opener: one to a blob: URL of another site than the
+// top-level site of the document's storage key, which is the top-level
+// frame's, or, for a credentialless document's key, which has a nonce, the
+// document's own, as Window::StorageKey() keys it.
+bool BlobUrlTakesNoOpener(const GURL& url, const Window& window, Frame& frame) {
+  if (!url.SchemeIsBlob()) {
+    return false;
+  }
+  const Window* const top = frame.Top().DomWindow();
+  const Window& keyed =
+      !top || (top != &window &&
+               window.GetDocument().InCredentiallessPartition())
+          ? window
+          : *top;
+  return !IsSameSite(BlobUrlRegistry::Get().OriginOf(url),
+                     keyed.GetSecurityOrigin());
 }
 
 // A ping's type, the line that says where the link goes, and its body.
@@ -321,6 +355,16 @@ void SendLinkAuditPing(Window& window,
 
 }  // namespace
 
+WindowFeatures RelWindowFeatures(const Element& element,
+                                 std::u16string_view target) {
+  WindowFeatures features;
+  features.noreferrer = HasRel(element, u"noreferrer");
+  features.noopener = features.noreferrer || HasRel(element, u"noopener") ||
+                      (base::EqualsCaseInsensitiveASCII(target, u"_blank") &&
+                       !HasRel(element, u"opener"));
+  return features;
+}
+
 void SendLinkPings(const Element& link,
                    Window& window,
                    const std::string& destination) {
@@ -392,20 +436,27 @@ void FollowLink(Element& link,
     return;
   }
   // FrameLoadRequest::CleanNavigationTarget(): a target that may hold markup
-  // left open is a new window's. FindFrameForNavigation() looks for it, and
-  // any name of no frame, _blank among them, opens a new window, which
-  // Chrome's pop-up blocker refuses to a click that the user did not make,
-  // and then nothing navigates. The Page program's own window has no frame,
-  // and names itself alone.
+  // left open is a new window's. FindOrCreateFrameForNavigation() looks for
+  // it, and any name of no frame, _blank among them, opens a new window, as
+  // the link's rel asks, which Chrome's pop-up blocker refuses to a click that
+  // the user did not make, unless the Session allows pop-ups, and then nothing
+  // navigates. The Page program's own window has no frame, and names itself
+  // alone.
   if (target.find_first_of(u"\n\r\t") != std::u16string::npos &&
       target.find(u'<') != std::u16string::npos) {
     target = u"_blank";
   }
+  WindowFeatures features = RelWindowFeatures(link, target);
   Window* navigated = window;
+  bool without_opener = false;
   if (Frame* const frame = window->GetFrame()) {
-    Frame* const found = FindFrameForNavigation(*frame, target, url,
-                                                WindowContainerType::kNormal);
-    navigated = found ? found->DomWindow() : nullptr;
+    if (BlobUrlTakesNoOpener(url, *window, *frame)) {
+      features.noopener = true;
+    }
+    const FrameForNavigation found = FindOrCreateFrameForNavigation(
+        *frame, target, url, features, WindowContainerType::kNormal);
+    navigated = found.frame ? found.frame->DomWindow() : nullptr;
+    without_opener = found.new_window && !found.frame->Opener();
   } else if (!target.empty() &&
              !base::EqualsCaseInsensitiveASCII(target, u"_self") &&
              !base::EqualsCaseInsensitiveASCII(target, u"_top") &&
@@ -420,9 +471,14 @@ void FollowLink(Element& link,
   request.reason = ClientNavigationReason::kAnchorClick;
   request.source_element = &link;
   request.origin_window = window;
-  // AnchorElementUtils::HandleRelAttribute().
-  if (HasRel(link, u"noreferrer")) {
+  // AnchorElementUtils::HandleRelAttribute(): noreferrer sends no referrer to
+  // whichever frame the link navigates.
+  if (features.noreferrer) {
     request.referrer_policy = FetchReferrerPolicy::kNoReferrer;
+  }
+  if (without_opener) {
+    LoadWindowWithNoOpener(*navigated, request);
+    return;
   }
   Navigate(*navigated, request, FrameLoadType::kStandard);
 }

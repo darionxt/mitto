@@ -467,26 +467,6 @@ bool MayOpenWindow(Frame& opener_frame, const GURL& url) {
   return true;
 }
 
-Frame* FindFrameForNavigation(Frame& source,
-                              std::u16string_view name,
-                              const GURL& url,
-                              WindowContainerType container_type) {
-  if (Frame* const frame = FindFrame(source, name, url)) {
-    return CanNavigate(source, *frame, url) ? frame : nullptr;
-  }
-  if (!MayOpenWindow(source, url)) {
-    return nullptr;
-  }
-  // ChromeContentBrowserClient::CanCreateWindow(): Chrome opens no
-  // background window for a page, and its pop-up blocker refuses any other
-  // window that no user activation lets open, which a Page never has. A link
-  // or a form opens no window yet, a Known Gap, whatever the Session allows.
-  if (container_type != WindowContainerType::kBackground) {
-    source.AddBlockedPopup();
-  }
-  return nullptr;
-}
-
 FrameForNavigation FindOrCreateFrameForNavigation(
     Frame& source,
     std::u16string_view name,

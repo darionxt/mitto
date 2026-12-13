@@ -22,7 +22,14 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
+// Copyright 2012 The Chromium Authors
+// Copyright 2013 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // Upstream: third_party/blink/renderer/core/page/create_window.cc
+// Upstream: content/browser/web_contents/web_contents_impl.cc
+// Upstream: content/renderer/render_frame_impl.cc
 
 #include "mitto/dom/create_window.h"
 
@@ -35,8 +42,10 @@
 #include "base/strings/string_util.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/frame.h"
+#include "mitto/dom/frame_loader.h"
 #include "mitto/dom/sandbox_flags.h"
 #include "mitto/dom/window.h"
+#include "url/url_constants.h"
 
 namespace mitto {
 
@@ -224,6 +233,18 @@ Frame* CreateNewWindow(Frame& opener_frame,
     opener_frame.AddBlockedPopup();
   }
   return frame;
+}
+
+void LoadWindowWithNoOpener(Window& window, const FrameLoadRequest& request) {
+  if (!request.url.SchemeIs(url::kJavaScriptScheme)) {
+    Navigate(window, request, FrameLoadType::kStandard);
+    return;
+  }
+  FrameLoadRequest blank = request;
+  blank.url = GURL(url::kAboutBlankURL);
+  blank.post_body.reset();
+  blank.post_content_type.clear();
+  Navigate(window, blank, FrameLoadType::kStandard);
 }
 
 }  // namespace mitto
