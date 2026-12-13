@@ -218,6 +218,15 @@ class PageRequests {
   void Cancel(uint64_t number);
   // The same for every request that has a client, as when a worker ends.
   void CancelAll();
+  // Cancels request `number` as Blink's ThreadableLoader::Cancel() lets a
+  // fetch() or an XMLHttpRequest go: its client hears nothing more of it, and
+  // its response counts as an error's in its entry. Blink's resource, which
+  // has lost its last client, cancels its loader only from a later task
+  // (ResourceLoader::ScheduleCancel()), so the entry waits for the Session's
+  // end: one that the Session sent before the cancel reached it gives the
+  // entry the sizes of the body, and the Session's answer to the cancel gives
+  // it none.
+  void FailAndCancel(uint64_t number);
 
   // Lets keepalive request `number` go on without its client, which hears
   // nothing more of it, and without its document, which is going and adds no
@@ -275,7 +284,8 @@ class PageRequests {
   // Page may have let it go.
   bool IsOpen(uint64_t number) const { return open_.contains(number); }
   // Cancels each request of `context`, as when the back/forward cache drops
-  // its window, which hears nothing more of them.
+  // its window, which hears nothing more of them, and lets go of the entries
+  // that wait for the Session's ends (FailAndCancel()).
   void CancelAllOf(const ExecutionContext& context);
 
   // What the Session sends.
@@ -321,7 +331,16 @@ class PageRequests {
     bool entry_only_if_failed = false;
     // Whether its entry counts none of the body (CountNoBodyInEntry()).
     bool counts_no_body = false;
+    // When FailAndCancel() let it go, if it has: its response is an error's
+    // then, as ThreadableLoader's DispatchDidFail() makes the type of a
+    // resource's response, and its entry waits for the Session's end.
+    base::TimeTicks cancelled;
     std::optional<PageResponseStarted> response;
+    // The response that came once FailAndCancel() had let it go, which the
+    // entry shows only if the Session's end says that the load completed
+    // before the cancel reached it, as Blink's cancelled loader hears nothing
+    // more.
+    std::optional<PageResponseStarted> response_after_cancel;
     uint64_t decoded_body_size = 0;
     // The window or worker that asked, whose timeline gets the entry while it
     // runs, and its context, in which the entry is added, whoever ends the

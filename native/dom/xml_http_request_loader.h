@@ -81,7 +81,9 @@ class XMLHttpRequestLoader final
   // The same for a synchronous request, which runs to its end.
   void RunSynchronously(Fetcher& fetcher, FetchRequestData data);
   void RunSynchronously(LocalSchemeFetch::Answer answer);
-  // Ends the request. The client hears nothing more.
+  // Ends the request, as ThreadableLoader::Cancel() does: the client hears
+  // nothing more, and the request's entry has an error's response
+  // (FetchController::FailAndCancel()).
   void Cancel();
 
  private:

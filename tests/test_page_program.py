@@ -18,6 +18,7 @@ import socket
 import struct
 import subprocess
 import sys
+import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
@@ -1582,6 +1583,126 @@ def test_a_keepalive_fetch_that_page_code_aborts_frees_its_bytes_at_once(session
     assert message_type == _REQUEST
     assert b"http://www.example.test/b" in payload
     _end(session, 1, _ERR_ABORTED)
+    assert session.close() == 0
+
+
+_ABORTS_AT_RESPONSE = (
+    b"const controller = new AbortController();"
+    b" fetch('/a', { signal: controller.signal }).then(() => controller.abort()).catch(() => {}); 1"
+)
+_ABORTED_ENTRY = (
+    "performance.getEntriesByType('resource')"
+    ".map((e) => [e.name, e.responseStatus, e.contentType, e.encodedBodySize, e.decodedBodySize])"
+)
+
+
+@pytest.mark.parametrize("end", ["before the cancel", "answering the cancel"])
+def test_an_aborted_fetchs_entry_counts_the_body_only_of_an_end_that_the_session_sent_first(
+    session: _Session, end: str
+) -> None:
+    # fetch()'s abort fails the response, as Blink's ThreadableLoader::Cancel() does, so the entry shows no status or
+    # content type. Blink cancels the loader only from a later task, after what had come, so the entry waits for the
+    # Session's end: one that the Session sent before the cancel reached it counts all of the body, and the Session's
+    # answer to the cancel, which has no completion time, none of it, whatever came of the body.
+    session.start()
+    _loaded(session)
+    session.send(_EVALUATE, struct.pack("<Q", 1) + _ABORTS_AT_RESPONSE)
+    message_type, payload = session.receive()
+    assert message_type == _REQUEST
+    number = struct.unpack_from("<Q", payload, 8)[0]
+    assert session.evaluated() == (1, False, "1")
+
+    # The TAO check passed, so that the entry shows the sizes.
+    _respond(session, number, "http://www.example.test/a", "application/json", timing=_timing(flags=(0, 1, 0, 0, 0, 0)))
+    if end == "before the cancel":
+        _body(session, number, b'"body"')
+        session.send(_RESPONSE_ENDED, _ended(number, 0, (6, 306, time.monotonic_ns() // 1000)))
+    else:
+        _body(session, number, b'"bo')
+    while (message := session.receive())[0] == _CREDIT:
+        pass
+    assert message == (_CANCEL, struct.pack("<Q", number))
+    if end == "answering the cancel":
+        _end(session, number, _ERR_ABORTED)
+
+    sizes = [6, 6] if end == "before the cancel" else [0, 0]
+    assert session.evaluate(_ABORTED_ENTRY, 2) == (
+        False,
+        json.dumps([["http://www.example.test/a", 0, "", *sizes]], separators=(",", ":")),
+    )
+    assert session.close() == 0
+
+
+def test_a_response_that_comes_after_an_aborted_fetchs_cancel_leaves_its_entry_an_errors(session: _Session) -> None:
+    # A fetch() that its signal aborts before its response is let go at once, and a response that the Session sent
+    # before it heard of the cancel comes to no loader, as Blink's cancelled loader hears nothing more. The Session's
+    # answer to the cancel ends the entry as of the cancel, so it shows neither the response's status and content type
+    # nor its times, which came later, even though the TAO check passed.
+    session.start()
+    _loaded(session)
+    session.send(
+        _EVALUATE,
+        struct.pack("<Q", 1) + b"const controller = new AbortController();"
+        b" fetch('/a', { signal: controller.signal }).catch(() => {}); controller.abort(); 1",
+    )
+    message_type, payload = session.receive()
+    assert message_type == _REQUEST
+    number = struct.unpack_from("<Q", payload, 8)[0]
+    assert session.receive() == (_CANCEL, struct.pack("<Q", number))
+    assert session.evaluated() == (1, False, "1")
+
+    later = time.monotonic_ns() // 1000 + 60_000_000
+    _respond(
+        session,
+        number,
+        "http://www.example.test/a",
+        "application/json",
+        timing=_timing(times=(later,) * 10, flags=(0, 1, 0, 0, 0, 0), received_bytes=300),
+    )
+    _end(session, number, _ERR_ABORTED)
+
+    assert session.evaluate(_ABORTED_ENTRY, 2) == (False, '[["http://www.example.test/a",0,"",0,0]]')
+    assert session.evaluate(
+        "(() => { const [e] = performance.getEntriesByType('resource');"
+        " return [e.transferSize, e.responseStart <= e.responseEnd]; })()",
+        3,
+    ) == (False, "[0,true]")
+    assert session.close() == 0
+
+
+def test_a_keepalive_fetch_that_page_code_aborts_as_its_frame_goes_ends_before_the_frame(session: _Session) -> None:
+    # fetch()'s abort cancels the request at once, before the frame that goes in the same task tells the Session of
+    # its end, so that the Session, which lets a keepalive request outlive its document, never lets an aborted one go
+    # on.
+    session.start()
+    _loaded(session)
+    session.send(
+        _EVALUATE,
+        struct.pack("<Q", 1)
+        + b"""(() => {
+            const f = document.createElement('iframe'); document.body.append(f);
+            const controller = new AbortController();
+            f.contentWindow.fetch('/k', { method: 'POST', body: 'kept', keepalive: true, signal: controller.signal })
+                .catch(() => {});
+            controller.abort();
+            f.remove();
+        })()""",
+    )
+    seen: list[tuple[str, bytes | int]] = []
+    number = 0
+    while (message := session.receive())[0] != _EVALUATED:
+        message_type, payload = message
+        if message_type == _REQUEST and payload[:8] != _DOCUMENT:
+            seen.append(("request", payload[:8]))
+            number = struct.unpack_from("<Q", payload, 8)[0]
+        elif message_type == _CANCEL:
+            seen.append(("cancel", struct.unpack("<Q", payload)[0]))
+        elif message_type == _CONTEXT_GONE:
+            seen.append(("gone", payload[:8]))
+    assert [event[0] for event in seen] == ["request", "cancel", "gone"]
+    frame = seen[0][1]
+    assert seen == [("request", frame), ("cancel", number), ("gone", frame)]
+    _end(session, number, _ERR_ABORTED)
     assert session.close() == 0
 
 

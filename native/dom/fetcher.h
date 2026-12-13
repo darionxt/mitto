@@ -451,6 +451,16 @@ class FetchController {
   // call to the client, once that call has returned. So the client must touch
   // nothing of itself after calling it, and hears nothing more.
   virtual void Cancel() = 0;
+  // Ends the request for its client as Cancel() does, as Blink's
+  // ThreadableLoader::Cancel() ends a fetch() or an XMLHttpRequest: its
+  // DispatchDidFail() makes the type of the resource's response an error, so
+  // the request's entry in the Performance Timeline shows no status, content
+  // type or coding. The resource, which has lost its last client, cancels its
+  // loader only from a later task, so the entry waits for the Session's end:
+  // one that the Session sent before the cancel reached it gives the entry the
+  // sizes of the body, as ResourceLoader::DidFinishLoading() sets them before
+  // it waits for the body to be read.
+  virtual void FailAndCancel();
   // For a deferred request: has the Session send it now, and destroys the
   // client before it returns, as Cancel() does.
   virtual void SendDeferred() {}
