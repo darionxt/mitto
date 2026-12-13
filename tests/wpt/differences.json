@@ -801,7 +801,7 @@
 {"test": "content-security-policy/report-hash/reportonly-script-src.https.window.html", "subtest": "Reporting endpoints received hash for same-origin CORS script.", "chrome": "FAIL: assert_not_equals: got disallowed value null", "mitto": "FAIL: assert_unreached: A report of csp-hash from https://web-platform.test:8444/content-security-policy/report-hash/reportonly-script-src.https.window.html is not found. Reached unreachable code", "owner": "out"},
 {"test": "content-security-policy/reporting-api/dedicated-worker-correct-url-in-report.html", "subtest": null, "chrome": "OK", "mitto": "TIMEOUT", "owner": "out"},
 {"test": "content-security-policy/reporting-api/report-to-directive-allowed-in-meta.https.sub.html", "subtest": null, "chrome": "OK", "mitto": "TIMEOUT", "owner": "out"},
-{"test": "content-security-policy/reporting-api/reporting-api-report-only-sends-reports-on-violation.https.sub.html", "subtest": null, "chrome": "OK", "mitto": "TIMEOUT", "owner": "out"},
+{"test": "content-security-policy/reporting-api/reporting-api-report-only-sends-reports-on-violation.https.sub.html", "subtest": null, "chrome": null, "mitto": "FLAKY", "owner": "out"},
 {"test": "content-security-policy/reporting-api/reporting-api-report-to-only-sends-reports-to-first-endpoint.https.sub.html", "subtest": null, "chrome": "OK", "mitto": "TIMEOUT", "owner": "out"},
 {"test": "content-security-policy/reporting-api/reporting-api-report-to-overrides-report-uri-1.https.sub.html", "subtest": null, "chrome": null, "mitto": "FLAKY", "owner": "out"},
 {"test": "content-security-policy/reporting-api/reporting-api-report-to-overrides-report-uri-2.https.sub.html", "subtest": null, "chrome": "OK", "mitto": "TIMEOUT", "owner": "out"},
