@@ -1,8 +1,9 @@
-"""Tests of the windows that a Page's pages open, its Popups, in a Session that allows pop-ups: what window.open() gives,
-what the window that it opens sees, the messages between the two, what close() does and what the console says, as Chrome
-for Testing 157.0.8103.79 gave them for the same pages and scripts with its pop-up blocker off and its pop-up content
-setting allowed, which a Session that allows pop-ups models, and what the private API of Popups gives: Page.popups,
-Page.wait_for_popup() and PagePopup.
+"""Tests of the windows that a Page's pages open, its Popups, in a Session that allows pop-ups: what window.open(), a link
+and a form give, what the window that they open sees, the messages between the two, what close() does and what the
+console says, as Chrome for Testing 157.0.8103.79 gave them for the same pages and scripts with its pop-up blocker off and
+its pop-up content setting allowed, which a Session that allows pop-ups models, and what the private API of Popups gives:
+Page.popups, Page.wait_for_popup() and PagePopup. The cases named "blocked ..." ran with Chrome's pop-up blocker on, and
+run in a Session as it is by default.
 
 The local server of tests/windows_server.py serves each page, and tests/data/windows_cases.json holds what Chrome gave for
 the cases of tests/windows_cases.js. Each test goes through both APIs, and needs a native library with the Page program
@@ -81,11 +82,31 @@ def _until[T](read: Callable[[], T], wanted: Callable[[T], bool], seconds: float
 # 127.0.0.1 but not localhost, where a Page deprecates it as the seed of the Session's Persona says, on every page of
 # HTTP or HTTPS (docs/persona.md, "What a Page of each Persona turns on and off", "Unload's deprecation"): the window of
 # localhost refuses its unload listener too, as Chrome does with that seed.
-_PERSONA_CONSOLE = {"cross": ["Permissions policy violation: unload is not allowed in this document."]}
+_PERSONA_CONSOLE = {
+    case: ["Permissions policy violation: unload is not allowed in this document."] for case in ("cross", "link cross")
+}
 
 
-@pytest.mark.parametrize("case", sorted(_RECORD))
+# The cases that Chrome ran with its pop-up blocker on, as a Session has it by default, and the others.
+_BLOCKED = sorted(case for case in _RECORD if case.startswith("blocked "))
+_ALLOWED = sorted(case for case in _RECORD if not case.startswith("blocked "))
+
+
+@pytest.mark.parametrize("case", _ALLOWED)
 def test_a_window_that_a_page_opens_acts_as_chromes(server: WindowsServer, session: mitto.Session, case: str) -> None:
+    _check_case(server, session, case)
+
+
+@pytest.mark.parametrize("case", _BLOCKED)
+def test_a_link_or_a_form_opens_no_window_where_the_pop_up_blocker_refuses_it(
+    server: WindowsServer, blocking_session: mitto.Session, case: str
+) -> None:
+    _check_case(server, blocking_session, case)
+
+
+def _check_case(server: WindowsServer, session: mitto.Session, case: str) -> None:
+    """Run case `case` of tests/windows_cases.js in a Page of `session`, and check what it saw, the requests of its
+    windows' pages and the console against Chrome's record."""
     expected = {**_RECORD[case], "console": _PERSONA_CONSOLE.get(case, _RECORD[case]["console"])}
 
     with _open_page(session, f"{server.url}/case?c={urllib.parse.quote(case, safe='=:')}") as page:

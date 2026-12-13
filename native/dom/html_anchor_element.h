@@ -67,6 +67,7 @@
 #define MITTO_DOM_HTML_ANCHOR_ELEMENT_H_
 
 #include <string>
+#include <string_view>
 
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/url_utils.h"
@@ -77,6 +78,7 @@ namespace mitto {
 
 class ResolvedURL;
 class Window;
+struct WindowFeatures;
 
 // Blink's HTMLAnchorElementBase with its UrlUtils: each part of the URL that
 // href resolves to, and each setter, which changes that part and writes the
@@ -146,11 +148,18 @@ void SendLinkPings(const Element& link,
 // HandleDownloadAttribute(): whether the link's download attribute takes the
 // place of its navigation to `url` in `window`.
 bool LinkDownloads(const Element& link, const Window& window, const GURL& url);
+// HandleRelAttribute(), and FormSubmission::Create()'s copy of it for a form:
+// what the rel of `element`, a link or a form, asks of a window that its
+// navigation to `target`, a target that CleanNavigationTarget() has cleaned,
+// opens. noreferrer sends no referrer and takes no opener, noopener takes
+// none, and neither does _blank, unless rel has opener.
+WindowFeatures RelWindowFeatures(const Element& element,
+                                 std::u16string_view target);
 // The frame that `target` names navigates to `url`, with the link's rel, as
-// FindOrCreateFrameForNavigation() finds it. A new window, which only the
-// user's activation opens, does not open, nor does the new tab or window that
-// the modifier keys or the button of `event`, the click, ask for
-// (navigation_policy.h).
+// FindOrCreateFrameForNavigation() finds it, or a new window opens for it,
+// once the Session allows pop-ups, since a Page has no user's activation.
+// Neither opens the new tab or window that the modifier keys or the button of
+// `event`, the click, ask for (navigation_policy.h).
 void FollowLink(Element& link,
                 const GURL& url,
                 std::u16string target,

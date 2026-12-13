@@ -1,6 +1,6 @@
 {
  "chrome": "157.0.8103.79",
- "how": "headless Chrome for Testing on macOS with --disable-popup-blocking and its pop-up content setting allowed, on the server of tests/windows_server.py",
+ "how": "headless Chrome for Testing on macOS with --disable-popup-blocking and its pop-up content setting allowed, but for the cases whose names start with 'blocked', which ran with its pop-up blocker on, on the server of tests/windows_server.py; the console of 'form csp', whose form-action line Chrome's browser sends the renderer and its log leaves out, came over the DevTools protocol, without the favicon's 404 that the others leave out too",
  "record": {
   "tab": {
    "log": [
@@ -516,6 +516,472 @@
     "B /popup?moved=1 B/p?c=frame%20moves%20top&mover=1 - same-origin navigate document - 1"
    ],
    "console": []
+  },
+  "link blank": {
+   "log": [
+    "popup bars true,true,true,true,true,true",
+    "popup length 1",
+    "popup name \"\"",
+    "popup opener null",
+    "popup origin A",
+    "popup referrer A/case?c=link%20blank",
+    "popup session -",
+    "popup visibility visible"
+   ],
+   "requests": [
+    "A /popup?channel=1 A/case?c=link%20blank - same-origin navigate document - 1"
+   ],
+   "console": [
+    "Permissions policy violation: unload is not allowed in this document."
+   ]
+  },
+  "link blank opener": {
+   "log": [
+    "from A",
+    "popup bars true,true,true,true,true,true",
+    "popup length 1",
+    "popup name \"\"",
+    "popup opener set",
+    "popup origin A",
+    "popup referrer A/case?c=link%20blank%20opener",
+    "popup session opener",
+    "popup visibility visible",
+    "popup beforeunload"
+   ],
+   "requests": [
+    "A /popup A/case?c=link%20blank%20opener - same-origin navigate document - 1"
+   ],
+   "console": [
+    "Permissions policy violation: unload is not allowed in this document."
+   ]
+  },
+  "link blank noreferrer": {
+   "log": [
+    "popup bars true,true,true,true,true,true",
+    "popup length 1",
+    "popup name \"\"",
+    "popup opener null",
+    "popup origin A",
+    "popup referrer -",
+    "popup session -",
+    "popup visibility visible"
+   ],
+   "requests": [
+    "A /popup?channel=1 - - same-origin navigate document - 1"
+   ],
+   "console": [
+    "Permissions policy violation: unload is not allowed in this document."
+   ]
+  },
+  "link blank noreferrer opener": {
+   "log": [
+    "popup bars true,true,true,true,true,true",
+    "popup length 1",
+    "popup name \"\"",
+    "popup opener null",
+    "popup origin A",
+    "popup referrer -",
+    "popup session -",
+    "popup visibility visible"
+   ],
+   "requests": [
+    "A /popup?channel=1 - - same-origin navigate document - 1"
+   ],
+   "console": [
+    "Permissions policy violation: unload is not allowed in this document."
+   ]
+  },
+  "link named": {
+   "log": [
+    "first bars true,true,true,true,true,true",
+    "first length 1",
+    "first name \"w\"",
+    "first opener set",
+    "first origin A",
+    "first referrer A/case?c=link%20named",
+    "first session -",
+    "first visibility visible",
+    "popup beforeunload",
+    "popup pagehide false",
+    "popup visibilitychange hidden",
+    "same window false",
+    "second bars true,true,true,true,true,true",
+    "second length 2",
+    "second name \"w\"",
+    "second opener set",
+    "second origin A",
+    "second referrer A/case?c=link%20named",
+    "second session -",
+    "second visibility visible",
+    "popup beforeunload"
+   ],
+   "requests": [
+    "A /popup?k=1 A/case?c=link%20named - same-origin navigate document - 1",
+    "A /popup?k=2 A/case?c=link%20named - same-origin navigate document - 1"
+   ],
+   "console": [
+    "Permissions policy violation: unload is not allowed in this document.",
+    "Permissions policy violation: unload is not allowed in this document."
+   ]
+  },
+  "link named noopener": {
+   "log": [
+    "popup bars true,true,true,true,true,true",
+    "popup length 1",
+    "popup name \"w\"",
+    "popup opener null",
+    "popup origin A",
+    "popup referrer A/case?c=link%20named%20noopener",
+    "popup session -",
+    "popup visibility visible"
+   ],
+   "requests": [
+    "A /popup?channel=1 A/case?c=link%20named%20noopener - same-origin navigate document - 1"
+   ],
+   "console": [
+    "Permissions policy violation: unload is not allowed in this document."
+   ]
+  },
+  "link cross": {
+   "log": [
+    "from B",
+    "popup bars true,true,true,true,true,true",
+    "popup length 1",
+    "popup name \"\"",
+    "popup opener set",
+    "popup origin B",
+    "popup referrer A/",
+    "popup session -",
+    "popup visibility visible"
+   ],
+   "requests": [
+    "B /popup A/ - cross-site navigate document - 1"
+   ],
+   "console": []
+  },
+  "link base blank": {
+   "log": [
+    "popup bars true,true,true,true,true,true",
+    "popup length 1",
+    "popup name \"\"",
+    "popup opener null",
+    "popup origin A",
+    "popup referrer A/case?c=link%20base%20blank",
+    "popup session -",
+    "popup visibility visible"
+   ],
+   "requests": [
+    "A /popup?channel=1 A/case?c=link%20base%20blank - same-origin navigate document - 1"
+   ],
+   "console": [
+    "Permissions policy violation: unload is not allowed in this document."
+   ]
+  },
+  "link area": {
+   "log": [
+    "popup bars true,true,true,true,true,true",
+    "popup length 1",
+    "popup name \"\"",
+    "popup opener null",
+    "popup origin A",
+    "popup referrer A/case?c=link%20area",
+    "popup session -",
+    "popup visibility visible"
+   ],
+   "requests": [
+    "A /popup?channel=1 A/case?c=link%20area - same-origin navigate document - 1"
+   ],
+   "console": [
+    "Permissions policy violation: unload is not allowed in this document."
+   ]
+  },
+  "link svg": {
+   "log": [
+    "popup bars true,true,true,true,true,true",
+    "popup length 1",
+    "popup name \"\"",
+    "popup opener null",
+    "popup origin A",
+    "popup referrer A/case?c=link%20svg",
+    "popup session -",
+    "popup visibility visible"
+   ],
+   "requests": [
+    "A /popup?channel=1 A/case?c=link%20svg - same-origin navigate document - 1"
+   ],
+   "console": [
+    "Permissions policy violation: unload is not allowed in this document."
+   ]
+  },
+  "link svg show new": {
+   "log": [
+    "popup bars true,true,true,true,true,true",
+    "popup length 1",
+    "popup name \"\"",
+    "popup opener null",
+    "popup origin A",
+    "popup referrer A/case?c=link%20svg%20show%20new",
+    "popup session -",
+    "popup visibility visible"
+   ],
+   "requests": [
+    "A /popup?channel=1 A/case?c=link%20svg%20show%20new - same-origin navigate document - 1"
+   ],
+   "console": [
+    "Permissions policy violation: unload is not allowed in this document."
+   ]
+  },
+  "link svg opener": {
+   "log": [
+    "popup bars true,true,true,true,true,true",
+    "popup length 1",
+    "popup name \"\"",
+    "popup opener set",
+    "popup origin A",
+    "popup referrer A/case?c=link%20svg%20opener",
+    "popup session -",
+    "popup visibility visible"
+   ],
+   "requests": [
+    "A /popup?channel=1 A/case?c=link%20svg%20opener - same-origin navigate document - 1"
+   ],
+   "console": [
+    "Permissions policy violation: unload is not allowed in this document."
+   ]
+  },
+  "link javascript": {
+   "log": [
+    "done"
+   ],
+   "requests": [],
+   "console": []
+  },
+  "open javascript noopener": {
+   "log": [
+    "done"
+   ],
+   "requests": [],
+   "console": []
+  },
+  "link noreferrer frame": {
+   "log": [
+    "loaded"
+   ],
+   "requests": [
+    "A /p?frame=1 A/case?c=link%20noreferrer%20frame - same-origin navigate iframe - 1",
+    "A /p?into=1 - - same-origin navigate iframe - 1"
+   ],
+   "console": []
+  },
+  "form get": {
+   "log": [
+    "popup bars true,true,true,true,true,true",
+    "popup length 1",
+    "popup name \"\"",
+    "popup opener null",
+    "popup origin A",
+    "popup referrer A/case?c=form%20get",
+    "popup session -",
+    "popup visibility visible"
+   ],
+   "requests": [
+    "A /popup?channel=1&q=1 A/case?c=form%20get - same-origin navigate document - 1"
+   ],
+   "console": [
+    "Permissions policy violation: unload is not allowed in this document."
+   ]
+  },
+  "form post": {
+   "log": [
+    "popup bars true,true,true,true,true,true",
+    "popup length 1",
+    "popup name \"\"",
+    "popup opener null",
+    "popup origin A",
+    "popup referrer A/case?c=form%20post",
+    "popup session -",
+    "popup visibility visible"
+   ],
+   "requests": [
+    "A /popup?channel=1 A/case?c=form%20post A same-origin navigate document - 1 POST application/x-www-form-urlencoded q=1"
+   ],
+   "console": [
+    "Permissions policy violation: unload is not allowed in this document."
+   ]
+  },
+  "form post opener": {
+   "log": [
+    "popup bars true,true,true,true,true,true",
+    "popup length 1",
+    "popup name \"\"",
+    "popup opener set",
+    "popup origin A",
+    "popup referrer A/case?c=form%20post%20opener",
+    "popup session opener",
+    "popup visibility visible",
+    "popup beforeunload"
+   ],
+   "requests": [
+    "A /popup A/case?c=form%20post%20opener A same-origin navigate document - 1 POST application/x-www-form-urlencoded q=1"
+   ],
+   "console": [
+    "Permissions policy violation: unload is not allowed in this document."
+   ]
+  },
+  "form post noreferrer": {
+   "log": [
+    "popup bars true,true,true,true,true,true",
+    "popup length 1",
+    "popup name \"\"",
+    "popup opener null",
+    "popup origin A",
+    "popup referrer -",
+    "popup session -",
+    "popup visibility visible"
+   ],
+   "requests": [
+    "A /popup?channel=1 - null same-origin navigate document - 1 POST application/x-www-form-urlencoded q=1"
+   ],
+   "console": [
+    "Permissions policy violation: unload is not allowed in this document."
+   ]
+  },
+  "form post named": {
+   "log": [
+    "popup bars true,true,true,true,true,true",
+    "popup length 1",
+    "popup name \"w\"",
+    "popup opener set",
+    "popup origin A",
+    "popup referrer A/case?c=form%20post%20named",
+    "popup session -",
+    "popup visibility visible",
+    "popup beforeunload"
+   ],
+   "requests": [
+    "A /popup A/case?c=form%20post%20named A same-origin navigate document - 1 POST application/x-www-form-urlencoded q=1"
+   ],
+   "console": [
+    "Permissions policy violation: unload is not allowed in this document."
+   ]
+  },
+  "form formtarget": {
+   "log": [
+    "popup bars true,true,true,true,true,true",
+    "popup length 1",
+    "popup name \"\"",
+    "popup opener null",
+    "popup origin A",
+    "popup referrer A/case?c=form%20formtarget",
+    "popup session -",
+    "popup visibility visible"
+   ],
+   "requests": [
+    "A /popup?channel=1 A/case?c=form%20formtarget A same-origin navigate document - 1 POST application/x-www-form-urlencoded q=1"
+   ],
+   "console": [
+    "Permissions policy violation: unload is not allowed in this document."
+   ]
+  },
+  "form base blank": {
+   "log": [
+    "popup bars true,true,true,true,true,true",
+    "popup length 1",
+    "popup name \"\"",
+    "popup opener null",
+    "popup origin A",
+    "popup referrer A/case?c=form%20base%20blank",
+    "popup session -",
+    "popup visibility visible"
+   ],
+   "requests": [
+    "A /popup?channel=1 A/case?c=form%20base%20blank A same-origin navigate document - 1 POST application/x-www-form-urlencoded q=1"
+   ],
+   "console": [
+    "Permissions policy violation: unload is not allowed in this document."
+   ]
+  },
+  "form noreferrer frame": {
+   "log": [
+    "loaded"
+   ],
+   "requests": [
+    "A /p?frame=1 A/case?c=form%20noreferrer%20frame - same-origin navigate iframe - 1",
+    "A /p?into=1 A/case?c=form%20noreferrer%20frame A same-origin navigate iframe - 1 POST application/x-www-form-urlencoded q=1"
+   ],
+   "console": []
+  },
+  "form sandboxed": {
+   "log": [
+    "done"
+   ],
+   "requests": [
+    "A /popup?boxed=_blank - null cross-site navigate document - 1 POST application/x-www-form-urlencoded q=1"
+   ],
+   "console": [
+    "Blocked form submission to 'A/popup?c=form%20sandboxed&boxed=_blank' because the form's frame is sandboxed and the 'allow-forms' permission is not set.",
+    "Blocked form submission to 'A/popup?c=form%20sandboxed&boxed=w' because the form's frame is sandboxed and the 'allow-forms' permission is not set."
+   ]
+  },
+  "blocked link": {
+   "log": [
+    "done"
+   ],
+   "requests": [],
+   "console": []
+  },
+  "blocked form": {
+   "log": [
+    "done"
+   ],
+   "requests": [],
+   "console": []
+  },
+  "link blank opener upper": {
+   "log": [
+    "popup bars true,true,true,true,true,true",
+    "popup length 1",
+    "popup name \"\"",
+    "popup opener set",
+    "popup origin A",
+    "popup referrer A/case?c=link%20blank%20opener%20upper",
+    "popup session -",
+    "popup visibility visible",
+    "popup beforeunload"
+   ],
+   "requests": [
+    "A /popup A/case?c=link%20blank%20opener%20upper - same-origin navigate document - 1"
+   ],
+   "console": [
+    "Permissions policy violation: unload is not allowed in this document."
+   ]
+  },
+  "form post opener upper": {
+   "log": [
+    "popup bars true,true,true,true,true,true",
+    "popup length 1",
+    "popup name \"\"",
+    "popup opener null",
+    "popup origin A",
+    "popup referrer A/case?c=form%20post%20opener%20upper",
+    "popup session -",
+    "popup visibility visible"
+   ],
+   "requests": [
+    "A /popup?channel=1 A/case?c=form%20post%20opener%20upper A same-origin navigate document - 1 POST application/x-www-form-urlencoded q=1"
+   ],
+   "console": [
+    "Permissions policy violation: unload is not allowed in this document."
+   ]
+  },
+  "form csp": {
+   "log": [
+    "violation form-action A/popup?c=form%20csp&channel=1 enforce \"\" 0 0"
+   ],
+   "requests": [],
+   "console": [
+    "Sending form data to 'A/popup?c=form%20csp&channel=1' violates the following Content Security Policy directive: \"form-action 'none'\". The request has been blocked.\n"
+   ]
   }
  }
 }
