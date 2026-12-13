@@ -861,8 +861,8 @@ class Document : public Node {
   // policy container holds it, is "same-origin", with COEP or not, under which
   // Chrome's browser opens a window that a document of another origin of its
   // page opens with no opener (CoopSuppressOpener()): its response's, as the
-  // Session said with message 300, or for a window's initial about:blank its
-  // opener's.
+  // Session said with message 300, for a window's initial about:blank its
+  // opener's, and for a blob: URL's document its initiator's.
   bool CoopSuppressesOpeners() const { return coop_suppresses_openers_; }
   void SetCoopSuppressesOpeners(bool suppresses) {
     coop_suppresses_openers_ = suppresses;
