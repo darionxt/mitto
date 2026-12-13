@@ -330,6 +330,11 @@ bool CanNavigate(Frame& source, Frame& target, const GURL& url) {
       target_origin.scheme() == url.scheme()) {
     return true;
   }
+  // Or anywhere, where the content setting of the frame's document allows
+  // pop-ups and redirects.
+  if (source.AllowsPopups()) {
+    return true;
+  }
   return refuse(
       "The frame attempting navigation is targeting its top-level window, but "
       "is neither same-origin with its target nor has it received a user "

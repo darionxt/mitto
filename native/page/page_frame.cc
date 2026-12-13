@@ -1011,25 +1011,37 @@ void PageFrame::DidChangeIframeAttributes() {
   SendFrameAttributes(sent_downloads_sandboxed_);
 }
 
-void PageFrame::AddBlockedPopup() {
-  // Upstream: components/blocked_content/popup_blocker_tab_helper.cc
+bool PageFrame::ActiveToTheBrowser() {
   // Upstream: content/browser/renderer_host/render_frame_host_impl.cc
-  // RenderFrameHostImpl::CreateNewWindow() creates no window for a frame that
-  // is not active, so the blocker never sees it: the browser has a page in the
+  // RenderFrameHostImpl::IsActive(): the browser has a page in the
   // back/forward cache once it freezes, or as its pagehide runs, unless the
   // next document commits in its process, whose renderer dispatches its
   // pagehide and visibilitychange as that document commits, before the
   // browser hears of it.
-  PageFrame& top = Top();
-  if (top.leaving_ == Leaving::kCached ||
-      (top.leaving_ == Leaving::kStays && !top.hides_active_)) {
-    return;
+  const PageFrame& top = Top();
+  return top.leaving_ != Leaving::kCached &&
+         (top.leaving_ != Leaving::kStays || top.hides_active_);
+}
+
+void PageFrame::AddBlockedPopup() {
+  // Upstream: components/blocked_content/popup_blocker_tab_helper.cc
+  // RenderFrameHostImpl::CreateNewWindow() creates no window for a frame that
+  // is not active, so the blocker never sees it.
+  if (ActiveToTheBrowser()) {
+    Top().blocked_popup_ = true;
   }
-  top.blocked_popup_ = true;
 }
 
 Frame* PageFrame::CreateNewWindow(const NewWindowParams& params) {
+  // Nor does it create one that the pop-up blocker lets through.
+  if (!ActiveToTheBrowser()) {
+    return nullptr;
+  }
   return runner_->OpenWindow(*this, params);
+}
+
+bool PageFrame::AllowsPopups() const {
+  return runner_->start().allow_popups;
 }
 
 std::vector<Frame*> PageFrame::RelatedPages() {

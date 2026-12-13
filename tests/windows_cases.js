@@ -256,6 +256,29 @@ const CASES = {
     note('from', ready.origin);
     for (const key of Object.keys(ready.data.seen).sort()) note('popup', key, ready.data.seen[key]);
   },
+  async 'sandboxed download'() {
+    // A window that a sandboxed frame opens keeps the frame's sandbox, which withholds its downloads, also of a navigation
+    // that the case's window, in no sandbox, starts.
+    const ready = said('ready');
+    const frame = document.createElement('iframe');
+    frame.sandbox = 'allow-scripts allow-popups allow-same-origin';
+    frame.srcdoc = `<script>open(${JSON.stringify(popup(A, '&channel=1'))}, 'boxed');<\/script>`;
+    document.body.append(frame);
+    await ready;
+    const w = open(`${A}/download?c=${encodeURIComponent(C)}`, 'boxed');
+    await wait(1000);
+    note('still at', w.location.pathname);
+    channel().close();
+    w.close();
+  },
+  async 'frame moves top'() {
+    // A frame of another site in a window that the case's window opened navigates the window's top-level frame to its own
+    // site, with no user activation, which the content setting that allows pop-ups lets it do, as it allows redirects.
+    const w = open(popup(A, '&moves=1'));
+    const moved = await Promise.race([message('moved'), wait(3000).then(() => null)]);
+    note('moved to', moved ? moved.data.where : 'nowhere');
+    w.close();
+  },
   async 'credentialless'() {
     // A credentialless frame opens a window by name, which Chrome's browser opens with no opener and no name, though the
     // frame's renderer copied the sessionStorage of its tab for it, as it does for a window that it opens with an opener.
@@ -352,6 +375,17 @@ const POPUP = async () => {
     opener.postMessage({kind: 'ready', cluster: originAgentCluster}, '*');
     return;
   }
+  // A window with a frame of B that navigates it, and where that takes it.
+  if (query.get('moves')) {
+    const frame = document.createElement('iframe');
+    frame.src = `${B}/p?c=${encodeURIComponent(C)}&mover=1`;
+    document.body.append(frame);
+    return;
+  }
+  if (query.get('moved')) {
+    opener.postMessage({kind: 'moved', where: plain(location.href)}, '*');
+    return;
+  }
   if (query.get('set')) sessionStorage.setItem('x', query.get('set'));
   const hops = Number(query.get('hops') || 0);
   if (hops > 0) {
@@ -401,6 +435,13 @@ const POPUP = async () => {
 
 // A plain window's page: a frame that finds the case's window by name, or a window that an opened window opened.
 const PLAIN = () => {
+  if (query.get('mover')) {
+    try {
+      top.location.href = `${B}/popup?c=${encodeURIComponent(C)}&moved=1`;
+    } catch (error) {
+      top.opener.postMessage({kind: 'moved', where: told(error)}, '*');
+    }
+  }
   if (query.get('credentialless')) {
     const w = open(popup(A, '&channel=1&lookup=1'), 'named', query.get('credentialless') === 'noopener' ? 'noopener' : '');
     parent.postMessage({kind: 'opened', gave: w === null ? 'null' : 'a window'}, '*');

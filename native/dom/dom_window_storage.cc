@@ -146,6 +146,7 @@ scoped_refptr<CachedStorageArea> StorageController::GetCachedArea(
     const std::string& storage_key,
     uint64_t session_storage_namespace,
     uint64_t document) {
+  DropReleasedAreas();
   ClearAreasIfNeeded();
   const AreaKey key(kind, storage_key, session_storage_namespace);
   const auto found = areas_.find(key);
@@ -161,6 +162,33 @@ scoped_refptr<CachedStorageArea> StorageController::GetCachedArea(
       .emplace(key, base::MakeRefCounted<CachedStorageArea>(
                         kind, document, *StorageBackend::Get()))
       .first->second;
+}
+
+void StorageController::ReleaseSessionStorageNamespace(
+    uint64_t session_storage_namespace) {
+  released_namespaces_.insert(session_storage_namespace);
+  DropReleasedAreas();
+}
+
+void StorageController::DropReleasedAreas() {
+  if (released_namespaces_.empty()) {
+    return;
+  }
+  std::erase_if(areas_, [this](const auto& entry) {
+    const auto& [kind, storage_key, session_storage_namespace] = entry.first;
+    return kind == PageStorageKind::kSession &&
+           released_namespaces_.contains(session_storage_namespace) &&
+           entry.second->HasOneRef();
+  });
+  std::set<uint64_t> held;
+  for (const auto& [key, area] : areas_) {
+    const auto& [kind, storage_key, session_storage_namespace] = key;
+    if (kind == PageStorageKind::kSession &&
+        released_namespaces_.contains(session_storage_namespace)) {
+      held.insert(session_storage_namespace);
+    }
+  }
+  released_namespaces_.swap(held);
 }
 
 void StorageController::ClearAreasIfNeeded() {

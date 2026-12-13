@@ -1,7 +1,8 @@
 """Tests of the windows that a Page's pages open, its Popups, in a Session that allows pop-ups: what window.open() gives,
 what the window that it opens sees, the messages between the two, what close() does and what the console says, as Chrome
-for Testing 157.0.8103.79 gave them for the same pages and scripts with its pop-up blocker off, and what the private API
-of Popups gives: Page.popups, Page.wait_for_popup() and PagePopup.
+for Testing 157.0.8103.79 gave them for the same pages and scripts with its pop-up blocker off and its pop-up content
+setting allowed, which a Session that allows pop-ups models, and what the private API of Popups gives: Page.popups,
+Page.wait_for_popup() and PagePopup.
 
 The local server of tests/windows_server.py serves each page, and tests/data/windows_cases.json holds what Chrome gave for
 the cases of tests/windows_cases.js. Each test goes through both APIs, and needs a native library with the Page program
@@ -197,6 +198,23 @@ def test_a_popup_that_a_sandboxed_frame_opens_with_no_opener_and_no_url_is_in_it
         assert frames == 1
         assert storage.endswith("The document is sandboxed and lacks the 'allow-same-origin' flag.")
         assert page.evaluate("1") == 1
+
+
+def test_a_page_that_the_back_forward_cache_takes_opens_no_window_as_it_freezes(
+    server: WindowsServer, session: mitto.Session
+) -> None:
+    with _open_page(session, f"{server.url}/p?n=1") as page:
+        page.evaluate(
+            "document.addEventListener('freeze', () => { window.opened = open('/p?n=3'); }); location.href = '/p?n=2'; 0"
+        )
+        assert page.wait_for_navigation(timeout=TIMEOUT_SECONDS).url == f"{server.url}/p?n=2"
+
+        page.evaluate("history.back(); 0")
+
+        # Chrome's browser has the page in its cache as it freezes, and opens no window for a page that is not active.
+        assert page.wait_for_navigation(timeout=TIMEOUT_SECONDS).restored is True
+        assert page.evaluate("String(window.opened)") == "null"
+        assert page.popups == []
 
 
 def test_a_popup_tells_of_its_navigations(server: WindowsServer, session: mitto.Session) -> None:

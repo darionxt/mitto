@@ -2692,8 +2692,13 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
   // A navigation downloads nothing where the sandbox of the document that
   // starts it withholds downloads, as Chrome's renderer has it: its frame's,
   // which the Page says, or the sandbox directive of its policies, which the
-  // library keeps.
-  bool downloads_withheld = ContextWithholdsDownloads(context);
+  // library keeps. Nor does a top-level one where the window took a sandbox
+  // that withholds them from its opener, as ComputeDownloadPolicy() reads
+  // the target frame's policy, whoever starts it.
+  bool downloads_withheld =
+      ContextWithholdsDownloads(context) ||
+      (asked.kind == PageRequestKind::kNavigation &&
+       windows_.at(navigation_window).downloads_sandboxed);
   if (IsFrameNavigationKind(asked.kind)) {
     const auto target = contexts_.find(asked.target);
     if (target == contexts_.end() || target->second.is_worker ||
@@ -6500,14 +6505,15 @@ void PageHost::OnAboutBlankNavigation(uint64_t document,
   started.url = url;
   started.origin = initiator->second.origin;
   started.response_sandboxed_origin = InheritsResponseSandbox(initiator_id);
-  // What withholds a blob: URL's download, as OnRequest() works it out for a
-  // frame's navigation: the initiator's sandbox, the frame's element's and
-  // its parent's.
+  // What withholds a blob: URL's download, as OnRequest() works it out: the
+  // initiator's sandbox, and a frame's element's and its parent's, or the
+  // sandbox that a window took from its opener.
   const Context& current = contexts_.at(document);
   started.downloads_withheld =
       ContextWithholdsDownloads(initiator->second) ||
-      (!top_level && (current.frame_downloads_sandboxed ||
-                      ContextWithholdsDownloads(contexts_.at(current.parent))));
+      (top_level ? windows_.at(current.window).downloads_sandboxed
+                 : (current.frame_downloads_sandboxed ||
+                    ContextWithholdsDownloads(contexts_.at(current.parent))));
   started.coep = initiator->second.coep;
   started.dip = initiator->second.dip;
   started.cookie_url = CookieUrlOf(initiator->second);
@@ -7125,10 +7131,15 @@ void PageHost::OnTraversalRequest(const PageTraversalRequest& traversal,
   }
   options.skip_cache_validation = true;
   if (top_level) {
-    StartRequest(traversal.number, document, context.window, context.origin,
-                 url, std::move(headers), std::move(options), std::move(body),
-                 nullptr,
-                 FetchChecks{.is_navigation = true, .top_level = true});
+    // The sandbox that the window took from its opener withholds its
+    // downloads, as for any of its navigations.
+    StartRequest(
+        traversal.number, document, context.window, context.origin, url,
+        std::move(headers), std::move(options), std::move(body), nullptr,
+        FetchChecks{.is_navigation = true,
+                    .top_level = true,
+                    .downloads_withheld =
+                        windows_.at(context.window).downloads_sandboxed});
     return;
   }
   // A frame's is held to what the frame and its parent are now, as Chrome's

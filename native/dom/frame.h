@@ -156,6 +156,11 @@ class Frame {
   // Page::OpenedByDOM(): whether a script opened the window of this frame's
   // tree.
   virtual bool OpenedByDom() const = 0;
+  // RendererContentSettings::allow_popup of the frame's document: whether the
+  // Session allows pop-ups, as Chrome's content setting "Sites can send
+  // pop-ups and use redirects" does, which also lets the frame navigate its
+  // top-level frame with no user activation.
+  virtual bool AllowsPopups() const = 0;
   // The sessionStorage namespace of the window of this frame's tree, as
   // Blink's Page keeps one: the window's ID, kOwnWindow for the Page's own.
   virtual uint64_t SessionStorageNamespace() const = 0;

@@ -29,6 +29,7 @@
 #include "mitto/content_security_policy.h"
 #include "mitto/dom/content_security_policy.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/dom_window_storage.h"
 #include "mitto/dom/event_loop.h"
 #include "mitto/dom/execution_context.h"
 #include "mitto/dom/frame.h"
@@ -343,6 +344,7 @@ void ScriptRunner::CloseWindow(PageWindow& window) {
   closed_windows_.insert(id);
   removed_windows_.push_back(std::move(*at));
   windows_.erase(at);
+  StorageController::Get().ReleaseSessionStorageNamespace(id);
   TopLevelContextGoes(id);
   sender_->SendWindowClosed(id);
   KeepLiveOriginAgentClusters();

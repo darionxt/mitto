@@ -1,6 +1,6 @@
 {
  "chrome": "157.0.8103.79",
- "how": "headless Chrome for Testing on macOS with --disable-popup-blocking, on the server of tests/windows_server.py",
+ "how": "headless Chrome for Testing on macOS with --disable-popup-blocking and its pop-up content setting allowed, on the server of tests/windows_server.py",
  "record": {
   "tab": {
    "log": [
@@ -487,6 +487,33 @@
    "console": [
     "Permissions policy violation: unload is not allowed in this document."
    ]
+  },
+  "sandboxed download": {
+   "log": [
+    "still at /popup",
+    "popup beforeunload"
+   ],
+   "requests": [
+    "A /popup?channel=1 A/case?c=sandboxed%20download - same-origin navigate document - 1",
+    "A /download A/case?c=sandboxed%20download - same-origin navigate document - 1"
+   ],
+   "console": [
+    "An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing.",
+    "An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing.",
+    "Permissions policy violation: unload is not allowed in this document.",
+    "Download is disallowed. The frame initiating or instantiating the download is sandboxed, but the flag ‘allow-downloads’ is not set. See https://www.chromestatus.com/feature/5706745674465280 for more details."
+   ]
+  },
+  "frame moves top": {
+   "log": [
+    "moved to B/popup?c=frame%20moves%20top&moved=1"
+   ],
+   "requests": [
+    "A /popup?moves=1 A/case?c=frame%20moves%20top - same-origin navigate document - 1",
+    "B /p?mover=1 A/ - cross-site navigate iframe - 1",
+    "B /popup?moved=1 B/p?c=frame%20moves%20top&mover=1 - same-origin navigate document - 1"
+   ],
+   "console": []
   }
  }
 }

@@ -269,6 +269,7 @@ class PageFrame final : public NavigationClient, public Frame {
   Frame* CreateNewWindow(const NewWindowParams& params) override;
   std::vector<Frame*> RelatedPages() override;
   bool OpenedByDom() const override;
+  bool AllowsPopups() const override;
   uint64_t SessionStorageNamespace() const override;
   bool MayCloseWindow() override;
   void CloseSoon() override;
@@ -1258,6 +1259,9 @@ class PageFrame final : public NavigationClient, public Frame {
     uint64_t ask = 0;
   };
   std::optional<DeferredFrameTraversals> deferred_frame_traversals_;
+  // Whether the browser has the page as an active one, which it may open a
+  // window from, and not in its back/forward cache.
+  bool ActiveToTheBrowser();
   // How the old document leaves, as its last events run.
   Leaving leaving_ = Leaving::kNo;
   // Whether the browser still has the document that hides for the cache as
