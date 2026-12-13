@@ -928,6 +928,11 @@ class PageFrame final : public NavigationClient, public Frame {
     // For an about:blank's, its request as it started, which its entry keeps
     // for a traversal to start again.
     std::optional<NavigationRequest> request;
+
+    // How it goes in the session history: kBackForward for a traversal to a
+    // srcdoc's or an about:blank's entry, kReload, kReplaceCurrentItem, or
+    // else kStandard.
+    FrameLoadType LoadType() const;
   };
   // Commits `navigation` from a later task, as Chrome's browser commits it,
   // unless a newer navigation of the frame takes its place first.
@@ -1297,6 +1302,13 @@ class PageFrame final : public NavigationClient, public Frame {
   // one where the next document, an error page among them, commits in a new
   // RenderFrameHost before the old one unloads.
   std::optional<size_t> unload_traversal_index_;
+  // Where the history is once a frame's error page commits, while the
+  // document that it takes the place of, and that document's frames, run
+  // their unload listeners: what they ask of the history counts from the
+  // error page's entry, and fits the entries that it leaves, as Chrome's
+  // browser has committed the error page by then, in a new RenderFrameHost
+  // before the old document unloads. Top-level only.
+  std::optional<HistoryCounts> unload_error_page_counts_;
   // A child frame's traversal's frame entry, of the item of traversal_item_
   // while it waits.
   scoped_refptr<FrameNavigationEntry> traversal_entry_;

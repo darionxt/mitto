@@ -2184,19 +2184,21 @@ def test_a_traversal_that_goes_nowhere_leaves_the_frame_of_a_traversal_s_documen
 Evaluate = Callable[[str], Any]
 
 # Keeps, in `loads`, the name of each frame that loads a document, with the document's path, or "error" for Chrome's
-# error page, whose opaque origin hides it from the parent, and gives `settled(count, ms)`, which waits until `count`
-# such loads have come, or `ms` milliseconds have gone by, and then a task more, and gives the loads.
+# error page, whose opaque origin hides it from the parent. Gives `until(done, ms)`, which waits until `done()` holds,
+# or `ms` milliseconds have gone by, and then a task more, and gives the loads, and `settled(count, ms)`, which waits
+# so until `count` such loads have come.
 _WATCH_LOADS = """
   window.pathOf = (frame) => { try { return frame.contentWindow.location.pathname; } catch { return 'error'; } };
   window.loads = [];
   window.watch = (name, frame) => frame.addEventListener('load', () => loads.push(`${name} ${pathOf(frame)}`));
-  window.settled = (count, ms) => new Promise((resolve) => {
+  window.until = (done, ms) => new Promise((resolve) => {
     const deadline = performance.now() + ms;
-    const check = () => loads.length >= count || performance.now() >= deadline
+    const check = () => done() || performance.now() >= deadline
       ? setTimeout(() => resolve(loads.slice()), 0)
       : setTimeout(check, 20);
     check();
   });
+  window.settled = (count, ms) => until(() => loads.length >= count, ms);
   0
 """
 
@@ -2241,9 +2243,12 @@ def _frame_pages(server: RecordingServer) -> str:
     return server.page("/", "<title>Top</title>")
 
 
-def _hold(server: RecordingServer, path: str, held: threading.Event) -> None:
+def _hold(server: RecordingServer, path: str, held: threading.Event, *, no_response: bool = False) -> None:
     server.routes[path] = Route(
-        f"<title>{path}</title>".encode(), headers=[("Content-Type", HTML), *_NO_STORE], hold=held
+        f"<title>{path}</title>".encode(),
+        headers=[("Content-Type", HTML), *_NO_STORE],
+        hold=held,
+        no_response=no_response,
     )
 
 
@@ -2439,22 +2444,6 @@ def test_a_traversal_compares_each_frame_s_entry_with_the_document_that_it_shows
             )
             == expected
         )
-
-
-def test_a_traversal_to_the_current_entry_tells_a_frame_of_another_process_nothing(
-    session: mitto.Session, server: RecordingServer
-) -> None:
-    # The traversal of X, a frame of another site, ends with the others, and X's navigate event and its back()'s
-    # promises stay as they were: FrameTreeNode::StopLoading() resets X's request, whose NavigationRequest tells the
-    # frame only of a same-document load that holds a Navigation API key, and the top-level renderer's stop reaches the
-    # frames of its process alone, as Chrome for Testing 157 does.
-    url = _frame_pages(server)
-    with _open_page(session, url) as page:
-        assert _a_cross_site_frame_s_traversal_to_the_current_entry(page.evaluate, server) == [
-            "/x1",
-            ["navigate /x0"],
-            3,
-        ]
 
 
 def _a_frame_s_referrer_policy_beside_another_entry(evaluate: Evaluate, server: RecordingServer) -> list[Any]:
@@ -2736,6 +2725,22 @@ def _a_cross_site_frame_s_traversal_to_the_current_entry(evaluate: Evaluate, ser
     return [*evaluate(_ASK_FRAME.format(message="report")), evaluate("history.length")]
 
 
+def test_a_traversal_to_the_current_entry_tells_a_frame_of_another_process_nothing(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    # The traversal of X, a frame of another site, ends with the others, and X's navigate event and its back()'s
+    # promises stay as they were: FrameTreeNode::StopLoading() resets X's request, whose NavigationRequest tells the
+    # frame only of a same-document load that holds a Navigation API key, and the top-level renderer's stop reaches the
+    # frames of its process alone, as Chrome for Testing 157 does.
+    url = _frame_pages(server)
+    with _open_page(session, url) as page:
+        assert _a_cross_site_frame_s_traversal_to_the_current_entry(page.evaluate, server) == [
+            "/x1",
+            ["navigate /x0"],
+            3,
+        ]
+
+
 def _a_traversal_to_the_current_entry(
     evaluate: Evaluate, server: RecordingServer, fetches: bool, sandboxed: bool = False
 ) -> list[Any]:
@@ -2829,4 +2834,87 @@ def test_a_traversal_to_the_current_entry_stops_every_frame_s_loading(
             ["F navigateerror AbortError", "G navigateerror AbortError"],
             4,
             *expected,
+        ]
+
+
+def _a_back_from_pagehide(
+    evaluate: Evaluate,
+    server: RecordingServer,
+    path: str,
+    fails: bool,
+    push_state: bool = False,
+    forward_first: bool = False,
+) -> list[Any]:
+    """The frame's document at /f3, the last of /f0 to /f3, has a pagehide listener that goes back in the top-level
+    history. The frame goes to `path`: /f4 as a new navigation, or /f1 as a traversal; with `fails`, the server gives no
+    HTTP response, and with `push_state`, the top-level document pushes an entry while the frame waits. With
+    `forward_first`, the history goes back to /f1's entry first, whose document has the listener, which goes forward
+    before it goes back. Returns the frame's path once it has loaded the document that back() asks for, history.length
+    and the paths that the server was asked for from the frame's navigation on.
+
+    Whether Chrome's error page fires its load event before back() takes its place differs from run to run, so the
+    frame's loads are not among what it returns."""
+    evaluate(_WATCH_LOADS)
+    assert evaluate(_FRAME_ENTRIES) == 4
+    evaluate("window.F = frame; watch('F', F); 0")
+    asks = "parent.history.back()"
+    if forward_first:
+        evaluate(f"history.go(-2); until(() => loads.includes('F /f1'), {_LOAD_WAIT_MS})")
+        asks = "parent.history.forward(); parent.history.back()"
+    held = threading.Event()
+    _hold(server, path, held, no_response=fails)
+    before, asked = len(server.paths()), _asked(server, path)
+    go = "F.contentWindow.location.href = '/f4'" if path == "/f4" else "history.go(-2)"
+    try:
+        evaluate(f"F.contentWindow.eval(\"addEventListener('pagehide', () => {{ {asks}; }})\"); {go}; 0")
+        _wait_until_asked(server, {path: asked + 1})
+        if push_state:
+            evaluate("history.pushState(null, '', '?p'); 0")
+    finally:
+        held.set()
+    # The navigation that back() makes asks for the frame's document before `path`.
+    with server.requested:
+        assert server.requested.wait_for(
+            lambda: len(without_favicon(requested for requested, _ in server.requests[before:])) >= 2, TIMEOUT_SECONDS
+        )
+    paths = without_favicon(server.paths()[before:])
+    evaluate(f"until(() => loads.at(-1) === 'F {paths[-1]}', {_LOAD_WAIT_MS})")
+    return [*evaluate("[pathOf(F), history.length]"), paths]
+
+
+@pytest.mark.parametrize(
+    ("path", "fails", "push_state", "expected"),
+    [
+        # The error page of a new navigation commits, in Chrome in a new frame host, before the old document unloads,
+        # so back() goes from the error page's entry, the fifth, to /f3's.
+        pytest.param("/f4", True, False, ["/f3", 5, ["/f4", "/f3"]], id="new-navigation-fails"),
+        # The error page of a traversal: back() goes from the traversal's entry, the second, to /f0's, though the
+        # pushState() dropped the pending entry and made another one meanwhile.
+        pytest.param("/f1", True, True, ["/f0", 5, ["/f1", "/f0"]], id="traversal-fails-after-push-state"),
+        pytest.param("/f1", True, False, ["/f0", 4, ["/f1", "/f0"]], id="traversal-fails"),
+        # A document that commits: the old document unloads before Chrome's browser hears of the commit, so back()
+        # goes from the entries before it, from /f3's for a new navigation, and from the traversal's pending one.
+        pytest.param("/f4", False, False, ["/f2", 5, ["/f4", "/f2"]], id="new-navigation-commits"),
+        pytest.param("/f1", False, False, ["/f0", 4, ["/f1", "/f0"]], id="traversal-commits"),
+    ],
+)
+def test_what_the_unload_listeners_ask_of_the_history_as_an_error_page_commits_counts_from_its_entry(
+    session: mitto.Session, server: RecordingServer, path: str, fails: bool, push_state: bool, expected: list[Any]
+) -> None:
+    url = _frame_pages(server)
+    with _open_page(session, url) as page:
+        assert _a_back_from_pagehide(page.evaluate, server, path, fails, push_state) == expected
+
+
+def test_what_the_unload_listeners_ask_of_the_history_fits_the_entries_that_an_error_page_leaves(
+    session: mitto.Session, server: RecordingServer
+) -> None:
+    # The error page's entry, the third, takes the place of /f2's and /f3's, so forward() goes nowhere, and back() goes
+    # from the error page's entry to /f1's, as Chrome for Testing 157 does.
+    url = _frame_pages(server)
+    with _open_page(session, url) as page:
+        assert _a_back_from_pagehide(page.evaluate, server, "/f4", fails=True, forward_first=True) == [
+            "/f1",
+            3,
+            ["/f4", "/f1"],
         ]

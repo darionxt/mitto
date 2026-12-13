@@ -516,6 +516,13 @@ PageFrame::LocalNavigation& PageFrame::LocalNavigation::operator=(
     LocalNavigation&&) = default;
 PageFrame::LocalNavigation::~LocalNavigation() = default;
 
+FrameLoadType PageFrame::LocalNavigation::LoadType() const {
+  return traversal_item ? FrameLoadType::kBackForward
+         : reload       ? FrameLoadType::kReload
+         : replace      ? FrameLoadType::kReplaceCurrentItem
+                        : FrameLoadType::kStandard;
+}
+
 struct PageFrame::StoredDocument {
   StoredDocument() = default;
   StoredDocument(const StoredDocument&) = delete;
@@ -1590,7 +1597,8 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
   pending_local_navigation_.reset();
   // A traversal's, and its error page's, which Chrome commits in a new
   // RenderFrameHost before the old document unloads, though the request that
-  // failed let the pending entry go.
+  // failed let the pending entry go, where unload_error_page_counts_ holds
+  // no other entry.
   const base::AutoReset<std::optional<size_t>> unload_traversal(
       &unload_traversal_index_, navigation.traversed_index);
   committed_any_navigation_ = true;
@@ -1682,6 +1690,15 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
     // DocumentLoader::CommitNavigation(): no script of the old document or
     // of its frames starts a navigation of this frame meanwhile.
     const FrameNavigationDisabler navigation_disabler(*this);
+    // What their unload listeners ask of the history counts from an error
+    // page's entry, as the session history is to take it.
+    const base::AutoReset<std::optional<HistoryCounts>> unload_error_page(
+        &Top().unload_error_page_counts_,
+        error_page
+            ? history().CountsAfterFrameErrorPage(
+                  id_, navigation.LoadType(), navigation.traversed_entry.get(),
+                  navigation.traversed_index)
+            : std::nullopt);
     {
       const v8::Context::Scope old_scope(context());
       if (current_) {
@@ -1899,11 +1916,7 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
           ? history().DidFailFrameTraversal(id_, navigation.traversed_entry,
                                             navigation.traversed_index)
           : history().DidCommitFrameNavigation(
-                id_, HistoryParentId(), item, origin,
-                navigation.traversal_item ? FrameLoadType::kBackForward
-                : navigation.reload       ? FrameLoadType::kReload
-                : navigation.replace      ? FrameLoadType::kReplaceCurrentItem
-                                          : FrameLoadType::kStandard,
+                id_, HistoryParentId(), item, origin, navigation.LoadType(),
                 record,
                 navigation.traversal_item
                     ? navigation.traversal_item->item_sequence_number
@@ -3174,6 +3187,12 @@ size_t PageFrame::CurrentEntryIndex() const {
   if (committing_traversal_index_) {
     return *committing_traversal_index_;
   }
+  // The entry of a frame's error page, which Chrome's browser has committed
+  // as the document that it takes the place of unloads, where the commit
+  // discards the pending entry.
+  if (unload_error_page_counts_) {
+    return static_cast<size_t>(unload_error_page_counts_->index);
+  }
   // The entry that the frames' traversals that wait for their responses go
   // to, until one of them, or any other navigation, commits.
   if (const std::optional<size_t> pending = history().pending_index();
@@ -3242,8 +3261,10 @@ void PageFrame::GoBackForward(int offset, PageFrame& asker) {
     return;
   }
   // GoToOffsetFromRenderer(): from the entry that a waiting traversal goes
-  // to, or the current one, and nowhere past the entries.
-  const HistoryCounts counts = history().Counts();
+  // to, or the current one, and nowhere past the entries, those that a
+  // frame's error page that commits leaves of them too.
+  const HistoryCounts counts =
+      unload_error_page_counts_.value_or(history().Counts());
   const int index = static_cast<int>(CurrentEntryIndex()) + offset;
   if (index < 0 || index >= counts.length) {
     return;

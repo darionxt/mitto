@@ -613,6 +613,36 @@ Navigation::EntryArrays SessionHistory::DidFailFrameTraversal(
   return arrays;
 }
 
+std::optional<HistoryCounts> SessionHistory::CountsAfterFrameErrorPage(
+    uint64_t frame_id,
+    FrameLoadType type,
+    const FrameNavigationEntry* traversed,
+    std::optional<size_t> traversed_index) const {
+  HistoryCounts counts = Counts();
+  // DidFailFrameTraversal() moves to the traversal's entry, or keeps the
+  // current one where the traversal's is gone.
+  if (traversed) {
+    const std::optional<size_t> index = FindTraversedEntry(
+        frame_id, traversed->item().item_sequence_number, traversed_index);
+    if (!index || *index == current_) {
+      return std::nullopt;
+    }
+    counts.index = static_cast<int>(*index);
+    return counts;
+  }
+  // DidCommitFrameNavigation() discards the pending entry for kStandard
+  // alone, and adds an entry after the current one, in place of the forward
+  // ones, where the frame has an entry.
+  if (type != FrameLoadType::kStandard) {
+    return std::nullopt;
+  }
+  if (FindNode(entries_[current_].root, frame_id)) {
+    counts.index = static_cast<int>(current_ + 1);
+    counts.length = counts.index + 1;
+  }
+  return counts;
+}
+
 void SessionHistory::UpdateCurrentFrameItem(uint64_t frame_id,
                                             const HistoryItem& item) {
   if (Node* const node = FindNode(entries_[current_].root, frame_id);
@@ -806,37 +836,45 @@ const FrameNavigationEntry* SessionHistory::EntryOfFrame(
   return node ? node->entry.get() : nullptr;
 }
 
-bool SessionHistory::MoveToTraversedEntry(
+std::optional<size_t> SessionHistory::FindTraversedEntry(
     uint64_t frame_id,
     int64_t item_sequence_number,
-    std::optional<size_t> traversed_index) {
+    std::optional<size_t> traversed_index) const {
   // The entry that the traversal went to, as Chrome's controller commits its
   // pending entry, which other entries may share the frame's entry with.
   const auto has_item = [this, frame_id, item_sequence_number](size_t index) {
     const FrameNavigationEntry* const entry = EntryOfFrame(index, frame_id);
     return entry && entry->item().item_sequence_number == item_sequence_number;
   };
-  // A frame's commit of a traversal to another entry discards the pending
-  // entry, as RendererDidNavigateAutoSubframe() does, and one to the current
-  // entry keeps it.
-  const auto move_to = [this](size_t index) {
-    if (index != current_) {
-      pending_index_.reset();
-      current_ = index;
-    }
-  };
   if (traversed_index && *traversed_index < entries_.size() &&
       has_item(*traversed_index)) {
-    move_to(*traversed_index);
-    return true;
+    return traversed_index;
   }
   for (size_t i = 0; i < entries_.size(); ++i) {
     if (has_item(i)) {
-      move_to(i);
-      return true;
+      return i;
     }
   }
-  return false;
+  return std::nullopt;
+}
+
+bool SessionHistory::MoveToTraversedEntry(
+    uint64_t frame_id,
+    int64_t item_sequence_number,
+    std::optional<size_t> traversed_index) {
+  const std::optional<size_t> index =
+      FindTraversedEntry(frame_id, item_sequence_number, traversed_index);
+  if (!index) {
+    return false;
+  }
+  // A frame's commit of a traversal to another entry discards the pending
+  // entry, as RendererDidNavigateAutoSubframe() does, and one to the current
+  // entry keeps it.
+  if (*index != current_) {
+    pending_index_.reset();
+    current_ = *index;
+  }
+  return true;
 }
 
 }  // namespace mitto
