@@ -73,6 +73,20 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
+// Copyright 2024 Google LLC
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
 // What Blink's image decoders read of an image before they decode a pixel:
 // which decoder takes it, by its first bytes, also while the rest of it still
 // loads, and its size, with the orientation and density that its EXIF
@@ -82,6 +96,7 @@
 //
 // Upstream: third_party/blink/renderer/platform/image-decoders/image_decoder.cc
 // Upstream: third_party/blink/renderer/platform/image-decoders/avif/avif_image_decoder.cc
+// Upstream: third_party/crabbyavif/src/src/parser/mp4box.rs
 // Upstream: third_party/blink/renderer/platform/graphics/bitmap_image.cc
 // Upstream: third_party/blink/renderer/core/svg/graphics/svg_image.cc
 // Upstream: third_party/blink/renderer/core/layout/svg/layout_svg_root.cc
