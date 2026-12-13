@@ -221,8 +221,6 @@ NavigationRequest ParentStartedRequest(Window& parent_window, const GURL& url) {
       parent_document.EmbedderPolicyIsolates();
   request.initiator_isolated_by_document_policy =
       parent_window.IsolatedByDocumentPolicy();
-  request.initiator_coop_suppresses_openers =
-      PolicyContainerCoopSuppressesOpeners(parent_window);
   return request;
 }
 
@@ -1917,7 +1915,6 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
   document->SetReferrer(navigation.referrer);
   document->SetReferrerPolicy(navigation.referrer_policy);
   document->SetEmbedderPolicyIsolates(navigation.embedder_policy_isolates);
-  document->SetCoopSuppressesOpeners(navigation.coop_suppresses_openers);
   document->SetAboutBaseUrl(navigation.about_base_url);
   // A srcdoc takes its parent's cookie URL as it commits, as Blink's
   // DocumentInit does from its owner document, and as the Session does.
@@ -2208,6 +2205,9 @@ void PageFrame::CommitAboutBlankSynchronously(const GURL& url) {
   document->SetCookieUrl(old_document.CookieUrl());
   document->SetReferrerPolicy(old_document.GetReferrerPolicy());
   document->SetEmbedderPolicyIsolates(old_document.EmbedderPolicyIsolates());
+  // And its Cross-Origin-Opener-Policy, as Chrome's browser keeps the frame's
+  // policy container for a commit of about:blank at once.
+  document->SetCoopSuppressesOpeners(old_document.CoopSuppressesOpeners());
   if (parent_) {
     InheritInsecureRequestPolicy();
   } else if (creator) {
@@ -2623,8 +2623,6 @@ void PageFrame::BeginLocalDocumentNavigation(
         request.initiator_embedder_policy_isolates;
     navigation.isolated_by_document_policy =
         request.initiator_isolated_by_document_policy;
-    navigation.coop_suppresses_openers =
-        !parent_ && request.initiator_coop_suppresses_openers;
     navigation.content_security_policies =
         request.initiator_content_security_policies;
     navigation.about_base_url = request.initiator_base_url;

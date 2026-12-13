@@ -5980,9 +5980,6 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
         context.origin = started->second.origin;
         context.coep = started->second.coep;
         context.dip = started->second.dip;
-        if (top_level) {
-          context.coop = started->second.coop;
-        }
         context.cookie_url = started->second.cookie_url;
         context.response_sandboxed_origin =
             started->second.response_sandboxed_origin;

@@ -674,6 +674,19 @@ const CASES = {
     note('open gave', (await message('opened')).data.gave);
     noteFacts('popup', (await heard())?.facts ?? {told: 'nothing'});
   },
+  async 'coop same-origin about:blank frame opens'() {
+    // As the case before, from a frame of a window that the case's window opens at about:blank, which commits at once
+    // and keeps the policy of its initial about:blank, its opener's.
+    const w = open('about:blank', 'blank');
+    const opened = new Promise((resolve) => w.addEventListener('message', (event) => {
+      if (event.data?.kind === 'opened') resolve(event.data);
+    }));
+    const frame = w.document.createElement('iframe');
+    frame.src = `${B}/p?c=${encodeURIComponent(C)}&coopopens=1`;
+    w.document.body.append(frame);
+    note('open gave', (await opened).gave);
+    noteFacts('popup', (await heard())?.facts ?? {told: 'nothing'});
+  },
   async 'coop same-origin-allow-popups kept'() {
     await kept(popup(A));
   },

@@ -98,7 +98,7 @@ void LoadWindowWithNoOpener(Window& window, const FrameLoadRequest& request);
 // browser gives a frame's document as it commits (NavigationRequest), and the
 // default otherwise. A document that inherits the policy container takes it:
 // the initial about:blank of a window that `window` opens, and a top-level
-// about:blank or blob: URL's document whose navigation it starts.
+// blob: URL's document whose navigation it starts.
 bool PolicyContainerCoopSuppressesOpeners(const Window& window);
 
 }  // namespace mitto
