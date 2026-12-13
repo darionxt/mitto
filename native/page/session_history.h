@@ -257,13 +257,24 @@ class SessionHistory final {
   std::optional<size_t> IndexOfFrameKey(uint64_t frame_id,
                                         const std::u16string& key,
                                         size_t from) const;
-  // What a traversal to the entry at `index` navigates, where
-  // `makes_document_again` says whether a frame's traversal to an entry of its
-  // document makes the document again, as for a frame that has committed no
-  // navigation (DetermineActionForHistoryNavigation()), whose frames go with
-  // it then.
+  // What a frame shows now, which FindFramesToNavigate() compares an entry
+  // with: the item that its document is at, and the document's origin, as
+  // Chrome's controller takes the frame's last committed FrameNavigationEntry
+  // and origin.
+  struct ShownEntry {
+    int64_t item_sequence_number = 0;
+    int64_t document_sequence_number = 0;
+    url::Origin origin;
+  };
+  // What a traversal to the entry at `index` navigates, where `shown` gives
+  // what the frame of ID `frame_id`, 0 for the top-level one, shows now, or
+  // nothing for a frame that is not there, and `makes_document_again` says
+  // whether a frame's traversal to an entry of its document makes the
+  // document again, as for a frame that has committed no navigation
+  // (DetermineActionForHistoryNavigation()), whose frames go with it then.
   FramesToNavigate FramesToNavigateTo(
       size_t index,
+      base::FunctionRef<std::optional<ShownEntry>(uint64_t frame_id)> shown,
       base::FunctionRef<bool(uint64_t frame_id,
                              const FrameNavigationEntry& entry)>
           makes_document_again) const;

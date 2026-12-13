@@ -147,6 +147,7 @@
 #include "mitto/dom/permissions_policy_state.h"
 #include "mitto/dom/sandbox_flags.h"
 #include "mitto/page/origin_agent_cluster.h"
+#include "mitto/page/session_history.h"
 #include "mitto/page_messages.h"
 #include "url/gurl.h"
 #include "url/origin.h"
@@ -163,14 +164,12 @@ class DOMTimerCoordinator;
 class Document;
 class DocumentLoadTiming;
 class DocumentLoader;
-class FrameNavigationEntry;
 class IdleTaskController;
 class PageFetcher;
 class HTMLFrameOwnerElement;
 class PageStorageHosts;
 class PageWorkerStarter;
 class ScriptRunner;
-class SessionHistory;
 class Window;
 class WindowTasks;
 
@@ -419,6 +418,11 @@ class PageFrame final : public NavigationClient, public Frame {
   // made again may be at, while it stays within the document for another, a
   // Known Gap, where Chrome's browser loads that URL.
   bool MakesDocumentAgain(uint64_t frame_id, const FrameNavigationEntry& entry);
+  // What frame `frame_id`, 0 for this top-level frame, shows now, as
+  // SessionHistory::FramesToNavigateTo() compares an entry with it: its
+  // window's item and its document's origin, or its entry in the current
+  // entry for a window with no item. Nothing for a frame that is not there.
+  std::optional<SessionHistory::ShownEntry> ShownEntryOf(uint64_t frame_id);
   // A traversal of this child frame to `entry`, of entry `index`: within the
   // document for one of the document's, a srcdoc's as BeginSrcdocTraversal()
   // says, else as BeginTraversal() for another document whose navigation the

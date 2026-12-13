@@ -3010,7 +3010,11 @@ void PageFrame::GoBackForward(int offset, PageFrame& asker) {
     return;
   }
   const bool held = asker.SandboxedFromTop();
-  if (held && !TraversalStaysWithin(asker, static_cast<size_t>(index))) {
+  // NavigateToExistingPendingEntry() stops the loading for the entry that the
+  // history is at before it checks the sandbox, which the traversal's task
+  // does again (GoToEntry()).
+  if (held && index != counts.index &&
+      !TraversalStaysWithin(asker, static_cast<size_t>(index))) {
     // GoToIndex() discards the pending entry before it asks.
     pending_traversal_index_.reset();
     history().SetPendingIndex(std::nullopt);
@@ -3183,7 +3187,8 @@ bool PageFrame::TraversalStaysWithin(PageFrame& frame, size_t index) {
   // FindFramesToNavigate()'s loads, of frames that are there, or else the
   // top-level frame's.
   const SessionHistory::FramesToNavigate frames = history().FramesToNavigateTo(
-      index, [this](uint64_t id, const FrameNavigationEntry& entry) {
+      index, [this](uint64_t id) { return ShownEntryOf(id); },
+      [this](uint64_t id, const FrameNavigationEntry& entry) {
         return MakesDocumentAgain(id, entry);
       });
   if (frames.root) {
@@ -3202,6 +3207,37 @@ bool PageFrame::TraversalStaysWithin(PageFrame& frame, size_t index) {
   return any;
 }
 
+std::optional<SessionHistory::ShownEntry> PageFrame::ShownEntryOf(
+    uint64_t frame_id) {
+  CHECK(!parent_);
+  PageFrame* const frame = frame_id == 0 ? this : FindFrame(frame_id);
+  if (!frame) {
+    return std::nullopt;
+  }
+  // The item that the frame's document is at, which an unload listener's
+  // traversal sees as that of the document that leaves, as Chrome's browser
+  // has not heard of the commit yet.
+  if (frame->window_ && frame->window_->HasDocument()) {
+    if (const HistoryItem* const item = frame->window_->CurrentHistoryItem()) {
+      return SessionHistory::ShownEntry{
+          .item_sequence_number = item->item_sequence_number,
+          .document_sequence_number = item->document_sequence_number,
+          .origin = frame->window_->GetDocument().GetOrigin()};
+    }
+  }
+  // A frame whose window has no item: its entry in the current one.
+  const FrameNavigationEntry* const entry =
+      frame == this ? &history().CurrentRoot()
+                    : history().CurrentFrameEntry(frame_id);
+  if (!entry) {
+    return std::nullopt;
+  }
+  return SessionHistory::ShownEntry{
+      .item_sequence_number = entry->item().item_sequence_number,
+      .document_sequence_number = entry->item().document_sequence_number,
+      .origin = entry->origin()};
+}
+
 bool PageFrame::MakesDocumentAgain(uint64_t frame_id,
                                    const FrameNavigationEntry& entry) {
   const PageFrame* const frame = FindFrame(frame_id);
@@ -3216,7 +3252,8 @@ bool PageFrame::GoToIndex(size_t index) {
     return false;
   }
   SessionHistory::FramesToNavigate frames = history().FramesToNavigateTo(
-      index, [this](uint64_t id, const FrameNavigationEntry& entry) {
+      index, [this](uint64_t id) { return ShownEntryOf(id); },
+      [this](uint64_t id, const FrameNavigationEntry& entry) {
         return MakesDocumentAgain(id, entry);
       });
   bool started = false;
