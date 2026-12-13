@@ -38,6 +38,8 @@
 namespace mitto {
 
 class Frame;
+class Window;
+struct FrameLoadRequest;
 
 // WebWindowFeatures: what of window.open()'s features a Page keeps. Its size
 // and place, which Blink keeps too, are the Machine's window's in every
@@ -71,6 +73,13 @@ Frame* CreateNewWindow(Frame& opener_frame,
                        std::u16string_view name,
                        const WindowFeatures& features,
                        WindowContainerType container_type);
+
+// WebContentsImpl::CreateNewWindow(): what Chrome's browser does at once with
+// a new window that has no opener, which the opener's renderer cannot reach:
+// it loads `request` in `window`, the window's top-level one, but for a
+// javascript: URL, which RenderFrameImpl::CreateNewWindow() sends the browser
+// as about:blank, the window keeps its initial about:blank.
+void LoadWindowWithNoOpener(Window& window, const FrameLoadRequest& request);
 
 }  // namespace mitto
 

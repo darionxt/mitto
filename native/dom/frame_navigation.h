@@ -150,22 +150,11 @@ enum class WindowContainerType { kNormal, kBackground, kPersistent };
 
 struct WindowFeatures;
 
-// FrameTree::FindOrCreateFrameForNavigation() of a link or a form: the frame
-// that `name` names for a navigation of `source` to `url`, in its tree or in
-// another window of its browsing context group, or null for one that it may
-// not navigate, and for a new window, which MayOpenWindow() withholds, or
-// Chrome's pop-up blocker refuses, which `source` hears of unless the window
-// is to be of `container_type` kBackground. A link or a form opens no window
-// yet, a Known Gap.
-Frame* FindFrameForNavigation(Frame& source,
-                              std::u16string_view name,
-                              const GURL& url,
-                              WindowContainerType container_type);
-
-// FrameTree::FindOrCreateFrameForNavigation() of window.open(): the frame that
-// `name` names, as FindFrameForNavigation() finds it, or a new window's
-// top-level frame, which CreateNewWindow() opens as `features` ask, and
-// whether it is one.
+// FrameTree::FindOrCreateFrameForNavigation() of window.open(), a link or a
+// form: the frame that `name` names for a navigation of `source` to `url`, in
+// its tree or in another window of its browsing context group, or null for
+// one that it may not navigate, or else a new window's top-level frame, which
+// CreateNewWindow() opens as `features` ask, and whether it is one.
 struct FrameForNavigation {
   // A frame of the Page, which outlives the call that this is the result of,
   // as Blink's FrameTree::FindResult is stack allocated.

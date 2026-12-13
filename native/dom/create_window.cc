@@ -35,8 +35,10 @@
 #include "base/strings/string_util.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/frame.h"
+#include "mitto/dom/frame_loader.h"
 #include "mitto/dom/sandbox_flags.h"
 #include "mitto/dom/window.h"
+#include "url/url_constants.h"
 
 namespace mitto {
 
@@ -224,6 +226,13 @@ Frame* CreateNewWindow(Frame& opener_frame,
     opener_frame.AddBlockedPopup();
   }
   return frame;
+}
+
+void LoadWindowWithNoOpener(Window& window, const FrameLoadRequest& request) {
+  if (request.url.SchemeIs(url::kJavaScriptScheme)) {
+    return;
+  }
+  Navigate(window, request, FrameLoadType::kStandard);
 }
 
 }  // namespace mitto

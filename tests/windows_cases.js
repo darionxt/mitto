@@ -1,5 +1,5 @@
-// Windows that a page opens: what window.open() gives, what the window it opens sees, the messages between the two, and what
-// close() does. /case?c=NAME runs case NAME in a page of origin A, whose windows load /popup or /p, and posts what it saw to
+// Windows that a page opens: what window.open(), a link and a form give, what the window they open sees, the messages
+// between the two, and what close() does. /case?c=NAME runs case NAME in a page of origin A, whose windows load /popup or /p, and posts what it saw to
 // /result once it is done. tests/data/windows_cases.json holds what Chrome gave for the same scripts, with the console.
 const PORT = location.port || document.currentScript.src.split(':')[2].split('/')[0];
 const A = `http://127.0.0.1:${PORT}`, B = `http://localhost:${PORT}`;
@@ -72,6 +72,53 @@ const credentialless = async (opens) => {
   noteFacts('popup', seen.facts);
   note('popup found', seen.found);
   channel().close();
+};
+
+// A link of the case's page, with `attributes`, that a click from a script follows.
+const follow = (attributes, href = popup(A, '&channel=1')) => {
+  const link = document.createElement('a');
+  link.href = href;
+  link.textContent = 'link';
+  for (const [key, value] of Object.entries(attributes)) link.setAttribute(key, value);
+  document.body.append(link);
+  link.click();
+};
+// An SVG a of the case's page, with `attributes`, some of the xlink namespace, that a script's click follows.
+const followSvg = (attributes) => {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  const link = document.createElementNS('http://www.w3.org/2000/svg', 'a');
+  link.setAttribute('href', popup(A, '&channel=1'));
+  for (const [key, value] of Object.entries(attributes)) {
+    if (key.startsWith('xlink:')) link.setAttributeNS('http://www.w3.org/1999/xlink', key, value);
+    else link.setAttribute(key, value);
+  }
+  svg.append(link);
+  document.body.append(svg);
+  link.dispatchEvent(new MouseEvent('click', {bubbles: true, cancelable: true}));
+};
+// A form of the case's page, with `attributes` and a hidden input for each of `fields`.
+const makeForm = (attributes, fields) => {
+  const form = document.createElement('form');
+  for (const [key, value] of Object.entries(attributes)) form.setAttribute(key, value);
+  for (const [key, value] of Object.entries(fields)) {
+    const input = document.createElement('input');
+    input.type = 'hidden';
+    input.name = key;
+    input.value = value;
+    form.append(input);
+  }
+  document.body.append(form);
+  return form;
+};
+// A form that POSTs q=1 to a window's page, which speaks by the origin's channel, with `attributes`.
+const post = (attributes) => makeForm({method: 'post', action: popup(A, '&channel=1'), ...attributes}, {q: '1'});
+// A frame of the case's page named f, once it has loaded, and its next load, which the case waits for.
+const namedFrame = async () => {
+  const frame = document.createElement('iframe');
+  frame.name = 'f';
+  frame.src = `${A}/p?c=${encodeURIComponent(C)}&frame=1`;
+  await new Promise((resolve) => { frame.onload = resolve; document.body.append(frame); });
+  return {loaded: new Promise((resolve) => { frame.onload = resolve; })};
 };
 
 const CASES = {
@@ -331,6 +378,183 @@ const CASES = {
     await wait(500);
     note('closed', w.closed);
   },
+  // Links and forms that target a window by name, a new one for _blank or a name of no frame, which takes no opener for
+  // _blank unless rel has opener, and none for noopener or noreferrer.
+  async 'link blank'() {
+    sessionStorage.setItem('x', 'opener');
+    const ready = said('ready');
+    follow({target: '_blank'});
+    noteFacts('popup', (await ready).facts);
+  },
+  async 'link blank opener'() {
+    sessionStorage.setItem('x', 'opener');
+    follow({target: '_blank', rel: 'opener'}, popup());
+    const ready = await message('ready');
+    note('from', ready.origin);
+    noteFacts('popup', ready.data.facts);
+    ready.source.close();
+  },
+  async 'link blank noreferrer'() {
+    const ready = said('ready');
+    follow({target: '_blank', rel: 'noreferrer'});
+    noteFacts('popup', (await ready).facts);
+  },
+  async 'link blank noreferrer opener'() {
+    const ready = said('ready');
+    follow({target: '_blank', rel: 'opener noreferrer'});
+    noteFacts('popup', (await ready).facts);
+  },
+  async 'link named'() {
+    follow({target: 'w'}, popup(A, '&k=1'));
+    const first = await message('ready');
+    noteFacts('first', first.data.facts);
+    follow({target: 'w'}, popup(A, '&k=2'));
+    const second = await message('ready');
+    note('same window', second.source === first.source);
+    noteFacts('second', second.data.facts);
+    second.source.close();
+  },
+  async 'link named noopener'() {
+    const ready = said('ready');
+    follow({target: 'w', rel: 'noopener'});
+    noteFacts('popup', (await ready).facts);
+  },
+  async 'link cross'() {
+    follow({target: '_blank', rel: 'opener'}, popup(B));
+    const ready = await message('ready');
+    note('from', ready.origin);
+    noteFacts('popup', ready.data.facts);
+    ready.source.close();
+  },
+  async 'link base blank'() {
+    const base = document.createElement('base');
+    base.target = '_blank';
+    document.head.append(base);
+    const ready = said('ready');
+    follow({});
+    noteFacts('popup', (await ready).facts);
+  },
+  async 'link area'() {
+    const ready = said('ready');
+    const area = document.createElement('area');
+    area.href = popup(A, '&channel=1');
+    area.target = '_blank';
+    document.body.append(area);
+    area.click();
+    noteFacts('popup', (await ready).facts);
+  },
+  async 'link svg'() {
+    const ready = said('ready');
+    followSvg({target: '_blank'});
+    noteFacts('popup', (await ready).facts);
+  },
+  async 'link svg show new'() {
+    const ready = said('ready');
+    followSvg({'xlink:show': 'new'});
+    noteFacts('popup', (await ready).facts);
+  },
+  async 'link svg opener'() {
+    const ready = said('ready');
+    followSvg({target: '_blank', rel: 'opener'});
+    noteFacts('popup', (await ready).facts);
+  },
+  async 'link javascript'() {
+    // A new window with no opener does not run a javascript: URL, which would ask for /p.
+    follow({target: '_blank'}, `javascript:void fetch('${A}/p?c=${encodeURIComponent(C)}&ran=1')`);
+    await wait(1000);
+    note('done');
+  },
+  async 'open javascript noopener'() {
+    open(`javascript:void fetch('${A}/p?c=${encodeURIComponent(C)}&ran=1')`, '_blank', 'noopener');
+    await wait(1000);
+    note('done');
+  },
+  async 'link noreferrer frame'() {
+    // noreferrer holds for a frame that is there too.
+    const {loaded} = await namedFrame();
+    follow({target: 'f', rel: 'noreferrer'}, `${A}/p?c=${encodeURIComponent(C)}&into=1`);
+    await loaded;
+    note('loaded');
+  },
+  async 'form get'() {
+    const ready = said('ready');
+    makeForm({action: `${A}/popup`, target: '_blank'}, {c: C, channel: '1', q: '1'}).submit();
+    noteFacts('popup', (await ready).facts);
+  },
+  async 'form post'() {
+    sessionStorage.setItem('x', 'opener');
+    const ready = said('ready');
+    post({target: '_blank'}).submit();
+    noteFacts('popup', (await ready).facts);
+  },
+  async 'form post opener'() {
+    sessionStorage.setItem('x', 'opener');
+    post({target: '_blank', rel: 'opener', action: popup()}).submit();
+    const ready = await message('ready');
+    noteFacts('popup', ready.data.facts);
+    ready.source.close();
+  },
+  async 'form post noreferrer'() {
+    const ready = said('ready');
+    post({target: '_blank', rel: 'noreferrer'}).submit();
+    noteFacts('popup', (await ready).facts);
+  },
+  async 'form post named'() {
+    post({target: 'w', action: popup()}).submit();
+    const ready = await message('ready');
+    noteFacts('popup', ready.data.facts);
+    ready.source.close();
+  },
+  async 'form formtarget'() {
+    const ready = said('ready');
+    const form = post({});
+    const button = document.createElement('button');
+    button.formTarget = '_blank';
+    form.append(button);
+    button.click();
+    noteFacts('popup', (await ready).facts);
+  },
+  async 'form base blank'() {
+    const base = document.createElement('base');
+    base.target = '_blank';
+    document.head.append(base);
+    const ready = said('ready');
+    post({}).submit();
+    noteFacts('popup', (await ready).facts);
+  },
+  async 'form noreferrer frame'() {
+    // A form's noreferrer leaves the referrer of a frame that is there.
+    const {loaded} = await namedFrame();
+    makeForm({method: 'post', action: `${A}/p?c=${encodeURIComponent(C)}&into=1`, target: 'f', rel: 'noreferrer'},
+             {q: '1'}).submit();
+    await loaded;
+    note('loaded');
+  },
+  async 'form sandboxed'() {
+    // A sandboxed frame that may open windows but not submit forms: its form's new window, with no opener, and one
+    // that has one, which a name keeps.
+    const frame = document.createElement('iframe');
+    frame.sandbox = 'allow-scripts allow-popups';
+    const form = (target, rel) => `<form method=post action="${popup(A, `&boxed=${target}`)}" target=${target} rel=${rel}>`
+      + '<input type=hidden name=q value=1></form>';
+    frame.srcdoc = `${form('_blank', 'noopener')}${form('w', 'opener')}<script>for (const f of document.forms) f.submit();`
+      + `parent.postMessage({kind: 'submitted'}, '*');<\/script>`;
+    document.body.append(frame);
+    await message('submitted');
+    await wait(1500);
+    note('done');
+  },
+  // With Chrome's pop-up blocker on, as a Session has it by default: a link or a form that a script follows opens nothing.
+  async 'blocked link'() {
+    follow({target: '_blank'});
+    await wait(1000);
+    note('done');
+  },
+  async 'blocked form'() {
+    post({target: '_blank'}).submit();
+    await wait(1000);
+    note('done');
+  },
   // A case of steps: each but the last leaves for a page that goes back, and the next runs once the case's page shows
   // again, from the back/forward cache or loaded anew.
   'bfcache': [
@@ -357,6 +581,8 @@ const CASES = {
 
 // The window that a case opens: it tells its opener, or the page's origin's channel, what it sees, and answers.
 const POPUP = async () => {
+  // A window that a sandboxed frame's form opened, which says nothing: its request is what the case keeps.
+  if (query.get('boxed')) return;
   if (query.get('sandboxed')) {
     // A window in its opener's sandbox, of an opaque origin, with no storage, whose requests go as that origin.
     const seen = {origin: plain(origin), opener: opener === null ? 'null' : 'set'};

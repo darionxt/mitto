@@ -85,13 +85,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             self._send(404, "text/plain", b"")
             return
         if path in ("/popup", "/p", "/download"):
-            fields = urllib.parse.parse_qs(query)
-            case = fields.get("c", ["-"])[0]
-            host = "A" if self.headers["Host"].startswith("127.") else "B"
-            said = [self.server.plain(self.headers.get(name, "-")) for name in HEADERS]
-            # The query says which case and which window, beside what the window does, which only the case's own say.
-            shown = "&".join(f"{key}={value[0]}" for key, value in sorted(fields.items()) if key != "c")
-            self.server.add_request(case, " ".join([host, path + (f"?{shown}" if shown else ""), *said]))
+            fields = self._keep(path, query)
             if path == "/download":
                 self._send(200, "text/plain", b"x", (("Content-Disposition", "attachment; filename=x.txt"),))
                 return
@@ -109,7 +103,28 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             self._send(200, "text/plain", b"")
             self.server.add_result(case, json.loads(body))
             return
+        if path in ("/popup", "/p"):
+            # A form's POST, which a window's page answers.
+            self._keep(path, query, body)
+            self._send(200, "text/html", _PAGE.encode())
+            return
         self._send(404, "text/plain", b"")
+
+    def _keep(self, path: str, query: str, posted: bytes | None = None) -> dict[str, list[str]]:
+        """Keep the request of a window's page in its case's record, with what a POST sent, and return its query's
+        fields."""
+        assert isinstance(self.server, WindowsServer)
+        fields = urllib.parse.parse_qs(query)
+        case = fields.get("c", ["-"])[0]
+        host = "A" if self.headers["Host"].startswith("127.") else "B"
+        said = [self.server.plain(self.headers.get(name, "-")) for name in HEADERS]
+        # The query says which case and which window, beside what the window does, which only the case's own say.
+        shown = "&".join(f"{key}={value[0]}" for key, value in sorted(fields.items()) if key != "c")
+        line = [host, path + (f"?{shown}" if shown else ""), *said]
+        if posted is not None:
+            line += ["POST", self.headers.get("Content-Type", "-"), posted.decode()]
+        self.server.add_request(case, " ".join(line))
+        return fields
 
     def log_message(self, format: str, *args: Any) -> None:
         pass
