@@ -4,11 +4,14 @@
 //
 // The place of an iterator in a collection that a page may change while it
 // iterates, as Blink's LiveCollectionIterator keeps it for a Highlight's ranges
-// and a HighlightRegistry's entries: the entry it gave last, so that the next
-// is the one after it as the collection stands then. An entry added meanwhile
-// comes in its turn, the deletion of the entry it gave last moves the place
-// back to the entry before, and clear() moves it to the start, while an
-// iterator that has run out stays done.
+// and a HighlightRegistry's entries: the next entry is the one after the entry
+// it gave last, as the collection stands then. An entry added meanwhile comes
+// in its turn, the deletion of the entry it gave last, or of one before it,
+// goes on from the entry after it, clear() goes on from the first entry added
+// after it, and an iterator that has run out stays done. Blink finds the entry
+// it gave last in its linked hash set; the collections here are vectors that
+// add only at their end, so the place is the index of the next entry, which
+// each deletion before it moves back.
 //
 // Upstream: third_party/blink/renderer/core/dom/live_collection_iterator.h
 
@@ -17,15 +20,10 @@
 
 #include <stddef.h>
 
-#include "base/notreached.h"
 #include "mitto/dom/heap_vector.h"
-#include "v8/include/cppgc/member.h"
-#include "v8/include/cppgc/visitor.h"
 
 namespace mitto {
 
-// Held by the object of an iteration source, which traces it.
-template <typename EntryType>
 class LiveCollectionIterator {
  public:
   LiveCollectionIterator() = default;
@@ -33,59 +31,36 @@ class LiveCollectionIterator {
   LiveCollectionIterator& operator=(const LiveCollectionIterator&) = delete;
   ~LiveCollectionIterator() = default;
 
-  // The entry after the one given last, or null once there is none, and null
-  // from then on.
+  // The next entry of `collection`, or null once there is none, and null from
+  // then on.
+  template <typename EntryType>
   EntryType* AdvanceAndGetNext(const HeapVector<EntryType>& collection) {
     if (finished_) {
       return nullptr;
     }
-    size_t index = 0;
-    if (last_returned_) {
-      index = IndexOf(collection, last_returned_.Get()) + 1;
-    }
-    if (index >= collection.size()) {
+    if (next_ >= collection.size()) {
       finished_ = true;
       return nullptr;
     }
-    last_returned_ = collection[index];
-    return last_returned_.Get();
+    return collection[next_++];
   }
 
-  // Before `entry` leaves the collection: if it is the one given last, the
-  // place moves to the entry before it, so that the next is the one after it.
-  void WillRemoveEntry(const EntryType* entry,
-                       const HeapVector<EntryType>& collection) {
-    if (last_returned_.Get() != entry) {
-      return;
+  // Before the entry at `index` leaves the collection.
+  void WillRemoveEntryAt(size_t index) {
+    if (index < next_) {
+      --next_;
     }
-    const size_t index = IndexOf(collection, entry);
-    last_returned_ = index == 0 ? nullptr : collection[index - 1];
   }
 
-  // Before the collection is cleared: the next is its first entry, so that
-  // one added after it comes, unless the iterator has run out.
-  void WillClear() { last_returned_ = nullptr; }
+  // Before the collection is cleared.
+  void WillClear() { next_ = 0; }
 
   // Whether it has run out, so that the collection need not tell it of its
   // changes any more, as Blink's takes it out of its active iterators.
   bool IsFinished() const { return finished_; }
 
-  void Trace(cppgc::Visitor* visitor) const { visitor->Trace(last_returned_); }
-
  private:
-  static size_t IndexOf(const HeapVector<EntryType>& collection,
-                        const EntryType* entry) {
-    for (size_t i = 0; i < collection.size(); ++i) {
-      if (collection[i] == entry) {
-        return i;
-      }
-    }
-    // The entry given last is in the collection until WillRemoveEntry() or
-    // WillClear() moves the place, as Blink's CHECK has it.
-    NOTREACHED();
-  }
-
-  cppgc::Member<EntryType> last_returned_;
+  size_t next_ = 0;
   bool finished_ = false;
 };
 

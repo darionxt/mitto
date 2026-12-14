@@ -12,6 +12,7 @@
 // Page does not have, so it stays a Known Gap.
 //
 // Upstream: third_party/blink/renderer/core/highlight/highlight_registry.cc
+// Upstream: third_party/blink/renderer/core/highlight/highlight_registry.h
 // Upstream: third_party/blink/renderer/core/highlight/highlight_registry_map_entry.h
 
 #ifndef MITTO_DOM_HIGHLIGHT_REGISTRY_H_
@@ -21,10 +22,10 @@
 #include <stdint.h>
 
 #include <string>
-#include <vector>
 
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/heap_vector.h"
+#include "third_party/abseil-cpp/absl/container/flat_hash_map.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
 
@@ -80,12 +81,17 @@ class HighlightRegistry final : public bindings::ScriptWrappable {
   class IterationSource;
 
   Entry* Find(const std::u16string& name) const;
-  // The live iterators that a change concerns, those that the collector took
-  // and those that have run out left out.
-  std::vector<IterationSource*> LiveIterators();
+  // Leaves out the iterators that the collector took and those that have run
+  // out, which a change does not concern.
+  void PruneIterators();
 
   HeapVector<Entry> highlights_;
+  // The entries of `highlights_` by name, untraced, so that a name is found
+  // without a scan, as Blink's HeapLinkedHashSet finds it.
+  absl::flat_hash_map<std::u16string, Entry*> entries_by_name_;
   WeakHeapVector<IterationSource> iterators_;
+  // When CreateIterationSource() next prunes `iterators_`.
+  size_t prune_iterators_at_ = 16;
   // How many settings of a name it has had.
   uint64_t highlights_registered_ = 0;
 };

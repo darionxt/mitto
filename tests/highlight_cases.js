@@ -166,6 +166,18 @@
     log.push(it.next().done);
     return log.join(",");
   });
+  run("Highlight: an iterator after a deletion before the range it gave last", () => {
+    const m = ranges("a", "b", "c", "d");
+    const h = new Highlight(m.a, m.b, m.c, m.d);
+    const it = h.values();
+    const log = [nameIn(m)(it.next().value), nameIn(m)(it.next().value)];
+    h.delete(m.a);
+    log.push(nameIn(m)(it.next().value));
+    h.delete(m.b);
+    h.delete(m.c);
+    log.push(nameIn(m)(it.next().value), it.next().done);
+    return log.join(",");
+  });
   run("Highlight: clear() while it iterates", () => {
     const m = ranges("a", "b", "c");
     const h = new Highlight(m.a, m.b);
@@ -286,6 +298,19 @@
     log.push(it.next().done);
     r.set("e", h);
     log.push(it.next().done, [...r.keys()].join(","));
+    return log.join(",");
+  });
+  run("HighlightRegistry: an iterator after a deletion before the name it gave last", () => {
+    const r = CSS.highlights;
+    const h = new Highlight();
+    for (const name of ["a", "b", "c", "d"]) r.set(name, h);
+    const it = r.keys();
+    const log = [it.next().value, it.next().value];
+    r.delete("a");
+    log.push(it.next().value);
+    r.delete("b");
+    r.delete("c");
+    log.push(it.next().value, it.next().done);
     return log.join(",");
   });
   run("HighlightRegistry: clear() while it iterates", () => {

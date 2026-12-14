@@ -3,8 +3,11 @@
 // found in the LICENSE file of Chromium's source tree.
 //
 // Upstream: third_party/blink/renderer/core/highlight/highlight.cc
+// Upstream: third_party/blink/renderer/core/highlight/highlight.h
 
 #include "mitto/dom/highlight.h"
+
+#include <algorithm>
 
 #include "mitto/bindings/pair_iterable.h"
 #include "mitto/bindings/v8_conversions.h"
@@ -14,20 +17,6 @@
 
 namespace mitto {
 
-namespace {
-
-bool Contains(const HeapVector<AbstractRange>& ranges,
-              const AbstractRange* range) {
-  for (size_t i = 0; i < ranges.size(); ++i) {
-    if (ranges[i] == range) {
-      return true;
-    }
-  }
-  return false;
-}
-
-}  // namespace
-
 class Highlight::IterationSource final : public bindings::PairIterationSource {
  public:
   explicit IterationSource(Highlight& highlight) : highlight_(&highlight) {}
@@ -35,10 +24,9 @@ class Highlight::IterationSource final : public bindings::PairIterationSource {
   void Trace(cppgc::Visitor* visitor) const override {
     bindings::PairIterationSource::Trace(visitor);
     visitor->Trace(highlight_);
-    iterator_.Trace(visitor);
   }
 
-  LiveCollectionIterator<AbstractRange>& iterator() { return iterator_; }
+  LiveCollectionIterator& iterator() { return iterator_; }
 
  protected:
   bool FetchNextItem(v8::Isolate* isolate,
@@ -59,7 +47,7 @@ class Highlight::IterationSource final : public bindings::PairIterationSource {
 
  private:
   const cppgc::Member<Highlight> highlight_;
-  LiveCollectionIterator<AbstractRange> iterator_;
+  LiveCollectionIterator iterator_;
 };
 
 // static
@@ -70,7 +58,7 @@ Highlight* Highlight::Create(const std::vector<AbstractRange*>& ranges) {
 Highlight::Highlight(const std::vector<AbstractRange*>& ranges) {
   // A range given twice is in the set once, at its first place.
   for (AbstractRange* const range : ranges) {
-    if (!Contains(ranges_, range)) {
+    if (range_set_.insert(range).second) {
       ranges_.push_back(range);
     }
   }
@@ -89,47 +77,58 @@ void Highlight::Trace(cppgc::Visitor* visitor) const {
 }
 
 bool Highlight::Has(AbstractRange* range) const {
-  return Contains(ranges_, range);
+  return range_set_.contains(range);
 }
 
 void Highlight::AddForBinding(AbstractRange* range,
                               bindings::ExceptionState& exception_state) {
-  if (!Contains(ranges_, range)) {
+  if (range_set_.insert(range).second) {
     ranges_.push_back(range);
   }
 }
 
 bool Highlight::DeleteForBinding(AbstractRange* range) {
-  if (!Contains(ranges_, range)) {
+  if (!range_set_.erase(range)) {
     return false;
   }
-  for (IterationSource* const iterator : LiveIterators()) {
-    iterator->iterator().WillRemoveEntry(range, ranges_);
+  size_t index = 0;
+  while (ranges_[index] != range) {
+    ++index;
+  }
+  PruneIterators();
+  for (size_t i = 0; i < iterators_.size(); ++i) {
+    iterators_[i]->iterator().WillRemoveEntryAt(index);
   }
   ranges_.EraseIf([range](AbstractRange* item) { return item == range; });
   return true;
 }
 
 void Highlight::ClearForBinding() {
-  for (IterationSource* const iterator : LiveIterators()) {
-    iterator->iterator().WillClear();
+  PruneIterators();
+  for (size_t i = 0; i < iterators_.size(); ++i) {
+    iterators_[i]->iterator().WillClear();
   }
   ranges_.clear();
+  range_set_.clear();
 }
 
 bindings::PairIterationSource* Highlight::CreateIterationSource() {
   IterationSource* const source =
       bindings::MakeGarbageCollected<IterationSource>(*this);
-  LiveIterators();
+  // Pruned once there are twice as many as were left the last time, so that
+  // a page that keeps many iterators makes each in constant time.
+  if (iterators_.size() >= prune_iterators_at_) {
+    PruneIterators();
+    prune_iterators_at_ = std::max<size_t>(16, iterators_.size() * 2);
+  }
   iterators_.push_back(source);
   return source;
 }
 
-std::vector<Highlight::IterationSource*> Highlight::LiveIterators() {
+void Highlight::PruneIterators() {
   iterators_.EraseIf([](IterationSource* const iterator) {
     return !iterator || iterator->iterator().IsFinished();
   });
-  return iterators_.ToVector();
 }
 
 }  // namespace mitto

@@ -1055,7 +1055,9 @@
 "third_party/blink/renderer/core/highlight":{
 "css_highlight_registry.cc":[["0a940c1a","Copyright 2021 The Chromium Authors"]],
 "highlight.cc":[["0a940c1a","Copyright 2021 The Chromium Authors"]],
+"highlight.h":[["0a940c1a","Copyright 2021 The Chromium Authors"]],
 "highlight_registry.cc":[["0a940c1a","Copyright 2021 The Chromium Authors"]],
+"highlight_registry.h":[["0a940c1a","Copyright 2021 The Chromium Authors"]],
 "highlight_registry_map_entry.h":[["0a940c1a","Copyright 2021 The Chromium Authors"]]
 },
 "third_party/blink/renderer/core/html":{

@@ -3,9 +3,12 @@
 // found in the LICENSE file of Chromium's source tree.
 //
 // Upstream: third_party/blink/renderer/core/highlight/highlight_registry.cc
+// Upstream: third_party/blink/renderer/core/highlight/highlight_registry.h
 // Upstream: third_party/blink/renderer/core/highlight/highlight_registry_map_entry.h
 
 #include "mitto/dom/highlight_registry.h"
+
+#include <algorithm>
 
 #include "mitto/bindings/pair_iterable.h"
 #include "mitto/bindings/v8_conversions.h"
@@ -25,10 +28,9 @@ class HighlightRegistry::IterationSource final
   void Trace(cppgc::Visitor* visitor) const override {
     bindings::PairIterationSource::Trace(visitor);
     visitor->Trace(registry_);
-    iterator_.Trace(visitor);
   }
 
-  LiveCollectionIterator<Entry>& iterator() { return iterator_; }
+  LiveCollectionIterator& iterator() { return iterator_; }
 
  protected:
   bool FetchNextItem(v8::Isolate* isolate,
@@ -50,7 +52,7 @@ class HighlightRegistry::IterationSource final
 
  private:
   const cppgc::Member<HighlightRegistry> registry_;
-  LiveCollectionIterator<Entry> iterator_;
+  LiveCollectionIterator iterator_;
 };
 
 HighlightRegistry::Entry::Entry(const std::u16string& name,
@@ -87,12 +89,8 @@ void HighlightRegistry::Trace(cppgc::Visitor* visitor) const {
 
 HighlightRegistry::Entry* HighlightRegistry::Find(
     const std::u16string& name) const {
-  for (size_t i = 0; i < highlights_.size(); ++i) {
-    if (highlights_[i]->name == name) {
-      return highlights_[i];
-    }
-  }
-  return nullptr;
+  const auto found = entries_by_name_.find(name);
+  return found == entries_by_name_.end() ? nullptr : found->second;
 }
 
 bool HighlightRegistry::GetMapEntry(const std::u16string& key,
@@ -120,8 +118,10 @@ void HighlightRegistry::SetForBinding(
     entry->registration_position = highlights_registered_++;
     return;
   }
-  highlights_.push_back(bindings::MakeGarbageCollected<Entry>(
-      key, value, highlights_registered_++));
+  Entry* const entry = bindings::MakeGarbageCollected<Entry>(
+      key, value, highlights_registered_++);
+  highlights_.push_back(entry);
+  entries_by_name_.emplace(key, entry);
 }
 
 bool HighlightRegistry::DeleteForBinding(const std::u16string& key) {
@@ -129,34 +129,45 @@ bool HighlightRegistry::DeleteForBinding(const std::u16string& key) {
   if (!entry) {
     return false;
   }
-  for (IterationSource* const iterator : LiveIterators()) {
-    iterator->iterator().WillRemoveEntry(entry, highlights_);
+  size_t index = 0;
+  while (highlights_[index] != entry) {
+    ++index;
+  }
+  PruneIterators();
+  for (size_t i = 0; i < iterators_.size(); ++i) {
+    iterators_[i]->iterator().WillRemoveEntryAt(index);
   }
   highlights_.EraseIf([entry](Entry* item) { return item == entry; });
+  entries_by_name_.erase(key);
   return true;
 }
 
 void HighlightRegistry::ClearForBinding() {
-  for (IterationSource* const iterator : LiveIterators()) {
-    iterator->iterator().WillClear();
+  PruneIterators();
+  for (size_t i = 0; i < iterators_.size(); ++i) {
+    iterators_[i]->iterator().WillClear();
   }
   highlights_.clear();
+  entries_by_name_.clear();
 }
 
 bindings::PairIterationSource* HighlightRegistry::CreateIterationSource() {
   IterationSource* const source =
       bindings::MakeGarbageCollected<IterationSource>(*this);
-  LiveIterators();
+  // Pruned once there are twice as many as were left the last time, so that
+  // a page that keeps many iterators makes each in constant time.
+  if (iterators_.size() >= prune_iterators_at_) {
+    PruneIterators();
+    prune_iterators_at_ = std::max<size_t>(16, iterators_.size() * 2);
+  }
   iterators_.push_back(source);
   return source;
 }
 
-std::vector<HighlightRegistry::IterationSource*>
-HighlightRegistry::LiveIterators() {
+void HighlightRegistry::PruneIterators() {
   iterators_.EraseIf([](IterationSource* const iterator) {
     return !iterator || iterator->iterator().IsFinished();
   });
-  return iterators_.ToVector();
 }
 
 }  // namespace mitto

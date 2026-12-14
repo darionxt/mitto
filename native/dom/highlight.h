@@ -10,6 +10,7 @@
 // which a Page, with no rendering, has nothing of.
 //
 // Upstream: third_party/blink/renderer/core/highlight/highlight.cc
+// Upstream: third_party/blink/renderer/core/highlight/highlight.h
 
 #ifndef MITTO_DOM_HIGHLIGHT_H_
 #define MITTO_DOM_HIGHLIGHT_H_
@@ -22,6 +23,7 @@
 
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/heap_vector.h"
+#include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
 
 namespace mitto {
 
@@ -60,12 +62,17 @@ class Highlight final : public bindings::ScriptWrappable {
  private:
   class IterationSource;
 
-  // The live iterators that a change concerns, those that the collector took
-  // and those that have run out left out.
-  std::vector<IterationSource*> LiveIterators();
+  // Leaves out the iterators that the collector took and those that have run
+  // out, which a change does not concern.
+  void PruneIterators();
 
   HeapVector<AbstractRange> ranges_;
+  // The ranges of `ranges_`, untraced, so that has() and add() find a range
+  // without a scan, as Blink's HeapLinkedHashSet does.
+  absl::flat_hash_set<const AbstractRange*> range_set_;
   WeakHeapVector<IterationSource> iterators_;
+  // When CreateIterationSource() next prunes `iterators_`.
+  size_t prune_iterators_at_ = 16;
   int32_t priority_ = 0;
   std::u16string type_ = u"highlight";
 };
