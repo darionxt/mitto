@@ -228,6 +228,12 @@ mitto_bindings_interfaces = [
     missing = [ "subtle" ]
   },
   {
+    # A namespace. What needs style, the CSSOM or worklets waits for M9.
+    name = "CSS"
+    file = "css"
+    implemented = [ "highlights" ]
+  },
+  {
     name = "CustomElementRegistry"
     file = "custom_element_registry"
   },
@@ -1573,6 +1579,21 @@ mitto_bindings_interfaces = [
       "set",
       "iterable",
     ]
+  },
+  {
+    name = "Highlight"
+    file = "highlight"
+    implemented = [
+      "setlike",
+      "priority",
+      "type",
+    ]
+  },
+  {
+    # highlightsFromPoint() hit-tests the layout, which is M9's.
+    name = "HighlightRegistry"
+    file = "highlight_registry"
+    implemented = [ "maplike" ]
   },
   {
     name = "History"

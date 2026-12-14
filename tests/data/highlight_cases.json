@@ -1,0 +1,31 @@
+{
+ "chrome": "Chrome for Testing/157.0.8103.79, headless on macOS, over HTTP from 127.0.0.1",
+ "cases": {
+  "CSS.highlights: one registry": "string:true|true|[object HighlightRegistry]|0",
+  "CSS: the namespace and its highlights": "string:[object CSS]|function||true|true|get highlights|boolean:true|boolean:true",
+  "HighlightRegistry: no constructor": "string:TypeError: Failed to construct 'HighlightRegistry': Illegal constructor|TypeError: Illegal constructor",
+  "Highlight: the constructor": "string:0|3|b,a,c|0|highlight",
+  "Highlight: a StaticRange": "string:2|true|true|true",
+  "Highlight: errors": "string:TypeError: Failed to construct 'Highlight': parameter 2 is not of type 'AbstractRange'.|TypeError: Failed to construct 'Highlight': parameter 1 is not of type 'AbstractRange'.|TypeError: Failed to construct 'Highlight': Please use the 'new' operator, this DOM object constructor cannot be called as a function.|TypeError: Failed to execute 'add' on 'Highlight': parameter 1 is not of type 'AbstractRange'.|TypeError: Failed to execute 'add' on 'Highlight': 1 argument required, but only 0 present.|TypeError: Failed to execute 'has' on 'Highlight': parameter 1 is not of type 'AbstractRange'.|TypeError: Failed to execute 'delete' on 'Highlight': parameter 1 is not of type 'AbstractRange'.|TypeError: Illegal invocation|TypeError: Illegal invocation",
+  "Highlight: add, has, delete and clear": "string:true|true|true|2|a,b|true|false|true|false|1|b|true|b,a||0|false",
+  "Highlight: priority": "string:0,5,-3,7,3,1,-1,0,0,-2147483648,0,1",
+  "Highlight: type": "string:highlight,spelling-error,spelling-error,grammar-error,grammar-error,grammar-error,highlight",
+  "Highlight: its iterators": "string:a,b|a,b|a,a;b,b|a=a:true:self;b=b:true:self|true|false|[object Highlight Iterator]|false",
+  "Highlight: an iterator sees additions and deletions": "string:a,b,d,a,true,,true",
+  "Highlight: clear() while it iterates": "string:a,a,c,c,true",
+  "Highlight: forEach() sees changes": "string:a,c",
+  "Highlight: a range the document loses stays": "string:true|1|true|true",
+  "Highlight: an input's OpaqueRange": "string:true|1|true|true|true|0|0|true|0",
+  "HighlightRegistry: set, get, has, delete and clear": "string:true|true|2|true||true|false|true|false|1|two||0|",
+  "HighlightRegistry: a name set again keeps its place": "string:a,b,c|true|true|3",
+  "HighlightRegistry: names": "string:,5,名,a b,obj|true|true|true|true",
+  "HighlightRegistry: errors": "string:TypeError: Failed to execute 'set' on 'HighlightRegistry': parameter 2 is not of type 'Highlight'.|TypeError: Failed to execute 'set' on 'HighlightRegistry': 2 arguments required, but only 1 present.|TypeError: Failed to execute 'set' on 'HighlightRegistry': parameter 2 is not of type 'Highlight'.|TypeError: Failed to execute 'set' on 'HighlightRegistry': 2 arguments required, but only 0 present.|TypeError: Failed to execute 'get' on 'HighlightRegistry': 1 argument required, but only 0 present.|TypeError: Failed to execute 'has' on 'HighlightRegistry': 1 argument required, but only 0 present.|TypeError: Failed to execute 'delete' on 'HighlightRegistry': 1 argument required, but only 0 present.|TypeError: Illegal invocation|Error: name|0",
+  "HighlightRegistry: its iterators": "string:a,b|a,b|a=a,b=b|a:true:true:self;b:true:true:self|true|[object HighlightRegistry Iterator]",
+  "HighlightRegistry: an iterator sees additions and deletions": "string:a,b,d,true,true,b,d,e",
+  "HighlightRegistry: clear() while it iterates": "string:a,c,true,true",
+  "HighlightRegistry: highlightsFromPoint": "string:function|2",
+  "CSS.highlights: a frame's own": "string:false|false|true|1|0|false|false|[object HighlightRegistry]|2",
+  "CSS.highlights: of a removed frame": "string:[object HighlightRegistry]|boolean:true|number:1",
+  "CSS.highlights: of a frame removed before it was read": "string:[object HighlightRegistry]|number:0|number:1"
+ }
+}
