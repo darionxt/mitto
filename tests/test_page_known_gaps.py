@@ -59,13 +59,13 @@ _AS_CHROME = {
         "threw: TypeError: Failed to execute 'roundRect' on 'Path2D': Cannot convert a Symbol value to a number",
     ),
     "a constructor without new": (
-        "return Highlight()",
-        "threw: TypeError: Failed to construct 'Highlight': Please use the 'new' operator, this DOM object "
+        "return VTTCue(0, 1, '')",
+        "threw: TypeError: Failed to construct 'VTTCue': Please use the 'new' operator, this DOM object "
         "constructor cannot be called as a function.",
     ),
     "a constructor's argument of the wrong interface": (
-        "return new Highlight({})",
-        "threw: TypeError: Failed to construct 'Highlight': parameter 1 is not of type 'AbstractRange'.",
+        "return new MediaRecorder({})",
+        "threw: TypeError: Failed to construct 'MediaRecorder': parameter 1 is not of type 'MediaStream'.",
     ),
     "a dictionary that is not an object": (
         "return new IntersectionObserver(() => {}, 5)",
@@ -87,15 +87,16 @@ _AS_CHROME = {
         "threw: TypeError: Failed to construct 'IntersectionObserver': parameter 1 is not of type 'Function'.",
     ),
     "a setter's integer, modulo its type's values": (
-        "const h = new Highlight(); h.priority = 2 ** 31 + 5; return h.priority;",
-        "value: -2147483643",
+        "const r = new SpeechRecognition(); r.maxAlternatives = 2 ** 32 + 5; return r.maxAlternatives;",
+        "value: 5",
     ),
     "a setter ignores a string that is not of its enumeration": (
-        "const h = new Highlight(); h.type = 'bogus'; return h.type;",
-        "value: highlight",
+        "const c = new VTTCue(0, 1, ''); c.align = 'end'; c.align = 'bogus'; return c.align;",
+        "value: end",
     ),
     "a setter called with no argument": (
-        "return Object.getOwnPropertyDescriptor(Highlight.prototype, 'priority').set.call(new Highlight())",
+        "return Object.getOwnPropertyDescriptor(SpeechRecognition.prototype, 'maxAlternatives')"
+        ".set.call(new SpeechRecognition())",
         "value: undefined",
     ),
     "a promise's wrong receiver": (
@@ -163,10 +164,10 @@ def test_a_known_gap_checks_and_converts_as_chrome_does(program: Path, script: s
     ("script", "expected"),
     [
         pytest.param("return window.status === ''", "value: true", id="string"),
-        pytest.param("return new Highlight().priority", "value: 0", id="integer"),
+        pytest.param("return new SpeechRecognition().maxAlternatives", "value: 0", id="integer"),
         pytest.param("return new DOMMatrix().is2D", "value: false", id="boolean"),
         pytest.param("return new Notification('title').data", "value: undefined", id="any"),
-        pytest.param("return new Highlight().type", "value: highlight", id="first value of an enumeration"),
+        pytest.param("return new VTTCue(0, 1, '').align", "value: start", id="first value of an enumeration"),
         pytest.param("return document.body.childNodes instanceof NodeList", "value: true", id="interface"),
         pytest.param(
             "return document.implementation === document.implementation", "value: true", id="the same object each time"
@@ -202,11 +203,12 @@ def test_a_nullable_union_takes_null(program: Path) -> None:
 
 
 def test_a_setter_stores_the_converted_value_for_its_getter(program: Path) -> None:
-    script = "const h = new Highlight(); h.priority = '7'; const first = h.priority; h.type = 'spelling-error'; " + (
-        "return [first, typeof first, h.type].join();"
+    script = (
+        "const r = new SpeechRecognition(); r.maxAlternatives = '7'; const first = r.maxAlternatives; "
+        "const c = new VTTCue(0, 1, ''); c.align = 'end'; return [first, typeof first, c.align].join();"
     )
 
-    assert _evaluate(program, script) == "value: 7,number,spelling-error"
+    assert _evaluate(program, script) == "value: 7,number,end"
 
 
 def test_a_stringifier_gives_what_its_attributes_getter_gives(program: Path) -> None:
@@ -237,7 +239,7 @@ def test_to_json_gives_what_the_default_tojson_steps_collect(program: Path) -> N
 
 
 def test_a_constructor_gives_an_object_of_its_interface(program: Path) -> None:
-    script = "const h = new Highlight(); return String([h instanceof Highlight, Object.getPrototypeOf(h) === Highlight.prototype]);"
+    script = "const c = new VTTCue(0, 1, ''); return String([c instanceof VTTCue, Object.getPrototypeOf(c) === VTTCue.prototype]);"
 
     assert _evaluate(program, script) == "value: true,true"
 

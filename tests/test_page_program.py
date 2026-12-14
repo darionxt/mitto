@@ -1282,22 +1282,25 @@ def test_a_page_reads_the_browser_and_the_machine_that_it_starts_with(session: _
 def test_a_page_tells_its_session_of_each_known_gap_once_for_each_document(session: _Session) -> None:
     # A constructor, then an attribute whose setter and getter are one Known Gap, as Chrome's use counters count one
     # feature once for each document.
-    script = "const h = new Highlight(); h.priority = 2; [h.priority, h.priority, new Highlight().priority].join()"
+    script = (
+        "const r = new SpeechRecognition(); r.maxAlternatives = 2;"
+        " [r.maxAlternatives, r.maxAlternatives, new SpeechRecognition().maxAlternatives].join()"
+    )
     session.start()
 
     assert session.evaluate(script) == (False, '"2,2,0"')
-    assert session.evaluate("new Highlight().priority") == (False, "0")
+    assert session.evaluate("new SpeechRecognition().maxAlternatives") == (False, "0")
     _respond(session, 0, _DOCUMENT_URL, "text/html")
     _body(session, 0, b"<p>another document</p>")
     assert session.receive()[0] == _CREDIT
     _end(session, 0)
     assert session.receive() == (_LOADED, _DOCUMENT)
-    assert session.evaluate("new Highlight().priority") == (False, "0")
+    assert session.evaluate("new SpeechRecognition().maxAlternatives") == (False, "0")
     assert session.reports == [
-        (_KNOWN_GAP, b"new Highlight"),
-        (_KNOWN_GAP, b"Highlight.prototype.priority"),
-        (_KNOWN_GAP, b"new Highlight"),
-        (_KNOWN_GAP, b"Highlight.prototype.priority"),
+        (_KNOWN_GAP, b"new SpeechRecognition"),
+        (_KNOWN_GAP, b"SpeechRecognition.prototype.maxAlternatives"),
+        (_KNOWN_GAP, b"new SpeechRecognition"),
+        (_KNOWN_GAP, b"SpeechRecognition.prototype.maxAlternatives"),
     ]
 
 

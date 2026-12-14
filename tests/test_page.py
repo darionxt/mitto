@@ -428,9 +428,10 @@ def test_a_page_keeps_the_errors_that_its_scripts_leave_uncaught(page: Page) -> 
 
 
 def test_a_page_names_each_known_gap_that_its_document_reaches_once(page: Page) -> None:
-    assert page.evaluate("const h = new Highlight(); h.priority = 3; [h.priority, new Highlight().priority]") == [3, 0]
+    script = "const r = new SpeechRecognition(); r.maxAlternatives = 3; [r.maxAlternatives, new SpeechRecognition().maxAlternatives]"
+    assert page.evaluate(script) == [3, 0]
 
-    assert page.known_gaps == ["new Highlight", "Highlight.prototype.priority"]
+    assert page.known_gaps == ["new SpeechRecognition", "SpeechRecognition.prototype.maxAlternatives"]
 
 
 @pytest.mark.parametrize(

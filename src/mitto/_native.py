@@ -776,7 +776,7 @@ class KnownGap:
     """The document reached a member whose behaviour the Runtime lacks, for the first time. The Page goes on.
 
     Attributes:
-        name: The member, such as "URL.prototype.href" or "new Highlight".
+        name: The member, such as "URL.prototype.href" or "new SpeechRecognition".
     """
 
     name: str
