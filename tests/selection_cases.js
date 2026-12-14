@@ -449,6 +449,144 @@
     return [s.containsNode(n.one), s.containsNode(n.one, true), s.containsNode(n.o, true)].join(",");
   });
 
+  // A shadow root's Selection reads the document's selection in its shadow tree, and getComposedRanges() gives the
+  // selection's range with its ends moved out of each shadow tree that the options do not name. #h holds a shadow tree
+  // whose #g holds another.
+  const nested = () => {
+    const n = build("<span id=p>abc</span><span id=h></span><span id=q>def</span>");
+    const outer = n.h.attachShadow({ mode: "open" });
+    outer.innerHTML = "<span id=i>xyz</span><span id=g></span>";
+    const inner = outer.getElementById("g").attachShadow({ mode: "open" });
+    inner.innerHTML = "<b>uvw</b>";
+    return { n, outer, inner, xyz: outer.getElementById("i").firstChild, uvw: inner.firstChild.firstChild };
+  };
+  const view = (s) => {
+    const first = s.rangeCount ? s.getRangeAt(0) : undefined;
+    return [
+      s.type,
+      s.rangeCount,
+      point(s.anchorNode, s.anchorOffset),
+      point(s.focusNode, s.focusOffset),
+      s.isCollapsed,
+      first === undefined ? "-" : first === null ? "null" : range(first),
+    ].join("|");
+  };
+  const composed = (ranges) =>
+    ranges.map((r) => `${Object.prototype.toString.call(r)} ${range(r)}`).join(",") || "none";
+  run("shadow root: getSelection", () => {
+    const { outer, inner } = nested();
+    const s = outer.getSelection();
+    return [
+      Object.prototype.toString.call(s),
+      s === outer.getSelection(),
+      s === getSelection(),
+      s === inner.getSelection(),
+      view(s),
+    ].join("|");
+  });
+  run("shadow root: a selection in its tree", () => {
+    const { outer, inner, xyz } = nested();
+    getSelection().setBaseAndExtent(xyz, 2, xyz, 1);
+    return [state(), view(outer.getSelection()), view(inner.getSelection())].join(" / ");
+  });
+  run("shadow root: a selection in a tree inside it", () => {
+    const { outer, inner, uvw } = nested();
+    getSelection().setBaseAndExtent(uvw, 0, uvw, 2);
+    return [state(), view(outer.getSelection()), view(inner.getSelection())].join(" / ");
+  });
+  run("shadow root: a selection across its tree", () => {
+    const { n, outer, inner, uvw } = nested();
+    getSelection().setBaseAndExtent(n.abc, 1, uvw, 2);
+    return [state(), view(outer.getSelection()), view(inner.getSelection())].join(" / ");
+  });
+  run("shadow root: a selection outside it", () => {
+    const { n, outer } = nested();
+    getSelection().setBaseAndExtent(n.abc, 1, n.def, 2);
+    return [state(), view(outer.getSelection())].join(" / ");
+  });
+  run("shadow root: its Selection sets the selection", () => {
+    const { outer, xyz } = nested();
+    outer.getSelection().setBaseAndExtent(xyz, 0, xyz, 3);
+    const s = outer.getSelection();
+    return [state(), view(s), JSON.stringify(s.toString()), s.containsNode(xyz)].join(" / ");
+  });
+  run("shadow root: its Selection adds a Range", () => {
+    const { outer, xyz } = nested();
+    const r = new Range();
+    r.setStart(xyz, 1);
+    r.setEnd(xyz, 2);
+    outer.getSelection().addRange(r);
+    return [state(), view(outer.getSelection()), outer.getSelection().getRangeAt(0) === r].join(" / ");
+  });
+  run("shadow root: a host's removal", () => {
+    const { n, outer, xyz } = nested();
+    getSelection().setBaseAndExtent(xyz, 1, xyz, 2);
+    n.h.remove();
+    return [state(), view(outer.getSelection())].join(" / ");
+  });
+  run("getComposedRanges: no selection", () => {
+    nested();
+    return composed(getSelection().getComposedRanges());
+  });
+  run("getComposedRanges: in the document", () => {
+    const { n } = nested();
+    getSelection().setBaseAndExtent(n.def, 2, n.abc, 1);
+    const ranges = getSelection().getComposedRanges();
+    return [composed(ranges), ranges !== getSelection().getComposedRanges()].join(" / ");
+  });
+  run("getComposedRanges: into nested trees", () => {
+    const { n, outer, inner, uvw } = nested();
+    getSelection().setBaseAndExtent(n.abc, 1, uvw, 2);
+    const s = getSelection();
+    return [
+      composed(s.getComposedRanges()),
+      composed(s.getComposedRanges({})),
+      composed(s.getComposedRanges({ shadowRoots: [outer] })),
+      composed(s.getComposedRanges({ shadowRoots: [inner] })),
+      composed(s.getComposedRanges({ shadowRoots: [inner, outer] })),
+      composed(outer.getSelection().getComposedRanges()),
+      composed(s.getComposedRanges(inner)),
+    ].join(" / ");
+  });
+  run("getComposedRanges: backward out of nested trees", () => {
+    const { n, outer, uvw } = nested();
+    getSelection().setBaseAndExtent(n.def, 1, uvw, 1);
+    const s = getSelection();
+    return [
+      composed(s.getComposedRanges()),
+      composed(s.getComposedRanges({ shadowRoots: [outer] })),
+    ].join(" / ");
+  });
+  run("getComposedRanges: within one tree", () => {
+    const { outer, inner, xyz, uvw } = nested();
+    getSelection().setBaseAndExtent(xyz, 1, uvw, 1);
+    const s = getSelection();
+    return [
+      composed(s.getComposedRanges()),
+      composed(s.getComposedRanges({ shadowRoots: [outer] })),
+      composed(s.getComposedRanges({ shadowRoots: [inner] })),
+    ].join(" / ");
+  });
+  run("getComposedRanges: a static range", () => {
+    const { n } = nested();
+    getSelection().setBaseAndExtent(n.abc, 1, n.def, 2);
+    const [r] = getSelection().getComposedRanges();
+    n.p.remove();
+    return [range(r), r.collapsed, state()].join(" / ");
+  });
+  run("getComposedRanges: errors", () => {
+    const { n } = nested();
+    getSelection().setBaseAndExtent(n.abc, 1, n.def, 2);
+    const s = getSelection();
+    return [
+      attempt(() => composed(s.getComposedRanges({ shadowRoots: [null] }))),
+      attempt(() => composed(s.getComposedRanges({ shadowRoots: [n.p] }))),
+      attempt(() => composed(s.getComposedRanges({ shadowRoots: 5 }))),
+      attempt(() => composed(s.getComposedRanges(5))),
+      attempt(() => composed(s.getComposedRanges(null))),
+    ].join(" / ");
+  });
+
   // toString().
   run("toString: across elements", () => {
     const n = build("<span id=s>ab<b id=b>cd</b>ef</span>");

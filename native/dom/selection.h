@@ -47,6 +47,7 @@
 #include <stdint.h>
 
 #include <string>
+#include <vector>
 
 #include "mitto/bindings/script_wrappable.h"
 #include "v8/include/cppgc/member.h"
@@ -56,12 +57,14 @@ namespace mitto {
 
 namespace bindings {
 class ExceptionState;
+struct GetComposedRangesOptions;
 }  // namespace bindings
 
 class Document;
 class FrameSelection;
 class Node;
 class Range;
+class StaticRange;
 struct SelectionInDomTree;
 struct SelectionPosition;
 
@@ -109,6 +112,11 @@ class Selection final : public bindings::ScriptWrappable {
   bool ContainsNode(Node* node, bool allow_partial_containment) const;
   std::u16string ToString() const;
   std::u16string Direction() const;
+  // The selection's range with each end moved out of every shadow tree that
+  // holds none of the options' shadow roots, as Blink's getComposedRanges()
+  // gives it: one StaticRange, or none for no range.
+  std::vector<StaticRange*> GetComposedRanges(
+      const bindings::GetComposedRangesOptions& options) const;
   Node* BaseNode() const { return AnchorNode(); }
   uint32_t BaseOffset() const { return AnchorOffset(); }
   Node* ExtentNode() const { return FocusNode(); }

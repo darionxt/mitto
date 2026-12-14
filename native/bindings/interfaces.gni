@@ -3225,15 +3225,13 @@ mitto_bindings_interfaces = [
     name = "Selection"
     file = "selection"
 
-    # modify() needs layout, which is M9's. getComposedRanges() comes with a
-    # shadow root's Selection.
+    # modify() needs layout, which is M9's.
     missing = [
       "modify",
-      "getComposedRanges",
     ]
   },
   {
-    # What needs style, the selection or the CSSOM waits for M9.
+    # What needs style or the CSSOM waits for M9.
     name = "ShadowRoot"
     file = "shadow_root"
     implemented = [
@@ -3248,6 +3246,7 @@ mitto_bindings_interfaces = [
       "referenceTarget",
       "activeElement",
       "get fullscreenElement",
+      "getSelection",
       "customElementRegistry",
       "setHTMLUnsafe",
       "setHTML",

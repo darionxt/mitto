@@ -83,6 +83,7 @@ class Element;
 class FirstSlotCache;
 class IdTargetObserver;
 class IdTargetObserverRegistry;
+class Selection;
 class SlotNameMap;
 struct HtmlSettingOptions;
 class TrustedHTMLParserOptions;
@@ -185,6 +186,10 @@ class ShadowRoot final : public DocumentFragment {
   // screen or has the pointer locked, as in a page that no person uses.
   Element* ActiveElement() const { return nullptr; }
   Element* FullscreenElement() const { return nullptr; }
+  // DocumentOrShadowRoot's getSelection(): a Selection that reads the
+  // document's selection in this shadow tree, while the document's window's
+  // frame shows it, and null otherwise, as Blink's TreeScope::GetSelection().
+  Selection* GetSelection();
   // The registry of its custom elements: the one it was given, its document's
   // window's, or null while it waits for a scoped one, as Blink's
   // TreeScope::customElementRegistry().
@@ -288,6 +293,7 @@ class ShadowRoot final : public DocumentFragment {
   cppgc::Member<mitto::CustomElementRegistry> registry_;
   cppgc::Member<SlotNameMap> slot_name_map_;
   cppgc::Member<FirstSlotCache> first_slot_cache_;
+  cppgc::Member<Selection> selection_;
   // Those of AddDetachedAttr(), untraced, so held weakly.
   absl::flat_hash_set<Attr*> detached_attrs_;
 };

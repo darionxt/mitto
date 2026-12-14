@@ -29,15 +29,19 @@
 
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
+#include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/bindings/runtime_features.h"
 #include "mitto/bindings/v8_selection.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/element.h"
 #include "mitto/dom/frame_selection.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/range.h"
+#include "mitto/dom/shadow_root.h"
+#include "mitto/dom/static_range.h"
 #include "mitto/dom/window.h"
 #include "mitto/page_messages.h"
 #include "v8/include/v8-exception.h"
@@ -76,6 +80,31 @@ Range* CreateRange(const SelectionPosition& start,
   range->SetStart(start.node, start.offset, exception_state);
   range->SetEnd(end.node, end.offset, exception_state);
   return range;
+}
+
+// Blink's Rescope(): `position` moved out of each shadow tree that is no
+// shadow-including inclusive ancestor of one of `shadow_roots`, to the place
+// of the tree's host, after it for an end.
+SelectionPosition Rescope(const SelectionPosition& position,
+                          const std::vector<ShadowRoot*>& shadow_roots,
+                          bool is_end) {
+  Node* node = position.node;
+  uint32_t offset = position.offset;
+  while (node) {
+    const ShadowRoot* const root = node->ContainingShadowRoot();
+    Element* const host = node->OwnerShadowHost();
+    if (!root || !host) {
+      return {node, offset};
+    }
+    for (const ShadowRoot* const shadow_root : shadow_roots) {
+      if (root->IsShadowIncludingInclusiveAncestorOf(*shadow_root)) {
+        return {node, offset};
+      }
+    }
+    node = host->ParentNode();
+    offset = NodeIndex(*host) + (is_end ? 1 : 0);
+  }
+  return {node, offset};
 }
 
 }  // namespace
@@ -623,6 +652,27 @@ std::u16string Selection::ToString() const {
   return CreateRange(current.ComputeStartPosition(),
                      current.ComputeEndPosition())
       ->ToString();
+}
+
+std::vector<StaticRange*> Selection::GetComposedRanges(
+    const bindings::GetComposedRangesOptions& options) const {
+  std::vector<StaticRange*> ranges;
+  FrameSelection* const selection = AvailableSelection();
+  // As Blink, the Range that getRangeAt(0) gives is made, and the document
+  // keeps it.
+  if (!selection || !PrimaryRangeOrNull()) {
+    return ranges;
+  }
+  const SelectionInDomTree& current = selection->GetSelectionInDomTree();
+  const SelectionPosition start =
+      Rescope(current.ComputeStartPosition(), options.shadow_roots,
+              /*is_end=*/false);
+  const SelectionPosition end =
+      Rescope(current.ComputeEndPosition(), options.shadow_roots,
+              /*is_end=*/true);
+  ranges.push_back(bindings::MakeGarbageCollected<StaticRange>(
+      start.node, start.offset, end.node, end.offset));
+  return ranges;
 }
 
 Node* Selection::ShadowAdjustedNode(const SelectionPosition& position) const {
