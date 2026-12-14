@@ -31,6 +31,7 @@
 #include "mitto/dom/attached_traversals.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/fragment_parser.h"
+#include "mitto/dom/frame_selection.h"
 #include "mitto/dom/html_stream.h"
 #include "mitto/dom/mutation_observer.h"
 #include "mitto/dom/mutation_record.h"
@@ -283,6 +284,12 @@ void CharacterData::ReplaceDataInternal(uint32_t offset,
           GetDocument().ExistingTraversals()) {
     traversals->DidReplaceText(*this, offset, count,
                                static_cast<uint32_t>(data.size()));
+  }
+  // Document::NotifyUpdateCharacterData(), which the parser's changes skip.
+  if (FrameSelection* const selection = GetDocument().ExistingFrameSelection();
+      selection && !by_parser) {
+    selection->DidUpdateCharacterData(*this, offset, count,
+                                      static_cast<uint32_t>(data.size()));
   }
   // CharacterData::DidModifyData(): the parent hears of it, as a style
   // element reads its text again.

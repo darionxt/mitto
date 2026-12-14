@@ -140,6 +140,7 @@ class Navigator;
 class Performance;
 class Scheduler;
 class Screen;
+class Selection;
 class StyleMedia;
 class TrustedTypePolicyFactory;
 class Viewport;
@@ -223,6 +224,9 @@ class Window final : public WindowProperties, public ExecutionContext {
   Window* WindowForBinding() { return Self(); }
   Window* Self() { return frame_ || HasContext() ? this : nullptr; }
   mitto::Document* Document() const { return document_.Get(); }
+  // getSelection(): its document's while its frame shows it, as Blink's
+  // IsCurrentlyDisplayedInFrame() asks, and null otherwise.
+  mitto::Selection* GetSelection() const;
   mitto::Performance* Performance() override;
   // The document's.
   CacheStorageHost* GetCacheStorageHost() const override;

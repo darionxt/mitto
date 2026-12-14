@@ -440,6 +440,7 @@ mitto_bindings_interfaces = [
       "createRange",
       "createNodeIterator",
       "createTreeWalker",
+      "getSelection",
       "createExpression",
       "createNSResolver",
       "evaluate",
@@ -3221,6 +3222,17 @@ mitto_bindings_interfaces = [
     ]
   },
   {
+    name = "Selection"
+    file = "selection"
+
+    # modify() needs layout, which is M9's. getComposedRanges() comes with a
+    # shadow root's Selection.
+    missing = [
+      "modify",
+      "getComposedRanges",
+    ]
+  },
+  {
     # What needs style, the selection or the CSSOM waits for M9.
     name = "ShadowRoot"
     file = "shadow_root"
@@ -3573,6 +3585,7 @@ mitto_bindings_interfaces = [
       "structuredClone",
       "postMessage",
       "reportError",
+      "getSelection",
     ]
   },
   {

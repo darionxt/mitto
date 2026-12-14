@@ -115,6 +115,7 @@
 #include "mitto/dom/scheduler.h"
 #include "mitto/dom/screen.h"
 #include "mitto/dom/script_values.h"
+#include "mitto/dom/selection.h"
 #include "mitto/dom/storage.h"
 #include "mitto/dom/storage_key.h"
 #include "mitto/dom/style_media.h"
@@ -923,6 +924,13 @@ bool Window::HasPublicKeyRequest() const {
 
 mitto::LockManager* Window::GetLockManagerIfExists() const {
   return navigator_ ? navigator_->GetLocksIfExists() : nullptr;
+}
+
+mitto::Selection* Window::GetSelection() const {
+  if (!frame_ || !document_) {
+    return nullptr;
+  }
+  return document_->GetSelection();
 }
 
 mitto::Performance* Window::Performance() {

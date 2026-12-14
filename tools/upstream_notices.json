@@ -888,6 +888,14 @@
 "tree_scope_event_context.cc":[["69563e15","Copyright (C) 2014 Google Inc. All Rights Reserved."]],
 "window_event_context.cc":[["69563e15","Copyright (C) 2010 Google Inc. All Rights Reserved."]]
 },
+"third_party/blink/renderer/core/editing":{
+"compare_positions.cc":[["69563e15","Copyright (C) 2004, 2005, 2006, 2007 Apple Inc. All rights reserved."]],
+"dom_selection.cc":[["7732241c","Copyright (C) 2007, 2009 Apple Inc. All rights reserved.","Copyright (C) 2012 Google Inc. All rights reserved."]],
+"editing_utilities.cc":[["69563e15","Copyright (C) 2004, 2005, 2006, 2007 Apple Inc. All rights reserved."]],
+"frame_selection.cc":[["69563e15","Copyright (C) 2004, 2008, 2009, 2010 Apple Inc. All rights reserved."]],
+"selection_editor.cc":[["69563e15","Copyright (C) 2004, 2008, 2009, 2010 Apple Inc. All rights reserved."]],
+"selection_template.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]]
+},
 "third_party/blink/renderer/core/editing/serializers":{
 "markup_accumulator.cc":[["444deefa","Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2012 Apple Inc. All","rights reserved. Copyright (C) 2009, 2010 Google Inc. All rights reserved."]],
 "markup_formatter.cc":[["444deefa","Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2012 Apple Inc. All rights","reserved.","Copyright (C) 2009, 2010 Google Inc. All rights reserved."]],

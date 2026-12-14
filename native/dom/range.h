@@ -53,6 +53,9 @@
 // order of steps, and createContextualFragment() of DOM Parsing. Its
 // geometry, getClientRects() and getBoundingClientRect(), needs layout and
 // stays a Known Gap (roadmap, M9), and so does expand(), which needs it too.
+// The Range that a document's Selection keeps (frame_selection.h) takes the
+// selection along as a script moves its boundary points, as Blink's
+// RangeUpdateScope does.
 //
 // Upstream: third_party/blink/renderer/core/dom/range.cc
 // Upstream: third_party/blink/renderer/core/editing/serializers/serialization.cc
@@ -158,24 +161,48 @@ class Range final : public NodeRange {
   // tree moved them to another.
   void UpdateOwnerDocumentIfNeeded();
 
+  Document& OwnerDocument() const { return *owner_document_; }
+  // Whether its start is connected, as Blink's IsConnected() asks, which its
+  // end then is too.
+  bool IsConnected() const;
+  // Blink's CheckNodeWOffset(): throws for a boundary point that cannot be.
+  static void CheckNodeWithOffset(Node* node,
+                                  uint32_t offset,
+                                  bindings::ExceptionState& exception_state);
+
  private:
+  class UpdateScope;
+
   enum class Action {
     kDelete,
     kExtract,
     kClone,
   };
 
+  // Which of its boundary points a script set in the change that goes on,
+  // which the selection takes from it, as Blink's UpdateSelectionBehavior
+  // says: the selection keeps its other end.
+  enum class UpdateSelectionBehavior {
+    kAll,
+    kStartOnly,
+    kEndOnly,
+  };
+
   // Moves the range into `document`, collapsed at its start.
   void SetDocument(Document& document);
-  // Blink's CheckNodeWOffset(): throws for a boundary point that cannot be.
-  void CheckNodeWithOffset(Node* node,
-                           uint32_t offset,
-                           bindings::ExceptionState& exception_state) const;
   // Blink's CheckNodeBA(): throws for a node that setStartBefore() and the
   // like cannot take.
   void CheckNodeBeforeOrAfter(Node* node,
                               bindings::ExceptionState& exception_state) const;
+  // Collapses the range, and the selection with it, if its boundary points
+  // are in different shadow-including roots or out of order, and the range
+  // alone if they are in different trees of one.
   void CollapseIfNeeded(bool moved_document, bool collapse_to_start);
+  // What ends the change of the boundary points, if the document's Selection
+  // keeps this range: the selection of `old_document` goes if the range left
+  // it or its tree, and the selection follows the range.
+  void RemoveFromSelectionIfInDifferentRoot(Document& old_document);
+  void UpdateSelectionIfAddedToSelection();
   // Whether `node` is in the document and tree of the range.
   bool HasSameRoot(const Node& node) const;
   void CheckExtractPrecondition(bindings::ExceptionState& exception_state);
@@ -206,6 +233,10 @@ class Range final : public NodeRange {
       bindings::ExceptionState& exception_state);
 
   cppgc::Member<Document> owner_document_;
+  UpdateSelectionBehavior update_selection_behavior_ =
+      UpdateSelectionBehavior::kAll;
+  // How many changes of the boundary points go on, one inside another.
+  int update_scope_depth_ = 0;
 };
 
 }  // namespace mitto

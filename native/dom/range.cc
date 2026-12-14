@@ -54,6 +54,7 @@
 #include <limits>
 #include <vector>
 
+#include "base/memory/raw_ref.h"
 #include "base/notreached.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
@@ -66,6 +67,7 @@
 #include "mitto/dom/document_fragment.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/fragment_parser.h"
+#include "mitto/dom/frame_selection.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_tree_builder.h"
@@ -73,6 +75,7 @@
 #include "mitto/dom/text.h"
 #include "mitto/dom/trusted_types_util.h"
 #include "mitto/dom/window.h"
+#include "v8/include/cppgc/persistent.h"
 
 namespace mitto {
 
@@ -194,6 +197,31 @@ void DeleteCharacterData(CharacterData* data,
 
 }  // namespace
 
+// Blink's RangeUpdateScope, around a change of the boundary points: once the
+// outermost one ends, the selection that keeps the range follows it.
+class Range::UpdateScope {
+ public:
+  explicit UpdateScope(Range& range) : range_(range) {
+    if (range_->update_scope_depth_++ == 0) {
+      old_document_ = range_->owner_document_.Get();
+    }
+  }
+  UpdateScope(const UpdateScope&) = delete;
+  UpdateScope& operator=(const UpdateScope&) = delete;
+  ~UpdateScope() {
+    if (--range_->update_scope_depth_ > 0) {
+      return;
+    }
+    range_->RemoveFromSelectionIfInDifferentRoot(*old_document_);
+    range_->UpdateSelectionIfAddedToSelection();
+    range_->update_selection_behavior_ = UpdateSelectionBehavior::kAll;
+  }
+
+ private:
+  const raw_ref<Range> range_;
+  cppgc::Persistent<Document> old_document_;
+};
+
 // static
 Range* Range::Create() {
   return Create(Window::Current().GetDocument());
@@ -245,10 +273,14 @@ Node* Range::CommonAncestorContainer() const {
   return nullptr;
 }
 
-void Range::CheckNodeWithOffset(
-    Node* node,
-    uint32_t offset,
-    bindings::ExceptionState& exception_state) const {
+bool Range::IsConnected() const {
+  return start_container_->IsConnected();
+}
+
+// static
+void Range::CheckNodeWithOffset(Node* node,
+                                uint32_t offset,
+                                bindings::ExceptionState& exception_state) {
   switch (node->GetNodeType()) {
     case Node::kDocumentTypeNode:
       exception_state.ThrowDOMException(
@@ -330,11 +362,14 @@ void Range::CheckNodeBeforeOrAfter(
 }
 
 void Range::CollapseIfNeeded(bool moved_document, bool collapse_to_start) {
-  bool disconnected;
   if (moved_document ||
-      ComparePoints(*start_container_, start_offset_, *end_container_,
-                    end_offset_, disconnected) > 0 ||
-      disconnected) {
+      &start_container_->ShadowIncludingRoot() !=
+          &end_container_->ShadowIncludingRoot() ||
+      ComparePositions({start_container_.Get(), start_offset_},
+                       {end_container_.Get(), end_offset_}) > 0) {
+    update_selection_behavior_ = UpdateSelectionBehavior::kAll;
+    Collapse(collapse_to_start);
+  } else if (&start_container_->TreeRoot() != &end_container_->TreeRoot()) {
     Collapse(collapse_to_start);
   }
 }
@@ -342,6 +377,7 @@ void Range::CollapseIfNeeded(bool moved_document, bool collapse_to_start) {
 void Range::SetStart(Node* node,
                      uint32_t offset,
                      bindings::ExceptionState& exception_state) {
+  const UpdateScope scope(*this);
   bool moved_document = false;
   if (&node->GetDocument() != owner_document_) {
     SetDocument(node->GetDocument());
@@ -353,12 +389,17 @@ void Range::SetStart(Node* node,
   }
   start_container_ = node;
   start_offset_ = offset;
+  update_selection_behavior_ =
+      update_selection_behavior_ == UpdateSelectionBehavior::kEndOnly
+          ? UpdateSelectionBehavior::kAll
+          : UpdateSelectionBehavior::kStartOnly;
   CollapseIfNeeded(moved_document, /*collapse_to_start=*/true);
 }
 
 void Range::SetEnd(Node* node,
                    uint32_t offset,
                    bindings::ExceptionState& exception_state) {
+  const UpdateScope scope(*this);
   bool moved_document = false;
   if (&node->GetDocument() != owner_document_) {
     SetDocument(node->GetDocument());
@@ -370,6 +411,10 @@ void Range::SetEnd(Node* node,
   }
   end_container_ = node;
   end_offset_ = offset;
+  update_selection_behavior_ =
+      update_selection_behavior_ == UpdateSelectionBehavior::kStartOnly
+          ? UpdateSelectionBehavior::kAll
+          : UpdateSelectionBehavior::kEndOnly;
   CollapseIfNeeded(moved_document, /*collapse_to_start=*/false);
 }
 
@@ -409,6 +454,7 @@ void Range::SetEndAfter(Node* node, bindings::ExceptionState& exception_state) {
 }
 
 void Range::Collapse(bool to_start) {
+  const UpdateScope scope(*this);
   if (to_start) {
     end_container_ = start_container_;
     end_offset_ = start_offset_;
@@ -437,6 +483,7 @@ void Range::SelectNode(Node* node, bindings::ExceptionState& exception_state) {
       break;
   }
   // Blink's RangeBoundaryFastPath, which is stable.
+  const UpdateScope scope(*this);
   if (&node->GetDocument() != owner_document_) {
     SetDocument(node->GetDocument());
   }
@@ -445,6 +492,7 @@ void Range::SelectNode(Node* node, bindings::ExceptionState& exception_state) {
   start_offset_ = index;
   end_container_ = parent;
   end_offset_ = index + 1;
+  update_selection_behavior_ = UpdateSelectionBehavior::kAll;
 }
 
 void Range::SelectNodeContents(Node* node,
@@ -458,6 +506,7 @@ void Range::SelectNodeContents(Node* node,
       return;
     }
   }
+  const UpdateScope scope(*this);
   if (owner_document_ != &node->GetDocument()) {
     SetDocument(node->GetDocument());
   }
@@ -1198,6 +1247,44 @@ void Range::UpdateOwnerDocumentIfNeeded() {
   owner_document_->Traversals().DetachRange(this);
   owner_document_ = &document;
   document.Traversals().AttachRange(this);
+}
+
+void Range::RemoveFromSelectionIfInDifferentRoot(Document& old_document) {
+  FrameSelection* const selection = old_document.ExistingFrameSelection();
+  if (!selection || selection->DocumentCachedRange() != this) {
+    return;
+  }
+  if (owner_document_ == &old_document && start_container_->IsConnected() &&
+      end_container_->IsConnected()) {
+    return;
+  }
+  selection->Clear();
+  selection->ClearDocumentCachedRange();
+}
+
+void Range::UpdateSelectionIfAddedToSelection() {
+  FrameSelection* const selection = owner_document_->ExistingFrameSelection();
+  if (!selection || selection->DocumentCachedRange() != this) {
+    return;
+  }
+  // The selection keeps the end that a script did not set.
+  SelectionPosition start{start_container_.Get(), start_offset_};
+  SelectionPosition end{end_container_.Get(), end_offset_};
+  const SelectionInDomTree current = selection->GetSelectionInDomTree();
+  if (!current.IsNone()) {
+    switch (update_selection_behavior_) {
+      case UpdateSelectionBehavior::kEndOnly:
+        start = current.ComputeStartPosition();
+        break;
+      case UpdateSelectionBehavior::kStartOnly:
+        end = current.ComputeEndPosition();
+        break;
+      case UpdateSelectionBehavior::kAll:
+        break;
+    }
+  }
+  selection->SetSelection({start, end});
+  selection->CacheRangeOfDocument(this);
 }
 
 }  // namespace mitto

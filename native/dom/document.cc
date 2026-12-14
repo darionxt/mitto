@@ -111,6 +111,7 @@
 #include "mitto/dom/event.h"
 #include "mitto/dom/event_factory.h"
 #include "mitto/dom/frame.h"
+#include "mitto/dom/frame_selection.h"
 #include "mitto/dom/history_item.h"
 #include "mitto/dom/html_all_collection.h"
 #include "mitto/dom/html_details_element.h"
@@ -142,6 +143,7 @@
 #include "mitto/dom/resource_fetcher.h"
 #include "mitto/dom/sanitizer.h"
 #include "mitto/dom/script_forbidden_scope.h"
+#include "mitto/dom/selection.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/svg_element.h"
 #include "mitto/dom/svg_element_factory.h"
@@ -380,6 +382,8 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(template_document_host_);
   visitor->Trace(implementation_);
   visitor->Trace(traversals_);
+  visitor->Trace(frame_selection_);
+  visitor->Trace(selection_);
   visitor->Trace(plugin_updates_);
   visitor->Trace(render_blocking_resource_manager_);
   visitor->Trace(parser_);
@@ -2000,6 +2004,36 @@ TreeWalker* Document::CreateTreeWalker(Node* root,
                                        uint32_t what_to_show,
                                        v8::Local<v8::Object> filter) {
   return TreeWalker::Create(root, what_to_show, filter);
+}
+
+Selection* Document::GetSelection() {
+  const Window* const window = DefaultView();
+  if (!window || !window->GetFrame()) {
+    return nullptr;
+  }
+  if (!selection_) {
+    EnsureFrameSelection();
+    selection_ = Selection::Create(*this);
+  }
+  return selection_.Get();
+}
+
+FrameSelection& Document::EnsureFrameSelection() {
+  if (frame_selection_) {
+    return *frame_selection_;
+  }
+  frame_selection_ = bindings::MakeGarbageCollected<FrameSelection>(*this);
+  // SelectionEditor::ContextDestroyed().
+  if (Window* const window = DefaultView(); window && window->HasContext()) {
+    window->AddContextDestroyedCallback(base::BindOnce(
+        [](cppgc::WeakPersistent<FrameSelection> selection) {
+          if (selection) {
+            selection->ContextDestroyed();
+          }
+        },
+        cppgc::WeakPersistent<FrameSelection>(frame_selection_.Get())));
+  }
+  return *frame_selection_;
 }
 
 AttachedTraversals& Document::Traversals() {
