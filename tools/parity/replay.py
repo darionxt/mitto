@@ -376,21 +376,43 @@ def _document_replays() -> dict[str, Replay]:
         "frame_embed_cross_site": Replay(RequestKind.EMBED, host=CROSS_SITE_HOST, page=DOCUMENTS_FRAMES_PATH),
         "object_image": Replay(RequestKind.OBJECT_IMAGE, page=DOCUMENTS_FRAMES_PATH),
         "embed_image": Replay(RequestKind.EMBED_IMAGE, page=DOCUMENTS_FRAMES_PATH),
+        # What the frame of the other site asks for, and its own frame's fetch, come from a Page of the page of the
+        # frames, as from Chrome's, since a caller cannot say that a frame of another site asks. The Page stays until
+        # the nested frame has asked for its fetch, the last of them, and then until each request has ended.
         "frame_script": Replay(
-            RequestKind.SCRIPT, host=CROSS_SITE_HOST, page=frame, page_host=CROSS_SITE_HOST, made_by_a_page=285
+            RequestKind.SCRIPT,
+            host=CROSS_SITE_HOST,
+            page=DOCUMENTS_FRAMES_PATH,
+            through_page=True,
+            until=_PATHS["frame_nested_fetch"],
+            settles=True,
         ),
         "frame_image": Replay(
-            RequestKind.IMAGE, host=CROSS_SITE_HOST, page=frame, page_host=CROSS_SITE_HOST, made_by_a_page=285
+            RequestKind.IMAGE,
+            host=CROSS_SITE_HOST,
+            page=DOCUMENTS_FRAMES_PATH,
+            through_page=True,
+            until=_PATHS["frame_nested_fetch"],
+            settles=True,
         ),
         "frame_fetch": Replay(
-            RequestKind.FETCH, host=CROSS_SITE_HOST, page=frame, page_host=CROSS_SITE_HOST, made_by_a_page=285
+            RequestKind.FETCH,
+            host=CROSS_SITE_HOST,
+            page=DOCUMENTS_FRAMES_PATH,
+            through_page=True,
+            until=_PATHS["frame_nested_fetch"],
+            settles=True,
         ),
         # The page of the frames sets a cookie of each SameSite for these two.
         "frame_nested": Replay(
             RequestKind.IFRAME, asks=(DOCUMENTS_FRAMES_PATH,), page=frame, page_host=CROSS_SITE_HOST
         ),
         "frame_nested_fetch": Replay(
-            RequestKind.FETCH, asks=(DOCUMENTS_FRAMES_PATH,), page=_PATHS["frame_nested"], made_by_a_page=285
+            RequestKind.FETCH,
+            page=DOCUMENTS_FRAMES_PATH,
+            through_page=True,
+            until=_PATHS["frame_nested_fetch"],
+            settles=True,
         ),
         # The XML document's processing instruction, whose style sheet a Page loads as Chrome does for the transform.
         "xslt_processing_instruction": Replay(

@@ -97,7 +97,7 @@ def test_only_cases_of_documents_wait_for_a_page_and_each_names_a_later_issue_of
     waiting = {name: replay.made_by_a_page for name, replay in REPLAYS.items() if replay.made_by_a_page is not None}
 
     assert set(waiting) <= {case.name for case in DOCUMENT_CASES}
-    assert set(waiting.values()) <= {285, 291}
+    assert set(waiting.values()) <= {291}
 
 
 def test_a_page_replays_its_navigations_traversal_forms_workers_requests_and_what_its_markup_asks_for() -> None:
@@ -135,6 +135,10 @@ def test_a_page_replays_its_navigations_traversal_forms_workers_requests_and_wha
         "worker_event_source",
         "svg_fe_image",
         "svg_use",
+        "frame_script",
+        "frame_image",
+        "frame_fetch",
+        "frame_nested_fetch",
         *iframe_forms,
         *markup,
     }
@@ -160,6 +164,10 @@ def test_a_page_replays_its_navigations_traversal_forms_workers_requests_and_wha
         "worker_event_source",
         "svg_fe_image",
         "svg_use",
+        "frame_script",
+        "frame_image",
+        "frame_fetch",
+        "frame_nested_fetch",
         *iframe_forms,
         *markup,
     }
@@ -183,6 +191,10 @@ def test_a_page_replays_its_navigations_traversal_forms_workers_requests_and_wha
         "worker_event_source",
         "svg_fe_image",
         "svg_use",
+        "frame_script",
+        "frame_image",
+        "frame_fetch",
+        "frame_nested_fetch",
         *iframe_forms,
     }
     # Only the traversal clicks a page's links, where the person recording did.
@@ -193,7 +205,7 @@ def test_a_check_skips_a_case_that_only_a_page_makes() -> None:
     def recorder(baseline: Baseline) -> dict[str, Json]:
         raise AssertionError(f"{baseline.case} was replayed")
 
-    baseline = Baseline(_RELEASE, "frame_script", HTTP2, {"request": None})
+    baseline = Baseline(_RELEASE, "module_text", HTTP2, {"request": None})
 
     assert find_gaps([baseline], recorder) == []
 
