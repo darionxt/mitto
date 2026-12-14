@@ -2410,6 +2410,8 @@ class _InterfaceWriter:
 
     def install_function(self, plan: list[Property]) -> list[str]:
         interface = self.interface
+        if interface.kind == "namespace":
+            return self._namespace_install_function(plan)
         parent = "nullptr" if interface.parent is None else f"&V8{interface.parent}::kWrapperTypeInfo"
         lines = [
             "void InstallInterfaceTemplate(v8::Isolate* isolate, v8::Local<v8::Template> construct_template,",
@@ -2489,8 +2491,37 @@ class _InterfaceWriter:
         lines.append("}")
         return lines
 
+    def _namespace_install_function(self, plan: list[Property]) -> list[str]:
+        """A namespace's install function, as Blink's SetupIDLNamespaceTemplate() and the install function of its
+        bindings: @@toStringTag, then its members on the namespace object's template. A namespace has no prototype and
+        no instances, and each of its members is static, so none of them checks a receiver."""
+        lines = [
+            "void InstallInterfaceTemplate(v8::Isolate* isolate, v8::Local<v8::Template> construct_template,",
+            "                              const WrapperTypeInfo& info) {",
+            "  const v8::Local<v8::ObjectTemplate> interface_template =",
+            "      construct_template.As<v8::ObjectTemplate>();",
+            "  [[maybe_unused]] PerIsolateData* const data = PerIsolateData::From(isolate);",
+            "  [[maybe_unused]] const RuntimeFeatureSet& features = data->features();",
+            "  interface_template->Set(",
+            "      v8::Symbol::GetToStringTag(isolate), v8::String::NewFromUtf8Literal(isolate, kInterfaceName),",
+            "      static_cast<v8::PropertyAttribute>(v8::ReadOnly | v8::DontEnum));",
+        ]
+        template_properties = [property_ for property_ in plan if property_.phase is Phase.TEMPLATE]
+        lines += _indent(self._install_properties(template_properties, on_objects=False))
+        lines.append("}")
+        return lines
+
     def context_function(self, plan: list[Property]) -> list[str]:
         """The function that installs what each context decides, on the objects that the context made."""
+        # A namespace's members are static, and take no signature.
+        signature = (
+            ["  [[maybe_unused]] const v8::Local<v8::Signature> signature;"]
+            if self.interface.kind == "namespace"
+            else [
+                "  [[maybe_unused]] const v8::Local<v8::Signature> signature = v8::Signature::New(",
+                f"      isolate, data->InterfaceTemplate(isolate, &{self.v8_class}::kWrapperTypeInfo));",
+            ]
+        )
         lines = [
             "void InstallContextDependentProperties(v8::Local<v8::Context> context,",
             "                                       v8::Local<v8::Object> interface_object,",
@@ -2500,8 +2531,7 @@ class _InterfaceWriter:
             "  [[maybe_unused]] v8::Isolate* const isolate = v8::Isolate::GetCurrent();",
             "  [[maybe_unused]] PerIsolateData* const data = PerIsolateData::From(isolate);",
             "  [[maybe_unused]] const RuntimeFeatureSet& features = data->features();",
-            "  [[maybe_unused]] const v8::Local<v8::Signature> signature = v8::Signature::New(",
-            f"      isolate, data->InterfaceTemplate(isolate, &{self.v8_class}::kWrapperTypeInfo));",
+            *signature,
         ]
         if "Global" in self.interface.extended_attributes:
             # As bind_gen's per-context install functions of a [Global] interface: the global object, behind the
@@ -2555,6 +2585,17 @@ class _InterfaceWriter:
         interface = self.interface
         base = f"v8_{file_name(interface.name)}"
         guard = f"MITTO_BINDINGS_{base.upper()}_H_"
+        # A namespace object wraps nothing.
+        is_namespace = interface.kind == "namespace"
+        to_wrappable = (
+            []
+            if is_namespace
+            else [
+                "",
+                f"  // Returns the {interface.name} that `value` wraps, or null if it wraps none.",
+                f"  static {self.cls}* ToWrappable(v8::Isolate* isolate, v8::Local<v8::Value> value);",
+            ]
+        )
         header = "\n".join(
             [
                 _BANNER,
@@ -2573,9 +2614,7 @@ class _InterfaceWriter:
                 f"class {self.v8_class} final {{",
                 " public:",
                 "  static const WrapperTypeInfo kWrapperTypeInfo;",
-                "",
-                f"  // Returns the {interface.name} that `value` wraps, or null if it wraps none.",
-                f"  static {self.cls}* ToWrappable(v8::Isolate* isolate, v8::Local<v8::Value> value);",
+                *to_wrappable,
                 *[
                     f"  // The [LegacyFactoryFunction] {group.name}, which the global object's bindings install.\n"
                     f"  static void {group.name}LegacyFactoryFunctionCallback("
@@ -2699,17 +2738,20 @@ class _InterfaceWriter:
             "    &InstallInterfaceTemplate,",
             f"    {'nullptr' if self.interface_object_parent is None else f'&V8{self.interface_object_parent}::kWrapperTypeInfo'},",
             "    &InstallContextDependentProperties,",
-            "    WrapperTypeInfo::Kind::kInterface,",
+            f"    WrapperTypeInfo::Kind::{'kNamespace' if is_namespace else 'kInterface'},",
             f"    {self.index},",
             "    nullptr,",
             f"    {'&CreateForKnownGap' if self.implemented.made_by_known_gaps else 'nullptr'},",
             "};",
             "",
-            f"{self.cls}* {self.v8_class}::ToWrappable(v8::Isolate* isolate, v8::Local<v8::Value> value) {{",
-            f"  return ToWrappableOf<{self.cls}>(isolate, kWrapperTypeInfo, value);",
-            "}",
-            "",
         ]
+        if not is_namespace:
+            source += [
+                f"{self.cls}* {self.v8_class}::ToWrappable(v8::Isolate* isolate, v8::Local<v8::Value> value) {{",
+                f"  return ToWrappableOf<{self.cls}>(isolate, kWrapperTypeInfo, value);",
+                "}",
+                "",
+            ]
         for callback in factory_functions:
             source += [
                 f"void {self.v8_class}::{callback}Callback(const v8::FunctionCallbackInfo<v8::Value>& info) {{",
@@ -3555,8 +3597,8 @@ def write_bindings(
     """
     by_name = {interface.name: interface for interface in implemented}
     for name, interface in by_name.items():
-        if name not in definitions.interfaces or definitions.interfaces[name].kind != "interface":
-            raise UnhandledError(f"{name} is not an interface of the database")
+        if name not in definitions.interfaces or definitions.interfaces[name].kind not in ("interface", "namespace"):
+            raise UnhandledError(f"{name} is not an interface or a namespace of the database")
         parent = definitions.interfaces[name].parent
         if parent is not None and parent not in by_name:
             raise UnhandledError(f"{name} has a C++ class but its parent {parent} has none")

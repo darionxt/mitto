@@ -33,6 +33,10 @@
 # it is not `file`, as svg_elements.h declares the classes of SVG that have
 # nothing of their own yet.
 #
+# An entry may name a namespace, such as CSS. Its class is mitto::<name> too,
+# with a static method for each member that has behaviour, the members of its
+# partial namespaces among them, whatever [ImplementedAs] Blink gives those.
+#
 # A [LegacyFactoryFunction], such as Image, is named by its name, and its
 # behaviour is the class's static CreateForJSConstructor().
 #

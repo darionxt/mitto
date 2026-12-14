@@ -3092,6 +3092,84 @@ def test_a_static_attribute_with_save_same_object_is_kept_on_the_interface_objec
     assert "info.GetReturnValue().Set(v8::Integer::NewFromUnsigned(isolate, mitto::Thing::Most()));" in source
 
 
+def _namespace_bindings(namespace: Interface, implemented: ImplementedInterface) -> dict[str, str]:
+    """The files that the C++ writer gives a namespace named Thing, beside a Window that exposes it."""
+    window = _interface(
+        name="Window",
+        tag=2,
+        max_subclass_tag=2,
+        extended_attributes=_extended("Global"),
+        exposed_constructs=("Thing", "Window"),
+        exposed=(
+            ExposedConstruct("Thing", "namespace", "Thing", ALWAYS),
+            ExposedConstruct("Window", "interface", "Window", ALWAYS),
+        ),
+    )
+    definitions = Definitions({"Thing": namespace, "Window": window}, {}, {}, {}, frozenset())
+    return write_bindings(definitions, [], [implemented, ImplementedInterface("Window", "mitto/dom/window.h")])
+
+
+def test_a_namespace_with_a_class_calls_its_static_methods() -> None:
+    # CSS's `highlights`, which a partial namespace adds, and its other members, which stay Known Gaps.
+    ready = Attribute("ready", BOOLEAN, True, True, ExtendedAttributes(), ALWAYS)
+    later = Attribute("later", BOOLEAN, True, True, ExtendedAttributes(), ALWAYS)
+    run = Operation("run", (), UNDEFINED, True, ExtendedAttributes(), ALWAYS)
+    namespace = _interface(
+        kind="namespace",
+        attributes=(ready, later),
+        operation_groups=(OperationGroup("run", (run,), True, 0, ExtendedAttributes(), ALWAYS),),
+    )
+
+    files = _namespace_bindings(
+        namespace, ImplementedInterface("Thing", "mitto/dom/thing.h", implemented=("ready", "run"))
+    )
+    header, source = files["v8_thing.h"], files["v8_thing.cc"]
+
+    assert "static const WrapperTypeInfo kWrapperTypeInfo;" in header
+    assert "ToWrappable" not in header + source
+    assert "WrapperTypeInfo::Kind::kNamespace," in source
+    assert "construct_template.As<v8::ObjectTemplate>();" in source
+    assert "v8::Symbol::GetToStringTag(isolate), v8::String::NewFromUtf8Literal(isolate, kInterfaceName)," in source
+    assert "info.GetReturnValue().Set(v8::Boolean::New(isolate, mitto::Thing::Ready()));" in source
+    assert "  mitto::Thing::Run();" in source
+    assert '"later", kInterfaceName, &KnownGapAttributeGetter' in source
+    assert "SetUpInterfaceTemplate" not in source
+    assert "data->InterfaceTemplate(" not in source
+    assert "ExposedConstructInfo::Kind::kNamespaceObject" in files["v8_window.cc"]
+    assert "&V8Thing::kWrapperTypeInfo" in files["v8_window.cc"]
+
+
+def test_a_namespace_without_a_class_keeps_its_table() -> None:
+    namespace = _interface(
+        kind="namespace", attributes=(Attribute("ready", BOOLEAN, True, True, ExtendedAttributes(), ALWAYS),)
+    )
+    window = _interface(
+        name="Window",
+        tag=2,
+        max_subclass_tag=2,
+        extended_attributes=_extended("Global"),
+        exposed_constructs=("Thing", "Window"),
+        exposed=(
+            ExposedConstruct("Thing", "namespace", "Thing", ALWAYS),
+            ExposedConstruct("Window", "interface", "Window", ALWAYS),
+        ),
+    )
+    definitions = Definitions({"Thing": namespace, "Window": window}, {}, {}, {}, frozenset())
+
+    files = write_bindings(definitions, [], [ImplementedInterface("Window", "mitto/dom/window.h")])
+
+    assert "v8_thing.cc" not in files
+    assert "WrapperTypeInfo::Kind::kNamespace" in files["interfaces_without_class_0.cc"]
+
+
+def test_only_an_interface_or_a_namespace_has_a_class() -> None:
+    callback = _interface(kind="callback interface")
+    definitions = Definitions({"Thing": callback}, {}, {}, {}, frozenset())
+
+    with pytest.raises(UnhandledError, match="Thing is not an interface or a namespace of the database"):
+        write_bindings(definitions, [], [ImplementedInterface("Thing", "mitto/dom/thing.h")])
+
+
 def test_a_read_only_maplike_with_behaviour_reads_the_classs_entries() -> None:
     string = IdlType(TypeKind.STRING, "DOMString")
     size = Attribute("size", IdlType(TypeKind.INTEGER, "unsigned long"), True, False, ExtendedAttributes(), ALWAYS)
