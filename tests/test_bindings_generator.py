@@ -3314,6 +3314,81 @@ def test_a_writable_setlikes_add_calls_the_class_and_gives_the_setlike() -> None
     assert 'exception_state.ThrowTypeError(ExceptionMessages::ArgumentNotOfType(0, "AbstractRange"));' in source
 
 
+def test_a_writable_maplike_calls_the_class_and_iterates_live() -> None:
+    # HighlightRegistry's maplike<DOMString, Highlight>, whose set(), delete() and clear() Web IDL gives.
+    string = IdlType(TypeKind.STRING, "DOMString")
+    highlight = IdlType(TypeKind.INTERFACE, "Thing")
+    size = Attribute("size", IdlType(TypeKind.INTEGER, "unsigned long"), True, False, ExtendedAttributes(), ALWAYS)
+    key = Argument("key", string, False, False, None)
+    value = Argument("value", highlight, False, False, None)
+    callback = Argument("callback", IdlType(TypeKind.CALLBACK_FUNCTION, "ForEachIteratorCallback"), False, False, None)
+    this_arg = Argument("thisArg", IdlType(TypeKind.ANY, "any"), True, False, None)
+
+    def group(name: str, arguments: tuple[Argument, ...], returns: IdlType) -> OperationGroup:
+        operation = Operation(name, arguments, returns, False, ExtendedAttributes(), ALWAYS)
+        return OperationGroup(name, (operation,), False, len(arguments), ExtendedAttributes(), ALWAYS)
+
+    iterator = IdlType(TypeKind.ITERATOR, "SyncIterator_Thing")
+    maplike = CollectionLike(
+        "maplike",
+        (size,),
+        (
+            group("entries", (), iterator),
+            group("forEach", (callback, this_arg), UNDEFINED),
+            group("get", (key,), IdlType(TypeKind.ANY, "any")),
+            group("has", (key,), BOOLEAN),
+            group("keys", (), iterator),
+            group("set", (key, value), highlight),
+            group("delete", (key,), BOOLEAN),
+            group("clear", (), UNDEFINED),
+        ),
+        "entries",
+        iterator="SyncIterator_Thing",
+        key_type=string,
+        value_type=highlight,
+    )
+
+    source = _bindings_of(
+        _interface(collection=maplike), ImplementedInterface("Thing", "mitto/dom/thing.h", implemented=("maplike",))
+    )
+
+    assert '#include "mitto/bindings/pair_iterable.h"' in source
+    assert "static_cast<uint32_t>(impl->size())" in source
+    assert "mitto::Thing* value{};" in source
+    assert "if (!impl->GetMapEntry(arg1_key, value)) {" in source
+    assert "info.GetReturnValue().Set(impl->Has(arg1_key));" in source
+    assert "impl->SetForBinding(arg1_key, arg2_value, exception_state);" in source
+    assert 'exception_state.ThrowTypeError(ExceptionMessages::ArgumentNotOfType(1, "Thing"));' in source
+    assert "info.GetReturnValue().Set(info.This());" in source
+    assert "info.GetReturnValue().Set(impl->DeleteForBinding(arg1_key));" in source
+    assert "impl->ClearForBinding();" in source
+    assert "impl->CreateIterationSource(), PairIterationKind::kKeyValue)" in source
+    assert "impl->CreateIterationSource(), PairIterationKind::kKey)" in source
+    assert "impl->CreateIterationSource()->ForEach(isolate, arg1_callback, info[1], info.This());" in source
+    assert "MaplikeEntries" not in source
+
+
+def test_a_maplike_with_add_is_refused() -> None:
+    string = IdlType(TypeKind.STRING, "DOMString")
+    add = Operation(
+        "add", (Argument("key", string, False, False, None),), UNDEFINED, False, ExtendedAttributes(), ALWAYS
+    )
+    maplike = CollectionLike(
+        "maplike",
+        (),
+        (OperationGroup("add", (add,), False, 1, ExtendedAttributes(), ALWAYS),),
+        "entries",
+        iterator="SyncIterator_Thing",
+        key_type=string,
+        value_type=string,
+    )
+
+    with pytest.raises(UnhandledError, match="maplike of Thing: the C\\+\\+ writer handles the members that Web IDL"):
+        _bindings_of(
+            _interface(collection=maplike), ImplementedInterface("Thing", "mitto/dom/thing.h", implemented=("maplike",))
+        )
+
+
 def test_a_value_async_iterable_with_behaviour_takes_its_source_from_the_class() -> None:
     # ReadableStream's async_iterable<any>(optional ReadableStreamIteratorOptions options = {}).
     options = Argument("options", IdlType(TypeKind.ANY, "any"), True, False, None)

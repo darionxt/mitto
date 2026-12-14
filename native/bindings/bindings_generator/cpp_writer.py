@@ -740,7 +740,8 @@ class _InterfaceWriter:
             return attribute.name not in self.implemented.missing
         return self.implemented.has_behaviour(attribute.name, accessor)
 
-    # A read-only maplike or setlike declaration with behaviour, or a setlike with delete() and clear(), and add() too.
+    # A read-only maplike or setlike declaration with behaviour, or one that a page may change, whose iterators see the
+    # changes.
 
     def _collection_with_behaviour(self) -> CollectionLike | None:
         """The interface's maplike or setlike declaration, when its class names it: the writer writes its members, which
@@ -764,16 +765,13 @@ class _InterfaceWriter:
         if collection.kind not in (self.implemented.implemented or ()):
             return None
         if collection.kind not in ("maplike", "setlike") or collection.value_type is None:
-            raise UnhandledError(
-                f"{where}: the C++ writer handles read-only maplike and setlike, and setlike's add(), delete() and clear()"
-            )
+            raise UnhandledError(f"{where}: the C++ writer handles maplike and setlike declarations only")
         # A setlike may have the add(), delete() and clear() that Web IDL gives one that is not read-only, or only the
-        # delete() and clear(), as CustomStateSet, which defines add() itself.
-        writable = ("set",) if collection.kind == "setlike" else ("set", "add", "delete", "clear")
-        if any(group.name in writable for group in collection.operation_groups):
-            raise UnhandledError(
-                f"{where}: the C++ writer handles read-only maplike and setlike, and setlike's add(), delete() and clear()"
-            )
+        # delete() and clear(), as CustomStateSet, which defines add() itself; a maplike the set(), delete() and
+        # clear() of one that is not read-only.
+        foreign = ("set",) if collection.kind == "setlike" else ("add",)
+        if any(group.name in foreign for group in collection.operation_groups):
+            raise UnhandledError(f"{where}: the C++ writer handles the members that Web IDL gives a {collection.kind}")
         return collection
 
     @staticmethod
@@ -782,6 +780,82 @@ class _InterfaceWriter:
         return collection.kind == "setlike" and any(
             group.name in ("add", "delete", "clear") for group in collection.operation_groups
         )
+
+    @staticmethod
+    def _is_writable_maplike(collection: CollectionLike) -> bool:
+        """Whether it is a maplike with set(), delete() or clear(), whose entries change while a page iterates them."""
+        return collection.kind == "maplike" and any(
+            group.name in ("set", "delete", "clear") for group in collection.operation_groups
+        )
+
+    def _iterates_live(self, collection: CollectionLike) -> bool:
+        """Whether its iterators go over the class's CreateIterationSource(), which sees the changes made meanwhile."""
+        return (
+            collection.kind == "iterable"
+            or self._is_writable_setlike(collection)
+            or self._is_writable_maplike(collection)
+        )
+
+    def _writable_maplike_member(
+        self, collection: CollectionLike, name: str, member: Attribute | OperationGroup
+    ) -> str:
+        """The callback of one member of a maplike that a page may change, as bind_gen's: size, get() and has() read
+        the class's size(), GetMapEntry() and Has(), set() calls its SetForBinding() and gives the maplike itself, as
+        Web IDL's set() does, delete() and clear() call its DeleteForBinding() and ClearForBinding(), and entries(),
+        keys(), values() and forEach() go over the class's CreateIterationSource(), which gives each entry in order and
+        sees the changes made meanwhile, as Blink's maplike iterators do."""
+        where = f"{collection.kind} of {self.interface.name}"
+        assert collection.value_type is not None
+        body = self._receiver()
+        if isinstance(member, Attribute):
+            size = self.types.to_v8(member.idl_type, "static_cast<uint32_t>(impl->size())")
+            return self._add_callback(name, [*body, f"info.GetReturnValue().Set({size});"])
+        if member.name in ("entries", "keys", "values"):
+            kind = {"entries": "kKeyValue", "keys": "kKey", "values": "kValue"}[member.name]
+            assert collection.iterator is not None
+            body += [
+                "const v8::Local<v8::Context> context = ReceiverRealmScope::CreationContext(isolate);",
+                "v8::Local<v8::Value> iterator;",
+                f"if (NewPairIterator(context, V8{collection.iterator}::kWrapperTypeInfo,",
+                f"                    impl->CreateIterationSource(), PairIterationKind::{kind})",
+                "        .ToLocal(&iterator)) {",
+                "  info.GetReturnValue().Set(iterator);",
+                "}",
+            ]
+            return self._add_callback(name, body)
+        operation = member.only_overload(f"{where}: {member.name}()")
+        body.append(self._exception_state())
+        count = 2 if member.name == "set" else 1
+        conversions, passed = self._arguments(operation.arguments[:count], f"operation {self.where(member.name)}")
+        body += conversions
+        if member.name == "forEach":
+            body.append(f"impl->CreateIterationSource()->ForEach(isolate, {passed[0]}, info[1], info.This());")
+        elif member.name == "get":
+            value_type = collection.value_type
+            body += [
+                f"{self.types.return_type(value_type, where)} value{{}};",
+                f"if (!impl->GetMapEntry({passed[0]}, value)) {{",
+                "  return;",
+                "}",
+                f"info.GetReturnValue().Set({self.types.to_v8(value_type, 'value')});",
+            ]
+        elif member.name == "has":
+            body.append(f"info.GetReturnValue().Set(impl->Has({passed[0]}));")
+        elif member.name == "set":
+            body += [
+                f"impl->SetForBinding({passed[0]}, {passed[1]}, exception_state);",
+                "if (exception_state.HadException()) {",
+                "  return;",
+                "}",
+                "info.GetReturnValue().Set(info.This());",
+            ]
+        elif member.name == "delete":
+            body.append(f"info.GetReturnValue().Set(impl->DeleteForBinding({passed[0]}));")
+        elif member.name == "clear":
+            body.append("impl->ClearForBinding();")
+        else:
+            raise UnhandledError(f"{where}: the C++ writer does not handle {member.name}()")
+        return self._add_callback(name, body)
 
     def _writable_setlike_member(
         self, collection: CollectionLike, name: str, member: Attribute | OperationGroup
@@ -913,6 +987,8 @@ class _InterfaceWriter:
             return self._pair_iterable_member(collection, name, member)
         if self._is_writable_setlike(collection):
             return self._writable_setlike_member(collection, name, member)
+        if self._is_writable_maplike(collection):
+            return self._writable_maplike_member(collection, name, member)
         loop, _, key, value = self._collection_items(collection, where)
         if isinstance(member, Attribute):
             # size
@@ -2693,7 +2769,7 @@ class _InterfaceWriter:
             includes.add(f"mitto/bindings/{TABLES_HEADER}")
             if collection.kind == "async iterable":
                 includes.add("mitto/bindings/async_iterable.h")
-            elif collection.kind == "iterable" or self._is_writable_setlike(collection):
+            elif self._iterates_live(collection):
                 includes.add("mitto/bindings/pair_iterable.h")
         source = [
             _BANNER,
