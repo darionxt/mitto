@@ -3,8 +3,10 @@
 tests/highlight_cases.js runs on tests/data/highlight_page.html, which a local server serves at 127.0.0.1 to a Page
 that a Session opened, and each case's value is compared with what Chrome 157 gave for the same script on the same
 page, in tests/data/highlight_cases.json: a Highlight's ranges, priority and type, the names of CSS.highlights, their
-errors, iterators that see the changes made while they run, and the registry of each window. Nothing in them depends
-on the platform. docs/runtime.md, "Custom highlights", says what a Page does.
+errors, iterators that see the changes made while they run, and the registry of each window.
+
+The recording comes from the installed Chrome 157.0.8103.39 on Windows, the Persona's platform, headless, and Chrome for
+Testing 157.0.8103.79 on macOS gives the same for each case. docs/runtime.md, "Custom highlights", says what a Page does.
 """
 
 import http.server

@@ -1,5 +1,5 @@
 {
- "chrome": "Chrome for Testing/157.0.8103.79, headless on macOS, over HTTP from 127.0.0.1",
+ "chrome": "Chrome/157.0.8103.39, headless on Windows, over HTTP from 127.0.0.1",
  "cases": {
   "CSS.highlights: one registry": "string:true|true|[object HighlightRegistry]|0",
   "CSS: the namespace and its highlights": "string:[object CSS]|function||true|true|get highlights|boolean:true|boolean:true",
