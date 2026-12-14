@@ -22,8 +22,8 @@
 #include <vector>
 
 #include "mitto/bindings/script_wrappable.h"
-#include "mitto/dom/heap_vector.h"
-#include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
+#include "mitto/dom/live_collection_iterator.h"
+#include "third_party/abseil-cpp/absl/container/flat_hash_map.h"
 
 namespace mitto {
 
@@ -46,7 +46,7 @@ class Highlight final : public bindings::ScriptWrappable {
   void Trace(cppgc::Visitor* visitor) const override;
 
   // The members of the interface: its setlike's, priority and type.
-  size_t size() const { return ranges_.size(); }
+  size_t size() const { return entries_.size(); }
   bool Has(AbstractRange* range) const;
   void AddForBinding(AbstractRange* range,
                      bindings::ExceptionState& exception_state);
@@ -60,19 +60,17 @@ class Highlight final : public bindings::ScriptWrappable {
   void SetType(const std::u16string& type) { type_ = type; }
 
  private:
+  // A range in the list.
+  class Entry;
   class IterationSource;
 
-  // Leaves out the iterators that the collector took and those that have run
-  // out, which a change does not concern.
-  void PruneIterators();
+  void Add(AbstractRange* range);
 
-  HeapVector<AbstractRange> ranges_;
-  // The ranges of `ranges_`, untraced, so that has() and add() find a range
-  // without a scan, as Blink's HeapLinkedHashSet does.
-  absl::flat_hash_set<const AbstractRange*> range_set_;
-  WeakHeapVector<IterationSource> iterators_;
-  // When CreateIterationSource() next prunes `iterators_`.
-  size_t prune_iterators_at_ = 16;
+  LiveList<Entry> entries_;
+  // The entries of `entries_` by their range, untraced, so that has(), add()
+  // and delete() find a range without a scan, as Blink's HeapLinkedHashSet
+  // does.
+  absl::flat_hash_map<const AbstractRange*, Entry*> entries_by_range_;
   int32_t priority_ = 0;
   std::u16string type_ = u"highlight";
 };

@@ -24,10 +24,8 @@
 #include <string>
 
 #include "mitto/bindings/script_wrappable.h"
-#include "mitto/dom/heap_vector.h"
+#include "mitto/dom/live_collection_iterator.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_map.h"
-#include "v8/include/cppgc/garbage-collected.h"
-#include "v8/include/cppgc/member.h"
 
 namespace mitto {
 
@@ -53,7 +51,7 @@ class HighlightRegistry final : public bindings::ScriptWrappable {
 
   // The members of the interface: its maplike's. highlightsFromPoint() is a
   // Known Gap.
-  size_t size() const { return highlights_.size(); }
+  size_t size() const { return entries_.size(); }
   bool GetMapEntry(const std::u16string& key, Highlight*& value) const;
   bool Has(const std::u16string& key) const;
   void SetForBinding(const std::u16string& key,
@@ -64,34 +62,16 @@ class HighlightRegistry final : public bindings::ScriptWrappable {
   bindings::PairIterationSource* CreateIterationSource();
 
  private:
-  // HighlightRegistryMapEntry.
-  class Entry final : public cppgc::GarbageCollected<Entry> {
-   public:
-    Entry(const std::u16string& name,
-          Highlight* highlight,
-          uint64_t registration_position);
-    ~Entry();
-
-    void Trace(cppgc::Visitor* visitor) const;
-
-    const std::u16string name;
-    cppgc::Member<Highlight> highlight;
-    uint64_t registration_position;
-  };
+  // HighlightRegistryMapEntry, in the list.
+  class Entry;
   class IterationSource;
 
   Entry* Find(const std::u16string& name) const;
-  // Leaves out the iterators that the collector took and those that have run
-  // out, which a change does not concern.
-  void PruneIterators();
 
-  HeapVector<Entry> highlights_;
-  // The entries of `highlights_` by name, untraced, so that a name is found
+  LiveList<Entry> entries_;
+  // The entries of `entries_` by name, untraced, so that a name is found
   // without a scan, as Blink's HeapLinkedHashSet finds it.
   absl::flat_hash_map<std::u16string, Entry*> entries_by_name_;
-  WeakHeapVector<IterationSource> iterators_;
-  // When CreateIterationSource() next prunes `iterators_`.
-  size_t prune_iterators_at_ = 16;
   // How many settings of a name it has had.
   uint64_t highlights_registered_ = 0;
 };

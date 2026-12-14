@@ -8,36 +8,58 @@
 
 #include "mitto/dom/highlight_registry.h"
 
-#include <algorithm>
-
 #include "mitto/bindings/pair_iterable.h"
 #include "mitto/bindings/v8_conversions.h"
 #include "mitto/bindings/v8_highlight_registry.h"
 #include "mitto/dom/highlight.h"
-#include "mitto/dom/live_collection_iterator.h"
 #include "mitto/dom/window.h"
 
 namespace mitto {
 
+class HighlightRegistry::Entry final : public cppgc::GarbageCollected<Entry> {
+ public:
+  Entry(const std::u16string& name,
+        Highlight* highlight,
+        uint64_t registration_position)
+      : name(name),
+        highlight(highlight),
+        registration_position(registration_position) {}
+
+  void Trace(cppgc::Visitor* visitor) const {
+    visitor->Trace(highlight);
+    visitor->Trace(previous);
+    visitor->Trace(next);
+  }
+
+  const std::u16string name;
+  cppgc::Member<Highlight> highlight;
+  // Its setting's count, which Chrome's painting reads to stack Highlights
+  // of one priority.
+  uint64_t registration_position;
+  cppgc::Member<Entry> previous;
+  cppgc::Member<Entry> next;
+};
+
 class HighlightRegistry::IterationSource final
     : public bindings::PairIterationSource {
  public:
-  explicit IterationSource(HighlightRegistry& registry)
-      : registry_(&registry) {}
+  IterationSource(HighlightRegistry& registry,
+                  LiveCollectionIterator<Entry>* iterator)
+      : registry_(&registry), iterator_(iterator) {}
 
   void Trace(cppgc::Visitor* visitor) const override {
     bindings::PairIterationSource::Trace(visitor);
     visitor->Trace(registry_);
+    visitor->Trace(iterator_);
   }
-
-  LiveCollectionIterator& iterator() { return iterator_; }
 
  protected:
   bool FetchNextItem(v8::Isolate* isolate,
                      bindings::PairIterationKind kind,
                      v8::Local<v8::Value>* key,
                      v8::Local<v8::Value>* value) override {
-    Entry* const entry = iterator_.AdvanceAndGetNext(registry_->highlights_);
+    Entry* const entry =
+        iterator_->AdvanceAndGetNext(registry_->entries_.head());
     if (!entry) {
       return false;
     }
@@ -52,21 +74,8 @@ class HighlightRegistry::IterationSource final
 
  private:
   const cppgc::Member<HighlightRegistry> registry_;
-  LiveCollectionIterator iterator_;
+  const cppgc::Member<LiveCollectionIterator<Entry>> iterator_;
 };
-
-HighlightRegistry::Entry::Entry(const std::u16string& name,
-                                Highlight* highlight,
-                                uint64_t registration_position)
-    : name(name),
-      highlight(highlight),
-      registration_position(registration_position) {}
-
-HighlightRegistry::Entry::~Entry() = default;
-
-void HighlightRegistry::Entry::Trace(cppgc::Visitor* visitor) const {
-  visitor->Trace(highlight);
-}
 
 // static
 HighlightRegistry* HighlightRegistry::From(Window& window) {
@@ -83,8 +92,7 @@ const bindings::WrapperTypeInfo* HighlightRegistry::GetWrapperTypeInfo() const {
 
 void HighlightRegistry::Trace(cppgc::Visitor* visitor) const {
   bindings::ScriptWrappable::Trace(visitor);
-  highlights_.Trace(visitor);
-  iterators_.Trace(visitor);
+  entries_.Trace(visitor);
 }
 
 HighlightRegistry::Entry* HighlightRegistry::Find(
@@ -120,54 +128,28 @@ void HighlightRegistry::SetForBinding(
   }
   Entry* const entry = bindings::MakeGarbageCollected<Entry>(
       key, value, highlights_registered_++);
-  highlights_.push_back(entry);
+  entries_.Append(entry);
   entries_by_name_.emplace(key, entry);
 }
 
 bool HighlightRegistry::DeleteForBinding(const std::u16string& key) {
-  Entry* const entry = Find(key);
-  if (!entry) {
+  const auto found = entries_by_name_.find(key);
+  if (found == entries_by_name_.end()) {
     return false;
   }
-  size_t index = 0;
-  while (highlights_[index] != entry) {
-    ++index;
-  }
-  PruneIterators();
-  for (size_t i = 0; i < iterators_.size(); ++i) {
-    iterators_[i]->iterator().WillRemoveEntryAt(index);
-  }
-  highlights_.EraseIf([entry](Entry* item) { return item == entry; });
-  entries_by_name_.erase(key);
+  entries_.Remove(found->second);
+  entries_by_name_.erase(found);
   return true;
 }
 
 void HighlightRegistry::ClearForBinding() {
-  PruneIterators();
-  for (size_t i = 0; i < iterators_.size(); ++i) {
-    iterators_[i]->iterator().WillClear();
-  }
-  highlights_.clear();
+  entries_.Clear();
   entries_by_name_.clear();
 }
 
 bindings::PairIterationSource* HighlightRegistry::CreateIterationSource() {
-  IterationSource* const source =
-      bindings::MakeGarbageCollected<IterationSource>(*this);
-  // Pruned once there are twice as many as were left the last time, so that
-  // a page that keeps many iterators makes each in constant time.
-  if (iterators_.size() >= prune_iterators_at_) {
-    PruneIterators();
-    prune_iterators_at_ = std::max<size_t>(16, iterators_.size() * 2);
-  }
-  iterators_.push_back(source);
-  return source;
-}
-
-void HighlightRegistry::PruneIterators() {
-  iterators_.EraseIf([](IterationSource* const iterator) {
-    return !iterator || iterator->iterator().IsFinished();
-  });
+  return bindings::MakeGarbageCollected<IterationSource>(
+      *this, entries_.CreateIterator());
 }
 
 }  // namespace mitto

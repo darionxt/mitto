@@ -7,39 +7,52 @@
 
 #include "mitto/dom/highlight.h"
 
-#include <algorithm>
-
 #include "mitto/bindings/pair_iterable.h"
 #include "mitto/bindings/v8_conversions.h"
 #include "mitto/bindings/v8_highlight.h"
 #include "mitto/dom/abstract_range.h"
-#include "mitto/dom/live_collection_iterator.h"
 
 namespace mitto {
 
+class Highlight::Entry final : public cppgc::GarbageCollected<Entry> {
+ public:
+  explicit Entry(AbstractRange* range) : range(range) {}
+
+  void Trace(cppgc::Visitor* visitor) const {
+    visitor->Trace(range);
+    visitor->Trace(previous);
+    visitor->Trace(next);
+  }
+
+  const cppgc::Member<AbstractRange> range;
+  cppgc::Member<Entry> previous;
+  cppgc::Member<Entry> next;
+};
+
 class Highlight::IterationSource final : public bindings::PairIterationSource {
  public:
-  explicit IterationSource(Highlight& highlight) : highlight_(&highlight) {}
+  IterationSource(Highlight& highlight, LiveCollectionIterator<Entry>* iterator)
+      : highlight_(&highlight), iterator_(iterator) {}
 
   void Trace(cppgc::Visitor* visitor) const override {
     bindings::PairIterationSource::Trace(visitor);
     visitor->Trace(highlight_);
+    visitor->Trace(iterator_);
   }
-
-  LiveCollectionIterator& iterator() { return iterator_; }
 
  protected:
   bool FetchNextItem(v8::Isolate* isolate,
                      bindings::PairIterationKind kind,
                      v8::Local<v8::Value>* key,
                      v8::Local<v8::Value>* value) override {
-    AbstractRange* const range =
-        iterator_.AdvanceAndGetNext(highlight_->ranges_);
-    if (!range) {
+    Entry* const entry =
+        iterator_->AdvanceAndGetNext(highlight_->entries_.head());
+    if (!entry) {
       return false;
     }
     // A setlike's item is its own key.
-    const v8::Local<v8::Value> item = bindings::ToV8(isolate, range);
+    const v8::Local<v8::Value> item =
+        bindings::ToV8(isolate, entry->range.Get());
     *key = item;
     *value = item;
     return true;
@@ -47,7 +60,7 @@ class Highlight::IterationSource final : public bindings::PairIterationSource {
 
  private:
   const cppgc::Member<Highlight> highlight_;
-  LiveCollectionIterator iterator_;
+  const cppgc::Member<LiveCollectionIterator<Entry>> iterator_;
 };
 
 // static
@@ -58,9 +71,7 @@ Highlight* Highlight::Create(const std::vector<AbstractRange*>& ranges) {
 Highlight::Highlight(const std::vector<AbstractRange*>& ranges) {
   // A range given twice is in the set once, at its first place.
   for (AbstractRange* const range : ranges) {
-    if (range_set_.insert(range).second) {
-      ranges_.push_back(range);
-    }
+    Add(range);
   }
 }
 
@@ -72,63 +83,45 @@ const bindings::WrapperTypeInfo* Highlight::GetWrapperTypeInfo() const {
 
 void Highlight::Trace(cppgc::Visitor* visitor) const {
   bindings::ScriptWrappable::Trace(visitor);
-  ranges_.Trace(visitor);
-  iterators_.Trace(visitor);
+  entries_.Trace(visitor);
 }
 
 bool Highlight::Has(AbstractRange* range) const {
-  return range_set_.contains(range);
+  return entries_by_range_.contains(range);
 }
 
 void Highlight::AddForBinding(AbstractRange* range,
                               bindings::ExceptionState& exception_state) {
-  if (range_set_.insert(range).second) {
-    ranges_.push_back(range);
-  }
+  Add(range);
 }
 
 bool Highlight::DeleteForBinding(AbstractRange* range) {
-  if (!range_set_.erase(range)) {
+  const auto found = entries_by_range_.find(range);
+  if (found == entries_by_range_.end()) {
     return false;
   }
-  size_t index = 0;
-  while (ranges_[index] != range) {
-    ++index;
-  }
-  PruneIterators();
-  for (size_t i = 0; i < iterators_.size(); ++i) {
-    iterators_[i]->iterator().WillRemoveEntryAt(index);
-  }
-  ranges_.EraseIf([range](AbstractRange* item) { return item == range; });
+  entries_.Remove(found->second);
+  entries_by_range_.erase(found);
   return true;
 }
 
 void Highlight::ClearForBinding() {
-  PruneIterators();
-  for (size_t i = 0; i < iterators_.size(); ++i) {
-    iterators_[i]->iterator().WillClear();
-  }
-  ranges_.clear();
-  range_set_.clear();
+  entries_.Clear();
+  entries_by_range_.clear();
 }
 
 bindings::PairIterationSource* Highlight::CreateIterationSource() {
-  IterationSource* const source =
-      bindings::MakeGarbageCollected<IterationSource>(*this);
-  // Pruned once there are twice as many as were left the last time, so that
-  // a page that keeps many iterators makes each in constant time.
-  if (iterators_.size() >= prune_iterators_at_) {
-    PruneIterators();
-    prune_iterators_at_ = std::max<size_t>(16, iterators_.size() * 2);
-  }
-  iterators_.push_back(source);
-  return source;
+  return bindings::MakeGarbageCollected<IterationSource>(
+      *this, entries_.CreateIterator());
 }
 
-void Highlight::PruneIterators() {
-  iterators_.EraseIf([](IterationSource* const iterator) {
-    return !iterator || iterator->iterator().IsFinished();
-  });
+void Highlight::Add(AbstractRange* range) {
+  if (entries_by_range_.contains(range)) {
+    return;
+  }
+  Entry* const entry = bindings::MakeGarbageCollected<Entry>(range);
+  entries_.Append(entry);
+  entries_by_range_.emplace(range, entry);
 }
 
 }  // namespace mitto
