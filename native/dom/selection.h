@@ -47,6 +47,7 @@
 #include <stdint.h>
 
 #include <string>
+#include <vector>
 
 #include "mitto/bindings/script_wrappable.h"
 #include "v8/include/cppgc/member.h"
@@ -56,19 +57,26 @@ namespace mitto {
 
 namespace bindings {
 class ExceptionState;
+struct GetComposedRangesOptions;
 }  // namespace bindings
 
 class Document;
 class FrameSelection;
 class Node;
 class Range;
+class StaticRange;
+class Window;
 struct SelectionInDomTree;
 struct SelectionPosition;
 
 class Selection final : public bindings::ScriptWrappable {
  public:
   // The Selection of the tree scope whose root is `root`, a document or a
-  // shadow root, which makes one once.
+  // shadow root, which makes one once while its document's window's frame
+  // shows it. It keeps that window weakly, as Blink's keeps its execution
+  // context, so a shadow root's Selection that goes with its host to another
+  // document still reads and sets the first window's selection, while it
+  // lasts.
   static Selection* Create(Node& root);
 
   explicit Selection(Node& root);
@@ -109,15 +117,23 @@ class Selection final : public bindings::ScriptWrappable {
   bool ContainsNode(Node* node, bool allow_partial_containment) const;
   std::u16string ToString() const;
   std::u16string Direction() const;
+  // The selection's range with each end moved out of every shadow tree that
+  // holds none of the options' shadow roots, as Blink's getComposedRanges()
+  // gives it: one StaticRange, or none for no range.
+  std::vector<StaticRange*> GetComposedRanges(
+      const bindings::GetComposedRangesOptions& options) const;
   Node* BaseNode() const { return AnchorNode(); }
   uint32_t BaseOffset() const { return AnchorOffset(); }
   Node* ExtentNode() const { return FocusNode(); }
   uint32_t ExtentOffset() const { return FocusOffset(); }
 
  private:
-  // The frame's selection while its document is shown in its frame with a
-  // context, as Blink's IsAvailable() asks, or null.
+  // The selection of the window's frame while the window has a context and
+  // its document is shown in the frame, as Blink's IsAvailable() asks, or
+  // null. Blink's frame always has one, which a Page makes when first needed.
   FrameSelection* AvailableSelection() const;
+  // The window's document, as Blink's DomWindow()->document(), while
+  // AvailableSelection() gives a selection.
   Document& GetDocument() const;
   // Whether this is the document's own Selection, which keeps the Range that
   // it gives, where a shadow root's does not.
@@ -149,6 +165,7 @@ class Selection final : public bindings::ScriptWrappable {
 
   // The document or the shadow root.
   cppgc::Member<Node> root_;
+  cppgc::WeakMember<Window> window_;
 };
 
 }  // namespace mitto

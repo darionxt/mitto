@@ -62,6 +62,7 @@
 #include "mitto/dom/html_stream.h"
 #include "mitto/dom/id_target_observer.h"
 #include "mitto/dom/markup_serializer.h"
+#include "mitto/dom/selection.h"
 #include "mitto/dom/slot_assignment.h"
 #include "mitto/dom/trusted_types_util.h"
 #include "mitto/dom/window.h"
@@ -90,6 +91,7 @@ void ShadowRoot::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(registry_);
   visitor->Trace(slot_name_map_);
   visitor->Trace(first_slot_cache_);
+  visitor->Trace(selection_);
   visitor->Trace(reference_target_id_observer_);
   visitor->Trace(id_target_observer_registry_);
   visitor->RegisterWeakCallbackMethod<ShadowRoot,
@@ -427,6 +429,18 @@ std::u16string ShadowRoot::GetHTML(
     const bindings::GetHTMLOptions& options,
     bindings::ExceptionState& exception_state) const {
   return SerializeChildren(*this, ShadowRootInclusionFor(options));
+}
+
+Selection* ShadowRoot::GetSelection() {
+  const Window* const window = GetDocument().DefaultView();
+  if (!window || !window->GetFrame()) {
+    return nullptr;
+  }
+  if (!selection_) {
+    GetDocument().EnsureFrameSelection();
+    selection_ = Selection::Create(*this);
+  }
+  return selection_.Get();
 }
 
 mitto::CustomElementRegistry* ShadowRoot::CustomElementRegistry() const {
