@@ -130,7 +130,7 @@ void Selection::Trace(cppgc::Visitor* visitor) const {
 }
 
 FrameSelection* Selection::AvailableSelection() const {
-  if (!window_->HasContext() || !window_->GetFrame()) {
+  if (!window_ || !window_->HasContext() || !window_->GetFrame()) {
     return nullptr;
   }
   FrameSelection& selection = GetDocument().EnsureFrameSelection();
@@ -146,7 +146,7 @@ bool Selection::IsSelectionOfDocument() const {
 }
 
 Range* Selection::DocumentCachedRange() const {
-  if (!IsSelectionOfDocument()) {
+  if (!IsSelectionOfDocument() || !window_) {
     return nullptr;
   }
   const FrameSelection* const selection =
