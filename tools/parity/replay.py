@@ -67,6 +67,21 @@ _CLICK_NEXT = """new Promise((resolve) => {
   }).observe(next, {attributes: true});
 })"""
 
+# What a page shows once its own script has seen each of its requests end, and the person recording could go on.
+_NEXT_SHOWN = """new Promise((resolve) => {
+  const next = document.getElementById("next");
+  if (!next.hidden) {
+    resolve();
+    return;
+  }
+  new MutationObserver((records, observer) => {
+    if (!next.hidden) {
+      observer.disconnect();
+      resolve();
+    }
+  }).observe(next, {attributes: true});
+})"""
+
 # The start page's script asks for its cases one after another, and last for the page of navigation_location, where it
 # sets location, and the pages after it navigate on, as navigation_location's replay follows them.
 _START_LAST_PATH = _PATHS["navigation_location"]
@@ -115,6 +130,8 @@ class Replay:
         settles: Whether the Page then stays until its document has navigated no further for a while, for a page whose
             own script navigates on once it has asked for the request, so that closing the Page cancels none of those
             navigations.
+        shows_next: Whether the Page then stays until the page shows its "next" link, for a page that asks for nothing
+            more once its own script has seen each of its requests end, so that closing the Page cancels none.
     """
 
     kind: RequestKind
@@ -137,6 +154,7 @@ class Replay:
     clicks: tuple[str, ...] = ()
     until: str | None = None
     settles: bool = False
+    shows_next: bool = False
 
 
 def _hops(prefix: str, kind: RequestKind, page: str) -> dict[str, Replay]:
@@ -378,30 +396,28 @@ def _document_replays() -> dict[str, Replay]:
         "embed_image": Replay(RequestKind.EMBED_IMAGE, page=DOCUMENTS_FRAMES_PATH),
         # What the frame of the other site asks for, and its own frame's fetch, come from a Page of the page of the
         # frames, as from Chrome's, since a caller cannot say that a frame of another site asks. The Page stays until
-        # the nested frame has asked for its fetch, the last of them, and then until each request has ended.
+        # the page shows its next link, as Chrome's stayed for the person recording: after its load event, once both
+        # fetches have read their bodies and the XML document's frame has been transformed.
         "frame_script": Replay(
             RequestKind.SCRIPT,
             host=CROSS_SITE_HOST,
             page=DOCUMENTS_FRAMES_PATH,
             through_page=True,
-            until=_PATHS["frame_nested_fetch"],
-            settles=True,
+            shows_next=True,
         ),
         "frame_image": Replay(
             RequestKind.IMAGE,
             host=CROSS_SITE_HOST,
             page=DOCUMENTS_FRAMES_PATH,
             through_page=True,
-            until=_PATHS["frame_nested_fetch"],
-            settles=True,
+            shows_next=True,
         ),
         "frame_fetch": Replay(
             RequestKind.FETCH,
             host=CROSS_SITE_HOST,
             page=DOCUMENTS_FRAMES_PATH,
             through_page=True,
-            until=_PATHS["frame_nested_fetch"],
-            settles=True,
+            shows_next=True,
         ),
         # The page of the frames sets a cookie of each SameSite for these two.
         "frame_nested": Replay(
@@ -411,8 +427,7 @@ def _document_replays() -> dict[str, Replay]:
             RequestKind.FETCH,
             page=DOCUMENTS_FRAMES_PATH,
             through_page=True,
-            until=_PATHS["frame_nested_fetch"],
-            settles=True,
+            shows_next=True,
         ),
         # The XML document's processing instruction, whose style sheet a Page loads as Chrome does for the transform.
         "xslt_processing_instruction": Replay(
@@ -652,6 +667,8 @@ def _replay_through_page(session: Session, server: CaptureServer, run: Run, case
             _wait_for_request(server, run, steps.until)
         if steps.page_script is not None:
             page.evaluate(steps.page_script, timeout=_PAGE_TIMEOUT_SECONDS)
+        if steps.shows_next:
+            page.evaluate(_NEXT_SHOWN, timeout=_PAGE_TIMEOUT_SECONDS)
         if steps.kind is not RequestKind.NAVIGATION:
             if steps.settles:
                 _settle(page)

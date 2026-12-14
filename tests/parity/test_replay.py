@@ -164,10 +164,6 @@ def test_a_page_replays_its_navigations_traversal_forms_workers_requests_and_wha
         "worker_event_source",
         "svg_fe_image",
         "svg_use",
-        "frame_script",
-        "frame_image",
-        "frame_fetch",
-        "frame_nested_fetch",
         *iframe_forms,
         *markup,
     }
@@ -191,11 +187,15 @@ def test_a_page_replays_its_navigations_traversal_forms_workers_requests_and_wha
         "worker_event_source",
         "svg_fe_image",
         "svg_use",
+        *iframe_forms,
+    }
+    # The page of the frames asks for nothing once it has seen its frames' requests end, so their Page stays until it
+    # shows its next link.
+    assert {name for name in through if REPLAYS[name].shows_next} == {
         "frame_script",
         "frame_image",
         "frame_fetch",
         "frame_nested_fetch",
-        *iframe_forms,
     }
     # Only the traversal clicks a page's links, where the person recording did.
     assert {name for name in through if REPLAYS[name].clicks} == {"navigation_history_back"}
