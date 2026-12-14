@@ -61,7 +61,8 @@ class LiveCollectionIterator final
   void WillClear() { last_returned_ = nullptr; }
 
   // Whether it has run out, so that the list need not tell it of its changes
-  // any more, as Blink's takes it out of its active iterators.
+  // any more, as Blink's takes it out of its active iterators. It keeps the
+  // entry it gave last, as Blink's does.
   bool IsFinished() const { return finished_; }
 
   void Trace(cppgc::Visitor* visitor) const { visitor->Trace(last_returned_); }
@@ -120,6 +121,15 @@ class LiveList {
     PruneIterators();
     for (size_t i = 0; i < iterators_.size(); ++i) {
       iterators_[i]->WillClear();
+    }
+    // Unlinked, so that an iterator that has run out keeps only the entry it
+    // gave last, as Blink's does, not the entries linked to it.
+    Node* node = head_.Get();
+    while (node) {
+      Node* const next = node->next.Get();
+      node->previous = nullptr;
+      node->next = nullptr;
+      node = next;
     }
     head_ = nullptr;
     tail_ = nullptr;

@@ -11,6 +11,8 @@ Testing 157.0.8103.79 on macOS gives the same for each case. docs/runtime.md, "C
 
 import http.server
 import json
+import os
+import subprocess
 import threading
 from pathlib import Path
 from typing import Any
@@ -23,6 +25,7 @@ from tests.local_server import QuietServer
 
 # Longer than any local load and the cases take, even on a busy runner.
 _TIMEOUT_SECONDS = 60.0
+_PROGRAM_ENV_VAR = "MITTO_PAGE_PROGRAM"
 _TESTS = Path(__file__).resolve().parent
 _CASES = (_TESTS / "highlight_cases.js").read_text(encoding="utf-8")
 _PAGE = (_TESTS / "data" / "highlight_page.html").read_bytes()
@@ -75,3 +78,77 @@ def test_a_highlight_case_gives_what_chrome_gives(cases: dict[str, str], name: s
 
 def test_the_page_runs_every_case_that_chrome_ran(cases: dict[str, str]) -> None:
     assert list(cases) == list(_CHROME_CASES)
+
+
+@pytest.fixture(scope="module")
+def program() -> Path:
+    """Return the Page program, or skip if the environment names none."""
+    path = os.environ.get(_PROGRAM_ENV_VAR)
+    if not path:
+        pytest.skip(f"no Page program; set {_PROGRAM_ENV_VAR} to run this test")
+    return Path(path)
+
+
+def _evaluate(program: Path, script: str, *options: str) -> str:
+    # The outcome of the script as a string, or what it threw, as tests/test_page_known_gaps.py writes one. `options`
+    # go to the program before the script.
+    wrapped = f"""(async () => {{
+        try {{
+            const value = await (async () => {{ {script} }})();
+            return "value: " + String(value);
+        }} catch (error) {{
+            return "threw: " + error;
+        }}
+    }})()"""
+    result = subprocess.run(
+        [program, *options, "-"],
+        input=wrapped,
+        capture_output=True,
+        encoding="utf-8",
+        timeout=_TIMEOUT_SECONDS,
+        check=False,
+    )
+    assert (result.returncode, result.stderr) == (0, "")
+    return result.stdout.removesuffix("\n")
+
+
+# After clear(), an iterator that has run out keeps the entry it gave last and no other, as Blink's
+# LiveCollectionIterator keeps its last_returned_: Chrome for Testing 157.0.8103.79 with --expose-gc gave the same
+# for each script, twice.
+_CLEARED = {
+    "a Highlight": """const make = () => new StaticRange(
+            { startContainer: document, startOffset: 0, endContainer: document, endOffset: 0 });
+        const a = make();
+        const b = make();
+        const collection = new Highlight(a, b);""",
+    "CSS.highlights": """const a = new Highlight();
+        const b = new Highlight();
+        const collection = CSS.highlights;
+        collection.set('a', a);
+        collection.set('b', b);""",
+}
+
+
+@pytest.mark.parametrize("setup", list(_CLEARED.values()), ids=list(_CLEARED))
+def test_an_iterator_that_ran_out_keeps_only_its_last_entry_after_clear(program: Path, setup: str) -> None:
+    script = f"""let first;
+        let last;
+        let control;
+        let it;
+        (() => {{
+            {setup}
+            it = collection.values();
+            it.next(); it.next(); it.next();
+            collection.clear();
+            first = new WeakRef(a);
+            last = new WeakRef(b);
+            control = new WeakRef({{}});
+        }})();
+        await new Promise((resolve) => setTimeout(resolve));
+        gc();
+        await new Promise((resolve) => setTimeout(resolve));
+        gc();
+        return [first.deref() === undefined, last.deref() !== undefined, control.deref() === undefined,
+            it.next().done].join();"""
+
+    assert _evaluate(program, script, "--js-flags=--expose-gc") == "value: true,true,true,true"
