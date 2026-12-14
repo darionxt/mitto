@@ -1,5 +1,7 @@
 // Copyright (C) 2004, 2008, 2009, 2010 Apple Inc. All rights reserved.
 // Copyright (C) 2004, 2005, 2006, 2007 Apple Inc. All rights reserved.
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
+// reserved.
 //
 // Redistribution and use in source and binary forms, with or without
 // modification, are permitted provided that the following conditions
@@ -25,6 +27,29 @@
 // Copyright 2016 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
+//
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+//           (C) 2001 Dirk Mueller (mueller@kde.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012 Apple Inc.
+// All rights reserved.
+// Copyright (C) 2008, 2009 Torch Mobile Inc. All rights reserved.
+// (http://www.torchmobile.com/)
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
 
 #include "mitto/dom/frame_selection.h"
 
@@ -101,12 +126,43 @@ const Node* FindChildInAncestors(const Node& node, const Node& parent) {
   return nullptr;
 }
 
-// NodeTraversal::CommonAncestor().
+// NodeTraversal::CommonAncestor(): the walk up from the deeper node to the
+// other's depth, then up from both at once.
 const Node* CommonAncestor(const Node& a, const Node& b) {
-  for (const Node* ancestor = &a; ancestor; ancestor = ancestor->ParentNode()) {
-    if (ancestor->IsInclusiveAncestorOf(b)) {
-      return ancestor;
+  if (&a == &b) {
+    return &a;
+  }
+  if (&a.GetDocument() != &b.GetDocument()) {
+    return nullptr;
+  }
+  int depth_a = 0;
+  for (const Node* node = &a; node; node = node->ParentNode()) {
+    if (node == &b) {
+      return node;
     }
+    ++depth_a;
+  }
+  int depth_b = 0;
+  for (const Node* node = &b; node; node = node->ParentNode()) {
+    if (node == &a) {
+      return node;
+    }
+    ++depth_b;
+  }
+  const Node* iterator_a = &a;
+  const Node* iterator_b = &b;
+  for (; depth_a > depth_b; --depth_a) {
+    iterator_a = iterator_a->ParentNode();
+  }
+  for (; depth_b > depth_a; --depth_b) {
+    iterator_b = iterator_b->ParentNode();
+  }
+  while (iterator_a) {
+    if (iterator_a == iterator_b) {
+      return iterator_a;
+    }
+    iterator_a = iterator_a->ParentNode();
+    iterator_b = iterator_b->ParentNode();
   }
   return nullptr;
 }
@@ -223,6 +279,15 @@ SelectionPosition UpdatePositionAfterAdoptingTextNodeSplit(
   return {old_node.NextSibling(), position.offset - old_length};
 }
 
+// Position::BeforeNode() and Position::AfterNode() of `node`, as offsets in
+// its parent.
+SelectionPosition BeforeNode(Node& node) {
+  return {node.ParentNode(), NodeIndex(node)};
+}
+SelectionPosition AfterNode(Node& node) {
+  return {node.ParentNode(), NodeIndex(node) + 1};
+}
+
 }  // namespace
 
 bool SelectionPosition::IsConnected() const {
@@ -318,6 +383,53 @@ bool FrameSelection::IsAvailable() const {
 SelectionInDomTree FrameSelection::GetSelectionInDomTree() const {
   return {{anchor_node_.Get(), anchor_offset_},
           {focus_node_.Get(), focus_offset_}};
+}
+
+SelectionInDomTree FrameSelection::ComputeVisibleSelectionInDomTree() const {
+  const SelectionInDomTree selection = GetSelectionInDomTree();
+  // ShadowBoundaryAdjuster::AdjustSelection() of a range.
+  if (selection.IsNone() || selection.IsCaret()) {
+    return selection;
+  }
+  const SelectionPosition start = selection.ComputeStartPosition();
+  const SelectionPosition end = selection.ComputeEndPosition();
+  // IsCrossingShadowBoundaries().
+  if (&TreeScopeOf(*start.node) == &TreeScopeOf(*end.node)) {
+    return selection;
+  }
+  SelectionPosition adjusted_start = start;
+  SelectionPosition adjusted_end = end;
+  if (selection.IsAnchorFirst()) {
+    // AdjustPositionForEnd(): the end in the start's tree scope.
+    const Node& scope = TreeScopeOf(*start.node);
+    if (Node* const ancestor = AncestorInTreeScope(scope, end.node)) {
+      adjusted_end = ancestor->Contains(start.node) ? AfterNode(*ancestor)
+                                                    : BeforeNode(*ancestor);
+    } else if (Node* const last_child = scope.LastChild()) {
+      adjusted_end = AfterNode(*last_child);
+    } else {
+      adjusted_end = start;
+    }
+  } else {
+    // AdjustPositionForStart(): the start in the end's tree scope.
+    const Node& scope = TreeScopeOf(*end.node);
+    if (Node* const ancestor = AncestorInTreeScope(scope, start.node)) {
+      adjusted_start = ancestor->Contains(end.node) ? BeforeNode(*ancestor)
+                                                    : AfterNode(*ancestor);
+    } else if (Node* const first_child = scope.FirstChild()) {
+      adjusted_start = BeforeNode(*first_child);
+    } else {
+      adjusted_start = end;
+    }
+  }
+  // ComputeAdjustedSelection().
+  if (ComparePositions(adjusted_start, adjusted_end) == 0) {
+    return SelectionInDomTree::Collapsed(
+        selection.IsAnchorFirst() ? adjusted_start : adjusted_end);
+  }
+  return selection.IsAnchorFirst()
+             ? SelectionInDomTree{adjusted_start, adjusted_end}
+             : SelectionInDomTree{adjusted_end, adjusted_start};
 }
 
 bool FrameSelection::SetSelectionDeprecated(

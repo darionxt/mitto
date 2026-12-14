@@ -466,7 +466,7 @@ Range* Selection::PrimaryRange() const {
 
 Range* Selection::CreateRangeFromSelectionEditor() const {
   const SelectionInDomTree selection =
-      AvailableSelection()->GetSelectionInDomTree();
+      AvailableSelection()->ComputeVisibleSelectionInDomTree();
   if (selection.IsNone()) {
     return nullptr;
   }
@@ -539,7 +539,8 @@ void Selection::DeleteFromDocument() {
   }
   Range* range = DocumentCachedRange();
   if (!range) {
-    const SelectionInDomTree current = selection->GetSelectionInDomTree();
+    const SelectionInDomTree current =
+        selection->ComputeVisibleSelectionInDomTree();
     if (current.IsNone()) {
       return;
     }
@@ -560,7 +561,8 @@ bool Selection::ContainsNode(Node* node, bool allow_partial_containment) const {
   if (&GetDocument() != &node->GetDocument()) {
     return false;
   }
-  const SelectionInDomTree current = selection->GetSelectionInDomTree();
+  const SelectionInDomTree current =
+      selection->ComputeVisibleSelectionInDomTree();
   if (current.IsNone()) {
     return false;
   }
@@ -610,7 +612,8 @@ std::u16string Selection::ToString() const {
   if (!selection) {
     return std::u16string();
   }
-  const SelectionInDomTree current = selection->GetSelectionInDomTree();
+  const SelectionInDomTree current =
+      selection->ComputeVisibleSelectionInDomTree();
   if (current.IsNone() || current.IsCaret()) {
     return std::u16string();
   }

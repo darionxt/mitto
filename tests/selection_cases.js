@@ -390,6 +390,64 @@
     return getSelection().containsNode(n.p, true);
   });
   run("containsNode: null", () => attempt(() => getSelection().containsNode(null)));
+  // A selection whose ends are in different tree scopes, which Chrome reads in one: the end goes to the host of its
+  // shadow tree, or to the edge of the other end's shadow tree. A point between elements is left out, as layout
+  // normalizes it.
+  const shadowed = () => {
+    const n = build("<span id=p>abc</span><span id=h></span><span id=q>def</span>");
+    const root = n.h.attachShadow({ mode: "open" });
+    root.innerHTML = "<b>xyz</b>";
+    return { n, inner: root.firstChild.firstChild, root };
+  };
+  run("across shadow: into a shadow tree", () => {
+    const { n, inner } = shadowed();
+    getSelection().setBaseAndExtent(n.abc, 1, inner, 2);
+    const s = getSelection();
+    return [
+      state(),
+      range(s.getRangeAt(0)),
+      s.containsNode(n.abc),
+      s.containsNode(n.abc, true),
+      s.containsNode(n.h),
+      s.containsNode(n.def, true),
+      s.containsNode(inner, true),
+      JSON.stringify(s.toString()),
+    ].join("|");
+  });
+  run("across shadow: out of a shadow tree", () => {
+    const { n, inner } = shadowed();
+    getSelection().setBaseAndExtent(inner, 1, n.def, 2);
+    const s = getSelection();
+    return [
+      state(),
+      s.containsNode(n.abc, true),
+      s.containsNode(n.h, true),
+      s.containsNode(n.def, true),
+      s.containsNode(inner, true),
+      JSON.stringify(s.toString()),
+    ].join("|");
+  });
+  run("across shadow: backward into a shadow tree", () => {
+    const { n, inner } = shadowed();
+    getSelection().setBaseAndExtent(n.def, 2, inner, 1);
+    const s = getSelection();
+    return [
+      state(),
+      s.containsNode(n.abc, true),
+      s.containsNode(n.h),
+      s.containsNode(n.def),
+      s.containsNode(n.def, true),
+      JSON.stringify(s.toString()),
+    ].join("|");
+  });
+  run("across shadow: an earlier paragraph", () => {
+    const n = build("<span id=o>one</span><span id=p>abc</span><span id=h></span>");
+    const root = n.h.attachShadow({ mode: "open" });
+    root.innerHTML = "<b>xyz</b>";
+    getSelection().setBaseAndExtent(n.abc, 1, root.firstChild.firstChild, 2);
+    const s = getSelection();
+    return [s.containsNode(n.one), s.containsNode(n.one, true), s.containsNode(n.o, true)].join(",");
+  });
 
   // toString().
   run("toString: across elements", () => {
