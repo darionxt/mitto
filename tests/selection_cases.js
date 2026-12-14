@@ -524,6 +524,26 @@
     n.h.remove();
     return [state(), view(outer.getSelection())].join(" / ");
   });
+  run("shadow root: its host moved into a frame", () => {
+    const { n, outer, xyz } = nested();
+    const s = outer.getSelection();
+    const frame = document.createElement("iframe");
+    work.append(frame);
+    // The frame's initial document, whose window's getSelection() nothing asked for.
+    frame.contentDocument.body.append(n.h);
+    const moved = s === outer.getSelection();
+    s.setBaseAndExtent(xyz, 0, xyz, 2);
+    const inFrame = frame.contentWindow.getSelection();
+    return [
+      moved,
+      view(s),
+      inFrame.type,
+      inFrame.rangeCount,
+      point(inFrame.anchorNode, inFrame.anchorOffset),
+      point(inFrame.focusNode, inFrame.focusOffset),
+      state(),
+    ].join(" / ");
+  });
   run("getComposedRanges: no selection", () => {
     nested();
     return composed(getSelection().getComposedRanges());

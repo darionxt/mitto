@@ -114,7 +114,8 @@ Selection* Selection::Create(Node& root) {
   return bindings::MakeGarbageCollected<Selection>(root);
 }
 
-Selection::Selection(Node& root) : root_(&root) {}
+Selection::Selection(Node& root)
+    : root_(&root), window_(root.GetDocument().DefaultView()) {}
 
 Selection::~Selection() = default;
 
@@ -125,15 +126,19 @@ const bindings::WrapperTypeInfo* Selection::GetWrapperTypeInfo() const {
 void Selection::Trace(cppgc::Visitor* visitor) const {
   bindings::ScriptWrappable::Trace(visitor);
   visitor->Trace(root_);
+  visitor->Trace(window_);
 }
 
 FrameSelection* Selection::AvailableSelection() const {
-  FrameSelection* const selection = GetDocument().ExistingFrameSelection();
-  return selection && selection->IsAvailable() ? selection : nullptr;
+  if (!window_->HasContext() || !window_->GetFrame()) {
+    return nullptr;
+  }
+  FrameSelection& selection = GetDocument().EnsureFrameSelection();
+  return selection.IsAvailable() ? &selection : nullptr;
 }
 
 Document& Selection::GetDocument() const {
-  return root_->GetDocument();
+  return *window_->Document();
 }
 
 bool Selection::IsSelectionOfDocument() const {

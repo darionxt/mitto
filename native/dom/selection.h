@@ -65,13 +65,17 @@ class FrameSelection;
 class Node;
 class Range;
 class StaticRange;
+class Window;
 struct SelectionInDomTree;
 struct SelectionPosition;
 
 class Selection final : public bindings::ScriptWrappable {
  public:
   // The Selection of the tree scope whose root is `root`, a document or a
-  // shadow root, which makes one once.
+  // shadow root, which makes one once while its document's window's frame
+  // shows it. It keeps that window, as Blink's keeps its execution context, so
+  // a shadow root's Selection that goes with its host to another document
+  // still reads and sets the first window's selection.
   static Selection* Create(Node& root);
 
   explicit Selection(Node& root);
@@ -123,9 +127,11 @@ class Selection final : public bindings::ScriptWrappable {
   uint32_t ExtentOffset() const { return FocusOffset(); }
 
  private:
-  // The frame's selection while its document is shown in its frame with a
-  // context, as Blink's IsAvailable() asks, or null.
+  // The selection of the window's frame while the window has a context and
+  // its document is shown in the frame, as Blink's IsAvailable() asks, or
+  // null. Blink's frame always has one, which a Page makes when first needed.
   FrameSelection* AvailableSelection() const;
+  // The window's document, as Blink's DomWindow()->document().
   Document& GetDocument() const;
   // Whether this is the document's own Selection, which keeps the Range that
   // it gives, where a shadow root's does not.
@@ -157,6 +163,7 @@ class Selection final : public bindings::ScriptWrappable {
 
   // The document or the shadow root.
   cppgc::Member<Node> root_;
+  cppgc::Member<Window> window_;
 };
 
 }  // namespace mitto
