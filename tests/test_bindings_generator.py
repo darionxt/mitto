@@ -3251,6 +3251,69 @@ def test_a_setlike_with_delete_and_clear_calls_the_class_and_iterates_live() -> 
     assert "SetlikeValues" not in source
 
 
+def test_a_writable_setlikes_add_calls_the_class_and_gives_the_setlike() -> None:
+    # Highlight's setlike<AbstractRange>, whose add(), delete() and clear() Web IDL gives.
+    range_ = IdlType(TypeKind.INTERFACE, "AbstractRange")
+    size = Attribute("size", IdlType(TypeKind.INTEGER, "unsigned long"), True, False, ExtendedAttributes(), ALWAYS)
+    value = Argument("value", range_, False, False, None)
+    this = IdlType(TypeKind.INTERFACE, "Thing")
+
+    def group(name: str, arguments: tuple[Argument, ...], returns: IdlType) -> OperationGroup:
+        operation = Operation(name, arguments, returns, False, ExtendedAttributes(), ALWAYS)
+        return OperationGroup(name, (operation,), False, len(arguments), ExtendedAttributes(), ALWAYS)
+
+    iterator = IdlType(TypeKind.ITERATOR, "SyncIterator_Thing")
+    setlike = CollectionLike(
+        "setlike",
+        (size,),
+        (
+            group("entries", (), iterator),
+            group("has", (value,), BOOLEAN),
+            group("add", (value,), this),
+            group("delete", (value,), BOOLEAN),
+            group("clear", (), UNDEFINED),
+        ),
+        "values",
+        iterator="SyncIterator_Thing",
+        value_type=range_,
+    )
+    abstract_range = _interface(name="AbstractRange", tag=3, max_subclass_tag=3)
+    window = _interface(
+        name="Window",
+        tag=2,
+        max_subclass_tag=2,
+        extended_attributes=_extended("Global"),
+        exposed_constructs=("AbstractRange", "Thing", "Window"),
+        exposed=tuple(
+            ExposedConstruct(name, "interface", name, ALWAYS) for name in ("AbstractRange", "Thing", "Window")
+        ),
+    )
+    definitions = Definitions(
+        {"AbstractRange": abstract_range, "Thing": _interface(collection=setlike), "Window": window},
+        {},
+        {},
+        {},
+        frozenset(),
+    )
+
+    source = write_bindings(
+        definitions,
+        [],
+        [
+            ImplementedInterface("AbstractRange", "mitto/dom/abstract_range.h"),
+            ImplementedInterface("Thing", "mitto/dom/thing.h", implemented=("setlike",)),
+            ImplementedInterface("Window", "mitto/dom/window.h"),
+        ],
+    )["v8_thing.cc"]
+
+    assert "impl->AddForBinding(arg1_value, exception_state);" in source
+    assert "info.GetReturnValue().Set(info.This());" in source
+    assert "info.GetReturnValue().Set(impl->DeleteForBinding(arg1_value));" in source
+    assert "impl->ClearForBinding();" in source
+    assert "impl->CreateIterationSource(), PairIterationKind::kKeyValue)" in source
+    assert 'exception_state.ThrowTypeError(ExceptionMessages::ArgumentNotOfType(0, "AbstractRange"));' in source
+
+
 def test_a_value_async_iterable_with_behaviour_takes_its_source_from_the_class() -> None:
     # ReadableStream's async_iterable<any>(optional ReadableStreamIteratorOptions options = {}).
     options = Argument("options", IdlType(TypeKind.ANY, "any"), True, False, None)

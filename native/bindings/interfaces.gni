@@ -42,7 +42,9 @@
 #
 # "maplike" or "setlike" in `implemented` gives a read-only declaration of
 # that kind its behaviour: the bindings write its members, which read the
-# class's MaplikeEntries() or SetlikeValues(). A value async iterable has its
+# class's MaplikeEntries() or SetlikeValues(). A setlike that a page may
+# change has size(), Has(), AddForBinding(), DeleteForBinding(),
+# ClearForBinding() and CreateIterationSource() instead (docs/runtime.md). A value async iterable has its
 # behaviour unless the entry names it as missing or names only other members:
 # the bindings write values(), whose iterator takes its source from the
 # class's CreateAsyncIterationSource(). So has a pair iterable, whose

@@ -740,7 +740,7 @@ class _InterfaceWriter:
             return attribute.name not in self.implemented.missing
         return self.implemented.has_behaviour(attribute.name, accessor)
 
-    # A read-only maplike or setlike declaration with behaviour, or a setlike with delete() and clear().
+    # A read-only maplike or setlike declaration with behaviour, or a setlike with delete() and clear(), and add() too.
 
     def _collection_with_behaviour(self) -> CollectionLike | None:
         """The interface's maplike or setlike declaration, when its class names it: the writer writes its members, which
@@ -765,28 +765,30 @@ class _InterfaceWriter:
             return None
         if collection.kind not in ("maplike", "setlike") or collection.value_type is None:
             raise UnhandledError(
-                f"{where}: the C++ writer handles read-only maplike and setlike, and setlike's delete() and clear()"
+                f"{where}: the C++ writer handles read-only maplike and setlike, and setlike's add(), delete() and clear()"
             )
-        # A setlike that defines add() itself, as CustomStateSet does, may have the delete() and clear() that it adds.
-        writable = ("set", "add") if collection.kind == "setlike" else ("set", "add", "delete", "clear")
+        # A setlike may have the add(), delete() and clear() that Web IDL gives one that is not read-only, or only the
+        # delete() and clear(), as CustomStateSet, which defines add() itself.
+        writable = ("set",) if collection.kind == "setlike" else ("set", "add", "delete", "clear")
         if any(group.name in writable for group in collection.operation_groups):
             raise UnhandledError(
-                f"{where}: the C++ writer handles read-only maplike and setlike, and setlike's delete() and clear()"
+                f"{where}: the C++ writer handles read-only maplike and setlike, and setlike's add(), delete() and clear()"
             )
         return collection
 
     @staticmethod
     def _is_writable_setlike(collection: CollectionLike) -> bool:
-        """Whether it is a setlike with delete() and clear(), whose items change while a page iterates them."""
+        """Whether it is a setlike with add(), delete() or clear(), whose items change while a page iterates them."""
         return collection.kind == "setlike" and any(
-            group.name in ("delete", "clear") for group in collection.operation_groups
+            group.name in ("add", "delete", "clear") for group in collection.operation_groups
         )
 
     def _writable_setlike_member(
         self, collection: CollectionLike, name: str, member: Attribute | OperationGroup
     ) -> str:
         """The callback of one member of a setlike with delete() and clear(), as bind_gen's: size and has() read the
-        class's size() and Has(), delete() and clear() call its DeleteForBinding() and ClearForBinding(), and
+        class's size() and Has(), add() calls its AddForBinding() and gives the setlike itself, as Web IDL's add()
+        does, delete() and clear() call its DeleteForBinding() and ClearForBinding(), and
         entries(), keys(), values() and forEach() go over the class's CreateIterationSource(), which gives each value
         as its own key and sees the changes made meanwhile, as Blink's setlike iterators do."""
         where = f"{collection.kind} of {self.interface.name}"
@@ -815,6 +817,14 @@ class _InterfaceWriter:
             body.append(f"impl->CreateIterationSource()->ForEach(isolate, {passed[0]}, info[1], info.This());")
         elif member.name == "has":
             body.append(f"info.GetReturnValue().Set(impl->Has({passed[0]}));")
+        elif member.name == "add":
+            body += [
+                f"impl->AddForBinding({passed[0]}, exception_state);",
+                "if (exception_state.HadException()) {",
+                "  return;",
+                "}",
+                "info.GetReturnValue().Set(info.This());",
+            ]
         elif member.name == "delete":
             body.append(f"info.GetReturnValue().Set(impl->DeleteForBinding({passed[0]}));")
         elif member.name == "clear":
