@@ -553,9 +553,13 @@ void Selection::AddRange(Range* range) {
     return;
   }
   if (!range->IsConnected()) {
-    GetDocument().DefaultView()->AddConsoleMessage(
-        ConsoleLevel::kWarning,
-        "addRange(): The given range isn't in document.");
+    // Blink tells the console of the tree scope's document, which is another
+    // than the window's once a host moved, and none for one of no window.
+    if (Window* const window = root_->GetDocument().DefaultView()) {
+      window->AddConsoleMessage(
+          ConsoleLevel::kWarning,
+          "addRange(): The given range isn't in document.");
+    }
     return;
   }
   // A selection that has a range keeps it: one range at most.
