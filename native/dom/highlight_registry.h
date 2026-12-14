@@ -69,6 +69,7 @@ class HighlightRegistry final : public bindings::ScriptWrappable {
     Entry(const std::u16string& name,
           Highlight* highlight,
           uint64_t registration_position);
+    ~Entry();
 
     void Trace(cppgc::Visitor* visitor) const;
 

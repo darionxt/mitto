@@ -60,6 +60,8 @@ HighlightRegistry::Entry::Entry(const std::u16string& name,
       highlight(highlight),
       registration_position(registration_position) {}
 
+HighlightRegistry::Entry::~Entry() = default;
+
 void HighlightRegistry::Entry::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(highlight);
 }
