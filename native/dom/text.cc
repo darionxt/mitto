@@ -27,6 +27,7 @@
 #include "mitto/bindings/v8_text.h"
 #include "mitto/dom/attached_traversals.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/frame_selection.h"
 #include "mitto/dom/window.h"
 
 namespace mitto {
@@ -89,6 +90,10 @@ Text* Text::SplitText(uint32_t offset,
   if (AttachedTraversals* const traversals =
           GetDocument().ExistingTraversals()) {
     traversals->DidSplitText(*this, *next, offset);
+  }
+  if (FrameSelection* const selection =
+          GetDocument().ExistingFrameSelection()) {
+    selection->DidSplitTextNode(*this);
   }
   return next;
 }

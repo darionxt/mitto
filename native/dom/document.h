@@ -134,6 +134,7 @@ class DocumentScriptRunner;
 class DocumentType;
 class Element;
 class Event;
+class FrameSelection;
 class HTMLAllCollection;
 class HTMLElement;
 class HTMLHeadElement;
@@ -147,6 +148,7 @@ class ProcessingInstruction;
 class Range;
 class RenderBlockingResourceManager;
 class SVGSVGElement;
+class Selection;
 class Text;
 class TransformSource;
 class TreeWalker;
@@ -571,6 +573,10 @@ class Document : public Node {
   TreeWalker* CreateTreeWalker(Node* root,
                                uint32_t what_to_show,
                                v8::Local<v8::Object> filter);
+  // DocumentOrShadowRoot's getSelection(): the document's Selection while
+  // its window's frame shows it, and null otherwise, as Blink's
+  // TreeScope::GetSelection() gives it.
+  Selection* GetSelection();
   // XPath's members, in xpath_evaluator.cc.
   XPathExpression* CreateExpression(const std::u16string& expression,
                                     v8::Local<v8::Object> resolver,
@@ -1256,6 +1262,13 @@ class Document : public Node {
   AttachedTraversals& Traversals();
   // Null while none was ever attached, so that a change costs nothing then.
   AttachedTraversals* ExistingTraversals() const { return traversals_.Get(); }
+  // The selection of the document while its window's frame shows it
+  // (frame_selection.h), made when getSelection() first asks for one, which
+  // the DOM tells of its changes from then on.
+  FrameSelection& EnsureFrameSelection();
+  FrameSelection* ExistingFrameSelection() const {
+    return frame_selection_.Get();
+  }
 
   // The plugin updates of the document's object and embed elements, as
   // Blink's Document and LocalFrameView keep them (html_plugin_element.h),
@@ -1465,6 +1478,8 @@ class Document : public Node {
   bool is_cap_alert_ = false;
   cppgc::Member<DOMImplementation> implementation_;
   cppgc::Member<AttachedTraversals> traversals_;
+  cppgc::Member<FrameSelection> frame_selection_;
+  cppgc::Member<Selection> selection_;
   cppgc::Member<PluginUpdates> plugin_updates_;
   cppgc::Member<RenderBlockingResourceManager>
       render_blocking_resource_manager_;

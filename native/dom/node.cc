@@ -61,6 +61,7 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/event_dispatcher.h"
+#include "mitto/dom/frame_selection.h"
 #include "mitto/dom/html_collection.h"
 #include "mitto/dom/html_slot_element.h"
 #include "mitto/dom/mutation_observer.h"
@@ -478,6 +479,10 @@ void Node::Normalize() {
         if (AttachedTraversals* const traversals =
                 GetDocument().ExistingTraversals()) {
           traversals->DidMergeText(*text, *next_text, offset);
+        }
+        if (FrameSelection* const selection =
+                GetDocument().ExistingFrameSelection()) {
+          selection->DidMergeTextNodes(*text, *next_text, offset);
         }
         // Blink's DidModifyData() before the merged node goes: the parent
         // hears of the longer data, as a textarea moves its ranges by it.
@@ -1466,6 +1471,10 @@ void Node::UnlinkChild(Node& child) {
   if (AttachedTraversals* const traversals =
           GetDocument().ExistingTraversals()) {
     traversals->NodeWillBeRemoved(child);
+  }
+  if (FrameSelection* const selection =
+          GetDocument().ExistingFrameSelection()) {
+    selection->NodeWillBeRemoved(child);
   }
   if (child.previous_sibling_) {
     child.previous_sibling_->next_sibling_ = child.next_sibling_;

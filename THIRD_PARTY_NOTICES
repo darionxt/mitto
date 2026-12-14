@@ -15638,6 +15638,8 @@ Files:
   native/dom/resource_load_scheduler.cc
   native/dom/resource_load_scheduler.h
   native/dom/screen.h
+  native/dom/selection.cc
+  native/dom/selection.h
   native/dom/xslt_unicode_sort.cc
   native/dom/xslt_unicode_sort.h
   native/fetch_rules.h
@@ -15684,6 +15686,7 @@ Copyright (C) 2008, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2012 Google Inc. All rights reserved.
 Copyright (C) 2006, 2007, 2008, 2009, 2010, 2011, 2012 Apple Inc. All rights
     reserved.
+Copyright (C) 2007, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2007, 2008, 2009 Apple Inc. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
@@ -15972,6 +15975,8 @@ Files:
   native/dom/frame_loader.h
   native/dom/frame_navigation.cc
   native/dom/frame_navigation.h
+  native/dom/frame_selection.cc
+  native/dom/frame_selection.h
   native/dom/history.cc
   native/dom/history.h
   native/dom/history_item.cc
@@ -16068,6 +16073,9 @@ Copyright (C) 2014 Google Inc. All Rights Reserved.
 Copyright (C) 2010 Google Inc. All Rights Reserved.
 Copyright (C) 2004, 2005, 2006, 2007 Apple Inc. All rights reserved.
 Copyright (C) 2007 Apple Inc.  All rights reserved.
+Copyright (C) 2004, 2008, 2009, 2010 Apple Inc. All rights reserved.
+Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
+    reserved.
 Copyright (C) 2006, 2008, 2011 Apple Inc. All rights reserved.
 Copyright (C) 2012 Research In Motion Limited. All rights reserved.
 Copyright (C) 2007, 2010, 2011, 2012, 2013 Apple Inc. All rights reserved.
@@ -16219,6 +16227,8 @@ Files:
   native/dom/file.h
   native/dom/file_list.cc
   native/dom/file_list.h
+  native/dom/frame_selection.cc
+  native/dom/frame_selection.h
   native/dom/geolocation.cc
   native/dom/geolocation.h
   native/dom/geolocation_position_error.cc
@@ -16277,6 +16287,8 @@ Copyright (C) 2008 Apple Inc. All rights reserved.
 Copyright (C) 2008 Apple Inc. All Rights Reserved.
 Copyright (C) 2010 Google, Inc. All Rights Reserved.
 Copyright (C) 2010 Google Inc. All Rights Reserved.
+Copyright (C) 2011 Google Inc. All Rights Reserved.
+Copyright (C) 2012 Apple Inc. All rights reserved.
 Copyright (C) 2008, 2009, 2010, 2011 Apple Inc. All Rights Reserved.
 Copyright (C) 2009 Torch Mobile, Inc.
 Copyright 2010, The Android Open Source Project
@@ -16290,8 +16302,6 @@ Copyright (C) 2008, 2009 Apple Inc. All rights reserved.
 Copyright (C) Research In Motion Limited 2011. All rights reserved.
 Copyright (C) 2009 Apple Inc. All rights reserved.
 Copyright (C) 2012 Intel Inc. All rights reserved.
-Copyright (C) 2011 Google Inc. All Rights Reserved.
-Copyright (C) 2012 Apple Inc. All rights reserved.
 Copyright (C) 2020 Apple Inc. All rights reserved.
 Copyright (C) 2009, 2010, 2012, 2013 Apple Inc. All rights reserved.
 Copyright (C) 2012 Google Inc. All rights reserved.
@@ -17007,6 +17017,8 @@ Files:
   native/dom/frame_loader.h
   native/dom/frame_navigation.cc
   native/dom/frame_navigation.h
+  native/dom/frame_selection.cc
+  native/dom/frame_selection.h
   native/dom/hash_change_event.cc
   native/dom/hash_change_event.h
   native/dom/html_anchor_element.h
@@ -19807,6 +19819,8 @@ Files of mitto:
   native/dom/frame_loader.h
   native/dom/frame_navigation.cc
   native/dom/frame_navigation.h
+  native/dom/frame_selection.cc
+  native/dom/frame_selection.h
   native/dom/hash_change_event.cc
   native/dom/hash_change_event.h
   native/dom/html_anchor_element.h

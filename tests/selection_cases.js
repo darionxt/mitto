@@ -1,0 +1,755 @@
+// The Selection of a document, which tests/test_page_selection.py runs in the Page program and compares with what
+// Chrome 157 gave for the same script on the same markup, in tests/data/selection_cases.json: getSelection(), the
+// members that read and set the selection, their errors, the Range that the selection keeps and how it follows the
+// DOM's changes and the scripts that move that Range, and the selectionchange events. Each case builds what it selects
+// in #work and starts from no selection. Its value is the record as JSON, each case's value or error by name.
+
+(async () => {
+  const show = (value) => {
+    if (value === null) return "null";
+    if (value === undefined) return "undefined";
+    if (typeof value === "object" || typeof value === "function") {
+      return Object.prototype.toString.call(value);
+    }
+    return typeof value + ":" + String(value);
+  };
+  const cases = {};
+  const work = document.getElementById("work");
+  const fresh = () => {
+    getSelection().removeAllRanges();
+    work.textContent = "";
+  };
+  const run = (name, f) => {
+    fresh();
+    try {
+      cases[name] = show(f());
+    } catch (e) {
+      cases[name] = "threw " + e.name + ": " + e.message;
+    }
+  };
+  const runAsync = async (name, f) => {
+    fresh();
+    try {
+      cases[name] = show(await f());
+    } catch (e) {
+      cases[name] = "threw " + e.name + ": " + e.message;
+    }
+  };
+  const attempt = (f) => {
+    try {
+      const result = f();
+      return result === undefined ? "ok" : show(result);
+    } catch (e) {
+      return `${e.name}: ${e.message}`;
+    }
+  };
+  // Builds markup in #work and gives its elements by id and its Text nodes by their data.
+  const build = (html) => {
+    work.innerHTML = html;
+    const nodes = {};
+    const walker = document.createTreeWalker(work, NodeFilter.SHOW_ALL);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (node.nodeType === Node.TEXT_NODE) nodes[node.data] = node;
+      else if (node.id) nodes[node.id] = node;
+    }
+    return nodes;
+  };
+  const name = (node) => {
+    if (node === null) return "null";
+    if (node.nodeType === Node.TEXT_NODE) return JSON.stringify(node.data);
+    if (node.nodeType === Node.DOCUMENT_NODE) return "#document";
+    if (node.nodeType === Node.DOCUMENT_FRAGMENT_NODE) return "#fragment";
+    return node.id ? "#" + node.id : node.nodeName.toLowerCase();
+  };
+  const point = (node, offset) => `${name(node)}@${offset}`;
+  // The selection: type, range count, anchor, focus, isCollapsed and direction.
+  const state = () => {
+    const s = getSelection();
+    return [
+      s.type,
+      s.rangeCount,
+      point(s.anchorNode, s.anchorOffset),
+      point(s.focusNode, s.focusOffset),
+      s.isCollapsed,
+      s.direction,
+    ].join("|");
+  };
+  const range = (r) => `${point(r.startContainer, r.startOffset)}-${point(r.endContainer, r.endOffset)}`;
+  // Waits for the next animation frame and a task after it, by which time a selectionchange event that a change
+  // queued has fired.
+  const frame = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+
+  // getSelection().
+  run("getSelection: the same object", () => {
+    const s = getSelection();
+    return `${s === window.getSelection()}|${s === document.getSelection()}|${Object.prototype.toString.call(s)}`;
+  });
+  run("getSelection: none at first", () => `${state()}|${JSON.stringify(String(getSelection()))}`);
+  run("getSelection: a document of no window", () => {
+    const html = document.implementation.createHTMLDocument("");
+    const xml = new DOMParser().parseFromString("<a/>", "application/xml");
+    return `${html.getSelection()}|${xml.getSelection()}`;
+  });
+  run("getSelection: the aliases", () => {
+    const n = build("<span id=s>abcdef</span>");
+    getSelection().setBaseAndExtent(n.abcdef, 4, n.abcdef, 1);
+    const s = getSelection();
+    return `${point(s.baseNode, s.baseOffset)}|${point(s.extentNode, s.extentOffset)}`;
+  });
+
+  // collapse() and setPosition().
+  run("collapse: in a Text node", () => {
+    const n = build("<span id=s>abcdef</span>");
+    getSelection().collapse(n.abcdef, 2);
+    return state();
+  });
+  run("collapse: in an element", () => {
+    const n = build("<span id=s>ab</span><span id=t>cd</span>");
+    getSelection().collapse(work, 1);
+    return `${state()}|${range(getSelection().getRangeAt(0))}`;
+  });
+  run("collapse: the offset defaults to 0", () => {
+    const n = build("<span id=s>abc</span>");
+    getSelection().collapse(n.abc);
+    return state();
+  });
+  run("collapse: null removes the ranges", () => {
+    const n = build("<span id=s>abc</span>");
+    getSelection().collapse(n.abc, 1);
+    getSelection().collapse(null);
+    return state();
+  });
+  run("collapse: an offset past a Text node's length", () => {
+    const n = build("<span id=s>abc</span>");
+    getSelection().collapse(n.abc, 1);
+    return `${attempt(() => getSelection().collapse(n.abc, 4))}|${state()}`;
+  });
+  run("collapse: an offset past an element's children", () => {
+    build("<span id=s>abc</span>");
+    return `${attempt(() => getSelection().collapse(work, 2))}|${state()}`;
+  });
+  run("collapse: a doctype", () => attempt(() => getSelection().collapse(document.doctype, 0)));
+  run("collapse: a node of no document tree", () => {
+    const div = document.createElement("div");
+    div.textContent = "abc";
+    return `${attempt(() => getSelection().collapse(div.firstChild, 1))}|${state()}`;
+  });
+  run("collapse: a node of another document", () => {
+    const other = document.implementation.createHTMLDocument("");
+    return `${attempt(() => getSelection().collapse(other.body, 0))}|${state()}`;
+  });
+  run("collapse: an error before the node's document is checked", () => {
+    const other = document.implementation.createHTMLDocument("");
+    return attempt(() => getSelection().collapse(other.body, 5));
+  });
+  run("setPosition: as collapse", () => {
+    const n = build("<span id=s>abc</span>");
+    getSelection().setPosition(n.abc, 3);
+    return state();
+  });
+
+  // setBaseAndExtent().
+  run("setBaseAndExtent: forward", () => {
+    const n = build("<span id=s>abc</span><span id=t>def</span>");
+    getSelection().setBaseAndExtent(n.abc, 1, n.def, 2);
+    return `${state()}|${range(getSelection().getRangeAt(0))}|${getSelection()}`;
+  });
+  run("setBaseAndExtent: backward", () => {
+    const n = build("<span id=s>abc</span><span id=t>def</span>");
+    getSelection().setBaseAndExtent(n.def, 2, n.abc, 1);
+    return `${state()}|${range(getSelection().getRangeAt(0))}|${getSelection()}`;
+  });
+  run("setBaseAndExtent: the same point", () => {
+    const n = build("<span id=s>abc</span>");
+    getSelection().setBaseAndExtent(n.abc, 2, n.abc, 2);
+    return state();
+  });
+  run("setBaseAndExtent: an ancestor and a descendant", () => {
+    const n = build("<span id=s>abc</span><span id=t>def</span>");
+    getSelection().setBaseAndExtent(work, 2, n.abc, 0);
+    return `${state()}|${range(getSelection().getRangeAt(0))}`;
+  });
+  run("setBaseAndExtent: a null anchor", () => {
+    const n = build("<span id=s>abc</span>");
+    getSelection().collapse(n.abc, 1);
+    return `${attempt(() => getSelection().setBaseAndExtent(null, 0, n.abc, 2))}|${state()}`;
+  });
+  run("setBaseAndExtent: a null focus", () => {
+    const n = build("<span id=s>abc</span>");
+    return `${attempt(() => getSelection().setBaseAndExtent(n.abc, 2, null, 7))}|${state()}`;
+  });
+  run("setBaseAndExtent: a bad anchor offset", () => {
+    const n = build("<span id=s>abc</span>");
+    return `${attempt(() => getSelection().setBaseAndExtent(n.abc, 9, n.abc, 1))}|${state()}`;
+  });
+  run("setBaseAndExtent: a bad focus offset", () => {
+    const n = build("<span id=s>abc</span>");
+    return `${attempt(() => getSelection().setBaseAndExtent(n.abc, 1, work, 5))}|${state()}`;
+  });
+  run("setBaseAndExtent: a node of no document tree", () => {
+    const n = build("<span id=s>abc</span>");
+    getSelection().collapse(n.abc, 1);
+    const div = document.createElement("div");
+    return `${attempt(() => getSelection().setBaseAndExtent(n.abc, 0, div, 0))}|${state()}`;
+  });
+  run("setBaseAndExtent: a new Range", () => {
+    const n = build("<span id=s>abc</span>");
+    getSelection().setBaseAndExtent(n.abc, 0, n.abc, 1);
+    const first = getSelection().getRangeAt(0);
+    getSelection().setBaseAndExtent(n.abc, 0, n.abc, 1);
+    return `${first === getSelection().getRangeAt(0)}|${range(first)}`;
+  });
+  run("setBaseAndExtent: no argument", () => attempt(() => getSelection().setBaseAndExtent()));
+
+  // selectAllChildren().
+  run("selectAllChildren: an element", () => {
+    const n = build("<p id=p>a<b>b</b>c</p>");
+    getSelection().selectAllChildren(n.p);
+    return `${state()}|${getSelection()}`;
+  });
+  run("selectAllChildren: a Text node", () => {
+    const n = build("<p id=p>abc</p>");
+    getSelection().selectAllChildren(n.abc);
+    return state();
+  });
+  run("selectAllChildren: a doctype", () => attempt(() => getSelection().selectAllChildren(document.doctype)));
+  run("selectAllChildren: null", () => attempt(() => getSelection().selectAllChildren(null)));
+
+  // extend().
+  run("extend: forward", () => {
+    const n = build("<span id=s>abc</span><span id=t>def</span>");
+    getSelection().collapse(n.abc, 1);
+    getSelection().extend(n.def, 2);
+    return `${state()}|${getSelection()}`;
+  });
+  run("extend: backward", () => {
+    const n = build("<span id=s>abc</span><span id=t>def</span>");
+    getSelection().collapse(n.def, 2);
+    getSelection().extend(n.abc, 1);
+    return `${state()}|${range(getSelection().getRangeAt(0))}`;
+  });
+  run("extend: back over the anchor", () => {
+    const n = build("<span id=s>abcdef</span>");
+    getSelection().setBaseAndExtent(n.abcdef, 2, n.abcdef, 4);
+    getSelection().extend(n.abcdef, 1);
+    return state();
+  });
+  run("extend: to the anchor", () => {
+    const n = build("<span id=s>abcdef</span>");
+    getSelection().setBaseAndExtent(n.abcdef, 2, n.abcdef, 4);
+    getSelection().extend(n.abcdef, 2);
+    return state();
+  });
+  run("extend: no range", () => {
+    const n = build("<span id=s>abc</span>");
+    return attempt(() => getSelection().extend(n.abc, 1));
+  });
+  run("extend: a bad offset", () => {
+    const n = build("<span id=s>abc</span>");
+    getSelection().collapse(n.abc, 1);
+    return `${attempt(() => getSelection().extend(n.abc, 4))}|${state()}`;
+  });
+  run("extend: a node of no document tree", () => {
+    const n = build("<span id=s>abc</span>");
+    getSelection().collapse(n.abc, 1);
+    return `${attempt(() => getSelection().extend(document.createElement("i"), 0))}|${state()}`;
+  });
+  run("extend: no range and a node of no document tree", () =>
+    attempt(() => getSelection().extend(document.createElement("i"), 0)));
+  run("extend: null", () => attempt(() => getSelection().extend(null)));
+
+  // getRangeAt(), addRange(), removeRange(), removeAllRanges() and empty().
+  run("getRangeAt: the same Range", () => {
+    const n = build("<span id=s>abc</span>");
+    getSelection().collapse(n.abc, 1);
+    const r = getSelection().getRangeAt(0);
+    return `${r === getSelection().getRangeAt(0)}|${range(r)}|${r.collapsed}`;
+  });
+  run("getRangeAt: past the ranges", () => {
+    const n = build("<span id=s>abc</span>");
+    const empty = attempt(() => getSelection().getRangeAt(0));
+    getSelection().collapse(n.abc, 1);
+    return `${empty}|${attempt(() => getSelection().getRangeAt(1))}`;
+  });
+  run("addRange: the Range it gives", () => {
+    const n = build("<span id=s>abc</span><span id=t>def</span>");
+    const r = new Range();
+    r.setStart(n.abc, 1);
+    r.setEnd(n.def, 1);
+    getSelection().addRange(r);
+    return `${state()}|${getSelection().getRangeAt(0) === r}|${getSelection()}`;
+  });
+  run("addRange: a second Range", () => {
+    const n = build("<span id=s>abc</span><span id=t>def</span>");
+    const first = document.createRange();
+    first.selectNodeContents(n.abc);
+    const second = document.createRange();
+    second.selectNodeContents(n.def);
+    getSelection().addRange(first);
+    getSelection().addRange(second);
+    return `${state()}|${getSelection().getRangeAt(0) === first}`;
+  });
+  run("addRange: a Range of no document tree", () => {
+    const div = document.createElement("div");
+    div.textContent = "abc";
+    const r = document.createRange();
+    r.selectNodeContents(div);
+    return `${attempt(() => getSelection().addRange(r))}|${state()}`;
+  });
+  run("addRange: a Range of another document", () => {
+    const other = document.implementation.createHTMLDocument("");
+    const r = other.createRange();
+    r.selectNodeContents(other.body);
+    return `${attempt(() => getSelection().addRange(r))}|${state()}`;
+  });
+  run("addRange: the same Range again", () => {
+    const n = build("<span id=s>abc</span>");
+    const r = document.createRange();
+    r.setStart(n.abc, 1);
+    getSelection().addRange(r);
+    getSelection().addRange(r);
+    return `${state()}|${getSelection().getRangeAt(0) === r}`;
+  });
+  run("addRange: null", () => attempt(() => getSelection().addRange(null)));
+  run("removeRange: the Range", () => {
+    const n = build("<span id=s>abc</span>");
+    getSelection().collapse(n.abc, 1);
+    getSelection().removeRange(getSelection().getRangeAt(0));
+    return state();
+  });
+  run("removeRange: another Range", () => {
+    const n = build("<span id=s>abc</span>");
+    getSelection().collapse(n.abc, 1);
+    return `${attempt(() => getSelection().removeRange(document.createRange()))}|${state()}`;
+  });
+  run("removeRange: no range", () => attempt(() => getSelection().removeRange(document.createRange())));
+  run("removeAllRanges and empty", () => {
+    const n = build("<span id=s>abc</span>");
+    getSelection().collapse(n.abc, 1);
+    getSelection().removeAllRanges();
+    const after = state();
+    getSelection().collapse(n.abc, 2);
+    getSelection().empty();
+    return `${after}|${state()}`;
+  });
+
+  // collapseToStart() and collapseToEnd().
+  run("collapseToStart", () => {
+    const n = build("<span id=s>abcdef</span>");
+    getSelection().setBaseAndExtent(n.abcdef, 4, n.abcdef, 1);
+    const before = getSelection().getRangeAt(0);
+    getSelection().collapseToStart();
+    return `${state()}|${before === getSelection().getRangeAt(0)}|${range(before)}`;
+  });
+  run("collapseToEnd", () => {
+    const n = build("<span id=s>abcdef</span>");
+    getSelection().setBaseAndExtent(n.abcdef, 4, n.abcdef, 1);
+    getSelection().collapseToEnd();
+    return state();
+  });
+  run("collapseToStart: no range", () => attempt(() => getSelection().collapseToStart()));
+  run("collapseToEnd: no range", () => attempt(() => getSelection().collapseToEnd()));
+
+  // deleteFromDocument() and containsNode().
+  run("deleteFromDocument", () => {
+    const n = build("<p id=p>ab<b id=b>cd</b>ef</p>");
+    getSelection().setBaseAndExtent(n.ef, 1, n.ab, 1);
+    getSelection().deleteFromDocument();
+    return `${work.innerHTML}|${state()}`;
+  });
+  run("deleteFromDocument: no range", () => {
+    build("<p id=p>ab</p>");
+    getSelection().deleteFromDocument();
+    return work.innerHTML;
+  });
+  run("containsNode", () => {
+    const n = build("<p id=p>ab<b id=b>cd</b><i id=i>ef</i>gh</p>");
+    getSelection().setBaseAndExtent(n.ab, 1, n.ef, 1);
+    const s = getSelection();
+    return [
+      s.containsNode(n.b),
+      s.containsNode(n.i),
+      s.containsNode(n.i, true),
+      s.containsNode(n.ab),
+      s.containsNode(n.cd),
+      s.containsNode(n.gh, true),
+      s.containsNode(n.p),
+      s.containsNode(n.p, true),
+      s.containsNode(document.createElement("b")),
+      s.containsNode(document),
+    ].join(",");
+  });
+  run("containsNode: a caret", () => {
+    const n = build("<p id=p>ab<b id=b>cd</b></p>");
+    getSelection().collapse(n.ab, 1);
+    const s = getSelection();
+    return [s.containsNode(n.ab), s.containsNode(n.b), s.containsNode(n.b, true), s.containsNode(n.cd, true)].join(",");
+  });
+  run("containsNode: no range", () => {
+    const n = build("<p id=p>ab</p>");
+    return getSelection().containsNode(n.p, true);
+  });
+  run("containsNode: null", () => attempt(() => getSelection().containsNode(null)));
+  // A selection whose ends are in different tree scopes, which Chrome reads in one: the end goes to the host of its
+  // shadow tree, or to the edge of the other end's shadow tree. A point between elements is left out, as layout
+  // normalizes it.
+  const shadowed = () => {
+    const n = build("<span id=p>abc</span><span id=h></span><span id=q>def</span>");
+    const root = n.h.attachShadow({ mode: "open" });
+    root.innerHTML = "<b>xyz</b>";
+    return { n, inner: root.firstChild.firstChild, root };
+  };
+  run("across shadow: into a shadow tree", () => {
+    const { n, inner } = shadowed();
+    getSelection().setBaseAndExtent(n.abc, 1, inner, 2);
+    const s = getSelection();
+    return [
+      state(),
+      range(s.getRangeAt(0)),
+      s.containsNode(n.abc),
+      s.containsNode(n.abc, true),
+      s.containsNode(n.h),
+      s.containsNode(n.def, true),
+      s.containsNode(inner, true),
+      JSON.stringify(s.toString()),
+    ].join("|");
+  });
+  run("across shadow: out of a shadow tree", () => {
+    const { n, inner } = shadowed();
+    getSelection().setBaseAndExtent(inner, 1, n.def, 2);
+    const s = getSelection();
+    return [
+      state(),
+      s.containsNode(n.abc, true),
+      s.containsNode(n.h, true),
+      s.containsNode(n.def, true),
+      s.containsNode(inner, true),
+      JSON.stringify(s.toString()),
+    ].join("|");
+  });
+  run("across shadow: backward into a shadow tree", () => {
+    const { n, inner } = shadowed();
+    getSelection().setBaseAndExtent(n.def, 2, inner, 1);
+    const s = getSelection();
+    return [
+      state(),
+      s.containsNode(n.abc, true),
+      s.containsNode(n.h),
+      s.containsNode(n.def),
+      s.containsNode(n.def, true),
+      JSON.stringify(s.toString()),
+    ].join("|");
+  });
+  run("across shadow: an earlier paragraph", () => {
+    const n = build("<span id=o>one</span><span id=p>abc</span><span id=h></span>");
+    const root = n.h.attachShadow({ mode: "open" });
+    root.innerHTML = "<b>xyz</b>";
+    getSelection().setBaseAndExtent(n.abc, 1, root.firstChild.firstChild, 2);
+    const s = getSelection();
+    return [s.containsNode(n.one), s.containsNode(n.one, true), s.containsNode(n.o, true)].join(",");
+  });
+
+  // toString().
+  run("toString: across elements", () => {
+    const n = build("<span id=s>ab<b id=b>cd</b>ef</span>");
+    getSelection().setBaseAndExtent(n.ef, 1, n.ab, 1);
+    return `${JSON.stringify(getSelection().toString())}|${JSON.stringify(String(getSelection()))}`;
+  });
+  run("toString: within a Text node", () => {
+    const n = build("<span id=s>abcdef</span>");
+    getSelection().setBaseAndExtent(n.abcdef, 1, n.abcdef, 4);
+    return JSON.stringify(getSelection().toString());
+  });
+  run("toString: a caret", () => {
+    const n = build("<span id=s>abcdef</span>");
+    getSelection().collapse(n.abcdef, 3);
+    return JSON.stringify(getSelection().toString());
+  });
+
+  // The Range that the selection keeps, which takes the selection along as a script moves it.
+  run("Range: setStart", () => {
+    const n = build("<span id=s>abcdef</span>");
+    getSelection().setBaseAndExtent(n.abcdef, 4, n.abcdef, 2);
+    getSelection().getRangeAt(0).setStart(n.abcdef, 1);
+    return `${state()}|${getSelection()}`;
+  });
+  run("Range: setEnd", () => {
+    const n = build("<span id=s>abcdef</span>");
+    getSelection().setBaseAndExtent(n.abcdef, 4, n.abcdef, 2);
+    getSelection().getRangeAt(0).setEnd(n.abcdef, 6);
+    return `${state()}|${getSelection()}`;
+  });
+  run("Range: setStart after the end", () => {
+    const n = build("<span id=s>abcdef</span>");
+    getSelection().setBaseAndExtent(n.abcdef, 1, n.abcdef, 3);
+    getSelection().getRangeAt(0).setStart(n.abcdef, 5);
+    return state();
+  });
+  run("Range: collapse", () => {
+    const n = build("<span id=s>abcdef</span>");
+    getSelection().setBaseAndExtent(n.abcdef, 1, n.abcdef, 3);
+    getSelection().getRangeAt(0).collapse(false);
+    return state();
+  });
+  run("Range: selectNode", () => {
+    const n = build("<span id=s>abc</span><span id=t>def</span>");
+    getSelection().collapse(n.abc, 1);
+    getSelection().getRangeAt(0).selectNode(n.t);
+    return `${state()}|${getSelection()}`;
+  });
+  run("Range: selectNodeContents", () => {
+    const n = build("<span id=s>abc</span><span id=t>def</span>");
+    getSelection().collapse(n.abc, 1);
+    getSelection().getRangeAt(0).selectNodeContents(n.def);
+    return state();
+  });
+  run("Range: setStartAfter", () => {
+    const n = build("<span id=s>abc</span><span id=t>def</span><span id=u>ghi</span>");
+    getSelection().setBaseAndExtent(work, 0, work, 3);
+    getSelection().getRangeAt(0).setStartAfter(n.s);
+    return state();
+  });
+  run("Range: into another document", () => {
+    const n = build("<span id=s>abc</span>");
+    getSelection().collapse(n.abc, 1);
+    const r = getSelection().getRangeAt(0);
+    const other = document.implementation.createHTMLDocument("");
+    r.setStart(other.body, 0);
+    return `${state()}|${range(r)}`;
+  });
+  run("Range: into a node of no document tree", () => {
+    const n = build("<span id=s>abc</span>");
+    getSelection().collapse(n.abc, 1);
+    const r = getSelection().getRangeAt(0);
+    const div = document.createElement("div");
+    r.setEnd(div, 0);
+    return `${state()}|${range(r)}`;
+  });
+  run("Range: a failed setStart", () => {
+    const n = build("<span id=s>abc</span>");
+    getSelection().collapse(n.abc, 1);
+    const r = getSelection().getRangeAt(0);
+    return `${attempt(() => r.setStart(n.abc, 9))}|${state()}|${getSelection().getRangeAt(0) === r}`;
+  });
+  run("Range: deleteContents", () => {
+    const n = build("<p id=p>ab<b id=b>cd</b>ef</p>");
+    getSelection().setBaseAndExtent(n.ab, 1, n.ef, 1);
+    getSelection().getRangeAt(0).deleteContents();
+    return `${work.innerHTML}|${state()}`;
+  });
+  run("Range: extractContents", () => {
+    const n = build("<p id=p>ab<b id=b>cd</b>ef</p>");
+    getSelection().setBaseAndExtent(n.ef, 1, n.ab, 1);
+    getSelection().getRangeAt(0).extractContents();
+    return `${work.innerHTML}|${state()}`;
+  });
+  run("Range: insertNode", () => {
+    const n = build("<p id=p>abcd</p>");
+    getSelection().setBaseAndExtent(n.abcd, 1, n.abcd, 3);
+    getSelection().getRangeAt(0).insertNode(document.createElement("hr"));
+    return `${work.innerHTML}|${state()}`;
+  });
+  run("Range: surroundContents", () => {
+    const n = build("<p id=p>abcd</p>");
+    getSelection().setBaseAndExtent(n.abcd, 1, n.abcd, 3);
+    getSelection().getRangeAt(0).surroundContents(document.createElement("u"));
+    return `${work.innerHTML}|${state()}`;
+  });
+  run("Range: a Range the selection no longer keeps", () => {
+    const n = build("<span id=s>abcdef</span>");
+    getSelection().collapse(n.abcdef, 1);
+    const r = getSelection().getRangeAt(0);
+    getSelection().collapse(n.abcdef, 2);
+    r.setEnd(n.abcdef, 5);
+    return `${state()}|${range(r)}`;
+  });
+  run("Range: the selection keeps its end that a script did not set", () => {
+    const n = build("<p id=p><b id=x>a</b><i id=y>b</i></p>");
+    const r = document.createRange();
+    r.setStart(n.p, 1);
+    r.setEnd(n.p, 2);
+    getSelection().addRange(r);
+    // The Range moves past an inserted node, and the selection does not, so the selection's end that the Range's new
+    // start takes is its start, a caret.
+    n.p.prepend(document.createElement("hr"));
+    const moved = `${range(r)}|${state()}`;
+    r.setStart(n.p, 2);
+    return `${moved}|${range(r)}|${state()}`;
+  });
+
+  // How the DOM's changes move the selection.
+  run("DOM: the anchor's node goes", () => {
+    const n = build("<span id=s>abc</span><span id=t>def</span>");
+    getSelection().setBaseAndExtent(n.abc, 1, n.def, 2);
+    n.s.remove();
+    return `${state()}|${range(getSelection().getRangeAt(0))}`;
+  });
+  run("DOM: a node before the selection goes", () => {
+    const n = build("<span id=s>abc</span><span id=t>def</span><span id=u>ghi</span>");
+    getSelection().setBaseAndExtent(work, 2, work, 3);
+    n.s.remove();
+    return state();
+  });
+  run("DOM: every node goes", () => {
+    const n = build("<span id=s>abc</span><span id=t>def</span>");
+    getSelection().setBaseAndExtent(n.abc, 1, n.def, 2);
+    work.textContent = "";
+    return state();
+  });
+  run("DOM: setting the data", () => {
+    const n = build("<span id=s>abcdef</span>");
+    getSelection().setBaseAndExtent(n.abcdef, 2, n.abcdef, 4);
+    n.abcdef.data = "xyzxyz";
+    return `${state()}|${JSON.stringify(getSelection().toString())}`;
+  });
+  run("DOM: appendData", () => {
+    const n = build("<span id=s>abcdef</span>");
+    getSelection().setBaseAndExtent(n.abcdef, 2, n.abcdef, 6);
+    n.abcdef.appendData("gh");
+    return `${state()}|${JSON.stringify(getSelection().toString())}`;
+  });
+  run("DOM: insertData before the selection", () => {
+    const n = build("<span id=s>abcdef</span>");
+    getSelection().setBaseAndExtent(n.abcdef, 2, n.abcdef, 4);
+    n.abcdef.insertData(1, "XY");
+    return `${state()}|${JSON.stringify(getSelection().toString())}`;
+  });
+  run("DOM: deleteData across the anchor", () => {
+    const n = build("<span id=s>abcdef</span>");
+    getSelection().setBaseAndExtent(n.abcdef, 2, n.abcdef, 5);
+    n.abcdef.deleteData(1, 2);
+    return `${state()}|${JSON.stringify(getSelection().toString())}`;
+  });
+  run("DOM: replaceData after the selection", () => {
+    const n = build("<span id=s>abcdef</span>");
+    getSelection().setBaseAndExtent(n.abcdef, 4, n.abcdef, 1);
+    n.abcdef.replaceData(5, 1, "XYZ");
+    return `${state()}|${JSON.stringify(getSelection().toString())}`;
+  });
+  run("DOM: splitText", () => {
+    const n = build("<span id=s>abcdef</span>");
+    getSelection().setBaseAndExtent(n.abcdef, 1, n.abcdef, 5);
+    const rest = n.abcdef.splitText(3);
+    return `${state()}|${getSelection().containsNode(rest, true)}|${JSON.stringify(getSelection().toString())}`;
+  });
+  run("DOM: normalize", () => {
+    const n = build("<span id=s></span>");
+    n.s.append("abc", "def");
+    const [first, second] = n.s.childNodes;
+    getSelection().setBaseAndExtent(first, 1, second, 2);
+    n.s.normalize();
+    return `${state()}|${JSON.stringify(getSelection().toString())}`;
+  });
+  run("DOM: moveBefore", () => {
+    const n = build("<span id=s>abc</span><span id=t>def</span>");
+    getSelection().setBaseAndExtent(n.abc, 1, n.abc, 2);
+    work.moveBefore(n.s, null);
+    return `${state()}|${JSON.stringify(getSelection().toString())}`;
+  });
+  run("DOM: adopted into another document", () => {
+    const n = build("<span id=s>abc</span>");
+    getSelection().setBaseAndExtent(n.abc, 1, n.abc, 2);
+    document.implementation.createHTMLDocument("").adoptNode(n.s);
+    return state();
+  });
+
+  // selectionchange.
+  const listen = () => {
+    const log = [];
+    const listener = (event) =>
+      log.push(`${event.type}:${name(event.target)}:${event.bubbles}:${event.cancelable}:${event.isTrusted}`);
+    document.addEventListener("selectionchange", listener);
+    document.addEventListener("selectstart", listener);
+    return {
+      log,
+      stop: () => {
+        document.removeEventListener("selectionchange", listener);
+        document.removeEventListener("selectstart", listener);
+      },
+    };
+  };
+  await frame();
+  await runAsync("selectionchange: one for the changes of a task", async () => {
+    const n = build("<span id=s>abc</span>");
+    await frame();
+    const events = listen();
+    getSelection().collapse(n.abc, 1);
+    getSelection().extend(n.abc, 2);
+    const synchronous = events.log.length;
+    await frame();
+    events.stop();
+    return `${synchronous}|${events.log.join(" ")}`;
+  });
+  await runAsync("selectionchange: none for no change", async () => {
+    const n = build("<span id=s>abc</span>");
+    getSelection().collapse(n.abc, 1);
+    await frame();
+    const events = listen();
+    getSelection().collapse(n.abc, 1);
+    await frame();
+    events.stop();
+    return events.log.join(" ");
+  });
+  await runAsync("selectionchange: none for a node's removal", async () => {
+    const n = build("<span id=s>abc</span>");
+    getSelection().collapse(n.abc, 1);
+    await frame();
+    const events = listen();
+    n.s.remove();
+    await frame();
+    events.stop();
+    return `${events.log.join(" ")}|${state()}`;
+  });
+  await runAsync("selectionchange: a change of the data", async () => {
+    const n = build("<span id=s>abc</span>");
+    getSelection().collapse(n.abc, 2);
+    await frame();
+    const events = listen();
+    n.abc.deleteData(0, 1);
+    await frame();
+    events.stop();
+    return `${events.log.join(" ")}|${state()}`;
+  });
+  await runAsync("selectionchange: a change of the data that does not move it", async () => {
+    const n = build("<span id=s>abc</span>");
+    getSelection().collapse(n.abc, 1);
+    await frame();
+    const events = listen();
+    n.abc.appendData("d");
+    await frame();
+    events.stop();
+    return events.log.join(" ");
+  });
+  await runAsync("selectionchange: a Range that the selection keeps", async () => {
+    const n = build("<span id=s>abc</span>");
+    getSelection().collapse(n.abc, 1);
+    const r = getSelection().getRangeAt(0);
+    await frame();
+    const events = listen();
+    r.setEnd(n.abc, 3);
+    await frame();
+    events.stop();
+    return events.log.join(" ");
+  });
+  await runAsync("selectionchange: removeAllRanges of no range", async () => {
+    await frame();
+    const events = listen();
+    getSelection().removeAllRanges();
+    await frame();
+    events.stop();
+    return events.log.join(" ");
+  });
+  await runAsync("selectionchange: removeAllRanges", async () => {
+    const n = build("<span id=s>abc</span>");
+    getSelection().collapse(n.abc, 1);
+    await frame();
+    const events = listen();
+    getSelection().removeAllRanges();
+    await frame();
+    events.stop();
+    return events.log.join(" ");
+  });
+
+  fresh();
+  return JSON.stringify(cases);
+})();
