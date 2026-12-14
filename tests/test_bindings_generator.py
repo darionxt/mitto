@@ -3092,6 +3092,84 @@ def test_a_static_attribute_with_save_same_object_is_kept_on_the_interface_objec
     assert "info.GetReturnValue().Set(v8::Integer::NewFromUnsigned(isolate, mitto::Thing::Most()));" in source
 
 
+def _namespace_bindings(namespace: Interface, implemented: ImplementedInterface) -> dict[str, str]:
+    """The files that the C++ writer gives a namespace named Thing, beside a Window that exposes it."""
+    window = _interface(
+        name="Window",
+        tag=2,
+        max_subclass_tag=2,
+        extended_attributes=_extended("Global"),
+        exposed_constructs=("Thing", "Window"),
+        exposed=(
+            ExposedConstruct("Thing", "namespace", "Thing", ALWAYS),
+            ExposedConstruct("Window", "interface", "Window", ALWAYS),
+        ),
+    )
+    definitions = Definitions({"Thing": namespace, "Window": window}, {}, {}, {}, frozenset())
+    return write_bindings(definitions, [], [implemented, ImplementedInterface("Window", "mitto/dom/window.h")])
+
+
+def test_a_namespace_with_a_class_calls_its_static_methods() -> None:
+    # CSS's `highlights`, which a partial namespace adds, and its other members, which stay Known Gaps.
+    ready = Attribute("ready", BOOLEAN, True, True, ExtendedAttributes(), ALWAYS)
+    later = Attribute("later", BOOLEAN, True, True, ExtendedAttributes(), ALWAYS)
+    run = Operation("run", (), UNDEFINED, True, ExtendedAttributes(), ALWAYS)
+    namespace = _interface(
+        kind="namespace",
+        attributes=(ready, later),
+        operation_groups=(OperationGroup("run", (run,), True, 0, ExtendedAttributes(), ALWAYS),),
+    )
+
+    files = _namespace_bindings(
+        namespace, ImplementedInterface("Thing", "mitto/dom/thing.h", implemented=("ready", "run"))
+    )
+    header, source = files["v8_thing.h"], files["v8_thing.cc"]
+
+    assert "static const WrapperTypeInfo kWrapperTypeInfo;" in header
+    assert "ToWrappable" not in header + source
+    assert "WrapperTypeInfo::Kind::kNamespace," in source
+    assert "construct_template.As<v8::ObjectTemplate>();" in source
+    assert "v8::Symbol::GetToStringTag(isolate), v8::String::NewFromUtf8Literal(isolate, kInterfaceName)," in source
+    assert "info.GetReturnValue().Set(v8::Boolean::New(isolate, mitto::Thing::Ready()));" in source
+    assert "  mitto::Thing::Run();" in source
+    assert '"later", kInterfaceName, &KnownGapAttributeGetter' in source
+    assert "SetUpInterfaceTemplate" not in source
+    assert "data->InterfaceTemplate(" not in source
+    assert "ExposedConstructInfo::Kind::kNamespaceObject" in files["v8_window.cc"]
+    assert "&V8Thing::kWrapperTypeInfo" in files["v8_window.cc"]
+
+
+def test_a_namespace_without_a_class_keeps_its_table() -> None:
+    namespace = _interface(
+        kind="namespace", attributes=(Attribute("ready", BOOLEAN, True, True, ExtendedAttributes(), ALWAYS),)
+    )
+    window = _interface(
+        name="Window",
+        tag=2,
+        max_subclass_tag=2,
+        extended_attributes=_extended("Global"),
+        exposed_constructs=("Thing", "Window"),
+        exposed=(
+            ExposedConstruct("Thing", "namespace", "Thing", ALWAYS),
+            ExposedConstruct("Window", "interface", "Window", ALWAYS),
+        ),
+    )
+    definitions = Definitions({"Thing": namespace, "Window": window}, {}, {}, {}, frozenset())
+
+    files = write_bindings(definitions, [], [ImplementedInterface("Window", "mitto/dom/window.h")])
+
+    assert "v8_thing.cc" not in files
+    assert "WrapperTypeInfo::Kind::kNamespace" in files["interfaces_without_class_0.cc"]
+
+
+def test_only_an_interface_or_a_namespace_has_a_class() -> None:
+    callback = _interface(kind="callback interface")
+    definitions = Definitions({"Thing": callback}, {}, {}, {}, frozenset())
+
+    with pytest.raises(UnhandledError, match="Thing is not an interface or a namespace of the database"):
+        write_bindings(definitions, [], [ImplementedInterface("Thing", "mitto/dom/thing.h")])
+
+
 def test_a_read_only_maplike_with_behaviour_reads_the_classs_entries() -> None:
     string = IdlType(TypeKind.STRING, "DOMString")
     size = Attribute("size", IdlType(TypeKind.INTEGER, "unsigned long"), True, False, ExtendedAttributes(), ALWAYS)
@@ -3171,6 +3249,144 @@ def test_a_setlike_with_delete_and_clear_calls_the_class_and_iterates_live() -> 
     assert "impl->CreateIterationSource(), PairIterationKind::kKeyValue)" in source
     assert "impl->CreateIterationSource()->ForEach(isolate, arg1_callback, info[1], info.This());" in source
     assert "SetlikeValues" not in source
+
+
+def test_a_writable_setlikes_add_calls_the_class_and_gives_the_setlike() -> None:
+    # Highlight's setlike<AbstractRange>, whose add(), delete() and clear() Web IDL gives.
+    range_ = IdlType(TypeKind.INTERFACE, "AbstractRange")
+    size = Attribute("size", IdlType(TypeKind.INTEGER, "unsigned long"), True, False, ExtendedAttributes(), ALWAYS)
+    value = Argument("value", range_, False, False, None)
+    this = IdlType(TypeKind.INTERFACE, "Thing")
+
+    def group(name: str, arguments: tuple[Argument, ...], returns: IdlType) -> OperationGroup:
+        operation = Operation(name, arguments, returns, False, ExtendedAttributes(), ALWAYS)
+        return OperationGroup(name, (operation,), False, len(arguments), ExtendedAttributes(), ALWAYS)
+
+    iterator = IdlType(TypeKind.ITERATOR, "SyncIterator_Thing")
+    setlike = CollectionLike(
+        "setlike",
+        (size,),
+        (
+            group("entries", (), iterator),
+            group("has", (value,), BOOLEAN),
+            group("add", (value,), this),
+            group("delete", (value,), BOOLEAN),
+            group("clear", (), UNDEFINED),
+        ),
+        "values",
+        iterator="SyncIterator_Thing",
+        value_type=range_,
+    )
+    abstract_range = _interface(name="AbstractRange", tag=3, max_subclass_tag=3)
+    window = _interface(
+        name="Window",
+        tag=2,
+        max_subclass_tag=2,
+        extended_attributes=_extended("Global"),
+        exposed_constructs=("AbstractRange", "Thing", "Window"),
+        exposed=tuple(
+            ExposedConstruct(name, "interface", name, ALWAYS) for name in ("AbstractRange", "Thing", "Window")
+        ),
+    )
+    definitions = Definitions(
+        {"AbstractRange": abstract_range, "Thing": _interface(collection=setlike), "Window": window},
+        {},
+        {},
+        {},
+        frozenset(),
+    )
+
+    source = write_bindings(
+        definitions,
+        [],
+        [
+            ImplementedInterface("AbstractRange", "mitto/dom/abstract_range.h"),
+            ImplementedInterface("Thing", "mitto/dom/thing.h", implemented=("setlike",)),
+            ImplementedInterface("Window", "mitto/dom/window.h"),
+        ],
+    )["v8_thing.cc"]
+
+    assert "impl->AddForBinding(arg1_value, exception_state);" in source
+    assert "info.GetReturnValue().Set(info.This());" in source
+    assert "info.GetReturnValue().Set(impl->DeleteForBinding(arg1_value));" in source
+    assert "impl->ClearForBinding();" in source
+    assert "impl->CreateIterationSource(), PairIterationKind::kKeyValue)" in source
+    assert 'exception_state.ThrowTypeError(ExceptionMessages::ArgumentNotOfType(0, "AbstractRange"));' in source
+
+
+def test_a_writable_maplike_calls_the_class_and_iterates_live() -> None:
+    # HighlightRegistry's maplike<DOMString, Highlight>, whose set(), delete() and clear() Web IDL gives.
+    string = IdlType(TypeKind.STRING, "DOMString")
+    highlight = IdlType(TypeKind.INTERFACE, "Thing")
+    size = Attribute("size", IdlType(TypeKind.INTEGER, "unsigned long"), True, False, ExtendedAttributes(), ALWAYS)
+    key = Argument("key", string, False, False, None)
+    value = Argument("value", highlight, False, False, None)
+    callback = Argument("callback", IdlType(TypeKind.CALLBACK_FUNCTION, "ForEachIteratorCallback"), False, False, None)
+    this_arg = Argument("thisArg", IdlType(TypeKind.ANY, "any"), True, False, None)
+
+    def group(name: str, arguments: tuple[Argument, ...], returns: IdlType) -> OperationGroup:
+        operation = Operation(name, arguments, returns, False, ExtendedAttributes(), ALWAYS)
+        return OperationGroup(name, (operation,), False, len(arguments), ExtendedAttributes(), ALWAYS)
+
+    iterator = IdlType(TypeKind.ITERATOR, "SyncIterator_Thing")
+    maplike = CollectionLike(
+        "maplike",
+        (size,),
+        (
+            group("entries", (), iterator),
+            group("forEach", (callback, this_arg), UNDEFINED),
+            group("get", (key,), IdlType(TypeKind.ANY, "any")),
+            group("has", (key,), BOOLEAN),
+            group("keys", (), iterator),
+            group("set", (key, value), highlight),
+            group("delete", (key,), BOOLEAN),
+            group("clear", (), UNDEFINED),
+        ),
+        "entries",
+        iterator="SyncIterator_Thing",
+        key_type=string,
+        value_type=highlight,
+    )
+
+    source = _bindings_of(
+        _interface(collection=maplike), ImplementedInterface("Thing", "mitto/dom/thing.h", implemented=("maplike",))
+    )
+
+    assert '#include "mitto/bindings/pair_iterable.h"' in source
+    assert "static_cast<uint32_t>(impl->size())" in source
+    assert "mitto::Thing* value{};" in source
+    assert "if (!impl->GetMapEntry(arg1_key, value)) {" in source
+    assert "info.GetReturnValue().Set(impl->Has(arg1_key));" in source
+    assert "impl->SetForBinding(arg1_key, arg2_value, exception_state);" in source
+    assert 'exception_state.ThrowTypeError(ExceptionMessages::ArgumentNotOfType(1, "Thing"));' in source
+    assert "info.GetReturnValue().Set(info.This());" in source
+    assert "info.GetReturnValue().Set(impl->DeleteForBinding(arg1_key));" in source
+    assert "impl->ClearForBinding();" in source
+    assert "impl->CreateIterationSource(), PairIterationKind::kKeyValue)" in source
+    assert "impl->CreateIterationSource(), PairIterationKind::kKey)" in source
+    assert "impl->CreateIterationSource()->ForEach(isolate, arg1_callback, info[1], info.This());" in source
+    assert "MaplikeEntries" not in source
+
+
+def test_a_maplike_with_add_is_refused() -> None:
+    string = IdlType(TypeKind.STRING, "DOMString")
+    add = Operation(
+        "add", (Argument("key", string, False, False, None),), UNDEFINED, False, ExtendedAttributes(), ALWAYS
+    )
+    maplike = CollectionLike(
+        "maplike",
+        (),
+        (OperationGroup("add", (add,), False, 1, ExtendedAttributes(), ALWAYS),),
+        "entries",
+        iterator="SyncIterator_Thing",
+        key_type=string,
+        value_type=string,
+    )
+
+    with pytest.raises(UnhandledError, match="maplike of Thing: the C\\+\\+ writer handles the members that Web IDL"):
+        _bindings_of(
+            _interface(collection=maplike), ImplementedInterface("Thing", "mitto/dom/thing.h", implemented=("maplike",))
+        )
 
 
 def test_a_value_async_iterable_with_behaviour_takes_its_source_from_the_class() -> None:

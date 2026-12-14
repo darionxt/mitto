@@ -127,6 +127,7 @@ class Element;
 class Event;
 class FetchLaterResult;
 class Frame;
+class HighlightRegistry;
 class History;
 class IDBFactory;
 class IdleTaskController;
@@ -359,6 +360,10 @@ class Window final : public WindowProperties, public ExecutionContext {
   CustomElementRegistry* ExistingCustomElements() const {
     return custom_elements_.Get();
   }
+  // CSS.highlights: its HighlightRegistry, made the first time, as Blink's
+  // HighlightRegistry::From() makes the window's supplement, also for a window
+  // that its frame no longer shows.
+  HighlightRegistry* Highlights();
   uint32_t RequestIdleCallback(v8::Local<v8::Function> callback,
                                const bindings::IdleRequestOptions& options);
   void CancelIdleCallback(uint32_t handle);
@@ -637,6 +642,7 @@ class Window final : public WindowProperties, public ExecutionContext {
   cppgc::Member<mitto::Navigation> navigation_;
   cppgc::Member<Modulator> modulator_;
   cppgc::Member<CustomElementRegistry> custom_elements_;
+  cppgc::Member<HighlightRegistry> highlights_;
   cppgc::Member<mitto::Crypto> crypto_;
   cppgc::Member<mitto::Scheduler> scheduler_;
   cppgc::Member<mitto::CookieStore> cookie_store_;

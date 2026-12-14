@@ -96,6 +96,7 @@
 #include "mitto/dom/frame_loader.h"
 #include "mitto/dom/frame_navigation.h"
 #include "mitto/dom/headers.h"
+#include "mitto/dom/highlight_registry.h"
 #include "mitto/dom/history.h"
 #include "mitto/dom/history_item.h"
 #include "mitto/dom/html_frame_owner_element.h"
@@ -467,6 +468,7 @@ void Window::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(navigation_);
   visitor->Trace(modulator_);
   visitor->Trace(custom_elements_);
+  visitor->Trace(highlights_);
   visitor->Trace(crypto_);
   visitor->Trace(scheduler_);
   visitor->Trace(cookie_store_);
@@ -885,6 +887,13 @@ CustomElementRegistry* Window::CustomElements() {
     custom_elements_ = CustomElementRegistry::Create(*this);
   }
   return custom_elements_.Get();
+}
+
+HighlightRegistry* Window::Highlights() {
+  if (!highlights_) {
+    highlights_ = bindings::MakeGarbageCollected<HighlightRegistry>();
+  }
+  return highlights_.Get();
 }
 
 mitto::Navigator* Window::Navigator() {

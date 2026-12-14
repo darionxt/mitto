@@ -660,7 +660,7 @@ class Page:
         """The members whose behaviour the Runtime lacks, Known Gaps, that the Page's documents have reached, in order.
 
         Each document names each one once, the first time it reaches it, such as "URL.prototype.href" or "new
-        Highlight", as console_messages keeps them. docs/runtime.md, "What a Known Gap does", says what one does.
+        SpeechRecognition", as console_messages keeps them. docs/runtime.md, "What a Known Gap does", says what one does.
         """
         with self._lock:
             self._take_waiting_events()

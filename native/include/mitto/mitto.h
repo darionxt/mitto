@@ -232,8 +232,8 @@ typedef struct MittoPageEvent {
   // TypeError: x is not a function" or "the Page process was ended by signal
   // 9". CONSOLE: the message, in UTF-8, with its arguments written as V8's
   // inspector writes them for Chrome's log, separated by spaces. KNOWN_GAP:
-  // the member's name, such as "URL.prototype.href" or "new Highlight". The
-  // Page process writes these, so a caller reads them as it would read text
+  // the member's name, such as "URL.prototype.href" or "new
+  // SpeechRecognition". The Page process writes these, so a caller reads them as it would read text
   // from a server, and they may hold a NUL character, which `message_size`
   // counts.
   char* message;

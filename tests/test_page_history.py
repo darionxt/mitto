@@ -893,7 +893,9 @@ def test_a_long_value_that_an_enumeration_lacks_warns_up_to_the_console_limit(
 
     with _open_page(session, url) as page:
         # The warning holds the value, cut to what a console message carries, and the Page goes on.
-        assert page.evaluate("const h = new Highlight(); h.type = 'x'.repeat(16 * 1024 * 1024); h.type") == "highlight"
+        assert (
+            page.evaluate("const c = new VTTCue(0, 1, ''); c.align = 'x'.repeat(16 * 1024 * 1024); c.align") == "start"
+        )
         [message] = page.console_messages
         assert (message.level, len(message.text.encode()), message.text[:24]) == (
             "warning",
@@ -909,10 +911,10 @@ def test_a_value_of_an_enumeration_that_it_lacks_warns_in_the_console(
 
     with _open_page(session, url) as page:
         # A Known Gap's setter warns as an implemented attribute's does, as every bind_gen setter does in Chrome.
-        assert page.evaluate("const h = new Highlight(); h.type = 'bogus'; h.type") == "highlight"
+        assert page.evaluate("const c = new VTTCue(0, 1, ''); c.align = 'bogus'; c.align") == "start"
         assert page.console_messages == [
             _native.ConsoleMessage(
-                level="warning", text="The provided value 'bogus' is not a valid enum value of type HighlightType."
+                level="warning", text="The provided value 'bogus' is not a valid enum value of type AlignSetting."
             )
         ]
 
