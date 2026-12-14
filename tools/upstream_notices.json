@@ -822,6 +822,7 @@
 "icon_url.cc":[["62026297","Copyright (C) 2011 Google Inc. All rights reserved."]],
 "id_target_observer.cc":[["490846d7","Copyright (C) 2012 Google Inc. All Rights Reserved."]],
 "id_target_observer_registry.cc":[["490846d7","Copyright (C) 2012 Google Inc. All Rights Reserved."]],
+"live_collection_iterator.h":[["0a940c1a","Copyright 2026 The Chromium Authors"]],
 "mutation_observer.cc":[["62026297","Copyright (C) 2011 Google Inc. All rights reserved."]],
 "mutation_observer.h":[["62026297","Copyright (C) 2011 Google Inc. All rights reserved."]],
 "mutation_observer_interest_group.cc":[["62026297","Copyright (C) 2011 Google Inc. All rights reserved."]],
@@ -1050,6 +1051,12 @@
 "dom_rect.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
 "dom_rect_read_only.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
 "geometry_util.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]]
+},
+"third_party/blink/renderer/core/highlight":{
+"css_highlight_registry.cc":[["0a940c1a","Copyright 2021 The Chromium Authors"]],
+"highlight.cc":[["0a940c1a","Copyright 2021 The Chromium Authors"]],
+"highlight_registry.cc":[["0a940c1a","Copyright 2021 The Chromium Authors"]],
+"highlight_registry_map_entry.h":[["0a940c1a","Copyright 2021 The Chromium Authors"]]
 },
 "third_party/blink/renderer/core/html":{
 "anchor_element_utils.cc":[["0a940c1a","Copyright 2025 The Chromium Authors"]],
