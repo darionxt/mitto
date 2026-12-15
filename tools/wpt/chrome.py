@@ -359,11 +359,12 @@ class Chrome:
                 with contextlib.suppress(ChromeError):
                     browser.call("Target.closeTarget", targetId=target)
         if record is None:
-            return WindowRun(RunResult(test, TIMEOUT), None, hangs)
+            return WindowRun(RunResult(test, TIMEOUT), None, reported=False, hangs=hangs)
         try:
-            return WindowRun(result_from_record(test, record), cast(str | None, record.get("visibility")), hangs)
+            result, visibility = result_from_record(test, record), cast(str | None, record.get("visibility"))
         except ResultsError as error:
-            return WindowRun(RunResult(test, "ERROR", str(error)), None, hangs)
+            result, visibility = RunResult(test, "ERROR", str(error)), None
+        return WindowRun(result, visibility, reported=True, hangs=hangs)
 
 
 @dataclass(frozen=True, slots=True)
@@ -374,13 +375,16 @@ class WindowRun:
         result: The test's result.
         visibility: The page's visibility when it reported, which is "visible" unless something hid the window, or None
             if it did not report.
+        reported: Whether the page reported, with testharness.js's own timeout too, rather than the test running out of
+            the recorder's time.
         hangs: Whether the page no longer answered once the test was over, such as one that loops for ever. Chrome may
             give its process to the next test's page, which then hangs too.
     """
 
     result: RunResult
     visibility: str | None
-    hangs: bool = False
+    reported: bool
+    hangs: bool
 
 
 class _Window:
@@ -398,6 +402,7 @@ class _Window:
         self._index = index
         self._starts = 0
         self._tile: Tile | None = None
+        self._spoiled: str | None = None  # Why the next test needs a new Chrome, if it does.
         self.chrome = self._next_chrome()
 
     def __enter__(self) -> Self:
@@ -426,36 +431,39 @@ class _Window:
     def run(
         self, server: WptServer, test: str, seconds: float, *, display: Display, emulate_focus: bool = True
     ) -> WindowRun:
-        """Run one test, as Chrome.run_in_window does, and once more in a new Chrome if that fails, or if the test gives
-        nothing and its page hangs, since a Chrome that hangs looks the same. A test that leaves its page hanging also
-        gives the next one a new Chrome.
+        """Run one test, as Chrome.run_in_window does, and once more in a new Chrome if that fails, or if the page hangs
+        without having reported, since a Chrome that hangs looks the same. A test that leaves its page hanging also
+        gives the next one a new Chrome, which starts only once there is one.
 
         Raises:
-            ChromeError: The test failed in a new Chrome too, or Chrome did not start again.
+            ChromeError: Chrome twice failed the test, or did not start for it.
         """
+        run = None
+        try:
+            run = self._run_once(server, test, seconds, display, emulate_focus)
+        except ChromeError as error:
+            self._spoiled = f"{test}: {error}"
+        if run is None or (run.hangs and not run.reported):
+            run = self._run_once(server, test, seconds, display, emulate_focus)
+        return run
+
+    def _run_once(
+        self, server: WptServer, test: str, seconds: float, display: Display, emulate_focus: bool
+    ) -> WindowRun:
         tile = self._tile
         if tile is None:
             raise ValueError("the window has no tile yet")
-
-        def run_once() -> WindowRun:
-            run = self.chrome.run_in_window(server, test, seconds, tile, display=display, emulate_focus=emulate_focus)
-            if run.hangs:
-                self._start_again(tile, f"{test} left its page hanging")
-            return run
-
-        try:
-            run = run_once()
-        except ChromeError as error:
-            self._start_again(tile, f"{test}: {error}")
-            return run_once()
-        return run_once() if run.hangs and not run.result.reported else run
-
-    def _start_again(self, tile: Tile, reason: str) -> None:
-        print(f"Window {self._index + 1} gets a new Chrome: {reason}", flush=True)
-        self.__exit__(None, None, None)
-        self.chrome = self._next_chrome()
-        self.chrome.__enter__()
-        self.chrome.minimize_windows(tile)
+        if self._spoiled is not None:
+            print(f"Window {self._index + 1} gets a new Chrome: {self._spoiled}", flush=True)
+            self.__exit__(None, None, None)
+            self.chrome = self._next_chrome()
+            self.chrome.__enter__()
+            self.chrome.minimize_windows(tile)
+            self._spoiled = None
+        run = self.chrome.run_in_window(server, test, seconds, tile, display=display, emulate_focus=emulate_focus)
+        if run.hangs:
+            self._spoiled = f"{test} left its page hanging"
+        return run
 
 
 @dataclass(slots=True)

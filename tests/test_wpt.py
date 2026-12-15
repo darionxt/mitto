@@ -698,7 +698,7 @@ class ScriptedChrome:
 
 
 def passes(test: str) -> WindowRun:
-    return WindowRun(RunResult(test, "OK", None, (Subtest("a", "PASS", None),)), "visible")
+    return WindowRun(RunResult(test, "OK", None, (Subtest("a", "PASS", None),)), "visible", reported=True, hangs=False)
 
 
 @pytest.fixture
@@ -732,11 +732,36 @@ def test_a_page_left_hanging_gives_the_next_test_a_new_chrome(
     assert [result.harness for result in recording.results] == ["OK", "OK", "OK"]
 
 
+def test_the_last_test_that_leaves_its_page_hanging_gives_no_new_chrome(
+    scripted_chrome: type[ScriptedChrome], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # A new Chrome that did not start would lose the recording for nothing.
+    scripted_chrome.script = {"loops.html": [dataclasses.replace(passes("loops.html"), hangs=True)]}
+
+    recording = record(Path("chrome"), tmp_path, [("loops.html", 1)], 1)
+
+    assert "new Chrome" not in capsys.readouterr().out
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["1", "seed"]
+    assert [result.harness for result in recording.results] == ["OK"]
+
+
+def test_a_timeout_that_the_test_reported_stays_though_its_page_hangs(
+    scripted_chrome: type[ScriptedChrome], tmp_path: Path
+) -> None:
+    reported = WindowRun(RunResult("loops.html", "TIMEOUT"), "visible", reported=True, hangs=True)
+    scripted_chrome.script = {"loops.html": [reported]}
+
+    recording = record(Path("chrome"), tmp_path, [("loops.html", 1), ("b.html", 1)], 1)
+
+    assert scripted_chrome.runs == [("1", "loops.html"), ("1-2", "b.html")]
+    assert [result.harness for result in recording.results] == ["TIMEOUT", "OK"]
+
+
 def test_a_test_that_hangs_with_no_result_times_out_only_in_a_new_chrome_too(
     scripted_chrome: type[ScriptedChrome], tmp_path: Path
 ) -> None:
     def hangs(test: str) -> WindowRun:
-        return WindowRun(RunResult(test, "TIMEOUT"), None, hangs=True)
+        return WindowRun(RunResult(test, "TIMEOUT"), None, reported=False, hangs=True)
 
     scripted_chrome.script = {"loops.html": [hangs("loops.html"), hangs("loops.html")], "b.html": [hangs("b.html")]}
 
