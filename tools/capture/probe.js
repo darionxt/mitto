@@ -378,7 +378,8 @@
   // The families of fonts that only a language's fonts feature or the
   // optional Pan-European fonts bring to Windows 11, which step 4 asks
   // document.fonts.check() of too. Not those of the Simplified Chinese
-  // feature, which a recording machine may have.
+  // feature, whose answers follow the interface language, so that it
+  // changes no Baseline.
   const FEATURE_FAMILIES = [
     "Aharoni", "Angsana New", "Aparajita", "Arabic Typesetting", "Batang", "BIZ UDGothic", "BIZ UDMincho", "David",
     "DFKai-SB", "DokChampa", "Dotum", "Estrangelo Edessa", "Euphemia", "Gautami", "Georgia Pro", "Gill Sans Nova",

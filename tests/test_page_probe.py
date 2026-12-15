@@ -19,8 +19,20 @@ import pytest
 import mitto
 from mitto import _native
 from mitto._page import Page
-from tools.capture.probe import FORMAT, FOURTH_STEP, RecordValue, dumps_record, probe_script, read_record
+from tools.capture.probe import (
+    FONTS_CHECK,
+    FORMAT,
+    FOURTH_STEP,
+    STYLE,
+    SUPPORTS,
+    TEXT,
+    RecordValue,
+    dumps_record,
+    probe_script,
+    read_record,
+)
 from tools.capture.script_normal_form import script_normal_form
+from tools.parity.script_gaps import GROUPED_UNTIL, group_digest
 
 _PROGRAM_ENV_VAR = "MITTO_PAGE_PROGRAM"
 # A Page runs the probe in well under a second today. Chrome takes about a tenth of one for all it exposes, which a Page
@@ -28,13 +40,29 @@ _PROGRAM_ENV_VAR = "MITTO_PAGE_PROGRAM"
 _TIMEOUT_SECONDS = 120
 
 
-@pytest.fixture
-def session(native_library: Any) -> Iterator[mitto.Session]:
-    """Return a Session whose library has the Page program beside it, or skip."""
+# What a Page gives of each group of the probe's fourth step that a Parity Check compares as one gap until its ticket
+# gives it (GROUPED_UNTIL in tools/parity/script_gaps.py), by the digest of its values in that gap. CI runs the test on
+# every Host and through both APIs, so that a group's gap is the same on each. A change to what a Page gives of a group
+# writes its digest here again.
+_GROUP_DIGESTS = {
+    STYLE: "d85ba4ec6c87",
+    SUPPORTS: "b8536815287c",
+    TEXT: "736c3067f345",
+    FONTS_CHECK: "794b5b847cdf",
+}
+
+
+def _skip_without_the_page_program() -> None:
     library_path = _native.find_library()
     assert library_path is not None
     if not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
         pytest.skip("no Page program beside the library")
+
+
+@pytest.fixture
+def session(native_library: Any) -> Iterator[mitto.Session]:
+    """Return a Session whose library has the Page program beside it, or skip."""
+    _skip_without_the_page_program()
     with mitto.Session() as session:
         yield session
 
@@ -87,6 +115,18 @@ def test_the_probe_runs_to_its_end_in_a_page_and_gives_the_same_record_twice(ses
     _assert_whole(first)
     # about:blank has no origin of its own to put behind placeholders.
     assert script_normal_form(second, None) == script_normal_form(first, None)
+
+
+@pytest.mark.usefixtures("native_library")
+def test_a_page_gives_each_group_of_the_fourth_step_the_same_on_every_host_and_through_each_api(both_apis: str) -> None:
+    _skip_without_the_page_program()
+    with mitto.Session() as session:
+        record = _run_in_a_page(session)
+
+    values = script_normal_form(record, None)["values"]
+
+    assert isinstance(values, dict)
+    assert {group: group_digest(values, group) for group in GROUPED_UNTIL} == _GROUP_DIGESTS
 
 
 def test_the_probe_runs_to_its_end_in_the_page_program() -> None:
