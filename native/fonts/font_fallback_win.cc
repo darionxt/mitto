@@ -412,8 +412,9 @@ FallbackFamily GetFallbackFamily(UChar32 character,
     script = *han_script;
   }
 
-  // Blink fills USCRIPT_HAN's own entry from the language of Windows, which for
-  // the Machine's tells no script for Han, so it is that of Simplified Chinese.
+  // Blink fills USCRIPT_HAN's own entry from the language of Windows. A
+  // Machine's is English, which tells no script for Han, so it is Simplified
+  // Chinese's.
   if (character <= 0xFFFF) {
     family = GetFontFamilyForScript(
         script == USCRIPT_HAN ? USCRIPT_SIMPLIFIED_HAN : script, generic,
@@ -436,8 +437,7 @@ FallbackFamily GetFallbackFamily(UChar32 character,
       if (character >= 0x2EBF0 && character <= 0x2EE5F) {
         return {"simsun-extg", script};
       }
-      // Blink takes pmingliu-extb where Windows is in Traditional Chinese,
-      // which the Machine's is not.
+      // Blink takes pmingliu-extb where Windows is in Traditional Chinese.
       return {"simsun-extb", script};
     case 3:
       // Plane 3 includes Extension G (category GX): U+30000-U+3134F and

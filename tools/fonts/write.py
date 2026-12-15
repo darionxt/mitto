@@ -155,7 +155,7 @@ def other_names(numbers: Mapping[str, Any], name_id: int) -> list[str]:
 def write(source: Path, out: Path, chromium: Path) -> list[int]:
     """Writes the data of the folder `source` into `out`, with Chrome's lists from the checkout `chromium`.
 
-    Gives the characters whose fallback the machine could not tell, as `directwrite_fallback` does.
+    Gives the characters without a fallback, as `directwrite_fallback` does.
     """
     gathered = Gathered(source)
     lists, characters = Lists.read(chromium), Characters.read(chromium)

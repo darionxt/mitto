@@ -117,8 +117,7 @@ def _emoji(measured: Json) -> Json:
 def _fallback(gathered: Gathered, lists: Lists, characters: Characters) -> list[list[int | str]]:
     """Ranges of the fonts' characters, and the PostScript name of the face that the page's default font's text takes.
 
-    A character whose font the machine could not tell is in no range, and neither is a control character, which the
-    cases do not measure.
+    A character without an answer is in no range, and neither is a control character, which no case measures.
     """
     chrome = ChromeFallback(lists, characters, regular_faces(gathered.faces.values()))
     answers, _ = directwrite_fallback(gathered, lists, characters)
