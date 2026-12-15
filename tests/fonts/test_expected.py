@@ -8,7 +8,7 @@ import pytest
 
 from tools.fonts.cases import CLAIMED_FAMILIES, GENERIC_FAMILIES, OTHER_FAMILIES, TEXTS
 from tools.fonts.compact import characters
-from tools.fonts.expected import CHECKED_TEXTS, widths_of
+from tools.fonts.expected import CHECKED_TEXTS, faces_of, widths_of
 from tools.fonts.write import Gathered
 
 ROOT = Path(__file__).parents[2]
@@ -80,3 +80,32 @@ def test_the_widths_stand_by_family_text_and_case(tmp_path: Path) -> None:
 def test_runs_out_of_order_are_refused(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="one order"):
         widths_of(_measured(tmp_path, "1", [*_runs([9.0, 12.0], 0), *_runs([12.0, 9.0], 1)]), [1])
+
+
+def _face(postscript: str, family: str, *, symbols: str = "") -> dict[str, object]:
+    return {
+        "names": {"1": [[0x409, family]], "6": [[0x409, postscript]]},
+        "symbol": bool(symbols),
+        "advances": [[ord(c), [1000]] for c in symbols],
+    }
+
+
+def test_the_face_of_a_letter_that_the_family_lacks_is_no_case() -> None:
+    drawn = [
+        ("Arial", "ArialMT"),
+        ("None", "TimesMT"),
+        ("Letters", "LettersMT"),
+        ("Signs", "TimesMT"),
+        ("Arial", "Arial_A"),
+    ]
+    measured = {
+        "cases": [[family, 400, "normal"] for family, _ in drawn],
+        "fonts": [[["", postscript, 1]] for _, postscript in drawn],
+    }
+    faces = [
+        _face("ArialMT", "Arial"),
+        _face("TimesMT", "Times"),
+        _face("LettersMT", "Letters", symbols="\uf048"),
+        _face("SignsMT", "Signs", symbols="\uf061"),
+    ]
+    assert faces_of(measured, faces) == [[family, 400, "normal", postscript] for family, postscript in drawn[:3]]

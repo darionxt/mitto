@@ -165,6 +165,10 @@ NO_SUCH_FAMILY = "mitto-no-such-font"
 EMOJI_VERSION = (17, 0)
 
 
+def is_control(code_point: int) -> bool:
+    return code_point < 0x20 or 0x7F <= code_point < 0xA0
+
+
 def in_han_or_hangul(code_point: int) -> bool:
     return any(first <= code_point <= last for first, last in HAN_AND_HANGUL)
 
@@ -181,7 +185,7 @@ def fallback_code_points(covered: Iterable[int]) -> tuple[list[int], list[int]]:
     each: list[int] = []
     han: list[int] = []
     for code_point in sorted(set(covered)):
-        if code_point < 0x20 or 0xD800 <= code_point <= 0xDFFF or 0x7F <= code_point < 0xA0:
+        if is_control(code_point) or 0xD800 <= code_point <= 0xDFFF:
             continue
         (han if in_han_or_hangul(code_point) else each).append(code_point)
     return each, [*each[::SAMPLE_STEP], *han[::HAN_STEP]]

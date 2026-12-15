@@ -425,7 +425,7 @@ def directwrite_fallback(gathered: Gathered, lists: Lists, characters: Character
     Stops where Chrome took another face than its lists say, as the rule in chrome_fallback.py has to be right then
     before a Page can follow it.
     """
-    families, known = regular_faces(gathered.faces.values()), postscript_names(gathered.faces.values())
+    families, known = regular_faces(gathered.faces.values()), _postscript_names(gathered.faces.values())
     claimed = ChromeFallback(lists, characters, families)
     # The machine's other families can only come before one that the Machine claims.
     others = {name: FallbackFamily("", frozenset[int]()) for name in gathered.unclaimed_families}
@@ -457,7 +457,7 @@ def fold_fallback(faces: Mapping[int, str]) -> list[list[int | str]]:
     return [[*row] for row in rows]
 
 
-def postscript_names(faces: Iterable[Json]) -> set[str]:
+def _postscript_names(faces: Iterable[Json]) -> set[str]:
     return {name for numbers in faces if (name := english_name(numbers, _NAMES["postscript"])) is not None}
 
 
