@@ -9,7 +9,7 @@ import threading
 import time
 from collections.abc import Sequence
 from pathlib import Path
-from typing import ClassVar
+from typing import Any, ClassVar
 
 import pytest
 
@@ -686,7 +686,7 @@ class ScriptedChrome:
     def probe(self) -> tuple[Display, tuple[int, int]]:
         return DISPLAY, (816, 700)
 
-    def minimize_windows(self, tile: Tile) -> None:
+    def minimize_first_window(self, tile: Tile) -> None:
         pass
 
     def run_in_window(self, server: object, test: str, seconds: float, tile: Tile, **options: object) -> WindowRun:
@@ -718,6 +718,54 @@ def scripted_chrome(monkeypatch: pytest.MonkeyPatch) -> type[ScriptedChrome]:
     monkeypatch.setattr(wpt_chrome, "WptServer", contextlib.nullcontext)
     monkeypatch.setattr(wpt_chrome, "wait_for_seed", seeded)
     return Scripted
+
+
+class ScriptedBrowser:
+    """A stand-in for a Chrome's debugging port, whose windows are pages."""
+
+    def __init__(self, *pages: str) -> None:
+        self.pages = list(pages)
+        self.calls: list[str] = []
+
+    def call(self, method: str, **params: Any) -> dict[str, Any]:
+        match method:
+            case "Target.getTargets":
+                return {"targetInfos": [{"type": "page", "targetId": page} for page in self.pages]}
+            case "Target.closeTarget":
+                # Chrome may list a page that is gone by the time it is to close.
+                page = params["targetId"]
+                if page == "gone":
+                    self.pages.remove(page)
+                    raise wpt_chrome._RefusedError("No target with given id found")  # pyright: ignore[reportPrivateUsage]
+                if page != "stays":
+                    self.pages.remove(page)
+                self.calls.append(f"close {page}")
+                return {}
+            case "Target.attachToTarget":
+                return {"sessionId": params["targetId"]}
+            case _:
+                self.calls.append(f"{method} {params['session']} {params['origin']} {params['storageTypes']}")
+                return {}
+
+
+def test_a_test_starts_with_nothing_that_an_earlier_one_left(tmp_path: Path) -> None:
+    chrome = wpt_chrome.Chrome(Path("chrome"), tmp_path)
+    chrome._first_page = "first"  # pyright: ignore[reportPrivateUsage]
+    browser = ScriptedBrowser("gone", "first", "popup")
+
+    chrome._forget_tests(browser)  # pyright: ignore[reportPrivateUsage, reportArgumentType]
+
+    assert browser.pages == ["first"]
+    assert browser.calls == ["close popup", "Storage.clearDataForOrigin first * all"]
+
+
+def test_a_window_that_stays_open_fails_the_next_test(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(wpt_chrome, "_READ_SECONDS", 0.1)
+    chrome = wpt_chrome.Chrome(Path("chrome"), tmp_path)
+    chrome._first_page = "first"  # pyright: ignore[reportPrivateUsage]
+
+    with pytest.raises(wpt_chrome.ChromeError, match="windows of earlier tests did not close: 1"):
+        chrome._forget_tests(ScriptedBrowser("first", "stays"))  # pyright: ignore[reportPrivateUsage, reportArgumentType]
 
 
 def test_a_page_left_hanging_gives_the_next_test_a_new_chrome(

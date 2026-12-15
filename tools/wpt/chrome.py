@@ -27,7 +27,6 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from types import TracebackType
 from typing import Any, Self, cast
-from urllib.parse import urlsplit
 
 from websockets.exceptions import WebSocketException
 from websockets.sync.client import ClientConnection, connect
@@ -236,6 +235,7 @@ class Chrome:
         ]
         self._process: subprocess.Popen[bytes] | None = None
         self._browser_socket = ""
+        self._first_page = ""
         self.version = ""
 
     def __enter__(self) -> Self:
@@ -248,6 +248,7 @@ class Chrome:
             self._browser_socket = self._wait_for_socket()
             with self._connection() as browser:
                 self.version = str(browser.call("Browser.getVersion")["product"])
+                self._first_page = _wait_for_page(browser)
         except BaseException:
             self._process.kill()
             self._process.wait()
@@ -290,21 +291,43 @@ class Chrome:
         with socket:
             yield _Connection(socket)
 
-    def minimize_windows(self, tile: Tile) -> None:
-        """Give the windows that Chrome has open, such as the one that it starts with, a tile's size, and minimize them.
+    def minimize_first_window(self, tile: Tile) -> None:
+        """Give the window that Chrome starts with a tile's size, and minimize it.
 
         Chrome makes a new window at the size of the last one, and gives it its own size a moment later, so a test's
-        page would first see the size of the window that Chrome started with. And no such window must cover a test's:
+        page would first see the size of the window that Chrome started with. And that window must not cover a test's:
         Windows opens a window of a process in the background behind the windows in front.
         """
         with self._connection() as browser:
-            targets = cast(list[dict[str, Any]], browser.call("Target.getTargets")["targetInfos"])
-            for target in targets:
-                if target.get("type") == "page":
-                    window = browser.call("Browser.getWindowForTarget", targetId=target["targetId"])["windowId"]
-                    # A window that is maximized takes no bounds with the command that restores it.
-                    for bounds in ({"windowState": "normal"}, asdict(tile), {"windowState": "minimized"}):
-                        browser.call("Browser.setWindowBounds", windowId=window, bounds=bounds)
+            window = browser.call("Browser.getWindowForTarget", targetId=self._first_page)["windowId"]
+            # A window that is maximized takes no bounds with the command that restores it.
+            for bounds in ({"windowState": "normal"}, asdict(tile), {"windowState": "minimized"}):
+                browser.call("Browser.setWindowBounds", windowId=window, bounds=bounds)
+
+    def _forget_tests(self, browser: _Connection) -> None:
+        """Close the windows that earlier tests left open, and clear the cookies and storage of every site, third
+        parties' too, since each test in a Page has a Session of its own. The HTTP cache stays, as tests in Pages share
+        one.
+
+        Raises:
+            ChromeError: A window did not close within _READ_SECONDS, or Chrome did not clear the data.
+        """
+        deadline = time.monotonic() + _READ_SECONDS
+        while left := [page for page in _pages(browser) if page != self._first_page]:
+            if time.monotonic() >= deadline:
+                raise ChromeError(f"windows of earlier tests did not close: {len(left)}")
+            for page in left:
+                # Chrome may still list a page that is gone.
+                with contextlib.suppress(_RefusedError):
+                    browser.call("Target.closeTarget", targetId=page)
+            time.sleep(_POLL_SECONDS)
+        # No URL has the origin "*", which Chrome takes to mean every site.
+        browser.call(
+            "Storage.clearDataForOrigin",
+            session=_attach(browser, self._first_page),
+            origin="*",
+            storageTypes="all",
+        )
 
     def probe(self) -> tuple[Display, tuple[int, int]]:
         """Open a window with a test's contents, and return what its page sees of the display, and the window's size
@@ -346,6 +369,7 @@ class Chrome:
                 saw another display than `display`.
         """
         with self._connection() as browser:
+            self._forget_tests(browser)
             browser.call("Fetch.enable", patterns=[{"resourceType": "Document", "requestStage": "Request"}])
             target, request = _open(browser, server.url_for(test), tile)
             try:
@@ -445,7 +469,7 @@ class _Window:
     def put_at(self, tile: Tile) -> None:
         """Open the tests' windows at a tile from now on."""
         self._tile = tile
-        self.chrome.minimize_windows(tile)
+        self.chrome.minimize_first_window(tile)
 
     def run(
         self, server: WptServer, test: str, seconds: float, *, display: Display, emulate_focus: bool = True
@@ -477,7 +501,7 @@ class _Window:
             self.__exit__(None, None, None)
             self.chrome = self._next_chrome()
             self.chrome.__enter__()
-            self.chrome.minimize_windows(tile)
+            self.chrome.minimize_first_window(tile)
             self._spoiled = None
         run = self.chrome.run_in_window(server, test, seconds, tile, display=display, emulate_focus=emulate_focus)
         if run.hangs:
@@ -608,34 +632,32 @@ def _open(browser: _Connection, url: str, tile: Tile) -> tuple[str, str]:
     Raises:
         ChromeError: Chrome did not open the window, or did not ask for its page.
     """
-    target = _create_window(browser, url, tile)
+    target = str(browser.call("Target.createTarget", url=url, newWindow=True, **asdict(tile))["targetId"])
     request = _wait_for_request(browser, target)
-    if request is None:
-        # A service worker that an earlier test left may have answered for the page. Without it, Chrome asks the server.
-        origin = urlsplit(url)._replace(path="", query="", fragment="").geturl()
-        browser.call(
-            "Storage.clearDataForOrigin",
-            session=_attach(browser, target),
-            origin=origin,
-            storageTypes="service_workers",
-        )
-        with contextlib.suppress(ChromeError):
-            browser.call("Target.closeTarget", targetId=target)
-        target = _create_window(browser, url, tile)
-        request = _wait_for_request(browser, target)
     if request is None:
         raise ChromeError(f"Chrome did not ask for {url}")
     return target, request
 
 
-def _create_window(browser: _Connection, url: str, tile: Tile) -> str:
-    return str(browser.call("Target.createTarget", url=url, newWindow=True, **asdict(tile))["targetId"])
+def _pages(browser: _Connection) -> list[str]:
+    """The targets of the pages that are open, each test's own and any that it opened."""
+    targets = cast(list[dict[str, Any]], browser.call("Target.getTargets")["targetInfos"])
+    return [str(target["targetId"]) for target in targets if target.get("type") == "page"]
+
+
+def _wait_for_page(browser: _Connection) -> str:
+    """Wait for the page of the window that Chrome starts with, and return its target."""
+    deadline = time.monotonic() + _READ_SECONDS
+    while not (pages := _pages(browser)):
+        if time.monotonic() >= deadline:
+            raise ChromeError("Chrome opened no window")
+        time.sleep(_POLL_SECONDS)
+    return pages[0]
 
 
 def _wait_for_request(browser: _Connection, target: str) -> str | None:
     """Wait until the Fetch domain holds the request of a target's page, and return the request's ID, or None if the page
-    asks for nothing within _REQUEST_SECONDS. The requests of other pages, such as of a window that an earlier test left
-    open, go on."""
+    asks for nothing within _REQUEST_SECONDS. The requests of other pages go on."""
     deadline = time.monotonic() + _REQUEST_SECONDS
     while (request := browser.wait_for_event("Fetch.requestPaused", deadline)) is not None:
         if request["frameId"] == target:
