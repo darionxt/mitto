@@ -151,7 +151,7 @@ Chrome as shipped blocks a window that a page opens without a gesture, so a test
 
 ### A recording that ended early
 
-Start the same command again, with the same `--user-data-dirs`, if a recording ended early, as when the machine restarted or Chrome failed a test twice. It keeps the results that `N/results.jsonl` has and runs only the other tests, from new copies of the seed of that recording, so both halves have the same seed. A recording that has every result starts no Chrome. The command says how many results it kept and how many tests are left. It fails if Chrome's build, the seed or the display is not that of the results, or if they are of other tests or timeouts. A recording that ended before its first test started has a seed but no results to go on from, and the command fails too: delete the directory `N`, and keep the ones before it.
+Start the same command again, with the same `--user-data-dirs`, if a recording ended early, as when the machine restarted or Chrome failed a test twice. It keeps the results that `N/results.jsonl` has and runs only the other tests, from new copies of the seed of that recording, so both halves have the same seed. A recording that has every result starts no Chrome. The command says how many results it kept and how many tests are left. It fails if Chrome's build, the seed or the display is not that of the results, or if they are of other tests or timeouts. A recording that was killed can leave its server and its Chromes running. The next start finds their ports in use and fails, so end them first. A recording that ended before its first test started has a seed but no results to go on from, and the command fails too: delete the directory `N`, and keep the ones before it.
 
 ## In CI
 

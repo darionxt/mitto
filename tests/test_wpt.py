@@ -6,6 +6,7 @@ import contextlib
 import dataclasses
 import json
 import shutil
+import socket
 import threading
 import time
 from collections.abc import Sequence
@@ -16,6 +17,7 @@ import pytest
 
 from tools.wpt import __main__ as wpt_main
 from tools.wpt import chrome as wpt_chrome
+from tools.wpt import server as wpt_server
 from tools.wpt.check import SHORT_SECONDS, check, expected_timeouts, list_differences, run_tests
 from tools.wpt.chrome import ChromeError, Tile, WindowRun, cascade, record
 from tools.wpt.copying import copy_tests
@@ -50,7 +52,7 @@ from tools.wpt.results import (
     loads_results,
     result_from_record,
 )
-from tools.wpt.server import WptServer
+from tools.wpt.server import ServerError, WptServer
 from tools.wpt.tests import ListedTest, ListedTestsError, dumps_tests, loads_tests
 
 TEST = "dom/nodes/Node-textContent.html"
@@ -1084,6 +1086,20 @@ def test_a_file_that_is_no_recording_is_refused(tmp_path: Path, text: str) -> No
 
     with pytest.raises(ResultsError):
         RecordingFile(tmp_path / "results.jsonl").load()
+
+
+def test_nothing_starts_on_a_port_that_an_earlier_run_left_in_use(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(wpt_server, "_STOP_SECONDS", 0.1)
+    with socket.create_server(("127.0.0.1", 0)) as left:
+        port = left.getsockname()[1]
+        monkeypatch.setattr(wpt_server, "PORTS", {"http": [port]})
+
+        with pytest.raises(ServerError, match=rf"ports \[{port}\] are in use"):
+            WptServer(tmp_path / "results").start()
+        with pytest.raises(ChromeError, match=f"port {port} is in use"):
+            wpt_chrome.Chrome(Path("chrome"), tmp_path / "data", port=port).__enter__()
 
 
 def test_a_chrome_that_does_not_close_loses_no_result(scripted_chrome: type[ScriptedChrome], tmp_path: Path) -> None:

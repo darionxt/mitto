@@ -36,7 +36,7 @@ from tools.wpt.display import Display
 from tools.wpt.files import WPT_ROOT
 from tools.wpt.recording import Recording, RecordingFile
 from tools.wpt.results import TIMEOUT, ResultsError, RunResult, result_from_record
-from tools.wpt.server import HOST_RESOLVER_RULES, SPKI, WptServer
+from tools.wpt.server import HOST_RESOLVER_RULES, SPKI, WptServer, ports_in_use
 
 __all__ = [
     "CONTENTS",
@@ -261,6 +261,8 @@ class Chrome:
         self.version = ""
 
     def __enter__(self) -> Self:
+        if ports_in_use([self._port]):
+            raise ChromeError(f"port {self._port} is in use, such as by a Chrome of a recording that was killed")
         self._process = subprocess.Popen(
             [str(self._executable), *self._flags, "about:blank"],
             stdout=subprocess.DEVNULL,
