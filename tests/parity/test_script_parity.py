@@ -61,6 +61,14 @@ def test_a_pages_script_fingerprint_differs_from_the_baselines_only_by_the_known
         pytest.fail(f"{found}\n\nIf this is what you meant, write the list again: {_REGENERATE}", pytrace=False)
 
 
+@pytest.mark.usefixtures("page_program")
+def test_a_check_draws_a_machine_on_the_windows_of_the_baselines() -> None:
+    """Windows 11, whose fonts the fourth step measures, with no contrast theme, which would change each style."""
+    recording = script.record_script(load_script_baselines(BASELINES_DIRECTORY)[0])
+
+    assert (recording.machine.platform_version, recording.machine.contrast_theme) == ("19.0.0", "none")
+
+
 def test_the_list_is_written_the_way_the_command_writes_it() -> None:
     text = (BASELINES_DIRECTORY / SCRIPT_KNOWN_GAPS_FILE_NAME).read_text(encoding="utf-8")
 

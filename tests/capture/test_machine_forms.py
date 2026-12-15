@@ -29,10 +29,12 @@ from tools.capture.script_normal_form import (
     MEDIA_AGREEMENT,
     MEDIA_INTEGERS,
     MEDIA_KEYWORDS,
+    SNAPPED_WIDTHS,
     TIME_ZONE_OFFSETS,
     Computed,
     Getter,
     Place,
+    Styled,
     dumps_script_raw_record,
     script_normal_form,
 )
@@ -267,6 +269,9 @@ def windows_values() -> dict[Place, RecordValue]:
             "timeZoneName long": f"{date}, India Standard Time",
         }
         values.update({Computed(DATE_STRINGS, (day, name)): value for name, value in strings.items()})
+    # At a scale of 1.25: an <hr>'s borders of 1px, the medium width of 3px, and a table's spacing of 2px.
+    for name in SNAPPED_WIDTHS:
+        values[Styled(name)] = "0.8px" if name.startswith("border") else "1.6px" if "spacing" in name else "2.4px"
     return values
 
 
@@ -309,6 +314,12 @@ def test_a_value_as_chrome_on_windows_gives_it_a_page_has_its_form() -> None:
         (Computed(TIME_ZONE_OFFSETS), [301] * 12),
         (Computed(DATE_STRINGS, ("winter", "toLocaleDateString")), "15/01/2026"),
         (Computed(DATE_STRINGS, ("summer", "toString")), "Wed Jul 15 2026 08:00:00 GMT-0400"),
+        (Styled("border-top-width"), "medium"),
+        (Styled("border-top-width"), "1.6"),
+        (Styled("border-top-width"), "1.60px"),
+        (Styled("border-top-width"), 1.6),
+        (Styled("outline-width"), "-1px"),
+        (Styled("column-rule-width"), "0.2em"),
     ],
     ids=str,
 )
@@ -337,7 +348,7 @@ def test_the_raw_records_of_a_script_fingerprint_are_no_raw_recordings_of_the_wi
     (check,) = check_script_records(tmp_path)
 
     assert (recordings, sum(count.values for count in counts)) == (1, 1)
-    assert (check.raw_name, check.form_name, check.values) == ("script/page.raw.json", "script/page.json", 73)
+    assert (check.raw_name, check.form_name, check.values) == ("script/page.raw.json", "script/page.json", 86)
     assert check.passed
 
 
@@ -351,10 +362,10 @@ def test_a_script_fingerprint_whose_values_have_their_forms_passes_and_prints_no
 
     printed = capsys.readouterr().out
     assert "pass, 1 values in 1 raw recordings, and 1 raw records of a Script Fingerprint" in printed
-    assert "  script/page.raw.json: pass, 73 values" in printed
+    assert "  script/page.raw.json: pass, 86 values" in printed
     assert "    pass  screen.width: a whole number of device-independent pixels from 1, 1 values" in printed
-    assert "    pass  none of 24 values of the machine shows in script/page.json" in printed
-    for value in ("1536", "1371", "Asia/Calcutta", "India Standard Time", "330", "4294705152"):
+    assert "    pass  none of 27 values of the machine shows in script/page.json" in printed
+    for value in ("1536", "1371", "Asia/Calcutta", "India Standard Time", "330", "4294705152", "0.8px", "2.4px"):
         assert value not in printed
 
 
@@ -376,7 +387,7 @@ def test_a_value_of_a_script_fingerprint_without_its_form_fails_and_is_not_print
     assert main([str(tmp_path)]) == 1
 
     printed = capsys.readouterr().out
-    assert "  script/page.raw.json: FAIL, 73 values" in printed
+    assert "  script/page.raw.json: FAIL, 86 values" in printed
     assert "    FAIL  screen.colorDepth: 24, or 30 on a display with HDR, 1 of 1 values without it" in printed
     assert "31" not in printed
 

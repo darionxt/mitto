@@ -25,10 +25,12 @@ from tools.capture.script_normal_form import (
     MEDIA_AGREEMENT,
     MEDIA_INTEGERS,
     MEDIA_KEYWORDS,
+    SNAPPED_WIDTHS,
     TIME_ZONE_OFFSETS,
     Computed,
     Getter,
     Place,
+    Styled,
     machine_values,
 )
 from tools.parity.script_gaps import same_json
@@ -136,6 +138,8 @@ WORKED_OUT_IN_A_PAGE: Final = frozenset(
         ),
         # From the processor's model, which a Machine does not hold yet.
         Getter("navigator", "cpuPerformance"),
+        # From the scale, by Blink's style, which snaps them to device pixels, and which a Page does not yet.
+        *(Styled(name) for name in SNAPPED_WIDTHS),
     }
 )
 """The places of the machine whose value a Page works out by Chrome's own code from its start message, or cannot give
@@ -152,8 +156,9 @@ def machine_misses(
 
     Each comes with what Chrome gives there and what the Page gave, said without the value, since a Session draws a
     new Machine each time: "<machine>: the Machine's" and "<machine>: not the Machine's", or for a place that only a
-    form can judge, the form's description and "<machine>: not of that form". A getter that threw is left out, since
-    the Normal Form keeps it and the comparison shows it.
+    form can judge, the form's description and "<machine>: not of that form". A place with several values, such as a
+    property in each style that the probe read, comes once, at its first value that misses. A getter that threw is left
+    out, since the Normal Form keeps it and the comparison shows it.
 
     Args:
         record: What the probe gave in the Page, before its Normal Form.
@@ -161,14 +166,17 @@ def machine_misses(
         places: The places of the machine where the probe ran, such as those of a frame, whose own viewport is not the
             Machine's.
     """
+    missed: set[Place] = set()
     for place, value in machine_values(record, places):
-        if isinstance(value, list) and len(value) == 2 and value[0] == "throws":
+        if place in missed or (isinstance(value, list) and len(value) == 2 and value[0] == "throws"):
             continue
         read = PAGE_READS.get(place)
         if read is not None and place not in NOISED:
             if not same_json(value, read(machine)):
+                missed.add(place)
                 yield place, THE_MACHINES, NOT_THE_MACHINES
             continue
         form = SCRIPT_FORMS[place]
         if not form.fits(value):
+            missed.add(place)
             yield place, f"<machine>: {form.description}", "<machine>: not of that form"
