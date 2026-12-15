@@ -557,13 +557,13 @@ Since 2026-11-28 the native job of each Host is two jobs, so that `web-platform-
 | --- | --- | --- |
 | `Build on <runner>` | "What the push changes", when that runs | Restores the caches, builds the library and the Runtime and saves the caches, as above. Runs the three tests of the build directories: html5lib's tokenizer, Blink's media queries and html5lib's tree construction. Builds the wheel, and keeps three artifacts: `wheel-<runner>`, `notices-<runner>`, and `core-test-<runner>`, which holds the C test program |
 | `Native core on <runner>` | That build | Takes those artifacts, installs the wheel into a new environment, and runs the tests from it, the tests that run alone and the tests of Pages through the C API, with the installed library beside the C test program. Its last step is `Passed on <commit>` |
-| `web-platform-tests on <runner>` | That build, or on [a push that changes only the list](#a-push-that-changes-only-the-list-of-differences) that Host's reuse job | Installs the wheel and runs [web-platform-tests](wpt.md#in-ci) |
+| `web-platform-tests (M8) on <runner>` and `web-platform-tests (M9) on <runner>` | That build, or on [a push that changes only the list](#a-push-that-changes-only-the-list-of-differences) that Host's reuse job. On macOS M9's job waits for M8's to end, however it ends | Installs the wheel and runs [web-platform-tests](wpt.md#in-ci), those of M8's directories or those of M9's parts |
 
 On Linux and macOS the test job's check is one that `main` requires, so the test job runs only once the build has passed. When the build fails, is cancelled or is skipped, the test job is skipped under the expression in its name, and `Native core on <runner>` is not passed ([Which checks `main` requires](#which-checks-main-requires)). An artifact keeps no file modes, so the test job makes the C test program executable again.
 
 Before the split, in the full run 46126743220 of 2026-11-28, whose builds all came from the caches, each native job kept its wheel within a minute of starting. Its tests then took 27.5, 29 and 31.5 minutes on Linux, macOS and Windows, and `web-platform-tests` started only after them and took 13 to 15 minutes, so the run took 48 minutes. Now the tests and `web-platform-tests` run at once, and a run takes about as long as the longest build and tests, which have been Windows'.
 
-At its peak a run now holds two runners of a Host where it held one: on macOS the tests and `web-platform-tests`, beside the two Python jobs while those last. GitHub runs at most five of this account's macOS jobs at once.
+At its peak a run now holds two runners of a Host where it held one: on macOS the tests and `web-platform-tests`, beside the two Python jobs while those last. On Linux and Windows it holds three since M9's web-platform-tests have a job of their own. On macOS that job starts once M8's has ended, so the peak there stays two. GitHub runs at most five of this account's macOS jobs at once.
 
 ### Sanitizer builds and the fuzz target
 
