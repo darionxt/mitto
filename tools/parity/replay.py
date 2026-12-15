@@ -15,6 +15,9 @@ from mitto._page import Page
 from mitto._request import BodyOptions
 from tools.capture import (
     CASES,
+    CLICK_CASES,
+    CLICK_RUNS,
+    CLICKS_START_PATH,
     CLIENT_HINTS_PLAIN_HTTP_START_PATH,
     COOKIE_SET_PATH,
     CREDENTIALS_COOKIE_SET_PATH,
@@ -38,12 +41,19 @@ from tools.capture import (
     RUNS,
     SAME_SITE_HOST,
     START_PATH,
+    STYLE_CASES,
+    STYLE_CSS_MODULES_DONE_PATH,
+    STYLE_IMAGES_AND_FONTS_DONE_PATH,
+    STYLE_PAINT_WORKLETS_DONE_PATH,
+    STYLE_PRIORITY_PATH,
+    STYLE_RUNS,
+    STYLE_START_PATH,
     XSLT_FRAME_PATH,
     CaptureServer,
     Run,
 )
 
-_PATHS = {case.name: case.path for case in (*CASES, *DOCUMENT_CASES)}
+_PATHS = {case.name: case.path for case in (*CASES, *DOCUMENT_CASES, *STYLE_CASES, *CLICK_CASES)}
 _POST = "POST"
 _TEXT: BodyOptions = {"data": "text body"}
 _JSON: BodyOptions = {"json": {"json": "body"}}
@@ -114,19 +124,24 @@ class Replay:
         credentials: The credentials mode that the page's fetch() asked for, or nothing for the kind's own.
         mode: The mode that the page's fetch() asked for, or nothing for the kind's own.
         made_by_a_page: The issue that makes a Page make this request, for a case that only a page makes in a way that a
-            caller cannot say, such as a navigation that no user started. No check replays it until that issue
-            replays it through a Page and clears this.
-        through_page: Whether a Page makes the request, as the case's page made it: the Page opens at `page`, stays until
-            the server has had a request for `until`, if there is one, runs `page_script`, if there is one, and for a
-            navigation its document navigates until a navigation lands at `lands_at`.
+            caller cannot say, such as a navigation that no user started. No check replays it until that issue clears
+            this: replaying it through a Page, or making the Page do what its replay through a Page here asks.
+        through_page: Whether a Page makes the request, as the case's page made it: the Page opens at `page`, runs
+            `page_script`, if there is one, clicks as a user if `clicks_as_user` says so, stays until the server has had
+            a request for `until`, if there is one, and for a navigation its document navigates until a navigation lands
+            at `lands_at`.
         page_script: What the Page runs then, for a page whose own script stops at what a Page does not do yet: the step
             of that script that makes the request.
         lands_at: The case whose page the navigation ends at, for a hop of a redirect, or nothing for the case itself.
         clicks: The paths of the pages, in order, where the person recording clicked the page's "next" link: once the
             Page's document is at each, the Page clicks it, with no user's activation, once the page shows it.
+        clicks_as_user: Whether the Page clicks the "next" element of the page it opens at, once the page shows it, as
+            the clicker of a recording does: with the mouse, so that the click's user activation makes the navigation
+            that it starts, or the window that it opens, the user's.
         until: The path that the page's own script asks for last: the Page stays open until the server has had a request
             for it, by when every other request of the page has ended, so that closing the Page, or a navigation, cancels
-            none.
+            none. For a navigation, the path that the window it went in asks for last, in a window that the page opened,
+            where the Page's own document stays.
         settles: Whether the Page then stays until its document has navigated no further for a while, for a page whose
             own script navigates on once it has asked for the request, so that closing the Page cancels none of those
             navigations.
@@ -152,6 +167,7 @@ class Replay:
     page_script: str | None = None
     lands_at: str | None = None
     clicks: tuple[str, ...] = ()
+    clicks_as_user: bool = False
     until: str | None = None
     settles: bool = False
     shows_next: bool = False
@@ -519,6 +535,78 @@ def _document_replays() -> dict[str, Replay]:
     }
 
 
+def _style_replays() -> dict[str, Replay]:
+    """Return what produces each case of the style runs: a Page that lays its document out, as Chrome's did.
+
+    Only a Page makes each of them, once it asks for what an element's style names, loads a paint worklet or a CSS
+    module, or raises an image's priority when its layout finds the image in the viewport. Each names the issue that
+    makes a Page do so. A Page of the first page stays until the page says that the case's part is done, which each
+    part does by itself, so that an issue can clear its marks before another clears its own. A Page of the images'
+    page stays until the run's last request. The kind of a paint worklet's module and of a CSS module is the nearest
+    that a caller has, which only says that the request is no navigation: their makers add the Request Kinds that the
+    Baselines show.
+    """
+    done = STYLE_RUNS[0].done_path
+
+    def style(kind: RequestKind, made_by: int, until: str, host: str | None = None) -> Replay:
+        return Replay(kind, host=host, page=STYLE_START_PATH, made_by_a_page=made_by, through_page=True, until=until)
+
+    images = (
+        "style_background_image",
+        "style_list_style_image",
+        "style_border_image",
+        "style_mask_image",
+        "style_cursor_image",
+        "style_content_image",
+        "style_image_inline",
+        "style_image_not_rendered",
+    )
+    images_and_fonts = STYLE_IMAGES_AND_FONTS_DONE_PATH
+    paint_worklets = STYLE_PAINT_WORKLETS_DONE_PATH
+    css_modules = STYLE_CSS_MODULES_DONE_PATH
+    priority = Replay(RequestKind.IMAGE, page=STYLE_PRIORITY_PATH, made_by_a_page=735, through_page=True, until=done)
+    return {
+        **{name: style(RequestKind.IMAGE, 724, images_and_fonts) for name in images},
+        "style_image_cross_site": style(RequestKind.IMAGE, 724, images_and_fonts, CROSS_SITE_HOST),
+        "style_font": style(RequestKind.FONT, 724, images_and_fonts),
+        "style_font_unused": style(RequestKind.FONT, 724, images_and_fonts),
+        "paint_worklet": style(RequestKind.MODULE, 724, paint_worklets),
+        "paint_worklet_import": style(RequestKind.MODULE, 724, paint_worklets),
+        "paint_worklet_cross_site": style(RequestKind.MODULE, 724, paint_worklets, CROSS_SITE_HOST),
+        "css_module": style(RequestKind.STYLE, 723, css_modules),
+        "css_module_cross_site": style(RequestKind.STYLE, 723, css_modules, CROSS_SITE_HOST),
+        "priority_image_in_viewport": priority,
+        "priority_image_below": priority,
+    }
+
+
+def _click_replays() -> dict[str, Replay]:
+    """Return what produces each case of the clicks runs: a Page that clicks as the person recording did, with the
+    user's activation that only a click gives, which the issue that makes a Page do so adds."""
+    return {
+        "user_link": Replay(
+            RequestKind.NAVIGATION, page=CLICKS_START_PATH, made_by_a_page=739, through_page=True, clicks_as_user=True
+        ),
+        "user_form": Replay(
+            RequestKind.NAVIGATION,
+            _POST,
+            page=_PATHS["user_link"],
+            made_by_a_page=739,
+            through_page=True,
+            clicks_as_user=True,
+        ),
+        # The window that the click opens asks for the run's last path, and closes.
+        "user_window_open": Replay(
+            RequestKind.NAVIGATION,
+            page=_PATHS["user_form"],
+            made_by_a_page=739,
+            through_page=True,
+            clicks_as_user=True,
+            until=CLICK_RUNS[0].done_path,
+        ),
+    }
+
+
 REPLAYS = {
     RequestKind.NAVIGATION.value: Replay(RequestKind.NAVIGATION),
     RequestKind.FETCH.value: Replay(RequestKind.FETCH),
@@ -566,6 +654,8 @@ REPLAYS = {
     "proxy_navigation": Replay(RequestKind.NAVIGATION),
     **_client_hints_replays(),
     **_document_replays(),
+    **_style_replays(),
+    **_click_replays(),
 }
 """How to replay each Recording Case, by its name."""
 
@@ -579,7 +669,11 @@ _PROTOCOLS = {
 }
 """The protocol of what comes in by each route."""
 
-_RUNS = {(case.name, _PROTOCOLS[run.route]): run for run in (*RUNS, *DOCUMENT_RUNS) for case in run.cases}
+_RUNS = {
+    (case.name, _PROTOCOLS[run.route]): run
+    for run in (*RUNS, *DOCUMENT_RUNS, *STYLE_RUNS, *CLICK_RUNS)
+    for case in run.cases
+}
 
 _PROXIED_ROUTES = frozenset({PROXIED_HTTP1, PROXIED_HTTP2})
 
@@ -651,9 +745,9 @@ def through_page(case: str) -> bool:
 
 
 def _replay_through_page(session: Session, server: CaptureServer, run: Run, case: str, steps: Replay) -> None:
-    """Open a Page at the case's page and let its document navigate as the case's page did, with no user's activation,
-    until a navigation lands where the case's ends, or for a request that is no navigation, until the page's script that
-    makes it has settled.
+    """Open a Page at the case's page and let its document navigate as the case's page did, with no user's activation
+    but a click as a user's where the case's page had one, until a navigation lands where the case's ends, or for a
+    request that is no navigation, until the page's script that makes it has settled.
 
     Raises:
         RequestError: A navigation failed, or another took its place.
@@ -663,13 +757,16 @@ def _replay_through_page(session: Session, server: CaptureServer, run: Run, case
     page_url = server.url(run.route, host=steps.page_host or run.host, path=steps.page)
     lands_at = _PATHS[steps.lands_at or case]
     with session._open_page(page_url, timeout=_PAGE_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
-        if steps.until is not None:
-            _wait_for_request(server, run, steps.until)
         if steps.page_script is not None:
             page.evaluate(steps.page_script, timeout=_PAGE_TIMEOUT_SECONDS)
+        if steps.clicks_as_user:
+            _click_as_user(page)
+        if steps.until is not None:
+            _wait_for_request(server, run, steps.until)
         if steps.shows_next:
             page.evaluate(_NEXT_SHOWN, timeout=_PAGE_TIMEOUT_SECONDS)
-        if steps.kind is not RequestKind.NAVIGATION:
+        # A navigation in a window that the page opened leaves the Page's own document where it is.
+        if steps.kind is not RequestKind.NAVIGATION or steps.until is not None:
             if steps.settles:
                 _settle(page)
             return
@@ -683,6 +780,16 @@ def _replay_through_page(session: Session, server: CaptureServer, run: Run, case
                 break
         # The case's page navigates on, as the pages of Chrome's run did.
         _settle(page)
+
+
+def _click_as_user(page: Page) -> None:
+    """Click the page's "next" element once the page shows it, with the mouse, as the clicker of a recording does.
+
+    Raises:
+        NotImplementedError: Always, until a Page can click as a user. No check replays a case that needs it before,
+            since each such case names the issue that makes a Page do so.
+    """
+    raise NotImplementedError(f"a Page cannot click as a user yet, so {page!r} stays where it is")
 
 
 def _settle(page: Page) -> None:

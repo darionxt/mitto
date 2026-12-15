@@ -413,6 +413,12 @@ Before these, on 2026-11-13, two whole sessions with the installed Chrome 157.0.
 
 Only `sec-ch-ua` and `User-Agent`, with [the values above](#what-differs-from-chrome-157), and `module_text`, which Chrome 155 refuses. Each of the three files has 89 cases, all with `User-Agent` and all but seven with `sec-ch-ua`. That is 267 fields of `User-Agent` and 246 of `sec-ch-ua` per Chrome Release, and three fewer of each for Chrome 155, whose `module_text` has neither. The seven without are the preflight and what a worker asks for: the scripts of the classic worker and the module worker, `importScripts()`, the `fetch()` of the classic worker and of the worker from a `blob:` URL, and the classic worker's `EventSource`. Everything else is the same in all three, `order` included.
 
+### Style and clicks
+
+`tests/baselines/RELEASE/style` and `tests/baselines/RELEASE/clicks` hold [the cases of style](capture.md#style) and [those of clicks](capture.md#clicks). No Chrome Release has them yet, and the sessions that first record them write here how they went. A session records them with no step of its own, after the documents: `record.ps1` takes their runs from `runs.json` as it takes the others, and the server's clicker clicks their pages as a mouse does, through the `Input` domain ([capture.md](capture.md#record-a-client)). The window that the last click opens closes itself once it has asked for the run's last path, so the script closes Chrome's one window, as after any run.
+
+[Check and commit](#check-and-commit) takes them as it takes `documents`: compare each file of `style` and `clicks` between the two sessions, search them for anything personal with the others, and copy the normal forms in the session's `style` and `clicks` directories to `tests/baselines/RELEASE/style/` and `tests/baselines/RELEASE/clicks/`. The wire's Parity Checks read them beside `cases` and `documents`, and skip each case until [a Page makes it](parity.md#what-only-a-page-makes-of-style-and-clicks).
+
 ### What differs between Chrome Releases
 
 Only `sec-ch-ua` and `User-Agent`, with [the values above](#what-differs-from-chrome-157).
