@@ -14,6 +14,7 @@ from tools.capture.input_driver import (
     WINDOW_SIZE,
     WINDOWS_INPUT_SETTINGS,
     chrome_flags,
+    keep_us_layout,
     main,
     origin_of,
     physical,
@@ -22,7 +23,7 @@ from tools.capture.input_driver import (
     unusual_input_settings,
     window_change,
 )
-from tools.capture.input_gestures import Button, Move, Press, Step
+from tools.capture.input_gestures import Button, Key, Move, Press, Step
 from tools.capture.input_page import INPUT_CASES
 from tools.capture.probe import RecordValue
 
@@ -56,20 +57,106 @@ def test_the_moves_of_the_calibration_say_where_the_viewport_lies() -> None:
     assert origin_of({"events": []}) is None
 
 
-_SENT: list[Step] = [Move(0, 100, 50), Move(0.008, 99.5, 50), Press(0.3, Button.LEFT, True)]
+type _Seen = tuple[float, float] | str
 
 
-def test_a_recording_is_fit_when_the_page_saw_each_report_of_the_mouse() -> None:
-    form: dict[str, RecordValue] = {"events": [{"type": "keydown"}], "samples": [[100, 50, 0], [99.5, 50, 0]]}
-    assert problems(form, _SENT) == []
+def _record(*seen: _Seen) -> dict[str, RecordValue]:
+    """A record of the mouse's reports, each a place, with the other events between them."""
+    events: list[RecordValue] = []
+    for item in seen:
+        if isinstance(item, str):
+            events.append({"type": item, "listener": "window"})
+        else:
+            point: list[RecordValue] = [*item, 0, 0, 0, 0, 0, 0]
+            events.append({"type": "pointerrawupdate", "listener": "window", "coalesced": [point]})
+    return {"events": events}
 
 
-def test_a_recording_is_unfit_if_the_page_missed_a_report_or_an_input_method_composed() -> None:
-    form: dict[str, RecordValue] = {"events": [{"type": "compositionstart"}], "samples": [[100, 50, 0]]}
-    assert problems(form, _SENT) == [
-        "an input method composed the typing",
-        "the page saw 1 reports of the mouse for 2 sent, or others",
+_DOWN = Press(0.3, Button.LEFT, True)
+_UP = Press(0.4, Button.LEFT, False)
+
+
+def test_a_recording_is_fit_when_the_page_saw_each_move_and_the_first_one_twice() -> None:
+    sent: list[Step] = [Move(0, 100, 50), Move(0.008, 97, 50), _DOWN, _UP]
+    assert problems(_record((100, 50), (100, 50), (97, 50), "mousedown", "mouseup"), sent) == []
+    # Once only, one missing, one that was not sent, and one after the last.
+    assert problems(_record((100, 50), (97, 50), "mousedown", "mouseup"), sent) == [
+        "after 1 reports of the mouse, (97.0, 50.0) came where (100.0, 50.0) was due"
     ]
+    assert problems(_record((100, 50), (100, 50), "mousedown", "mouseup"), sent) == [
+        "after 2 reports of the mouse, a press came where (97.0, 50.0) was due"
+    ]
+    assert problems(_record((100, 50), (100, 50), (97, 50), (97, 50), "mousedown", "mouseup"), sent) == [
+        "after 3 reports of the mouse, (97.0, 50.0) came where a press was due"
+    ]
+    assert problems(_record((100, 50), (100, 50), (97, 50), "mousedown", "mouseup", (97, 50), (97, 50)), sent) == [
+        "after 4 reports of the mouse, (97.0, 50.0) came where nothing was due"
+    ]
+    assert problems(_record((100, 50), (100, 50), (97, 50), "mousedown"), sent) == [
+        "after 3 reports of the mouse, nothing came where a release was due"
+    ]
+
+
+def test_chrome_drops_a_move_within_a_css_pixel_unless_a_button_is_down() -> None:
+    plain: list[Step] = [Move(0, 100, 50), Move(0.1, 99.5, 50), Move(0.2, 99, 50), Move(0.3, 98.5, 50.5)]
+    # 99 lies in the pixel of 99.5, and 98.5 in another.
+    assert problems(_record((100, 50), (100, 50), (99.5, 50), (98.5, 50.5)), plain) == []
+    assert problems(_record((100, 50), (100, 50), (99.5, 50), (99, 50), (98.5, 50.5)), plain) == [
+        "after 3 reports of the mouse, (99.0, 50.0) came where (98.5, 50.5) was due"
+    ]
+    held: list[Step] = [Move(0, 100, 50), _DOWN, Move(0.35, 100.5, 50), Move(0.36, 101, 50), _UP, Move(0.5, 101.5, 50)]
+    # The last one is not in the pixel of the last move with no button down, 100, though the mouse was in it.
+    seen: list[_Seen] = [(100, 50), (100, 50), "mousedown", (100.5, 50), (101, 50), "mouseup", (101.5, 50)]
+    assert problems(_record(*seen), held) == []
+
+
+def test_a_press_or_a_release_may_have_the_mouse_s_place_reported_once_more() -> None:
+    sent: list[Step] = [Move(0, 99.5, 50), Move(0.008, 99, 50), _DOWN, _UP, Move(0.5, 98.5, 50), Move(0.6, 98, 50)]
+    start: list[_Seen] = [(99.5, 50), (99.5, 50), "mousedown"]
+    assert problems(_record(*start, "mouseup", (98.5, 50)), sent) == []
+    assert problems(_record(*start, (99, 50), "mouseup", (99, 50), (98.5, 50)), sent) == []
+    # Not at the place of the last report, which is not the mouse's own.
+    assert problems(_record(*start, (99.5, 50), "mouseup", (98.5, 50)), sent) == [
+        "after 2 reports of the mouse, (99.5, 50.0) came where a release was due"
+    ]
+
+
+def test_a_recording_is_unfit_if_the_typing_was_composed() -> None:
+    sent: list[Step] = [Move(0, 100, 50), Key(0.5, "a", True)]
+    assert problems(_record((100, 50), (100, 50), "keydown", "compositionstart"), sent) == [
+        "the typing came as composition, not as keys: the keyboard layout changed"
+    ]
+
+
+class _Window:
+    """A desktop with one window, whose layout is another one, or the US one if it takes that."""
+
+    def __init__(self, us: bool, takes: bool) -> None:
+        self.us = us
+        self.takes = takes
+        self.asked = 0
+
+    def has_us_layout(self, window: int) -> bool:
+        return self.us
+
+    def use_us_layout(self, window: int, seconds: float = 0) -> bool:
+        self.asked += 1
+        self.us = self.takes
+        return self.us
+
+    def typing_state(self, window: int) -> str:
+        return "a layout"
+
+
+def test_the_us_layout_is_asked_for_again_once_the_field_has_the_focus() -> None:
+    kept = _Window(us=True, takes=False)
+    keep_us_layout(kept, 1)
+    assert kept.asked == 0
+    again = _Window(us=False, takes=True)
+    keep_us_layout(again, 1)
+    assert again.asked == 1
+    with pytest.raises(RuntimeError, match="the keyboard layout changed"):
+        keep_us_layout(_Window(us=False, takes=False), 1)
 
 
 def test_a_drag_is_fit_when_the_page_saw_each_report_until_it_started() -> None:
@@ -81,20 +168,17 @@ def test_a_drag_is_fit_when_the_page_saw_each_report_until_it_started() -> None:
         Move(0.316, 115, 50),
         Press(0.5, Button.LEFT, False),
     ]
-
-    def form(*samples: list[RecordValue]) -> dict[str, RecordValue]:
-        return {"events": [{"type": "dragstart"}], "samples": list[RecordValue](samples)}
-
-    assert problems(form([100, 50, 0], [105, 50, 1]), sent) == []
-    assert problems(form([100, 50, 0], [105, 50, 1], [110, 50, 1]), sent) == []
-    # Nothing of the drag's own, a report missing in between, and the same with no drag.
-    assert problems(form([100, 50, 0]), sent) == ["the page saw 1 reports of the mouse for 2 sent, or others"]
-    assert problems(form([100, 50, 0], [110, 50, 1]), sent) == [
-        "the page saw 2 reports of the mouse for 2 sent, or others"
+    start: list[_Seen] = [(100, 50), (100, 50), "mousedown", (105, 50)]
+    assert problems(_record(*start, "dragstart"), sent) == []
+    assert problems(_record(*start, (110, 50), "dragstart", (115, 50)), sent) == []
+    # A report missing in between, one of the drag's way, and the same with no drag.
+    assert problems(_record(*start, (115, 50), "dragstart"), sent) == [
+        "after 3 reports of the mouse, (115.0, 50.0) came where (110.0, 50.0) was due"
     ]
-    assert problems({"events": [], "samples": [[100, 50, 0], [105, 50, 1]]}, sent) == [
-        "the page saw 2 reports of the mouse for 4 sent, or others"
+    assert problems(_record(*start, "dragstart", (110, 50)), sent) == [
+        "after 3 reports of the mouse, (110.0, 50.0) came where nothing was due"
     ]
+    assert problems(_record(*start), sent) == ["after 3 reports of the mouse, nothing came where (110.0, 50.0) was due"]
 
 
 def test_a_window_that_chrome_still_laid_out_is_named_by_what_changed() -> None:

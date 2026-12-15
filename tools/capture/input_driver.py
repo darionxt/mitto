@@ -15,6 +15,7 @@ docs/capture.md, "Recording Cases of input", says what each case does, and docs/
 import argparse
 import json
 import logging
+import math
 import subprocess
 import sys
 import time
@@ -37,7 +38,9 @@ __all__ = [
     "WINDOW_SIZE",
     "ChromeStuckError",
     "Desktop",
+    "Typing",
     "chrome_flags",
+    "keep_us_layout",
     "main",
     "origin_of",
     "physical",
@@ -81,12 +84,16 @@ _WINDOW_KEYS: Final = (
 )
 _LATE: Final = 0.001
 _STALLED: Final = 0.05
-_ATTEMPTS: Final = 3
+_ATTEMPTS: Final = 6
 _READY_SECONDS: Final = 60.0
 _RECORD_SECONDS: Final = 30.0
 _CLOSE_SECONDS: Final = 60.0
 _SEED_SECONDS: Final = 360.0
 _REST_SECONDS: Final = 0.5
+# The layout is looked at this long before the first key, which comes 0.35 seconds after the click's release, and asked
+# for again for this long.
+_BEFORE_KEYS_SECONDS: Final = 0.25
+_LAYOUT_SECONDS: Final = 0.1
 _DESCRIPTION: Final = "Record the Recording Cases of input with SendInput, on Windows' desktop."
 
 
@@ -131,33 +138,110 @@ def origin_of(record: dict[str, RecordValue]) -> tuple[float, float] | None:
     return next(iter(offsets)) if len(offsets) == 1 else None
 
 
-def problems(form: dict[str, RecordValue], seen: Sequence[Step]) -> list[str]:
-    """What makes a recording unfit to be a Baseline: what the page saw of the mouse differs from what was sent, or an
-    input method composed the typing."""
+def problems(record: Mapping[str, RecordValue], seen: Sequence[Step]) -> list[str]:
+    """What makes a recording unfit to be a Baseline: the typing came as composition, not as keys, or the page's reports
+    of the mouse are not the ones that Chrome on Windows gives for what was sent.
+
+    Those are the moves, in order, except that:
+
+    - Chrome drops a move with no button down that stays in the whole CSS pixel of the last such move
+      (RenderWidgetHostViewAura::OnMouseEvent in content/browser/renderer_host/render_widget_host_view_aura.cc). Only
+      a display scale above 1 has moves that small.
+    - The first report comes twice, since Chrome tells the page's view that the mouse entered it beside the move itself
+      (WindowEventDispatcher::PreDispatchMouseEvent in ui/aura/window_event_dispatcher.cc), and a page gets both as
+      moves.
+    - Right after a press or a release, Windows may report the mouse's place once more, though it has not moved since. The
+      form keeps whether it did.
+    - Once a drag starts, Chrome reports the drag's own events instead, and the mouse's place at most once more, after
+      the release. It starts where a frame finds the mouse far enough from the press, so how many moves came before it
+      is the run's, but at least one does.
+    """
     found: list[str] = []
-    events = form.get("events")
-    for event in events if isinstance(events, list) else []:
-        kind = event.get("type") if isinstance(event, dict) else None
-        if isinstance(kind, str) and kind.startswith("composition"):
-            found.append("an input method composed the typing")
-            break
-    sent = [[move.x, move.y] for move in seen if isinstance(move, Move)]
-    samples = form.get("samples")
-    reported = [sample[:2] for sample in samples if isinstance(sample, list)] if isinstance(samples, list) else []
-    expected = sent
-    if _has_event(form, "dragstart"):
-        # Once a drag starts, Chrome cancels the pointer and reports no more moves, only the drag's own events.
-        press = next((index for index, step in enumerate(seen) if isinstance(step, Press)), len(seen))
-        before = sum(isinstance(step, Move) for step in seen[:press])
-        expected = sent[: max(len(reported), before + 1)]
-    if reported != expected:
-        found.append(f"the page saw {len(reported)} reports of the mouse for {len(expected)} sent, or others")
+    entries = _window_entries(record)
+    if any(str(entry.get("type")).startswith("composition") for entry in entries):
+        found.append("the typing came as composition, not as keys: the keyboard layout changed")
+    if wrong := _wrong_report(_seen_mouse(entries), seen):
+        found.append(wrong)
     return found
 
 
-def _has_event(form: Mapping[str, RecordValue], kind: str) -> bool:
-    events = form.get("events")
-    return isinstance(events, list) and any(isinstance(event, dict) and event.get("type") == kind for event in events)
+_MARKS: Final = {"mousedown": "a press", "mouseup": "a release", "dragstart": "a drag"}
+
+
+def _window_entries(record: Mapping[str, RecordValue]) -> list[dict[str, RecordValue]]:
+    events = record.get("events")
+    return [
+        event
+        for event in (events if isinstance(events, list) else [])
+        if isinstance(event, dict) and event.get("listener") == "window"
+    ]
+
+
+def _seen_mouse(entries: Iterable[dict[str, RecordValue]]) -> list[tuple[float, float] | str]:
+    """The places that the mouse reported, with the presses, the releases and the start of a drag between them."""
+    seen: list[tuple[float, float] | str] = []
+    for entry in entries:
+        kind = entry.get("type")
+        if isinstance(kind, str) and kind in _MARKS:
+            seen.append(_MARKS[kind])
+        points = entry.get("coalesced")
+        # A pointerrawupdate's coalesced events are the reports it stands for.
+        for point in points if kind == "pointerrawupdate" and isinstance(points, list) else []:
+            match point:
+                case [int() | float() as x, int() | float() as y, *_]:
+                    seen.append((float(x), float(y)))
+                case _:
+                    pass
+    return seen
+
+
+def _wrong_report(got: Sequence[tuple[float, float] | str], steps: Sequence[Step]) -> str:
+    """The first report of the mouse that was not due, or a due one that did not come, or nothing. problems says which
+    are due."""
+    index = 0
+    held = False
+    place: tuple[float, float] | None = None
+    last_plain: tuple[int, int] | None = None
+
+    def wrong(due: object) -> str:
+        reports = sum(not isinstance(item, str) for item in got[:index])
+        came = got[index] if index < len(got) else "nothing"
+        return f"after {reports} reports of the mouse, {came} came where {due} was due"
+
+    for step in steps:
+        dragging = index < len(got) and got[index] == "a drag"
+        match step:
+            case Move():
+                first = place is None
+                place = (float(step.x), float(step.y))
+                if dragging:
+                    continue
+                pixel = (math.floor(step.x), math.floor(step.y))
+                if not held:
+                    if pixel == last_plain:
+                        continue
+                    last_plain = pixel
+                for _ in range(2 if first else 1):
+                    if list(got[index : index + 1]) != [place]:
+                        return wrong(place)
+                    index += 1
+            case Press():
+                held = step.down
+                if dragging:
+                    # No mouseup comes after a drag.
+                    index += 1
+                else:
+                    due = "a press" if held else "a release"
+                    if list(got[index : index + 1]) != [due]:
+                        return wrong(due)
+                    index += 1
+                if list(got[index : index + 1]) == [place]:
+                    index += 1
+                    if not held and place is not None:
+                        last_plain = (math.floor(place[0]), math.floor(place[1]))
+            case _:
+                pass
+    return "" if index == len(got) else wrong("nothing")
 
 
 def window_change(before: Mapping[str, RecordValue], now: RecordValue) -> str:
@@ -173,7 +257,15 @@ class ChromeStuckError(RuntimeError):
     """Chrome did not close, so that no other start of it can begin."""
 
 
-class Desktop(Protocol):
+class Typing(Protocol):
+    """What the driver asks of the keyboard layouts of a window on Windows' desktop."""
+
+    def use_us_layout(self, window: int, seconds: float = ...) -> bool: ...
+    def has_us_layout(self, window: int) -> bool: ...
+    def typing_state(self, window: int) -> str: ...
+
+
+class Desktop(Typing, Protocol):
     """What the driver does on Windows' desktop."""
 
     def move(self, x: int, y: int) -> None: ...
@@ -183,7 +275,6 @@ class Desktop(Protocol):
     def key(self, name: str, down: bool) -> None: ...
     def window_of(self, process_id: int, title: str) -> int | None: ...
     def foreground(self, window: int) -> bool: ...
-    def use_us_layout(self, window: int) -> bool: ...
     def close(self, process_id: int) -> None: ...
     def screen(self) -> tuple[int, int]: ...
     def settings(self) -> dict[str, object]: ...
@@ -200,6 +291,22 @@ class _Place:
     scale: float
     viewport: tuple[float, float]
     ready: dict[str, RecordValue]
+
+
+def keep_us_layout(desktop: Typing, window: int) -> None:
+    """Check that the US layout still takes a window's typing, now that the click has put the focus in the field, and ask
+    for it once more if it does not. The log says what took it.
+
+    Raises:
+        RuntimeError: Another layout takes it.
+    """
+    logging.info("Before the first key: %s", desktop.typing_state(window))
+    if desktop.has_us_layout(window):
+        return
+    taken = desktop.use_us_layout(window, _LAYOUT_SECONDS)
+    logging.info("Asked for the US layout again: %s", desktop.typing_state(window))
+    if not taken:
+        raise RuntimeError("the keyboard layout changed once the field had the focus")
 
 
 class _Driver:
@@ -275,9 +382,13 @@ class _Driver:
                 layout = Layout.from_ready(ready)
                 steps = plan(case.name, layout)
                 window = self._front(process, case)
-                if any(isinstance(step, Key) for step in steps) and not self._desktop.use_us_layout(window):
+                if case.typing and not self._desktop.use_us_layout(window):
                     return ["Chrome's window did not take the US layout"]
-                late = self._play(steps, place.origin, place.scale)
+                if case.typing:
+                    logging.info("After the switch: %s", self._desktop.typing_state(window))
+                late = self._play(steps, place.origin, place.scale, lambda: keep_us_layout(self._desktop, window))
+                if case.typing:
+                    logging.info("After the last key: %s", self._desktop.typing_state(window))
                 record = self._record(server, case)
             finally:
                 self._close(process)
@@ -288,7 +399,7 @@ class _Driver:
         unfit.write_text(json.dumps(raw, ensure_ascii=False), encoding="utf-8")
         seen = inside(steps, layout.viewport)
         form = input_normal_form(record)
-        found = problems(form, seen)
+        found = problems(record, seen)
         if changed := window_change(ready, record.get("window")):
             found.append(f"Chrome's window or display changed during it: {changed}")
         if late > _LATE:
@@ -332,8 +443,15 @@ class _Driver:
             raise RuntimeError(f"the window of {case.name} did not come to the front")
         return found[-1]
 
-    def _play(self, steps: Sequence[Step], origin: tuple[float, float], scale: float) -> float:
-        """Send each step at its time. Returns how late the latest came."""
+    def _play(
+        self,
+        steps: Sequence[Step],
+        origin: tuple[float, float],
+        scale: float,
+        before_keys: Callable[[], None] | None = None,
+    ) -> float:
+        """Send each step at its time, with a call of before_keys a moment before the first key. Returns how late the
+        latest came."""
         first, *rest = steps
         if not isinstance(first, Move):
             raise ValueError("a case starts with a move")
@@ -343,6 +461,10 @@ class _Driver:
         latest = 0.0
         for step in rest:
             due = start + step.at
+            if isinstance(step, Key) and before_keys is not None:
+                _sleep_until(due - _BEFORE_KEYS_SECONDS)
+                before_keys()
+                before_keys = None
             _sleep_until(due)
             latest = max(latest, time.perf_counter() - due)
             match step:
@@ -452,6 +574,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             raise RuntimeError("SendInput needs Windows")
         from tools.capture.input_desktop import WindowsDesktop
 
+        # The capture server's threads would otherwise hold a step up for as long as Python's 5 ms.
+        sys.setswitchinterval(0.0005)
         with WindowsDesktop() as desktop:
             _run(_Driver(desktop, args, out), desktop, _cases(args.cases), result)
     except Exception as error:

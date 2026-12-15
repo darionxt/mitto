@@ -42,6 +42,10 @@ _FAMILIES = (_MOVES, _SCROLLS, _DRAGS)
 _BOUNDARIES = frozenset(
     {"pointerover", "pointerout", "pointerenter", "pointerleave", "mouseover", "mouseout", "mouseenter", "mouseleave"}
 )
+# A drag starts where a frame finds the mouse far enough from the press, so the moves before it end there too.
+_UNSETTLED = _BOUNDARIES | {"dragstart"}
+# PointerEvents whose places are whole numbers, as a MouseEvent's are.
+_WHOLE_POINTER_EVENTS = frozenset({"click", "auxclick", "contextmenu"})
 _PLACES = ("client", "page", "offset", "layer")
 _SCROLLED_PLACES = ("page", "offset", "layer")
 _MACHINE_FIELDS = ("screen", "movement")
@@ -69,9 +73,11 @@ def input_normal_form(record: Mapping[str, RecordValue]) -> dict[str, RecordValu
     samples = _samples(entries)
     return {
         "events": _formed(entry for entry in entries if entry["type"] != _RAW_UPDATE),
-        "samples": cast(list[RecordValue], samples),
+        "samples": _formed_samples(entries),
         "checks": {
             "screen_follows_client": _screen_follows_client(entries),
+            "page_follows_scroll": _page_follows_scroll(entries),
+            "scroll_goes_one_way": _scroll_goes_one_way(entries),
             "moves_carry_samples": bool(samples) and _move_points(entries) == samples,
         },
         "end": end,
@@ -104,6 +110,23 @@ def _samples(entries: Iterable[Entry]) -> list[list[RecordValue]]:
     return samples
 
 
+def _formed_samples(entries: Iterable[Entry]) -> list[RecordValue]:
+    """The samples, with those between a press and the start of the drag it makes written as one <run>: how many come
+    depends on the frame that finds the mouse far enough from the press."""
+    samples: list[RecordValue] = []
+    pressed = 0
+    for entry in entries:
+        if not _on_window(entry):
+            continue
+        if entry["type"] == "mousedown":
+            pressed = len(samples)
+        elif entry["type"] == "dragstart":
+            samples[pressed:] = [RUN_PLACEHOLDER]
+        else:
+            samples.extend(cast(list[RecordValue], _samples([entry])))
+    return samples
+
+
 def _move_points(entries: Iterable[Entry]) -> list[list[RecordValue]]:
     points: list[list[RecordValue]] = []
     for entry in entries:
@@ -123,18 +146,19 @@ def _pair(value: RecordValue) -> tuple[float, float] | None:
 def _screen_follows_client(entries: Iterable[Entry]) -> bool:
     """Whether every event's place on the screen is its place in the viewport moved by one offset.
 
-    A PointerEvent's places are fractions, so it must be that offset exactly; another MouseEvent's are whole numbers,
-    each rounded down, so it may be the offset rounded down or one more. An event at 0, 0 on both, as a drag's
-    pointercancel is, has no place.
+    A PointerEvent's places are fractions, but for a click's, so it must be that offset exactly; another MouseEvent's are
+    whole numbers, each rounded down, so it may be the offset rounded down or one more. An event at 0, 0 on both, as a
+    drag's pointercancel is, has no place. While a drag goes on, Chrome may send an event with its two places from
+    different moments, so those are left out.
     """
     exact: set[tuple[float, float]] = set()
     whole: list[tuple[float, float]] = []
     for entry in entries:
         client, screen = _pair(entry.get("client")), _pair(entry.get("screen"))
-        if client is None or screen is None or client == screen == (0, 0):
+        if client is None or screen is None or client == screen == (0, 0) or entry["type"] in _DRAGS:
             continue
         offset = (round(screen[0] - client[0], 4), round(screen[1] - client[1], 4))
-        if entry.get("class") == "PointerEvent":
+        if _has_fractions(entry):
             exact.add(offset)
         else:
             whole.append(offset)
@@ -146,6 +170,49 @@ def _screen_follows_client(entries: Iterable[Entry]) -> bool:
     else:
         low = (min(x for x, _ in whole), min(y for _, y in whole))
     return all(low[0] <= x <= low[0] + 1 and low[1] <= y <= low[1] + 1 for x, y in whole)
+
+
+def _has_fractions(entry: Entry) -> bool:
+    return entry.get("class") == "PointerEvent" and entry["type"] not in _WHOLE_POINTER_EVENTS
+
+
+def _scroll(entry: Entry) -> float | None:
+    state = entry.get("state")
+    scroll = state.get("scrollY") if isinstance(state, dict) else None
+    return float(scroll) if isinstance(scroll, int | float) and not isinstance(scroll, bool) else None
+
+
+def _page_follows_scroll(entries: Iterable[Entry]) -> bool:
+    """Whether every event's place on the page is its place in the viewport moved by how far the page has scrolled, the
+    ones that the form hides too; rounded down where the event's places are whole numbers."""
+    for entry in entries:
+        client, page, scroll = _pair(entry.get("client")), _pair(entry.get("page")), _scroll(entry)
+        if client is None or page is None or scroll is None:
+            continue
+        y = client[1] + scroll
+        if page != (client[0], y if _has_fractions(entry) else math.floor(y)):
+            return False
+    return True
+
+
+def _scroll_goes_one_way(entries: Iterable[Entry]) -> bool:
+    """Whether the page's scroll, until each scrollend, only ever goes on in one direction, so that each place that the
+    form hides lies between the ones before and after it."""
+    last: float | None = None
+    direction = 0
+    for entry in entries:
+        scroll = _scroll(entry)
+        if scroll is None or not _on_window(entry):
+            continue
+        if last is not None and scroll != last:
+            step = 1 if scroll > last else -1
+            if direction not in (0, step):
+                return False
+            direction = step
+        last = scroll
+        if entry["type"] == "scrollend":
+            direction = 0
+    return True
 
 
 def _family(entry: Entry) -> frozenset[str] | None:
@@ -167,7 +234,8 @@ def _formed(entries: Iterable[Entry]) -> list[RecordValue]:
             if entry["type"] in _BOUNDARIES:
                 # Where the mouse was as it crossed into an element is where the frame found it.
                 _put(entry, _PLACES, RUN_PLACEHOLDER)
-            elif scrolling:
+            elif scrolling or entry["type"] == "wheel":
+                # A wheel event that starts to scroll the page may come after the scroll's first frame.
                 _hide_scrolled(entry)
             formed.append(entry)
             index += 1
@@ -190,7 +258,7 @@ def _stretch(
     """Write a stretch of events that come once a frame as the last of each kind in it, in the order they first came.
 
     The stretch is settled if what follows it shows that the frames have caught up with the input: moves followed by
-    any event but a crossing into an element, or scrolling followed by scrollend. A drag's events keep coming while the
+    any event but a crossing into an element or a drag's start, or scrolling followed by scrollend. A drag's events keep coming while the
     mouse rests, so they never settle. The places of a stretch that has not settled are hidden, and so is what they
     changed: how far the page has scrolled, and the selection, if it changed from the page's state before the stretch.
     """
@@ -198,7 +266,7 @@ def _stretch(
     for entry in entries:
         last[tuple(entry.get(key) for key in ("type", "target", "listener", "phase"))] = entry
     if family is _MOVES:
-        settled = following is None or following["type"] not in _BOUNDARIES
+        settled = following is None or following["type"] not in _UNSETTLED
     elif family is _SCROLLS:
         settled = following is not None and following["type"] == "scrollend"
     else:
@@ -256,8 +324,11 @@ def _put_state(entry: Entry, key: str) -> None:
 
 
 def _hide_scrolled(entry: Entry) -> None:
-    # While the page scrolls smoothly, how far it has got is where the frame found it.
-    _put(entry, _SCROLLED_PLACES, RUN_PLACEHOLDER)
+    # While the page scrolls smoothly, how far it has got is where the frame found it. It only scrolls up and down.
+    for key in _SCROLLED_PLACES:
+        place = entry.get(key)
+        if isinstance(place, list) and len(place) == 2:
+            entry[key] = [place[0], RUN_PLACEHOLDER]
     _put_state(entry, "scrollY")
 
 

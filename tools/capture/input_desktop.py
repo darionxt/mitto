@@ -34,10 +34,23 @@ if sys.platform == "win32":
     _user32 = ctypes.WinDLL("user32", use_last_error=True)
     _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     _winmm = ctypes.WinDLL("winmm")
+    _imm32 = ctypes.WinDLL("imm32")
+    _imm32.ImmGetDefaultIMEWnd.argtypes = [wintypes.HWND]
+    _imm32.ImmGetDefaultIMEWnd.restype = wintypes.HWND
     _user32.LoadKeyboardLayoutW.restype = ctypes.c_void_p
     _user32.GetKeyboardLayout.restype = ctypes.c_void_p
     _user32.UnloadKeyboardLayout.argtypes = [ctypes.c_void_p]
     _user32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+    _user32.SendMessageTimeoutW.argtypes = [
+        wintypes.HWND,
+        wintypes.UINT,
+        wintypes.WPARAM,
+        wintypes.LPARAM,
+        wintypes.UINT,
+        wintypes.UINT,
+        ctypes.POINTER(ctypes.c_size_t),
+    ]
+    _user32.SendMessageTimeoutW.restype = ctypes.c_ssize_t
     _user32.GetForegroundWindow.restype = wintypes.HWND
     _WindowsCallback = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 
@@ -83,6 +96,9 @@ if sys.platform == "win32":
     _ALT_SCAN_CODE: Final = 0x38
     _WM_CLOSE: Final = 0x0010
     _WM_INPUTLANGCHANGEREQUEST: Final = 0x0050
+    _WM_IME_CONTROL: Final = 0x0283
+    _IMC_GETOPENSTATUS: Final = 0x0005
+    _SMTO_ABORTIFHUNG: Final = 0x0002
     _SW_RESTORE: Final = 9
     _PER_MONITOR_AWARE_V2: Final = -4
     _HIGHEST_PRIORITY: Final = 2
@@ -272,18 +288,33 @@ if sys.platform == "win32":
             self._us_layout = handle
             self._loaded = 0 if had else handle
 
-        def use_us_layout(self, window: int) -> bool:
-            """Switch a window to the US layout, and say whether it took it."""
+        def use_us_layout(self, window: int, seconds: float = 2.0) -> bool:
+            """Switch a window to the US layout, and say whether it took it in that time."""
             if not self._us_layout:
                 return False
             if not self._earlier_layout:
                 self._earlier_layout = _layout_of(window)
             _user32.PostMessageW(window, _WM_INPUTLANGCHANGEREQUEST, 0, self._us_layout)
-            for _ in range(20):
-                if _layout_of(window) == _US_LAYOUT:
-                    return True
-                time.sleep(0.1)
-            return False
+            deadline = time.perf_counter() + seconds
+            while _layout_of(window) != _US_LAYOUT:
+                if time.perf_counter() > deadline:
+                    return False
+                time.sleep(0.01)
+            return True
+
+        def has_us_layout(self, window: int) -> bool:
+            return _layout_of(window) == _US_LAYOUT
+
+        def typing_state(self, window: int) -> str:
+            """What would take a window's typing now, for the driver's log, which stays on the machine: the window's
+            keyboard layout, and whether an input method is open on it."""
+            opened = ctypes.c_size_t(0)
+            ime = _imm32.ImmGetDefaultIMEWnd(window)
+            answered = ime and _user32.SendMessageTimeoutW(
+                ime, _WM_IME_CONTROL, _IMC_GETOPENSTATUS, 0, _SMTO_ABORTIFHUNG, 50, ctypes.byref(opened)
+            )
+            method = ("open" if opened.value else "closed") if answered else "not known"
+            return f"layout {_layout_of(window):08x}, input method {method}"
 
         def unload_us_layout(self) -> None:
             """Give the window in front its earlier layout back, if the switch reached it, and unload the US layout if

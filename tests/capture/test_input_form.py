@@ -205,9 +205,17 @@ def test_the_page_s_state_shows_where_it_changed() -> None:
     assert form["end"] == _state(focus="#button", activation=[True, True])
 
 
+_CHECKS = {
+    "screen_follows_client": True,
+    "page_follows_scroll": True,
+    "scroll_goes_one_way": True,
+    "moves_carry_samples": True,
+}
+
+
 def test_the_checks_hold_for_chrome_s_places() -> None:
     form = input_normal_form(_click([2, 1, 2], _ONE_OFFSET))
-    assert form["checks"] == {"screen_follows_client": True, "moves_carry_samples": True}
+    assert form["checks"] == _CHECKS
 
 
 def test_a_screen_that_does_not_follow_the_viewport_fails_its_check() -> None:
@@ -215,7 +223,7 @@ def test_a_screen_that_does_not_follow_the_viewport_fails_its_check() -> None:
     events = record["events"]
     assert isinstance(events, list)
     events.append(_event("pointermove", 100, 100, _ANOTHER_OFFSET, pointer=True))
-    assert input_normal_form(record)["checks"] == {"screen_follows_client": False, "moves_carry_samples": True}
+    assert input_normal_form(record)["checks"] == {**_CHECKS, "screen_follows_client": False}
 
 
 def test_moves_that_lose_a_report_fail_their_check() -> None:
@@ -225,14 +233,18 @@ def test_moves_that_lose_a_report_fail_their_check() -> None:
     moves = [event for event in events if isinstance(event, dict) and "coalesced" in event]
     moves = [event for event in moves if event["type"] == "pointermove"]
     moves[1]["coalesced"] = []
-    assert input_normal_form(record)["checks"] == {"screen_follows_client": True, "moves_carry_samples": False}
+    assert input_normal_form(record)["checks"] == {**_CHECKS, "moves_carry_samples": False}
 
 
 def test_mouse_events_alone_can_show_that_the_screen_follows_the_viewport() -> None:
     x, y = _SAMPLES[-1]
     record = _record([_event("mousemove", x, y, _ONE_OFFSET), _event("click", x, y, _ONE_OFFSET)])
-    assert input_normal_form(record)["checks"] == {"screen_follows_client": True, "moves_carry_samples": False}
-    assert input_normal_form(_record([]))["checks"] == {"screen_follows_client": False, "moves_carry_samples": False}
+    assert input_normal_form(record)["checks"] == {**_CHECKS, "moves_carry_samples": False}
+    assert input_normal_form(_record([]))["checks"] == {
+        **_CHECKS,
+        "screen_follows_client": False,
+        "moves_carry_samples": False,
+    }
 
 
 def _document(kind: str, state: Entry) -> Entry:
@@ -259,13 +271,55 @@ def test_while_the_page_scrolls_how_far_it_has_got_is_hidden() -> None:
     another = input_normal_form(_wheel([[30, 80], [110, 170, 190], [260, 300]], _ANOTHER_OFFSET))
     assert one == another
     wheels = _window(one, "wheel")
-    assert [wheel["page"] for wheel in wheels] == [[850, 260], "<run>", "<run>"]
-    assert [wheel["offset"] for wheel in wheels] == [[850, 260], "<run>", "<run>"]
+    # The first one too, since it may come after the scroll's first frame.
+    assert [wheel["page"] for wheel in wheels] == [[850, "<run>"]] * 3
+    assert [wheel["offset"] for wheel in wheels] == [[850, "<run>"]] * 3
+    assert wheels[0]["state"] == _state(scrollY="<run>")
     first, *_, last = _window(one, "scroll")
-    assert first["state"] == _state(scrollY="<run>")
+    assert "state" not in first
     # The scrolling that scrollend follows has ended where the input took it.
     assert last["state"] == _state(scrollY=300)
     assert "state" not in _window(one, "scrollend")[0]
+
+
+def test_the_places_that_the_form_hides_while_the_page_scrolls_are_checked() -> None:
+    assert input_normal_form(_wheel([[20, 60], [90.5, 100]], _ONE_OFFSET))["checks"] == {
+        **_CHECKS,
+        "moves_carry_samples": False,
+    }
+    back = input_normal_form(_wheel([[20, 60], [50, 100]], _ONE_OFFSET))["checks"]
+    assert isinstance(back, dict)
+    assert back["scroll_goes_one_way"] is False
+    record = _wheel([[20, 60.5], [90, 100]], _ONE_OFFSET)
+    events = record["events"]
+    assert isinstance(events, list)
+    wheel = [event for event in events if isinstance(event, dict) and event["type"] == "wheel"][1]
+    wheel["page"] = [850, 260]
+    checks = input_normal_form(record)["checks"]
+    assert isinstance(checks, dict)
+    assert checks["page_follows_scroll"] is False
+
+
+def test_where_a_drag_started_and_how_many_reports_came_before_it_are_hidden() -> None:
+    def record(*places: float) -> Entry:
+        def report(kind: str, x: float, buttons: int) -> Entry:
+            point: list[RecordValue] = [x, 330, x + _ONE_OFFSET[0], 330 + _ONE_OFFSET[1], 1, 0, buttons, 0]
+            event = _event(kind, x, 330, _ONE_OFFSET, pointer=True)
+            event.update({"coalesced": [point], "buttons": buttons})
+            return event
+
+        events = [report("pointerrawupdate", 123, 0), report("pointermove", 123, 0)]
+        events.append(_event("mousedown", 123, 330, _ONE_OFFSET))
+        for x in places:
+            events += [report("pointerrawupdate", x, 1), report("pointermove", x, 1)]
+        events.append(_event("dragstart", 123, 330, _ONE_OFFSET))
+        events += [report("pointerrawupdate", 530, 0), report("pointermove", 530, 0)]
+        return _record(events)
+
+    one, another = input_normal_form(record(124, 125)), input_normal_form(record(124, 125, 125.5))
+    assert one == another
+    assert one["samples"] == [[123, 330, 0], "<run>", [530, 330, 0]]
+    assert [move["client"] for move in _window(one, "pointermove")] == [[123, 330], "<run>", [530, 330]]
 
 
 def test_a_drag_never_settles() -> None:
