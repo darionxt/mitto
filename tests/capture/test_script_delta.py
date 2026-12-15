@@ -7,7 +7,7 @@ from collections.abc import Callable
 
 import pytest
 
-from tools.capture.probe import RecordValue, read_record
+from tools.capture.probe import FORMAT, STYLE, RecordValue, read_record
 from tools.capture.script_delta import (
     differs_from,
     dumps_script_delta,
@@ -204,6 +204,28 @@ def test_each_item_is_a_line_of_its_own(page: _Record) -> None:
     ]
 
 
+def test_a_delta_of_a_record_of_the_fourth_step_comes_back_with_its_format(page: _Record) -> None:
+    style = f"{STYLE}<p>, where it differs from <div>"
+
+    def with_style(declarations: dict[str, RecordValue]) -> Callable[[_Record], None]:
+        def change(form: _Record) -> None:
+            values = form["values"]
+            assert isinstance(values, dict)
+            form["format"] = FORMAT
+            values[style] = {"value": declarations}
+
+        return change
+
+    first = changed(page, with_style({"display": "block"}))
+    form = changed(page, with_style({"display": "block", "margin-top": "16px"}))
+
+    delta = read_script_delta(dumps_script_delta(script_delta(first, form, "page")))
+
+    assert delta["format"] == FORMAT
+    assert delta["values"] == {style: {"value": {"display": "block", "margin-top": "16px"}}}
+    assert canonical(with_script_delta(first, delta)) == canonical(form)
+
+
 def test_it_names_the_case_it_differs_from(page: _Record) -> None:
     assert differs_from(read_script_delta(dumps_script_delta(script_delta(page, page, "page")))) == "page"
 
@@ -222,6 +244,7 @@ def test_a_delta_of_another_first_case_is_refused(page: _Record) -> None:
         "[]",
         '{"format": 1, "objects": [], "values": {}, "reports": []}',
         '{"format": 1, "differs from": "page", "objects": [], "values": {}}',
+        '{"format": 3, "differs from": "page", "objects": [], "gone": [], "values": {}}',
     ],
 )
 def test_what_is_no_delta_is_refused(text: str) -> None:
