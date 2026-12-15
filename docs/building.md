@@ -313,6 +313,12 @@ The library still holds only the few items of ICU's data that its own code reads
 
 `runtime_args.gn` also gives ICU's build its stub data and the copy of the data file in the build directory, which `args.gn` turns off for the library. V8's `mksnapshot` runs during the build, links ICU and reads ICU's data from the file next to it, as in Chromium's own builds, and the stub gives it the symbol that ICU looks up its data by. The library defines that symbol itself (`//mitto:icu_data`). On macOS and Windows the linker then leaves the stub out of the library, but on Linux Chromium's build links a shared library with `--whole-archive`, so every object of ICU's static library goes into it, the stub's too, and the two clash. That is why a Runtime build directory does not build the library.
 
+### The fonts' numbers
+
+[`native/fonts/data`](../native/fonts/data) holds the numbers that a Page will measure text with, as text, one folder for each version of Windows ([persona.md](persona.md#the-fonts)). [`native/fonts/make_font_data.py`](../native/fonts/make_font_data.py) packs a folder into one binary table, which the Page program is to hold as it holds ICU's data, and reads where it lies, with nothing to parse or copy when a Page starts. No build target runs it yet. Windows 11's table is 6.2 MB, and 1.7 MB compressed, as in a wheel.
+
+A list that two faces share is in the table once, and so is each table of kerning classes. The script's docstring and its `FACE` give the order of the numbers, and `VERSION` changes with that order. `tests/fonts/test_font_data.py` packs the committed numbers, reads the table back and compares it with the text.
+
 ### The Page program stands alone
 
 `mitto_page` links V8, ICU's code and the parts of `//base` it uses, and not the library. The library exports only its C API, and V8's API is C++, so the program could only reach V8 through the library if the library exported it, with its own copy of libc++ and everything else that Chromium builds. The library would also grow by all of V8 for every caller who never opens a Page. The cost is that the two each hold their own copy of the code they share, such as `//base` and ICU's code.
@@ -1063,7 +1069,7 @@ The repositories keep every tag and commit they fetch. Delete `$MITTO_WORKSPACE/
 
 ### The files mitto ports
 
-Some of mitto is ported from Chromium rather than built from it: code that the source export leaves out, such as Blink's and the browser process's, and code whose build target brings in too much, such as the network service's. Each file in `native/` and `src/mitto/` that ports code or copies values names each file they come from, by its path in Chromium's `src`, on a line of its own beside its prose: `// Upstream: services/network/sec_header_helpers.cc` in C++, and `# Upstream: <path>` in Python and GN. Code from a project inside the tree, such as `third_party/rapidhash`, gets the line too. A file that only calls Chromium's code, the way Chrome does, names nothing. A test checks that every file whose comments say it is ported, or a port, has such a line, and that every line that is meant as one is in this form. CI has no checkout, so the test does not check the paths.
+Some of mitto is ported from Chromium rather than built from it: code that the source export leaves out, such as Blink's and the browser process's, and code whose build target brings in too much, such as the network service's. Each file in `native/`, `src/mitto/` and `tools/fonts/` that ports code or copies values names each file they come from, by its path in Chromium's `src`, on a line of its own beside its prose: `// Upstream: services/network/sec_header_helpers.cc` in C++, and `# Upstream: <path>` in Python and GN. Code from a project inside the tree, such as `third_party/rapidhash`, gets the line too. A file that only calls Chromium's code, the way Chrome does, names nothing. A test checks that every file whose comments say it is ported, or a port, has such a line, and that every line that is meant as one is in this form. CI has no checkout, so the test does not check the paths.
 
 ```bash
 export MITTO_WORKSPACE=/absolute/path/to/mitto-workspace
