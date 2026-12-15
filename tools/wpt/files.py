@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-__all__ = ["CHROME_FILE", "DIFFERENCES_FILE", "TESTS_FILE", "WPT_DIRECTORY", "WPT_ROOT"]
+__all__ = ["CHROME_FILE", "DIFFERENCES_FILE", "DISPLAY_FILE", "TESTS_FILE", "WPT_DIRECTORY", "WPT_ROOT"]
 
 WPT_DIRECTORY = Path(__file__).parents[2] / "tests" / "wpt"
 
@@ -14,6 +14,9 @@ TESTS_FILE = WPT_DIRECTORY / "tests.json"
 
 CHROME_FILE = WPT_DIRECTORY / "chrome.json"
 """Chrome's results for them, which a recording on the Windows machine writes."""
+
+DISPLAY_FILE = WPT_DIRECTORY / "display.json"
+"""What the recording's pages saw of the display, which it writes beside Chrome's results."""
 
 DIFFERENCES_FILE = WPT_DIRECTORY / "differences.json"
 """Where a Page's results differ from Chrome's: the list that a run holds the Page to."""

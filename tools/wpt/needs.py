@@ -30,11 +30,18 @@ _SCANNED = {
     "websocket": re.compile(r"\bnew WebSocket\b|\bWebSocketStream\b|\bWebTransport\b"),
     "graphics": re.compile(r"getContext\(|OffscreenCanvas|createImageBitmap|WebGL"),
     "media": re.compile(
-        r"<video|<audio|createElement\(\s*['\"](?:video|audio)|\.play\(\)|MediaSource\b|AudioContext|"
-        r"getUserMedia|RTCPeerConnection|MediaRecorder"
+        r"createElement\(\s*['\"](?:video|audio)|\bnew Audio\(|MediaSource\b|AudioContext|getUserMedia|"
+        r"RTCPeerConnection|MediaRecorder"
     ),
     "webcrypto": re.compile(r"crypto\.subtle"),
 }
+
+_MEDIA_ELEMENT = re.compile(r"<(?:video|audio)\b", re.IGNORECASE)
+"""A media element in a page's own markup. Only there: in a script, `<video` is mostly markup that a test writes as
+data, such as editing's, and an animation's `play()` is no media's."""
+
+_SCRIPT_ELEMENT = re.compile(r"<script\b.*?</script\s*>", re.IGNORECASE | re.DOTALL)
+_MARKUP = (".html", ".htm", ".xhtml", ".xht", ".svg")
 
 _SCRIPT_SRC = re.compile(r"<script[^>]*\bsrc\s*=\s*['\"]?([^'\" >]+)", re.IGNORECASE)
 
@@ -56,7 +63,11 @@ def needs_of(root: Path, source: str, scripts: Iterable[str], testdriver: bool) 
             parts.append(_read(root / local))
     whole = "\n".join(parts)
     found = [TESTDRIVER] if testdriver else []
-    return found + [need for need, pattern in _SCANNED.items() if pattern.search(whole)]
+    markup = _SCRIPT_ELEMENT.sub("", text) if source.endswith(_MARKUP) else ""
+    for need, pattern in _SCANNED.items():
+        if pattern.search(whole) or (need == "media" and _MEDIA_ELEMENT.search(markup)):
+            found.append(need)
+    return found
 
 
 def _local_script(src: str, source: str) -> str | None:
