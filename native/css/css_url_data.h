@@ -1,0 +1,124 @@
+// (C) 1999-2003 Lars Knoll (knoll@kde.org)
+// Copyright (C) 2004, 2005, 2006, 2008, 2012 Apple Inc. All rights reserved.
+// Copyright (C) 2004, 2005, 2006, 2008 Apple Inc. All rights reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
+// What a <url> holds: the URL as written and as resolved, and the request
+// modifiers after it.
+// https://drafts.csswg.org/css-values-5/#urls
+//
+// Known Gap: it does not keep the referrer of the style sheet that holds it,
+// which Blink sends with the fetch; nothing here fetches.
+//
+// Upstream: third_party/blink/renderer/core/css/css_url_data.h
+// Upstream: third_party/blink/renderer/core/css/css_url_data.cc
+
+#ifndef MITTO_CSS_CSS_URL_DATA_H_
+#define MITTO_CSS_CSS_URL_DATA_H_
+
+#include <optional>
+#include <string>
+#include <string_view>
+
+#include "mitto/css/css_value_id.h"
+#include "url/gurl.h"
+
+namespace mitto {
+
+// https://drafts.csswg.org/css-values-5/#request-url-modifiers
+struct CssUrlRequestModifiers {
+  enum class CrossOrigin {
+    kNotSet,
+    kAnonymous,
+    kUseCredentials,
+  };
+
+  CssUrlRequestModifiers();
+  CssUrlRequestModifiers(const CssUrlRequestModifiers&);
+  CssUrlRequestModifiers& operator=(const CssUrlRequestModifiers&);
+  ~CssUrlRequestModifiers();
+
+  bool operator==(const CssUrlRequestModifiers&) const = default;
+
+  bool IsEmpty() const {
+    return cross_origin == CrossOrigin::kNotSet && !integrity &&
+           !referrer_policy;
+  }
+  // Appends each modifier after a space, as url() holds them.
+  void AppendCssText(std::u16string& append_to) const;
+
+  CrossOrigin cross_origin = CrossOrigin::kNotSet;
+  std::optional<std::u16string> integrity;
+  // The policy's keyword.
+  std::optional<CssValueId> referrer_policy;
+};
+
+class CssUrlData {
+ public:
+  // `resolved_url` is what `unresolved_url` resolved to, which may have failed.
+  CssUrlData(std::u16string unresolved_url,
+             GURL resolved_url,
+             bool is_from_origin_clean_style_sheet,
+             CssUrlRequestModifiers modifiers);
+  CssUrlData(const CssUrlData&);
+  CssUrlData& operator=(const CssUrlData&);
+  CssUrlData(CssUrlData&&);
+  CssUrlData& operator=(CssUrlData&&);
+  ~CssUrlData();
+
+  bool operator==(const CssUrlData& other) const;
+
+  const std::u16string& UnresolvedUrl() const { return unresolved_url_; }
+  const GURL& ResolvedUrl() const { return resolved_url_; }
+  // The 'local url flag', which a URL of a fragment alone has: it stays
+  // relative. https://drafts.csswg.org/css-values/#local-urls
+  bool IsLocal() const { return is_local_; }
+  bool IsFromOriginCleanStyleSheet() const {
+    return is_from_origin_clean_style_sheet_;
+  }
+  // Whether the URL as written held both a newline and a "<", which the fetch
+  // of one blocks.
+  bool IsPotentiallyDanglingMarkup() const;
+  const CssUrlRequestModifiers& Modifiers() const { return modifiers_; }
+
+  // A copy for a computed value: resolved against `base_url` again, in the
+  // encoding of that name unless it is empty, and written that way, but for a
+  // local URL and for one that could be dangling markup, which must stay
+  // recognizable as such.
+  CssUrlData MakeResolved(const GURL& base_url,
+                          std::string_view encoding) const;
+
+  std::u16string CssText() const;
+
+ private:
+  std::u16string unresolved_url_;
+  GURL resolved_url_;
+  bool is_local_;
+  bool is_from_origin_clean_style_sheet_;
+  CssUrlRequestModifiers modifiers_;
+};
+
+// `url` resolved against `base_url`, with its query in the encoding of that
+// name unless it is empty. One that does not resolve is not valid, and holds
+// what the canonicalizer made of it, as Blink's KURL does.
+GURL ResolveCssUrl(const GURL& base_url,
+                   std::u16string_view url,
+                   std::string_view encoding);
+
+}  // namespace mitto
+
+#endif  // MITTO_CSS_CSS_URL_DATA_H_

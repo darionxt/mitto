@@ -1,0 +1,129 @@
+// Copyright 2017 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// What the parsers of CSS values share, by Blink's names.
+//
+// Upstream: third_party/blink/renderer/core/css/properties/css_parsing_utils.h
+// Upstream: third_party/blink/renderer/core/css/properties/css_parsing_utils.cc
+
+#ifndef MITTO_CSS_CSS_PARSING_UTILS_H_
+#define MITTO_CSS_CSS_PARSING_UTILS_H_
+
+#include <string_view>
+#include <vector>
+
+#include "base/memory/scoped_refptr.h"
+#include "base/strings/string_util.h"
+#include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/css/css_identifier_value.h"
+#include "mitto/css/css_parser_context.h"
+#include "mitto/css/css_parser_local_context.h"
+#include "mitto/css/css_property_id.h"
+#include "mitto/css/css_property_value.h"
+#include "mitto/css/css_token.h"
+#include "mitto/css/css_token_stream.h"
+#include "mitto/css/css_value.h"
+#include "mitto/css/css_value_id.h"
+
+namespace mitto::css_parsing_utils {
+
+// Whether a shorthand's value left the longhand out, so that it has its
+// initial value.
+enum class IsImplicitProperty { kNotImplicit, kImplicit };
+
+// https://drafts.csswg.org/css-values-4/#css-wide-keywords
+bool IsCssWideKeyword(CssValueId id,
+                      const bindings::RuntimeFeatureSet& features);
+bool IsCssWideKeyword(std::u16string_view keyword,
+                      const bindings::RuntimeFeatureSet& features);
+// `default`, which no custom ident may be either.
+bool IsDefaultKeyword(std::u16string_view keyword);
+
+// Whether the token starts a call of an author's function, such as `--f(`.
+bool IsDashedFunctionName(const CssToken& token);
+
+// Whether the token is the identifier `ident`, in any case, or the delimiter
+// `c`. The ConsumeIf... ones consume it with the whitespace after it if so.
+inline bool AtIdent(const CssToken& token, std::string_view ident) {
+  return token.type == CssTokenType::kIdent &&
+         base::EqualsCaseInsensitiveASCII(token.value, ident);
+}
+inline bool ConsumeIfIdent(CssTokenStream& stream, std::string_view ident) {
+  if (!AtIdent(stream.Peek(), ident)) {
+    return false;
+  }
+  stream.ConsumeIncludingWhitespace();
+  return true;
+}
+inline bool AtDelimiter(const CssToken& token, char32_t c) {
+  return token.type == CssTokenType::kDelimiter && token.delimiter == c;
+}
+inline bool ConsumeIfDelimiter(CssTokenStream& stream, char32_t c) {
+  if (!AtDelimiter(stream.Peek(), c)) {
+    return false;
+  }
+  stream.ConsumeIncludingWhitespace();
+  return true;
+}
+
+// Consumes an <any-value>, up to the first token that cannot be in one:
+// https://drafts.csswg.org/css-syntax-3/#typedef-any-value
+void ConsumeAnyValue(CssTokenStream& stream);
+
+// Each of these consumes what it returns with the whitespace after it, or
+// returns null and leaves the stream where it was.
+scoped_refptr<const CssIdentifierValue> ConsumeIdent(CssTokenStream& stream);
+// Takes only the keywords `allowed`.
+template <CssValueId... allowed>
+scoped_refptr<const CssIdentifierValue> ConsumeIdent(CssTokenStream& stream) {
+  const CssValueId id = stream.Peek().type == CssTokenType::kIdent
+                            ? stream.Peek().Id()
+                            : CssValueId::kInvalid;
+  return ((id == allowed) || ...) ? ConsumeIdent(stream) : nullptr;
+}
+scoped_refptr<const CssIdentifierValue> ConsumeFontTechIdent(
+    CssTokenStream& stream);
+scoped_refptr<const CssIdentifierValue> ConsumeFontFormatIdent(
+    CssTokenStream& stream);
+scoped_refptr<const CssValue> ConsumeCssWideKeyword(
+    CssTokenStream& stream,
+    const CssParserContext& context);
+
+// Whether Chrome loads a font that a src descriptor says has this tech() or
+// format().
+bool IsSupportedKeywordTech(CssValueId keyword,
+                            const bindings::RuntimeFeatureSet& features);
+bool IsSupportedKeywordFormat(CssValueId keyword);
+
+// Consumes whitespace and then `!important` with the whitespace after it, if
+// that is next and allowed, and returns whether it was.
+bool MaybeConsumeImportant(CssTokenStream& stream,
+                           bool allow_important_annotation);
+
+// Parses the value of one property that is no shorthand, or returns null and
+// leaves the stream anywhere. `unresolved_property` may be an alias.
+scoped_refptr<const CssValue> ParseLonghand(
+    CssPropertyId unresolved_property,
+    const CssParserContext& context,
+    CssParserLocalContext& local_context,
+    CssTokenStream& stream);
+
+// Adds a declaration of `resolved_property`, which no alias is, that the value
+// of `current_shorthand` set, or kInvalid.
+void AddProperty(CssPropertyId resolved_property,
+                 CssPropertyId current_shorthand,
+                 scoped_refptr<const CssValue> value,
+                 bool important,
+                 IsImplicitProperty implicit,
+                 std::vector<CssPropertyValue>& properties);
+// Adds one of each longhand of the shorthand `property`, with `value`.
+void AddExpandedPropertyForValue(CssPropertyId property,
+                                 const scoped_refptr<const CssValue>& value,
+                                 bool important,
+                                 const bindings::RuntimeFeatureSet& features,
+                                 std::vector<CssPropertyValue>& properties);
+
+}  // namespace mitto::css_parsing_utils
+
+#endif  // MITTO_CSS_CSS_PARSING_UTILS_H_

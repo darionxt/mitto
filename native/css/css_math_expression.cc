@@ -97,6 +97,26 @@ bool AllOperandsAreNumeric(const Node& node) {
       [](const NodePtr& operand) { return IsNumericLiteral(*operand); });
 }
 
+// As the operator==() of Blink's nodes.
+bool NodesEqual(const Node& a, const Node& b) {
+  if (a.kind != b.kind) {
+    return false;
+  }
+  switch (a.kind) {
+    case Node::Kind::kLiteral:
+      return a.unit == b.unit && a.value == b.value;
+    case Node::Kind::kNone:
+      return true;
+    case Node::Kind::kOperation:
+      return a.op == b.op &&
+             std::ranges::equal(
+                 a.operands, b.operands,
+                 [](const NodePtr& first, const NodePtr& second) {
+                   return NodesEqual(*first, *second);
+                 });
+  }
+}
+
 NodePtr Copy(const Node& node) {
   return std::make_shared<Node>(node);
 }
@@ -1144,8 +1164,7 @@ CssMathNode::~CssMathNode() = default;
 
 // As Blink's MathFunctionParser.
 std::optional<CssMathFunction> CssMathFunction::Consume(CssTokenStream& stream,
-                                                        bool integer,
-                                                        bool non_negative) {
+                                                        CssValueRange range) {
   const CssToken& token = stream.Peek();
   if (token.type != CssTokenType::kFunction) {
     return std::nullopt;
@@ -1163,17 +1182,20 @@ std::optional<CssMathFunction> CssMathFunction::Consume(CssTokenStream& stream,
     return std::nullopt;
   }
   stream.ConsumeWhitespace();
-  return CssMathFunction(std::move(root), integer, non_negative);
+  return CssMathFunction(std::move(root), range);
 }
 
 CssMathFunction::CssMathFunction(std::shared_ptr<const CssMathNode> root,
-                                 bool integer,
-                                 bool non_negative)
-    : root_(std::move(root)), integer_(integer), non_negative_(non_negative) {}
+                                 CssValueRange range)
+    : root_(std::move(root)), range_(range) {}
 
 CssMathFunction::CssMathFunction(const CssMathFunction&) = default;
 CssMathFunction& CssMathFunction::operator=(const CssMathFunction&) = default;
 CssMathFunction::~CssMathFunction() = default;
+
+bool CssMathFunction::operator==(const CssMathFunction& other) const {
+  return NodesEqual(*root_, *other.root_);
+}
 
 // As Blink's CSSMathFunctionValue::CustomCSSText().
 std::u16string CssMathFunction::CssText() const {
@@ -1209,13 +1231,18 @@ double CssMathFunction::ClampToPermittedRange(double value) const {
   if (std::isnan(value)) {
     value = 0;
   }
-  if (non_negative_) {
-    value = std::max(value, 0.0);
+  switch (range_) {
+    case CssValueRange::kAll:
+      return value;
+    case CssValueRange::kNonNegative:
+      return std::max(value, 0.0);
+    case CssValueRange::kInteger:
+      return std::floor(value + 0.5);
+    case CssValueRange::kNonNegativeInteger:
+      return std::floor(std::max(value, 0.0) + 0.5);
+    case CssValueRange::kPositiveInteger:
+      return std::floor(std::max(value, 1.0) + 0.5);
   }
-  if (integer_) {
-    value = std::floor(value + 0.5);
-  }
-  return value;
 }
 
 }  // namespace mitto

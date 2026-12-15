@@ -1,0 +1,308 @@
+// (C) 1999-2003 Lars Knoll (knoll@kde.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012, 2013 Apple Inc.
+// All rights reserved.
+// Copyright (C) 2011 Research In Motion Limited. All rights reserved.
+// Copyright (C) 2013 Intel Corporation. All rights reserved.
+// Copyright (C) 2004, 2005, 2006, 2008, 2012 Apple Inc. All rights reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+
+#include "mitto/css/css_property_value_set.h"
+
+#include <algorithm>
+#include <utility>
+
+#include "base/check.h"
+#include "base/check_op.h"
+#include "mitto/css/style_property_shorthand.h"
+
+namespace mitto {
+
+namespace {
+
+bool HasAll(base::span<const CssPropertyValue> properties) {
+  return std::ranges::any_of(properties, [](const CssPropertyValue& property) {
+    return property.PropertyId() == CssPropertyId::kAll;
+  });
+}
+
+// Whether both are in one group of logical and physical properties, such as
+// margin, and one maps to sides by the writing mode and the other does not.
+bool IsInSameLogicalGroupWithDifferentMappingLogic(const CssProperty& property,
+                                                   CssPropertyId other_id) {
+  if (other_id == CssPropertyId::kVariable) {
+    return false;
+  }
+  const CssProperty& other = CssProperty::Get(other_id);
+  return property.logical_group != CssLogicalGroup::kNone &&
+         property.logical_group == other.logical_group &&
+         property.IsLogical() != other.IsLogical();
+}
+
+}  // namespace
+
+CssPropertyValueSet::CssPropertyValueSet(
+    std::vector<CssPropertyValue> properties,
+    CssParserMode mode)
+    : properties_(std::move(properties)),
+      has_all_(HasAll(properties_)),
+      mode_(mode) {}
+
+CssPropertyValueSet::~CssPropertyValueSet() = default;
+
+bool CssPropertyValueSet::operator==(const CssPropertyValueSet& other) const {
+  return this == &other || properties_ == other.properties_;
+}
+
+std::optional<size_t> CssPropertyValueSet::FindPropertyIndex(
+    CssPropertyId id) const {
+  DCHECK_NE(id, CssPropertyId::kVariable);
+  const auto found =
+      std::ranges::find(properties_, id, &CssPropertyValue::PropertyId);
+  if (found == properties_.end()) {
+    return std::nullopt;
+  }
+  return static_cast<size_t>(found - properties_.begin());
+}
+
+std::optional<size_t> CssPropertyValueSet::FindPropertyIndex(
+    std::u16string_view custom_property_name) const {
+  return FindPropertyIndex(
+      CssPropertyName(std::u16string(custom_property_name)));
+}
+
+std::optional<size_t> CssPropertyValueSet::FindPropertyIndex(
+    const CssPropertyName& name) const {
+  const auto found =
+      std::ranges::find(properties_, name, &CssPropertyValue::name);
+  if (found == properties_.end()) {
+    return std::nullopt;
+  }
+  return static_cast<size_t>(found - properties_.begin());
+}
+
+const CssValue* CssPropertyValueSet::GetPropertyCssValue(
+    const CssPropertyName& name) const {
+  const std::optional<size_t> index = FindPropertyIndex(name);
+  return index ? &properties_[*index].Value() : nullptr;
+}
+
+bool CssPropertyValueSet::PropertyIsImportant(
+    const CssPropertyName& name,
+    const bindings::RuntimeFeatureSet& features) const {
+  if (const std::optional<size_t> index = FindPropertyIndex(name)) {
+    return properties_[*index].IsImportant();
+  }
+  if (name.IsCustomProperty()) {
+    return false;
+  }
+  const StylePropertyShorthand shorthand =
+      ShorthandForProperty(name.id(), features);
+  return !shorthand.longhands.empty() &&
+         std::ranges::all_of(shorthand.longhands, [&](CssPropertyId longhand) {
+           return PropertyIsImportant(CssPropertyName(longhand), features);
+         });
+}
+
+CssPropertyId CssPropertyValueSet::GetPropertyShorthand(
+    CssPropertyId id) const {
+  const std::optional<size_t> index = FindPropertyIndex(id);
+  return index ? properties_[*index].ShorthandId() : CssPropertyId::kInvalid;
+}
+
+bool CssPropertyValueSet::IsPropertyImplicit(CssPropertyId id) const {
+  const std::optional<size_t> index = FindPropertyIndex(id);
+  return index && properties_[*index].IsImplicit();
+}
+
+scoped_refptr<MutableCssPropertyValueSet> CssPropertyValueSet::MutableCopy()
+    const {
+  return base::MakeRefCounted<MutableCssPropertyValueSet>(properties_, mode_);
+}
+
+MutableCssPropertyValueSet::MutableCssPropertyValueSet(CssParserMode mode)
+    : MutableCssPropertyValueSet({}, mode) {}
+
+MutableCssPropertyValueSet::MutableCssPropertyValueSet(
+    std::vector<CssPropertyValue> properties,
+    CssParserMode mode)
+    : CssPropertyValueSet(std::move(properties), mode) {}
+
+MutableCssPropertyValueSet::~MutableCssPropertyValueSet() = default;
+
+MutableCssPropertyValueSet::SetResult
+MutableCssPropertyValueSet::SetLonghandProperty(CssPropertyValue property) {
+  const CssPropertyId id = property.PropertyId();
+  std::optional<size_t> index;
+  if (id == CssPropertyId::kVariable) {
+    index = FindPropertyIndex(property.name());
+  } else {
+    DCHECK(id == CssPropertyId::kAll || !CssProperty::Get(id).IsShorthand());
+    if (id == CssPropertyId::kAll) {
+      RemovePropertiesAffectedByAll();
+    }
+    index = FindInsertionPointForId(id);
+  }
+  if (index) {
+    if (properties_[*index] == property) {
+      return SetResult::kUnchanged;
+    }
+    properties_[*index] = std::move(property);
+    return SetResult::kModifiedExisting;
+  }
+  if (id == CssPropertyId::kAll) {
+    has_all_ = true;
+  }
+  properties_.push_back(std::move(property));
+  return SetResult::kChangedPropertySet;
+}
+
+MutableCssPropertyValueSet::SetResult
+MutableCssPropertyValueSet::AddParsedProperties(
+    base::span<const CssPropertyValue> properties) {
+  SetResult changed = SetResult::kUnchanged;
+  for (const CssPropertyValue& property : properties) {
+    changed = std::max(changed, SetLonghandProperty(property));
+  }
+  return changed;
+}
+
+bool MutableCssPropertyValueSet::AddRespectingCascade(
+    const CssPropertyValue& property,
+    const bindings::RuntimeFeatureSet& features) {
+  if (!property.IsImportant() &&
+      PropertyIsImportant(property.name(), features)) {
+    return false;
+  }
+  return SetLonghandProperty(property) != SetResult::kParseError;
+}
+
+void MutableCssPropertyValueSet::SetProperty(
+    const CssPropertyName& name,
+    scoped_refptr<const CssValue> value,
+    bool important,
+    const bindings::RuntimeFeatureSet& features) {
+  DCHECK_NE(name.id(), CssPropertyId::kWhiteSpace);
+  StylePropertyShorthand shorthand;
+  if (!name.IsCustomProperty()) {
+    shorthand = ShorthandForProperty(name.id(), features);
+  }
+  if (shorthand.longhands.empty()) {
+    SetLonghandProperty(CssPropertyValue(name, std::move(value), important));
+    return;
+  }
+  RemovePropertiesInSet(shorthand.longhands);
+  for (const CssPropertyId longhand : shorthand.longhands) {
+    properties_.emplace_back(CssPropertyName(longhand), value, important);
+  }
+}
+
+void MutableCssPropertyValueSet::MergeAndOverrideOnConflict(
+    const CssPropertyValueSet& other) {
+  DCHECK_NE(this, &other);
+  for (const CssPropertyValue& property : other.Properties()) {
+    SetLonghandProperty(property);
+  }
+}
+
+bool MutableCssPropertyValueSet::RemoveProperty(
+    const CssPropertyName& name,
+    const bindings::RuntimeFeatureSet& features,
+    std::u16string* return_text) {
+  if (return_text) {
+    return_text->clear();
+  }
+  if (name.id() == CssPropertyId::kAll) {
+    // Blink says whether `all` itself was there, whatever else went.
+    RemovePropertiesAffectedByAll();
+    const std::optional<size_t> index = FindPropertyIndex(name);
+    if (index) {
+      properties_.erase(properties_.begin() + *index);
+      has_all_ = false;
+    }
+    return index.has_value();
+  }
+  if (!name.IsCustomProperty()) {
+    const StylePropertyShorthand shorthand =
+        ShorthandForProperty(name.id(), features);
+    if (!shorthand.longhands.empty() &&
+        RemovePropertiesInSet(shorthand.longhands)) {
+      return true;
+    }
+  }
+  const std::optional<size_t> index = FindPropertyIndex(name);
+  if (!index) {
+    return false;
+  }
+  if (return_text) {
+    *return_text = properties_[*index].Value().CssText();
+  }
+  properties_.erase(properties_.begin() + *index);
+  return true;
+}
+
+bool MutableCssPropertyValueSet::RemovePropertiesInSet(
+    base::span<const CssPropertyId> ids) {
+  return RemoveIf([&](const CssPropertyValue& property) {
+    return std::ranges::contains(ids, property.PropertyId());
+  });
+}
+
+void MutableCssPropertyValueSet::Clear() {
+  properties_.clear();
+  has_all_ = false;
+}
+
+std::optional<size_t> MutableCssPropertyValueSet::FindInsertionPointForId(
+    CssPropertyId id) {
+  const std::optional<size_t> index = FindPropertyIndex(id);
+  if (!index) {
+    return std::nullopt;
+  }
+  const CssProperty& property = CssProperty::Get(id);
+  if (property.logical_group == CssLogicalGroup::kNone) {
+    return index;
+  }
+  for (size_t later = *index + 1; later < properties_.size(); ++later) {
+    if (IsInSameLogicalGroupWithDifferentMappingLogic(
+            property, properties_[later].PropertyId())) {
+      properties_.erase(properties_.begin() + *index);
+      return std::nullopt;
+    }
+  }
+  return index;
+}
+
+bool MutableCssPropertyValueSet::RemovePropertiesAffectedByAll() {
+  // No property is here unless it is exposed, so that its flag is enough.
+  return RemoveIf([](const CssPropertyValue& property) {
+    return property.PropertyId() != CssPropertyId::kVariable &&
+           CssProperty::Get(property.PropertyId())
+               .Has(CssProperty::kAffectedByAll | CssProperty::kProperty);
+  });
+}
+
+template <typename Predicate>
+bool MutableCssPropertyValueSet::RemoveIf(Predicate remove) {
+  const size_t removed = std::erase_if(properties_, remove);
+  if (removed == 0) {
+    return false;
+  }
+  has_all_ = HasAll(properties_);
+  return true;
+}
+
+}  // namespace mitto

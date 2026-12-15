@@ -1,0 +1,82 @@
+// Copyright 2024 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
+#include "mitto/css/css_attr_type.h"
+
+#include <utility>
+
+#include "mitto/css/css_value_id.h"
+
+namespace mitto {
+
+namespace {
+
+bool IsDimensionUnit(CssUnit unit) {
+  switch (CssUnitCategoryOf(unit)) {
+    case CssUnitCategory::kLength:
+    case CssUnitCategory::kAngle:
+    case CssUnitCategory::kTime:
+    case CssUnitCategory::kFrequency:
+    case CssUnitCategory::kPercent:
+      return true;
+    default:
+      return unit == CssUnit::kFlex;
+  }
+}
+
+// "%", "number", or a unit of a length, angle, time, frequency or flex.
+std::optional<CssUnit> ConsumeDimensionUnit(CssTokenStream& stream) {
+  const CssToken& token = stream.Peek();
+  if (token.type == CssTokenType::kDelimiter && token.delimiter == '%') {
+    stream.Consume();
+    return CssUnit::kPercentage;
+  }
+  if (token.type != CssTokenType::kIdent) {
+    return std::nullopt;
+  }
+  if (token.value == u"number") {
+    stream.Consume();
+    return CssUnit::kNumber;
+  }
+  const CssUnit unit =
+      CssUnitFromName(stream.ConsumeIncludingWhitespace().value);
+  return IsDimensionUnit(unit) ? unit : CssUnit::kUnknown;
+}
+
+}  // namespace
+
+// static
+std::optional<CssAttrType> CssAttrType::Consume(
+    CssTokenStream& stream,
+    const bindings::RuntimeFeatureSet& features) {
+  CssAttrType type;
+  if (stream.Peek().type == CssTokenType::kIdent &&
+      stream.Peek().value == u"raw-string") {
+    stream.Consume();
+    return type;
+  }
+  type.dimension_unit_ = ConsumeDimensionUnit(stream);
+  if (type.dimension_unit_) {
+    return type;
+  }
+  if (stream.Peek().FunctionId() != CssValueId::kType) {
+    return std::nullopt;
+  }
+  CssTokenStream::RestoringBlockGuard guard(stream);
+  stream.ConsumeWhitespace();
+  type.syntax_ = CssSyntaxDefinition::Consume(stream, features);
+  if (!type.syntax_ || type.syntax_->ContainsUrlComponent() ||
+      !guard.Release()) {
+    return std::nullopt;
+  }
+  stream.ConsumeWhitespace();
+  return type;
+}
+
+CssAttrType::CssAttrType() = default;
+CssAttrType::CssAttrType(const CssAttrType&) = default;
+CssAttrType& CssAttrType::operator=(const CssAttrType&) = default;
+CssAttrType::~CssAttrType() = default;
+
+}  // namespace mitto

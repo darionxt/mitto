@@ -49,10 +49,12 @@ class ValueKeyword:
     Attributes:
         name: the keyword, such as "inherit" or "-internal-auto-base".
         mode: the parser modes that may use it, such as "UASheet", or None for every mode.
+        enum_key: the enumerator that Blink gives it, such as "kInherit" or "kNegativeInfinity".
     """
 
     name: str
     mode: str | None
+    enum_key: str
 
 
 @dataclasses.dataclass(frozen=True)
@@ -83,6 +85,8 @@ class StyleModel:
         value_keywords: the value keywords, in the order of css_value_keywords.json5, which is that of CSSValueID.
         at_rule_descriptors: the descriptors of at-rules, in the order of at_rule_names.json5.
         media_features: the names of media features, in the order of media_feature_names.json5.
+        unparsed_properties: the names of the properties that native/css/properties.gni says the Runtime does not
+            parse.
     """
 
     properties: Any
@@ -90,6 +94,7 @@ class StyleModel:
     value_keywords: tuple[ValueKeyword, ...]
     at_rule_descriptors: tuple[AtRuleDescriptor, ...]
     media_features: tuple[str, ...]
+    unparsed_properties: tuple[str, ...] = ()
 
 
 # The parameters that each file declares in the Engine Release. css_properties.json5's are also those of
@@ -234,8 +239,12 @@ def _load(path: Path, key: str, default_parameters: Mapping[str, Any] | None = N
     return loaded
 
 
-def read_model(files: DataFiles) -> StyleModel:
+def read_model(files: DataFiles, unparsed_properties: tuple[str, ...] = ()) -> StyleModel:
     """Reads Blink's CSS data with Blink's own scripts, which the caller has put on the import path.
+
+    Args:
+        files: the data.
+        unparsed_properties: StyleModel's, which no data file has.
 
     Raises:
         UnhandledError: if a file declares a parameter or metadata that the generator does not know.
@@ -263,15 +272,18 @@ def read_model(files: DataFiles) -> StyleModel:
     computed_style = _blink("core.style.make_computed_style_base").ComputedStyleBaseWriter(
         [*model_files, str(files.css_value_keywords), str(files.css_group_config)], output_dir=""
     )
+    enum_key = _blink("name_utilities").enum_key_for_css_keyword
     return StyleModel(
         properties=_blink("core.css.css_properties").CSSProperties(model_files),
         computed_style=computed_style,
         value_keywords=tuple(
-            ValueKeyword(name=entry["name"].original, mode=entry["mode"]) for entry in keywords.name_dictionaries
+            ValueKeyword(name=entry["name"].original, mode=entry["mode"], enum_key=enum_key(entry["name"]))
+            for entry in keywords.name_dictionaries
         ),
         at_rule_descriptors=tuple(
             AtRuleDescriptor(name=entry["name"].original, alias=entry["alias"])
             for entry in descriptors.name_dictionaries
         ),
         media_features=tuple(entry["name"].original for entry in media_features.name_dictionaries),
+        unparsed_properties=unparsed_properties,
     )

@@ -50,7 +50,10 @@
 #include <memory>
 #include <string_view>
 
+#include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/css/css_parser_context.h"
 #include "mitto/css/css_selector.h"
+#include "mitto/css/css_token_stream.h"
 
 namespace mitto {
 
@@ -85,6 +88,8 @@ struct CssSelectorFeatures {
   bool pseudo_elements_hoverable = false;  // PseudoElementsHoverable
   bool route_matching = false;             // RouteMatching
   bool revert_rule = true;                 // CSSRevertRule
+
+  static CssSelectorFeatures From(const bindings::RuntimeFeatureSet& features);
 };
 
 // What the document that a selector is for decides, as Blink's
@@ -96,12 +101,21 @@ struct CssSelectorParserContext {
   // IDs and classes are put in lower case in a document in quirks mode.
   bool quirks_mode = false;
   CssSelectorFeatures features;
+
+  static CssSelectorParserContext From(const CssParserContext& context);
 };
 
 // Parses `text` as a selector list, or returns null if it is not one.
 std::unique_ptr<CssSelectorList> ParseCssSelectorList(
     std::u16string_view text,
     const CssSelectorParserContext& context);
+
+// Whether the rest of `stream` is one complex selector that CSS.supports()
+// says is there, which no list that drops its unknown selectors and no
+// -webkit- pseudo-element that Chrome does not know make it:
+// https://drafts.csswg.org/css-conditional-4/#dfn-support-selector
+bool SupportsComplexSelector(CssTokenStream& stream,
+                             const CssSelectorParserContext& context);
 
 }  // namespace mitto
 

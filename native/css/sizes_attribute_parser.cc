@@ -10,6 +10,7 @@
 
 #include "base/numerics/safe_conversions.h"
 #include "base/strings/string_util.h"
+#include "mitto/css/css_parsing_utils.h"
 #include "mitto/css/css_token.h"
 #include "mitto/css/css_token_stream.h"
 #include "mitto/css/media_query.h"
@@ -49,11 +50,6 @@ struct StackEntry {
   std::u16string name;
   Operator operation = Operator::kInvalid;
 };
-
-bool AtIdent(const CssToken& token, std::u16string_view ident) {
-  return token.type == CssTokenType::kIdent &&
-         base::EqualsCaseInsensitiveASCII(token.value, ident);
-}
 
 // ParseCSSArithmeticOperator().
 Operator ArithmeticOperator(const CssToken& token) {
@@ -381,7 +377,7 @@ SizesAttributeParser::~SizesAttributeParser() = default;
 bool SizesAttributeParser::Parse(CssTokenStream& stream) {
   while (!stream.AtEnd()) {
     stream.ConsumeWhitespace();
-    if (AtIdent(stream.Peek(), u"auto")) {
+    if (css_parsing_utils::AtIdent(stream.Peek(), "auto")) {
       // Fallback sizes may follow auto, for agents that do not know it.
       is_auto_ = true;
       stream.Consume();
@@ -415,7 +411,7 @@ bool SizesAttributeParser::Parse(CssTokenStream& stream) {
         }
       }
     }
-    stream.SkipUntilPeekedTypeIs(CssTokenType::kComma);
+    stream.SkipUntilPeekedTypeIs<CssTokenType::kComma>();
     if (!stream.AtEnd()) {
       stream.Consume();
     }

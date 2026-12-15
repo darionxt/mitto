@@ -35,8 +35,11 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <optional>
 #include <string>
 #include <string_view>
+
+#include "mitto/css/css_value_id.h"
 
 namespace mitto {
 
@@ -73,6 +76,8 @@ enum class CssTokenType : uint8_t {
   kString,
   kBadString,
   kEndOfFile,
+  // Only where a stream asks for comments, as they are no tokens.
+  kComment,
 };
 
 // The units that Blink knows, in the order of CSSPrimitiveValue::UnitType for
@@ -207,7 +212,13 @@ struct CssToken {
   CssToken& operator=(CssToken&&);
   ~CssToken();
 
-  friend bool operator==(const CssToken&, const CssToken&) = default;
+  // Whether both have the same type and value, wherever they are.
+  bool operator==(const CssToken& other) const;
+
+  // The keyword that an ident names, and the one that a function does, or
+  // kInvalid.
+  CssValueId Id() const;
+  CssValueId FunctionId() const;
 
   CssTokenType type = CssTokenType::kEndOfFile;
   CssBlockType block_type = CssBlockType::kNotBlock;
@@ -234,7 +245,21 @@ struct CssToken {
   // start.
   size_t start = 0;
   size_t end = 0;
+
+ private:
+  CssValueId CachedId() const;
+
+  // The keyword that `value` names, once something asked.
+  mutable std::optional<CssValueId> id_;
 };
+
+// Appends the token as Blink writes it, which tokenizes back to the same one
+// but for some dimensions, such as one of 4e3 in a unit "e2".
+void SerializeCssToken(const CssToken& token, std::u16string& append_to);
+
+// Whether the text of `a` and then `b` would tokenize otherwise without a
+// comment between them: https://drafts.csswg.org/css-syntax/#serialization
+bool NeedsInsertedComment(const CssToken& a, const CssToken& b);
 
 }  // namespace mitto
 

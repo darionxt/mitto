@@ -5,36 +5,57 @@ fails if a json5 file declares a parameter that the generator does not know.
 """
 
 import re
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from style_generator import listing, main
+from style_generator import keyword_writer, listing, main, parse_writer, property_writer, shorthand_writer
 from style_generator.errors import UnhandledError
 from style_generator.model import KNOWN_PARAMETERS, DataFiles, StyleModel, ValueKeyword, check_names
 
 CSS = Path(__file__).resolve().parents[1] / "native" / "css"
 
 
-def _name(name: str) -> SimpleNamespace:
-    return SimpleNamespace(original=name)
+class _Name:
+    """A name of Blink's model, which spells itself in the styles of code."""
+
+    def __init__(self, original: str) -> None:
+        self.original = original
+
+    def to_upper_camel_case(self) -> str:
+        return "".join(word.capitalize() for word in self.original.split("-") if word)
+
+    def to_lower_camel_case(self) -> str:
+        upper = self.to_upper_camel_case()
+        return upper[:1].lower() + upper[1:]
 
 
 def _property(name: str, **flags: Any) -> SimpleNamespace:
     defaults: dict[str, Any] = {
+        "enum_key": f"k{_Name(name).to_upper_camel_case()}",
         "alias_for": None,
         "longhands": [],
         "inherited": False,
         "is_property": True,
         "is_descriptor": False,
+        "is_logical": False,
         "alternative_of": None,
         "surrogate_for": None,
         "visited_property_for": None,
         "logical_property_group": None,
         "runtime_flag": None,
+        "separator": None,
+        "overlapping": False,
+        "legacy_overlapping": False,
+        "percentages_depend_on_used_value": None,
+        "parse_helper": None,
+        "property_methods": [],
     }
-    return SimpleNamespace(name=_name(name), **(defaults | flags))
+    property_ = SimpleNamespace(name=_Name(name), **(defaults | flags))
+    property_.ultimate_property = flags.get("ultimate_property", property_)
+    return property_
 
 
 def _field(name: str, template: str = "keyword", **flags: bool) -> SimpleNamespace:
@@ -45,24 +66,51 @@ def _group(name: str | None, fields: list[SimpleNamespace], subgroups: list[Simp
     return SimpleNamespace(name=name, fields=fields, subgroups=subgroups)
 
 
-def _model() -> StyleModel:
-    color = _property("color", inherited=True)
-    margin_top = _property("margin-top")
-    margin = _property("margin", longhands=[margin_top])
-    alias = _property("-webkit-margin-before", alias_for=margin_top)
+def _properties(longhands: list[SimpleNamespace], shorthands: list[SimpleNamespace]) -> SimpleNamespace:
+    """Blink's CSSProperties of these, whose IDs go from 2 on."""
+    alias = _property("-webkit-margin-before", alias_for=longhands[-1].name.original)
+    everything = [*longhands, *shorthands, alias]
+    for value, property_ in enumerate(everything, 2):
+        property_.enum_value = value
+    alias.aliased_enum_value = longhands[-1].enum_value
+    return SimpleNamespace(
+        properties_including_aliases=everything,
+        computable=longhands,
+        longhands=longhands,
+        shorthands=shorthands,
+        gperf_properties=everything,
+        first_property_id=2,
+        last_property_id=alias.enum_value - 1,
+        last_unresolved_property_id=alias.enum_value,
+        last_high_priority_property_id=longhands[0].enum_key,
+        get_property={property_.name.original: property_ for property_ in everything}.__getitem__,
+    )
+
+
+def _model(
+    longhands: list[SimpleNamespace] | None = None,
+    shorthands: list[SimpleNamespace] | None = None,
+    unparsed_properties: tuple[str, ...] = (),
+) -> StyleModel:
     root = _group(
         None,
         [_field("color", "external", is_inherited=True)],
         [_group("box", [_field("margin_top", "external")], [])],
     )
     return StyleModel(
-        properties=SimpleNamespace(
-            properties_including_aliases=[color, margin_top, margin, alias], computable=[color, margin_top]
+        properties=_properties(
+            longhands or [_property("color", inherited=True), _property("margin-top")],
+            shorthands or [_property("margin", longhands=["margin-top"])],
         ),
         computed_style=SimpleNamespace(_root_group=root),
-        value_keywords=(ValueKeyword("inherit", None), ValueKeyword("-internal-auto-base", "UASheet")),
+        value_keywords=(
+            ValueKeyword("inherit", None, "kInherit"),
+            ValueKeyword("-internal-auto-base", None, "kInternalAutoBase"),
+            ValueKeyword("-webkit-text", "QuirksOrUASheet", "kWebkitText"),
+        ),
         at_rule_descriptors=(),
         media_features=("width",),
+        unparsed_properties=unparsed_properties,
     )
 
 
@@ -116,7 +164,8 @@ def test_the_listing_has_its_sections_in_order() -> None:
         "/box margin_top: external\n"
         "# Value keywords, in the order of their IDs\n"
         "inherit\n"
-        "-internal-auto-base: UASheet\n"
+        "-internal-auto-base\n"
+        "-webkit-text: QuirksOrUASheet\n"
         "# Descriptors of at-rules\n"
         "# Media features\n"
         "width\n"
@@ -148,8 +197,12 @@ def _writer(outputs: tuple[str, ...], written: dict[str, str]) -> Any:
     return SimpleNamespace(OUTPUTS=outputs, write=write)
 
 
-def _read_model(_files: DataFiles) -> StyleModel:
-    return _model()
+def _read_model(_files: DataFiles, unparsed_properties: tuple[str, ...] = ()) -> StyleModel:
+    return _model(unparsed_properties=unparsed_properties)
+
+
+def _outputs() -> list[str]:
+    return [output for writer in main.WRITERS for output in writer.OUTPUTS]
 
 
 def test_the_files_of_every_writer_are_written() -> None:
@@ -184,9 +237,9 @@ def test_the_generator_writes_only_the_files_whose_content_changes(
     monkeypatch.setattr(main, "read_model", _read_model)
     unchanged = tmp_path / "css_properties_listing.txt"
 
-    assert main.main(_arguments(tmp_path, ["css_properties_listing.txt"])) == 0
+    assert main.main(_arguments(tmp_path, _outputs())) == 0
     written = unchanged.stat().st_mtime_ns
-    assert main.main(_arguments(tmp_path, ["css_properties_listing.txt"])) == 0
+    assert main.main(_arguments(tmp_path, _outputs())) == 0
     assert unchanged.stat().st_mtime_ns == written
 
 
@@ -198,6 +251,225 @@ def test_the_generator_refuses_outputs_that_gn_does_not_name(
     assert main.main(_arguments(tmp_path, ["other.txt"])) == 1
     assert "update native/css/BUILD.gn" in capsys.readouterr().err
     assert not list(tmp_path.iterdir())
+
+
+def test_a_response_file_names_the_properties_that_are_not_parsed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # GN writes the names into a response file, on one line.
+    monkeypatch.setattr(main, "read_model", _read_model)
+    response_file = tmp_path / "unparsed.rsp"
+    response_file.write_text("--unparsed-property=-webkit-x --unparsed-property=color", encoding="utf-8")
+
+    assert main.main([*_arguments(tmp_path, _outputs()), f"@{response_file}"]) == 1
+    assert "names -webkit-x, color, for which Blink has no parser" in capsys.readouterr().err
+
+
+def test_a_property_has_the_flags_of_its_parameters() -> None:
+    property_ = _property("x", inherited=True, is_border=True, legacy_overlapping=True, is_logical=True)
+
+    assert property_writer.property_flags(property_) == [
+        "kProperty",
+        "kInherited",
+        "kLegacyOverlapping",
+        "kBorder",
+        "kOverlapping",
+        "kLonghand",
+        "kSurrogate",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("depend", "flag"),
+    [(None, None), (True, "kPercentagesDependOnUsedValue"), (False, "kPercentagesDoNotDependOnUsedValue")],
+)
+def test_a_property_says_what_its_percentages_depend_on_only_if_it_knows(depend: bool | None, flag: str | None) -> None:
+    flags = property_writer.property_flags(_property("x", percentages_depend_on_used_value=depend))
+
+    assert [flag for flag in flags if flag.startswith("kPercentages")] == ([flag] if flag else [])
+
+
+def test_the_ids_of_the_properties_are_blinks() -> None:
+    header = property_writer.write(_model())["css_property_id.h"]
+
+    assert "  kColor = 2,\n  kMarginTop = 3,\n  kMargin = 4,\n  kWebkitMarginBefore = 5,\n};" in header
+    assert "kFirstCssPropertyId = 2;" in header
+    assert "kLastCssPropertyId = 4;" in header
+    assert "kLastUnresolvedCssPropertyId = 5;" in header
+
+
+def test_the_table_of_the_properties_holds_what_is_not_the_default() -> None:
+    group = {"name": _Name("margin"), "resolver_name": _Name("block-start")}
+    longhands = [
+        _property("color"),
+        _property("margin-top", separator=",", runtime_flag="CSSFeature", logical_property_group=group),
+    ]
+    table = property_writer.write(_model(longhands))["css_property_table.cc"]
+
+    assert (
+        "    {\n"
+        "        .id = CssPropertyId::kMarginTop,\n"
+        '        .name = "margin-top",\n'
+        '        .js_name = "marginTop",\n'
+        "        .flags = CssProperty::kProperty | CssProperty::kLonghand,\n"
+        "        .separator = ',',\n"
+        "        .feature = RuntimeFeature::kCSSFeature,\n"
+        "        .logical_group = CssLogicalGroup::kMargin,\n"
+        "        .logical_resolver = CssLogicalResolver::kBlockStart,\n"
+        "    },\n"
+    ) in table
+    assert "        .aliased = static_cast<CssPropertyId>(3),\n" in table
+
+
+def test_a_property_whose_id_leaves_a_gap_is_refused() -> None:
+    model = _model()
+    model.properties.properties_including_aliases[-1].enum_value = 9
+
+    with pytest.raises(UnhandledError, match="property -webkit-margin-before: its ID 9 leaves a gap"):
+        property_writer.write(model)
+
+
+def test_a_separator_that_css_does_not_know_is_refused() -> None:
+    with pytest.raises(UnhandledError, match="property x: unknown separator ';'"):
+        property_writer.write(_model([_property("x", separator=";"), _property("margin-top")]))
+
+
+def _keywords(*keywords: ValueKeyword) -> dict[str, str]:
+    model = _model()
+    return keyword_writer.write(replace(model, value_keywords=keywords))
+
+
+def test_the_value_keywords_keep_their_order_and_are_looked_up_by_name() -> None:
+    files = _keywords(
+        ValueKeyword("inherit", None, "kInherit"),
+        ValueKeyword("ActiveText", "", "kActivetext"),
+        ValueKeyword("-internal-x", None, "kInternalX"),
+        ValueKeyword("-webkit-text", "QuirksOrUASheet", "kWebkitText"),
+    )
+
+    assert "  kInherit = 1,\n  kActivetext = 2,\n  kInternalX = 3,\n  kWebkitText = 4,\n};" in files["css_value_id.h"]
+    source = files["css_value_id.cc"]
+    assert (
+        '    {"-internal-x", CssValueId::kInternalX},\n'
+        '    {"-webkit-text", CssValueId::kWebkitText},\n'
+        '    {"activetext", CssValueId::kActivetext},\n'
+        '    {"inherit", CssValueId::kInherit},\n'
+    ) in source
+    assert "constexpr size_t kLongestName = 12;" in source
+    assert (
+        "    case CssValueId::kInternalX:\n      return IsUaSheetBehavior(mode);\n"
+        "    case CssValueId::kWebkitText:\n"
+        "      return IsUaSheetBehavior(mode) || IsQuirksModeBehavior(mode);\n"
+        "    default:\n      return true;\n"
+    ) in source
+
+
+@pytest.mark.parametrize(
+    ("keywords", "message"),
+    [
+        ((ValueKeyword("x", "Other", "kX"),), "does not handle the mode Other"),
+        ((ValueKeyword("-internal-x", "QuirksOrUASheet", "kInternalX"),), "an internal keyword has the mode"),
+        ((ValueKeyword("a", None, "kA"), ValueKeyword("A", None, "kA2")), "two keywords have this name"),
+    ],
+)
+def test_a_value_keyword_that_the_generator_does_not_know_is_refused(
+    keywords: tuple[ValueKeyword, ...], message: str
+) -> None:
+    with pytest.raises(UnhandledError, match=message):
+        _keywords(*keywords)
+
+
+def test_a_shorthand_has_a_list_of_longhands_for_each_set_of_features() -> None:
+    longhands = [_property("a"), _property("b", runtime_flag="CSSFeature")]
+    table = shorthand_writer.write(_model(longhands, [_property("s", longhands=["a", "b"])]))[
+        "style_property_shorthand_table.cc"
+    ]
+
+    assert "kSLonghands0[] = {CssPropertyId::kA};" in table
+    assert "kSLonghands1[] = {CssPropertyId::kA, CssPropertyId::kB};" in table
+    assert "kSExpansions[] = {kSLonghands0, kSLonghands1};" in table
+    assert "kSFeatures[] = {RuntimeFeature::kCSSFeature};" in table
+
+
+def test_the_shorthands_of_a_longhand_are_in_the_preferred_order() -> None:
+    # More longhands first, then a name without a hyphen, then -webkit- ones, then by name.
+    names = [("-webkit-t", 1), ("b", 1), ("-epub-t", 1), ("a", 1), ("z", 2)]
+    shorthands = [_property(name, longhands=["x"] * count) for name, count in names]
+
+    assert [item.name.original for item in sorted(shorthands, key=shorthand_writer.preferred_order)] == [
+        "z",
+        "a",
+        "b",
+        "-webkit-t",
+        "-epub-t",
+    ]
+
+
+def _parsers(unparsed_properties: tuple[str, ...] = ()) -> dict[str, str]:
+    longhands = [
+        _property("color", parse_helper="ConsumeColor"),
+        _property("float"),
+        _property("margin-top", property_methods=["ParseSingleValue"]),
+    ]
+    shorthands = [_property("margin", longhands=["margin-top"], property_methods=["ParseShorthand"])]
+    return parse_writer.write(_model(longhands, shorthands, unparsed_properties))
+
+
+def test_each_property_with_a_parser_is_called_by_its_id() -> None:
+    files = _parsers()
+    header, table = files["css_property_parsers.h"], files["css_property_parsing_table.cc"]
+
+    assert "scoped_refptr<const CssValue> ParseMarginTop(" in header
+    assert "bool ParseMargin(bool important," in header
+    # One helper parses every color, and the keyword fast path all of `float`.
+    assert "ParseColor" not in header
+    assert "Float" not in header + table
+    assert (
+        "    case CssPropertyId::kColor:\n"
+        "      return css_parsing_utils::ConsumeColor(stream, context, local_context);\n"
+        "    case CssPropertyId::kMarginTop:\n"
+        "      return css_property_parsers::ParseMarginTop(stream, context, local_context);\n"
+        "    default:\n"
+        "      return nullptr;\n"
+    ) in table
+    assert (
+        "    case CssPropertyId::kMargin:\n"
+        "      return css_property_parsers::ParseMargin(important, stream, context, local_context, properties);\n"
+    ) in table
+
+
+def test_a_known_gap_has_no_parser() -> None:
+    files = _parsers(("color", "margin"))
+
+    assert "ParseMargin(" not in files["css_property_parsers.h"]
+    assert "kColor" not in files["css_property_parsing_table.cc"]
+    assert "ParseMarginTop(" in files["css_property_parsers.h"]
+
+
+@pytest.mark.parametrize(
+    ("unparsed", "message"),
+    [
+        (("color", "color"), "properties.gni names color twice"),
+        (("float",), "properties.gni names float, for which Blink has no parser of its own"),
+        (("gone",), "properties.gni names gone, for which Blink has no parser of its own"),
+    ],
+)
+def test_a_known_gap_that_names_no_parser_is_refused(unparsed: tuple[str, ...], message: str) -> None:
+    with pytest.raises(UnhandledError, match=message):
+        _parsers(unparsed)
+
+
+def test_the_keyword_fast_path_lists_the_same_properties_twice() -> None:
+    # One switch says which properties the fast path handles, and the other which keywords each of them takes.
+    source = (CSS / "css_parser_fast_paths.cc").read_text(encoding="utf-8")
+
+    def cases(function: str) -> list[str]:
+        body = source[source.index(f"\nbool {function}(") :]
+        return re.findall(r"^ +case (CssPropertyId::k\w+):", body[: body.index("\n}\n")], re.MULTILINE)
+
+    handled = cases("IsHandledByKeywordFastPath")
+    assert len(handled) == len(set(handled))
+    assert sorted(cases("IsValidKeywordPropertyAndValue")) == sorted(handled)
 
 
 def test_gn_passes_every_data_file_in_the_order_of_the_model() -> None:
