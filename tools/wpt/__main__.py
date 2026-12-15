@@ -250,6 +250,20 @@ def _record(args: argparse.Namespace) -> int:
     plan = sorted(
         ((test.test, test.timeout) for test in _selected(args.tests, args.milestone)), key=lambda item: -item[1]
     )
+    kept: list[ChromeResult] = []
+    if (args.tests or args.milestone) and CHROME_FILE.exists():
+        kept = [
+            result
+            for results in loads_chrome_results(CHROME_FILE.read_text(encoding="utf-8")).values()
+            for result in results
+            if not _chosen(result.test, args.tests, args.milestone)
+        ]
+    if kept and not DISPLAY_FILE.exists():
+        print(
+            f"error: {CHROME_FILE} keeps results of a display that no {DISPLAY_FILE} names: record every test",
+            file=sys.stderr,
+        )
+        return 1
     recorded: list[ChromeResult] = []
     displays: list[Display] = []
     for number in range(1, args.times + 1):
@@ -270,26 +284,14 @@ def _record(args: argparse.Namespace) -> int:
     if any(display != displays[0] for display in displays):
         print(f"error: the display differed between recordings: {', '.join(map(str, displays))}", file=sys.stderr)
         return 1
-    keeping = bool(args.tests or args.milestone) and CHROME_FILE.exists()
-    if (
-        keeping
-        and displays
-        and (not DISPLAY_FILE.exists() or loads_display(DISPLAY_FILE.read_text(encoding="utf-8")) != displays[0])
-    ):
+    if kept and displays and loads_display(DISPLAY_FILE.read_text(encoding="utf-8")) != displays[0]:
         print(
             f"error: the pages saw {displays[0]}, not the display of the results that {CHROME_FILE} keeps, as "
             f"{DISPLAY_FILE} says: record every test",
             file=sys.stderr,
         )
         return 1
-    if keeping:
-        kept = [
-            result
-            for results in loads_chrome_results(CHROME_FILE.read_text(encoding="utf-8")).values()
-            for result in results
-            if not _chosen(result.test, args.tests, args.milestone)
-        ]
-        recorded = kept + recorded
+    recorded = kept + recorded
     CHROME_FILE.write_text(dumps_chrome_results(recorded), encoding="utf-8")
     flaky = _flaky(recorded)
     print(f"Wrote Chrome's results for {len({r.test for r in recorded})} tests to {CHROME_FILE}, {len(flaky)} flaky.")

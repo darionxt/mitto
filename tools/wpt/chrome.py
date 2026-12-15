@@ -226,26 +226,23 @@ class Chrome:
             target = str(_call(browser, calls, "Target.createTarget", url="about:blank", newWindow=True)["targetId"])
             try:
                 window = _set_contents(browser, calls, target)
-                session = _attach(browser, calls, target)
-                _wait_for_contents(browser, calls, session)
+                display = _wait_for_display(browser, calls, _attach(browser, calls, target))
                 bounds = cast(
                     dict[str, int], _call(browser, calls, "Browser.getWindowBounds", windowId=window)["bounds"]
                 )
-                seen = cast(Sequence[Any], _value(browser, calls, session, _DISPLAY_SCRIPT))
             finally:
                 _call(browser, calls, "Target.closeTarget", targetId=target)
-        display = Display(
-            viewport=(int(seen[0]), int(seen[1])),
-            device_pixel_ratio=float(seen[2]),
-            color_scheme=str(seen[3]),
-            screen=(int(seen[4]), int(seen[5])),
-            work_area=(int(seen[6]), int(seen[7]), int(seen[8]), int(seen[9])),
-            windows=platform.version(),
-        )
         return display, (bounds["width"], bounds["height"])
 
     def run_in_window(
-        self, server: WptServer, test: str, seconds: float, tile: Tile, *, emulate_focus: bool = True
+        self,
+        server: WptServer,
+        test: str,
+        seconds: float,
+        tile: Tile,
+        *,
+        display: Display | None = None,
+        emulate_focus: bool = True,
     ) -> tuple[RunResult, str | None]:
         """Run one test in a new window at a tile, with a test's contents, and return its result, with the page's
         visibility when it reported, which is "visible" unless something hid the window.
@@ -253,15 +250,15 @@ class Chrome:
         The window opens blank, takes its size and has its page's focus emulated before it goes to the test, so that
         the test sees neither change. The debugging session that emulates focus stays attached until the test has given
         its results. With `emulate_focus` false, the window comes to the front instead, to have the system's focus,
-        which only one window at a time can have.
+        which only one window at a time can have. The test's time starts as it goes to the test.
 
         Raises:
-            ChromeError: Chrome did not open the window or set its size.
+            ChromeError: Chrome did not open the window or set its size, or its page saw another display than
+                `display`.
         """
         server.forget(test)
         with self._connection() as browser:
             calls = itertools.count(1)
-            deadline = time.monotonic() + seconds
             target = str(
                 _call(
                     browser,
@@ -278,11 +275,14 @@ class Chrome:
             try:
                 _set_contents(browser, calls, target)
                 session = _attach(browser, calls, target)
-                _wait_for_contents(browser, calls, session)
+                seen = _wait_for_display(browser, calls, session)
+                if display is not None and seen != display:
+                    raise ChromeError(f"the display changed during the recording: {seen}, not {display}")
                 if emulate_focus:
                     _call(browser, calls, "Emulation.setFocusEmulationEnabled", session=session, enabled=True)
                 else:
                     _call(browser, calls, "Page.bringToFront", session=session)
+                deadline = time.monotonic() + seconds
                 try:
                     _call(
                         browser,
@@ -380,7 +380,9 @@ def record(
                     test, seconds = plan.get_nowait()
                 except queue.Empty:
                     return
-                result, visibility = chrome.run_in_window(server, test, seconds, tile, emulate_focus=emulate_focus)
+                result, visibility = chrome.run_in_window(
+                    server, test, seconds, tile, display=recording.display, emulate_focus=emulate_focus
+                )
                 if visibility not in (None, "visible"):
                     hidden_runs[test] = hidden_runs.get(test, 0) + 1
                     if hidden_runs[test] <= _HIDDEN_RETRIES:
@@ -433,17 +435,26 @@ def _attach(browser: ClientConnection, calls: Iterator[int], target: str) -> str
     return str(_call(browser, calls, "Target.attachToTarget", targetId=target, flatten=True)["sessionId"])
 
 
-def _wait_for_contents(browser: ClientConnection, calls: Iterator[int], session: str) -> None:
-    """Wait until a session's page has a viewport of CONTENTS' size, which it takes a moment after its window does.
+def _wait_for_display(browser: ClientConnection, calls: Iterator[int], session: str) -> Display:
+    """Wait until a session's page has a viewport of CONTENTS' size, which it takes a moment after its window does, and
+    return what it sees of the display.
 
     Raises:
         ChromeError: It did not within _READ_SECONDS.
     """
     deadline = time.monotonic() + _READ_SECONDS
-    while (seen := _value(browser, calls, session, "[innerWidth, innerHeight]")) != list(CONTENTS):
+    while (seen := cast(Sequence[Any], _value(browser, calls, session, _DISPLAY_SCRIPT)))[:2] != list(CONTENTS):
         if time.monotonic() >= deadline:
-            raise ChromeError(f"the page's viewport stayed {seen}, not {CONTENTS[0]}x{CONTENTS[1]}")
+            raise ChromeError(f"the page's viewport stayed {seen[:2]}, not {CONTENTS[0]}x{CONTENTS[1]}")
         time.sleep(_RESIZE_POLL_SECONDS)
+    return Display(
+        viewport=(int(seen[0]), int(seen[1])),
+        device_pixel_ratio=float(seen[2]),
+        color_scheme=str(seen[3]),
+        screen=(int(seen[4]), int(seen[5])),
+        work_area=(int(seen[6]), int(seen[7]), int(seen[8]), int(seen[9])),
+        windows=platform.version(),
+    )
 
 
 def _value(browser: ClientConnection, calls: Iterator[int], session: str, expression: str) -> object:

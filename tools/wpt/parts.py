@@ -393,6 +393,8 @@ M9_PARTS = (
             "html/semantics/popovers/",
             "css/selectors/focus-visible-",
         ),
+        # Interest invokers are out of M9.
+        ("html/semantics/popovers/popover-hint-loseinterest-",),
     ),
     Part("#738", "Selection", ("selection/", "css/css-highlight-api/")),
     Part(
