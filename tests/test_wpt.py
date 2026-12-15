@@ -10,13 +10,16 @@ import socket
 import threading
 import time
 from collections.abc import Sequence
+from fractions import Fraction
 from pathlib import Path
 from typing import Any, ClassVar
 
 import pytest
 
+from mitto._window import screen_size
 from tools.wpt import __main__ as wpt_main
 from tools.wpt import chrome as wpt_chrome
+from tools.wpt import pages as wpt_pages
 from tools.wpt import server as wpt_server
 from tools.wpt.check import SHORT_SECONDS, check, expected_timeouts, list_differences, run_tests
 from tools.wpt.chrome import ChromeError, Tile, WindowRun, cascade, record
@@ -1161,6 +1164,10 @@ def test_a_display_without_a_field_is_refused() -> None:
         pytest.param(
             Display((1000, 500), 1.25, "light", (1536, 864), (0, 0, 1536, 816), "10.0.26300"), id="another one"
         ),
+        # 2880 by 1800 at 175%, which is no whole number of CSS pixels.
+        pytest.param(
+            Display((800, 600), 1.75, "light", (1646, 1029), (0, 0, 1646, 981), "10.0.26300"), id="a fractional one"
+        ),
     ],
 )
 def test_the_machine_of_a_run_shows_a_display_to_its_pages(display: Display) -> None:
@@ -1170,7 +1177,7 @@ def test_the_machine_of_a_run_shows_a_display_to_its_pages(display: Display) -> 
     assert (machine.viewport_width, machine.viewport_height) == display.viewport
     assert (machine.scale, machine.color_scheme) == (display.device_pixel_ratio, display.color_scheme)
     # A Machine has its display in device pixels, and a page sees it in CSS pixels.
-    assert (machine.display_width / machine.scale, machine.display_height / machine.scale) == display.screen
+    assert screen_size(machine.display_width, machine.display_height, Fraction(machine.scale)) == display.screen
     work_area = (machine.work_area_x, machine.work_area_y, machine.work_area_width, machine.work_area_height)
     assert work_area == display.work_area
 
@@ -1472,3 +1479,11 @@ def test_the_pages_that_run_at_once_each_keep_an_http_cache_that_their_tests_sha
     assert sorted(result.test for result in results) == sorted(test for test, _ in tests)
     assert len(set(seen)) == 3
     assert not any(cache.exists() for cache in seen)
+
+
+def test_a_run_without_the_recordings_display_has_no_results(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(wpt_pages, "DISPLAY_FILE", tmp_path / "display.json")
+
+    # A crash for each test would look like results, which `tools.wpt differences` writes into the list.
+    with pytest.raises(FileNotFoundError):
+        list(run_in_pages(WptServer(tmp_path), [("a/b.html", 10.0)], 1))

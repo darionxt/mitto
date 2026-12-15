@@ -3,6 +3,7 @@ them with an HTTP cache that the tests it runs share in turn, as each window of 
 
 import functools
 import json
+import math
 import queue
 import tempfile
 import time
@@ -26,13 +27,16 @@ READ_SECONDS = 2.0
 
 
 def machine_with(display: Display) -> Machine:
-    """A Machine whose pages see a display, with the rest drawn from a fixed seed."""
+    """A Machine whose pages see a display, with the rest drawn from a fixed seed.
+
+    A page's screen takes the next whole CSS pixel up, so the Machine's display in device pixels takes the next one down.
+    """
     width, height = display.screen
     left, top, available_width, available_height = display.work_area
     return Machine.draw(
         seed=0,
-        display_width=round(width * display.device_pixel_ratio),
-        display_height=round(height * display.device_pixel_ratio),
+        display_width=math.floor(width * display.device_pixel_ratio),
+        display_height=math.floor(height * display.device_pixel_ratio),
         scale=display.device_pixel_ratio,
         work_area_x=left,
         work_area_y=top,
@@ -45,23 +49,30 @@ def machine_with(display: Display) -> Machine:
 
 
 @functools.cache
-def _machine() -> Machine:
-    """The Machine of every test's Session, which shows its pages the display that Chrome's results were recorded on, so
-    that what a test reads of it, such as the window's height in a message, is Chrome's in every run and on every Host.
+def _machine(file: Path) -> Machine:
+    """The Machine of every test's Session, which shows its pages the display that Chrome's results were recorded on, as
+    `file` has it, so that what a test reads of it, such as the window's height in a message, is Chrome's in every run
+    and on every Host.
     """
-    return machine_with(loads_display(DISPLAY_FILE.read_text(encoding="utf-8")))
+    return machine_with(loads_display(file.read_text(encoding="utf-8")))
 
 
 def run_in_page(server: WptServer, test: str, seconds: float, cache: Path | None = None) -> RunResult:
     """Run one test in a new Page on a new Session, and return its result, as _run_in_page() does, or a crash with what
-    went wrong if the Page or its Session failed in another way, such as a process that could not start."""
+    went wrong if the Page or its Session failed in another way, such as a process that could not start.
+
+    Raises:
+        OSError: The file with the display of Chrome's recording cannot be read, so no test can run.
+        DisplayError: That file holds no display.
+    """
+    machine = _machine(DISPLAY_FILE)
     try:
-        return _run_in_page(server, test, seconds, cache)
+        return _run_in_page(server, machine, test, seconds, cache)
     except (MittoError, OSError) as error:
         return RunResult(test, CRASH, f"the runner: {type(error).__name__}: {error}")
 
 
-def _run_in_page(server: WptServer, test: str, seconds: float, cache: Path | None) -> RunResult:
+def _run_in_page(server: WptServer, machine: Machine, test: str, seconds: float, cache: Path | None) -> RunResult:
     """Run one test in a new Page on a new Session, and return its result.
 
     The Page loads the test's URL, as a caller's Page loads a page, and the test posts its results to the server once it
@@ -70,13 +81,14 @@ def _run_in_page(server: WptServer, test: str, seconds: float, cache: Path | Non
 
     Args:
         server: The server, which is running.
+        machine: The Machine of the Session.
         test: The test's address from the root of web-platform-tests.
         seconds: How long the test has, from the start of its Page.
         cache: The directory of the Session's HTTP cache, or None for no cache.
     """
     server.forget(test)
     deadline = time.monotonic() + seconds
-    with Session(machine=_machine(), cache=cache, _settings=server.settings) as session:
+    with Session(machine=machine, cache=cache, _settings=server.settings) as session:
         try:
             page = session._open_page(server.url_for(test), timeout=seconds)  # pyright: ignore[reportPrivateUsage]
         except PageTimeoutError:
