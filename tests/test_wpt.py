@@ -34,10 +34,10 @@ from tools.wpt.differences import (
     mismatches,
 )
 from tools.wpt.display import Display, DisplayError, dumps_display, loads_display
-from tools.wpt.files import CHROME_FILE, DIFFERENCES_FILE, TESTS_FILE, WPT_ROOT
+from tools.wpt.files import CHROME_FILE, DIFFERENCES_FILE, DISPLAY_FILE, TESTS_FILE, WPT_ROOT
 from tools.wpt.needs import TESTDRIVER, needs_of
 from tools.wpt.owners import NO_OWNER, keep_owners, move, owner_of
-from tools.wpt.pages import run_in_pages
+from tools.wpt.pages import machine_with, run_in_pages
 from tools.wpt.parts import DIRECTORIES, PARTS, directory_of, milestone_of, part_of
 from tools.wpt.recording import Recording, RecordingFile
 from tools.wpt.reporter.collect import result_key
@@ -1152,6 +1152,27 @@ def test_a_display_without_a_field_is_refused() -> None:
 
     with pytest.raises(DisplayError):
         loads_display(json.dumps(value))
+
+
+@pytest.mark.parametrize(
+    "display",
+    [
+        pytest.param(loads_display(DISPLAY_FILE.read_text(encoding="utf-8")), id="the recording's"),
+        pytest.param(
+            Display((1000, 500), 1.25, "light", (1536, 864), (0, 0, 1536, 816), "10.0.26300"), id="another one"
+        ),
+    ],
+)
+def test_the_machine_of_a_run_shows_a_display_to_its_pages(display: Display) -> None:
+    machine = machine_with(display)
+
+    assert machine == machine_with(display)
+    assert (machine.viewport_width, machine.viewport_height) == display.viewport
+    assert (machine.scale, machine.color_scheme) == (display.device_pixel_ratio, display.color_scheme)
+    # A Machine has its display in device pixels, and a page sees it in CSS pixels.
+    assert (machine.display_width / machine.scale, machine.display_height / machine.scale) == display.screen
+    work_area = (machine.work_area_x, machine.work_area_y, machine.work_area_width, machine.work_area_height)
+    assert work_area == display.work_area
 
 
 # A run
