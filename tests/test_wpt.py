@@ -808,6 +808,30 @@ def test_a_page_left_hanging_gives_the_next_test_a_new_chrome(
     assert [result.harness for result in recording.results] == ["OK", "OK", "OK"]
 
 
+def test_a_test_that_reads_reports_gets_a_new_chrome(
+    monkeypatch: pytest.MonkeyPatch, scripted_chrome: type[ScriptedChrome], tmp_path: Path
+) -> None:
+    root = tmp_path / "wpt"
+    root.mkdir()
+    (root / "a.html.headers").write_text("Cache-Control: no-store\n")
+    (root / "reads.html.sub.headers").write_text('Expires: 0\nReporting-Endpoints: group="https://{{host}}/"\n')
+    (root / "reads.https.any.js.headers").write_text("report-to: {}\n")
+    monkeypatch.setattr(wpt_chrome, "WPT_ROOT", root)
+    tests = ["reads.html", "a.html", "reads.html?b", "b.html", "reads.https.any.worker.html", "c.html"]
+
+    record(Path("chrome"), tmp_path / "recording", [(test, 1) for test in tests], 1)
+
+    # The first test of a Chrome needs no other one.
+    assert scripted_chrome.runs == [
+        ("1", "reads.html"),
+        ("1", "a.html"),
+        ("1-2", "reads.html?b"),
+        ("1-2", "b.html"),
+        ("1-3", "reads.https.any.worker.html"),
+        ("1-3", "c.html"),
+    ]
+
+
 def test_a_new_chrome_opens_at_its_window_s_tile_and_keeps_the_seed_s_preferences(
     scripted_chrome: type[ScriptedChrome], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

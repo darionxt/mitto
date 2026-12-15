@@ -16,6 +16,7 @@ import itertools
 import json
 import platform
 import queue
+import re
 import shutil
 import subprocess
 import threading
@@ -32,6 +33,7 @@ from websockets.exceptions import WebSocketException
 from websockets.sync.client import ClientConnection, connect
 
 from tools.wpt.display import Display
+from tools.wpt.files import WPT_ROOT
 from tools.wpt.results import TIMEOUT, ResultsError, RunResult, result_from_record
 from tools.wpt.server import HOST_RESOLVER_RULES, SPKI, WptServer
 
@@ -73,6 +75,12 @@ browsing data" does. The debugging port clears only one site's data at a time, f
 
 _NOT_COPIED = shutil.ignore_patterns("Singleton*", "lockfile", "DevToolsActivePort")
 """What a running Chrome leaves in its user data directory that a copy must not take."""
+
+_GENERATED = re.compile(r"\.(any|window|worker)(?:\.[a-z-]+)*\.html$")
+"""The end of the address of a test that the server makes from a script, such as "a.any.worker.html" from "a.any.js"."""
+
+_ENDPOINTS = re.compile(r"^(?:reporting-endpoints|report-to):", re.IGNORECASE | re.MULTILINE)
+"""A header that names where a page's reports go, for the Reporting API."""
 
 CONTENTS = (800, 600)
 """The size of each test window's contents, in CSS pixels: Blink's own runs give it, and most tests are written for it."""
@@ -457,6 +465,7 @@ class _Window:
         self._starts = 0
         self._tile: Tile | None = None
         self._spoiled: str | None = None  # Why the next test needs a new Chrome, if it does.
+        self._used = False  # Whether this Chrome has run a test.
         self.chrome = self._next_chrome()
 
     def __enter__(self) -> Self:
@@ -490,7 +499,8 @@ class _Window:
     ) -> WindowRun:
         """Run one test, as Chrome.run_in_window does, and once more in a new Chrome if that fails, or if the page hangs
         without having reported, since a Chrome that hangs looks the same. A test that leaves its page hanging also
-        gives the next one a new Chrome, which starts only once there is one.
+        gives the next one a new Chrome, which starts only once there is one, and a test that reads the reports that
+        Chrome delivers gets one of its own.
 
         Raises:
             ChromeError: Chrome twice failed the test, or did not start for it.
@@ -510,6 +520,9 @@ class _Window:
         tile = self._tile
         if tile is None:
             raise ValueError("the window has no tile yet")
+        if self._used and self._spoiled is None and _reads_reports(test):
+            # Chrome delivers one report at once, and then any page's others only a minute later, whatever it clears.
+            self._spoiled = f"{test} reads reports, which an earlier page may hold back"
         if self._spoiled is not None:
             print(f"Window {self._index + 1} gets a new Chrome: {self._spoiled}", flush=True)
             self.__exit__(None, None, None)
@@ -517,6 +530,7 @@ class _Window:
             self.chrome.__enter__()
             self.chrome.minimize_first_window(tile)
             self._spoiled = None
+        self._used = True
         run = self.chrome.run_in_window(server, test, seconds, tile, display=display, emulate_focus=emulate_focus)
         if run.hangs:
             self._spoiled = f"{test} left its page hanging"
@@ -637,6 +651,13 @@ def cascade(area: Tile, width: int, height: int, count: int) -> list[Tile]:
             f"{area.width}x{area.height}"
         )
     return [Tile(area.left + index * across, area.top + index * down, width, height) for index in range(count)]
+
+
+def _reads_reports(test: str) -> bool:
+    """Whether a test's own headers name an endpoint for its reports, which it then reads from the server."""
+    source = WPT_ROOT / _GENERATED.sub(r".\1.js", re.split("[?#]", test)[0])
+    headers = (source.with_name(source.name + end) for end in (".headers", ".sub.headers"))
+    return any(file.exists() and _ENDPOINTS.search(file.read_text(encoding="utf-8")) for file in headers)
 
 
 def _open(browser: _Connection, url: str, tile: Tile) -> tuple[str, str]:
