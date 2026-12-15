@@ -125,7 +125,7 @@ bool MatchesTag(const CssSimpleSelector& selector, const Element& element) {
     case CssSimpleSelector::Namespace::kNone:
       return !element.NamespaceURI().has_value();
     case CssSimpleSelector::Namespace::kUri:
-      return element.NamespaceURI() == selector.namespace_uri;
+      return element.NamespaceURI() == selector.namespace_uri->data;
   }
   NOTREACHED();
 }
@@ -204,7 +204,7 @@ bool AnyAttributeMatches(const CssSimpleSelector& selector,
     const bool namespace_matches =
         any_namespace ||
         (selector.name_space == CssSimpleSelector::Namespace::kUri
-             ? name.namespace_uri == selector.namespace_uri
+             ? name.namespace_uri == selector.namespace_uri->data
              : !name.namespace_uri);
     if (!namespace_matches || name.local_name != selector.name) {
       if (element.IsHTMLElement() || !in_html_document || !namespace_matches ||

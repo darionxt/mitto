@@ -20,6 +20,7 @@
 #include "mitto/css/css_parser_context.h"
 #include "mitto/css/css_parser_mode.h"
 #include "mitto/css/css_selector.h"
+#include "mitto/css/css_token_stream.h"
 #include "mitto/test/css/css_test_helpers.h"
 #include "mitto/test/unit_test.h"
 
@@ -95,6 +96,30 @@ TEST(CssSelectorParserTest, SerializedUniversal) {
   }
 }
 
+// A sheet that names a long namespace once can have many selectors in it.
+TEST(CssSelectorParserTest, SelectorsShareTheirNamespace) {
+  CssNamespaces namespaces;
+  namespaces.Add(std::nullopt, u"http://default.org");
+  namespaces.Add(u"ns", u"http://ns.org");
+  CssSelectorParserContext context = SelectorContext();
+  context.namespaces = &namespaces;
+
+  const scoped_refptr<const CssSelectorList> list =
+      ParseCssSelectorList(u"a, .b, ns|a, [ns|b], |a, *|a", context);
+
+  ASSERT_TRUE(list);
+  const auto& complexes = list->complexes;
+  ASSERT_EQ(6u, complexes.size());
+  const auto uri = [&](size_t index) {
+    return complexes[index].compounds[0].simples[0].namespace_uri.get();
+  };
+  EXPECT_EQ(namespaces.DefaultNamespace().get(), uri(0));
+  EXPECT_EQ(namespaces.DefaultNamespace().get(), uri(1));
+  EXPECT_EQ(namespaces.UriFromPrefix(u"ns").get(), uri(2));
+  EXPECT_FALSE(uri(4));
+  EXPECT_FALSE(uri(5));
+}
+
 // An escaped "*" is a name like any other, but as a prefix it names any
 // namespace.
 TEST(CssSelectorParserTest, EscapedStar) {
@@ -128,6 +153,28 @@ TEST(CssSelectorParserTest, RelativeAnchor) {
   for (const SelectorTestCase& test : kTestCases) {
     ExpectSerialized(test, SelectorContext());
   }
+}
+
+// Blink's own style sheet of overscroll areas has this one.
+TEST(CssSelectorParserTest, OverscrollAreaParent) {
+  CssSelectorParserContext context = SelectorContext();
+  context.ua_sheet = true;
+  context.features.overscroll_areas = true;
+  ExpectSerialized({u"::-internal-overscroll-area-parent(*)"}, context);
+  EXPECT_FALSE(
+      ParseCssSelectorList(u"::-internal-overscroll-area-parent(a)", context));
+  ExpectInvalid(u"::-internal-overscroll-area-parent(*)");
+}
+
+TEST(CssSelectorParserTest, ScopeBoundaryTakesTheWholeStream) {
+  const auto is_boundary = [](std::u16string_view text) {
+    CssTokenStream stream(text);
+    return !!ConsumeCssScopeBoundary(stream, SelectorContext(),
+                                     CssNestingType::kNone, nullptr);
+  };
+  EXPECT_TRUE(is_boundary(u" .a, .b "));
+  EXPECT_FALSE(is_boundary(u".a {}"));
+  EXPECT_FALSE(is_boundary(u".a::before"));
 }
 
 TEST(CssSelectorParserTest, AttributeSelectorUniversalInvalid) {

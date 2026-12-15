@@ -74,6 +74,7 @@
 
 #include "base/memory/ref_counted.h"
 #include "base/memory/scoped_refptr.h"
+#include "mitto/css/css_namespaces.h"
 #include "mitto/css/css_nesting_type.h"
 
 namespace mitto {
@@ -340,7 +341,7 @@ struct CssSimpleSelector {
   std::u16string value;
   Namespace name_space = Namespace::kAny;
   // For kUri.
-  std::u16string namespace_uri;
+  CssNamespaceUri namespace_uri;
   // The prefix that a type or attribute selector is written with, "*" for any
   // namespace, or nullopt for none, which a type selector in the default
   // namespace also has.

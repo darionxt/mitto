@@ -34,7 +34,15 @@
 #include <string>
 #include <string_view>
 
+#include "base/memory/ref_counted.h"
+#include "base/memory/scoped_refptr.h"
+
 namespace mitto {
+
+// A namespace's URI, which every selector in the namespace shares, as a sheet
+// can name a long one once and have many selectors.
+using CssNamespaceUri =
+    scoped_refptr<const base::RefCountedData<std::u16string>>;
 
 class CssNamespaces {
  public:
@@ -48,15 +56,15 @@ class CssNamespaces {
   // prefix counts.
   void Add(const std::optional<std::u16string>& prefix, std::u16string uri);
 
-  // The namespace of a type selector without a prefix, "*" for any.
-  std::u16string_view DefaultNamespace() const { return default_namespace_; }
-  // NamespaceURIFromPrefix(), or nullopt for a prefix that no rule declares.
-  std::optional<std::u16string_view> UriFromPrefix(
-      std::u16string_view prefix) const;
+  // The namespace of a type selector without a prefix, "*" for any, or null
+  // without a rule for it, which is any too.
+  const CssNamespaceUri& DefaultNamespace() const { return default_namespace_; }
+  // NamespaceURIFromPrefix(), or null for a prefix that no rule declares.
+  CssNamespaceUri UriFromPrefix(std::u16string_view prefix) const;
 
  private:
-  std::u16string default_namespace_ = u"*";
-  std::map<std::u16string, std::u16string, std::less<>> uris_;
+  CssNamespaceUri default_namespace_;
+  std::map<std::u16string, CssNamespaceUri, std::less<>> uris_;
 };
 
 }  // namespace mitto

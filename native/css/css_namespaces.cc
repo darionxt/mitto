@@ -29,20 +29,18 @@ CssNamespaces::~CssNamespaces() = default;
 
 void CssNamespaces::Add(const std::optional<std::u16string>& prefix,
                         std::u16string uri) {
+  auto shared = base::MakeRefCounted<base::RefCountedData<std::u16string>>(
+      std::move(uri));
   if (prefix) {
-    uris_.insert_or_assign(*prefix, std::move(uri));
+    uris_.insert_or_assign(*prefix, std::move(shared));
   } else {
-    default_namespace_ = std::move(uri);
+    default_namespace_ = std::move(shared);
   }
 }
 
-std::optional<std::u16string_view> CssNamespaces::UriFromPrefix(
-    std::u16string_view prefix) const {
+CssNamespaceUri CssNamespaces::UriFromPrefix(std::u16string_view prefix) const {
   const auto uri = uris_.find(prefix);
-  if (uri == uris_.end()) {
-    return std::nullopt;
-  }
-  return uri->second;
+  return uri == uris_.end() ? nullptr : uri->second;
 }
 
 }  // namespace mitto

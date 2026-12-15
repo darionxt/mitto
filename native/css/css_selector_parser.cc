@@ -1038,8 +1038,10 @@ class Parser {
       CssTokenStream& stream,
       CssNestingType nesting_type) {
     const DisallowPseudoElementsScope disallow(*this);
-    return ConsumeSelector(stream, nesting_type,
-                           /*semicolon_aborts_nested_selector=*/false);
+    scoped_refptr<CssSelectorList> list =
+        ConsumeSelector(stream, nesting_type,
+                        /*semicolon_aborts_nested_selector=*/false);
+    return stream.AtEnd() ? list : nullptr;
   }
 
   // Blink's CSSSelectorParser::SupportsComplexSelector().
@@ -1450,45 +1452,66 @@ class Parser {
     return relation;
   }
 
-  // "*" for any namespace, which it is without a @namespace rule for it.
-  std::u16string_view DefaultNamespace() const {
-    if (!context_->namespaces || ignore_default_namespace_) {
-      return u"*";
+  // What a prefix names, with the URI for kUri alone.
+  struct ResolvedNamespace {
+    explicit ResolvedNamespace(Namespace name_space) : name_space(name_space) {}
+    // A rule can give "*" for any namespace, and an empty URI for none.
+    explicit ResolvedNamespace(const CssNamespaceUri& declared)
+        : name_space(declared->data == u"*"   ? Namespace::kAny
+                     : declared->data.empty() ? Namespace::kNone
+                                              : Namespace::kUri) {
+      if (name_space == Namespace::kUri) {
+        uri = declared;
+      }
     }
-    return context_->namespaces->DefaultNamespace();
+
+    bool operator==(const ResolvedNamespace& other) const {
+      return name_space == other.name_space &&
+             (uri == other.uri ||
+              (uri && other.uri && uri->data == other.uri->data));
+    }
+
+    Namespace name_space;
+    CssNamespaceUri uri;
+  };
+
+  // Any namespace, without a @namespace rule for it.
+  ResolvedNamespace DefaultNamespace() const {
+    if (!context_->namespaces || ignore_default_namespace_ ||
+        !context_->namespaces->DefaultNamespace()) {
+      return ResolvedNamespace(Namespace::kAny);
+    }
+    return ResolvedNamespace(context_->namespaces->DefaultNamespace());
   }
 
-  // The URI that `prefix` names: "*" for any namespace, empty for none, and
-  // nullopt for a prefix that no @namespace rule declares.
-  std::optional<std::u16string_view> DetermineNamespace(
+  // What `prefix` names, or nullopt for a prefix that no @namespace rule
+  // declares.
+  std::optional<ResolvedNamespace> DetermineNamespace(
       const std::optional<std::u16string>& prefix) const {
     if (!prefix) {
       return DefaultNamespace();
     }
     if (prefix->empty()) {
-      return u"";
+      return ResolvedNamespace(Namespace::kNone);
     }
     if (*prefix == u"*") {
-      return u"*";
+      return ResolvedNamespace(Namespace::kAny);
     }
-    if (!context_->namespaces) {
+    const CssNamespaceUri uri =
+        context_->namespaces ? context_->namespaces->UriFromPrefix(*prefix)
+                             : nullptr;
+    if (!uri) {
       return std::nullopt;
     }
-    return context_->namespaces->UriFromPrefix(*prefix);
+    return ResolvedNamespace(uri);
   }
 
   static void SetNamespace(CssSimpleSelector& selector,
                            std::optional<std::u16string> prefix,
-                           std::u16string_view uri) {
+                           ResolvedNamespace resolved) {
     selector.namespace_prefix = std::move(prefix);
-    if (uri == u"*") {
-      selector.name_space = Namespace::kAny;
-    } else if (uri.empty()) {
-      selector.name_space = Namespace::kNone;
-    } else {
-      selector.name_space = Namespace::kUri;
-      selector.namespace_uri = uri;
-    }
+    selector.name_space = resolved.name_space;
+    selector.namespace_uri = std::move(resolved.uri);
   }
 
   // Blink's PrependTypeSelectorIfNeeded(): puts the type selector before the
@@ -1500,18 +1523,18 @@ class Parser {
       bool has_q_name,
       std::u16string element_name,
       CssCompoundSelector& compound) {
-    if (!has_q_name && DefaultNamespace() == u"*") {
+    if (!has_q_name && DefaultNamespace().name_space == Namespace::kAny) {
       // Blink puts "*" before a pseudo-element such as ::part() here, for the
       // combinator that it has between the two.
       return;
     }
-    const std::optional<std::u16string_view> uri =
+    std::optional<ResolvedNamespace> resolved =
         DetermineNamespace(namespace_prefix);
-    if (!uri) {
+    if (!resolved) {
       failed_parsing_ = true;
       return;
     }
-    if (*uri == DefaultNamespace()) {
+    if (*resolved == DefaultNamespace()) {
       namespace_prefix.reset();
     }
     const bool is_universal = !namespace_prefix && element_name.empty();
@@ -1521,7 +1544,7 @@ class Parser {
       if (is_host && !has_q_name) {
         return;
       }
-      if (is_universal && *uri == u"*" && !is_host) {
+      if (is_universal && resolved->name_space == Namespace::kAny && !is_host) {
         return;
       }
       is_implicit = is_universal && !is_host;
@@ -1529,7 +1552,7 @@ class Parser {
     CssSimpleSelector tag(Match::kTag);
     tag.name = std::move(element_name);
     tag.is_implicit = is_implicit;
-    SetNamespace(tag, std::move(namespace_prefix), *uri);
+    SetNamespace(tag, std::move(namespace_prefix), *std::move(resolved));
     compound.simples.insert(compound.simples.begin(), std::move(tag));
   }
 
@@ -1708,9 +1731,9 @@ class Parser {
     if (context_->html_document) {
       attribute_name = base::ToLowerASCII(attribute_name);
     }
-    const std::optional<std::u16string_view> uri =
+    std::optional<ResolvedNamespace> resolved =
         DetermineNamespace(namespace_prefix);
-    if (!uri) {
+    if (!resolved) {
       return false;
     }
     CssSimpleSelector selector(Match::kAttributeSet);
@@ -1719,7 +1742,8 @@ class Parser {
     // default one is.
     const bool has_prefix = namespace_prefix.has_value();
     SetNamespace(selector, std::move(namespace_prefix),
-                 has_prefix ? *uri : u"");
+                 has_prefix ? *std::move(resolved)
+                            : ResolvedNamespace(Namespace::kNone));
     if (stream.AtEnd()) {
       simples.push_back(std::move(selector));
       return true;
@@ -2035,6 +2059,13 @@ class Parser {
         if (!ConsumeLangArguments(stream, selector)) {
           return false;
         }
+        break;
+      case Pseudo::kOverscrollAreaParent:
+        // What follows the "*" does not count.
+        if (!IsDelimiter(stream.Peek(), '*')) {
+          return false;
+        }
+        selector.arguments.push_back(u"*");
         break;
       case Pseudo::kScrollButton: {
         const CssToken& ident = stream.Peek();
