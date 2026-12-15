@@ -137,7 +137,8 @@ class CssAlphaColorValue final : public CssValue {
                      scoped_refptr<const CssValue> alpha);
 
   const CssValue& OriginColor() const { return *origin_color_; }
-  const CssValue& Alpha() const { return *alpha_; }
+  // Null where none is written.
+  const CssValue* Alpha() const { return alpha_.get(); }
 
   std::u16string CssText() const override;
   bool IsComputationallyIndependent() const override;

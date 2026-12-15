@@ -504,11 +504,14 @@ unsigned ParseSimpleAngle(LSpan characters, AngleUnit& unit, double& number) {
   }
 }
 
-bool FastParseColorInternal(Color& color, LSpan chars) {
+bool FastParseColorInternal(Color& color,
+                            LSpan chars,
+                            const bindings::RuntimeFeatureSet& features) {
   const unsigned length = static_cast<unsigned>(chars.size());
   if (length >= 4 && chars[0] == '#') {
     const LSpan hex = chars.subspan(1u);
-    return Color::ParseHexColor(std::u16string(hex.begin(), hex.end()), color);
+    return Color::ParseHexColor(std::u16string(hex.begin(), hex.end()),
+                                features, color);
   }
 
   // rgb() and rgba() have the same syntax.
@@ -674,7 +677,9 @@ bool FastParseColorInternal(Color& color, LSpan chars) {
 
 }  // namespace
 
-bool FastPathParseColor(std::u16string_view string, Color& color) {
+bool FastPathParseColor(std::u16string_view string,
+                        const CssParserContext& context,
+                        Color& color) {
   // See comment on MaybeParseValue(): only an 8-bit string takes the fast
   // path.
   std::vector<LChar> chars;
@@ -685,7 +690,7 @@ bool FastPathParseColor(std::u16string_view string, Color& color) {
     }
     chars.push_back(static_cast<LChar>(c));
   }
-  return FastParseColorInternal(color, LSpan(chars));
+  return FastParseColorInternal(color, LSpan(chars), context.features());
 }
 
 bool IsHandledByKeywordFastPath(CssPropertyId property_id) {

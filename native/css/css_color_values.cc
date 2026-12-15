@@ -295,24 +295,27 @@ CssAlphaColorValue::CssAlphaColorValue(
       origin_color_(std::move(origin_color)),
       alpha_(std::move(alpha)) {
   DCHECK(origin_color_);
-  DCHECK(alpha_);
 }
 
 CssAlphaColorValue::~CssAlphaColorValue() = default;
 
 std::u16string CssAlphaColorValue::CssText() const {
-  return base::StrCat({u"alpha(from ", origin_color_->CssText(), u" / ",
-                       alpha_->CssText(), u")"});
+  std::u16string text = u"alpha(from " + origin_color_->CssText();
+  if (alpha_) {
+    base::StrAppend(&text, {u" / ", alpha_->CssText()});
+  }
+  return text + u")";
 }
 
 bool CssAlphaColorValue::IsComputationallyIndependent() const {
   return origin_color_->IsComputationallyIndependent() &&
-         alpha_->IsComputationallyIndependent();
+         (!alpha_ || alpha_->IsComputationallyIndependent());
 }
 
 bool CssAlphaColorValue::EqualsSameType(const CssValue& other) const {
   const auto& color = To<CssAlphaColorValue>(other);
-  return *origin_color_ == *color.origin_color_ && *alpha_ == *color.alpha_;
+  return *origin_color_ == *color.origin_color_ &&
+         CssValuesEquivalent(alpha_.get(), color.alpha_.get());
 }
 
 CssColorMixValue::CssColorMixValue(

@@ -19,6 +19,7 @@
 #include "mitto/css/css_custom_ident_value.h"
 #include "mitto/css/css_math_expression.h"
 #include "mitto/css/css_parser_idioms.h"
+#include "mitto/css/css_parser_mode.h"
 #include "mitto/css/css_parsing_utils.h"
 #include "mitto/css/css_serialization.h"
 #include "mitto/css/css_token.h"
@@ -209,9 +210,11 @@ scoped_refptr<const CssValue> ConsumeSingleType(
       }
       stream.ConsumeIncludingWhitespace();
       return base::MakeRefCounted<CssCustomIdentValue>(component.ident);
+    // These three allow nothing of quirks mode, wherever they stand.
     case kLength:
-      return css_parsing_utils::ConsumeLength(stream, context, local_context,
-                                              CssValueRange::kAll);
+      return css_parsing_utils::ConsumeLength(
+          stream, *context.WithMode(CssParserMode::kHtmlStandardMode),
+          local_context, CssValueRange::kAll);
     case kNumber:
       return css_parsing_utils::ConsumeNumber(stream, context, local_context,
                                               CssValueRange::kAll);
@@ -220,9 +223,12 @@ scoped_refptr<const CssValue> ConsumeSingleType(
                                                CssValueRange::kAll);
     case kLengthPercentage:
       return css_parsing_utils::ConsumeLengthOrPercent(
-          stream, context, local_context, CssValueRange::kAll);
+          stream, *context.WithMode(CssParserMode::kHtmlStandardMode),
+          local_context, CssValueRange::kAll);
     case kColor:
-      return css_parsing_utils::ConsumeColor(stream, context, local_context);
+      return css_parsing_utils::ConsumeColor(
+          stream, *context.WithMode(CssParserMode::kHtmlStandardMode),
+          local_context);
     case kUrl:
       return css_parsing_utils::ConsumeUrl(stream, context);
     case kInteger:

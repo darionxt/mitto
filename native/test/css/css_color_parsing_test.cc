@@ -84,6 +84,17 @@ TEST(CssColorParsingTest, KeywordsAndHexColors) {
   EXPECT_FALSE(ParseColor(u"blu"));
 }
 
+TEST(CssColorParsingTest, HexColorsWithAlphaDisabled) {
+  const scoped_refptr<const CssParserContext> context = MakeTestParserContext(
+      CssParserMode::kHtmlStandardMode, "CSSHexAlphaColor");
+  for (const std::u16string_view text : {u"#abc", u"#aabbcc"}) {
+    EXPECT_TRUE(ParseTestValue(CssPropertyId::kColor, text, *context));
+  }
+  for (const std::u16string_view text : {u"#abcd", u"#aabbccdd"}) {
+    EXPECT_FALSE(ParseTestValue(CssPropertyId::kColor, text, *context));
+  }
+}
+
 TEST(CssColorParsingTest, ColorFunction) {
   const scoped_refptr<const CssValue> value = ParseColor(u"rgba(0, 0, 0, 1)");
   ASSERT_TRUE(value);
@@ -318,6 +329,23 @@ TEST(CssColorParsingTest, AlphaFunction) {
   }
   EXPECT_FALSE(*ParseColor(u"alpha(from currentcolor / 0.5)") ==
                *ParseColor(u"alpha(from currentcolor / 0.8)"));
+}
+
+TEST(CssColorParsingTest, AlphaFunctionDisabled) {
+  EXPECT_FALSE(
+      ParseTestValue(CssPropertyId::kColor, u"alpha(from currentcolor / 0.5)",
+                     *MakeTestParserContext(CssParserMode::kHtmlStandardMode,
+                                            "CSSAlphaColorFunction")));
+}
+
+TEST(CssColorParsingTest, AlphaFunctionWithoutAlpha) {
+  const scoped_refptr<const CssValue> value = ParseTestValue(
+      CssPropertyId::kColor, u"alpha(from currentcolor)",
+      *MakeTestParserContext(CssParserMode::kHtmlStandardMode,
+                             "CSSAlphaColorFunctionRequiresAlpha"));
+  ASSERT_TRUE(value);
+  EXPECT_EQ(u"alpha(from currentcolor)", value->CssText());
+  EXPECT_FALSE(*value == *ParseColor(u"alpha(from currentcolor / 1)"));
 }
 
 }  // namespace

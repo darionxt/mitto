@@ -114,6 +114,8 @@ class CssNumericLiteralValue final : public CssPrimitiveValue {
   // a number is asked for, as it comes from the cache of them.
   static scoped_refptr<const CssNumericLiteralValue> Create(double value,
                                                             CssUnit unit);
+  // The unit that Create() makes the value with.
+  static CssUnit PooledUnit(double value, CssUnit unit);
 
   CssNumericLiteralValue(double value, CssUnit unit);
 

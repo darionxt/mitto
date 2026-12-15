@@ -26,6 +26,16 @@
 // THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright 2019 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
+//
+// Upstream: third_party/blink/renderer/core/css/css_math_expression_node.cc
+// Upstream: third_party/blink/renderer/core/css/css_math_function_value.cc
+// Upstream: third_party/blink/renderer/core/css/css_math_operator.cc
+// Upstream: third_party/blink/renderer/core/css/css_to_length_conversion_data.cc
 
 #include "mitto/css/css_math_expression.h"
 
@@ -231,7 +241,7 @@ NodePtr CreateLiteral(double value, CssUnit unit) {
   node->kind = Node::Kind::kLiteral;
   node->category = CssCalcCategoryOf(unit);
   node->value = value;
-  node->unit = unit;
+  node->unit = CssNumericLiteralValue::PooledUnit(value, unit);
   // "If root is a dimension that is not expressed in its canonical unit, and
   // there is enough information available to convert it to the canonical
   // unit, do so." Numbers stay as they are.
@@ -527,36 +537,75 @@ std::vector<double> KnownValues(const Operands& operands) {
   return values;
 }
 
-// The unit that a node's value is in where no part of it needs converting, or
-// kUnknown. As Blink's ResolvedUnitType().
-CssUnit ResolvedUnit(const Node& node) {
-  if (node.kind == Node::Kind::kLiteral) {
-    return node.unit;
-  }
-  if (node.category == CssCalcCategory::kNumber) {
-    return CssUnit::kNumber;
-  }
-  if (node.kind != Node::Kind::kOperation && node.kind != Node::Kind::kRandom) {
-    return CssUnit::kUnknown;
-  }
-  if (!HasCanonicalUnit(node.category)) {
-    return CssUnit::kUnknown;
-  }
-  const CssUnit first = ResolvedUnit(*node.operands.front());
-  return std::ranges::all_of(node.operands,
-                             [&](const NodePtr& operand) {
-                               return ResolvedUnit(*operand) == first;
-                             })
+// The unit that every one of the operands resolves to, or kUnknown. A small
+// whole number is an integer to Blink, so from 1 to 4.5 there is none.
+CssUnit ResolvedUnit(const Node& node);
+CssUnit CommonResolvedUnit(const Operands& operands) {
+  const CssUnit first = ResolvedUnit(*operands.front());
+  return std::all_of(operands.begin() + 1, operands.end(),
+                     [&](const NodePtr& operand) {
+                       return ResolvedUnit(*operand) == first;
+                     })
              ? first
              : CssUnit::kUnknown;
 }
 
-// The canonical unit of the first operand's value.
+// The unit that a node's value is in where no part of it needs converting, or
+// kUnknown. As Blink's ResolvedUnitType(), for what can have a value without
+// an element.
+CssUnit ResolvedUnit(const Node& node) {
+  switch (node.kind) {
+    case Node::Kind::kLiteral:
+      return node.unit;
+    case Node::Kind::kRandom:
+      return CommonResolvedUnit(node.operands);
+    case Node::Kind::kOperation:
+      break;
+    default:
+      return node.category == CssCalcCategory::kNumber ? CssUnit::kNumber
+                                                       : CssUnit::kUnknown;
+  }
+  if (node.category == CssCalcCategory::kNumber) {
+    return CssUnit::kNumber;
+  }
+  if (!HasCanonicalUnit(node.category)) {
+    return CssUnit::kUnknown;
+  }
+  switch (node.op) {
+    case CssMathOperator::kMultiply:
+      for (const size_t number : {0u, 1u}) {
+        if (node.operands[number]->category == CssCalcCategory::kNumber) {
+          return ResolvedUnit(*node.operands[1 - number]);
+        }
+      }
+      return CssUnit::kUnknown;
+    case CssMathOperator::kAsin:
+    case CssMathOperator::kAcos:
+    case CssMathOperator::kAtan:
+    case CssMathOperator::kAtan2:
+      return CssUnit::kDegrees;
+    default:
+      return CommonResolvedUnit(node.operands);
+  }
+}
+
+// The canonical unit of the first operand's value, or kUnknown.
 CssUnit CanonicalUnitOf(const Operands& operands) {
-  const CssUnit unit =
-      CanonicalUnitFor(CssUnitCategoryOf(ResolvedUnit(*operands.front())));
-  CHECK_NE(unit, CssUnit::kUnknown);
-  return unit;
+  const CssUnit unit = ResolvedUnit(*operands.front());
+  return unit == CssUnit::kUnknown ? unit
+                                   : CanonicalUnitFor(CssUnitCategoryOf(unit));
+}
+
+// The result of a function whose operands are known, or null without a unit,
+// which Blink takes for no value either, or ends on.
+NodePtr CreateLiteralIfUnitIsKnown(double value, CssUnit unit) {
+  return unit == CssUnit::kUnknown ? nullptr : CreateLiteral(value, unit);
+}
+
+// The unit that a literal goes together with others by in a sum or a product.
+// As Blink's ResolvedUnitTypeForSimplification().
+CssUnit UnitForSimplification(const Node& literal) {
+  return literal.unit == CssUnit::kInteger ? CssUnit::kNumber : literal.unit;
 }
 
 // The type of an arithmetic operation, as Blink's DetermineType().
@@ -864,7 +913,7 @@ NodePtr MaybeSimplifySumOrProductNode(const NodePtr& root) {
         if (IsNumericLiteral(*node)) {
           const double value =
               op == CssMathOperator::kSubtract ? -node->value : node->value;
-          auto it = numeric_children.find(node->unit);
+          auto it = numeric_children.find(UnitForSimplification(*node));
           if (it != numeric_children.end()) {
             if (op == CssMathOperator::kMultiply) {
               it->second *= value;
@@ -872,7 +921,7 @@ NodePtr MaybeSimplifySumOrProductNode(const NodePtr& root) {
               it->second += value;
             }
           } else {
-            numeric_children.emplace(node->unit, value);
+            numeric_children.emplace(UnitForSimplification(*node), value);
           }
         }
         all_children.push_back({op, node});
@@ -890,14 +939,14 @@ NodePtr MaybeSimplifySumOrProductNode(const NodePtr& root) {
   NodePtr final_node;
   for (const NodeWithOperator& child : all_children) {
     if (is_multiply && IsNumericLiteral(*child.node) &&
-        child.node->unit == CssUnit::kNumber) {
+        child.node->category == CssCalcCategory::kNumber) {
       continue;
     }
     CssMathOperator op = child.op;
     NodePtr node = child.node;
     // As Blink's MaybeReplaceNodeWithCombined().
     if (IsNumericLiteral(*node)) {
-      auto it = numeric_children.find(node->unit);
+      auto it = numeric_children.find(UnitForSimplification(*node));
       if (it != numeric_children.end()) {
         double value = it->second;
         if (is_multiply) {
@@ -908,9 +957,9 @@ NodePtr MaybeSimplifySumOrProductNode(const NodePtr& root) {
                                    : CssMathOperator::kAdd;
           value = std::abs(value);
         }
-        node = CreateLiteral(value, node->unit);
+        node = CreateLiteral(value, UnitForSimplification(*node));
       }
-      if (!used_units.insert(node->unit).second) {
+      if (!used_units.insert(UnitForSimplification(*node)).second) {
         continue;
       }
     }
@@ -968,8 +1017,8 @@ NodePtr CreateComparisonFunction(Operands operands, CssMathOperator op) {
     return nullptr;
   }
   if (CanEagerlySimplify(operands)) {
-    return CreateLiteral(EvaluateOperator(KnownValues(operands), op),
-                         CanonicalUnitOf(operands));
+    return CreateLiteralIfUnitIsKnown(
+        EvaluateOperator(KnownValues(operands), op), CanonicalUnitOf(operands));
   }
   if (operands.size() == 1) {
     return Copy(*operands.front());
@@ -1012,8 +1061,8 @@ NodePtr CreateSteppedValueFunction(Operands operands, CssMathOperator op) {
   if (!CanEagerlySimplify(operands)) {
     return CreateOperation(op, std::move(operands), category);
   }
-  return CreateLiteral(ApplyOperator(KnownValues(operands), op),
-                       CanonicalUnitOf(operands));
+  return CreateLiteralIfUnitIsKnown(ApplyOperator(KnownValues(operands), op),
+                                    CanonicalUnitOf(operands));
 }
 
 // pow(), sqrt(), hypot(), log() and exp(), as Blink's
@@ -1064,9 +1113,10 @@ NodePtr CreateExponentialFunction(Operands operands, CssMathOperator op) {
   if (!is_known) {
     return CreateOperation(op, std::move(operands), category);
   }
-  return CreateLiteral(ApplyOperator(KnownValues(operands), op),
-                       op == CssMathOperator::kHypot ? CanonicalUnitOf(operands)
-                                                     : CssUnit::kNumber);
+  return CreateLiteralIfUnitIsKnown(ApplyOperator(KnownValues(operands), op),
+                                    op == CssMathOperator::kHypot
+                                        ? CanonicalUnitOf(operands)
+                                        : CssUnit::kNumber);
 }
 
 // abs() and sign(), as Blink's
@@ -1079,8 +1129,11 @@ NodePtr CreateSignRelatedFunction(Operands operands, CssMathOperator op) {
   }
   const bool is_abs = op == CssMathOperator::kAbs;
   if (CanEagerlySimplify(operand)) {
-    return CreateLiteral(ApplyOperator(KnownValues(operands), op),
-                         is_abs ? CanonicalUnitOf(operands) : CssUnit::kNumber);
+    // As in Blink, which writes abs(random(fixed 0.5, 1, 4)) as calc(2), for
+    // it stays an integer.
+    return CreateLiteralIfUnitIsKnown(
+        ApplyOperator(KnownValues(operands), op),
+        is_abs ? ResolvedUnit(operand) : CssUnit::kNumber);
   }
   const CssCalcCategory category =
       is_abs ? operand.category : CssCalcCategory::kNumber;
@@ -1140,7 +1193,7 @@ NodePtr CreateProgressFunction(Operands operands) {
 }
 
 // As Blink's CSSMathExpressionRandomFunction::Create().
-NodePtr CreateRandomFunction(std::shared_ptr<const CssRandomKey> key,
+NodePtr CreateRandomFunction(scoped_refptr<const CssRandomKey> key,
                              Operands operands) {
   const CssCalcCategory category = DetermineComparisonCategory(operands);
   if (category == CssCalcCategory::kOther) {
@@ -1393,9 +1446,9 @@ class Parser {
     if (!stream.AtEnd()) {
       return nullptr;
     }
-    auto query =
-        std::make_shared<CssAnchorQuery>(type, std::move(anchor_specifier),
-                                         std::move(value), std::move(fallback));
+    auto query = base::MakeRefCounted<CssAnchorQuery>(
+        type, std::move(anchor_specifier), std::move(value),
+        std::move(fallback));
     auto node = std::make_shared<Node>();
     node->kind = Node::Kind::kAnchorQuery;
     node->category = query->Category();
@@ -1504,7 +1557,7 @@ class Parser {
             bindings::RuntimeFeature::kCSSRandomFunction)) {
       return nullptr;
     }
-    std::shared_ptr<const CssRandomKey> key =
+    scoped_refptr<const CssRandomKey> key =
         CssRandomKey::Consume(stream, context_, local_context_);
     if (!key) {
       key = CssRandomKey::Auto(local_context_);
@@ -1726,7 +1779,7 @@ std::vector<NodeWithOperator> CollectSumOrProductInOrder(const NodePtr& root) {
                              : CssMathOperator::kMultiply,
       [&](const NodePtr& node, CssMathOperator op) {
         if (IsNumericLiteral(*node)) {
-          numeric_children[node->unit].push_back({op, node});
+          numeric_children[UnitForSimplification(*node)].push_back({op, node});
           return;
         }
         complex_children.push_back({op, node});
@@ -1821,7 +1874,8 @@ std::u16string_view OperatorName(CssMathOperator op) {
 bool HasRoundingStep(const Operands& operands) {
   return operands[0]->category != CssCalcCategory::kNumber ||
          !IsNumericLiteral(*operands[1]) ||
-         operands[1]->unit != CssUnit::kNumber || operands[1]->value != 1;
+         operands[1]->category != CssCalcCategory::kNumber ||
+         operands[1]->value != 1;
 }
 
 // "If a result of this serialization starts with a "(" (open parenthesis)
@@ -1964,7 +2018,6 @@ bool AnyNode(const Node& node, bool (*predicate)(const Node&)) {
 
 }  // namespace
 
-// Upstream: third_party/blink/renderer/core/css/css_to_length_conversion_data.cc
 double CssLengthResolver::ComputedPixels(double value, CssUnit unit) const {
   switch (unit) {
     case CssUnit::kEms:

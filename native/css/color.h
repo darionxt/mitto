@@ -33,6 +33,7 @@
 // it (roadmap, M9).
 //
 // Upstream: third_party/blink/renderer/platform/graphics/color.cc
+// Upstream: third_party/blink/renderer/platform/graphics/color.h
 
 #ifndef MITTO_CSS_COLOR_H_
 #define MITTO_CSS_COLOR_H_
@@ -43,6 +44,8 @@
 #include <string>
 #include <string_view>
 #include <tuple>
+
+#include "mitto/bindings/runtime_feature_set.h"
 
 namespace mitto {
 
@@ -196,8 +199,11 @@ class Color {
   // 80%, as Blink's selection colors take it.
   Color BlendWithWhite() const;
 
-  // A hex color's digits, without the hash: 3, 4, 6 or 8 of them.
-  static bool ParseHexColor(std::u16string_view name, Color& color);
+  // A hex color's digits, without the hash: 3 or 6 of them, or 4 or 8 with
+  // an alpha.
+  static bool ParseHexColor(std::u16string_view name,
+                            const bindings::RuntimeFeatureSet& features,
+                            Color& color);
 
   static const Color kBlack;
   static const Color kTransparent;

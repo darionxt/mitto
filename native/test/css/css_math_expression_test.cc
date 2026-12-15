@@ -45,6 +45,7 @@
 #include "mitto/css/css_parser_local_context.h"
 #include "mitto/css/css_property.h"
 #include "mitto/css/css_property_id.h"
+#include "mitto/css/css_property_value_set.h"
 #include "mitto/css/css_token_stream.h"
 #include "mitto/css/css_value_id.h"
 #include "mitto/test/css/css_test_helpers.h"
@@ -309,6 +310,67 @@ TEST(CssMathExpressionTest, ValidRandomFunction) {
   for (const auto& test : tests) {
     EXPECT_EQ(test.serialized, CalcText(test.text));
   }
+}
+
+// A random() of a fixed value is known at once within another function. What
+// Chrome for Testing 157 wrote.
+TEST(CssMathExpressionTest, FixedRandomFunctionInOtherFunctions) {
+  struct {
+    std::u16string_view text;
+    std::u16string_view serialized;
+  } tests[] = {
+      {u"abs(random(fixed .5, 1px * (2px / 1px), 4px))", u"calc(3px)"},
+      {u"hypot(random(fixed .5, 1px * (2px / 1px), 4px), 1px)",
+       u"calc(3.16228px)"},
+      {u"mod(random(fixed .5, 1px * (2px / 1px), 4px), 3px)", u"calc(0px)"},
+      {u"abs(random(fixed .5, 1px, 1in))", u"calc(48.5px)"},
+      {u"abs(random(fixed .5, 1em, 2em))", u"abs(random(fixed 0.5, 1em, 2em))"},
+      // Of two integers it stays an integer, as it is written, but not in
+      // what is calculated from it.
+      {u"abs(random(fixed .5, 1, 4))", u"calc(2)"},
+      {u"abs(random(fixed .5, 1, 4)) * 2", u"calc(5)"},
+      {u"min(random(fixed .5, 1, 4), 5)", u"calc(2.5)"},
+      {u"abs(random(fixed .5, 1.5, 4.5))", u"calc(3)"},
+      // An integer and another number have no unit in common, and only an
+      // integer up to 255 is one.
+      {u"abs(random(fixed .5, 1, 4.5))", u"does not parse"},
+      {u"abs(random(fixed .5, 1, 1000))", u"does not parse"},
+      {u"min(random(fixed .5, 1, 4.5), 5)", u"does not parse"},
+      {u"min(5, random(fixed .5, 1, 4.5))", u"calc(2.75)"},
+      {u"sign(random(fixed .5, 1, 4.5))", u"calc(1)"},
+      {u"pow(random(fixed .5, 1, 4.5), 2)", u"calc(7.5625)"},
+  };
+  for (const auto& test : tests) {
+    SCOPED_TRACE(test.text);
+    EXPECT_EQ(test.serialized, CalcText(test.text));
+  }
+}
+
+// The time for this would double with each level if a node asked for the unit
+// of a part of it more than once.
+TEST(CssMathExpressionTest, UnitOfDeeplyNestedOperands) {
+  constexpr int kDepth = 60;
+  std::u16string bound;
+  for (int i = 0; i < kDepth; ++i) {
+    bound += u"abs(";
+  }
+  bound += u"1px * (2px / 1px)" + std::u16string(kDepth, u')');
+  EXPECT_EQ(
+      u"calc(3px)",
+      CalcText(base::StrCat({u"abs(random(fixed .5, ", bound, u", 4px))"})));
+}
+
+// The fallback of anchor() starts anew with the depth, as in Chrome, which
+// takes thousands of them.
+TEST(CssMathExpressionTest, DeeplyNestedAnchorFallbacks) {
+  constexpr int kDepth = 1000;
+  std::u16string text;
+  for (int i = 0; i < kDepth; ++i) {
+    text += u"anchor(left, ";
+  }
+  text += u"1px" + std::u16string(kDepth, u')');
+  EXPECT_EQ(text, DeclarationsText(*ParseTestDeclarations(u"left:" + text))
+                      .substr(6, text.size()));
 }
 
 constexpr auto kNumber = CssCalcCategory::kNumber;

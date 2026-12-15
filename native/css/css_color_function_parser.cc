@@ -620,17 +620,26 @@ scoped_refptr<const CssValue> ColorFunctionParser::ConsumeRelativeAlphaFunction(
     return nullptr;
   }
   origin_color_ = ConsumeColor(stream, context_, local_context_);
-  // An explicit alpha is required, even when it is 1:
-  // CSSAlphaColorFunctionRequiresAlpha is on in stable.
-  if (!origin_color_ || !ConsumeSlashIncludingWhitespace(stream)) {
+  if (!origin_color_) {
     return nullptr;
   }
-  channel_names_ = {{CssValueId::kAlpha, std::nullopt}};
-  if (!ConsumeAlpha(stream) || !stream.AtEnd() || !guard.Release()) {
+  if (ConsumeSlashIncludingWhitespace(stream)) {
+    channel_names_ = {{CssValueId::kAlpha, std::nullopt}};
+    if (!ConsumeAlpha(stream)) {
+      return nullptr;
+    }
+  } else if (context_.features().IsEnabled(
+                 bindings::RuntimeFeature::
+                     kCSSAlphaColorFunctionRequiresAlpha)) {
+    // An explicit alpha is required, even when it is 1.
+    return nullptr;
+  }
+  if (!stream.AtEnd() || !guard.Release()) {
     return nullptr;
   }
   stream.ConsumeWhitespace();
-  return base::MakeRefCounted<CssAlphaColorValue>(origin_color_, alpha_->value);
+  return base::MakeRefCounted<CssAlphaColorValue>(
+      origin_color_, alpha_ ? alpha_->value : nullptr);
 }
 
 }  // namespace mitto

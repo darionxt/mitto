@@ -71,12 +71,17 @@ constexpr int BlueChannel(RGBA32 color) {
 }
 
 // originally moved here from the CSS parser
-bool ParseHexColorInternal(std::u16string_view name, Color& color) {
+bool ParseHexColorInternal(std::u16string_view name,
+                           const bindings::RuntimeFeatureSet& features,
+                           Color& color) {
   if (name.size() != 3 && name.size() != 4 && name.size() != 6 &&
       name.size() != 8) {
     return false;
   }
-  // CSSHexAlphaColor is on in stable.
+  if ((name.size() == 4 || name.size() == 8) &&
+      !features.IsEnabled(bindings::RuntimeFeature::kCSSHexAlphaColor)) {
+    return false;
+  }
   uint32_t value = 0;
   for (const char16_t c : name) {
     if (!base::IsHexDigit(c)) {
@@ -407,8 +412,10 @@ RGBA32 Color::Rgb() const {
 }
 
 // static
-bool Color::ParseHexColor(std::u16string_view name, Color& color) {
-  return ParseHexColorInternal(name, color);
+bool Color::ParseHexColor(std::u16string_view name,
+                          const bindings::RuntimeFeatureSet& features,
+                          Color& color) {
+  return ParseHexColorInternal(name, features, color);
 }
 
 // static

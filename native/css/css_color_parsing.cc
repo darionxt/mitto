@@ -237,16 +237,19 @@ scoped_refptr<const CssValue> ConsumeColorKeyword(
   return ConsumeIdent(stream);
 }
 
-scoped_refptr<const CssValue> ConsumeHexColor(CssTokenStream& stream) {
+scoped_refptr<const CssValue> ConsumeHexColor(CssTokenStream& stream,
+                                              const CssParserContext& context) {
   Color color;
-  if (!Color::ParseHexColor(stream.Peek().value, color)) {
+  if (!Color::ParseHexColor(stream.Peek().value, context.features(), color)) {
     return nullptr;
   }
   stream.ConsumeIncludingWhitespace();
   return base::MakeRefCounted<CssColor>(color);
 }
 
-scoped_refptr<const CssValue> ConsumeQuirkyHexColor(CssTokenStream& stream) {
+scoped_refptr<const CssValue> ConsumeQuirkyHexColor(
+    CssTokenStream& stream,
+    const CssParserContext& context) {
   const CssToken& token = stream.Peek();
   std::u16string digits;
   if (token.type == CssTokenType::kNumber ||
@@ -268,7 +271,7 @@ scoped_refptr<const CssValue> ConsumeQuirkyHexColor(CssTokenStream& stream) {
   }
   Color color;
   if ((digits.size() != 3 && digits.size() != 6) ||
-      !Color::ParseHexColor(digits, color)) {
+      !Color::ParseHexColor(digits, context.features(), color)) {
     return nullptr;
   }
   stream.ConsumeIncludingWhitespace();
@@ -285,7 +288,7 @@ scoped_refptr<const CssValue> ConsumeColor(
     case CssTokenType::kIdent:
       return ConsumeColorKeyword(stream, context);
     case CssTokenType::kHash:
-      return ConsumeHexColor(stream);
+      return ConsumeHexColor(stream, context);
     case CssTokenType::kFunction:
       break;
     default:
@@ -299,7 +302,10 @@ scoped_refptr<const CssValue> ConsumeColor(
     case CssValueId::kLightDark:
       return ConsumeLightDarkColor(stream, context, local_context);
     case CssValueId::kAlpha:
-      // CSSAlphaColorFunction is on in stable.
+      if (!context.features().IsEnabled(
+              bindings::RuntimeFeature::kCSSAlphaColorFunction)) {
+        return nullptr;
+      }
       return ColorFunctionParser(context, local_context)
           .ConsumeRelativeAlphaFunction(stream);
     default:
@@ -316,8 +322,9 @@ scoped_refptr<const CssValue> ConsumeColorMaybeQuirky(
           ConsumeColor(stream, context, local_context)) {
     return color;
   }
-  return IsQuirksModeBehavior(context.mode()) ? ConsumeQuirkyHexColor(stream)
-                                              : nullptr;
+  return IsQuirksModeBehavior(context.mode())
+             ? ConsumeQuirkyHexColor(stream, context)
+             : nullptr;
 }
 
 scoped_refptr<const CssValue> ConsumeAutoOrColor(

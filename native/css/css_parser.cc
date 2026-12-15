@@ -127,14 +127,15 @@ bool ParseColor(Color& color, std::u16string_view string) {
     return true;
   }
 
-  if (FastPathParseColor(string, color)) {
+  const CssParserContext* context = DefaultCssParserContext();
+  if (FastPathParseColor(string, *context, color)) {
     return true;
   }
 
   CssTokenStream stream(string);
   const scoped_refptr<const CssValue> value =
       CssPropertyParser::ParseSingleValue(CssPropertyId::kColor, stream,
-                                          *DefaultCssParserContext());
+                                          *context);
   const auto* css_color = DynamicTo<CssColor>(value);
   if (!css_color) {
     return false;

@@ -1,8 +1,15 @@
+# Copyright 2019 The Chromium Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file of Chromium's source tree.
+
 """The properties whose own parser in Blink does no more than call a helper, which the generated switches call instead.
 
 Blink has a function for each of them. Those that need more than the call are in mitto's C++, as css_property_parsers.h
 declares them, and those whose helper css_properties.json5 names need no entry here.
 """
+
+# Upstream: third_party/blink/renderer/core/css/properties/longhands/longhands_custom.cc
+# Upstream: third_party/blink/renderer/core/css/properties/shorthands/shorthands_custom.cc
 
 from collections.abc import Iterable, Mapping
 from typing import Any

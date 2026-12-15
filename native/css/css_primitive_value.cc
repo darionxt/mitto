@@ -63,13 +63,18 @@ CssPrimitiveValue::~CssPrimitiveValue() = default;
 scoped_refptr<const CssNumericLiteralValue> CssNumericLiteralValue::Create(
     double value,
     CssUnit unit) {
+  return base::MakeRefCounted<CssNumericLiteralValue>(value,
+                                                      PooledUnit(value, unit));
+}
+
+// static
+CssUnit CssNumericLiteralValue::PooledUnit(double value, CssUnit unit) {
   constexpr int kMaximumCacheableIntegerValue = 255;
-  if (unit == CssUnit::kNumber && value >= 0 &&
-      value <= kMaximumCacheableIntegerValue && std::trunc(value) == value &&
-      !std::signbit(value)) {
-    unit = CssUnit::kInteger;
-  }
-  return base::MakeRefCounted<CssNumericLiteralValue>(value, unit);
+  return unit == CssUnit::kNumber && value >= 0 &&
+                 value <= kMaximumCacheableIntegerValue &&
+                 std::trunc(value) == value && !std::signbit(value)
+             ? CssUnit::kInteger
+             : unit;
 }
 
 CssNumericLiteralValue::CssNumericLiteralValue(double value, CssUnit unit)

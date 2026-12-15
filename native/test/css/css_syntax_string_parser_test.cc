@@ -18,6 +18,8 @@
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/css/css_parser_context.h"
 #include "mitto/css/css_parser_local_context.h"
+#include "mitto/css/css_parser_mode.h"
+#include "mitto/css/css_property_id.h"
 #include "mitto/css/css_syntax_definition.h"
 #include "mitto/css/css_token_stream.h"
 #include "mitto/css/css_value.h"
@@ -287,6 +289,17 @@ TEST(CssSyntaxDefinitionTest, Values) {
         definition->Parse(test.text, *context, local_context);
     EXPECT_EQ(test.value, value ? value->CssText() : std::u16string());
   }
+}
+
+// Only quirks mode takes the color, and a typed value is never in it.
+TEST(CssSyntaxDefinitionTest, NoQuirksModeColors) {
+  const scoped_refptr<const CssParserContext> quirks =
+      MakeTestParserContext(CssParserMode::kHtmlQuirksMode);
+  const std::u16string_view color = u"-webkit-focus-ring-color";
+  EXPECT_TRUE(ParseTestValue(CssPropertyId::kColor, color, *quirks));
+  CssParserLocalContext local_context =
+      CssParserLocalContext::WithoutProperty();
+  EXPECT_FALSE(Parse(u"<color>")->Parse(color, *quirks, local_context));
 }
 
 }  // namespace

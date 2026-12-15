@@ -30,10 +30,12 @@
 
 namespace mitto {
 
-// CSSParserFastPaths::ParseColor() in standard mode: whether `string`, of
-// Latin-1 code units alone, is one of the colors that the fast path takes,
-// which it gives in `color`.
-bool FastPathParseColor(std::u16string_view string, Color& color);
+// CSSParserFastPaths::ParseColor() in standard mode, with `context`'s features:
+// whether `string`, of Latin-1 code units alone, is one of the colors that the
+// fast path takes, which it gives in `color`.
+bool FastPathParseColor(std::u16string_view string,
+                        const CssParserContext& context,
+                        Color& color);
 
 // Whether IsValidKeywordPropertyAndValue() says all that the property takes.
 bool IsHandledByKeywordFastPath(CssPropertyId property_id);

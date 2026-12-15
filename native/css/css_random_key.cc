@@ -58,7 +58,7 @@ std::u16string PropertyIdent(const CssParserLocalContext& local_context,
 }  // namespace
 
 // static
-std::shared_ptr<const CssRandomKey> CssRandomKey::Consume(
+scoped_refptr<const CssRandomKey> CssRandomKey::Consume(
     CssTokenStream& stream,
     const CssParserContext& context,
     CssParserLocalContext& local_context) {
@@ -88,7 +88,7 @@ std::shared_ptr<const CssRandomKey> CssRandomKey::Consume(
                                                CssUnit::kNumber);
       }
     }
-    return std::make_shared<CssRandomKey>(std::move(fixed));
+    return base::MakeRefCounted<CssRandomKey>(std::move(fixed));
   }
 
   if (stream.Peek().Id() == CssValueId::kAuto) {
@@ -133,14 +133,14 @@ std::shared_ptr<const CssRandomKey> CssRandomKey::Consume(
   if (is_property_scoped || is_property_index_scoped) {
     ua_ident = PropertyIdent(local_context, is_property_index_scoped);
   }
-  return std::make_shared<CssRandomKey>(std::move(ident), is_element_scoped,
-                                        std::move(ua_ident));
+  return base::MakeRefCounted<CssRandomKey>(std::move(ident), is_element_scoped,
+                                            std::move(ua_ident));
 }
 
 // static
-std::shared_ptr<const CssRandomKey> CssRandomKey::Auto(
+scoped_refptr<const CssRandomKey> CssRandomKey::Auto(
     const CssParserLocalContext& local_context) {
-  return std::make_shared<CssRandomKey>(
+  return base::MakeRefCounted<CssRandomKey>(
       std::u16string(), /*is_element_scoped=*/true,
       PropertyIdent(local_context, /*with_index=*/true));
 }

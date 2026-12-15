@@ -54,6 +54,7 @@
 #include <string>
 #include <vector>
 
+#include "base/memory/scoped_refptr.h"
 #include "base/memory/stack_allocated.h"
 #include "mitto/css/css_math_type.h"
 #include "mitto/css/css_token.h"
@@ -172,8 +173,8 @@ struct CssMathNode {
   CssMathType type;
   bool has_nested_intermediate_result = false;
 
-  std::shared_ptr<const CssAnchorQuery> anchor_query;
-  std::shared_ptr<const CssRandomKey> random_key;
+  scoped_refptr<const CssAnchorQuery> anchor_query;
+  scoped_refptr<const CssRandomKey> random_key;
 
   // Whether the node stands in parentheses of its own, which changes the
   // signs of what a subtraction in front of it subtracts.

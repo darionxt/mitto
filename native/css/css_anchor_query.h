@@ -36,6 +36,7 @@
 
 #include <string>
 
+#include "base/memory/ref_counted.h"
 #include "base/memory/scoped_refptr.h"
 #include "mitto/css/css_math_type.h"
 #include "mitto/css/css_primitive_value.h"
@@ -45,7 +46,7 @@ namespace mitto {
 
 // https://drafts.csswg.org/css-anchor-position-1/#anchor-pos
 // https://drafts.csswg.org/css-anchor-position-1/#anchor-size-fn
-struct CssAnchorQuery {
+struct CssAnchorQuery : public base::RefCounted<CssAnchorQuery> {
   enum class Type {
     kAnchor,
     kAnchorSize,
@@ -57,7 +58,6 @@ struct CssAnchorQuery {
                  scoped_refptr<const CssPrimitiveValue> fallback);
   CssAnchorQuery(const CssAnchorQuery&) = delete;
   CssAnchorQuery& operator=(const CssAnchorQuery&) = delete;
-  ~CssAnchorQuery();
 
   bool operator==(const CssAnchorQuery& other) const;
 
@@ -71,6 +71,11 @@ struct CssAnchorQuery {
   const scoped_refptr<const CssValue> value;
   // What stands in where the query is invalid, or null.
   const scoped_refptr<const CssPrimitiveValue> fallback;
+
+ private:
+  friend class base::RefCounted<CssAnchorQuery>;
+
+  ~CssAnchorQuery();
 };
 
 }  // namespace mitto

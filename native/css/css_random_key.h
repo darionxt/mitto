@@ -34,9 +34,9 @@
 #ifndef MITTO_CSS_CSS_RANDOM_KEY_H_
 #define MITTO_CSS_CSS_RANDOM_KEY_H_
 
-#include <memory>
 #include <string>
 
+#include "base/memory/ref_counted.h"
 #include "base/memory/scoped_refptr.h"
 #include "mitto/css/css_primitive_value.h"
 
@@ -48,17 +48,17 @@ class CssTokenStream;
 
 // As Blink's RandomCacheKey.
 // https://drafts.csswg.org/css-values-5/#typedef-random-value-sharing
-class CssRandomKey {
+class CssRandomKey : public base::RefCounted<CssRandomKey> {
  public:
   // Parses <random-value-sharing>, or returns null and consumes nothing that
   // the caller goes on with, as Blink has it.
-  static std::shared_ptr<const CssRandomKey> Consume(
+  static scoped_refptr<const CssRandomKey> Consume(
       CssTokenStream& stream,
       const CssParserContext& context,
       CssParserLocalContext& local_context);
   // The key of a random() that names none, which goes by its property and its
   // place in the value.
-  static std::shared_ptr<const CssRandomKey> Auto(
+  static scoped_refptr<const CssRandomKey> Auto(
       const CssParserLocalContext& local_context);
 
   explicit CssRandomKey(scoped_refptr<const CssPrimitiveValue> fixed);
@@ -67,7 +67,6 @@ class CssRandomKey {
                std::u16string ua_ident);
   CssRandomKey(const CssRandomKey&) = delete;
   CssRandomKey& operator=(const CssRandomKey&) = delete;
-  ~CssRandomKey();
 
   bool operator==(const CssRandomKey& other) const;
 
@@ -82,6 +81,10 @@ class CssRandomKey {
   std::u16string CssText() const;
 
  private:
+  friend class base::RefCounted<CssRandomKey>;
+
+  ~CssRandomKey();
+
   const scoped_refptr<const CssPrimitiveValue> fixed_;
   const std::u16string ident_;
   const std::u16string ua_ident_;
