@@ -283,6 +283,36 @@ TEST(InvalidAutoBaseTest, ContainsInvalidFunction) {
   }
 }
 
+// Not a test of Blink's. Data made from a string knows only the units up to the
+// end of the first block, where parsing the same value finds them all. With
+// font-size: var(--x) and --x: calc(calc(1px) + 1em), a <length>, Chrome 157
+// finds a cycle in a style sheet, but none where a CSSUnparsedValue gave --x.
+TEST(CssVariableDataTest, FeaturesOfString) {
+  const struct {
+    const char16_t* text;
+    bool in_string;
+  } kCases[] = {
+      {u"1em", true},
+      {u"calc(1em + calc(1px))", true},
+      {u"calc(calc(1px) + 1em)", false},
+      {u"calc(1px) 1em", false},
+  };
+  for (const auto& [text, in_string] : kCases) {
+    SCOPED_TRACE(text);
+    const scoped_refptr<const CssVariableData> data = CssVariableData::Create(
+        text, /*is_animation_tainted=*/false, /*is_attr_tainted=*/false,
+        /*has_references=*/false);
+    EXPECT_EQ(in_string,
+              data->features().Has(CssVariableData::Feature::kFontUnits));
+    const scoped_refptr<const CssUnparsedDeclarationValue> value =
+        CssVariableParser::ParseDeclarationValue(
+            text, /*is_animation_tainted=*/false, *MakeTestParserContext());
+    ASSERT_TRUE(value);
+    EXPECT_TRUE(value->VariableData().features().Has(
+        CssVariableData::Feature::kFontUnits));
+  }
+}
+
 TEST(CssVariableParserTest, ParseDeclarationValueWithDashedFunctions) {
   const scoped_refptr<const CssUnparsedDeclarationValue> value =
       CssVariableParser::ParseDeclarationValue(

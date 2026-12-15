@@ -119,6 +119,7 @@
     "at-rule(@function)", "at-rule(@mixin)", "at-rule(@apply)", "at-rule(@contents)", "at-rule(@result)",
     "at-rule(@annotation)", "at-rule(@swash)", "at-rule(@top-left)", "at-rule(@custom-media)",
     "at-rule(@media; width)", "at-rule()", "at-rule(@media) and (float: left)",
+    "(--x: [inherit(--y)])", "(--x: [inherit(--y)]) or (float: left)", "(--x: [var(--y z)]) or (float: left)",
     "named-feature(unknown)", "named-feature(align-content-on-display-block)", "named-feature()",
     "blink-feature(CSSFunctions)",
   ]) {
