@@ -43,8 +43,13 @@
 #include <string_view>
 
 #include "mitto/css/color.h"
+#include "mitto/css/css_value_id.h"
 
 namespace mitto {
+
+// StyleColor::IsColorKeyword(): a named color, currentcolor, a system color,
+// deprecated ones included, or a keyword of Chrome's own style sheets.
+bool IsColorKeyword(CssValueId id);
 
 // The value of the system color that `keyword` names, in any case, one of
 // those that StyleColor::IsSystemColorIncludingDeprecated() takes, as

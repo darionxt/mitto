@@ -36,6 +36,7 @@ class CssUnparsedDeclarationValue final : public CssValue {
   const CssParserContext* ParserContext() const { return context_.get(); }
 
   std::u16string CssText() const override;
+  bool IsComputationallyIndependent() const override;
 
  private:
   ~CssUnparsedDeclarationValue() override;

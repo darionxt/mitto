@@ -14,7 +14,7 @@
 
 #include "base/check.h"
 #include "base/strings/strcat.h"
-#include "mitto/css/css_color_function_parser.h"
+#include "mitto/css/css_color_values.h"
 #include "mitto/css/css_parser_fast_paths.h"
 #include "mitto/css/css_parser_impl.h"
 #include "mitto/css/css_parser_mode.h"
@@ -51,24 +51,6 @@ MutableCssPropertyValueSet::SetResult AddParsedProperties(
 // property in strict mode: a hex color or a color function that resolves
 // when it is parsed. Its keywords, color-mix(), contrast-color(), alpha() and
 // light-dark() give values that are not a CSSColor, so none here.
-std::optional<Color> ConsumeAbsoluteColor(CssTokenStream& stream) {
-  const CssToken& token = stream.Peek();
-  // ParseHexColor().
-  if (token.type == CssTokenType::kHash) {
-    Color result;
-    if (!Color::ParseHexColor(token.value, result)) {
-      return std::nullopt;
-    }
-    stream.ConsumeIncludingWhitespace();
-    return result;
-  }
-
-  // Parses the color inputs rgb(), rgba(), hsl(), hsla(), hwb(), lab(),
-  // oklab(), lch(), oklch() and color(). https://www.w3.org/TR/css-color-4/
-  ColorFunctionParser parser;
-  return parser.ConsumeFunctionalSyntaxColor(stream);
-}
-
 }  // namespace
 
 // Blink first tries the fast paths that give the values of some longhands
@@ -149,19 +131,15 @@ bool ParseColor(Color& color, std::u16string_view string) {
     return true;
   }
 
-  // ParseSingleValue() of the color property: the value with whitespace
-  // around it, and nothing else.
   CssTokenStream stream(string);
-  stream.ConsumeWhitespace();
-  const std::optional<Color> parsed = ConsumeAbsoluteColor(stream);
-  if (!parsed) {
+  const scoped_refptr<const CssValue> value =
+      CssPropertyParser::ParseSingleValue(CssPropertyId::kColor, stream,
+                                          *DefaultCssParserContext());
+  const auto* css_color = DynamicTo<CssColor>(value);
+  if (!css_color) {
     return false;
   }
-  stream.ConsumeWhitespace();
-  if (!stream.AtEnd()) {
-    return false;
-  }
-  color = *parsed;
+  color = css_color->Value();
   return true;
 }
 

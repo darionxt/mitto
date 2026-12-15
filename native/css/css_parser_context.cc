@@ -6,6 +6,7 @@
 
 #include <utility>
 
+#include "base/no_destructor.h"
 #include "mitto/css/css_url_data.h"
 
 namespace mitto {
@@ -34,6 +35,24 @@ bool CssParserContext::operator==(const CssParserContext& other) const {
   return options_ == other.options_;
 }
 
+bool CssParserContext::InElementContext() const {
+  switch (mode()) {
+    case CssParserMode::kCssFontFaceRuleMode:
+    case CssParserMode::kCssPropertyRuleMode:
+    case CssParserMode::kCssFontPaletteValuesRuleMode:
+    case CssParserMode::kCssCounterStyleRuleMode:
+      return false;
+    case CssParserMode::kHtmlStandardMode:
+    case CssParserMode::kHtmlQuirksMode:
+    case CssParserMode::kSvgAttributeMode:
+    case CssParserMode::kCssKeyframeRuleMode:
+    case CssParserMode::kCssPositionTryRuleMode:
+    case CssParserMode::kCssFunctionDescriptorsMode:
+    case CssParserMode::kUaSheetMode:
+      return true;
+  }
+}
+
 scoped_refptr<const CssParserContext> CssParserContext::WithMode(
     CssParserMode mode) const {
   if (mode == options_.mode) {
@@ -46,6 +65,13 @@ scoped_refptr<const CssParserContext> CssParserContext::WithMode(
 
 GURL CssParserContext::CompleteUrl(std::u16string_view url) const {
   return ResolveCssUrl(options_.base_url, url, options_.encoding);
+}
+
+const CssParserContext* DefaultCssParserContext() {
+  static const base::NoDestructor<scoped_refptr<const CssParserContext>>
+      context(
+          base::MakeRefCounted<CssParserContext>(CssParserContext::Options()));
+  return context->get();
 }
 
 }  // namespace mitto

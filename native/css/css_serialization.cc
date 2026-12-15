@@ -185,11 +185,11 @@ std::u16string ShortestNumberText(double value) {
   return base::ASCIIToUTF16(builder.Finalize());
 }
 
-std::u16string SixDigitNumberText(double value) {
+std::u16string PrecisionNumberText(double value, int precision) {
   char buffer[kNumberBufferSize];
   double_conversion::StringBuilder builder(buffer, sizeof(buffer));
   double_conversion::DoubleToStringConverter::EcmaScriptConverter().ToPrecision(
-      value, 6, &builder);
+      value, precision, &builder);
   std::string text(builder.Finalize());
   // Blink keeps the trailing zeros of a number with an exponent.
   if (text.find('e') == std::string::npos &&
@@ -202,6 +202,10 @@ std::u16string SixDigitNumberText(double value) {
     }
   }
   return base::ASCIIToUTF16(text);
+}
+
+std::u16string SixDigitNumberText(double value) {
+  return PrecisionNumberText(value, 6);
 }
 
 }  // namespace mitto

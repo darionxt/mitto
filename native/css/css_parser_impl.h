@@ -7,8 +7,7 @@
 // style_sheet_rules.h have the functions that others call.
 //
 // Known Gaps: the blocks of @container, @counter-style, @font-feature-values,
-// @font-palette-values, @function, @position-try, @scope and @view-transition,
-// and whether the initial value of an @property fits a syntax other than "*".
+// @font-palette-values, @function, @position-try, @scope and @view-transition.
 //
 // Upstream: third_party/blink/renderer/core/css/parser/css_parser_impl.h
 // Upstream: third_party/blink/renderer/core/css/parser/css_parser_impl.cc

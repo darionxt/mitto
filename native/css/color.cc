@@ -32,10 +32,12 @@
 
 #include "base/check.h"
 #include "base/notreached.h"
+#include "base/strings/strcat.h"
 #include "base/strings/string_util.h"
 #include "base/strings/stringprintf.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/css/color_conversions.h"
+#include "mitto/css/css_serialization.h"
 
 namespace mitto {
 
@@ -185,6 +187,38 @@ void GetSkColorSpaceParams(Color::ColorSpace color_space,
     case Color::ColorSpace::kNone:
       NOTREACHED();
   }
+}
+
+std::string NumberText(double value, int precision = 6) {
+  return base::UTF16ToASCII(PrecisionNumberText(value, precision));
+}
+
+// ColorParamToString(), or none.
+std::string ParamText(bool is_none, float param, bool is_percentage) {
+  if (is_none) {
+    return "none";
+  }
+  const std::string_view percent = is_percentage ? " * 1%" : "";
+  if (is_percentage) {
+    param *= 100;
+  }
+  // https://www.w3.org/TR/css-values-4/#calc-serialize
+  if (isnan(param)) {
+    return base::StrCat({"calc(NaN", percent, ")"});
+  }
+  if (isinf(param)) {
+    return base::StrCat(
+        {param < 0 ? "calc(-infinity" : "calc(infinity", percent, ")"});
+  }
+  return NumberText(param) + (is_percentage ? "%" : "");
+}
+
+// What follows the parameters, if the alpha is not 1.
+std::string AlphaText(bool is_none, float alpha) {
+  if (is_none) {
+    return " / none";
+  }
+  return alpha == 1.0f ? "" : " / " + NumberText(alpha);
 }
 
 }  // namespace
@@ -377,10 +411,189 @@ bool Color::ParseHexColor(std::u16string_view name, Color& color) {
   return ParseHexColorInternal(name, color);
 }
 
+// static
+bool Color::IsPredefinedColorSpace(ColorSpace color_space) {
+  switch (color_space) {
+    case ColorSpace::kSRGB:
+    case ColorSpace::kSRGBLinear:
+    case ColorSpace::kDisplayP3:
+    case ColorSpace::kDisplayP3Linear:
+    case ColorSpace::kA98RGB:
+    case ColorSpace::kProPhotoRGB:
+    case ColorSpace::kRec2020:
+    case ColorSpace::kRec2100Linear:
+    case ColorSpace::kXYZD50:
+    case ColorSpace::kXYZD65:
+      return true;
+    case ColorSpace::kSRGBLegacy:
+    case ColorSpace::kLab:
+    case ColorSpace::kOklab:
+    case ColorSpace::kLch:
+    case ColorSpace::kOklch:
+    case ColorSpace::kHSL:
+    case ColorSpace::kHWB:
+    case ColorSpace::kNone:
+      return false;
+  }
+}
+
+// static
+std::string_view Color::ColorSpaceToString(ColorSpace color_space) {
+  switch (color_space) {
+    case ColorSpace::kSRGB:
+      return "srgb";
+    case ColorSpace::kSRGBLinear:
+      return "srgb-linear";
+    case ColorSpace::kDisplayP3:
+      return "display-p3";
+    case ColorSpace::kDisplayP3Linear:
+      return "display-p3-linear";
+    case ColorSpace::kA98RGB:
+      return "a98-rgb";
+    case ColorSpace::kProPhotoRGB:
+      return "prophoto-rgb";
+    case ColorSpace::kRec2020:
+      return "rec2020";
+    case ColorSpace::kRec2100Linear:
+      return "rec2100-linear";
+    case ColorSpace::kXYZD50:
+      return "xyz-d50";
+    case ColorSpace::kXYZD65:
+      return "xyz-d65";
+    case ColorSpace::kLab:
+      return "lab";
+    case ColorSpace::kOklab:
+      return "oklab";
+    case ColorSpace::kLch:
+      return "lch";
+    case ColorSpace::kOklch:
+      return "oklch";
+    case ColorSpace::kSRGBLegacy:
+      return "rgb";
+    case ColorSpace::kHSL:
+      return "hsl";
+    case ColorSpace::kHWB:
+      return "hwb";
+    case ColorSpace::kNone:
+      NOTREACHED();
+  }
+}
+
+// static
+std::string Color::SerializeInterpolationSpace(
+    ColorSpace color_space,
+    HueInterpolationMethod hue_interpolation_method) {
+  std::string result(color_space == ColorSpace::kSRGBLegacy
+                         ? ColorSpaceToString(ColorSpace::kSRGB)
+                         : ColorSpaceToString(color_space));
+  if (ColorSpaceHasHue(color_space)) {
+    switch (hue_interpolation_method) {
+      case HueInterpolationMethod::kDecreasing:
+        result += " decreasing hue";
+        break;
+      case HueInterpolationMethod::kIncreasing:
+        result += " increasing hue";
+        break;
+      case HueInterpolationMethod::kLonger:
+        result += " longer hue";
+        break;
+      // Shorter is the default value and does not get serialized
+      case HueInterpolationMethod::kShorter:
+        break;
+    }
+  }
+  return result;
+}
+
 std::u16string Color::SerializeAsCanvasColor() const {
-  CHECK(IsOpaque() && IsLegacyColorSpace(color_space_));
-  return base::ASCIIToUTF16(
-      base::StringPrintf("#%02x%02x%02x", Red(), Green(), Blue()));
+  if (IsOpaque() && IsLegacyColorSpace(color_space_)) {
+    return base::ASCIIToUTF16(
+        base::StringPrintf("#%02x%02x%02x", Red(), Green(), Blue()));
+  }
+  return SerializeAsCssColor();
+}
+
+std::u16string Color::SerializeAsCssColor() const {
+  if (IsLegacyColorSpace(color_space_)) {
+    if (!HasNoneParams()) {
+      return base::ASCIIToUTF16(SerializeLegacyColorAsCssColor());
+    }
+    if (color_space_ != ColorSpace::kSRGBLegacy) {
+      return base::ASCIIToUTF16(SerializeModernHslAndHwb());
+    }
+    // A missing parameter stays missing.
+    Color srgb = *this;
+    std::tie(srgb.param0_, srgb.param1_, srgb.param2_) = ToSRGB();
+    srgb.color_space_ = ColorSpace::kSRGB;
+    return base::ASCIIToUTF16(srgb.SerializeInternal());
+  }
+  return base::ASCIIToUTF16(SerializeInternal());
+}
+
+std::string Color::SerializeLegacyColorAsCssColor() const {
+  constexpr float kEpsilon = 1e-07;
+  float r = param0_;
+  float g = param1_;
+  float b = param2_;
+  if (color_space_ != ColorSpace::kSRGBLegacy) {
+    // Legacy color channels get serialized with integers in the range [0,255].
+    // Channels that have a value of exactly 0.5 can get incorrectly rounded
+    // down to 127 when being converted to an integer. Add a small epsilon to
+    // avoid this. See crbug.com/1425856.
+    std::tie(r, g, b) = ToSRGB();
+    std::tie(r, g, b) =
+        gfx::SRGBToSRGBLegacy(r + kEpsilon, g + kEpsilon, b + kEpsilon);
+  }
+  const auto channel = [](float value) {
+    return NumberText(round(std::clamp<double>(value, 0.0, 255.0)));
+  };
+  std::string result =
+      base::StrCat({IsOpaque() && isfinite(alpha_) ? "rgb(" : "rgba(",
+                    channel(r), ", ", channel(g), ", ", channel(b)});
+  if (!IsOpaque()) {
+    // See <alphavalue> section in
+    // https://www.w3.org/TR/cssom/#serializing-css-values
+    // First we need an 8-bit integer alpha to begin the algorithm described in
+    // the link above.
+    const int int_alpha = static_cast<int>(
+        std::clamp(round((alpha_ + kEpsilon) * 255.0), 0.0, 255.0));
+    // If there exists a two decimal float in [0,1] that is exactly equal to the
+    // integer we calculated above, used that.
+    const float two_decimal_rounded_alpha =
+        round(int_alpha * 100.0 / 255.0) / 100.0;
+    result += ", ";
+    if (round(two_decimal_rounded_alpha * 255) == int_alpha) {
+      result += NumberText(two_decimal_rounded_alpha, 2);
+    } else {
+      // Otherwise, round to 3 decimals.
+      const float three_decimal_rounded_alpha =
+          round(int_alpha * 1000.0 / 255.0) / 1000.0;
+      result += NumberText(three_decimal_rounded_alpha, 3);
+    }
+  }
+  result += ')';
+  return result;
+}
+
+std::string Color::SerializeModernHslAndHwb() const {
+  return base::StrCat(
+      {ColorSpaceToString(color_space_), "(",
+       ParamText(param0_is_none_, param0_, /*is_percentage=*/false), " ",
+       ParamText(param1_is_none_, param1_, /*is_percentage=*/true), " ",
+       ParamText(param2_is_none_, param2_, /*is_percentage=*/true),
+       AlphaText(alpha_is_none_, alpha_), ")"});
+}
+
+std::string Color::SerializeInternal() const {
+  const std::string_view space = ColorSpaceToString(color_space_);
+  return base::StrCat(
+      {IsLightnessFirstComponent(color_space_)
+           ? base::StrCat({space, "("})
+           : base::StrCat({"color(", space, " "}),
+       ParamText(param0_is_none_, param0_, /*is_percentage=*/false), " ",
+       ParamText(param1_is_none_, param1_, /*is_percentage=*/false), " ",
+       ParamText(param2_is_none_, param2_, /*is_percentage=*/false),
+       AlphaText(alpha_is_none_, alpha_), ")"});
 }
 
 bool Color::SetNamedColor(std::u16string_view name) {

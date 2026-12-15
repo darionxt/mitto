@@ -24,4 +24,19 @@ CssParserLocalContext CssParserLocalContext::WithoutProperty() {
   return CssParserLocalContext();
 }
 
+std::u16string CssParserLocalContext::PropertyName() const {
+  if (!unresolved_property_name_ ||
+      unresolved_property_name_->id() == CssPropertyId::kInvalid) {
+    return std::u16string();
+  }
+  if (current_shorthand_ != CssPropertyId::kInvalid) {
+    return CssPropertyName(current_shorthand_).ToString();
+  }
+  if (unresolved_property_name_->IsCustomProperty()) {
+    return unresolved_property_name_->ToString();
+  }
+  return CssPropertyName(ResolveCssPropertyId(unresolved_property_name_->id()))
+      .ToString();
+}
+
 }  // namespace mitto

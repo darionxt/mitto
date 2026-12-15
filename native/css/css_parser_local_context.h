@@ -3,10 +3,7 @@
 // found in the LICENSE file of Chromium's source tree.
 //
 // What a value is parsed for: the property as its declaration names it, and
-// the shorthand that it is a part of.
-//
-// Known Gap: Blink also counts random() functions here, and the functions that
-// percentages stand in, which the parts of a random() value's name depend on.
+// the shorthand that it is a part of, with what names its random() values.
 //
 // Upstream: third_party/blink/renderer/core/css/parser/css_parser_local_context.h
 
@@ -14,6 +11,7 @@
 #define MITTO_CSS_CSS_PARSER_LOCAL_CONTEXT_H_
 
 #include <optional>
+#include <string>
 #include <utility>
 
 #include "base/memory/stack_allocated.h"
@@ -50,6 +48,15 @@ class CssParserLocalContext {
            IsCssPropertyAlias(unresolved_property_name_->id());
   }
 
+  // The name that goes into the key of a random() value: the shorthand's that
+  // the value stands in, or the property's own one. Empty without a property.
+  std::u16string PropertyName() const;
+
+  // How many random() values the property's value has had, and the place of the
+  // one being parsed, from 1.
+  void IncrementRandomValueCount() { ++random_value_count_; }
+  int CurrentRandomValueIndex() const { return random_value_count_ + 1; }
+
   CssPropertyId CurrentShorthand() const { return current_shorthand_; }
   const std::optional<CssPropertyName>& UnresolvedPropertyName() const {
     return unresolved_property_name_;
@@ -60,6 +67,7 @@ class CssParserLocalContext {
 
   CssPropertyId current_shorthand_ = CssPropertyId::kInvalid;
   std::optional<CssPropertyName> unresolved_property_name_;
+  int random_value_count_ = 0;
 };
 
 }  // namespace mitto

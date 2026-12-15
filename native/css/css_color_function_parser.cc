@@ -14,18 +14,28 @@
 
 #include <algorithm>
 #include <cmath>
+#include <initializer_list>
 #include <limits>
-#include <string>
-#include <string_view>
+#include <utility>
 
-#include "base/check.h"
 #include "base/notreached.h"
-#include "base/strings/string_util.h"
-#include "mitto/css/css_math_expression.h"
+#include "base/numerics/safe_conversions.h"
+#include "mitto/css/css_color_parsing.h"
+#include "mitto/css/css_color_values.h"
+#include "mitto/css/css_identifier_value.h"
+#include "mitto/css/css_parser_context.h"
+#include "mitto/css/css_parser_local_context.h"
+#include "mitto/css/css_parsing_utils.h"
+#include "mitto/css/css_primitive_value.h"
 #include "mitto/css/css_token.h"
 #include "mitto/css/css_token_stream.h"
 
 namespace mitto {
+
+using css_parsing_utils::ConsumeColor;
+using css_parsing_utils::ConsumeCommaIncludingWhitespace;
+using css_parsing_utils::ConsumeIdent;
+using css_parsing_utils::ConsumeSlashIncludingWhitespace;
 
 namespace {
 
@@ -76,72 +86,114 @@ std::array<double, 3> ChannelPercentages(Color::ColorSpace color_space) {
   }
 }
 
-// IsValidColorFunction() and ColorSpaceFromFunctionName(): the color space of
-// a color function's name, kSRGB for color(), whose argument names it, and
-// kNone for any other function.
-std::optional<Color::ColorSpace> ColorSpaceFromFunctionName(
-    std::u16string_view name) {
-  const std::u16string lower = base::ToLowerASCII(name);
-  if (lower == u"rgb" || lower == u"rgba") {
-    return Color::ColorSpace::kSRGBLegacy;
+// ColorFunction::Metadata's channel_name.
+std::array<CssValueId, 3> ChannelNames(Color::ColorSpace color_space) {
+  switch (color_space) {
+    case Color::ColorSpace::kSRGBLegacy:
+    case Color::ColorSpace::kSRGB:
+    case Color::ColorSpace::kSRGBLinear:
+    case Color::ColorSpace::kDisplayP3:
+    case Color::ColorSpace::kDisplayP3Linear:
+    case Color::ColorSpace::kA98RGB:
+    case Color::ColorSpace::kProPhotoRGB:
+    case Color::ColorSpace::kRec2020:
+    case Color::ColorSpace::kRec2100Linear:
+      return {CssValueId::kR, CssValueId::kG, CssValueId::kB};
+    case Color::ColorSpace::kXYZD50:
+    case Color::ColorSpace::kXYZD65:
+      return {CssValueId::kX, CssValueId::kY, CssValueId::kZ};
+    case Color::ColorSpace::kLab:
+    case Color::ColorSpace::kOklab:
+      return {CssValueId::kL, CssValueId::kA, CssValueId::kB};
+    case Color::ColorSpace::kLch:
+    case Color::ColorSpace::kOklch:
+      return {CssValueId::kL, CssValueId::kC, CssValueId::kH};
+    case Color::ColorSpace::kHSL:
+      return {CssValueId::kH, CssValueId::kS, CssValueId::kL};
+    case Color::ColorSpace::kHWB:
+      return {CssValueId::kH, CssValueId::kW, CssValueId::kB};
+    case Color::ColorSpace::kNone:
+      NOTREACHED();
   }
-  if (lower == u"hsl" || lower == u"hsla") {
-    return Color::ColorSpace::kHSL;
+}
+
+// https://www.w3.org/TR/css-color-4/#typedef-color-function
+bool IsValidColorFunction(CssValueId id) {
+  switch (id) {
+    case CssValueId::kRgb:
+    case CssValueId::kRgba:
+    case CssValueId::kHsl:
+    case CssValueId::kHsla:
+    case CssValueId::kHwb:
+    case CssValueId::kLab:
+    case CssValueId::kLch:
+    case CssValueId::kOklab:
+    case CssValueId::kOklch:
+    case CssValueId::kColor:
+      return true;
+    default:
+      return false;
   }
-  if (lower == u"hwb") {
-    return Color::ColorSpace::kHWB;
+}
+
+Color::ColorSpace ColorSpaceFromFunctionName(CssValueId id) {
+  switch (id) {
+    case CssValueId::kRgb:
+    case CssValueId::kRgba:
+      return Color::ColorSpace::kSRGBLegacy;
+    case CssValueId::kHsl:
+    case CssValueId::kHsla:
+      return Color::ColorSpace::kHSL;
+    case CssValueId::kHwb:
+      return Color::ColorSpace::kHWB;
+    case CssValueId::kLab:
+      return Color::ColorSpace::kLab;
+    case CssValueId::kOklab:
+      return Color::ColorSpace::kOklab;
+    case CssValueId::kLch:
+      return Color::ColorSpace::kLch;
+    case CssValueId::kOklch:
+      return Color::ColorSpace::kOklch;
+    default:
+      return Color::ColorSpace::kNone;
   }
-  if (lower == u"lab") {
-    return Color::ColorSpace::kLab;
-  }
-  if (lower == u"oklab") {
-    return Color::ColorSpace::kOklab;
-  }
-  if (lower == u"lch") {
-    return Color::ColorSpace::kLch;
-  }
-  if (lower == u"oklch") {
-    return Color::ColorSpace::kOklch;
-  }
-  if (lower == u"color") {
-    return Color::ColorSpace::kNone;
-  }
-  return std::nullopt;
 }
 
 // https://www.w3.org/TR/css-color-4/#color-function
-Color::ColorSpace ColorSpaceFromColorSpaceArgument(std::u16string_view name) {
-  const std::u16string lower = base::ToLowerASCII(name);
-  if (lower == u"srgb") {
-    return Color::ColorSpace::kSRGB;
+Color::ColorSpace ColorSpaceFromColorSpaceArgument(
+    CssValueId id,
+    const bindings::RuntimeFeatureSet& features) {
+  switch (id) {
+    case CssValueId::kSRGB:
+      return Color::ColorSpace::kSRGB;
+    case CssValueId::kRec2020:
+      return Color::ColorSpace::kRec2020;
+    case CssValueId::kRec2100Linear:
+      return features.IsEnabled(
+                 bindings::RuntimeFeature::kColorSpaceRec2100Linear)
+                 ? Color::ColorSpace::kRec2100Linear
+                 : Color::ColorSpace::kNone;
+    case CssValueId::kSRGBLinear:
+      return Color::ColorSpace::kSRGBLinear;
+    case CssValueId::kDisplayP3:
+      return Color::ColorSpace::kDisplayP3;
+    case CssValueId::kDisplayP3Linear:
+      return features.IsEnabled(
+                 bindings::RuntimeFeature::kColorSpaceDisplayP3Linear)
+                 ? Color::ColorSpace::kDisplayP3Linear
+                 : Color::ColorSpace::kNone;
+    case CssValueId::kA98Rgb:
+      return Color::ColorSpace::kA98RGB;
+    case CssValueId::kProphotoRgb:
+      return Color::ColorSpace::kProPhotoRGB;
+    case CssValueId::kXyzD50:
+      return Color::ColorSpace::kXYZD50;
+    case CssValueId::kXyz:
+    case CssValueId::kXyzD65:
+      return Color::ColorSpace::kXYZD65;
+    default:
+      return Color::ColorSpace::kNone;
   }
-  if (lower == u"rec2020") {
-    return Color::ColorSpace::kRec2020;
-  }
-  // rec2100-linear is behind ColorSpaceRec2100Linear, which is experimental.
-  if (lower == u"srgb-linear") {
-    return Color::ColorSpace::kSRGBLinear;
-  }
-  if (lower == u"display-p3") {
-    return Color::ColorSpace::kDisplayP3;
-  }
-  // ColorSpaceDisplayP3Linear is on in stable.
-  if (lower == u"display-p3-linear") {
-    return Color::ColorSpace::kDisplayP3Linear;
-  }
-  if (lower == u"a98-rgb") {
-    return Color::ColorSpace::kA98RGB;
-  }
-  if (lower == u"prophoto-rgb") {
-    return Color::ColorSpace::kProPhotoRGB;
-  }
-  if (lower == u"xyz-d50") {
-    return Color::ColorSpace::kXYZD50;
-  }
-  if (lower == u"xyz" || lower == u"xyz-d65") {
-    return Color::ColorSpace::kXYZD65;
-  }
-  return Color::ColorSpace::kNone;
 }
 
 bool ColorChannelIsHue(Color::ColorSpace color_space, int channel) {
@@ -160,191 +212,208 @@ bool ColorChannelIsHue(Color::ColorSpace color_space, int channel) {
   return false;
 }
 
-// css_parsing_utils::ConsumeIdent<id>(): the ident `name`, in any case, with
-// the whitespace after it.
-bool ConsumeIdent(CssTokenStream& stream, std::u16string_view name) {
-  const CssToken& token = stream.Peek();
-  if (token.type != CssTokenType::kIdent ||
-      !base::EqualsCaseInsensitiveASCII(token.value, name)) {
-    return false;
+// A channel of a relative color, as the name of one of the origin color's or a
+// math function with them, such as the calc() of
+// "color(from magenta srgb calc(r / 2) 0 0)".
+scoped_refptr<const CssValue> ConsumeRelativeColorChannel(
+    CssTokenStream& stream,
+    const CssParserContext& context,
+    CssParserLocalContext& local_context,
+    const CssColorChannelMap& channel_names,
+    std::initializer_list<CssCalcCategory> expected_categories) {
+  if (stream.Peek().type == CssTokenType::kFunction) {
+    const CssTokenStream::State savepoint = stream.Save();
+    std::optional<CssMathFunction> math = CssMathFunction::Consume(
+        stream, context, local_context, CssValueRange::kAll,
+        {.allow_percent = true, .color_channels = &channel_names});
+    if (!math ||
+        !std::ranges::contains(expected_categories, math->Category())) {
+      stream.Restore(savepoint);
+      return nullptr;
+    }
+    return base::MakeRefCounted<CssMathFunctionValue>(*std::move(math));
   }
-  stream.ConsumeIncludingWhitespace();
-  return true;
+  return channel_names.contains(stream.Peek().Id()) ? ConsumeIdent(stream)
+                                                    : nullptr;
 }
 
-bool ConsumeCommaIncludingWhitespace(CssTokenStream& stream) {
-  if (stream.Peek().type != CssTokenType::kComma) {
-    return false;
+// A channel's number, which may be the only thing in a calc().
+struct Literal {
+  double value;
+  CssUnit unit;
+
+  // Finite, as a computed value is.
+  double Clamped() const {
+    return isnan(value)
+               ? 0
+               : std::clamp(value, std::numeric_limits<double>::lowest(),
+                            std::numeric_limits<double>::max());
   }
-  stream.ConsumeIncludingWhitespace();
-  return true;
+};
+
+std::optional<Literal> LiteralOf(const CssValue& value) {
+  if (const auto* literal = DynamicTo<CssNumericLiteralValue>(&value)) {
+    return Literal(literal->DoubleValue(), literal->unit());
+  }
+  const auto* math = DynamicTo<CssMathFunctionValue>(&value);
+  if (math && math->function().root().kind == CssMathNode::Kind::kLiteral) {
+    const CssMathNode& root = math->function().root();
+    return Literal(root.value, root.unit);
+  }
+  return std::nullopt;
 }
 
-bool ConsumeSlashIncludingWhitespace(CssTokenStream& stream) {
-  const CssToken& token = stream.Peek();
-  if (token.type != CssTokenType::kDelimiter || token.delimiter != '/') {
-    return false;
-  }
-  stream.ConsumeIncludingWhitespace();
-  return true;
-}
-
-// The value of a math function at the next token whose result is of
-// `category`, which it consumes with the whitespace after it, or nullopt,
-// consuming nothing, as css_parsing_utils' MathFunctionParser takes one.
-std::optional<double> ConsumeMathFunction(CssTokenStream& stream,
-                                          CssCalcCategory category) {
-  if (stream.Peek().type != CssTokenType::kFunction) {
-    return std::nullopt;
-  }
-  const CssTokenStream::State state = stream.Save();
-  std::optional<CssMathFunction> function =
-      CssMathFunction::Consume(stream, CssValueRange::kAll);
-  if (!function || function->Category() != category) {
-    stream.Restore(state);
-    return std::nullopt;
-  }
-  if (!function->GetValueIfKnown()) {
-    stream.Restore(state);
-    return std::nullopt;
-  }
-  stream.ConsumeWhitespace();
-  // The folded literal's own value, infinite as it may be, which
-  // MakePerColorSpaceAdjustments() reads, where GetValueIfKnown() holds it
-  // to finite values as a media query does.
-  return function->ComputeValueInCanonicalUnit(CssLengthResolver());
-}
-
-// css_parsing_utils::ConsumeNumber() with ValueRange::kAll.
-bool ConsumeNumber(CssTokenStream& stream, double& value, bool& is_math) {
-  const CssToken& token = stream.Peek();
-  if (token.type == CssTokenType::kNumber) {
-    value = token.numeric_value;
-    is_math = false;
-    stream.ConsumeIncludingWhitespace();
+bool ChannelIsResolvable(const CssValue& channel,
+                         Color::ColorSpace color_space) {
+  if (IsA<CssIdentifierValue>(channel) ||
+      IsA<CssNumericLiteralValue>(channel)) {
     return true;
   }
-  if (std::optional<double> math =
-          ConsumeMathFunction(stream, CssCalcCategory::kNumber)) {
-    value = *math;
-    is_math = true;
-    return true;
-  }
-  return false;
-}
-
-// css_parsing_utils::ConsumePercent() with ValueRange::kAll. Known Gap: no
-// math function, which css_math_expression.h has no percentages for.
-bool ConsumePercent(CssTokenStream& stream, double& value, bool& is_math) {
-  const CssToken& token = stream.Peek();
-  if (token.type != CssTokenType::kPercentage) {
+  // Lab/OkLab/Lch/OkLch preserve calc().
+  if (Color::IsLightnessFirstComponent(color_space)) {
     return false;
   }
-  value = token.numeric_value;
-  is_math = false;
-  stream.ConsumeIncludingWhitespace();
-  return true;
+  return LiteralOf(channel).has_value();
 }
 
-// css_parsing_utils::ConsumeAngle() with no unitless zero, in degrees, as
-// CSSPrimitiveValue::ComputeDegrees() gives them.
-bool ConsumeAngle(CssTokenStream& stream, double& degrees, bool& is_math) {
-  const CssToken& token = stream.Peek();
-  if (token.type == CssTokenType::kDimension &&
-      CssUnitCategoryOf(token.unit) == CssUnitCategory::kAngle) {
-    degrees = token.numeric_value * ConversionToCanonicalUnits(token.unit);
-    is_math = false;
-    stream.ConsumeIncludingWhitespace();
-    return true;
-  }
-  if (std::optional<double> math =
-          ConsumeMathFunction(stream, CssCalcCategory::kAngle)) {
-    degrees = *math;
-    is_math = true;
-    return true;
-  }
-  return false;
-}
-
-// CSSNumericLiteralValue::ClampedDoubleValue(): finite as a float is.
-double Clamped(double value) {
-  return std::clamp(value,
-                    static_cast<double>(std::numeric_limits<float>::lowest()),
-                    static_cast<double>(std::numeric_limits<float>::max()));
-}
-
-double ResolveColorChannelForNumericLiteral(double value,
+double ResolveColorChannelForNumericLiteral(const Literal& literal,
                                             ChannelType channel_type,
                                             double percentage_base) {
   switch (channel_type) {
     case ChannelType::kNumber:
-      return value;
+      return literal.value * ConversionToCanonicalUnits(literal.unit);
     case ChannelType::kPercentage:
-      return (Clamped(value) / 100.0) * percentage_base;
+      return (literal.Clamped() / 100.0) * percentage_base;
     case ChannelType::kRelative:
     case ChannelType::kNone:
       NOTREACHED();
   }
 }
 
-double ResolveAlphaForNumericLiteral(double value, ChannelType channel_type) {
+double ResolveAlphaForNumericLiteral(const Literal& literal,
+                                     ChannelType channel_type) {
   switch (channel_type) {
     case ChannelType::kNumber:
-      return std::clamp(Clamped(value), 0.0, 1.0);
+      return std::clamp(literal.Clamped(), 0.0, 1.0);
     case ChannelType::kPercentage:
-      return std::clamp(Clamped(value) / 100.0, 0.0, 1.0);
+      return std::clamp(literal.Clamped() / 100.0, 0.0, 1.0);
     case ChannelType::kRelative:
     case ChannelType::kNone:
       NOTREACHED();
   }
+}
+
+// A channel as the color holds it, infinite where a float cannot hold it.
+std::optional<float> ToFloat(const std::optional<double>& channel) {
+  return channel ? std::optional<float>(base::saturated_cast<float>(*channel))
+                 : std::nullopt;
+}
+
+// The value of a channel of an unresolved color, null for none.
+scoped_refptr<const CssPrimitiveValue> PrimitiveOrNull(
+    const scoped_refptr<const CssValue>& value) {
+  return DynamicTo<CssPrimitiveValue>(value);
 }
 
 }  // namespace
 
-bool ColorFunctionParser::ConsumeChannel(CssTokenStream& stream, int i) {
-  Channel& channel = channels_[i];
-  if (ConsumeIdent(stream, u"none")) {
-    channel.type = ChannelType::kNone;
-    has_none_ = true;
-    return true;
-  }
+ColorFunctionParser::ColorFunctionParser(const CssParserContext& context,
+                                         CssParserLocalContext& local_context)
+    : context_(context), local_context_(local_context) {}
 
-  if (ColorChannelIsHue(color_space_, i)) {
-    if (ConsumeAngle(stream, channel.value, channel.is_math_function) ||
-        ConsumeNumber(stream, channel.value, channel.is_math_function)) {
-      channel.type = ChannelType::kNumber;
-      return true;
+ColorFunctionParser::~ColorFunctionParser() = default;
+
+bool ColorFunctionParser::ConsumeColorSpaceAndOriginColor(
+    CssTokenStream& stream,
+    CssValueId function_id) {
+  // [from <color>]?
+  if (ConsumeIdent<CssValueId::kFrom>(stream)) {
+    origin_color_ = ConsumeColor(stream, context_, local_context_);
+    if (!origin_color_) {
+      return false;
     }
-    return false;
   }
 
-  if (ConsumeNumber(stream, channel.value, channel.is_math_function)) {
+  // Get the color space. This will either be the name of the function, or it
+  // will be the first argument of the "color" function.
+  if (function_id == CssValueId::kColor) {
+    // <predefined-rgb> | <xyz-space>
+    if (stream.Peek().type != CssTokenType::kIdent) {
+      return false;
+    }
+    color_space_ = ColorSpaceFromColorSpaceArgument(
+        stream.ConsumeIncludingWhitespace().Id(), context_.features());
+    if (color_space_ == Color::ColorSpace::kNone) {
+      return false;
+    }
+  } else {
+    color_space_ = ColorSpaceFromFunctionName(function_id);
+  }
+
+  if (IsRelativeColor()) {
+    // The valid channel names, which the parser of the rest needs.
+    for (const CssValueId name : ChannelNames(color_space_)) {
+      channel_names_.emplace(name, std::nullopt);
+    }
+    channel_names_.emplace(CssValueId::kAlpha, std::nullopt);
+  }
+  return true;
+}
+
+bool ColorFunctionParser::ConsumeChannel(CssTokenStream& stream, int index) {
+  Channel& channel = channels_[index];
+  if ((channel.value = ConsumeIdent<CssValueId::kNone>(stream))) {
+    channel.type = ChannelType::kNone;
+    return true;
+  }
+
+  if (ColorChannelIsHue(color_space_, index)) {
+    if ((channel.value = css_parsing_utils::ConsumeAngle(stream, context_,
+                                                         local_context_)) ||
+        (channel.value = css_parsing_utils::ConsumeNumber(
+             stream, context_, local_context_, CssValueRange::kAll))) {
+      channel.type = ChannelType::kNumber;
+    } else if (IsRelativeColor() &&
+               (channel.value = ConsumeRelativeColorChannel(
+                    stream, context_, local_context_, channel_names_,
+                    {CssCalcCategory::kNumber, CssCalcCategory::kAngle}))) {
+      channel.type = ChannelType::kRelative;
+    }
+  } else if ((channel.value = css_parsing_utils::ConsumeNumber(
+                  stream, context_, local_context_, CssValueRange::kAll))) {
     channel.type = ChannelType::kNumber;
-    return true;
-  }
-
-  if (ConsumePercent(stream, channel.value, channel.is_math_function)) {
+  } else if ((channel.value = css_parsing_utils::ConsumePercent(
+                  stream, context_, local_context_, CssValueRange::kAll))) {
     channel.type = ChannelType::kPercentage;
-    return true;
+  } else if (IsRelativeColor() &&
+             (channel.value = ConsumeRelativeColorChannel(
+                  stream, context_, local_context_, channel_names_,
+                  {CssCalcCategory::kNumber, CssCalcCategory::kPercent}))) {
+    channel.type = ChannelType::kRelative;
   }
-
   // Missing components should not parse.
-  return false;
+  return !!channel.value;
 }
 
 bool ColorFunctionParser::ConsumeAlpha(CssTokenStream& stream) {
   Channel alpha;
-  if (ConsumeNumber(stream, alpha.value, alpha.is_math_function)) {
+  if ((alpha.value = css_parsing_utils::ConsumeNumber(
+           stream, context_, local_context_, CssValueRange::kAll))) {
     alpha.type = ChannelType::kNumber;
-  } else if (ConsumePercent(stream, alpha.value, alpha.is_math_function)) {
+  } else if ((alpha.value = css_parsing_utils::ConsumePercent(
+                  stream, context_, local_context_, CssValueRange::kAll))) {
     alpha.type = ChannelType::kPercentage;
-  } else if (ConsumeIdent(stream, u"none")) {
-    has_none_ = true;
+  } else if ((alpha.value = ConsumeIdent<CssValueId::kNone>(stream))) {
     alpha.type = ChannelType::kNone;
+  } else if (IsRelativeColor() &&
+             (alpha.value = ConsumeRelativeColorChannel(
+                  stream, context_, local_context_, channel_names_,
+                  {CssCalcCategory::kNumber, CssCalcCategory::kPercent}))) {
+    alpha.type = ChannelType::kRelative;
   } else {
     return false;
   }
-  alpha_ = alpha;
+  alpha_ = std::move(alpha);
   return true;
 }
 
@@ -412,69 +481,80 @@ void ColorFunctionParser::MakePerColorSpaceAdjustments(
   }
 }
 
-bool ColorFunctionParser::AllChannelsAreResolvable() const {
-  // Lab/OkLab/Lch/OkLch preserve calc(); a calc() of the other spaces
-  // resolves when it is known, as one of a single value is in Blink.
-  const bool preserves_calc = color_space_ == Color::ColorSpace::kLab ||
-                              color_space_ == Color::ColorSpace::kOklab ||
-                              color_space_ == Color::ColorSpace::kLch ||
-                              color_space_ == Color::ColorSpace::kOklch;
-  if (!preserves_calc) {
-    return true;
+bool ColorFunctionParser::LegacyChannelTypesAreValid() const {
+  const auto is_none = [](const Channel& channel) {
+    return channel.type == ChannelType::kNone;
+  };
+  // "None" is not a part of the legacy syntax.
+  if (std::ranges::any_of(channels_, is_none) || (alpha_ && is_none(*alpha_))) {
+    return false;
   }
-  for (const Channel& channel : channels_) {
-    if (channel.type != ChannelType::kNone && channel.is_math_function) {
+  switch (color_space_) {
+    case Color::ColorSpace::kSRGBLegacy:
+      // Legacy rgb() syntax needs percentage consistency.
+      return channels_[0].type == channels_[1].type &&
+             channels_[1].type == channels_[2].type;
+    case Color::ColorSpace::kHSL:
+      // Legacy hsl() syntax needs percentages for S and L.
+      return channels_[1].type == ChannelType::kPercentage &&
+             channels_[2].type == ChannelType::kPercentage;
+    default:
       return false;
-    }
   }
-  return !(alpha_ && alpha_->type != ChannelType::kNone &&
-           alpha_->is_math_function);
 }
 
-std::optional<Color> ColorFunctionParser::ConsumeFunctionalSyntaxColor(
-    CssTokenStream& stream) {
-  const CssToken& function = stream.Peek();
-  if (function.type != CssTokenType::kFunction) {
-    return std::nullopt;
+bool ColorFunctionParser::AllChannelsAreResolvable() const {
+  return std::ranges::all_of(channels_,
+                             [this](const Channel& channel) {
+                               return ChannelIsResolvable(*channel.value,
+                                                          color_space_);
+                             }) &&
+         (!alpha_ || ChannelIsResolvable(*alpha_->value, color_space_));
+}
+
+Color ColorFunctionParser::ResolveColor(bool is_legacy_syntax) const {
+  const std::array<double, 3> percentages = ChannelPercentages(color_space_);
+  std::array<std::optional<double>, 3> channels;
+  for (int i = 0; i < 3; i++) {
+    if (channels_[i].type != ChannelType::kNone) {
+      channels[i] = ResolveColorChannelForNumericLiteral(
+          *LiteralOf(*channels_[i].value), channels_[i].type, percentages[i]);
+    }
   }
-  const std::optional<Color::ColorSpace> function_space =
-      ColorSpaceFromFunctionName(function.value);
-  if (!function_space) {
-    return std::nullopt;
+  std::optional<double> alpha = 1.0;
+  if (alpha_) {
+    alpha = alpha_->type == ChannelType::kNone
+                ? std::nullopt
+                : std::optional<double>(ResolveAlphaForNumericLiteral(
+                      *LiteralOf(*alpha_->value), alpha_->type));
+  }
+  MakePerColorSpaceAdjustments(/*is_relative_color=*/false, is_legacy_syntax,
+                               color_space_, channels, alpha);
+  return Color::FromColorSpace(color_space_, ToFloat(channels[0]),
+                               ToFloat(channels[1]), ToFloat(channels[2]),
+                               ToFloat(alpha));
+}
+
+scoped_refptr<const CssValue> ColorFunctionParser::ConsumeFunctionalSyntaxColor(
+    CssTokenStream& stream) {
+  const CssValueId function_id = stream.Peek().FunctionId();
+  if (!IsValidColorFunction(function_id)) {
+    return nullptr;
   }
 
-  bool has_alpha = false;
   bool is_legacy_syntax = false;
   {
     CssTokenStream::RestoringBlockGuard guard(stream);
     stream.ConsumeWhitespace();
-
-    // [from <color>]? A relative color resolves only with a style.
-    if (ConsumeIdent(stream, u"from")) {
-      return std::nullopt;
-    }
-
-    // Get the color space. This will either be the name of the function, or
-    // it will be the first argument of the "color" function.
-    if (*function_space == Color::ColorSpace::kNone) {
-      // <predefined-rgb> | <xyz-space>
-      if (stream.Peek().type != CssTokenType::kIdent) {
-        return std::nullopt;
-      }
-      color_space_ = ColorSpaceFromColorSpaceArgument(
-          stream.ConsumeIncludingWhitespace().value);
-      if (color_space_ == Color::ColorSpace::kNone) {
-        return std::nullopt;
-      }
-    } else {
-      color_space_ = *function_space;
+    if (!ConsumeColorSpaceAndOriginColor(stream, function_id)) {
+      return nullptr;
     }
 
     // Parse the three color channel params.
     std::array<bool, 2> separator_is_comma{};
     for (int i = 0; i < 3; i++) {
       if (!ConsumeChannel(stream, i)) {
-        return std::nullopt;
+        return nullptr;
       }
       // Potentially expect a separator after the first and second channel. The
       // separator for a potential alpha channel is handled below.
@@ -485,112 +565,72 @@ std::optional<Color> ColorFunctionParser::ConsumeFunctionalSyntaxColor(
 
     // Validate that separators are consistent.
     if (separator_is_comma[0] != separator_is_comma[1]) {
-      return std::nullopt;
+      return nullptr;
     }
     // Legacy colors have commas separating their channels. This syntax is
-    // incompatible with CSSColor4 features like "none" or alpha with a slash.
+    // incompatible with CSSColor4 features like "none" or alpha with a slash,
+    // and relative colors can't use it.
     is_legacy_syntax = separator_is_comma[0];
-
-    // Parse alpha.
-    if (is_legacy_syntax) {
-      // rgb(), rgba(), hsl() and hsla() allow legacy syntax.
-      if (color_space_ != Color::ColorSpace::kSRGBLegacy &&
-          color_space_ != Color::ColorSpace::kHSL) {
-        return std::nullopt;
-      }
-      // , <alpha-value>?
-      if (ConsumeCommaIncludingWhitespace(stream)) {
-        has_alpha = true;
-      }
-    } else {
-      // / <alpha-value>?
-      if (ConsumeSlashIncludingWhitespace(stream)) {
-        has_alpha = true;
-      }
-    }
-    if (has_alpha) {
-      if (!ConsumeAlpha(stream)) {
-        return std::nullopt;
-      }
+    if (is_legacy_syntax && IsRelativeColor()) {
+      return nullptr;
     }
 
-    if (!stream.AtEnd()) {
-      return std::nullopt;
+    // [, <alpha-value>]? or [/ <alpha-value>]?
+    const bool has_alpha = is_legacy_syntax
+                               ? ConsumeCommaIncludingWhitespace(stream)
+                               : ConsumeSlashIncludingWhitespace(stream);
+    if (has_alpha && !ConsumeAlpha(stream)) {
+      return nullptr;
     }
-
-    if (is_legacy_syntax) {
-      // "None" is not a part of the legacy syntax.
-      if (has_none_) {
-        return std::nullopt;
-      }
-      // Legacy rgb() syntax needs percentage consistency. Percentages need to
-      // be mapped from the range [0, 1] to the [0, 255] that the color space
-      // uses. Percentages and bare numbers CAN be mixed in relative colors.
-      if (color_space_ == Color::ColorSpace::kSRGBLegacy) {
-        bool uses_percentage = false;
-        bool uses_bare_numbers = false;
-        for (int i = 0; i < 3; i++) {
-          if (channels_[i].type == ChannelType::kPercentage) {
-            if (uses_bare_numbers) {
-              return std::nullopt;
-            }
-            uses_percentage = true;
-          } else if (channels_[i].type == ChannelType::kNumber) {
-            if (uses_percentage) {
-              return std::nullopt;
-            }
-            uses_bare_numbers = true;
-          } else {
-            NOTREACHED();
-          }
-        }
-      } else if (color_space_ == Color::ColorSpace::kHSL) {
-        // Legacy hsl() syntax needs percentages for S and L.
-        for (int i : {1, 2}) {
-          if (channels_[i].type == ChannelType::kNumber) {
-            return std::nullopt;
-          }
-        }
-      } else {
-        NOTREACHED();
-      }
+    if (!stream.AtEnd() ||
+        (is_legacy_syntax && !LegacyChannelTypesAreValid()) ||
+        !guard.Release()) {
+      return nullptr;
     }
-
-    // For non-relative colors, resolve channel values at parse time; the
-    // others stay unresolved until a style computes them.
-    if (!AllChannelsAreResolvable()) {
-      return std::nullopt;
-    }
-
-    // The parsing was successful, so we need to consume the input.
-    CHECK(guard.Release());
   }
   stream.ConsumeWhitespace();
 
-  // Resolve channel values.
-  const std::array<double, 3> percentages = ChannelPercentages(color_space_);
-  std::array<std::optional<double>, 3> channels;
-  for (int i = 0; i < 3; i++) {
-    if (channels_[i].type != ChannelType::kNone) {
-      channels[i] = ResolveColorChannelForNumericLiteral(
-          channels_[i].value, channels_[i].type, percentages[i]);
-    }
+  // For non-relative colors, resolve channel values at parse time.
+  // For relative colors, always defer resolution until used-value time.
+  if (IsRelativeColor()) {
+    return base::MakeRefCounted<CssRelativeColorValue>(
+        origin_color_, color_space_,
+        std::array<CssRelativeColorValue::Channel, 3>{
+            channels_[0].value, channels_[1].value, channels_[2].value},
+        alpha_ ? alpha_->value : nullptr);
   }
-
-  std::optional<double> alpha = 1.0;
-  if (has_alpha) {
-    if (alpha_->type != ChannelType::kNone) {
-      alpha = ResolveAlphaForNumericLiteral(alpha_->value, alpha_->type);
-    } else {
-      alpha.reset();
-    }
+  if (AllChannelsAreResolvable()) {
+    return base::MakeRefCounted<CssColor>(ResolveColor(is_legacy_syntax));
   }
+  return base::MakeRefCounted<CssUnresolvedColorValue>(
+      color_space_,
+      std::array<CssUnresolvedColorValue::Channel, 3>{
+          PrimitiveOrNull(channels_[0].value),
+          PrimitiveOrNull(channels_[1].value),
+          PrimitiveOrNull(channels_[2].value)},
+      alpha_ ? PrimitiveOrNull(alpha_->value)
+             : CssNumericLiteralValue::Create(1.0, CssUnit::kNumber));
+}
 
-  MakePerColorSpaceAdjustments(/*is_relative_color=*/false, is_legacy_syntax,
-                               color_space_, channels, alpha);
-
-  return Color::FromColorSpace(color_space_, channels[0], channels[1],
-                               channels[2], alpha);
+scoped_refptr<const CssValue> ColorFunctionParser::ConsumeRelativeAlphaFunction(
+    CssTokenStream& stream) {
+  CssTokenStream::RestoringBlockGuard guard(stream);
+  stream.ConsumeWhitespace();
+  if (!ConsumeIdent<CssValueId::kFrom>(stream)) {
+    return nullptr;
+  }
+  origin_color_ = ConsumeColor(stream, context_, local_context_);
+  // An explicit alpha is required, even when it is 1:
+  // CSSAlphaColorFunctionRequiresAlpha is on in stable.
+  if (!origin_color_ || !ConsumeSlashIncludingWhitespace(stream)) {
+    return nullptr;
+  }
+  channel_names_ = {{CssValueId::kAlpha, std::nullopt}};
+  if (!ConsumeAlpha(stream) || !stream.AtEnd() || !guard.Release()) {
+    return nullptr;
+  }
+  stream.ConsumeWhitespace();
+  return base::MakeRefCounted<CssAlphaColorValue>(origin_color_, alpha_->value);
 }
 
 }  // namespace mitto

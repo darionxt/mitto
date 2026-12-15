@@ -1,0 +1,52 @@
+// Copyright 2017 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// The part of css_parsing_utils.h that parses colors, where Blink has it in
+// one file with the rest. The functions that take channels are
+// css_color_function_parser.h's.
+//
+// Upstream: third_party/blink/renderer/core/css/properties/css_parsing_utils.h
+// Upstream: third_party/blink/renderer/core/css/properties/css_parsing_utils.cc
+
+#ifndef MITTO_CSS_CSS_COLOR_PARSING_H_
+#define MITTO_CSS_CSS_COLOR_PARSING_H_
+
+#include "base/memory/scoped_refptr.h"
+#include "mitto/css/css_value.h"
+
+namespace mitto {
+
+class CssParserContext;
+class CssParserLocalContext;
+class CssTokenStream;
+
+namespace css_parsing_utils {
+
+// Consumes a <color> with the whitespace after it: a keyword's
+// CssIdentifierValue, or one of css_color_values.h's. Without one it returns
+// null and leaves the stream where it was.
+// https://drafts.csswg.org/css-color-5/#color-syntax
+scoped_refptr<const CssValue> ConsumeColor(
+    CssTokenStream& stream,
+    const CssParserContext& context,
+    CssParserLocalContext& local_context);
+
+// In quirks mode, also the digits of a hex color without its hash:
+// https://quirks.spec.whatwg.org/#the-hashless-hex-color-quirk
+scoped_refptr<const CssValue> ConsumeColorMaybeQuirky(
+    CssTokenStream& stream,
+    const CssParserContext& context,
+    CssParserLocalContext& local_context);
+
+// auto | <color>
+scoped_refptr<const CssValue> ConsumeAutoOrColor(
+    CssTokenStream& stream,
+    const CssParserContext& context,
+    CssParserLocalContext& local_context);
+
+}  // namespace css_parsing_utils
+
+}  // namespace mitto
+
+#endif  // MITTO_CSS_CSS_COLOR_PARSING_H_

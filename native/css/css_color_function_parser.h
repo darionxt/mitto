@@ -4,19 +4,11 @@
 // found in the LICENSE file of Chromium's source tree.
 //
 // The color functions rgb(), rgba(), hsl(), hsla(), hwb(), lab(), lch(),
-// oklab(), oklch() and color(), as Blink's ColorFunctionParser parses them,
-// to the absolute Color that Blink resolves when it parses one: each channel
-// a number, a percentage, an angle for a hue, or none, with the legacy
-// syntax of commas, and calc() of numbers and angles through
-// css_math_expression.h.
-//
-// What Blink keeps unresolved until it computes a style gives no Color here:
-// a relative color, "from" another color, and calc() in a channel of lab(),
-// lch(), oklab() or oklch(). That comes with M9's style. Known Gaps:
-// calc() of a percentage in a channel, and a math function other than
-// calc(), -webkit-calc(), min(), max() and clamp(), such as pow(), which
-// css_math_expression.h does not parse, so the color does not parse either,
-// where Chrome resolves it.
+// oklab(), oklch(), color() and alpha(), as Blink's ColorFunctionParser parses
+// them. A function whose channels are all known gives its color. What needs a
+// style gives a value that keeps its parts: a relative color, "from" another
+// color, a channel with a unit such as em, and any calc() in a channel of
+// lab(), lch(), oklab() or oklch().
 //
 // Upstream: third_party/blink/renderer/core/css/properties/css_color_function_parser.cc
 // Upstream: third_party/blink/renderer/core/css/color_function.h
@@ -27,22 +19,43 @@
 #include <array>
 #include <optional>
 
+#include "base/memory/scoped_refptr.h"
+#include "base/memory/stack_allocated.h"
 #include "mitto/css/color.h"
+#include "mitto/css/css_math_expression.h"
+#include "mitto/css/css_value.h"
+#include "mitto/css/css_value_id.h"
 
 namespace mitto {
 
+class CssParserContext;
+class CssParserLocalContext;
 class CssTokenStream;
 
+// Parses one function.
 class ColorFunctionParser {
+  STACK_ALLOCATED();
+
  public:
   enum class ChannelType { kNone, kPercentage, kNumber, kRelative };
 
-  ColorFunctionParser() = default;
+  ColorFunctionParser(const CssParserContext& context,
+                      CssParserLocalContext& local_context);
+  ColorFunctionParser(const ColorFunctionParser&) = delete;
+  ColorFunctionParser& operator=(const ColorFunctionParser&) = delete;
+  ~ColorFunctionParser();
 
-  // The color of the function at the next token, which it consumes with the
-  // whitespace after it; nullopt, consuming nothing, for another token, a
-  // function that does not parse, and a color that Blink leaves unresolved.
-  std::optional<Color> ConsumeFunctionalSyntaxColor(CssTokenStream& stream);
+  // The color of the function at the next token, which is consumed with the
+  // whitespace after it: a CssColor, a CssRelativeColorValue or a
+  // CssUnresolvedColorValue. Null, with nothing consumed, for another token
+  // and a function that does not parse.
+  scoped_refptr<const CssValue> ConsumeFunctionalSyntaxColor(
+      CssTokenStream& stream);
+
+  // The same for alpha().
+  // https://drafts.csswg.org/css-color-5/#relative-alpha
+  scoped_refptr<const CssValue> ConsumeRelativeAlphaFunction(
+      CssTokenStream& stream);
 
   static void MakePerColorSpaceAdjustments(
       bool is_relative_color,
@@ -52,23 +65,33 @@ class ColorFunctionParser {
       std::optional<double>& alpha);
 
  private:
-  // A channel as it was written: its type, its value (in degrees for an
-  // angle, as a percentage's number for a percentage), and whether a math
-  // function gave it.
   struct Channel {
     ChannelType type = ChannelType::kNone;
-    double value = 0;
-    bool is_math_function = false;
+    // A primitive value, none or the name of a channel.
+    scoped_refptr<const CssValue> value;
   };
 
+  bool IsRelativeColor() const { return !!origin_color_; }
+
+  bool ConsumeColorSpaceAndOriginColor(CssTokenStream& stream,
+                                       CssValueId function_id);
   bool ConsumeChannel(CssTokenStream& stream, int index);
   bool ConsumeAlpha(CssTokenStream& stream);
+  // Whether the channels' types are ones that a function with commas takes.
+  bool LegacyChannelTypesAreValid() const;
   bool AllChannelsAreResolvable() const;
+  Color ResolveColor(bool is_legacy_syntax) const;
+
+  const CssParserContext& context_;
+  CssParserLocalContext& local_context_;
 
   Color::ColorSpace color_space_ = Color::ColorSpace::kNone;
+  // The color after from.
+  scoped_refptr<const CssValue> origin_color_;
+  // The names that stand for the origin color's channels.
+  CssColorChannelMap channel_names_;
   std::array<Channel, 3> channels_;
   std::optional<Channel> alpha_;
-  bool has_none_ = false;
 };
 
 }  // namespace mitto

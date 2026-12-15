@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from style_generator.errors import UnhandledError
+from style_generator.shared_parsers import check_shared_parsers
 
 __all__ = [
     "KNOWN_METADATA",
@@ -247,7 +248,8 @@ def read_model(files: DataFiles, unparsed_properties: tuple[str, ...] = ()) -> S
         unparsed_properties: StyleModel's, which no data file has.
 
     Raises:
-        UnhandledError: if a file declares a parameter or metadata that the generator does not know.
+        UnhandledError: if a file declares a parameter or metadata that the generator does not know, or a property of
+            shared_parsers.py no longer parses as it says.
     """
     properties_file = _load(files.css_properties, "css_properties")
     _load(files.computed_style_extra_fields, "computed_style_extra_fields", properties_file.parameters)
@@ -273,8 +275,10 @@ def read_model(files: DataFiles, unparsed_properties: tuple[str, ...] = ()) -> S
         [*model_files, str(files.css_value_keywords), str(files.css_group_config)], output_dir=""
     )
     enum_key = _blink("name_utilities").enum_key_for_css_keyword
+    properties = _blink("core.css.css_properties").CSSProperties(model_files)
+    check_shared_parsers(item for item in properties.properties_including_aliases if not item.alias_for)
     return StyleModel(
-        properties=_blink("core.css.css_properties").CSSProperties(model_files),
+        properties=properties,
         computed_style=computed_style,
         value_keywords=tuple(
             ValueKeyword(name=entry["name"].original, mode=entry["mode"], enum_key=enum_key(entry["name"]))

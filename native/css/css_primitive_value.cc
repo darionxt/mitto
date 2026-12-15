@@ -109,6 +109,26 @@ bool CssNumericLiteralValue::IsResolution() const {
   return IsResolutionUnit(unit_);
 }
 
+bool CssNumericLiteralValue::IsPercentage() const {
+  return unit_ == CssUnit::kPercentage;
+}
+
+bool CssNumericLiteralValue::HasPercentage() const {
+  return IsPercentage();
+}
+
+bool CssNumericLiteralValue::IsComputationallyIndependent() const {
+  return IsComputationallyIndependentUnit(unit_);
+}
+
+bool CssNumericLiteralValue::IsElementDependent() const {
+  return false;
+}
+
+bool CssNumericLiteralValue::HasRandomFunctions() const {
+  return false;
+}
+
 std::optional<double> CssNumericLiteralValue::GetValueIfKnown() const {
   return value_ * ConversionToCanonicalUnits(unit_);
 }
@@ -159,6 +179,26 @@ bool CssMathFunctionValue::IsTime() const {
 
 bool CssMathFunctionValue::IsResolution() const {
   return Category() == CssCalcCategory::kResolution;
+}
+
+bool CssMathFunctionValue::IsPercentage() const {
+  return Category() == CssCalcCategory::kPercent;
+}
+
+bool CssMathFunctionValue::HasPercentage() const {
+  return function_.HasPercentage();
+}
+
+bool CssMathFunctionValue::IsComputationallyIndependent() const {
+  return function_.IsComputationallyIndependent();
+}
+
+bool CssMathFunctionValue::IsElementDependent() const {
+  return function_.IsElementDependent();
+}
+
+bool CssMathFunctionValue::HasRandomFunctions() const {
+  return function_.HasRandomFunctions();
 }
 
 std::optional<double> CssMathFunctionValue::GetValueIfKnown() const {

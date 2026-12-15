@@ -10,6 +10,7 @@ style_generator/main.py
 style_generator/model.py
 style_generator/parse_writer.py
 style_generator/property_writer.py
+style_generator/shared_parsers.py
 style_generator/shorthand_writer.py
 ../../third_party/blink/renderer/build/scripts/blinkbuild/__init__.py
 ../../third_party/blink/renderer/build/scripts/blinkbuild/name_style_converter.py

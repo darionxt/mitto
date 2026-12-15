@@ -84,6 +84,14 @@ class CssPrimitiveValue : public CssValue {
   virtual bool IsAngle() const = 0;
   virtual bool IsTime() const = 0;
   virtual bool IsResolution() const = 0;
+  virtual bool IsPercentage() const = 0;
+  // Whether a percentage is anywhere in the value.
+  virtual bool HasPercentage() const = 0;
+  bool IsComputationallyIndependent() const override = 0;
+  // Whether sibling-index(), sibling-count() or random() is in the value.
+  virtual bool IsElementDependent() const = 0;
+  virtual bool HasRandomFunctions() const = 0;
+  bool IsCalculated() const { return type() == Type::kMathFunction; }
 
   // The value in its canonical unit, if it needs nothing to resolve relative
   // lengths against.
@@ -113,7 +121,6 @@ class CssNumericLiteralValue final : public CssPrimitiveValue {
   // Finite, as a computed value is.
   double ClampedDoubleValue() const;
   CssUnit unit() const { return unit_; }
-  bool IsPercentage() const { return unit_ == CssUnit::kPercentage; }
 
   bool IsNumber() const override;
   bool IsInteger() const override;
@@ -121,6 +128,11 @@ class CssNumericLiteralValue final : public CssPrimitiveValue {
   bool IsAngle() const override;
   bool IsTime() const override;
   bool IsResolution() const override;
+  bool IsPercentage() const override;
+  bool HasPercentage() const override;
+  bool IsComputationallyIndependent() const override;
+  bool IsElementDependent() const override;
+  bool HasRandomFunctions() const override;
   std::optional<double> GetValueIfKnown() const override;
   double ComputeValueInCanonicalUnit(
       const CssLengthResolver& resolver) const override;
@@ -152,6 +164,11 @@ class CssMathFunctionValue final : public CssPrimitiveValue {
   bool IsAngle() const override;
   bool IsTime() const override;
   bool IsResolution() const override;
+  bool IsPercentage() const override;
+  bool HasPercentage() const override;
+  bool IsComputationallyIndependent() const override;
+  bool IsElementDependent() const override;
+  bool HasRandomFunctions() const override;
   std::optional<double> GetValueIfKnown() const override;
   double ComputeValueInCanonicalUnit(
       const CssLengthResolver& resolver) const override;
