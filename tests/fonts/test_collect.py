@@ -103,7 +103,13 @@ def test_chrome_measures_the_sections_that_are_asked_for(options: Options, tmp_p
 
     every = chrome_sections(options, machine, 1)
 
-    assert {name.removesuffix("-1") for name in every} | {"system", "inventory", "gdi", "chrome"} == SECTIONS
+    assert {name.removesuffix("-1") for name in every} | {
+        "system",
+        "inventory",
+        "gdi",
+        "families",
+        "chrome",
+    } == SECTIONS
     assert chrome_sections(replace(options, sections=frozenset({"chrome"})), machine, 1).keys() == every.keys()
     asked = replace(options, sections=frozenset({"matching", "fallback"}))
     assert chrome_sections(asked, machine, 1).keys() == {"matching-1", "fallback-1"}

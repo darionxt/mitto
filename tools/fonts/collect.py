@@ -5,6 +5,8 @@
     faces/*.json        each face's numbers, and each named instance's of a variable face
     gdi.json            DirectWrite's widths of the characters of the fonts with bitmap strikes, at their strike sizes
                         in its GDI mode, and as it makes them bold
+    families.json       DirectWrite's font families, their fonts' weights, stretches and styles, and which font it takes
+                        for others
     chrome/*.json       what Chrome measures: faces used, also by whole runs, fallback, emoji sequences, strike sizes,
                         names, also those in other languages, matching and the compatibility ideographs at scale 1;
                         metrics and runs at every scale
@@ -46,7 +48,7 @@ _CHROME_SECTIONS = frozenset(
         "compatibility", "fallback", "fallback-samples", "strikes", "emoji",
     }
 )  # fmt: skip
-SECTIONS = frozenset({"system", "inventory", "gdi"}) | _CHROME_SECTIONS
+SECTIONS = frozenset({"system", "inventory", "gdi", "families"}) | _CHROME_SECTIONS
 
 
 @dataclass(frozen=True)
@@ -542,6 +544,8 @@ def collect(options: Options) -> None:
         )
     measures_gdi = sys.platform == "win32" and _wanted(options, "gdi")
     measures_chrome = options.chrome is not None and (not options.sections or options.sections & _CHROME_SECTIONS)
+    if sys.platform == "win32" and _wanted(options, "families"):
+        chrome.write_section(out, "families", lambda: directwrite.families(cases.MATCHED_WEIGHTS))
     if not measures_gdi and not measures_chrome:
         return
     machine = Machine.read(out)

@@ -128,6 +128,7 @@ FAMILY_SUFFIXES = (
 
 # Weights between and beyond the hundreds, the widths of `font-stretch` but the normal one, and slants by angle.
 OTHER_WEIGHTS = (1, 50, 150, 250, 350, 450, 549, 550, 599, 650, 750, 850, 950, 1000)
+MATCHED_WEIGHTS = tuple(sorted({1, *range(50, 1000, 50), 999, *OTHER_WEIGHTS}))
 STRETCHES = (50.0, 62.5, 75.0, 87.5, 112.5, 125.0, 150.0, 200.0)
 SLANTS = ("oblique", "oblique 5deg", "oblique 20deg", "oblique -10deg")
 
