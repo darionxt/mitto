@@ -780,24 +780,32 @@ def test_command_line_goes_through_every_run_and_says_how(tmp_path: Path) -> Non
         "--click-in",
         str(tmp_path / "no chrome here"),
     ]
-    with subprocess.Popen(
-        command, cwd=_REPOSITORY, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
-    ) as process:
-        runs_file = tmp_path / "runs.json"
-        deadline = time.monotonic() + 30.0
-        while not runs_file.exists():
-            assert time.monotonic() < deadline, "no list of runs"
-            assert process.poll() is None
-            time.sleep(0.01)
-        time.sleep(0.05)
-        entries = json.loads(runs_file.read_text(encoding="utf-8"))["runs"]
-        for entry in entries:
-            if entry["fingerprint"] == "script":
-                _post_a_record(entry)
-            else:
-                _go_through_run(entry, proxy_port)
-        output = process.communicate(timeout=30.0)[0]
-        assert process.returncode == 0, output
+    # Into a file: a pipe holds only so much, and a command that nobody reads yet stops there before it lists its runs.
+    output_file = tmp_path / "output.txt"
+    with (
+        output_file.open("wb") as output_to,
+        subprocess.Popen(command, cwd=_REPOSITORY, stdout=output_to, stderr=subprocess.STDOUT) as process,
+    ):
+        try:
+            runs_file = tmp_path / "runs.json"
+            deadline = time.monotonic() + 30.0
+            while not runs_file.exists():
+                assert time.monotonic() < deadline, "no list of runs"
+                assert process.poll() is None
+                time.sleep(0.01)
+            time.sleep(0.05)
+            entries = json.loads(runs_file.read_text(encoding="utf-8"))["runs"]
+            for entry in entries:
+                if entry["fingerprint"] == "script":
+                    _post_a_record(entry)
+                else:
+                    _go_through_run(entry, proxy_port)
+            process.wait(timeout=30.0)
+        finally:
+            # It waits for every run, so a check that failed has to end it. One that has ended takes this as nothing.
+            process.kill()
+    output = output_file.read_text(encoding="utf-8")
+    assert process.returncode == 0, output
 
     # The Script Fingerprint first, from a user data directory that has only had its seed.
     assert [entry["name"] for entry in entries] == [run.name for run in (*SCRIPT_RUNS, *RECORDING_RUNS)]
