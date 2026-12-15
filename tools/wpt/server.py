@@ -8,7 +8,6 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Iterable
 from pathlib import Path
 from types import TracebackType
 from typing import Any, Self
@@ -60,7 +59,7 @@ class ServerError(Exception):
     """The server did not start."""
 
 
-def ports_in_use(ports: Iterable[int]) -> list[int]:
+def ports_in_use(ports: list[int]) -> list[int]:
     """Which of some ports a program still listens on after ten seconds, such as one that a run that was killed left.
 
     What starts on such a port would not get it, and whoever waits for the port to answer would take the old program for
