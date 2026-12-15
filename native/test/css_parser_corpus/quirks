@@ -1,0 +1,1 @@
+a { width: 10; float: LEFT } .A, #B { top: 1e2 }

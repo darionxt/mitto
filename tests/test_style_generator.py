@@ -13,7 +13,14 @@ from typing import Any
 import pytest
 from style_generator import keyword_writer, listing, main, parse_writer, property_writer, shorthand_writer
 from style_generator.errors import UnhandledError
-from style_generator.model import KNOWN_PARAMETERS, DataFiles, StyleModel, ValueKeyword, check_names
+from style_generator.model import (
+    KNOWN_PARAMETERS,
+    AtRuleDescriptor,
+    DataFiles,
+    StyleModel,
+    ValueKeyword,
+    check_names,
+)
 
 CSS = Path(__file__).resolve().parents[1] / "native" / "css"
 
@@ -91,6 +98,7 @@ def _model(
     longhands: list[SimpleNamespace] | None = None,
     shorthands: list[SimpleNamespace] | None = None,
     unparsed_properties: tuple[str, ...] = (),
+    at_rule_descriptors: tuple[AtRuleDescriptor, ...] = (),
 ) -> StyleModel:
     root = _group(
         None,
@@ -108,7 +116,7 @@ def _model(
             ValueKeyword("-internal-auto-base", None, "kInternalAutoBase"),
             ValueKeyword("-webkit-text", "QuirksOrUASheet", "kWebkitText"),
         ),
-        at_rule_descriptors=(),
+        at_rule_descriptors=at_rule_descriptors,
         media_features=("width",),
         unparsed_properties=unparsed_properties,
     )
@@ -170,6 +178,34 @@ def test_the_listing_has_its_sections_in_order() -> None:
         "# Media features\n"
         "width\n"
     )
+
+
+def test_the_names_of_at_rule_descriptors_are_listed() -> None:
+    model = _model(at_rule_descriptors=(AtRuleDescriptor("src", ""), AtRuleDescriptor("font-stretch", "font-width")))
+
+    text = listing.write(model)["css_properties_listing.txt"]
+
+    assert "# Descriptors of at-rules\nsrc\nfont-stretch: also font-width\n# Media features\n" in text
+
+
+def test_a_descriptor_goes_by_each_of_its_names_and_the_id_of_its_property() -> None:
+    longhands = [_property("font-stretch"), _property("color")]
+    descriptors = (AtRuleDescriptor("font-stretch", "font-width"), AtRuleDescriptor("color", ""))
+
+    table = property_writer.write(_model(longhands, at_rule_descriptors=descriptors))["css_property_table.cc"]
+
+    assert (
+        "constexpr CssPropertyNameEntry kDescriptorNames[] = {\n"
+        '    {"color", CssPropertyId::kColor},\n'
+        '    {"font-stretch", CssPropertyId::kFontStretch},\n'
+        '    {"font-width", CssPropertyId::kFontStretch},\n'
+        "};\n"
+    ) in table
+
+
+def test_a_descriptor_with_no_property_of_its_name_is_refused() -> None:
+    with pytest.raises(UnhandledError, match=r"descriptor src: css_properties\.json5 has no property of the name"):
+        property_writer.write(_model(at_rule_descriptors=(AtRuleDescriptor("src", ""),)))
 
 
 def test_a_file_with_the_parameters_the_generator_knows_passes() -> None:

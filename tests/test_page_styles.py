@@ -7,6 +7,8 @@ lines that the Page sent are checked against the caller's, as the Session's Requ
 native library with the Page program beside it.
 """
 
+import base64
+import hashlib
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -252,6 +254,127 @@ def test_an_import_after_a_rule_or_of_its_own_sheet_loads_nothing(
 
     # A rule that does not parse ends no import section, as Blink drops it.
     assert sorted(without_favicon(server.paths())) == ["/", "/after-invalid.css", "/cycle.css"]
+
+
+# Imports with conditions, each named after what it has, and whether Chrome 157 fetches it: a condition decides whether
+# a sheet applies, not whether it loads, and a rule that does not parse is dropped, as a declaration in supports() that
+# no property takes is no condition.
+_CONDITIONED_IMPORTS = [
+    ("false-condition", "supports((foo: bar))", True),
+    ("false-not", "supports(not (float: left))", True),
+    ("false-function", "supports(foo(bar))", True),
+    ("false-declaration", "supports(foo: bar)", False),
+    ("no-condition", "supports()", False),
+    ("true-declaration", "supports(float: left)", True),
+    ("true-important", "supports(float: left !important)", True),
+    ("true-custom-property", "supports(--a: b)", True),
+    ("true-selector", "supports(selector(a > b))", True),
+    ("other-media", "print", True),
+    ("layer", "layer", True),
+    ("named-layer", "layer(a.b) all", True),
+    ("no-layer-name", "layer(a b) all", True),
+    ("all-three", "layer(a) supports(float: left) print", True),
+    ("cross-origin-modifier", "cross-origin(anonymous)", True),
+    # Last, as the ";" after the block starts a rule that takes in the next one.
+    ("block", "{}", False),
+]
+
+
+def test_an_import_loads_whatever_its_conditions_say(session: mitto.Session, server: RecordingServer) -> None:
+    for name, _, _ in _CONDITIONED_IMPORTS:
+        server.route(f"/{name}.css", b"p {}", _CSS)
+    imports = "".join(f"@import url('{name}.css') {conditions};" for name, conditions, _ in _CONDITIONED_IMPORTS)
+    url = server.page("/page", f"<style>{imports}</style>")
+
+    with _open_page(session, url):
+        pass
+
+    assert sorted(without_favicon(server.paths())) == sorted(
+        ["/page", *(f"/{name}.css" for name, _, loads in _CONDITIONED_IMPORTS if loads)]
+    )
+
+
+# The modifiers of an import's url(), and what Chrome 157 sends for an import of another origin with them: Sec-Fetch-Mode,
+# whether Origin and Cookie go, and what Referer names, the page whole or its origin.
+_MODIFIED_IMPORTS = [
+    ("none", "", "no-cors", False, True, "origin"),
+    ("anonymous", "cross-origin(anonymous)", "cors", True, False, "origin"),
+    ("use-credentials", "cross-origin(use-credentials)", "cors", True, True, "origin"),
+    ("no-referrer", "referrer-policy(no-referrer)", "no-cors", False, True, None),
+    ("unsafe-url", "referrer-policy(unsafe-url)", "no-cors", False, True, "url"),
+    (
+        "both",
+        "referrer-policy(unsafe-url) cross-origin(anonymous)",
+        "cors",
+        True,
+        False,
+        "url",
+    ),
+]
+
+
+def test_an_import_goes_as_the_modifiers_of_its_url_say(session: mitto.Session, server: RecordingServer) -> None:
+    with RecordingServer() as other:
+        for name, *_ in _MODIFIED_IMPORTS:
+            other.route(
+                f"/{name}.css",
+                b"p {}",
+                _CSS,
+                [("Access-Control-Allow-Origin", server.origin), ("Access-Control-Allow-Credentials", "true")],
+            )
+        imports = "".join(
+            f"@import url('{other.url(f'/{name}.css')}' {modifiers});" for name, modifiers, *_ in _MODIFIED_IMPORTS
+        )
+        # One that names no modifier drops the rule.
+        unknown = "".join(
+            f"@import url('{other.url('/unknown.css')}' {modifiers});"
+            for modifiers in (
+                "crossorigin(anonymous)",
+                "cross-origin(nobody)",
+                "integrity(a)",
+                "cross-origin(anonymous) a",
+            )
+        )
+        url = server.page("/page", f"<style>{imports}{unknown}</style>", [("Set-Cookie", "name=value")])
+
+        with _open_page(session, url):
+            pass
+
+        seen: list[tuple[str, str, str | None, bool, bool, str | None]] = []
+        for name, modifiers, *_ in _MODIFIED_IMPORTS:
+            [lines] = other.headers_of(f"/{name}.css")
+            referrer = {None: None, url: "url", f"{server.origin}/": "origin"}[_value(lines, "Referer")]
+            sends_origin = _value(lines, "Origin") is not None
+            sends_cookie = _value(lines, "Cookie") is not None
+            seen.append((name, modifiers, _value(lines, "Sec-Fetch-Mode"), sends_origin, sends_cookie, referrer))
+        assert seen == _MODIFIED_IMPORTS
+        assert "/unknown.css" not in other.paths()
+
+
+def test_an_import_must_match_the_integrity_that_its_url_names(session: mitto.Session, server: RecordingServer) -> None:
+    body = b"p {}"
+    digest = base64.b64encode(hashlib.sha256(body).digest()).decode()
+    server.route("/matching.css", body, _CSS)
+    server.route("/other.css", b"q {}", _CSS)
+    url = server.page(
+        "/page",
+        "<script>const events = []; const note = event => events.push(event.target.id + ' ' + event.type);</script>"
+        f"<style id=matches onload=note(event) onerror=note(event)>"
+        f"@import url('matching.css' integrity('sha256-{digest}'));</style>"
+        f"<style id=differs onload=note(event) onerror=note(event)>"
+        f"@import url('other.css' integrity('sha256-{digest}'));</style>",
+    )
+
+    with _open_page(session, url) as page:
+        events = page.evaluate("events.sort()", timeout=TIMEOUT_SECONDS)
+        errors = [message.text for message in page.console_messages if message.level == "error"]
+
+    assert events == ["differs error", "matches load"]
+    other_digest = base64.b64encode(hashlib.sha256(b"q {}").digest()).decode()
+    assert errors == [
+        f"Failed to find a valid digest in the 'integrity' attribute for resource '{server.url('/other.css')}' with "
+        f"computed SHA-256 integrity '{other_digest}'. The resource has been blocked."
+    ]
 
 
 def test_a_parser_inserted_sheet_holds_back_the_scripts_after_it(

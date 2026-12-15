@@ -132,8 +132,10 @@ bool AlmostEqual(double a, double b);
       ::mitto::unit_test::RegisterTest(#suite, #name, &suite##_##name##_Test); \
   static void suite##_##name##_Test()
 
-#define SCOPED_TRACE(text) \
-  const ::mitto::unit_test::ScopedTrace MITTO_TEST_CONCAT(trace, __LINE__)(text)
+#define SCOPED_TRACE(text)                                                   \
+  const ::mitto::unit_test::ScopedTrace MITTO_TEST_CONCAT(trace, __LINE__) { \
+    text                                                                     \
+  }
 
 #define EXPECT_TRUE(value) \
   ::mitto::unit_test::Check(!!(value), "is true: " #value, __FILE__, __LINE__)
