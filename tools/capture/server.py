@@ -61,6 +61,7 @@ _TUNNEL_REFUSED = b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: c
 _READ_SIZE = 1 << 16
 _MAX_DATAGRAM_SIZE = 1 << 16
 _POLL_SECONDS = 0.05
+_MIN_WAIT_SECONDS = 0.001
 _CLOSE_TIMEOUT_SECONDS = 5.0
 _LOOPBACKS = ((socket.AF_INET, "127.0.0.1"), (socket.AF_INET6, "::1"))
 _NO_IPV6_ERRORS = (errno.EADDRNOTAVAIL, errno.EAFNOSUPPORT)
@@ -81,6 +82,10 @@ class _HttpConnection(Protocol):
 
     def receive(self, data: bytes) -> bytes: ...
 
+    def next_due(self) -> float | None: ...
+
+    def answer_due(self, now: float) -> bytes: ...
+
 
 class _ConnectionClosedError(Exception):
     """The client went away before the handshake finished."""
@@ -90,7 +95,13 @@ class _ConnectionClosedError(Exception):
 
 
 class _Stream(Protocol):
-    def read(self) -> bytes: ...
+    def read(self, timeout: float | None = None) -> bytes:
+        """Return the next bytes, or nothing at the end of the connection.
+
+        Raises:
+            TimeoutError: Nothing came within `timeout` seconds, if it is given.
+        """
+        ...
 
     def write(self, data: bytes) -> None: ...
 
@@ -206,14 +217,23 @@ class _TlsStream:
                 self._flush()
                 return
 
-    def read(self) -> bytes:
-        """Return the next decrypted bytes, or nothing at the end of the connection."""
+    def read(self, timeout: float | None = None) -> bytes:
+        """Return the next decrypted bytes, or nothing at the end of the connection.
+
+        Raises:
+            TimeoutError: No whole record came within `timeout` seconds, if it is given, however many of its bytes did.
+                What came stays for the next read.
+        """
+        deadline = None if timeout is None else time.monotonic() + timeout
         while True:
             try:
                 return self.tls.read(_READ_SIZE)
             except ssl.SSLWantReadError:
                 self._flush()
-                if not self._fill():
+                left = None if deadline is None else deadline - time.monotonic()
+                if left is not None and left <= 0:
+                    raise TimeoutError from None
+                if not self._fill(left):
                     return b""
             except ssl.SSLZeroReturnError:
                 return b""
@@ -240,8 +260,8 @@ class _TlsStream:
     def resumed(self) -> bool:
         return self.tls.session_reused
 
-    def _fill(self) -> bool:
-        data = self._sock.recv(_READ_SIZE)
+    def _fill(self, timeout: float | None = None) -> bool:
+        data = _receive(self._sock, timeout)
         if not data:
             return False
         self._incoming.write(data)
@@ -251,6 +271,22 @@ class _TlsStream:
         data = self._outgoing.read()
         if data:
             self._sock.sendall(data)
+
+
+def _receive(sock: socket.socket, timeout: float | None) -> bytes:
+    """Read from a blocking socket, waiting at most `timeout` seconds if it is given.
+
+    Raises:
+        TimeoutError: Nothing came in time.
+    """
+    if timeout is None:
+        return sock.recv(_READ_SIZE)
+    # A timeout of 0 would make the socket non-blocking, which raises another error.
+    sock.settimeout(max(timeout, _MIN_WAIT_SECONDS))
+    try:
+        return sock.recv(_READ_SIZE)
+    finally:
+        sock.settimeout(None)
 
 
 class _PlainStream:
@@ -264,8 +300,8 @@ class _PlainStream:
     def __init__(self, sock: socket.socket) -> None:
         self._sock = sock
 
-    def read(self) -> bytes:
-        return self._sock.recv(_READ_SIZE)
+    def read(self, timeout: float | None = None) -> bytes:
+        return _receive(self._sock, timeout)
 
     def write(self, data: bytes) -> None:
         if data:
@@ -445,7 +481,8 @@ class CaptureServer:
         with self._lock:
             open_sockets = list(self._open_sockets)
         for sock in open_sockets:
-            # This wakes the thread blocked on the socket, on every operating system.
+            # This wakes the thread blocked on the socket, on every operating system, but for a read with a timeout on
+            # Windows, which is short.
             with contextlib.suppress(OSError):
                 sock.shutdown(socket.SHUT_RDWR)
         for thread in self._connection_threads:
@@ -601,11 +638,22 @@ class CaptureServer:
             http = self._start_http(live, stream, endpoint)
             stream.write(http.start())
             while not http.closed:
-                data = stream.read()
-                if not data:
-                    break
                 with self._lock:
-                    output = http.receive(data)
+                    due = http.next_due()
+                try:
+                    # On Windows close() ends a read that waits with no timeout, but none that waits with one. So this
+                    # looks again and again, while an answer is held, whether the server is closing.
+                    data = stream.read(None if due is None else min(due - time.monotonic(), _POLL_SECONDS))
+                except TimeoutError:
+                    if self._stopping.is_set():
+                        break
+                    data = b""
+                else:
+                    if not data:
+                        self._send_held(http, stream)
+                        break
+                with self._lock:
+                    output = http.receive(data) + http.answer_due(time.monotonic())
                 stream.write(output)
         except (OSError, ParseError, _ConnectionClosedError) as error:
             description = f"{type(error).__name__}: {error}"
@@ -619,6 +667,22 @@ class CaptureServer:
             with self._lock:
                 self._open_sockets.discard(sock)
             sock.close()
+
+    def _send_held(self, http: _HttpConnection, stream: _Stream) -> None:
+        """Send each answer that is held for a request of a client that has stopped sending, once it is due.
+
+        A client that only shut its side down still reads them. One that has gone takes none, which is no error of what
+        it sent, so the connection records none. Nor does a server that is closing wait for them.
+        """
+        with contextlib.suppress(OSError):
+            while True:
+                with self._lock:
+                    due = http.next_due()
+                if due is None or self._stopping.wait(max(0.0, due - time.monotonic())):
+                    return
+                with self._lock:
+                    output = http.answer_due(time.monotonic())
+                stream.write(output)
 
     def _open_tunnel(self, sock: socket.socket) -> tuple[_Endpoint | None, Http1Request | None]:
         """Read what a client asks of the proxy and answer it. Returns the route of the tunnel, if it gets one."""

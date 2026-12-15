@@ -32,7 +32,7 @@ from tools.capture.http2 import (
     parse_window_update,
     serialize_frame,
 )
-from tools.capture.page import Response, respond
+from tools.capture.page import RequestHead, Response, respond
 from tools.capture.wire import ParseError
 
 
@@ -315,3 +315,36 @@ def test_refuses_an_endless_header_block() -> None:
 
     with pytest.raises(ParseError):
         connection.receive(fragment)
+
+
+def _holding(target: str, held: Response) -> Callable[[RequestHead], Response]:
+    return lambda request: held if request.target == target else respond(request)
+
+
+def test_holds_an_answer_until_its_time_while_it_answers_other_streams() -> None:
+    connection = Http2Connection(_holding("/held", Response(200, "text/plain", b"held\n", hold=60.0)))
+    connection.receive(PREFACE)
+
+    held = connection.receive(samples.http2_request_frame("/held", stream_id=1))
+    other = frames_of(connection.receive(samples.http2_request_frame("/fetch", stream_id=3)))
+    due = connection.next_due()
+
+    assert held == b""
+    assert [(frame.type, frame.stream_id) for frame in other] == [(HEADERS, 3), (DATA, 3)]
+    assert due is not None
+    assert connection.answer_due(due - 1.0) == b""
+    answered = frames_of(connection.answer_due(due))
+    assert [(frame.type, frame.stream_id) for frame in answered] == [(HEADERS, 1), (DATA, 1)]
+    assert answered[1].payload == b"held\n"
+    assert connection.next_due() is None
+
+
+def test_does_not_answer_a_held_stream_that_the_client_reset() -> None:
+    connection = Http2Connection(_holding("/held", Response(200, "text/plain", b"held\n", hold=60.0)))
+    connection.receive(PREFACE)
+
+    connection.receive(samples.http2_request_frame("/held", stream_id=1))
+    connection.receive(serialize_frame(RST_STREAM, 0, 1, bytes(4)))
+
+    assert connection.next_due() is None
+    assert connection.answer_due(float("inf")) == b""

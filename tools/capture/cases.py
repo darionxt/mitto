@@ -57,6 +57,18 @@ CREDENTIALS_COOKIE_SET_PATH = "/case/credentials-cookie-set"
 _HISTORY_NEXT_PATH = "/case/history-next"
 HISTORY_COOKIE_SET_PATH = "/case/history-cookie-set"
 _HISTORY_COOKIE_CLEAR_PATH = "/case/history-cookie-clear"
+STYLE_START_PATH = "/case/style-start"
+# The style sheet of the style runs' first page, which is no case of its own: the documents runs have one.
+_STYLE_SHEET_PATH = "/case/style-sheet"
+# What the style runs' first page asks for once each of its three parts is done, each by itself, so that a replay of a
+# case of one part waits for that part alone.
+STYLE_IMAGES_AND_FONTS_DONE_PATH = "/case/style-images-and-fonts-done"
+STYLE_PAINT_WORKLETS_DONE_PATH = "/case/style-paint-worklets-done"
+STYLE_CSS_MODULES_DONE_PATH = "/case/style-css-modules-done"
+STYLE_PRIORITY_PATH = "/case/style-priority"
+_STYLE_DONE_PATH = "/case/style-done"
+CLICKS_START_PATH = "/case/clicks-start"
+_CLICKS_DONE_PATH = "/case/clicks-done"
 
 _CASE_PREFIX = "/case/"
 _TEXT = "text/plain; charset=utf-8"
@@ -297,6 +309,37 @@ _IFRAME_FORM_CROSS_SITE = _case("iframe_form_cross_site")
 # The first visit to its page has no cookie, and the traversal back does.
 _HISTORY_BACK = _case("navigation_history_back", carries="cookie")
 
+# What a page's style asks for, which Chrome asks for once it has the style of an element that shows.
+_STYLE_BACKGROUND_IMAGE = _case("style_background_image")
+_STYLE_LIST_STYLE_IMAGE = _case("style_list_style_image")
+_STYLE_BORDER_IMAGE = _case("style_border_image")
+_STYLE_MASK_IMAGE = _case("style_mask_image")
+_STYLE_CURSOR_IMAGE = _case("style_cursor_image")
+_STYLE_CONTENT_IMAGE = _case("style_content_image")
+_STYLE_IMAGE_CROSS_SITE = _case("style_image_cross_site")
+_STYLE_IMAGE_INLINE = _case("style_image_inline")
+# An image of an element inside one that shows nothing, which Chrome does not ask for: the page says when it has asked
+# for everything else.
+_STYLE_IMAGE_NOT_RENDERED_NOT_ASKED_PATH = "/case/style-image-not-rendered-not-asked"
+_STYLE_IMAGE_NOT_RENDERED = _case("style_image_not_rendered", refused_path=_STYLE_IMAGE_NOT_RENDERED_NOT_ASKED_PATH)
+_STYLE_FONT = _case("style_font")
+# A face of the same family whose characters no text has, which Chrome does not ask for either.
+_STYLE_FONT_UNUSED_NOT_ASKED_PATH = "/case/style-font-unused-not-asked"
+_STYLE_FONT_UNUSED = _case("style_font_unused", refused_path=_STYLE_FONT_UNUSED_NOT_ASKED_PATH)
+_PAINT_WORKLET = _case("paint_worklet")
+_PAINT_WORKLET_IMPORT = _case("paint_worklet_import")
+_PAINT_WORKLET_CROSS_SITE = _case("paint_worklet_cross_site")
+_CSS_MODULE = _case("css_module")
+_CSS_MODULE_CROSS_SITE = _case("css_module_cross_site")
+# Two images whose answers wait, so that layout finds where they are while their requests go on.
+_PRIORITY_IMAGE_IN_VIEWPORT = _case("priority_image_in_viewport")
+_PRIORITY_IMAGE_BELOW = _case("priority_image_below")
+_PRIORITY_HOLD_SECONDS = 1.5
+# The navigations that a person's click starts, which the click's user activation makes the user's.
+_USER_LINK = _case("user_link")
+_USER_FORM = _case("user_form")
+_USER_WINDOW_OPEN = _case("user_window_open")
+
 
 @dataclass(frozen=True, slots=True)
 class HintsAsked:
@@ -493,6 +536,33 @@ DOCUMENT_CASES = (
 
 Their runs record into a directory of their own, so they are not among CASES."""
 
+STYLE_CASES = (
+    _STYLE_BACKGROUND_IMAGE,
+    _STYLE_LIST_STYLE_IMAGE,
+    _STYLE_BORDER_IMAGE,
+    _STYLE_MASK_IMAGE,
+    _STYLE_CURSOR_IMAGE,
+    _STYLE_CONTENT_IMAGE,
+    _STYLE_IMAGE_CROSS_SITE,
+    _STYLE_IMAGE_INLINE,
+    _STYLE_IMAGE_NOT_RENDERED,
+    _STYLE_FONT,
+    _STYLE_FONT_UNUSED,
+    _PAINT_WORKLET,
+    _PAINT_WORKLET_IMPORT,
+    _PAINT_WORKLET_CROSS_SITE,
+    _CSS_MODULE,
+    _CSS_MODULE_CROSS_SITE,
+    _PRIORITY_IMAGE_IN_VIEWPORT,
+    _PRIORITY_IMAGE_BELOW,
+)
+"""The Recording Cases of what a page's style asks for, and of the images whose priority layout raises or keeps, in the
+order a normal form lists them. Their runs record into style/."""
+
+CLICK_CASES = (_USER_LINK, _USER_FORM, _USER_WINDOW_OPEN)
+"""The Recording Cases of the navigations that a person's click starts, in the order a normal form lists them. Their
+runs record into clicks/."""
+
 CASES = (
     *MAIN_CASES,
     *_TLS_CASES,
@@ -607,7 +677,31 @@ DOCUMENT_RUNS = (
 )
 """The runs of DOCUMENT_CASES. Their files go to a directory of their own, documents/."""
 
-RECORDING_RUNS = (*_FIRST_RUNS, *DOCUMENT_RUNS, *_CLIENT_HINTS_RUNS)
+
+def _style_run(name: str, label: str, route: str) -> Run:
+    return Run(name, label, route, CASE_HOST, STYLE_START_PATH, _STYLE_DONE_PATH, STYLE_CASES)
+
+
+STYLE_RUNS = (
+    _style_run("style/http1", "Style over HTTP/1.1", HTTP1),
+    _style_run("style/http2", "Style over HTTP/2", HTTP2),
+    _style_run("style/http3", "Style over HTTP/3", HTTP3),
+)
+"""The runs of STYLE_CASES. Their files go to a directory of their own, style/."""
+
+
+def _click_run(name: str, label: str, route: str) -> Run:
+    return Run(name, label, route, CASE_HOST, CLICKS_START_PATH, _CLICKS_DONE_PATH, CLICK_CASES)
+
+
+CLICK_RUNS = (
+    _click_run("clicks/http1", "Clicks over HTTP/1.1", HTTP1),
+    _click_run("clicks/http2", "Clicks over HTTP/2", HTTP2),
+    _click_run("clicks/http3", "Clicks over HTTP/3", HTTP3),
+)
+"""The runs of CLICK_CASES. Their files go to a directory of their own, clicks/."""
+
+RECORDING_RUNS = (*_FIRST_RUNS, *DOCUMENT_RUNS, *STYLE_RUNS, *CLICK_RUNS, *_CLIENT_HINTS_RUNS)
 """Every start of a Chrome that a recording session takes for the wire, in the order it takes them."""
 
 
@@ -1561,6 +1655,225 @@ def _document_responses(
     }
 
 
+# Far below the viewport, where Chrome's layout raises no image's priority. It raises that of an image whose box it finds
+# in the viewport, however small, and a request that still waits in the renderer then starts with the raised priority.
+_OUT_OF_VIEWPORT = "position: absolute; top: 10000px"
+
+# Waits until each of the page's elements has what its style asks for, then asks for what Chrome should not have asked,
+# and goes on to the images whose priority layout decides. An image's entry of Resource Timing comes once its answer
+# has, whoever asked for it. Fonts load only for the text that layout finds, and the face that the text uses fails,
+# since its answer is no font.
+_STYLE_START_SCRIPT = """
+  const answered = (wanted) => new Promise((resolve) => {
+    const left = new Set(wanted.map((url) => new URL(url, location.href).href));
+    const observer = new PerformanceObserver((entries) => {
+      for (const entry of entries.getEntries()) left.delete(entry.name);
+      if (left.size === 0) {
+        observer.disconnect();
+        resolve();
+      }
+    });
+    observer.observe({type: "resource", buffered: true});
+  });
+  const fontLoaded = () => {
+    document.body.getBoundingClientRect();
+    const [used] = [...document.fonts].filter((face) => face.family === "mitto-style");
+    return used.status === "unloaded"
+      ? Promise.reject(new Error("the page's font was not used"))
+      : used.loaded.catch(() => undefined);
+  };
+  const cssModules = new Promise((resolve, reject) => {
+    addEventListener("mitto-css-modules", resolve, {once: true});
+    document.getElementById("css-modules").addEventListener("error", () => reject(new Error("a CSS module failed")));
+  });
+  // Each part goes on by itself, and says when it is done, so that a page that cannot make one still makes the others.
+  addEventListener("load", () => {
+    const imagesAndFonts = (async () => {
+      await Promise.all([answered(urls.images), fontLoaded()]);
+      await get(urls.style_image_not_rendered_not_asked);
+      await get(urls.style_font_unused_not_asked);
+      await get(urls.images_and_fonts_done);
+    })();
+    const paintWorklets = (async () => {
+      await Promise.all([
+        CSS.paintWorklet.addModule(urls.paint_worklet),
+        CSS.paintWorklet.addModule(urls.paint_worklet_cross_site),
+      ]);
+      await get(urls.paint_worklets_done);
+    })();
+    const cssModulesDone = (async () => {
+      await cssModules;
+      await get(urls.css_modules_done);
+    })();
+    Promise.all([imagesAndFonts, paintWorklets, cssModulesDone])
+      .then(() => {
+        location.href = urls.style_priority;
+      })
+      .catch(report);
+  });
+"""
+
+
+def _style_start_page(cross_site: str) -> Response:
+    urls = {
+        "images": [
+            _STYLE_BACKGROUND_IMAGE.path,
+            _STYLE_LIST_STYLE_IMAGE.path,
+            _STYLE_BORDER_IMAGE.path,
+            _STYLE_MASK_IMAGE.path,
+            _STYLE_CURSOR_IMAGE.path,
+            _STYLE_CONTENT_IMAGE.path,
+            cross_site + _STYLE_IMAGE_CROSS_SITE.path,
+            _STYLE_IMAGE_INLINE.path,
+        ],
+        "paint_worklet": _PAINT_WORKLET.path,
+        "paint_worklet_cross_site": cross_site + _PAINT_WORKLET_CROSS_SITE.path,
+        "style_image_not_rendered_not_asked": _STYLE_IMAGE_NOT_RENDERED_NOT_ASKED_PATH,
+        "style_font_unused_not_asked": _STYLE_FONT_UNUSED_NOT_ASKED_PATH,
+        "images_and_fonts_done": STYLE_IMAGES_AND_FONTS_DONE_PATH,
+        "paint_worklets_done": STYLE_PAINT_WORKLETS_DONE_PATH,
+        "css_modules_done": STYLE_CSS_MODULES_DONE_PATH,
+        "style_priority": STYLE_PRIORITY_PATH,
+    }
+    # The page's own faces: the first has the characters of its text, the second none of them.
+    own_style = f"""<style>
+@font-face {{ font-family: mitto-style; src: url("{_STYLE_FONT.path}"); unicode-range: U+0020-007E; }}
+@font-face {{ font-family: mitto-style; src: url("{_STYLE_FONT_UNUSED.path}"); unicode-range: U+0400-04FF; }}
+.mitto-style {{ font-family: mitto-style; }}
+</style>"""
+    css_modules = f"""<script type="module" id="css-modules">
+import sheet from "{_CSS_MODULE.path}" with {{type: "css"}};
+import crossSiteSheet from "{cross_site}{_CSS_MODULE_CROSS_SITE.path}" with {{type: "css"}};
+dispatchEvent(new Event("mitto-css-modules"));
+</script>"""
+    return _page(
+        f'<link rel="stylesheet" href="{_STYLE_SHEET_PATH}">',
+        own_style,
+        f'<div style="{_OUT_OF_VIEWPORT}">',
+        '<p class="mitto-style">Text in a web font.</p>',
+        '<div class="background"></div>',
+        '<ul class="list"><li>An item.</li></ul>',
+        '<div class="border"></div>',
+        '<div class="mask"></div>',
+        '<div class="cursor"></div>',
+        '<p class="content">Text after an image.</p>',
+        '<div class="cross-site"></div>',
+        f'<div style="background-image: url({_STYLE_IMAGE_INLINE.path}); width: 1px; height: 1px"></div>',
+        '<div class="hidden"><div class="not-rendered"></div></div>',
+        "</div>",
+        css_modules,
+        f"<script>const urls = {json.dumps(urls)};</script>",
+        script=_STYLE_START_SCRIPT,
+    )
+
+
+def _style_sheet(cross_site: str) -> bytes:
+    return f""".background {{ background-image: url("{_STYLE_BACKGROUND_IMAGE.path}"); width: 1px; height: 1px; }}
+.list {{ list-style-image: url("{_STYLE_LIST_STYLE_IMAGE.path}"); }}
+.border {{
+  border: 1px solid;
+  border-image-source: url("{_STYLE_BORDER_IMAGE.path}");
+  border-image-slice: 1;
+  width: 1px;
+  height: 1px;
+}}
+.mask {{ mask-image: url("{_STYLE_MASK_IMAGE.path}"); width: 1px; height: 1px; }}
+.cursor {{ cursor: url("{_STYLE_CURSOR_IMAGE.path}"), auto; width: 1px; height: 1px; }}
+.content::before {{ content: url("{_STYLE_CONTENT_IMAGE.path}"); }}
+.cross-site {{ background-image: url("{cross_site}{_STYLE_IMAGE_CROSS_SITE.path}"); width: 1px; height: 1px; }}
+.hidden {{ display: none; }}
+.not-rendered {{ background-image: url("{_STYLE_IMAGE_NOT_RENDERED.path}"); width: 1px; height: 1px; }}
+""".encode()
+
+
+# An image with no size, so that it is no small one, far below the viewport, and the same at the top of the page. Each
+# answer waits, and layout finds where each is meanwhile. Over HTTP/2 Chrome tells a raised priority only when the
+# stream comes to depend on another, so the image below goes first: the other depends on it, which a priority above
+# them both ends.
+# By the window's load, each image has loaded or failed, and one that failed is complete too, with no width.
+_STYLE_PRIORITY_SCRIPT = f"""
+  addEventListener("load", () => {{
+    const failed = [...document.images].filter((image) => image.naturalWidth === 0);
+    if (failed.length > 0) {{
+      report(new Error(failed.map((image) => image.src).join(", ") + " failed to load"));
+      return;
+    }}
+    {_report_done(_STYLE_DONE_PATH)}
+  }});
+"""
+
+# The button that opens a window as its click's listener, which the click's user activation allows.
+_OPEN_A_WINDOW_ON_CLICK = f"""
+  next.addEventListener("click", () => {{
+    if (open("{_USER_WINDOW_OPEN.path}") === null) report("Chrome opened no window");
+  }});
+"""
+
+# The window that the click opened says the run is done and closes, which a window that a script opened can do, so that
+# only the window that Chrome started with is left.
+_CLOSE_WHEN_DONE = f"""
+  get("{_CLICKS_DONE_PATH}").then(() => close()).catch(report);
+"""
+
+
+def _style_responses(
+    cross_site: str, done: Response, script: Response, image: Response, text: Response
+) -> dict[str, Response]:
+    """Return the answers of the runs of STYLE_CASES.
+
+    The first page asks for what its style sheet, its own style, a paint worklet and a module of styles do, says when
+    each of those three parts is done, and then starts a navigation to a page of two images whose answers wait.
+    """
+    held_image = dataclasses.replace(image, hold=_PRIORITY_HOLD_SECONDS)
+    style = _case_response(_CSS, b"/* Nothing to do. */\n")
+    font = _case_response(_WOFF2, b"no font\n")
+    return {
+        STYLE_START_PATH: _style_start_page(cross_site),
+        _STYLE_SHEET_PATH: _case_response(_CSS, _style_sheet(cross_site)),
+        _STYLE_BACKGROUND_IMAGE.path: image,
+        _STYLE_LIST_STYLE_IMAGE.path: image,
+        _STYLE_BORDER_IMAGE.path: image,
+        _STYLE_MASK_IMAGE.path: image,
+        _STYLE_CURSOR_IMAGE.path: image,
+        _STYLE_CONTENT_IMAGE.path: image,
+        _STYLE_IMAGE_CROSS_SITE.path: image,
+        _STYLE_IMAGE_INLINE.path: image,
+        _STYLE_IMAGE_NOT_RENDERED.path: image,
+        _STYLE_IMAGE_NOT_RENDERED_NOT_ASKED_PATH: text,
+        _STYLE_FONT.path: font,
+        _STYLE_FONT_UNUSED.path: font,
+        _STYLE_FONT_UNUSED_NOT_ASKED_PATH: text,
+        _PAINT_WORKLET.path: _case_response(_JAVASCRIPT, f'import "{_PAINT_WORKLET_IMPORT.path}";\n'.encode()),
+        _PAINT_WORKLET_IMPORT.path: script,
+        _PAINT_WORKLET_CROSS_SITE.path: script,
+        _CSS_MODULE.path: style,
+        _CSS_MODULE_CROSS_SITE.path: style,
+        STYLE_IMAGES_AND_FONTS_DONE_PATH: text,
+        STYLE_PAINT_WORKLETS_DONE_PATH: text,
+        STYLE_CSS_MODULES_DONE_PATH: text,
+        STYLE_PRIORITY_PATH: _page(
+            f'<img src="{_PRIORITY_IMAGE_BELOW.path}" alt="" style="{_OUT_OF_VIEWPORT}">',
+            f'<img src="{_PRIORITY_IMAGE_IN_VIEWPORT.path}" alt="">',
+            script=_STYLE_PRIORITY_SCRIPT,
+        ),
+        _PRIORITY_IMAGE_IN_VIEWPORT.path: held_image,
+        _PRIORITY_IMAGE_BELOW.path: held_image,
+        _STYLE_DONE_PATH: done,
+    }
+
+
+def _click_responses(done: Response) -> dict[str, Response]:
+    """Return the answers of the runs of CLICK_CASES, whose every page waits for a click: on a link, on a form's button,
+    and on a button that opens a window."""
+    return {
+        CLICKS_START_PATH: _link_page(_USER_LINK.path),
+        _USER_LINK.path: _page(_form(_USER_FORM.path)),
+        _USER_FORM.path: _page(_SUBMIT, script=_OPEN_A_WINDOW_ON_CLICK + _SHOW_NEXT_ON_LOAD),
+        _USER_WINDOW_OPEN.path: _page(script=_CLOSE_WHEN_DONE),
+        _CLICKS_DONE_PATH: done,
+    }
+
+
 @functools.lru_cache(maxsize=64)
 def _responses(scheme: str, port: int) -> dict[str, Response]:
     """Return the answer to each path of the case pages on a port. They name other origins, so they depend on it."""
@@ -1619,6 +1932,8 @@ def _responses(scheme: str, port: int) -> dict[str, Response]:
         **_client_hints_responses(page, same_site, cross_site, done, script, image, text),
         **_resumption_responses(cross_site, done, script, text),
         **_document_responses(page, same_site, cross_site, done, script, image, text),
+        **_style_responses(cross_site, done, script, image, text),
+        **_click_responses(done),
     }
 
 

@@ -7,15 +7,24 @@ from typing import Any, Self
 
 import pytest
 
-from mitto import RequestError, Session
+from mitto import RequestError, RequestKind, Session
 from tools.capture import (
     CASES,
+    CLICK_CASES,
+    CLICK_RUNS,
+    CROSS_SITE_HOST,
     DOCUMENT_CASES,
     DOCUMENT_RUNS,
     HTTP1,
     HTTP2,
     HTTP3,
     RUNS,
+    STYLE_CASES,
+    STYLE_CSS_MODULES_DONE_PATH,
+    STYLE_IMAGES_AND_FONTS_DONE_PATH,
+    STYLE_PAINT_WORKLETS_DONE_PATH,
+    STYLE_RUNS,
+    STYLE_START_PATH,
     CaptureServer,
     Case,
     Run,
@@ -42,6 +51,37 @@ _REFUSED: dict[str, Json] = {"refused": True}
 _REFUSAL = "ERR_ALPN_NEGOTIATION_FAILED"
 _CANCEL: Json = {"type": "RST_STREAM", "flags": [], "payload": "00000008"}
 _WHERE_A_REQUEST_WENT = {":method", ":authority", ":scheme", ":path", "host"}
+# The issue that makes a Page make each case of the style and clicks runs: what a page's style asks for, a CSS module,
+# an image whose priority layout decides, and a navigation that a person's click starts.
+_NAMES_OF_STYLE = frozenset(case.name for case in STYLE_CASES)
+_MADE_BY_A_PAGE_OF_M9 = {
+    **dict.fromkeys(
+        (
+            "style_background_image",
+            "style_list_style_image",
+            "style_border_image",
+            "style_mask_image",
+            "style_cursor_image",
+            "style_content_image",
+            "style_image_cross_site",
+            "style_image_inline",
+            "style_image_not_rendered",
+            "style_font",
+            "style_font_unused",
+            "paint_worklet",
+            "paint_worklet_import",
+            "paint_worklet_cross_site",
+        ),
+        724,
+    ),
+    "css_module": 723,
+    "css_module_cross_site": 723,
+    "priority_image_in_viewport": 735,
+    "priority_image_below": 735,
+    "user_link": 739,
+    "user_form": 739,
+    "user_window_open": 739,
+}
 
 
 def _listed_gaps() -> list[Gap]:
@@ -78,10 +118,10 @@ class _FailingSession:
 
 
 def test_every_recording_case_has_a_replay() -> None:
-    assert set(REPLAYS) == {case.name for case in (*CASES, *DOCUMENT_CASES)}
+    assert set(REPLAYS) == {case.name for case in (*CASES, *DOCUMENT_CASES, *STYLE_CASES, *CLICK_CASES)}
 
 
-@pytest.mark.parametrize("run", [*RUNS, *DOCUMENT_RUNS], ids=lambda run: run.name)
+@pytest.mark.parametrize("run", [*RUNS, *DOCUMENT_RUNS, *STYLE_RUNS, *CLICK_RUNS], ids=lambda run: run.name)
 def test_each_case_of_a_run_finds_the_run_by_its_name_and_protocol(run: Run) -> None:
     for case in run.cases:
         assert run_of(case.name, protocol_of(run.route)) is run
@@ -93,15 +133,59 @@ def test_no_run_records_a_case_over_a_protocol_it_does_not_have() -> None:
     assert run_of("no_such_case", HTTP1) is None
 
 
-def test_only_cases_of_documents_wait_for_a_page_and_each_names_a_later_issue_of_m8() -> None:
-    waiting = {name: replay.made_by_a_page for name, replay in REPLAYS.items() if replay.made_by_a_page is not None}
+def test_of_the_documents_only_a_text_module_waits_for_a_page_and_names_a_later_issue_of_m8() -> None:
+    waiting = {
+        name: replay.made_by_a_page
+        for name, replay in REPLAYS.items()
+        if replay.made_by_a_page is not None and name not in _MADE_BY_A_PAGE_OF_M9
+    }
 
-    assert set(waiting) <= {case.name for case in DOCUMENT_CASES}
-    assert set(waiting.values()) <= {291}
+    assert waiting == {"module_text": 291}
+
+
+def test_every_case_of_style_and_clicks_waits_for_the_issue_of_m9_that_makes_a_page_make_it() -> None:
+    waiting = {name: replay.made_by_a_page for name, replay in REPLAYS.items() if name in _MADE_BY_A_PAGE_OF_M9}
+
+    assert {case.name for case in (*STYLE_CASES, *CLICK_CASES)} == set(_MADE_BY_A_PAGE_OF_M9)
+    assert waiting == _MADE_BY_A_PAGE_OF_M9
+
+
+def test_the_replay_of_a_case_of_style_or_clicks_goes_through_a_page_of_its_run_until_its_part_ends() -> None:
+    parts = {STYLE_IMAGES_AND_FONTS_DONE_PATH, STYLE_PAINT_WORKLETS_DONE_PATH, STYLE_CSS_MODULES_DONE_PATH}
+    makers_of_each_part: dict[str | None, set[int | None]] = {}
+    for run in (STYLE_RUNS[0], CLICK_RUNS[0]):
+        for case in run.cases:
+            steps = REPLAYS[case.name]
+            assert steps.through_page, case.name
+            assert steps.page is not None
+            assert steps.page.startswith("/case/"), case.name
+            # A Page of the first style page stays until the page says the case's part is done; that of the images'
+            # page until the run's last request, and so does that of the window a click opens.
+            if steps.page == STYLE_START_PATH:
+                assert steps.until in parts, case.name
+                makers_of_each_part.setdefault(steps.until, set()).add(steps.made_by_a_page)
+            elif run is STYLE_RUNS[0] or case.name == "user_window_open":
+                assert steps.until == run.done_path, case.name
+    # So that each issue can clear its marks whether or not the others have.
+    assert makers_of_each_part == {
+        STYLE_IMAGES_AND_FONTS_DONE_PATH: {724},
+        STYLE_PAINT_WORKLETS_DONE_PATH: {724},
+        STYLE_CSS_MODULES_DONE_PATH: {723},
+    }
+    assert {name for name, steps in REPLAYS.items() if name in _NAMES_OF_STYLE and steps.host == CROSS_SITE_HOST} == {
+        "style_image_cross_site",
+        "paint_worklet_cross_site",
+        "css_module_cross_site",
+    }
+    # Only the clicks click as a user does, each on the page it opens at, and the window it opens is a navigation that
+    # leaves the Page's own document where it is.
+    assert {name for name, steps in REPLAYS.items() if steps.clicks_as_user} == {case.name for case in CLICK_CASES}
+    assert all(REPLAYS[case.name].kind is RequestKind.NAVIGATION for case in CLICK_CASES)
+    assert REPLAYS["user_form"].method == "POST"
 
 
 def test_a_page_replays_its_navigations_traversal_forms_workers_requests_and_what_its_markup_asks_for() -> None:
-    through = {name for name, replay in REPLAYS.items() if replay.through_page}
+    through = {name for name, replay in REPLAYS.items() if replay.through_page and name not in _MADE_BY_A_PAGE_OF_M9}
     # The forms that the page's script submits into frames, with no user activation, as a Page's does.
     iframe_forms = {"iframe_form_urlencoded", "iframe_form_multipart", "iframe_form_text", "iframe_form_cross_site"}
     # The favicon is the browser's, after the document's load event, and the prefetches, the text tracks' preloads and

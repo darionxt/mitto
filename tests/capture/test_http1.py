@@ -1,9 +1,11 @@
 """Tests for the HTTP/1.1 side of the capture server."""
 
+from collections.abc import Callable
+
 import pytest
 
 from tools.capture.http1 import Http1Connection, parse_request_head
-from tools.capture.page import KIND_PATHS, RequestKind, Response, respond, response_for
+from tools.capture.page import KIND_PATHS, RequestHead, RequestKind, Response, respond, response_for
 from tools.capture.wire import ParseError
 
 _GET = b"GET /fetch HTTP/1.1\r\nHost: example\r\nsec-ch-ua-mobile: ?0\r\nAccept:   */*  \r\n\r\n"
@@ -140,3 +142,38 @@ def test_page_requests_every_request_kind() -> None:
 
     for kind in (RequestKind.FETCH, RequestKind.SCRIPT, RequestKind.IMAGE):
         assert KIND_PATHS[kind] in page
+
+
+def _holding(target: str, held: Response) -> Callable[[RequestHead], Response]:
+    return lambda request: held if request.target == target else respond(request)
+
+
+def test_holds_an_answer_until_its_time_and_the_requests_after_it_wait_for_it() -> None:
+    connection = Http1Connection(_holding("/held", Response(200, "text/plain", b"held\n", hold=60.0)))
+
+    output = connection.receive(b"GET /held HTTP/1.1\r\n\r\nGET /fetch HTTP/1.1\r\n\r\n")
+    due = connection.next_due()
+
+    assert output == b""
+    assert due is not None
+    assert [request.target for request in connection.requests] == ["/held"]
+    assert connection.answer_due(due - 1.0) == b""
+    answered = connection.answer_due(due)
+    assert answered.index(b"\r\n\r\nheld\n") < answered.index(b"\r\n\r\nfetched\n")
+    assert [request.target for request in connection.requests] == ["/held", "/fetch"]
+    assert connection.next_due() is None
+    assert not connection.closed
+
+
+def test_a_held_answer_that_ends_the_connection_ends_it_once_it_goes() -> None:
+    connection = Http1Connection(_holding("/held", Response(200, "text/plain", b"held\n", close=True, hold=60.0)))
+
+    connection.receive(b"GET /held HTTP/1.1\r\n\r\nGET /fetch HTTP/1.1\r\n\r\n")
+    due = connection.next_due()
+
+    assert not connection.closed
+    assert due is not None
+    answered = connection.answer_due(due)
+    assert b"\r\nConnection: close\r\n" in answered
+    assert b"fetched" not in answered
+    assert connection.closed
