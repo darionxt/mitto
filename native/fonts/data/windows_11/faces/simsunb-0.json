@@ -1,0 +1,30 @@
+{
+ "names": {"family": "SimSun-ExtB", "style": "Regular", "full": "SimSun-ExtB", "postscript": "SimSun-ExtB"},
+ "revision": 5.08,
+ "metrics": {
+  "units_per_em": 256,
+  "box": [-11, -41, 263, 220],
+  "mac_style": 0,
+  "hhea": [220, -36, 0],
+  "os2": {
+   "version": 3,
+   "weight": 400,
+   "width": 5,
+   "selection": 64,
+   "typo": [220, -36, 36],
+   "win": [220, 36],
+   "x_height": 117,
+   "cap_height": 176,
+   "average_width": 128,
+   "strikeout": [12, 65]
+  },
+  "post": {"underline": [-18, 12], "fixed_pitch": true}
+ },
+ "advances": [[32, 96, 128], [8230, [256]], [131072, 42720, 256], [173824, 4382, 256], [178208, 5774, 256], [183984, 7473, 256]],
+ "vertical": {
+  "ascent": 220,
+  "descent": -36,
+  "line_gap": 0,
+  "advances": [[32, 96, 256], [8230, [256]], [131072, 42720, 256], [173824, 4382, 256], [178208, 5774, 256], [183984, 7473, 256]]
+ }
+}

@@ -1,0 +1,25 @@
+{
+ "names": {"family": "Marlett", "style": "Regular", "full": "Marlett", "postscript": "Marlett"},
+ "revision": 5.01,
+ "metrics": {
+  "units_per_em": 2048,
+  "box": [-224, -425, 2048, 2048],
+  "mac_style": 0,
+  "hhea": [1920, 0, 0],
+  "os2": {
+   "version": 1,
+   "weight": 500,
+   "width": 5,
+   "selection": 0,
+   "typo": [2048, 0, 0],
+   "win": [2048, 0],
+   "x_height": 1024,
+   "cap_height": 1433,
+   "average_width": 1964,
+   "strikeout": [0, 0]
+  },
+  "post": {"underline": [0, 0], "fixed_pitch": false}
+ },
+ "symbol": true,
+ "advances": [[61488, 10, 2048], [61527, [2048]], [61537, 25, 2048], [61601, [0, 0, 0]]]
+}
