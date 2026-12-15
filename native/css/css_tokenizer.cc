@@ -16,6 +16,15 @@
 
 namespace mitto {
 
+namespace {
+
+// https://drafts.csswg.org/css-syntax/#non-printable-code-point
+constexpr bool IsNonPrintableCodePoint(char32_t c) {
+  return c <= 0x8 || c == 0xB || (c >= 0xE && c <= 0x1F) || c == 0x7F;
+}
+
+}  // namespace
+
 double CssTokenizerInputStream::GetDouble(size_t length) const {
   std::string number;
   number.reserve(length);

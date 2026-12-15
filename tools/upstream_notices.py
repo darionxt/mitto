@@ -691,7 +691,7 @@ def read_upstream(src: Path, paths: Iterable[str]) -> Record:
         except NoticeError as error:
             errors.append(f"{path}:{error}")
             continue
-        if not found and (error := _kind_error(file.suffix, text)):
+        if error := _kind_error(file.suffix, text, found):
             errors.append(f"{path}: {error}")
             continue
         notices[path] = tuple(_name_licence_file(src, path, notice) for notice in found)
@@ -753,16 +753,24 @@ def read_licences(src: Path, paths: Iterable[str]) -> dict[str, tuple[str, ...]]
     return licences
 
 
-def _kind_error(suffix: str, text: str) -> str | None:
+def _copyright_lines(lines: Iterable[str]) -> int:
+    """Counts the copyright lines among the lines of any kind of file."""
+    return sum(
+        1
+        for line in lines
+        if re.match(r"\W*copyright\b", line, re.IGNORECASE) or _starts_notice(re.sub(r"^[\s{}#*/!<>%\"'-]+", "", line))
+    )
+
+
+def _kind_error(suffix: str, text: str, found: Sequence[Notice]) -> str | None:
     """Says why the notices of a kind of file cannot be read, if they cannot: the script knows no comments of its kind,
-    or it is of a kind that holds no notice but has a copyright line."""
+    or it is of a kind that holds no notice but has a copyright line that is in none of the notices `found`."""
     if suffix in _NO_NOTICES:
-        for line in text.splitlines():
-            if re.match(r"\W*copyright\b", line, re.IGNORECASE) or _starts_notice(
-                re.sub(r"^[\s{}#*/!<>%\"'-]+", "", line)
-            ):
-                return f"a {suffix} file holds no notice, but this one has a copyright line"
-        return None
+        if _copyright_lines(text.splitlines()) <= sum(_copyright_lines(notice.lines) for notice in found):
+            return None
+        if found:
+            return f"this {suffix} file has a copyright line outside the notice that it starts with"
+        return f"a {suffix} file holds no notice, but this one has a copyright line"
     if _marker(suffix) is None and suffix not in _XML_COMMENTS | _PLAIN_TEXT:
         return f"the script cannot read the notices of a {suffix or 'suffixless'} file"
     return None

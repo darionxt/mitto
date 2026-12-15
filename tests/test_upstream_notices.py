@@ -742,6 +742,7 @@ def test_record_reads_a_template_as_the_kind_of_file_it_makes(
     [
         ("a/b.txt", "Copyright 2020 Someone\n", "cannot read the notices of a .txt file"),
         ("a/b.h.tmpl", "{{license()}}\n// Copyright 2020 Someone\n", "holds no notice, but this one has a copyright"),
+        ("a/b.h.tmpl", CHROMIUM_FILE + "{{x}}\n// Copyright 2020 Someone\n", "a copyright line outside the notice"),
         ("a/b.tmpl", "{# Copyright 2020 Someone #}\n", "holds no notice, but this one has a copyright line"),
         ("a/b.tmpl", "{# (c) 2020 Example Corp. #}\n", "holds no notice, but this one has a copyright line"),
         ("a/b.csv", '"Copyright 2020 Example Corp.",x\n', "holds no notice, but this one has a copyright line"),
