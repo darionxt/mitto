@@ -665,15 +665,14 @@ class CaptureServer:
         """Send each answer that is held for a request of a client that has stopped sending, once it is due.
 
         A client that only shut its side down still reads them. One that has gone takes none, which is no error of what
-        it sent, so the connection records none.
+        it sent, so the connection records none. Nor does a server that is closing wait for them.
         """
         with contextlib.suppress(OSError):
             while True:
                 with self._lock:
                     due = http.next_due()
-                if due is None:
+                if due is None or self._stopping.wait(max(0.0, due - time.monotonic())):
                     return
-                time.sleep(max(0.0, due - time.monotonic()))
                 with self._lock:
                     output = http.answer_due(time.monotonic())
                 stream.write(output)

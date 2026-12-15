@@ -425,6 +425,21 @@ def test_sends_a_held_answer_to_a_client_that_has_stopped_sending() -> None:
     assert time.monotonic() - started >= _HELD_SECONDS
 
 
+def test_a_server_that_closes_does_not_wait_for_a_held_answer() -> None:
+    with CaptureServer() as server, connect(server.port(HTTP1)) as sock:
+        sock.sendall(f"GET {_HELD_PATH} HTTP/1.1\r\nHost: {DEFAULT_HOST}\r\n\r\n".encode())
+        deadline = time.monotonic() + _TIMEOUT_SECONDS
+        while not any(connection.requests for connection in server.recording(HTTP1).connections):
+            assert time.monotonic() < deadline, "no request"
+            time.sleep(0.01)
+        started = time.monotonic()
+        server.close()
+        closed = time.monotonic()
+
+    # Well before the answer would be due, which by then is nearly the whole hold away.
+    assert closed - started < _HELD_SECONDS / 2
+
+
 def test_holds_an_answer_over_http2_while_it_answers_the_connection_s_other_streams() -> None:
     with CaptureServer() as server, connect(server.port(HTTP2)) as sock:
         client = Http2Client(sock)
