@@ -1076,7 +1076,7 @@ class _StyledElements(HTMLParser):
 
     def __init__(self, page: str) -> None:
         super().__init__()
-        self.below: dict[str, bool] = {}
+        self.below: list[tuple[str, bool]] = []
         self._open: list[tuple[str, bool]] = []
         self.feed(page)
         self.close()
@@ -1086,7 +1086,7 @@ class _StyledElements(HTMLParser):
         style = values.get("style") or ""
         below = any(outer for _, outer in self._open) or style == "position: absolute; top: 10000px"
         if "class" in values or "background-image" in style:
-            self.below[values.get("class") or style.split(";")[0]] = below
+            self.below.append((values.get("class") or style.split(";")[0], below))
         if tag not in self._VOID:
             self._open.append((tag, below))
 
@@ -1099,22 +1099,22 @@ def test_every_image_of_the_first_style_page_is_far_below_the_viewport() -> None
     """Layout raises the priority of an image in the viewport, before or after its request starts, whichever it is."""
     page = _pages_from(STYLE_START_PATH)[STYLE_START_PATH]
 
-    assert _StyledElements(page).below == {
-        "mitto-style": True,
-        "background": True,
-        "list": True,
-        "border": True,
-        "mask": True,
-        "cursor": True,
-        "content": True,
-        "cross-site": True,
-        "background-image: url(/case/style-image-inline)": True,
-        "hidden": True,
-        "not-rendered": True,
-    }
+    assert _StyledElements(page).below == [
+        ("mitto-style", True),
+        ("background", True),
+        ("list", True),
+        ("border", True),
+        ("mask", True),
+        ("cursor", True),
+        ("content", True),
+        ("cross-site", True),
+        ("background-image: url(/case/style-image-inline)", True),
+        ("hidden", True),
+        ("not-rendered", True),
+    ]
     # Closed early, the element that is far below no longer holds those after it.
     early = page.replace('<div class="cross-site">', '</div><div class="cross-site">', 1)
-    assert not _StyledElements(early).below["cross-site"]
+    assert ("cross-site", False) in _StyledElements(early).below
 
 
 def test_each_part_of_the_first_style_page_says_by_itself_when_it_is_done() -> None:
