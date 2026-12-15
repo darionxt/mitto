@@ -402,6 +402,7 @@ def test_a_refresh_names_what_changed(gathered: Path, chromium: Path, tmp_path: 
     _write_json(gathered / "faces/tahoma-0.json", numbers)
 
     write(gathered, tmp_path / "new", chromium)
+    _write_json(tmp_path / "new/families.json", {})
 
     assert list(changes(tmp_path / "old", tmp_path / "old")) == []
     assert list(changes(tmp_path / "old", tmp_path / "new")) == [
@@ -411,5 +412,6 @@ def test_a_refresh_names_what_changed(gathered: Path, chromium: Path, tmp_path: 
         "tahoma-0: marks new",
         "tahoma-0: revision 1.5 -> 2.0",
         "tahoma-0: characters: 1 new, 1 gone, 1 wider or narrower",
+        "families.json: changed",
         "fallback.json: changed",
     ]

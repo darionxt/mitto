@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 MAGIC = 0x4D464E54
-VERSION = 1
+VERSION = 2
 
 # A number that STAT does not give, such as the value that a value of an axis is linked to.
 NO_NUMBER = -(2**31)

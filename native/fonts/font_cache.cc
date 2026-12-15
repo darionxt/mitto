@@ -1,5 +1,7 @@
 // Copyright (C) 2006, 2008 Apple Inc. All rights reserved.
 // Copyright (C) 2007 Nicholas Shanks <webkit@nickshanks.com>
+// Copyright (C) 2007 Nicholas Shanks <contact@nickshanks.com>
+// Copyright (C) 2008 Apple Inc. All rights reserved.
 //
 // Redistribution and use in source and binary forms, with or without
 // modification, are permitted provided that the following conditions
@@ -56,6 +58,7 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
 // Upstream: third_party/blink/renderer/platform/fonts/font_cache.cc
+// Upstream: third_party/blink/renderer/platform/fonts/font_description.cc
 // Upstream: third_party/blink/renderer/platform/fonts/font_platform_data_cache.cc
 // Upstream: third_party/blink/renderer/platform/fonts/skia/font_cache_skia.cc
 // Upstream: third_party/blink/renderer/platform/fonts/win/font_cache_skia_win.cc
@@ -132,6 +135,13 @@ void UpdateFromFontStyle(FontDescription& description, const FontStyle& style) {
   description.style = style.style == 1 ? kItalicSlopeValue : kNormalSlopeValue;
 }
 
+// A family's name as the table has names. `system-ui` is that of Windows'
+// menus' font, and no other case of it is.
+std::string FoldFamily(std::u16string_view family) {
+  return family == u"system-ui" ? std::string(kSystemFontFamily)
+                                : FoldName(family);
+}
+
 }  // namespace
 
 FontCache::FontCache(const FontTable& table,
@@ -143,10 +153,7 @@ FontCache::~FontCache() = default;
 scoped_refptr<const SimpleFontData> FontCache::GetFontData(
     const FontDescription& description,
     std::u16string_view family) {
-  // `system-ui` names Windows' menus' font, and no other case of it does.
-  const std::string folded = family == u"system-ui"
-                                 ? std::string(kSystemFontFamily)
-                                 : FoldName(family);
+  const std::string folded = FoldFamily(family);
   const std::optional<FontKey> key =
       GetFontKey(description, AdjustFamilyNameToAvoidUnsupportedFonts(folded),
                  AlternateFontName::kAllowAlternate);
@@ -201,7 +208,7 @@ scoped_refptr<const SimpleFontData> FontCache::GetLocalFontData(
 bool FontCache::IsPlatformFamilyMatchAvailable(
     const FontDescription& description,
     std::u16string_view family) {
-  const std::string folded = FoldName(family);
+  const std::string folded = FoldFamily(family);
   return GetFontKey(description,
                     AdjustFamilyNameToAvoidUnsupportedFonts(folded),
                     AlternateFontName::kNoAlternate)

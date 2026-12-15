@@ -431,14 +431,15 @@ class FontAssigner {
         return false;
       }
       cluster->font = font;
-      cluster->is_trimmed = std::ranges::contains(trimmed, cluster->start);
+      cluster->is_trimmed = std::ranges::binary_search(trimmed, cluster->start);
       return true;
     });
     return true;
   }
 
-  // The places of the characters that are left whose width `font` would halve.
-  // Blink gives a font each stretch of the text that is left by itself.
+  // The places of the characters that are left whose width `font` would halve,
+  // in order. Blink gives a font each stretch of the text that is left by
+  // itself.
   std::vector<uint32_t> FindTrimmed(const SimpleFontData& font) {
     std::vector<uint32_t> out;
     if (!han_kerning_.MayApply()) {

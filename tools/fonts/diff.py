@@ -31,7 +31,7 @@ def changes(old: Path, new: Path) -> Iterator[str]:
             yield f"{key}: {'new' if key in new_faces else 'gone'}"
         else:
             yield from (f"{key}: {change}" for change in _face_changes(_read(old_faces[key]), _read(new_faces[key])))
-    for name in ("strikes", "emoji", "fallback"):
+    for name in ("families", "strikes", "emoji", "fallback"):
         if _read(old / f"{name}.json") != _read(new / f"{name}.json"):
             yield f"{name}.json: changed"
 

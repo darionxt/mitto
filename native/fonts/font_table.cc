@@ -24,7 +24,7 @@ namespace {
 
 // make_font_data.py's `MAGIC`, `VERSION` and `EVEN`.
 constexpr uint32_t kMagic = 0x4D464E54;
-constexpr uint32_t kVersion = 1;
+constexpr uint32_t kVersion = 2;
 constexpr uint32_t kEven = 1u << 31;
 
 struct Head {

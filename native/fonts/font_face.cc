@@ -1,6 +1,7 @@
 #include "mitto/fonts/font_face.h"
 
 #include <algorithm>
+#include <utility>
 
 #include "base/containers/span.h"
 
@@ -182,35 +183,65 @@ void ApplySwaps(const FontTable& table,
   }
 }
 
+// Applies the first of a set's ligatures whose glyphs stand at `index` of
+// `run`, and adds the glyphs up to its last to `out`. Gives the place after
+// that, or `index` if none applies.
+size_t ApplyLigature(const FontTable& table,
+                     const LigatureSet& set,
+                     const std::vector<RunGlyph>& run,
+                     size_t index,
+                     bool ignore_marks,
+                     std::vector<RunGlyph>& out) {
+  // The font's order decides: "ffi" stands before "ff".
+  for (uint32_t i = 0; i < set.ligatures.length; ++i) {
+    const Ligature ligature = table.At<Ligature>(set.ligatures, i);
+    const std::vector<size_t> rest =
+        FindLigature(table, ligature, run, index, ignore_marks);
+    if (rest.empty()) {
+      continue;
+    }
+    RunGlyph glyph = run[index];
+    glyph.glyph = ligature.glyph;
+    glyph.advance = ligature.advance;
+    glyph.is_hidden = glyph.is_optional = false;
+    const RunGlyph& last = run[rest.back()];
+    glyph.cluster_length = last.cluster + last.cluster_length - glyph.cluster;
+    out.push_back(glyph);
+    // What stands between the ligature's glyphs stays, such as a mark.
+    for (size_t at = index + 1; at < rest.back(); ++at) {
+      if (!std::ranges::binary_search(rest, at)) {
+        out.push_back(run[at]);
+      }
+    }
+    return rest.back() + 1;
+  }
+  return index;
+}
+
 void ApplyLigatures(const FontTable& table,
                     const SubstitutionLookup& lookup,
                     std::vector<RunGlyph>& run) {
-  for (size_t i = 0; lookup.ligatures.length != 0 && i < run.size(); ++i) {
+  if (lookup.ligatures.length == 0) {
+    return;
+  }
+  std::vector<RunGlyph> out;
+  out.reserve(run.size());
+  for (size_t i = 0; i < run.size();) {
     const std::optional<LigatureSet> set = FindLastNotAfter<LigatureSet>(
         table, lookup.ligatures,
         [&](const LigatureSet& entry) { return entry.first > run[i].glyph; });
-    if (!set || set->first != run[i].glyph) {
-      continue;
-    }
-    // The font's order decides: "ffi" stands before "ff".
-    for (uint32_t j = 0; j < set->ligatures.length; ++j) {
-      const Ligature ligature = table.At<Ligature>(set->ligatures, j);
-      const std::vector<size_t> rest =
-          FindLigature(table, ligature, run, i, lookup.ignores_marks != 0);
-      if (rest.empty()) {
-        continue;
-      }
-      run[i].glyph = ligature.glyph;
-      run[i].advance = ligature.advance;
-      run[i].is_hidden = run[i].is_optional = false;
-      run[i].cluster_length = run[rest.back()].cluster +
-                              run[rest.back()].cluster_length - run[i].cluster;
-      for (auto at = rest.rbegin(); at != rest.rend(); ++at) {
-        run.erase(run.begin() + static_cast<ptrdiff_t>(*at));
-      }
-      break;
+    const size_t next =
+        set && set->first == run[i].glyph
+            ? ApplyLigature(table, *set, run, i, lookup.ignores_marks != 0, out)
+            : i;
+    if (next == i) {
+      out.push_back(run[i]);
+      ++i;
+    } else {
+      i = next;
     }
   }
+  run = std::move(out);
 }
 
 }  // namespace
