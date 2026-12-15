@@ -1067,6 +1067,21 @@ def test_the_image_that_chrome_does_not_ask_for_is_inside_an_element_that_shows_
     assert '.not-rendered { background-image: url("/case/style-image-not-rendered");' in sheet
 
 
+def test_every_image_of_the_first_style_page_is_far_below_the_viewport() -> None:
+    """Layout raises the priority of an image in the viewport, before or after its request starts, whichever it is."""
+    page = _pages_from(STYLE_START_PATH)[STYLE_START_PATH]
+    above, _, rest = page.partition('<div style="position: absolute; top: 10000px">')
+    below, _, after = rest.rpartition("</div>")
+
+    styled = {"background", "list", "border", "mask", "cursor", "content", "cross-site"}
+    assert styled <= set(re.findall(r'class="([^"]+)"', below))
+    assert 'style="background-image: url(/case/style-image-inline);' in below
+    for part in (above, after):
+        assert "<div" not in part
+        assert "class=" not in part
+        assert "background-image:" not in part
+
+
 def test_each_part_of_the_first_style_page_says_by_itself_when_it_is_done() -> None:
     """So that the replay of a case of one part waits for that part alone, whose maker may land before the others'."""
     pages = _pages_from(STYLE_START_PATH)

@@ -1655,6 +1655,10 @@ def _document_responses(
     }
 
 
+# Far below the viewport, where Chrome's layout raises no image's priority. It raises that of an image whose box it finds
+# in the viewport, however small, and a request that still waits in the renderer then starts with the raised priority.
+_OUT_OF_VIEWPORT = "position: absolute; top: 10000px"
+
 # Waits until each of the page's elements has what its style asks for, then asks for what Chrome should not have asked,
 # and goes on to the images whose priority layout decides. An image's entry of Resource Timing comes once its answer
 # has, whoever asked for it. Fonts load only for the text that layout finds, and the face that the text uses fails,
@@ -1745,6 +1749,7 @@ dispatchEvent(new Event("mitto-css-modules"));
     return _page(
         f'<link rel="stylesheet" href="{_STYLE_SHEET_PATH}">',
         own_style,
+        f'<div style="{_OUT_OF_VIEWPORT}">',
         '<p class="mitto-style">Text in a web font.</p>',
         '<div class="background"></div>',
         '<ul class="list"><li>An item.</li></ul>',
@@ -1755,6 +1760,7 @@ dispatchEvent(new Event("mitto-css-modules"));
         '<div class="cross-site"></div>',
         f'<div style="background-image: url({_STYLE_IMAGE_INLINE.path}); width: 1px; height: 1px"></div>',
         '<div class="hidden"><div class="not-rendered"></div></div>',
+        "</div>",
         css_modules,
         f"<script>const urls = {json.dumps(urls)};</script>",
         script=_STYLE_START_SCRIPT,
@@ -1846,7 +1852,7 @@ def _style_responses(
         STYLE_PAINT_WORKLETS_DONE_PATH: text,
         STYLE_CSS_MODULES_DONE_PATH: text,
         STYLE_PRIORITY_PATH: _page(
-            f'<img src="{_PRIORITY_IMAGE_BELOW.path}" alt="" style="position: absolute; top: 10000px">',
+            f'<img src="{_PRIORITY_IMAGE_BELOW.path}" alt="" style="{_OUT_OF_VIEWPORT}">',
             f'<img src="{_PRIORITY_IMAGE_IN_VIEWPORT.path}" alt="">',
             script=_STYLE_PRIORITY_SCRIPT,
         ),

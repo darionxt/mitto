@@ -215,6 +215,17 @@ _STYLE_SITE_MODE_AND_DESTINATION = {
     "priority_image_below": ("same-origin", *_NO_CORS_IMAGE),
 }
 
+# The images of the first style page: those that its sheet names for elements of its own origin, and the others.
+_STYLE_SHEET_IMAGES = (
+    "style_background_image",
+    "style_list_style_image",
+    "style_border_image",
+    "style_mask_image",
+    "style_cursor_image",
+    "style_content_image",
+)
+_STYLE_IMAGES = (*_STYLE_SHEET_IMAGES, "style_image_cross_site", "style_image_inline")
+
 
 @pytest.fixture(scope="module")
 def chrome() -> str:
@@ -540,14 +551,7 @@ def test_chrome_asks_for_what_style_names_and_shows_but_nothing_hidden_or_unused
     form = recorded(chrome, name)
 
     # What the style sheet names comes from the sheet, and what the page's own style names from the page.
-    for case in (
-        "style_background_image",
-        "style_list_style_image",
-        "style_border_image",
-        "style_mask_image",
-        "style_cursor_image",
-        "style_content_image",
-    ):
+    for case in _STYLE_SHEET_IMAGES:
         assert headers_of(form, case)["referer"] == "<origin>/case/style-sheet", case
     assert headers_of(form, "style_image_cross_site")["referer"] == "<origin>/"
     for case in ("style_image_inline", "style_font", "paint_worklet", "css_module"):
@@ -556,6 +560,17 @@ def test_chrome_asks_for_what_style_names_and_shows_but_nothing_hidden_or_unused
         assert "origin" in headers_of(form, case), case
     assert request_of(form, "style_image_not_rendered") == {"refused": True}
     assert request_of(form, "style_font_unused") == {"refused": True}
+
+
+@pytest.mark.parametrize("name", _STYLE_RUNS)
+def test_layout_raises_the_priority_of_no_image_that_style_names(chrome: str, name: str) -> None:
+    """They are all far below the viewport. In it, a raise would come before or after their requests start."""
+    form = recorded(chrome, name)
+
+    for case in _STYLE_IMAGES:
+        request = request_of(form, case)
+        assert "later_frames" not in request, case
+        assert headers_of(form, case).get("priority") == (None if _PROTOCOLS[name] == "http/1.1" else "i"), case
 
 
 @pytest.mark.parametrize("name", _STYLE_RUNS)
