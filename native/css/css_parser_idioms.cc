@@ -29,79 +29,12 @@
 // THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-//
-// Copyright (C) 2003 Lars Knoll (knoll@kde.org)
-// Copyright (C) 2005 Allan Sandfeld Jensen (kde@carewolf.com)
-// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012 Apple Inc.
-// All rights reserved.
-// Copyright (C) 2007 Nicholas Shanks <webkit@nickshanks.com>
-// Copyright (C) 2008 Eric Seidel <eric@webkit.org>
-// Copyright (C) 2009 Torch Mobile Inc. All rights reserved.
-// (http://www.torchmobile.com/)
-// Copyright (C) 2012 Adobe Systems Incorporated. All rights reserved.
-// Copyright (C) 2012 Intel Corporation. All rights reserved.
-//
-// This library is free software; you can redistribute it and/or
-// modify it under the terms of the GNU Library General Public
-// License as published by the Free Software Foundation; either
-// version 2 of the License, or (at your option) any later version.
-//
-// This library is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
-// Library General Public License for more details.
-//
-// You should have received a copy of the GNU Library General Public License
-// along with this library; see the file COPYING.LIB.  If not, write to
-// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
-// Boston, MA 02110-1301, USA.
 
 #include "mitto/css/css_parser_idioms.h"
 
 #include <stddef.h>
 
 namespace mitto {
-
-namespace {
-
-// The index after the ident that starts at `index`, or `index` if none does.
-size_t SkipIdentifier(std::u16string_view string, size_t index) {
-  size_t next = index;
-  if (next < string.size() && string[next] == '-') {
-    ++next;
-  }
-  if (next == string.size() || !IsNameStartCodePoint(string[next])) {
-    return index;
-  }
-  ++next;
-  while (next < string.size() && IsNameCodePoint(string[next])) {
-    ++next;
-  }
-  return next;
-}
-
-}  // namespace
-
-bool IsCssTokenizerIdentifier(std::u16string_view string) {
-  return !string.empty() && SkipIdentifier(string, 0) == string.size();
-}
-
-bool IsCssTokenizerIdentSequence(std::u16string_view string) {
-  size_t index = 0;
-  while (true) {
-    const size_t end = SkipIdentifier(string, index);
-    if (end == index) {
-      return false;
-    }
-    if (end == string.size()) {
-      return true;
-    }
-    if (string[end] != ' ') {
-      return false;
-    }
-    index = end + 1;
-  }
-}
 
 void AppendCodePoint(char32_t c, std::u16string& output) {
   if (c <= 0xFFFF) {

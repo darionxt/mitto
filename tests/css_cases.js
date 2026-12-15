@@ -98,6 +98,7 @@
     "selector([a=b x])", "selector(x|a)", "selector(*|a)", "selector(|a)", "selector(&)", "selector(:host(a))",
     "selector(::slotted(a))", "selector(::part(a))", "selector(:popover-open)", "selector(:-moz-any(a))",
     "selector(:-webkit-any(a))", "selector(:-webkit-autofill)", "selector(:-internal-autofill-previewed)",
+    "selector(::-webkit-asdf)", "selector(:nth-child(1 of ::-webkit-asdf))",
     "selector(::highlight(a))", "selector(::highlight())", "selector(:state(a))", "selector(:--a)", "selector(a||b)",
     "selector(.a#b)", "selector(.1)", "selector(#1)", "selector(a)b",
     "font-format(woff2)", "font-format(WOFF2)", "font-format(woff)", "font-format(opentype)", "font-format(truetype)",

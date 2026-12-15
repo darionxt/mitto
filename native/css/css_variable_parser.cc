@@ -358,32 +358,6 @@ CssVariableParser::ConsumeUnparsedDeclaration(CssTokenStream& stream,
 }
 
 // static
-scoped_refptr<const CssValue>
-CssVariableParser::ParseDeclarationIncludingCssWide(
-    CssTokenStream& stream,
-    bool is_animation_tainted,
-    const CssParserContext& context) {
-  stream.EnsureLookAhead();
-  bool important = false;
-  if (scoped_refptr<const CssValue> keyword =
-          CssPropertyParser::ConsumeCssWideKeyword(
-              stream, context, /*allow_important_annotation=*/true,
-              important)) {
-    return keyword;
-  }
-  scoped_refptr<const CssVariableData> data =
-      ConsumeUnparsedDeclaration(stream,
-                                 {.allow_important_annotation = true,
-                                  .is_animation_tainted = is_animation_tainted},
-                                 important, context);
-  if (!data) {
-    return nullptr;
-  }
-  return base::MakeRefCounted<CssUnparsedDeclarationValue>(std::move(data),
-                                                           &context);
-}
-
-// static
 scoped_refptr<const CssUnparsedDeclarationValue>
 CssVariableParser::ParseDeclarationValue(std::u16string_view text,
                                          bool is_animation_tainted,

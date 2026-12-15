@@ -28,14 +28,7 @@
 #include <array>
 #include <numbers>
 
-#include "base/notreached.h"
-#include "base/numerics/safe_conversions.h"
-#include "base/strings/string_number_conversions.h"
 #include "base/strings/string_util.h"
-#include "base/strings/stringprintf.h"
-#include "base/strings/utf_string_conversions.h"
-#include "mitto/css/css_parser_idioms.h"
-#include "mitto/css/css_serialization.h"
 
 namespace mitto {
 
@@ -141,6 +134,7 @@ bool CssToken::operator==(const CssToken& other) const {
     case CssTokenType::kHash:
       return hash_type == other.hash_type && value == other.value;
     case CssTokenType::kIdent:
+    case CssTokenType::kAtKeyword:
     case CssTokenType::kFunction:
     case CssTokenType::kString:
     case CssTokenType::kUrl:
@@ -176,181 +170,6 @@ CssValueId CssToken::CachedId() const {
     id_ = CssValueIdFromName(value);
   }
   return *id_;
-}
-
-void SerializeCssToken(const CssToken& token, std::u16string& append_to) {
-  switch (token.type) {
-    case CssTokenType::kIdent:
-      SerializeIdentifier(token.value, append_to);
-      return;
-    case CssTokenType::kFunction:
-      SerializeIdentifier(token.value, append_to);
-      append_to.push_back(u'(');
-      return;
-    case CssTokenType::kAtKeyword:
-      append_to.push_back(u'@');
-      SerializeIdentifier(token.value, append_to);
-      return;
-    case CssTokenType::kHash:
-      append_to.push_back(u'#');
-      SerializeIdentifier(
-          token.value, append_to,
-          /*skip_start_checks=*/token.hash_type == CssHashType::kUnrestricted);
-      return;
-    case CssTokenType::kUrl:
-      append_to += u"url(";
-      SerializeIdentifier(token.value, append_to);
-      append_to.push_back(u')');
-      return;
-    case CssTokenType::kDelimiter:
-      if (token.delimiter == '\\') {
-        append_to += u"\\\n";
-      } else {
-        AppendCodePoint(token.delimiter, append_to);
-      }
-      return;
-    case CssTokenType::kNumber:
-      if (token.numeric_value_type == CssNumericValueType::kInteger) {
-        append_to += base::NumberToString16(
-            base::saturated_cast<int64_t>(token.numeric_value));
-      } else {
-        // A number that no integer was parsed from stays one that no integer
-        // is parsed from.
-        std::u16string number = ShortestNumberText(token.numeric_value);
-        if (number.find_first_of(u".e") == std::u16string::npos) {
-          number += u".0";
-        }
-        append_to += number;
-      }
-      return;
-    case CssTokenType::kPercentage:
-      append_to += SixDigitNumberText(token.numeric_value);
-      append_to.push_back(u'%');
-      return;
-    case CssTokenType::kDimension:
-      append_to += ShortestNumberText(token.numeric_value);
-      SerializeIdentifier(token.value, append_to);
-      return;
-    case CssTokenType::kUnicodeRange:
-      append_to += base::ASCIIToUTF16(base::StringPrintf(
-          "U+%X-%X", token.unicode_range_start, token.unicode_range_end));
-      return;
-    case CssTokenType::kString:
-      SerializeString(token.value, append_to);
-      return;
-    case CssTokenType::kIncludeMatch:
-      append_to += u"~=";
-      return;
-    case CssTokenType::kDashMatch:
-      append_to += u"|=";
-      return;
-    case CssTokenType::kPrefixMatch:
-      append_to += u"^=";
-      return;
-    case CssTokenType::kSuffixMatch:
-      append_to += u"$=";
-      return;
-    case CssTokenType::kSubstringMatch:
-      append_to += u"*=";
-      return;
-    case CssTokenType::kColumn:
-      append_to += u"||";
-      return;
-    case CssTokenType::kCdo:
-      append_to += u"<!--";
-      return;
-    case CssTokenType::kCdc:
-      append_to += u"-->";
-      return;
-    case CssTokenType::kBadString:
-      append_to += u"'\n";
-      return;
-    case CssTokenType::kBadUrl:
-      append_to += u"url(()";
-      return;
-    case CssTokenType::kWhitespace:
-      append_to.push_back(u' ');
-      return;
-    case CssTokenType::kColon:
-      append_to.push_back(u':');
-      return;
-    case CssTokenType::kSemicolon:
-      append_to.push_back(u';');
-      return;
-    case CssTokenType::kComma:
-      append_to.push_back(u',');
-      return;
-    case CssTokenType::kLeftParenthesis:
-      append_to.push_back(u'(');
-      return;
-    case CssTokenType::kRightParenthesis:
-      append_to.push_back(u')');
-      return;
-    case CssTokenType::kLeftBracket:
-      append_to.push_back(u'[');
-      return;
-    case CssTokenType::kRightBracket:
-      append_to.push_back(u']');
-      return;
-    case CssTokenType::kLeftBrace:
-      append_to.push_back(u'{');
-      return;
-    case CssTokenType::kRightBrace:
-      append_to.push_back(u'}');
-      return;
-    case CssTokenType::kEndOfFile:
-    case CssTokenType::kComment:
-      NOTREACHED();
-  }
-}
-
-bool NeedsInsertedComment(const CssToken& a, const CssToken& b) {
-  const bool b_is_minus =
-      b.type == CssTokenType::kDelimiter && b.delimiter == '-';
-  const bool b_is_number = b.type == CssTokenType::kNumber ||
-                           b.type == CssTokenType::kPercentage ||
-                           b.type == CssTokenType::kDimension;
-  const bool b_is_ident_like =
-      b.type == CssTokenType::kIdent || b.type == CssTokenType::kFunction ||
-      b.type == CssTokenType::kUrl || b.type == CssTokenType::kBadUrl;
-
-  // Rows 1 to 7 of the table.
-  if (a.type == CssTokenType::kIdent || a.type == CssTokenType::kAtKeyword ||
-      a.type == CssTokenType::kHash || a.type == CssTokenType::kDimension ||
-      a.type == CssTokenType::kNumber ||
-      (a.type == CssTokenType::kDelimiter &&
-       (a.delimiter == '#' || a.delimiter == '-'))) {
-    if (a.type == CssTokenType::kIdent &&
-        b.type == CssTokenType::kLeftParenthesis) {
-      return true;
-    }
-    if (a.type == CssTokenType::kNumber && b.type == CssTokenType::kDelimiter) {
-      if (b.delimiter == '-') {
-        return false;
-      }
-      if (b.delimiter == '%') {
-        return true;
-      }
-    }
-    return b_is_ident_like || b_is_number || b.type == CssTokenType::kCdc ||
-           b_is_minus;
-  }
-
-  // Row 8.
-  if (a.type == CssTokenType::kDelimiter && a.delimiter == '@') {
-    return b_is_ident_like || b.type == CssTokenType::kCdc || b_is_minus;
-  }
-
-  // Rows 9 and 10.
-  if (a.type == CssTokenType::kDelimiter &&
-      (a.delimiter == '.' || a.delimiter == '+')) {
-    return b_is_number;
-  }
-
-  // The last row.
-  return a.type == CssTokenType::kDelimiter &&
-         b.type == CssTokenType::kDelimiter && a.delimiter == '/' &&
-         b.delimiter == '*';
 }
 
 // Upstream: third_party/blink/renderer/core/css/css_primitive_value.cc

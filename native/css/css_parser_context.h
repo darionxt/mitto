@@ -76,13 +76,6 @@ class CssParserContext : public base::RefCounted<CssParserContext> {
 
   // `url` resolved against the base URL. See ResolveCssUrl().
   GURL CompleteUrl(std::u16string_view url) const;
-  // As CompleteUrl(), but an empty `url` gives an empty GURL and not the base
-  // URL.
-  GURL CompleteNonEmptyUrl(std::u16string_view url) const;
-
-  // Whether what is parsed applies to elements, so that functions such as
-  // sibling-index() mean something in it.
-  bool InElementContext() const;
 
  private:
   friend class base::RefCounted<CssParserContext>;

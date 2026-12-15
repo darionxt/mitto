@@ -77,8 +77,6 @@ enum class CssAtRuleId {
 // there is none with these features.
 CssAtRuleId CssAtRuleIdFromName(std::u16string_view name,
                                 const bindings::RuntimeFeatureSet& features);
-// `id` is not kInvalid.
-std::string_view CssAtRuleIdToString(CssAtRuleId id);
 
 }  // namespace mitto
 

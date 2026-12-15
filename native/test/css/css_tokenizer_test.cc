@@ -41,6 +41,7 @@ void CompareTokens(const CssToken& expected, const CssToken& actual) {
       ASSERT_EQ(expected.delimiter, actual.delimiter);
       break;
     case CssTokenType::kIdent:
+    case CssTokenType::kAtKeyword:
     case CssTokenType::kFunction:
     case CssTokenType::kString:
     case CssTokenType::kUrl:
@@ -218,6 +219,12 @@ TEST(CssTokenTest, DimensionTokenEquality) {
   EXPECT_EQ(dimension(1, u"em"), dimension(1, u"em"));
   EXPECT_NE(dimension(1, u"em"), dimension(1, u"rem"));
   EXPECT_NE(dimension(2, u"em"), dimension(1, u"em"));
+}
+
+// Not a test of Blink's, whose tokens compare equal here.
+TEST(CssTokenizerTest, AtKeywordsCompareByName) {
+  EXPECT_TRUE(AtKeyword(u"media") == AtKeyword(u"media"));
+  EXPECT_FALSE(AtKeyword(u"media") == AtKeyword(u"import"));
 }
 
 TEST(CssTokenizerTest, SingleCharacterTokens) {

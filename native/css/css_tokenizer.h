@@ -41,17 +41,12 @@ class CssTokenizer {
 
   // The next token, after any comments.
   CssToken TokenizeSingle();
-  // The next token or comment.
-  CssToken TokenizeSingleWithComments();
 
   // Where the next token is read from, and where the last one started.
   size_t Offset() const { return input_.Offset(); }
   size_t PreviousOffset() const { return token_start_; }
   std::u16string_view StringRangeAt(size_t start, size_t length) const {
     return input_.Range(start, length);
-  }
-  std::u16string_view StringRangeFrom(size_t start) const {
-    return input_.RangeFrom(start);
   }
 
   // Goes back to `offset`, with `next` the last token read, and returns the
@@ -79,7 +74,7 @@ class CssTokenizer {
   bool ConsumeIfNext(char16_t c);
   CssToken BlockStart(CssTokenType type);
   CssToken BlockEnd(CssTokenType type, CssTokenType start_type);
-  CssToken NextToken(bool skip_comments);
+  CssToken NextToken();
   CssToken HyphenMinus(char16_t cc);
   CssToken Hash(char16_t cc);
   CssToken LetterU(char16_t cc);

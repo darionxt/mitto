@@ -84,10 +84,6 @@ class CssTokenizerInputStream {
     return input_.substr(start, length);
   }
 
-  std::u16string_view RangeFrom(size_t start) const {
-    return input_.substr(std::min(start, input_.size()));
-  }
-
   size_t Offset() const { return offset_; }
   void Restore(size_t offset) { offset_ = std::min(offset, input_.size()); }
   bool AtEnd() const { return offset_ >= input_.size(); }

@@ -48,26 +48,4 @@ GURL CssParserContext::CompleteUrl(std::u16string_view url) const {
   return ResolveCssUrl(options_.base_url, url, options_.encoding);
 }
 
-GURL CssParserContext::CompleteNonEmptyUrl(std::u16string_view url) const {
-  return url.empty() ? GURL() : CompleteUrl(url);
-}
-
-bool CssParserContext::InElementContext() const {
-  switch (options_.mode) {
-    case CssParserMode::kCssFontFaceRuleMode:
-    case CssParserMode::kCssPropertyRuleMode:
-    case CssParserMode::kCssFontPaletteValuesRuleMode:
-    case CssParserMode::kCssCounterStyleRuleMode:
-      return false;
-    case CssParserMode::kHtmlStandardMode:
-    case CssParserMode::kHtmlQuirksMode:
-    case CssParserMode::kSvgAttributeMode:
-    case CssParserMode::kCssKeyframeRuleMode:
-    case CssParserMode::kCssPositionTryRuleMode:
-    case CssParserMode::kCssFunctionDescriptorsMode:
-    case CssParserMode::kUaSheetMode:
-      return true;
-  }
-}
-
 }  // namespace mitto

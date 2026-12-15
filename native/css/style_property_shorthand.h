@@ -48,10 +48,6 @@ StylePropertyShorthand ShorthandForProperty(
     CssPropertyId id,
     const bindings::RuntimeFeatureSet& features);
 
-// `transition` with transition-property last, so that the others take their
-// keywords before it takes any name.
-StylePropertyShorthand TransitionShorthandForParsing();
-
 // The shorthands that set the longhand `id`, in CSSOM's preferred order:
 // https://drafts.csswg.org/cssom/#concept-shorthands-preferred-order
 std::vector<StylePropertyShorthand> MatchingShorthandsForLonghand(

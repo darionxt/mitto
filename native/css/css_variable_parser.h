@@ -51,11 +51,6 @@ class CssVariableParser {
       bool& important,
       const CssParserContext& context);
 
-  // A custom property's value, which may be a CSS-wide keyword.
-  static scoped_refptr<const CssValue> ParseDeclarationIncludingCssWide(
-      CssTokenStream& stream,
-      bool is_animation_tainted,
-      const CssParserContext& context);
   // A custom property's value that is no CSS-wide keyword, without
   // `!important`.
   static scoped_refptr<const CssUnparsedDeclarationValue> ParseDeclarationValue(

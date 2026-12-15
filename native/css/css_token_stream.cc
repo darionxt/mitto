@@ -131,31 +131,9 @@ CssToken CssTokenStream::ConsumeIncludingWhitespace() {
   return result;
 }
 
-CssToken CssTokenStream::ConsumeIncludingWhitespaceRaw() {
-  CssToken result = ConsumeRaw();
-  ConsumeWhitespace();
-  return result;
-}
-
-bool CssTokenStream::ConsumeCommentOrNothing() {
-  DCHECK(!has_look_ahead_);
-  next_ = tokenizer_.TokenizeSingleWithComments();
-  if (next_.type != CssTokenType::kComment) {
-    has_look_ahead_ = true;
-    return false;
-  }
-  offset_ = tokenizer_.Offset();
-  return true;
-}
-
 size_t CssTokenStream::LookAheadOffset() const {
   DCHECK(has_look_ahead_);
   return tokenizer_.PreviousOffset();
-}
-
-std::u16string_view CssTokenStream::RemainingText() const {
-  return tokenizer_.StringRangeFrom(has_look_ahead_ ? LookAheadOffset()
-                                                    : offset_);
 }
 
 CssTokenStream::State CssTokenStream::Save() const {

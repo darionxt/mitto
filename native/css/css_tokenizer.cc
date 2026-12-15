@@ -33,14 +33,7 @@ CssTokenizer::CssTokenizer(std::u16string_view input) : input_(input) {}
 CssTokenizer::~CssTokenizer() = default;
 
 CssToken CssTokenizer::TokenizeSingle() {
-  CssToken token = NextToken(/*skip_comments=*/true);
-  token.start = token_start_;
-  token.end = input_.Offset();
-  return token;
-}
-
-CssToken CssTokenizer::TokenizeSingleWithComments() {
-  CssToken token = NextToken(/*skip_comments=*/false);
+  CssToken token = NextToken();
   token.start = token_start_;
   token.end = input_.Offset();
   return token;
@@ -110,7 +103,7 @@ CssToken CssTokenizer::BlockEnd(CssTokenType type, CssTokenType start_type) {
   return Simple(type);
 }
 
-CssToken CssTokenizer::NextToken(bool skip_comments) {
+CssToken CssTokenizer::NextToken() {
   while (true) {
     token_start_ = input_.Offset();
     const char16_t cc = Consume();
@@ -180,9 +173,6 @@ CssToken CssTokenizer::NextToken(bool skip_comments) {
       case '/':
         if (ConsumeIfNext('*')) {
           ConsumeUntilCommentEndFound();
-          if (!skip_comments) {
-            return Simple(CssTokenType::kComment);
-          }
           // Read another token.
           continue;
         }

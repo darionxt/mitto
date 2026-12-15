@@ -153,11 +153,6 @@ class CssTokenStream {
   const CssToken& ConsumeRaw();
   void ConsumeWhitespace();
   CssToken ConsumeIncludingWhitespace();
-  CssToken ConsumeIncludingWhitespaceRaw();
-  // Consumes a comment that comes right next and returns true, or reads the
-  // next token ahead and returns false. The stream must not have done so.
-  bool ConsumeCommentOrNothing();
-
   // Skips tokens, and whole blocks, until the next is of one of `types`
   // outside any block, or the stream is at its end.
   template <CssTokenType... types>
@@ -191,9 +186,6 @@ class CssTokenStream {
   std::u16string_view StringRangeAt(size_t start, size_t length) const {
     return tokenizer_.StringRangeAt(start, length);
   }
-  // What is not consumed yet, from the next token's start if the stream has
-  // read it ahead.
-  std::u16string_view RemainingText() const;
 
   // Save() takes a stream that has read the next token ahead. Restore() takes
   // any, and leaves one that has.

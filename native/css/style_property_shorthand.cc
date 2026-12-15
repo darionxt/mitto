@@ -46,17 +46,6 @@ StylePropertyShorthand ShorthandForProperty(
   return {id, info.expansions[enabled]};
 }
 
-StylePropertyShorthand TransitionShorthandForParsing() {
-  static constexpr CssPropertyId kLonghands[] = {
-      CssPropertyId::kTransitionBehavior,
-      CssPropertyId::kTransitionDuration,
-      CssPropertyId::kTransitionTimingFunction,
-      CssPropertyId::kTransitionDelay,
-      CssPropertyId::kTransitionProperty,
-  };
-  return {CssPropertyId::kTransition, kLonghands};
-}
-
 std::vector<StylePropertyShorthand> MatchingShorthandsForLonghand(
     CssPropertyId id,
     const bindings::RuntimeFeatureSet& features) {
