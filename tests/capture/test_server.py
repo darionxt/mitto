@@ -410,6 +410,21 @@ def test_holds_an_answer_over_http1_while_another_connection_is_answered() -> No
     assert time.monotonic() - started >= _HELD_SECONDS
 
 
+def test_sends_a_held_answer_to_a_client_that_has_stopped_sending() -> None:
+    with CaptureServer() as server, socket.create_connection(("127.0.0.1", server.port(PLAIN_HTTP))) as sock:
+        sock.settimeout(_TIMEOUT_SECONDS)
+        started = time.monotonic()
+        sock.sendall(f"GET {_HELD_PATH} HTTP/1.1\r\nHost: {DEFAULT_HOST}\r\n\r\n".encode())
+        sock.shutdown(socket.SHUT_WR)
+        # The server closes the connection once it has nothing more to send.
+        answer = b""
+        while chunk := sock.recv(1 << 16):
+            answer += chunk
+
+    assert answer.startswith(b"HTTP/1.1 200 OK\r\n")
+    assert time.monotonic() - started >= _HELD_SECONDS
+
+
 def test_holds_an_answer_over_http2_while_it_answers_the_connection_s_other_streams() -> None:
     with CaptureServer() as server, connect(server.port(HTTP2)) as sock:
         client = Http2Client(sock)

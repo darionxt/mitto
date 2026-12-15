@@ -1784,15 +1784,15 @@ def _style_sheet(cross_site: str) -> bytes:
 # answer waits, and layout finds where each is meanwhile. Over HTTP/2 Chrome tells a raised priority only when the
 # stream comes to depend on another, so the image below goes first: the other depends on it, which a priority above
 # them both ends.
+# By the window's load, each image has loaded or failed, and one that failed is complete too, with no width.
 _STYLE_PRIORITY_SCRIPT = f"""
-  const loaded = (image) => image.complete
-    ? Promise.resolve()
-    : new Promise((resolve, reject) => {{
-        image.onload = resolve;
-        image.onerror = () => reject(new Error(image.src + " failed to load"));
-      }});
   addEventListener("load", () => {{
-    Promise.all([...document.images].map(loaded)).then(() => {{ {_report_done(_STYLE_DONE_PATH)} }}).catch(report);
+    const failed = [...document.images].filter((image) => image.naturalWidth === 0);
+    if (failed.length > 0) {{
+      report(new Error(failed.map((image) => image.src).join(", ") + " failed to load"));
+      return;
+    }}
+    {_report_done(_STYLE_DONE_PATH)}
   }});
 """
 

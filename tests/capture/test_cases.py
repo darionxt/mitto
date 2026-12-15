@@ -1091,6 +1091,8 @@ def test_only_the_images_whose_priority_layout_decides_wait_for_their_answers() 
     assert '<img src="/case/priority-image-below" alt="" style="position: absolute; top: 10000px">' in page
     assert '<img src="/case/priority-image-in-viewport" alt="">' in page
     assert page.index("priority-image-below") < page.index("priority-image-in-viewport")
+    # An image that failed is complete by the window's load too, and has no width, and the run must not end then.
+    assert "image.naturalWidth === 0" in page
 
 
 def test_each_page_of_the_clicks_waits_for_a_click_on_its_next_element() -> None:

@@ -643,6 +643,7 @@ class CaptureServer:
                     data = b""
                 else:
                     if not data:
+                        self._send_held(http, stream)
                         break
                 with self._lock:
                     output = http.receive(data) + http.answer_due(time.monotonic())
@@ -659,6 +660,23 @@ class CaptureServer:
             with self._lock:
                 self._open_sockets.discard(sock)
             sock.close()
+
+    def _send_held(self, http: _HttpConnection, stream: _Stream) -> None:
+        """Send each answer that is held for a request of a client that has stopped sending, once it is due.
+
+        A client that only shut its side down still reads them. One that has gone takes none, which is no error of what
+        it sent, so the connection records none.
+        """
+        with contextlib.suppress(OSError):
+            while True:
+                with self._lock:
+                    due = http.next_due()
+                if due is None:
+                    return
+                time.sleep(max(0.0, due - time.monotonic()))
+                with self._lock:
+                    output = http.answer_due(time.monotonic())
+                stream.write(output)
 
     def _open_tunnel(self, sock: socket.socket) -> tuple[_Endpoint | None, Http1Request | None]:
         """Read what a client asks of the proxy and answer it. Returns the route of the tunnel, if it gets one."""
