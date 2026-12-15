@@ -143,7 +143,13 @@ def test_a_page_with_no_mouse_takes_no_input() -> None:
         replay(object(), _STEPS)
 
 
-_ONE: dict[str, RecordValue] = {"type": "pointerdown", "target": "#button", "listener": "window", "phase": 1, "buttons": 1}
+_ONE: dict[str, RecordValue] = {
+    "type": "pointerdown",
+    "target": "#button",
+    "listener": "window",
+    "phase": 1,
+    "buttons": 1,
+}
 _FORM: dict[str, RecordValue] = {
     "events": [
         _ONE,

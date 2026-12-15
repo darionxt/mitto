@@ -90,6 +90,14 @@ if sys.platform == "win32":
     _CHROME_WINDOW_CLASS: Final = "Chrome_WidgetWin_1"
     # Where the user's keyboard layouts and input languages are set. The driver only reads them, to see that they are
     # as they were.
+    _SM_CXDOUBLECLK: Final = 36
+    _SM_CYDOUBLECLK: Final = 37
+    _SM_CXDRAG: Final = 68
+    _SM_CYDRAG: Final = 69
+    _UNSCALED_DPI: Final = 96
+    _SPI_GETKEYBOARDSPEED: Final = 0x000A
+    _SPI_GETKEYBOARDDELAY: Final = 0x0016
+    _SPI_GETWHEELSCROLLLINES: Final = 0x0068
     _LAYOUT_SETTINGS: Final = (
         r"Keyboard Layout\Preload",
         r"Keyboard Layout\Substitutes",
@@ -230,6 +238,26 @@ if sys.platform == "win32":
             handles = (ctypes.c_void_p * 64)()
             count = _user32.GetKeyboardLayoutList(64, handles)
             return sorted((handles[index] or 0) & 0xFFFFFFFF for index in range(count))
+
+        def input_settings(self) -> dict[str, int]:
+            """Windows' settings of the mouse and the keyboard that a page's events follow, sizes at 100%."""
+
+            def parameter(action: int) -> int:
+                value = wintypes.UINT()
+                if not _user32.SystemParametersInfoW(action, 0, ctypes.byref(value), 0):
+                    raise ctypes.WinError(ctypes.get_last_error())
+                return value.value
+
+            return {
+                "double_click_ms": _user32.GetDoubleClickTime(),
+                "double_click_width": _user32.GetSystemMetricsForDpi(_SM_CXDOUBLECLK, _UNSCALED_DPI),
+                "double_click_height": _user32.GetSystemMetricsForDpi(_SM_CYDOUBLECLK, _UNSCALED_DPI),
+                "drag_width": _user32.GetSystemMetricsForDpi(_SM_CXDRAG, _UNSCALED_DPI),
+                "drag_height": _user32.GetSystemMetricsForDpi(_SM_CYDRAG, _UNSCALED_DPI),
+                "wheel_lines": parameter(_SPI_GETWHEELSCROLLLINES),
+                "keyboard_delay": parameter(_SPI_GETKEYBOARDDELAY),
+                "keyboard_speed": parameter(_SPI_GETKEYBOARDSPEED),
+            }
 
         def settings(self) -> dict[str, object]:
             """The session's keyboard layouts and the user's settings of them, to compare, never to write anywhere."""

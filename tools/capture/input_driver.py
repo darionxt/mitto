@@ -18,7 +18,7 @@ import logging
 import subprocess
 import sys
 import time
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final, Protocol, cast
@@ -32,6 +32,7 @@ from tools.capture.server import CaptureServer
 
 __all__ = [
     "RESULT_NAME",
+    "WINDOWS_INPUT_SETTINGS",
     "WINDOW_POSITION",
     "WINDOW_SIZE",
     "ChromeStuckError",
@@ -41,6 +42,7 @@ __all__ = [
     "origin_of",
     "physical",
     "problems",
+    "unusual_input_settings",
 ]
 
 WINDOW_POSITION: Final = (40, 40)
@@ -59,6 +61,18 @@ _RECORD_SECONDS: Final = 30.0
 _CLOSE_SECONDS: Final = 60.0
 _SEED_SECONDS: Final = 360.0
 _REST_SECONDS: Final = 0.5
+WINDOWS_INPUT_SETTINGS: Final[Mapping[str, int]] = {
+    "double_click_ms": 500,
+    "double_click_width": 4,
+    "double_click_height": 4,
+    "drag_width": 4,
+    "drag_height": 4,
+    "wheel_lines": 3,
+    "keyboard_delay": 1,
+    "keyboard_speed": 31,
+}
+"""Windows' own settings of the mouse and the keyboard, which the Persona's constants assume: a double click within
+500 ms and 4 by 4 pixels, a drag from 4 pixels, 3 lines a notch, and the keyboard's delay and speed of repeat."""
 _DESCRIPTION: Final = "Record the Recording Cases of input with SendInput, on Windows' desktop."
 
 
@@ -139,6 +153,7 @@ class Desktop(Protocol):
     def close(self, process_id: int) -> None: ...
     def screen(self) -> tuple[int, int]: ...
     def settings(self) -> dict[str, object]: ...
+    def input_settings(self) -> dict[str, int]: ...
     def load_us_layout(self) -> None: ...
     def unload_us_layout(self) -> None: ...
 
@@ -405,6 +420,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     return 0 if result["ok"] else 1
 
 
+def unusual_input_settings(settings: Mapping[str, int]) -> list[str]:
+    """Each of Windows' input settings that is not its own, as "name: value"."""
+    return [
+        f"{name}: {settings.get(name)}" for name, value in WINDOWS_INPUT_SETTINGS.items() if settings.get(name) != value
+    ]
+
+
 def _run(driver: _Driver, desktop: Desktop, cases: Sequence[InputCase], result: dict[str, RecordValue]) -> None:
     """Record the cases into result, which says how each went, and whether the US layout was loaded and unloaded and the
     session's layouts are as they were, also when the recording stops."""
@@ -413,6 +435,10 @@ def _run(driver: _Driver, desktop: Desktop, cases: Sequence[InputCase], result: 
     result["cases"] = outcome
     result["us_layout"] = "not loaded"
     try:
+        settings = desktop.input_settings()
+        result["input_settings"] = dict[str, RecordValue](settings)
+        if unusual := unusual_input_settings(settings):
+            raise RuntimeError(f"Windows' input settings are not its own, which the Persona assumes: {unusual}")
         driver.wait_for_seed()
         desktop.check_aim()
         place = driver.calibrate()

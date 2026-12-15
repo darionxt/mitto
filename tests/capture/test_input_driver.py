@@ -12,11 +12,13 @@ from tools.capture.input_driver import (
     RESULT_NAME,
     WINDOW_POSITION,
     WINDOW_SIZE,
+    WINDOWS_INPUT_SETTINGS,
     chrome_flags,
     main,
     origin_of,
     physical,
     problems,
+    unusual_input_settings,
 )
 from tools.capture.input_gestures import Button, Move, Press, Step
 from tools.capture.input_page import INPUT_CASES
@@ -93,3 +95,11 @@ def test_elsewhere_the_driver_says_it_needs_windows(tmp_path: Path) -> None:
     assert main(["--out", str(tmp_path), "--user-data-dir", str(tmp_path / "profile")]) == 1
     result = json.loads((tmp_path / "input" / RESULT_NAME).read_text(encoding="utf-8"))
     assert result == {"ok": False, "error": "RuntimeError: SendInput needs Windows"}
+
+
+def test_windows_own_input_settings_are_usual_and_any_other_is_named() -> None:
+    changed = {**WINDOWS_INPUT_SETTINGS, "double_click_ms": 700}
+    del changed["wheel_lines"]
+
+    assert unusual_input_settings(WINDOWS_INPUT_SETTINGS) == []
+    assert unusual_input_settings(changed) == ["double_click_ms: 700", "wheel_lines: None"]
