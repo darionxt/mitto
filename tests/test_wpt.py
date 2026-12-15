@@ -813,7 +813,7 @@ def test_a_test_that_reads_reports_gets_a_new_chrome(
 ) -> None:
     root = tmp_path / "wpt"
     root.mkdir()
-    (root / "a.html.headers").write_text("Cache-Control: no-store\n")
+    (root / "a.html.headers").write_bytes(b"X-Name: \xe9\n")
     (root / "reads.html.sub.headers").write_text('Expires: 0\nReporting-Endpoints: group="https://{{host}}/"\n')
     (root / "reads.https.any.js.headers").write_text("report-to: {}\n")
     monkeypatch.setattr(wpt_chrome, "WPT_ROOT", root)
@@ -830,6 +830,20 @@ def test_a_test_that_reads_reports_gets_a_new_chrome(
         ("1-3", "reads.https.any.worker.html"),
         ("1-3", "c.html"),
     ]
+
+
+def test_a_test_s_headers_are_those_that_the_server_would_send(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(wpt_chrome, "WPT_ROOT", tmp_path)
+    for directory in ("all", "own"):
+        (tmp_path / directory).mkdir()
+    (tmp_path / "all" / "__dir__.headers").write_text('Reporting-Endpoints: group="/report"\n')
+    (tmp_path / "own" / "a.html.headers").write_text('Reporting-Endpoints: group="/report"\n')
+    (tmp_path / "own" / "a.html.sub.headers").write_text("Cache-Control: no-store\n")
+    reads_reports = wpt_chrome._reads_reports  # pyright: ignore[reportPrivateUsage]
+
+    assert reads_reports("all/a.html")
+    # The server reads only the file with ".sub" in its name where there are both.
+    assert not reads_reports("own/a.html")
 
 
 def test_a_new_chrome_opens_at_its_window_s_tile_and_keeps_the_seed_s_preferences(

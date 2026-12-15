@@ -79,7 +79,7 @@ _NOT_COPIED = shutil.ignore_patterns("Singleton*", "lockfile", "DevToolsActivePo
 _GENERATED = re.compile(r"\.(any|window|worker)(?:\.[a-z-]+)*\.html$")
 """The end of the address of a test that the server makes from a script, such as "a.any.worker.html" from "a.any.js"."""
 
-_ENDPOINTS = re.compile(r"^(?:reporting-endpoints|report-to):", re.IGNORECASE | re.MULTILINE)
+_ENDPOINTS = re.compile(rb"^\s*(?:reporting-endpoints|report-to)\s*:", re.IGNORECASE | re.MULTILINE)
 """A header that names where a page's reports go, for the Reporting API."""
 
 CONTENTS = (800, 600)
@@ -654,10 +654,18 @@ def cascade(area: Tile, width: int, height: int, count: int) -> list[Tile]:
 
 
 def _reads_reports(test: str) -> bool:
-    """Whether a test's own headers name an endpoint for its reports, which it then reads from the server."""
+    """Whether a test's own headers name an endpoint for its reports, which it then reads from the server.
+
+    The headers are those of the files that wptserve's load_headers() reads: one for the directory and one for the test,
+    each with ".sub" in its name if there is such a file.
+    """
     source = WPT_ROOT / _GENERATED.sub(r".\1.js", re.split("[?#]", test)[0])
-    headers = (source.with_name(source.name + end) for end in (".headers", ".sub.headers"))
-    return any(file.exists() and _ENDPOINTS.search(file.read_text(encoding="utf-8")) for file in headers)
+    for name in ("__dir__", source.name):
+        files = (source.with_name(name + end) for end in (".sub.headers", ".headers"))
+        file = next(filter(Path.exists, files), None)
+        if file is not None and _ENDPOINTS.search(file.read_bytes()):
+            return True
+    return False
 
 
 def _open(browser: _Connection, url: str, tile: Tile) -> tuple[str, str]:
