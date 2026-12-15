@@ -81,6 +81,21 @@ The `document_*` cases, what a document's markup asks for, replay through a Page
 
 When a **Session** gains what a case needs, change its replay to pass it on, and write the list again. `cookie` and the hops of a redirect need no change, because they already make the requests that show it. Only `revalidation` and the two `stale_revalidation_*` cases have a cache, since a Session has none by default, and `tests/parity/test_replay.py` checks that every other case sends the same with one.
 
+### What only a Page makes of style and clicks
+
+A page makes each case of [style](capture.md#style) and [clicks](capture.md#clicks) in a way that no caller can say: what an element's style names, which Chrome asks for once it has the element's style, a paint worklet's module and a CSS module, an image whose priority layout raises while its request goes on, and a navigation that a person's click makes the user's. So each replays through a **Page** alone. Its replay is written, and `made_by_a_page` in its `Replay` names the issue that makes a Page do what the replay asks. A check skips the case until that issue clears the mark, and `python -m tools.parity` lists it as skipped, so their Baselines need no known gap before then:
+
+| Cases | What the Page does | Who makes a Page make them |
+| --- | --- | --- |
+| `style_background_image`, `style_list_style_image`, `style_border_image`, `style_mask_image`, `style_cursor_image`, `style_content_image`, `style_image_cross_site`, `style_image_inline`, `style_image_not_rendered` | Opens at `/case/style-start` and stays until the run's last path. It asks for the image that the style of each element that shows names, with the sheet as `Referer` for what the sheet names, and for none of an element inside one that shows nothing | [#724](https://github.com/darionxt/mitto/issues/724) |
+| `style_font`, `style_font_unused` | In the same Page, asks for the face of the page's own `<style>` whose `unicode-range` holds characters of its text, and not for the other face of that family | [#724](https://github.com/darionxt/mitto/issues/724) |
+| `paint_worklet`, `paint_worklet_import`, `paint_worklet_cross_site` | In the same Page, loads the modules of `CSS.paintWorklet.addModule()` | [#724](https://github.com/darionxt/mitto/issues/724) |
+| `css_module`, `css_module_cross_site` | In the same Page, loads the CSS modules that the page's module script imports | [#723](https://github.com/darionxt/mitto/issues/723) |
+| `priority_image_in_viewport`, `priority_image_below` | Opens at `/case/style-priority` and stays until the run's last path. Its layout finds the first image in the viewport while the server holds the answer, and raises that request's priority, but not the other's, far below | [#735](https://github.com/darionxt/mitto/issues/735) |
+| `user_link`, `user_form`, `user_window_open` | Opens at the page of the click, and clicks its element as [the clicker](capture.md#record-a-client) does, with the user activation that only a click gives: a link, a form's button, and a button whose listener opens a window, where the Page stays until that window asks for the run's last path. `_click_as_user()` in `tools/parity/replay.py` raises until a Page can | [#739](https://github.com/darionxt/mitto/issues/739) |
+
+The `kind` of each of these replays is the nearest that a caller has, which says only whether the request is a navigation, since a Page makes the request: a paint worklet's module and a CSS module get their Request Kinds from these Baselines, from the issues that make them. Once an issue clears a case's mark, its gaps go to the known-gaps list, as any case's do.
+
 ## Gaps
 
 A gap is one field in which the two normal forms differ. A failure names the Chrome Release, Recording Case, protocol and field, with both values:

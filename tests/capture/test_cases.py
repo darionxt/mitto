@@ -22,6 +22,9 @@ from tests.local_server import unused_ports
 from tools.capture import (
     CASE_HOST,
     CASES,
+    CLICK_CASES,
+    CLICK_RUNS,
+    CLICKS_START_PATH,
     CROSS_SITE_HOST,
     DOCUMENT_CASES,
     DOCUMENT_RUNS,
@@ -34,8 +37,13 @@ from tools.capture import (
     PROXIED_HTTP2,
     PROXY,
     RECORDING_RUNS,
+    RESUMPTION_RUNS,
     RUNS,
     SAME_SITE_HOST,
+    STYLE_CASES,
+    STYLE_PRIORITY_PATH,
+    STYLE_RUNS,
+    STYLE_START_PATH,
     CaptureServer,
     RecordingError,
     Run,
@@ -53,6 +61,7 @@ _BOUNDARY = "----WebKitFormBoundaryAbCdEfGh01234567"
 _RUNS_BY_NAME = {run.name: run for run in RUNS}
 _RECORDING_RUNS_BY_NAME = {run.name: run for run in RECORDING_RUNS}
 _DOCUMENT_ROUTES = {"documents/http1": HTTP1, "documents/http2": HTTP2, "documents/http3": HTTP3}
+_STYLE_AND_CLICK_ROUTES = {run.name: run.route for run in (*STYLE_RUNS, *CLICK_RUNS)}
 _PAGE_ORIGIN = f"https://{CASE_HOST}:8443"
 _DOCUMENT_PATH = "/case/document"
 _TLS_ROUTES = {"cases/http1": HTTP1, "cases/http2": HTTP2, "cases/http3": HTTP3}
@@ -823,17 +832,19 @@ def test_each_document_case_has_a_name_and_a_path_of_its_own_but_the_preflight_a
         assert set(run.ordered) < set(run.cases)
 
 
-def test_a_recording_session_takes_the_document_runs_before_those_whose_hints_last() -> None:
+def test_a_recording_session_takes_the_runs_of_their_own_directories_before_those_whose_hints_last() -> None:
     names = [run.name for run in RECORDING_RUNS]
+    own = (*DOCUMENT_RUNS, *STYLE_RUNS, *CLICK_RUNS)
 
-    assert [run for run in RECORDING_RUNS if run not in DOCUMENT_RUNS] == list(RUNS)
-    assert max(names.index(run.name) for run in DOCUMENT_RUNS) < names.index("cases/client_hints_http1")
-    assert names.index("cases/proxy_http2") < min(names.index(run.name) for run in DOCUMENT_RUNS)
+    assert [run for run in RECORDING_RUNS if run not in own] == list(RUNS)
+    assert [run for run in RECORDING_RUNS if run in own] == list(own)
+    assert max(names.index(run.name) for run in own) < names.index("cases/client_hints_http1")
+    assert names.index("cases/proxy_http2") < min(names.index(run.name) for run in own)
 
 
-@pytest.mark.parametrize(("name", "protocol"), _DOCUMENT_ROUTES.items())
-def test_a_client_can_produce_every_document_case_of_a_run_directly(name: str, protocol: str) -> None:
-    run = _RECORDING_RUNS_BY_NAME[name]
+def _form_of_cases_sent_directly(run: Run) -> dict[str, Json]:
+    """Send each case of a run with no Chrome, over its run's protocol, and return the normal form of what came."""
+    protocol = run.route
     with CaptureServer() as server:
         authority = server.authority(protocol, host=CASE_HOST)
         if protocol == HTTP3:
@@ -844,7 +855,15 @@ def test_a_client_can_produce_every_document_case_of_a_run_directly(name: str, p
             with connect(server.port(protocol), offered=offered, host=CASE_HOST) as sock:
                 send_cases(Http2Client(sock) if protocol == HTTP2 else _Http1Client(sock), run, authority)
         assert server.wait_for_page(protocol, _TIMEOUT_SECONDS, done_path=run.done_path)
-        form = normal_form(server.recording(protocol, host=CASE_HOST), run.cases, run.ordered)
+        return normal_form(server.recording(protocol, host=CASE_HOST), run.cases, run.ordered)
+
+
+@pytest.mark.parametrize(("name", "protocol"), _DOCUMENT_ROUTES.items())
+def test_a_client_can_produce_every_document_case_of_a_run_directly(name: str, protocol: str) -> None:
+    run = _RECORDING_RUNS_BY_NAME[name]
+    assert run.route == protocol
+
+    form = _form_of_cases_sent_directly(run)
 
     assert list(requests_of(form)) == [case.name for case in run.cases]
     assert form.get("order") == (None if protocol == HTTP1 else [case.name for case in run.ordered])
@@ -959,3 +978,118 @@ def test_the_frames_page_sets_a_cookie_of_each_same_site_for_the_nested_frame_al
     ]
     frame = respond_on("https", 8443, _Head("/case/frame-cross-site")).body.decode()
     assert f'<iframe src="{_PAGE_ORIGIN}/case/frame-nested"></iframe>' in frame
+
+
+def test_each_case_of_style_and_clicks_has_a_name_and_a_path_of_its_own_and_a_run_over_each_protocol() -> None:
+    every = (*CASES, *DOCUMENT_CASES, *STYLE_CASES, *CLICK_CASES)
+    names = [case.name for case in every]
+    paths = [case.path for case in every if case.name not in {"preflight", "event_source_reconnect"}]
+
+    assert len(set(names)) == len(names)
+    assert len(set(paths)) == len(paths)
+    for runs, cases, directory in ((STYLE_RUNS, STYLE_CASES, "style/"), (CLICK_RUNS, CLICK_CASES, "clicks/")):
+        assert [run.route for run in runs] == [HTTP1, HTTP2, HTTP3]
+        assert {run.start_path for run in runs} == {runs[0].start_path}
+        for run in runs:
+            assert run.cases == cases
+            assert run.name.startswith(directory)
+            assert run.ordered == ()
+    # Chrome asks for neither, and the page says when it has asked for everything else.
+    not_asked = {case.name: case.refused_path for case in STYLE_CASES if case.refused_path is not None}
+    assert set(not_asked) == {"style_image_not_rendered", "style_font_unused"}
+    assert len(set(not_asked.values())) == len(not_asked)
+    assert all(case.refused_path is None for case in CLICK_CASES)
+
+
+@pytest.mark.parametrize(("name", "protocol"), _STYLE_AND_CLICK_ROUTES.items())
+def test_a_client_can_produce_every_style_and_click_case_of_a_run_directly(name: str, protocol: str) -> None:
+    run = _RECORDING_RUNS_BY_NAME[name]
+    assert run.route == protocol
+
+    form = _form_of_cases_sent_directly(run)
+
+    assert list(requests_of(form)) == [case.name for case in run.cases]
+
+
+def _pages_from(start: str) -> dict[str, str]:
+    """Return the body of each page and file that the pages from `start` on name, but the path of what went wrong."""
+    bodies: dict[str, str] = {}
+    queue = [start]
+    while queue:
+        path = queue.pop()
+        if path in bodies or path == "/case/failed":
+            continue
+        answer = respond_on("https", 8443, _Head(path))
+        assert answer.status == 200, path
+        bodies[path] = answer.body.decode("latin-1")
+        queue += re.findall(r"/case/[a-z0-9-]+", bodies[path])
+    return bodies
+
+
+@pytest.mark.parametrize("run", [STYLE_RUNS[0], CLICK_RUNS[0]], ids=lambda run: run.name)
+def test_the_pages_of_a_style_or_clicks_run_name_every_case_of_it_and_end_it(run: Run) -> None:
+    pages = _pages_from(run.start_path)
+
+    assert run.done_path in pages
+    for case in run.cases:
+        assert case.path in pages, case.name
+        if case.refused_path is not None:
+            assert case.refused_path in pages, case.name
+
+
+def _unicode_range(face: str) -> range:
+    found = re.search(r"unicode-range: U\+([0-9A-F]+)-([0-9A-F]+);", face)
+    assert found is not None
+    return range(int(found[1], 16), int(found[2], 16) + 1)
+
+
+def test_of_the_two_faces_of_the_page_s_font_only_one_has_a_character_of_its_text() -> None:
+    page = _pages_from(STYLE_START_PATH)[STYLE_START_PATH]
+    faces = re.findall(r"@font-face \{ font-family: mitto-style; src: url\(\"([^\"]+)\"\); ([^}]*)\}", page)
+    text = re.search(r'<p class="mitto-style">([^<]*)</p>', page)
+
+    assert text is not None
+    assert [path for path, _ in faces] == ["/case/style-font", "/case/style-font-unused"]
+    used, unused = (_unicode_range(face) for _, face in faces)
+    assert all(ord(character) in used for character in text[1])
+    assert not any(ord(character) in unused for character in page)
+
+
+def test_the_image_that_chrome_does_not_ask_for_is_inside_an_element_that_shows_nothing() -> None:
+    pages = _pages_from(STYLE_START_PATH)
+    sheet = pages["/case/style-sheet"]
+
+    assert '<div class="hidden"><div class="not-rendered"></div></div>' in pages[STYLE_START_PATH]
+    assert ".hidden { display: none; }" in sheet
+    assert '.not-rendered { background-image: url("/case/style-image-not-rendered");' in sheet
+
+
+def test_only_the_images_whose_priority_layout_decides_wait_for_their_answers() -> None:
+    runs = (*RECORDING_RUNS, *RESUMPTION_RUNS)
+    paths = {path for run in runs for path in (run.start_path, run.done_path)}
+    paths |= {path for run in runs for case in run.cases for path in (case.path, case.refused_path) if path}
+    paths |= set(_pages_from(STYLE_START_PATH))
+    held = {path for path in paths if respond_on("https", 8443, _Head(path)).hold}
+    page = _pages_from(STYLE_PRIORITY_PATH)[STYLE_PRIORITY_PATH]
+
+    assert held == {"/case/priority-image-in-viewport", "/case/priority-image-below"}
+    assert all(respond_on("https", 8443, _Head(path)).hold == 1.5 for path in held)
+    # The first is at the top of the page and the other far below, and neither says its size, so neither is small.
+    assert '<img src="/case/priority-image-in-viewport" alt="">' in page
+    assert '<img src="/case/priority-image-below" alt="" style="position: absolute; top: 10000px">' in page
+    assert page.index("priority-image-in-viewport") < page.index("priority-image-below")
+
+
+def test_each_page_of_the_clicks_waits_for_a_click_on_its_next_element() -> None:
+    pages = _pages_from(CLICKS_START_PATH)
+    link, form, window = (pages[case.path] for case in CLICK_CASES)
+
+    assert '<a id="next" hidden href="/case/user-link">' in pages[CLICKS_START_PATH]
+    assert '<form method="post" action="/case/user-form">' in link
+    assert '<button id="next" hidden>' in link
+    assert '<button id="next" hidden>' in form
+    assert 'next.addEventListener("click", () => {' in form
+    assert 'open("/case/user-window-open")' in form
+    # The window that the click opens ends the run and closes, so that the window that Chrome started with is left.
+    assert 'get("/case/clicks-done").then(() => close())' in window
+    assert 'id="next"' not in window
