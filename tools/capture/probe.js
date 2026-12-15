@@ -362,8 +362,8 @@
     "Palatino Linotype", "Segoe Fluent Icons", "Segoe MDL2 Assets", "Segoe Print", "Segoe Script", "Segoe UI",
     "Segoe UI Black", "Segoe UI Emoji", "Segoe UI Historic", "Segoe UI Light", "Segoe UI Semibold",
     "Segoe UI Semilight", "Segoe UI Symbol", "Segoe UI Variable", "Segoe UI Variable Display",
-    "Segoe UI Variable Text", "SimSun", "Sitka", "Sitka Text", "Sylfaen", "Symbol", "Tahoma", "Times New Roman",
-    "Trebuchet MS", "Verdana", "Webdings", "Wingdings", "Yu Gothic", "Yu Gothic UI",
+    "Segoe UI Variable Small", "Segoe UI Variable Text", "SimSun", "Sitka", "Sitka Text", "Sylfaen", "Symbol",
+    "Tahoma", "Times New Roman", "Trebuchet MS", "Verdana", "Webdings", "Wingdings", "Yu Gothic", "Yu Gothic UI",
   ];
 
   // Names that pages try which Windows 11 has not, or has under another name,

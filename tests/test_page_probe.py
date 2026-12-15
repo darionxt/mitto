@@ -47,8 +47,8 @@ _TIMEOUT_SECONDS = 120
 _GROUP_DIGESTS = {
     STYLE: "d85ba4ec6c87",
     SUPPORTS: "b8536815287c",
-    TEXT: "736c3067f345",
-    FONTS_CHECK: "794b5b847cdf",
+    TEXT: "a634a79e662e",
+    FONTS_CHECK: "9fc53c36fc80",
 }
 
 

@@ -92,10 +92,10 @@ GROUPED_UNTIL: Final[Mapping[str, str]] = {
 """The groups of the probe's fourth step that a Page does not give yet, by the start of their keys, each with the
 ticket that gives them: a bridge until those tickets, which goes with its last row.
 
-A group here differs as a whole, in one gap: how many values the Baseline has, how many of them the Page gives the same
-with a digest of their keys, and a digest of the Page's values in the group (group_digest()). So the gap changes with
-any value of the Page's that changes, one that comes right as another goes wrong and one that goes wrong in another way,
-and with a Baseline recorded again whose values come right for some keys and wrong for others. While
+A group here differs as a whole, in one gap: how many values the Baseline has, with a digest of them, and how many of
+them the Page gives the same, with a digest of the Page's values in the group (group_digest()). So the gap changes with
+any value that changes on either side: one of the Page's that comes right as another goes wrong, or that goes wrong in
+another way, and one of a Baseline recorded again. While
 a Page gives a Known Gap's default for most of a group, its values would make thousands of gaps in each Recording Case.
 The ticket that gives a group takes its row out, and its values are then compared part by part, as the third step's
 are."""
@@ -450,14 +450,14 @@ def _group_differences(
     yield ScriptDifference(
         _value_field(f"{group}...", ()),
         GapKind.BEHAVIOUR,
-        f"{in_baseline} values",
-        f"{len(same)} of them the same, {_digest(same)}; the Page's values {group_digest(mitto, group)}",
+        f"{in_baseline} values, {group_digest(baseline, group)}",
+        f"{len(same)} of them the same, {group_digest(mitto, group)}",
     )
 
 
 def group_digest(values: Mapping[str, RecordValue], group: str) -> str:
     """Return the digest of the values of a group of the fourth step, those whose keys start with it, as the group's gap
-    gives the Page's."""
+    gives the Baseline's and the Page's."""
     return _digest({key: value for key, value in values.items() if key.startswith(group)})
 
 

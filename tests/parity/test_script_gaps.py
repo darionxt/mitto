@@ -261,11 +261,23 @@ def _digest(value: Any) -> str:
     return hashlib.sha256(json.dumps(value, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:12]
 
 
-def _gap(same: list[str], page: Form, group: str) -> str:
-    """What a group's gap says of the Page: how many of its values are the Baseline's, with a digest of their keys, and a
-    digest of the Page's values in the group."""
-    values = {key: value for key, value in page["values"].items() if key.startswith(group)}
-    return f"{len(same)} of them the same, {_digest(sorted(same))}; the Page's values {_digest(values)}"
+_STYLE_FIELD = 'values["getComputedStyle(): ..."]'
+
+
+def _values_of(form: Form, group: str) -> dict[str, Any]:
+    return {key: value for key, value in form["values"].items() if key.startswith(group)}
+
+
+def _gap(field: str, baseline: Form, page: Form, group: str, same: int) -> tuple[str, GapKind, str, str]:
+    """A group's gap: how many values the Baseline has and how many of them the Page gives the same, each side with a
+    digest of its values in the group."""
+    in_baseline = _values_of(baseline, group)
+    return (
+        field,
+        GapKind.BEHAVIOUR,
+        f"{len(in_baseline)} values, {_digest(in_baseline)}",
+        f"{same} of them the same, {_digest(_values_of(page, group))}",
+    )
 
 
 def test_each_group_of_the_fourth_step_that_a_page_does_not_give_yet_names_its_ticket() -> None:
@@ -280,12 +292,10 @@ def test_a_group_that_a_page_does_not_give_is_one_gap_with_how_many_of_its_value
     page["values"][_HR]["value"] = {}
     page["values"][_SERIF]["value"] = {"16": [0], "72": [0]}
     page["values"]["Number: toLocaleString() of 1234567.891"]["value"] = "1234567.891"
-    same_style = [f"{STYLE}the properties in order"]
-    same_text = [f"{TEXT}the runs, at 16 and 72 device pixels"]
 
     assert differences(baseline, page) == [
-        ('values["getComputedStyle(): ..."]', GapKind.BEHAVIOUR, "3 values", _gap(same_style, page, STYLE)),
-        ('values["text: ..."]', GapKind.BEHAVIOUR, "2 values", _gap(same_text, page, TEXT)),
+        _gap(_STYLE_FIELD, baseline, page, STYLE, 1),
+        _gap('values["text: ..."]', baseline, page, TEXT, 1),
         ('values["Number: toLocaleString() of 1234567.891"]', GapKind.PERSONA, "1,234,567.891", "1234567.891"),
     ]
 
@@ -297,11 +307,9 @@ def test_a_value_of_a_group_that_comes_right_as_another_goes_wrong_changes_its_g
     fixed = copy.deepcopy(baseline)
     fixed["values"][_HR]["value"] = {}
 
-    (gap,) = differences(baseline, page)
-    (other,) = differences(baseline, fixed)
-
-    assert gap[:3] == other[:3] == ('values["getComputedStyle(): ..."]', GapKind.BEHAVIOUR, "3 values")
-    assert gap[3] != other[3]
+    assert differences(baseline, page) == [_gap(_STYLE_FIELD, baseline, page, STYLE, 2)]
+    assert differences(baseline, fixed) == [_gap(_STYLE_FIELD, baseline, fixed, STYLE, 2)]
+    assert differences(baseline, page) != differences(baseline, fixed)
 
 
 def test_a_value_of_a_group_that_goes_wrong_in_another_way_changes_its_gap() -> None:
@@ -311,29 +319,28 @@ def test_a_value_of_a_group_that_goes_wrong_in_another_way_changes_its_gap() -> 
     throws = copy.deepcopy(page)
     throws["values"][_DIV] = {"throws": "TypeError: Illegal invocation"}
 
-    (gap,) = differences(baseline, page)
-    (other,) = differences(baseline, throws)
-
-    same = [f"{STYLE}the properties in order", _HR]
-    assert gap[:3] == other[:3]
-    assert gap[3] == _gap(same, page, STYLE)
-    assert other[3] == _gap(same, throws, STYLE)
-    assert gap[3] != other[3]
+    assert differences(baseline, page) == [_gap(_STYLE_FIELD, baseline, page, STYLE, 2)]
+    assert differences(baseline, throws) == [_gap(_STYLE_FIELD, baseline, throws, STYLE, 2)]
+    assert differences(baseline, page) != differences(baseline, throws)
 
 
-def test_a_baseline_recorded_again_whose_values_come_right_for_one_key_and_wrong_for_another_changes_its_gap() -> None:
+def test_a_baseline_recorded_again_changes_its_gap_also_where_the_page_already_differs() -> None:
     baseline = _fourth_step()
     page = copy.deepcopy(baseline)
     page["values"][_DIV]["value"] = {}
-    again = copy.deepcopy(baseline)
-    again["values"][_DIV]["value"] = {}
-    again["values"][_HR]["value"] = {"border-top-width": "<machine>", "color": "black"}
+    # One value comes right and another goes wrong, and the Page's are as they were.
+    flipped = copy.deepcopy(baseline)
+    flipped["values"][_DIV]["value"] = {}
+    flipped["values"][_HR]["value"] = {"border-top-width": "<machine>", "color": "black"}
+    # A value that the Page already gives wrong is another.
+    other = copy.deepcopy(baseline)
+    other["values"][_DIV]["value"] = {"border-top-width": "<machine>", "color": "rgb(255, 0, 0)"}
 
-    (gap,) = differences(baseline, page)
-    (other,) = differences(again, page)
+    gap = differences(baseline, page)
 
-    assert gap[:3] == other[:3] == ('values["getComputedStyle(): ..."]', GapKind.BEHAVIOUR, "3 values")
-    assert gap[3] != other[3]
+    assert gap == [_gap(_STYLE_FIELD, baseline, page, STYLE, 2)]
+    assert differences(flipped, page) == [_gap(_STYLE_FIELD, flipped, page, STYLE, 2)] != gap
+    assert differences(other, page) == [_gap(_STYLE_FIELD, other, page, STYLE, 2)] != gap
 
 
 def test_a_group_whose_values_are_all_the_same_has_no_gap_and_a_key_only_a_page_has_breaks_it() -> None:
@@ -343,14 +350,7 @@ def test_a_group_whose_values_are_all_the_same_has_no_gap_and_a_key_only_a_page_
     assert differences(baseline, page) == []
 
     page["values"][f"{STYLE}<p>, where it differs from <div>"] = {"value": {}}
-    assert differences(baseline, page) == [
-        (
-            'values["getComputedStyle(): ..."]',
-            GapKind.BEHAVIOUR,
-            "3 values",
-            _gap([f"{STYLE}the properties in order", _DIV, _HR], page, STYLE),
-        )
-    ]
+    assert differences(baseline, page) == [_gap(_STYLE_FIELD, baseline, page, STYLE, 3)]
 
 
 def test_a_snapped_width_in_each_style_is_the_machines_where_a_window_has_style() -> None:
