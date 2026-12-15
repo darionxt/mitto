@@ -510,6 +510,9 @@
 "ssl_config.mojom":[["0a940c1a","Copyright 2018 The Chromium Authors"]],
 "web_sandbox_flags.mojom":[["0a940c1a","Copyright 2020 The Chromium Authors"]]
 },
+"skia":{
+"BUILD.gn":[["0a940c1a","Copyright 2013 The Chromium Authors"]]
+},
 "skia/ext":{
 "skcms_ext.cc":[["0a940c1a","Copyright 2025 The Chromium Authors"]]
 },
@@ -2178,6 +2181,9 @@
 },
 "ui/gfx":{
 "color_conversions.cc":[["0a940c1a","Copyright 2012 The Chromium Authors"]]
+},
+"ui/gfx/geometry":{
+"BUILD.gn":[["0a940c1a","Copyright 2014 The Chromium Authors"]]
 },
 "ui/gl":{
 "vsync_provider_win.cc":[["0a940c1a","Copyright 2015 The Chromium Authors"]],
