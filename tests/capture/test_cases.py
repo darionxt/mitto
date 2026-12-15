@@ -3,6 +3,7 @@
 import contextlib
 import json
 import logging
+import os
 import re
 import socket
 import ssl
@@ -784,7 +785,14 @@ def test_command_line_goes_through_every_run_and_says_how(tmp_path: Path) -> Non
     output_file = tmp_path / "output.txt"
     with (
         output_file.open("wb") as output_to,
-        subprocess.Popen(command, cwd=_REPOSITORY, stdout=output_to, stderr=subprocess.STDOUT) as process,
+        subprocess.Popen(
+            command,
+            cwd=_REPOSITORY,
+            stdout=output_to,
+            stderr=subprocess.STDOUT,
+            # Else a file on Windows gets the system's encoding before Python 3.15.
+            env=os.environ | {"PYTHONIOENCODING": "utf-8"},
+        ) as process,
     ):
         try:
             runs_file = tmp_path / "runs.json"
