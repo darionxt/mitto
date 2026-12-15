@@ -26,12 +26,12 @@ from tools.parity.input import (
     INPUT_KNOWN_GAPS_FILE_NAME,
     InputGap,
     InputRecording,
+    MissingInputError,
     ReleaseInputBaseline,
     find_input_gaps,
     input_differences,
     load_input_baselines,
     loads_input_known_gaps,
-    missing_input,
     replay,
 )
 
@@ -145,14 +145,17 @@ def test_the_replay_gives_the_page_each_run_of_moves_at_once_and_each_other_step
 
 
 class _OnlyMouse:
-    mouse = _Recorder().mouse
+    def __init__(self) -> None:
+        self.mouse = _Recorder()
 
 
-def test_a_page_lacks_the_first_method_that_the_input_needs() -> None:
-    assert missing_input(_Recorder(), _STEPS) is None
-    assert missing_input(object(), _STEPS) == "page.mouse.move"
-    assert missing_input(_OnlyMouse(), _STEPS) == "page.keyboard.down"
-    assert missing_input(_OnlyMouse(), _STEPS[:-4]) is None
+def test_a_page_takes_the_input_up_to_the_first_method_that_it_lacks() -> None:
+    with pytest.raises(MissingInputError, match=r"^page\.mouse\.move$"):
+        replay(object(), _STEPS)
+    page = _OnlyMouse()
+    with pytest.raises(MissingInputError, match=r"^page\.keyboard\.down$"):
+        replay(page, _STEPS)
+    assert len(page.mouse.calls) == 6
 
 
 _ONE: dict[str, RecordValue] = {

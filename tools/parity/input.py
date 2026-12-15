@@ -31,6 +31,7 @@ __all__ = [
     "InputGap",
     "InputRecording",
     "InputRecordingError",
+    "MissingInputError",
     "ReleaseInputBaseline",
     "find_input_gaps",
     "input_differences",
@@ -181,6 +182,15 @@ class _InputPage(Protocol):
     def keyboard(self) -> _Keyboard: ...
 
 
+class MissingInputError(Exception):
+    """The Page lacks a method that gives it a kind of input. The message names it, such as "page.mouse.move"."""
+
+
+def _need(page: object, device: str, method: str) -> None:
+    if not callable(getattr(getattr(page, device, None), method, None)):
+        raise MissingInputError(f"page.{device}.{method}")
+
+
 def replay(page: object, steps: Sequence[Step]) -> None:
     """Give a Page the input of a Baseline, as the driver gave it to Chrome.
 
@@ -189,8 +199,7 @@ def replay(page: object, steps: Sequence[Step]) -> None:
     wheel is a call of its own, of the Persona's pixels a notch.
 
     Raises:
-        AttributeError: The Page has no mouse or keyboard.
-        TypeError: The Page's mouse or keyboard takes other arguments.
+        MissingInputError: The Page lacks the method that the next step needs.
         NotImplementedError: The Page cannot give a kind of input.
     """
     target = cast(_InputPage, page)
@@ -205,39 +214,27 @@ def replay(page: object, steps: Sequence[Step]) -> None:
                 while index < len(steps) and isinstance(moved := steps[index], Move):
                     moves.append(moved)
                     index += 1
+                _need(page, "mouse", "move")
                 target.mouse.move([(move.x, move.y, round(move.at - end, 4)) for move in moves])
                 end = moves[-1].at
                 continue
             case Press(down=True):
+                _need(page, "mouse", "down")
                 target.mouse.down(button=step.button.value, after=after)
             case Press():
+                _need(page, "mouse", "up")
                 target.mouse.up(button=step.button.value, after=after)
             case Notch():
+                _need(page, "mouse", "wheel")
                 target.mouse.wheel(0, step.notches * WHEEL_PIXELS, after=after)
             case Key(down=True):
+                _need(page, "keyboard", "down")
                 target.keyboard.down(step.key, after=after)
             case Key():
+                _need(page, "keyboard", "up")
                 target.keyboard.up(step.key, after=after)
         end = step.at
         index += 1
-
-
-def missing_input(page: object, steps: Iterable[Step]) -> str | None:
-    """The first method that a Page lacks of those replay() calls for the steps, such as "page.mouse.move", or None."""
-    for step in steps:
-        match step:
-            case Move():
-                name = "mouse.move"
-            case Press():
-                name = "mouse.down" if step.down else "mouse.up"
-            case Notch():
-                name = "mouse.wheel"
-            case Key():
-                name = "keyboard.down" if step.down else "keyboard.up"
-        device, method = name.split(".")
-        if not callable(getattr(getattr(page, device, None), method, None)):
-            return f"page.{name}"
-    return None
 
 
 def record_input(item: ReleaseInputBaseline) -> InputRecording:
@@ -272,10 +269,10 @@ def record_input(item: ReleaseInputBaseline) -> InputRecording:
             session._open_page(url, timeout=PAGE_SECONDS) as page,  # pyright: ignore[reportPrivateUsage]
         ):
             _wait(server, case, case.ready_path, "got ready")
-            if missing := missing_input(page, baseline.steps):
-                return InputRecording(None, f"no {missing}")
             try:
                 replay(page, baseline.steps)
+            except MissingInputError as error:
+                return InputRecording(None, f"no {error}")
             except NotImplementedError as error:
                 return InputRecording(None, type(error).__name__)
             _wait(server, case, case.record_path, "posted its record")

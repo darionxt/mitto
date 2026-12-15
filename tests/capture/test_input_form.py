@@ -226,6 +226,28 @@ def test_the_checks_hold_for_chrome_s_places() -> None:
     assert form["checks"] == _CHECKS
 
 
+@pytest.mark.parametrize(
+    ("offset", "whole", "follows"),
+    [
+        # Just below a whole number, where a MouseEvent's places may differ by it rounded down, or one more.
+        (48.9958, 48, True),
+        (48.9958, 49, True),
+        (48.9958, 50, False),
+        # A whole number that single precision makes less.
+        (48.9999, 49, True),
+        (48.9999, 47, False),
+    ],
+)
+def test_a_mouse_event_may_round_the_viewport_s_offset_either_way(offset: float, whole: int, follows: bool) -> None:
+    events = [
+        _event("pointermove", 100, 100, (offset, 120), pointer=True),
+        _event("mousemove", 100, 100, (whole, 120)),
+    ]
+    checks = input_normal_form(_record(events))["checks"]
+    assert isinstance(checks, dict)
+    assert checks["screen_follows_client"] is follows
+
+
 def test_a_screen_that_does_not_follow_the_viewport_fails_its_check() -> None:
     record = _click([2, 1, 2], _ONE_OFFSET)
     events = record["events"]

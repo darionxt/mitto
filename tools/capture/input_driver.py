@@ -236,8 +236,9 @@ def _wrong_buttons(entries: Iterable[dict[str, RecordValue]], steps: Iterable[St
         match entry.get("type"):
             case "mousedown":
                 button, held = next(presses, (None, 0))
-                if (entry.get("button"), entry.get("buttons")) != (button, held):
-                    return f"a press had button {entry.get('button')}, where {button} was due"
+                came = entry.get("button"), entry.get("buttons")
+                if came != (button, held):
+                    return f"a press had button {came[0]} and buttons {came[1]}, where {button} and {held} were due"
             case "mouseup":
                 held = 0
                 if entry.get("button") != button:

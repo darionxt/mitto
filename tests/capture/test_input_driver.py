@@ -167,7 +167,9 @@ def test_a_press_a_release_and_a_report_have_the_buttons_that_were_sent() -> Non
     sent: list[Step] = [Move(0, 100, 50), _DOWN, Move(0.35, 105, 50), _UP]
     assert problems(record(0), sent) == []
     # What a left press gives where Windows' buttons are swapped.
-    assert problems(record(2, button=2, buttons=2), sent) == ["a press had button 2, where 0 was due"]
+    assert problems(record(2, button=2, buttons=2), sent) == [
+        "a press had button 2 and buttons 2, where 0 and 1 were due"
+    ]
     assert problems(record(4, button=2), sent) == ["a release had button 2, where 0 was due"]
     up: RecordValue = [[105, 50, 0, 0, 0, 0, 0, 0]]
     assert problems(record(3, coalesced=up), sent) == ["the mouse was reported with buttons 0, where 1 were down"]

@@ -178,10 +178,13 @@ def _screen_follows_client(entries: Iterable[Entry]) -> bool:
     if not is_one_place(exact) or not (exact or whole):
         return False
     if exact:
-        low = (math.floor(round(exact[0][0], 2)), math.floor(round(exact[0][1], 2)))
+        # An offset that is a whole number may be reported just below it.
+        low = [math.floor(axis - 0.001) for axis in exact[0]]
+        high = [math.floor(axis + 0.001) + 1 for axis in exact[0]]
     else:
-        low = (min(x for x, _ in whole), min(y for _, y in whole))
-    return all(low[0] <= x <= low[0] + 1 and low[1] <= y <= low[1] + 1 for x, y in whole)
+        low = [min(axis) for axis in zip(*whole, strict=True)]
+        high = [axis + 1 for axis in low]
+    return all(low[0] <= x <= high[0] and low[1] <= y <= high[1] for x, y in whole)
 
 
 def _movement_follows_screen(entries: Iterable[Entry]) -> bool:
