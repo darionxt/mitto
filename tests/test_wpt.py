@@ -36,11 +36,11 @@ from tools.wpt.differences import (
     loads_differences,
     mismatches,
 )
-from tools.wpt.display import Display, DisplayError, dumps_display, loads_display
+from tools.wpt.display import Display, DisplayError, dumps_display, loads_display, machine_with
 from tools.wpt.files import CHROME_FILE, DIFFERENCES_FILE, DISPLAY_FILE, TESTS_FILE, WPT_ROOT
 from tools.wpt.needs import TESTDRIVER, needs_of
 from tools.wpt.owners import NO_OWNER, keep_owners, move, owner_of
-from tools.wpt.pages import machine_with, run_in_pages
+from tools.wpt.pages import run_in_pages
 from tools.wpt.parts import DIRECTORIES, PARTS, directory_of, milestone_of, part_of
 from tools.wpt.recording import Recording, RecordingFile
 from tools.wpt.reporter.collect import result_key
@@ -1021,6 +1021,21 @@ def test_a_recording_like_another_must_have_its_build_before_any_test_runs(
         with pytest.raises(ChromeError, match=r"results of Chrome/158\.0\.8127\.18 .* this is Chrome/157"):
             record(Path("chrome"), tmp_path / directory, tests, 1, like=newer)
     assert scripted_chrome.runs == []
+
+
+def test_a_recording_on_a_display_that_no_machine_has_ends_before_its_first_test(
+    scripted_chrome: type[ScriptedChrome], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def probe(chrome: ScriptedChrome) -> tuple[Display, tuple[int, int]]:
+        return dataclasses.replace(DISPLAY, device_pixel_ratio=1.1), (816, 700)
+
+    monkeypatch.setattr(scripted_chrome, "probe", probe)
+
+    with pytest.raises(DisplayError, match=r"this display: scale .* not 1\.1"):
+        record(Path("chrome"), tmp_path, [("a.html", 1)], 1)
+
+    assert scripted_chrome.runs == []
+    assert not (tmp_path / "results.jsonl").exists()
 
 
 def test_the_command_writes_chrome_s_results_once_every_recording_has_them(

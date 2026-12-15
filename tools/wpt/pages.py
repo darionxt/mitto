@@ -1,9 +1,7 @@
 """Run web-platform-tests in Pages: each test in a Page of its own, on a Session of its own, several at once, each of
 them with an HTTP cache that the tests it runs share in turn, as each window of Chrome's recording keeps its profile's."""
 
-import functools
 import json
-import math
 import queue
 import tempfile
 import time
@@ -13,12 +11,12 @@ from pathlib import Path
 
 from mitto import Machine, MittoError, RequestError, Session
 from mitto._errors import PageEndedError, PageTimeoutError, ScriptError
-from tools.wpt.display import Display, loads_display
+from tools.wpt.display import loads_display, machine_with
 from tools.wpt.files import DISPLAY_FILE
 from tools.wpt.results import CRASH, TIMEOUT, ResultsError, RunResult, result_from_record
 from tools.wpt.server import WptServer
 
-__all__ = ["READ_SECONDS", "machine_with", "run_in_page", "run_in_pages"]
+__all__ = ["READ_SECONDS", "run_in_page", "run_in_pages"]
 
 _POLL_SECONDS = 0.02
 
@@ -26,46 +24,18 @@ READ_SECONDS = 2.0
 """How long the runner waits at a test's deadline for the Page to give the results that its page could not post."""
 
 
-def machine_with(display: Display) -> Machine:
-    """A Machine whose pages see a display, with the rest drawn from a fixed seed.
-
-    A page's screen takes the next whole CSS pixel up, so the Machine's display in device pixels takes the next one down.
-    """
-    width, height = display.screen
-    left, top, available_width, available_height = display.work_area
-    return Machine.draw(
-        seed=0,
-        display_width=math.floor(width * display.device_pixel_ratio),
-        display_height=math.floor(height * display.device_pixel_ratio),
-        scale=display.device_pixel_ratio,
-        work_area_x=left,
-        work_area_y=top,
-        work_area_width=available_width,
-        work_area_height=available_height,
-        viewport_width=display.viewport[0],
-        viewport_height=display.viewport[1],
-        color_scheme="dark" if display.color_scheme == "dark" else "light",
-    )
-
-
-@functools.cache
-def _machine(file: Path) -> Machine:
-    """The Machine of every test's Session, which shows its pages the display that Chrome's results were recorded on, as
-    `file` has it, so that what a test reads of it, such as the window's height in a message, is Chrome's in every run
-    and on every Host.
-    """
-    return machine_with(loads_display(file.read_text(encoding="utf-8")))
-
-
 def run_in_page(server: WptServer, test: str, seconds: float, cache: Path | None = None) -> RunResult:
     """Run one test in a new Page on a new Session, and return its result, as _run_in_page() does, or a crash with what
     went wrong if the Page or its Session failed in another way, such as a process that could not start.
 
+    The Session's Machine shows the test the display that Chrome's results were recorded on, so that what it reads of it,
+    such as the window's height in a message, is Chrome's in every run and on every Host.
+
     Raises:
-        OSError: The file with the display of Chrome's recording cannot be read, so no test can run.
-        DisplayError: That file holds no display.
+        OSError: The file with that display cannot be read, so no test can run.
+        DisplayError: It holds no display, or one that no Machine has.
     """
-    machine = _machine(DISPLAY_FILE)
+    machine = machine_with(loads_display(DISPLAY_FILE.read_text(encoding="utf-8")))
     try:
         return _run_in_page(server, machine, test, seconds, cache)
     except (MittoError, OSError) as error:
