@@ -55,7 +55,8 @@ jobs:
       - run: uv run ruff check
       - run: uv run ruff format --check
       - run: uv run pyright
-      - run: uv run pytest
+      # One of these jobs also has what tools/fonts reads fonts with, which its tests skip without.
+      - run: uv run ${{ matrix.runner == 'ubuntu-latest' && matrix.python == '3.12' && '--group fonts' || '' }} pytest
 
   # Which run's wheels the native jobs can take instead of building and testing them again. For a push that changes
   # nothing but the list of differences of web-platform-tests, the run before it: its wheels passed every test, and only
