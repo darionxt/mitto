@@ -217,7 +217,10 @@ class _Driver:
         return _Place(origin, layout.scale, layout.viewport, _window(ready))
 
     def record(self, case: InputCase, place: _Place) -> list[str]:
-        """Record a case once. Returns what made the recording unfit, or nothing once its files are written."""
+        """Record a case once. Returns what made the recording unfit, or nothing once its files are written.
+
+        What the page posted is kept either way, for an unfit recording as CASE.failed.raw.json.
+        """
         width, height = place.viewport
         self._desktop.move(*physical((width + 30, height / 2), place.origin, place.scale))
         with CaptureServer() as server:
@@ -235,6 +238,11 @@ class _Driver:
                 record = self._record(server, case)
             finally:
                 self._close(process)
+        directory = self._out / INPUT_DIRECTORY
+        raw: dict[str, RecordValue] = {"ready": ready, "steps": dumps_steps(steps), "record": record}
+        # Under this name until it proves fit, so that what made a case unfit can be looked into.
+        unfit = directory / f"{case.name}.failed.raw.json"
+        unfit.write_text(json.dumps(raw, ensure_ascii=False), encoding="utf-8")
         seen = inside(steps, layout.viewport)
         form = input_normal_form(record)
         found = problems(form, seen)
@@ -245,10 +253,8 @@ class _Driver:
         if found:
             return found
         baseline = InputBaseline(case.name, layout.scale, layout.viewport, tuple(seen), form)
-        directory = self._out / INPUT_DIRECTORY
         (directory / f"{case.name}.json").write_text(dumps_input_baseline(baseline), encoding="utf-8")
-        raw: dict[str, RecordValue] = {"ready": ready, "steps": dumps_steps(steps), "record": record}
-        (directory / f"{case.name}.raw.json").write_text(json.dumps(raw, ensure_ascii=False), encoding="utf-8")
+        unfit.replace(directory / f"{case.name}.raw.json")
         return []
 
     def _start(self, server: CaptureServer, case: InputCase) -> subprocess.Popen[bytes]:

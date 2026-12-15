@@ -530,7 +530,7 @@ On the Windows machine, [`tools/capture/input_driver.py`](../tools/capture/input
 - It stops if Windows' settings of the mouse and the keyboard are not Windows' own, which the Persona assumes: a double click within 500 ms and 4 by 4 pixels, a drag from 4 pixels, 3 lines a notch, and the keyboard's delay and speed of repeat. It changes none of them.
 - Keys go as scan codes, which the keyboard layout turns into keys. For the two typing cases only, the driver's process loads a US layout, switches Chrome's window to it and checks that Chrome's thread has it before the first key, and unloads it after the last case, also when the recording stops. It then checks that the session's layouts and the user's settings of them are what they were before, and says so in `result.json`.
 
-It writes `input/CASE.json`, the case's Baseline, `input/CASE.raw.json`, what the page posted with the gesture as sent, and `driver.log`. The raw records hold the machine's own values, such as the window's place on the screen, and stay on it.
+It writes `input/CASE.json`, the case's Baseline, `input/CASE.raw.json`, what the page posted with the gesture as sent, or `input/CASE.failed.raw.json` for a recording it did not take, and `driver.log`. The raw records hold the machine's own values, such as the window's place on the screen, and stay on it.
 
 ### The Normal Form of input
 
