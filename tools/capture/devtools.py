@@ -1,10 +1,12 @@
 """Clicks what the case pages ask to have clicked, in a Chrome that has a debugging port.
 
-A navigation counts as the user's only with a user gesture, and with a gesture Chrome sends Sec-Fetch-User. A script on
-the page has none to give, so the gesture has to come from outside. It goes through the debugging port, and only runs
-the page's own click on the page's own element. Each call with a gesture gives the page a user activation, whatever it
-runs, which lasts for seconds and would count for a navigation that a script of the page starts. So it asks without
-one first, and gives one only to the click.
+A navigation counts as the user's only if the user activated the page first, and then Chrome sends Sec-Fetch-User. A
+script on the page cannot activate it, so the click comes from outside, as input: through the debugging port's Input
+domain, a move of the mouse onto the page's own element, then a press and a release of its left button. Chrome takes
+those as it takes a mouse's, so the page sees the events of a click, the press begins its user activation, and the
+click's default action follows the link or submits the form. Nothing here evaluates with a user gesture, which would
+activate the page with no input at all, and for seconds, so that a navigation that a script of the page starts would
+count as the user's.
 
 It never attaches to a page of a Script Fingerprint, which needs no click, and which a debugger could change.
 """
@@ -14,6 +16,7 @@ import http.client
 import itertools
 import json
 import threading
+from collections.abc import Iterator
 from pathlib import Path
 from types import TracebackType
 from typing import Self, cast
@@ -32,17 +35,28 @@ _STOP_TIMEOUT_SECONDS = 10.0
 _WEB_SCHEMES = ("http://", "https://")
 _SCRIPT_PAGES = f"/{SCRIPT_DIRECTORY}/"
 
-_NEXT = 'document.getElementById("next")'
-_HAS_NEXT = f"(() => {{ const next = {_NEXT}; return Boolean(next && !next.hidden && !next.dataset.clicked); }})()"
-_CLICK_NEXT = f"""
-(() => {{
-  const next = {_NEXT};
-  if (!next || next.hidden || next.dataset.clicked) return false;
+# Takes the page's next element, once it shows, for one click, and says where in the viewport its middle is, after
+# scrolling it into view if it is not.
+_CLAIM_NEXT = """
+(() => {
+  const next = document.getElementById("next");
+  if (!next || next.hidden || next.dataset.clicked) return null;
   next.dataset.clicked = "true";
-  next.click();
-  return true;
-}})()
+  const box = next.getBoundingClientRect();
+  if (box.top < 0 || box.left < 0 || box.bottom > innerHeight || box.right > innerWidth) {
+    next.scrollIntoView({block: "center", inline: "center"});
+  }
+  const shown = next.getBoundingClientRect();
+  return {x: shown.left + shown.width / 2, y: shown.top + shown.height / 2};
+})()
 """
+_LEFT = "left"
+# What the mouse does for one click: move onto the point, then press and release the left button, as a click of one.
+_CLICK_EVENTS = (
+    {"type": "mouseMoved", "button": "none", "buttons": 0},
+    {"type": "mousePressed", "button": _LEFT, "buttons": 1, "clickCount": 1},
+    {"type": "mouseReleased", "button": _LEFT, "buttons": 0, "clickCount": 1},
+)
 
 
 class PageClicker:
@@ -78,8 +92,9 @@ class PageClicker:
         with connect(self._page_socket(), proxy=None, open_timeout=_ANSWER_TIMEOUT_SECONDS) as page:
             calls = itertools.count(1)
             while not self._stopping.is_set():
-                if _evaluate(page, next(calls), _HAS_NEXT, user_gesture=False) is True:
-                    _evaluate(page, next(calls), _CLICK_NEXT, user_gesture=True)
+                point = _evaluate(page, next(calls), _CLAIM_NEXT)
+                if isinstance(point, dict):
+                    _click(page, calls, cast(dict[str, float], point))
                 self._stopping.wait(_POLL_SECONDS)
 
     def _page_socket(self) -> str:
@@ -100,15 +115,25 @@ class PageClicker:
         )
 
 
-def _evaluate(page: ClientConnection, call: int, expression: str, *, user_gesture: bool) -> object:
-    """Evaluate an expression in a page, and return its value, or None if it has none that JSON can hold."""
-    command = {
-        "id": call,
-        "method": "Runtime.evaluate",
-        "params": {"expression": expression, "returnByValue": True, "userGesture": user_gesture},
-    }
-    page.send(json.dumps(command))
+def _click(page: ClientConnection, calls: Iterator[int], point: dict[str, float]) -> None:
+    """Click a point of the viewport with the mouse, as a person does."""
+    for event in _CLICK_EVENTS:
+        _call(page, next(calls), "Input.dispatchMouseEvent", {**event, "x": point["x"], "y": point["y"]})
+
+
+def _evaluate(page: ClientConnection, call: int, expression: str) -> object:
+    """Evaluate an expression in a page, with no user gesture, and return its value, or None if it has none that JSON
+    can hold."""
+    answer = _call(page, call, "Runtime.evaluate", {"expression": expression, "returnByValue": True})
+    result = answer.get("result", {})
+    assert isinstance(result, dict)
+    return cast(dict[str, object], result).get("value")
+
+
+def _call(page: ClientConnection, call: int, method: str, params: dict[str, object]) -> dict[str, object]:
+    """Send a command to a page, and return its answer's result, or nothing if it has none."""
+    page.send(json.dumps({"id": call, "method": method, "params": params}))
     while True:
         answer = json.loads(page.recv(_ANSWER_TIMEOUT_SECONDS))
         if answer.get("id") == call:
-            return answer.get("result", {}).get("result", {}).get("value")
+            return cast(dict[str, object], answer.get("result", {}))
