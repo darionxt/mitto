@@ -21,6 +21,7 @@ from style_generator.model import (
     ValueKeyword,
     check_names,
 )
+from style_generator.shared_parsers import SHARED_LONGHAND_PARSERS, SHARED_SHORTHAND_PARSERS, check_shared_parsers
 
 CSS = Path(__file__).resolve().parents[1] / "native" / "css"
 
@@ -443,11 +444,15 @@ def test_the_shorthands_of_a_longhand_are_in_the_preferred_order() -> None:
 
 def _parsers(unparsed_properties: tuple[str, ...] = ()) -> dict[str, str]:
     longhands = [
+        _property("clip", property_methods=["ParseSingleValue"]),
         _property("color", parse_helper="ConsumeColor"),
         _property("float"),
         _property("margin-top", property_methods=["ParseSingleValue"]),
     ]
-    shorthands = [_property("margin", longhands=["margin-top"], property_methods=["ParseShorthand"])]
+    shorthands = [
+        _property("border", longhands=["clip"], property_methods=["ParseShorthand"]),
+        _property("margin", longhands=["margin-top"], property_methods=["ParseShorthand"]),
+    ]
     return parse_writer.write(_model(longhands, shorthands, unparsed_properties))
 
 
@@ -455,42 +460,51 @@ def test_each_property_with_a_parser_is_called_by_its_id() -> None:
     files = _parsers()
     header, table = files["css_property_parsers.h"], files["css_property_parsing_table.cc"]
 
-    assert "scoped_refptr<const CssValue> ParseMarginTop(" in header
-    assert "bool ParseMargin(bool important," in header
-    # One helper parses every color, and the keyword fast path all of `float`.
+    assert "scoped_refptr<const CssValue> ParseClip(" in header
+    assert "bool ParseBorder(bool important," in header
+    # One helper parses every color and another each margin, and the keyword fast path all of `float`.
     assert "ParseColor" not in header
+    assert "ParseMargin" not in header
     assert "Float" not in header + table
     assert (
+        "    case CssPropertyId::kClip:\n"
+        "      return css_property_parsers::ParseClip(stream, context, local_context);\n"
         "    case CssPropertyId::kColor:\n"
         "      return css_parsing_utils::ConsumeColor(stream, context, local_context);\n"
         "    case CssPropertyId::kMarginTop:\n"
-        "      return css_property_parsers::ParseMarginTop(stream, context, local_context);\n"
+        "      return css_parsing_utils::ConsumeMargin(stream, context, local_context);\n"
         "    default:\n"
         "      return nullptr;\n"
     ) in table
     assert (
+        "    case CssPropertyId::kBorder:\n"
+        "      return css_property_parsers::ParseBorder(important, stream, context, local_context, properties);\n"
         "    case CssPropertyId::kMargin:\n"
-        "      return css_property_parsers::ParseMargin(important, stream, context, local_context, properties);\n"
+        "      return css_parsing_utils::ConsumeShorthandVia4Longhands("
     ) in table
 
 
 def test_a_known_gap_has_no_parser() -> None:
-    files = _parsers(("color", "margin"))
+    files = _parsers(("border", "color", "margin"))
 
-    assert "ParseMargin(" not in files["css_property_parsers.h"]
-    assert "ConsumeColor" not in files["css_property_parsing_table.cc"]
-    assert "ParseMarginTop(" in files["css_property_parsers.h"]
-    assert (
-        "bool IsPropertyUnparsed(CssPropertyId property_id) {\n"
+    assert "ParseBorder(" not in files["css_property_parsers.h"]
+    assert "ParseClip(" in files["css_property_parsers.h"]
+    table = files["css_property_parsing_table.cc"]
+    parsing, unparsed = table.split("bool IsPropertyUnparsed(")
+    assert not re.search(r"k(Border|Color|Margin)\b", parsing)
+    assert "kMarginTop" in parsing
+    assert unparsed.startswith(
+        "CssPropertyId property_id) {\n"
         "  switch (property_id) {\n"
         "    case CssPropertyId::kColor:\n"
+        "    case CssPropertyId::kBorder:\n"
         "    case CssPropertyId::kMargin:\n"
         "      return true;\n"
         "    default:\n"
         "      return false;\n"
         "  }\n"
         "}\n"
-    ) in files["css_property_parsing_table.cc"]
+    )
 
 
 def test_no_property_is_a_known_gap_once_each_has_its_parser() -> None:
@@ -510,6 +524,35 @@ def test_no_property_is_a_known_gap_once_each_has_its_parser() -> None:
 def test_a_known_gap_that_names_no_parser_is_refused(unparsed: tuple[str, ...], message: str) -> None:
     with pytest.raises(UnhandledError, match=message):
         _parsers(unparsed)
+
+
+def _shared_parser_properties() -> list[SimpleNamespace]:
+    longhands = [_property(name, property_methods=["ParseSingleValue"]) for name in SHARED_LONGHAND_PARSERS]
+    shorthands = [
+        _property(name, longhands=["x"], property_methods=["ParseShorthand"]) for name in SHARED_SHORTHAND_PARSERS
+    ]
+    return longhands + shorthands
+
+
+def test_each_shared_parser_stands_for_one_of_blinks() -> None:
+    check_shared_parsers(_shared_parser_properties())
+
+
+@pytest.mark.parametrize(
+    ("name", "changes"),
+    [
+        ("margin-top", {"property_methods": []}),
+        ("margin-top", {"parse_helper": "ConsumeMargin"}),
+        ("margin-top", {"longhands": ["x"]}),
+        ("margin", {"longhands": []}),
+    ],
+)
+def test_a_shared_parser_that_blink_no_longer_has_is_refused(name: str, changes: dict[str, Any]) -> None:
+    properties = _shared_parser_properties()
+    vars(next(item for item in properties if item.name.original == name)).update(changes)
+
+    with pytest.raises(UnhandledError, match=f"shared_parsers.py names {name}, for which Blink has no such parser"):
+        check_shared_parsers(properties)
 
 
 def test_the_keyword_fast_path_lists_the_same_properties_twice() -> None:

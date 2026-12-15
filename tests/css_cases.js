@@ -75,6 +75,103 @@
     declaration(property, value);
   }
 
+  // Sizes, boxes and colors, and the math functions in them.
+  // None has random() in min(), round() or the like: Chrome 157 crashes as it
+  // simplifies "min(random(1px, 2px), 3px)", which the Runtime parses.
+  for (const [property, values] of [
+    ["width", [
+      "1px", "+1.5E1Px", "1", "0", "-1px", "1%", "-0%", "1q", "1deg", "1px 1px", "1px!important", "calc(1px)",
+      "calc(-1px)", "calc(1)", "calc(0)", "calc()", "calc(1px", "calc(1px+1px)", "calc(1px + 1px)", "calc(1px +1px)",
+      "calc(1px * 2)", "calc(1px * 1px)", "calc(1px / 2)", "calc(1px / 0)", "calc(2 / 1px)", "calc(1px * 1px / 1px)",
+      "calc(1px + 1)", "calc(1px + 1%)", "calc(1px + 1deg)", "calc((1px))", "calc([1px])", "calc(1px * e)",
+      "calc(1px * infinity)", "calc(NaN * 1px)", "calc(1px * -INFINITY)", "-webkit-calc(1px)", "-moz-calc(1px)",
+      "calc (1px)", "min(1px, 2%)", "min()", "max(1px)", "max(1px,)", "clamp(1px, 2px, 3px)", "clamp(none, 2px, none)",
+      "clamp(1px, none, 3px)", "clamp(1px, 2px)", "round(1px, 2px)", "round(up, 1px, 2px)", "round(1px)", "round(1)",
+      "round(line-width, 1px, 2px)", "mod(5px, 2px)", "rem(5px, 2)", "abs(-1px)", "sign(-1px)",
+      "calc(1px * sign(-1px))", "hypot(3px, 4px)", "calc(1px * sin(1))", "calc(1px * sin(1deg))",
+      "calc(1px * sin(1px))", "calc(1px * atan2(1, 2))", "calc(1px * pow(2, 3))", "calc(1px * pow(2px, 3))",
+      "calc(1px * sqrt(4))", "calc(1px * log(8, 2))", "calc(1px * exp(1))", "progress(1, 2, 3)",
+      "calc(1px * progress(1px, 2px, 3px))", "calc(1px * progress(1px, 2px, 3))", "calc(1px * sibling-index())",
+      "calc(1px * sibling-count(x))", "random(1px, 2px)", "random(--a, 1px, 2px)", "random(element-shared, 1px, 2px)",
+      "random(fixed 0.5, 1px, 2px)", "random(fixed 1, 1px, 2px)", "random(1px, 2)",
+      "auto", "none", "stretch", "fit-content", "fit-content(1px)", "min-content", "-webkit-fill-available",
+      "intrinsic", "content", "calc-size(auto, size)", "calc-size(auto, size * 2)", "calc-size(auto, size, 3)",
+      "calc-size(any, 1px)", "calc-size(any, size)", "calc-size(1px, size + 1%)",
+      "calc-size(calc-size(auto, size), size)", "calc-size(auto, 1)", "anchor-size(width)",
+      "anchor-size(--a width, 1px)", "anchor-size(--a block)", "anchor(top)", "calc(1px * (1 + 1))",
+    ]],
+    ["max-width", ["none", "auto", "1px"]],
+    ["min-width", ["none", "auto", "-1px"]],
+    ["top", [
+      "anchor(top)", "anchor(--a bottom, 1px)", "anchor(50%)", "anchor(left)", "anchor-size(width)", "-1px", "auto",
+    ]],
+    ["margin", ["1px 2px 3px 4px", "1px 2px 3px 4px 5px", "auto -1px", "1px, 2px", "inherit 1px", "1px !important"]],
+    ["margin-trim", [
+      "none", "block", "block inline", "block-start inline-end", "block !important", "block block", "auto",
+    ]],
+    ["padding", ["1px 2%", "-1px", "auto", "calc(-1px)"]],
+    ["inset", ["1px", "1px auto 2%", "anchor(top)"]],
+    ["border", [
+      "1px solid red", "red 1px solid", "solid", "thin", "1px 1px", "solid, red", "1px solid red !important",
+      "1px/solid", "none", "1px solid red x", "calc(1px) solid", "1% solid", "initial solid", "currentcolor",
+    ]],
+    ["border-radius", [
+      "1px", "1px 2px / 3px", "1px / ", "1px 2px 3px 4px / 1% 2% 3% 4%", "1px 2px 3px 4px 5px", "-1px",
+    ]],
+    ["border-top-left-radius", ["1px 2px", "1px / 2px", "1px 2px 3px"]],
+    ["-webkit-border-radius", ["1px 2px", "1px / 2px"]],
+    ["border-spacing", ["1px 2px", "1%", "1px 2px 3px"]],
+    ["corner-shape", [
+      "round", "superellipse(2)", "superellipse(infinity)", "superellipse(-infinity)", "superellipse()",
+      "round bevel notch scoop",
+    ]],
+    ["overflow", ["hidden", "hidden scroll", "hidden scroll auto", "overlay", "clip visible"]],
+    ["overflow-clip-margin", [
+      "1px", "0", "calc(1px)", "-1px", "content-box", "content-box 1px", "1px border-box", "1px 1px",
+    ]],
+    ["display", [
+      "block flow", "flow block", "inline flow-root", "list-item block", "flow list-item block", "ruby inline",
+      "run-in", "math", "block math", "block block", "table-cell flow", "-webkit-box", "-ms-flexbox", "grid-lanes",
+      "inline flow-root list-item",
+    ]],
+    ["aspect-ratio", [
+      "1", "1 / 2", "1/2 auto", "auto 1/2", "auto", "auto auto", "1 /", "-1", "0/0", "calc(1 + 1) / 2",
+    ]],
+    ["opacity", ["1", "50%", "-1", "calc(1 + 50%)", "calc(50%)", "1px", "sign(1px)"]],
+    ["color", [
+      "red", "RED", "#123", "#1234", "#12345", "#123456", "#12345678", "#ggg", "123", "rgb(1,2,3)", "rgb(1 2 3)",
+      "rgb(1, 2 3)", "rgb(1,2,3,.5)", "rgb(1 2 3 / 50%)", "rgb(1 2 3, .5)", "rgb(1%,2%,3%)", "rgb(1%,2,3)",
+      "rgb(1% 2 3)", "rgb(none 2 3)", "rgb(none,2,3)", "rgb(1 2)", "rgb(1 2 3 4)", "rgb()", "rgba(1 2 3)",
+      "hsl(1 2% 3%)", "hsl(1deg, 2%, 3%)", "hsl(1, 2, 3)", "hsl(1 2 3)", "hsl(1px 2 3)", "hwb(1 2% 3%)",
+      "hwb(1, 2%, 3%)", "lab(1 2 3)", "lab(1%, 2, 3)", "lch(1 2 3deg)", "oklab(none none none)", "oklch(1 2 3 / none)",
+      "color(srgb 1 1 1)", "color(srgb 1 1)", "color(srgb 1, 1, 1)", "color(SRGB-linear 1 1 1)",
+      "color(display-p3 1 1 1 / 1)", "color(rec2100-pq 1 1 1)", "color(xyz 1 1 1)", "color(--a 1 1 1)",
+      "color(unknown 1 1 1)", "color(srgb calc(infinity * 1%) 0 0)", "rgb(calc(1 + 1) 2 3)", "rgb(calc(1px) 2 3)",
+      "rgb(from red r g b)", "rgb(from red r g b / alpha)", "rgb(from red r, g, b)", "rgb(from red h g b)",
+      "rgb(from red calc(r + 1) g b)", "rgb(from red calc(r + 1px) g b)", "rgb(from currentcolor r g b)",
+      "hsl(from red h s l)", "lch(from red l c h)", "color(from red srgb r g b)", "color(from red xyz x y z)",
+      "color(from red xyz r g b)", "color-mix(in srgb, red, blue)", "color-mix(in srgb, red 10%, blue)",
+      "color-mix(in srgb, 10% red, blue 20%)", "color-mix(in srgb, red 0%, blue 0%)",
+      "color-mix(in srgb, red 101%, blue)", "color-mix(in srgb, red -1%, blue)", "color-mix(red, blue)",
+      "color-mix(in hsl shorter hue, red, blue)", "color-mix(in hsl unknown hue, red, blue)",
+      "color-mix(in srgb shorter hue, red, blue)", "color-mix(in srgb, red)", "color-mix(in srgb, red, blue, green)",
+      "color-mix(in srgb, red calc(10%), blue)", "color-mix(in srgb, color-mix(in srgb, red, blue), red)",
+      "contrast-color(red)", "light-dark(red, blue)", "light-dark(red)", "light-dark(red, url(a))",
+      "alpha(from red / 0.5)", "alpha(from red)", "alpha(red / 1)", "currentColor", "transparent", "Canvas",
+      "ActiveText", "-webkit-link", "-webkit-text", "-internal-light-dark(red, blue)", "auto", "invert",
+      "device-cmyk(1 1 1 1)", "attr(a type(<color>))",
+    ]],
+    ["accent-color", ["auto", "red"]],
+    ["caret-color", ["auto", "red"]],
+    ["outline-color", ["auto", "invert", "red"]],
+    ["background-color", ["red", "auto", "#12"]],
+    ["z-index", ["1", "1.5", "auto", "calc(1.5)", "calc(1px)", "-1", "1e3", "sibling-index()"]],
+  ]) {
+    for (const value of values) {
+      declaration(property, value);
+    }
+  }
+
   // A condition.
   for (const text of [
     "", " ", "(", ")", "()", "float", "float: left", "float:left", " float : left ", "float: left;", "float: no",
@@ -137,6 +234,11 @@
   for (const text of [
     "not (},]{[{width < 1px)", "(min-,   }}{{width: 1px)", "not (width} ][< 1{]px)", "(](aspect-ratio: 1 / 2), ][(grid)",
     "(wi}][{dth: 1px", "screen and (](min-width: 1px), pri{[nt",
+    // A math function in a feature's value.
+    "(min-width: calc(1px + 1em))", "(min-width: calc(1px * 2))", "(min-width: round(up, 1px, 2px))",
+    "(min-width: calc(1%))", "(min-width: calc(1px + 1%))", "(min-width: hypot(3px, 4px))",
+    "(aspect-ratio: calc(1 + 1) / 2)", "(min-resolution: calc(1dppx * 2))", "(min-width: calc(1px * sign(1em)))",
+    "(min-width: calc(1px * sibling-index()))", "(min-width: random(1px, 2px))",
   ]) {
     run(`matchMedia(${JSON.stringify(text)}).media`, () => matchMedia(text).media);
   }
