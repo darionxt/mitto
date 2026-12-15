@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from tools.capture.probe import RecordValue, dumps_record, read_record
+from tools.capture.probe import FORMAT, STYLE, TEXT, RecordValue, dumps_record, read_record
 from tools.capture.script_delta import dumps_script_delta, read_script_delta, with_script_delta
 from tools.capture.script_normal_form import (
     CROSS_SITE_HOST_PLACEHOLDER,
@@ -21,11 +21,13 @@ from tools.capture.script_normal_form import (
     RUN_PLACEHOLDER,
     RUN_PLACES,
     SAME_SITE_HOST_PLACEHOLDER,
+    SNAPPED_WIDTHS,
     TIME_ZONE_OFFSETS,
     WORKER_MACHINE_PLACES,
     Computed,
     Getter,
     Place,
+    Styled,
     dumps_script_raw_record,
     machine_values,
     machine_values_shown,
@@ -36,6 +38,7 @@ from tools.capture.script_page import SCRIPT_DIRECTORY, SCRIPT_RUNS, TOP_LEVEL_P
 from tools.parity import BASELINES_DIRECTORY, load_baselines
 
 _PAGE_URL = "https://capture.test:8448/script/page"
+_STYLE_KEY = f"{STYLE}<div>, where nothing is rendered"
 
 
 def record_of(values: dict[Place, RecordValue], *, kept: bool = True) -> dict[str, RecordValue]:
@@ -47,6 +50,13 @@ def record_of(values: dict[Place, RecordValue], *, kept: bool = True) -> dict[st
         if isinstance(place, Getter):
             assert place.name is not None
             getters[place.path].append([place.name, value])
+            continue
+        if isinstance(place, Styled):
+            style = computed.setdefault(_STYLE_KEY, {"value": {}})
+            assert isinstance(style, dict)
+            properties = style["value"]
+            assert isinstance(properties, dict)
+            properties[place.name] = value
             continue
         if not place.keys:
             computed[place.key] = {"value": value}
@@ -66,7 +76,10 @@ def record_of(values: dict[Place, RecordValue], *, kept: bool = True) -> dict[st
         objects.append({"path": path, "kind": "instance", "get": items})
     if kept:
         computed["Number: toLocaleString() of 1234567.891"] = {"value": "1,234,567.891"}
-    return {"format": 1, "objects": objects, "values": computed, "reports": []}
+        style = computed.get(_STYLE_KEY)
+        if isinstance(style, dict) and isinstance(style["value"], dict):
+            style["value"]["color"] = "rgb(0, 0, 0)"
+    return {"format": FORMAT, "objects": objects, "values": computed, "reports": []}
 
 
 def machine_record(seed: int) -> dict[str, RecordValue]:
@@ -205,6 +218,7 @@ def test_a_place_is_written_as_where_it_is_in_the_record() -> None:
     assert str(Getter("screen.orientation", "type")) == "screen.orientation.type"
     assert str(Getter("performance.timing", None)) == "performance.timing"
     assert str(Computed(DATE_STRINGS, ("winter", "toString"))) == f'{DATE_STRINGS}["winter"]["toString"]'
+    assert str(Styled("outline-width")) == 'getComputedStyle(): ...["outline-width"]'
 
 
 # The page's origin
@@ -325,7 +339,10 @@ def test_a_frame_keeps_its_own_viewport_and_hides_the_rest_of_the_machine() -> N
 
 
 def test_a_worker_has_the_processors_the_memory_the_network_windows_and_the_time_zone_of_the_machine() -> None:
-    paths = {place.path if isinstance(place, Getter) else place.key for place in WORKER_MACHINE_PLACES}
+    paths = {
+        place.path if isinstance(place, Getter) else place.key if isinstance(place, Computed) else place.name
+        for place in WORKER_MACHINE_PLACES
+    }
 
     assert paths == {
         "navigator",
@@ -338,6 +355,50 @@ def test_a_worker_has_the_processors_the_memory_the_network_windows_and_the_time
     }
     assert set(WORKER_MACHINE_PLACES) < set(MACHINE_PLACES)
     assert Getter("navigator", "maxTouchPoints") not in WORKER_MACHINE_PLACES
+
+
+# The style that the fourth step read
+
+
+def test_a_snapped_width_is_machine_in_each_style_and_the_rest_of_each_style_stays() -> None:
+    order = f"{STYLE}the properties in order"
+    hr = f"{STYLE}<hr>, where it differs from <div>"
+    record = record_of({Styled("border-top-width"): "1.6px", Styled("outline-width"): "2.4px"})
+    values = record["values"]
+    assert isinstance(values, dict)
+    values[order] = {"value": ["border-top-width", "color"]}
+    values[hr] = {"value": {"border-top-width": "0.8px", "color": "rgb(128, 128, 128)"}}
+    values["CSS.supports(): x"] = {"value": {"border-top-width": "1.6px"}}
+
+    form = script_normal_form(record, _PAGE_URL)
+
+    form_values = form["values"]
+    assert isinstance(form_values, dict)
+    assert form_values[_STYLE_KEY] == {
+        "value": {"border-top-width": "<machine>", "outline-width": "<machine>", "color": "rgb(0, 0, 0)"}
+    }
+    assert form_values[hr] == {"value": {"border-top-width": "<machine>", "color": "rgb(128, 128, 128)"}}
+    assert form_values[order] == values[order]
+    assert form_values["CSS.supports(): x"] == values["CSS.supports(): x"]
+
+
+def test_a_frame_hides_the_snapped_widths_and_a_worker_has_no_style() -> None:
+    styled = {place for place in MACHINE_PLACES if isinstance(place, Styled)}
+
+    assert {place.name for place in styled} == set(SNAPPED_WIDTHS)
+    assert styled <= set(FRAME_MACHINE_PLACES)
+    assert not styled & set(WORKER_MACHINE_PLACES)
+
+
+def test_a_width_of_text_is_not_looked_in_for_a_number_of_the_machine() -> None:
+    raw = record_of({Getter("navigator.connection", "rtt"): 100})
+    form = script_normal_form(raw, _PAGE_URL)
+    values = form["values"]
+    assert isinstance(values, dict)
+    values[f"{TEXT}the widths in device pixels in serif"] = {"value": {"16": [100, 107.203125]}}
+    values["matchMedia(): x"] = {"value": 100}
+
+    assert machine_values_shown(raw, form) == (1, ['values["matchMedia(): x"]["value"]'])
 
 
 def test_each_run_hides_the_places_of_the_machine_where_its_probe_runs() -> None:
