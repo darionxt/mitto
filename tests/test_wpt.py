@@ -732,6 +732,35 @@ def test_a_page_left_hanging_gives_the_next_test_a_new_chrome(
     assert [result.harness for result in recording.results] == ["OK", "OK", "OK"]
 
 
+def test_a_new_chrome_opens_at_its_window_s_tile_and_keeps_the_seed_s_preferences(
+    scripted_chrome: type[ScriptedChrome], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Anywhere else, its first window might cover another window's test.
+    saved = {"browser": {"window_placement": {"left": 10, "maximized": True, "work_area_right": 1920}}, "other": 1}
+
+    def seeded(executable: Path, directory: Path) -> str:
+        (directory / "Default").mkdir(parents=True)
+        (directory / "Local State").write_text("{}", encoding="utf-8")
+        (directory / "Default" / "Preferences").write_text(json.dumps(saved), encoding="utf-8")
+        return "seed"
+
+    monkeypatch.setattr(wpt_chrome, "wait_for_seed", seeded)
+    scripted_chrome.script = {"a.html": [ChromeError("Chrome ended")]}
+
+    record(Path("chrome"), tmp_path, [("a.html", 1)], 1)
+
+    def preferences(name: str) -> object:
+        return json.loads((tmp_path / name / "Default" / "Preferences").read_text(encoding="utf-8"))
+
+    (tile,) = cascade(Tile(*DISPLAY.work_area), 816, 700, 1)
+    place = {"left": tile.left, "top": tile.top, "right": tile.left + 816, "bottom": tile.top + 700}
+    assert preferences("1") == saved
+    assert preferences("1-2") == {
+        "browser": {"window_placement": {**place, "maximized": False, "work_area_right": 1920}},
+        "other": 1,
+    }
+
+
 def test_the_last_test_that_leaves_its_page_hanging_gives_no_new_chrome(
     scripted_chrome: type[ScriptedChrome], tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

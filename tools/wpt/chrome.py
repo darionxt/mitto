@@ -140,6 +140,22 @@ class Tile:
     height: int
 
 
+def _save_window_place(user_data_directory: Path, tile: Tile) -> None:
+    """Have Chrome open its first window at a tile, as if it had last closed one there."""
+    file = user_data_directory / "Default" / "Preferences"
+    preferences = cast(dict[str, Any], json.loads(file.read_text(encoding="utf-8"))) if file.exists() else {}
+    place = preferences.setdefault("browser", {}).setdefault("window_placement", {})
+    place |= {
+        "left": tile.left,
+        "top": tile.top,
+        "right": tile.left + tile.width,
+        "bottom": tile.top + tile.height,
+        "maximized": False,
+    }
+    file.parent.mkdir(exist_ok=True)
+    file.write_text(json.dumps(preferences), encoding="utf-8")
+
+
 class _Connection:
     """A connection to a browser's debugging port: its commands, one at a time, and the events between them."""
 
@@ -421,6 +437,9 @@ class _Window:
         number = self._index + 1
         copy = self._directory / (str(number) if self._starts == 1 else f"{number}-{self._starts}")
         shutil.copytree(self._directory / "seed", copy, ignore=_NOT_COPIED)
+        if self._tile is not None:
+            # The other windows are at their tests then, so even its first window must leave each of them its corner.
+            _save_window_place(copy, self._tile)
         return Chrome(self._executable, copy, port=DEBUGGING_PORT + self._index)
 
     def put_at(self, tile: Tile) -> None:
