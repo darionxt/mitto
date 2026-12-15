@@ -62,6 +62,15 @@ _RECORDING_FLAGS = (
 )
 """What a start at a case page adds: the server's certificate and names, and no proxy."""
 
+_SETTINGS = "chrome://settings/"
+_SEND = "(await import('chrome://resources/js/cr.js')).sendWithPromise"
+_START_CLEARING = f"(async () => {{ await {_SEND}('initializeClearBrowsingData'); return true; }})()"
+_CLEAR_SITE_DATA = (
+    f"(async () => {{ await {_SEND}('clearBrowsingData', ['browser.clear_data.cookies'], 4); return true; }})()"
+)
+"""What the settings page asks of Chrome to delete the cookies and other data of every site, of all time, as its "Delete
+browsing data" does. The debugging port clears only one site's data at a time, from Chrome 158 on."""
+
 _NOT_COPIED = shutil.ignore_patterns("Singleton*", "lockfile", "DevToolsActivePort")
 """What a running Chrome leaves in its user data directory that a copy must not take."""
 
@@ -227,6 +236,7 @@ class Chrome:
         """
         self._executable = executable
         self._port = port
+        self._recording = recording
         self._flags = [
             f"--user-data-dir={user_data_directory}",
             *_COMMON_FLAGS,
@@ -249,6 +259,10 @@ class Chrome:
             with self._connection() as browser:
                 self.version = str(browser.call("Browser.getVersion")["product"])
                 self._first_page = _wait_for_page(browser)
+                if self._recording:
+                    settings = _attach(browser, self._first_page)
+                    browser.call("Page.navigate", session=settings, url=_SETTINGS)
+                    _ask_settings(browser, settings, _START_CLEARING)
         except BaseException:
             self._process.kill()
             self._process.wait()
@@ -321,13 +335,7 @@ class Chrome:
                 with contextlib.suppress(_RefusedError):
                     browser.call("Target.closeTarget", targetId=page)
             time.sleep(_POLL_SECONDS)
-        # No URL has the origin "*", which Chrome takes to mean every site.
-        browser.call(
-            "Storage.clearDataForOrigin",
-            session=_attach(browser, self._first_page),
-            origin="*",
-            storageTypes="all",
-        )
+        _ask_settings(browser, _attach(browser, self._first_page), _CLEAR_SITE_DATA)
 
     def probe(self) -> tuple[Display, tuple[int, int]]:
         """Open a window with a test's contents, and return what its page sees of the display, and the window's size
@@ -653,6 +661,16 @@ def _wait_for_page(browser: _Connection) -> str:
             raise ChromeError("Chrome opened no window")
         time.sleep(_POLL_SECONDS)
     return pages[0]
+
+
+def _ask_settings(browser: _Connection, session: str, script: str) -> None:
+    """Run a script in the settings page that a Chrome's first window shows, and wait for Chrome's answer.
+
+    Raises:
+        ChromeError: The script failed.
+    """
+    if _value(browser, session, script, awaitPromise=True) is not True:
+        raise ChromeError(f"Chrome's settings page did not run {script}")
 
 
 def _wait_for_request(browser: _Connection, target: str) -> str | None:

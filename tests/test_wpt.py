@@ -726,6 +726,7 @@ class ScriptedBrowser:
     def __init__(self, *pages: str) -> None:
         self.pages = list(pages)
         self.calls: list[str] = []
+        self.clears = True
 
     def call(self, method: str, **params: Any) -> dict[str, Any]:
         match method:
@@ -744,8 +745,9 @@ class ScriptedBrowser:
             case "Target.attachToTarget":
                 return {"sessionId": params["targetId"]}
             case _:
-                self.calls.append(f"{method} {params['session']} {params['origin']} {params['storageTypes']}")
-                return {}
+                assert "'clearBrowsingData', ['browser.clear_data.cookies']" in params["expression"]
+                self.calls.append(f"clear {params['session']}")
+                return {"result": {"value": True} if self.clears else {}}
 
 
 def test_a_test_starts_with_nothing_that_an_earlier_one_left(tmp_path: Path) -> None:
@@ -756,7 +758,17 @@ def test_a_test_starts_with_nothing_that_an_earlier_one_left(tmp_path: Path) -> 
     chrome._forget_tests(browser)  # pyright: ignore[reportPrivateUsage, reportArgumentType]
 
     assert browser.pages == ["first"]
-    assert browser.calls == ["close popup", "Storage.clearDataForOrigin first * all"]
+    assert browser.calls == ["close popup", "clear first"]
+
+
+def test_chrome_not_clearing_site_data_fails_the_next_test(tmp_path: Path) -> None:
+    chrome = wpt_chrome.Chrome(Path("chrome"), tmp_path)
+    chrome._first_page = "first"  # pyright: ignore[reportPrivateUsage]
+    browser = ScriptedBrowser("first")
+    browser.clears = False
+
+    with pytest.raises(wpt_chrome.ChromeError, match="settings page did not run"):
+        chrome._forget_tests(browser)  # pyright: ignore[reportPrivateUsage, reportArgumentType]
 
 
 def test_a_window_that_stays_open_fails_the_next_test(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
