@@ -110,6 +110,7 @@ This builds six targets from [`native/`](../native), about 4,200 steps in all:
 - `mitto_core_test`, a small C program that drives a request through the C API, the way an outside caller does, and prints the result. Its scenarios of Pages need the Page program beside the library ([runtime.md](runtime.md#tests)).
 - `html_tokenizer_test`, which runs html5lib's tokenizer tests against the **Runtime**'s HTML tokenizer in [`native/html`](../native/html). The library does not link the tokenizer: a **Page** runs in a process of its own ([ADR-0009](adr/0009-a-process-for-each-page.md)). See [The HTML tokenizer's tests](#the-html-tokenizers-tests).
 - `media_query_test`, which runs the cases of Blink's own media query tests against the Runtime's CSS tokenizer, media query parser and evaluator in [`native/css`](../native/css), which the library does not link either. See [The media query tests](#the-media-query-tests).
+- `css_parser_test`, which runs cases of Blink's own tests of its CSS parser against the one in `native/css`. See [The CSS parser's tests](#the-css-parsers-tests).
 - `content_security_policy_test`, which runs the cases of the network service's own Content-Security-Policy tests against the parser and matching that the library and the Page share. See [The Content-Security-Policy tests](#the-content-security-policy-tests).
 - `orb_test`, which runs the cases of the network service's own Opaque Response Blocking tests against the library's port of it. See [The Opaque Response Blocking tests](#the-opaque-response-blocking-tests).
 
@@ -154,6 +155,16 @@ out/mitto/media_query_test
 ```
 
 It prints each case that fails, with what it expected and what it got, and fails if any does. For Chromium 157.0.8103.39 all 712 cases pass. The release routine's [comparison of two releases](#compare-two-releases) shows when Blink changes those tests or the files that `native/css` ports, and their tables are copied again then. The build job of each Host in CI runs it, and the `asan` and `ubsan` builds of the sanitizer workflow run it too.
+
+### The CSS parser's tests
+
+`css_parser_test` holds the tests that Blink has of the files that `native/css` ports, as the Engine Release has them, as far as the Runtime has what they test: the tokenizer and its token stream, CSS values and their serialization, sets of declarations, custom properties, `@supports` conditions, and the declarations of a style attribute. They are in [`native/test/css`](../native/test/css), a file for each of Blink's, on a small stand-in for GoogleTest in [`native/test/unit_test.h`](../native/test/unit_test.h), so that only the fuzz build reads `//testing`. A test that uses a property whose parser is a Known Gap ([runtime.md](runtime.md#css-values-and-declarations)) is there with another property, or not at all until the gap closes, and says so. It needs no files:
+
+```bash
+out/mitto/css_parser_test
+```
+
+It prints each check that fails, with what it expected and what it got, and fails if any does. With an argument it runs only the tests whose name holds it, such as `css_parser_test CssTokenizer`, and fails if there is none. The build job of each Host in CI runs it, and the `asan` and `ubsan` builds of the sanitizer workflow run it too.
 
 ### The Content-Security-Policy tests
 
