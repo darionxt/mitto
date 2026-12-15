@@ -118,20 +118,6 @@ scoped_refptr<const CssPropertyValueSet> ParseInlineStyleDeclaration(
   return parser.TakePropertyValueSet();
 }
 
-bool ParseCssDeclarationList(MutableCssPropertyValueSet& declaration,
-                             std::u16string_view string,
-                             const CssParserContext& context) {
-  CssParserImpl parser(&context);
-  CssTokenStream stream(string);
-  parser.ConsumeBlockContents(stream,
-                              CssDeclarationHolderForMode(declaration.mode()));
-  if (parser.ParsedProperties().empty()) {
-    return false;
-  }
-  declaration.AddParsedProperties(parser.TakeFilteredProperties());
-  return true;
-}
-
 bool ParseCssSupportsCondition(std::u16string_view condition,
                                const CssParserContext& context) {
   // As if it stood in parentheses:

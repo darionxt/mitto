@@ -58,10 +58,8 @@ class CssParserImpl {
   std::vector<CssPropertyValue>& ParsedProperties() {
     return parsed_properties_;
   }
-  // What they parsed, with the important declarations last and only the last of
-  // each property's.
-  std::vector<CssPropertyValue> TakeFilteredProperties();
-  // The same as a set, in the context's mode.
+  // What they parsed as a set in the context's mode, with the important
+  // declarations last and only the last of each property's.
   scoped_refptr<const CssPropertyValueSet> TakePropertyValueSet();
 
  private:

@@ -86,13 +86,8 @@ class CssPropertyValueSet : public base::RefCounted<CssPropertyValueSet> {
 
   // The value of a declaration for `name` itself, or null.
   const CssValue* GetPropertyCssValue(const CssPropertyName& name) const;
-  // Whether the property is there and important, or for a shorthand, whether
-  // all of its longhands are.
-  bool PropertyIsImportant(const CssPropertyName& name,
-                           const bindings::RuntimeFeatureSet& features) const;
   // The shorthand whose value set the property, or kInvalid.
   CssPropertyId GetPropertyShorthand(CssPropertyId id) const;
-  bool IsPropertyImplicit(CssPropertyId id) const;
 
   scoped_refptr<MutableCssPropertyValueSet> MutableCopy() const;
 
@@ -133,16 +128,6 @@ class MutableCssPropertyValueSet final : public CssPropertyValueSet {
   // margin-left after margin-inline-start, as the later one wins.
   SetResult SetLonghandProperty(CssPropertyValue property);
   SetResult AddParsedProperties(base::span<const CssPropertyValue> properties);
-  // As SetLonghandProperty(), unless the one that is there is important and
-  // `property` is not. Returns whether it set it.
-  bool AddRespectingCascade(const CssPropertyValue& property,
-                            const bindings::RuntimeFeatureSet& features);
-  // Sets each longhand of a shorthand to `value`, or the property itself.
-  // `name` is not white-space, which no one value suits.
-  void SetProperty(const CssPropertyName& name,
-                   scoped_refptr<const CssValue> value,
-                   bool important,
-                   const bindings::RuntimeFeatureSet& features);
   void MergeAndOverrideOnConflict(const CssPropertyValueSet& other);
 
   // Removes the property, or the longhands of a shorthand. Returns whether one
@@ -152,7 +137,6 @@ class MutableCssPropertyValueSet final : public CssPropertyValueSet {
                       const bindings::RuntimeFeatureSet& features,
                       std::u16string* return_text = nullptr);
   bool RemovePropertiesInSet(base::span<const CssPropertyId> ids);
-  void Clear();
 
  private:
   ~MutableCssPropertyValueSet() override;

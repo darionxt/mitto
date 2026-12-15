@@ -193,10 +193,6 @@ bool CssParserImpl::ConsumeSupportsDeclaration(CssTokenStream& stream) {
   return result;
 }
 
-std::vector<CssPropertyValue> CssParserImpl::TakeFilteredProperties() {
-  return FilterProperties(std::exchange(parsed_properties_, {}));
-}
-
 scoped_refptr<const CssPropertyValueSet> CssParserImpl::TakePropertyValueSet() {
   std::vector<CssPropertyValue> properties =
       std::exchange(parsed_properties_, {});

@@ -53,11 +53,6 @@ MutableCssPropertyValueSet::SetResult ParseCssValueForCustomProperty(
 scoped_refptr<const CssPropertyValueSet> ParseInlineStyleDeclaration(
     std::u16string_view string,
     const CssParserContext& context);
-// Adds the declarations in `string` to `declaration`, and returns whether
-// there were any.
-bool ParseCssDeclarationList(MutableCssPropertyValueSet& declaration,
-                             std::u16string_view string,
-                             const CssParserContext& context);
 
 // Whether `condition`, as @supports takes one but that a declaration needs no
 // parentheses around it, is true: CSS.supports() with one argument.

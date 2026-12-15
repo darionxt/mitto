@@ -100,32 +100,10 @@ const CssValue* CssPropertyValueSet::GetPropertyCssValue(
   return index ? &properties_[*index].Value() : nullptr;
 }
 
-bool CssPropertyValueSet::PropertyIsImportant(
-    const CssPropertyName& name,
-    const bindings::RuntimeFeatureSet& features) const {
-  if (const std::optional<size_t> index = FindPropertyIndex(name)) {
-    return properties_[*index].IsImportant();
-  }
-  if (name.IsCustomProperty()) {
-    return false;
-  }
-  const StylePropertyShorthand shorthand =
-      ShorthandForProperty(name.id(), features);
-  return !shorthand.longhands.empty() &&
-         std::ranges::all_of(shorthand.longhands, [&](CssPropertyId longhand) {
-           return PropertyIsImportant(CssPropertyName(longhand), features);
-         });
-}
-
 CssPropertyId CssPropertyValueSet::GetPropertyShorthand(
     CssPropertyId id) const {
   const std::optional<size_t> index = FindPropertyIndex(id);
   return index ? properties_[*index].ShorthandId() : CssPropertyId::kInvalid;
-}
-
-bool CssPropertyValueSet::IsPropertyImplicit(CssPropertyId id) const {
-  const std::optional<size_t> index = FindPropertyIndex(id);
-  return index && properties_[*index].IsImplicit();
 }
 
 scoped_refptr<MutableCssPropertyValueSet> CssPropertyValueSet::MutableCopy()
@@ -180,36 +158,6 @@ MutableCssPropertyValueSet::AddParsedProperties(
   return changed;
 }
 
-bool MutableCssPropertyValueSet::AddRespectingCascade(
-    const CssPropertyValue& property,
-    const bindings::RuntimeFeatureSet& features) {
-  if (!property.IsImportant() &&
-      PropertyIsImportant(property.name(), features)) {
-    return false;
-  }
-  return SetLonghandProperty(property) != SetResult::kParseError;
-}
-
-void MutableCssPropertyValueSet::SetProperty(
-    const CssPropertyName& name,
-    scoped_refptr<const CssValue> value,
-    bool important,
-    const bindings::RuntimeFeatureSet& features) {
-  DCHECK_NE(name.id(), CssPropertyId::kWhiteSpace);
-  StylePropertyShorthand shorthand;
-  if (!name.IsCustomProperty()) {
-    shorthand = ShorthandForProperty(name.id(), features);
-  }
-  if (shorthand.longhands.empty()) {
-    SetLonghandProperty(CssPropertyValue(name, std::move(value), important));
-    return;
-  }
-  RemovePropertiesInSet(shorthand.longhands);
-  for (const CssPropertyId longhand : shorthand.longhands) {
-    properties_.emplace_back(CssPropertyName(longhand), value, important);
-  }
-}
-
 void MutableCssPropertyValueSet::MergeAndOverrideOnConflict(
     const CssPropertyValueSet& other) {
   DCHECK_NE(this, &other);
@@ -259,11 +207,6 @@ bool MutableCssPropertyValueSet::RemovePropertiesInSet(
   return RemoveIf([&](const CssPropertyValue& property) {
     return std::ranges::contains(ids, property.PropertyId());
   });
-}
-
-void MutableCssPropertyValueSet::Clear() {
-  properties_.clear();
-  has_all_ = false;
 }
 
 std::optional<size_t> MutableCssPropertyValueSet::FindInsertionPointForId(

@@ -56,6 +56,8 @@
     ["float", "env(--a)"], ["float", "env()"], ["float", "env(1)"], ["float", "attr(a)"], ["float", "attr(a px)"],
     ["float", "attr(a type(<length>))"], ["float", "attr(a type(*))"], ["float", "attr(a type(<length>+), 1)"],
     ["float", "attr(a type(<nothing>))"], ["float", "attr(a raw-string)"], ["float", "attr(a number)"],
+    ["float", "attr(a number )"], ["float", "attr(a %)"], ["float", "attr(a % )"], ["float", "attr(a raw-string , b)"],
+    ["float", "attr(a raw-string, b)"], ["float", "attr(a px )"], ["float", "attr(a type(<length>) )"],
     ["float", "attr(a, left)"], ["float", "attr()"], ["float", "attr(1)"], ["float", "attr(a b c)"],
     ["float", "attr(a|b)"], ["float", "attr(|b)"], ["float", "random-item(auto, left, right)"],
     ["float", "--f()"], ["float", "--f(1, 2)"], ["float", "--f"], ["float", "inherit(--a)"],
