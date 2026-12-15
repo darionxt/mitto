@@ -1,0 +1,82 @@
+"""Tests of the cases that native/test/fonts_test.cc checks the Page's fonts with, and of what makes them."""
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from tools.fonts.cases import CLAIMED_FAMILIES, GENERIC_FAMILIES, OTHER_FAMILIES, TEXTS
+from tools.fonts.compact import characters
+from tools.fonts.expected import CHECKED_TEXTS, widths_of
+from tools.fonts.write import Gathered
+
+ROOT = Path(__file__).parents[2]
+CASES = ROOT / "native/test/fonts"
+VERSIONS = sorted(path.stem for path in CASES.iterdir())
+
+
+def _read(path: Path) -> Any:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _postscript_names(version: str) -> set[str]:
+    faces = [_read(path) for path in (ROOT / "native/fonts/data" / version / "faces").iterdir()]
+    return {face["names"]["postscript"] for face in faces if "names" in face}
+
+
+@pytest.mark.parametrize("version", VERSIONS)
+def test_the_cases_name_no_font_that_the_machine_does_not_claim(version: str) -> None:
+    cases, claimed = _read(CASES / f"{version}.json"), _postscript_names(version)
+    assert {case[3] for case in cases["faces"]} <= claimed
+    assert {face for _, _, face in cases["fallback"]} <= claimed
+    families = set(cases["widths"]["families"])
+    assert families >= {*GENERIC_FAMILIES, *OTHER_FAMILIES}
+    # Besides them, a claimed family's faces have names of their own, such as "Yu Gothic Light".
+    others = families - {*GENERIC_FAMILIES, *OTHER_FAMILIES, *CLAIMED_FAMILIES}
+    assert all(any(name.startswith(f"{family} ") for family in CLAIMED_FAMILIES) for name in others)
+
+
+@pytest.mark.parametrize("version", VERSIONS)
+def test_every_family_has_the_same_cases(version: str) -> None:
+    widths = _read(CASES / f"{version}.json")["widths"]
+    assert widths["texts"] == [TEXTS[text] for text in CHECKED_TEXTS]
+    assert len(widths["widths"]) == len(widths["families"])
+    assert {len(rows) for rows in widths["widths"]} == {len(CHECKED_TEXTS)}
+    assert {len(row) for rows in widths["widths"] for row in rows} == {len(widths["cases"])}
+
+
+@pytest.mark.parametrize("version", VERSIONS)
+def test_the_fallback_agrees_with_the_data(version: str) -> None:
+    cases = _read(CASES / f"{version}.json")["fallback"]
+    expected = {c: face for first, last, face in cases for c in characters([[first, last]])}
+    for first, last, face in _read(ROOT / "native/fonts/data" / version / "fallback.json")["characters"]:
+        assert {expected[c] for c in characters([[first, last]])} == {face}
+
+
+def _measured(tmp_path: Path, scale: str, runs: list[list[object]]) -> Gathered:
+    chrome = tmp_path / "chrome"
+    chrome.mkdir(exist_ok=True)
+    document = {"families": [None, "Arial"], "texts": list(TEXTS), "runs": runs}
+    (chrome / f"check-{scale}.json").write_text(json.dumps(document), encoding="utf-8")
+    return Gathered(tmp_path)
+
+
+def _runs(sizes: list[float], family: int) -> list[list[object]]:
+    return [[family, size, False, 400, "normal", text, size + family] for size in sizes for text in range(len(TEXTS))]
+
+
+def test_the_widths_stand_by_family_text_and_case(tmp_path: Path) -> None:
+    _measured(tmp_path, "1", [*_runs([9.0, 12.0], 0), *_runs([9.0, 12.0], 1)])
+    out = widths_of(_measured(tmp_path, "1.5", [*_runs([9.0], 0), *_runs([9.0], 1)]), [1, 1.5])
+    assert out["cases"] == [
+        [1, 9.0, False, 400, "normal"],
+        [1, 12.0, False, 400, "normal"],
+        [1.5, 9.0, False, 400, "normal"],
+    ]
+    assert out["widths"] == [[[9 * 64, 12 * 64, 9 * 64]] * len(CHECKED_TEXTS), [[640, 832, 640]] * len(CHECKED_TEXTS)]
+
+
+def test_runs_out_of_order_are_refused(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="one order"):
+        widths_of(_measured(tmp_path, "1", [*_runs([9.0, 12.0], 0), *_runs([12.0, 9.0], 1)]), [1])

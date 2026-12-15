@@ -15,6 +15,7 @@ from tools.fonts.write import (
     emoji,
     face,
     file_list,
+    fold_fallback,
     kerning,
     missing_heights,
     strikes,
@@ -315,19 +316,25 @@ def test_emoji_keep_the_sequences_that_the_faces_ligatures_do_not_give(gathered:
 
 def test_the_fallback_data_holds_directwrites_answers_alone(gathered: Path) -> None:
     """Neither the characters that the lists decide, nor the one that the machine's other family took, nor a missing one."""
-    rows, unanswered = directwrite_fallback(Gathered(gathered), LISTS, CHARACTERS)
+    answers, unanswered = directwrite_fallback(Gathered(gathered), LISTS, CHARACTERS)
 
-    assert rows == [[0x0800, 0x0801, "SegoeUISymbol"]]
+    assert answers == {0x0800: "SegoeUISymbol", 0x0801: "SegoeUISymbol"}
     assert unanswered == []
 
 
 def test_a_character_that_directwrite_draws_in_another_family_has_no_answer(gathered: Path) -> None:
     _write_json(gathered / "chrome/fallback-1.json", _fallback("ࠀࠁ", ["MittoSans", "SegoeUISymbol"]))
 
-    rows, unanswered = directwrite_fallback(Gathered(gathered), LISTS, CHARACTERS)
+    answers, unanswered = directwrite_fallback(Gathered(gathered), LISTS, CHARACTERS)
 
-    assert rows == [[0x0801, 0x0801, "SegoeUISymbol"]]
+    assert answers == {0x0801: "SegoeUISymbol"}
     assert unanswered == [0x0800]
+
+
+def test_characters_in_a_row_with_one_face_are_one_row() -> None:
+    faces = {0x0803: "B", 0x0800: "A", 0x0801: "A", 0x0805: "B"}
+
+    assert fold_fallback(faces) == [[0x0800, 0x0801, "A"], [0x0803, 0x0803, "B"], [0x0805, 0x0805, "B"]]
 
 
 def test_an_answer_against_chrome_s_lists_is_refused(gathered: Path) -> None:

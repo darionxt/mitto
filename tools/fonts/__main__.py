@@ -3,7 +3,9 @@
 import argparse
 from pathlib import Path
 
+from tools.fonts.compact import dumps
 from tools.fonts.diff import changes
+from tools.fonts.expected import expected
 from tools.fonts.write import write
 
 
@@ -37,6 +39,11 @@ def main() -> None:
     keep.add_argument("gathered", type=Path, metavar="IN")
     keep.add_argument("data", type=Path, metavar="DATA", help="such as native/fonts/data/windows_11")
     keep.add_argument("--chromium", type=Path, required=True, help="the src of a checkout at the Engine Release")
+    expect = commands.add_parser("expect", help="write what Chrome made of IN's fonts, for fonts_test, as OUT")
+    expect.add_argument("gathered", type=Path, metavar="IN")
+    expect.add_argument("out", type=Path, metavar="OUT", help="such as native/test/fonts/windows_11.json")
+    expect.add_argument("--chromium", type=Path, required=True, help="the src of a checkout at the Engine Release")
+    expect.add_argument("--scales", default="1", help="device scale factors, comma-separated")
     compare = commands.add_parser("diff", help="say what differs between the data in OLD and in NEW")
     compare.add_argument("old", type=Path, metavar="OLD")
     compare.add_argument("new", type=Path, metavar="NEW")
@@ -62,6 +69,11 @@ def main() -> None:
     elif arguments.command == "write":
         if unanswered := write(arguments.gathered, arguments.data, arguments.chromium):
             print(f"{len(unanswered)} characters have no fallback: their font is not one that the Machine claims")
+    elif arguments.command == "expect":
+        scales = [float(s) for s in arguments.scales.split(",")]
+        arguments.out.write_text(
+            dumps(expected(arguments.gathered, arguments.chromium, scales)), encoding="utf-8", newline="\n"
+        )
     else:
         for change in changes(arguments.old, arguments.new):
             print(change)

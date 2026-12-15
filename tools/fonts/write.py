@@ -129,9 +129,9 @@ class Gathered:
     def families(self) -> list[Json]:
         return cast("list[Json]", self._read("families.json"))
 
-    def chrome(self, name: str) -> Json:
-        """One of Chrome's sections at device scale factor 1."""
-        return cast(Json, self._read(f"chrome/{name}-1.json"))
+    def chrome(self, name: str, scale: float = 1) -> Json:
+        """One of Chrome's sections at a device scale factor."""
+        return cast(Json, self._read(f"chrome/{name}-{scale:g}.json"))
 
 
 def english_name(numbers: Mapping[str, Any], name_id: int) -> str | None:
@@ -165,7 +165,7 @@ def write(source: Path, out: Path, chromium: Path) -> list[int]:
         "strikes.json": strikes(gathered.strikes, gathered.faces),
         "emoji.json": emoji(gathered.chrome("emoji"), gathered.faces),
         "families.json": {"families": families_of(gathered.families, MATCHED_WEIGHTS, gathered.faces)},
-        "fallback.json": {"characters": fallback},
+        "fallback.json": {"characters": fold_fallback(fallback)},
     }
     measured = gathered.chrome("metrics")
     documents |= {
@@ -343,7 +343,7 @@ def _vertical(numbers: Mapping[str, Any] | None) -> Json | None:
     }
 
 
-def _by_character(runs: Iterable[tuple[int, Sequence[int]]]) -> dict[int, int]:
+def by_character(runs: Iterable[tuple[int, Sequence[int]]]) -> dict[int, int]:
     return {first + index: value for first, values in runs for index, value in enumerate(values)}
 
 
@@ -369,13 +369,13 @@ def strikes(measured: Mapping[str, Mapping[str, Any]], faces: Mapping[str, Json]
         numbers = faces[key]
         by_design = english_name(numbers, _NAMES["postscript"]) in _MEASURED_BY_DESIGN
         units_per_em: int = numbers["metrics"]["units_per_em"]
-        advances = _by_character(numbers["advances"])
+        advances = by_character(numbers["advances"])
         if strike["uneven"]:
             raise ValueError(f"{key}: DirectWrite gave a width that is no whole number of pixels")
         widths: Json = {}
         for size, runs in strike["widths"].items():
-            found = _by_character(runs)
-            bold = _by_character(strike["bold_widths"][size])
+            found = by_character(runs)
+            bold = by_character(strike["bold_widths"][size])
             if bold != {c: width + (1 if advances[c] else 0) for c, width in found.items()}:
                 raise ValueError(f"{key} at {size}: a made-up bold is not a pixel wider")
             plain = {c: (2 * advances[c] * int(size) + units_per_em) // (2 * units_per_em) for c in found}
@@ -402,7 +402,7 @@ def emoji(measured: Mapping[str, Any], faces: Mapping[str, Json]) -> Json:
     numbers = faces[key]
     if measured["size"] != numbers["metrics"]["units_per_em"]:
         raise ValueError("Chrome measured the emoji at another size than one em")
-    advances = _by_character(numbers["advances"])
+    advances = by_character(numbers["advances"])
     whole = {
         tuple(characters): advance
         for lookup in numbers["ligatures"]["lookups"].values()
@@ -418,16 +418,14 @@ def emoji(measured: Mapping[str, Any], faces: Mapping[str, Json]) -> Json:
     return {"face": key, "sequences": sequences}
 
 
-def directwrite_fallback(
-    gathered: Gathered, lists: Lists, characters: Characters
-) -> tuple[list[list[int | str]], list[int]]:
-    """The characters that Chrome's lists leave to DirectWrite, as [first, last, the PostScript name of its face], and
-    those without an answer, since DirectWrite gave a face that the Machine does not claim.
+def directwrite_fallback(gathered: Gathered, lists: Lists, characters: Characters) -> tuple[dict[int, str], list[int]]:
+    """The characters that Chrome's lists leave to DirectWrite, with the PostScript name of its face, and those without
+    an answer, since DirectWrite gave a face that the Machine does not claim.
 
     Stops where Chrome took another face than its lists say, as the rule in chrome_fallback.py has to be right then
     before a Page can follow it.
     """
-    families, known = _regular_faces(gathered.faces.values()), _postscript_names(gathered.faces.values())
+    families, known = regular_faces(gathered.faces.values()), postscript_names(gathered.faces.values())
     claimed = ChromeFallback(lists, characters, families)
     # The machine's other families can only come before one that the Machine claims.
     others = {name: FallbackFamily("", frozenset[int]()) for name in gathered.unclaimed_families}
@@ -445,20 +443,25 @@ def directwrite_fallback(
             unanswered.append(code_point)
         elif code_point in covered[postscript]:  # Chrome names its default font for a character that no font has.
             answers[code_point] = postscript
-    rows: list[list[int | str]] = []
-    for code_point in sorted(answers):
-        if rows and rows[-1][1] == code_point - 1 and rows[-1][2] == answers[code_point]:
-            rows[-1][1] = code_point
+    return answers, unanswered
+
+
+def fold_fallback(faces: Mapping[int, str]) -> list[list[int | str]]:
+    """Characters and their faces as [first, last, face], for a run of characters that one face draws."""
+    rows: list[tuple[int, int, str]] = []
+    for code_point in sorted(faces):
+        if rows and rows[-1][1:] == (code_point - 1, faces[code_point]):
+            rows[-1] = (rows[-1][0], code_point, faces[code_point])
         else:
-            rows.append([code_point, code_point, answers[code_point]])
-    return rows, unanswered
+            rows.append((code_point, code_point, faces[code_point]))
+    return [[*row] for row in rows]
 
 
-def _postscript_names(faces: Iterable[Json]) -> set[str]:
+def postscript_names(faces: Iterable[Json]) -> set[str]:
     return {name for numbers in faces if (name := english_name(numbers, _NAMES["postscript"])) is not None}
 
 
-def _regular_faces(faces: Iterable[Json]) -> dict[str, FallbackFamily]:
+def regular_faces(faces: Iterable[Json]) -> dict[str, FallbackFamily]:
     """Each family's face of the weight nearest to 400, upright, by the family's names in lower case."""
     out: dict[str, FallbackFamily] = {}
     nearest: dict[str, int] = {}
@@ -473,5 +476,5 @@ def _regular_faces(faces: Iterable[Json]) -> dict[str, FallbackFamily]:
             name = (english_name(numbers, name_id) or "").lower()
             if name and distance < nearest.get(name, 1000):
                 nearest[name] = distance
-                out[name] = FallbackFamily(postscript, _by_character(numbers["advances"]).keys())
+                out[name] = FallbackFamily(postscript, by_character(numbers["advances"]).keys())
     return out
