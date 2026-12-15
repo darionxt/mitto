@@ -527,6 +527,87 @@ recordings/a: pass, 600 values in 13 raw recordings, and 1 raw records of a Scri
     pass  none of 23 values of the machine shows in script/page.json
 ```
 
+## Recording Cases of input
+
+The kit also records what a page sees of real input: the events of the pointer, the mouse, the wheel, the keyboard, focus and editing that a person's mouse and keyboard make in Chrome on Windows, in order, with their attributes and the page's state after each. [baselines.md](baselines.md#input) says how a recording records them on the Windows machine, and [parity.md](parity.md#input) how a Parity Check gives a Page the same input.
+
+### The page and its cases
+
+Every case loads the same page, `/input/CASE` at `capture.test`, on the Script Fingerprint's route: HTTPS over HTTP/1.1, so the page is a secure context, which `pointerrawupdate` needs. [`tools/capture/input_page.py`](../tools/capture/input_page.py) has its markup and its cases. Its elements have fixed places and sizes, in Arial at 20 pixels: a target with a child inside it, a button, a line of text, a draggable box, a drop zone, a text field outside any form and an editing host. The body is 3000 pixels tall, to scroll, and shows no scroll bar, so the viewport's width is the same with or without one.
+
+[`tools/capture/input_listener.js`](../tools/capture/input_listener.js) listens on the window in the capture phase for every event of the pointer, the mouse, clicks, the context menu, the wheel, scrolling, keys, `beforeinput`, `input`, `textInput` and `change`, composition, focus, selection, drag and drop, the clipboard and pointer capture. Each element listens for the same events in the target phase, so the order on the element shows too. An entry holds the event's type, class, target and phase, whether it is trusted, bubbles, can be cancelled and is composed, each attribute of its class, such as a `PointerEvent`'s pointer, buttons, pressure and tilt with its coalesced and predicted points, a `WheelEvent`'s deltas and a `KeyboardEvent`'s `key`, `code`, `keyCode` and `location`, and the page's state right after it: the focus, what is hovered and active, the selection, the field's value and selection, the editing host's markup, the scroll position and the user activation. A read that throws gives the error's name in its place, so a page in which something is missing still posts a record.
+
+The page says that it is ready, with its window, its scale and the place of each element and each word of the text, once it has loaded, drawn twice and its window has kept its size and place for a second, since Chrome may still lay out a bar above the page. Its record starts at the first trusted mouse or keyboard event, keeps what came before apart, and goes to `/input/CASE/record` two seconds after the last event, or after 15 seconds of no input at all. It cancels the context menu and lets the drop zone take a drop, so the desktop shows no menu and a drop ends where it began.
+
+| Case | The input |
+| --- | --- |
+| `move_path` | The mouse comes in from the viewport's right edge into the target's child, rests, goes on into the target, and out to empty space |
+| `click` | A left click on the button, held 90 ms |
+| `click_text` | A left click on a word of the text |
+| `dblclick` | Two left clicks on a word, 120 ms apart, which select it |
+| `right_click` | A right click on the target |
+| `drag` | A press on the draggable box, a slow move to the drop zone, and a release there |
+| `drag_select` | A press at the start of a word, a slow move to the end of a later word, and a release: a selection of the text between |
+| `wheel` | Three notches down 120 ms apart over empty space, one second still, then one notch up |
+| `type_field` | A click into the text field, then `Hi a1.` with Shift for the capital, Backspace, ArrowLeft, Enter and Tab |
+| `type_editing_host` | A click into the editing host, then `ab`, Enter, `c` and Backspace twice |
+
+Each gesture is planned in CSS pixels of the viewport and in seconds, from the places that the ready page gave, the same in every recording ([`tools/capture/input_gestures.py`](../tools/capture/input_gestures.py)): the mouse moves at 125 reports a second, 8 ms apart, on an eased curve, each sample on a whole physical pixel, comes in from outside the window across nothing but its own elements, and rests before it presses. A notch of the wheel is Windows' one of 120, which Chrome scrolls by 100 pixels at three lines a notch.
+
+### The driver
+
+On the Windows machine, [`tools/capture/input_driver.py`](../tools/capture/input_driver.py) gives Chrome the input through `SendInput`, as a mouse and a keyboard do, from a task on the logged-in desktop: a scheduled task can only reach the desktop when it runs as the user who is logged in, interactively, as `record.ps1`'s starts of Chrome do. [`tools/baselines/record-input.ps1`](../tools/baselines/record-input.ps1) starts it so. It runs the capture server in its process, and for each case starts Chrome at the case's page with the flags of a recording session's case pages, `--window-position=40,40` and `--window-size=1100,860`, and no debugging port, waits until the page is ready, brings the window to the front, plays the gesture, waits for the record and closes Chrome through its window.
+
+- It works in physical pixels, aware of each display's scale. A first start at `/input/calibrate`, which is not a case, finds where the viewport lies on the screen from a few moves: the difference of a `pointermove`'s `screenX` and `clientX`. Each case's page must give the window that the calibration's did, and the same one again at the end of its record. A calibration whose window changed is done again.
+- Moves are absolute, so the pointer's speed and acceleration do not change them, each to the middle of its pixel. It checks before the first case that a move lands where it was sent.
+- Each step goes at its planned time, with the system's timer at 1 ms. A step more than 1 ms late, reports of the mouse that are not [the ones that Chrome gives for the moves](#what-chrome-reports-of-the-mouse), any composition event, a key that the page got as another than was sent, as with Caps Lock on, a notch of the wheel that did not come as one `wheel` event, a report of the mouse with other buttons than are down, or a press or a key that the page handled more than 50 ms after it came make it start the case again, up to six times. Chrome sends `selectionchange` in the next frame, so a page that is busy for as long as a press is held sends it after the release instead, as Chrome for Testing did once on a Mac that ran tests beside it. Where `selectionchange` comes is kept exactly: every recording on the Windows machine gave it the same place.
+- It stops if Windows' settings of the mouse and the keyboard are not Windows' own, which the Persona assumes: a double click within 500 ms and 4 by 4 pixels, a drag from 4 pixels, 3 lines a notch, and the keyboard's delay and speed of repeat. It changes none of them.
+- Keys go as scan codes, which the keyboard layout turns into keys. For the two typing cases only, the driver's process loads a US layout, switches Chrome's window to it, and unloads it after the last case, also when the recording stops. The keyboard layout can change again once the click has put the focus in the field, so the driver looks then, before the first key, asks for the US layout once more if another one is there, and starts the case again without a key if that does not help. It does the same if Windows would compose the typing rather than pass it on as keys. It then checks that the session's layouts and the user's settings of them are what they were before, and says so in `result.json`.
+
+It writes `input/CASE.json`, the case's Baseline, `input/CASE.raw.json`, what the page posted with the gesture as sent, `input/CASE.unfit-ATTEMPT.raw.json`, the same of each recording it did not take, and `driver.log`. The raw records and the log hold the machine's own values, such as the window's place on the screen and its keyboard layout, and stay on it.
+
+### What Chrome reports of the mouse
+
+A `pointerrawupdate` comes for each report of the mouse that reaches the page, and those are not quite the moves that were sent. In Chrome 157 on Windows:
+
+- **A small move is dropped.** A move with no button down that stays in the whole CSS pixel of the last such move never reaches the page, in no coalesced list either: `RenderWidgetHostViewAura::OnMouseEvent` in `content/browser/renderer_host/render_widget_host_view_aura.cc` compares the two places in the page's view, rounded down. At a scale of 1 every move of the mouse changes the pixel, so nothing is dropped. At 2, every other move by one pixel of the screen is. A move with a button down is never dropped, and does not count as the last one.
+- **The first report comes twice**, at the same place, as the mouse enters the page. `WindowEventDispatcher::PreDispatchMouseEvent` in `ui/aura/window_event_dispatcher.cc` tells the page's view that the mouse entered beside the move itself, and the page gets both as moves.
+- **After a press or a release, the mouse's place may come once more**, though the mouse has not moved since. Windows sends such moves, as a comment in `ui/views/widget/desktop_aura/desktop_native_widget_aura.cc` says, and what makes it send one is not known. After a press, with the button down, it reaches the page, and brings the place of a move that was dropped just before. After a release it is dropped like any other small move, unless the mouse moved into another pixel while the button was down.
+- **`movementX` and `movementY` count whole pixels.** They are the difference of the report's `screenX` and `screenY` from those of the report before, both rounded down. `pointermove` and `mousemove` count from a press in between, and `pointerrawupdate` does not.
+- **Once a drag starts, no more reports come**, but for the mouse's place after the drop.
+
+Windows merges moves that Chrome has not read yet, which happens when the driver sends one late and the next follows at once. The page then misses a report that it should have had, so the driver takes no such recording.
+
+### The Normal Form of input
+
+[`tools/capture/input_form.py`](../tools/capture/input_form.py) writes it: the listener's record, with what the **Machine** decides hidden as `<machine>` and what changes from run to run as `<run>`, so that two recordings of one Chrome Release give the same form and a Page that gets the same input can give it too. A Baseline file holds the case, the display it was recorded at (the scale and the viewport, which the check's Machine claims), the input as the driver sent it, the events, the samples, five checks and the page's state at the end, with each step, event and sample on a line of its own, so that two Baselines differ by lines.
+
+What changes from run to run is when Chrome's frames fall. Chrome sends `pointermove` and `mousemove` once a frame, with the samples since the last frame as its coalesced points, and so it does a smooth scroll's `scroll` events and a drag's `drag` and `dragover`. So the form writes each stretch of such events once: the last of each type, target and listener in it, in the order they first came, marked `"repeated": "<run>"`. A stretch ends at an event of another kind, and a scroll's at `scrollend`.
+
+What a mouse reported is kept apart, as `samples`: the place and buttons of each coalesced point of the window's `pointerrawupdate` events, one an OS report, which the frames do not decide. `pointerrawupdate` itself goes from the events.
+
+| Hidden as `<machine>` | Why |
+| --- | --- |
+| `screenX` and `screenY` of every event, coalesced and predicted point | Where the window lies on the display. The check `screen_follows_client` holds instead that `screenX - clientX` is one offset across the case, as the window's place gives it. It leaves out a drag's events while the drag goes on, whose two places Chrome may take at different moments |
+| `movementX` and `movementY` | They count whole pixels of the display, so where the window lies decides how they round. The check `movement_follows_screen` holds instead that each `pointerrawupdate` has the difference from the one before |
+
+| Hidden as `<run>` | Why |
+| --- | --- |
+| `timeStamp`, and when the page handled the event, which the form drops | Times. The times that matter, the input's, are in the Baseline's input |
+| How many events a stretch had, as `repeated` | When the frames fell |
+| The places, `client`, `page`, `offset` and `layer`, of a stretch that has not settled: moves that a crossing into an element or a `dragstart` follows, a scroll that `scrollend` does not end, and a drag's `drag` and `dragover`, which keep coming while the mouse rests | Where a frame found the mouse. Moves that any other event follows have caught up with the input, since Chrome sends the moves it holds before that event, so their last place is the mouse's and stays |
+| The samples between a press and the drag that it starts, written as one `<run>` | Chrome starts a drag where a frame finds the mouse far enough from the press, so one sample more or less comes before it. The driver checks instead that they are the moves that were sent, in order, at least one of them, with the press's button down, and so does the Parity Check with a Page's |
+| The places of the pointer's and the mouse's `over`, `out`, `enter` and `leave`, and of `dragenter` and `dragleave` | Where a frame found the mouse as it crossed into an element |
+| The coalesced and predicted points of `pointermove` | How the samples split between frames, and Chrome's guess of the next. The check `moves_carry_samples` holds instead that the moves' coalesced points, all together, are the samples |
+| `scrollY` in the state of a scroll that has not settled, and the vertical part of `page`, `offset` and `layer` and the `scrollY` of other events while a smooth scroll runs, and of each `wheel` event, which may come after the first frame of the scroll that it starts | How far a frame found the scroll. The check `scroll_goes_one_way` holds instead that until each `scrollend` the scroll goes on in one direction, so each place lies between the ones before and after it, and `page_follows_scroll` that `page` is `client` moved by `scrollY` |
+| The selection in the state of moves that have not settled, where they changed it | How far a frame found a drag that selects |
+
+It keeps everything else: the order of every other event and its listener, every attribute and flag, the places of presses, releases, clicks and the wheel's events, which come where the mouse is, the keys, codes, input types and data of typing, and the state after each event, where it changed from the state that the event before showed.
+
+### What this does not cover
+
+A middle click, a key held until it repeats, paste, touch and pen, an input method's composition, input while the page is busy, and the activation, pop-ups and navigations that input starts. A recording that a case's form differs in between two runs fails the check in [baselines.md](baselines.md#input).
+
 ## What Chrome adds for Google's domains
 
 Real Chrome adds request lines for Google's domains that a **Session** does not send, so a server there can tell the two apart. No **Baseline** holds them, because the names of the capture server are not Google's. A Session goes on sending none of them, as [parity.md](parity.md#googles-domains) says.
