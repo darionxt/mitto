@@ -108,7 +108,15 @@ def test_m9s_parts_take_what_m8_left_by_the_plan_of_720() -> None:
     assert ticket_of("html/editing/the-hidden-attribute/beforematch-scroll.html") == "#740"
     # CSS modules are M8's directory's, but #723's to fix.
     assert ticket_of("html/semantics/scripting-1/the-script-element/css-module/a.html") == "#723"
-    for left_out in ("editing/run/bold.html", "svg/animations/a.html", "mathml/a.html", "css/x.html"):
+    for left_out in (
+        "editing/run/bold.html",
+        "svg/animations/a.html",
+        "mathml/a.html",
+        "css/x.html",
+        "worklets/animation-worklet-import.https.html",
+        "worklets/layout-worklet-import.https.html",
+        "pointerevents/pointerlock/pointerevent_movementxy_with_pointerlock.html",
+    ):
         assert ticket_of(left_out) is None
 
 
@@ -439,7 +447,7 @@ def test_the_copy_holds_each_listed_test() -> None:
     tests = loads_tests(TESTS_FILE.read_text(encoding="utf-8"))
 
     assert len(tests) > 8000
-    assert all(test.test.startswith(DIRECTORIES) for test in tests)
+    assert all(milestone_of(test.test) is not None for test in tests)
     missing = sorted({_source(test.test.split("?")[0]) for test in tests} - _files())
     assert missing == []
 
@@ -563,8 +571,10 @@ def test_the_copy_takes_only_the_testharness_tests_of_m9s_parts_with_their_suppo
         "resources/testharness.js": "",
         "css/css-grid/a.html": (
             f'{HARNESS}<link rel=stylesheet href="grid.css"><img src={jpeg}><img src="x/y.png"><img src="{long_name}">'
-            "<script>link.setAttribute('href', 'scripts/linked.js'); frame.src = `framed.html?${query}`</script>"
+            "<script>link.setAttribute('href', 'scripts/linked.js'); frame.src = `framed.html?${query}`;"
+            " open('helper-popup.html', '_blank')</script>"
         ),
+        "css/css-grid/helper-popup.html": "",
         "css/css-grid/framed.html": "",
         "css/css-grid/a.html.headers": "Cache-Control: no-store",
         "css/css-grid/__dir__.sub.headers": "X-Host: {{host}}",
@@ -598,6 +608,7 @@ def test_the_copy_takes_only_the_testharness_tests_of_m9s_parts_with_their_suppo
         "css/css-grid/__dir__.sub.headers",
         "css/css-grid/scripts/linked.js",
         "css/css-grid/framed.html",
+        "css/css-grid/helper-popup.html",
         "css/css-grid/grid.css",
         "css/css-grid/more.css",
         "css/css-grid/green.png",

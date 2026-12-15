@@ -226,19 +226,12 @@ class Chrome:
             target = str(_call(browser, calls, "Target.createTarget", url="about:blank", newWindow=True)["targetId"])
             try:
                 window = _set_contents(browser, calls, target)
+                session = _attach(browser, calls, target)
+                _wait_for_contents(browser, calls, session)
                 bounds = cast(
                     dict[str, int], _call(browser, calls, "Browser.getWindowBounds", windowId=window)["bounds"]
                 )
-                # The page takes the new size a moment after the window does.
-                deadline = time.monotonic() + _READ_SECONDS
-                seen = cast(Sequence[Any], _evaluate(browser, calls, target, _DISPLAY_SCRIPT))
-                while list(seen[:2]) != list(CONTENTS):
-                    if time.monotonic() >= deadline:
-                        raise ChromeError(
-                            f"the page's viewport stayed {seen[0]}x{seen[1]}, not {CONTENTS[0]}x{CONTENTS[1]}"
-                        )
-                    time.sleep(_RESIZE_POLL_SECONDS)
-                    seen = cast(Sequence[Any], _evaluate(browser, calls, target, _DISPLAY_SCRIPT))
+                seen = cast(Sequence[Any], _value(browser, calls, session, _DISPLAY_SCRIPT))
             finally:
                 _call(browser, calls, "Target.closeTarget", targetId=target)
         display = Display(
@@ -285,11 +278,24 @@ class Chrome:
             try:
                 _set_contents(browser, calls, target)
                 session = _attach(browser, calls, target)
+                _wait_for_contents(browser, calls, session)
                 if emulate_focus:
                     _call(browser, calls, "Emulation.setFocusEmulationEnabled", session=session, enabled=True)
                 else:
                     _call(browser, calls, "Page.bringToFront", session=session)
-                _call(browser, calls, "Page.navigate", session=session, url=server.url_for(test))
+                try:
+                    _call(
+                        browser,
+                        calls,
+                        "Page.navigate",
+                        session=session,
+                        seconds=max(deadline - time.monotonic(), _POLL_SECONDS),
+                        url=server.url_for(test),
+                    )
+                except ChromeError:
+                    # A navigation that has not committed by the test's deadline is the test's timeout.
+                    if time.monotonic() < deadline:
+                        raise
                 while (record := server.posted(test)) is None and time.monotonic() < deadline:
                     time.sleep(_POLL_SECONDS)
                 if record is None:
@@ -425,6 +431,25 @@ def _set_contents(browser: ClientConnection, calls: Iterator[int], target: str) 
 
 def _attach(browser: ClientConnection, calls: Iterator[int], target: str) -> str:
     return str(_call(browser, calls, "Target.attachToTarget", targetId=target, flatten=True)["sessionId"])
+
+
+def _wait_for_contents(browser: ClientConnection, calls: Iterator[int], session: str) -> None:
+    """Wait until a session's page has a viewport of CONTENTS' size, which it takes a moment after its window does.
+
+    Raises:
+        ChromeError: It did not within _READ_SECONDS.
+    """
+    deadline = time.monotonic() + _READ_SECONDS
+    while (seen := _value(browser, calls, session, "[innerWidth, innerHeight]")) != list(CONTENTS):
+        if time.monotonic() >= deadline:
+            raise ChromeError(f"the page's viewport stayed {seen}, not {CONTENTS[0]}x{CONTENTS[1]}")
+        time.sleep(_RESIZE_POLL_SECONDS)
+
+
+def _value(browser: ClientConnection, calls: Iterator[int], session: str, expression: str) -> object:
+    """The value of an expression in a session's page."""
+    answer = _call(browser, calls, "Runtime.evaluate", session=session, expression=expression, returnByValue=True)
+    return cast(dict[str, Any], answer.get("result", {})).get("value")
 
 
 def _read_results(browser: ClientConnection, calls: Iterator[int], target: str) -> dict[str, Any] | None:

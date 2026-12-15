@@ -289,7 +289,13 @@ M9_PARTS = (
             "html/semantics/scripting-1/the-script-element/css-module/",
         ),
     ),
-    Part("#724", "What style loads", ("css/css-font-loading/", "css/css-paint-api/", "css/fetching/", "worklets/")),
+    Part(
+        "#724",
+        "What style loads",
+        ("css/css-font-loading/", "css/css-paint-api/", "css/fetching/", "worklets/"),
+        # Animation worklets and the CSS layout API are out of M9.
+        ("worklets/animation-worklet-", "worklets/layout-worklet-"),
+    ),
     Part("#725", "Fonts", ("css/css-fonts/",)),
     Part(
         "#727",
@@ -403,7 +409,8 @@ M9_PARTS = (
             "css/selectors/active-",
             "css/selectors/user-action-",
         ),
-        ("uievents/keyboard/", "uievents/textInput/"),
+        # Pointer lock is out of M9.
+        ("uievents/keyboard/", "uievents/textInput/", "pointerevents/pointerlock/"),
     ),
     # editing/run/ drives execCommand() alone, whose rest stays a Known Gap: it is no part of M9.
     Part(

@@ -77,6 +77,11 @@ _PLAIN_RELATIVE = re.compile(
 """A path from the naming file's directory with nothing in front, such as `src="support/x.png"`, `url(y.png)`,
 `@import "z.css"`, a `// META: script=helper.js` line, `setAttribute("href", "scripts/x.js")` or the start of a template
 literal that a script gives `src`, but no URL with a scheme."""
+_QUOTED_RELATIVE = re.compile(
+    r"""["'`]([A-Za-z0-9_\-][A-Za-z0-9_\-.]*(?:/[A-Za-z0-9_\-.]+)*\.[A-Za-z0-9]{1,5})(?=["'`?#])"""
+)
+"""A quoted name with an extension, such as `window.open("helper.html")` or `new Worker("worker.js")` gives, which names
+a file of the naming file's directory where there is one."""
 _LONGEST_NAME = 255
 _LONGEST_PATH = 1024
 """The longest part of a path, and the longest path, that a file system takes. What reads as a longer path, such as a
@@ -244,6 +249,7 @@ def _references(root: Path, name: str) -> Iterator[str]:
     directory = posixpath.dirname(name)
     found.update(posixpath.join(directory, relative) for relative in _RELATIVE.findall(text))
     found.update(posixpath.join(directory, relative) for relative in _PLAIN_RELATIVE.findall(text))
+    found.update(posixpath.join(directory, relative) for relative in _QUOTED_RELATIVE.findall(text))
     for module, imported in _PYTHON_IMPORT.findall(text):
         path = (module or imported).replace(".", "/")
         found.update((f"{path}.py", path))
