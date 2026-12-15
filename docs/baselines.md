@@ -528,6 +528,30 @@ So between the Chrome Releases of the Supported Window, an older Persona's `page
 
 So in frames and workers too, an older Persona's `page_features` covers every member that differs, and what it cannot give is the order of members. The Parity Checks run the cases of a frame of the page's origin, of a `srcdoc` frame, of a frame of another site and of the worker, where these order moves are the older Personas' Known Gaps ([parity.md](parity.md#the-script-fingerprint)).
 
+## Input
+
+The [Recording Cases of input](capture.md#recording-cases-of-input) need the desktop of the Windows machine, where `SendInput` reaches Chrome as a mouse and a keyboard do, so they are recorded after a recording session, from its user data directory, which holds its seed. From the repository's root on the Windows machine, with the session's two paths, as the user who is logged in at it:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\baselines\record-input.ps1 -Out recordings\a -UserDataDir $env:USERPROFILE\mitto-chrome\a
+```
+
+For an unpacked Chrome, add `-Chrome` with its `chrome.exe`. [`tools/baselines/record-input.ps1`](../tools/baselines/record-input.ps1) starts [the driver](capture.md#the-driver) in a task on that desktop, `mitto-baselines-input` unless `-TaskName` names another, so it works over SSH too, waits for it, removes the task and prints the driver's log. It takes about TBD minutes. Nothing may use the desktop meanwhile: the input goes to the window in front. Every start of Chrome has the flags of `record.ps1`'s starts at a case page, `--lang=en-US` and `--variations-override-country=us` among them, and a window of a fixed place and size, `--window-position=40,40 --window-size=1100,860`. The display's scale and the viewport that the window gives go into each Baseline, and a check's Machine claims them.
+
+For the two typing cases, the driver loads a US layout in its own process, and unloads it after the last case. The script stops with an error if it could not unload it, or if the session's layouts or the user's settings of them are not what they were before: then change nothing, and have whoever looks after the machine check them. It also stops if Windows' settings of the mouse and the keyboard are not Windows' own.
+
+Then, as for the wire:
+
+1. Record a second session's input, from the second session's directory, and compare `input/*.json` but the raw records with `git diff --no-index`. They should be identical. If they are not, find the cause, and fix the driver or hide what changes in [the Normal Form](capture.md#the-normal-form-of-input), with its reason.
+2. Search the Baselines for anything personal, as above. They hold no paths, names or addresses, and the screen's places are `<machine>`:
+
+   ```bash
+   grep -n -i -E 'NAME|[a-z]:\\|/users/|[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+:|"screen": \[|composition' $(ls recordings/a/input/*.json | grep -v '\.raw\.json$')
+   ```
+
+3. Copy `input/CASE.json` of each case of the first session, without the raw records, to `tests/baselines/RELEASE/input/`. They take about TBD KB a Chrome Release.
+4. Regenerate the known-gaps list of input on a Mac or Linux **Host**, and read its diff. See [parity.md](parity.md#the-known-gaps-list-of-input).
+
 ## The seed of 2026-11-07
 
 Later on 2026-11-07, three more sessions of each Chrome Release were recorded through `record.ps1`, with [the same builds](#where-each-chrome-release-comes-from) on the same machine. Each session recorded Chrome 155, 156 and 157 in turn, so Chrome 157 checks each session's seed. All nine gave normal forms byte for byte the same as `tests/baselines` in all thirteen files, so the Baselines stay as they are, `chrome.txt` included, and so do the Personas. None of them drew [the field trial that reaches the wire](#chrome-157).
