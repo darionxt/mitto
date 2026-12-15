@@ -37,9 +37,25 @@ WINDOWS_FAMILIES = (
     "Palatino Linotype", "Segoe Fluent Icons", "Segoe MDL2 Assets", "Segoe Print", "Segoe Script", "Segoe UI",
     "Segoe UI Black", "Segoe UI Emoji", "Segoe UI Historic", "Segoe UI Light", "Segoe UI Semibold",
     "Segoe UI Semilight", "Segoe UI Symbol", "Segoe UI Variable", "Segoe UI Variable Display",
-    "Segoe UI Variable Text", "SimSun", "Sitka", "Sitka Text", "Sylfaen", "Symbol", "Tahoma", "Times New Roman",
-    "Trebuchet MS", "Verdana", "Webdings", "Wingdings", "Yu Gothic", "Yu Gothic UI",
+    "Segoe UI Variable Small", "Segoe UI Variable Text", "SimSun", "Sitka", "Sitka Text", "Sylfaen", "Symbol", "Tahoma",
+    "Times New Roman", "Trebuchet MS", "Verdana", "Webdings", "Wingdings", "Yu Gothic", "Yu Gothic UI",
 )  # fmt: skip
+
+# The families that the Machine claims, by name ID 1 or 16: those that every installation of Windows 11 has. The faces
+# of any other family are listed and not read.
+CLAIMED_FAMILIES = frozenset(
+    {
+        *WINDOWS_FAMILIES,
+        "Microsoft JhengHei UI",
+        "MingLiU_HKSCS-ExtB",
+        "MingLiU_MSCS-ExtB",
+        "Nirmala Text",
+        "PMingLiU-ExtB",
+        "Sans Serif Collection",
+        "SimSun-ExtB",
+        "SimSun-ExtG",
+    }
+)
 
 # Names that pages try which Windows 11 has not, or has under another name, and one that no machine has.
 OTHER_FAMILIES = (

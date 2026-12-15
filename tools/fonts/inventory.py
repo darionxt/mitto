@@ -22,27 +22,11 @@ from fontTools.ttLib import TTFont
 from fontTools.varLib import instancer
 from fontTools.varLib.varStore import NO_VARIATION_INDEX
 
-from tools.fonts import cases
+from tools.fonts.cases import CLAIMED_FAMILIES
 from tools.fonts.faces import NameGuard, face_numbers, open_faces, sha256_of
 from tools.fonts.files import write_json
 
 FONT_SUFFIXES = (".ttf", ".ttc", ".otf", ".otc")
-
-# The families that the Machine claims, by name ID 1 or 16: those that every installation of Windows 11 has. The faces
-# of any other family are listed and not read.
-CLAIMED_FAMILIES = frozenset(
-    {
-        *cases.WINDOWS_FAMILIES,
-        "Microsoft JhengHei UI",
-        "MingLiU_HKSCS-ExtB",
-        "MingLiU_MSCS-ExtB",
-        "Nirmala Text",
-        "PMingLiU-ExtB",
-        "Sans Serif Collection",
-        "SimSun-ExtB",
-        "SimSun-ExtG",
-    }
-)
 
 # The outlines and their variations, which an instance of a face with HVAR does not need, and what no instance needs:
 # hints and bitmaps. They are taken out before instancing.

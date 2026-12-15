@@ -1,3 +1,11 @@
+# Copyright 2011 Google Inc.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the file third_party/skia/LICENSE of Chromium's source tree.
+#
+# Copyright 2017 The Chromium Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file of Chromium's source tree.
+
 """Which sizes of a face Windows Chrome measures with GDI's widths, by the rules of Skia's DirectWrite scaler.
 
 Skia measures in DirectWrite's natural mode, with the face's design advances, except where a face with a bi-level
@@ -5,6 +13,9 @@ bitmap strike asks for GDI's: `SkScalerContext_DW`'s constructor, with `get_gasp
 `has_bitmap_strike()` in third_party/skia/src/ports/SkScalerContext_win_dw.cpp. Blink asks for embedded bitmaps unless
 the family is on its block-list, in third_party/blink/renderer/platform/fonts/bitmap_glyphs_block_list.cc.
 """
+
+# Upstream: third_party/skia/src/ports/SkScalerContext_win_dw.cpp
+# Upstream: third_party/blink/renderer/platform/fonts/bitmap_glyphs_block_list.cc
 
 import math
 from collections.abc import Mapping, Sequence

@@ -3,8 +3,8 @@
 import argparse
 from pathlib import Path
 
-from tools.fonts.collect import Options, collect
-from tools.fonts.inventory import font_folders
+from tools.fonts.diff import changes
+from tools.fonts.write import write
 
 
 def main() -> None:
@@ -33,8 +33,19 @@ def main() -> None:
     )
     gather.add_argument("--sections", default="", help="run only these sections, comma-separated")
     gather.add_argument("--workers", type=int, default=4, help="processes that make variable faces' instances")
+    keep = commands.add_parser("write", help="write what `collect` put into IN as the data in DATA")
+    keep.add_argument("gathered", type=Path, metavar="IN")
+    keep.add_argument("data", type=Path, metavar="DATA", help="such as native/fonts/data/windows_11")
+    keep.add_argument("--chromium", type=Path, required=True, help="the src of a checkout at the Engine Release")
+    compare = commands.add_parser("diff", help="say what differs between the data in OLD and in NEW")
+    compare.add_argument("old", type=Path, metavar="OLD")
+    compare.add_argument("new", type=Path, metavar="NEW")
     arguments = parser.parse_args()
     if arguments.command == "collect":
+        # Only here: it needs fontTools, which the other commands do without.
+        from tools.fonts.collect import Options, collect
+        from tools.fonts.inventory import font_folders
+
         collect(
             Options(
                 out=arguments.out,
@@ -48,6 +59,11 @@ def main() -> None:
                 seed=arguments.seed,
             )
         )
+    elif arguments.command == "write":
+        write(arguments.gathered, arguments.data, arguments.chromium)
+    else:
+        for change in changes(arguments.old, arguments.new):
+            print(change)
 
 
 if __name__ == "__main__":
