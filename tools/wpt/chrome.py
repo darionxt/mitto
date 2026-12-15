@@ -574,7 +574,7 @@ def record(
     earlier = file.load()
     if earlier is None:
         if seed.exists():
-            raise ChromeError(f"{directory} has no results to go on from; give a new directory")
+            raise ChromeError(f"{directory} has no results to go on from; delete it, or give a new directory")
         wait_for_seed(executable, seed)
         left = planned
     else:
@@ -654,8 +654,8 @@ def record(
 def _must_match(other: Recording | None, version: str, display: Display) -> None:
     if other is not None and (version, display) != (other.version, other.display):
         raise ChromeError(
-            f"there are results of {other.version} on {other.display}, and this is {version} on {display}; give a new "
-            f"directory"
+            f"there are results of {other.version} on {other.display}, and this is {version} on {display}; go back to "
+            f"that, or give a new directory"
         )
 
 

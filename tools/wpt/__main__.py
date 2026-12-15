@@ -268,19 +268,23 @@ def _record(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 1
-    recordings: list[Recording] = []
+    recorded: list[ChromeResult] = []
+    first: Recording | None = None
     for number in range(1, args.times + 1):
         directory: Path = args.user_data_dirs / str(number)
         # chrome.json and display.json describe one build and one display, so each recording must have the first one's.
-        first = recordings[0] if recordings else None
         recording = record(args.chrome, directory, plan, args.windows, like=first)
         (args.user_data_dirs / f"results-{number}.json").write_text(dumps_results(recording.results), encoding="utf-8")
         if recording.hidden:
             hidden = args.user_data_dirs / f"hidden-{number}.txt"
             hidden.write_text("".join(f"{test}\n" for test in sorted(recording.hidden)), encoding="utf-8")
             print(f"{len(recording.hidden)} tests reported from a hidden page, which {hidden} names.")
-        recordings.append(recording)
-    display = recordings[0].display
+        recorded += [ChromeResult.of(result) for result in recording.results]
+        recording.results.clear()  # They are on the disk, and a million subtests take much memory.
+        first = first or recording
+    if first is None:
+        raise ValueError("record at least once")
+    display = first.display
     if kept and loads_display(DISPLAY_FILE.read_text(encoding="utf-8")) != display:
         print(
             f"error: the pages saw {display}, not the display of the results that {CHROME_FILE} keeps, as "
@@ -288,7 +292,7 @@ def _record(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 1
-    recorded = kept + [ChromeResult.of(result) for recording in recordings for result in recording.results]
+    recorded = kept + recorded
     _write_recording(recorded, display)
     flaky = _flaky(recorded)
     print(f"Wrote Chrome's results for {len({r.test for r in recorded})} tests to {CHROME_FILE}, {len(flaky)} flaky.")
