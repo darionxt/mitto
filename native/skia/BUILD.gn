@@ -1,0 +1,76 @@
+# Copyright 2013 The Chromium Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file of Chromium's source tree.
+#
+# Skia's paths, which SVG's path measures and hit tests run on in Blink:
+# SkPath, SkPathBuilder, SkPathMeasure, SkContourMeasure, SkStroke and what
+# they need of Skia's core, with Chromium's own configuration of Skia and the
+# glue that its //skia component gives them. //skia itself brings codecs, GPU
+# code and fonts, which a Page does not need for paths.
+#
+# Upstream: skia/BUILD.gn
+
+config("path_config") {
+  # As Chromium's skia_config and skia_library_config set them, for what the
+  # path code reads.
+  defines = [
+    "SK_USER_CONFIG_HEADER=\"../../skia/config/SkUserConfig.h\"",
+    "IS_SKIA_IMPL=1",
+  ]
+  include_dirs = [ "//third_party/skia" ]
+}
+
+source_set("path") {
+  public = [
+    "//third_party/skia/include/core/SkContourMeasure.h",
+    "//third_party/skia/include/core/SkMatrix.h",
+    "//third_party/skia/include/core/SkPath.h",
+    "//third_party/skia/include/core/SkPathBuilder.h",
+    "//third_party/skia/include/core/SkPathMeasure.h",
+    "//third_party/skia/include/core/SkPathTypes.h",
+    "//third_party/skia/include/core/SkPathUtils.h",
+    "//third_party/skia/include/core/SkPoint.h",
+    "//third_party/skia/include/core/SkRRect.h",
+    "//third_party/skia/include/core/SkRect.h",
+    "//third_party/skia/include/core/SkStrokeRec.h",
+  ]
+  sources = [
+    "//skia/config/SkUserConfig.h",
+    "//skia/config/sk_ref_cnt_ext_debug.h",
+    "//skia/config/sk_ref_cnt_ext_release.h",
+    "//skia/ext/SkMemory_new_handler.cpp",
+    "//skia/ext/google_logging.cc",
+    "//skia/ext/skia_histogram.cc",
+    "//skia/ext/skia_histogram.h",
+    "//third_party/skia/src/core/SkContourMeasure.cpp",
+    "//third_party/skia/src/core/SkCubics.cpp",
+    "//third_party/skia/src/core/SkFloatingPoint.cpp",
+    "//third_party/skia/src/core/SkGeometry.cpp",
+    "//third_party/skia/src/core/SkMalloc.cpp",
+    "//third_party/skia/src/core/SkMathPriv.cpp",
+    "//third_party/skia/src/core/SkMatrix.cpp",
+    "//third_party/skia/src/core/SkMatrixInvert.cpp",
+    "//third_party/skia/src/core/SkPath.cpp",
+    "//third_party/skia/src/core/SkPathBuilder.cpp",
+    "//third_party/skia/src/core/SkPathData.cpp",
+    "//third_party/skia/src/core/SkPathIter.cpp",
+    "//third_party/skia/src/core/SkPathMeasure.cpp",
+    "//third_party/skia/src/core/SkPathPriv.cpp",
+    "//third_party/skia/src/core/SkPathRaw.cpp",
+    "//third_party/skia/src/core/SkPathRawShapes.cpp",
+    "//third_party/skia/src/core/SkPathUtils.cpp",
+    "//third_party/skia/src/core/SkPoint.cpp",
+    "//third_party/skia/src/core/SkRRect.cpp",
+    "//third_party/skia/src/core/SkRect.cpp",
+    "//third_party/skia/src/core/SkSafeMath.cpp",
+    "//third_party/skia/src/core/SkStroke.cpp",
+    "//third_party/skia/src/core/SkStrokeRec.cpp",
+    "//third_party/skia/src/core/SkStrokerPriv.cpp",
+    "//third_party/skia/src/core/SkTDArray.cpp",
+    "//third_party/skia/src/core/SkUtils.cpp",
+  ]
+  public_configs = [ ":path_config" ]
+  configs -= [ "//build/config/compiler:chromium_code" ]
+  configs += [ "//build/config/compiler:no_chromium_code" ]
+  deps = [ "//base" ]
+}
