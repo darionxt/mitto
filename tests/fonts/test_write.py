@@ -99,6 +99,7 @@ def gathered(tmp_path: Path) -> Path:
     windows = {"ProductName": "A Windows", "DisplayVersion": "26H2", "CurrentBuild": "26300", "UBR": 7}
     _write_json(folder / "system.json", {"windows": windows, "substitutes": {"Mitto Old": OTHER_NAME}})
     _write_json(folder / "gdi.json", {})
+    _write_json(folder / "families.json", [])
     _write_json(folder / "chrome/browser-1.json", {"product": "Chrome/157.0.8103.39"})
     _write_json(
         folder / "chrome/emoji-1.json",
@@ -372,7 +373,7 @@ def test_nothing_that_only_one_machine_has_is_written(gathered: Path, chromium: 
 
     written = {path.relative_to(out).as_posix(): path.read_text(encoding="utf-8") for path in out.rglob("*.json")}
     assert written.keys() == {
-        *("list.json", "strikes.json", "emoji.json", "fallback.json"),
+        *("list.json", "strikes.json", "emoji.json", "families.json", "fallback.json"),
         *(f"faces/{key}.json" for key in FACES),
     }
     everything = "".join(written.values())

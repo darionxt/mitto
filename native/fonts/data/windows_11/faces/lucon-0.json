@@ -20,6 +20,7 @@
   },
   "post": {"underline": [-205, 102], "fixed_pitch": true}
  },
+ "bitmaps": true,
  "advances": [
   [32, 95, 1234],
   [160, 224, 1234],

@@ -28,7 +28,7 @@ type Pair = tuple[int, int] | None
 class Reader:
     def __init__(self, table: bytes) -> None:
         self.table = table
-        magic, version, *self.lists = struct.unpack_from("<11I", table)
+        magic, version, *self.lists = struct.unpack_from("<19I", table)
         assert (magic, version) == (make_font_data.MAGIC, make_font_data.VERSION)
 
     def rows(self, place: Sequence[int], width: int, form: str = "I") -> list[tuple[int, ...]]:
@@ -154,14 +154,51 @@ def test_only_the_families_have_names_in_other_languages(version: str) -> None:
 
 
 @pytest.mark.parametrize("version", VERSIONS)
-def test_the_table_has_the_families_names_in_other_languages(version: str) -> None:
-    reader = _reader(version)
-    for (key, numbers), packed in zip(_data(version).faces.items(), reader.faces(), strict=True):
-        if "names" not in numbers:
-            continue
-        for name in ("other_families", "other_typographic_families"):
-            texts = [reader.text(at) for at in reader.numbers(packed[name], packed[f"{name}_length"])]
-            assert texts == numbers["names"].get(name, []), key
+def test_the_table_has_the_families(version: str) -> None:
+    data, reader = _data(version), _reader(version)
+    keys = list(data.faces)
+    fonts = reader.rows(reader.lists[6:8], 6)
+
+    families = [
+        [reader.text(name), [[keys[face], *numbers] for face, *numbers, _ in fonts[first : first + count]]]
+        for name, first, count in reader.rows(reader.lists[4:6], 3)
+    ]
+    assert families == [[name, [entry[:5] for entry in entries]] for name, entries in data.families]
+    assert {keys.index(entry[0]) for _, entries in data.families for entry in entries} | {
+        place for place, key in enumerate(keys) if "variation" in data.faces[key]
+    } == set(range(len(keys)))
+
+
+@pytest.mark.parametrize("version", VERSIONS)
+def test_the_table_finds_families_and_fonts_by_name(version: str) -> None:
+    data, reader = _data(version), _reader(version)
+    fonts = reader.rows(reader.lists[6:8], 6)
+
+    of_family = [(reader.text(name) or "", place) for name, place in reader.rows(reader.lists[8:10], 2)]
+    of_font = [(reader.text(name) or "", place) for name, place in reader.rows(reader.lists[10:12], 2)]
+    for names in (of_family, of_font):
+        assert names == sorted(names, key=lambda row: row[0].encode())
+        assert all(make_font_data.folded(name) == name for name, _ in names)
+
+    places = {name: place for place, (name, _) in enumerate(data.families)}
+    assert {name: place for name, place in of_family if name.isascii()} == {
+        make_font_data.folded(name): place for name, place in places.items()
+    }
+    others = {name for numbers in data.faces.values() for name in _other_names(numbers.get("names", {}))}
+    assert {name for name, _ in of_family if not name.isascii()} == set(map(make_font_data.folded, others))
+    assert dict(of_family)["\uff4d\uff53 ゴシック"] == places["MS Gothic"]
+
+    keys = list(data.faces)
+    static = {keys[fonts[place][0]]: name for name, place in of_font}
+    for key, numbers in data.faces.items():
+        if "names" in numbers and "variation" not in numbers:
+            assert static[key] in {numbers["names"][name].lower() for name in ("postscript", "full")}, key
+    semi_bold = dict(of_font)["bahnschrift semibold condensed"]
+    assert data.faces[keys[fonts[semi_bold][0]]]["coordinates"] == {"wght": 600.0, "wdth": 75.0}
+
+
+def _other_names(names: dict[str, Any]) -> list[str]:
+    return names.get("other_typographic_families" if "typographic_family" in names else "other_families", [])
 
 
 @pytest.mark.parametrize("version", VERSIONS)
@@ -195,6 +232,7 @@ def test_the_table_has_the_faces_numbers(version: str) -> None:
         assert reader.text(found["typographic_family"]) == of_face["names"].get("typographic_family"), key
         assert (found["ascent"], found["descent"], found["line_gap"]) == tuple(metrics["hhea"]), key
         assert found["units_per_em"] == metrics["units_per_em"], key
+        assert bool(found["bitmaps"]) == numbers.get("bitmaps", False), key
         assert found["weight"] == metrics["os2"]["weight"], key
         assert found["x_height"] == metrics["os2"]["x_height"], key
         assert found["cap_height"] == metrics["os2"]["cap_height"], key
@@ -278,7 +316,9 @@ def test_the_table_has_the_faces_substitutions(version: str) -> None:
 def test_the_table_has_the_rest(version: str) -> None:
     data, reader = _data(version), _reader(version)
     keys = list(data.faces)
-    files, fallback, sequences, emoji_face = reader.lists[2:4], reader.lists[4:6], reader.lists[6:8], reader.lists[8]
+    files, fallback = reader.lists[2:4], reader.lists[12:14]
+    sequences, emoji_face = reader.lists[14:16], reader.lists[16]
+    fonts = reader.rows(reader.lists[6:8], 6)
 
     by_hash = {
         reader.table[at : at + 32].hex(): (size, [keys[place] for place in reader.numbers(places, count)])
@@ -287,7 +327,8 @@ def test_the_table_has_the_rest(version: str) -> None:
     assert list(by_hash) == sorted(by_hash)
     assert by_hash == {entry["sha256"]: (entry["size"], entry["faces"]) for entry in data.list["files"]}
     ranges = [
-        [first, last, data.faces[keys[place]]["names"]["postscript"]] for first, last, place in reader.rows(fallback, 3)
+        [first, last, data.faces[keys[fonts[place][0]]]["names"]["postscript"]]
+        for first, last, place in reader.rows(fallback, 3)
     ]
     assert ranges == data.fallback
     assert ranges == sorted(ranges)

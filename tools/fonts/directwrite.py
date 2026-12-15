@@ -11,7 +11,7 @@ its OS/2 table, makes a family of each optical size of a variable face, and adds
 
 import ctypes
 import sys
-from collections.abc import Iterator, Sequence
+from collections.abc import Generator, Sequence
 from contextlib import contextmanager
 from ctypes import wintypes
 from pathlib import Path
@@ -47,7 +47,9 @@ _STRINGS_FIND_LOCALE_NAME = 4
 _STRINGS_GET_STRING_LENGTH = 7
 _STRINGS_GET_STRING = 8
 
-# dwrite.h's DWRITE_INFORMATIONAL_STRING_POSTSCRIPT_NAME, its greatest DWRITE_FONT_STRETCH and DWRITE_FONT_STYLE.
+# dwrite.h's DWRITE_INFORMATIONAL_STRING_FULL_NAME and _POSTSCRIPT_NAME, its greatest DWRITE_FONT_STRETCH and
+# DWRITE_FONT_STYLE.
+_FULL_NAME = 16
 _POSTSCRIPT_NAME = 17
 _LAST_STRETCH = 9
 _LAST_STYLE = 2
@@ -113,7 +115,9 @@ def _create_factory() -> ctypes.c_void_p:
 
 
 @contextmanager
-def _opened(interface: ctypes.c_void_p, place: int, types: Sequence[Any], *arguments: Any) -> Iterator[ctypes.c_void_p]:
+def _opened(
+    interface: ctypes.c_void_p, place: int, types: Sequence[Any], *arguments: Any
+) -> Generator[ctypes.c_void_p]:
     """The interface that the function at `place` gives in its last argument, until the end of the block."""
     out = ctypes.c_void_p()
     _call(interface, place, (*types, ctypes.POINTER(ctypes.c_void_p)), *arguments, ctypes.byref(out))
@@ -155,25 +159,30 @@ def _english(strings: ctypes.c_void_p) -> str | None:
     return text.value
 
 
-def _font(font: ctypes.c_void_p) -> list[Any]:
-    """A font of a family: its PostScript name, its face's name, its weight, stretch and style, and what is made up."""
-    with _opened(font, _FONT_GET_FACE_NAMES, ()) as names:
-        face = _english(names)
+def _informational(font: ctypes.c_void_p, name: int) -> str | None:
     strings, exists = ctypes.c_void_p(), wintypes.BOOL()
     _call(
         font,
         _FONT_GET_INFORMATIONAL_STRINGS,
         (ctypes.c_int, ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(wintypes.BOOL)),
-        _POSTSCRIPT_NAME,
+        name,
         ctypes.byref(strings),
         ctypes.byref(exists),
     )
     try:
-        postscript = _english(strings) if exists.value and strings else None
+        return _english(strings) if exists.value and strings else None
     finally:
         _release(strings)
+
+
+def _font(font: ctypes.c_void_p) -> list[Any]:
+    """A font of a family: its PostScript name, its full name and its face's, its weight, stretch and style, and what
+    DirectWrite makes up of it, as DWRITE_FONT_SIMULATIONS."""
+    with _opened(font, _FONT_GET_FACE_NAMES, ()) as names:
+        face = _english(names)
     numbers = (_FONT_GET_WEIGHT, _FONT_GET_STRETCH, _FONT_GET_STYLE, _FONT_GET_SIMULATIONS)
-    return [postscript, face, *(_number(font, place) for place in numbers)]
+    informational = [_informational(font, name) for name in (_POSTSCRIPT_NAME, _FULL_NAME)]
+    return [*informational, face, *(_number(font, place) for place in numbers)]
 
 
 def families(weights: Sequence[int]) -> list[dict[str, Any]]:

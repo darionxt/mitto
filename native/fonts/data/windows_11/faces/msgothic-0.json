@@ -26,6 +26,7 @@
   },
   "post": {"underline": [-17, 19], "fixed_pitch": true}
  },
+ "bitmaps": true,
  "advances": [
   [0, [0]],
   [13, [0]],

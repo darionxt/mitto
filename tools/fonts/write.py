@@ -6,6 +6,7 @@ Only what this module names goes into the data, whatever else the machine had or
 - faces/<face>.json: a face's numbers, and those of each named instance of a variable one.
 - strikes.json: the widths of the faces with bitmaps at the sizes where Chrome takes DirectWrite's GDI widths.
 - emoji.json: the emoji sequences whose width does not follow from the emoji face's own ligatures.
+- families.json: DirectWrite's families of those faces, by which CSS finds them.
 - fallback.json: the faces that DirectWrite gives for the characters that Chrome's lists leave to it.
 
 The data is of the families that the Machine claims, and of nothing that only one machine or one language's Windows has.
@@ -19,9 +20,10 @@ from functools import cached_property
 from pathlib import Path
 from typing import Any, cast
 
-from tools.fonts.cases import CLAIMED_FAMILIES
+from tools.fonts.cases import CLAIMED_FAMILIES, MATCHED_WEIGHTS
 from tools.fonts.chrome_fallback import Characters, ChromeFallback, FallbackFamily, Lists
 from tools.fonts.compact import dumps, fold_advances, fold_ranges, group_pairs
+from tools.fonts.families import families_of
 from tools.fonts.names import is_name
 
 __all__ = ["Gathered", "write"]
@@ -123,6 +125,10 @@ class Gathered:
     def strikes(self) -> dict[str, Json]:
         return cast("dict[str, Json]", self._read("gdi.json"))
 
+    @property
+    def families(self) -> list[Json]:
+        return cast("list[Json]", self._read("families.json"))
+
     def chrome(self, name: str) -> Json:
         """One of Chrome's sections at device scale factor 1."""
         return cast(Json, self._read(f"chrome/{name}-1.json"))
@@ -158,6 +164,7 @@ def write(source: Path, out: Path, chromium: Path) -> list[int]:
         "list.json": file_list(gathered),
         "strikes.json": strikes(gathered.strikes, gathered.faces),
         "emoji.json": emoji(gathered.chrome("emoji"), gathered.faces),
+        "families.json": {"families": families_of(gathered.families, MATCHED_WEIGHTS, gathered.faces)},
         "fallback.json": {"characters": fallback},
     }
     measured = gathered.chrome("metrics")
@@ -267,6 +274,8 @@ def face(numbers: Mapping[str, Any], heights: Mapping[str, Any]) -> Json:
     out["metrics"] = _metrics(numbers["metrics"], heights)
     if numbers["symbol"]:
         out["symbol"] = True
+    if numbers["bitmaps"] and numbers["bitmaps"]["strikes"]:
+        out["bitmaps"] = True
     out["advances"] = fold_advances(numbers["advances"])
     sections = {
         "marks": _folded(numbers["marks"]),

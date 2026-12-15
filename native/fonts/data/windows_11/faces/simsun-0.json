@@ -20,6 +20,7 @@
   },
   "post": {"underline": [-22, 12], "fixed_pitch": false}
  },
+ "bitmaps": true,
  "advances": [
   [32, 96, 128],
   [160, [256, 128, 128, 128, 256, 128, 128, 256, 256]],
