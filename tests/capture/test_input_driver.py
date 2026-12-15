@@ -18,6 +18,7 @@ from tools.capture.input_driver import (
     origin_of,
     physical,
     problems,
+    stall,
     unusual_input_settings,
 )
 from tools.capture.input_gestures import Button, Move, Press, Step
@@ -103,3 +104,21 @@ def test_windows_own_input_settings_are_usual_and_any_other_is_named() -> None:
 
     assert unusual_input_settings(WINDOWS_INPUT_SETTINGS) == []
     assert unusual_input_settings(changed) == ["double_click_ms: 700", "wheel_lines: None"]
+
+
+def test_a_page_stalls_for_as_long_as_it_took_to_handle_a_press_or_a_key() -> None:
+    def event(kind: str, time: float, handled: float, listener: str = "window") -> RecordValue:
+        return {"type": kind, "listener": listener, "time": time, "handled": handled}
+
+    record: dict[str, RecordValue] = {
+        "events": [
+            event("pointermove", 100, 900),
+            event("pointerdown", 1000, 1001.5),
+            event("keydown", 2000, 2080),
+            event("selectionchange", 2001, 2500),
+            {"type": "keyup", "target": "#field", "listener": "#field", "phase": 2},
+        ]
+    }
+
+    assert stall(record) == pytest.approx(0.08)
+    assert stall({"events": []}) == 0

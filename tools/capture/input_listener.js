@@ -102,7 +102,7 @@
   function entry(e) {
     const r = {
       type: e.type, class: e.constructor.name, target: nameOf(e.target), listener: "window", phase: e.eventPhase,
-      time: e.timeStamp, trusted: e.isTrusted, bubbles: e.bubbles, cancelable: e.cancelable, composed: e.composed,
+      time: e.timeStamp, handled: performance.now(), trusted: e.isTrusted, bubbles: e.bubbles, cancelable: e.cancelable, composed: e.composed,
     };
     if (e instanceof UIEvent) {
       r.detail = e.detail;

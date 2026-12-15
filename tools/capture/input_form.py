@@ -45,6 +45,8 @@ _BOUNDARIES = frozenset(
 _PLACES = ("client", "page", "offset", "layer")
 _SCROLLED_PLACES = ("page", "offset", "layer")
 _MACHINE_FIELDS = ("screen", "movement")
+# When an event came, and when the page handled it.
+_TIMES = frozenset({"time", "handled"})
 # The parts of a point of getCoalescedEvents() and getPredictedEvents(): clientX, clientY, screenX, screenY, movementX,
 # movementY, buttons and pressure, of which the screen's and the movement's follow the Machine.
 _MACHINE_POINT_PARTS = range(2, 6)
@@ -223,9 +225,9 @@ def _changes(entries: Iterable[Entry], before: RecordValue, key: str) -> bool:
 
 
 def _hidden(entry: Entry) -> Entry:
-    """Return a copy of an entry without its time, with what the Machine decides hidden, and with a move's coalesced and
+    """Return a copy of an entry without its times, with what the Machine decides hidden, and with a move's coalesced and
     predicted events, which frame timing decides, hidden."""
-    formed = {key: value for key, value in entry.items() if key != "time"}
+    formed = {key: value for key, value in entry.items() if key not in _TIMES}
     _put(formed, _MACHINE_FIELDS, MACHINE_PLACEHOLDER)
     for key in ("coalesced", "predicted"):
         if key not in formed:

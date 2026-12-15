@@ -42,6 +42,7 @@ __all__ = [
     "origin_of",
     "physical",
     "problems",
+    "stall",
     "unusual_input_settings",
 ]
 
@@ -55,6 +56,7 @@ RESULT_NAME: Final = "result.json"
 """The file in which the driver says how the recording went, once it has ended."""
 
 _LATE: Final = 0.001
+_STALLED: Final = 0.05
 _ATTEMPTS: Final = 3
 _READY_SECONDS: Final = 60.0
 _RECORD_SECONDS: Final = 30.0
@@ -237,6 +239,8 @@ class _Driver:
         found = problems(form, seen)
         if late > _LATE:
             found.append(f"a step came {late * 1000:.1f} ms late")
+        if (stalled := stall(record)) > _STALLED:
+            found.append(f"the page took a press or a key {stalled * 1000:.0f} ms late")
         if found:
             return found
         baseline = InputBaseline(case.name, layout.scale, layout.viewport, tuple(seen), form)
@@ -418,6 +422,28 @@ def main(argv: Sequence[str] | None = None) -> int:
     (directory / RESULT_NAME).write_text(json.dumps(result, indent=1) + "\n", encoding="utf-8")
     logging.info("Done: %s", "ok" if result["ok"] else "failed")
     return 0 if result["ok"] else 1
+
+
+def stall(record: Mapping[str, RecordValue]) -> float:
+    """How long the page took, at most, to handle a press, a release or a key after it came, in seconds.
+
+    Chrome sends selectionchange in the next frame. A page that is busy for as long as a press or a key is held sends
+    it after the release instead, or once for two changes, so two recordings would differ.
+    """
+    latest = 0.0
+    events = record.get("events")
+    for event in events if isinstance(events, list) else []:
+        match event:
+            case {
+                "listener": "window",
+                "type": "pointerdown" | "pointerup" | "keydown" | "keyup",
+                "time": int() | float() as time_,
+                "handled": int() | float() as handled,
+            }:
+                latest = max(latest, (handled - time_) / 1000)
+            case _:
+                pass
+    return latest
 
 
 def unusual_input_settings(settings: Mapping[str, int]) -> list[str]:
