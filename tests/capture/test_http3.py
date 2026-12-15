@@ -179,6 +179,15 @@ def test_resetting_an_unknown_stream_does_nothing() -> None:
     Http3Connection(respond).reset(CONTROL)
 
 
+def test_a_stream_the_client_abandoned_before_its_request_came_gets_no_answer() -> None:
+    """A packet that stops the stream can overtake the one with the request."""
+    connection = Http3Connection(respond)
+    connection.reset(FIRST)
+
+    assert connection.receive(FIRST, request_frame(), end_stream=True) == []
+    assert len(connection.requests) == 1
+
+
 def test_a_frame_may_come_before_the_headers() -> None:
     connection = Http3Connection(respond)
     frames = serialize_frame(_GREASE_FRAME, b"xyz") + request_frame()

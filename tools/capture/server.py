@@ -228,7 +228,10 @@ class _TlsStream:
                 return self.tls.read(_READ_SIZE)
             except ssl.SSLWantReadError:
                 self._flush()
-                if not self._fill(None if deadline is None else deadline - time.monotonic()):
+                left = None if deadline is None else deadline - time.monotonic()
+                if left is not None and left <= 0:
+                    raise TimeoutError from None
+                if not self._fill(left):
                     return b""
             except ssl.SSLZeroReturnError:
                 return b""

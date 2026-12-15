@@ -198,6 +198,8 @@ class Http3Connection:
         # Never told of a table it may use, the encoder uses none, so responses need no encoder stream data.
         self._encoder = Encoder()
         self._request_streams: dict[int, _RequestStream] = {}
+        # Streams that the client abandoned before anything of them came, which a reordered packet can do.
+        self._reset_first: set[int] = set()
         self._unidirectional_streams: dict[int, _UnidirectionalStream] = {}
         # The answers that wait for their time, by stream.
         self._held = HeldAnswers[tuple[int, Response]]()
@@ -256,11 +258,16 @@ class Http3Connection:
         """Note that the client abandoned a stream, or stopped reading it, so it gets no answer. What it sent stays on
         record."""
         stream = self._request_streams.get(stream_id)
-        if stream is not None:
+        if stream is None:
+            self._reset_first.add(stream_id)
+        else:
             stream.reset = True
 
     def _receive_request(self, stream_id: int, data: bytes, end_stream: bool) -> list[StreamData]:
-        stream = self._request_streams.setdefault(stream_id, _RequestStream())
+        stream = self._request_streams.get(stream_id)
+        if stream is None:
+            stream = self._request_streams[stream_id] = _RequestStream()
+            stream.reset = stream_id in self._reset_first
         stream.data += data
         stream.finished = stream.finished or end_stream
         for frame_type, payload in stream.parser.feed(data):

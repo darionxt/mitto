@@ -15,6 +15,7 @@ import pytest
 
 from tests.capture.test_script_normal_form import getters_of
 from tools.capture import (
+    CLICK_CASES,
     CLICK_RUNS,
     DOCUMENT_RUNS,
     HTTP1,
@@ -592,6 +593,16 @@ def test_the_clicks_follow_a_link_post_a_form_and_open_a_window(chrome: str, nam
     assert headers_of(form, "user_form")["content-type"] == "application/x-www-form-urlencoded"
     assert method_and_target(form, "user_window_open") == ("GET", "/case/user-window-open")
     assert headers_of(form, "user_window_open")["referer"] == "<origin>/case/user-form"
+
+
+@pytest.mark.parametrize("name", _CLICK_RUNS)
+def test_the_clicker_gives_each_click_once(chrome: str, name: str) -> None:
+    """Only a click that reaches the element marks it, and Chrome has handled the click when it answers the release."""
+    recording = go_through(chrome, _RUNS_BY_NAME[name])
+    targets = [request.target for connection in recording.connections for request in connection.requests]
+
+    for case in CLICK_CASES:
+        assert targets.count(case.path) == 1, case.name
 
 
 _SENT_BY_DEFAULT = {"sec-ch-ua", "sec-ch-ua-mobile", "sec-ch-ua-platform"}

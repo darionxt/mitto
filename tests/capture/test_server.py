@@ -1174,3 +1174,13 @@ def test_a_tls_read_ends_when_its_time_is_up_though_a_record_still_comes_a_byte_
 
     with pytest.raises(TimeoutError):
         stream.read(0.12)
+
+
+def test_a_tls_read_ends_when_its_time_is_up_though_the_bytes_of_a_record_come_without_a_pause() -> None:
+    # A record of 2000 bytes, of which a byte comes every half a millisecond, sooner than any wait for one would end.
+    record = bytes([0x16, 0x03, 0x01, 0x07, 0xD0]) + bytes(1999)
+    sock = _TricklingSocket(record, every=0.0005)
+    stream = _TlsStream(sock, ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER))  # pyright: ignore[reportArgumentType]
+
+    with pytest.raises(TimeoutError):
+        stream.read(0.05)
