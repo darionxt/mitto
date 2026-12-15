@@ -17,7 +17,7 @@ from mitto._native import PrivateSettings
 from tools.wpt.files import WPT_ROOT
 from tools.wpt.reporter.collect import RESULTS_ENV_VAR, result_key
 
-__all__ = ["BROWSER_HOST", "HOST_RESOLVER_RULES", "PORTS", "SPKI", "ServerError", "WptServer"]
+__all__ = ["BROWSER_HOST", "HOST_RESOLVER_RULES", "PORTS", "SPKI", "ServerError", "WptServer", "ports_in_use"]
 
 BROWSER_HOST = "web-platform.test"
 
@@ -57,6 +57,18 @@ _STOP_SECONDS = 10.0
 
 class ServerError(Exception):
     """The server did not start."""
+
+
+def ports_in_use(ports: list[int]) -> list[int]:
+    """Which of some ports a program still listens on after ten seconds, such as one that a run that was killed left.
+
+    What starts on such a port would not get it, and whoever waits for the port to answer would take the old program for
+    the new one.
+    """
+    deadline = time.monotonic() + _STOP_SECONDS
+    while (taken := [port for port in ports if not _is_free(port)]) and time.monotonic() < deadline:
+        time.sleep(0.1)
+    return taken
 
 
 class WptServer:
@@ -103,9 +115,12 @@ class WptServer:
         """Start the server, and wait until every port answers.
 
         Raises:
-            ServerError: The server exited, or a port did not answer within a minute, such as one that another program
-                holds.
+            ServerError: Another program has one of the ports, or the server exited, or a port did not answer within a
+                minute.
         """
+        waiting: set[int] = {port for ports in PORTS.values() for port in ports}
+        if taken := ports_in_use(sorted(waiting)):
+            raise ServerError(f"ports {taken} are in use, such as by the server of a run that was killed")
         self.results.mkdir(parents=True, exist_ok=True)
         config = self.results / "config.json"
         config.write_text(json.dumps(self._config(), indent=2), encoding="utf-8")
@@ -122,7 +137,6 @@ class WptServer:
         )
         log.close()
         deadline = time.monotonic() + _START_SECONDS
-        waiting: set[int] = {port for ports in PORTS.values() for port in ports}
         while waiting:
             if self._process.poll() is not None:
                 raise ServerError(
@@ -189,6 +203,14 @@ class WptServer:
             ],
             "logging": {"level": self._log_level, "suppress_handler_traceback": False},
         }
+
+
+def _is_free(port: int) -> bool:
+    try:
+        socket.create_server(("127.0.0.1", port)).close()
+        return True
+    except OSError:
+        return False
 
 
 def _answers(port: int) -> bool:

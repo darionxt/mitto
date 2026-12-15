@@ -22,6 +22,7 @@ from tools.wpt.display import Display, DisplayError, dumps_display, loads_displa
 from tools.wpt.files import CHROME_FILE, DIFFERENCES_FILE, DISPLAY_FILE, TESTS_FILE, WPT_ROOT
 from tools.wpt.owners import NO_OWNER, move, owner_of
 from tools.wpt.parts import MILESTONES, Milestone, milestone_of
+from tools.wpt.recording import Recording
 from tools.wpt.results import (
     ChromeResult,
     ResultsError,
@@ -65,13 +66,16 @@ def main() -> int:
     )
     record.add_argument("--chrome", type=Path, required=True, help="chrome.exe of the Engine Release")
     record.add_argument(
-        "--user-data-dirs", type=Path, required=True, help="a new directory, for a user data directory per recording"
+        "--user-data-dirs",
+        type=Path,
+        required=True,
+        help="a new directory, for a directory per recording, or that of the same command that ended early, to go on",
     )
     record.add_argument(
         "--windows", type=int, default=8, help="windows, each a Chrome of its own (default: %(default)s)"
     )
     record.add_argument(
-        "--times", type=int, default=2, help="recordings, each from a new directory (default: %(default)s)"
+        "--times", type=int, default=2, help="recordings, each with a seed of its own (default: %(default)s)"
     )
     _selection_arguments(record)
 
@@ -265,34 +269,31 @@ def _record(args: argparse.Namespace) -> int:
         )
         return 1
     recorded: list[ChromeResult] = []
-    displays: list[Display] = []
+    first: Recording | None = None
     for number in range(1, args.times + 1):
         directory: Path = args.user_data_dirs / str(number)
-        if directory.exists():
-            print(f"error: {directory} exists; give a new directory", file=sys.stderr)
-            return 1
-        recording = record(args.chrome, directory, plan, args.windows)
-        if recording.display is not None:
-            displays.append(recording.display)
+        # chrome.json and display.json describe one build and one display, so each recording must have the first one's.
+        recording = record(args.chrome, directory, plan, args.windows, like=first)
         (args.user_data_dirs / f"results-{number}.json").write_text(dumps_results(recording.results), encoding="utf-8")
         if recording.hidden:
             hidden = args.user_data_dirs / f"hidden-{number}.txt"
             hidden.write_text("".join(f"{test}\n" for test in sorted(recording.hidden)), encoding="utf-8")
             print(f"{len(recording.hidden)} tests reported from a hidden page, which {hidden} names.")
         recorded += [ChromeResult.of(result) for result in recording.results]
-    # chrome.json and display.json describe one display, so neither is written unless all their results saw it.
-    if any(display != displays[0] for display in displays):
-        print(f"error: the display differed between recordings: {', '.join(map(str, displays))}", file=sys.stderr)
-        return 1
-    if kept and displays and loads_display(DISPLAY_FILE.read_text(encoding="utf-8")) != displays[0]:
+        recording.results.clear()  # They are on the disk, and a million subtests take much memory.
+        first = first or recording
+    if first is None:
+        raise ValueError("record at least once")
+    display = first.display
+    if kept and loads_display(DISPLAY_FILE.read_text(encoding="utf-8")) != display:
         print(
-            f"error: the pages saw {displays[0]}, not the display of the results that {CHROME_FILE} keeps, as "
+            f"error: the pages saw {display}, not the display of the results that {CHROME_FILE} keeps, as "
             f"{DISPLAY_FILE} says: record every test",
             file=sys.stderr,
         )
         return 1
     recorded = kept + recorded
-    _write_recording(recorded, displays[0])
+    _write_recording(recorded, display)
     flaky = _flaky(recorded)
     print(f"Wrote Chrome's results for {len({r.test for r in recorded})} tests to {CHROME_FILE}, {len(flaky)} flaky.")
     print(f"Wrote what the pages saw of the display to {DISPLAY_FILE}.")
