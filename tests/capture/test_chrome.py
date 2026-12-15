@@ -763,7 +763,10 @@ def test_two_records_of_a_script_fingerprint_have_the_same_normal_form(chrome: s
     second = record_script_fingerprint(chrome, run)
 
     assert dumps_record(first) == dumps_record(second)
-    assert [value for _, value in machine_values(first, run.machine_places)] == ["<machine>"] * len(run.machine_places)
+    # Each place of the machine is hidden, once or, as a snapped width is in each style, more than once.
+    hidden = list(machine_values(first, run.machine_places))
+    assert {place for place, _ in hidden} == set(run.machine_places)
+    assert all(value == "<machine>" for _, value in hidden)
     # A start with no debugging port, and with none of those that make a browser under automation. A worker's navigator
     # has no webdriver.
     if run != DEDICATED_WORKER:

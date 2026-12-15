@@ -34,10 +34,12 @@ from tools.capture.script_normal_form import (
     MEDIA_AGREEMENT,
     MEDIA_INTEGERS,
     MEDIA_KEYWORDS,
+    SNAPPED_WIDTHS,
     TIME_ZONE_OFFSETS,
     Computed,
     Getter,
     Place,
+    Styled,
     machine_values,
     machine_values_shown,
     read_script_raw_record,
@@ -163,6 +165,9 @@ _BOOLEAN = _one_of("true or false", True, False)
 _HEAP_LIMIT = _whole_numbers(
     "a whole number of bytes from 128 MiB to 8 GiB, as V8 gives it or rounded to three digits", 1 << 27, 1 << 33
 )
+# A length as getComputedStyle() writes it, in its shortest decimal of at most six digits.
+_CSS_PIXELS = r"(0|[1-9][0-9]*)(\.[0-9]*[1-9])?px"
+_SNAPPED_WIDTH = _text("a length of 0 or more in CSS pixels, such as 0px, 1px or 1.6px", _CSS_PIXELS)
 _REDUCED_KEYWORDS = _one_of('["no-preference"] or ["reduce"]', ["no-preference"], ["reduce"])
 _WINTER_OR_SUMMER_DAY = r"(1|7)/1[56]/2026"
 _TIME_OF_DAY = r"(1[0-2]|[1-9]):[0-5][0-9]:00[ \u202f](AM|PM)"
@@ -338,6 +343,10 @@ SCRIPT_FORMS: Mapping[Place, ValueForm] = {
         "12 whole numbers of minutes, each a multiple of 15 from -840 to 720", _offsets
     ),
     **{Computed(DATE_STRINGS, (day, name)): form for day in ("winter", "summer") for name, form in _DATE_FORMS.items()},
+    # The scale decides how a width is snapped to device pixels, which a Page does not yet, with no layout. Blink snaps
+    # border-spacing as it does a border's width, so its two longhands are here too. It snaps outline-offset as well,
+    # which is 0px in every style that the probe reads, so it stays in the Normal Form and has no form here.
+    **dict.fromkeys(map(Styled, SNAPPED_WIDTHS), _SNAPPED_WIDTH),
 }
 """The form of each value that the Normal Form of a Script Fingerprint hides as <machine>, by its place in the probe's
 record: what Chrome on Windows can give a page there, with the Persona's en-US locale."""

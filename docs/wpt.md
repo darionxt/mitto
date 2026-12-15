@@ -102,10 +102,10 @@ uv run python -m tools.wpt move '#285' encoding/legacy-mb-
 
 That gives #285 every difference of the tests whose address starts with a prefix. `--outcome TEXT` moves only those whose outcome in a Page contains the text, with or without prefixes. Moving differences back to the ticket of their part takes the owner off their lines. Editing a line by hand does the same as `move`.
 
-A difference whose cause is behaviour that the [roadmap](roadmap.md) or #259's Decisions put in a later milestone belongs to that milestone, such as `"owner": "M9"` for `innerText`, which needs style and layout, and one whose cause is what the roadmap leaves out, such as media playback, WebSocket, WebRTC, WebGPU's behaviour or service workers, belongs to `"out"`. A line names such an owner only where the roadmap or #259 puts the behaviour there: what an M8 ticket covers belongs to that ticket. `move` takes them as it takes a ticket:
+A difference whose cause is behaviour that the [roadmap](roadmap.md) or #259's Decisions put in a later milestone belongs to that milestone, such as `"owner": "M10"` for structured clones of `ImageData` and `ImageBitmap`, which need canvas, and one whose cause is what the roadmap leaves out, such as media playback, WebSocket, WebRTC, WebGPU's behaviour or service workers, belongs to `"out"`. A line names such an owner only where the roadmap or #259 puts the behaviour there: what an M8 ticket covers belongs to that ticket. `move` takes them as it takes a ticket:
 
 ```bash
-uv run python -m tools.wpt move M9 html/dom/elements/the-innertext-and-outertext-properties/
+uv run python -m tools.wpt move M10 html/infrastructure/safe-passing-of-structured-data/ --outcome getImageData
 ```
 
 They stay listed past M8. `counts` lists them after the tickets' total, on which M8's exit is judged, so that a ticket's count never holds them.

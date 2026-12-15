@@ -16,6 +16,29 @@ type RecordValue = bool | int | float | str | list[RecordValue] | dict[str, Reco
 PROBE_PATH: Final = Path(__file__).with_name("probe.js")
 """Where the probe is."""
 
+FORMAT: Final = 2
+"""The format of the records that the probe writes, which added the values of its fourth step, of style and text."""
+
+FORMATS: Final = (1, FORMAT)
+"""The formats of the records that read_record() takes. Format 1, which has no values of the fourth step, goes once the
+Baselines of every Chrome Release in the window are of format 2."""
+
+STYLE: Final = "getComputedStyle(): "
+"""The start of the key of each value of the fourth step that getComputedStyle() gave."""
+
+SUPPORTS: Final = "CSS.supports(): "
+"""The start of the key of each value of the fourth step that CSS.supports() gave."""
+
+TEXT: Final = "text: "
+"""The start of the key of each value of the fourth step about text: the runs, and their widths in device pixels in
+each family, which follow the fonts and not the machine's sizes."""
+
+FONTS_CHECK: Final = "document.fonts.check(): "
+"""The start of the key of each value of the fourth step that document.fonts.check() gave."""
+
+FOURTH_STEP: Final = (STYLE, SUPPORTS, TEXT, FONTS_CHECK)
+"""The start of the key of each value of the fourth step, of style and text, which format 2 added."""
+
 
 def probe_script() -> str:
     """Return the probe's source."""
@@ -32,16 +55,16 @@ def read_record(text: str) -> dict[str, RecordValue]:
     if not isinstance(value, dict):
         raise ValueError("this is not a record of the probe")
     record = cast(dict[str, RecordValue], value)
-    if record.get("format") != 1 or not isinstance(record.get("objects"), list):
+    if record.get("format") not in FORMATS or not isinstance(record.get("objects"), list):
         raise ValueError("this is not a record of the probe")
     return record
 
 
 def dumps_record(record: dict[str, RecordValue]) -> str:
-    """Write a record as JSON's text with each own property, getter's value, check and value of the third step on a
-    line of its own, so that two records of one Chrome Release, or of two, differ by lines.
+    """Write a record as JSON's text with each own property, getter's value, check and value of the third and fourth
+    steps on a line of its own, so that two records of one Chrome Release, or of two, differ by lines.
 
-    A record of Chrome 157 takes about 1.3 MB this way, within the 1.5 MB a Baseline may take for each Chrome Release
+    A record of Chrome 157 takes about 1.4 MB this way, within the 1.5 MB a Baseline may take for each Chrome Release
     (docs/runtime.md, "The probe").
     """
     lines = ["{"]

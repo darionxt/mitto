@@ -5,6 +5,7 @@ docs/parity.md, "The Script Fingerprint", says how a gap reads and how its kind 
 
 import difflib
 import functools
+import hashlib
 import json
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping
@@ -12,17 +13,19 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, Final, cast
 
-from tools.capture.probe import RecordValue
-from tools.capture.script_normal_form import HIGH_ENTROPY_VALUES, MACHINE_PLACES, Computed, Getter, Place
+from tools.capture.probe import FONTS_CHECK, STYLE, SUPPORTS, TEXT, RecordValue
+from tools.capture.script_normal_form import HIGH_ENTROPY_VALUES, MACHINE_PLACES, Computed, Getter, Place, Styled
 from tools.parity.gaps import KnownGapsError
 
 __all__ = [
+    "GROUPED_UNTIL",
     "PERSONA_PLACES",
     "SCRIPT_KNOWN_GAPS_FILE_NAME",
     "GapKind",
     "ScriptDifference",
     "ScriptGap",
     "field_of",
+    "group_digest",
     "loads_script_known_gaps",
     "place_kind",
     "same_json",
@@ -79,6 +82,23 @@ PERSONA_PLACES: Final[tuple[Place, ...]] = (
 )
 """Each place whose value the Persona decides, and with it each place within it, but those of MACHINE_PLACES, such as
 the platform version among the high entropy values or the time zone among Intl's resolved options."""
+
+GROUPED_UNTIL: Final[Mapping[str, str]] = {
+    STYLE: "#722",
+    SUPPORTS: "#721",
+    TEXT: "#725",
+    FONTS_CHECK: "#725",
+}
+"""The groups of the probe's fourth step that a Page does not give yet, by the start of their keys, each with the
+ticket that gives them: a bridge until those tickets, which goes with its last row.
+
+A group here differs as a whole, in one gap: how many values the Baseline has, with a digest of them, and how many of
+them the Page gives the same, with a digest of the Page's values in the group (group_digest()). So the gap changes with
+any value that changes on either side: one of the Page's that comes right as another goes wrong, or that goes wrong in
+another way, and one of a Baseline recorded again. While
+a Page gives a Known Gap's default for most of a group, its values would make thousands of gaps in each Recording Case.
+The ticket that gives a group takes its row out, and its values are then compared part by part, as the third step's
+are."""
 
 _PERSONA_GETTERS = frozenset(place for place in PERSONA_PLACES if isinstance(place, Getter))
 _PERSONA_VALUES = tuple(place for place in PERSONA_PLACES if isinstance(place, Computed))
@@ -156,18 +176,24 @@ def field_of(place: Place) -> str:
     """Return the field of a gap at a place of a record, as script_differences() names it."""
     if isinstance(place, Getter):
         return f"{place.path} get {place.name}"
+    if isinstance(place, Styled):
+        return _value_field(f"{STYLE}...", (place.name,))
     return _value_field(place.key, place.keys)
 
 
 def place_kind(place: Place, machine_places: Iterable[Place] = MACHINE_PLACES) -> GapKind:
-    """Return the kind of a gap in what a getter or the probe's third step gave at a place, where the places of the
-    machine are machine_places, such as those of a frame, whose own viewport is not the machine's."""
-    machine_getters, machine_values = _machine(tuple(machine_places))
+    """Return the kind of a gap in what a getter or the probe's third or fourth step gave at a place, where the places
+    of the machine are machine_places, such as those of a frame, whose own viewport is not the machine's."""
+    machine_getters, machine_values, machine_styles = _machine(tuple(machine_places))
     if isinstance(place, Getter):
         if place in machine_getters:
             return GapKind.MACHINE
         return GapKind.PERSONA if place in _PERSONA_GETTERS else GapKind.BEHAVIOUR
+    if isinstance(place, Styled):
+        return GapKind.MACHINE if place.name in machine_styles else GapKind.BEHAVIOUR
     if any(_within(place, machine) for machine in machine_values):
+        return GapKind.MACHINE
+    if place.key.startswith(STYLE) and place.keys[:1] and place.keys[0] in machine_styles:
         return GapKind.MACHINE
     if any(_within(place, persona) for persona in _PERSONA_VALUES):
         return GapKind.PERSONA
@@ -175,9 +201,10 @@ def place_kind(place: Place, machine_places: Iterable[Place] = MACHINE_PLACES) -
 
 
 @functools.cache
-def _machine(places: tuple[Place, ...]) -> tuple[frozenset[Getter], tuple[Computed, ...]]:
+def _machine(places: tuple[Place, ...]) -> tuple[frozenset[Getter], tuple[Computed, ...], frozenset[str]]:
     getters = frozenset(place for place in places if isinstance(place, Getter))
-    return getters, tuple(place for place in places if isinstance(place, Computed))
+    styles = frozenset(place.name for place in places if isinstance(place, Styled))
+    return getters, tuple(place for place in places if isinstance(place, Computed)), styles
 
 
 def _within(place: Computed, outer: Computed) -> bool:
@@ -191,8 +218,9 @@ def script_differences(
 
     Objects compare by their path: one that a side lacks is one difference, with its kind, tag and prototype. Within an
     object, each key compares whole but its lists, whose items compare by their key, with one more difference for the
-    order of the items both have. The values of the third step compare key by key, into their objects. Each is in the
-    order of the Baseline, then what only the Page has. The places of the machine where the probe ran, machine_places,
+    order of the items both have. The values of the third and fourth steps compare key by key, into their objects, but
+    a group of GROUPED_UNTIL, which compares as a whole where its first key is. Each is in the order of the Baseline,
+    then what only the Page has. The places of the machine where the probe ran, machine_places,
     decide which gaps are the machine's.
     """
     kind = functools.partial(place_kind, machine_places=tuple(machine_places))
@@ -394,7 +422,14 @@ def _moved(baseline: list[str], mitto: list[str]) -> tuple[RecordValue, RecordVa
 def _values_differences(
     baseline: dict[str, RecordValue], mitto: dict[str, RecordValue], kind: _PlaceKind
 ) -> Iterator[ScriptDifference]:
+    groups_seen: set[str] = set()
     for key in _keys(baseline, mitto):
+        group = next((group for group in GROUPED_UNTIL if key.startswith(group)), None)
+        if group is not None:
+            if group not in groups_seen:
+                groups_seen.add(group)
+                yield from _group_differences(group, baseline, mitto)
+            continue
         baseline_entry, mitto_entry = baseline.get(key), mitto.get(key)
         if same_json(baseline_entry, mitto_entry):
             continue
@@ -404,8 +439,36 @@ def _values_differences(
             yield ScriptDifference(_value_field(key, ()), kind(Computed(key)), baseline_entry, mitto_entry)
 
 
+def _group_differences(
+    group: str, baseline: dict[str, RecordValue], mitto: dict[str, RecordValue]
+) -> Iterator[ScriptDifference]:
+    keys = [key for key in _keys(baseline, mitto) if key.startswith(group)]
+    same = sorted(key for key in keys if key in baseline and key in mitto and same_json(baseline[key], mitto[key]))
+    if len(same) == len(keys):
+        return
+    in_baseline = sum(key in baseline for key in keys)
+    yield ScriptDifference(
+        _value_field(f"{group}...", ()),
+        GapKind.BEHAVIOUR,
+        f"{in_baseline} values, {group_digest(baseline, group)}",
+        f"{len(same)} of them the same, {group_digest(mitto, group)}",
+    )
+
+
+def group_digest(values: Mapping[str, RecordValue], group: str) -> str:
+    """Return the digest of the values of a group of the fourth step, those whose keys start with it, as the group's gap
+    gives the Baseline's and the Page's."""
+    return _digest({key: value for key, value in values.items() if key.startswith(group)})
+
+
+def _digest(value: object) -> str:
+    """Return the first 12 hexadecimal digits of the SHA-256 of a value's JSON, with each object's keys sorted, since
+    same_json() takes them in any order. JSON's true is not its 1, as same_json() has it."""
+    return hashlib.sha256(json.dumps(value, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:12]
+
+
 def _is_value(entry: RecordValue) -> bool:
-    """Whether a value of the third step is only what it gave: {"value": ...}."""
+    """Whether a value of the third or fourth step is only what it gave: {"value": ...}."""
     return isinstance(entry, dict) and list(entry) == ["value"]
 
 

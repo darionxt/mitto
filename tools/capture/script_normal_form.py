@@ -24,7 +24,7 @@ from tools.capture.normal_form import (
     SAME_SITE_AUTHORITY_PLACEHOLDER,
     SAME_SITE_ORIGIN_PLACEHOLDER,
 )
-from tools.capture.probe import RecordValue, dumps_record, read_record
+from tools.capture.probe import STYLE, TEXT, RecordValue, dumps_record, read_record
 
 RUN_PLACEHOLDER = "<run>"
 """What a Normal Form holds for a value that changes between two runs of one Chrome on one machine."""
@@ -59,8 +59,8 @@ class Getter:
 
 @dataclass(frozen=True, slots=True)
 class Computed:
-    """One of the values that the probe works out in its third step, or a part of it: in the record, the "value" of
-    values[key], and in that the item of each of keys in turn.
+    """One of the values that the probe works out in its third or fourth step, or a part of it: in the record, the
+    "value" of values[key], and in that the item of each of keys in turn.
 
     Attributes:
         key: The value's key in the record's "values", such as "new Intl.DateTimeFormat().resolvedOptions()".
@@ -74,7 +74,22 @@ class Computed:
         return "".join((self.key, *(f"[{json.dumps(key)}]" for key in self.keys)))
 
 
-type Place = Getter | Computed
+@dataclass(frozen=True, slots=True)
+class Styled:
+    """A property in each style that the probe's fourth step read: in the record, the item named name of the "value" of
+    each values[key] whose key starts with STYLE and whose value is an object.
+
+    Attributes:
+        name: The property, such as "border-top-width".
+    """
+
+    name: str
+
+    def __str__(self) -> str:
+        return f"{STYLE}...[{json.dumps(self.name)}]"
+
+
+type Place = Getter | Computed | Styled
 """A place in a record, which a Normal Form hides."""
 
 
@@ -103,6 +118,27 @@ DATE_STRING_NAMES = (
     "toLocaleTimeString",
     "timeZoneName long",
 )
+
+SNAPPED_WIDTHS = (
+    "border-top-width",
+    "border-right-width",
+    "border-bottom-width",
+    "border-left-width",
+    "border-block-start-width",
+    "border-block-end-width",
+    "border-inline-start-width",
+    "border-inline-end-width",
+    "outline-width",
+    "column-rule-width",
+    "row-rule-width",
+    "-webkit-border-horizontal-spacing",
+    "-webkit-border-vertical-spacing",
+)
+"""The properties whose computed value Blink snaps to whole device pixels, in each style that the probe reads: those
+whose StyleBuilderConverter is ConvertBorderWidth, ConvertGapDecorationWidthDataList or
+ConvertComputedLength<short>, with the logical border widths, which give the physical ones. A width of 2px is 1.6px at a
+scale of 1.25. Blink snaps outline-offset too, with ConvertOutlineOffset, but it is 0px in each style that the probe
+reads, at every scale."""
 
 MACHINE_PLACES: tuple[Place, ...] = (
     # The viewport, the window and the display, its scale, depth, gamut and range, and whether there are more of them.
@@ -176,6 +212,8 @@ MACHINE_PLACES: tuple[Place, ...] = (
     Computed(DATE_TIME_FORMAT_HOURS, ("timeZone",)),
     Computed(TIME_ZONE_OFFSETS),
     *(Computed(DATE_STRINGS, (day, name)) for day in ("winter", "summer") for name in DATE_STRING_NAMES),
+    # The widths that follow the scale in each style that the fourth step read.
+    *(Styled(name) for name in SNAPPED_WIDTHS),
 )
 """Each place whose value follows the machine, which a Normal Form hides as <machine>. machine_forms.SCRIPT_FORMS holds
 the form of each.
@@ -286,8 +324,8 @@ def machine_values_shown(
     made of, would show elsewhere. So this looks for each value that only a machine would give: text of four characters
     or more that is no keyword of Chrome's, such as a time zone's name or a date with its zone, a number of 100 or more,
     such as a size or a heap limit, and a list of three numbers or more, such as the time zone's offsets. A string is
-    looked for in each string, and a number among what the getters and the third step gave, where it cannot be one of
-    the constants that interfaces hold.
+    looked for in each string, and a number among what the getters and the third and fourth steps gave, where it
+    cannot be one of the constants that interfaces hold, but the widths of text, which a run can have by chance.
 
     Args:
         raw_record: What the probe gave.
@@ -305,20 +343,27 @@ def machine_values_shown(
         for candidate in _distinctive(value):
             if candidate not in sought:
                 sought.append(candidate)
-    skipped = {_where(place) for place in own}
+    skipped = tuple(own)
     shown = [
         where
         for where, value, numbers_count in _leaves(form)
-        if where not in skipped and any(_shows(candidate, value, numbers_count=numbers_count) for candidate in sought)
+        if not any(_is_at(place, where) for place in skipped)
+        and any(_shows(candidate, value, numbers_count=numbers_count) for candidate in sought)
     ]
     return len(sought), list(dict.fromkeys(shown))
 
 
-def _where(place: Place) -> str:
-    """Return where _leaves() says a value at a place is."""
+def _is_at(place: Place, where: str) -> bool:
+    """Return whether _leaves() says that a value at a place is where."""
     if isinstance(place, Getter):
-        return f"{place.path} get {place.name}"
-    return "".join((f'values[{json.dumps(place.key)}]["value"]', *(f"[{json.dumps(key)}]" for key in place.keys)))
+        return where == f"{place.path} get {place.name}"
+    if isinstance(place, Styled):
+        return where.startswith(f"values[{json.dumps(STYLE)[:-1]}") and where.endswith(
+            f'["value"][{json.dumps(place.name)}]'
+        )
+    return where == "".join(
+        (f'values[{json.dumps(place.key)}]["value"]', *(f"[{json.dumps(key)}]" for key in place.keys))
+    )
 
 
 _KEYWORD_CHARACTERS = frozenset("abcdefghijklmnopqrstuvwxyz0123456789-")
@@ -375,7 +420,7 @@ def _leaves(form: dict[str, RecordValue]) -> Iterator[tuple[str, RecordValue, bo
     values = form.get("values")
     if isinstance(values, dict):
         for key, value in values.items():
-            yield from _inside(f"values[{json.dumps(key)}]", value, numbers_count=True)
+            yield from _inside(f"values[{json.dumps(key)}]", value, numbers_count=not key.startswith(TEXT))
     yield from _inside("reports", form.get("reports"), numbers_count=False)
 
 
@@ -456,7 +501,7 @@ class _GetterSlot:
 
 @dataclass(frozen=True, slots=True)
 class _ValueSlot:
-    """Where a value of the third step, or a part of one, is in a record."""
+    """Where a value of the third or fourth step, or a part of one, is in a record."""
 
     container: dict[str, RecordValue]
     key: str
@@ -470,6 +515,9 @@ class _ValueSlot:
 
 def _found(record: dict[str, RecordValue], place: Place) -> Iterator[_GetterSlot | _ValueSlot]:
     """Yield where each value at a place is in a record. A place that the record lacks yields nothing."""
+    if isinstance(place, Styled):
+        yield from _styled(record, place.name)
+        return
     if isinstance(place, Getter):
         for entry in _objects(record):
             getters = entry.get("get")
@@ -490,6 +538,16 @@ def _found(record: dict[str, RecordValue], place: Place) -> Iterator[_GetterSlot
             return
         slot = _ValueSlot(inner, part)
     yield slot
+
+
+def _styled(record: dict[str, RecordValue], name: str) -> Iterator[_ValueSlot]:
+    values = record.get("values")
+    if not isinstance(values, dict):
+        return
+    for key, entry in values.items():
+        style = entry.get("value") if key.startswith(STYLE) and isinstance(entry, dict) else None
+        if isinstance(style, dict) and name in style:
+            yield _ValueSlot(style, name)
 
 
 def _objects(record: dict[str, RecordValue]) -> list[dict[str, RecordValue]]:

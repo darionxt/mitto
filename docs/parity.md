@@ -150,9 +150,9 @@ They need a native library with the Page program beside it, as a wheel holds the
 For each Baseline, it:
 
 1. starts a [capture server](capture.md);
-2. creates a new `mitto.Session` with the **Persona** of the Baseline's **Chrome Release** and a **Machine** drawn for it, as the wire's checks do, which accepts the server's private certificate and finds the case pages' names through `_settings`, as Chrome was told to;
+2. creates a new `mitto.Session` with the **Persona** of the Baseline's **Chrome Release** and a **Machine** drawn for it as a caller's is, but on the Windows of the Baselines, [below](#the-windows-of-the-baselines), which accepts the server's private certificate and finds the case pages' names through `_settings`, as Chrome was told to;
 3. opens a Page on the Recording Case's top-level page, such as `/script/page` at the case pages' name, through the private `Session._open_page()`, as a caller's Page loads a page. That page runs in the Page as it ran in Chrome: once it has loaded, it runs the probe in a timer through an indirect eval, or has its frame or worker run it, and posts the record to the server with `fetch()`. So nothing reaches into the Page from outside while the probe walks;
-4. takes the [Normal Form](capture.md#the-normal-form-of-a-script-fingerprint) of the posted record, and compares it with the Baseline;
+4. takes the [Normal Form](capture.md#the-normal-form-of-a-script-fingerprint) of the posted record, and compares it with the Baseline. A Baseline of format 1, recorded before the probe had its fourth step of style and text, is compared with the Normal Form without that step's values, until the Baselines of every Chrome Release in the Supported Window are of format 2 ([#744](https://github.com/darionxt/mitto/issues/744));
 5. holds each value that both hide as `<machine>` to the Page's Machine, as [below](#the-machines-values).
 
 A Page takes about a second for all of this, Chrome's three Releases together about three.
@@ -169,7 +169,8 @@ A gap is one field in which the two Normal Forms differ, named by the path at wh
 | `PATH get NAME` | What a getter gave, such as `history get length` | The value |
 | `PATH calls NAME` | What a check gave on a new plain object, such as `CookieStore.prototype calls set` | The outcome |
 | `PATH own <order>`, `PATH get <order>`, `PATH calls <order>` | The order of the keys both sides have | Each key that moved, with its place among those keys, as a longest run of keys that keep their order leaves them |
-| `values["KEY"]["PART"]` | A value of the probe's third step, compared into its objects, such as `values["new Intl.NumberFormat().resolvedOptions()"]["locale"]` | The value, or the whole entry where one side threw |
+| `values["KEY"]["PART"]` | A value of the probe's third or fourth step, compared into its objects, such as `values["new Intl.NumberFormat().resolvedOptions()"]["locale"]` | The value, or the whole entry where one side threw |
+| `values["START..."]` | A group of the fourth step that a Page does not give yet, such as `values["getComputedStyle(): ..."]`, [below](#a-group-that-a-page-does-not-give-yet) | How many values the Baseline has, and how many of them the Page gives the same, each with a digest of its side's values |
 | `reports` | What the walk made the page report | The reports |
 
 A failure names the Chrome Release, the Recording Case, the kind of gap and the field, with both values:
@@ -180,15 +181,19 @@ Chrome 157, page, behaviour, history get length
   mitto:    0
 ```
 
+### A group that a Page does not give yet
+
+The fourth step records style and text, which a Page gives only as Known Gaps' defaults until M9's tickets give them: an empty style, `false` from `CSS.supports()` and `document.fonts.check()`, and widths of 0. Compared value by value, that would be about 2,400 gaps in each Recording Case of a window. So `GROUPED_UNTIL` in [`script_gaps.py`](../tools/parity/script_gaps.py) names each group by the start of its keys, with the ticket that gives it: `getComputedStyle(): ` [#722](https://github.com/darionxt/mitto/issues/722), `CSS.supports(): ` [#721](https://github.com/darionxt/mitto/issues/721), and `text: ` and `document.fonts.check(): ` [#725](https://github.com/darionxt/mitto/issues/725). A group there is one gap where it differs: how many values the Baseline has, and how many of them the Page gives the same, each side with a digest of its values in the group, the first 12 hexadecimal digits of a SHA-256. So the gap changes with any value that changes on either side: one of the Page's that comes right as another goes wrong, or that goes wrong in another way, and one of a Baseline recorded again. [`tests/test_page_probe.py`](../tests/test_page_probe.py) holds the digest of each group of a Page's values, so that it shows that they are the same on every Host and through both APIs, and a ticket that changes what a Page gives of a group writes its digest there again. The table is a bridge until those tickets: the ticket that gives a group takes its row out, and its values are then compared part by part, as the third step's are.
+
 ### The kind of a gap
 
 Each gap has a kind, which says who closes it. The exit of M7 has Known Gaps for missing behaviour only, and for what a Persona of an older Chrome Release cannot turn off, such as members that its release installed in another order ([persona.md](persona.md#what-an-older-persona-cannot-turn-off)). Any other shape or value is for mitto to match, and the list only holds one until it does:
 
 | Kind | Which gaps |
 | --- | --- |
-| `machine` | A place that the Normal Form hides as `<machine>` where the case's probe runs (`MACHINE_PLACES` in [`script_normal_form.py`](../tools/capture/script_normal_form.py), and in a frame or a worker its own places), in either comparison. A frame's own viewport, such as its `innerWidth`, is behaviour |
+| `machine` | A place that the Normal Form hides as `<machine>` where the case's probe runs (`MACHINE_PLACES` in [`script_normal_form.py`](../tools/capture/script_normal_form.py), and in a frame or a worker its own places), in either comparison, such as a width that Blink snaps to device pixels in a style of the fourth step. A frame's own viewport, such as its `innerWidth`, is behaviour |
 | `persona` | A place that the Persona decides (`PERSONA_PLACES` in [`script_gaps.py`](../tools/parity/script_gaps.py)): `navigator`'s `userAgent`, `appVersion`, `platform`, `language` and `languages`, `navigator.userAgentData`'s `brands`, `mobile` and `platform`, the high entropy values, and what follows the locale in Intl and `toLocaleString()` |
-| `behaviour` | Any other value that a getter or the third step gave, an index of an object that a getter gave or what an array or a plain object that a getter gave holds, an object that the walk reached through a getter, and the reports |
+| `behaviour` | Any other value that a getter or the third or fourth step gave, a group of the fourth step, an index of an object that a getter gave or what an array or a plain object that a getter gave holds, an object that the walk reached through a getter, and the reports |
 | `shape` | Everything else: the own properties of interface objects, prototypes and the platform's objects, their flags, names, lengths and order, prototypes, tags, the outcome of a constructor without `new` and of the checks, and an object that the walk reached through own properties and prototypes alone |
 
 An object, and what it holds as data, takes the kind of the nearest getter on the way that the walk reached it: `navigator.languages own 0` is the Persona's, because the getter `languages` of `navigator` gave the array, and `viewport.segments["0"]` is behaviour, because the getter `segments` gave the array that holds it.
@@ -199,10 +204,15 @@ A value at a place that the Normal Form hides compares as `<machine>` on both si
 
 - At a place that a Page reads from its start message, such as `innerWidth` or the time zone of `Intl.DateTimeFormat`, it must be what Chrome gives for that Machine (`PAGE_READS`), which is what `tests/test_machine.py` holds to [the forms](capture.md#the-form-of-a-hidden-value-of-a-script-fingerprint) of real Chrome's values.
 - At a place whose value has the renderer's noise on it, `rtt` and `downlink` of `navigator.connection`, and at one that a Page works out by Chrome's own code (`WORKED_OUT_IN_A_PAGE`), such as the heap limit or the strings of a date, it must have the form that real Chrome's values have there.
+- At each width that Blink snaps to whole device pixels as it computes style, in each style of the fourth step, such as a `<fieldset>`'s `border-top-width`, which is 2px at a scale of 1 and 1.6px at 1.25, it must be a length in CSS pixels. How a Page snaps it to its Machine's scale is not checked until it lays out.
 
 In a frame or a worker, the check holds only the places of the machine there to the Machine: a frame's `outerWidth` is the Machine's window, and its `innerWidth` its element's, which the Normal Form keeps and compares.
 
-A value that misses is a gap of the kind `machine`, in the field of its place, whose values say only `<machine>: the Machine's` and `<machine>: not the Machine's`, or the form and `<machine>: not of that form`, so that no drawn value reaches the list.
+A value that misses is a gap of the kind `machine`, in the field of its place, whose values say only `<machine>: the Machine's` and `<machine>: not the Machine's`, or the form and `<machine>: not of that form`, so that no drawn value reaches the list. A snapped width is one gap for each property, `values["getComputedStyle(): ..."]["PROPERTY"]`, however many styles miss it.
+
+### The Windows of the Baselines
+
+The Baselines come from Windows 11 ([baselines.md](baselines.md#chrome-157)) with no contrast theme, and so does what the fourth step records of them: the fonts that Windows 11 installs, and each style with no forced colors. A Machine of Windows 10 has other fonts, of which no set is recorded yet, and a contrast theme changes the colors of each style. So a check draws its Machine with `platform_version` "19.0.0" and `contrast_theme` "none", and the rest as a caller's is drawn. The Script Fingerprint thus checks neither Windows 10's fonts nor the contrast themes. `tests/test_machine.py` holds how a Machine of Windows 10 or with a contrast theme is drawn, and `tests/test_page_media.py` what a Page's media queries say of a contrast theme.
 
 ### Their known-gaps list
 
