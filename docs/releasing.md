@@ -211,6 +211,27 @@ curl -s https://glam.telemetry.mozilla.org/api/v1/data/ -H 'Content-Type: applic
 
 Each version has an entry for each kind of aggregation. The one whose `client_agg_type` is `max` counts each client once, by the highest rate it reported, and its `histogram` gives each bucket's share, by the bucket's lower end, such as `56.53` for 60 Hz. If the shares have moved by more than a point, bring the owner new weights for `_REFRESH_RATES` in [`tools/release/machines.py`](../tools/release/machines.py), and say so in the run's pull request.
 
+#### The fonts' numbers
+
+A Page measures text from [numbers of Windows' fonts](persona.md#the-fonts). They change when a Windows update changes a font or DirectWrite, and when a new Chrome measures or falls back in another way, so take them again in each run. On the Windows machine of [step 4](#4-record-baselines), once Windows has its updates, with the Engine Release's Chrome and no other program's font in a family of Windows':
+
+```powershell
+uv run --only-group fonts python -m tools.fonts collect OUT --chrome C:\path\to\chrome.exe --emoji-test C:\path\to\emoji-test.txt --seed
+```
+
+`emoji-test.txt` is Unicode's list of emoji, which the Engine Release's checkout has at `third_party/rust/chromium_crates_io/vendor/unicode-width-v0_2/tests/emoji-test.txt`. ICU's tests have one too, but of Emoji 5.0, and the command takes none older than the one of the numbers before. When a newer one comes, raise `EMOJI_VERSION` in [`tools/fonts/cases.py`](../tools/fonts/cases.py). The command starts Chrome headless, once for each scale and each from a new user data directory, which it leaves in `OUT\profiles`. Give it a new folder as `OUT`: a run that stopped goes on when the command runs again, but numbers from another Windows, Chrome or font file are never mixed. It reads only Windows' fonts and the user's, and lists the faces of any family that a Machine does not claim without reading them. The numbers that reach the repository are only those that the next command takes from `OUT`, so copy `OUT` without `profiles`, and commit none of it.
+
+Then, on a machine with the Engine Release's checkout:
+
+```bash
+cp -R native/fonts/data/windows_11 /absolute/path/to/before
+uv run python -m tools.fonts write /absolute/path/to/OUT native/fonts/data/windows_11 --chromium "$MITTO_WORKSPACE/chromium-$(cat tools/workspace/chromium_tag)/src"
+uv run python -m tools.fonts diff /absolute/path/to/before native/fonts/data/windows_11
+uv run pytest tests/fonts
+```
+
+`write` stops, and says why, at a font that `collect` could not read, at numbers that a Page's rules for GDI's widths or a made-up bold would not give, where DirectWrite gives a character a font that a Machine does not claim, and where Chrome took another font than its own lists say. The last means that Blink's rule has changed: follow it in [`tools/fonts/chrome_fallback.py`](../tools/fonts/chrome_fallback.py), whose upstream files are in [step 2](#2-check-out-the-new-engine-release)'s comparison. `diff` says face by face what changed. Put it into the run's pull request, with the version of Windows.
+
 ### 8. Drop the oldest Chrome Release
 
 ```bash

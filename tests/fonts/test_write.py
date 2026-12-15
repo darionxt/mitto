@@ -1,0 +1,383 @@
+"""Tests of what tools/fonts writes of a Windows machine's numbers, and of what it leaves out or refuses."""
+
+import copy
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from tools.fonts.chrome_fallback import Characters, Lists
+from tools.fonts.diff import changes
+from tools.fonts.write import (
+    Gathered,
+    directwrite_fallback,
+    emoji,
+    face,
+    file_list,
+    kerning,
+    missing_heights,
+    strikes,
+    write,
+)
+
+OTHER_NAME = "Mitto Sans"
+METRICS: dict[str, Any] = {
+    "units_per_em": 1000,
+    "box": [0, -200, 1000, 800],
+    "mac_style": 0,
+    "hhea": [800, -200, 0],
+    "os2": {
+        "version": 4,
+        "weight": 400,
+        "width": 5,
+        "selection": 64,
+        "typo": [800, -200, 0],
+        "win": [800, 200],
+        "x_height": 500,
+        "cap_height": 700,
+        "average_width": 500,
+        "strikeout": [50, 250],
+    },
+    "post": {"underline": [-100, 50], "fixed_pitch": False},
+}
+
+
+def _numbers(family: str, postscript: str, text: str, advance: int = 500) -> dict[str, Any]:
+    names = {"1": family, "2": "Regular", "4": family, "6": postscript}
+    return {
+        "names": {name_id: [[1033, name]] for name_id, name in names.items()},
+        "refused_names": [],
+        "revision": 1.50001,
+        "metrics": copy.deepcopy(METRICS),
+        "bitmaps": {"strikes": []},
+        "symbol": False,
+        "advances": [[ord(character), [advance]] for character in sorted(text)],
+        "marks": [],
+        "kerning": None,
+        "ligatures": None,
+        "swaps": None,
+        "unheld": {},
+        "trim": None,
+        "vertical": None,
+        "color": [],
+        "variation": None,
+    }
+
+
+FACES = {
+    "times-0": _numbers("Times New Roman", "TimesNewRomanPSMT", "AB"),
+    "seguiemj-0": _numbers("Segoe UI Emoji", "SegoeUIEmoji", "\U0001f600\U0001f468\U0001f469️", 1000),
+    "tahoma-0": _numbers("Tahoma", "Tahoma", "กข"),
+    "symbol-0": _numbers("Segoe UI Symbol", "SegoeUISymbol", "ࠀࠁ"),
+}
+FACES["seguiemj-0"]["ligatures"] = {
+    "scripts": {"DFLT": [0]},
+    "lookups": {"0": {"ignore_marks": False, "sequences": [[[0x1F468, 0x1F469], 1000, 0x110000]]}},
+}
+# A family that the Machine does not claim, with a name in another language and a character that Chrome's lists decide.
+UNCLAIMED = {"key": "mitto-0", "index": 0, "claimed": False, "names": {"1": [[1033, OTHER_NAME], [1041, "ミット"]]}}
+
+
+def _write_json(path: Path, value: object) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(value), encoding="utf-8")
+
+
+@pytest.fixture
+def gathered(tmp_path: Path) -> Path:
+    folder = tmp_path / "gathered"
+    inventory: list[dict[str, Any]] = [
+        {"file": f"{key[:-2]}.ttf", "folder": "Fonts", "size": 10, "sha256": f"{place:064x}", "faces": [{"key": key}]}
+        for place, key in enumerate(FACES)
+    ]
+    inventory.append({"file": "mitto.ttf", "folder": "Fonts", "size": 9, "sha256": "f" * 64, "faces": [UNCLAIMED]})
+    inventory.append({"file": "old.fon", "folder": "Fonts", "size": 8, "sha256": "e" * 64, "faces": []})
+    _write_json(folder / "inventory.json", inventory)
+    for key, numbers in FACES.items():
+        _write_json(folder / "faces" / f"{key}.json", numbers)
+    windows = {"ProductName": "A Windows", "DisplayVersion": "26H2", "CurrentBuild": "26300", "UBR": 7}
+    _write_json(folder / "system.json", {"windows": windows, "substitutes": {"Mitto Old": OTHER_NAME}})
+    _write_json(folder / "gdi.json", {})
+    _write_json(folder / "chrome/browser-1.json", {"product": "Chrome/157.0.8103.39"})
+    _write_json(
+        folder / "chrome/emoji-1.json",
+        {
+            "size": 1000.0,
+            "sequences": ["\U0001f600️", "\U0001f468\U0001f469", "\U0001f469\U0001f468", "A"],
+            "emoji": [1000, 1000, 1300, 500],
+            "fonts": [[["Segoe UI Emoji", "SegoeUIEmoji", 1]]] * 3 + [[["Times New Roman", "TimesNewRomanPSMT", 1]]],
+        },
+    )
+    _write_json(folder / "chrome/metrics-1.json", {"cases": [], "metrics": []})
+    _write_json(folder / "chrome/fallback-1.json", _fallback("Aกขࠀࠁࠂ", FALLBACK_FACES))
+    return folder
+
+
+# Chrome takes U+0E02 from the machine's other family, and gives U+0802, which no font has, its default font.
+FALLBACK_FACES = ["TimesNewRomanPSMT", "Tahoma", "MittoSans", "SegoeUISymbol", "SegoeUISymbol", "TimesNewRomanPSMT"]
+
+
+def _fallback(text: str, faces: list[str]) -> dict[str, Any]:
+    return {"code_points": [ord(c) for c in text], "fonts": [[["A Family", postscript, 1]] for postscript in faces]}
+
+
+LISTS = Lists({"THAI": ("mitto sans", "tahoma")}, (), ("tahoma",))
+CHARACTERS = Characters(
+    "value;sc;Thai;Thai\nvalue;sc;Samr;Samaritan\nblock;0000..007F;sc=Latn\n"
+    "block;0800..083F;sc=Samr\nblock;0E00..0E7F;sc=Thai"
+)
+
+
+def test_only_the_families_that_the_machine_claims_are_listed(gathered: Path) -> None:
+    found = file_list(Gathered(gathered))
+
+    assert found["windows"] == {"release": "26H2", "build": 26300}
+    assert found["chrome"] == "157.0.8103.39"
+    assert [entry["file"] for entry in found["files"]] == ["times.ttf", "seguiemj.ttf", "tahoma.ttf", "symbol.ttf"]
+    assert found["files"][0] == {"file": "times.ttf", "size": 10, "sha256": "0" * 64, "faces": ["times-0"]}
+
+
+def test_a_face_keeps_its_numbers_and_its_names_in_us_english() -> None:
+    numbers = copy.deepcopy(FACES["tahoma-0"])
+    numbers["names"]["1"].append([1041, "ミット"])
+
+    found = face(numbers, {})
+
+    assert found["names"] == {"family": "Tahoma", "style": "Regular", "full": "Tahoma", "postscript": "Tahoma"}
+    assert found["revision"] == 1.5
+    assert found["advances"] == [[0x0E01, [500]], [0x0E02, [500]]]
+    assert found["metrics"] == METRICS
+    assert found.keys() == {"names", "revision", "metrics", "advances"}
+
+
+def test_a_face_of_another_family_is_refused() -> None:
+    with pytest.raises(ValueError, match="does not claim"):
+        face(_numbers(OTHER_NAME, "MittoSans", "A"), {})
+
+
+def test_a_name_that_is_not_english_is_refused() -> None:
+    with pytest.raises(ValueError, match="not one plain name"):
+        face(_numbers("Tahoma", "ミット", "A"), {})
+
+
+def test_an_instance_has_its_coordinates_for_names() -> None:
+    numbers = _numbers("Bahnschrift", "Bahnschrift", "A")
+    numbers["instance"] = {"number": 2, "coordinates": {"wght": 600.0}}
+
+    found = face(numbers, {})
+
+    assert found["coordinates"] == {"wght": 600.0}
+    assert "names" not in found
+
+
+def test_nothing_new_in_a_part_of_a_face_gets_into_the_data() -> None:
+    numbers = _numbers("Tahoma", "Tahoma", "A")
+    lookup: dict[str, Any] = {"ignore_marks": False, "sequences": [[[65, 66], 500, 0x110000]]}
+    numbers["ligatures"] = {"scripts": {"latn": [0]}, "lookups": {"0": lookup}}
+    numbers["swaps"] = {"scripts": {"latn": [1]}, "lookups": {"1": [[65, 500, 0x110001]]}}
+    axis: dict[str, Any] = {"tag": "wght", "min": 400.0, "default": 400.0, "max": 700.0, "name": "Weight"}
+    instance: dict[str, Any] = {"coordinates": {"wght": 700.0}, "subfamily": "Bold", "postscript": None}
+    value: dict[str, Any] = {"format": 1, "flags": 0, "name": "Bold", "axis": "wght", "value": 700.0}
+    stat: dict[str, Any] = {"axes": ["wght"], "values": [value], "elided": "Regular"}
+    numbers["variation"] = {"axes": [axis], "instances": [instance], "stat": stat}
+    expected = face(copy.deepcopy(numbers), {})
+    metrics = numbers["metrics"]
+    parts: list[dict[str, Any]] = [metrics, metrics["os2"], metrics["post"], lookup, axis, instance, value, stat]
+    parts += [numbers["ligatures"], numbers["swaps"], numbers["variation"]]
+    for part in parts:
+        part["new"] = "mitto"
+
+    assert face(numbers, {}) == expected
+
+
+def test_heights_that_a_table_lacks_are_those_that_chrome_measures() -> None:
+    numbers = _numbers("Tahoma", "Tahoma", "A")
+    measured = {
+        "cases": [["Tahoma", 100.0, 400, "italic"], ["Tahoma", 100.0, 400, "normal"]],
+        "metrics": [{"ex": 1.0, "cap": 1.0}, {"ex": 5210.0, "cap": 7330.0}],
+    }
+    assert missing_heights(numbers, measured) == {}
+
+    numbers["metrics"]["os2"] |= {"x_height": None, "cap_height": 0}
+    heights = missing_heights(numbers, measured)
+
+    assert heights == {"x_height": 521, "cap_height": 733}
+    assert face(numbers, heights)["metrics"]["os2"] == METRICS["os2"] | heights
+
+
+@pytest.mark.parametrize(
+    ("metrics", "complaint"),
+    [
+        pytest.param({"cases": [], "metrics": []}, "did not measure", id="no measurement"),
+        pytest.param(
+            {"cases": [["Tahoma", 100.0, 400, "normal"]], "metrics": [{"ex": 5214.0, "cap": 7330.0}]},
+            "no whole number",
+            id="not in the font's units",
+        ),
+    ],
+)
+def test_a_height_that_nothing_gives_is_refused(metrics: dict[str, Any], complaint: str) -> None:
+    numbers = _numbers("Tahoma", "Tahoma", "A")
+    numbers["metrics"]["os2"]["x_height"] = None
+
+    with pytest.raises(ValueError, match=complaint):
+        missing_heights(numbers, metrics)
+
+
+def test_a_script_without_kerning_lookups_stays_without() -> None:
+    """Chrome measures such a script with the `kern` table, so it differs from one whose lookups move nothing."""
+    still = {"flag": 8, "subtables": [{"format": 1, "pairs": [[65, 86, 0, 0]], "second_value": False}]}
+    moving = {"flag": 0, "subtables": [{"format": 1, "pairs": [[65, 86, -80, 0]], "second_value": False}]}
+    found = kerning(
+        {
+            "source": "GPOS",
+            "scripts": {"cyrl": [3], "grek": [3, 4], "latn": None},
+            "lookups": {"3": still, "4": moving},
+            "kern_table": [{"format": 0, "coverage": 1, "pairs": [[65, 87, -70]]}],
+        }
+    )
+
+    assert found == {
+        "scripts": {"cyrl": [], "grek": [4], "latn": None},
+        "lookups": {"4": {"flag": 0, "first": [[65]], "second": [[86]], "values": [[-80]]}},
+        "table": [{"first": [[65]], "second": [[87]], "values": [[-70]]}],
+    }
+
+
+def _strike(**changed: Any) -> dict[str, Any]:
+    return {
+        "sizes": [12],
+        "widths": {"12": [[0x20, [3]], [0x41, [7, 6]]]},
+        "bold_widths": {"12": [[0x20, [3]], [0x41, [8, 7]]]},
+        "bold_design": {"0": [[0x20, 0x20]], "20": [[0x41, 0x42]]},
+        "uneven": 0,
+        **changed,
+    }
+
+
+def _strike_faces(postscript: str = "Cambria") -> dict[str, dict[str, Any]]:
+    numbers = _numbers("Cambria", postscript, "")
+    numbers["advances"] = [[0x20, [0]], [0x41, [500, 500]]]
+    return {"cambria-0": numbers}
+
+
+def test_a_strike_keeps_the_widths_that_rounding_does_not_give() -> None:
+    strike = _strike(widths={"12": [[0x20, [0]], [0x41, [7, 6]]]}, bold_widths={"12": [[0x20, [0]], [0x41, [8, 7]]]})
+
+    found = strikes({"cambria-0": strike}, _strike_faces())
+
+    assert found == {"cambria-0": {"sizes": [12], "blank": [0x20], "widths": {"12": [[0x41, [7]]]}}}
+
+
+def test_a_strike_whose_bold_is_not_a_pixel_wider_is_refused() -> None:
+    with pytest.raises(ValueError, match="not a pixel wider"):
+        strikes({"cambria-0": _strike(bold_widths={"12": [[0x20, [4]], [0x41, [9, 7]]]})}, _strike_faces())
+
+
+def test_a_face_that_chrome_measures_by_design_has_no_strike_sizes() -> None:
+    strike = _strike(widths={"12": [[0x20, [0]], [0x41, [7, 6]]]}, bold_widths={"12": [[0x20, [0]], [0x41, [8, 7]]]})
+
+    found = strikes({"cambria-0": strike}, _strike_faces("SimSun-ExtB"))
+
+    assert found == {"cambria-0": {"sizes": [], "blank": [0x20], "widths": {}}}
+
+
+def test_emoji_keep_the_sequences_that_the_faces_ligatures_do_not_give(gathered: Path) -> None:
+    found = emoji(Gathered(gathered).chrome("emoji"), FACES)
+
+    assert found == {"face": "seguiemj-0", "sequences": [["1F469 1F468", 1300]]}
+
+
+def test_the_fallback_data_holds_directwrites_answers_alone(gathered: Path) -> None:
+    """Neither the characters that the lists decide, nor the one that the machine's other family took, nor a missing one."""
+    rows = directwrite_fallback(Gathered(gathered), LISTS, CHARACTERS)
+
+    assert rows == [[0x0800, 0x0801, "SegoeUISymbol"]]
+
+
+@pytest.mark.parametrize(
+    ("character", "postscript", "complaint"),
+    [
+        pytest.param("ก", "SegoeUISymbol", "against its lists", id="the rule is wrong"),
+        pytest.param("ࠀ", "MittoSans", "does not claim", id="DirectWrite took another family"),
+    ],
+)
+def test_an_answer_that_the_data_cannot_hold_is_refused(
+    gathered: Path, character: str, postscript: str, complaint: str
+) -> None:
+    _write_json(gathered / "chrome/fallback-1.json", _fallback(character, [postscript]))
+
+    with pytest.raises(ValueError, match=complaint):
+        directwrite_fallback(Gathered(gathered), LISTS, CHARACTERS)
+
+
+@pytest.mark.parametrize("broken", [{"faces": [{"key": "a-0", "error": "TTLibError"}]}, {"error": "X", "faces": []}])
+def test_a_font_that_could_not_be_read_stops_the_writer(gathered: Path, broken: dict[str, Any]) -> None:
+    inventory = json.loads((gathered / "inventory.json").read_text(encoding="utf-8"))
+    inventory[0] |= broken
+    _write_json(gathered / "inventory.json", inventory)
+
+    with pytest.raises(ValueError, match="could not read"):
+        file_list(Gathered(gathered))
+
+
+@pytest.fixture
+def chromium(tmp_path: Path) -> Path:
+    source = tmp_path / "src"
+    fonts = source / "third_party/blink/renderer/platform/fonts/win"
+    fonts.mkdir(parents=True)
+    (fonts / "font_fallback_win.cc").write_text(
+        'const char* const kThaiFonts[] = {"Mitto Sans", "Tahoma"};\n{USCRIPT_THAI, kThaiFonts}', encoding="utf-8"
+    )
+    (fonts / "font_cache_skia_win.cc").write_text(
+        'char* const kCjkFonts[] = {"simsun"};\nchar* const kCommonFonts[] = {"tahoma"};', encoding="utf-8"
+    )
+    characters = source / "third_party/icu/source/data/unidata/ppucd.txt"
+    characters.parent.mkdir(parents=True)
+    characters.write_text(
+        "value;sc;Thai;Thai\nblock;0000..007F;sc=Latn\nblock;0800..083F;sc=Samr\nblock;0E00..0E7F;sc=Thai", "utf-8"
+    )
+    return source
+
+
+def test_nothing_that_only_one_machine_has_is_written(gathered: Path, chromium: Path, tmp_path: Path) -> None:
+    out = tmp_path / "data"
+    (out / "faces").mkdir(parents=True)
+    (out / "faces/gone-0.json").write_text("{}", encoding="utf-8")
+
+    write(gathered, out, chromium)
+
+    written = {path.relative_to(out).as_posix(): path.read_text(encoding="utf-8") for path in out.rglob("*.json")}
+    assert written.keys() == {
+        *("list.json", "strikes.json", "emoji.json", "fallback.json"),
+        *(f"faces/{key}.json" for key in FACES),
+    }
+    everything = "".join(written.values())
+    assert everything.isascii()
+    for hidden in (OTHER_NAME, "MittoSans", "mitto", "A Windows", "Mitto Old", "UBR", "Fonts"):
+        assert hidden not in everything
+
+
+def test_a_refresh_names_what_changed(gathered: Path, chromium: Path, tmp_path: Path) -> None:
+    write(gathered, tmp_path / "old", chromium)
+    inventory = json.loads((gathered / "inventory.json").read_text(encoding="utf-8"))
+    inventory[2] |= {"sha256": "a" * 64, "size": 15}
+    del inventory[3]
+    _write_json(gathered / "inventory.json", inventory)
+    _write_json(gathered / "chrome/fallback-1.json", _fallback("A", ["TimesNewRomanPSMT"]))
+    numbers = _numbers("Tahoma", "Tahoma", "กฃ", 600) | {"revision": 2.0, "marks": [[0x0E03, 0x0E03]]}
+    _write_json(gathered / "faces/tahoma-0.json", numbers)
+
+    write(gathered, tmp_path / "new", chromium)
+
+    assert list(changes(tmp_path / "old", tmp_path / "old")) == []
+    assert list(changes(tmp_path / "old", tmp_path / "new")) == [
+        "symbol.ttf: gone",
+        "tahoma.ttf: another file of +5 bytes",
+        "symbol-0: gone",
+        "tahoma-0: marks new",
+        "tahoma-0: revision 1.5 -> 2.0",
+        "tahoma-0: characters: 1 new, 1 gone, 1 wider or narrower",
+        "fallback.json: changed",
+    ]
