@@ -706,6 +706,8 @@ def face_numbers(font: TTFont) -> dict[str, Any]:
         "bitmaps": bitmap_numbers(font),
         "symbol": face.symbol,
         "advances": runs(face.advances()),
+        # The first glyph stands for every character that the face has no glyph for.
+        "missing": face.glyph_advance[font.getGlyphOrder()[0]],
         "marks": ranges(face.marks()),
         "kerning": Kerning(face).numbers(),
         "ligatures": ligatures(face),

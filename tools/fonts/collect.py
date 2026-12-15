@@ -8,8 +8,8 @@
     families.json       DirectWrite's font families, their fonts' weights, stretches and styles, and which font it takes
                         for others
     chrome/*.json       what Chrome measures: faces used, also by whole runs, fallback, emoji sequences, strike sizes,
-                        names, also those in other languages, matching and the compatibility ideographs at scale 1;
-                        metrics and runs at every scale
+                        names, also those in other languages, matching, the compatibility ideographs and characters
+                        that no font has at scale 1; metrics and runs at every scale
 
     inputs.json         what the sections were taken from
 
@@ -45,7 +45,7 @@ _FAMILY, _FULL_NAME, _POSTSCRIPT_NAME, _TYPOGRAPHIC_FAMILY = 1, 4, 6, 16
 _CHROME_SECTIONS = frozenset(
     {
         "chrome", "browser", "metrics", "check", "faces-used", "texts-used", "names", "other-names", "matching",
-        "compatibility", "fallback", "fallback-samples", "strikes", "emoji",
+        "compatibility", "missing", "fallback", "fallback-samples", "strikes", "emoji",
     }
 )  # fmt: skip
 SECTIONS = frozenset({"system", "inventory", "gdi", "families"}) | _CHROME_SECTIONS
@@ -439,6 +439,13 @@ def compatibility(page: DevTools, machine: Machine) -> dict[str, Any]:
     return {"cases": [list(key) for key in keys], "fonts": fonts}
 
 
+def missing(page: DevTools, families: Sequence[str | None]) -> dict[str, Any]:
+    """How wide a character that no font has is in each family."""
+    keys = [(family, weight, c) for family in families for weight in (400, 700) for c in cases.MISSING_CHARACTERS]
+    widths = chrome.widths_of(page, [(_font(family, 100.0, weight), chr(c)) for family, weight, c in keys])
+    return {"cases": [list(key) for key in keys], "widths": widths}
+
+
 def metrics(page: DevTools, families: Sequence[str | None]) -> dict[str, Any]:
     keys = [(f, cases.METRIC_SIZES[0], w, s) for f in families for w in cases.WEIGHTS for s in cases.STYLES]
     keys += [(f, size, 400, "normal") for f in families for size in cases.METRIC_SIZES[1:]]
@@ -510,6 +517,7 @@ def chrome_sections(options: Options, machine: Machine, scale: float) -> dict[st
             "other-names": lambda page: other_names(page, machine, system_numbers().get("substitutes", {})),
             "matching": lambda page: matching(page, machine),
             "compatibility": lambda page: compatibility(page, machine),
+            "missing": lambda page: missing(page, families),
             "fallback": lambda page: fallback(page, machine),
             "fallback-samples": lambda page: fallback_samples(page, machine),
             "strikes": lambda page: strikes(page, machine),

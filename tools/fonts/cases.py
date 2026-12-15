@@ -156,6 +156,9 @@ SAMPLE_LANGUAGES = (None, "en", "ja", "zh-Hans", "zh-Hant", "zh-HK", "ko", "ar",
 SAMPLE_FAMILIES: tuple[str | None, ...] = (None, "serif", "sans-serif", "monospace")
 SAMPLE_STEP = 64
 
+# Characters that no font has: one that Unicode has not assigned, and two that it never will.
+MISSING_CHARACTERS = (0x0378, 0xFFFF, 0x10FFFF)
+
 NO_SUCH_FAMILY = "mitto-no-such-font"
 
 # The version of Unicode's list of emoji that the data was measured with.

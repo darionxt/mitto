@@ -116,6 +116,7 @@ def test_numbers_hold_the_faces_names_and_no_other(font: TTFont) -> None:
 def test_numbers_key_advances_marks_kerning_and_ligatures_by_character(font: TTFont) -> None:
     numbers: dict[str, Any] = face_numbers(font)
     assert numbers["advances"] == [[0x41, [600]], [0x56, [580]], [0x66, [300]], [0x69, [250]], [0x301, [0]]]
+    assert numbers["missing"] == 500
     assert numbers["marks"] == [[0x301, 0x301]]
     kerning = numbers["kerning"]
     assert kerning["source"] == "GPOS"

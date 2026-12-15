@@ -321,7 +321,7 @@ FACE = (
     *("typo_ascent", "typo_descent", "typo_line_gap", "win_ascent", "win_descent"),
     *("x_height", "cap_height", "average_width", "weight", "width", "selection"),
     *("strikeout_size", "strikeout_position", "underline_position", "underline_thickness"),
-    *("advances", "advances_length", "marks", "marks_length"),
+    *("missing", "advances", "advances_length", "marks", "marks_length"),
     *("kerning", "substitutions", "trim", "vertical", "strikes", "variation"),
 )
 
@@ -354,6 +354,7 @@ def face(table: Table, key: str, numbers: Json, data: "Data") -> dict[str, int]:
     out |= zip(("win_ascent", "win_descent"), os2["win"], strict=True)
     out |= zip(("strikeout_size", "strikeout_position"), os2["strikeout"], strict=True)
     out |= zip(("underline_position", "underline_thickness"), post["underline"], strict=True)
+    out["missing"] = numbers.get("missing", 0)
     out["advances"], out["advances_length"] = segments(table, numbers["advances"])
     out["marks"], out["marks_length"] = ranges(table, numbers.get("marks", []))
     out["kerning"] = kerning(table, numbers.get("kerning"))

@@ -277,6 +277,8 @@ def face(numbers: Mapping[str, Any], heights: Mapping[str, Any]) -> Json:
     if numbers["bitmaps"] and numbers["bitmaps"]["strikes"]:
         out["bitmaps"] = True
     out["advances"] = fold_advances(numbers["advances"])
+    if "missing" in numbers:
+        out["missing"] = numbers["missing"]
     sections = {
         "marks": _folded(numbers["marks"]),
         "kerning": kerning(numbers["kerning"]),

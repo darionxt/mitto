@@ -53,6 +53,7 @@ def _numbers(family: str, postscript: str, text: str, advance: int = 500) -> dic
         "bitmaps": {"strikes": []},
         "symbol": False,
         "advances": [[ord(character), [advance]] for character in sorted(text)],
+        "missing": 700,
         "marks": [],
         "kerning": None,
         "ligatures": None,
@@ -148,8 +149,9 @@ def test_a_face_keeps_its_numbers_and_its_names_in_us_english() -> None:
     assert found["names"] == {"family": "Tahoma", "style": "Regular", "full": "Tahoma", "postscript": "Tahoma"}
     assert found["revision"] == 1.5
     assert found["advances"] == [[0x0E01, [500]], [0x0E02, [500]]]
+    assert found["missing"] == 700
     assert found["metrics"] == METRICS
-    assert found.keys() == {"names", "revision", "metrics", "advances"}
+    assert found.keys() == {"names", "revision", "metrics", "advances", "missing"}
 
 
 def test_a_family_s_names_in_every_other_language_are_kept_alike() -> None:
