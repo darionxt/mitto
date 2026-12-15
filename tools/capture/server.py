@@ -479,7 +479,8 @@ class CaptureServer:
         with self._lock:
             open_sockets = list(self._open_sockets)
         for sock in open_sockets:
-            # This wakes the thread blocked on the socket, on every operating system.
+            # This wakes the thread blocked on the socket, on every operating system, but for a read with a timeout on
+            # Windows, which is short.
             with contextlib.suppress(OSError):
                 sock.shutdown(socket.SHUT_RDWR)
         for thread in self._connection_threads:
@@ -638,8 +639,12 @@ class CaptureServer:
                 with self._lock:
                     due = http.next_due()
                 try:
-                    data = stream.read(None if due is None else due - time.monotonic())
+                    # On Windows close() ends a read that waits with no timeout, but none that waits with one. So this
+                    # looks again and again, while an answer is held, whether the server is closing.
+                    data = stream.read(None if due is None else min(due - time.monotonic(), _POLL_SECONDS))
                 except TimeoutError:
+                    if self._stopping.is_set():
+                        break
                     data = b""
                 else:
                     if not data:
