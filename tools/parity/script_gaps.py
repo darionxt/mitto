@@ -92,7 +92,8 @@ GROUPED_UNTIL: Final[Mapping[str, str]] = {
 ticket that gives them: a bridge until those tickets, which goes with its last row.
 
 A group here differs as a whole, in one gap: how many values the Baseline has, and how many of them the Page gives the
-same, with a digest of their keys, so that one value that comes right and another that goes wrong change the gap. While
+same, with a digest of the Page's values in the group, so that any of them that changes changes the gap: one that comes
+right as another goes wrong, and one that goes wrong in another way. While
 a Page gives a Known Gap's default for most of a group, its values would make thousands of gaps in each Recording Case.
 The ticket that gives a group takes its row out, and its values are then compared part by part, as the third step's
 are."""
@@ -443,7 +444,9 @@ def _group_differences(
     same = sorted(key for key in keys if key in baseline and key in mitto and same_json(baseline[key], mitto[key]))
     if len(same) == len(keys):
         return
-    digest = hashlib.sha256(json.dumps(same, ensure_ascii=False).encode()).hexdigest()[:_DIGEST_LENGTH]
+    # Keys sorted, as same_json() takes an object's keys in any order, and true apart from 1, as it does.
+    page = json.dumps({key: mitto[key] for key in keys if key in mitto}, ensure_ascii=False, sort_keys=True)
+    digest = hashlib.sha256(page.encode()).hexdigest()[:_DIGEST_LENGTH]
     in_baseline = sum(key in baseline for key in keys)
     yield ScriptDifference(
         _value_field(f"{group}...", ()),

@@ -257,8 +257,10 @@ def _fourth_step() -> Form:
     return {"format": 2, "objects": [], "values": values, "reports": []}
 
 
-def _digest(keys: list[str]) -> str:
-    return hashlib.sha256(json.dumps(sorted(keys)).encode()).hexdigest()[:12]
+def _digest(page: Form, group: str) -> str:
+    """The digest of what a Page gave of a group, as its gap gives it."""
+    values = {key: value for key, value in page["values"].items() if key.startswith(group)}
+    return hashlib.sha256(json.dumps(values, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:12]
 
 
 def test_each_group_of_the_fourth_step_that_a_page_does_not_give_yet_names_its_ticket() -> None:
@@ -273,17 +275,15 @@ def test_a_group_that_a_page_does_not_give_is_one_gap_with_how_many_of_its_value
     page["values"][_HR]["value"] = {}
     page["values"][_SERIF]["value"] = {"16": [0], "72": [0]}
     page["values"]["Number: toLocaleString() of 1234567.891"]["value"] = "1234567.891"
-    same_style = [f"{STYLE}the properties in order"]
-    same_text = [f"{TEXT}the runs, at 16 and 72 device pixels"]
 
     assert differences(baseline, page) == [
         (
             'values["getComputedStyle(): ..."]',
             GapKind.BEHAVIOUR,
             "3 values",
-            f"1 of them the same, {_digest(same_style)}",
+            f"1 of them the same, {_digest(page, STYLE)}",
         ),
-        ('values["text: ..."]', GapKind.BEHAVIOUR, "2 values", f"1 of them the same, {_digest(same_text)}"),
+        ('values["text: ..."]', GapKind.BEHAVIOUR, "2 values", f"1 of them the same, {_digest(page, TEXT)}"),
         ('values["Number: toLocaleString() of 1234567.891"]', GapKind.PERSONA, "1,234,567.891", "1234567.891"),
     ]
 
@@ -302,6 +302,22 @@ def test_a_value_of_a_group_that_comes_right_as_another_goes_wrong_changes_its_g
     assert gap[3] != other[3]
 
 
+def test_a_value_of_a_group_that_goes_wrong_in_another_way_changes_its_gap() -> None:
+    baseline = _fourth_step()
+    page = copy.deepcopy(baseline)
+    page["values"][_DIV]["value"] = {}
+    throws = copy.deepcopy(page)
+    throws["values"][_DIV] = {"throws": "TypeError: Illegal invocation"}
+
+    (gap,) = differences(baseline, page)
+    (other,) = differences(baseline, throws)
+
+    assert gap[:3] == other[:3]
+    assert gap[3] == f"2 of them the same, {_digest(page, STYLE)}"
+    assert other[3] == f"2 of them the same, {_digest(throws, STYLE)}"
+    assert gap[3] != other[3]
+
+
 def test_a_group_whose_values_are_all_the_same_has_no_gap_and_a_key_only_a_page_has_breaks_it() -> None:
     baseline = _fourth_step()
     page = copy.deepcopy(baseline)
@@ -314,7 +330,7 @@ def test_a_group_whose_values_are_all_the_same_has_no_gap_and_a_key_only_a_page_
             'values["getComputedStyle(): ..."]',
             GapKind.BEHAVIOUR,
             "3 values",
-            f"3 of them the same, {_digest([f'{STYLE}the properties in order', _DIV, _HR])}",
+            f"3 of them the same, {_digest(page, STYLE)}",
         )
     ]
 
@@ -433,14 +449,17 @@ def test_a_check_compares_the_normal_form_and_the_values_of_the_machine() -> Non
     )
 
 
-def test_a_baseline_of_format_1_has_no_gap_for_the_fourth_step_or_the_format_and_one_of_format_2_has() -> None:
+def test_a_baseline_of_format_1_has_no_gap_for_the_fourth_step_its_machine_or_the_format_and_one_of_format_2_has() -> (
+    None
+):
     machine = Machine.draw(seed=7)
     url = "https://capture.test/script/page"
     page = _record_of_the_machine(machine)
     page["format"] = 2
     values = page["values"]
     assert isinstance(values, dict)
-    values[_DIV] = {"value": {"color": "rgb(0, 0, 0)"}}
+    # A width of a keyword where Chrome gives one snapped to the scale, which only the fourth step's style holds.
+    values[_DIV] = {"value": {"color": "rgb(0, 0, 0)", "border-top-width": "medium"}}
     form: Form = script_normal_form(page, url)
     format_1 = {**form, "format": 1, "values": {key: value for key, value in form["values"].items() if key != _DIV}}
     format_2 = copy.deepcopy(form)
@@ -451,7 +470,8 @@ def test_a_baseline_of_format_1_has_no_gap_for_the_fourth_step_or_the_format_and
 
     assert find_script_gaps([ScriptBaseline("157", "page", format_1)], recorder) == []
     assert [gap.field for gap in find_script_gaps([ScriptBaseline("157", "page", format_2)], recorder)] == [
-        'values["getComputedStyle(): ..."]'
+        'values["getComputedStyle(): ..."]',
+        'values["getComputedStyle(): ..."]["border-top-width"]',
     ]
 
 

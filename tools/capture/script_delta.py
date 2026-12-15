@@ -27,7 +27,7 @@ import json
 from collections.abc import Iterable, Iterator
 from typing import cast
 
-from tools.capture.probe import RecordValue
+from tools.capture.probe import FORMATS, RecordValue
 
 _LISTS = ("own", "get", "calls")
 _ORDER = " <order>"
@@ -123,7 +123,7 @@ def read_script_delta(text: str) -> dict[str, RecordValue]:
         raise ValueError("this is not a delta of a Script Fingerprint")
     delta = cast(dict[str, RecordValue], value)
     if (
-        delta.get(_FORMAT) != 1
+        delta.get(_FORMAT) not in FORMATS
         or not isinstance(delta.get(_DIFFERS_FROM), str)
         or not isinstance(delta.get(_OBJECTS), list)
         or not isinstance(delta.get(_GONE), list)
