@@ -1,0 +1,36 @@
+# Blink's runtime-enabled features, and which of them a Page has on. They have a
+# build file of their own since code without V8 needs them too, such as
+# //mitto/css, whose tests the library's build runs: GN reads the build files of
+# everything that a build file names, and those of the bindings name V8's.
+
+import("//build/config/python.gni")
+
+_generated_dir = "$root_gen_dir/mitto/bindings"
+
+action_with_pydeps("generate_runtime_features") {
+  script = "//mitto/bindings/generate_runtime_features.py"
+  inputs =
+      [ "//third_party/blink/renderer/platform/runtime_enabled_features.json5" ]
+  outputs = [
+    "$_generated_dir/runtime_features.cc",
+    "$_generated_dir/runtime_features.h",
+  ]
+  args = [
+    "--source-root=" + rebase_path("//", root_build_dir),
+    "--runtime-enabled-features",
+    rebase_path(inputs[0], root_build_dir),
+    "--output-dir",
+    rebase_path(_generated_dir, root_build_dir),
+  ]
+}
+
+source_set("runtime_features") {
+  sources = get_target_outputs(":generate_runtime_features") + [
+              "//mitto/bindings/runtime_feature_set.cc",
+              "//mitto/bindings/runtime_feature_set.h",
+            ]
+  public_deps = [
+    ":generate_runtime_features",
+    "//base",
+  ]
+}
