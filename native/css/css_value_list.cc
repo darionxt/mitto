@@ -66,26 +66,6 @@ CssValueList::CssValueList(Type type, Separator separator, Values values)
 
 CssValueList::~CssValueList() = default;
 
-bool CssValueList::HasValue(const CssValue& value) const {
-  return std::ranges::any_of(
-      values_, [&](const auto& item) { return item && *item == value; });
-}
-
-scoped_refptr<CssValueList> CssValueList::Copy() const {
-  DCHECK_EQ(type(), Type::kValueList);
-  return base::MakeRefCounted<CssValueList>(separator_, values_);
-}
-
-void CssValueList::Append(scoped_refptr<const CssValue> value) {
-  values_.push_back(std::move(value));
-}
-
-bool CssValueList::RemoveAll(const CssValue& value) {
-  return std::erase_if(values_, [&](const auto& item) {
-           return item && *item == value;
-         }) > 0;
-}
-
 std::u16string CssValueList::CssText() const {
   std::u16string text;
   for (const scoped_refptr<const CssValue>& value : values_) {

@@ -98,11 +98,12 @@ GURL ResolveUrlWithEncoding(const GURL& base,
   return GURL(std::move(spec), parsed, /*is_valid=*/true);
 }
 
-GURL ResolveUrlKeepingFailure(const GURL& base, std::u16string_view relative) {
+GURL ResolveUrlKeepingFailure(const GURL& base,
+                              std::u16string_view relative,
+                              std::string_view encoding) {
   std::string spec;
   url::Parsed parsed;
-  const bool resolved =
-      Resolve(base, relative, std::string_view(), spec, parsed);
+  const bool resolved = Resolve(base, relative, encoding, spec, parsed);
   return GURL(std::move(spec), parsed, resolved);
 }
 

@@ -287,11 +287,15 @@ std::optional<size_t> MutableCssPropertyValueSet::FindInsertionPointForId(
 }
 
 bool MutableCssPropertyValueSet::RemovePropertiesAffectedByAll() {
-  // No property is here unless it is exposed, so that its flag is enough.
-  return RemoveIf([](const CssPropertyValue& property) {
-    return property.PropertyId() != CssPropertyId::kVariable &&
-           CssProperty::Get(property.PropertyId())
-               .Has(CssProperty::kAffectedByAll | CssProperty::kProperty);
+  // This is CssProperty::IsAffectedByAll() without the features, as no property
+  // is here whose feature is off.
+  return RemoveIf([](const CssPropertyValue& declaration) {
+    if (declaration.PropertyId() == CssPropertyId::kVariable) {
+      return false;
+    }
+    const CssProperty& property = CssProperty::Get(declaration.PropertyId());
+    return property.Has(CssProperty::kAffectedByAll | CssProperty::kProperty) &&
+           !property.Has(CssProperty::kInternal);
   });
 }
 

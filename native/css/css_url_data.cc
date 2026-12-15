@@ -59,6 +59,9 @@ CssUrlData::CssUrlData(std::u16string unresolved_url,
     : unresolved_url_(std::move(unresolved_url)),
       resolved_url_(std::move(resolved_url)),
       is_local_(unresolved_url_.starts_with(u'#')),
+      potentially_dangling_markup_(
+          resolved_url_.parsed_for_possibly_invalid_spec()
+              .potentially_dangling_markup),
       is_from_origin_clean_style_sheet_(is_from_origin_clean_style_sheet),
       modifiers_(std::move(modifiers)) {}
 
@@ -86,11 +89,6 @@ bool CssUrlData::operator==(const CssUrlData& other) const {
   return url == other_url;
 }
 
-bool CssUrlData::IsPotentiallyDanglingMarkup() const {
-  return resolved_url_.parsed_for_possibly_invalid_spec()
-      .potentially_dangling_markup;
-}
-
 CssUrlData CssUrlData::MakeResolved(const GURL& base_url,
                                     std::string_view encoding) const {
   if (unresolved_url_.empty()) {
@@ -99,8 +97,11 @@ CssUrlData CssUrlData::MakeResolved(const GURL& base_url,
   GURL resolved = ResolveCssUrl(base_url, unresolved_url_, encoding);
   CssUrlData result(unresolved_url_, resolved,
                     is_from_origin_clean_style_sheet_, modifiers_);
-  if (!is_local_ && !IsPotentiallyDanglingMarkup() &&
-      !result.IsPotentiallyDanglingMarkup()) {
+  if (is_local_) {
+    return result;
+  }
+  result.potentially_dangling_markup_ |= potentially_dangling_markup_;
+  if (!result.potentially_dangling_markup_) {
     result.unresolved_url_ =
         base::UTF8ToUTF16(result.resolved_url_.possibly_invalid_spec());
   }
@@ -118,9 +119,7 @@ std::u16string CssUrlData::CssText() const {
 GURL ResolveCssUrl(const GURL& base_url,
                    std::u16string_view url,
                    std::string_view encoding) {
-  GURL resolved = ResolveUrlWithEncoding(base_url, url, encoding);
-  return resolved.is_valid() ? resolved
-                             : ResolveUrlKeepingFailure(base_url, url);
+  return ResolveUrlKeepingFailure(base_url, url, encoding);
 }
 
 }  // namespace mitto

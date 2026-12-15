@@ -92,7 +92,9 @@ class CssUrlData {
   }
   // Whether the URL as written held both a newline and a "<", which the fetch
   // of one blocks.
-  bool IsPotentiallyDanglingMarkup() const;
+  bool IsPotentiallyDanglingMarkup() const {
+    return potentially_dangling_markup_;
+  }
   const CssUrlRequestModifiers& Modifiers() const { return modifiers_; }
 
   // A copy for a computed value: resolved against `base_url` again, in the
@@ -108,6 +110,8 @@ class CssUrlData {
   std::u16string unresolved_url_;
   GURL resolved_url_;
   bool is_local_;
+  // The URL that this one was made of may have had it, and `resolved_url_` not.
+  bool potentially_dangling_markup_;
   bool is_from_origin_clean_style_sheet_;
   CssUrlRequestModifiers modifiers_;
 };

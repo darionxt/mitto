@@ -108,6 +108,25 @@ TEST(CssPropertyValueSetTest, SetCustomPropertyReturnValue) {
   EXPECT_EQ(SetResult::kModifiedExisting, set(u"--my-property", u"green"));
 }
 
+// Not a test of Blink's. A property for user agent sheets alone is not one that
+// `all` sets.
+TEST(CssPropertyValueSetTest, AllKeepsInternalProperties) {
+  const scoped_refptr<const CssParserContext> context =
+      MakeTestParserContext(CssParserMode::kUaSheetMode);
+  const auto properties = base::MakeRefCounted<MutableCssPropertyValueSet>(
+      CssParserMode::kUaSheetMode);
+  const auto set = [&](CssPropertyId id, std::u16string_view value) {
+    return ParseCssValue(*properties, id, value, /*important=*/false, *context);
+  };
+  set(CssPropertyId::kInternalFontSizeDelta, u"initial");
+  set(CssPropertyId::kFloat, u"left");
+  EXPECT_EQ(2u, properties->size());
+  set(CssPropertyId::kAll, u"unset");
+  EXPECT_EQ(2u, properties->size());
+  EXPECT_TRUE(properties->HasProperty(CssPropertyId::kInternalFontSizeDelta));
+  EXPECT_FALSE(properties->HasProperty(CssPropertyId::kFloat));
+}
+
 TEST(CssPropertyValueSetTest, RemoveAllProperty) {
   const scoped_refptr<MutableCssPropertyValueSet> set =
       ParseTestDeclarations(u"--x: 1; all: revert; float: left")->MutableCopy();

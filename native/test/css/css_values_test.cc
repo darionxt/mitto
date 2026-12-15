@@ -63,6 +63,28 @@ TEST(CssUriValueTest, DanglingMarkupFlagPreservedInCssUrlData) {
                    .potentially_dangling_markup);
 }
 
+// Not a test of Blink's.
+TEST(CssUriValueTest, DanglingMarkupFlagKeptByMakeResolved) {
+  const CssUrlData url_data =
+      UrlData(u"exfil?<secret", GURL("ht\ntps://example.com/exfil?<secret"));
+  const CssUrlData resolved =
+      url_data.MakeResolved(GURL("https://example.com/"), /*encoding=*/"");
+  EXPECT_FALSE(resolved.ResolvedUrl()
+                   .parsed_for_possibly_invalid_spec()
+                   .potentially_dangling_markup);
+  EXPECT_TRUE(resolved.IsPotentiallyDanglingMarkup());
+  EXPECT_EQ(u"url(\"exfil?<secret\")", resolved.CssText());
+}
+
+// Not a test of Blink's. A URL that does not resolve keeps its encoding.
+TEST(CssUriValueTest, InvalidUrlInEncoding) {
+  const GURL url =
+      ResolveCssUrl(GURL("https://example.com/"), u"http://a b/?\u00e9",
+                    /*encoding=*/"windows-1252");
+  EXPECT_FALSE(url.is_valid());
+  EXPECT_TRUE(url.possibly_invalid_spec().ends_with("?%E9"));
+}
+
 TEST(CssUriValueTest, NoDanglingMarkupFlag) {
   EXPECT_FALSE(UrlData(u"font.woff", GURL("https://example.com/font.woff"))
                    .IsPotentiallyDanglingMarkup());

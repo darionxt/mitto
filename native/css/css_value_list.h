@@ -67,14 +67,6 @@ class CssValueList : public CssValue {
   const Values& values() const { return values_; }
   Separator separator() const { return separator_; }
 
-  bool HasValue(const CssValue& value) const;
-  // A list of the same values that can change, as this one's holders share it.
-  scoped_refptr<CssValueList> Copy() const;
-
-  void Append(scoped_refptr<const CssValue> value);
-  // Removes each value equal to `value`, and returns whether there was one.
-  bool RemoveAll(const CssValue& value);
-
   std::u16string CssText() const override;
 
  protected:
@@ -85,7 +77,7 @@ class CssValueList : public CssValue {
 
  private:
   const Separator separator_;
-  Values values_;
+  const Values values_;
 };
 
 }  // namespace mitto
