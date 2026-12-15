@@ -108,6 +108,37 @@ TEST(CssPropertyValueSetTest, SetCustomPropertyReturnValue) {
   EXPECT_EQ(SetResult::kModifiedExisting, set(u"--my-property", u"green"));
 }
 
+// Not a test of Blink's. As in Chrome 157, whose style.setProperty() then
+// leaves the style attribute as it was, with the float that is gone from style.
+TEST(CssPropertyValueSetTest, SameAllIsUnchangedThoughItRemoves) {
+  const scoped_refptr<const CssParserContext> context = MakeTestParserContext();
+  const scoped_refptr<MutableCssPropertyValueSet> set =
+      ParseTestDeclarations(u"all: unset; float: left")->MutableCopy();
+  EXPECT_EQ(SetResult::kUnchanged,
+            ParseCssValue(*set, CssPropertyId::kAll, u"unset",
+                          /*important=*/false, *context));
+  EXPECT_EQ(u"all: unset;", DeclarationsText(*set));
+}
+
+// Not a test of Blink's. A keyword after white space is none here, where
+// nothing skips it first: Chrome 157 gives "INHERIT" for
+// style.setProperty("--x", " INHERIT"), and "inherit" without the space or in a
+// style attribute.
+TEST(CssPropertyValueSetTest, CustomPropertyKeywordAfterWhiteSpace) {
+  const scoped_refptr<const CssParserContext> context = MakeTestParserContext();
+  const auto set = base::MakeRefCounted<MutableCssPropertyValueSet>(
+      CssParserMode::kHtmlStandardMode);
+  const auto is_keyword = [&](std::u16string_view value) {
+    ParseCssValueForCustomProperty(*set, u"--x", value, /*important=*/false,
+                                   *context, /*is_animation_tainted=*/false);
+    return set->Properties().front().Value().IsCssWideKeyword();
+  };
+  EXPECT_FALSE(is_keyword(u" INHERIT"));
+  EXPECT_TRUE(is_keyword(u"INHERIT"));
+  EXPECT_EQ(u"--x: inherit;",
+            DeclarationsText(*ParseTestDeclarations(u"--x: INHERIT")));
+}
+
 // Not a test of Blink's. A property for user agent sheets alone is not one that
 // `all` sets.
 TEST(CssPropertyValueSetTest, AllKeepsInternalProperties) {

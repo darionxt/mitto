@@ -396,6 +396,23 @@ TEST(CssTokenStreamTest, SavePointRestoreWithoutLookahead) {
   EXPECT_EQ(u"a", stream.Peek().value);
 }
 
+// Not a test of Blink's, which does the same: going back from the end of the
+// input keeps the blocks that nothing closed, so that a "]" that ended none now
+// ends the one that was left open after it.
+TEST(CssTokenStreamTest, RestoreFromUnclosedBlock) {
+  CssTokenStream stream(u"][");
+  stream.EnsureLookAhead();
+  const CssTokenStream::State state = stream.Save();
+  EXPECT_EQ(CssBlockType::kNotBlock, stream.Peek().block_type);
+  EXPECT_FALSE(stream.AtEnd());
+  stream.SkipUntilPeekedTypeIs<>();
+  EXPECT_EQ(CssTokenType::kEndOfFile, stream.Peek().type);
+  stream.Restore(state);
+  EXPECT_EQ(CssTokenType::kRightBracket, stream.Peek().type);
+  EXPECT_EQ(CssBlockType::kBlockEnd, stream.Peek().block_type);
+  EXPECT_TRUE(stream.AtEnd());
+}
+
 // A guard leaves the stream after its block with no token read ahead. Going
 // back from there must take back the block's start too, or a later ")" ends
 // nothing.
