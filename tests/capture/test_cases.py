@@ -41,6 +41,9 @@ from tools.capture import (
     RUNS,
     SAME_SITE_HOST,
     STYLE_CASES,
+    STYLE_CSS_MODULES_DONE_PATH,
+    STYLE_IMAGES_AND_FONTS_DONE_PATH,
+    STYLE_PAINT_WORKLETS_DONE_PATH,
     STYLE_PRIORITY_PATH,
     STYLE_RUNS,
     STYLE_START_PATH,
@@ -1062,6 +1065,15 @@ def test_the_image_that_chrome_does_not_ask_for_is_inside_an_element_that_shows_
     assert '<div class="hidden"><div class="not-rendered"></div></div>' in pages[STYLE_START_PATH]
     assert ".hidden { display: none; }" in sheet
     assert '.not-rendered { background-image: url("/case/style-image-not-rendered");' in sheet
+
+
+def test_each_part_of_the_first_style_page_says_by_itself_when_it_is_done() -> None:
+    """So that the replay of a case of one part waits for that part alone, whose maker may land before the others'."""
+    pages = _pages_from(STYLE_START_PATH)
+
+    for done in (STYLE_IMAGES_AND_FONTS_DONE_PATH, STYLE_PAINT_WORKLETS_DONE_PATH, STYLE_CSS_MODULES_DONE_PATH):
+        assert done in pages
+        assert pages[STYLE_START_PATH].count(done) == 1, done
 
 
 def test_only_the_images_whose_priority_layout_decides_wait_for_their_answers() -> None:

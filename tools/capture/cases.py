@@ -60,6 +60,11 @@ _HISTORY_COOKIE_CLEAR_PATH = "/case/history-cookie-clear"
 STYLE_START_PATH = "/case/style-start"
 # The style sheet of the style runs' first page, which is no case of its own: the documents runs have one.
 _STYLE_SHEET_PATH = "/case/style-sheet"
+# What the style runs' first page asks for once each of its three parts is done, each by itself, so that a replay of a
+# case of one part waits for that part alone.
+STYLE_IMAGES_AND_FONTS_DONE_PATH = "/case/style-images-and-fonts-done"
+STYLE_PAINT_WORKLETS_DONE_PATH = "/case/style-paint-worklets-done"
+STYLE_CSS_MODULES_DONE_PATH = "/case/style-css-modules-done"
 STYLE_PRIORITY_PATH = "/case/style-priority"
 _STYLE_DONE_PATH = "/case/style-done"
 CLICKS_START_PATH = "/case/clicks-start"
@@ -1677,19 +1682,30 @@ _STYLE_START_SCRIPT = """
     addEventListener("mitto-css-modules", resolve, {once: true});
     document.getElementById("css-modules").addEventListener("error", () => reject(new Error("a CSS module failed")));
   });
+  // Each part goes on by itself, and says when it is done, so that a page that cannot make one still makes the others.
   addEventListener("load", () => {
-    (async () => {
-      await Promise.all([
-        answered(urls.images),
-        fontLoaded(),
-        CSS.paintWorklet.addModule(urls.paint_worklet),
-        CSS.paintWorklet.addModule(urls.paint_worklet_cross_site),
-        cssModules,
-      ]);
+    const imagesAndFonts = (async () => {
+      await Promise.all([answered(urls.images), fontLoaded()]);
       await get(urls.style_image_not_rendered_not_asked);
       await get(urls.style_font_unused_not_asked);
-      location.href = urls.style_priority;
-    })().catch(report);
+      await get(urls.images_and_fonts_done);
+    })();
+    const paintWorklets = (async () => {
+      await Promise.all([
+        CSS.paintWorklet.addModule(urls.paint_worklet),
+        CSS.paintWorklet.addModule(urls.paint_worklet_cross_site),
+      ]);
+      await get(urls.paint_worklets_done);
+    })();
+    const cssModulesDone = (async () => {
+      await cssModules;
+      await get(urls.css_modules_done);
+    })();
+    Promise.all([imagesAndFonts, paintWorklets, cssModulesDone])
+      .then(() => {
+        location.href = urls.style_priority;
+      })
+      .catch(report);
   });
 """
 
@@ -1710,6 +1726,9 @@ def _style_start_page(cross_site: str) -> Response:
         "paint_worklet_cross_site": cross_site + _PAINT_WORKLET_CROSS_SITE.path,
         "style_image_not_rendered_not_asked": _STYLE_IMAGE_NOT_RENDERED_NOT_ASKED_PATH,
         "style_font_unused_not_asked": _STYLE_FONT_UNUSED_NOT_ASKED_PATH,
+        "images_and_fonts_done": STYLE_IMAGES_AND_FONTS_DONE_PATH,
+        "paint_worklets_done": STYLE_PAINT_WORKLETS_DONE_PATH,
+        "css_modules_done": STYLE_CSS_MODULES_DONE_PATH,
         "style_priority": STYLE_PRIORITY_PATH,
     }
     # The page's own faces: the first has the characters of its text, the second none of them.
@@ -1794,8 +1813,8 @@ def _style_responses(
 ) -> dict[str, Response]:
     """Return the answers of the runs of STYLE_CASES.
 
-    The first page asks for what its style sheet, its own style, a paint worklet and a module of styles do, and then
-    starts a navigation to a page of two images whose answers wait.
+    The first page asks for what its style sheet, its own style, a paint worklet and a module of styles do, says when
+    each of those three parts is done, and then starts a navigation to a page of two images whose answers wait.
     """
     held_image = dataclasses.replace(image, hold=_PRIORITY_HOLD_SECONDS)
     style = _case_response(_CSS, b"/* Nothing to do. */\n")
@@ -1821,6 +1840,9 @@ def _style_responses(
         _PAINT_WORKLET_CROSS_SITE.path: script,
         _CSS_MODULE.path: style,
         _CSS_MODULE_CROSS_SITE.path: style,
+        STYLE_IMAGES_AND_FONTS_DONE_PATH: text,
+        STYLE_PAINT_WORKLETS_DONE_PATH: text,
+        STYLE_CSS_MODULES_DONE_PATH: text,
         STYLE_PRIORITY_PATH: _page(
             f'<img src="{_PRIORITY_IMAGE_IN_VIEWPORT.path}" alt="">',
             f'<img src="{_PRIORITY_IMAGE_BELOW.path}" alt="" style="position: absolute; top: 10000px">',

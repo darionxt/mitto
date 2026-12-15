@@ -35,13 +35,19 @@ _STOP_TIMEOUT_SECONDS = 10.0
 _WEB_SCHEMES = ("http://", "https://")
 _SCRIPT_PAGES = f"/{SCRIPT_DIRECTORY}/"
 
-# Takes the page's next element, once it shows, for one click, and says where in the viewport its middle is, after
-# scrolling it into view if it is not.
-_CLAIM_NEXT = """
+# Says where in the viewport the middle of the page's next element is, once it shows and until a click of the mouse has
+# reached it, after scrolling it into view if it is not. Only that click marks the element, so one whose click never
+# came, because the connection broke on the way, is clicked again.
+_FIND_NEXT = """
 (() => {
   const next = document.getElementById("next");
   if (!next || next.hidden || next.dataset.clicked) return null;
-  next.dataset.clicked = "true";
+  if (!next.dataset.watched) {
+    next.dataset.watched = "true";
+    next.addEventListener("click", (event) => {
+      if (event.isTrusted) next.dataset.clicked = "true";
+    }, {capture: true});
+  }
   const box = next.getBoundingClientRect();
   if (box.top < 0 || box.left < 0 || box.bottom > innerHeight || box.right > innerWidth) {
     next.scrollIntoView({block: "center", inline: "center"});
@@ -57,6 +63,10 @@ _CLICK_EVENTS = (
     {"type": "mousePressed", "button": _LEFT, "buttons": 1, "clickCount": 1},
     {"type": "mouseReleased", "button": _LEFT, "buttons": 0, "clickCount": 1},
 )
+
+
+class _CommandError(Exception):
+    """Chrome answered a command with an error, so it did not do what the command asked."""
 
 
 class PageClicker:
@@ -84,7 +94,13 @@ class PageClicker:
     def _loop(self) -> None:
         while not self._stopping.wait(_POLL_SECONDS):
             with contextlib.suppress(
-                OSError, ValueError, LookupError, StopIteration, http.client.HTTPException, WebSocketException
+                OSError,
+                ValueError,
+                LookupError,
+                StopIteration,
+                http.client.HTTPException,
+                WebSocketException,
+                _CommandError,
             ):
                 self._drive_page()
 
@@ -92,7 +108,7 @@ class PageClicker:
         with connect(self._page_socket(), proxy=None, open_timeout=_ANSWER_TIMEOUT_SECONDS) as page:
             calls = itertools.count(1)
             while not self._stopping.is_set():
-                point = _evaluate(page, next(calls), _CLAIM_NEXT)
+                point = _evaluate(page, next(calls), _FIND_NEXT)
                 if isinstance(point, dict):
                     _click(page, calls, cast(dict[str, float], point))
                 self._stopping.wait(_POLL_SECONDS)
@@ -131,9 +147,16 @@ def _evaluate(page: ClientConnection, call: int, expression: str) -> object:
 
 
 def _call(page: ClientConnection, call: int, method: str, params: dict[str, object]) -> dict[str, object]:
-    """Send a command to a page, and return its answer's result, or nothing if it has none."""
+    """Send a command to a page, and return its answer's result, or nothing if it has none.
+
+    Raises:
+        _CommandError: Chrome answered with an error.
+    """
     page.send(json.dumps({"id": call, "method": method, "params": params}))
     while True:
         answer = json.loads(page.recv(_ANSWER_TIMEOUT_SECONDS))
-        if answer.get("id") == call:
-            return cast(dict[str, object], answer.get("result", {}))
+        if answer.get("id") != call:
+            continue
+        if "error" in answer:
+            raise _CommandError(f"{method}: {answer['error']}")
+        return cast(dict[str, object], answer.get("result", {}))

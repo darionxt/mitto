@@ -253,7 +253,8 @@ class Http3Connection:
         return output
 
     def reset(self, stream_id: int) -> None:
-        """Note that the client abandoned a stream, so it gets no answer. What it sent stays on record."""
+        """Note that the client abandoned a stream, or stopped reading it, so it gets no answer. What it sent stays on
+        record."""
         stream = self._request_streams.get(stream_id)
         if stream is not None:
             stream.reset = True

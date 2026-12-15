@@ -8,8 +8,10 @@ import html
 import json
 import logging
 import re
+import select
 import signal
 import socket
+import ssl
 import subprocess
 import sys
 import time
@@ -59,6 +61,7 @@ from tools.capture.script_page import (
     SAME_ORIGIN_FRAME,
     SRCDOC_FRAME,
 )
+from tools.capture.server import _TlsStream  # pyright: ignore[reportPrivateUsage]
 
 _REPOSITORY = Path(__file__).parents[2]
 _TIMEOUT_SECONDS = 10.0
@@ -395,12 +398,15 @@ def test_holds_an_answer_over_http1_while_another_connection_is_answered() -> No
     with CaptureServer() as server, connect(server.port(HTTP1)) as held, connect(server.port(HTTP1)) as other:
         started = time.monotonic()
         held.sendall(f"GET {_HELD_PATH} HTTP/1.1\r\nHost: {DEFAULT_HOST}\r\n\r\n".encode())
-        assert http1_get(other, "/fetch").endswith(b"\r\n\r\nfetched\n")
-        answered_other = time.monotonic()
+        other.sendall(f"GET /fetch HTTP/1.1\r\nHost: {DEFAULT_HOST}\r\n\r\n".encode())
         answer = read_http1_answer(held)
+        # However late this client reads, the other answer was waiting before the held one came.
+        other_was_answered = select.select([other], [], [], 0)[0] == [other]
+        other_answer = read_http1_answer(other)
 
     assert answer.startswith(b"HTTP/1.1 200 OK\r\n")
-    assert answered_other - started < _HELD_SECONDS
+    assert other_was_answered
+    assert other_answer.endswith(b"\r\n\r\nfetched\n")
     assert time.monotonic() - started >= _HELD_SECONDS
 
 
@@ -413,7 +419,6 @@ def test_holds_an_answer_over_http2_while_it_answers_the_connection_s_other_stre
             + samples.http2_request_frame("/fetch", stream_id=3, encoder=client.encoder)
         )
         frames = client.read_frames_until(DATA)
-        answered_other = time.monotonic()
         frames += client.read_frames_until(DATA)
 
     assert [(frame.type, frame.stream_id) for frame in frames if frame.type in {HEADERS, DATA}] == [
@@ -422,7 +427,6 @@ def test_holds_an_answer_over_http2_while_it_answers_the_connection_s_other_stre
         (HEADERS, 1),
         (DATA, 1),
     ]
-    assert answered_other - started < _HELD_SECONDS
     assert time.monotonic() - started >= _HELD_SECONDS
 
 
@@ -446,18 +450,12 @@ def test_holds_an_answer_over_http3_while_it_answers_the_connection_s_other_stre
             streams.append(stream_id)
         client.flush()
         held, other = streams
-        while other not in client.finished:
+        while not {held, other} <= client.finished:
             assert time.monotonic() - started < _TIMEOUT_SECONDS, "no answer"
             client.pump()
-        answered_other = time.monotonic()
-        held_then = held in client.finished
-        while held not in client.finished:
-            assert time.monotonic() - started < _TIMEOUT_SECONDS, "no held answer"
-            client.pump()
 
-    assert not held_then
-    assert client.statuses[held] == b"200"
-    assert answered_other - started < _HELD_SECONDS
+    # In the order their headers came, however late this client read them.
+    assert list(client.statuses.items()) == [(other, b"200"), (held, b"200")]
     assert time.monotonic() - started >= _HELD_SECONDS
 
 
@@ -1142,3 +1140,37 @@ def test_command_line_refuses_a_later_case_without_the_first(tmp_path: Path) -> 
 
     assert result.returncode == 2
     assert "script/page" in result.stderr
+
+
+class _TricklingSocket:
+    """A socket that has a byte of `data` every `every` seconds, and waits as long as its timeout says for one."""
+
+    def __init__(self, data: bytes, every: float) -> None:
+        self._data = data
+        self._every = every
+        self._timeout: float | None = None
+
+    def settimeout(self, timeout: float | None) -> None:
+        self._timeout = timeout
+
+    def recv(self, size: int) -> bytes:
+        if self._timeout is not None and self._timeout < self._every:
+            time.sleep(self._timeout)
+            raise TimeoutError
+        time.sleep(self._every)
+        byte, self._data = self._data[:1], self._data[1:]
+        return byte
+
+    def sendall(self, data: bytes) -> None:
+        pass
+
+
+def test_a_tls_read_ends_when_its_time_is_up_though_a_record_still_comes_a_byte_at_a_time() -> None:
+    """So a held answer goes when it is due, though the client is still sending its next request."""
+    # The header of a record of 20 bytes, and its first 19.
+    record = bytes([0x16, 0x03, 0x01, 0x00, 20]) + bytes(19)
+    sock = _TricklingSocket(record, every=0.05)
+    stream = _TlsStream(sock, ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER))  # pyright: ignore[reportArgumentType]
+
+    with pytest.raises(TimeoutError):
+        stream.read(0.12)

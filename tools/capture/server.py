@@ -219,15 +219,16 @@ class _TlsStream:
         """Return the next decrypted bytes, or nothing at the end of the connection.
 
         Raises:
-            TimeoutError: Nothing came from the socket within `timeout` seconds, if it is given. What came before stays
-                for the next read.
+            TimeoutError: No whole record came within `timeout` seconds, if it is given, however many of its bytes did.
+                What came stays for the next read.
         """
+        deadline = None if timeout is None else time.monotonic() + timeout
         while True:
             try:
                 return self.tls.read(_READ_SIZE)
             except ssl.SSLWantReadError:
                 self._flush()
-                if not self._fill(timeout):
+                if not self._fill(None if deadline is None else deadline - time.monotonic()):
                     return b""
             except ssl.SSLZeroReturnError:
                 return b""

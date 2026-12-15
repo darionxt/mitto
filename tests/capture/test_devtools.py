@@ -25,13 +25,20 @@ _POINT = {"x": 40.5, "y": 12.25}
 
 class FakeChrome:
     """Answers /json/list, takes commands on its one page, and notes them. Each command also gets an event first. An
-    evaluation's answer is `next_at`, where the page's next element is, or null when it has none."""
+    evaluation's answer is `next_at`, where the page's next element is, or null when it has none or once a release of
+    the mouse button has clicked it. The commands that `fails` names get an error as their answer, each once."""
 
     def __init__(
-        self, targets: list[dict[str, str]] | None = None, *, next_at: dict[str, float] | None = _POINT
+        self,
+        targets: list[dict[str, str]] | None = None,
+        *,
+        next_at: dict[str, float] | None = _POINT,
+        fails: tuple[str, ...] = (),
     ) -> None:
         self.commands: list[dict[str, Any]] = []
         self.next_at = next_at
+        self.clicked = False
+        self._fails = list(fails)
         self.server: Server = serve(self._serve_page, "127.0.0.1", 0, process_request=self._serve_list)
         self.port: int = self.server.socket.getsockname()[1]
         self.targets = targets
@@ -53,11 +60,18 @@ class FakeChrome:
             command = json.loads(message)
             self.commands.append(command)
             connection.send(json.dumps({"method": "Some.event"}))
+            step = command["params"].get("type", command["method"])
+            if step in self._fails:
+                self._fails.remove(step)
+                connection.send(json.dumps({"id": command["id"], "error": {"code": -32000, "message": "No."}}))
+                continue
             if command["method"] != "Runtime.evaluate":
+                self.clicked = self.clicked or step == "mouseReleased"
                 connection.send(json.dumps({"id": command["id"], "result": {}}))
                 continue
-            value = {"type": "object", "value": self.next_at}
-            if self.next_at is None:
+            next_at = None if self.clicked else self.next_at
+            value = {"type": "object", "value": next_at}
+            if next_at is None:
                 value["subtype"] = "null"
             connection.send(json.dumps({"id": command["id"], "result": {"result": value}}))
 
@@ -93,6 +107,39 @@ def test_clicks_the_next_element_with_the_mouse_through_the_input_domain(
         {"type": "mouseMoved", "button": "none", "buttons": 0, **_POINT},
         {"type": "mousePressed", "button": "left", "buttons": 1, "clickCount": 1, **_POINT},
         {"type": "mouseReleased", "button": "left", "buttons": 0, "clickCount": 1, **_POINT},
+    ]
+
+
+def test_clicks_once_and_then_leaves_a_clicked_element_alone(tmp_path: Path, fake_chrome: FakeChrome) -> None:
+    (tmp_path / "DevToolsActivePort").write_text(f"{fake_chrome.port}\n", encoding="utf-8")
+
+    with PageClicker(tmp_path):
+        wait_for(lambda: len(fake_chrome.commands) >= 7, "no evaluations after the click")
+
+    steps = [command["params"].get("type", command["method"]) for command in fake_chrome.commands]
+    assert steps[:4] == ["Runtime.evaluate", "mouseMoved", "mousePressed", "mouseReleased"]
+    assert set(steps[4:]) == {"Runtime.evaluate"}
+
+
+def test_a_click_that_chrome_refuses_on_the_way_is_given_again_whole(tmp_path: Path) -> None:
+    """A press that failed clicked nothing, and the page's element waits for its click still."""
+    chrome = FakeChrome(fails=("mousePressed",))
+    try:
+        (tmp_path / "DevToolsActivePort").write_text(f"{chrome.port}\n", encoding="utf-8")
+        with PageClicker(tmp_path):
+            wait_for(lambda: chrome.clicked, "no click")
+    finally:
+        chrome.close()
+
+    steps = [command["params"].get("type", command["method"]) for command in chrome.commands]
+    assert steps[:7] == [
+        "Runtime.evaluate",
+        "mouseMoved",
+        "mousePressed",
+        "Runtime.evaluate",
+        "mouseMoved",
+        "mousePressed",
+        "mouseReleased",
     ]
 
 

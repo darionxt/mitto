@@ -146,8 +146,11 @@ class QuicDispatcher:
         for connection in list(self._connections):
             timer = connection.quic.get_timer()
             answer = connection.http.next_due()
-            if answer is not None and answer <= now and connection.error is None:
-                _send(connection, connection.http.answer_due(now))
+            if answer is not None and answer <= now:
+                # Taken even from a connection that has failed, so that it is not due again at once.
+                held = connection.http.answer_due(now)
+                if connection.error is None:
+                    _send(connection, held)
             if timer is not None and timer <= now:
                 connection.quic.handle_timer(now)
             if (answer is not None and answer <= now) or (timer is not None and timer <= now):
@@ -214,7 +217,8 @@ class QuicDispatcher:
             if connection.tls_version is None:
                 connection.early_streams.add(event.stream_id)
             _receive_stream_data(connection, event)
-        elif isinstance(event, events.StreamReset):
+        elif isinstance(event, (events.StreamReset, events.StopSendingReceived)):
+            # A stream that the client stops reading takes no more data: aioquic has reset its sending side.
             connection.http.reset(event.stream_id)
         elif isinstance(event, events.ConnectionIdIssued):
             connection.routes.add(event.connection_id)

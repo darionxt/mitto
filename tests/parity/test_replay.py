@@ -12,6 +12,7 @@ from tools.capture import (
     CASES,
     CLICK_CASES,
     CLICK_RUNS,
+    CROSS_SITE_HOST,
     DOCUMENT_CASES,
     DOCUMENT_RUNS,
     HTTP1,
@@ -19,7 +20,11 @@ from tools.capture import (
     HTTP3,
     RUNS,
     STYLE_CASES,
+    STYLE_CSS_MODULES_DONE_PATH,
+    STYLE_IMAGES_AND_FONTS_DONE_PATH,
+    STYLE_PAINT_WORKLETS_DONE_PATH,
     STYLE_RUNS,
+    STYLE_START_PATH,
     CaptureServer,
     Case,
     Run,
@@ -48,6 +53,7 @@ _CANCEL: Json = {"type": "RST_STREAM", "flags": [], "payload": "00000008"}
 _WHERE_A_REQUEST_WENT = {":method", ":authority", ":scheme", ":path", "host"}
 # The issue that makes a Page make each case of the style and clicks runs: what a page's style asks for, a CSS module,
 # an image whose priority layout decides, and a navigation that a person's click starts.
+_NAMES_OF_STYLE = frozenset(case.name for case in STYLE_CASES)
 _MADE_BY_A_PAGE_OF_M9 = {
     **dict.fromkeys(
         (
@@ -144,16 +150,33 @@ def test_every_case_of_style_and_clicks_waits_for_the_issue_of_m9_that_makes_a_p
     assert waiting == _MADE_BY_A_PAGE_OF_M9
 
 
-def test_the_replay_of_a_case_of_style_or_clicks_goes_through_a_page_of_its_run_until_the_run_ends() -> None:
+def test_the_replay_of_a_case_of_style_or_clicks_goes_through_a_page_of_its_run_until_its_part_ends() -> None:
+    parts = {STYLE_IMAGES_AND_FONTS_DONE_PATH, STYLE_PAINT_WORKLETS_DONE_PATH, STYLE_CSS_MODULES_DONE_PATH}
+    makers_of_each_part: dict[str | None, set[int | None]] = {}
     for run in (STYLE_RUNS[0], CLICK_RUNS[0]):
         for case in run.cases:
             steps = REPLAYS[case.name]
             assert steps.through_page, case.name
             assert steps.page is not None
             assert steps.page.startswith("/case/"), case.name
-            # A Page of a style page stays until the run's last request, and so does that of the window a click opens.
-            if run is STYLE_RUNS[0] or case.name == "user_window_open":
+            # A Page of the first style page stays until the page says the case's part is done; that of the images'
+            # page until the run's last request, and so does that of the window a click opens.
+            if steps.page == STYLE_START_PATH:
+                assert steps.until in parts, case.name
+                makers_of_each_part.setdefault(steps.until, set()).add(steps.made_by_a_page)
+            elif run is STYLE_RUNS[0] or case.name == "user_window_open":
                 assert steps.until == run.done_path, case.name
+    # So that each issue can clear its marks whether or not the others have.
+    assert makers_of_each_part == {
+        STYLE_IMAGES_AND_FONTS_DONE_PATH: {724},
+        STYLE_PAINT_WORKLETS_DONE_PATH: {724},
+        STYLE_CSS_MODULES_DONE_PATH: {723},
+    }
+    assert {name for name, steps in REPLAYS.items() if name in _NAMES_OF_STYLE and steps.host == CROSS_SITE_HOST} == {
+        "style_image_cross_site",
+        "paint_worklet_cross_site",
+        "css_module_cross_site",
+    }
     # Only the clicks click as a user does, each on the page it opens at, and the window it opens is a navigation that
     # leaves the Page's own document where it is.
     assert {name for name, steps in REPLAYS.items() if steps.clicks_as_user} == {case.name for case in CLICK_CASES}
