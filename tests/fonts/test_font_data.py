@@ -135,7 +135,7 @@ def test_the_data_is_of_the_families_that_the_machine_claims(version: str) -> No
 
 
 @pytest.mark.parametrize("version", VERSIONS)
-def test_only_the_families_have_names_in_other_languages(version: str) -> None:
+def test_only_the_names_of_families_and_fonts_are_in_other_languages(version: str) -> None:
     """Windows gives a font's names in its own language, so the data has the fonts' own, of every language alike."""
     others = {
         path.stem: path.read_text(encoding="utf-8")
@@ -145,7 +145,7 @@ def test_only_the_families_have_names_in_other_languages(version: str) -> None:
 
     for key, text in others.items():
         names = _data(version).faces[key]["names"]
-        kept = [names.get(name, []) for name in ("other_families", "other_typographic_families")]
+        kept = [texts for name, texts in names.items() if name.startswith("other_")]
         for texts in kept:
             assert texts == sorted(set(texts)), key
             assert all(is_name(name) for name in texts), key
@@ -181,25 +181,37 @@ def test_the_table_finds_families_and_fonts_by_name(version: str) -> None:
         assert names == sorted(names, key=lambda row: row[0].encode())
         assert all(make_font_data.folded(name) == name for name, _ in names)
 
-    places = {name: place for place, (name, _) in enumerate(data.families)}
-    assert {name: place for name, place in of_family if name.isascii()} == {
-        make_font_data.folded(name): place for name, place in places.items()
+    folded = make_font_data.folded
+    family_of = {
+        data.faces[key].get("names", {}).get("postscript"): place
+        for place, (_, entries) in enumerate(data.families)
+        for key, *_ in entries
     }
-    others = {name for numbers in data.faces.values() for name in _other_names(numbers.get("names", {}))}
-    assert {name for name, _ in of_family if not name.isascii()} == set(map(make_font_data.folded, others))
-    assert dict(of_family)["\uff4d\uff53 ゴシック"] == places["MS Gothic"]
+    expected = {folded(name): place for place, (name, _) in enumerate(data.families)}
+    local: dict[str, str] = {}
+    for key, numbers in data.faces.items():
+        if "names" not in numbers or "variation" in numbers:
+            continue
+        names = numbers["names"]
+        typographic = "typographic_" if "typographic_family" in names else ""
+        for name in names.get(f"other_{typographic}families", []):
+            expected[folded(name)] = family_of[names["postscript"]]
+        for name in ("full", "postscript"):
+            local |= {folded(text): key for text in (names[name], *names.get(_OTHERS[name], []))}
+    assert dict(of_family) == expected
+    assert dict(of_family)["\uff4d\uff53 ゴシック"] == dict(of_family)["ms gothic"]
 
     keys = list(data.faces)
-    static = {keys[fonts[place][0]]: name for name, place in of_font}
-    for key, numbers in data.faces.items():
-        if "names" in numbers and "variation" not in numbers:
-            assert static[key] in {numbers["names"][name].lower() for name in ("postscript", "full")}, key
-    semi_bold = dict(of_font)["bahnschrift semibold condensed"]
-    assert data.faces[keys[fonts[semi_bold][0]]]["coordinates"] == {"wght": 600.0, "wdth": 75.0}
+    found = {name: keys[fonts[place][0]] for name, place in of_font}
+    # The others are those of variable fonts' instances, which have none in their files.
+    assert {name: key for name, key in found.items() if name in local} == local
+    assert all("coordinates" in data.faces[key] for name, key in found.items() if name not in local)
+    assert found["arial fett"] == "arialbd-0"
+    assert data.faces[found["bahnschrift semibold condensed"]]["coordinates"] == {"wght": 600.0, "wdth": 75.0}
 
 
-def _other_names(names: dict[str, Any]) -> list[str]:
-    return names.get("other_typographic_families" if "typographic_family" in names else "other_families", [])
+# A font's names in other languages, by what the English one is.
+_OTHERS = {"full": "other_full_names", "postscript": "other_postscript_names"}
 
 
 @pytest.mark.parametrize("version", VERSIONS)

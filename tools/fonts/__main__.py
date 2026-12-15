@@ -67,8 +67,8 @@ def main() -> None:
             )
         )
     elif arguments.command == "write":
-        if unanswered := write(arguments.gathered, arguments.data, arguments.chromium):
-            print(f"{len(unanswered)} characters have no fallback: their font is not one that the Machine claims")
+        for line in write(arguments.gathered, arguments.data, arguments.chromium):
+            print(line)
     elif arguments.command == "expect":
         scales = [float(s) for s in arguments.scales.split(",")]
         arguments.out.write_text(

@@ -11,6 +11,7 @@ from tools.fonts.chrome_fallback import Characters, Lists
 from tools.fonts.diff import changes
 from tools.fonts.write import (
     Gathered,
+    blank_when_missing,
     directwrite_fallback,
     emoji,
     face,
@@ -86,6 +87,18 @@ def _write_json(path: Path, value: object) -> None:
     path.write_text(json.dumps(value), encoding="utf-8")
 
 
+# How wide Chrome found a character that no font has, of which the data has no family here.
+MISSING: dict[str, Any] = {"cases": [], "widths": []}
+
+# How wide Chrome found text by names in other languages and by the English ones.
+OTHER_NAMES: dict[str, Any] = {
+    "widths": [4700, 4883.5],
+    "english_widths": [4700, 4883.5],
+    "local_widths": [4700],
+    "local_english_widths": [4700],
+}
+
+
 @pytest.fixture
 def gathered(tmp_path: Path) -> Path:
     folder = tmp_path / "gathered"
@@ -113,6 +126,8 @@ def gathered(tmp_path: Path) -> Path:
         },
     )
     _write_json(folder / "chrome/metrics-1.json", {"cases": [], "metrics": []})
+    _write_json(folder / "chrome/other-names-1.json", OTHER_NAMES)
+    _write_json(folder / "chrome/missing-1.json", MISSING)
     _write_json(folder / "chrome/fallback-1.json", _fallback("Aกขࠀࠁࠂ", FALLBACK_FACES))
     return folder
 
@@ -155,15 +170,19 @@ def test_a_face_keeps_its_numbers_and_its_names_in_us_english() -> None:
     assert found.keys() == {"names", "revision", "metrics", "advances", "missing"}
 
 
-def test_a_family_s_names_in_every_other_language_are_kept_alike() -> None:
+def test_a_face_s_names_in_every_other_language_are_kept_alike() -> None:
     """In the order of their texts, so that the data says nothing of a language, such as the machine's."""
     numbers = copy.deepcopy(FACES["tahoma-0"])
     numbers["names"]["1"] += [[1042, "ミット"], [1041, "ミット"], [1027, "Tahoma"], [1031, "Mitto Schmal"]]
+    numbers["names"]["4"] += [[1031, "Mitto Fett"], [1027, "Mitto Negreta"]]
+    numbers["names"]["6"].append([1041, "Tahoma"])
     numbers["names"]["16"] = [[1033, "Tahoma"], [1041, "ミ"]]
 
     names = face(numbers, {})["names"]
 
     assert names["other_families"] == ["Mitto Schmal", "ミット"]
+    assert names["other_full_names"] == ["Mitto Fett", "Mitto Negreta"]
+    assert "other_postscript_names" not in names
     assert names["other_typographic_families"] == ["ミ"]
 
 
@@ -174,6 +193,23 @@ def test_a_text_of_another_language_that_is_no_name_is_refused(text: str) -> Non
 
     with pytest.raises(ValueError, match="text of name 1 is no name"):
         face(numbers, {})
+
+
+@pytest.mark.parametrize(
+    ("changed", "complaint"),
+    [
+        pytest.param({"widths": [4700, 4700]}, "another family", id="another family"),
+        pytest.param({"local_widths": [None], "local_english_widths": [None]}, "no font", id="no font by local()"),
+        pytest.param({"local_widths": [4800]}, "another one", id="another font by local()"),
+    ],
+)
+def test_a_name_that_does_not_find_the_same_font_stops_the_writer(
+    gathered: Path, chromium: Path, tmp_path: Path, changed: dict[str, Any], complaint: str
+) -> None:
+    _write_json(gathered / "chrome/other-names-1.json", OTHER_NAMES | changed)
+
+    with pytest.raises(ValueError, match=complaint):
+        write(gathered, tmp_path / "data", chromium)
 
 
 def test_a_face_of_another_family_is_refused() -> None:
@@ -293,6 +329,23 @@ def test_a_strike_keeps_the_widths_that_rounding_does_not_give() -> None:
     found = strikes({"cambria-0": strike}, _strike_faces())
 
     assert found == {"cambria-0": {"sizes": [12], "blank": [0x20], "widths": {"12": [[0x41, [7]]]}}}
+
+
+def test_a_missing_glyph_that_a_made_up_bold_leaves_draws_nothing() -> None:
+    """By family: one that stays, one that gets wider, one with a bold font of its own, which may well be as wide, and
+    one without bitmaps."""
+    families = [
+        ["Blank", [["blank-0", 400, 5, 0, 0], ["blank-0", 700, 5, 0, 1]]],
+        ["Boxed", [["boxed-0", 400, 5, 0, 0], ["boxed-0", 700, 5, 0, 1]]],
+        ["Cambria", [["cambria-0", 400, 5, 0, 0], ["cambriab-0", 700, 5, 0, 0]]],
+        ["Plain", [["plain-0", 400, 5, 0, 0], ["plain-0", 700, 5, 0, 1]]],
+    ]
+    cases = [[family, weight, 0x378] for family in ("Blank", "Boxed", "Cambria") for weight in (400, 700)]
+    measured = {"cases": cases, "widths": [100, 100, 100, 102, 66, 66]}
+
+    assert blank_when_missing(measured, families, {"blank-0", "boxed-0", "cambria-0"}) == {"blank-0"}
+    assert strikes({"cambria-0": _strike()}, _strike_faces(), {"cambria-0"})["cambria-0"]["blank_missing"] is True
+    assert "blank_missing" not in strikes({"cambria-0": _strike()}, _strike_faces())["cambria-0"]
 
 
 def test_a_strike_whose_bold_is_not_a_pixel_wider_is_refused() -> None:

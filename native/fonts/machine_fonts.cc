@@ -7,7 +7,7 @@
 #include "mitto/fonts/machine_fonts.h"
 
 #include <array>
-#include <utility>
+#include <tuple>
 
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversion_utils.h"
@@ -28,10 +28,16 @@ std::array<double, 3> PlaceOf(const FontStyle& style) {
           (style.weight - 400) / 100.0 * 5};
 }
 
-// How far two fonts are from each other, and of two that are as far, how little
-// the second lies in the same direction from a regular font as the first.
-std::pair<double, double> DistanceOf(const FontStyle& first,
-                                     const FontStyle& second) {
+FontStyle StyleOf(const FontNumbers& font) {
+  return {font.weight, font.stretch, font.style};
+}
+
+// How far a font is from the style that is asked for, then whether its bold is
+// made up, then how little it lies in the same direction from a regular font.
+using Distance = std::tuple<double, bool, double>;
+
+Distance DistanceOf(const FontStyle& first, const FontNumbers& font) {
+  const FontStyle second = StyleOf(font);
   const std::array<double, 3> here = PlaceOf(first);
   const std::array<double, 3> there = PlaceOf(second);
   double distance = 0;
@@ -40,11 +46,7 @@ std::pair<double, double> DistanceOf(const FontStyle& first,
     distance += (here[i] - there[i]) * (here[i] - there[i]);
     product += here[i] * there[i];
   }
-  return {distance, -product};
-}
-
-FontStyle StyleOf(const FontNumbers& font) {
-  return {font.weight, font.stretch, font.style};
+  return {distance, (font.simulations & kBoldSimulation) != 0, -product};
 }
 
 // IDWriteFontFamily::GetFirstMatchingFont().
@@ -52,10 +54,10 @@ FontNumbers GetFirstMatchingFont(const FontTable& table,
                                  const FamilyNumbers& family,
                                  const FontStyle& style) {
   FontNumbers best = table.Font(family.first_font);
-  std::pair<double, double> best_distance = DistanceOf(style, StyleOf(best));
+  Distance best_distance = DistanceOf(style, best);
   for (uint32_t i = 1; i < family.font_count; ++i) {
     const FontNumbers font = table.Font(family.first_font + i);
-    const std::pair<double, double> distance = DistanceOf(style, StyleOf(font));
+    const Distance distance = DistanceOf(style, font);
     if (distance < best_distance) {
       best = font;
       best_distance = distance;

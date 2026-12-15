@@ -1,5 +1,11 @@
 {
- "names": {"family": "Nirmala Text", "style": "Bold", "full": "Nirmala Text Bold", "postscript": "NirmalaText-Bold"},
+ "names": {
+  "family": "Nirmala Text",
+  "style": "Bold",
+  "full": "Nirmala Text Bold",
+  "postscript": "NirmalaText-Bold",
+  "other_full_names": ["Nirmala Text Fet", "Nirmala Text Fett", "Nirmala Text Félkövér", "Nirmala Text Gras", "Nirmala Text Grassetto", "Nirmala Text Halvfet", "Nirmala Text Kalın", "Nirmala Text Krepko", "Nirmala Text Lihavoitu", "Nirmala Text Lodia", "Nirmala Text Negreta", "Nirmala Text Negrita", "Nirmala Text Negrito", "Nirmala Text Pogrubiony", "Nirmala Text Tučné", "Nirmala Text Vet", "Nirmala Text fed", "Nirmala Text tučné", "Nirmala Text Έντονα", "Nirmala Text Полужирный"]
+ },
  "revision": 1.0,
  "metrics": {
   "units_per_em": 2048,
@@ -294,6 +300,7 @@
    [2052, 2390, 2604, 2426, 3256, 2181, 2153, 2420, 3424, 3175, 2473, 2308, 3317, 2491, 2648, 4375, 2323, 2348, 3661, 2912]
   ]
  ],
+ "missing": 1322,
  "marks": [
   [2304, 2307],
   2362,

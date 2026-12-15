@@ -4,7 +4,8 @@
   "style": "Regular",
   "full": "MS Gothic",
   "postscript": "MS-Gothic",
-  "other_families": ["ＭＳ ゴシック"]
+  "other_families": ["ＭＳ ゴシック"],
+  "other_full_names": ["ＭＳ ゴシック"]
  },
  "revision": 5.32,
  "metrics": {
@@ -4768,6 +4769,7 @@
   [173594, [256]],
   [173746, [256]]
  ],
+ "missing": 256,
  "marks": [[12441, 12442]],
  "ligatures": {
   "scripts": {"hani": [1], "kana": [1], "latn": [1]},

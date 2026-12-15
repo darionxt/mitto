@@ -236,7 +236,7 @@ The build job of each Host in CI runs it, and the `runtime-asan` and `runtime-ub
 
 ### The fonts' test
 
-`fonts_test` checks the Machine's fonts ([runtime.md](runtime.md#fonts-and-text)) against what Chrome on Windows 11 made of them, which [`native/test/fonts/windows_11.json`](../native/test/fonts/windows_11.json) holds: the widths of text in each family at several sizes, weights and styles, the metrics of lines and of the units `ex`, `ch` and `ic`, the face that a family, a weight and a style take, the widths of emoji sequences, and the face that draws each character of the fonts on a page that has no font for it. Run it from `$MITTO_WORKSPACE/chromium-<tag>/src`:
+`fonts_test` checks the Machine's fonts ([runtime.md](runtime.md#fonts-and-text)) against what Chrome on Windows 11 made of them, which [`native/test/fonts/windows_11.json`](../native/test/fonts/windows_11.json) holds: the widths of text in each family at several sizes, weights and styles, the metrics of lines and of the units `ex`, `ch` and `ic`, the face that a family, a weight, a width and a style take, also by the names that fonts have in other languages, the widths of emoji sequences and of characters that no font has, and the face that draws each character of the fonts on a page that has no font for it. Run it from `$MITTO_WORKSPACE/chromium-<tag>/src`:
 
 ```bash
 out/runtime/fonts_test mitto/test/fonts/windows_11.json

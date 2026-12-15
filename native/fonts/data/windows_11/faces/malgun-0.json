@@ -4,7 +4,8 @@
   "style": "Regular",
   "full": "Malgun Gothic",
   "postscript": "MalgunGothic",
-  "other_families": ["맑은 고딕"]
+  "other_families": ["맑은 고딕"],
+  "other_full_names": ["맑은 고딕"]
  },
  "revision": 6.69,
  "metrics": {
@@ -4446,6 +4447,7 @@
   [65509, [2048, 2048]],
   [65532, [2048, 2048]]
  ],
+ "missing": 1357,
  "kerning": {
   "table": [
    {

@@ -3,7 +3,8 @@
   "family": "Times New Roman",
   "style": "Italic",
   "full": "Times New Roman Italic",
-  "postscript": "TimesNewRomanPS-ItalicMT"
+  "postscript": "TimesNewRomanPS-ItalicMT",
+  "other_full_names": ["Times New Roman Corsivo", "Times New Roman Cursief", "Times New Roman Cursiva", "Times New Roman Dőlt", "Times New Roman Etzana", "Times New Roman Italique", "Times New Roman Itálico", "Times New Roman Kursiv", "Times New Roman Kursivoitu", "Times New Roman Kurzíva", "Times New Roman Poševno", "Times New Roman cursiva", "Times New Roman kursiv", "Times New Roman kursywa", "Times New Roman kurzíva", "Times New Roman nghiêng", "Times New Roman İtalik", "Times New Roman Πλάγια", "Times New Roman Курсив"]
  },
  "revision": 7.13,
  "metrics": {
@@ -297,6 +298,7 @@
   [65056, 4, 0],
   [65532, [2048]]
  ],
+ "missing": 1593,
  "marks": [
   734,
   [768, 855],

@@ -7,11 +7,11 @@ Every family is measured with each text of `CHECKED_TEXTS`. The others are left 
 of scripts that shape beyond pairs, and Han, whose font goes by more than the family.
 """
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
-from tools.fonts.cases import is_control
+from tools.fonts.cases import HAN_LANGUAGES, MISSING_CHARACTERS, MISSING_SIZE, is_control
 from tools.fonts.chrome_fallback import Characters, ChromeFallback, Lists
 from tools.fonts.write import (
     Gathered,
@@ -44,7 +44,9 @@ def expected(source: Path, chromium: Path, scales: Iterable[float] = (1.0,)) -> 
     return {
         "widths": widths_of(gathered, scales),
         "metrics": _metrics(gathered.chrome("metrics")),
-        "faces": faces_of(gathered.chrome("faces-used"), gathered.faces.values()),
+        "faces": faces_of(gathered.chrome("faces-used"), gathered.chrome("matching"), gathered.faces.values()),
+        "names": _names(gathered.chrome("other-names"), gathered.faces),
+        "missing": _missing(gathered.chrome("missing")),
         "emoji": _emoji(gathered.chrome("emoji")),
         "fallback": _fallback(gathered, Lists.read(chromium), Characters.read(chromium)),
     }
@@ -87,11 +89,14 @@ def _metrics(measured: Json) -> list[list[Any]]:
     ]
 
 
-def faces_of(measured: Json, faces: Iterable[Json]) -> list[list[Any]]:
-    """Each family's weight and style, and the PostScript name of the face that Chrome took.
+def faces_of(used: Json, matched: Json, faces: Iterable[Json]) -> Json:
+    """The place in `names` of the face that Chrome took for each family, in the order of `cases`, or None for no case.
 
-    Chrome makes a name up for many an instance of a variable font. Those cases are left out: the widths check them. So
-    are those of a symbol font without the letter that they draw, since another family's face drew it.
+    A case is [what stands after the family's name, weight, style, stretch]: `used` has those of every family, and
+    `matched` those that only the Machine's fonts have an answer to.
+
+    Chrome makes a name up for many an instance of a variable font. Those are no cases: the widths check them. Nor are
+    those of a symbol font without the letter that they draw, since another family's face drew it.
     """
     names: set[str | None] = set()
     without: set[str | None] = set()
@@ -99,11 +104,47 @@ def faces_of(measured: Json, faces: Iterable[Json]) -> list[list[Any]]:
         names.add(english_name(numbers, POSTSCRIPT))
         if numbers["symbol"] and DRAWN_SYMBOL not in by_character(numbers["advances"]):
             without.add(english_name(numbers, FAMILY))
-    return [
-        [*case, fonts[0][1]]
-        for case, fonts in zip(measured["cases"], measured["fonts"], strict=True)
-        if fonts[0][1] in names and case[0] not in without
-    ]
+    found: dict[str | None, dict[tuple[Any, ...], str]] = {}
+    for (family, weight, style), fonts in zip(used["cases"], used["fonts"], strict=True):
+        found.setdefault(family, {})["", weight, style, 100] = fonts[0][1]
+    for (family, font), fonts in zip(matched["cases"], matched["fonts"], strict=True):
+        case = (font["family"].removeprefix(family), font["weight"], font["style"], font.get("stretch", 100))
+        found.setdefault(family, {})[case] = fonts[0][1]
+    cases = list(dict.fromkeys(case for rows in found.values() for case in rows))
+    taken = sorted({face for rows in found.values() for face in rows.values() if face in names})
+    places = {face: place for place, face in enumerate(taken)}
+    return {
+        "names": taken,
+        "cases": [list(case) for case in cases],
+        "families": list(found),
+        "faces": [
+            [None if family in without else places.get(rows.get(case, "")) for case in cases]
+            for family, rows in found.items()
+        ],
+    }
+
+
+def _names(measured: Json, faces: Mapping[str, Json]) -> Json:
+    """The faces that Chrome took by names in other languages: in CSS by a family's, at a weight, and in `local()`."""
+    return {
+        "families": [
+            [name, weight, fonts[0][1]]
+            for (name, _, _, weight), fonts in zip(measured["families"], measured["fonts"], strict=True)
+        ],
+        "local": [[name, english_name(faces[key], POSTSCRIPT)] for name, key in measured["local"]],
+    }
+
+
+def _missing(measured: Json) -> Json:
+    """Each family's weight, and how wide the characters that no font has are in it at the size `size`, in pixels."""
+    widths: dict[tuple[str | None, int], list[float]] = {}
+    for (family, weight, _), width in zip(measured["cases"], measured["widths"], strict=True):
+        widths.setdefault((family, weight), []).append(width)
+    return {
+        "size": MISSING_SIZE,
+        "characters": list(MISSING_CHARACTERS),
+        "widths": [[*case, *found] for case, found in widths.items()],
+    }
 
 
 def _emoji(measured: Json) -> Json:
@@ -114,8 +155,9 @@ def _emoji(measured: Json) -> Json:
     }
 
 
-def _fallback(gathered: Gathered, lists: Lists, characters: Characters) -> list[list[int | str]]:
-    """Ranges of the fonts' characters, and the PostScript name of the face that the page's default font's text takes.
+def _fallback(gathered: Gathered, lists: Lists, characters: Characters) -> list[list[Any]]:
+    """Each language, None for no language, with ranges of characters and the PostScript name of the face that the page's
+    default font's text takes: of all the fonts' characters for None, and of the compatibility ideographs for others.
 
     A character without an answer is in no range, and neither is a control character, which no case measures.
     """
@@ -124,4 +166,11 @@ def _fallback(gathered: Gathered, lists: Lists, characters: Characters) -> list[
     covered = {c for numbers in gathered.faces.values() for c in by_character(numbers["advances"])}
     drawn = {c for c in covered if not is_control(c)}
     faces = {c: chrome.face(c) or answers.get(c) for c in drawn}
-    return fold_fallback({c: face for c, face in faces.items() if face is not None})
+    out: list[list[Any]] = [[None, fold_fallback({c: face for c, face in faces.items() if face is not None})]]
+    names = {english_name(numbers, POSTSCRIPT) for numbers in gathered.faces.values()}
+    measured: Json = gathered.chrome("compatibility")
+    for language in HAN_LANGUAGES:
+        rows = zip(measured["cases"], measured["fonts"], strict=True)
+        used: dict[int, str] = {c: fonts[0][1] for (c, lang), fonts in rows if lang == language}
+        out.append([language, fold_fallback({c: face for c, face in used.items() if face in names})])
+    return out

@@ -1,5 +1,11 @@
 {
- "names": {"family": "Segoe UI", "style": "Bold Italic", "full": "Segoe UI Bold Italic", "postscript": "SegoeUI-BoldItalic"},
+ "names": {
+  "family": "Segoe UI",
+  "style": "Bold Italic",
+  "full": "Segoe UI Bold Italic",
+  "postscript": "SegoeUI-BoldItalic",
+  "other_full_names": ["Segoe UI Fed Kursiv", "Segoe UI Fet Kursiv", "Segoe UI Fett Kursiv", "Segoe UI Félkövér Dőlt", "Segoe UI Gras Italique", "Segoe UI Grassetto Corsivo", "Segoe UI Halvfet Kursiv", "Segoe UI Kalın İtalik", "Segoe UI Krepko Poševno", "Segoe UI Lihavoitu Kursivoi", "Segoe UI Lodi Etzana", "Segoe UI Negreta Cursiva", "Segoe UI Negrita Cursiva", "Segoe UI Negrito Itálico", "Segoe UI Nghiêng Đậm", "Segoe UI Pogrubiona Kursywa", "Segoe UI Tučná Kurzíva", "Segoe UI Tučné Kurzíva", "Segoe UI Vet Cursief", "Segoe UI Έντονα Πλάγια", "Segoe UI Полужирный Курсив"]
+ },
  "revision": 5.72,
  "metrics": {
   "units_per_em": 2048,
@@ -261,6 +267,7 @@
   [65279, [0]],
   [65533, [1900]]
  ],
+ "missing": 1322,
  "marks": [734, [768, 855], [857, 879], [1155, 1158], [1160, 1161], [7616, 7626], [7678, 7679], [65056, 65059], 1114112, 1114157],
  "kerning": {
   "table": [

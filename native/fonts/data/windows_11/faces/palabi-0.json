@@ -3,7 +3,8 @@
   "family": "Palatino Linotype",
   "style": "Bold Italic",
   "full": "Palatino Linotype Bold Italic",
-  "postscript": "PalatinoLinotype-BoldItalic"
+  "postscript": "PalatinoLinotype-BoldItalic",
+  "other_full_names": ["Palatino Linotype Fet Kursiv", "Palatino Linotype Fett Kursiv", "Palatino Linotype Félkövér dőlt", "Palatino Linotype Gras Italique", "Palatino Linotype Grassetto Corsivo", "Palatino Linotype Halvfet Kursiv", "Palatino Linotype Kalın İtalik", "Palatino Linotype Krepko poševno", "Palatino Linotype Lihavoitu Kursivoi", "Palatino Linotype Lodi etzana", "Palatino Linotype Negreta cursiva", "Palatino Linotype Negrita Cursiva", "Palatino Linotype Negrito Itálico", "Palatino Linotype Pogrubiona kursywa", "Palatino Linotype Tučná kurzíva", "Palatino Linotype Vet Cursief", "Palatino Linotype fed kursiv", "Palatino Linotype nghiêng đậm", "Palatino Linotype tučné kurzíva", "Palatino Linotype Έντονα Πλάγια", "Palatino Linotype Полужирный Курсив"]
  },
  "revision": 5.03,
  "metrics": {
@@ -216,6 +217,7 @@
   [64256, [1312, 1251, 1251, 1947, 1892, 1404, 1562]],
   [65532, [2048]]
  ],
+ "missing": 1534,
  "kerning": {
   "scripts": {"cyrl": null, "grek": null, "latn": [4]},
   "lookups": {

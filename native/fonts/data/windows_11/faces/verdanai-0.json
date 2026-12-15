@@ -1,5 +1,11 @@
 {
- "names": {"family": "Verdana", "style": "Italic", "full": "Verdana Italic", "postscript": "Verdana-Italic"},
+ "names": {
+  "family": "Verdana",
+  "style": "Italic",
+  "full": "Verdana Italic",
+  "postscript": "Verdana-Italic",
+  "other_full_names": ["Verdana Corsivo", "Verdana Cursief", "Verdana Cursiva", "Verdana Dőlt", "Verdana Etzana", "Verdana Italique", "Verdana Itálico", "Verdana Kursiv", "Verdana Kursivoitu", "Verdana Kursywa", "Verdana Kurzíva", "Verdana Poševno", "Verdana kursiv", "Verdana kurzíva", "Verdana İtalik", "Verdana Πλάγια", "Verdana Курсив"]
+ },
  "revision": 5.33,
  "metrics": {
   "units_per_em": 2048,
@@ -186,5 +192,6 @@
   [64279, [3309]],
   [65509, [1302, 2028]],
   [65533, [1900]]
- ]
+ ],
+ "missing": 2048
 }

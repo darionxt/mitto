@@ -1,5 +1,11 @@
 {
- "names": {"family": "Segoe UI", "style": "Bold", "full": "Segoe UI Bold", "postscript": "SegoeUI-Bold"},
+ "names": {
+  "family": "Segoe UI",
+  "style": "Bold",
+  "full": "Segoe UI Bold",
+  "postscript": "SegoeUI-Bold",
+  "other_full_names": ["Segoe UI Fed", "Segoe UI Fet", "Segoe UI Fett", "Segoe UI Félkövér", "Segoe UI Gras", "Segoe UI Grassetto", "Segoe UI Halvfet", "Segoe UI Kalın", "Segoe UI Krepko", "Segoe UI Lihavoitu", "Segoe UI Lodia", "Segoe UI Negreta", "Segoe UI Negrita", "Segoe UI Negrito", "Segoe UI Pogrubiony", "Segoe UI Tučné", "Segoe UI Vet", "Segoe UI Đậm", "Segoe UI Έντονα", "Segoe UI Полужирный"]
+ },
  "revision": 5.72,
  "metrics": {
   "units_per_em": 2048,
@@ -403,6 +409,7 @@
   [65279, [0]],
   [65532, [2458, 1900]]
  ],
+ "missing": 1322,
  "marks": [
   734,
   [768, 855],

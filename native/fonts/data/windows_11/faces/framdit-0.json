@@ -3,7 +3,8 @@
   "family": "Franklin Gothic Medium",
   "style": "Italic",
   "full": "Franklin Gothic Medium Italic",
-  "postscript": "FranklinGothic-MediumItalic"
+  "postscript": "FranklinGothic-MediumItalic",
+  "other_full_names": ["Franklin Gothic Medium Corsivo", "Franklin Gothic Medium Cursief", "Franklin Gothic Medium Cursiva", "Franklin Gothic Medium Dőlt", "Franklin Gothic Medium Etzana", "Franklin Gothic Medium Italique", "Franklin Gothic Medium Itálico", "Franklin Gothic Medium Kursiv", "Franklin Gothic Medium Kursivoitu", "Franklin Gothic Medium Kursywa", "Franklin Gothic Medium Kurzíva", "Franklin Gothic Medium Poševno", "Franklin Gothic Medium kursiv", "Franklin Gothic Medium kurzíva", "Franklin Gothic Medium İtalik", "Franklin Gothic Medium Πλάγια", "Franklin Gothic Medium Курсив"]
  },
  "revision": 5.01,
  "metrics": {
@@ -160,6 +161,7 @@
   [9834, [1024, 1536]],
   [64257, [1105, 1103]]
  ],
+ "missing": 2048,
  "kerning": {
   "table": [
    {

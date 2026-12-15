@@ -396,7 +396,6 @@ def other_names(page: DevTools, machine: Machine, substitutes: Mapping[str, str]
         "families": [[name, key, family, weight] for name, key, family, _, weight in rows],
         "installed": page.probe("installed", list(families)),
         "fonts": _used(page, named),
-        "english_fonts": _used(page, english),
         "widths": chrome.widths_of(page, named),
         "english_widths": chrome.widths_of(page, english),
         "substitutes": dict(substitutes),
@@ -442,7 +441,7 @@ def compatibility(page: DevTools, machine: Machine) -> dict[str, Any]:
 def missing(page: DevTools, families: Sequence[str | None]) -> dict[str, Any]:
     """How wide a character that no font has is in each family."""
     keys = [(family, weight, c) for family in families for weight in (400, 700) for c in cases.MISSING_CHARACTERS]
-    widths = chrome.widths_of(page, [(_font(family, 100.0, weight), chr(c)) for family, weight, c in keys])
+    widths = chrome.widths_of(page, [(_font(family, cases.MISSING_SIZE, weight), chr(c)) for family, weight, c in keys])
     return {"cases": [list(key) for key in keys], "widths": widths}
 
 

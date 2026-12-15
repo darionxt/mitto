@@ -1,5 +1,11 @@
 {
- "names": {"family": "Myanmar Text", "style": "Bold", "full": "Myanmar Text Bold", "postscript": "MyanmarText-Bold"},
+ "names": {
+  "family": "Myanmar Text",
+  "style": "Bold",
+  "full": "Myanmar Text Bold",
+  "postscript": "MyanmarText-Bold",
+  "other_full_names": ["Myanmar Text Fet", "Myanmar Text Fett", "Myanmar Text Félkövér", "Myanmar Text Gras", "Myanmar Text Grassetto", "Myanmar Text Halvfet", "Myanmar Text Kalın", "Myanmar Text Krepko", "Myanmar Text Lihavoitu", "Myanmar Text Lodia", "Myanmar Text Negreta", "Myanmar Text Negrita", "Myanmar Text Negrito", "Myanmar Text Pogrubiony", "Myanmar Text Tučné", "Myanmar Text Vet", "Myanmar Text fed", "Myanmar Text tučné", "Myanmar Text Έντονα", "Myanmar Text Полужирный"]
+ },
  "revision": 1.23,
  "metrics": {
   "units_per_em": 2048,
@@ -109,6 +115,7 @@
    [1381, 1376, 564, 1377, 1377, 1344, 1377, 1107, 1107, 1261, 1324, 1297, 1234, 1159, 1159, 1178, 1234, 1230, 1366, 1312]
   ]
  ],
+ "missing": 1322,
  "marks": [
   [4141, 4144],
   [4146, 4151],

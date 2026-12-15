@@ -1,5 +1,11 @@
 {
- "names": {"family": "Ebrima", "style": "Bold", "full": "Ebrima Bold", "postscript": "Ebrima-Bold"},
+ "names": {
+  "family": "Ebrima",
+  "style": "Bold",
+  "full": "Ebrima Bold",
+  "postscript": "Ebrima-Bold",
+  "other_full_names": ["Ebrima Fet", "Ebrima Fett", "Ebrima Félkövér", "Ebrima Gras", "Ebrima Grassetto", "Ebrima Halvfet", "Ebrima Kalın", "Ebrima Krepko", "Ebrima Lihavoitu", "Ebrima Lodia", "Ebrima Negreta", "Ebrima Negrita", "Ebrima Negrito", "Ebrima Pogrubiony", "Ebrima Tučné", "Ebrima Vet", "Ebrima fed", "Ebrima tučné", "Ebrima Έντονα", "Ebrima Полужирный"]
+ },
  "revision": 5.2,
  "metrics": {
   "units_per_em": 2048,
@@ -312,6 +318,7 @@
   [125264, 10, 1330],
   [125278, [1219, 1405]]
  ],
+ "missing": 1322,
  "marks": [
   96,
   168,

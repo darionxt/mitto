@@ -60,7 +60,8 @@ namespace mitto::fonts {
 
 namespace {
 
-// The glyph that stands for a character that no font has.
+// The glyph that stands for a character that no font has, make_font_data.py's
+// `MISSING_GLYPH`.
 constexpr Glyph kMissingGlyph = 0xFFFFFFFF;
 
 constexpr uint32_t kTextSelector = 0xFE0E;

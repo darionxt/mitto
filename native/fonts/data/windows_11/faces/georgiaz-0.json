@@ -1,5 +1,11 @@
 {
- "names": {"family": "Georgia", "style": "Bold Italic", "full": "Georgia Bold Italic", "postscript": "Georgia-BoldItalic"},
+ "names": {
+  "family": "Georgia",
+  "style": "Bold Italic",
+  "full": "Georgia Bold Italic",
+  "postscript": "Georgia-BoldItalic",
+  "other_full_names": ["Georgia Fet Kursiv", "Georgia Fett Kursiv", "Georgia Félkövér dőlt", "Georgia Gras Italique", "Georgia Grassetto Corsivo", "Georgia Halvfet Kursiv", "Georgia Kalın İtalik", "Georgia Krepko poševno", "Georgia Lihavoitu Kursivoi", "Georgia Lodi etzana", "Georgia Negreta cursiva", "Georgia Negrita Cursiva", "Georgia Negrito Itálico", "Georgia Pogrubiona kursywa", "Georgia Tučná kurzíva", "Georgia Vet Cursief", "Georgia fed kursiv", "Georgia tučné kurzíva", "Georgia Έντονα Πλάγια", "Georgia Полужирный Курсив"]
+ },
  "revision": 5.59,
  "metrics": {
   "units_per_em": 2048,
@@ -136,6 +142,7 @@
   [9834, [1024]],
   [64256, [1470, 1437, 1475, 2128, 2165]]
  ],
+ "missing": 2048,
  "kerning": {
   "scripts": {"cyrl": [3], "grek": [3], "latn": [3]},
   "lookups": {

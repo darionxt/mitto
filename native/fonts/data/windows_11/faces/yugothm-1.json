@@ -4975,6 +4975,7 @@
   [195038, [2048, 2048]],
   [195060, [2048]]
  ],
+ "missing": 2048,
  "kerning": {
   "scripts": {"DFLT": [0], "cyrl": [0], "grek": [0], "hani": [0], "kana": [0], "latn": [0]},
   "lookups": {

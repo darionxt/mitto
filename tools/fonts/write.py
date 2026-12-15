@@ -14,7 +14,7 @@ Whatever does not fit that stops the writer instead of going in.
 """
 
 import json
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Container, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
@@ -43,7 +43,12 @@ _NAMES = {
 }
 
 # The IDs of the names that the data has in the font's other languages too.
-_OTHER_NAMES = {"other_families": 1, "other_typographic_families": 16}
+_OTHER_NAMES = {
+    "other_families": 1,
+    "other_full_names": 4,
+    "other_postscript_names": 6,
+    "other_typographic_families": 16,
+}
 
 EMOJI_FACE = "SegoeUIEmoji"
 # A selector of text or emoji presentation, which HarfBuzz leaves out of a ligature's sequence.
@@ -70,6 +75,8 @@ _HEIGHT_MARGIN = 0.05
 
 # DirectWrite's made-up bold widens a glyph that draws something by 1/50 em, and at a size of GDI's widths by a pixel.
 _BOLD_UNITS = 50
+# dwrite.h's DWRITE_FONT_SIMULATIONS_BOLD.
+_MADE_UP_BOLD = 1
 
 
 @dataclass(frozen=True)
@@ -144,7 +151,7 @@ def english_name(numbers: Mapping[str, Any], name_id: int) -> str | None:
 def other_names(numbers: Mapping[str, Any], name_id: int) -> list[str]:
     """A face's names of `name_id` in every other language that its font has, without the languages.
 
-    CSS finds a family by each of them alike.
+    CSS finds a family by each of them alike, and `local()` a font.
     """
     texts: list[tuple[int, str]] = [(language, text) for language, text in numbers["names"].get(str(name_id), [])]
     if refused := [name_id for _, text in texts if not is_name(text)]:
@@ -152,21 +159,35 @@ def other_names(numbers: Mapping[str, Any], name_id: int) -> list[str]:
     return sorted({text for _, text in texts} - {text for language, text in texts if language == US_ENGLISH})
 
 
-def write(source: Path, out: Path, chromium: Path) -> list[int]:
+def _check_names(measured: Mapping[str, Any]) -> None:
+    """Raises unless text is as wide by a name in another language as by the English one, in CSS and in `local()`."""
+    if measured["widths"] != measured["english_widths"]:
+        raise ValueError("Chrome takes another family by a name in another language")
+    if None in measured["local_widths"] or measured["local_widths"] != measured["local_english_widths"]:
+        raise ValueError("Chrome finds no font, or another one, by a full or PostScript name in another language")
+
+
+def write(source: Path, out: Path, chromium: Path) -> list[str]:
     """Writes the data of the folder `source` into `out`, with Chrome's lists from the checkout `chromium`.
 
-    Gives the characters without a fallback, as `directwrite_fallback` does.
+    Gives a line for each kind of thing that it leaves out, with how many there are.
     """
     gathered = Gathered(source)
     lists, characters = Lists.read(chromium), Characters.read(chromium)
     fallback, unanswered = directwrite_fallback(gathered, lists, characters)
+    families, other_fonts = families_of(gathered.families, MATCHED_WEIGHTS, gathered.faces)
     documents = {
         "list.json": file_list(gathered),
-        "strikes.json": strikes(gathered.strikes, gathered.faces),
+        "strikes.json": strikes(
+            gathered.strikes,
+            gathered.faces,
+            blank_when_missing(gathered.chrome("missing"), families, gathered.strikes),
+        ),
         "emoji.json": emoji(gathered.chrome("emoji"), gathered.faces),
-        "families.json": {"families": families_of(gathered.families, MATCHED_WEIGHTS, gathered.faces)},
+        "families.json": {"families": families},
         "fallback.json": {"characters": fold_fallback(fallback)},
     }
+    _check_names(gathered.chrome("other-names"))
     measured = gathered.chrome("metrics")
     documents |= {
         f"faces/{key}.json": face(numbers, missing_heights(numbers, measured))
@@ -177,7 +198,11 @@ def write(source: Path, out: Path, chromium: Path) -> list[int]:
         old.unlink()
     for name, document in documents.items():
         (out / name).write_text(dumps(document), encoding="utf-8", newline="\n")
-    return unanswered
+    left_out = {
+        "characters have no fallback, as their font is not one that the Machine claims": unanswered,
+        "fonts of the Machine's families are not Windows' own": other_fonts,
+    }
+    return [f"{len(found)} {what}" for what, found in left_out.items() if found]
 
 
 def file_list(gathered: Gathered) -> Json:
@@ -277,8 +302,7 @@ def face(numbers: Mapping[str, Any], heights: Mapping[str, Any]) -> Json:
     if numbers["bitmaps"] and numbers["bitmaps"]["strikes"]:
         out["bitmaps"] = True
     out["advances"] = fold_advances(numbers["advances"])
-    if "missing" in numbers:
-        out["missing"] = numbers["missing"]
+    out["missing"] = numbers["missing"]
     sections = {
         "marks": _folded(numbers["marks"]),
         "kerning": kerning(numbers["kerning"]),
@@ -357,12 +381,29 @@ def _runs(values: Mapping[int, int]) -> list[tuple[int, list[int]]]:
     return out
 
 
-def strikes(measured: Mapping[str, Mapping[str, Any]], faces: Mapping[str, Json]) -> Json:
+def blank_when_missing(
+    measured: Mapping[str, Any], families: Iterable[Sequence[Any]], keys: Container[str]
+) -> set[str]:
+    """The faces of `keys`, which have bitmaps, whose missing glyph a made-up bold leaves as wide as it is in Chrome,
+    so that it draws nothing."""
+    cases = zip(measured["cases"], measured["widths"], strict=True)
+    widths = {(family, weight): width for (family, weight, _), width in cases}
+    return {
+        key
+        for name, fonts in families
+        for key, weight, _, _, simulations, *_ in fonts
+        if key in keys and simulations == _MADE_UP_BOLD and widths[name, 400] == widths[name, weight]
+    }
+
+
+def strikes(
+    measured: Mapping[str, Mapping[str, Any]], faces: Mapping[str, Json], blank_missing: Container[str] = ()
+) -> Json:
     """By face, the sizes at which Chrome takes GDI's widths, and the widths there that rounding does not give.
 
     A character that `widths` does not hold at a size is its design advance at that size wide, rounded to whole pixels.
     `blank` are the characters that a made-up bold leaves as wide as they are away from those sizes, where it makes any
-    other 1/50 em wider in these faces, and in no others.
+    other 1/50 em wider in these faces, and in no others. `blank_missing` says that of the missing glyph.
     """
     out: Json = {}
     for key, strike in measured.items():
@@ -390,6 +431,8 @@ def strikes(measured: Mapping[str, Mapping[str, Any]], faces: Mapping[str, Json]
             "blank": _folded(strike["bold_design"].get("0", [])),
             "widths": widths,
         }
+        if key in blank_missing:
+            out[key]["blank_missing"] = True
     return out
 
 

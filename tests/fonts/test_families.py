@@ -70,11 +70,17 @@ def test_the_nearest_font_is_taken(wanted: Font, place: int) -> None:
     assert nearest(fonts, wanted) == place
 
 
+@pytest.mark.parametrize(("simulations", "place"), [(0, 1), (1, 0), (2, 1)])
+def test_a_made_up_bold_loses_to_a_font_that_is_as_near(simulations: int, place: int) -> None:
+    fonts = [Font(400, 5, UPRIGHT), Font(700, 5, UPRIGHT, simulations)]
+
+    assert nearest(fonts, Font(550, 5, UPRIGHT)) == place
+
+
 def test_a_family_keeps_directwrites_numbers_and_order() -> None:
     """The file of the first says another weight than DirectWrite, which reads it from the name."""
-    assert families_of([SANS], WEIGHTS, FACES) == [
-        ["Mitto Sans", [["mitto-0", 300, 5, 0, 0], ["mittob-0", 700, 5, 0, 0], ["mitto-0", 300, 5, 1, 2]]]
-    ]
+    families = [["Mitto Sans", [["mitto-0", 300, 5, 0, 0], ["mittob-0", 700, 5, 0, 0], ["mitto-0", 300, 5, 1, 2]]]]
+    assert families_of([SANS], WEIGHTS, FACES) == (families, [])
 
 
 def test_a_variable_face_has_a_family_for_each_optical_size() -> None:
@@ -86,28 +92,28 @@ def test_a_variable_face_has_a_family_for_each_optical_size() -> None:
         ],
     )
 
-    assert families_of([small], WEIGHTS, FACES) == [
-        [
-            "Mitto Vary Small",
-            [
-                ["vary-0-i0", 400, 5, 0, 0, "MittoVary-Small", "Mitto Vary Small"],
-                ["vary-0-i1", 700, 5, 0, 0, "MittoVary-SmallBold", "Mitto Vary Small Bold"],
-            ],
-        ]
+    fonts = [
+        ["vary-0-i0", 400, 5, 0, 0, "MittoVary-Small", "Mitto Vary Small"],
+        ["vary-0-i1", 700, 5, 0, 0, "MittoVary-SmallBold", "Mitto Vary Small Bold"],
     ]
+    assert families_of([small], WEIGHTS, FACES) == ([["Mitto Vary Small", fonts]], [])
 
 
 def test_a_family_that_the_machine_does_not_claim_is_left_out() -> None:
     other = _listed("Another", [["Another", "Another", "Regular", 400, 5, UPRIGHT, 0]])
 
-    assert families_of([other], WEIGHTS, FACES) == []
+    assert families_of([other], WEIGHTS, FACES) == ([], [])
 
 
-def test_a_font_that_is_not_claimed_in_a_claimed_family_stops_the_writer() -> None:
-    mixed = _listed("Mitto Sans", [*SANS["fonts"], ["Another", "Another", "Regular", 400, 5, UPRIGHT, 0]])
+def test_a_font_that_an_app_brings_into_a_family_is_left_out() -> None:
+    """One of its own, and one that the family has already. DirectWrite's answers are those of all of them."""
+    others = [["MittoSans-It", "Mitto Sans It", "Italic", 300, 5, ITALIC, 0], SANS["fonts"][1]]
+    mixed = _listed("Mitto Sans", [others[0], *SANS["fonts"], others[1]])
 
-    with pytest.raises(ValueError, match="does not claim"):
-        families_of([mixed], WEIGHTS, FACES)
+    families, left_out = families_of([mixed], WEIGHTS, FACES)
+
+    assert (families, []) == families_of([SANS], WEIGHTS, FACES)
+    assert left_out == ["Mitto Sans It", "Mitto Sans Bold"]
 
 
 def test_another_answer_of_directwrite_stops_the_writer() -> None:

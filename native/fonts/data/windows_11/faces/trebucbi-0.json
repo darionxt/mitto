@@ -3,7 +3,8 @@
   "family": "Trebuchet MS",
   "style": "Bold Italic",
   "full": "Trebuchet MS Bold Italic",
-  "postscript": "Trebuchet-BoldItalic"
+  "postscript": "Trebuchet-BoldItalic",
+  "other_full_names": ["Trebuchet MS Fet Kursiv", "Trebuchet MS Fett Kursiv", "Trebuchet MS Félkövér dőlt", "Trebuchet MS Gras Italique", "Trebuchet MS Grassetto Corsivo", "Trebuchet MS Halvfet Kursiv", "Trebuchet MS Kalın İtalik", "Trebuchet MS Krepko poševno", "Trebuchet MS Lihavoitu Kursivoi", "Trebuchet MS Lodi etzana", "Trebuchet MS Negreta cursiva", "Trebuchet MS Negrita Cursiva", "Trebuchet MS Negrito Itálico", "Trebuchet MS Pogrubiona kursywa", "Trebuchet MS Tučná kurzíva", "Trebuchet MS Vet Cursief", "Trebuchet MS fed kursiv", "Trebuchet MS tučné kurzíva", "Trebuchet MS Έντονα Πλάγια", "Trebuchet MS Полужирный Курсив"]
  },
  "revision": 5.15,
  "metrics": {
@@ -143,6 +144,7 @@
   [64262, [1642]],
   [64275, [2346, 2346, 2324, 2335, 2921]]
  ],
+ "missing": 1024,
  "kerning": {
   "scripts": {"cyrl": [0], "grek": [0], "latn": [0]},
   "lookups": {

@@ -1,5 +1,11 @@
 {
- "names": {"family": "Trebuchet MS", "style": "Italic", "full": "Trebuchet MS Italic", "postscript": "TrebuchetMS-Italic"},
+ "names": {
+  "family": "Trebuchet MS",
+  "style": "Italic",
+  "full": "Trebuchet MS Italic",
+  "postscript": "TrebuchetMS-Italic",
+  "other_full_names": ["Trebuchet MS Corsivo", "Trebuchet MS Cursief", "Trebuchet MS Cursiva", "Trebuchet MS Dőlt", "Trebuchet MS Etzana", "Trebuchet MS Italique", "Trebuchet MS Itálico", "Trebuchet MS Kursiv", "Trebuchet MS Kursivoitu", "Trebuchet MS Kursywa", "Trebuchet MS Kurzíva", "Trebuchet MS Poševno", "Trebuchet MS kursiv", "Trebuchet MS kurzíva", "Trebuchet MS İtalik", "Trebuchet MS Πλάγια", "Trebuchet MS Курсив"]
+ },
  "revision": 5.15,
  "metrics": {
   "units_per_em": 2048,
@@ -136,6 +142,7 @@
   [64262, [1583]],
   [64275, [2208, 2204, 2213, 2208, 2817]]
  ],
+ "missing": 1024,
  "kerning": {
   "scripts": {"cyrl": [0], "grek": [0], "latn": [0]},
   "lookups": {

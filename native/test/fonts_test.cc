@@ -23,6 +23,7 @@
 #include "base/json/json_reader.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
+#include "base/strings/string_util.h"
 #include "base/strings/stringprintf.h"
 #include "base/strings/utf_string_conversion_utils.h"
 #include "base/strings/utf_string_conversions.h"
@@ -31,6 +32,7 @@
 #include "mitto/fonts/font_cache.h"
 #include "mitto/fonts/font_description.h"
 #include "mitto/fonts/font_table.h"
+#include "mitto/fonts/layout_locale.h"
 #include "third_party/icu/source/common/unicode/udata.h"
 
 // ICU's data, as the Page program holds it. See native/page/BUILD.gn.
@@ -95,6 +97,19 @@ class Results {
   int failures_ = 0;
 };
 
+// What `font-style` asks for, such as "oblique 20deg".
+float SlopeOf(std::string_view style) {
+  if (style == "normal") {
+    return kNormalSlopeValue;
+  }
+  const std::optional<std::string_view> angle =
+      base::RemovePrefix(style, "oblique ");
+  double degrees = kItalicSlopeValue;
+  CHECK(!angle || base::StringToDouble(
+                      base::RemoveSuffix(*angle, "deg").value(), &degrees));
+  return static_cast<float>(degrees);
+}
+
 // The style of an element whose `font-family` is `family`, or the page's
 // default if that is null.
 FontDescription Describe(const base::Value& family,
@@ -119,8 +134,7 @@ FontDescription Describe(const base::Value& family,
   FontDescription description;
   description.computed_size = static_cast<float>(size);
   description.weight = static_cast<float>(weight);
-  description.style =
-      style.GetString() == "italic" ? kItalicSlopeValue : kNormalSlopeValue;
+  description.style = SlopeOf(style.GetString());
   if (family.is_none()) {
     description.generic_family = GenericFamily::kStandard;
     return description;
@@ -248,16 +262,82 @@ bool CheckMetrics(FontCache& cache, const base::ListValue& cases) {
   return passed;
 }
 
-bool CheckFaces(FontCache& cache, const base::ListValue& cases) {
+bool CheckFaces(FontCache& cache, const base::DictValue& root) {
   Results results("faces");
-  for (const base::Value& value : cases) {
+  const base::ListValue& names = *root.FindList("names");
+  const base::ListValue& cases = *root.FindList("cases");
+  const base::ListValue& families = *root.FindList("families");
+  const base::ListValue& faces = *root.FindList("faces");
+  for (size_t i = 0; i < families.size(); ++i) {
+    for (size_t j = 0; j < cases.size(); ++j) {
+      const base::Value& face = faces[i].GetList()[j];
+      if (face.is_none()) {
+        continue;
+      }
+      // What stands after the family's name, the weight, style and stretch.
+      const base::ListValue& each = cases[j].GetList();
+      const std::string& suffix = each[0].GetString();
+      FontDescription description = Describe(
+          suffix.empty()
+              ? families[i].Clone()
+              : base::Value(base::StrCat({families[i].GetString(), suffix})),
+          100, each[1].GetDouble(), each[2]);
+      description.stretch = static_cast<float>(each[3].GetDouble());
+      const Font font(cache, description);
+      results.Check(
+          base::StrCat({NameOf(families[i]), suffix, ", ",
+                        base::NumberToString(each[1].GetDouble()), " ",
+                        each[2].GetString(), " ",
+                        base::NumberToString(each[3].GetDouble()), "%"}),
+          names[static_cast<size_t>(face.GetInt())].GetString(),
+          PostScriptNameOf(font.PrimaryFont()));
+    }
+  }
+  return results.Report();
+}
+
+// The names that fonts have in other languages, in CSS and in `local()`.
+bool CheckNames(FontCache& cache, const base::DictValue& root) {
+  Results families("families' names");
+  for (const base::Value& value : *root.FindList("families")) {
     const base::ListValue& each = value.GetList();
-    const Font font(cache,
-                    Describe(each[0], 100, each[1].GetDouble(), each[2]));
-    results.Check(base::StrCat({NameOf(each[0]), ", ",
-                                base::NumberToString(each[1].GetDouble()), " ",
-                                each[2].GetString()}),
-                  each[3].GetString(), PostScriptNameOf(font.PrimaryFont()));
+    const Font font(cache, Describe(each[0], 100, each[1].GetDouble(),
+                                    base::Value("normal")));
+    families.Check(each[0].GetString(), each[2].GetString(),
+                   PostScriptNameOf(font.PrimaryFont()));
+  }
+  Results local("local() names");
+  const FontDescription description =
+      Describe(base::Value(), 100, kNormalWeightValue, base::Value("normal"));
+  for (const base::Value& value : *root.FindList("local")) {
+    const base::ListValue& each = value.GetList();
+    const scoped_refptr<const SimpleFontData> font = cache.GetLocalFontData(
+        description, base::UTF8ToUTF16(each[0].GetString()));
+    local.Check(each[0].GetString(), each[1].GetString(),
+                font ? PostScriptNameOf(*font) : std::string("no font"));
+  }
+  const bool passed = families.Report();
+  return local.Report() && passed;
+}
+
+// Characters that no font has.
+bool CheckMissing(FontCache& cache, const base::DictValue& root) {
+  Results results("missing glyphs");
+  const base::ListValue& characters = *root.FindList("characters");
+  for (const base::Value& value : *root.FindList("widths")) {
+    const base::ListValue& each = value.GetList();
+    const Font font(
+        cache, Describe(each[0], *root.FindDouble("size"), each[1].GetDouble(),
+                        base::Value("normal")));
+    for (size_t i = 0; i < characters.size(); ++i) {
+      std::u16string text;
+      base::WriteUnicodeCharacter(characters[i].GetInt(), &text);
+      results.Check(base::StrCat({NameOf(each[0]), ", ",
+                                  base::NumberToString(each[1].GetDouble()),
+                                  ", character ", base::NumberToString(i)}),
+                    each[2 + i].GetDouble(),
+                    static_cast<double>(font.Shape(text).SnappedWidth()));
+    }
   }
   return results.Report();
 }
@@ -276,19 +356,29 @@ bool CheckEmoji(FontCache& cache, const base::DictValue& root) {
   return results.Report();
 }
 
-bool CheckFallback(FontCache& cache, const base::ListValue& ranges) {
+bool CheckFallback(FontCache& cache, const base::ListValue& languages) {
   Results results("fallback fonts");
-  const Font font(cache, Describe(base::Value(), 16, kNormalWeightValue,
-                                  base::Value("normal")));
-  for (const base::Value& value : ranges) {
-    const base::ListValue& each = value.GetList();
-    for (int character = each[0].GetInt(); character <= each[1].GetInt();
-         ++character) {
-      std::u16string text;
-      base::WriteUnicodeCharacter(character, &text);
-      results.Check(base::StringPrintf("U+%04X", character),
-                    each[2].GetString(),
-                    PostScriptNameOf(*font.Shape(text).runs().front().font));
+  for (const base::Value& entry : languages) {
+    const base::Value& language = entry.GetList()[0];
+    FontDescription description =
+        Describe(base::Value(), 16, kNormalWeightValue, base::Value("normal"));
+    if (!language.is_none()) {
+      description.locale = LayoutLocale(language.GetString());
+    }
+    const Font font(cache, description);
+    for (const base::Value& value : entry.GetList()[1].GetList()) {
+      const base::ListValue& each = value.GetList();
+      for (int character = each[0].GetInt(); character <= each[1].GetInt();
+           ++character) {
+        std::u16string text;
+        base::WriteUnicodeCharacter(character, &text);
+        results.Check(
+            base::StrCat(
+                {base::StringPrintf("U+%04X", character), " in ",
+                 language.is_none() ? "no language" : language.GetString()}),
+            each[2].GetString(),
+            PostScriptNameOf(*font.Shape(text).runs().front().font));
+      }
     }
   }
   return results.Report();
@@ -317,7 +407,9 @@ bool Run(const base::FilePath& path) {
   FontCache cache(FontTable::Windows11(), {"en-US", "en"});
   bool passed = CheckWidths(cache, *root->FindDict("widths"));
   passed &= CheckMetrics(cache, *root->FindList("metrics"));
-  passed &= CheckFaces(cache, *root->FindList("faces"));
+  passed &= CheckFaces(cache, *root->FindDict("faces"));
+  passed &= CheckNames(cache, *root->FindDict("names"));
+  passed &= CheckMissing(cache, *root->FindDict("missing"));
   passed &= CheckEmoji(cache, *root->FindDict("emoji"));
   passed &= CheckFallback(cache, *root->FindList("fallback"));
   return passed;

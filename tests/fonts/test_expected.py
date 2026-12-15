@@ -28,8 +28,9 @@ def _postscript_names(version: str) -> set[str]:
 @pytest.mark.parametrize("version", VERSIONS)
 def test_the_cases_name_no_font_that_the_machine_does_not_claim(version: str) -> None:
     cases, claimed = _read(CASES / f"{version}.json"), _postscript_names(version)
-    assert {case[3] for case in cases["faces"]} <= claimed
-    assert {face for _, _, face in cases["fallback"]} <= claimed
+    assert set(cases["faces"]["names"]) <= claimed
+    assert {face for _, rows in cases["fallback"] for _, _, face in rows} <= claimed
+    assert {row[-1] for rows in cases["names"].values() for row in rows} <= claimed
     families = set(cases["widths"]["families"])
     assert families >= {*GENERIC_FAMILIES, *OTHER_FAMILIES}
     # Besides them, a claimed family's faces have names of their own, such as "Yu Gothic Light".
@@ -48,7 +49,7 @@ def test_every_family_has_the_same_cases(version: str) -> None:
 
 @pytest.mark.parametrize("version", VERSIONS)
 def test_the_fallback_agrees_with_the_data(version: str) -> None:
-    cases = _read(CASES / f"{version}.json")["fallback"]
+    (_, cases), *_ = _read(CASES / f"{version}.json")["fallback"]
     expected = {c: face for first, last, face in cases for c in characters([[first, last]])}
     for first, last, face in _read(ROOT / "native/fonts/data" / version / "fallback.json")["characters"]:
         assert {expected[c] for c in characters([[first, last]])} == {face}
@@ -96,11 +97,17 @@ def test_the_face_of_a_letter_that_the_family_lacks_is_no_case() -> None:
         ("None", "TimesMT"),
         ("Letters", "LettersMT"),
         ("Signs", "TimesMT"),
-        ("Arial", "Arial_A"),
+        ("Made up", "Arial_A"),
     ]
-    measured = {
-        "cases": [[family, 400, "normal"] for family, _ in drawn],
-        "fonts": [[["", postscript, 1]] for _, postscript in drawn],
+    fonts = [[["", postscript, 1]] for _, postscript in drawn]
+    used = {"cases": [[family, 400, "normal"] for family, _ in drawn], "fonts": fonts}
+    matched = {
+        "cases": [
+            ["Arial", {"family": "Arial Thin", "size": 16.0, "weight": 400, "style": "normal"}],
+            ["Arial", {"family": "Arial", "size": 16.0, "weight": 400, "style": "oblique 5deg", "stretch": 50.0}],
+            ["Signs", {"family": "Signs Thin", "size": 16.0, "weight": 400, "style": "normal"}],
+        ],
+        "fonts": [fonts[0], fonts[1], fonts[0]],
     }
     faces = [
         _face("ArialMT", "Arial"),
@@ -108,4 +115,9 @@ def test_the_face_of_a_letter_that_the_family_lacks_is_no_case() -> None:
         _face("LettersMT", "Letters", symbols="\uf048"),
         _face("SignsMT", "Signs", symbols="\uf061"),
     ]
-    assert faces_of(measured, faces) == [[family, 400, "normal", postscript] for family, postscript in drawn[:3]]
+    assert faces_of(used, matched, faces) == {
+        "names": ["ArialMT", "LettersMT", "TimesMT"],
+        "cases": [["", 400, "normal", 100], [" Thin", 400, "normal", 100], ["", 400, "oblique 5deg", 50.0]],
+        "families": [family for family, _ in drawn],
+        "faces": [[0, 0, 2], [2, None, None], [1, None, None], [None] * 3, [None] * 3],
+    }

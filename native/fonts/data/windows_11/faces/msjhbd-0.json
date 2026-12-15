@@ -4,7 +4,8 @@
   "style": "Bold",
   "full": "Microsoft JhengHei Bold",
   "postscript": "MicrosoftJhengHeiBold",
-  "other_families": ["微軟正黑體"]
+  "other_families": ["微軟正黑體"],
+  "other_full_names": ["Microsoft JhengHei Fet", "Microsoft JhengHei Fett", "Microsoft JhengHei Félkövér", "Microsoft JhengHei Gras", "Microsoft JhengHei Grassetto", "Microsoft JhengHei Halvfet", "Microsoft JhengHei Kalın", "Microsoft JhengHei Krepko", "Microsoft JhengHei Lihavoitu", "Microsoft JhengHei Lodia", "Microsoft JhengHei Negreta", "Microsoft JhengHei Negrita", "Microsoft JhengHei Negrito", "Microsoft JhengHei Pogrubiony", "Microsoft JhengHei Tučné", "Microsoft JhengHei Vet", "Microsoft JhengHei fed", "Microsoft JhengHei tučné", "Microsoft JhengHei Έντονα", "Microsoft JhengHei Полужирный", "微軟正黑體 Bold"]
  },
  "revision": 6.15,
  "metrics": {
@@ -210,6 +211,7 @@
   [65504, 7, 2048],
   [65512, 7, 1024]
  ],
+ "missing": 1428,
  "marks": [[12441, 12442]],
  "kerning": {
   "table": [

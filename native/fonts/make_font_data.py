@@ -26,6 +26,8 @@ VERSION = 2
 NO_NUMBER = -(2**31)
 # No index, and a script that takes its kerning from the `kern` table.
 NONE = 2**32 - 1
+# The glyph that stands for a character that no font has, as stand_in_shaper.cc numbers it.
+MISSING_GLYPH = 2**32 - 1
 # Beside a segment's length: each of its characters has the one value that stands where the offset of its values would.
 EVEN = 2**31
 # A pair that a lookup whose pairs skip their second glyph does not have.
@@ -247,9 +249,8 @@ def strikes(table: Table, numbers: Json | None) -> int:
     if numbers is None:
         return 0
     widths = [number for size, rows in numbers["widths"].items() for number in (int(size), *segments(table, rows))]
-    return table.numbers(
-        [*table.list_of(numbers["sizes"]), *table.list_of(widths, 3), *ranges(table, numbers["blank"])], "I"
-    )
+    blank = [*numbers["blank"], *([MISSING_GLYPH] if numbers.get("blank_missing") else [])]
+    return table.numbers([*table.list_of(numbers["sizes"]), *table.list_of(widths, 3), *ranges(table, blank)], "I")
 
 
 def fixed(value: float) -> int:
@@ -355,7 +356,7 @@ def face(table: Table, key: str, numbers: Json, data: "Data") -> dict[str, int]:
     out |= zip(("win_ascent", "win_descent"), os2["win"], strict=True)
     out |= zip(("strikeout_size", "strikeout_position"), os2["strikeout"], strict=True)
     out |= zip(("underline_position", "underline_thickness"), post["underline"], strict=True)
-    out["missing"] = numbers.get("missing", 0)
+    out["missing"] = numbers["missing"]
     out["advances"], out["advances_length"] = segments(table, numbers["advances"])
     out["marks"], out["marks_length"] = ranges(table, numbers.get("marks", []))
     out["kerning"] = kerning(table, numbers.get("kerning"))
@@ -409,7 +410,7 @@ def families(table: Table, data: Data) -> tuple[list[int], dict[str, int]]:
     static face's font by its PostScript name.
 
     A family is [its name, its first font, their number], and a font is [its face, weight, stretch, style and
-    simulations, and its family]. CSS finds a family by its name in any language, and `local()` finds a font by its
+    simulations, and its family]. CSS finds a family by its name in any language, and `local()` finds a font so, by its
     PostScript name or else by its full name.
     """
     rows: list[int] = []
@@ -430,8 +431,10 @@ def families(table: Table, data: Data) -> tuple[list[int], dict[str, int]]:
             others = names.get("other_typographic_families" if "typographic_family" in names else "other_families", ())
             of_name |= {folded(other): family for other in others}
             postscript, full = own_names or (names["postscript"], names["full"])
-            postscripts.setdefault(folded(postscript), place)
-            full_names.setdefault(folded(full), place)
+            for name in (postscript, *names.get("other_postscript_names", ())):
+                postscripts.setdefault(folded(name), place)
+            for name in (full, *names.get("other_full_names", ())):
+                full_names.setdefault(folded(name), place)
             places[postscript] = place
     lists = (
         table.list_of(rows, 3),

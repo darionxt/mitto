@@ -1,5 +1,11 @@
 {
- "names": {"family": "Comic Sans MS", "style": "Bold", "full": "Comic Sans MS Bold", "postscript": "ComicSansMS-Bold"},
+ "names": {
+  "family": "Comic Sans MS",
+  "style": "Bold",
+  "full": "Comic Sans MS Bold",
+  "postscript": "ComicSansMS-Bold",
+  "other_full_names": ["Comic Sans MS Fet", "Comic Sans MS Fett", "Comic Sans MS Félkövér", "Comic Sans MS Gras", "Comic Sans MS Grassetto", "Comic Sans MS Halvfet", "Comic Sans MS Kalın", "Comic Sans MS Krepko", "Comic Sans MS Lihavoitu", "Comic Sans MS Lodia", "Comic Sans MS Negreta", "Comic Sans MS Negrita", "Comic Sans MS Negrito", "Comic Sans MS Pogrubiony", "Comic Sans MS Tučné", "Comic Sans MS Vet", "Comic Sans MS fed", "Comic Sans MS tučné", "Comic Sans MS Έντονα", "Comic Sans MS Полужирный"]
+ },
  "revision": 5.15,
  "metrics": {
   "units_per_em": 2048,
@@ -143,6 +149,7 @@
   [64257, [1349, 1343]],
   [64275, [2188, 2220, 2195, 2206, 2766]]
  ],
+ "missing": 1024,
  "kerning": {
   "scripts": {"armn": [1], "cyrl": [0], "grek": [0], "latn": [0]},
   "lookups": {

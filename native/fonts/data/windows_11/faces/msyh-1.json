@@ -1,5 +1,12 @@
 {
- "names": {"family": "Microsoft YaHei UI", "style": "Regular", "full": "Microsoft YaHei UI", "postscript": "MicrosoftYaHeiUI"},
+ "names": {
+  "family": "Microsoft YaHei UI",
+  "style": "Regular",
+  "full": "Microsoft YaHei UI",
+  "postscript": "MicrosoftYaHeiUI",
+  "other_full_names": ["Microsoft Yahei UI"],
+  "other_postscript_names": ["MicrosoftYaHeiUIRegular"]
+ },
  "revision": 6.31,
  "metrics": {
   "units_per_em": 2048,
@@ -420,6 +427,7 @@
   [183944, [2048]],
   [183955, [2048]]
  ],
+ "missing": 1428,
  "marks": [[12441, 12442]],
  "kerning": {
   "table": [

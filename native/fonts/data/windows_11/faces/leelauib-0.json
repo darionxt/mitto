@@ -5,7 +5,8 @@
   "full": "Leelawadee UI Bold",
   "postscript": "LeelawadeeUI-Bold",
   "typographic_family": "Leelawadee UI",
-  "typographic_style": "Bold"
+  "typographic_style": "Bold",
+  "other_full_names": ["Leelawadee UI Fet", "Leelawadee UI Fett", "Leelawadee UI Félkövér", "Leelawadee UI Gras", "Leelawadee UI Grassetto", "Leelawadee UI Halvfet", "Leelawadee UI Kalın", "Leelawadee UI Krepko", "Leelawadee UI Lihavoitu", "Leelawadee UI Lodia", "Leelawadee UI Negreta", "Leelawadee UI Negrita", "Leelawadee UI Negrito", "Leelawadee UI Pogrubiony", "Leelawadee UI Tučné", "Leelawadee UI Vet", "Leelawadee UI fed", "Leelawadee UI tučné", "Leelawadee UI Έντονα", "Leelawadee UI Полужирный"]
  },
  "revision": 6.0,
  "metrics": {
@@ -151,6 +152,7 @@
   [43471, [1112]],
   [64257, [1366, 1366]]
  ],
+ "missing": 1322,
  "marks": [
   771,
   817,

@@ -5,7 +5,8 @@
   "full": "Arial Black",
   "postscript": "Arial-Black",
   "typographic_family": "Arial",
-  "typographic_style": "Black"
+  "typographic_style": "Black",
+  "other_full_names": ["Arial Black Arrunta", "Arial Black Navadno", "Arial Black Normaali", "Arial Black Normal", "Arial Black Normale", "Arial Black Normalny", "Arial Black Normál", "Arial Black Normálne", "Arial Black Standaard", "Arial Black Standard", "Arial Black normal", "Arial Black obyčejné", "Arial Black Κανονικά", "Arial Black Обычный"]
  },
  "revision": 5.23,
  "metrics": {
@@ -173,6 +174,7 @@
   [9834, [1577, 2048]],
   [64257, [1366, 1366]]
  ],
+ "missing": 1536,
  "kerning": {
   "scripts": {"cyrl": [0], "grek": [0], "latn": [0]},
   "lookups": {

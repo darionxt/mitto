@@ -158,6 +158,7 @@ SAMPLE_STEP = 64
 
 # Characters that no font has: one that Unicode has not assigned, and two that it never will.
 MISSING_CHARACTERS = (0x0378, 0xFFFF, 0x10FFFF)
+MISSING_SIZE = 100.0
 
 NO_SUCH_FAMILY = "mitto-no-such-font"
 

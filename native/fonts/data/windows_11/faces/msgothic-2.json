@@ -4,7 +4,8 @@
   "style": "Regular",
   "full": "MS PGothic",
   "postscript": "MS-PGothic",
-  "other_families": ["ＭＳ Ｐゴシック"]
+  "other_families": ["ＭＳ Ｐゴシック"],
+  "other_full_names": ["ＭＳ Ｐゴシック"]
  },
  "revision": 5.32,
  "metrics": {
@@ -4849,6 +4850,7 @@
   [173594, [256]],
   [173746, [256]]
  ],
+ "missing": 256,
  "marks": [[12441, 12442]],
  "ligatures": {
   "scripts": {"kana": [1], "latn": [1]},

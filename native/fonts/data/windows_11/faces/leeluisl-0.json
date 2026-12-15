@@ -5,7 +5,8 @@
   "full": "Leelawadee UI Semilight",
   "postscript": "LeelawadeeUI-Semilight",
   "typographic_family": "Leelawadee UI",
-  "typographic_style": "Semilight"
+  "typographic_style": "Semilight",
+  "other_full_names": ["Leelawadee UI Semilight Arrunta", "Leelawadee UI Semilight Navadno", "Leelawadee UI Semilight Normaali", "Leelawadee UI Semilight Normal", "Leelawadee UI Semilight Normale", "Leelawadee UI Semilight Normalny", "Leelawadee UI Semilight Normál", "Leelawadee UI Semilight Normálne", "Leelawadee UI Semilight Standaard", "Leelawadee UI Semilight Standard", "Leelawadee UI Semilight normal", "Leelawadee UI Semilight obyčejné", "Leelawadee UI Semilight Κανονικά", "Leelawadee UI Semilight Обычный"]
  },
  "revision": 6.0,
  "metrics": {
@@ -151,6 +152,7 @@
   [43471, [1112]],
   [64257, [1060, 1060]]
  ],
+ "missing": 1322,
  "marks": [
   771,
   817,

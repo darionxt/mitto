@@ -7,6 +7,7 @@
   "typographic_family": "Microsoft JhengHei",
   "typographic_style": "Light",
   "other_families": ["微軟正黑體 Light"],
+  "other_full_names": ["微軟正黑體 Light"],
   "other_typographic_families": ["微軟正黑體"]
  },
  "revision": 6.15,
@@ -232,6 +233,7 @@
   [65504, 7, 2048],
   [65512, 7, 1024]
  ],
+ "missing": 1428,
  "marks": [[12441, 12442]],
  "kerning": {
   "scripts": {"hani": [1], "kana": [1], "latn": [1]},

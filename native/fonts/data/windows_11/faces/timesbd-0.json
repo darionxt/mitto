@@ -1,5 +1,11 @@
 {
- "names": {"family": "Times New Roman", "style": "Bold", "full": "Times New Roman Bold", "postscript": "TimesNewRomanPS-BoldMT"},
+ "names": {
+  "family": "Times New Roman",
+  "style": "Bold",
+  "full": "Times New Roman Bold",
+  "postscript": "TimesNewRomanPS-BoldMT",
+  "other_full_names": ["Times New Roman Fet", "Times New Roman Fett", "Times New Roman Félkövér", "Times New Roman Gras", "Times New Roman Grassetto", "Times New Roman Halvfet", "Times New Roman Kalın", "Times New Roman Krepko", "Times New Roman Lihavoitu", "Times New Roman Lodia", "Times New Roman Negreta", "Times New Roman Negrita", "Times New Roman Negrito", "Times New Roman Pogrubiona", "Times New Roman Tučné", "Times New Roman Vet", "Times New Roman fed", "Times New Roman tučné", "Times New Roman đậm", "Times New Roman Έντονα", "Times New Roman Полужирный"]
+ },
  "revision": 7.13,
  "metrics": {
   "units_per_em": 2048,
@@ -372,6 +378,7 @@
   ],
   [65532, [2048]]
  ],
+ "missing": 1593,
  "marks": [
   734,
   [768, 855],
