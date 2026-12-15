@@ -2194,8 +2194,11 @@ def test_a_kept_page_waits_for_its_own_lock(session: mitto.Session, server: Reco
     with _open_page(session, first) as page:
         page.evaluate(
             "navigator.locks.request('x', () => new Promise(resolve => { window.letGo = resolve; }));"
-            " navigator.locks.request('x', () => log.push('second')); window.marker = 1; location.href = '/b'; 0"
+            " navigator.locks.request('x', () => log.push('second')); window.marker = 1; 0"
         )
+        # A page that left at once might be granted its lock only once it is back, in Chrome too.
+        _poll(page, "window.letGo")
+        page.evaluate("location.href = '/b'; 0")
         assert _next_document(page).url == second
         page.evaluate("history.back()")
         assert _next_document(page) == PageNavigation(url=first, status=200, restored=True)

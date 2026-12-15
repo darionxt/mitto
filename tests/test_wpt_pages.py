@@ -40,9 +40,13 @@ def test_pages_give_what_the_list_says_and_run_out_of_time(tmp_path: Path) -> No
         results = {test: run_in_page(server, test, 10.0) for test in _TESTS}
         # A page with no test in it: it loads, and testharness.js never runs to report.
         blank = run_in_page(server, "common/blank.html", 1.0)
+    # The next run may start at once, as in CI: closed connections linger on the ports, but nothing listens there.
+    with WptServer(tmp_path / "again") as server:
+        again = run_in_page(server, _TESTS[0], 10.0)
 
     for test, result in results.items():
         expected = sorted((d for d in listed if d.test == test), key=str)
         assert sorted(differences_of(chrome[test], result), key=str) == expected, test
     assert blank.harness == TIMEOUT
     assert blank.subtests == ()
+    assert again == results[_TESTS[0]]
