@@ -766,7 +766,9 @@ def _kind_error(suffix: str, text: str, found: Sequence[Notice]) -> str | None:
     """Says why the notices of a kind of file cannot be read, if they cannot: the script knows no comments of its kind,
     or it is of a kind that holds no notice but has a copyright line that is in none of the notices `found`."""
     if suffix in _NO_NOTICES:
-        if _copyright_lines(text.splitlines()) <= sum(_copyright_lines(notice.lines) for notice in found):
+        # A licence's text may have a line that starts with "copyright notice".
+        in_notices = sum(_copyright_lines((*notice.lines, *notice.text)) for notice in found)
+        if _copyright_lines(text.splitlines()) <= in_notices:
             return None
         if found:
             return f"this {suffix} file has a copyright line outside the notice that it starts with"
