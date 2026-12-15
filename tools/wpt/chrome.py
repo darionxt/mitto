@@ -254,9 +254,10 @@ class Chrome:
         """Run one test in a new window at a tile, with a test's contents, and return its result, with the page's
         visibility when it reported, which is "visible" unless something hid the window.
 
-        The window opens blank, takes its size and, unless `emulate_focus` is false, has its page's focus emulated
-        before it goes to the test, so that the test sees neither change. The debugging session that emulates focus
-        stays attached until the test has given its results.
+        The window opens blank, takes its size and has its page's focus emulated before it goes to the test, so that
+        the test sees neither change. The debugging session that emulates focus stays attached until the test has given
+        its results. With `emulate_focus` false, the window comes to the front instead, to have the system's focus,
+        which only one window at a time can have.
 
         Raises:
             ChromeError: Chrome did not open the window or set its size.
@@ -283,6 +284,8 @@ class Chrome:
                 session = _attach(browser, calls, target)
                 if emulate_focus:
                     _call(browser, calls, "Emulation.setFocusEmulationEnabled", session=session, enabled=True)
+                else:
+                    _call(browser, calls, "Page.bringToFront", session=session)
                 _call(browser, calls, "Page.navigate", session=session, url=server.url_for(test))
                 while (record := server.posted(test)) is None and time.monotonic() < deadline:
                     time.sleep(_POLL_SECONDS)
@@ -330,8 +333,8 @@ def record(
     """Record Chrome's results for tests, each with how many seconds it has, in `windows` Chromes at once.
 
     `directory` must be new: it gets the user data directory that fetches the seed, `seed`, and a copy of it for each
-    window, named by its number. It prints how far it has got. `emulate_focus` false leaves each page's focus to the
-    system, for a check of what emulating it changes.
+    window, named by its number. It prints how far it has got. `emulate_focus` false brings each test's window to the
+    front instead of emulating its page's focus, for a check of what emulating it changes, with one window.
 
     Raises:
         ChromeError: Chrome got no seed, did not start, or did not open a window.

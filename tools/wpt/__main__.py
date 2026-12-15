@@ -18,7 +18,7 @@ from tools.wpt.differences import (
     flaky_tests,
     loads_differences,
 )
-from tools.wpt.display import Display, dumps_display
+from tools.wpt.display import Display, DisplayError, dumps_display, loads_display
 from tools.wpt.files import CHROME_FILE, DIFFERENCES_FILE, DISPLAY_FILE, TESTS_FILE, WPT_ROOT
 from tools.wpt.owners import NO_OWNER, move, owner_of
 from tools.wpt.parts import MILESTONES, Milestone, milestone_of
@@ -113,7 +113,7 @@ def main() -> int:
                 return _move(args.ticket, args.tests, args.outcome)
             case _:
                 return _print_counts()
-    except (ListedTestsError, ResultsError, DifferencesError, ServerError, ChromeError, OSError) as error:
+    except (ListedTestsError, ResultsError, DifferencesError, DisplayError, ServerError, ChromeError, OSError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
 
@@ -266,7 +266,23 @@ def _record(args: argparse.Namespace) -> int:
             hidden.write_text("".join(f"{test}\n" for test in sorted(recording.hidden)), encoding="utf-8")
             print(f"{len(recording.hidden)} tests reported from a hidden page, which {hidden} names.")
         recorded += [ChromeResult.of(result) for result in recording.results]
-    if (args.tests or args.milestone) and CHROME_FILE.exists():
+    # chrome.json and display.json describe one display, so neither is written unless all their results saw it.
+    if any(display != displays[0] for display in displays):
+        print(f"error: the display differed between recordings: {', '.join(map(str, displays))}", file=sys.stderr)
+        return 1
+    keeping = bool(args.tests or args.milestone) and CHROME_FILE.exists()
+    if (
+        keeping
+        and displays
+        and (not DISPLAY_FILE.exists() or loads_display(DISPLAY_FILE.read_text(encoding="utf-8")) != displays[0])
+    ):
+        print(
+            f"error: the pages saw {displays[0]}, not the display of the results that {CHROME_FILE} keeps, as "
+            f"{DISPLAY_FILE} says: record every test",
+            file=sys.stderr,
+        )
+        return 1
+    if keeping:
         kept = [
             result
             for results in loads_chrome_results(CHROME_FILE.read_text(encoding="utf-8")).values()
@@ -280,9 +296,6 @@ def _record(args: argparse.Namespace) -> int:
     if displays:
         DISPLAY_FILE.write_text(dumps_display(displays[0]), encoding="utf-8")
         print(f"Wrote what the pages saw of the display to {DISPLAY_FILE}.")
-    if any(display != displays[0] for display in displays):
-        print(f"error: the display differed between recordings: {', '.join(map(str, displays))}", file=sys.stderr)
-        return 1
     return 0
 
 

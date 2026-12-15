@@ -556,10 +556,18 @@ def test_the_copy_takes_only_the_testharness_tests_of_m9s_parts_with_their_suppo
 ) -> None:
     # Base64 after a data: URL's comma can read as a path from the root, here with a name longer than any file's.
     jpeg = "data:image/jpeg;base64,/" + "A" * 400
+    # A name that a file system takes, but not with ".headers" after it.
+    long_name = "b" * 250 + ".png"
     files = {
         "LICENSE.md": "licence",
         "resources/testharness.js": "",
-        "css/css-grid/a.html": f'{HARNESS}<link rel=stylesheet href="grid.css"><img src={jpeg}><img src="x/y.png">',
+        "css/css-grid/a.html": (
+            f'{HARNESS}<link rel=stylesheet href="grid.css"><img src={jpeg}><img src="x/y.png"><img src="{long_name}">'
+            "<script>link.setAttribute('href', 'scripts/linked.js')</script>"
+        ),
+        "css/css-grid/a.html.headers": "Cache-Control: no-store",
+        "css/css-grid/__dir__.sub.headers": "X-Host: {{host}}",
+        "css/css-grid/scripts/linked.js": "",
         "css/css-grid/grid.css": "@import 'more.css'; div { background: url(green.png) }",
         "css/css-grid/more.css": "",
         "css/css-grid/green.png": "",
@@ -584,6 +592,9 @@ def test_the_copy_takes_only_the_testharness_tests_of_m9s_parts_with_their_suppo
         "LICENSE.md",
         "resources/testharness.js",
         "css/css-grid/a.html",
+        "css/css-grid/a.html.headers",
+        "css/css-grid/__dir__.sub.headers",
+        "css/css-grid/scripts/linked.js",
         "css/css-grid/grid.css",
         "css/css-grid/more.css",
         "css/css-grid/green.png",

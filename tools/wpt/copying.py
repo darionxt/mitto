@@ -69,12 +69,14 @@ _ABSOLUTE = re.compile(r"""["'(=\s,`}]/((?:[A-Za-z0-9_\-.]+/)*[A-Za-z0-9_\-.]+/?
 """A path from the root, after a quote, a bracket, a space or the end of a template's `${self.origin}`."""
 _RELATIVE = re.compile(r"""["'(=`](\.\.?/(?:[A-Za-z0-9_\-.]+/)*[A-Za-z0-9_\-.]*)""")
 _PLAIN_RELATIVE = re.compile(
-    r"""(?:\b(?:src|href|poster|data)\s*=\s*["']?|\burl\(\s*["']?|@import\s+["']|\bscript=)"""
+    r"""(?:\b(?:src|href|poster|data)\s*=\s*["']?|\burl\(\s*["']?|@import\s+["']|\bscript="""
+    r"""|\bsetAttribute(?:NS\(\s*[^,()]*,|\()\s*["'](?:xlink:)?(?:src|href|poster|data)["']\s*,\s*["'])"""
     r"""(?![A-Za-z][A-Za-z0-9+.\-]*:)([A-Za-z0-9_\-][A-Za-z0-9_\-.]*(?:/[A-Za-z0-9_\-.]+)*)""",
     re.IGNORECASE,
 )
 """A path from the naming file's directory with nothing in front, such as `src="support/x.png"`, `url(y.png)`,
-`@import "z.css"` or a `// META: script=helper.js` line, but no URL with a scheme."""
+`@import "z.css"`, a `// META: script=helper.js` line or `setAttribute("href", "scripts/x.js")`, but no URL with a
+scheme."""
 _LONGEST_NAME = 255
 _LONGEST_PATH = 1024
 """The longest part of a path, and the longest path, that a file system takes. What reads as a longer path, such as a
@@ -177,13 +179,14 @@ def _wanted(relative: Path) -> bool:
 
 def _closure(root: Path, files: set[str]) -> set[str]:
     """Add every file that the text files name, by an absolute or relative path, a path with nothing in front of it in
-    an attribute, a `url()`, an `@import` or a `META: script=` line, or a Python import, until none is new, with the
-    `.headers` files that wptserve sends with them.
+    an attribute, a `url()`, an `@import`, a `META: script=` line or a `setAttribute()`, or a Python import, until none
+    is new, and the headers files that wptserve sends with each file.
 
     A handler often joins a file's name to a directory, as `os.path.join(..., "images", "green-96x96.svg")` does, so a
     name with an extension that a Python file quotes counts too, as the few files of the tree that have that name.
     """
     have = set(files)
+    have.update(sidecar for name in files for sidecar in _sidecars(name) if (root / sidecar).is_file())
     by_name: dict[str, list[str]] = {}
     for path in root.rglob("*"):
         if path.is_file():
@@ -198,8 +201,7 @@ def _closure(root: Path, files: set[str]) -> set[str]:
                 if len(candidates) <= _MOST_FILES_OF_A_NAME:
                     references.update(candidates)
         for reference in references:
-            directory_headers = posixpath.join(posixpath.dirname(reference), "__dir__.headers")
-            candidates = [reference, f"{reference}.headers", directory_headers]
+            candidates = [reference, *_sidecars(reference)]
             if not Path(reference).suffix and (root / reference).parent.is_dir():
                 # A media file that a test names without its extension, which it picks by what the browser plays.
                 stem = Path(reference).name
@@ -207,12 +209,24 @@ def _closure(root: Path, files: set[str]) -> set[str]:
                     path.relative_to(root).as_posix() for path in (root / reference).parent.glob(f"{stem}.*")
                 ]
             for candidate in candidates:
-                if candidate in have or not (root / candidate).is_file() or not _wanted(Path(candidate)):
+                if (
+                    candidate in have
+                    or not _can_name_a_file(candidate)
+                    or not (root / candidate).is_file()
+                    or not _wanted(Path(candidate))
+                ):
                     continue
                 have.add(candidate)
                 if candidate.endswith(_TEXT):
                     todo.append(candidate)
     return have
+
+
+def _sidecars(name: str) -> list[str]:
+    """The files whose headers wptserve sends with a file: its own and its directory's, each with or without
+    substitutions."""
+    directory = posixpath.join(posixpath.dirname(name), "__dir__")
+    return [f"{path}{suffix}" for path in (name, directory) for suffix in (".headers", ".sub.headers")]
 
 
 def _references(root: Path, name: str) -> Iterator[str]:
@@ -270,8 +284,10 @@ def _manifest(root: Path, tools: Path) -> list[_ManifestItem]:
             text=True,
             encoding="utf-8",
         ).stdout
+    # The manifest names a file by a path of the Host, with "\\" on Windows, and the copy by a URL's path.
     return [
-        (source, url, timeout, testdriver, scripts) for source, url, timeout, testdriver, scripts in json.loads(output)
+        (source.replace("\\", "/"), url, timeout, testdriver, scripts)
+        for source, url, timeout, testdriver, scripts in json.loads(output)
     ]
 
 
