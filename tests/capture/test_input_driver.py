@@ -71,6 +71,31 @@ def test_a_recording_is_unfit_if_the_page_missed_a_report_or_an_input_method_com
     ]
 
 
+def test_a_drag_is_fit_when_the_page_saw_each_report_until_it_started() -> None:
+    sent: list[Step] = [
+        Move(0, 100, 50),
+        Press(0.2, Button.LEFT, True),
+        Move(0.3, 105, 50),
+        Move(0.308, 110, 50),
+        Move(0.316, 115, 50),
+        Press(0.5, Button.LEFT, False),
+    ]
+
+    def form(*samples: list[RecordValue]) -> dict[str, RecordValue]:
+        return {"events": [{"type": "dragstart"}], "samples": list[RecordValue](samples)}
+
+    assert problems(form([100, 50, 0], [105, 50, 1]), sent) == []
+    assert problems(form([100, 50, 0], [105, 50, 1], [110, 50, 1]), sent) == []
+    # Nothing of the drag's own, a report missing in between, and the same with no drag.
+    assert problems(form([100, 50, 0]), sent) == ["the page saw 1 reports of the mouse for 2 sent, or others"]
+    assert problems(form([100, 50, 0], [110, 50, 1]), sent) == [
+        "the page saw 2 reports of the mouse for 2 sent, or others"
+    ]
+    assert problems({"events": [], "samples": [[100, 50, 0], [105, 50, 1]]}, sent) == [
+        "the page saw 2 reports of the mouse for 4 sent, or others"
+    ]
+
+
 def test_chrome_starts_with_record_ps1_s_flags_and_a_window_of_the_baselines_size() -> None:
     case = INPUT_CASES[0]
     with CaptureServer() as server:

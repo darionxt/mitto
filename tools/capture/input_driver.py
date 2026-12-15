@@ -68,6 +68,16 @@ WINDOWS_INPUT_SETTINGS: Final[Mapping[str, int]] = {
 """Windows' own settings of the mouse and the keyboard, which the Persona's constants assume: a double click within
 500 ms and 4 by 4 pixels, a drag from 4 pixels, 3 lines a notch, and the keyboard's delay and speed of repeat."""
 
+_WINDOW_KEYS: Final = (
+    "devicePixelRatio",
+    "screenX",
+    "screenY",
+    "outerWidth",
+    "outerHeight",
+    "innerWidth",
+    "innerHeight",
+    "screen",
+)
 _LATE: Final = 0.001
 _STALLED: Final = 0.05
 _ATTEMPTS: Final = 3
@@ -133,9 +143,20 @@ def problems(form: dict[str, RecordValue], seen: Sequence[Step]) -> list[str]:
     sent = [[move.x, move.y] for move in seen if isinstance(move, Move)]
     samples = form.get("samples")
     reported = [sample[:2] for sample in samples if isinstance(sample, list)] if isinstance(samples, list) else []
-    if reported != sent:
-        found.append(f"the page saw {len(reported)} reports of the mouse for {len(sent)} sent, or others")
+    expected = sent
+    if _has_event(form, "dragstart"):
+        # Once a drag starts, Chrome cancels the pointer and reports no more moves, only the drag's own events.
+        press = next((index for index, step in enumerate(seen) if isinstance(step, Press)), len(seen))
+        before = sum(isinstance(step, Move) for step in seen[:press])
+        expected = sent[: max(len(reported), before + 1)]
+    if reported != expected:
+        found.append(f"the page saw {len(reported)} reports of the mouse for {len(expected)} sent, or others")
     return found
+
+
+def _has_event(form: Mapping[str, RecordValue], kind: str) -> bool:
+    events = form.get("events")
+    return isinstance(events, list) and any(isinstance(event, dict) and event.get("type") == kind for event in events)
 
 
 class ChromeStuckError(RuntimeError):
@@ -227,8 +248,8 @@ class _Driver:
             process = self._start(server, case)
             try:
                 ready = self._ready(server, case)
-                if _window(ready) != place.window:
-                    return ["Chrome's window or display is not as it was in the calibration"]
+                if differing := _differing(_window(ready), place.window):
+                    return [f"Chrome's window or display is not as it was in the calibration: {differing}"]
                 layout = Layout.from_ready(ready)
                 steps = plan(case.name, layout)
                 window = self._front(process, case)
@@ -363,17 +384,13 @@ def _guessed_origin(ready: dict[str, RecordValue]) -> tuple[float, float]:
 
 
 def _window(ready: dict[str, RecordValue]) -> tuple[RecordValue, ...]:
-    keys = (
-        "devicePixelRatio",
-        "screenX",
-        "screenY",
-        "outerWidth",
-        "outerHeight",
-        "innerWidth",
-        "innerHeight",
-        "screen",
-    )
-    return tuple(ready.get(key) for key in keys)
+    return tuple(ready.get(key) for key in _WINDOW_KEYS)
+
+
+def _differing(now: tuple[RecordValue, ...], before: tuple[RecordValue, ...]) -> str:
+    """What of the window differs from the calibration's, or nothing."""
+    values = zip(_WINDOW_KEYS, now, before, strict=True)
+    return ", ".join(f"{key} {value}, was {was}" for key, value, was in values if value != was)
 
 
 def _wait_until(what: str, seconds: float, condition: Callable[[], bool]) -> None:

@@ -33,6 +33,8 @@
   const ELEMENTS = ["target", "inner", "button", "text", "drag", "drop", "field", "edit"];
   const QUIET_MS = 2000;
   const NOTHING_MS = 15000;
+  const SETTLED_MS = 500;
+  const UNSETTLED_MS = 5000;
   const base = location.pathname;
   const before = [];
   const events = [];
@@ -221,6 +223,24 @@
     return found;
   }
 
+  // Chrome may still lay out its window when the page has loaded, such as for a bar above the page. So the page is ready
+  // once its window has measured the same for SETTLED_MS, or after UNSETTLED_MS at most.
+  function whenSettled(then) {
+    const started = performance.now();
+    let last = "";
+    let since = started;
+    (function look() {
+      const now = performance.now();
+      const size = [devicePixelRatio, screenX, screenY, outerWidth, outerHeight, innerWidth, innerHeight].join();
+      if (size !== last) {
+        last = size;
+        since = now;
+      }
+      if (now - since >= SETTLED_MS || now - started >= UNSETTLED_MS) then();
+      else setTimeout(look, 50);
+    })();
+  }
+
   function ready() {
     const elements = {};
     for (const id of ELEMENTS) elements[id] = safe(() => rect(document.getElementById(id).getBoundingClientRect()));
@@ -232,5 +252,5 @@
     quiet = setTimeout(finish, NOTHING_MS);
   }
 
-  addEventListener("load", () => requestAnimationFrame(() => requestAnimationFrame(ready)));
+  addEventListener("load", () => requestAnimationFrame(() => requestAnimationFrame(() => whenSettled(ready))));
 })();
