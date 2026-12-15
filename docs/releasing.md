@@ -227,10 +227,11 @@ Then, on a machine with the Engine Release's checkout:
 cp -R native/fonts/data/windows_11 /absolute/path/to/before
 uv run python -m tools.fonts write /absolute/path/to/OUT native/fonts/data/windows_11 --chromium "$MITTO_WORKSPACE/chromium-$(cat tools/workspace/chromium_tag)/src"
 uv run python -m tools.fonts diff /absolute/path/to/before native/fonts/data/windows_11
+uv run python -m tools.fonts expect /absolute/path/to/OUT native/test/fonts/windows_11.json --chromium "$MITTO_WORKSPACE/chromium-$(cat tools/workspace/chromium_tag)/src"
 uv run pytest tests/fonts
 ```
 
-`write` stops, and says why, at a font that `collect` could not read, at numbers that a Page's rules for GDI's widths or a made-up bold would not give, where DirectWrite gives a character a font that a Machine does not claim, and where Chrome took another font than its own lists say. The last means that Blink's rule has changed: follow it in [`tools/fonts/chrome_fallback.py`](../tools/fonts/chrome_fallback.py), whose upstream files are in [step 2](#2-check-out-the-new-engine-release)'s comparison. `diff` says face by face what changed. Put it into the run's pull request, with the version of Windows.
+`write` stops, and says why, at a font that `collect` could not read, at numbers that a Page's rules for GDI's widths or a made-up bold would not give, where DirectWrite gives a character a font that a Machine does not claim, and where Chrome took another font than its own lists say. The last means that Blink's rule has changed: follow it in [`tools/fonts/chrome_fallback.py`](../tools/fonts/chrome_fallback.py) and in [`native/fonts/font_fallback_win.cc`](../native/fonts/font_fallback_win.cc), whose upstream files are in [step 2](#2-check-out-the-new-engine-release)'s comparison. `diff` says face by face what changed, and `expect` writes what Chrome made of the fonts, which [`fonts_test`](building.md#the-fonts-test) checks a build of the Runtime against. Put the differences into the run's pull request, with the version of Windows.
 
 ### 8. Drop the oldest Chrome Release
 
