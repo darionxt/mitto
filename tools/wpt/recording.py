@@ -28,9 +28,9 @@ class Recording:
     """
 
     tests: dict[str, float]
-    version: str = ""
-    seed: str = ""
-    display: Display | None = None
+    version: str
+    seed: str
+    display: Display
     results: list[RunResult] = field(default_factory=list[RunResult])
     hidden: list[str] = field(default_factory=list[str])
 
@@ -63,8 +63,10 @@ class RecordingFile:
             first, *lines = (cast(dict[str, Any], json.loads(line)) for line in whole.split(b"\n"))
             display = loads_display(json.dumps(first["display"]))
             recording = Recording(dict(first["tests"]), str(first["version"]), str(first["seed"]), display)
+            left = set(recording.tests)
             for line in lines:
                 result = result_from_entry(line["result"])
+                left.remove(result.test)  # A KeyError for a second result, or one of another test.
                 recording.results.append(result)
                 if line["hidden"]:
                     recording.hidden.append(result.test)

@@ -22,6 +22,7 @@ from tools.wpt.display import Display, DisplayError, dumps_display, loads_displa
 from tools.wpt.files import CHROME_FILE, DIFFERENCES_FILE, DISPLAY_FILE, TESTS_FILE, WPT_ROOT
 from tools.wpt.owners import NO_OWNER, move, owner_of
 from tools.wpt.parts import MILESTONES, Milestone, milestone_of
+from tools.wpt.recording import Recording
 from tools.wpt.results import (
     ChromeResult,
     ResultsError,
@@ -267,38 +268,28 @@ def _record(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 1
-    recorded: list[ChromeResult] = []
-    versions: set[str] = set()
-    displays: list[Display] = []
+    recordings: list[Recording] = []
     for number in range(1, args.times + 1):
         directory: Path = args.user_data_dirs / str(number)
-        recording = record(args.chrome, directory, plan, args.windows)
-        versions.add(recording.version)
-        if recording.display is not None:
-            displays.append(recording.display)
+        # chrome.json and display.json describe one build and one display, so each recording must have the first one's.
+        first = recordings[0] if recordings else None
+        recording = record(args.chrome, directory, plan, args.windows, like=first)
         (args.user_data_dirs / f"results-{number}.json").write_text(dumps_results(recording.results), encoding="utf-8")
         if recording.hidden:
             hidden = args.user_data_dirs / f"hidden-{number}.txt"
             hidden.write_text("".join(f"{test}\n" for test in sorted(recording.hidden)), encoding="utf-8")
             print(f"{len(recording.hidden)} tests reported from a hidden page, which {hidden} names.")
-        recorded += [ChromeResult.of(result) for result in recording.results]
-    # A recording that went on may be of an earlier day than the next one, and chrome.json is of one build.
-    if len(versions) > 1:
-        print(f"error: Chrome's build differed between recordings: {', '.join(sorted(versions))}", file=sys.stderr)
-        return 1
-    # chrome.json and display.json describe one display, so neither is written unless all their results saw it.
-    if any(display != displays[0] for display in displays):
-        print(f"error: the display differed between recordings: {', '.join(map(str, displays))}", file=sys.stderr)
-        return 1
-    if kept and displays and loads_display(DISPLAY_FILE.read_text(encoding="utf-8")) != displays[0]:
+        recordings.append(recording)
+    display = recordings[0].display
+    if kept and loads_display(DISPLAY_FILE.read_text(encoding="utf-8")) != display:
         print(
-            f"error: the pages saw {displays[0]}, not the display of the results that {CHROME_FILE} keeps, as "
+            f"error: the pages saw {display}, not the display of the results that {CHROME_FILE} keeps, as "
             f"{DISPLAY_FILE} says: record every test",
             file=sys.stderr,
         )
         return 1
-    recorded = kept + recorded
-    _write_recording(recorded, displays[0])
+    recorded = kept + [ChromeResult.of(result) for recording in recordings for result in recording.results]
+    _write_recording(recorded, display)
     flaky = _flaky(recorded)
     print(f"Wrote Chrome's results for {len({r.test for r in recorded})} tests to {CHROME_FILE}, {len(flaky)} flaky.")
     print(f"Wrote what the pages saw of the display to {DISPLAY_FILE}.")

@@ -546,6 +546,7 @@ def record(
     tests: Iterable[tuple[str, float]],
     windows: int,
     *,
+    like: Recording | None = None,
     emulate_focus: bool = True,
 ) -> Recording:
     """Record Chrome's results for tests, each with how many seconds it has, in `windows` Chromes at once.
@@ -554,6 +555,8 @@ def record(
     its number, such as `3`, and one more for each time that the window's Chrome starts again, such as `3-2`. Each result
     goes to `results.jsonl` there as it comes. The directory must be new, or that of a recording of the same tests that
     ended early, which then goes on: it keeps its seed and its results, and only the other tests run.
+
+    `like` is a recording whose build and display this one must have too, which it checks before any test runs.
 
     It prints how far it has got, and why a Chrome started again. `emulate_focus` false brings each test's window to the
     front instead of emulating its page's focus, for a check of what emulating it changes, with one window.
@@ -573,25 +576,24 @@ def record(
         if seed.exists():
             raise ChromeError(f"{directory} has no results to go on from; give a new directory")
         wait_for_seed(executable, seed)
-        recording = Recording(planned, seed=_seed(_local_state(seed)))
+        left = planned
     else:
-        recording = earlier
-        if recording.tests != planned:
+        if earlier.tests != planned:
             raise ChromeError(f"{directory} has results of other tests or timeouts; give a new directory")
         state = _local_state(seed)
-        if not state or _seed(state) != recording.seed:
-            raise ChromeError(f"{directory} has lost the seed of its results, {recording.seed}; give a new directory")
-    done = {result.test for result in recording.results}
-    left = [(test, seconds) for test, seconds in planned.items() if test not in done]
-    if earlier is not None:
+        if not state or _seed(state) != earlier.seed:
+            raise ChromeError(f"{directory} has lost the seed of its results, {earlier.seed}; give a new directory")
+        _must_match(like, earlier.version, earlier.display)
+        done = {result.test for result in earlier.results}
+        left = {test: seconds for test, seconds in planned.items() if test not in done}
         print(
             f"Goes on from an earlier start of {directory}: {len(done)} results kept, {len(left)} tests left.",
             flush=True,
         )
         if not left:
-            return recording
+            return earlier
     plan: queue.SimpleQueue[tuple[str, float]] = queue.SimpleQueue()
-    for test in left:
+    for test in left.items():
         plan.put(test)
     total = len(planned)
     started = time.monotonic()
@@ -599,14 +601,10 @@ def record(
         open_windows = [stack.enter_context(_Window(executable, directory, index)) for index in range(windows)]
         version = open_windows[0].chrome.version
         display, (width, height) = open_windows[0].chrome.probe()
+        _must_match(earlier or like, version, display)
+        recording = earlier or Recording(planned, version, _seed(_local_state(seed)), display)
         if earlier is None:
-            recording.version, recording.display = version, display
             file.begin(recording)
-        elif (version, display) != (recording.version, recording.display):
-            raise ChromeError(
-                f"{directory} has results of {recording.version} on {recording.display}, and this is {version} on "
-                f"{display}; give a new directory"
-            )
         print(f"{recording.version}, seed {recording.seed}, {total} tests, {windows} windows.", flush=True)
         print(f"{display}, windows of {width}x{height}.", flush=True)
         tiles = cascade(Tile(*display.work_area), width, height, windows)
@@ -651,6 +649,14 @@ def record(
                 future.result()
     print(f"Recorded {len(recording.results)} tests in {time.monotonic() - started:.0f} seconds.", flush=True)
     return recording
+
+
+def _must_match(other: Recording | None, version: str, display: Display) -> None:
+    if other is not None and (version, display) != (other.version, other.display):
+        raise ChromeError(
+            f"there are results of {other.version} on {other.display}, and this is {version} on {display}; give a new "
+            f"directory"
+        )
 
 
 def cascade(area: Tile, width: int, height: int, count: int) -> list[Tile]:

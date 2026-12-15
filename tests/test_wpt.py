@@ -1002,23 +1002,62 @@ def test_a_recording_goes_on_only_with_the_same_tests_seed_build_and_display(
         record(Path("chrome"), tmp_path, tests, 1)
 
 
-def test_recordings_of_two_builds_are_not_written(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+def test_a_recording_like_another_must_have_its_build_before_any_test_runs(
+    scripted_chrome: type[ScriptedChrome], tmp_path: Path
 ) -> None:
-    versions = iter(["Chrome/157.0.8103.39", "Chrome/157.0.8103.79"])
+    tests = [("a.html", 1)]
+    first = record(Path("chrome"), tmp_path / "1", tests, 1)
+    record(Path("chrome"), tmp_path / "2", tests, 1, like=first)
+    scripted_chrome.runs.clear()
+    newer = dataclasses.replace(first, version="Chrome/158.0.8127.18")
 
-    def recorded(*arguments: object) -> Recording:
-        return Recording({}, next(versions), "seed", DISPLAY)
+    # The second recording has all its results, and the third one has none.
+    for directory in ("2", "3"):
+        with pytest.raises(ChromeError, match=r"results of Chrome/158\.0\.8127\.18 .* this is Chrome/157"):
+            record(Path("chrome"), tmp_path / directory, tests, 1, like=newer)
+    assert scripted_chrome.runs == []
 
-    monkeypatch.setattr(wpt_main, "record", recorded)
-    monkeypatch.setattr(wpt_main, "CHROME_FILE", tmp_path / "chrome.json")
+
+def test_the_command_writes_chrome_s_results_once_every_recording_has_them(
+    scripted_chrome: type[ScriptedChrome], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    test = "dom/nodes/Node-textContent.html"
+    fails = RunResult(test, "OK", None, (Subtest("a", "FAIL", "why"),))
+    scripted_chrome.script = {
+        test: [
+            passes(test),
+            ChromeError("ended"),
+            ChromeError("ended"),
+            WindowRun(fails, "visible", reported=True, hangs=False),
+        ]
+    }
+    files = {name: tmp_path / name for name in ("CHROME_FILE", "DISPLAY_FILE")}
+    for name, path in files.items():
+        monkeypatch.setattr(wpt_main, name, path)
     arguments = argparse.Namespace(
-        tests=[], milestone=None, times=2, chrome=Path("chrome"), user_data_dirs=tmp_path, windows=1
+        tests=[test], milestone=None, times=2, chrome=Path("chrome"), user_data_dirs=tmp_path / "data", windows=1
     )
 
-    assert wpt_main._record(arguments) == 1  # pyright: ignore[reportPrivateUsage]
-    assert "build differed between recordings: Chrome/157.0.8103.39, Chrome/157.0.8103.79" in capsys.readouterr().err
-    assert not (tmp_path / "chrome.json").exists()
+    with pytest.raises(ChromeError, match="ended"):
+        wpt_main._record(arguments)  # pyright: ignore[reportPrivateUsage]
+    assert not files["CHROME_FILE"].exists()
+
+    assert wpt_main._record(arguments) == 0  # pyright: ignore[reportPrivateUsage]
+    # The first recording's result stayed, so the two differ.
+    results = loads_chrome_results(files["CHROME_FILE"].read_text(encoding="utf-8"))[test]
+    assert sorted(len(result.not_passing) for result in results) == [0, 1]
+    assert loads_display(files["DISPLAY_FILE"].read_text(encoding="utf-8")) == DISPLAY
+
+
+@pytest.mark.parametrize("extra", ["a.html", "c.html"])
+def test_a_second_result_or_one_of_another_test_is_no_recording(tmp_path: Path, extra: str) -> None:
+    file = RecordingFile(tmp_path / "results.jsonl")
+    file.begin(Recording({"a.html": 1, "b.html": 1}, "Chrome/157.0.8103.39", "seed", DISPLAY))
+    for test in ("a.html", extra):
+        file.add(RunResult(test, "OK"), hidden=False)
+
+    with pytest.raises(ResultsError):
+        file.load()
 
 
 def test_a_recording_on_disk_reads_back_without_a_line_that_was_cut_off(tmp_path: Path) -> None:
