@@ -301,9 +301,10 @@ bool GetGlyphs(const FontFace& face,
   bool has_all = true;
   for (size_t i = 0; i < characters.size(); ++i) {
     uint32_t character = characters[i];
-    // HarfBuzzGetGlyph() takes the separators of lines and paragraphs for
-    // spaces, so that a font's signs for them do not show.
-    if (character == kLineSeparator || character == kParagraphSeparator) {
+    // HarfBuzzGetNominalGlyphs() takes a font's own signs for the separators of
+    // lines and paragraphs, and HarfBuzzGetGlyph() a space where it has none.
+    if ((character == kLineSeparator || character == kParagraphSeparator) &&
+        !face.GlyphForCharacter(character)) {
       character = ' ';
     }
     if (IsDefaultIgnorable(character)) {
