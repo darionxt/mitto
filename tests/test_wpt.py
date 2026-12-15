@@ -1,6 +1,7 @@
 """Tests of the web-platform-tests harness: how it compares a Page's results with Chrome's, and the repository's files
 of tests, Chrome's results and the list of differences. They need no native library."""
 
+import argparse
 import contextlib
 import dataclasses
 import json
@@ -13,6 +14,7 @@ from typing import Any, ClassVar
 
 import pytest
 
+from tools.wpt import __main__ as wpt_main
 from tools.wpt import chrome as wpt_chrome
 from tools.wpt.check import SHORT_SECONDS, check, expected_timeouts, list_differences, run_tests
 from tools.wpt.chrome import ChromeError, Tile, WindowRun, cascade, record
@@ -955,28 +957,33 @@ def test_a_recording_that_ended_early_goes_on_with_the_tests_that_are_left(
 
 
 def test_a_recording_that_has_every_result_starts_no_chrome(
-    scripted_chrome: type[ScriptedChrome], tmp_path: Path
+    scripted_chrome: type[ScriptedChrome], tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     recording = record(Path("chrome"), tmp_path, [("a.html", 1)], 1)
     scripted_chrome.runs.clear()
+    capsys.readouterr()
 
     assert record(Path("chrome"), tmp_path, [("a.html", 1)], 1) == recording
     assert scripted_chrome.runs == []
+    assert capsys.readouterr().out == f"Goes on from an earlier start of {tmp_path}: 1 results kept, 0 tests left.\n"
 
 
 def test_a_recording_goes_on_only_with_the_same_tests_seed_build_and_display(
     scripted_chrome: type[ScriptedChrome], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    record(Path("chrome"), tmp_path, [("a.html", 1)], 1)
-    more = [("a.html", 1), ("b.html", 1)]
+    scripted_chrome.script = {"b.html": [ChromeError("ended"), ChromeError("ended")]}
+    tests = [("a.html", 1), ("b.html", 1)]
+    with pytest.raises(ChromeError, match="ended"):
+        record(Path("chrome"), tmp_path, tests, 1)
 
-    with pytest.raises(ChromeError, match=r"a result too many, for a\.html"):
-        record(Path("chrome"), tmp_path, [("b.html", 1)], 1)
+    for others in ([("b.html", 1)], [("a.html", 1), ("b.html", 60)]):
+        with pytest.raises(ChromeError, match="other tests or timeouts"):
+            record(Path("chrome"), tmp_path, others, 1)
 
     with monkeypatch.context() as patch:
         patch.setattr(scripted_chrome, "version", "Chrome/158.0.8127.18")
         with pytest.raises(ChromeError, match=r"results of Chrome/157\.0\.8103\.39 .* this is Chrome/158"):
-            record(Path("chrome"), tmp_path, more, 1)
+            record(Path("chrome"), tmp_path, tests, 1)
 
     def probe(chrome: ScriptedChrome) -> tuple[Display, tuple[int, int]]:
         return dataclasses.replace(DISPLAY, color_scheme="light"), (816, 700)
@@ -984,27 +991,47 @@ def test_a_recording_goes_on_only_with_the_same_tests_seed_build_and_display(
     with monkeypatch.context() as patch:
         patch.setattr(scripted_chrome, "probe", probe)
         with pytest.raises(ChromeError, match=r"this is .*light"):
-            record(Path("chrome"), tmp_path, more, 1)
+            record(Path("chrome"), tmp_path, tests, 1)
 
     (tmp_path / "seed" / "Local State").write_text("{}", encoding="utf-8")
     with pytest.raises(ChromeError, match="lost the seed"):
-        record(Path("chrome"), tmp_path, more, 1)
+        record(Path("chrome"), tmp_path, tests, 1)
 
     (tmp_path / "results.jsonl").unlink()
     with pytest.raises(ChromeError, match="no results to go on from"):
-        record(Path("chrome"), tmp_path, more, 1)
+        record(Path("chrome"), tmp_path, tests, 1)
+
+
+def test_recordings_of_two_builds_are_not_written(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    versions = iter(["Chrome/157.0.8103.39", "Chrome/157.0.8103.79"])
+
+    def recorded(*arguments: object) -> Recording:
+        return Recording({}, next(versions), "seed", DISPLAY)
+
+    monkeypatch.setattr(wpt_main, "record", recorded)
+    monkeypatch.setattr(wpt_main, "CHROME_FILE", tmp_path / "chrome.json")
+    arguments = argparse.Namespace(
+        tests=[], milestone=None, times=2, chrome=Path("chrome"), user_data_dirs=tmp_path, windows=1
+    )
+
+    assert wpt_main._record(arguments) == 1  # pyright: ignore[reportPrivateUsage]
+    assert "build differed between recordings: Chrome/157.0.8103.39, Chrome/157.0.8103.79" in capsys.readouterr().err
+    assert not (tmp_path / "chrome.json").exists()
 
 
 def test_a_recording_on_disk_reads_back_without_a_line_that_was_cut_off(tmp_path: Path) -> None:
     file = RecordingFile(tmp_path / "results.jsonl")
     result = RunResult("b.html", "ERROR", "message", (Subtest("é", "FAIL", "why"), Subtest("b", "PASS", None)))
+    recording = Recording({"b.html": 10.0, "c.html": 60.0}, "Chrome/157.0.8103.39", "seed", DISPLAY)
     assert file.load() is None
-    file.begin("Chrome/157.0.8103.39", "seed", DISPLAY)
+    file.begin(recording)
     file.add(result, hidden=True)
     with (tmp_path / "results.jsonl").open("ab") as cut:
         cut.write(b'{"result": {"test": "c.h\0\0\0')
 
-    assert file.load() == Recording("Chrome/157.0.8103.39", "seed", DISPLAY, [result], ["b.html"])
+    assert file.load() == dataclasses.replace(recording, results=[result], hidden=["b.html"])
     # The next line starts where the cut one did.
     file.add(RunResult("c.html", "TIMEOUT"), hidden=False)
     loaded = file.load()
@@ -1012,7 +1039,7 @@ def test_a_recording_on_disk_reads_back_without_a_line_that_was_cut_off(tmp_path
     assert loaded.results == [result, RunResult("c.html", "TIMEOUT")]
 
 
-@pytest.mark.parametrize("text", ["[]\n", "{}\n", '{"version": "1", "seed": "", "display": {}}\n', "\0\n"])
+@pytest.mark.parametrize("text", ["[]\n", "{}\n", '{"tests": {}, "version": "1", "seed": "", "display": {}}\n', "\0\n"])
 def test_a_file_that_is_no_recording_is_refused(tmp_path: Path, text: str) -> None:
     (tmp_path / "results.jsonl").write_text(text, encoding="utf-8")
 

@@ -19,6 +19,7 @@ class Recording:
     """What one recording gave.
 
     Attributes:
+        tests: The tests that it is of, each with how many seconds it has.
         version: Chrome's product and build, such as "Chrome/157.0.8103.39".
         seed: The serial number of its variations seed.
         display: What a test's page saw of the display.
@@ -26,6 +27,7 @@ class Recording:
         hidden: The tests that reported from a page that was not visible.
     """
 
+    tests: dict[str, float]
     version: str = ""
     seed: str = ""
     display: Display | None = None
@@ -34,7 +36,7 @@ class Recording:
 
 
 class RecordingFile:
-    """A recording on disk: a line of what its Chrome was, and then a line for each test as its result comes.
+    """A recording on disk: a line of its tests and what its Chrome was, and then a line for each test as its result comes.
 
     Each line is on the disk before the next test starts, so a machine that stops costs only the tests that it was at.
     Threads may add results at once.
@@ -58,9 +60,9 @@ class RecordingFile:
         if cut:
             os.truncate(self._path, len(whole) + 1)
         try:
-            chrome, *lines = (cast(dict[str, Any], json.loads(line)) for line in whole.split(b"\n"))
-            display = loads_display(json.dumps(chrome["display"]))
-            recording = Recording(str(chrome["version"]), str(chrome["seed"]), display)
+            first, *lines = (cast(dict[str, Any], json.loads(line)) for line in whole.split(b"\n"))
+            display = loads_display(json.dumps(first["display"]))
+            recording = Recording(dict(first["tests"]), str(first["version"]), str(first["seed"]), display)
             for line in lines:
                 result = result_from_entry(line["result"])
                 recording.results.append(result)
@@ -70,9 +72,9 @@ class RecordingFile:
             raise ResultsError(f"{self._path} is not a recording: {error!r}") from error
         return recording
 
-    def begin(self, version: str, seed: str, display: Display) -> None:
-        """Write what the recording's Chrome is, before any result."""
-        self._append({"version": version, "seed": seed, "display": asdict(display)})
+    def begin(self, recording: Recording) -> None:
+        """Write what the recording is of, before any result."""
+        self._append({name: value for name, value in asdict(recording).items() if name not in ("results", "hidden")})
 
     def add(self, result: RunResult, *, hidden: bool) -> None:
         """Write a test's result."""

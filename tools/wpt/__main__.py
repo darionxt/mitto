@@ -268,10 +268,12 @@ def _record(args: argparse.Namespace) -> int:
         )
         return 1
     recorded: list[ChromeResult] = []
+    versions: set[str] = set()
     displays: list[Display] = []
     for number in range(1, args.times + 1):
         directory: Path = args.user_data_dirs / str(number)
         recording = record(args.chrome, directory, plan, args.windows)
+        versions.add(recording.version)
         if recording.display is not None:
             displays.append(recording.display)
         (args.user_data_dirs / f"results-{number}.json").write_text(dumps_results(recording.results), encoding="utf-8")
@@ -280,6 +282,10 @@ def _record(args: argparse.Namespace) -> int:
             hidden.write_text("".join(f"{test}\n" for test in sorted(recording.hidden)), encoding="utf-8")
             print(f"{len(recording.hidden)} tests reported from a hidden page, which {hidden} names.")
         recorded += [ChromeResult.of(result) for result in recording.results]
+    # A recording that went on may be of an earlier day than the next one, and chrome.json is of one build.
+    if len(versions) > 1:
+        print(f"error: Chrome's build differed between recordings: {', '.join(sorted(versions))}", file=sys.stderr)
+        return 1
     # chrome.json and display.json describe one display, so neither is written unless all their results saw it.
     if any(display != displays[0] for display in displays):
         print(f"error: the display differed between recordings: {', '.join(map(str, displays))}", file=sys.stderr)

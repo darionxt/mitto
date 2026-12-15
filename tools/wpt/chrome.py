@@ -573,21 +573,27 @@ def record(
         if seed.exists():
             raise ChromeError(f"{directory} has no results to go on from; give a new directory")
         wait_for_seed(executable, seed)
-        recording = Recording(seed=_seed(_local_state(seed)))
+        recording = Recording(planned, seed=_seed(_local_state(seed)))
     else:
         recording = earlier
-        if _seed(_local_state(seed)) != recording.seed:
+        if recording.tests != planned:
+            raise ChromeError(f"{directory} has results of other tests or timeouts; give a new directory")
+        state = _local_state(seed)
+        if not state or _seed(state) != recording.seed:
             raise ChromeError(f"{directory} has lost the seed of its results, {recording.seed}; give a new directory")
-        for result in recording.results:
-            if planned.pop(result.test, None) is None:
-                raise ChromeError(f"{directory} has a result too many, for {result.test}; give a new directory")
-        print(f"{directory} has {len(recording.results)} results. {len(planned)} tests are left.", flush=True)
-        if not planned:
+    done = {result.test for result in recording.results}
+    left = [(test, seconds) for test, seconds in planned.items() if test not in done]
+    if earlier is not None:
+        print(
+            f"Goes on from an earlier start of {directory}: {len(done)} results kept, {len(left)} tests left.",
+            flush=True,
+        )
+        if not left:
             return recording
     plan: queue.SimpleQueue[tuple[str, float]] = queue.SimpleQueue()
-    for test in planned.items():
+    for test in left:
         plan.put(test)
-    total = len(recording.results) + len(planned)
+    total = len(planned)
     started = time.monotonic()
     with WptServer() as server, contextlib.ExitStack() as stack:
         open_windows = [stack.enter_context(_Window(executable, directory, index)) for index in range(windows)]
@@ -595,7 +601,7 @@ def record(
         display, (width, height) = open_windows[0].chrome.probe()
         if earlier is None:
             recording.version, recording.display = version, display
-            file.begin(version, recording.seed, display)
+            file.begin(recording)
         elif (version, display) != (recording.version, recording.display):
             raise ChromeError(
                 f"{directory} has results of {recording.version} on {recording.display}, and this is {version} on "
