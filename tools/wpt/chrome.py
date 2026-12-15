@@ -489,8 +489,8 @@ def record(
 
     `directory` must be new: it gets the user data directory that fetches the seed, `seed`, and a copy of it for each
     window, named by its number, such as `3`, and one more for each time that the window's Chrome starts again, such as
-    `3-2`. It prints how far it has got, and why a Chrome started again. `emulate_focus` false brings each test's window to the
-    front instead of emulating its page's focus, for a check of what emulating it changes, with one window.
+    `3-2`. It prints how far it has got, and why a Chrome started again. `emulate_focus` false brings each test's window
+    to the front instead of emulating its page's focus, for a check of what emulating it changes, with one window.
 
     Raises:
         ChromeError: Chrome got no seed or did not start, or a test failed twice, such as when its page saw another
