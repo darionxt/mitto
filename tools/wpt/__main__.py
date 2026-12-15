@@ -292,13 +292,23 @@ def _record(args: argparse.Namespace) -> int:
         )
         return 1
     recorded = kept + recorded
-    CHROME_FILE.write_text(dumps_chrome_results(recorded), encoding="utf-8")
+    _write_together(
+        {CHROME_FILE: dumps_chrome_results(recorded)} | ({DISPLAY_FILE: dumps_display(displays[0])} if displays else {})
+    )
     flaky = _flaky(recorded)
     print(f"Wrote Chrome's results for {len({r.test for r in recorded})} tests to {CHROME_FILE}, {len(flaky)} flaky.")
     if displays:
-        DISPLAY_FILE.write_text(dumps_display(displays[0]), encoding="utf-8")
         print(f"Wrote what the pages saw of the display to {DISPLAY_FILE}.")
     return 0
+
+
+def _write_together(files: dict[Path, str]) -> None:
+    """Write files that belong together: each beside its place first, so that a write that fails replaces none."""
+    written = {path: path.with_name(f"{path.name}.new") for path in files}
+    for path, new in written.items():
+        new.write_text(files[path], encoding="utf-8")
+    for path, new in written.items():
+        new.replace(path)
 
 
 def _flaky(recorded: Iterable[ChromeResult]) -> set[str]:

@@ -277,7 +277,7 @@ M9_PARTS = (
             "html/rendering/pixel-length-attributes.html",
             "html/rendering/unmapped-attributes.html",
         ),
-        _SELECTORS_OF_INPUT,
+        (*_SELECTORS_OF_INPUT, "css/css-color/canvas-", "css/compositing/canvas-"),
     ),
     Part(
         "#723",
@@ -431,7 +431,7 @@ M9_PARTS = (
             "css/selectors/user-valid",
             "css/selectors/user-invalid",
         ),
-        ("editing/run/",),
+        ("editing/run/", "editing/other/paste_text_with_text_transform.html"),
     ),
 )
 """The parts of M9 that web-platform-tests cover, as #720 gave them. The copy takes only the testharness.js tests that

@@ -117,6 +117,9 @@ def test_m9s_parts_take_what_m8_left_by_the_plan_of_720() -> None:
         "worklets/layout-worklet-import.https.html",
         "pointerevents/pointerlock/pointerevent_movementxy_with_pointerlock.html",
         "html/semantics/popovers/popover-hint-loseinterest-show-child.html",
+        "css/compositing/canvas-composite-modes.html",
+        "css/css-color/canvas-srgb-gamut-mapping.html",
+        "editing/other/paste_text_with_text_transform.html",
     ):
         assert ticket_of(left_out) is None
 
