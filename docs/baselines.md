@@ -549,7 +549,7 @@ Then, as for the wire:
    grep -n -i -E 'NAME|[a-z]:\\|/users/|[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+:|"screen": \[|composition' $(ls recordings/a/input/*.json | grep -v '\.raw\.json$')
    ```
 
-3. Copy `input/CASE.json` of each case of the first session, without the raw records, to `tests/baselines/RELEASE/input/`. They take about TBD KB a Chrome Release.
+3. Copy `input/CASE.json` of each case of the first session, without the raw records, to `tests/baselines/RELEASE/input/`. They take about 280 KB a Chrome Release.
 4. Regenerate the known-gaps list of input on a Mac or Linux **Host**, and read its diff. See [parity.md](parity.md#the-known-gaps-list-of-input).
 
 ## The seed of 2026-11-07

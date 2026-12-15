@@ -1,7 +1,7 @@
 """The Parity Checks of input: the replay of a case's input into a Page, and how a Page's events compare with a
 Baseline's.
 
-Until #744 records the Baselines of input, the check runs against samples of a recording of Chrome 157 on the box, in
+Until #744 records the Baselines of input, the check runs against samples of a recording of Chrome 157 on Windows, in
 tests/capture/data/input, beside their own known-gaps list. Tests that take the page_program fixture need the native
 library with the Page program beside it, as CI's native job installs it on every Host, and are skipped elsewhere.
 """
