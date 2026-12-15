@@ -1,5 +1,13 @@
 {
- "names": {"family": "Microsoft YaHei", "style": "Regular", "full": "Microsoft YaHei", "postscript": "MicrosoftYaHei"},
+ "names": {
+  "family": "Microsoft YaHei",
+  "style": "Regular",
+  "full": "Microsoft YaHei",
+  "postscript": "MicrosoftYaHei",
+  "other_families": ["微软雅黑"],
+  "other_full_names": ["微软雅黑"],
+  "other_postscript_names": ["MicrosoftYaHeiRegular"]
+ },
  "revision": 6.31,
  "metrics": {
   "units_per_em": 2048,
@@ -420,6 +428,7 @@
   [183944, [2048]],
   [183955, [2048]]
  ],
+ "missing": 1428,
  "marks": [[12441, 12442]],
  "kerning": {
   "table": [

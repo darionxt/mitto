@@ -3,7 +3,8 @@
   "family": "Palatino Linotype",
   "style": "Bold",
   "full": "Palatino Linotype Bold",
-  "postscript": "PalatinoLinotype-Bold"
+  "postscript": "PalatinoLinotype-Bold",
+  "other_full_names": ["Palatino Linotype Fet", "Palatino Linotype Fett", "Palatino Linotype Félkövér", "Palatino Linotype Gras", "Palatino Linotype Grassetto", "Palatino Linotype Halvfet", "Palatino Linotype Kalın", "Palatino Linotype Krepko", "Palatino Linotype Lihavoitu", "Palatino Linotype Lodia", "Palatino Linotype Negreta", "Palatino Linotype Negrita", "Palatino Linotype Negrito", "Palatino Linotype Pogrubiony", "Palatino Linotype Tučné", "Palatino Linotype Vet", "Palatino Linotype fed", "Palatino Linotype tučné", "Palatino Linotype đậm", "Palatino Linotype Έντονα", "Palatino Linotype Полужирный"]
  },
  "revision": 5.03,
  "metrics": {
@@ -219,6 +220,7 @@
   [64256, [1383, 1258, 1258, 1888, 1888, 1321, 1599]],
   [65532, [2048]]
  ],
+ "missing": 1540,
  "kerning": {
   "scripts": {"cyrl": null, "grek": null, "latn": [4]},
   "lookups": {

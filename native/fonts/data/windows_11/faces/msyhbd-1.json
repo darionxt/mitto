@@ -3,7 +3,8 @@
   "family": "Microsoft YaHei UI",
   "style": "Bold",
   "full": "Microsoft YaHei UI Bold",
-  "postscript": "MicrosoftYaHeiUI-Bold"
+  "postscript": "MicrosoftYaHeiUI-Bold",
+  "other_full_names": ["Microsoft YaHei UI Fet", "Microsoft YaHei UI Fett", "Microsoft YaHei UI Félkövér", "Microsoft YaHei UI Gras", "Microsoft YaHei UI Grassetto", "Microsoft YaHei UI Halvfet", "Microsoft YaHei UI Kalın", "Microsoft YaHei UI Krepko", "Microsoft YaHei UI Lihavoitu", "Microsoft YaHei UI Lodia", "Microsoft YaHei UI Negreta", "Microsoft YaHei UI Negrita", "Microsoft YaHei UI Negrito", "Microsoft YaHei UI Pogrubiony", "Microsoft YaHei UI Tučné", "Microsoft YaHei UI Vet", "Microsoft YaHei UI fed", "Microsoft YaHei UI tučné", "Microsoft YaHei UI Έντονα", "Microsoft YaHei UI Полужирный", "Microsoft Yahei UI Bold"]
  },
  "revision": 6.31,
  "metrics": {
@@ -424,6 +425,7 @@
   [183944, [2048]],
   [183955, [2048]]
  ],
+ "missing": 1428,
  "kerning": {
   "table": [
    {

@@ -632,6 +632,7 @@ if (mitto_enable_runtime) {
       "bindings:generator_test",
       "bindings:web_idl_database",
       "dom:html_tree_builder_test",
+      "fonts:fonts_test",
       "page:mitto_page",
     ]
     if (use_libfuzzer) {

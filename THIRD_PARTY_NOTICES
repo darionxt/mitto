@@ -15478,6 +15478,18 @@ Files:
   native/encoding/text_resource_decoder_builder.h
   native/fetch_rules.cc
   native/fetch_rules.h
+  native/fonts/font_cache.cc
+  native/fonts/font_fallback_win.cc
+  native/fonts/font_fallback_win.h
+  native/fonts/font_platform_data.h
+  native/fonts/generic_font_family_settings.cc
+  native/fonts/generic_font_family_settings.h
+  native/fonts/han_kerning.cc
+  native/fonts/han_kerning.h
+  native/fonts/layout_locale.cc
+  native/fonts/layout_locale.h
+  native/fonts/stand_in_shaper.cc
+  native/fonts/stand_in_shaper.h
   native/network_quality.cc
   native/network_quality.h
   native/page/dedicated_worker_messaging_proxy.cc
@@ -15530,10 +15542,14 @@ Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc. All rights
 Copyright (C) 2014 Google Inc. All rights reserved.
 Copyright (C) 2013, Intel Corporation
 Copyright (C) 2008, 2009 Google Inc. All rights reserved.
+Copyright (c) 2006, 2007, 2008, 2009 Google Inc. All rights reserved.
 Copyright (C) 2006, 2007 Apple Computer, Inc.
 Copyright (c) 2006, 2007, 2008, 2009, 2012 Google Inc. All rights reserved.
 Copyright (c) 2006, 2007, 2008, 2009, 2010, 2012 Google Inc. All rights
     reserved.
+Copyright (c) 2006, 2007, 2008, Google Inc. All rights reserved.
+Copyright (c) 2012 Google Inc. All rights reserved.
+Copyright (C) 2013 BlackBerry Limited. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -15678,6 +15694,12 @@ Files:
   native/dom/xslt_unicode_sort.cc
   native/dom/xslt_unicode_sort.h
   native/fetch_rules.h
+  native/fonts/alternate_font_family.h
+  native/fonts/font.cc
+  native/fonts/font_cache.cc
+  native/fonts/font_cache.h
+  native/fonts/font_description.cc
+  native/fonts/simple_font_data.cc
   native/header_rules.cc
   native/header_rules.h
   native/mitto_core.cc
@@ -15726,6 +15748,14 @@ Copyright (C) 2007, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2007, 2008, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2006, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2007 Nicholas Shanks <webkit@nickshanks.com>
+Copyright (C) 2013 Google, Inc. All rights reserved.
+Copyright (C) 2006 Apple Computer, Inc.  All rights reserved.
+Copyright (C) 2007 Nicholas Shanks <contact@nickshanks.com>
+Copyright (C) 2008 Apple Inc. All rights reserved.
+Copyright (C) 2006, 2008 Apple Computer, Inc.  All rights reserved.
+Copyright (C) 2007-2008 Torch Mobile, Inc.
+Copyright (C) 2005, 2008, 2010 Apple Inc. All rights reserved.
+Copyright (C) 2006 Alexey Proskuryakov
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions
@@ -16078,6 +16108,7 @@ Files:
   native/encoding/text_codec_utf8.h
   native/encoding/text_encoding_registry.cc
   native/encoding/text_encoding_registry.h
+  native/fonts/font_description.h
   native/header_rules.h
   native/http_header_map.h
   native/page/dedicated_worker_thread.cc
@@ -16161,6 +16192,7 @@ Copyright (C) 2011 Apple Inc. All rights reserved.
 Copyright (C) 2006, 2007, 2011 Apple Inc. All rights reserved.
 Copyright (C) 2007-2009 Torch Mobile, Inc.
 Copyright (C) 2004, 2006, 2007, 2008, 2009 Apple Inc. All rights reserved.
+Copyright (C) 2003, 2006, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2006 Apple Computer, Inc.  All rights reserved.
 Copyright (C) 2009, 2012 Google Inc. All rights reserved.
 Copyright (C) 2006 Apple Computer, Inc.  All rights reserved.
@@ -16403,6 +16435,7 @@ Files:
   native/dom/window.cc
   native/encoding/html_meta_charset_parser.cc
   native/encoding/html_meta_charset_parser.h
+  native/fonts/font_description.h
   native/page/page_isolate.cc
   native/page/page_isolate.h
 
@@ -16416,6 +16449,7 @@ Copyright (C) 2014, Samsung Electronics. All rights reserved.
 Copyright (C) 2012, Samsung Electronics. All rights reserved.
 Copyright (C) 2013 Google Inc. All rights reserved.
 Copyright (C) 2012, Google Inc. All rights reserved.
+Copyright (C) 2017 Apple Inc. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions
@@ -17260,6 +17294,9 @@ Files:
   native/dom/xslt_processor.h
   native/encoding/text_resource_decoder.cc
   native/encoding/text_resource_decoder.h
+  native/fonts/font.h
+  native/fonts/font_description.h
+  native/fonts/simple_font_data.h
   native/http_header_map.cc
   native/http_header_map.h
   native/page/favicon_loader.cc
@@ -17556,6 +17593,13 @@ Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2012 Apple Inc. All
 Copyright (C) 2005, 2006, 2007 Alexey Proskuryakov (ap@nypop.com)
 Copyright (C) 2006 Alexey Proskuryakov (ap@nypop.com)
 Copyright (C) 2006, 2008 Apple Inc. All rights reserved.
+Copyright (C) 2000 Lars Knoll (knoll@kde.org)
+(C) 2000 Antti Koivisto (koivisto@kde.org)
+Copyright (C) 2003, 2006, 2007, 2010, 2011 Apple Inc. All rights reserved.
+Copyright (C) 2006, 2010 Apple Inc. All rights reserved.
+This file is part of the internal font implementation.
+Copyright (C) 2006, 2008, 2010 Apple Inc. All rights reserved.
+Copyright (C) 2007-2008 Torch Mobile, Inc.
 Copyright (C) 2000 Dirk Mueller (mueller@kde.org)
 Copyright (C) Research In Motion Limited 2011-2012. All rights reserved.
 Copyright (C) 2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013 Apple Inc. All
@@ -17669,12 +17713,17 @@ package by Ronald Tschalaer Copyright (C) 1996-1999.
 ================================================================================
 Files:
   native/css/color_conversions.h
+  native/fonts/font_platform_data.cc
+  native/fonts/font_platform_data.h
+  native/fonts/machine_fonts.cc
+  native/fonts/machine_fonts.h
   tools/fonts/bitmaps.py
 Licence texts:
   //third_party/skia/LICENSE
 
 Copyright 2016 Google Inc.
 Copyright 2011 Google Inc.
+Copyright 2014 Google Inc.
 
 Use of this source code is governed by a BSD-style license that can be
 found in the file third_party/skia/LICENSE of Chromium's source tree.
@@ -20079,6 +20128,9 @@ Files of mitto:
   native/dom/xslt_processor.h
   native/encoding/text_resource_decoder.cc
   native/encoding/text_resource_decoder.h
+  native/fonts/font.h
+  native/fonts/font_description.h
+  native/fonts/simple_font_data.h
   native/http_header_map.cc
   native/http_header_map.h
   native/page/favicon_loader.cc

@@ -1,5 +1,11 @@
 {
- "names": {"family": "Arial", "style": "Bold Italic", "full": "Arial Bold Italic", "postscript": "Arial-BoldItalicMT"},
+ "names": {
+  "family": "Arial",
+  "style": "Bold Italic",
+  "full": "Arial Bold Italic",
+  "postscript": "Arial-BoldItalicMT",
+  "other_full_names": ["Arial Fet Kursiv", "Arial Fett Kursiv", "Arial Félkövér dőlt", "Arial Gras Italique", "Arial Grassetto Corsivo", "Arial Halvfet Kursiv", "Arial Kalın İtalik", "Arial Krepko poševno", "Arial Lihavoitu Kursivoi", "Arial Lodi etzana", "Arial Negreta cursiva", "Arial Negrita Cursiva", "Arial Negrito Itálico", "Arial Pogrubiona kursywa", "Arial Tučná kurzíva", "Arial Vet Cursief", "Arial fed kursiv", "Arial nghiêng đậm", "Arial tučné kurzíva", "Arial Έντονα Πλάγια", "Arial Полужирный Курсив"]
+ },
  "revision": 7.07,
  "metrics": {
   "units_per_em": 2048,
@@ -320,6 +326,7 @@
   ],
   [122661, [1571, 906, 1551, 1117, 1449, 947]]
  ],
+ "missing": 1536,
  "marks": [
   734,
   [768, 831],

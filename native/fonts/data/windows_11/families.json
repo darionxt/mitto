@@ -1,0 +1,804 @@
+{
+ "families": [
+  [
+   "Arial",
+   [
+    ["arial-0", 400, 5, 0, 0],
+    ["ariali-0", 400, 5, 2, 0],
+    ["arialbd-0", 700, 5, 0, 0],
+    ["arialbi-0", 700, 5, 2, 0],
+    ["ariblk-0", 900, 5, 0, 0],
+    ["arial-0", 400, 5, 1, 2],
+    ["arialbd-0", 700, 5, 1, 2],
+    ["ariblk-0", 900, 5, 1, 2]
+   ]
+  ],
+  [
+   "Bahnschrift",
+   [
+    ["bahnschrift-0-i0", 300, 5, 0, 0, "Bahnschrift-Light", "Bahnschrift Light"],
+    ["bahnschrift-0-i10", 300, 3, 0, 0, "Bahnschrift-Light-Condensed", "Bahnschrift Light Condensed"],
+    ["bahnschrift-0-i5", 300, 4, 0, 0, "Bahnschrift-Light-SemiCondensed", "Bahnschrift Light SemiCondensed"],
+    ["bahnschrift-0-i1", 350, 5, 0, 0, "Bahnschrift-SemiLight", "Bahnschrift SemiLight"],
+    ["bahnschrift-0-i11", 350, 3, 0, 0, "Bahnschrift-SemiLight-Condensed", "Bahnschrift SemiLight Condensed"],
+    ["bahnschrift-0-i6", 350, 4, 0, 0, "Bahnschrift-SemiLight-SemiCondensed", "Bahnschrift SemiLight SemiCondensed"],
+    ["bahnschrift-0-i2", 400, 5, 0, 0, "Bahnschrift", "Bahnschrift"],
+    ["bahnschrift-0-i12", 400, 3, 0, 0, "Bahnschrift-Condensed", "Bahnschrift Condensed"],
+    ["bahnschrift-0-i7", 400, 4, 0, 0, "Bahnschrift-SemiCondensed", "Bahnschrift SemiCondensed"],
+    ["bahnschrift-0-i3", 600, 5, 0, 0, "Bahnschrift-SemiBold", "Bahnschrift SemiBold"],
+    ["bahnschrift-0-i13", 600, 3, 0, 0, "Bahnschrift-SemiBold-Condensed", "Bahnschrift SemiBold Condensed"],
+    ["bahnschrift-0-i8", 600, 4, 0, 0, "Bahnschrift-SemiBold-SemiCondensed", "Bahnschrift SemiBold SemiCondensed"],
+    ["bahnschrift-0-i4", 700, 5, 0, 0, "Bahnschrift-Bold", "Bahnschrift Bold"],
+    ["bahnschrift-0-i14", 700, 3, 0, 0, "Bahnschrift-Bold-Condensed", "Bahnschrift Bold Condensed"],
+    ["bahnschrift-0-i9", 700, 4, 0, 0, "Bahnschrift-Bold-SemiCondensed", "Bahnschrift Bold SemiCondensed"],
+    ["bahnschrift-0-i0", 300, 5, 1, 2, "Bahnschrift-Light", "Bahnschrift Light"],
+    ["bahnschrift-0-i10", 300, 3, 1, 2, "Bahnschrift-Light-Condensed", "Bahnschrift Light Condensed"],
+    ["bahnschrift-0-i5", 300, 4, 1, 2, "Bahnschrift-Light-SemiCondensed", "Bahnschrift Light SemiCondensed"],
+    ["bahnschrift-0-i1", 350, 5, 1, 2, "Bahnschrift-SemiLight", "Bahnschrift SemiLight"],
+    ["bahnschrift-0-i11", 350, 3, 1, 2, "Bahnschrift-SemiLight-Condensed", "Bahnschrift SemiLight Condensed"],
+    ["bahnschrift-0-i6", 350, 4, 1, 2, "Bahnschrift-SemiLight-SemiCondensed", "Bahnschrift SemiLight SemiCondensed"],
+    ["bahnschrift-0-i2", 400, 5, 1, 2, "Bahnschrift", "Bahnschrift"],
+    ["bahnschrift-0-i12", 400, 3, 1, 2, "Bahnschrift-Condensed", "Bahnschrift Condensed"],
+    ["bahnschrift-0-i7", 400, 4, 1, 2, "Bahnschrift-SemiCondensed", "Bahnschrift SemiCondensed"],
+    ["bahnschrift-0-i3", 600, 5, 1, 2, "Bahnschrift-SemiBold", "Bahnschrift SemiBold"],
+    ["bahnschrift-0-i13", 600, 3, 1, 2, "Bahnschrift-SemiBold-Condensed", "Bahnschrift SemiBold Condensed"],
+    ["bahnschrift-0-i8", 600, 4, 1, 2, "Bahnschrift-SemiBold-SemiCondensed", "Bahnschrift SemiBold SemiCondensed"],
+    ["bahnschrift-0-i4", 700, 5, 1, 2, "Bahnschrift-Bold", "Bahnschrift Bold"],
+    ["bahnschrift-0-i14", 700, 3, 1, 2, "Bahnschrift-Bold-Condensed", "Bahnschrift Bold Condensed"],
+    ["bahnschrift-0-i9", 700, 4, 1, 2, "Bahnschrift-Bold-SemiCondensed", "Bahnschrift Bold SemiCondensed"]
+   ]
+  ],
+  [
+   "Calibri",
+   [
+    ["calibril-0", 300, 5, 0, 0],
+    ["calibrili-0", 300, 5, 2, 0],
+    ["calibri-0", 400, 5, 0, 0],
+    ["calibrii-0", 400, 5, 2, 0],
+    ["calibrib-0", 700, 5, 0, 0],
+    ["calibriz-0", 700, 5, 2, 0],
+    ["calibril-0", 300, 5, 1, 2],
+    ["calibri-0", 400, 5, 1, 2],
+    ["calibrib-0", 700, 5, 1, 2]
+   ]
+  ],
+  [
+   "Cambria",
+   [
+    ["cambria-0", 400, 5, 0, 0],
+    ["cambriai-0", 400, 5, 2, 0],
+    ["cambriab-0", 700, 5, 0, 0],
+    ["cambriaz-0", 700, 5, 2, 0],
+    ["cambria-0", 400, 5, 1, 2],
+    ["cambriab-0", 700, 5, 1, 2]
+   ]
+  ],
+  [
+   "Cambria Math",
+   [["cambria-1", 400, 5, 0, 0], ["cambria-1", 400, 5, 1, 2], ["cambria-1", 700, 5, 0, 1], ["cambria-1", 700, 5, 1, 3]]
+  ],
+  [
+   "Candara",
+   [
+    ["candaral-0", 300, 5, 0, 0],
+    ["candarali-0", 300, 5, 2, 0],
+    ["candara-0", 400, 5, 0, 0],
+    ["candarai-0", 400, 5, 2, 0],
+    ["candarab-0", 700, 5, 0, 0],
+    ["candaraz-0", 700, 5, 2, 0],
+    ["candaral-0", 300, 5, 1, 2],
+    ["candara-0", 400, 5, 1, 2],
+    ["candarab-0", 700, 5, 1, 2]
+   ]
+  ],
+  [
+   "Cascadia Code",
+   [
+    ["cascadiacode-0-i0", 200, 5, 0, 0, "CascadiaCodeRoman-ExtraLight", "Cascadia Code ExtraLight"],
+    ["cascadiacode-0-i1", 300, 5, 0, 0, "CascadiaCodeRoman-Light", "Cascadia Code Light"],
+    ["cascadiacode-0-i2", 350, 5, 0, 0, "CascadiaCodeRoman-SemiLight", "Cascadia Code SemiLight"],
+    ["cascadiacode-0-i3", 400, 5, 0, 0, "CascadiaCodeRoman", "Cascadia Code"],
+    ["cascadiacode-0-i4", 600, 5, 0, 0, "CascadiaCodeRoman-SemiBold", "Cascadia Code SemiBold"],
+    ["cascadiacode-0-i5", 700, 5, 0, 0, "CascadiaCodeRoman-Bold", "Cascadia Code Bold"],
+    ["cascadiacode-0-i0", 200, 5, 1, 2, "CascadiaCodeRoman-ExtraLight", "Cascadia Code ExtraLight"],
+    ["cascadiacode-0-i1", 300, 5, 1, 2, "CascadiaCodeRoman-Light", "Cascadia Code Light"],
+    ["cascadiacode-0-i2", 350, 5, 1, 2, "CascadiaCodeRoman-SemiLight", "Cascadia Code SemiLight"],
+    ["cascadiacode-0-i3", 400, 5, 1, 2, "CascadiaCodeRoman", "Cascadia Code"],
+    ["cascadiacode-0-i4", 600, 5, 1, 2, "CascadiaCodeRoman-SemiBold", "Cascadia Code SemiBold"],
+    ["cascadiacode-0-i5", 700, 5, 1, 2, "CascadiaCodeRoman-Bold", "Cascadia Code Bold"]
+   ]
+  ],
+  [
+   "Cascadia Mono",
+   [
+    ["cascadiamono-0-i0", 200, 5, 0, 0, "CascadiaMonoRoman-ExtraLight", "Cascadia Mono ExtraLight"],
+    ["cascadiamono-0-i1", 300, 5, 0, 0, "CascadiaMonoRoman-Light", "Cascadia Mono Light"],
+    ["cascadiamono-0-i2", 350, 5, 0, 0, "CascadiaMonoRoman-SemiLight", "Cascadia Mono SemiLight"],
+    ["cascadiamono-0-i3", 400, 5, 0, 0, "CascadiaMonoRoman", "Cascadia Mono"],
+    ["cascadiamono-0-i4", 600, 5, 0, 0, "CascadiaMonoRoman-SemiBold", "Cascadia Mono SemiBold"],
+    ["cascadiamono-0-i5", 700, 5, 0, 0, "CascadiaMonoRoman-Bold", "Cascadia Mono Bold"],
+    ["cascadiamono-0-i0", 200, 5, 1, 2, "CascadiaMonoRoman-ExtraLight", "Cascadia Mono ExtraLight"],
+    ["cascadiamono-0-i1", 300, 5, 1, 2, "CascadiaMonoRoman-Light", "Cascadia Mono Light"],
+    ["cascadiamono-0-i2", 350, 5, 1, 2, "CascadiaMonoRoman-SemiLight", "Cascadia Mono SemiLight"],
+    ["cascadiamono-0-i3", 400, 5, 1, 2, "CascadiaMonoRoman", "Cascadia Mono"],
+    ["cascadiamono-0-i4", 600, 5, 1, 2, "CascadiaMonoRoman-SemiBold", "Cascadia Mono SemiBold"],
+    ["cascadiamono-0-i5", 700, 5, 1, 2, "CascadiaMonoRoman-Bold", "Cascadia Mono Bold"]
+   ]
+  ],
+  [
+   "Comic Sans MS",
+   [
+    ["comic-0", 400, 5, 0, 0],
+    ["comici-0", 400, 5, 2, 0],
+    ["comicbd-0", 700, 5, 0, 0],
+    ["comicz-0", 700, 5, 2, 0],
+    ["comic-0", 400, 5, 1, 2],
+    ["comicbd-0", 700, 5, 1, 2]
+   ]
+  ],
+  [
+   "Consolas",
+   [
+    ["consola-0", 400, 5, 0, 0],
+    ["consolai-0", 400, 5, 2, 0],
+    ["consolab-0", 700, 5, 0, 0],
+    ["consolaz-0", 700, 5, 2, 0],
+    ["consola-0", 400, 5, 1, 2],
+    ["consolab-0", 700, 5, 1, 2]
+   ]
+  ],
+  [
+   "Constantia",
+   [
+    ["constan-0", 400, 5, 0, 0],
+    ["constani-0", 400, 5, 2, 0],
+    ["constanb-0", 700, 5, 0, 0],
+    ["constanz-0", 700, 5, 2, 0],
+    ["constan-0", 400, 5, 1, 2],
+    ["constanb-0", 700, 5, 1, 2]
+   ]
+  ],
+  [
+   "Corbel",
+   [
+    ["corbell-0", 300, 5, 0, 0],
+    ["corbelli-0", 300, 5, 2, 0],
+    ["corbel-0", 400, 5, 0, 0],
+    ["corbeli-0", 400, 5, 2, 0],
+    ["corbelb-0", 700, 5, 0, 0],
+    ["corbelz-0", 700, 5, 2, 0],
+    ["corbell-0", 300, 5, 1, 2],
+    ["corbel-0", 400, 5, 1, 2],
+    ["corbelb-0", 700, 5, 1, 2]
+   ]
+  ],
+  [
+   "Courier New",
+   [
+    ["cour-0", 400, 5, 0, 0],
+    ["couri-0", 400, 5, 2, 0],
+    ["courbd-0", 700, 5, 0, 0],
+    ["courbi-0", 700, 5, 2, 0],
+    ["cour-0", 400, 5, 1, 2],
+    ["courbd-0", 700, 5, 1, 2]
+   ]
+  ],
+  [
+   "Ebrima",
+   [["ebrima-0", 400, 5, 0, 0], ["ebrimabd-0", 700, 5, 0, 0], ["ebrima-0", 400, 5, 1, 2], ["ebrimabd-0", 700, 5, 1, 2]]
+  ],
+  [
+   "Franklin Gothic",
+   [
+    ["framd-0", 400, 5, 0, 0],
+    ["framdit-0", 400, 5, 2, 0],
+    ["framd-0", 400, 5, 1, 2],
+    ["framd-0", 700, 5, 0, 1],
+    ["framd-0", 700, 5, 1, 3],
+    ["framdit-0", 700, 5, 2, 1]
+   ]
+  ],
+  [
+   "Gabriola",
+   [
+    ["gabriola-0", 400, 5, 0, 0],
+    ["gabriola-0", 400, 5, 1, 2],
+    ["gabriola-0", 700, 5, 0, 1],
+    ["gabriola-0", 700, 5, 1, 3]
+   ]
+  ],
+  [
+   "Gadugi",
+   [["gadugi-0", 400, 5, 0, 0], ["gadugib-0", 700, 5, 0, 0], ["gadugi-0", 400, 5, 1, 2], ["gadugib-0", 700, 5, 1, 2]]
+  ],
+  [
+   "Georgia",
+   [
+    ["georgia-0", 400, 5, 0, 0],
+    ["georgiai-0", 400, 5, 2, 0],
+    ["georgiab-0", 700, 5, 0, 0],
+    ["georgiaz-0", 700, 5, 2, 0],
+    ["georgia-0", 400, 5, 1, 2],
+    ["georgiab-0", 700, 5, 1, 2]
+   ]
+  ],
+  [
+   "Impact",
+   [["impact-0", 400, 3, 0, 0], ["impact-0", 400, 3, 1, 2], ["impact-0", 700, 3, 0, 1], ["impact-0", 700, 3, 1, 3]]
+  ],
+  [
+   "Ink Free",
+   [["inkfree-0", 400, 5, 0, 0], ["inkfree-0", 400, 5, 1, 2], ["inkfree-0", 700, 5, 0, 1], ["inkfree-0", 700, 5, 1, 3]]
+  ],
+  [
+   "Javanese Text",
+   [
+    ["javatext-0", 400, 5, 0, 0],
+    ["javatext-0", 400, 5, 1, 2],
+    ["javatext-0", 700, 5, 0, 1],
+    ["javatext-0", 700, 5, 1, 3]
+   ]
+  ],
+  [
+   "Leelawadee UI",
+   [
+    ["leeluisl-0", 350, 5, 0, 0],
+    ["leelawui-0", 400, 5, 0, 0],
+    ["leelauib-0", 700, 5, 0, 0],
+    ["leeluisl-0", 350, 5, 1, 2],
+    ["leelawui-0", 400, 5, 1, 2],
+    ["leelauib-0", 700, 5, 1, 2]
+   ]
+  ],
+  [
+   "Lucida Console",
+   [["lucon-0", 400, 4, 0, 0], ["lucon-0", 400, 4, 1, 2], ["lucon-0", 700, 4, 0, 1], ["lucon-0", 700, 4, 1, 3]]
+  ],
+  [
+   "Lucida Sans Unicode",
+   [["l_10646-0", 400, 5, 0, 0], ["l_10646-0", 400, 5, 1, 2], ["l_10646-0", 700, 5, 0, 1], ["l_10646-0", 700, 5, 1, 3]]
+  ],
+  [
+   "MS Gothic",
+   [
+    ["msgothic-0", 400, 5, 0, 0],
+    ["msgothic-0", 400, 5, 1, 2],
+    ["msgothic-0", 700, 5, 0, 1],
+    ["msgothic-0", 700, 5, 1, 3]
+   ]
+  ],
+  [
+   "MS PGothic",
+   [
+    ["msgothic-2", 400, 5, 0, 0],
+    ["msgothic-2", 400, 5, 1, 2],
+    ["msgothic-2", 700, 5, 0, 1],
+    ["msgothic-2", 700, 5, 1, 3]
+   ]
+  ],
+  [
+   "MS UI Gothic",
+   [
+    ["msgothic-1", 400, 5, 0, 0],
+    ["msgothic-1", 400, 5, 1, 2],
+    ["msgothic-1", 700, 5, 0, 1],
+    ["msgothic-1", 700, 5, 1, 3]
+   ]
+  ],
+  [
+   "MV Boli",
+   [["mvboli-0", 400, 5, 0, 0], ["mvboli-0", 400, 5, 1, 2], ["mvboli-0", 700, 5, 0, 1], ["mvboli-0", 700, 5, 1, 3]]
+  ],
+  [
+   "Malgun Gothic",
+   [
+    ["malgunsl-0", 300, 5, 0, 0],
+    ["malgun-0", 400, 5, 0, 0],
+    ["malgunbd-0", 700, 5, 0, 0],
+    ["malgunsl-0", 300, 5, 1, 2],
+    ["malgun-0", 400, 5, 1, 2],
+    ["malgunbd-0", 700, 5, 1, 2]
+   ]
+  ],
+  [
+   "Marlett",
+   [["marlett-0", 500, 5, 0, 0], ["marlett-0", 500, 5, 1, 2], ["marlett-0", 700, 5, 0, 1], ["marlett-0", 700, 5, 1, 3]]
+  ],
+  [
+   "Microsoft Himalaya",
+   [
+    ["himalaya-0", 400, 5, 0, 0],
+    ["himalaya-0", 400, 5, 1, 2],
+    ["himalaya-0", 700, 5, 0, 1],
+    ["himalaya-0", 700, 5, 1, 3]
+   ]
+  ],
+  [
+   "Microsoft JhengHei",
+   [
+    ["msjhl-0", 290, 5, 0, 0],
+    ["msjh-0", 400, 5, 0, 0],
+    ["msjhbd-0", 700, 5, 0, 0],
+    ["msjhl-0", 290, 5, 1, 2],
+    ["msjh-0", 400, 5, 1, 2],
+    ["msjhbd-0", 700, 5, 1, 2]
+   ]
+  ],
+  [
+   "Microsoft JhengHei UI",
+   [
+    ["msjhl-1", 290, 5, 0, 0],
+    ["msjh-1", 400, 5, 0, 0],
+    ["msjhbd-1", 700, 5, 0, 0],
+    ["msjhl-1", 290, 5, 1, 2],
+    ["msjh-1", 400, 5, 1, 2],
+    ["msjhbd-1", 700, 5, 1, 2]
+   ]
+  ],
+  [
+   "Microsoft New Tai Lue",
+   [["ntailu-0", 400, 5, 0, 0], ["ntailub-0", 700, 5, 0, 0], ["ntailu-0", 400, 5, 1, 2], ["ntailub-0", 700, 5, 1, 2]]
+  ],
+  [
+   "Microsoft PhagsPa",
+   [
+    ["phagspa-0", 400, 5, 0, 0],
+    ["phagspab-0", 700, 5, 0, 0],
+    ["phagspa-0", 400, 5, 1, 2],
+    ["phagspab-0", 700, 5, 1, 2]
+   ]
+  ],
+  [
+   "Microsoft Sans Serif",
+   [["micross-0", 400, 5, 0, 0], ["micross-0", 400, 5, 1, 2], ["micross-0", 700, 5, 0, 1], ["micross-0", 700, 5, 1, 3]]
+  ],
+  [
+   "Microsoft Tai Le",
+   [["taile-0", 400, 5, 0, 0], ["taileb-0", 700, 5, 0, 0], ["taile-0", 400, 5, 1, 2], ["taileb-0", 700, 5, 1, 2]]
+  ],
+  [
+   "Microsoft YaHei",
+   [
+    ["msyhl-0", 290, 5, 0, 0],
+    ["msyh-0", 400, 5, 0, 0],
+    ["msyhbd-0", 700, 5, 0, 0],
+    ["msyhl-0", 290, 5, 1, 2],
+    ["msyh-0", 400, 5, 1, 2],
+    ["msyhbd-0", 700, 5, 1, 2]
+   ]
+  ],
+  [
+   "Microsoft YaHei UI",
+   [
+    ["msyhl-1", 290, 5, 0, 0],
+    ["msyh-1", 400, 5, 0, 0],
+    ["msyhbd-1", 700, 5, 0, 0],
+    ["msyhl-1", 290, 5, 1, 2],
+    ["msyh-1", 400, 5, 1, 2],
+    ["msyhbd-1", 700, 5, 1, 2]
+   ]
+  ],
+  [
+   "Microsoft Yi Baiti",
+   [["msyi-0", 400, 5, 0, 0], ["msyi-0", 400, 5, 1, 2], ["msyi-0", 700, 5, 0, 1], ["msyi-0", 700, 5, 1, 3]]
+  ],
+  [
+   "MingLiU-ExtB",
+   [
+    ["mingliub-0", 400, 5, 0, 0],
+    ["mingliub-0", 400, 5, 1, 2],
+    ["mingliub-0", 700, 5, 0, 1],
+    ["mingliub-0", 700, 5, 1, 3]
+   ]
+  ],
+  [
+   "MingLiU_HKSCS-ExtB",
+   [
+    ["mingliub-2", 400, 5, 0, 0],
+    ["mingliub-2", 400, 5, 1, 2],
+    ["mingliub-2", 700, 5, 0, 1],
+    ["mingliub-2", 700, 5, 1, 3]
+   ]
+  ],
+  [
+   "MingLiU_MSCS-ExtB",
+   [
+    ["mingliub-3", 400, 5, 0, 0],
+    ["mingliub-3", 400, 5, 1, 2],
+    ["mingliub-3", 700, 5, 0, 1],
+    ["mingliub-3", 700, 5, 1, 3]
+   ]
+  ],
+  [
+   "Mongolian Baiti",
+   [
+    ["monbaiti-0", 400, 5, 0, 0],
+    ["monbaiti-0", 400, 5, 1, 2],
+    ["monbaiti-0", 700, 5, 0, 1],
+    ["monbaiti-0", 700, 5, 1, 3]
+   ]
+  ],
+  [
+   "Myanmar Text",
+   [
+    ["mmrtext-0", 400, 5, 0, 0],
+    ["mmrtextb-0", 700, 5, 0, 0],
+    ["mmrtext-0", 400, 5, 1, 2],
+    ["mmrtextb-0", 700, 5, 1, 2]
+   ]
+  ],
+  [
+   "NSimSun",
+   [["simsun-1", 400, 5, 0, 0], ["simsun-1", 400, 5, 1, 2], ["simsun-1", 700, 5, 0, 1], ["simsun-1", 700, 5, 1, 3]]
+  ],
+  [
+   "Nirmala Text",
+   [
+    ["nirmala-5", 350, 5, 0, 0],
+    ["nirmala-3", 400, 5, 0, 0],
+    ["nirmala-4", 700, 5, 0, 0],
+    ["nirmala-5", 350, 5, 1, 2],
+    ["nirmala-3", 400, 5, 1, 2],
+    ["nirmala-4", 700, 5, 1, 2]
+   ]
+  ],
+  [
+   "Nirmala UI",
+   [
+    ["nirmala-2", 350, 5, 0, 0],
+    ["nirmala-0", 400, 5, 0, 0],
+    ["nirmala-1", 700, 5, 0, 0],
+    ["nirmala-2", 350, 5, 1, 2],
+    ["nirmala-0", 400, 5, 1, 2],
+    ["nirmala-1", 700, 5, 1, 2]
+   ]
+  ],
+  [
+   "PMingLiU-ExtB",
+   [
+    ["mingliub-1", 400, 5, 0, 0],
+    ["mingliub-1", 400, 5, 1, 2],
+    ["mingliub-1", 700, 5, 0, 1],
+    ["mingliub-1", 700, 5, 1, 3]
+   ]
+  ],
+  [
+   "Palatino Linotype",
+   [
+    ["pala-0", 400, 5, 0, 0],
+    ["palai-0", 400, 5, 2, 0],
+    ["palab-0", 700, 5, 0, 0],
+    ["palabi-0", 700, 5, 2, 0],
+    ["pala-0", 400, 5, 1, 2],
+    ["palab-0", 700, 5, 1, 2]
+   ]
+  ],
+  [
+   "Sans Serif Collection",
+   [
+    ["sansserifcollection-0", 400, 5, 0, 0],
+    ["sansserifcollection-0", 400, 5, 1, 2],
+    ["sansserifcollection-0", 700, 5, 0, 1],
+    ["sansserifcollection-0", 700, 5, 1, 3]
+   ]
+  ],
+  [
+   "Segoe Fluent Icons",
+   [
+    ["segoeicons-0", 400, 5, 0, 0],
+    ["segoeicons-0", 400, 5, 1, 2],
+    ["segoeicons-0", 700, 5, 0, 1],
+    ["segoeicons-0", 700, 5, 1, 3]
+   ]
+  ],
+  [
+   "Segoe MDL2 Assets",
+   [["segmdl2-0", 400, 5, 0, 0], ["segmdl2-0", 400, 5, 1, 2], ["segmdl2-0", 700, 5, 0, 1], ["segmdl2-0", 700, 5, 1, 3]]
+  ],
+  [
+   "Segoe Print",
+   [
+    ["segoepr-0", 400, 5, 0, 0],
+    ["segoeprb-0", 700, 5, 0, 0],
+    ["segoepr-0", 400, 5, 1, 2],
+    ["segoeprb-0", 700, 5, 1, 2]
+   ]
+  ],
+  [
+   "Segoe Script",
+   [
+    ["segoesc-0", 400, 5, 0, 0],
+    ["segoescb-0", 700, 5, 0, 0],
+    ["segoesc-0", 400, 5, 1, 2],
+    ["segoescb-0", 700, 5, 1, 2]
+   ]
+  ],
+  [
+   "Segoe UI",
+   [
+    ["segoeuil-0", 300, 5, 0, 0],
+    ["seguili-0", 300, 5, 2, 0],
+    ["segoeuisl-0", 350, 5, 0, 0],
+    ["seguisli-0", 350, 5, 2, 0],
+    ["segoeui-0", 400, 5, 0, 0],
+    ["segoeuii-0", 400, 5, 2, 0],
+    ["seguisb-0", 600, 5, 0, 0],
+    ["seguisbi-0", 600, 5, 2, 0],
+    ["segoeuib-0", 700, 5, 0, 0],
+    ["segoeuiz-0", 700, 5, 2, 0],
+    ["seguibl-0", 900, 5, 0, 0],
+    ["seguibli-0", 900, 5, 2, 0],
+    ["segoeuil-0", 300, 5, 1, 2],
+    ["segoeuisl-0", 350, 5, 1, 2],
+    ["segoeui-0", 400, 5, 1, 2],
+    ["seguisb-0", 600, 5, 1, 2],
+    ["segoeuib-0", 700, 5, 1, 2],
+    ["seguibl-0", 900, 5, 1, 2]
+   ]
+  ],
+  [
+   "Segoe UI Emoji",
+   [
+    ["seguiemj-0", 400, 5, 0, 0],
+    ["seguiemj-0", 400, 5, 1, 2],
+    ["seguiemj-0", 700, 5, 0, 1],
+    ["seguiemj-0", 700, 5, 1, 3]
+   ]
+  ],
+  [
+   "Segoe UI Historic",
+   [
+    ["seguihis-0", 400, 5, 0, 0],
+    ["seguihis-0", 400, 5, 1, 2],
+    ["seguihis-0", 700, 5, 0, 1],
+    ["seguihis-0", 700, 5, 1, 3]
+   ]
+  ],
+  [
+   "Segoe UI Symbol",
+   [
+    ["seguisym-0", 400, 5, 0, 0],
+    ["seguisym-0", 400, 5, 1, 2],
+    ["seguisym-0", 700, 5, 0, 1],
+    ["seguisym-0", 700, 5, 1, 3]
+   ]
+  ],
+  [
+   "Segoe UI Variable Display",
+   [
+    ["seguivar-0-i10", 300, 5, 0, 0, "Segoe-UI-Variable-Display-Light", "Segoe UI Variable Display Light"],
+    ["seguivar-0-i11", 350, 5, 0, 0, "Segoe-UI-Variable-Display-Semilight", "Segoe UI Variable Display Semilight"],
+    ["seguivar-0-i12", 400, 5, 0, 0, "Segoe-UI-Variable-Display", "Segoe UI Variable Display"],
+    ["seguivar-0-i13", 600, 5, 0, 0, "Segoe-UI-Variable-Display-Semibold", "Segoe UI Variable Display Semibold"],
+    ["seguivar-0-i14", 700, 5, 0, 0, "Segoe-UI-Variable-Display-Bold", "Segoe UI Variable Display Bold"],
+    ["seguivar-0-i10", 300, 5, 1, 2, "Segoe-UI-Variable-Display-Light", "Segoe UI Variable Display Light"],
+    ["seguivar-0-i11", 350, 5, 1, 2, "Segoe-UI-Variable-Display-Semilight", "Segoe UI Variable Display Semilight"],
+    ["seguivar-0-i12", 400, 5, 1, 2, "Segoe-UI-Variable-Display", "Segoe UI Variable Display"],
+    ["seguivar-0-i13", 600, 5, 1, 2, "Segoe-UI-Variable-Display-Semibold", "Segoe UI Variable Display Semibold"],
+    ["seguivar-0-i14", 700, 5, 1, 2, "Segoe-UI-Variable-Display-Bold", "Segoe UI Variable Display Bold"]
+   ]
+  ],
+  [
+   "Segoe UI Variable Small",
+   [
+    ["seguivar-0-i0", 300, 5, 0, 0, "Segoe-UI-Variable-Small-Light", "Segoe UI Variable Small Light"],
+    ["seguivar-0-i1", 350, 5, 0, 0, "Segoe-UI-Variable-Small-Semilight", "Segoe UI Variable Small Semilight"],
+    ["seguivar-0-i2", 400, 5, 0, 0, "Segoe-UI-Variable-Small", "Segoe UI Variable Small"],
+    ["seguivar-0-i3", 600, 5, 0, 0, "Segoe-UI-Variable-Small-Semibold", "Segoe UI Variable Small Semibold"],
+    ["seguivar-0-i4", 700, 5, 0, 0, "Segoe-UI-Variable-Small-Bold", "Segoe UI Variable Small Bold"],
+    ["seguivar-0-i0", 300, 5, 1, 2, "Segoe-UI-Variable-Small-Light", "Segoe UI Variable Small Light"],
+    ["seguivar-0-i1", 350, 5, 1, 2, "Segoe-UI-Variable-Small-Semilight", "Segoe UI Variable Small Semilight"],
+    ["seguivar-0-i2", 400, 5, 1, 2, "Segoe-UI-Variable-Small", "Segoe UI Variable Small"],
+    ["seguivar-0-i3", 600, 5, 1, 2, "Segoe-UI-Variable-Small-Semibold", "Segoe UI Variable Small Semibold"],
+    ["seguivar-0-i4", 700, 5, 1, 2, "Segoe-UI-Variable-Small-Bold", "Segoe UI Variable Small Bold"]
+   ]
+  ],
+  [
+   "Segoe UI Variable Text",
+   [
+    ["seguivar-0-i5", 300, 5, 0, 0, "Segoe-UI-Variable-Text-Light", "Segoe UI Variable Text Light"],
+    ["seguivar-0-i6", 350, 5, 0, 0, "Segoe-UI-Variable-Text-Semilight", "Segoe UI Variable Text Semilight"],
+    ["seguivar-0-i7", 400, 5, 0, 0, "Segoe-UI-Variable-Text", "Segoe UI Variable Text"],
+    ["seguivar-0-i8", 600, 5, 0, 0, "Segoe-UI-Variable-Text-Semibold", "Segoe UI Variable Text Semibold"],
+    ["seguivar-0-i9", 700, 5, 0, 0, "Segoe-UI-Variable-Text-Bold", "Segoe UI Variable Text Bold"],
+    ["seguivar-0-i5", 300, 5, 1, 2, "Segoe-UI-Variable-Text-Light", "Segoe UI Variable Text Light"],
+    ["seguivar-0-i6", 350, 5, 1, 2, "Segoe-UI-Variable-Text-Semilight", "Segoe UI Variable Text Semilight"],
+    ["seguivar-0-i7", 400, 5, 1, 2, "Segoe-UI-Variable-Text", "Segoe UI Variable Text"],
+    ["seguivar-0-i8", 600, 5, 1, 2, "Segoe-UI-Variable-Text-Semibold", "Segoe UI Variable Text Semibold"],
+    ["seguivar-0-i9", 700, 5, 1, 2, "Segoe-UI-Variable-Text-Bold", "Segoe UI Variable Text Bold"]
+   ]
+  ],
+  [
+   "SimSun",
+   [["simsun-0", 400, 5, 0, 0], ["simsun-0", 400, 5, 1, 2], ["simsun-0", 700, 5, 0, 1], ["simsun-0", 700, 5, 1, 3]]
+  ],
+  [
+   "SimSun-ExtB",
+   [["simsunb-0", 400, 5, 0, 0], ["simsunb-0", 400, 5, 1, 2], ["simsunb-0", 700, 5, 0, 1], ["simsunb-0", 700, 5, 1, 3]]
+  ],
+  [
+   "SimSun-ExtG",
+   [
+    ["simsunextg-0", 400, 5, 0, 0],
+    ["simsunextg-0", 400, 5, 1, 2],
+    ["simsunextg-0", 700, 5, 0, 1],
+    ["simsunextg-0", 700, 5, 1, 3]
+   ]
+  ],
+  [
+   "Sitka Banner",
+   [
+    ["sitkavf-0-i15", 400, 5, 0, 0, "Sitka-Banner", "Sitka Banner"],
+    ["sitkavf-italic-0-i15", 400, 5, 2, 0, "Sitka-Banner-Italic", "Sitka Banner Italic"],
+    ["sitkavf-0-i16", 600, 5, 0, 0, "Sitka-Banner-Semibold", "Sitka Banner Semibold"],
+    ["sitkavf-italic-0-i16", 600, 5, 2, 0, "Sitka-Banner-Semibold-Italic", "Sitka Banner Semibold Italic"],
+    ["sitkavf-0-i17", 700, 5, 0, 0, "Sitka-Banner-Bold", "Sitka Banner Bold"],
+    ["sitkavf-italic-0-i17", 700, 5, 2, 0, "Sitka-Banner-Bold-Italic", "Sitka Banner Bold Italic"],
+    ["sitkavf-0-i15", 400, 5, 1, 2, "Sitka-Banner", "Sitka Banner"],
+    ["sitkavf-0-i16", 600, 5, 1, 2, "Sitka-Banner-Semibold", "Sitka Banner Semibold"],
+    ["sitkavf-0-i17", 700, 5, 1, 2, "Sitka-Banner-Bold", "Sitka Banner Bold"]
+   ]
+  ],
+  [
+   "Sitka Display",
+   [
+    ["sitkavf-0-i12", 400, 5, 0, 0, "Sitka-Display", "Sitka Display"],
+    ["sitkavf-italic-0-i12", 400, 5, 2, 0, "Sitka-Display-Italic", "Sitka Display Italic"],
+    ["sitkavf-0-i13", 600, 5, 0, 0, "Sitka-Display-Semibold", "Sitka Display Semibold"],
+    ["sitkavf-italic-0-i13", 600, 5, 2, 0, "Sitka-Display-Semibold-Italic", "Sitka Display Semibold Italic"],
+    ["sitkavf-0-i14", 700, 5, 0, 0, "Sitka-Display-Bold", "Sitka Display Bold"],
+    ["sitkavf-italic-0-i14", 700, 5, 2, 0, "Sitka-Display-Bold-Italic", "Sitka Display Bold Italic"],
+    ["sitkavf-0-i12", 400, 5, 1, 2, "Sitka-Display", "Sitka Display"],
+    ["sitkavf-0-i13", 600, 5, 1, 2, "Sitka-Display-Semibold", "Sitka Display Semibold"],
+    ["sitkavf-0-i14", 700, 5, 1, 2, "Sitka-Display-Bold", "Sitka Display Bold"]
+   ]
+  ],
+  [
+   "Sitka Heading",
+   [
+    ["sitkavf-0-i9", 400, 5, 0, 0, "Sitka-Heading", "Sitka Heading"],
+    ["sitkavf-italic-0-i9", 400, 5, 2, 0, "Sitka-Heading-Italic", "Sitka Heading Italic"],
+    ["sitkavf-0-i10", 600, 5, 0, 0, "Sitka-Heading-Semibold", "Sitka Heading Semibold"],
+    ["sitkavf-italic-0-i10", 600, 5, 2, 0, "Sitka-Heading-Semibold-Italic", "Sitka Heading Semibold Italic"],
+    ["sitkavf-0-i11", 700, 5, 0, 0, "Sitka-Heading-Bold", "Sitka Heading Bold"],
+    ["sitkavf-italic-0-i11", 700, 5, 2, 0, "Sitka-Heading-Bold-Italic", "Sitka Heading Bold Italic"],
+    ["sitkavf-0-i9", 400, 5, 1, 2, "Sitka-Heading", "Sitka Heading"],
+    ["sitkavf-0-i10", 600, 5, 1, 2, "Sitka-Heading-Semibold", "Sitka Heading Semibold"],
+    ["sitkavf-0-i11", 700, 5, 1, 2, "Sitka-Heading-Bold", "Sitka Heading Bold"]
+   ]
+  ],
+  [
+   "Sitka Small",
+   [
+    ["sitkavf-0-i0", 400, 5, 0, 0, "Sitka-Small", "Sitka Small"],
+    ["sitkavf-italic-0-i0", 400, 5, 2, 0, "Sitka-Small-Italic", "Sitka Small Italic"],
+    ["sitkavf-0-i1", 600, 5, 0, 0, "Sitka-Small-Semibold", "Sitka Small Semibold"],
+    ["sitkavf-italic-0-i1", 600, 5, 2, 0, "Sitka-Small-Semibold-Italic", "Sitka Small Semibold Italic"],
+    ["sitkavf-0-i2", 700, 5, 0, 0, "Sitka-Small-Bold", "Sitka Small Bold"],
+    ["sitkavf-italic-0-i2", 700, 5, 2, 0, "Sitka-Small-Bold-Italic", "Sitka Small Bold Italic"],
+    ["sitkavf-0-i0", 400, 5, 1, 2, "Sitka-Small", "Sitka Small"],
+    ["sitkavf-0-i1", 600, 5, 1, 2, "Sitka-Small-Semibold", "Sitka Small Semibold"],
+    ["sitkavf-0-i2", 700, 5, 1, 2, "Sitka-Small-Bold", "Sitka Small Bold"]
+   ]
+  ],
+  [
+   "Sitka Subheading",
+   [
+    ["sitkavf-0-i6", 400, 5, 0, 0, "Sitka-Subheading", "Sitka Subheading"],
+    ["sitkavf-italic-0-i6", 400, 5, 2, 0, "Sitka-Subheading-Italic", "Sitka Subheading Italic"],
+    ["sitkavf-0-i7", 600, 5, 0, 0, "Sitka-Subheading-Semibold", "Sitka Subheading Semibold"],
+    ["sitkavf-italic-0-i7", 600, 5, 2, 0, "Sitka-Subheading-Semibold-Italic", "Sitka Subheading Semibold Italic"],
+    ["sitkavf-0-i8", 700, 5, 0, 0, "Sitka-Subheading-Bold", "Sitka Subheading Bold"],
+    ["sitkavf-italic-0-i8", 700, 5, 2, 0, "Sitka-Subheading-Bold-Italic", "Sitka Subheading Bold Italic"],
+    ["sitkavf-0-i6", 400, 5, 1, 2, "Sitka-Subheading", "Sitka Subheading"],
+    ["sitkavf-0-i7", 600, 5, 1, 2, "Sitka-Subheading-Semibold", "Sitka Subheading Semibold"],
+    ["sitkavf-0-i8", 700, 5, 1, 2, "Sitka-Subheading-Bold", "Sitka Subheading Bold"]
+   ]
+  ],
+  [
+   "Sitka Text",
+   [
+    ["sitkavf-0-i3", 400, 5, 0, 0, "Sitka-Text", "Sitka Text"],
+    ["sitkavf-italic-0-i3", 400, 5, 2, 0, "Sitka-Text-Italic", "Sitka Text Italic"],
+    ["sitkavf-0-i4", 600, 5, 0, 0, "Sitka-Text-Semibold", "Sitka Text Semibold"],
+    ["sitkavf-italic-0-i4", 600, 5, 2, 0, "Sitka-Text-Semibold-Italic", "Sitka Text Semibold Italic"],
+    ["sitkavf-0-i5", 700, 5, 0, 0, "Sitka-Text-Bold", "Sitka Text Bold"],
+    ["sitkavf-italic-0-i5", 700, 5, 2, 0, "Sitka-Text-Bold-Italic", "Sitka Text Bold Italic"],
+    ["sitkavf-0-i3", 400, 5, 1, 2, "Sitka-Text", "Sitka Text"],
+    ["sitkavf-0-i4", 600, 5, 1, 2, "Sitka-Text-Semibold", "Sitka Text Semibold"],
+    ["sitkavf-0-i5", 700, 5, 1, 2, "Sitka-Text-Bold", "Sitka Text Bold"]
+   ]
+  ],
+  [
+   "Sylfaen",
+   [["sylfaen-0", 400, 5, 0, 0], ["sylfaen-0", 400, 5, 1, 2], ["sylfaen-0", 700, 5, 0, 1], ["sylfaen-0", 700, 5, 1, 3]]
+  ],
+  [
+   "Symbol",
+   [["symbol-0", 400, 5, 0, 0], ["symbol-0", 400, 5, 1, 2], ["symbol-0", 700, 5, 0, 1], ["symbol-0", 700, 5, 1, 3]]
+  ],
+  [
+   "Tahoma",
+   [["tahoma-0", 400, 5, 0, 0], ["tahomabd-0", 700, 5, 0, 0], ["tahoma-0", 400, 5, 1, 2], ["tahomabd-0", 700, 5, 1, 2]]
+  ],
+  [
+   "Times New Roman",
+   [
+    ["times-0", 400, 5, 0, 0],
+    ["timesi-0", 400, 5, 2, 0],
+    ["timesbd-0", 700, 5, 0, 0],
+    ["timesbi-0", 700, 5, 2, 0],
+    ["times-0", 400, 5, 1, 2],
+    ["timesbd-0", 700, 5, 1, 2]
+   ]
+  ],
+  [
+   "Trebuchet MS",
+   [
+    ["trebuc-0", 400, 5, 0, 0],
+    ["trebucit-0", 400, 5, 2, 0],
+    ["trebucbd-0", 700, 5, 0, 0],
+    ["trebucbi-0", 700, 5, 2, 0],
+    ["trebuc-0", 400, 5, 1, 2],
+    ["trebucbd-0", 700, 5, 1, 2]
+   ]
+  ],
+  [
+   "Verdana",
+   [
+    ["verdana-0", 400, 5, 0, 0],
+    ["verdanai-0", 400, 5, 2, 0],
+    ["verdanab-0", 700, 5, 0, 0],
+    ["verdanaz-0", 700, 5, 2, 0],
+    ["verdana-0", 400, 5, 1, 2],
+    ["verdanab-0", 700, 5, 1, 2]
+   ]
+  ],
+  [
+   "Webdings",
+   [
+    ["webdings-0", 400, 5, 0, 0],
+    ["webdings-0", 400, 5, 1, 2],
+    ["webdings-0", 700, 5, 0, 1],
+    ["webdings-0", 700, 5, 1, 3]
+   ]
+  ],
+  [
+   "Wingdings",
+   [
+    ["wingding-0", 400, 5, 0, 0],
+    ["wingding-0", 400, 5, 1, 2],
+    ["wingding-0", 700, 5, 0, 1],
+    ["wingding-0", 700, 5, 1, 3]
+   ]
+  ],
+  [
+   "Yu Gothic",
+   [
+    ["yugothl-0", 300, 5, 0, 0],
+    ["yugothr-0", 400, 5, 0, 0],
+    ["yugothm-0", 500, 5, 0, 0],
+    ["yugothb-0", 700, 5, 0, 0],
+    ["yugothl-0", 300, 5, 1, 2],
+    ["yugothr-0", 400, 5, 1, 2],
+    ["yugothm-0", 500, 5, 1, 2],
+    ["yugothb-0", 700, 5, 1, 2]
+   ]
+  ],
+  [
+   "Yu Gothic UI",
+   [
+    ["yugothl-1", 300, 5, 0, 0],
+    ["yugothr-1", 350, 5, 0, 0],
+    ["yugothm-1", 400, 5, 0, 0],
+    ["yugothb-2", 600, 5, 0, 0],
+    ["yugothb-1", 700, 5, 0, 0],
+    ["yugothl-1", 300, 5, 1, 2],
+    ["yugothr-1", 350, 5, 1, 2],
+    ["yugothm-1", 400, 5, 1, 2],
+    ["yugothb-2", 600, 5, 1, 2],
+    ["yugothb-1", 700, 5, 1, 2]
+   ]
+  ]
+ ]
+}

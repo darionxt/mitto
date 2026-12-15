@@ -1,5 +1,11 @@
 {
- "names": {"family": "Segoe Script", "style": "Bold", "full": "Segoe Script Bold", "postscript": "SegoeScript-Bold"},
+ "names": {
+  "family": "Segoe Script",
+  "style": "Bold",
+  "full": "Segoe Script Bold",
+  "postscript": "SegoeScript-Bold",
+  "other_full_names": ["Segoe Script Fet", "Segoe Script Fett", "Segoe Script Félkövér", "Segoe Script Gras", "Segoe Script Grassetto", "Segoe Script Halvfet", "Segoe Script Kalın", "Segoe Script Krepko", "Segoe Script Lihavoitu", "Segoe Script Lodia", "Segoe Script Negreta", "Segoe Script Negrita", "Segoe Script Negrito", "Segoe Script Pogrubiony", "Segoe Script Tučné", "Segoe Script Vet", "Segoe Script fed", "Segoe Script tučné", "Segoe Script Έντονα", "Segoe Script Полужирный"]
+ },
  "revision": 5.03,
  "metrics": {
   "units_per_em": 2048,
@@ -138,6 +144,7 @@
   [9834, [1350]],
   [64257, [1493, 1659]]
  ],
+ "missing": 1024,
  "kerning": {
   "scripts": {"cyrl": [3], "grek": [2], "latn": [0, 1]},
   "lookups": {

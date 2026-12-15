@@ -49,8 +49,8 @@ dev = [
     "ruff>=0.8",
     "websockets>=17.4",
 ]
-# What tools/fonts reads Windows' fonts and drives Chrome with, on the Windows machine of the release routine, and
-# nowhere else: CI does not install it. See docs/releasing.md.
+# What tools/fonts reads Windows' fonts and drives Chrome with, on the Windows machine of the release routine. In CI one
+# Python job installs it, for the tests of tools/fonts. See docs/releasing.md.
 fonts = [
     "fonttools==4.69.1",
     "websockets>=17.4",

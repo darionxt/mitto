@@ -160,10 +160,12 @@ class Characters:
             if kind == "value":
                 name, short, long, *_ = rest.split(";")
                 self._long[name, short] = long
-            elif kind in ("block", "cp"):
+            elif kind in ("block", "cp", "unassigned"):
                 where, *entries = rest.split(";")
                 first, _, last = where.partition("..")
-                found = (int(first, 16), int(last or first, 16), dict(_property(entry) for entry in entries))
+                # What is not assigned has nothing of its block but the block itself.
+                values = dict(_property(entry) for entry in entries) | ({"sc": "Zzzz"} if kind == "unassigned" else {})
+                found = (int(first, 16), int(last or first, 16), values)
                 (self._blocks if kind == "block" else self._ranges).append(found)
         self._starts = {id(table): [first for first, _, _ in table] for table in (self._blocks, self._ranges)}
 

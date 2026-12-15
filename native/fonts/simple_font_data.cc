@@ -1,0 +1,102 @@
+// Copyright (C) 2005, 2008, 2010 Apple Inc. All rights reserved.
+// Copyright (C) 2006 Alexey Proskuryakov
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+//
+// 1.  Redistributions of source code must retain the above copyright
+//     notice, this list of conditions and the following disclaimer.
+// 2.  Redistributions in binary form must reproduce the above copyright
+//     notice, this list of conditions and the following disclaimer in the
+//     documentation and/or other materials provided with the distribution.
+// 3.  Neither the name of Apple Computer, Inc. ("Apple") nor the names of
+//     its contributors may be used to endorse or promote products derived
+//     from this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE AND ITS CONTRIBUTORS "AS IS" AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+// WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+// DISCLAIMED. IN NO EVENT SHALL APPLE OR ITS CONTRIBUTORS BE LIABLE FOR ANY
+// DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+// (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+// LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+// ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
+// THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Upstream: third_party/blink/renderer/platform/fonts/simple_font_data.cc
+// Upstream: third_party/blink/renderer/platform/fonts/font_metrics.cc
+
+#include "mitto/fonts/simple_font_data.h"
+
+#include <cmath>
+
+namespace mitto::fonts {
+
+namespace {
+
+// SkScalarRoundToScalar().
+float RoundToScalar(float value) {
+  return std::floor(value + 0.5f);
+}
+
+}  // namespace
+
+SimpleFontData::SimpleFontData(const FontTable& table,
+                               const FontKey& key,
+                               bool subpixel_ascent_descent)
+    : platform_data_(table, key), han_kerning_data_(platform_data_.face()) {
+  if (platform_data_.size() == 0) {
+    return;
+  }
+
+  const PlatformMetrics metrics = platform_data_.GetMetrics();
+  if (subpixel_ascent_descent &&
+      (metrics.ascent < 3 || metrics.ascent + metrics.descent < 2)) {
+    // For tiny fonts, the rounding of fAscent and fDescent results in equal
+    // baseline for different types of text baselines (crbug.com/338908).
+    metrics_.ascent = metrics.ascent;
+    metrics_.descent = metrics.descent;
+  } else {
+    metrics_.ascent = RoundToScalar(metrics.ascent);
+    metrics_.descent = RoundToScalar(metrics.descent);
+  }
+  metrics_.cap_height = metrics.cap_height;
+  metrics_.has_x_height = metrics.x_height != 0;
+  metrics_.x_height = metrics_.has_x_height
+                          ? metrics.x_height
+                          // Best guess from Windows font metrics.
+                          : static_cast<float>(metrics_.ascent * 0.56);
+  metrics_.line_gap = metrics.leading;
+  metrics_.line_spacing =
+      static_cast<float>(lroundf(metrics_.ascent) + lroundf(metrics_.descent) +
+                         lroundf(metrics_.line_gap));
+
+  max_char_width_ = RoundToScalar(metrics.max_char_width);
+  if (max_char_width_ < 1) {
+    max_char_width_ = metrics_.ascent * 2;
+  }
+  avg_char_width_ = WidthForCharacter('x').value_or(metrics_.x_height);
+  space_width_ = WidthForCharacter(' ').value_or(0);
+}
+
+SimpleFontData::~SimpleFontData() = default;
+
+bool SimpleFontData::HasCharacter(uint32_t character) const {
+  return platform_data_.face().GlyphForCharacter(character).has_value();
+}
+
+std::optional<float> SimpleFontData::WidthForCharacter(
+    uint32_t character) const {
+  const FontFace& face = platform_data_.face();
+  const std::optional<Glyph> glyph = face.GlyphForCharacter(character);
+  if (!glyph) {
+    return std::nullopt;
+  }
+  return platform_data_.GetAdvance(
+             {.glyph = *glyph, .advance = face.GetAdvance(*glyph)}) /
+         65536.0f;
+}
+
+}  // namespace mitto::fonts

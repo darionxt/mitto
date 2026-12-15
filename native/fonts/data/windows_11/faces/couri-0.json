@@ -1,5 +1,11 @@
 {
- "names": {"family": "Courier New", "style": "Italic", "full": "Courier New Italic", "postscript": "CourierNewPS-ItalicMT"},
+ "names": {
+  "family": "Courier New",
+  "style": "Italic",
+  "full": "Courier New Italic",
+  "postscript": "CourierNewPS-ItalicMT",
+  "other_full_names": ["Courier New Corsivo", "Courier New Cursief", "Courier New Cursiva", "Courier New Dőlt", "Courier New Etzana", "Courier New Italique", "Courier New Itálico", "Courier New Kursiv", "Courier New Kursivoitu", "Courier New Kursywa", "Courier New Kurzíva", "Courier New Poševno", "Courier New kursiv", "Courier New kurzíva", "Courier New nghiêng", "Courier New İtalik", "Courier New Πλάγια", "Courier New Курсив"]
+ },
  "revision": 6.95,
  "metrics": {
   "units_per_em": 2048,
@@ -148,6 +154,7 @@
   [65056, 4, 1229],
   [65532, [1229]]
  ],
+ "missing": 1229,
  "marks": [
   732,
   [768, 769],

@@ -1,5 +1,12 @@
 {
- "names": {"family": "PMingLiU-ExtB", "style": "Regular", "full": "PMingLiU-ExtB", "postscript": "PMingLiU-ExtB"},
+ "names": {
+  "family": "PMingLiU-ExtB",
+  "style": "Regular",
+  "full": "PMingLiU-ExtB",
+  "postscript": "PMingLiU-ExtB",
+  "other_families": ["新細明體-ExtB"],
+  "other_full_names": ["新細明體-ExtB"]
+ },
  "revision": 7.1,
  "metrics": {
   "units_per_em": 1024,
@@ -82,6 +89,7 @@
   [195004, [1024]],
   [195028, [1024]]
  ],
+ "missing": 1024,
  "vertical": {
   "ascent": 512,
   "descent": -512,

@@ -3,7 +3,8 @@
   "family": "Courier New",
   "style": "Bold Italic",
   "full": "Courier New Bold Italic",
-  "postscript": "CourierNewPS-BoldItalicMT"
+  "postscript": "CourierNewPS-BoldItalicMT",
+  "other_full_names": ["Courier New Fet Kursiv", "Courier New Fett Kursiv", "Courier New Félkövér dőlt", "Courier New Gras Italique", "Courier New Grassetto Corsivo", "Courier New Halvfet Kursiv", "Courier New Kalın İtalik", "Courier New Krepko poševno", "Courier New Lihavoitu Kursivoi", "Courier New Lodi etzana", "Courier New Negreta cursiva", "Courier New Negrita Cursiva", "Courier New Negrito Itálico", "Courier New Pogrubiona kursywa", "Courier New Tučná kurzíva", "Courier New Vet Cursief", "Courier New fed kursiv", "Courier New tučné kurzíva", "Courier New đậm nghiêng", "Courier New Έντονα Πλάγια", "Courier New Полужирный Курсив"]
  },
  "revision": 6.95,
  "metrics": {
@@ -153,6 +154,7 @@
   [65056, 4, 1229],
   [65532, [1229]]
  ],
+ "missing": 1229,
  "marks": [
   775,
   [790, 793],

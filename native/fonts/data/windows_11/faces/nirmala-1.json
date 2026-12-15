@@ -1,5 +1,11 @@
 {
- "names": {"family": "Nirmala UI", "style": "Bold", "full": "Nirmala UI Bold", "postscript": "NirmalaUI-Bold"},
+ "names": {
+  "family": "Nirmala UI",
+  "style": "Bold",
+  "full": "Nirmala UI Bold",
+  "postscript": "NirmalaUI-Bold",
+  "other_full_names": ["Nirmala UI Fet", "Nirmala UI Fett", "Nirmala UI Félkövér", "Nirmala UI Gras", "Nirmala UI Grassetto", "Nirmala UI Halvfet", "Nirmala UI Kalın", "Nirmala UI Krepko", "Nirmala UI Lihavoitu", "Nirmala UI Lodia", "Nirmala UI Negreta", "Nirmala UI Negrita", "Nirmala UI Negrito", "Nirmala UI Pogrubiony", "Nirmala UI Tučné", "Nirmala UI Vet", "Nirmala UI fed", "Nirmala UI tučné", "Nirmala UI Έντονα", "Nirmala UI Полужирный"]
+ },
  "revision": 1.46,
  "metrics": {
   "units_per_em": 2048,
@@ -294,6 +300,7 @@
    [2052, 2390, 2604, 2426, 3256, 2181, 2153, 2420, 3424, 3175, 2473, 2308, 3317, 2491, 2648, 4375, 2323, 2348, 3661, 2912]
   ]
  ],
+ "missing": 1322,
  "marks": [
   [2304, 2307],
   2362,

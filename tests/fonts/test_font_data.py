@@ -6,6 +6,7 @@ describes.
 
 import bisect
 import json
+import re
 import struct
 from collections.abc import Sequence
 from functools import cache
@@ -17,6 +18,7 @@ import pytest
 from native.fonts import make_font_data
 from tools.fonts.cases import CLAIMED_FAMILIES
 from tools.fonts.compact import characters, unfold_advances
+from tools.fonts.names import is_name
 
 DATA = Path(__file__).parents[2] / "native/fonts/data"
 VERSIONS = sorted(path.name for path in DATA.iterdir())
@@ -27,7 +29,7 @@ type Pair = tuple[int, int] | None
 class Reader:
     def __init__(self, table: bytes) -> None:
         self.table = table
-        magic, version, *self.lists = struct.unpack_from("<11I", table)
+        magic, version, *self.lists = struct.unpack_from("<19I", table)
         assert (magic, version) == (make_font_data.MAGIC, make_font_data.VERSION)
 
     def rows(self, place: Sequence[int], width: int, form: str = "I") -> list[tuple[int, ...]]:
@@ -133,11 +135,83 @@ def test_the_data_is_of_the_families_that_the_machine_claims(version: str) -> No
 
 
 @pytest.mark.parametrize("version", VERSIONS)
-def test_every_name_in_the_data_is_in_us_english(version: str) -> None:
-    """A font has its names in other languages too, and Windows gives them in its own language."""
-    others = [p.name for p in (DATA / version).rglob("*.json") if not p.read_text(encoding="utf-8").isascii()]
+def test_only_the_names_of_families_and_fonts_are_in_other_languages(version: str) -> None:
+    """Windows gives a font's names in its own language, so the data has the fonts' own, of every language alike."""
+    others = {
+        path.stem: path.read_text(encoding="utf-8")
+        for path in (DATA / version).rglob("*.json")
+        if not path.read_text(encoding="utf-8").isascii()
+    }
 
-    assert others == []
+    for key, text in others.items():
+        names = _data(version).faces[key]["names"]
+        kept = [texts for name, texts in names.items() if name.startswith("other_")]
+        for texts in kept:
+            assert texts == sorted(set(texts)), key
+            assert all(is_name(name) for name in texts), key
+        for name in {name for texts in kept for name in texts}:
+            text = text.replace(f'"{name}"', "")
+        assert text.isascii(), key
+
+
+@pytest.mark.parametrize("version", VERSIONS)
+def test_the_table_has_the_families(version: str) -> None:
+    data, reader = _data(version), _reader(version)
+    keys = list(data.faces)
+    fonts = reader.rows(reader.lists[6:8], 6)
+
+    families = [
+        [reader.text(name), [[keys[face], *numbers] for face, *numbers, _ in fonts[first : first + count]]]
+        for name, first, count in reader.rows(reader.lists[4:6], 3)
+    ]
+    assert families == [[name, [entry[:5] for entry in entries]] for name, entries in data.families]
+    assert {keys.index(entry[0]) for _, entries in data.families for entry in entries} | {
+        place for place, key in enumerate(keys) if "variation" in data.faces[key]
+    } == set(range(len(keys)))
+
+
+@pytest.mark.parametrize("version", VERSIONS)
+def test_the_table_finds_families_and_fonts_by_name(version: str) -> None:
+    data, reader = _data(version), _reader(version)
+    fonts = reader.rows(reader.lists[6:8], 6)
+
+    of_family = [(reader.text(name) or "", place) for name, place in reader.rows(reader.lists[8:10], 2)]
+    of_font = [(reader.text(name) or "", place) for name, place in reader.rows(reader.lists[10:12], 2)]
+    for names in (of_family, of_font):
+        assert names == sorted(names, key=lambda row: row[0].encode())
+        assert all(make_font_data.folded(name) == name for name, _ in names)
+
+    folded = make_font_data.folded
+    family_of = {
+        data.faces[key].get("names", {}).get("postscript"): place
+        for place, (_, entries) in enumerate(data.families)
+        for key, *_ in entries
+    }
+    expected = {folded(name): place for place, (name, _) in enumerate(data.families)}
+    local: dict[str, str] = {}
+    for key, numbers in data.faces.items():
+        if "names" not in numbers or "variation" in numbers:
+            continue
+        names = numbers["names"]
+        typographic = "typographic_" if "typographic_family" in names else ""
+        for name in names.get(f"other_{typographic}families", []):
+            expected[folded(name)] = family_of[names["postscript"]]
+        for name in ("full", "postscript"):
+            local |= {folded(text): key for text in (names[name], *names.get(_OTHERS[name], []))}
+    assert dict(of_family) == expected
+    assert dict(of_family)["\uff4d\uff53 ゴシック"] == dict(of_family)["ms gothic"]
+
+    keys = list(data.faces)
+    found = {name: keys[fonts[place][0]] for name, place in of_font}
+    # The others are those of variable fonts' instances, which have none in their files.
+    assert {name: key for name, key in found.items() if name in local} == local
+    assert all("coordinates" in data.faces[key] for name, key in found.items() if name not in local)
+    assert found["arial fett"] == "arialbd-0"
+    assert data.faces[found["bahnschrift semibold condensed"]]["coordinates"] == {"wght": 600.0, "wdth": 75.0}
+
+
+# A font's names in other languages, by what the English one is.
+_OTHERS = {"full": "other_full_names", "postscript": "other_postscript_names"}
 
 
 @pytest.mark.parametrize("version", VERSIONS)
@@ -171,6 +245,7 @@ def test_the_table_has_the_faces_numbers(version: str) -> None:
         assert reader.text(found["typographic_family"]) == of_face["names"].get("typographic_family"), key
         assert (found["ascent"], found["descent"], found["line_gap"]) == tuple(metrics["hhea"]), key
         assert found["units_per_em"] == metrics["units_per_em"], key
+        assert bool(found["bitmaps"]) == numbers.get("bitmaps", False), key
         assert found["weight"] == metrics["os2"]["weight"], key
         assert found["x_height"] == metrics["os2"]["x_height"], key
         assert found["cap_height"] == metrics["os2"]["cap_height"], key
@@ -196,6 +271,16 @@ def _pairs_of(lookup: dict[str, Any]) -> list[tuple[int, int, Pair]]:
             other = second_values[column] if column < len(second_values) else 0
             out.append((first[row], character, None if value is None else (value, other)))
     return out
+
+
+def test_the_page_reads_a_face_s_numbers_in_the_order_that_the_script_writes_them() -> None:
+    header = (DATA.parent / "font_table.h").read_text(encoding="utf-8")
+    body = re.search(r"struct FaceNumbers \{(.*?)\n\};", header, re.DOTALL)
+    assert body is not None
+    fields: list[str] = []
+    for kind, name in re.findall(r"^  (\w+) (\w+);$", body[1], re.MULTILINE):
+        fields += [name, f"{name}_length"] if kind == "TableList" else [name]
+    assert tuple(fields) == make_font_data.FACE
 
 
 @pytest.mark.parametrize("version", VERSIONS)
@@ -254,7 +339,9 @@ def test_the_table_has_the_faces_substitutions(version: str) -> None:
 def test_the_table_has_the_rest(version: str) -> None:
     data, reader = _data(version), _reader(version)
     keys = list(data.faces)
-    files, fallback, sequences, emoji_face = reader.lists[2:4], reader.lists[4:6], reader.lists[6:8], reader.lists[8]
+    files, fallback = reader.lists[2:4], reader.lists[12:14]
+    sequences, emoji_face = reader.lists[14:16], reader.lists[16]
+    fonts = reader.rows(reader.lists[6:8], 6)
 
     by_hash = {
         reader.table[at : at + 32].hex(): (size, [keys[place] for place in reader.numbers(places, count)])
@@ -263,7 +350,8 @@ def test_the_table_has_the_rest(version: str) -> None:
     assert list(by_hash) == sorted(by_hash)
     assert by_hash == {entry["sha256"]: (entry["size"], entry["faces"]) for entry in data.list["files"]}
     ranges = [
-        [first, last, data.faces[keys[place]]["names"]["postscript"]] for first, last, place in reader.rows(fallback, 3)
+        [first, last, data.faces[keys[fonts[place][0]]]["names"]["postscript"]]
+        for first, last, place in reader.rows(fallback, 3)
     ]
     assert ranges == data.fallback
     assert ranges == sorted(ranges)

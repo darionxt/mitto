@@ -8,7 +8,7 @@ import pytest
 
 pytest.importorskip("fontTools")
 
-from tools.fonts.collect import Options, check_inputs, collect
+from tools.fonts.collect import SECTIONS, Machine, Options, check_inputs, chrome_sections, collect
 from tools.fonts.files import unfinished, write_json
 
 
@@ -86,3 +86,38 @@ def test_a_section_runs_alone(options: Options) -> None:
     collect(replace(options, sections=frozenset({"system"})))
 
     assert {path.name for path in options.out.iterdir()} == {"inputs.json", "system.json"}
+
+
+def test_a_section_of_no_such_name_is_refused_before_anything_is_written(options: Options) -> None:
+    with pytest.raises(ValueError, match="no section is named fallbacks"):
+        collect(replace(options, sections=frozenset({"system", "fallbacks"})))
+
+    assert list(options.out.iterdir()) == []
+
+
+def test_chrome_measures_the_sections_that_are_asked_for(options: Options, tmp_path: Path) -> None:
+    emoji_test = tmp_path / "emoji-test.txt"
+    emoji_test.write_text("# Version: 17.0\n", encoding="utf-8")
+    options = replace(options, emoji_test=emoji_test)
+    machine = Machine({})
+
+    every = chrome_sections(options, machine, 1)
+
+    assert {name.removesuffix("-1") for name in every} | {
+        "system",
+        "inventory",
+        "gdi",
+        "families",
+        "chrome",
+    } == SECTIONS
+    assert chrome_sections(replace(options, sections=frozenset({"chrome"})), machine, 1).keys() == every.keys()
+    asked = replace(options, sections=frozenset({"matching", "fallback"}))
+    assert chrome_sections(asked, machine, 1).keys() == {"matching-1", "fallback-1"}
+    assert chrome_sections(asked, machine, 2) == {}
+
+
+def test_names_in_other_languages_are_asked_for_once() -> None:
+    names = {"1": [[1033, "Mitto"], [1041, "ミット"], [1042, "미토"]], "16": [[1041, "ミット"]]}
+    machine = Machine({"b-0": {"names": names}, "a-0": {"names": {"1": [[1033, "Mitto Two"], [1041, "Mitto"]]}}})
+
+    assert machine.other_names(1, 16) == {"ミット": "b-0", "미토": "b-0"}

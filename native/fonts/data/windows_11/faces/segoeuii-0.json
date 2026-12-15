@@ -1,5 +1,11 @@
 {
- "names": {"family": "Segoe UI", "style": "Italic", "full": "Segoe UI Italic", "postscript": "SegoeUI-Italic"},
+ "names": {
+  "family": "Segoe UI",
+  "style": "Italic",
+  "full": "Segoe UI Italic",
+  "postscript": "SegoeUI-Italic",
+  "other_full_names": ["Segoe UI Corsivo", "Segoe UI Cursief", "Segoe UI Cursiva", "Segoe UI Dőlt", "Segoe UI Etzana", "Segoe UI Italique", "Segoe UI Itálico", "Segoe UI Kursiv", "Segoe UI Kursivoitu", "Segoe UI Kursywa", "Segoe UI Kurzíva", "Segoe UI Nghiêng", "Segoe UI Poševno", "Segoe UI İtalik", "Segoe UI Πλάγια", "Segoe UI Курсив"]
+ },
  "revision": 5.72,
  "metrics": {
   "units_per_em": 2048,
@@ -266,6 +272,7 @@
   [65279, [0]],
   [65533, [1900]]
  ],
+ "missing": 1322,
  "marks": [734, [768, 855], [857, 879], [1155, 1158], [1160, 1161], [7616, 7626], [7678, 7679], [65056, 65059], 1114112, 1114157],
  "kerning": {
   "table": [

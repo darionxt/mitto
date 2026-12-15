@@ -30,6 +30,7 @@ function styled(element, font) {
   element.style.fontSize = font.size + 'px';
   if (font.weight) element.style.fontWeight = String(font.weight);
   if (font.style) element.style.fontStyle = font.style;
+  if (font.stretch) element.style.fontStretch = font.stretch + '%';
   if (font.lang) element.lang = font.lang;
   return element;
 }
@@ -121,6 +122,25 @@ async function locals(names) {
   return out;
 }
 
+// The width of each case's text at 100 CSS pixels in the font that local() finds by the case's name, in device pixels
+// as `widths` gives them, or null where it finds none: `cases` is a list of [name, text].
+async function localWidths(cases) {
+  const out = [];
+  for (const [name, text] of cases) {
+    const face = new FontFace('local-width', `local("${name.replace(/["\\]/g, '\\$&')}")`);
+    try {
+      await face.load();
+    } catch (e) {
+      out.push(null);
+      continue;
+    }
+    document.fonts.add(face);
+    out.push(widths([[{family: 'local-width', size: 100}, text]])[0]);
+    document.fonts.delete(face);
+  }
+  return out;
+}
+
 // Whether the machine has a font of each name, as document.fonts.check() says once the page adds an unloaded
 // FontFace of that name.
 function installed(names) {
@@ -137,7 +157,7 @@ function installed(names) {
   return out;
 }
 
-window.fontsProbe = {widths, metrics, place, clear, locals, installed};
+window.fontsProbe = {widths, metrics, place, clear, locals, localWidths, installed};
 </script>
 </body>
 </html>

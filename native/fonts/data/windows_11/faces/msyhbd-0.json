@@ -1,5 +1,12 @@
 {
- "names": {"family": "Microsoft YaHei", "style": "Bold", "full": "Microsoft YaHei Bold", "postscript": "MicrosoftYaHei-Bold"},
+ "names": {
+  "family": "Microsoft YaHei",
+  "style": "Bold",
+  "full": "Microsoft YaHei Bold",
+  "postscript": "MicrosoftYaHei-Bold",
+  "other_families": ["微软雅黑"],
+  "other_full_names": ["Microsoft YaHei Fet", "Microsoft YaHei Fett", "Microsoft YaHei Félkövér", "Microsoft YaHei Gras", "Microsoft YaHei Grassetto", "Microsoft YaHei Halvfet", "Microsoft YaHei Kalın", "Microsoft YaHei Krepko", "Microsoft YaHei Lihavoitu", "Microsoft YaHei Lodia", "Microsoft YaHei Negreta", "Microsoft YaHei Negrita", "Microsoft YaHei Negrito", "Microsoft YaHei Pogrubiony", "Microsoft YaHei Tučné", "Microsoft YaHei Vet", "Microsoft YaHei fed", "Microsoft YaHei tučné", "Microsoft YaHei Έντονα", "Microsoft YaHei Полужирный", "微软雅黑 Bold"]
+ },
  "revision": 6.31,
  "metrics": {
   "units_per_em": 2048,
@@ -419,6 +426,7 @@
   [183944, [2048]],
   [183955, [2048]]
  ],
+ "missing": 1428,
  "kerning": {
   "table": [
    {

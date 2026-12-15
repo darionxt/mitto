@@ -1,5 +1,11 @@
 {
- "names": {"family": "Verdana", "style": "Bold", "full": "Verdana Bold", "postscript": "Verdana-Bold"},
+ "names": {
+  "family": "Verdana",
+  "style": "Bold",
+  "full": "Verdana Bold",
+  "postscript": "Verdana-Bold",
+  "other_full_names": ["Verdana Fet", "Verdana Fett", "Verdana Félkövér", "Verdana Gras", "Verdana Grassetto", "Verdana Halvfet", "Verdana Kalın", "Verdana Krepko", "Verdana Lihavoitu", "Verdana Lodia", "Verdana Negreta", "Verdana Negrita", "Verdana Negrito", "Verdana Pogrubiony", "Verdana Tučné", "Verdana Vet", "Verdana fed", "Verdana tučné", "Verdana Έντονα", "Verdana Полужирный"]
+ },
  "revision": 5.33,
  "metrics": {
   "units_per_em": 2048,
@@ -182,5 +188,6 @@
   [64275, [2927, 2927, 2927, 3637, 2927]],
   [65509, [1456, 2311]],
   [65533, [1900]]
- ]
+ ],
+ "missing": 2048
 }

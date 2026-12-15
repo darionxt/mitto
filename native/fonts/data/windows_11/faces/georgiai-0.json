@@ -1,5 +1,11 @@
 {
- "names": {"family": "Georgia", "style": "Italic", "full": "Georgia Italic", "postscript": "Georgia-Italic"},
+ "names": {
+  "family": "Georgia",
+  "style": "Italic",
+  "full": "Georgia Italic",
+  "postscript": "Georgia-Italic",
+  "other_full_names": ["Georgia Corsivo", "Georgia Cursief", "Georgia Cursiva", "Georgia Dőlt", "Georgia Etzana", "Georgia Italique", "Georgia Itálico", "Georgia Kursiv", "Georgia Kursivoitu", "Georgia Kursywa", "Georgia Kurzíva", "Georgia Poševno", "Georgia kursiv", "Georgia kurzíva", "Georgia İtalik", "Georgia Πλάγια", "Georgia Курсив"]
+ },
  "revision": 5.59,
  "metrics": {
   "units_per_em": 2048,
@@ -134,6 +140,7 @@
   [9834, [1024]],
   [64256, [1270, 1195, 1234, 1810, 1810]]
  ],
+ "missing": 2048,
  "kerning": {
   "scripts": {"cyrl": [3], "grek": [3], "latn": [3]},
   "lookups": {

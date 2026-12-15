@@ -1,5 +1,11 @@
 {
- "names": {"family": "Trebuchet MS", "style": "Bold", "full": "Trebuchet MS Bold", "postscript": "TrebuchetMS-Bold"},
+ "names": {
+  "family": "Trebuchet MS",
+  "style": "Bold",
+  "full": "Trebuchet MS Bold",
+  "postscript": "TrebuchetMS-Bold",
+  "other_full_names": ["Trebuchet MS Fet", "Trebuchet MS Fett", "Trebuchet MS Félkövér", "Trebuchet MS Gras", "Trebuchet MS Grassetto", "Trebuchet MS Halvfet", "Trebuchet MS Kalın", "Trebuchet MS Krepko", "Trebuchet MS Lihavoitu", "Trebuchet MS Lodia", "Trebuchet MS Negreta", "Trebuchet MS Negrita", "Trebuchet MS Negrito", "Trebuchet MS Pogrubiony", "Trebuchet MS Tučné", "Trebuchet MS Vet", "Trebuchet MS fed", "Trebuchet MS tučné", "Trebuchet MS Έντονα", "Trebuchet MS Полужирный"]
+ },
  "revision": 5.15,
  "metrics": {
   "units_per_em": 2048,
@@ -136,6 +142,7 @@
   [64262, [1677]],
   [64275, [2423, 2423, 2418, 2428, 2979]]
  ],
+ "missing": 1024,
  "kerning": {
   "scripts": {"cyrl": [0], "grek": [0], "latn": [0]},
   "lookups": {

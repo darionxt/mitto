@@ -1,5 +1,11 @@
 {
- "names": {"family": "Comic Sans MS", "style": "Italic", "full": "Comic Sans MS Italic", "postscript": "ComicSansMS-Italic"},
+ "names": {
+  "family": "Comic Sans MS",
+  "style": "Italic",
+  "full": "Comic Sans MS Italic",
+  "postscript": "ComicSansMS-Italic",
+  "other_full_names": ["Comic Sans MS Corsivo", "Comic Sans MS Cursief", "Comic Sans MS Cursiva", "Comic Sans MS Dőlt", "Comic Sans MS Etzana", "Comic Sans MS Italique", "Comic Sans MS Itálico", "Comic Sans MS Kursiv", "Comic Sans MS Kursivoitu", "Comic Sans MS Kursywa", "Comic Sans MS Kurzíva", "Comic Sans MS Poševno", "Comic Sans MS kursiv", "Comic Sans MS kurzíva", "Comic Sans MS nghiêng", "Comic Sans MS İtalik", "Comic Sans MS Πλάγια", "Comic Sans MS Курсив"]
+ },
  "revision": 5.15,
  "metrics": {
   "units_per_em": 2048,
@@ -144,6 +150,7 @@
   [64257, [1349, 1343]],
   [64275, [2188, 2220, 2195, 2206, 2766]]
  ],
+ "missing": 1024,
  "kerning": {
   "scripts": {"armn": [1], "cyrl": [0], "grek": [0], "latn": [0]},
   "lookups": {

@@ -3,7 +3,8 @@
   "family": "Comic Sans MS",
   "style": "Bold Italic",
   "full": "Comic Sans MS Bold Italic",
-  "postscript": "ComicSansMS-BoldItalic"
+  "postscript": "ComicSansMS-BoldItalic",
+  "other_full_names": ["Comic Sans MS Fet Kursiv", "Comic Sans MS Fett Kursiv", "Comic Sans MS Félkövér dőlt", "Comic Sans MS Gras Italique", "Comic Sans MS Grassetto Corsivo", "Comic Sans MS Halvfet Kursiv", "Comic Sans MS Kalın İtalik", "Comic Sans MS Krepko poševno", "Comic Sans MS Lihavoitu Kursivoi", "Comic Sans MS Lodi etzana", "Comic Sans MS Negreta cursiva", "Comic Sans MS Negrita Cursiva", "Comic Sans MS Negrito Itálico", "Comic Sans MS Pogrubiona kursywa", "Comic Sans MS Tučná kurzíva", "Comic Sans MS Vet Cursief", "Comic Sans MS fed kursiv", "Comic Sans MS nghiêng đậm", "Comic Sans MS tučné kurzíva", "Comic Sans MS Έντονα Πλάγια", "Comic Sans MS Полужирный Курсив"]
  },
  "revision": 5.15,
  "metrics": {
@@ -148,6 +149,7 @@
   [64257, [1349, 1343]],
   [64275, [2188, 2220, 2195, 2206, 2766]]
  ],
+ "missing": 1024,
  "kerning": {
   "scripts": {"armn": [1], "cyrl": [0], "grek": [0], "latn": [0]},
   "lookups": {

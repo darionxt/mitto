@@ -1,5 +1,13 @@
 {
- "names": {"family": "SimSun", "style": "Regular", "full": "SimSun", "postscript": "SimSun"},
+ "names": {
+  "family": "SimSun",
+  "style": "Regular",
+  "full": "SimSun",
+  "postscript": "SimSun",
+  "other_families": ["宋体"],
+  "other_full_names": ["宋体"],
+  "other_postscript_names": ["宋体"]
+ },
  "revision": 5.24,
  "metrics": {
   "units_per_em": 256,
@@ -20,6 +28,7 @@
   },
   "post": {"underline": [-22, 12], "fixed_pitch": false}
  },
+ "bitmaps": true,
  "advances": [
   [32, 96, 128],
   [160, [256, 128, 128, 128, 256, 128, 128, 256, 256]],
@@ -189,6 +198,7 @@
   [65281, 94, 256],
   [65504, 6, 256]
  ],
+ "missing": 256,
  "vertical": {
   "ascent": 220,
   "descent": -37,

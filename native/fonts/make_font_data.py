@@ -20,12 +20,14 @@ from pathlib import Path
 from typing import Any
 
 MAGIC = 0x4D464E54
-VERSION = 1
+VERSION = 2
 
 # A number that STAT does not give, such as the value that a value of an axis is linked to.
 NO_NUMBER = -(2**31)
 # No index, and a script that takes its kerning from the `kern` table.
 NONE = 2**32 - 1
+# The glyph that stands for a character that no font has, as stand_in_shaper.cc numbers it.
+MISSING_GLYPH = 2**32 - 1
 # Beside a segment's length: each of its characters has the one value that stands where the offset of its values would.
 EVEN = 2**31
 # A pair that a lookup whose pairs skip their second glyph does not have.
@@ -36,7 +38,8 @@ FIXED = 65536
 
 INK = ("other", "open", "middle", "close")
 
-type Json = Mapping[str, Any]
+# The build's Python is 3.11, which has no `type` statement.
+Json = Mapping[str, Any]
 
 
 class Table:
@@ -246,9 +249,8 @@ def strikes(table: Table, numbers: Json | None) -> int:
     if numbers is None:
         return 0
     widths = [number for size, rows in numbers["widths"].items() for number in (int(size), *segments(table, rows))]
-    return table.numbers(
-        [*table.list_of(numbers["sizes"]), *table.list_of(widths, 3), *ranges(table, numbers["blank"])], "I"
-    )
+    blank = [*numbers["blank"], *([MISSING_GLYPH] if numbers.get("blank_missing") else [])]
+    return table.numbers([*table.list_of(numbers["sizes"]), *table.list_of(widths, 3), *ranges(table, blank)], "I")
 
 
 def fixed(value: float) -> int:
@@ -315,13 +317,13 @@ def bounded(value: float) -> int:
 # The numbers of a face, in their order, each of 32 bits.
 FACE = (
     *("family", "style", "full", "postscript", "typographic_family", "typographic_style"),
-    *("revision", "of_face", "symbol", "fixed_pitch"),
+    *("revision", "of_face", "symbol", "bitmaps", "fixed_pitch"),
     *("units_per_em", "box_left", "box_bottom", "box_right", "box_top", "mac_style"),
     *("ascent", "descent", "line_gap"),
     *("typo_ascent", "typo_descent", "typo_line_gap", "win_ascent", "win_descent"),
     *("x_height", "cap_height", "average_width", "weight", "width", "selection"),
     *("strikeout_size", "strikeout_position", "underline_position", "underline_thickness"),
-    *("advances", "advances_length", "marks", "marks_length"),
+    *("missing", "advances", "advances_length", "marks", "marks_length"),
     *("kerning", "substitutions", "trim", "vertical", "strikes", "variation"),
 )
 
@@ -337,6 +339,7 @@ def face(table: Table, key: str, numbers: Json, data: "Data") -> dict[str, int]:
         "revision": fixed(of_face["revision"]),
         "of_face": data.place[base],
         "symbol": int(numbers.get("symbol", False)),
+        "bitmaps": int(numbers.get("bitmaps", False)),
         "fixed_pitch": int(post["fixed_pitch"]),
         "units_per_em": metrics["units_per_em"],
         "mac_style": metrics["mac_style"],
@@ -353,6 +356,7 @@ def face(table: Table, key: str, numbers: Json, data: "Data") -> dict[str, int]:
     out |= zip(("win_ascent", "win_descent"), os2["win"], strict=True)
     out |= zip(("strikeout_size", "strikeout_position"), os2["strikeout"], strict=True)
     out |= zip(("underline_position", "underline_thickness"), post["underline"], strict=True)
+    out["missing"] = numbers["missing"]
     out["advances"], out["advances_length"] = segments(table, numbers["advances"])
     out["marks"], out["marks_length"] = ranges(table, numbers.get("marks", []))
     out["kerning"] = kerning(table, numbers.get("kerning"))
@@ -368,12 +372,16 @@ class Data:
     """The text form of a Windows version's numbers."""
 
     def __init__(self, folder: Path) -> None:
+        self.files_read: list[Path] = []
+
         def read(name: str) -> Any:
+            self.files_read.append(folder / name)
             return json.loads((folder / name).read_text(encoding="utf-8"))
 
         self.list: Json = read("list.json")
         self.strikes: Json = read("strikes.json")
         self.emoji: Json = read("emoji.json")
+        self.families: Sequence[tuple[str, Sequence[Sequence[Any]]]] = read("families.json")["families"]
         self.fallback: Sequence[tuple[int, int, str]] = read("fallback.json")["characters"]
         self.faces: dict[str, Json] = {}
         for entry in self.list["files"]:
@@ -386,11 +394,63 @@ class Data:
         self.place = {key: place for place, key in enumerate(self.faces)}
 
 
+def folded(name: str) -> str:
+    """A name as Blink compares family names: each character by Unicode's simple case folding."""
+    return "".join(fold if len(fold := character.casefold()) == 1 else character for character in name)
+
+
+def named(table: Table, names: Mapping[str, int]) -> tuple[int, int]:
+    """[the folded name, what it stands for] each, by the names' bytes in UTF-8."""
+    rows = sorted(names.items(), key=lambda row: row[0].encode())
+    return table.list_of([number for name, place in rows for number in (table.text(name), place)], 2)
+
+
+def families(table: Table, data: Data) -> tuple[list[int], dict[str, int]]:
+    """The lists of families, of their fonts, of the families' names and of the fonts' own, and the place of each
+    static face's font by its PostScript name.
+
+    A family is [its name, its first font, their number], and a font is [its face, weight, stretch, style and
+    simulations, and its family]. CSS finds a family by its name in any language, and `local()` finds a font so, by its
+    PostScript name or else by its full name.
+    """
+    rows: list[int] = []
+    fonts: list[int] = []
+    of_name: dict[str, int] = {}
+    postscripts: dict[str, int] = {}
+    full_names: dict[str, int] = {}
+    places: dict[str, int] = {}
+    for family, (name, entries) in enumerate(data.families):
+        rows += (table.text(name), len(fonts) // 6, len(entries))
+        of_name[folded(name)] = family
+        for key, weight, stretch, style, simulations, *own_names in entries:
+            place = len(fonts) // 6
+            fonts += (data.place[key], weight, stretch, style, simulations, family)
+            if simulations:
+                continue
+            names: Json = data.faces[key].get("names", {})
+            others = names.get("other_typographic_families" if "typographic_family" in names else "other_families", ())
+            of_name |= {folded(other): family for other in others}
+            postscript, full = own_names or (names["postscript"], names["full"])
+            for name in (postscript, *names.get("other_postscript_names", ())):
+                postscripts.setdefault(folded(name), place)
+            for name in (full, *names.get("other_full_names", ())):
+                full_names.setdefault(folded(name), place)
+            places[postscript] = place
+    lists = (
+        table.list_of(rows, 3),
+        table.list_of(fonts, 6),
+        named(table, of_name),
+        named(table, full_names | postscripts),
+    )
+    return [number for entry in lists for number in entry], places
+
+
 def pack(data: Data) -> bytes:
-    """The table. Its head is `MAGIC`, `VERSION`, then the lists of faces, font files, fallback ranges and emoji."""
+    """The table. Its head is `MAGIC`, `VERSION`, then the lists of faces, font files, families, fonts, families' names,
+    fonts' names, fallback ranges and emoji, and the emoji face."""
     table = Table()
     head = [MAGIC, VERSION]
-    table.reserve(len(head) + 4 * 2 + 1)
+    table.reserve(len(head) + 8 * 2 + 1)
     faces = [face(table, key, numbers, data) for key, numbers in data.faces.items()]
     head += table.list_of([numbers[name] for numbers in faces for name in FACE], len(FACE), "i")
     # [offset of the SHA-256, size, offset of the faces' places, their number] each, by the SHA-256.
@@ -403,10 +463,9 @@ def pack(data: Data) -> bytes:
         for entry in sorted(data.list["files"], key=lambda entry: entry["sha256"])
     ]
     head += table.list_of([number for row in files for number in row], 4)
-    # [first, last, the face] each.
-    places = {
-        numbers["names"]["postscript"]: data.place[key] for key, numbers in data.faces.items() if "names" in numbers
-    }
+    lists, places = families(table, data)
+    head += lists
+    # [first, last, the font] each.
     head += table.list_of([n for first, last, name in data.fallback for n in (first, last, places[name])], 3)
     # [offset of the characters, their number, advance] each, by the characters; and the emoji face.
     sequences = sorted(([int(c, 16) for c in text.split()], advance) for text, advance in data.emoji["sequences"])
@@ -418,8 +477,13 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("data", type=Path, help="the folder of a Windows version's numbers")
     parser.add_argument("output", type=Path, help="the binary table to write")
+    parser.add_argument("--depfile", type=Path, help="a file for the files that were read, which GN needs")
     arguments = parser.parse_args()
-    arguments.output.write_bytes(pack(Data(arguments.data)))
+    data = Data(arguments.data)
+    arguments.output.write_bytes(pack(data))
+    if arguments.depfile is not None:
+        read = " ".join(path.as_posix() for path in data.files_read)
+        arguments.depfile.write_text(f"{arguments.output.as_posix()}: {read}\n", encoding="utf-8")
     return 0
 
 

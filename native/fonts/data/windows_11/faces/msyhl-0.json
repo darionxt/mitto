@@ -5,7 +5,11 @@
   "full": "Microsoft YaHei Light",
   "postscript": "MicrosoftYaHeiLight",
   "typographic_family": "Microsoft YaHei",
-  "typographic_style": "Light"
+  "typographic_style": "Light",
+  "other_families": ["微软雅黑 Light"],
+  "other_full_names": ["微软雅黑 Light"],
+  "other_postscript_names": ["微软雅黑 Light"],
+  "other_typographic_families": ["微软雅黑"]
  },
  "revision": 6.25,
  "metrics": {
@@ -426,6 +430,7 @@
   [183944, [2048]],
   [183955, [2048]]
  ],
+ "missing": 1322,
  "marks": [[12441, 12442]],
  "kerning": {
   "table": [

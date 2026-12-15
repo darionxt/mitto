@@ -5,9 +5,11 @@
     faces/*.json        each face's numbers, and each named instance's of a variable face
     gdi.json            DirectWrite's widths of the characters of the fonts with bitmap strikes, at their strike sizes
                         in its GDI mode, and as it makes them bold
+    families.json       DirectWrite's font families, their fonts' weights, stretches and styles, and which font it takes
+                        for others
     chrome/*.json       what Chrome measures: faces used, also by whole runs, fallback, emoji sequences, strike sizes,
-                        names at scale 1;
-                        metrics and runs at every scale
+                        names, also those in other languages, matching, the compatibility ideographs and characters
+                        that no font has at scale 1; metrics and runs at every scale
 
     inputs.json         what the sections were taken from
 
@@ -19,7 +21,7 @@ import json
 import platform
 import sys
 import tempfile
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -35,6 +37,18 @@ _LANGUAGE = "en-US"
 _EMOJI_FAMILY = "Segoe UI Emoji"
 _EMOJI_SIZE = 2048.0
 _ITALIC = 0x1
+
+# The name IDs that families and local() go by.
+_FAMILY, _FULL_NAME, _POSTSCRIPT_NAME, _TYPOGRAPHIC_FAMILY = 1, 4, 6, 16
+
+# What a run can be told to measure. "chrome" stands for all that Chrome measures.
+_CHROME_SECTIONS = frozenset(
+    {
+        "chrome", "browser", "metrics", "check", "faces-used", "texts-used", "names", "other-names", "matching",
+        "compatibility", "missing", "fallback", "fallback-samples", "strikes", "emoji",
+    }
+)  # fmt: skip
+SECTIONS = frozenset({"system", "inventory", "gdi", "families"}) | _CHROME_SECTIONS
 
 
 @dataclass(frozen=True)
@@ -158,6 +172,20 @@ class Machine:
                 if instance["subfamily"] and family:
                     out.add(f"{family} {instance['subfamily']}")
         return sorted(out)
+
+    def other_names(self, *name_ids: int) -> dict[str, str]:
+        """The faces' names of `name_ids` in the languages other than US English, each with the key of its first face.
+
+        A name that a face has in US English too is left out.
+        """
+        english = {text for face in self.faces.values() for i in name_ids if (text := _english(face, i))}
+        out: dict[str, str] = {}
+        for key, face in sorted(self.faces.items()):
+            for name_id in name_ids:
+                for _, text in face["names"].get(str(name_id), []):
+                    if text not in english:
+                        out.setdefault(str(text), key)
+        return out
 
     def covered(self) -> set[int]:
         out: set[int] = set()
@@ -347,6 +375,76 @@ def names(page: DevTools, machine: Machine) -> dict[str, Any]:
     return {"local": page.probe("locals", local), "installed": page.probe("installed", families)}
 
 
+def other_names(page: DevTools, machine: Machine, substitutes: Mapping[str, str]) -> dict[str, Any]:
+    """Whether Chrome finds a font by a name in another language than English or by one that Windows' registry
+    substitutes, and how wide a text then is, beside its width by the English name."""
+    families = machine.other_names(_FAMILY, _TYPOGRAPHIC_FAMILY)
+    # Chrome compares names without regard to case, in every script.
+    families |= {name.lower(): key for name, key in families.items()}
+    rows = [
+        (name, key, _english(machine.faces[key], _FAMILY), strike_text(machine.faces[key]), weight)
+        for name, key in families.items()
+        for weight in (400, 700)
+    ]
+    named = [(_font(name, 100.0, weight), text) for name, _, _, text, weight in rows]
+    english = [(_font(family, 100.0, weight), text) for _, _, family, text, weight in rows]
+    # The registry gives some names with the number of a character set, as in "Arial CE,238".
+    registry = cases.unique([name for whole in substitutes for name in (whole, whole.partition(",")[0])])
+    unique = machine.other_names(_FULL_NAME, _POSTSCRIPT_NAME)
+    texts = {key: strike_text(machine.faces[key]) for key in unique.values()}
+    return {
+        "families": [[name, key, family, weight] for name, key, family, _, weight in rows],
+        "installed": page.probe("installed", list(families)),
+        "fonts": _used(page, named),
+        "widths": chrome.widths_of(page, named),
+        "english_widths": chrome.widths_of(page, english),
+        "substitutes": dict(substitutes),
+        "substitutes_installed": page.probe("installed", registry),
+        "substitutes_fonts": dict(
+            zip(registry, _used(page, [(_font(name, 16.0), _SAMPLE) for name in registry]), strict=True)
+        ),
+        "local": [list(item) for item in unique.items()],
+        "local_widths": page.probe("localWidths", [[name, texts[key]] for name, key in unique.items()]),
+        "local_english_widths": page.probe(
+            "localWidths", [[_english(machine.faces[key], _FULL_NAME), texts[key]] for key in unique.values()]
+        ),
+    }
+
+
+def matching(page: DevTools, machine: Machine) -> dict[str, Any]:
+    """Which face Chrome takes by a family's name with a weight or a width at its end, and at the weights, widths and
+    slants that `faces_used` leaves out."""
+    fonts: list[tuple[str, dict[str, Any]]] = []
+    for family in machine.families():
+        fonts += [
+            (family, _font(f"{family} {suffix}", 16.0, weight))
+            for suffix in cases.FAMILY_SUFFIXES
+            for weight in (400, 700)
+        ]
+        fonts += [
+            (family, _font(family, 16.0, weight, style)) for weight in cases.OTHER_WEIGHTS for style in cases.STYLES
+        ]
+        for weight in (400, 700):
+            fonts += [(family, _font(family, 16.0, weight) | {"stretch": stretch}) for stretch in cases.STRETCHES]
+            fonts += [(family, _font(family, 16.0, weight, slant)) for slant in cases.SLANTS]
+    used = _used(page, [(font, machine.sample_of(family)) for family, font in fonts])
+    return {"cases": [[family, font] for family, font in fonts], "fonts": used}
+
+
+def compatibility(page: DevTools, machine: Machine) -> dict[str, Any]:
+    """The fonts of each compatibility ideograph by language."""
+    keys = [(c, lang) for c in cases.compatibility_ideographs(machine.covered()) for lang in cases.HAN_LANGUAGES]
+    fonts = _used(page, [(_font(None, 16.0, lang=lang), chr(c)) for c, lang in keys])
+    return {"cases": [list(key) for key in keys], "fonts": fonts}
+
+
+def missing(page: DevTools, families: Sequence[str | None]) -> dict[str, Any]:
+    """How wide a character that no font has is in each family."""
+    keys = [(family, weight, c) for family in families for weight in (400, 700) for c in cases.MISSING_CHARACTERS]
+    widths = chrome.widths_of(page, [(_font(family, cases.MISSING_SIZE, weight), chr(c)) for family, weight, c in keys])
+    return {"cases": [list(key) for key in keys], "widths": widths}
+
+
 def metrics(page: DevTools, families: Sequence[str | None]) -> dict[str, Any]:
     keys = [(f, cases.METRIC_SIZES[0], w, s) for f in families for w in cases.WEIGHTS for s in cases.STYLES]
     keys += [(f, size, 400, "normal") for f in families for size in cases.METRIC_SIZES[1:]]
@@ -415,6 +513,10 @@ def chrome_sections(options: Options, machine: Machine, scale: float) -> dict[st
             "faces-used": lambda page: faces_used(page, machine, families),
             "texts-used": lambda page: texts_used(page, families),
             "names": lambda page: names(page, machine),
+            "other-names": lambda page: other_names(page, machine, system_numbers().get("substitutes", {})),
+            "matching": lambda page: matching(page, machine),
+            "compatibility": lambda page: compatibility(page, machine),
+            "missing": lambda page: missing(page, families),
             "fallback": lambda page: fallback(page, machine),
             "fallback-samples": lambda page: fallback_samples(page, machine),
             "strikes": lambda page: strikes(page, machine),
@@ -422,7 +524,11 @@ def chrome_sections(options: Options, machine: Machine, scale: float) -> dict[st
         if options.emoji_test is not None:
             sequences = cases.emoji_sequences(options.emoji_test)
             sections["emoji"] = lambda page: emoji(page, sequences)
-    return {f"{name}-{_scale_name(scale)}": make for name, make in sections.items()}
+    return {
+        f"{name}-{_scale_name(scale)}": make
+        for name, make in sections.items()
+        if _wanted(options, "chrome") or _wanted(options, name)
+    }
 
 
 def _wanted(options: Options, name: str) -> bool:
@@ -431,6 +537,8 @@ def _wanted(options: Options, name: str) -> bool:
 
 def collect(options: Options) -> None:
     out = options.out
+    if unknown := sorted(options.sections - SECTIONS):
+        raise ValueError(f"no section is named {', '.join(unknown)}")
     out.mkdir(parents=True, exist_ok=True)
     check_inputs(options)
     if _wanted(options, "system"):
@@ -442,12 +550,15 @@ def collect(options: Options) -> None:
             lambda: inventory(options.folders, out, workers=options.workers),
         )
     measures_gdi = sys.platform == "win32" and _wanted(options, "gdi")
-    if not measures_gdi and (options.chrome is None or not _wanted(options, "chrome")):
+    measures_chrome = options.chrome is not None and (not options.sections or options.sections & _CHROME_SECTIONS)
+    if sys.platform == "win32" and _wanted(options, "families"):
+        chrome.write_section(out, "families", lambda: directwrite.families(cases.MATCHED_WEIGHTS))
+    if not measures_gdi and not measures_chrome:
         return
     machine = Machine.read(out)
     if measures_gdi:
         chrome.write_section(out, "gdi", lambda: strike_widths(machine, options.folders))
-    if options.chrome is None or not _wanted(options, "chrome"):
+    if options.chrome is None or not measures_chrome:
         return
     folder = out / "chrome"
     folder.mkdir(exist_ok=True)

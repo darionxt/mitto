@@ -1,5 +1,12 @@
 {
- "names": {"family": "MS PGothic", "style": "Regular", "full": "MS PGothic", "postscript": "MS-PGothic"},
+ "names": {
+  "family": "MS PGothic",
+  "style": "Regular",
+  "full": "MS PGothic",
+  "postscript": "MS-PGothic",
+  "other_families": ["ＭＳ Ｐゴシック"],
+  "other_full_names": ["ＭＳ Ｐゴシック"]
+ },
  "revision": 5.32,
  "metrics": {
   "units_per_em": 256,
@@ -20,6 +27,7 @@
   },
   "post": {"underline": [-17, 19], "fixed_pitch": false}
  },
+ "bitmaps": true,
  "advances": [
   [0, [0]],
   [13, [0]],
@@ -4842,6 +4850,7 @@
   [173594, [256]],
   [173746, [256]]
  ],
+ "missing": 256,
  "marks": [[12441, 12442]],
  "ligatures": {
   "scripts": {"kana": [1], "latn": [1]},

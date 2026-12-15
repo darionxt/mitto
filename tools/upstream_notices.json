@@ -1998,15 +1998,43 @@
 "web_url_request.cc":[["62026297","Copyright (C) 2009 Google Inc. All rights reserved."]]
 },
 "third_party/blink/renderer/platform/fonts":{
+"alternate_font_family.h":[["7732241c","Copyright (C) 2006, 2008 Apple Inc. All rights reserved.","Copyright (C) 2007 Nicholas Shanks <webkit@nickshanks.com>","Copyright (C) 2013 Google, Inc. All rights reserved."]],
 "bitmap_glyphs_block_list.cc":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
-"font_cache.cc":[["7732241c","Copyright (C) 2006, 2008 Apple Inc. All rights reserved.","Copyright (C) 2007 Nicholas Shanks <webkit@nickshanks.com>"]]
+"font.h":[["874c456c","Copyright (C) 2000 Lars Knoll (knoll@kde.org)","          (C) 2000 Antti Koivisto (koivisto@kde.org)","          (C) 2000 Dirk Mueller (mueller@kde.org)","Copyright (C) 2003, 2006, 2007, 2010, 2011 Apple Inc. All rights reserved.","Copyright (C) 2008 Holger Hans Peter Freyther"]],
+"font_cache.cc":[["7732241c","Copyright (C) 2006, 2008 Apple Inc. All rights reserved.","Copyright (C) 2007 Nicholas Shanks <webkit@nickshanks.com>"]],
+"font_cache.h":[["7732241c","Copyright (C) 2006, 2008 Apple Computer, Inc.  All rights reserved.","Copyright (C) 2007-2008 Torch Mobile, Inc."]],
+"font_description.cc":[["7732241c","Copyright (C) 2007 Nicholas Shanks <contact@nickshanks.com>","Copyright (C) 2008 Apple Inc. All rights reserved."]],
+"font_description.h":[["874c456c","Copyright (C) 2000 Lars Knoll (knoll@kde.org)","          (C) 2000 Antti Koivisto (koivisto@kde.org)","          (C) 2000 Dirk Mueller (mueller@kde.org)","Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights","reserved.","Copyright (C) 2007 Nicholas Shanks <webkit@nickshanks.com>"]],
+"font_fallback_iterator.cc":[["0a940c1a","Copyright 2015 The Chromium Authors"]],
+"font_fallback_list.cc":[["7732241c","Copyright (C) 2006 Apple Computer, Inc.  All rights reserved."]],
+"font_fallback_list.h":[["874c456c","Copyright (C) 2006, 2010 Apple Inc. All rights reserved."]],
+"font_fallback_priority.h":[["0a940c1a","Copyright 2015 The Chromium Authors"]],
+"font_family.h":[["69563e15","Copyright (C) 2003, 2006, 2008 Apple Inc. All rights reserved."]],
+"font_metrics.cc":[["7732241c","Copyright (C) 2005, 2008, 2010 Apple Inc. All rights reserved.","Copyright (C) 2006 Alexey Proskuryakov"]],
+"font_metrics.h":[["874c456c","Copyright (C) Research In Motion Limited 2010-2011. All rights reserved."]],
+"font_platform_data.h":[["62026297","Copyright (c) 2006, 2007, 2008, Google Inc. All rights reserved."]],
+"font_platform_data_cache.cc":[["7732241c","Copyright (C) 2006, 2008 Apple Inc. All rights reserved.","Copyright (C) 2007 Nicholas Shanks <webkit@nickshanks.com>"]],
+"font_selection_types.h":[["c35b3934","Copyright (C) 2017 Apple Inc. All rights reserved."]],
+"font_selector.cc":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
+"generic_font_family_settings.cc":[["62026297","Copyright (C) 2013 Google Inc. All rights reserved."]],
+"generic_font_family_settings.h":[["62026297","Copyright (C) 2013 Google Inc. All rights reserved."]],
+"simple_font_data.cc":[["7732241c","Copyright (C) 2005, 2008, 2010 Apple Inc. All rights reserved.","Copyright (C) 2006 Alexey Proskuryakov"]],
+"simple_font_data.h":[["874c456c","This file is part of the internal font implementation.","","Copyright (C) 2006, 2008, 2010 Apple Inc. All rights reserved.","Copyright (C) 2007-2008 Torch Mobile, Inc."]]
 },
 "third_party/blink/renderer/platform/fonts/shaping":{
-"han_kerning.cc":[["0a940c1a","Copyright 2023 The Chromium Authors"]]
+"han_kerning.cc":[["0a940c1a","Copyright 2023 The Chromium Authors"]],
+"han_kerning.h":[["0a940c1a","Copyright 2023 The Chromium Authors"]],
+"harfbuzz_face.cc":[["62026297","Copyright (c) 2012 Google Inc. All rights reserved."]],
+"harfbuzz_shaper.cc":[["62026297","Copyright (c) 2012 Google Inc. All rights reserved.","Copyright (C) 2013 BlackBerry Limited. All rights reserved."]]
+},
+"third_party/blink/renderer/platform/fonts/skia":{
+"font_cache_skia.cc":[["62026297","Copyright (c) 2006, 2007, 2008, 2009 Google Inc. All rights reserved."]],
+"skia_text_metrics.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]]
 },
 "third_party/blink/renderer/platform/fonts/win":{
 "font_cache_skia_win.cc":[["62026297","Copyright (C) 2006, 2007 Apple Computer, Inc.","Copyright (c) 2006, 2007, 2008, 2009, 2012 Google Inc. All rights reserved."]],
-"font_fallback_win.cc":[["62026297","Copyright (c) 2006, 2007, 2008, 2009, 2010, 2012 Google Inc. All rights","reserved."]]
+"font_fallback_win.cc":[["62026297","Copyright (c) 2006, 2007, 2008, 2009, 2010, 2012 Google Inc. All rights","reserved."]],
+"font_fallback_win.h":[["62026297","Copyright (c) 2006, 2007, 2008, Google Inc. All rights reserved."]]
 },
 "third_party/blink/renderer/platform/graphics":{
 "begin_frame_provider.cc":[["0a940c1a","Copyright 2018 The Chromium Authors"]],
@@ -2104,11 +2132,17 @@
 },
 "third_party/blink/renderer/platform/text":{
 "character.cc":[["62026297","Copyright (C) 2014 Google Inc. All rights reserved."]],
+"character.h":[["62026297","Copyright (C) 2014 Google Inc. All rights reserved."]],
+"character_property_data_generator.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
 "date_components.cc":[["62026297","Copyright (C) 2009 Google Inc. All rights reserved."]],
 "date_components.h":[["62026297","Copyright (C) 2009 Google Inc. All rights reserved."]],
 "date_time_format.cc":[["c35b3934","Copyright (C) 2012 Google Inc. All rights reserved."]],
 "date_time_format.h":[["c35b3934","Copyright (C) 2012 Google Inc. All rights reserved."]],
+"han_kerning_char_type.h":[["0a940c1a","Copyright 2023 The Chromium Authors"]],
 "layout_locale.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
+"layout_locale.h":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
+"locale_to_script_mapping.cc":[["62026297","Copyright (C) 2011 Google Inc. All rights reserved."]],
+"locale_to_script_mapping.h":[["62026297","Copyright (C) 2011 Google Inc. All rights reserved."]],
 "locale_win.cc":[["62026297","Copyright (C) 2012 Google Inc. All rights reserved."]],
 "locale_win.h":[["62026297","Copyright (C) 2012 Google Inc. All rights reserved."]],
 "platform_locale.cc":[["62026297","Copyright (C) 2011,2012 Google Inc. All rights reserved."]],
@@ -2183,7 +2217,9 @@
 "skcms.cc":[["c92eda37","Copyright 2018 Google Inc."]]
 },
 "third_party/skia/src/ports":{
-"SkScalerContext_win_dw.cpp":[["65868f6c","Copyright 2011 Google Inc."]]
+"SkFontMgr_win_dw.cpp":[["65868f6c","Copyright 2014 Google Inc."]],
+"SkScalerContext_win_dw.cpp":[["65868f6c","Copyright 2011 Google Inc."]],
+"SkScalerContext_win_dw.h":[["65868f6c","Copyright 2014 Google Inc."]]
 },
 "ui/base/pointer":{
 "pointer_device_win.cc":[["0a940c1a","Copyright 2012 The Chromium Authors"]]
@@ -2201,7 +2237,8 @@
 "dom_keyboard_layout_map_win.cc":[["0a940c1a","Copyright 2018 The Chromium Authors"]]
 },
 "ui/gfx":{
-"color_conversions.cc":[["0a940c1a","Copyright 2012 The Chromium Authors"]]
+"color_conversions.cc":[["0a940c1a","Copyright 2012 The Chromium Authors"]],
+"font_list.cc":[["0a940c1a","Copyright 2012 The Chromium Authors"]]
 },
 "ui/gl":{
 "vsync_provider_win.cc":[["0a940c1a","Copyright 2015 The Chromium Authors"]],

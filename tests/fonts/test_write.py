@@ -11,10 +11,12 @@ from tools.fonts.chrome_fallback import Characters, Lists
 from tools.fonts.diff import changes
 from tools.fonts.write import (
     Gathered,
+    blank_when_missing,
     directwrite_fallback,
     emoji,
     face,
     file_list,
+    fold_fallback,
     kerning,
     missing_heights,
     strikes,
@@ -53,6 +55,7 @@ def _numbers(family: str, postscript: str, text: str, advance: int = 500) -> dic
         "bitmaps": {"strikes": []},
         "symbol": False,
         "advances": [[ord(character), [advance]] for character in sorted(text)],
+        "missing": 700,
         "marks": [],
         "kerning": None,
         "ligatures": None,
@@ -84,6 +87,18 @@ def _write_json(path: Path, value: object) -> None:
     path.write_text(json.dumps(value), encoding="utf-8")
 
 
+# How wide Chrome found a character that no font has, of which the data has no family here.
+MISSING: dict[str, Any] = {"cases": [], "widths": []}
+
+# How wide Chrome found text by names in other languages and by the English ones.
+OTHER_NAMES: dict[str, Any] = {
+    "widths": [4700, 4883.5],
+    "english_widths": [4700, 4883.5],
+    "local_widths": [4700],
+    "local_english_widths": [4700],
+}
+
+
 @pytest.fixture
 def gathered(tmp_path: Path) -> Path:
     folder = tmp_path / "gathered"
@@ -99,6 +114,7 @@ def gathered(tmp_path: Path) -> Path:
     windows = {"ProductName": "A Windows", "DisplayVersion": "26H2", "CurrentBuild": "26300", "UBR": 7}
     _write_json(folder / "system.json", {"windows": windows, "substitutes": {"Mitto Old": OTHER_NAME}})
     _write_json(folder / "gdi.json", {})
+    _write_json(folder / "families.json", [])
     _write_json(folder / "chrome/browser-1.json", {"product": "Chrome/157.0.8103.39"})
     _write_json(
         folder / "chrome/emoji-1.json",
@@ -110,6 +126,8 @@ def gathered(tmp_path: Path) -> Path:
         },
     )
     _write_json(folder / "chrome/metrics-1.json", {"cases": [], "metrics": []})
+    _write_json(folder / "chrome/other-names-1.json", OTHER_NAMES)
+    _write_json(folder / "chrome/missing-1.json", MISSING)
     _write_json(folder / "chrome/fallback-1.json", _fallback("Aกขࠀࠁࠂ", FALLBACK_FACES))
     return folder
 
@@ -140,15 +158,58 @@ def test_only_the_families_that_the_machine_claims_are_listed(gathered: Path) ->
 
 def test_a_face_keeps_its_numbers_and_its_names_in_us_english() -> None:
     numbers = copy.deepcopy(FACES["tahoma-0"])
-    numbers["names"]["1"].append([1041, "ミット"])
+    numbers["names"]["2"].append([1041, "ミット"])
 
     found = face(numbers, {})
 
     assert found["names"] == {"family": "Tahoma", "style": "Regular", "full": "Tahoma", "postscript": "Tahoma"}
     assert found["revision"] == 1.5
     assert found["advances"] == [[0x0E01, [500]], [0x0E02, [500]]]
+    assert found["missing"] == 700
     assert found["metrics"] == METRICS
-    assert found.keys() == {"names", "revision", "metrics", "advances"}
+    assert found.keys() == {"names", "revision", "metrics", "advances", "missing"}
+
+
+def test_a_face_s_names_in_every_other_language_are_kept_alike() -> None:
+    """In the order of their texts, so that the data says nothing of a language, such as the machine's."""
+    numbers = copy.deepcopy(FACES["tahoma-0"])
+    numbers["names"]["1"] += [[1042, "ミット"], [1041, "ミット"], [1027, "Tahoma"], [1031, "Mitto Schmal"]]
+    numbers["names"]["4"] += [[1031, "Mitto Fett"], [1027, "Mitto Negreta"]]
+    numbers["names"]["6"].append([1041, "Tahoma"])
+    numbers["names"]["16"] = [[1033, "Tahoma"], [1041, "ミ"]]
+
+    names = face(numbers, {})["names"]
+
+    assert names["other_families"] == ["Mitto Schmal", "ミット"]
+    assert names["other_full_names"] == ["Mitto Fett", "Mitto Negreta"]
+    assert "other_postscript_names" not in names
+    assert names["other_typographic_families"] == ["ミ"]
+
+
+@pytest.mark.parametrize("text", ["ミット" * 22, "© ミット", "ミット https://example.com"])
+def test_a_text_of_another_language_that_is_no_name_is_refused(text: str) -> None:
+    numbers = copy.deepcopy(FACES["tahoma-0"])
+    numbers["names"]["1"].append([1041, text])
+
+    with pytest.raises(ValueError, match="text of name 1 is no name"):
+        face(numbers, {})
+
+
+@pytest.mark.parametrize(
+    ("changed", "complaint"),
+    [
+        pytest.param({"widths": [4700, 4700]}, "another family", id="another family"),
+        pytest.param({"local_widths": [None], "local_english_widths": [None]}, "no font", id="no font by local()"),
+        pytest.param({"local_widths": [4800]}, "another one", id="another font by local()"),
+    ],
+)
+def test_a_name_that_does_not_find_the_same_font_stops_the_writer(
+    gathered: Path, chromium: Path, tmp_path: Path, changed: dict[str, Any], complaint: str
+) -> None:
+    _write_json(gathered / "chrome/other-names-1.json", OTHER_NAMES | changed)
+
+    with pytest.raises(ValueError, match=complaint):
+        write(gathered, tmp_path / "data", chromium)
 
 
 def test_a_face_of_another_family_is_refused() -> None:
@@ -270,6 +331,23 @@ def test_a_strike_keeps_the_widths_that_rounding_does_not_give() -> None:
     assert found == {"cambria-0": {"sizes": [12], "blank": [0x20], "widths": {"12": [[0x41, [7]]]}}}
 
 
+def test_a_missing_glyph_that_a_made_up_bold_leaves_draws_nothing() -> None:
+    """By family: one that stays, one that gets wider, one with a bold font of its own, which may well be as wide, and
+    one without bitmaps."""
+    families = [
+        ["Blank", [["blank-0", 400, 5, 0, 0], ["blank-0", 700, 5, 0, 1]]],
+        ["Boxed", [["boxed-0", 400, 5, 0, 0], ["boxed-0", 700, 5, 0, 1]]],
+        ["Cambria", [["cambria-0", 400, 5, 0, 0], ["cambriab-0", 700, 5, 0, 0]]],
+        ["Plain", [["plain-0", 400, 5, 0, 0], ["plain-0", 700, 5, 0, 1]]],
+    ]
+    cases = [[family, weight, 0x378] for family in ("Blank", "Boxed", "Cambria") for weight in (400, 700)]
+    measured = {"cases": cases, "widths": [100, 100, 100, 102, 66, 66]}
+
+    assert blank_when_missing(measured, families, {"blank-0", "boxed-0", "cambria-0"}) == {"blank-0"}
+    assert strikes({"cambria-0": _strike()}, _strike_faces(), {"cambria-0"})["cambria-0"]["blank_missing"] is True
+    assert "blank_missing" not in strikes({"cambria-0": _strike()}, _strike_faces())["cambria-0"]
+
+
 def test_a_strike_whose_bold_is_not_a_pixel_wider_is_refused() -> None:
     with pytest.raises(ValueError, match="not a pixel wider"):
         strikes({"cambria-0": _strike(bold_widths={"12": [[0x20, [4]], [0x41, [9, 7]]]})}, _strike_faces())
@@ -291,24 +369,31 @@ def test_emoji_keep_the_sequences_that_the_faces_ligatures_do_not_give(gathered:
 
 def test_the_fallback_data_holds_directwrites_answers_alone(gathered: Path) -> None:
     """Neither the characters that the lists decide, nor the one that the machine's other family took, nor a missing one."""
-    rows = directwrite_fallback(Gathered(gathered), LISTS, CHARACTERS)
+    answers, unanswered = directwrite_fallback(Gathered(gathered), LISTS, CHARACTERS)
 
-    assert rows == [[0x0800, 0x0801, "SegoeUISymbol"]]
+    assert answers == {0x0800: "SegoeUISymbol", 0x0801: "SegoeUISymbol"}
+    assert unanswered == []
 
 
-@pytest.mark.parametrize(
-    ("character", "postscript", "complaint"),
-    [
-        pytest.param("ก", "SegoeUISymbol", "against its lists", id="the rule is wrong"),
-        pytest.param("ࠀ", "MittoSans", "does not claim", id="DirectWrite took another family"),
-    ],
-)
-def test_an_answer_that_the_data_cannot_hold_is_refused(
-    gathered: Path, character: str, postscript: str, complaint: str
-) -> None:
-    _write_json(gathered / "chrome/fallback-1.json", _fallback(character, [postscript]))
+def test_a_character_that_directwrite_draws_in_another_family_has_no_answer(gathered: Path) -> None:
+    _write_json(gathered / "chrome/fallback-1.json", _fallback("ࠀࠁ", ["MittoSans", "SegoeUISymbol"]))
 
-    with pytest.raises(ValueError, match=complaint):
+    answers, unanswered = directwrite_fallback(Gathered(gathered), LISTS, CHARACTERS)
+
+    assert answers == {0x0801: "SegoeUISymbol"}
+    assert unanswered == [0x0800]
+
+
+def test_characters_in_a_row_with_one_face_are_one_row() -> None:
+    faces = {0x0803: "B", 0x0800: "A", 0x0801: "A", 0x0805: "B"}
+
+    assert fold_fallback(faces) == [[0x0800, 0x0801, "A"], [0x0803, 0x0803, "B"], [0x0805, 0x0805, "B"]]
+
+
+def test_an_answer_against_chrome_s_lists_is_refused(gathered: Path) -> None:
+    _write_json(gathered / "chrome/fallback-1.json", _fallback("ก", ["SegoeUISymbol"]))
+
+    with pytest.raises(ValueError, match="against its lists"):
         directwrite_fallback(Gathered(gathered), LISTS, CHARACTERS)
 
 
@@ -350,7 +435,7 @@ def test_nothing_that_only_one_machine_has_is_written(gathered: Path, chromium: 
 
     written = {path.relative_to(out).as_posix(): path.read_text(encoding="utf-8") for path in out.rglob("*.json")}
     assert written.keys() == {
-        *("list.json", "strikes.json", "emoji.json", "fallback.json"),
+        *("list.json", "strikes.json", "emoji.json", "families.json", "fallback.json"),
         *(f"faces/{key}.json" for key in FACES),
     }
     everything = "".join(written.values())
@@ -370,6 +455,7 @@ def test_a_refresh_names_what_changed(gathered: Path, chromium: Path, tmp_path: 
     _write_json(gathered / "faces/tahoma-0.json", numbers)
 
     write(gathered, tmp_path / "new", chromium)
+    _write_json(tmp_path / "new/families.json", {})
 
     assert list(changes(tmp_path / "old", tmp_path / "old")) == []
     assert list(changes(tmp_path / "old", tmp_path / "new")) == [
@@ -379,5 +465,10 @@ def test_a_refresh_names_what_changed(gathered: Path, chromium: Path, tmp_path: 
         "tahoma-0: marks new",
         "tahoma-0: revision 1.5 -> 2.0",
         "tahoma-0: characters: 1 new, 1 gone, 1 wider or narrower",
+        "families.json: changed",
         "fallback.json: changed",
     ]
+
+    (tmp_path / "old/families.json").unlink()
+    assert list(changes(tmp_path / "old", tmp_path / "new"))[-2:] == ["families.json: new", "fallback.json: changed"]
+    assert "families.json: gone" in changes(tmp_path / "new", tmp_path / "old")

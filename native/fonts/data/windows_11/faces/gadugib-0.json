@@ -1,5 +1,11 @@
 {
- "names": {"family": "Gadugi", "style": "Bold", "full": "Gadugi Bold", "postscript": "Gadugi-Bold"},
+ "names": {
+  "family": "Gadugi",
+  "style": "Bold",
+  "full": "Gadugi Bold",
+  "postscript": "Gadugi-Bold",
+  "other_full_names": ["Gadugi Fet", "Gadugi Fett", "Gadugi Félkövér", "Gadugi Gras", "Gadugi Grassetto", "Gadugi Halvfet", "Gadugi Kalın", "Gadugi Krepko", "Gadugi Lihavoitu", "Gadugi Lodia", "Gadugi Negreta", "Gadugi Negrita", "Gadugi Negrito", "Gadugi Pogrubiony", "Gadugi Tučné", "Gadugi Vet", "Gadugi fed", "Gadugi tučné", "Gadugi Έντονα", "Gadugi Полужирный"]
+ },
  "revision": 1.13,
  "metrics": {
   "units_per_em": 2048,
@@ -247,6 +253,7 @@
   [72374, 6, 1428],
   [72380, [1255, 1255, 1624, 1624]]
  ],
+ "missing": 1322,
  "marks": [769, 772, 779, 808, 856],
  "kerning": {
   "scripts": {"DFLT": [3], "Osge": [], "cans": [3]},

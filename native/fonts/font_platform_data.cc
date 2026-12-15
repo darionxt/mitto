@@ -1,0 +1,187 @@
+// Copyright 2011 Google Inc.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the file third_party/skia/LICENSE of Chromium's source tree.
+//
+// Copyright 2016 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// Upstream: third_party/skia/src/ports/SkScalerContext_win_dw.cpp
+// Upstream: third_party/blink/renderer/platform/fonts/skia/skia_text_metrics.cc
+
+#include "mitto/fonts/font_platform_data.h"
+
+#include <algorithm>
+#include <cmath>
+
+#include "base/numerics/safe_conversions.h"
+
+namespace mitto::fonts {
+
+namespace {
+
+// The bit of OS/2's fsSelection that says to take the typographic heights.
+constexpr uint32_t kUseTypoMetrics = 0x80;
+
+// make_font_data.py's `strikes`.
+struct Strikes {
+  TableList sizes;
+  TableList widths;
+  TableList blank;
+};
+
+struct WidthsOfSize {
+  uint32_t size;
+  TableList segments;
+};
+
+// DirectWrite's numbers of a face, as DWRITE_FONT_METRICS has them.
+struct DesignMetrics {
+  int32_t ascent;
+  int32_t descent;
+  int32_t line_gap;
+  int32_t x_height;
+  int32_t cap_height;
+};
+
+DesignMetrics GetDesignMetrics(const FaceNumbers& face) {
+  DesignMetrics metrics{
+      .x_height = face.x_height,
+      .cap_height = face.cap_height,
+  };
+  if (face.selection & kUseTypoMetrics) {
+    metrics.ascent = face.typo_ascent;
+    metrics.descent = -face.typo_descent;
+    metrics.line_gap = face.typo_line_gap;
+  } else {
+    metrics.ascent = face.win_ascent;
+    metrics.descent = face.win_descent;
+    metrics.line_gap = std::max(0, face.ascent - face.descent + face.line_gap -
+                                       face.win_ascent - face.win_descent);
+  }
+  return metrics;
+}
+
+// A number of the face as IDWriteFontFace::GetGdiCompatibleMetrics() gives it:
+// rounded to whole pixels at `size`, and then in the face's units again.
+int32_t RoundToPixels(int32_t units, double size, int32_t units_per_em) {
+  const double pixels = std::floor(units * size / units_per_em + 0.5);
+  return static_cast<int32_t>(std::floor(pixels * units_per_em / size + 0.5));
+}
+
+// SkiaScalarToHarfBuzzPosition().
+int32_t ToHarfBuzzPosition(float value) {
+  return base::ClampFloor<int32_t>(value >= 0 ? value * 65536
+                                              : -std::floor(-value * 65536));
+}
+
+bool IsGdiSize(const FontFace& face, float gdi_text_size) {
+  if (face.numbers().strikes == 0) {
+    return false;
+  }
+  const auto strikes = face.table().Read<Strikes>(face.numbers().strikes);
+  const uint32_t ppem = static_cast<uint32_t>(gdi_text_size);
+  for (uint32_t i = 0; i < strikes.sizes.length; ++i) {
+    if (face.table().At<uint32_t>(strikes.sizes, i) == ppem) {
+      return true;
+    }
+  }
+  return false;
+}
+
+}  // namespace
+
+FontPlatformData::FontPlatformData(const FontTable& table, const FontKey& key)
+    : face_(table, key.face),
+      key_(key),
+      // Skia rounds the size to what GDI's fixed-point numbers hold.
+      gdi_text_size_(std::floor(key.size * 64 + 0.5f) / 64),
+      measures_with_gdi_(IsGdiSize(face_, gdi_text_size_)) {}
+
+int32_t FontPlatformData::GetAdvance(const RunGlyph& glyph) const {
+  if (measures_with_gdi_) {
+    return GetGdiAdvance(glyph);
+  }
+  const int32_t units_per_em = face_.numbers().units_per_em;
+  int32_t units = glyph.advance;
+  if (key_.made_up_bold && units != 0 && face_.numbers().strikes != 0) {
+    const auto strikes = face_.table().Read<Strikes>(face_.numbers().strikes);
+    if (!face_.table().IsInRanges(strikes.blank, glyph.glyph)) {
+      units += static_cast<int32_t>(std::lround(units_per_em / 50.0));
+    }
+  }
+  return ToHarfBuzzPosition(key_.size * static_cast<float>(units) /
+                            static_cast<float>(units_per_em));
+}
+
+int32_t FontPlatformData::GetGdiAdvance(const RunGlyph& glyph) const {
+  if (glyph.advance == 0) {
+    return 0;
+  }
+  const int32_t units_per_em = face_.numbers().units_per_em;
+  int32_t units = glyph.advance;
+  if (glyph.glyph < 0x110000) {
+    // The whole size whose widths DirectWrite gives is the nearest one, though
+    // Skia looks for bitmaps at the size rounded down.
+    const uint32_t size = static_cast<uint32_t>(gdi_text_size_ + 0.5f);
+    const int32_t width =
+        GetGdiWidth(glyph.glyph, size) + (key_.made_up_bold ? 1 : 0);
+    units = static_cast<int32_t>(
+        std::floor(static_cast<double>(width) * units_per_em / size + 0.5));
+  }
+  return ToHarfBuzzPosition(static_cast<float>(std::floor(
+      static_cast<double>(gdi_text_size_) * units / units_per_em + 0.5)));
+}
+
+int32_t FontPlatformData::GetGdiWidth(Glyph glyph, uint32_t size) const {
+  const FontTable& table = face_.table();
+  const auto strikes = table.Read<Strikes>(face_.numbers().strikes);
+  for (uint32_t i = 0; i < strikes.widths.length; ++i) {
+    const auto widths = table.At<WidthsOfSize>(strikes.widths, i);
+    if (widths.size != size) {
+      continue;
+    }
+    if (const std::optional<uint32_t> width =
+            table.FindInSegments(widths.segments, glyph)) {
+      return static_cast<int32_t>(*width);
+    }
+  }
+  // The table holds only the widths that are not the rounded advances.
+  const int64_t units_per_em = face_.numbers().units_per_em;
+  return static_cast<int32_t>(
+      (2 * int64_t{face_.GetAdvance(glyph)} * size + units_per_em) /
+      (2 * units_per_em));
+}
+
+int32_t FontPlatformData::ScaleAdjustment(int32_t units) const {
+  // HarfBuzz's hb_font_t::em_mult(), with the scale that Blink gives a font.
+  const int64_t multiplier = int64_t{ToHarfBuzzPosition(key_.size)} * 0x10000 /
+                             face_.numbers().units_per_em;
+  return static_cast<int32_t>((units * multiplier + 0x8000) >> 16);
+}
+
+PlatformMetrics FontPlatformData::GetMetrics() const {
+  // SkScalerContext_DW::generateFontMetrics().
+  const FaceNumbers& face = face_.numbers();
+  DesignMetrics metrics = GetDesignMetrics(face);
+  if (measures_with_gdi_) {
+    for (int32_t* value : {&metrics.ascent, &metrics.descent, &metrics.line_gap,
+                           &metrics.x_height, &metrics.cap_height}) {
+      *value = RoundToPixels(*value, key_.size, face.units_per_em);
+    }
+  }
+  const auto scale = [&](int32_t units) {
+    return key_.size * static_cast<float>(units) /
+           static_cast<float>(face.units_per_em);
+  };
+  return {
+      .ascent = scale(metrics.ascent),
+      .descent = scale(metrics.descent),
+      .leading = scale(metrics.line_gap),
+      .x_height = scale(metrics.x_height),
+      .cap_height = scale(metrics.cap_height),
+      .max_char_width = scale(face.box_right) - scale(face.box_left),
+  };
+}
+
+}  // namespace mitto::fonts

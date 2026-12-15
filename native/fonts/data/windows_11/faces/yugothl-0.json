@@ -5,7 +5,10 @@
   "full": "Yu Gothic Light",
   "postscript": "YuGothic-Light",
   "typographic_family": "Yu Gothic",
-  "typographic_style": "Light"
+  "typographic_style": "Light",
+  "other_families": ["游ゴシック Light"],
+  "other_full_names": ["游ゴシック Light"],
+  "other_typographic_families": ["游ゴシック"]
  },
  "revision": 1.95,
  "metrics": {
@@ -4958,6 +4961,7 @@
   [195038, [2048, 2048]],
   [195060, [2048]]
  ],
+ "missing": 2048,
  "kerning": {
   "scripts": {"DFLT": [2], "cyrl": [2], "grek": [2], "hani": [2], "kana": [2], "latn": [2]},
   "lookups": {

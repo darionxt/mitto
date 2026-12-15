@@ -1,5 +1,11 @@
 {
- "names": {"family": "Arial", "style": "Italic", "full": "Arial Italic", "postscript": "Arial-ItalicMT"},
+ "names": {
+  "family": "Arial",
+  "style": "Italic",
+  "full": "Arial Italic",
+  "postscript": "Arial-ItalicMT",
+  "other_full_names": ["Arial Corsivo", "Arial Cursief", "Arial Cursiva", "Arial Dőlt", "Arial Etzana", "Arial Italique", "Arial Itálico", "Arial Kursiv", "Arial Kursivoitu", "Arial Kursywa", "Arial Kurzíva", "Arial Poševno", "Arial kursiv", "Arial kurzíva", "Arial nghiêng", "Arial İtalik", "Arial Πλάγια", "Arial Курсив"]
+ },
  "revision": 7.07,
  "metrics": {
   "units_per_em": 2048,
@@ -316,6 +322,7 @@
   ],
   [122661, [1440, 744, 1424, 969, 1274, 831]]
  ],
+ "missing": 1536,
  "marks": [
   734,
   [768, 831],

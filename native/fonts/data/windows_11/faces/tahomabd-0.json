@@ -1,5 +1,11 @@
 {
- "names": {"family": "Tahoma", "style": "Bold", "full": "Tahoma Bold", "postscript": "Tahoma-Bold"},
+ "names": {
+  "family": "Tahoma",
+  "style": "Bold",
+  "full": "Tahoma Bold",
+  "postscript": "Tahoma-Bold",
+  "other_full_names": ["Tahoma Fet", "Tahoma Fett", "Tahoma Félkövér", "Tahoma Gras", "Tahoma Grassetto", "Tahoma Halvfet", "Tahoma Kalın", "Tahoma Krepko", "Tahoma Lihavoitu", "Tahoma Lodia", "Tahoma Negreta", "Tahoma Negrita", "Tahoma Negrito", "Tahoma Pogrubiony", "Tahoma Tučné", "Tahoma Vet", "Tahoma fed", "Tahoma tučné", "Tahoma đậm", "Tahoma Έντονα", "Tahoma Полужирный"]
+ },
  "revision": 7.05,
  "metrics": {
   "units_per_em": 2048,
@@ -364,6 +370,7 @@
   [65279, [0]],
   [65532, [2048, 1989]]
  ],
+ "missing": 2048,
  "marks": [
   712,
   [714, 727],

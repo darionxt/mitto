@@ -27,6 +27,7 @@ cp;2764;Emoji;na=HEAVY BLACK HEART
 block;3000..303F;blk=CJK_Symbols;sc=Zyyy;gc=Po
 cp;3164;DI;gc=Lo;sc=Hang
 block;4E00..9FFF;blk=CJK;sc=Hani;gc=Lo
+unassigned;9FFD..9FFF
 cp;E000..F8FF;gc=Co;sc=Zzzz
 block;1BCA0..1BCAF;blk=Shorthand;DI;gc=Cf;sc=Zyyy
 block;1F300..1F5FF;blk=Misc_Pictographs;sc=Zyyy;gc=So
@@ -64,7 +65,7 @@ FAMILIES = {
     "times new roman": ("TimesNewRomanPSMT", "AB1é฿"),
     "tahoma": ("Tahoma", "AB1ก฿→"),
     "leelawadee ui": ("LeelawadeeUI", "กข"),
-    "microsoft yahei": ("MicrosoftYaHei", "一、"),
+    "microsoft yahei": ("MicrosoftYaHei", "一、\u9fff"),
     "ms pgothic": ("MS-PGothic", "一丁"),
     "segoe ui emoji": ("SegoeUIEmoji", "❤\U0001f600\U0001f3fb"),
     "segoe ui symbol": ("SegoeUISymbol", "❤\U0001f600\U0001f3fb"),
@@ -90,6 +91,7 @@ def chrome(tmp_path: Path) -> ChromeFallback:
         pytest.param("ก", "Tahoma", id="the script's first family"),
         pytest.param("ข", None, id="only the script's first family on the machine counts"),
         pytest.param("一", "MicrosoftYaHei", id="Han in no language"),
+        pytest.param("\u9fff", None, id="what is not assigned has no script"),
         pytest.param("丁", "MS-PGothic", id="a family that covers much, for Han"),
         pytest.param("、", "MicrosoftYaHei", id="a block's script"),
         pytest.param("←", "CambriaMath", id="a block of mathematics"),

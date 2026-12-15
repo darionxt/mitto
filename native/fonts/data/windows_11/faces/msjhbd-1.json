@@ -3,7 +3,8 @@
   "family": "Microsoft JhengHei UI",
   "style": "Bold",
   "full": "Microsoft JhengHei UI Bold",
-  "postscript": "MicrosoftJhengHeiUIBold"
+  "postscript": "MicrosoftJhengHeiUIBold",
+  "other_full_names": ["Microsoft JhengHei UI Fet", "Microsoft JhengHei UI Fett", "Microsoft JhengHei UI Félkövér", "Microsoft JhengHei UI Gras", "Microsoft JhengHei UI Grassetto", "Microsoft JhengHei UI Halvfet", "Microsoft JhengHei UI Kalın", "Microsoft JhengHei UI Krepko", "Microsoft JhengHei UI Lihavoitu", "Microsoft JhengHei UI Lodia", "Microsoft JhengHei UI Negreta", "Microsoft JhengHei UI Negrita", "Microsoft JhengHei UI Negrito", "Microsoft JhengHei UI Pogrubiony", "Microsoft JhengHei UI Tučné", "Microsoft JhengHei UI Vet", "Microsoft JhengHei UI fed", "Microsoft JhengHei UI tučné", "Microsoft JhengHei UI Έντονα", "Microsoft JhengHei UI Полужирный"]
  },
  "revision": 6.15,
  "metrics": {
@@ -209,6 +210,7 @@
   [65504, 7, 2048],
   [65512, 7, 1024]
  ],
+ "missing": 1428,
  "marks": [[12441, 12442]],
  "kerning": {
   "table": [

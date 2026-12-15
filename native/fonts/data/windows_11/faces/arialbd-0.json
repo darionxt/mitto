@@ -1,5 +1,11 @@
 {
- "names": {"family": "Arial", "style": "Bold", "full": "Arial Bold", "postscript": "Arial-BoldMT"},
+ "names": {
+  "family": "Arial",
+  "style": "Bold",
+  "full": "Arial Bold",
+  "postscript": "Arial-BoldMT",
+  "other_full_names": ["Arial Fet", "Arial Fett", "Arial Félkövér", "Arial Gras", "Arial Grassetto", "Arial Halvfet", "Arial Kalın", "Arial Krepko", "Arial Lihavoitu", "Arial Lodia", "Arial Negreta", "Arial Negrita", "Arial Negrito", "Arial Pogrubiony", "Arial Tučné", "Arial Vet", "Arial fed", "Arial tučné", "Arial đậm", "Arial Έντονα", "Arial Полужирный"]
+ },
  "revision": 7.07,
  "metrics": {
   "units_per_em": 2048,
@@ -399,6 +405,7 @@
   ],
   [122661, [1551, 827, 1551, 1108, 1459, 972]]
  ],
+ "missing": 1536,
  "marks": [
   734,
   [768, 831],

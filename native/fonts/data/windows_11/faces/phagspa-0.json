@@ -113,6 +113,7 @@
   [65024, [1800]],
   [65081, 12, 2048]
  ],
+ "missing": 1600,
  "ligatures": {
   "scripts": {"phag": [0]},
   "lookups": {

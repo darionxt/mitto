@@ -6,6 +6,7 @@ Only what this module names goes into the data, whatever else the machine had or
 - faces/<face>.json: a face's numbers, and those of each named instance of a variable one.
 - strikes.json: the widths of the faces with bitmaps at the sizes where Chrome takes DirectWrite's GDI widths.
 - emoji.json: the emoji sequences whose width does not follow from the emoji face's own ligatures.
+- families.json: DirectWrite's families of those faces, by which CSS finds them.
 - fallback.json: the faces that DirectWrite gives for the characters that Chrome's lists leave to it.
 
 The data is of the families that the Machine claims, and of nothing that only one machine or one language's Windows has.
@@ -13,15 +14,17 @@ Whatever does not fit that stops the writer instead of going in.
 """
 
 import json
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Container, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
 from typing import Any, cast
 
-from tools.fonts.cases import CLAIMED_FAMILIES
+from tools.fonts.cases import CLAIMED_FAMILIES, MATCHED_WEIGHTS
 from tools.fonts.chrome_fallback import Characters, ChromeFallback, FallbackFamily, Lists
 from tools.fonts.compact import dumps, fold_advances, fold_ranges, group_pairs
+from tools.fonts.families import families_of
+from tools.fonts.names import is_name
 
 __all__ = ["Gathered", "write"]
 
@@ -37,6 +40,14 @@ _NAMES = {
     "postscript": 6,
     "typographic_family": 16,
     "typographic_style": 17,
+}
+
+# The IDs of the names that the data has in the font's other languages too.
+_OTHER_NAMES = {
+    "other_families": 1,
+    "other_full_names": 4,
+    "other_postscript_names": 6,
+    "other_typographic_families": 16,
 }
 
 EMOJI_FACE = "SegoeUIEmoji"
@@ -64,6 +75,8 @@ _HEIGHT_MARGIN = 0.05
 
 # DirectWrite's made-up bold widens a glyph that draws something by 1/50 em, and at a size of GDI's widths by a pixel.
 _BOLD_UNITS = 50
+# dwrite.h's DWRITE_FONT_SIMULATIONS_BOLD.
+_MADE_UP_BOLD = 1
 
 
 @dataclass(frozen=True)
@@ -119,9 +132,13 @@ class Gathered:
     def strikes(self) -> dict[str, Json]:
         return cast("dict[str, Json]", self._read("gdi.json"))
 
-    def chrome(self, name: str) -> Json:
-        """One of Chrome's sections at device scale factor 1."""
-        return cast(Json, self._read(f"chrome/{name}-1.json"))
+    @property
+    def families(self) -> list[Json]:
+        return cast("list[Json]", self._read("families.json"))
+
+    def chrome(self, name: str, scale: float = 1) -> Json:
+        """One of Chrome's sections at a device scale factor."""
+        return cast(Json, self._read(f"chrome/{name}-{scale:g}.json"))
 
 
 def english_name(numbers: Mapping[str, Any], name_id: int) -> str | None:
@@ -131,16 +148,46 @@ def english_name(numbers: Mapping[str, Any], name_id: int) -> str | None:
     return found[0] if found else None
 
 
-def write(source: Path, out: Path, chromium: Path) -> None:
-    """Writes the data of the folder `source` into `out`, with Chrome's lists from the checkout `chromium`."""
+def other_names(numbers: Mapping[str, Any], name_id: int) -> list[str]:
+    """A face's names of `name_id` in every other language that its font has, without the languages.
+
+    CSS finds a family by each of them alike, and `local()` a font.
+    """
+    texts: list[tuple[int, str]] = [(language, text) for language, text in numbers["names"].get(str(name_id), [])]
+    if refused := [name_id for _, text in texts if not is_name(text)]:
+        raise ValueError(f"a text of name {refused[0]} is no name")
+    return sorted({text for _, text in texts} - {text for language, text in texts if language == US_ENGLISH})
+
+
+def _check_names(measured: Mapping[str, Any]) -> None:
+    """Raises unless text is as wide by a name in another language as by the English one, in CSS and in `local()`."""
+    if measured["widths"] != measured["english_widths"]:
+        raise ValueError("Chrome takes another family by a name in another language")
+    if None in measured["local_widths"] or measured["local_widths"] != measured["local_english_widths"]:
+        raise ValueError("Chrome finds no font, or another one, by a full or PostScript name in another language")
+
+
+def write(source: Path, out: Path, chromium: Path) -> list[str]:
+    """Writes the data of the folder `source` into `out`, with Chrome's lists from the checkout `chromium`.
+
+    Gives a line for each kind of thing that it leaves out, with how many there are.
+    """
     gathered = Gathered(source)
     lists, characters = Lists.read(chromium), Characters.read(chromium)
+    fallback, unanswered = directwrite_fallback(gathered, lists, characters)
+    families, other_fonts = families_of(gathered.families, MATCHED_WEIGHTS, gathered.faces)
     documents = {
         "list.json": file_list(gathered),
-        "strikes.json": strikes(gathered.strikes, gathered.faces),
+        "strikes.json": strikes(
+            gathered.strikes,
+            gathered.faces,
+            blank_when_missing(gathered.chrome("missing"), families, gathered.strikes),
+        ),
         "emoji.json": emoji(gathered.chrome("emoji"), gathered.faces),
-        "fallback.json": {"characters": directwrite_fallback(gathered, lists, characters)},
+        "families.json": {"families": families},
+        "fallback.json": {"characters": fold_fallback(fallback)},
     }
+    _check_names(gathered.chrome("other-names"))
     measured = gathered.chrome("metrics")
     documents |= {
         f"faces/{key}.json": face(numbers, missing_heights(numbers, measured))
@@ -151,6 +198,11 @@ def write(source: Path, out: Path, chromium: Path) -> None:
         old.unlink()
     for name, document in documents.items():
         (out / name).write_text(dumps(document), encoding="utf-8", newline="\n")
+    left_out = {
+        "characters have no fallback, as their font is not one that the Machine claims": unanswered,
+        "fonts of the Machine's families are not Windows' own": other_fonts,
+    }
+    return [f"{len(found)} {what}" for what, found in left_out.items() if found]
 
 
 def file_list(gathered: Gathered) -> Json:
@@ -237,6 +289,8 @@ def face(numbers: Mapping[str, Any], heights: Mapping[str, Any]) -> Json:
         if CLAIMED_FAMILIES.isdisjoint((names["family"], names["typographic_family"])):
             raise ValueError("a face of a family that the Machine does not claim")
         out["names"] = {name: text for name, text in names.items() if text is not None}
+        others = {name: other_names(numbers, name_id) for name, name_id in _OTHER_NAMES.items()}
+        out["names"] |= {name: texts for name, texts in others.items() if texts}
         out["revision"] = round(numbers["revision"], 3)
         if numbers["variation"] is not None:
             out["variation"] = _variation(numbers["variation"])
@@ -245,7 +299,10 @@ def face(numbers: Mapping[str, Any], heights: Mapping[str, Any]) -> Json:
     out["metrics"] = _metrics(numbers["metrics"], heights)
     if numbers["symbol"]:
         out["symbol"] = True
+    if numbers["bitmaps"] and numbers["bitmaps"]["strikes"]:
+        out["bitmaps"] = True
     out["advances"] = fold_advances(numbers["advances"])
+    out["missing"] = numbers["missing"]
     sections = {
         "marks": _folded(numbers["marks"]),
         "kerning": kerning(numbers["kerning"]),
@@ -310,7 +367,7 @@ def _vertical(numbers: Mapping[str, Any] | None) -> Json | None:
     }
 
 
-def _by_character(runs: Iterable[tuple[int, Sequence[int]]]) -> dict[int, int]:
+def by_character(runs: Iterable[tuple[int, Sequence[int]]]) -> dict[int, int]:
     return {first + index: value for first, values in runs for index, value in enumerate(values)}
 
 
@@ -324,25 +381,42 @@ def _runs(values: Mapping[int, int]) -> list[tuple[int, list[int]]]:
     return out
 
 
-def strikes(measured: Mapping[str, Mapping[str, Any]], faces: Mapping[str, Json]) -> Json:
+def blank_when_missing(
+    measured: Mapping[str, Any], families: Iterable[Sequence[Any]], keys: Container[str]
+) -> set[str]:
+    """The faces of `keys`, which have bitmaps, whose missing glyph a made-up bold leaves as wide as it is in Chrome,
+    so that it draws nothing."""
+    cases = zip(measured["cases"], measured["widths"], strict=True)
+    widths = {(family, weight): width for (family, weight, _), width in cases}
+    return {
+        key
+        for name, fonts in families
+        for key, weight, _, _, simulations, *_ in fonts
+        if key in keys and simulations == _MADE_UP_BOLD and widths[name, 400] == widths[name, weight]
+    }
+
+
+def strikes(
+    measured: Mapping[str, Mapping[str, Any]], faces: Mapping[str, Json], blank_missing: Container[str] = ()
+) -> Json:
     """By face, the sizes at which Chrome takes GDI's widths, and the widths there that rounding does not give.
 
     A character that `widths` does not hold at a size is its design advance at that size wide, rounded to whole pixels.
     `blank` are the characters that a made-up bold leaves as wide as they are away from those sizes, where it makes any
-    other 1/50 em wider in these faces, and in no others.
+    other 1/50 em wider in these faces, and in no others. `blank_missing` says that of the missing glyph.
     """
     out: Json = {}
     for key, strike in measured.items():
         numbers = faces[key]
         by_design = english_name(numbers, _NAMES["postscript"]) in _MEASURED_BY_DESIGN
         units_per_em: int = numbers["metrics"]["units_per_em"]
-        advances = _by_character(numbers["advances"])
+        advances = by_character(numbers["advances"])
         if strike["uneven"]:
             raise ValueError(f"{key}: DirectWrite gave a width that is no whole number of pixels")
         widths: Json = {}
         for size, runs in strike["widths"].items():
-            found = _by_character(runs)
-            bold = _by_character(strike["bold_widths"][size])
+            found = by_character(runs)
+            bold = by_character(strike["bold_widths"][size])
             if bold != {c: width + (1 if advances[c] else 0) for c, width in found.items()}:
                 raise ValueError(f"{key} at {size}: a made-up bold is not a pixel wider")
             plain = {c: (2 * advances[c] * int(size) + units_per_em) // (2 * units_per_em) for c in found}
@@ -357,6 +431,8 @@ def strikes(measured: Mapping[str, Mapping[str, Any]], faces: Mapping[str, Json]
             "blank": _folded(strike["bold_design"].get("0", [])),
             "widths": widths,
         }
+        if key in blank_missing:
+            out[key]["blank_missing"] = True
     return out
 
 
@@ -369,7 +445,7 @@ def emoji(measured: Mapping[str, Any], faces: Mapping[str, Json]) -> Json:
     numbers = faces[key]
     if measured["size"] != numbers["metrics"]["units_per_em"]:
         raise ValueError("Chrome measured the emoji at another size than one em")
-    advances = _by_character(numbers["advances"])
+    advances = by_character(numbers["advances"])
     whole = {
         tuple(characters): advance
         for lookup in numbers["ligatures"]["lookups"].values()
@@ -385,13 +461,14 @@ def emoji(measured: Mapping[str, Any], faces: Mapping[str, Json]) -> Json:
     return {"face": key, "sequences": sequences}
 
 
-def directwrite_fallback(gathered: Gathered, lists: Lists, characters: Characters) -> list[list[int | str]]:
-    """The characters that Chrome's lists leave to DirectWrite, as [first, last, the PostScript name of its face].
+def directwrite_fallback(gathered: Gathered, lists: Lists, characters: Characters) -> tuple[dict[int, str], list[int]]:
+    """The characters that Chrome's lists leave to DirectWrite, with the PostScript name of its face, and those without
+    an answer, since DirectWrite gave a face that the Machine does not claim.
 
     Stops where Chrome took another face than its lists say, as the rule in chrome_fallback.py has to be right then
-    before a Page can follow it, and where DirectWrite gave a face that the Machine does not claim.
+    before a Page can follow it.
     """
-    families, known = _regular_faces(gathered.faces.values()), _postscript_names(gathered.faces.values())
+    families, known = regular_faces(gathered.faces.values()), _postscript_names(gathered.faces.values())
     claimed = ChromeFallback(lists, characters, families)
     # The machine's other families can only come before one that the Machine claims.
     others = {name: FallbackFamily("", frozenset[int]()) for name in gathered.unclaimed_families}
@@ -399,29 +476,35 @@ def directwrite_fallback(gathered: Gathered, lists: Lists, characters: Character
     measured = gathered.chrome("fallback")
     covered = {family.postscript: family.characters for family in families.values()}
     answers: dict[int, str] = {}
+    unanswered: list[int] = []
     for code_point, used in zip(measured["code_points"], measured["fonts"], strict=True):
         postscript: str = used[0][1]
         if claimed.face(code_point) is not None:
             if postscript in known and here.face(code_point) != postscript:
                 raise ValueError(f"Chrome draws U+{code_point:04X} in {postscript}, against its lists")
         elif postscript not in known:
-            raise ValueError(f"DirectWrite gives U+{code_point:04X} a face that the Machine does not claim")
+            unanswered.append(code_point)
         elif code_point in covered[postscript]:  # Chrome names its default font for a character that no font has.
             answers[code_point] = postscript
-    rows: list[list[int | str]] = []
-    for code_point in sorted(answers):
-        if rows and rows[-1][1] == code_point - 1 and rows[-1][2] == answers[code_point]:
-            rows[-1][1] = code_point
+    return answers, unanswered
+
+
+def fold_fallback(faces: Mapping[int, str]) -> list[list[int | str]]:
+    """Characters and their faces as [first, last, face], for a run of characters that one face draws."""
+    rows: list[tuple[int, int, str]] = []
+    for code_point in sorted(faces):
+        if rows and rows[-1][1:] == (code_point - 1, faces[code_point]):
+            rows[-1] = (rows[-1][0], code_point, faces[code_point])
         else:
-            rows.append([code_point, code_point, answers[code_point]])
-    return rows
+            rows.append((code_point, code_point, faces[code_point]))
+    return [[*row] for row in rows]
 
 
 def _postscript_names(faces: Iterable[Json]) -> set[str]:
     return {name for numbers in faces if (name := english_name(numbers, _NAMES["postscript"])) is not None}
 
 
-def _regular_faces(faces: Iterable[Json]) -> dict[str, FallbackFamily]:
+def regular_faces(faces: Iterable[Json]) -> dict[str, FallbackFamily]:
     """Each family's face of the weight nearest to 400, upright, by the family's names in lower case."""
     out: dict[str, FallbackFamily] = {}
     nearest: dict[str, int] = {}
@@ -436,5 +519,5 @@ def _regular_faces(faces: Iterable[Json]) -> dict[str, FallbackFamily]:
             name = (english_name(numbers, name_id) or "").lower()
             if name and distance < nearest.get(name, 1000):
                 nearest[name] = distance
-                out[name] = FallbackFamily(postscript, _by_character(numbers["advances"]).keys())
+                out[name] = FallbackFamily(postscript, by_character(numbers["advances"]).keys())
     return out
