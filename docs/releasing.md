@@ -86,6 +86,15 @@ Each Chrome Release is recorded at its newest pinnable build, because that is th
 
    That builds the old database and the listing only, not V8. The diff names each interface and member with the features and conditions it is behind, so it shows what a page of the new release gains or loses, and what a feature now turns on. An interface with a class in [`interfaces.gni`](../native/bindings/interfaces.gni) that changed is one whose class may have to follow. The [Parity Checks of the Script Fingerprint](parity.md#the-script-fingerprint) in [step 9](#9-the-known-gaps-list) show what the new release changed in a page, against the Baselines that [step 4](#4-record-baselines) records.
 
+   The same build runs [the style generator](runtime.md#the-style-generator) over the new release's CSS data. If it stops on a parameter that it does not know, or on one that is gone, read what the new release's scripts in `third_party/blink/renderer/build/scripts` do with it, and teach the generator, in the module that the message names. Then compare its listing too, the old one built again by the same generator, as above:
+
+   ```bash
+   autoninja -C ../../chromium-OLD_BUILD/src/out/runtime mitto/css:style_tables
+   diff ../../chromium-OLD_BUILD/src/out/runtime/gen/mitto/css/css_properties_listing.txt out/runtime/gen/mitto/css/css_properties_listing.txt
+   ```
+
+   It names each property, keyword, descriptor and media feature that the new release adds, drops, or moves behind another feature.
+
    Chrome's content layer, and Chrome itself, also turn some runtime-enabled features on or off when a renderer starts, which the file of features does not say: the table in `SetRuntimeFeaturesFromChromiumFeatures()` and the end of `SetRuntimeFeaturesFromCommandLine()` in `content/child/runtime_features.cc`, the web preferences that `WebViewImpl::ApplyWebPreferences()` copies, and `ChromeContentRendererClient::SetRuntimeFeaturesDefaultsBeforeBlinkInitialization()`. Look there for a feature that a member a page sees is behind, as the listing names it, and keep `CONTENT_ENABLED` and `CONTENT_DISABLED` in [`runtime_features.py`](../native/bindings/bindings_generator/runtime_features.py) to those, with where each comes from. The Parity Checks of step 9 show any that this missed, as a member that Chrome has and the Page lacks, or the other way round.
 4. [Compare](building.md#compare-two-releases) the build of each older Chrome Release in the new Supported Window with the new one. A change in the network code that sets up a connection is one that Persona data may have to undo for the older Chrome Releases ([what differs between Chrome Releases](persona.md#what-differs-between-chrome-releases)). It is a decision for the milestone's plan.
 5. On the macOS or the Linux machine, [compare the files that mitto ports](building.md#the-files-mitto-ports), from the build that `tools/workspace/chromium_tag` named before this run, as `git show main:tools/workspace/chromium_tag` prints it, to the new one:
@@ -318,12 +327,13 @@ It takes the newest pinnable build of the Engine Release that the command names,
 
    The same holds for [web-platform-tests](wpt.md): a patch run copies no tests and records none of Chrome's results, and CI's `wpt` job compares a Page of the new build with the run's, so a difference there is what the patch build changed in a page.
 
-   The other is the generator's listing: show in the patch run's pull request the interfaces and members that the generator adds or drops between the two builds, as step 2.3 of a run does. Without a new checkout, compare the builds of the old archive and the new one with `--config runtime` on the macOS or the Linux machine, in the directories `OLD` and `NEW` that built them. From the repository's root, link the old one to this branch's `native/`, as `export.py build` linked the new one, so that the same generator plans both, and build its listing again, which takes seconds:
+   The other is the generators' listings: show in the patch run's pull request the interfaces and members, and the CSS properties, that the generators add or drop between the two builds, as step 2.3 of a run does. Without a new checkout, compare the builds of the old archive and the new one with `--config runtime` on the macOS or the Linux machine, in the directories `OLD` and `NEW` that built them. From the repository's root, link the old one to this branch's `native/`, as `export.py build` linked the new one, so that the same generators plan both, and build its listings again, which takes seconds:
 
    ```bash
    ln -sfn "$PWD/native" OLD/chromium-OLD_BUILD/src/mitto
-   (cd OLD/chromium-OLD_BUILD/src && third_party/ninja/ninja -C out/runtime mitto/bindings:generate_bindings)
+   (cd OLD/chromium-OLD_BUILD/src && third_party/ninja/ninja -C out/runtime mitto/bindings:generate_bindings mitto/css:style_tables)
    diff OLD/chromium-OLD_BUILD/src/out/runtime/gen/mitto/bindings/web_idl_listing.txt NEW/chromium-BUILD/src/out/runtime/gen/mitto/bindings/web_idl_listing.txt
+   diff OLD/chromium-OLD_BUILD/src/out/runtime/gen/mitto/css/css_properties_listing.txt NEW/chromium-BUILD/src/out/runtime/gen/mitto/css/css_properties_listing.txt
    ```
 
 4. Record no Baselines and write no Persona data, but what a Page of each Persona turns on and off: its lists are against the engine's runtime-enabled features, which a patch build can change. Run `uv run python -m tools.release page-features` and review its report, as [step 6](#6-write-the-persona-data) of a run does. Its seed is the day's, so the report says that the Baselines have an older one, which the next run brings together. Step 2 gives the checkout and the Baselines of the Engine Release the same build, and a patch run is the exception: until the next run, the Engine Release's Persona keeps the build of its Baselines, which `sec-ch-ua-full-version` and `sec-ch-ua-full-version-list` name, while the engine runs the new build. CI's Parity Checks still compare the engine with those Baselines, so a gap there is network code, or for the Script Fingerprint the Runtime, that the patch build changed, and a decision for the owner.
