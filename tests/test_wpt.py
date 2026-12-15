@@ -1,6 +1,7 @@
 """Tests of the web-platform-tests harness: how it compares a Page's results with Chrome's, and the repository's files
 of tests, Chrome's results and the list of differences. They need no native library."""
 
+import contextlib
 import dataclasses
 import json
 import shutil
@@ -8,11 +9,13 @@ import threading
 import time
 from collections.abc import Sequence
 from pathlib import Path
+from typing import ClassVar
 
 import pytest
 
+from tools.wpt import chrome as wpt_chrome
 from tools.wpt.check import SHORT_SECONDS, check, expected_timeouts, list_differences, run_tests
-from tools.wpt.chrome import ChromeError, Tile, cascade
+from tools.wpt.chrome import ChromeError, Tile, WindowRun, cascade, record
 from tools.wpt.copying import copy_tests
 from tools.wpt.counts import count_by, count_by_owner, owner_table, table
 from tools.wpt.differences import (
@@ -659,6 +662,118 @@ def test_cascaded_windows_fit_the_area_and_each_keeps_a_corner_that_no_other_cov
 
 
 DISPLAY = Display((800, 600), 2.0, "dark", (1920, 1080), (0, 0, 1920, 1032), "10.0.26300")
+
+
+class ScriptedChrome:
+    """A stand-in for a recording's Chrome: what each run of a test does comes from `script`, and any other passes."""
+
+    script: ClassVar[dict[str, list[WindowRun | ChromeError]]]
+    runs: ClassVar[list[tuple[str, str]]]
+    closes_badly = False
+    version = "Chrome/157.0.8103.39"
+
+    def __init__(self, executable: Path, user_data_directory: Path, *, port: int) -> None:
+        self._directory = user_data_directory
+
+    def __enter__(self) -> "ScriptedChrome":
+        assert (self._directory / "Local State").exists()
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        if self.closes_badly:
+            raise ChromeError("Chrome did not close")
+
+    def probe(self) -> tuple[Display, tuple[int, int]]:
+        return DISPLAY, (816, 700)
+
+    def minimize_windows(self, tile: Tile) -> None:
+        pass
+
+    def run_in_window(self, server: object, test: str, seconds: float, tile: Tile, **options: object) -> WindowRun:
+        self.runs.append((self._directory.name, test))
+        step = self.script[test].pop(0) if self.script.get(test) else passes(test)
+        if isinstance(step, ChromeError):
+            raise step
+        return step
+
+
+def passes(test: str) -> WindowRun:
+    return WindowRun(RunResult(test, "OK", None, (Subtest("a", "PASS", None),)), "visible")
+
+
+@pytest.fixture
+def scripted_chrome(monkeypatch: pytest.MonkeyPatch) -> type[ScriptedChrome]:
+    """Let `record` drive a scripted Chrome of this test's own, with no server."""
+
+    class Scripted(ScriptedChrome):
+        script: ClassVar[dict[str, list[WindowRun | ChromeError]]] = {}
+        runs: ClassVar[list[tuple[str, str]]] = []
+
+    def seeded(executable: Path, directory: Path) -> str:
+        directory.mkdir(parents=True)
+        (directory / "Local State").write_text("{}", encoding="utf-8")
+        return "seed"
+
+    monkeypatch.setattr(wpt_chrome, "Chrome", Scripted)
+    monkeypatch.setattr(wpt_chrome, "WptServer", contextlib.nullcontext)
+    monkeypatch.setattr(wpt_chrome, "wait_for_seed", seeded)
+    return Scripted
+
+
+def test_a_page_left_hanging_gives_the_next_test_a_new_chrome(
+    scripted_chrome: type[ScriptedChrome], tmp_path: Path
+) -> None:
+    reported = dataclasses.replace(passes("loops.html"), hangs=True)
+    scripted_chrome.script = {"loops.html": [reported]}
+
+    recording = record(Path("chrome"), tmp_path, [("loops.html", 1), ("b.html", 1), ("c.html", 1)], 1)
+
+    assert scripted_chrome.runs == [("1", "loops.html"), ("1-2", "b.html"), ("1-2", "c.html")]
+    assert [result.harness for result in recording.results] == ["OK", "OK", "OK"]
+
+
+def test_a_test_that_hangs_with_no_result_times_out_only_in_a_new_chrome_too(
+    scripted_chrome: type[ScriptedChrome], tmp_path: Path
+) -> None:
+    def hangs(test: str) -> WindowRun:
+        return WindowRun(RunResult(test, "TIMEOUT"), None, hangs=True)
+
+    scripted_chrome.script = {"loops.html": [hangs("loops.html"), hangs("loops.html")], "b.html": [hangs("b.html")]}
+
+    recording = record(Path("chrome"), tmp_path, [("loops.html", 1), ("b.html", 1)], 1)
+
+    assert scripted_chrome.runs == [("1", "loops.html"), ("1-2", "loops.html"), ("1-3", "b.html"), ("1-4", "b.html")]
+    assert [result.harness for result in recording.results] == ["TIMEOUT", "OK"]
+
+
+def test_a_test_that_chrome_fails_runs_once_more_in_a_new_chrome(
+    scripted_chrome: type[ScriptedChrome], tmp_path: Path
+) -> None:
+    scripted_chrome.script = {"a.html": [ChromeError("Chrome ended")]}
+
+    recording = record(Path("chrome"), tmp_path, [("a.html", 1), ("b.html", 1)], 1)
+
+    assert scripted_chrome.runs == [("1", "a.html"), ("1-2", "a.html"), ("1-2", "b.html")]
+    assert [result.test for result in recording.results] == ["a.html", "b.html"]
+
+
+def test_a_test_that_fails_in_a_new_chrome_too_ends_the_recording(
+    scripted_chrome: type[ScriptedChrome], tmp_path: Path
+) -> None:
+    scripted_chrome.script = {"a.html": [ChromeError("another display"), ChromeError("another display")]}
+
+    with pytest.raises(ChromeError, match="another display"):
+        record(Path("chrome"), tmp_path, [("a.html", 1), ("b.html", 1)], 1)
+
+    assert scripted_chrome.runs == [("1", "a.html"), ("1-2", "a.html")]
+
+
+def test_a_chrome_that_does_not_close_loses_no_result(scripted_chrome: type[ScriptedChrome], tmp_path: Path) -> None:
+    scripted_chrome.closes_badly = True
+
+    recording = record(Path("chrome"), tmp_path, [("a.html", 1), ("b.html", 1)], 2)
+
+    assert sorted(result.test for result in recording.results) == ["a.html", "b.html"]
 
 
 def test_a_display_reads_back_as_it_was_written() -> None:
