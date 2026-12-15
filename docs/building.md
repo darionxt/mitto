@@ -413,19 +413,21 @@ Measured for Chromium 157.0.8103.39, in a directory where the library's build ha
 
 ### Sizes
 
-Measured for Chromium 157.0.8103.39, `mitto-chromium-157.0.8103.39-5.tar.xz`. The archive is the same for every Host: 36.6 MiB compressed, 293 MiB unpacked, 20,304 files. Of those, 17,851 are in every slice. The Windows slice alone adds 817, such as `base/win`, nasm, which BoringSSL's assembly needs there, and the Rust crates of Windows' API, the Linux slice alone 266 and the macOS slice alone 292.
+Measured for Chromium 157.0.8103.39, `mitto-chromium-157.0.8103.39-6.tar.xz`. The archive is the same for every Host: 38.7 MiB compressed, 310 MiB unpacked, 21,717 files. Of those, 19,240 are in every slice. The Windows slice alone adds 818, such as `base/win`, nasm, which BoringSSL's assembly needs there, and the Rust crates of Windows' API, the Linux slice alone 266 and the macOS slice alone 315, of which 23 are for every Host: the commit that named them came after the other two slices.
 
 | Slice | Files | Unpacked |
 | --- | --- | --- |
-| Linux x86_64, from eight builds | 19,193 | 247 MiB |
-| macOS arm64, from two builds | 19,165 | 246 MiB |
-| Windows x64, from two builds | 18,726 | 271 MiB |
+| Linux x86_64, from eight builds | 20,582 | 264 MiB |
+| macOS arm64, from two builds | 20,577 | 263 MiB |
+| Windows x64, from two builds | 20,116 | 288 MiB |
 
 [The Runtime](#build-the-runtime)'s build reads 7,084 files that the native core's builds do not, 79 MiB unpacked, which make the archive 9.2 MiB larger than the 25.1 MiB of the export before it: V8, 3,122 files and 65 MiB, of which its two builtins profiles, `x64.profile` and `x64-rl.profile`, are 10.7 MB; Blink's IDL files and the scripts that read them, 2,229, with the Python projects that those scripts import, `tools/idl_parser`, ply, pyjson5, jinja2 and markupsafe; llvm-libc, 1,067; the Rust crates of V8's Temporal and libm, 547; and highway, fast_float, fp16 and dragonbox. The toolchain of Linux and macOS was measured for Chromium 157.0.8103.27, and is the same for 157.0.8103.39.
 
 SQLite, in which the native core keeps the storage of pages, adds 53 files on every Host, 10.3 MiB unpacked, which make the archive 1.7 MiB larger than the 34.3 MiB of the export before it: Chromium's `sql/`, 36 files; `third_party/sqlite`, 13, of which SQLite's amalgamation `sqlite3.c` is 9.6 MB; the `.gni` of libprotobuf-mutator that `third_party/sqlite/BUILD.gn` imports, with that project's license and README; and the histograms of `sql/`, from which `sql/BUILD.gn` generates a header.
 
 Blink's XML libraries, which the Page needs to read XML as Chrome does, add 188 files, 181 to 183 of them on each Host, 4.3 MiB unpacked, which make the archive 0.6 MiB larger than the 36.0 MiB of the export before it: libxml2, 105 files, of which its parser, `parser.c`, is 0.4 MB; libxslt, 53; and the Rust `xml` crate, 28, with Chromium's two build files for it. The patch `libxml-libxslt-visible-to-mitto.patch` lets `//mitto` depend on libxml and libxslt, whose build files let only Blink's targets see them.
+
+What the Page's style, layout and fonts read adds 1,413 files on top, 17.3 MiB unpacked, which make the archive 2.1 MiB larger than the 36.6 MiB of the export before it: HarfBuzz, 362 files and 5.3 MiB, and the Rust crates of its other shapers, 661 and 9.2 MiB; Skia's paths with Chromium's configuration of Skia, 142; `ui/gfx/geometry`, 89; OTS, 82; Blink's CSS data with the scripts that read it and Chrome's user agent style sheets, 52; woff2, 19; and the emoji segmenter, 5. The Page program links none of these libraries yet: the group `//mitto/libraries` builds them, so that the work of [M9](roadmap.md#m9-style-geometry-and-input) can use each without another export. This is M9's one export. What M9 finds missing from it waits for the export of the next Engine Release, or is ported into `native/`.
 
 | Toolchain package | Comes from | Linux x86_64: download | unpacked | macOS arm64: download | unpacked | Windows x64: download | unpacked |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1095,7 +1097,7 @@ uv run python -m tools.workspace.notices ported
 - `native/page` or `native/bindings` starts to depend on a target outside the Runtime's build graph, as for `native/` below;
 - `native/` starts to depend on a target outside the current build graph. Until then, `native/` can include any header that a target in the graph declares, because the export keeps those even when nothing includes them yet. A build that needs something else stops with a missing file.
 
-What a build reads differs per Host, and `gn` on Linux knows nothing of the inputs of macOS or Windows, so each Host contributes a **slice**. A slice covers every build configuration that the Host has: the plain one and the Runtime's, `runtime`, on every Host, and also `asan`, `ubsan`, `fuzz`, `runtime-asan`, `runtime-ubsan` and `runtime-fuzz` on Linux. `mitto-chromium-157.0.8103.39-4.tar.xz` is the first export whose Linux slice traces the last three. For `mitto-chromium-157.0.8103.39-5.tar.xz`, on 2026-11-18 and 19, on machines that had built the native core and the Runtime before, the slices took 94 minutes on Linux for its eight builds, 33 minutes on macOS with `-j 5` and 33 minutes on Windows, and the merge 8 minutes on macOS. The builds from the archive in step 4 took 46 minutes on Linux for `runtime-fuzz` and `runtime`, 24 minutes on macOS and 25 minutes on Windows for `runtime`, before the tests.
+What a build reads differs per Host, and `gn` on Linux knows nothing of the inputs of macOS or Windows, so each Host contributes a **slice**. A slice covers every build configuration that the Host has: the plain one and the Runtime's, `runtime`, on every Host, and also `asan`, `ubsan`, `fuzz`, `runtime-asan`, `runtime-ubsan` and `runtime-fuzz` on Linux. `mitto-chromium-157.0.8103.39-4.tar.xz` is the first export whose Linux slice traces the last three. For `mitto-chromium-157.0.8103.39-6.tar.xz`, on 2026-12-15, the slices took 98 minutes on Linux for its eight builds, 32 minutes on macOS with `-j 5` and 36 minutes on Windows, and the merge 3 minutes on macOS. The builds from the archive in step 4 took 125 minutes on Linux for all eight, 36 minutes on macOS and 37 minutes on Windows for both, before the tests.
 
 1. On each Host, in a workspace [set up by the bootstrap script](#set-up-the-workspace), from the same commit of this repository, with the bootstrap script run again from that commit:
 
@@ -1111,7 +1113,7 @@ What a build reads differs per Host, and `gn` on Linux knows nothing of the inpu
    uv run tools/workspace/export.py slice
    ```
 
-   This builds each configuration from nothing in `out/export-trace-<config>`, the native core or, for `runtime`, the group `//mitto:runtime`, with depot_tools off the `PATH`, and then copies what those builds used to `$MITTO_WORKSPACE/export/<tag>/<host>`, where `<host>` is `linux`, `mac` or `win`. It removes each build directory afterwards, and `out/mitto` stays as it was. The Runtime's build compiles V8, whose compile jobs need far more memory than the library's, so on a Mac with 16 GB add `-j 5`, as for [the Runtime](#build-the-runtime) in a checkout: it sets how many build steps ninja runs at once, which by default is the number of cores plus two.
+   This builds each configuration from nothing in `out/export-trace-<config>`, the native core or, for `runtime`, the group `//mitto:runtime`, with depot_tools off the `PATH`, and then copies what those builds used to `$MITTO_WORKSPACE/export/<tag>/<host>`, where `<host>` is `linux`, `mac` or `win`. It removes each build directory afterwards, and `out/mitto` stays as it was. The Runtime's build compiles V8, whose compile jobs need far more memory than the library's, so on a Mac with 16 GB add `-j 5`, as for [the Runtime](#build-the-runtime) in a checkout: it sets how many build steps ninja runs at once, which by default is the number of cores plus two. Don't set `PYTHONUTF8=1` for the slice on Windows: Chromium's ACL step reads `icacls` in the system's code page.
 
 2. Copy the other two slices to the same place on the Linux or the macOS machine, for example with `rsync -az`, or from Windows with its `tar` and `scp`.
 
