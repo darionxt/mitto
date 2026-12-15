@@ -32,8 +32,9 @@ def changes(old: Path, new: Path) -> Iterator[str]:
         else:
             yield from (f"{key}: {change}" for change in _face_changes(_read(old_faces[key]), _read(new_faces[key])))
     for name in ("families", "strikes", "emoji", "fallback"):
-        if _read(old / f"{name}.json") != _read(new / f"{name}.json"):
-            yield f"{name}.json: changed"
+        before, after = _read_any(old / f"{name}.json"), _read_any(new / f"{name}.json")
+        if before != after:
+            yield f"{name}.json: {'new' if before is None else 'gone' if after is None else 'changed'}"
 
 
 def _face_changes(old: Mapping[str, Any], new: Mapping[str, Any]) -> Iterator[str]:
@@ -63,6 +64,11 @@ def _files(found: Mapping[str, Any]) -> dict[str, Any]:
 
 def _documents(folder: Path) -> dict[str, Path]:
     return {path.stem: path for path in folder.glob("*.json")}
+
+
+def _read_any(path: Path) -> Any:
+    """A file of a kind that an older or a newer version may lack, which is None then."""
+    return _read(path) if path.exists() else None
 
 
 def _read(path: Path) -> Any:

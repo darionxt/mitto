@@ -468,3 +468,7 @@ def test_a_refresh_names_what_changed(gathered: Path, chromium: Path, tmp_path: 
         "families.json: changed",
         "fallback.json: changed",
     ]
+
+    (tmp_path / "old/families.json").unlink()
+    assert list(changes(tmp_path / "old", tmp_path / "new"))[-2:] == ["families.json: new", "fallback.json: changed"]
+    assert "families.json: gone" in changes(tmp_path / "new", tmp_path / "old")

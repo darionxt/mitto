@@ -135,7 +135,16 @@ class HanKerning {
                        const FontData& font_data,
                        Priority priority = Priority::kText);
 
+  // What `PrepareFallback()` kept of the character at `index` of the text.
+  CharType& KeptType(uint32_t index) {
+    return char_types_[index - first_kept_];
+  }
+
   const std::u16string_view text_;
+  // Blink keeps the types of the whole text. Only those of the part and of the
+  // characters next to it are asked for.
+  const uint32_t first_kept_;
+  const uint32_t kept_count_;
   const bool may_apply_;
   bool is_start_prev_used_ = false;
   bool is_end_next_used_ = false;

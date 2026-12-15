@@ -116,6 +116,15 @@ def test_a_font_that_an_app_brings_into_a_family_is_left_out() -> None:
     assert left_out == ["Mitto Sans It", "Mitto Sans Bold"]
 
 
+def test_two_fonts_that_can_be_one_instance_stop_the_writer() -> None:
+    """Nothing tells which of them is Windows' own, and `local()` would find the other by its name."""
+    fonts = [["MittoVary-Small", "Mitto Vary Small", "Regular", 400, 5, UPRIGHT, 0]]
+    twice = _listed("Mitto Vary Small", [*fonts, ["MittoVary-App", "Mitto Vary App", "Regular", 400, 5, UPRIGHT, 0]])
+
+    with pytest.raises(ValueError, match="by the names MittoVary-Small and MittoVary-App"):
+        families_of([twice], WEIGHTS, FACES)
+
+
 def test_another_answer_of_directwrite_stops_the_writer() -> None:
     matches = [[list(of_style) for of_style in of_stretch] for of_stretch in SANS["matches"]]
     matches[4][0][1] = 1

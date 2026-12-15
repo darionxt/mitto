@@ -85,10 +85,13 @@ def families_of(
             else:
                 others.append(full)
                 continue
-            if row in rows:
+            same = next((other for other in rows if other[:5] == row[:5]), None)
+            if same is None:
+                rows.append(row)
+            elif same == row:
                 others.append(full)
             else:
-                rows.append(row)
+                raise ValueError(f"{name} has two fonts that can be {row[0]}, by the names {same[5]} and {row[5]}")
         if not rows:
             continue
         _check(name, [Font(*numbers) for _, _, _, *numbers in family["fonts"]], family["matches"], weights)

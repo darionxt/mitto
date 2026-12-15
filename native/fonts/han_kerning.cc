@@ -145,7 +145,11 @@ HanKerningCharType GetHanKerningCharType(char16_t character) {
 }
 
 HanKerning::HanKerning(std::u16string_view text, uint32_t start, uint32_t end)
-    : text_(text), may_apply_(MayApplyTo(text.substr(start, end - start))) {}
+    : text_(text),
+      first_kept_(start == 0 ? 0 : start - 1),
+      kept_count_(std::min(static_cast<uint32_t>(text.size()), end + 1) -
+                  first_kept_),
+      may_apply_(MayApplyTo(text.substr(start, end - start))) {}
 
 HanKerning::~HanKerning() = default;
 
@@ -155,10 +159,11 @@ HanKerning::CharType HanKerning::GetCharType(uint32_t index,
   if (char_types_.empty()) {
     return ResolveCharType(text_[index], font_data);
   }
-  if (priority == Priority::kText || char_types_[index] == CharType::kInvalid) {
-    char_types_[index] = ResolveCharType(text_[index], font_data);
+  CharType& type = KeptType(index);
+  if (priority == Priority::kText || type == CharType::kInvalid) {
+    type = ResolveCharType(text_[index], font_data);
   }
-  return char_types_[index];
+  return type;
 }
 
 // Compute kerning.
@@ -236,18 +241,18 @@ bool HanKerning::AppendIndices(uint32_t start,
 
 void HanKerning::PrepareFallback() {
   if (char_types_.empty()) {
-    char_types_.resize(text_.size(), CharType::kInvalid);
+    char_types_.resize(kept_count_, CharType::kInvalid);
   }
   uint32_t start = last_start_;
-  if (is_start_prev_used_ && char_types_[start - 1] == CharType::kInvalid) {
+  if (is_start_prev_used_ && KeptType(start - 1) == CharType::kInvalid) {
     --start;
   }
   uint32_t end = last_end_;
-  if (is_end_next_used_ && char_types_[end] == CharType::kInvalid) {
+  if (is_end_next_used_ && KeptType(end) == CharType::kInvalid) {
     ++end;
   }
   for (uint32_t i = start; i < end; ++i) {
-    char_types_[i] = ResolveCharType(text_[i], last_font_data_);
+    KeptType(i) = ResolveCharType(text_[i], last_font_data_);
   }
 }
 

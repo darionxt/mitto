@@ -68,6 +68,8 @@ constexpr uint32_t kTextSelector = 0xFE0E;
 constexpr uint32_t kEmojiSelector = 0xFE0F;
 constexpr uint32_t kZeroWidthJoiner = 0x200D;
 constexpr uint32_t kCombiningCircleBackslash = 0x20E0;
+constexpr uint32_t kLineSeparator = 0x2028;
+constexpr uint32_t kParagraphSeparator = 0x2029;
 
 // What a user sees as one character, which one font draws.
 struct Cluster {
@@ -299,6 +301,11 @@ bool GetGlyphs(const FontFace& face,
   bool has_all = true;
   for (size_t i = 0; i < characters.size(); ++i) {
     uint32_t character = characters[i];
+    // HarfBuzzGetGlyph() takes the separators of lines and paragraphs for
+    // spaces, so that a font's signs for them do not show.
+    if (character == kLineSeparator || character == kParagraphSeparator) {
+      character = ' ';
+    }
     if (IsDefaultIgnorable(character)) {
       RunGlyph hidden = blank;
       hidden.glyph = face.GlyphForCharacter(character).value_or(kMissingGlyph);
