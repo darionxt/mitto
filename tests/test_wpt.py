@@ -772,15 +772,27 @@ def test_chrome_not_clearing_site_data_fails_the_next_test(tmp_path: Path) -> No
 
 
 def test_a_window_that_stays_open_fails_the_next_test(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    monkeypatch.setattr(wpt_chrome, "_READ_SECONDS", 0.1)
+    class Clock:
+        now = 0.0
+        sleeps = 0
+
+        def monotonic(self) -> float:
+            return self.now
+
+        def sleep(self, seconds: float) -> None:
+            self.now += seconds
+            self.sleeps += 1
+
+    clock = Clock()
+    monkeypatch.setattr(wpt_chrome, "time", clock)
     chrome = wpt_chrome.Chrome(Path("chrome"), tmp_path)
     chrome._first_page = "first"  # pyright: ignore[reportPrivateUsage]
-
     browser = ScriptedBrowser("first", "stays")
 
     with pytest.raises(wpt_chrome.ChromeError, match="windows of earlier tests did not close: 1"):
         chrome._forget_tests(browser)  # pyright: ignore[reportPrivateUsage, reportArgumentType]
 
+    assert clock.sleeps > 1
     assert browser.calls == ["close stays"]
 
 
