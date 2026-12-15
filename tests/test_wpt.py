@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from tools.wpt.check import SHORT_SECONDS, check, expected_timeouts, list_differences, run_tests
+from tools.wpt.chrome import ChromeError, Tile, cascade
 from tools.wpt.copying import copy_tests
 from tools.wpt.counts import count_by, count_by_owner, owner_table, table
 from tools.wpt.differences import (
@@ -25,11 +26,12 @@ from tools.wpt.differences import (
     loads_differences,
     mismatches,
 )
+from tools.wpt.display import Display, DisplayError, dumps_display, loads_display
 from tools.wpt.files import CHROME_FILE, DIFFERENCES_FILE, TESTS_FILE, WPT_ROOT
 from tools.wpt.needs import TESTDRIVER, needs_of
 from tools.wpt.owners import NO_OWNER, keep_owners, move, owner_of
 from tools.wpt.pages import run_in_pages
-from tools.wpt.parts import DIRECTORIES, PARTS, directory_of, part_of
+from tools.wpt.parts import DIRECTORIES, PARTS, directory_of, milestone_of, part_of
 from tools.wpt.reporter.collect import result_key
 from tools.wpt.results import (
     ChromeResult,
@@ -89,6 +91,48 @@ def test_the_copy_takes_each_directory_once() -> None:
     assert all(not a.startswith(b) for a in DIRECTORIES for b in DIRECTORIES if a != b)
 
 
+def ticket_of(test: str) -> str | None:
+    part = part_of(test)
+    return None if part is None else part.ticket
+
+
+def test_m9s_parts_take_what_m8_left_by_the_plan_of_720() -> None:
+    assert ticket_of("css/css-grid/grid-items/grid-item-001.html") == "#729"
+    # Selectors that input matches are #739's, but for focus-visible, which is focus's.
+    assert ticket_of("css/selectors/hover-001.html") == "#739"
+    assert ticket_of("css/selectors/focus-visible-001.html") == "#737"
+    assert ticket_of("css/selectors/is-where-basic.html") == "#722"
+    # Scrolling of the CSSOM View is #734's with the rest of scrolling.
+    assert ticket_of("css/cssom-view/scrollIntoView-smooth.html") == "#734"
+    assert ticket_of("css/cssom-view/elementFromPoint.html") == "#733"
+    assert ticket_of("html/editing/the-hidden-attribute/beforematch-scroll.html") == "#740"
+    # CSS modules are M8's directory's, but #723's to fix.
+    assert ticket_of("html/semantics/scripting-1/the-script-element/css-module/a.html") == "#723"
+    for left_out in (
+        "editing/run/bold.html",
+        "svg/animations/a.html",
+        "mathml/a.html",
+        "css/x.html",
+        "worklets/animation-worklet-import.https.html",
+        "worklets/layout-worklet-import.https.html",
+        "pointerevents/pointerlock/pointerevent_movementxy_with_pointerlock.html",
+        "html/semantics/popovers/popover-hint-loseinterest-show-child.html",
+        "css/compositing/canvas-composite-modes.html",
+        "css/css-color/canvas-srgb-gamut-mapping.html",
+        "editing/other/paste_text_with_text_transform.html",
+    ):
+        assert ticket_of(left_out) is None
+
+
+def test_a_test_is_m8s_in_its_directories_m9s_in_its_parts_and_neither_elsewhere() -> None:
+    assert milestone_of("dom/nodes/Node-textContent.html") == "M8"
+    assert milestone_of("html/semantics/scripting-1/the-script-element/css-module/a.html") == "M8"
+    assert milestone_of("css/css-grid/grid-items/grid-item-001.html") == "M9"
+    assert milestone_of("editing/other/delete.html") == "M9"
+    assert milestone_of("editing/run/bold.html") is None
+    assert milestone_of("images/green.png") is None
+
+
 def test_needs_come_from_the_test_and_the_scripts_it_includes(tmp_path: Path) -> None:
     (tmp_path / "a").mkdir()
     (tmp_path / "a" / "test.html").write_text('<script src="helper.js"></script><script>x.offsetWidth</script>')
@@ -98,6 +142,23 @@ def test_needs_come_from_the_test_and_the_scripts_it_includes(tmp_path: Path) ->
     assert needs_of(tmp_path, "a/test.html", [], testdriver=True) == [TESTDRIVER, "layout", "second window"]
     assert needs_of(tmp_path, "a/plain.html", ["/a/helper.js"], testdriver=False) == ["second window"]
     assert needs_of(tmp_path, "a/plain.html", ["../../outside.js"], testdriver=False) == []
+
+
+def test_media_is_needed_by_an_element_of_the_pages_markup_or_a_script_that_makes_media(tmp_path: Path) -> None:
+    files = {
+        "element.html": "<video src=a.webm></video>",
+        "created.html": "<script>document.createElement('audio')</script>",
+        "written.html": "<script>editor.innerHTML = '<video></video>'</script>",
+        "animation.html": "<script>animation.play()</script>",
+        "worker.js": "const markup = '<audio>';",
+    }
+    for name, text in files.items():
+        (tmp_path / name).write_text(text)
+
+    assert [name for name in files if "media" in needs_of(tmp_path, name, [], testdriver=False)] == [
+        "element.html",
+        "created.html",
+    ]
 
 
 # A run's results
@@ -390,7 +451,7 @@ def test_the_copy_holds_each_listed_test() -> None:
     tests = loads_tests(TESTS_FILE.read_text(encoding="utf-8"))
 
     assert len(tests) > 8000
-    assert all(test.test.startswith(DIRECTORIES) for test in tests)
+    assert all(milestone_of(test.test) is not None for test in tests)
     missing = sorted({_source(test.test.split("?")[0]) for test in tests} - _files())
     assert missing == []
 
@@ -434,19 +495,37 @@ def test_each_listed_difference_is_of_a_test_that_runs() -> None:
 # The copy
 
 
-def test_the_copy_takes_the_directories_what_they_name_and_the_tools(tmp_path: Path) -> None:
+HARNESS = '<script src="/resources/testharness.js"></script>'
+
+
+def make_checkout(tmp_path: Path, files: dict[str, str]) -> Path:
+    """A checkout's `src` with web-platform-tests of these files and the tools of the repository's copy."""
     checkout = tmp_path / "src"
     wpt = checkout / "third_party" / "blink" / "web_tests" / "external" / "wpt"
     shutil.copytree(WPT_ROOT / "tools", checkout / "third_party" / "wpt_tools" / "wpt" / "tools")
-    harness = '<script src="/resources/testharness.js"></script>'
+    for name, text in files.items():
+        (wpt / name).parent.mkdir(parents=True, exist_ok=True)
+        (wpt / name).write_text(text)
+    return checkout
+
+
+def copied_tests(destination: Path) -> set[str]:
+    return {
+        path.relative_to(destination).as_posix()
+        for path in destination.rglob("*")
+        if path.is_file() and not path.relative_to(destination).as_posix().startswith("tools/")
+    }
+
+
+def test_the_copy_takes_the_directories_what_they_name_and_the_tools(tmp_path: Path) -> None:
     files = {
         "LICENSE.md": "licence",
         "resources/testharness.js": "",
-        "dom/a.html": f'{harness}<script src="/images/helper.js"></script><script src="../css/b.js"></script>',
+        "dom/a.html": f'{HARNESS}<script src="/images/helper.js"></script><script src="../css/b.js"></script>',
         "dom/a-expected.txt": "Chromium's baseline",
         "dom/OWNERS": "someone",
         "dom/b.any.js": "// META: script=/resources/x.js\ntest(() => {});",
-        "dom/c.html": f"{harness}<script src='/resources/testdriver.js'></script>",
+        "dom/c.html": f"{HARNESS}<script src='/resources/testdriver.js'></script>",
         "images/helper.js": "",
         "images/helper.js.headers": "Content-Type: text/javascript",
         "images/unused.js": "",
@@ -456,16 +535,14 @@ def test_the_copy_takes_the_directories_what_they_name_and_the_tools(tmp_path: P
         "xml/xslt/large-cdata.html": '<iframe src="resources/large_CDATA.xml"></iframe>',
         "xml/xslt/resources/large_CDATA.xml": "<large/>",
     }
-    for name, text in files.items():
-        (wpt / name).parent.mkdir(parents=True, exist_ok=True)
-        (wpt / name).write_text(text)
+    checkout = make_checkout(tmp_path, files)
     destination = tmp_path / "copy"
     (destination / "old").mkdir(parents=True)
 
     tests = copy_tests(checkout, destination)
 
     copied = {path.relative_to(destination).as_posix() for path in destination.rglob("*") if path.is_file()}
-    assert {name for name in copied if not name.startswith("tools/")} == {
+    assert copied_tests(destination) == {
         "LICENSE.md",
         "resources/testharness.js",
         "dom/a.html",
@@ -484,6 +561,134 @@ def test_the_copy_takes_the_directories_what_they_name_and_the_tools(tmp_path: P
         ListedTest("dom/b.any.worker.html", False, []),
         ListedTest("dom/c.html", False, [TESTDRIVER]),
     ]
+
+
+def test_the_copy_takes_only_the_testharness_tests_of_m9s_parts_with_their_support_and_what_they_name(
+    tmp_path: Path,
+) -> None:
+    # Base64 after a data: URL's comma can read as a path from the root, here with a name longer than any file's.
+    jpeg = "data:image/jpeg;base64,/" + "A" * 400
+    # A name that a file system takes, but not with ".headers" after it.
+    long_name = "b" * 250 + ".png"
+    files = {
+        "LICENSE.md": "licence",
+        "resources/testharness.js": "",
+        "css/css-grid/a.html": (
+            f'{HARNESS}<link rel=stylesheet href="grid.css"><img src={jpeg}><img src="x/y.png"><img src="{long_name}">'
+            "<script>link.setAttribute('href', 'scripts/linked.js'); frame.src = `framed.html?${query}`;"
+            " open('helper-popup.html', '_blank')</script>"
+        ),
+        "css/css-grid/helper-popup.html": "",
+        "css/css-grid/framed.html": "",
+        "css/css-grid/a.html.headers": "Cache-Control: no-store",
+        "css/css-grid/__dir__.sub.headers": "X-Host: {{host}}",
+        "css/css-grid/scripts/linked.js": "",
+        "css/css-grid/grid.css": "@import 'more.css'; div { background: url(green.png) }",
+        "css/css-grid/more.css": "",
+        "css/css-grid/green.png": "",
+        "css/css-grid/x/y.png": "",
+        "css/css-grid/support/helper.js": "",
+        f"css/css-grid/support/{long_name}": "",
+        "css/css-grid/unnamed.png": "",
+        "css/css-grid/a-expected.txt": "Chromium's baseline",
+        # A reftest and its reference, which the copy leaves out with the parts that M9 does not hold.
+        "css/css-grid/reftest.html": '<link rel="match" href="reftest-ref.html">',
+        "css/css-grid/reftest-ref.html": "",
+        "css/cssom/b.any.js": "// META: script=helper.js\ntest(() => {});",
+        "css/cssom/helper.js": "",
+        "editing/run/bold.html": HARNESS,
+        "mathml/c.html": HARNESS,
+    }
+    checkout = make_checkout(tmp_path, files)
+    destination = tmp_path / "copy"
+
+    tests = copy_tests(checkout, destination)
+
+    assert copied_tests(destination) == {
+        "LICENSE.md",
+        "resources/testharness.js",
+        "css/css-grid/a.html",
+        "css/css-grid/a.html.headers",
+        "css/css-grid/__dir__.sub.headers",
+        "css/css-grid/scripts/linked.js",
+        "css/css-grid/framed.html",
+        "css/css-grid/helper-popup.html",
+        "css/css-grid/grid.css",
+        "css/css-grid/more.css",
+        "css/css-grid/green.png",
+        "css/css-grid/x/y.png",
+        "css/css-grid/support/helper.js",
+        f"css/css-grid/support/{long_name}",
+        "css/cssom/b.any.js",
+        "css/cssom/helper.js",
+    }
+    assert tests == [
+        ListedTest("css/css-grid/a.html", False, []),
+        ListedTest("css/cssom/b.any.html", False, []),
+        ListedTest("css/cssom/b.any.worker.html", False, []),
+    ]
+
+
+# Recording Chrome
+
+
+def test_cascaded_windows_fit_the_area_and_each_keeps_a_corner_that_no_other_covers() -> None:
+    area = Tile(10, 20, 1900, 1000)
+
+    tiles = cascade(area, 816, 700, 8)
+
+    assert tiles[0] == Tile(10, 20, 816, 700)
+    assert tiles[-1] == Tile(10 + 1084 // 7 * 7, 20 + 300 // 7 * 7, 816, 700)
+    assert tiles[-1].left + tiles[-1].width <= area.left + area.width
+    assert tiles[-1].top + tiles[-1].height <= area.top + area.height
+    across, down = tiles[1].left - tiles[0].left, tiles[1].top - tiles[0].top
+    for tile in tiles:
+        corner = (tile.left, tile.top + tile.height - down, tile.left + across, tile.top + tile.height)
+        for other in tiles:
+            if other != tile:
+                covers = (
+                    other.left < corner[2]
+                    and corner[0] < other.left + other.width
+                    and other.top < corner[3]
+                    and corner[1] < other.top + other.height
+                )
+                assert not covers, (tile, other)
+    assert cascade(area, 816, 700, 1) == [Tile(10, 20, 816, 700)]
+    with pytest.raises(ChromeError, match="no corner"):
+        cascade(area, 816, 700, 20)
+
+
+DISPLAY = Display((800, 600), 2.0, "dark", (1920, 1080), (0, 0, 1920, 1032), "10.0.26300")
+
+
+def test_a_display_reads_back_as_it_was_written() -> None:
+    assert loads_display(dumps_display(DISPLAY)) == DISPLAY
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"viewport": [800]},
+        {"work_area": [0, 0, 1920, "1032"]},
+        {"screen": [True, 1080]},
+        {"color_scheme": "no-preference"},
+        {"device_pixel_ratio": "two"},
+        {"windows": None},
+    ],
+)
+def test_a_bad_display_is_refused(change: dict[str, object]) -> None:
+    value = {**json.loads(dumps_display(DISPLAY)), **change}
+
+    with pytest.raises(DisplayError):
+        loads_display(json.dumps(value))
+
+
+def test_a_display_without_a_field_is_refused() -> None:
+    value = json.loads(dumps_display(DISPLAY))
+    del value["windows"]
+
+    with pytest.raises(DisplayError):
+        loads_display(json.dumps(value))
 
 
 # A run
