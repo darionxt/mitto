@@ -88,7 +88,8 @@ _XML_COMMENTS = {".grd"}
 _PLAIN_TEXT = {".md"}
 
 # Kinds of file that hold no notice of their own: data, and Jinja templates, whose notice a macro puts into the files
-# they generate. A copyright line in one is an error, as is a kind of file that none of these sets names.
+# they generate, but for those that start with the comments of the kind of file that they make (_kind). Another copyright
+# line in one is an error, as is a kind of file that none of these sets names.
 _NO_NOTICES = {".csv", ".tmpl"}
 
 # The width of a line of a notice in a port, with its comment marker: the column limit of Chromium's C++ style.
@@ -245,6 +246,13 @@ def _normal(text: str) -> str:
 def text_id(text: Sequence[str]) -> str:
     """Returns the id of a licence's text, from its words, as the record has it."""
     return hashlib.sha256(_normal(" ".join(text)).encode()).hexdigest()[:8]
+
+
+def _kind(file: Path) -> str:
+    """Returns the suffix that says how a file writes its comments, which for a Jinja template is that of the file that
+    it makes: ".h" for "style_property_shorthand.h.tmpl"."""
+    made = Path(file.stem).suffix if file.suffix == ".tmpl" else ""
+    return made if _marker(made) else file.suffix
 
 
 def _marker(suffix: str) -> str | None:
@@ -678,13 +686,13 @@ def read_upstream(src: Path, paths: Iterable[str]) -> Record:
             errors.append(f"{path} is not a file in Chromium {tag}")
             continue
         text = file.read_text(encoding="utf-8", errors="replace")
-        if error := _kind_error(file.suffix, text):
-            errors.append(f"{path}: {error}")
-            continue
         try:
-            found = notices_in(text, file.suffix)
+            found = notices_in(text, _kind(file))
         except NoticeError as error:
             errors.append(f"{path}:{error}")
+            continue
+        if not found and (error := _kind_error(file.suffix, text)):
+            errors.append(f"{path}: {error}")
             continue
         notices[path] = tuple(_name_licence_file(src, path, notice) for notice in found)
         for notice in notices[path]:

@@ -718,9 +718,30 @@ def test_record_reads_a_rust_file(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
+    ("path", "text", "notices"),
+    [
+        ("a/b.h.tmpl", CHROMIUM_FILE, 1),
+        # As css_value_keywords.cc.tmpl starts.
+        ("a/b.cc.tmpl", "%{\n" + CHROMIUM_FILE, 1),
+        # A macro writes the notice of what most templates make.
+        ("a/b.cc.tmpl", "{% from 'templates/macros.tmpl' import license %}\n{{license()}}\n#include <a>\n", 0),
+        ("a/macros.tmpl", "{% macro license() %}{% endmacro %}\n", 0),
+    ],
+)
+def test_record_reads_a_template_as_the_kind_of_file_it_makes(
+    tmp_path: Path, path: str, text: str, notices: int
+) -> None:
+    src = chromium_src(tmp_path, engine_release())
+    add(src, path, text)
+
+    assert upstream_notices.read_upstream(src, [path]).notices[path] == (chromium(2014),) * notices
+
+
+@pytest.mark.parametrize(
     ("path", "text", "error"),
     [
         ("a/b.txt", "Copyright 2020 Someone\n", "cannot read the notices of a .txt file"),
+        ("a/b.h.tmpl", "{{license()}}\n// Copyright 2020 Someone\n", "holds no notice, but this one has a copyright"),
         ("a/b.tmpl", "{# Copyright 2020 Someone #}\n", "holds no notice, but this one has a copyright line"),
         ("a/b.tmpl", "{# (c) 2020 Example Corp. #}\n", "holds no notice, but this one has a copyright line"),
         ("a/b.csv", '"Copyright 2020 Example Corp.",x\n', "holds no notice, but this one has a copyright line"),
