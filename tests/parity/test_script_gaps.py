@@ -4,6 +4,7 @@ They change the Baseline of Chrome 157 on purpose and need no native library.
 """
 
 import copy
+import hashlib
 import json
 from typing import Any
 
@@ -11,13 +12,22 @@ import pytest
 
 from mitto import Machine
 from mitto._persona import WINDOWS_PERSONAS
-from tools.capture.probe import RecordValue
+from tools.capture.probe import FOURTH_STEP, STYLE, TEXT, RecordValue
 from tools.capture.script_delta import dumps_script_delta, script_delta
-from tools.capture.script_normal_form import FRAME_MACHINE_PLACES, MACHINE_PLACES, Computed, Getter
+from tools.capture.script_normal_form import (
+    FRAME_MACHINE_PLACES,
+    MACHINE_PLACES,
+    WORKER_MACHINE_PLACES,
+    Computed,
+    Getter,
+    Styled,
+    script_normal_form,
+)
 from tools.capture.script_page import SCRIPT_RUNS
 from tools.parity import BASELINES_DIRECTORY, BaselineError, KnownGapsError, dumps_known_gaps, mismatches
 from tools.parity.script import ScriptBaseline, ScriptRecording, find_script_gaps, load_script_baselines
 from tools.parity.script_gaps import (
+    GROUPED_UNTIL,
     PERSONA_PLACES,
     GapKind,
     ScriptDifference,
@@ -217,12 +227,106 @@ def test_each_place_the_persona_decides_is_in_a_baseline(chrome_157: Form) -> No
         if isinstance(place, Getter):
             assert (place.path, place.name) in getters
         else:
+            assert isinstance(place, Computed)
             assert place.key in chrome_157["values"]
 
 
 def test_a_gap_at_a_place_has_the_field_that_the_comparison_names() -> None:
     assert field_of(Getter("navigator", "deviceMemory")) == "navigator get deviceMemory"
     assert field_of(Computed("Date: x", ("winter", "toString"))) == 'values["Date: x"]["winter"]["toString"]'
+    assert field_of(Styled("outline-width")) == 'values["getComputedStyle(): ..."]["outline-width"]'
+
+
+# The values of the fourth step.
+
+_DIV = f"{STYLE}<div>, where nothing is rendered"
+_HR = f"{STYLE}<hr>, where it differs from <div>"
+_SERIF = f"{TEXT}the widths in device pixels in serif"
+
+
+def _fourth_step() -> Form:
+    """A Normal Form of format 2 with a few values of the fourth step, as a Baseline of Chrome has them."""
+    values = {
+        f"{STYLE}the properties in order": {"value": ["border-top-width", "color"]},
+        _DIV: {"value": {"border-top-width": "<machine>", "color": "rgb(0, 0, 0)"}},
+        _HR: {"value": {"border-top-width": "<machine>", "color": "gray"}},
+        f"{TEXT}the runs, at 16 and 72 device pixels": {"value": ["mmmmmmmmmmlli"]},
+        _SERIF: {"value": {"16": [107.203125], "72": [482.3125]}},
+        "Number: toLocaleString() of 1234567.891": {"value": "1,234,567.891"},
+    }
+    return {"format": 2, "objects": [], "values": values, "reports": []}
+
+
+def _digest(keys: list[str]) -> str:
+    return hashlib.sha256(json.dumps(sorted(keys)).encode()).hexdigest()[:12]
+
+
+def test_each_group_of_the_fourth_step_that_a_page_does_not_give_yet_names_its_ticket() -> None:
+    assert set(GROUPED_UNTIL) <= set(FOURTH_STEP)
+    assert all(ticket.startswith("#") and ticket[1:].isdigit() for ticket in GROUPED_UNTIL.values())
+
+
+def test_a_group_that_a_page_does_not_give_is_one_gap_with_how_many_of_its_values_are_the_same() -> None:
+    baseline = _fourth_step()
+    page = copy.deepcopy(baseline)
+    page["values"][_DIV]["value"] = {}
+    page["values"][_HR]["value"] = {}
+    page["values"][_SERIF]["value"] = {"16": [0], "72": [0]}
+    page["values"]["Number: toLocaleString() of 1234567.891"]["value"] = "1234567.891"
+    same_style = [f"{STYLE}the properties in order"]
+    same_text = [f"{TEXT}the runs, at 16 and 72 device pixels"]
+
+    assert differences(baseline, page) == [
+        (
+            'values["getComputedStyle(): ..."]',
+            GapKind.BEHAVIOUR,
+            "3 values",
+            f"1 of them the same, {_digest(same_style)}",
+        ),
+        ('values["text: ..."]', GapKind.BEHAVIOUR, "2 values", f"1 of them the same, {_digest(same_text)}"),
+        ('values["Number: toLocaleString() of 1234567.891"]', GapKind.PERSONA, "1,234,567.891", "1234567.891"),
+    ]
+
+
+def test_a_value_of_a_group_that_comes_right_as_another_goes_wrong_changes_its_gap() -> None:
+    baseline = _fourth_step()
+    page = copy.deepcopy(baseline)
+    page["values"][_DIV]["value"] = {}
+    fixed = copy.deepcopy(baseline)
+    fixed["values"][_HR]["value"] = {}
+
+    (gap,) = differences(baseline, page)
+    (other,) = differences(baseline, fixed)
+
+    assert gap[:3] == other[:3] == ('values["getComputedStyle(): ..."]', GapKind.BEHAVIOUR, "3 values")
+    assert gap[3] != other[3]
+
+
+def test_a_group_whose_values_are_all_the_same_has_no_gap_and_a_key_only_a_page_has_breaks_it() -> None:
+    baseline = _fourth_step()
+    page = copy.deepcopy(baseline)
+
+    assert differences(baseline, page) == []
+
+    page["values"][f"{STYLE}<p>, where it differs from <div>"] = {"value": {}}
+    assert differences(baseline, page) == [
+        (
+            'values["getComputedStyle(): ..."]',
+            GapKind.BEHAVIOUR,
+            "3 values",
+            f"3 of them the same, {_digest([f'{STYLE}the properties in order', _DIV, _HR])}",
+        )
+    ]
+
+
+def test_a_snapped_width_in_each_style_is_the_machines_where_a_window_has_style() -> None:
+    assert place_kind(Styled("border-top-width")) == GapKind.MACHINE
+    assert place_kind(Computed(_HR, ("border-top-width",))) == GapKind.MACHINE
+    assert place_kind(Computed(_HR, ("-webkit-border-horizontal-spacing",))) == GapKind.MACHINE
+    assert place_kind(Computed(_HR, ("color",))) == GapKind.BEHAVIOUR
+    assert place_kind(Computed(_HR)) == GapKind.BEHAVIOUR
+    assert place_kind(Computed(_HR, ("border-top-width",)), FRAME_MACHINE_PLACES) == GapKind.MACHINE
+    assert place_kind(Computed(_HR, ("border-top-width",)), WORKER_MACHINE_PLACES) == GapKind.BEHAVIOUR
 
 
 # The values of the machine.
@@ -239,6 +343,7 @@ def _record_of_the_machine(machine: Machine) -> dict[str, RecordValue]:
         if isinstance(place, Getter):
             getters.setdefault(place.path, []).append([place.name, read(machine)])
         else:
+            assert isinstance(place, Computed)
             values.setdefault(place.key, {"value": {}})["value"][place.keys[0]] = read(machine)
     objects: list[RecordValue] = [
         {"path": path, "kind": "instance", "get": list(items)} for path, items in getters.items()
@@ -289,6 +394,19 @@ def test_a_value_with_noise_is_held_to_its_form_and_a_getter_that_threw_is_left_
     assert misses[0][1].startswith("<machine>: ")
 
 
+def test_a_snapped_width_is_held_to_its_form_once_for_all_the_styles_that_miss_it() -> None:
+    machine = Machine.draw(seed=7)
+    record = _record_of_the_machine(machine)
+    values = record["values"]
+    assert isinstance(values, dict)
+    values[_DIV] = {"value": {"border-top-width": "medium", "outline-width": "2.4px", "color": "red"}}
+    values[_HR] = {"value": {"border-top-width": "1.6", "outline-width": "2.4px"}}
+
+    misses = list(machine_misses(record, machine))
+
+    assert [(place, page) for place, _, page in misses] == [(Styled("border-top-width"), "<machine>: not of that form")]
+
+
 def test_false_is_no_zero() -> None:
     machine = Machine.draw(seed=7)
     record = _record_of_the_machine(machine)
@@ -313,6 +431,28 @@ def test_a_check_compares_the_normal_form_and_the_values_of_the_machine() -> Non
     assert (
         ScriptGap("157", "page", GapKind.MACHINE, "navigator get deviceMemory", THE_MACHINES, NOT_THE_MACHINES) in gaps
     )
+
+
+def test_a_baseline_of_format_1_has_no_gap_for_the_fourth_step_or_the_format_and_one_of_format_2_has() -> None:
+    machine = Machine.draw(seed=7)
+    url = "https://capture.test/script/page"
+    page = _record_of_the_machine(machine)
+    page["format"] = 2
+    values = page["values"]
+    assert isinstance(values, dict)
+    values[_DIV] = {"value": {"color": "rgb(0, 0, 0)"}}
+    form: Form = script_normal_form(page, url)
+    format_1 = {**form, "format": 1, "values": {key: value for key, value in form["values"].items() if key != _DIV}}
+    format_2 = copy.deepcopy(form)
+    format_2["values"][_DIV]["value"]["color"] = "rgb(255, 0, 0)"
+
+    def recorder(_: ScriptBaseline) -> ScriptRecording:
+        return ScriptRecording(url, page, machine)
+
+    assert find_script_gaps([ScriptBaseline("157", "page", format_1)], recorder) == []
+    assert [gap.field for gap in find_script_gaps([ScriptBaseline("157", "page", format_2)], recorder)] == [
+        'values["getComputedStyle(): ..."]'
+    ]
 
 
 def test_a_frames_own_viewport_is_behaviour_and_the_rest_of_the_machine_is_the_machines() -> None:

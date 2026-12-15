@@ -19,7 +19,7 @@ import pytest
 import mitto
 from mitto import _native
 from mitto._page import Page
-from tools.capture.probe import RecordValue, dumps_record, probe_script, read_record
+from tools.capture.probe import FORMAT, FOURTH_STEP, RecordValue, dumps_record, probe_script, read_record
 from tools.capture.script_normal_form import script_normal_form
 
 _PROGRAM_ENV_VAR = "MITTO_PAGE_PROGRAM"
@@ -70,6 +70,11 @@ def _assert_whole(record: dict[str, RecordValue]) -> None:
     assert objects[0]["path"] == "globalThis"
     assert "capped" not in record
     assert list(record) == ["format", "objects", "values", "reports"]
+    assert record["format"] == FORMAT
+    # A window has style and text, so each group of the fourth step has its values.
+    values = record["values"]
+    assert isinstance(values, dict)
+    assert all(any(key.startswith(group) for key in values) for group in FOURTH_STEP)
     # The DOM's interface prototypes have Node.prototype on their chain, as nodes do, and are walked all the same.
     paths = {entry["path"] for entry in objects if isinstance(entry, dict) and isinstance(entry["path"], str)}
     assert {"Node.prototype", "Element.prototype", "HTMLElement.prototype", "Text.prototype"} <= paths
@@ -97,7 +102,7 @@ def test_the_probe_runs_to_its_end_in_the_page_program() -> None:
 
 
 def _record(*objects: dict[str, RecordValue]) -> dict[str, RecordValue]:
-    return {"format": 1, "objects": list(objects), "values": {}, "reports": []}
+    return {"format": FORMAT, "objects": list(objects), "values": {}, "reports": []}
 
 
 def test_a_record_is_written_with_a_line_for_each_property_getter_check_and_value() -> None:
@@ -117,7 +122,7 @@ def test_a_record_is_written_with_a_line_for_each_property_getter_check_and_valu
     assert read_record(text) == record
     assert text.splitlines() == [
         "{",
-        '"format": 1,',
+        '"format": 2,',
         '"objects": [',
         '{"path": "globalThis", "kind": "instance",',
         ' "own": [',
@@ -139,7 +144,11 @@ def test_a_record_is_written_with_a_line_for_each_property_getter_check_and_valu
     ]
 
 
-@pytest.mark.parametrize("text", ["[]", '{"format": 2, "objects": []}', '{"format": 1}'])
+def test_a_record_of_format_1_from_before_the_fourth_step_is_read() -> None:
+    assert read_record('{"format": 1, "objects": []}') == {"format": 1, "objects": []}
+
+
+@pytest.mark.parametrize("text", ["[]", '{"format": 3, "objects": []}', '{"format": 2}', '{"format": 1}'])
 def test_what_is_no_record_is_refused(text: str) -> None:
     with pytest.raises(ValueError, match="not a record of the probe"):
         read_record(text)

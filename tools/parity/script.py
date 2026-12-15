@@ -11,7 +11,7 @@ from mitto import Machine, Session
 from mitto._native import PrivateSettings
 from mitto._persona import WINDOWS_PERSONAS
 from tools.capture import CaptureServer
-from tools.capture.probe import RecordValue, read_record
+from tools.capture.probe import FOURTH_STEP, RecordValue, read_record
 from tools.capture.script_delta import differs_from, read_script_delta, with_script_delta
 from tools.capture.script_normal_form import script_normal_form
 from tools.capture.script_page import SCRIPT_DIRECTORY, SCRIPT_RUNS, TOP_LEVEL_PAGE, ScriptRun, posted_record
@@ -125,10 +125,10 @@ def _with_delta(first: dict[str, RecordValue], path: Path) -> dict[str, RecordVa
 def record_script(baseline: ScriptBaseline) -> ScriptRecording:
     """Run the Recording Case of a Baseline in a Page, on a new Session, at a new capture server.
 
-    The Session presents the Persona of the Baseline's Chrome Release, with a Machine drawn for it as a caller's is. It
-    accepts the server's private certificate and finds the case pages' names, in settings that the public API keeps
-    private, as Chrome was told to. Its Page loads the case page, whose script runs the probe and posts the record, as it
-    did in Chrome.
+    The Session presents the Persona of the Baseline's Chrome Release, with a Machine drawn for it as a caller's is but
+    on the Baselines' Windows (_draw_machine()). It accepts the server's private certificate and finds the case pages'
+    names, in settings that the public API keeps private, as Chrome was told to. Its Page loads the case page, whose
+    script runs the probe and posts the record, as it did in Chrome.
 
     Raises:
         BaselineError: No Persona presents the Baseline's Chrome Release.
@@ -147,12 +147,32 @@ def record_script(baseline: ScriptBaseline) -> ScriptRecording:
         settings = PrivateSettings(
             ignore_certificate_errors_spki_list=[server.spki_hash], host_resolver_rules=server.host_resolver_rules
         )
-        with Session(persona=persona, _settings=settings) as session:
+        with Session(persona=persona, machine=_draw_machine(), _settings=settings) as session:
             machine = session.machine
             with session._open_page(url, timeout=PAGE_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
                 if not server.wait_for_page(run.route, PAGE_SECONDS, done_path=run.done_path):
                     raise ScriptRecordingError(_no_record(run, page.console_messages, page.uncaught_errors))
         return ScriptRecording(url, _record_of(server, run), machine)
+
+
+def _draw_machine() -> Machine:
+    """Draw a Machine as a caller's is drawn, but on the Windows of the Baselines: Windows 11, whose fonts the probe's
+    fourth step measures, with no contrast theme, which changes what each style holds. A Machine of Windows 10, with its
+    own fonts, or with a contrast theme, is held by the tests of the Machine and the Page instead (docs/parity.md, "The
+    Machine's values")."""
+    return Machine.draw(platform_version="19.0.0", contrast_theme="none")
+
+
+def _as_format_1(form: dict[str, RecordValue]) -> dict[str, RecordValue]:
+    """Return a Normal Form as a Baseline of format 1 has it, with no values of the fourth step.
+
+    A bridge for the Baselines recorded before the probe had its fourth step: it goes once those of every Chrome
+    Release in the window are of format 2.
+    """
+    values = form.get("values")
+    if isinstance(values, dict):
+        values = {key: value for key, value in values.items() if not key.startswith(FOURTH_STEP)}
+    return {**form, "format": 1, "values": values}
 
 
 def _record_of(server: CaptureServer, run: ScriptRun) -> dict[str, RecordValue]:
@@ -188,6 +208,8 @@ def find_script_gaps(baselines: Iterable[ScriptBaseline], recorder: ScriptRecord
         places = _RUNS[baseline.case].machine_places
         recording = recorder(baseline)
         form = script_normal_form(recording.record, recording.url, places)
+        if baseline.form.get("format") == 1:
+            form = _as_format_1(form)
         found = [
             *script_differences(baseline.form, form, places),
             *(
