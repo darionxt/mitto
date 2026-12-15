@@ -1133,8 +1133,8 @@ NodePtr CreateSignRelatedFunction(Operands operands, CssMathOperator op) {
   const bool is_abs = op == CssMathOperator::kAbs;
   // The type and not the category, which a quotient's is that of no value for
   // even where it is a length's, so sign(1 / (2 / 1px)) parses. Blink also
-  // makes an abs() of one, which has no type then: alone it is no value, and in
-  // a sum, as calc(abs(1 / (2 / 1px)) + 1px), it ends Chrome 157's renderer.
+  // makes an abs() of one, which has no type then: alone it is no value, and
+  // here it is none in a sum either (docs/runtime.md, Known Gaps).
   if (IsCalcSize(operand) || TypeOf(operand).IsIntermediateResult() ||
       (is_abs && operand.category == CssCalcCategory::kIntermediate)) {
     return nullptr;

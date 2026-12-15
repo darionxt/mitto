@@ -1293,6 +1293,7 @@ Known Gaps:
 - The 331 properties that [`properties.gni`](../native/css/properties.gni) names, such as `font-size`, `background` and `transform`: they take a CSS-wide keyword or a value with references, and drop any other, so `CSS.supports("background", "red")` gives `false` where Chrome gives `true`. The properties that take keywords alone all parse.
 - `if()` in a value, which needs the conditions of `@container` and `@navigation`.
 - The text of a set of declarations, for `style.cssText`, which joins longhands into shorthands.
+- A sum with the `abs()` of a number over a quotient of a length, as in `calc(abs(1 / (2 / 1px)) + 1px)`, which stops Chrome's renderer, does not parse.
 
 `css_parser_test` runs the cases of Blink's own tests of these files that need none of the gaps ([building.md](building.md#the-css-parsers-tests)), and [`tests/test_page_css.py`](../tests/test_page_css.py) what Chrome 157 gave for a set of calls of `CSS.supports()` and `CSS.escape()`.
 

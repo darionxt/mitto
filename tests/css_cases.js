@@ -76,8 +76,8 @@
   }
 
   // Sizes, boxes and colors, and the math functions in them.
-  // None has random() in min(), round() or the like: Chrome 157 crashes as it
-  // simplifies "min(random(1px, 2px), 3px)", which the Runtime parses.
+  // None has random() in min(), round() or the like, for which Chrome 157 gives
+  // no value to record.
   for (const [property, values] of [
     ["width", [
       "1px", "+1.5E1Px", "1", "0", "-1px", "1%", "-0%", "1q", "1deg", "1px 1px", "1px!important", "calc(1px)",
