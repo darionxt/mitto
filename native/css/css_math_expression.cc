@@ -1130,12 +1130,15 @@ NodePtr CreateExponentialFunction(Operands operands, CssMathOperator op) {
 // CSSMathExpressionOperation::CreateSignRelatedFunction().
 NodePtr CreateSignRelatedFunction(Operands operands, CssMathOperator op) {
   const Node& operand = *operands.front();
+  const bool is_abs = op == CssMathOperator::kAbs;
   // The type and not the category, which a quotient's is that of no value for
-  // even where it is a length's, so sign(1 / (2 / 1px)) parses.
-  if (IsCalcSize(operand) || TypeOf(operand).IsIntermediateResult()) {
+  // even where it is a length's, so sign(1 / (2 / 1px)) parses. Blink also
+  // makes an abs() of one, which has no type then: alone it is no value, and in
+  // a sum, as calc(abs(1 / (2 / 1px)) + 1px), it ends Chrome 157's renderer.
+  if (IsCalcSize(operand) || TypeOf(operand).IsIntermediateResult() ||
+      (is_abs && operand.category == CssCalcCategory::kIntermediate)) {
     return nullptr;
   }
-  const bool is_abs = op == CssMathOperator::kAbs;
   if (CanEagerlySimplify(operand)) {
     // As in Blink, which writes abs(random(fixed 0.5, 1, 4)) as calc(2), for
     // it stays an integer.
@@ -2176,6 +2179,12 @@ bool CssMathFunction::IsElementDependent() const {
   return AnyNode(*root_, [](const Node& node) {
     return node.kind == Node::Kind::kSiblingFunction ||
            node.kind == Node::Kind::kRandom;
+  });
+}
+
+bool CssMathFunction::HasSiblingFunctions() const {
+  return AnyNode(*root_, [](const Node& node) {
+    return node.kind == Node::Kind::kSiblingFunction;
   });
 }
 

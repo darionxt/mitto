@@ -3,16 +3,9 @@
 // Copyright 2026 The Chromium Authors
 // Copyright 2022 The Chromium Authors
 // Copyright 2019 The Chromium Authors
+// Copyright 2015 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
-//
-// Upstream: third_party/blink/renderer/core/css/css_color.cc
-// Upstream: third_party/blink/renderer/core/css/css_unresolved_color_value.cc
-// Upstream: third_party/blink/renderer/core/css/css_relative_color_value.cc
-// Upstream: third_party/blink/renderer/core/css/css_alpha_color_value.cc
-// Upstream: third_party/blink/renderer/core/css/css_color_mix_value.cc
-// Upstream: third_party/blink/renderer/core/css/css_contrast_color_value.cc
-// Upstream: third_party/blink/renderer/core/css/css_light_dark_value_pair.cc
 
 #include "mitto/css/css_color_values.h"
 

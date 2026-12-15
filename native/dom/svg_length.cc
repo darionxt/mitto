@@ -313,7 +313,7 @@ float ResolveToUserUnits(const SVGLengthValue& value,
     return 0;
   }
   CssLengthResolver resolver = ResolverFor(context);
-  if (value.IsElementDependent()) {
+  if (value.HasSiblingFunctions()) {
     CountSiblings(*context, resolver);
   }
   return ClampToCssLengthRange(value.ComputeMath(resolver));
@@ -702,8 +702,8 @@ double SVGLengthValue::ComputeMath(const CssLengthResolver& resolver) const {
   return math_ ? math_->ComputeValueInCanonicalUnit(resolver) : 0;
 }
 
-bool SVGLengthValue::IsElementDependent() const {
-  return math_ && math_->IsElementDependent();
+bool SVGLengthValue::HasSiblingFunctions() const {
+  return math_ && math_->HasSiblingFunctions();
 }
 
 // static

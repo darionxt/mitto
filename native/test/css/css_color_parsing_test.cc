@@ -28,6 +28,7 @@
 #include "mitto/css/color.h"
 #include "mitto/css/css_color_values.h"
 #include "mitto/css/css_identifier_value.h"
+#include "mitto/css/css_parser.h"
 #include "mitto/css/css_parser_context.h"
 #include "mitto/css/css_parser_local_context.h"
 #include "mitto/css/css_parser_mode.h"
@@ -362,6 +363,19 @@ TEST(CssColorParsingTest, AlphaFunctionWithoutAlpha) {
   ASSERT_TRUE(value);
   EXPECT_EQ(u"alpha(from currentcolor)", value->CssText());
   EXPECT_FALSE(*value == *ParseColor(u"alpha(from currentcolor / 1)"));
+}
+
+// A color input's value is parsed with the features of its Page.
+TEST(CssColorParsingTest, ColorInputWithoutFeature) {
+  constexpr std::u16string_view kText = u"color(display-p3-linear 1 0 0)";
+  Color color;
+  EXPECT_TRUE(
+      mitto::ParseColor(color, kText, MakeTestParserContext()->features()));
+  EXPECT_FALSE(
+      mitto::ParseColor(color, kText,
+                        MakeTestParserContext(CssParserMode::kHtmlStandardMode,
+                                              "ColorSpaceDisplayP3Linear")
+                            ->features()));
 }
 
 }  // namespace

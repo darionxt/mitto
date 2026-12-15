@@ -126,7 +126,7 @@ class SVGLengthValue {
   // A math function's value in user units, or 0 for anything else.
   double ComputeMath(const CssLengthResolver& resolver) const;
   // Whether ComputeMath() needs the element's siblings.
-  bool IsElementDependent() const;
+  bool HasSiblingFunctions() const;
 
  private:
   enum class Kind { kLiteral, kMath, kUnparsed };

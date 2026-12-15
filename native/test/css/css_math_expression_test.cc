@@ -72,6 +72,13 @@ std::optional<CssMathFunction> ParseCalc(
   return result;
 }
 
+// Whether a declaration of `property` takes `expression` in a calc().
+bool CssSupports(std::u16string_view property, std::u16string_view expression) {
+  return !ParseTestDeclarations(
+              base::StrCat({property, u": calc(", expression, u")"}))
+              ->empty();
+}
+
 std::u16string CalcText(std::u16string_view expression) {
   const std::optional<CssMathFunction> function = ParseCalc(expression);
   return function ? function->CssText() : u"does not parse";
@@ -306,6 +313,10 @@ TEST(CssMathExpressionTest, ValidRandomFunction) {
       {u"random(fixed .3, 0deg, 90deg)", u"random(fixed 0.3, 0deg, 90deg)"},
       {u"random(fixed calc(2 / 4), 0px, 100px)",
        u"random(fixed calc(0.5), 0px, 100px)"},
+      // What Chrome for Testing 157 wrote: the one inside has the same key.
+      {u"random(random(1px, 2px), 3px)",
+       u"random(element-scoped ua-height-1, random(element-scoped ua-height-1, "
+       u"1px, 2px), 3px)"},
   };
   for (const auto& test : tests) {
     EXPECT_EQ(test.serialized, CalcText(test.text));
@@ -362,6 +373,45 @@ TEST(CssMathExpressionTest, SignOfQuotients) {
   EXPECT_EQ(u"sign((1px * 1px) / 1px)", CalcText(u"sign(1px * 1px / 1px)"));
   EXPECT_EQ(u"calc(1)", CalcText(u"sign(1 / (1 / 1px))"));
   EXPECT_FALSE(ParseCalc(u"sign(1px * 1px)"));
+}
+
+// abs() gives a value of its argument's category, so none of such a quotient.
+// Chrome for Testing 157 refuses the first, and its renderer ends at the
+// others.
+TEST(CssMathExpressionTest, AbsOfQuotients) {
+  for (const std::u16string_view text :
+       {u"abs(1 / (2 / 1px))", u"abs(1 / (2 / 1px)) + 1px",
+        u"abs(1 / (2 / 1em)) + 1px", u"1px - abs(1 / (2 / 1em))"}) {
+    EXPECT_FALSE(ParseCalc(text));
+  }
+  EXPECT_EQ(u"abs((1px * 1px) / 1px)", CalcText(u"abs(1px * 1px / 1px)"));
+}
+
+// What Chrome for Testing 157 wrote: a comparison of one sum is that sum, which
+// has lost its parentheses, so what is subtracted is only its first part.
+TEST(CssMathExpressionTest, SubtractedComparisonOfOneSum) {
+  for (const std::u16string_view text :
+       {u"100px - min(1em + 2rem)", u"100px - max(1em + 2rem)",
+        u"100px - clamp(none, 1em + 2rem, none)",
+        u"100px - clamp(none, (1em + 2rem), none)"}) {
+    EXPECT_EQ(u"calc(-1em + 100px + 2rem)", CalcText(text));
+  }
+  EXPECT_EQ(u"calc(-1em + 100px - 2rem)", CalcText(u"100px - (1em + 2rem)"));
+}
+
+// The power of a unit is a byte, as in Chrome for Testing 157, which takes the
+// last of these: 256 is 0.
+TEST(CssMathExpressionTest, PowersOfUnitsWrap) {
+  std::u16string factors = u"(1em";
+  for (int i = 1; i < 64; ++i) {
+    factors += u" * 1em";
+  }
+  factors += u")";
+  const std::u16string two = base::StrCat({factors, u" * ", factors});
+  EXPECT_FALSE(CssSupports(u"width", base::StrCat({factors, u" * 1em"})));
+  EXPECT_FALSE(CssSupports(u"width", base::StrCat({two, u" * 1em"})));
+  EXPECT_TRUE(
+      CssSupports(u"width", base::StrCat({two, u" * ", two, u" * 1em"})));
 }
 
 // The time for this would double with each level if a node asked for the unit

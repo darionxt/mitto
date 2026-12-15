@@ -260,6 +260,7 @@ class CssMathFunction {
   // Whether the value is the same whatever the element.
   bool IsComputationallyIndependent() const;
   bool IsElementDependent() const;
+  bool HasSiblingFunctions() const;
   bool HasRandomFunctions() const;
 
   // As Blink writes it: "calc(3dppx)" or "min(1px, 2em)".

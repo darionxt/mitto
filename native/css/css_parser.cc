@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "base/check.h"
+#include "base/memory/ref_counted.h"
 #include "base/strings/strcat.h"
 #include "mitto/css/css_color_values.h"
 #include "mitto/css/css_parser_fast_paths.h"
@@ -125,7 +126,9 @@ bool ParseCssSupportsCondition(std::u16string_view condition,
          stream.AtEnd();
 }
 
-bool ParseColor(Color& color, std::u16string_view string) {
+bool ParseColor(Color& color,
+                std::u16string_view string,
+                const bindings::RuntimeFeatureSet& features) {
   if (string.empty()) {
     return false;
   }
@@ -138,7 +141,10 @@ bool ParseColor(Color& color, std::u16string_view string) {
     return true;
   }
 
-  const CssParserContext* context = DefaultCssParserContext();
+  CssParserContext::Options options;
+  options.features = features;
+  const auto context =
+      base::MakeRefCounted<CssParserContext>(std::move(options));
   if (FastPathParseColor(string, *context, color)) {
     return true;
   }
