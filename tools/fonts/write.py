@@ -22,6 +22,7 @@ from typing import Any, cast
 from tools.fonts.cases import CLAIMED_FAMILIES
 from tools.fonts.chrome_fallback import Characters, ChromeFallback, FallbackFamily, Lists
 from tools.fonts.compact import dumps, fold_advances, fold_ranges, group_pairs
+from tools.fonts.names import is_name
 
 __all__ = ["Gathered", "write"]
 
@@ -38,6 +39,9 @@ _NAMES = {
     "typographic_family": 16,
     "typographic_style": 17,
 }
+
+# The IDs of the names that the data has in the font's other languages too.
+_OTHER_NAMES = {"other_families": 1, "other_typographic_families": 16}
 
 EMOJI_FACE = "SegoeUIEmoji"
 # A selector of text or emoji presentation, which HarfBuzz leaves out of a ligature's sequence.
@@ -131,15 +135,30 @@ def english_name(numbers: Mapping[str, Any], name_id: int) -> str | None:
     return found[0] if found else None
 
 
-def write(source: Path, out: Path, chromium: Path) -> None:
-    """Writes the data of the folder `source` into `out`, with Chrome's lists from the checkout `chromium`."""
+def other_names(numbers: Mapping[str, Any], name_id: int) -> list[str]:
+    """A face's names of `name_id` in every other language that its font has, without the languages.
+
+    CSS finds a family by each of them alike.
+    """
+    texts: list[tuple[int, str]] = [(language, text) for language, text in numbers["names"].get(str(name_id), [])]
+    if refused := [name_id for _, text in texts if not is_name(text)]:
+        raise ValueError(f"a text of name {refused[0]} is no name")
+    return sorted({text for _, text in texts} - {text for language, text in texts if language == US_ENGLISH})
+
+
+def write(source: Path, out: Path, chromium: Path) -> list[int]:
+    """Writes the data of the folder `source` into `out`, with Chrome's lists from the checkout `chromium`.
+
+    Gives the characters whose fallback the machine could not tell, as `directwrite_fallback` does.
+    """
     gathered = Gathered(source)
     lists, characters = Lists.read(chromium), Characters.read(chromium)
+    fallback, unanswered = directwrite_fallback(gathered, lists, characters)
     documents = {
         "list.json": file_list(gathered),
         "strikes.json": strikes(gathered.strikes, gathered.faces),
         "emoji.json": emoji(gathered.chrome("emoji"), gathered.faces),
-        "fallback.json": {"characters": directwrite_fallback(gathered, lists, characters)},
+        "fallback.json": {"characters": fallback},
     }
     measured = gathered.chrome("metrics")
     documents |= {
@@ -151,6 +170,7 @@ def write(source: Path, out: Path, chromium: Path) -> None:
         old.unlink()
     for name, document in documents.items():
         (out / name).write_text(dumps(document), encoding="utf-8", newline="\n")
+    return unanswered
 
 
 def file_list(gathered: Gathered) -> Json:
@@ -237,6 +257,8 @@ def face(numbers: Mapping[str, Any], heights: Mapping[str, Any]) -> Json:
         if CLAIMED_FAMILIES.isdisjoint((names["family"], names["typographic_family"])):
             raise ValueError("a face of a family that the Machine does not claim")
         out["names"] = {name: text for name, text in names.items() if text is not None}
+        others = {name: other_names(numbers, name_id) for name, name_id in _OTHER_NAMES.items()}
+        out["names"] |= {name: texts for name, texts in others.items() if texts}
         out["revision"] = round(numbers["revision"], 3)
         if numbers["variation"] is not None:
             out["variation"] = _variation(numbers["variation"])
@@ -385,11 +407,14 @@ def emoji(measured: Mapping[str, Any], faces: Mapping[str, Json]) -> Json:
     return {"face": key, "sequences": sequences}
 
 
-def directwrite_fallback(gathered: Gathered, lists: Lists, characters: Characters) -> list[list[int | str]]:
-    """The characters that Chrome's lists leave to DirectWrite, as [first, last, the PostScript name of its face].
+def directwrite_fallback(
+    gathered: Gathered, lists: Lists, characters: Characters
+) -> tuple[list[list[int | str]], list[int]]:
+    """The characters that Chrome's lists leave to DirectWrite, as [first, last, the PostScript name of its face], and
+    those without an answer, since DirectWrite gave a face that the Machine does not claim.
 
     Stops where Chrome took another face than its lists say, as the rule in chrome_fallback.py has to be right then
-    before a Page can follow it, and where DirectWrite gave a face that the Machine does not claim.
+    before a Page can follow it.
     """
     families, known = _regular_faces(gathered.faces.values()), _postscript_names(gathered.faces.values())
     claimed = ChromeFallback(lists, characters, families)
@@ -399,13 +424,14 @@ def directwrite_fallback(gathered: Gathered, lists: Lists, characters: Character
     measured = gathered.chrome("fallback")
     covered = {family.postscript: family.characters for family in families.values()}
     answers: dict[int, str] = {}
+    unanswered: list[int] = []
     for code_point, used in zip(measured["code_points"], measured["fonts"], strict=True):
         postscript: str = used[0][1]
         if claimed.face(code_point) is not None:
             if postscript in known and here.face(code_point) != postscript:
                 raise ValueError(f"Chrome draws U+{code_point:04X} in {postscript}, against its lists")
         elif postscript not in known:
-            raise ValueError(f"DirectWrite gives U+{code_point:04X} a face that the Machine does not claim")
+            unanswered.append(code_point)
         elif code_point in covered[postscript]:  # Chrome names its default font for a character that no font has.
             answers[code_point] = postscript
     rows: list[list[int | str]] = []
@@ -414,7 +440,7 @@ def directwrite_fallback(gathered: Gathered, lists: Lists, characters: Character
             rows[-1][1] = code_point
         else:
             rows.append([code_point, code_point, answers[code_point]])
-    return rows
+    return rows, unanswered
 
 
 def _postscript_names(faces: Iterable[Json]) -> set[str]:

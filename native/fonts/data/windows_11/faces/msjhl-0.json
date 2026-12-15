@@ -5,7 +5,9 @@
   "full": "Microsoft JhengHei Light",
   "postscript": "MicrosoftJhengHeiLight",
   "typographic_family": "Microsoft JhengHei",
-  "typographic_style": "Light"
+  "typographic_style": "Light",
+  "other_families": ["微軟正黑體 Light"],
+  "other_typographic_families": ["微軟正黑體"]
  },
  "revision": 6.15,
  "metrics": {

@@ -5,7 +5,9 @@
   "full": "Malgun Gothic Semilight",
   "postscript": "MalgunGothic-Semilight",
   "typographic_family": "Malgun Gothic",
-  "typographic_style": "Semilight"
+  "typographic_style": "Semilight",
+  "other_families": ["맑은 고딕 Semilight"],
+  "other_typographic_families": ["맑은 고딕"]
  },
  "revision": 6.69,
  "metrics": {

@@ -5,7 +5,9 @@
   "full": "Yu Gothic Light",
   "postscript": "YuGothic-Light",
   "typographic_family": "Yu Gothic",
-  "typographic_style": "Light"
+  "typographic_style": "Light",
+  "other_families": ["游ゴシック Light"],
+  "other_typographic_families": ["游ゴシック"]
  },
  "revision": 1.95,
  "metrics": {

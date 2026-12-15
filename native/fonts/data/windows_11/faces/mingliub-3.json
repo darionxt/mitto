@@ -1,5 +1,11 @@
 {
- "names": {"family": "MingLiU_MSCS-ExtB", "style": "Regular", "full": "MingLiU_MSCS-ExtB", "postscript": "Ming-Lt-MSCS-ExtB"},
+ "names": {
+  "family": "MingLiU_MSCS-ExtB",
+  "style": "Regular",
+  "full": "MingLiU_MSCS-ExtB",
+  "postscript": "Ming-Lt-MSCS-ExtB",
+  "other_families": ["細明體_MSCS-ExtB"]
+ },
  "revision": 8.1,
  "metrics": {
   "units_per_em": 1024,

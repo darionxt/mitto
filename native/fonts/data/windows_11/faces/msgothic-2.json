@@ -1,5 +1,11 @@
 {
- "names": {"family": "MS PGothic", "style": "Regular", "full": "MS PGothic", "postscript": "MS-PGothic"},
+ "names": {
+  "family": "MS PGothic",
+  "style": "Regular",
+  "full": "MS PGothic",
+  "postscript": "MS-PGothic",
+  "other_families": ["ＭＳ Ｐゴシック"]
+ },
  "revision": 5.32,
  "metrics": {
   "units_per_em": 256,

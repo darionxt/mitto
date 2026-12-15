@@ -52,22 +52,19 @@ default.
 
 import hashlib
 import itertools
-import re
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
 from fontTools.ttLib import TTCollection, TTFont
 
+from tools.fonts.names import is_name
+
 # The face's names: family, subfamily, full name, PostScript name, typographic family and subfamily. Nothing else of
 # the name table leaves the machine: no copyright, trademark, licence, designer, vendor or description. A variable
 # face's style names, of IDs from 256 up, leave it too: see `style_name_ids`.
 FACE_NAME_IDS = frozenset({1, 2, 4, 6, 16, 17})
 _FIRST_FONT_NAME_ID = 256
-# A name longer than a PostScript name may be, or with what a notice or an address holds, is not the face's name, and
-# is refused whatever its ID.
-_LONGEST_NAME = 63
-_NOT_A_NAME = re.compile(r"[\u00a9\u00ae\u2122]|copyright|trademark|licen|://|www\.|\.(com|net|org)\b", re.IGNORECASE)
 _WINDOWS_PLATFORM = 3
 
 # GSUB features that HarfBuzz applies by default in horizontal text and that can join two characters into one glyph.
@@ -125,7 +122,7 @@ class NameGuard:
             if record.nameID != name_id or record.platformID != _WINDOWS_PLATFORM:
                 continue
             text = record.toUnicode()
-            if len(text) > _LONGEST_NAME or _NOT_A_NAME.search(text):
+            if not is_name(text):
                 self.refused.add((name_id, record.langID))
                 continue
             entry: list[int | str] = [record.langID, text]

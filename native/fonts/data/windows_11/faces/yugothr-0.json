@@ -5,7 +5,9 @@
   "full": "Yu Gothic Regular",
   "postscript": "YuGothic-Regular",
   "typographic_family": "Yu Gothic",
-  "typographic_style": "Regular"
+  "typographic_style": "Regular",
+  "other_families": ["游ゴシック"],
+  "other_typographic_families": ["游ゴシック"]
  },
  "revision": 1.95,
  "metrics": {

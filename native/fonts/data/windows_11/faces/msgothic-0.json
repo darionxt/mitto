@@ -1,5 +1,11 @@
 {
- "names": {"family": "MS Gothic", "style": "Regular", "full": "MS Gothic", "postscript": "MS-Gothic"},
+ "names": {
+  "family": "MS Gothic",
+  "style": "Regular",
+  "full": "MS Gothic",
+  "postscript": "MS-Gothic",
+  "other_families": ["ＭＳ ゴシック"]
+ },
  "revision": 5.32,
  "metrics": {
   "units_per_em": 256,

@@ -1,5 +1,5 @@
 {
- "names": {"family": "NSimSun", "style": "Regular", "full": "NSimSun", "postscript": "NSimSun"},
+ "names": {"family": "NSimSun", "style": "Regular", "full": "NSimSun", "postscript": "NSimSun", "other_families": ["新宋体"]},
  "revision": 5.24,
  "metrics": {
   "units_per_em": 256,

@@ -5,7 +5,9 @@
   "full": "Yu Gothic Medium",
   "postscript": "YuGothic-Medium",
   "typographic_family": "Yu Gothic",
-  "typographic_style": "Medium"
+  "typographic_style": "Medium",
+  "other_families": ["游ゴシック Medium"],
+  "other_typographic_families": ["游ゴシック"]
  },
  "revision": 1.95,
  "metrics": {

@@ -5,7 +5,9 @@
   "full": "Microsoft YaHei Light",
   "postscript": "MicrosoftYaHeiLight",
   "typographic_family": "Microsoft YaHei",
-  "typographic_style": "Light"
+  "typographic_style": "Light",
+  "other_families": ["微软雅黑 Light"],
+  "other_typographic_families": ["微软雅黑"]
  },
  "revision": 6.25,
  "metrics": {

@@ -60,7 +60,8 @@ def main() -> None:
             )
         )
     elif arguments.command == "write":
-        write(arguments.gathered, arguments.data, arguments.chromium)
+        if unanswered := write(arguments.gathered, arguments.data, arguments.chromium):
+            print(f"{len(unanswered)} characters have no fallback: their font is not one that the Machine claims")
     else:
         for change in changes(arguments.old, arguments.new):
             print(change)

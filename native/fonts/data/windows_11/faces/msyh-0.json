@@ -1,5 +1,11 @@
 {
- "names": {"family": "Microsoft YaHei", "style": "Regular", "full": "Microsoft YaHei", "postscript": "MicrosoftYaHei"},
+ "names": {
+  "family": "Microsoft YaHei",
+  "style": "Regular",
+  "full": "Microsoft YaHei",
+  "postscript": "MicrosoftYaHei",
+  "other_families": ["微软雅黑"]
+ },
  "revision": 6.31,
  "metrics": {
   "units_per_em": 2048,

@@ -1,5 +1,11 @@
 {
- "names": {"family": "Malgun Gothic", "style": "Bold", "full": "Malgun Gothic Bold", "postscript": "MalgunGothicBold"},
+ "names": {
+  "family": "Malgun Gothic",
+  "style": "Bold",
+  "full": "Malgun Gothic Bold",
+  "postscript": "MalgunGothicBold",
+  "other_families": ["맑은 고딕"]
+ },
  "revision": 6.69,
  "metrics": {
   "units_per_em": 2048,

@@ -1,5 +1,5 @@
 {
- "names": {"family": "SimSun", "style": "Regular", "full": "SimSun", "postscript": "SimSun"},
+ "names": {"family": "SimSun", "style": "Regular", "full": "SimSun", "postscript": "SimSun", "other_families": ["宋体"]},
  "revision": 5.24,
  "metrics": {
   "units_per_em": 256,

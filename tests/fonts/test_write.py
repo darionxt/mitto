@@ -140,7 +140,7 @@ def test_only_the_families_that_the_machine_claims_are_listed(gathered: Path) ->
 
 def test_a_face_keeps_its_numbers_and_its_names_in_us_english() -> None:
     numbers = copy.deepcopy(FACES["tahoma-0"])
-    numbers["names"]["1"].append([1041, "ミット"])
+    numbers["names"]["2"].append([1041, "ミット"])
 
     found = face(numbers, {})
 
@@ -149,6 +149,27 @@ def test_a_face_keeps_its_numbers_and_its_names_in_us_english() -> None:
     assert found["advances"] == [[0x0E01, [500]], [0x0E02, [500]]]
     assert found["metrics"] == METRICS
     assert found.keys() == {"names", "revision", "metrics", "advances"}
+
+
+def test_a_family_s_names_in_every_other_language_are_kept_alike() -> None:
+    """In the order of their texts, so that the data says nothing of a language, such as the machine's."""
+    numbers = copy.deepcopy(FACES["tahoma-0"])
+    numbers["names"]["1"] += [[1042, "ミット"], [1041, "ミット"], [1027, "Tahoma"], [1031, "Mitto Schmal"]]
+    numbers["names"]["16"] = [[1033, "Tahoma"], [1041, "ミ"]]
+
+    names = face(numbers, {})["names"]
+
+    assert names["other_families"] == ["Mitto Schmal", "ミット"]
+    assert names["other_typographic_families"] == ["ミ"]
+
+
+@pytest.mark.parametrize("text", ["ミット" * 22, "© ミット", "ミット https://example.com"])
+def test_a_text_of_another_language_that_is_no_name_is_refused(text: str) -> None:
+    numbers = copy.deepcopy(FACES["tahoma-0"])
+    numbers["names"]["1"].append([1041, text])
+
+    with pytest.raises(ValueError, match="text of name 1 is no name"):
+        face(numbers, {})
 
 
 def test_a_face_of_another_family_is_refused() -> None:
@@ -291,24 +312,25 @@ def test_emoji_keep_the_sequences_that_the_faces_ligatures_do_not_give(gathered:
 
 def test_the_fallback_data_holds_directwrites_answers_alone(gathered: Path) -> None:
     """Neither the characters that the lists decide, nor the one that the machine's other family took, nor a missing one."""
-    rows = directwrite_fallback(Gathered(gathered), LISTS, CHARACTERS)
+    rows, unanswered = directwrite_fallback(Gathered(gathered), LISTS, CHARACTERS)
 
     assert rows == [[0x0800, 0x0801, "SegoeUISymbol"]]
+    assert unanswered == []
 
 
-@pytest.mark.parametrize(
-    ("character", "postscript", "complaint"),
-    [
-        pytest.param("ก", "SegoeUISymbol", "against its lists", id="the rule is wrong"),
-        pytest.param("ࠀ", "MittoSans", "does not claim", id="DirectWrite took another family"),
-    ],
-)
-def test_an_answer_that_the_data_cannot_hold_is_refused(
-    gathered: Path, character: str, postscript: str, complaint: str
-) -> None:
-    _write_json(gathered / "chrome/fallback-1.json", _fallback(character, [postscript]))
+def test_a_character_that_directwrite_draws_in_another_family_has_no_answer(gathered: Path) -> None:
+    _write_json(gathered / "chrome/fallback-1.json", _fallback("ࠀࠁ", ["MittoSans", "SegoeUISymbol"]))
 
-    with pytest.raises(ValueError, match=complaint):
+    rows, unanswered = directwrite_fallback(Gathered(gathered), LISTS, CHARACTERS)
+
+    assert rows == [[0x0801, 0x0801, "SegoeUISymbol"]]
+    assert unanswered == [0x0800]
+
+
+def test_an_answer_against_chrome_s_lists_is_refused(gathered: Path) -> None:
+    _write_json(gathered / "chrome/fallback-1.json", _fallback("ก", ["SegoeUISymbol"]))
+
+    with pytest.raises(ValueError, match="against its lists"):
         directwrite_fallback(Gathered(gathered), LISTS, CHARACTERS)
 
 

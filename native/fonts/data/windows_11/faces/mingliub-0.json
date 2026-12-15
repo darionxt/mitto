@@ -1,5 +1,11 @@
 {
- "names": {"family": "MingLiU-ExtB", "style": "Regular", "full": "MingLiU-ExtB", "postscript": "MingLiU-ExtB"},
+ "names": {
+  "family": "MingLiU-ExtB",
+  "style": "Regular",
+  "full": "MingLiU-ExtB",
+  "postscript": "MingLiU-ExtB",
+  "other_families": ["細明體-ExtB"]
+ },
  "revision": 7.1,
  "metrics": {
   "units_per_em": 1024,

@@ -5,7 +5,9 @@
   "full": "Yu Gothic Bold",
   "postscript": "YuGothic-Bold",
   "typographic_family": "Yu Gothic",
-  "typographic_style": "Bold"
+  "typographic_style": "Bold",
+  "other_families": ["游ゴシック"],
+  "other_typographic_families": ["游ゴシック"]
  },
  "revision": 1.95,
  "metrics": {

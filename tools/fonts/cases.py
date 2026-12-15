@@ -119,8 +119,21 @@ METRIC_SIZES = (100.0, *CSS_SIZES)
 STRIKE_SIZES = tuple(4 + step / 4 for step in range(81))
 STRIKE_TEXT = "".join(chr(c) for c in range(0x21, 0x7F))
 
+# What Blink reads off the end of a family's name when no family has the name: a weight, or a width.
+FAMILY_SUFFIXES = (
+    "Thin", "ExtraLight", "UltraLight", "Light", "Regular", "Medium", "DemiBold", "SemiBold", "ExtraBold", "UltraBold",
+    "Black", "Heavy", "UltraCondensed", "ExtraCondensed", "Condensed", "Narrow", "SemiCondensed", "SemiExpanded",
+    "Expanded", "ExtraExpanded", "UltraExpanded",
+)  # fmt: skip
+
+# Weights between and beyond the hundreds, the widths of `font-stretch` but the normal one, and slants by angle.
+OTHER_WEIGHTS = (1, 50, 150, 250, 350, 450, 549, 550, 599, 650, 750, 850, 950, 1000)
+STRETCHES = (50.0, 62.5, 75.0, 87.5, 112.5, 125.0, 150.0, 200.0)
+SLANTS = ("oblique", "oblique 5deg", "oblique 20deg", "oblique -10deg")
+
 # Code points of Han and Hangul, which fall back by script and language: they are not measured one by one, and one in
-# `HAN_STEP` is a sample.
+# `HAN_STEP` is a sample. The compatibility ideographs are no part of them, since Chrome's lists leave many of them to
+# DirectWrite: each is measured, and in the languages of Chinese, Japanese and Korean too.
 HAN_AND_HANGUL = (
     (0x1100, 0x11FF),
     (0x3130, 0x318F),
@@ -129,9 +142,11 @@ HAN_AND_HANGUL = (
     (0xA960, 0xA97F),
     (0xAC00, 0xD7AF),
     (0xD7B0, 0xD7FF),
-    (0xF900, 0xFAFF),
-    (0x20000, 0x3FFFF),
+    (0x20000, 0x2F7FF),
+    (0x30000, 0x3FFFF),
 )
+COMPATIBILITY_IDEOGRAPHS = ((0xF900, 0xFAFF), (0x2F800, 0x2FA1F))
+HAN_LANGUAGES = ("en", "ja", "zh-Hans", "zh-Hant", "zh-HK", "ko")
 HAN_STEP = 256
 
 # The languages, generic families and styles of the fallback samples. One in `SAMPLE_STEP` of the other code points
@@ -148,6 +163,10 @@ EMOJI_VERSION = (17, 0)
 
 def in_han_or_hangul(code_point: int) -> bool:
     return any(first <= code_point <= last for first, last in HAN_AND_HANGUL)
+
+
+def compatibility_ideographs(covered: Iterable[int]) -> list[int]:
+    return [c for c in sorted(covered) if any(first <= c <= last for first, last in COMPATIBILITY_IDEOGRAPHS)]
 
 
 def fallback_code_points(covered: Iterable[int]) -> tuple[list[int], list[int]]:

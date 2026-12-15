@@ -17,6 +17,7 @@ import pytest
 from native.fonts import make_font_data
 from tools.fonts.cases import CLAIMED_FAMILIES
 from tools.fonts.compact import characters, unfold_advances
+from tools.fonts.names import is_name
 
 DATA = Path(__file__).parents[2] / "native/fonts/data"
 VERSIONS = sorted(path.name for path in DATA.iterdir())
@@ -133,11 +134,34 @@ def test_the_data_is_of_the_families_that_the_machine_claims(version: str) -> No
 
 
 @pytest.mark.parametrize("version", VERSIONS)
-def test_every_name_in_the_data_is_in_us_english(version: str) -> None:
-    """A font has its names in other languages too, and Windows gives them in its own language."""
-    others = [p.name for p in (DATA / version).rglob("*.json") if not p.read_text(encoding="utf-8").isascii()]
+def test_only_the_families_have_names_in_other_languages(version: str) -> None:
+    """Windows gives a font's names in its own language, so the data has the fonts' own, of every language alike."""
+    others = {
+        path.stem: path.read_text(encoding="utf-8")
+        for path in (DATA / version).rglob("*.json")
+        if not path.read_text(encoding="utf-8").isascii()
+    }
 
-    assert others == []
+    for key, text in others.items():
+        names = _data(version).faces[key]["names"]
+        kept = [names.get(name, []) for name in ("other_families", "other_typographic_families")]
+        for texts in kept:
+            assert texts == sorted(set(texts)), key
+            assert all(is_name(name) for name in texts), key
+        for name in {name for texts in kept for name in texts}:
+            text = text.replace(f'"{name}"', "")
+        assert text.isascii(), key
+
+
+@pytest.mark.parametrize("version", VERSIONS)
+def test_the_table_has_the_families_names_in_other_languages(version: str) -> None:
+    reader = _reader(version)
+    for (key, numbers), packed in zip(_data(version).faces.items(), reader.faces(), strict=True):
+        if "names" not in numbers:
+            continue
+        for name in ("other_families", "other_typographic_families"):
+            texts = [reader.text(at) for at in reader.numbers(packed[name], packed[f"{name}_length"])]
+            assert texts == numbers["names"].get(name, []), key
 
 
 @pytest.mark.parametrize("version", VERSIONS)

@@ -323,6 +323,8 @@ FACE = (
     *("strikeout_size", "strikeout_position", "underline_position", "underline_thickness"),
     *("advances", "advances_length", "marks", "marks_length"),
     *("kerning", "substitutions", "trim", "vertical", "strikes", "variation"),
+    *("other_families", "other_families_length"),
+    *("other_typographic_families", "other_typographic_families_length"),
 )
 
 
@@ -360,6 +362,8 @@ def face(table: Table, key: str, numbers: Json, data: "Data") -> dict[str, int]:
     out["trim"] = trim(table, numbers.get("trim"))
     out["vertical"] = vertical(table, numbers.get("vertical"))
     out["strikes"] = strikes(table, data.strikes.get(key))
+    for name in ("other_families", "other_typographic_families"):
+        out[name], out[f"{name}_length"] = table.list_of(table.text(text) for text in of_face["names"].get(name, []))
     out["variation"] = variation(table, numbers.get("variation"), data.place.get(f"{base}-i0", NONE))
     return out
 
