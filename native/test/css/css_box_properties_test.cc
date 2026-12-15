@@ -125,6 +125,10 @@ TEST(CssBoxPropertiesTest, MarginsAndPaddings) {
   ExpectRefused({u"padding: -1px", u"padding: auto", u"margin: 1px,2px",
                  u"margin: 1px 2px 3px 4px 5px", u"scroll-margin-top: 1%",
                  u"scroll-padding-top: -1px"});
+  // Blink parses a scroll padding in standard mode, in a user agent sheet too.
+  ExpectDeclarations({{u"margin-top: 1__qem", u"margin-top: 1em;"}},
+                     CssParserMode::kUaSheetMode);
+  ExpectRefused({u"scroll-padding-top: 1__qem"}, CssParserMode::kUaSheetMode);
 }
 
 TEST(CssBoxPropertiesTest, Borders) {

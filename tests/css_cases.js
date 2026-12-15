@@ -99,6 +99,7 @@
       "calc-size(any, 1px)", "calc-size(any, size)", "calc-size(1px, size + 1%)",
       "calc-size(calc-size(auto, size), size)", "calc-size(auto, 1)", "anchor-size(width)",
       "anchor-size(--a width, 1px)", "anchor-size(--a block)", "anchor(top)", "calc(1px * (1 + 1))",
+      "0.00000001", "0.0000001", "0.00000001px",
     ]],
     ["max-width", ["none", "auto", "1px"]],
     ["min-width", ["none", "auto", "-1px"]],
@@ -223,6 +224,7 @@
     "(--x: [inherit(--y)])", "(--x: [inherit(--y)]) or (float: left)", "(--x: [var(--y z)]) or (float: left)",
     "named-feature(unknown)", "named-feature(align-content-on-display-block)", "named-feature()",
     "blink-feature(CSSFunctions)",
+    "(width: 0.00000001)", "(width: 0.00000001px)",
   ]) {
     condition(text);
   }

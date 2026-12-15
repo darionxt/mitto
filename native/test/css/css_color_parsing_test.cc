@@ -22,7 +22,9 @@
 #include <string>
 #include <string_view>
 
+#include "base/check_op.h"
 #include "base/memory/scoped_refptr.h"
+#include "base/strings/strcat.h"
 #include "mitto/css/color.h"
 #include "mitto/css/css_color_values.h"
 #include "mitto/css/css_identifier_value.h"
@@ -32,6 +34,7 @@
 #include "mitto/css/css_primitive_value.h"
 #include "mitto/css/css_property.h"
 #include "mitto/css/css_property_id.h"
+#include "mitto/css/css_property_value_set.h"
 #include "mitto/css/css_token_stream.h"
 #include "mitto/css/css_value.h"
 #include "mitto/css/css_value_id.h"
@@ -262,15 +265,28 @@ TEST(CssColorParsingTest, CalcPreservationInLabColorSpaces) {
   }
 }
 
-// Only a function with commas rounds its alpha to a multiple of 1/255.
+// In a declaration, only a function with commas rounds its alpha to a multiple
+// of 1/255. One that stands alone (css_parser_fast_paths.h) always does, and
+// rgb() then rounds its channels too, as with Chrome 157's
+// style.color = "rgb(1.4 2 3 / 0.5)".
 TEST(CssColorParsingTest, RgbLegacyAlphaQuantization) {
-  const scoped_refptr<const CssValue> legacy =
-      ParseColor(u"rgba(1, 2, 3, 0.5)");
-  ASSERT_TRUE(legacy);
-  EXPECT_EQ(128.0f / 255, To<CssColor>(*legacy).Value().Alpha());
-  const scoped_refptr<const CssValue> modern = ParseColor(u"rgb(1 2 3 / 0.5)");
-  ASSERT_TRUE(modern);
-  EXPECT_EQ(0.5f, To<CssColor>(*modern).Value().Alpha());
+  const auto alone = [](std::u16string_view text) {
+    return To<CssColor>(*ParseColor(text)).Value();
+  };
+  const auto in_declaration = [](std::u16string_view text) {
+    const scoped_refptr<const CssPropertyValueSet> set =
+        ParseTestDeclarations(base::StrCat({u"color: ", text}));
+    CHECK_EQ(1u, set->size());
+    return To<CssColor>(set->Properties().front().Value()).Value();
+  };
+  EXPECT_EQ(128.0f / 255, in_declaration(u"rgba(1, 2, 3, 0.5)").Alpha());
+  EXPECT_EQ(0.5f, in_declaration(u"rgb(1 2 3 / 0.5)").Alpha());
+
+  EXPECT_EQ(128.0f / 255, alone(u"rgba(1, 2, 3, 0.5)").Alpha());
+  EXPECT_EQ(128.0f / 255, alone(u"rgb(1 2 3 / 0.5)").Alpha());
+  EXPECT_EQ(0.5f, alone(u"rgb(1 2 3 / 50%)").Alpha());
+  EXPECT_EQ(Color::FromRGB(1, 2, 3), alone(u"rgb(1.4 2 3)"));
+  EXPECT_FALSE(Color::FromRGB(1, 2, 3) == in_declaration(u"rgb(1.4 2 3)"));
 }
 
 TEST(CssColorParsingTest, ColorMix) {

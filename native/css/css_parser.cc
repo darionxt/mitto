@@ -10,6 +10,7 @@
 
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "base/check.h"
@@ -18,11 +19,14 @@
 #include "mitto/css/css_parser_fast_paths.h"
 #include "mitto/css/css_parser_impl.h"
 #include "mitto/css/css_parser_mode.h"
+#include "mitto/css/css_property.h"
 #include "mitto/css/css_property_parser.h"
+#include "mitto/css/css_property_parsing.h"
 #include "mitto/css/css_property_value.h"
 #include "mitto/css/css_supports_parser.h"
 #include "mitto/css/css_token.h"
 #include "mitto/css/css_token_stream.h"
+#include "mitto/css/css_value.h"
 #include "mitto/css/css_variable_parser.h"
 #include "mitto/css/style_color.h"
 
@@ -47,14 +51,8 @@ MutableCssPropertyValueSet::SetResult AddParsedProperties(
   return declaration.AddParsedProperties(properties);
 }
 
-// css_parsing_utils::ConsumeColor() of an absolute color, for the color
-// property in strict mode: a hex color or a color function that resolves
-// when it is parsed. Its keywords, color-mix(), contrast-color(), alpha() and
-// light-dark() give values that are not a CSSColor, so none here.
 }  // namespace
 
-// Blink first tries the fast paths that give the values of some longhands
-// without all of this, and the same ones.
 MutableCssPropertyValueSet::SetResult ParseCssValue(
     MutableCssPropertyValueSet& declaration,
     CssPropertyId unresolved_property,
@@ -64,7 +62,20 @@ MutableCssPropertyValueSet::SetResult ParseCssValue(
   if (string.empty()) {
     return MutableCssPropertyValueSet::SetResult::kParseError;
   }
-  CssParserImpl parser(context.WithMode(declaration.mode()));
+  const scoped_refptr<const CssParserContext> mode_context =
+      context.WithMode(declaration.mode());
+  // Where the fast path has no value, the parser below gives the one that
+  // Blink's others do.
+  const CssPropertyId resolved_property =
+      ResolveCssPropertyId(unresolved_property);
+  if (!IsPropertyUnparsed(resolved_property)) {
+    if (scoped_refptr<const CssValue> value =
+            FastPathParseValue(resolved_property, string, *mode_context)) {
+      return declaration.SetLonghandProperty(CssPropertyValue(
+          CssPropertyName(resolved_property), std::move(value), important));
+    }
+  }
+  CssParserImpl parser(mode_context);
   CssTokenStream stream(string);
   parser.ConsumeDeclarationValue(
       stream, unresolved_property, /*is_in_declaration_list=*/false,

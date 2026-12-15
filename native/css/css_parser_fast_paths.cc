@@ -12,15 +12,20 @@
 #include <algorithm>
 #include <array>
 #include <limits>
+#include <optional>
 #include <string>
 #include <vector>
 
 #include "base/check_op.h"
 #include "base/containers/span.h"
+#include "base/memory/ref_counted.h"
 #include "base/notreached.h"
 #include "base/numerics/angle_conversions.h"
 #include "base/strings/string_util.h"
 #include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/css/css_color_values.h"
+#include "mitto/css/css_parser_mode.h"
+#include "mitto/css/css_primitive_value.h"
 
 namespace mitto {
 
@@ -506,12 +511,20 @@ unsigned ParseSimpleAngle(LSpan characters, AngleUnit& unit, double& number) {
 
 bool FastParseColorInternal(Color& color,
                             LSpan chars,
-                            const bindings::RuntimeFeatureSet& features) {
+                            const bindings::RuntimeFeatureSet& features,
+                            bool quirks_mode) {
   const unsigned length = static_cast<unsigned>(chars.size());
   if (length >= 4 && chars[0] == '#') {
     const LSpan hex = chars.subspan(1u);
     return Color::ParseHexColor(std::u16string(hex.begin(), hex.end()),
                                 features, color);
+  }
+
+  if (quirks_mode && (length == 3 || length == 6)) {
+    if (Color::ParseHexColor(std::u16string(chars.begin(), chars.end()),
+                             features, color)) {
+      return true;
+    }
   }
 
   // rgb() and rgba() have the same syntax.
@@ -675,22 +688,241 @@ bool FastParseColorInternal(Color& color,
   return false;
 }
 
+// What a property that takes a length or a percentage alone, as far as the fast
+// path is concerned, takes of negative ones.
+enum class SimpleLength {
+  kNone,
+  kNonNegative,
+  kAll,
+};
+
+SimpleLength SimpleLengthOf(CssPropertyId property_id) {
+  switch (property_id) {
+    case CssPropertyId::kBlockSize:
+    case CssPropertyId::kInlineSize:
+    case CssPropertyId::kMinBlockSize:
+    case CssPropertyId::kMinInlineSize:
+    case CssPropertyId::kFontSize:
+    case CssPropertyId::kHeight:
+    case CssPropertyId::kWidth:
+    case CssPropertyId::kMinHeight:
+    case CssPropertyId::kMinWidth:
+    case CssPropertyId::kPaddingBottom:
+    case CssPropertyId::kPaddingLeft:
+    case CssPropertyId::kPaddingRight:
+    case CssPropertyId::kPaddingTop:
+    case CssPropertyId::kScrollPaddingBlockEnd:
+    case CssPropertyId::kScrollPaddingBlockStart:
+    case CssPropertyId::kScrollPaddingBottom:
+    case CssPropertyId::kScrollPaddingInlineEnd:
+    case CssPropertyId::kScrollPaddingInlineStart:
+    case CssPropertyId::kScrollPaddingLeft:
+    case CssPropertyId::kScrollPaddingRight:
+    case CssPropertyId::kScrollPaddingTop:
+    case CssPropertyId::kPaddingBlockEnd:
+    case CssPropertyId::kPaddingBlockStart:
+    case CssPropertyId::kPaddingInlineEnd:
+    case CssPropertyId::kPaddingInlineStart:
+    case CssPropertyId::kShapeMargin:
+    case CssPropertyId::kR:
+    case CssPropertyId::kRx:
+    case CssPropertyId::kRy:
+      return SimpleLength::kNonNegative;
+    case CssPropertyId::kBottom:
+    case CssPropertyId::kCx:
+    case CssPropertyId::kCy:
+    case CssPropertyId::kLeft:
+    case CssPropertyId::kMarginBottom:
+    case CssPropertyId::kMarginLeft:
+    case CssPropertyId::kMarginRight:
+    case CssPropertyId::kMarginTop:
+    case CssPropertyId::kOffsetDistance:
+    case CssPropertyId::kRight:
+    case CssPropertyId::kTop:
+    case CssPropertyId::kMarginBlockEnd:
+    case CssPropertyId::kMarginBlockStart:
+    case CssPropertyId::kMarginInlineEnd:
+    case CssPropertyId::kMarginInlineStart:
+    case CssPropertyId::kX:
+    case CssPropertyId::kY:
+      return SimpleLength::kAll;
+    default:
+      return SimpleLength::kNone;
+  }
+}
+
+// This does not support exponential notation, such as 100e3, so that such
+// cases go through the slow path.
+bool ParseDoubleWithPrefix(LSpan chars, double& value) {
+  while (!chars.empty() && IsHTMLSpace(chars.front())) {
+    chars = chars.subspan(1u);
+  }
+  if (chars.empty()) {
+    return false;
+  }
+  if (chars.front() == '-') {
+    chars = chars.subspan(1u);
+    double positive;
+    if (chars.empty() || ParsePositiveDouble(chars, positive) != chars.size()) {
+      return false;
+    }
+    value = -positive;
+    return true;
+  }
+  return ParsePositiveDouble(chars, value) == chars.size();
+}
+
+scoped_refptr<const CssValue> ParseSimpleLengthValue(CssPropertyId property_id,
+                                                     LSpan chars,
+                                                     CssParserMode mode) {
+  const SimpleLength simple_length = SimpleLengthOf(property_id);
+  if (simple_length == SimpleLength::kNone) {
+    return nullptr;
+  }
+
+  CssUnit unit = CssUnit::kNumber;
+  if (chars.size() > 2 && (chars[chars.size() - 2] | 0x20) == 'p' &&
+      (chars.back() | 0x20) == 'x') {
+    chars = chars.first(chars.size() - 2);
+    unit = CssUnit::kPixels;
+  } else if (chars.size() > 1 && chars.back() == '%') {
+    chars = chars.first(chars.size() - 1);
+    unit = CssUnit::kPercentage;
+  }
+  double number;
+  if (!ParseDoubleWithPrefix(chars, number)) {
+    return nullptr;
+  }
+  number = std::clamp(number, -double{std::numeric_limits<float>::max()},
+                      double{std::numeric_limits<float>::max()});
+
+  if (unit == CssUnit::kNumber) {
+    if (mode == CssParserMode::kSvgAttributeMode) {
+      unit = CssUnit::kUserUnits;
+    } else if (!number) {
+      unit = CssUnit::kPixels;
+    } else {
+      return nullptr;
+    }
+  }
+  if (number < 0 && simple_length != SimpleLength::kAll) {
+    return nullptr;
+  }
+  return CssNumericLiteralValue::Create(number, unit);
+}
+
+bool IsColorProperty(CssPropertyId property_id) {
+  switch (property_id) {
+    case CssPropertyId::kCaretColor:
+    case CssPropertyId::kColor:
+    case CssPropertyId::kBackgroundColor:
+    case CssPropertyId::kBorderBottomColor:
+    case CssPropertyId::kBorderLeftColor:
+    case CssPropertyId::kBorderRightColor:
+    case CssPropertyId::kBorderTopColor:
+    case CssPropertyId::kFill:
+    case CssPropertyId::kFloodColor:
+    case CssPropertyId::kLightingColor:
+    case CssPropertyId::kOutlineColor:
+    case CssPropertyId::kStopColor:
+    case CssPropertyId::kStroke:
+    case CssPropertyId::kBorderBlockEndColor:
+    case CssPropertyId::kBorderBlockStartColor:
+    case CssPropertyId::kBorderInlineEndColor:
+    case CssPropertyId::kBorderInlineStartColor:
+    case CssPropertyId::kColumnRuleColor:
+    case CssPropertyId::kRowRuleColor:
+    case CssPropertyId::kTextEmphasisColor:
+    case CssPropertyId::kWebkitTextFillColor:
+    case CssPropertyId::kWebkitTextStrokeColor:
+    case CssPropertyId::kTextDecorationColor:
+    // Their counterparts for visited links.
+    case CssPropertyId::kInternalVisitedCaretColor:
+    case CssPropertyId::kInternalVisitedColor:
+    case CssPropertyId::kInternalVisitedBackgroundColor:
+    case CssPropertyId::kInternalVisitedBorderBottomColor:
+    case CssPropertyId::kInternalVisitedBorderLeftColor:
+    case CssPropertyId::kInternalVisitedBorderRightColor:
+    case CssPropertyId::kInternalVisitedBorderTopColor:
+    case CssPropertyId::kInternalVisitedFill:
+    case CssPropertyId::kInternalVisitedFloodColor:
+    case CssPropertyId::kInternalVisitedLightingColor:
+    case CssPropertyId::kInternalVisitedOutlineColor:
+    case CssPropertyId::kInternalVisitedStopColor:
+    case CssPropertyId::kInternalVisitedStroke:
+    case CssPropertyId::kInternalVisitedBorderBlockEndColor:
+    case CssPropertyId::kInternalVisitedBorderBlockStartColor:
+    case CssPropertyId::kInternalVisitedBorderInlineEndColor:
+    case CssPropertyId::kInternalVisitedBorderInlineStartColor:
+    case CssPropertyId::kInternalVisitedColumnRuleColor:
+    case CssPropertyId::kInternalVisitedTextEmphasisColor:
+    case CssPropertyId::kInternalVisitedTextDecorationColor:
+      return true;
+    default:
+      return false;
+  }
+}
+
+// https://quirks.spec.whatwg.org/#the-hashless-hex-color-quirk
+bool ColorPropertyAllowsQuirkyColor(CssPropertyId property_id) {
+  switch (property_id) {
+    case CssPropertyId::kColor:
+    case CssPropertyId::kBackgroundColor:
+    case CssPropertyId::kBorderBottomColor:
+    case CssPropertyId::kBorderLeftColor:
+    case CssPropertyId::kBorderRightColor:
+    case CssPropertyId::kBorderTopColor:
+      return true;
+    default:
+      return false;
+  }
+}
+
+// `string` in Latin-1, or nothing if it has other characters, which none of the
+// fast paths takes.
+std::optional<std::vector<LChar>> ToLatin1(std::u16string_view string) {
+  std::vector<LChar> chars;
+  chars.reserve(string.size());
+  for (const char16_t c : string) {
+    if (c > 0xFF) {
+      return std::nullopt;
+    }
+    chars.push_back(static_cast<LChar>(c));
+  }
+  return chars;
+}
+
 }  // namespace
 
 bool FastPathParseColor(std::u16string_view string,
                         const CssParserContext& context,
                         Color& color) {
-  // See comment on MaybeParseValue(): only an 8-bit string takes the fast
-  // path.
-  std::vector<LChar> chars;
-  chars.reserve(string.size());
-  for (const char16_t c : string) {
-    if (c > 0xFF) {
-      return false;
-    }
-    chars.push_back(static_cast<LChar>(c));
+  const std::optional<std::vector<LChar>> chars = ToLatin1(string);
+  return chars &&
+         FastParseColorInternal(color, LSpan(*chars), context.features(),
+                                IsQuirksModeBehavior(context.mode()));
+}
+
+scoped_refptr<const CssValue> FastPathParseValue(
+    CssPropertyId property_id,
+    std::u16string_view string,
+    const CssParserContext& context) {
+  const std::optional<std::vector<LChar>> chars = ToLatin1(string);
+  if (!chars) {
+    return nullptr;
   }
-  return FastParseColorInternal(color, LSpan(chars), context.features());
+  if (scoped_refptr<const CssValue> length =
+          ParseSimpleLengthValue(property_id, LSpan(*chars), context.mode())) {
+    return length;
+  }
+  if (Color color;
+      IsColorProperty(property_id) &&
+      FastParseColorInternal(color, LSpan(*chars), context.features(),
+                             IsQuirksModeBehavior(context.mode()) &&
+                                 ColorPropertyAllowsQuirkyColor(property_id))) {
+    return base::MakeRefCounted<CssColor>(color);
+  }
+  return nullptr;
 }
 
 bool IsHandledByKeywordFastPath(CssPropertyId property_id) {

@@ -216,9 +216,9 @@ scoped_refptr<const CssValue> ConsumeScrollPadding(
   if (stream.Peek().Id() == CssValueId::kAuto) {
     return ConsumeIdent(stream);
   }
-  // Blink puts the context in standard mode for this, which makes a difference
-  // in no mode that parses these properties.
-  return ConsumeNonNegativeLengthOrPercent(stream, context, local_context);
+  return ConsumeNonNegativeLengthOrPercent(
+      stream, *context.WithMode(CssParserMode::kHtmlStandardMode),
+      local_context);
 }
 
 scoped_refptr<const CssValue> ConsumeNonNegativeLength(
