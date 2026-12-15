@@ -1,6 +1,7 @@
-// CSS.supports() and CSS.escape(), which tests/test_page_css.py runs in the Page program and compares with what Chrome
-// 157 gave for the same script, in tests/data/css_cases.json. The test puts `names` and `keywords` before the script:
-// the names of properties and the value keywords of the recording. Its value is the record as JSON:
+// CSS.supports(), CSS.escape() and some of matchMedia(), which tests/test_page_css.py runs in the Page program and
+// compares with what Chrome 157 gave for the same script, in tests/data/css_cases.json. The test puts `names` and
+// `keywords` before the script: the names of properties and the value keywords of the recording. Its value is the
+// record as JSON:
 // - names: the names that take a CSS-wide keyword, which are those that a declaration can have.
 // - references: the names that take a value with var().
 // - values: the keywords that each property of `keywords` takes, of all the keywords.
@@ -124,6 +125,20 @@
     "blink-feature(CSSFunctions)",
   ]) {
     condition(text);
+  }
+
+  // Going back leaves behind the blocks that nothing had closed, which then pair with an end that closes nothing.
+  for (const text of [
+    "(--x: {a (inherit(--y))}) or (float: left)", "(float: [inherit(--y)]) or (float: left)",
+    "(float: [inherit(--y)()]) or (float: left)",
+  ]) {
+    condition(text);
+  }
+  for (const text of [
+    "not (},]{[{width < 1px)", "(min-,   }}{{width: 1px)", "not (width} ][< 1{]px)", "(](aspect-ratio: 1 / 2), ][(grid)",
+    "(wi}][{dth: 1px", "screen and (](min-width: 1px), pri{[nt",
+  ]) {
+    run(`matchMedia(${JSON.stringify(text)}).media`, () => matchMedia(text).media);
   }
 
   // Strings that are no identifier as they are.
