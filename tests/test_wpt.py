@@ -52,7 +52,7 @@ from tools.wpt.results import (
     loads_results,
     result_from_record,
 )
-from tools.wpt.server import ServerError, WptServer
+from tools.wpt.server import ServerError, WptServer, ports_in_use
 from tools.wpt.tests import ListedTest, ListedTestsError, dumps_tests, loads_tests
 
 TEST = "dom/nodes/Node-textContent.html"
@@ -1086,6 +1086,20 @@ def test_a_file_that_is_no_recording_is_refused(tmp_path: Path, text: str) -> No
 
     with pytest.raises(ResultsError):
         RecordingFile(tmp_path / "results.jsonl").load()
+
+
+def test_a_port_whose_connections_just_closed_is_not_in_use(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(wpt_server, "_STOP_SECONDS", 0)
+    with socket.create_server(("127.0.0.1", 0)) as server:
+        port = server.getsockname()[1]
+        with socket.create_connection(("127.0.0.1", port)) as client:
+            accepted, _ = server.accept()
+            assert ports_in_use([port]) == [port]
+            # The side that closes first keeps the port in TIME_WAIT.
+            accepted.close()
+            assert client.recv(1) == b""
+
+    assert ports_in_use([port]) == []
 
 
 def test_nothing_starts_on_a_port_that_an_earlier_run_left_in_use(
