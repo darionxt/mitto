@@ -333,13 +333,21 @@ if sys.platform == "win32":
             all windows, and the one in front takes it back for them.
 
             Raises:
-                OSError: Windows did not unload it.
+                OSError: Windows did not unload it, or the window in front kept it.
             """
             front = _user32.GetForegroundWindow()
             shared = not _system_parameter(_SPI_GETTHREADLOCALINPUTSETTINGS)
             if self._earlier_layout and shared and front and _layout_of(front) == _US_LAYOUT:
                 _user32.PostMessageW(front, _WM_INPUTLANGCHANGEREQUEST, 0, self._earlier_layout)
-                time.sleep(0.5)
+                deadline = time.perf_counter() + 0.5
+                while _layout_of(front) == _US_LAYOUT and time.perf_counter() < deadline:
+                    time.sleep(0.01)
+            else:
+                front = 0
             if self._loaded and not _user32.UnloadKeyboardLayout(self._loaded):
                 raise ctypes.WinError(ctypes.get_last_error())
-            self._us_layout = self._loaded = 0
+            self._us_layout = 0
+            # Unloading takes it from the window too, so this is a layout that the session had before.
+            if front and not self._loaded and _layout_of(front) == _US_LAYOUT:
+                raise OSError("the window in front did not take its earlier layout back")
+            self._loaded = 0

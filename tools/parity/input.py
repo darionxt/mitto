@@ -369,9 +369,11 @@ def _event_differences(baseline: list[RecordValue], page: list[RecordValue]) -> 
         yield from (
             (f"events {index} {_described(baseline[index])}", baseline[index], None) for index in range(start, end)
         )
-        # What the Page saw and Chrome's did not is named by where it comes among the Baseline's events.
+        # What the Page saw and Chrome's did not is named by where it comes among the Baseline's events, and by its place
+        # there, so that two of one kind are two gaps.
         yield from (
-            (f"events +{start} {_described(page[index])}", None, page[index]) for index in range(page_start, page_end)
+            (f"events +{start}.{index - page_start} {_described(page[index])}", None, page[index])
+            for index in range(page_start, page_end)
         )
 
 

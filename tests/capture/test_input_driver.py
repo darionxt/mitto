@@ -23,7 +23,7 @@ from tools.capture.input_driver import (
     unusual_input_settings,
     window_change,
 )
-from tools.capture.input_gestures import Button, Key, Move, Press, Step
+from tools.capture.input_gestures import Button, Key, Move, Notch, Press, Step
 from tools.capture.input_page import INPUT_CASES
 from tools.capture.probe import RecordValue
 
@@ -126,6 +126,44 @@ def test_a_recording_is_unfit_if_the_typing_was_composed() -> None:
     assert problems(_record((100, 50), (100, 50), "keydown", "compositionstart"), sent) == [
         "the typing came as composition, not as keys"
     ]
+
+
+def test_the_mouse_is_where_it_was_sent_to_single_precision() -> None:
+    sent: list[Step] = [Move(0, 100.8, 50), _DOWN]
+    place = (100.80000305175781, 50)
+    assert problems(_record(place, place, "mousedown"), sent) == []
+    assert problems(_record(place, (101.6, 50), "mousedown"), sent) == [
+        "after 1 reports of the mouse, (101.6, 50.0) came where (100.8, 50.0) was due"
+    ]
+
+
+def test_each_notch_of_the_wheel_is_one_event() -> None:
+    sent: list[Step] = [Move(0, 100, 50), Notch(0.5, 1), Notch(1, -1)]
+
+    def record(*deltas: int) -> dict[str, RecordValue]:
+        mouse = _record((100, 50), (100, 50))["events"]
+        assert isinstance(mouse, list)
+        return {"events": [*mouse, *({"type": "wheel", "listener": "window", "delta": [0, y, 0]} for y in deltas)]}
+
+    assert problems(record(100, -100), sent) == []
+    for wrong in ((), (100,), (200, -100), (100, 100, -100)):
+        assert len(problems(record(*wrong), sent)) == 1
+
+
+def test_a_report_has_the_buttons_that_are_down() -> None:
+    def record(buttons: int) -> dict[str, RecordValue]:
+        events = _record((100, 50), (100, 50), "mousedown", (105, 50), "mouseup")["events"]
+        assert isinstance(events, list)
+        press, report = events[2], events[3]
+        assert isinstance(press, dict)
+        assert isinstance(report, dict)
+        press["buttons"] = 1
+        report["coalesced"] = [[105, 50, 0, 0, 0, 0, buttons, 0]]
+        return {"events": events}
+
+    sent: list[Step] = [Move(0, 100, 50), _DOWN, Move(0.35, 105, 50), _UP]
+    assert problems(record(1), sent) == []
+    assert problems(record(0), sent) == ["the mouse was reported with buttons 0 while 1 were down"]
 
 
 def _key(kind: str, code: str, key: str) -> RecordValue:

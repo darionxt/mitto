@@ -95,6 +95,8 @@ _REST_SECONDS: Final = 0.5
 # for again for this long.
 _BEFORE_KEYS_SECONDS: Final = 0.25
 _LAYOUT_SECONDS: Final = 0.1
+# What Chrome on Windows scrolls for a notch, at Windows' own 3 lines a notch.
+_NOTCH_PIXELS: Final = 100
 _DESCRIPTION: Final = "Record the Recording Cases of input with SendInput, on Windows' desktop."
 
 
@@ -141,8 +143,8 @@ def origin_of(record: dict[str, RecordValue]) -> tuple[float, float] | None:
 
 def problems(record: Mapping[str, RecordValue], seen: Sequence[Step]) -> list[str]:
     """What makes a recording unfit to be a Baseline: the typing came as composition, not as keys, or as other keys than
-    were sent, as with Caps Lock on, or the page's reports of the mouse are not the ones that Chrome on Windows gives for
-    what was sent.
+    were sent, as with Caps Lock on, the wheel's notches did not come one by one, or the page's reports of the mouse are
+    not the ones that Chrome on Windows gives for what was sent, each with the buttons that were down.
 
     Those are the moves, in order, except that:
 
@@ -164,8 +166,9 @@ def problems(record: Mapping[str, RecordValue], seen: Sequence[Step]) -> list[st
         found.append("the typing came as composition, not as keys")
     elif wrong := _wrong_key(entries, seen):
         found.append(wrong)
-    if wrong := _wrong_report(_seen_mouse(entries), seen):
-        found.append(wrong)
+    found += filter(
+        None, (_wrong_notch(entries, seen), _wrong_report(_seen_mouse(entries), seen), _wrong_buttons(entries))
+    )
     return found
 
 
@@ -202,6 +205,42 @@ def _wrong_key(entries: Iterable[dict[str, RecordValue]], steps: Iterable[Step])
     return next(
         (f"key event {index} was {came}, where {sent} was due" for index, (came, sent) in pairs if came != sent), ""
     )
+
+
+def _wrong_notch(entries: Iterable[dict[str, RecordValue]], steps: Iterable[Step]) -> str:
+    """The notches as the page got them, if they are not one wheel event each, as they were sent, or nothing."""
+    got = [entry.get("delta") for entry in entries if entry.get("type") == "wheel"]
+    due = [[0, step.notches * _NOTCH_PIXELS, 0] for step in steps if isinstance(step, Notch)]
+    return "" if got == due else f"the wheel's events were {got}, where {due} were due"
+
+
+def _wrong_buttons(entries: Iterable[dict[str, RecordValue]]) -> str:
+    """The first report between a press and its release or drag that has other buttons down than the press, or nothing."""
+    held: RecordValue = None
+    for entry in entries:
+        points = entry.get("coalesced")
+        match entry.get("type"):
+            case "mousedown":
+                held = entry.get("buttons")
+            case "mouseup" | "dragstart":
+                held = None
+            case "pointerrawupdate" if held is not None and isinstance(points, list):
+                for point in points:
+                    buttons = point[6] if isinstance(point, list) and len(point) > 6 else None
+                    if buttons != held:
+                        return f"the mouse was reported with buttons {buttons} while {held} were down"
+            case _:
+                pass
+    return ""
+
+
+def _came(got: Sequence[tuple[float, float] | str], index: int, place: tuple[float, float] | None) -> bool:
+    """Whether the mouse was reported next at a place. Chrome rounds places to single precision, which shows at a display
+    scale such as 1.25, and the places of two pixels are never this near."""
+    came = got[index] if index < len(got) else None
+    if place is None or came is None or isinstance(came, str):
+        return False
+    return all(abs(one - other) < 0.01 for one, other in zip(came, place, strict=True))
 
 
 def _seen_mouse(entries: Iterable[dict[str, RecordValue]]) -> list[tuple[float, float] | str]:
@@ -252,7 +291,7 @@ def _wrong_report(got: Sequence[tuple[float, float] | str], steps: Sequence[Step
                         continue
                     last_plain = pixel
                 for _ in range(2 if first else 1):
-                    if list(got[index : index + 1]) != [place]:
+                    if not _came(got, index, place):
                         return wrong(place)
                     index += 1
                 held_moves += held
@@ -267,7 +306,7 @@ def _wrong_report(got: Sequence[tuple[float, float] | str], steps: Sequence[Step
                     if list(got[index : index + 1]) != [due]:
                         return wrong(due)
                     index += 1
-                if list(got[index : index + 1]) == [place]:
+                if _came(got, index, place):
                     index += 1
                     if not held and place is not None:
                         last_plain = (math.floor(place[0]), math.floor(place[1]))
@@ -615,7 +654,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     except Exception as error:
         logging.exception("The recording stopped")
         result["error"] = f"{type(error).__name__}: {error}"
-    (directory / RESULT_NAME).write_text(json.dumps(result, indent=1) + "\n", encoding="utf-8")
+    # The script that waits for the result reads it as soon as a file has its name.
+    written = directory / f"{RESULT_NAME}.part"
+    written.write_text(json.dumps(result, indent=1) + "\n", encoding="utf-8")
+    written.replace(directory / RESULT_NAME)
     logging.info("Done: %s", "ok" if result["ok"] else "failed")
     return 0 if result["ok"] else 1
 

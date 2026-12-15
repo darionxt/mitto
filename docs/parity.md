@@ -262,7 +262,7 @@ The events of the two forms line up by their type, target, listener, phase and w
 | Field | What differs | Its values |
 | --- | --- | --- |
 | `events N TYPE at TARGET on LISTENER` | An event of the Baseline's that the Page did not give, `N` being its place among the Baseline's events, counted from 0 | The event |
-| `events +N TYPE at TARGET on LISTENER` | An event that the Page gave and the Baseline does not have, before the Baseline's event `N` | The event |
+| `events +N.K TYPE at TARGET on LISTENER` | An event that the Page gave and the Baseline does not have, before the Baseline's event `N`, `K` being its place among those there, counted from 0 | The event |
 | `events N TYPE at TARGET on LISTENER: KEY` | An attribute of an event that both gave, such as `buttons`, or the page's state after it | The values. Where one side has the attribute as `null` and the other does not have it, the first is written `"null"` |
 | `samples: number`, `samples N` | How many samples the page saw, and the first that differs | The number, the sample |
 | `samples: before the drag` | The samples that the form of a drag hides, where they are not the Baseline's input | `as sent`, and the first that was not due |
@@ -286,7 +286,7 @@ Chrome 157, click, events 14 pointerdown at #button on window: buttons
 uv run python -m tools.parity --input
 ```
 
-It needs a native library with the Page program beside it, prints how many gaps each Chrome Release and Recording Case has, and takes `--baselines DIR`. The list is empty until Baselines of input are recorded ([#744](https://github.com/darionxt/mitto/issues/744)). Until then, the tests run the check on a sample: the Normal Forms of one recording of Chrome 157 on Windows, in `tests/capture/data/input/157/input/`, with their own list beside them, which `--baselines tests/capture/data/input` writes. Until a Page takes input ([#739](https://github.com/darionxt/mitto/issues/739), [#740](https://github.com/darionxt/mitto/issues/740)), each case has one gap, `input`, `not taken: AttributeError`.
+It needs a native library with the Page program beside it, prints how many gaps each Chrome Release and Recording Case has, and takes `--baselines DIR`. The list is empty until Baselines of input are recorded ([#744](https://github.com/darionxt/mitto/issues/744)). Until then, the test runs the check on a sample, and on the Baselines once there are any: the Normal Forms of one recording of Chrome 157 on Windows, in `tests/capture/data/input/157/input/`, with their own list beside them, which `--baselines tests/capture/data/input` writes. Until a Page takes input ([#739](https://github.com/darionxt/mitto/issues/739), [#740](https://github.com/darionxt/mitto/issues/740)), each case has one gap, `input`, `not taken: AttributeError`.
 
 ## What the native core states
 

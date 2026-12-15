@@ -36,7 +36,12 @@ from tools.parity.input import (
 
 _REPOSITORY = Path(__file__).parents[2]
 _SAMPLES = _REPOSITORY / "tests" / "capture" / "data" / "input"
-_REGENERATE = "uv run python -m tools.parity --input --baselines tests/capture/data/input"
+# The samples stand in until there are Baselines.
+_CHECKED, _REGENERATE = (
+    (BASELINES_DIRECTORY, "uv run python -m tools.parity --input")
+    if any(BASELINES_DIRECTORY.glob("*/input/*.json"))
+    else (_SAMPLES, "uv run python -m tools.parity --input --baselines tests/capture/data/input")
+)
 
 
 def listed(directory: Path) -> list[InputGap]:
@@ -47,7 +52,7 @@ def listed(directory: Path) -> list[InputGap]:
 def test_a_page_sees_the_samples_input_as_chrome_did_but_for_the_known_gaps(monkeypatch: pytest.MonkeyPatch) -> None:
     """What M9's input is measured with, through each API, on every Host with one list."""
     monkeypatch.setattr(input_check, "Session", mitto.Session)
-    found = mismatches(find_input_gaps(load_input_baselines(_SAMPLES)), listed(_SAMPLES))
+    found = mismatches(find_input_gaps(load_input_baselines(_CHECKED)), listed(_CHECKED))
 
     if found:
         pytest.fail(f"{found}\n\nIf this is what you meant, write the list again: {_REGENERATE}", pytrace=False)
@@ -193,8 +198,10 @@ def test_an_event_that_one_side_lacks_is_one_difference() -> None:
     missing = list(input_differences(_FORM, _changed(events=[events[0], events[2]])))
     extra = list(input_differences(_FORM, _changed(events=[*events, {"type": "click", "listener": "window"}])))
 
+    twice = list(input_differences(_FORM, _changed(events=[*events, events[1], events[1]])))
+    assert [field for field, _, _ in twice] == [f"events +3.{k} pointerdown at #button on #button" for k in (0, 1)]
     assert missing == [("events 1 pointerdown at #button on #button", events[1], None)]
-    assert extra == [("events +3 click at None on window", None, {"type": "click", "listener": "window"})]
+    assert extra == [("events +3.0 click at None on window", None, {"type": "click", "listener": "window"})]
 
 
 def test_samples_checks_and_the_end_compare_in_parts() -> None:
