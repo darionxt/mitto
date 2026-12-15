@@ -259,10 +259,10 @@ class _Driver:
         )
         return _Place(origin, layout.scale, layout.viewport, ready)
 
-    def record(self, case: InputCase, place: _Place) -> list[str]:
+    def record(self, case: InputCase, place: _Place, attempt: int) -> list[str]:
         """Record a case once. Returns what made the recording unfit, or nothing once its files are written.
 
-        What the page posted is kept either way, for an unfit recording as CASE.failed.raw.json.
+        What the page posted is kept either way, for an unfit recording as CASE.unfit-ATTEMPT.raw.json.
         """
         width, height = place.viewport
         self._desktop.move(*physical((width + 30, height / 2), place.origin, place.scale))
@@ -284,7 +284,7 @@ class _Driver:
         directory = self._out / INPUT_DIRECTORY
         raw: dict[str, RecordValue] = {"ready": ready, "steps": dumps_steps(steps), "record": record}
         # Under this name until it proves fit, so that what made a case unfit can be looked into.
-        unfit = directory / f"{case.name}.failed.raw.json"
+        unfit = directory / f"{case.name}.unfit-{attempt}.raw.json"
         unfit.write_text(json.dumps(raw, ensure_ascii=False), encoding="utf-8")
         seen = inside(steps, layout.viewport)
         form = input_normal_form(record)
@@ -530,7 +530,7 @@ def _attempts(driver: _Driver, case: InputCase, place: _Place) -> dict[str, Reco
     attempts: list[RecordValue] = []
     for attempt in range(1, _ATTEMPTS + 1):
         try:
-            found = driver.record(case, place)
+            found = driver.record(case, place, attempt)
         except ChromeStuckError:
             raise
         except (RuntimeError, TimeoutError, ValueError) as error:
