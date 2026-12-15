@@ -78,6 +78,8 @@ bool IsTokenizerIdentifier(std::u16string_view string) {
 
 // Whether the name in no quotes would be something else. Blink takes every
 // keyword that is one in any property, and the generic families in any case.
+// This is how it decides with the feature CSSFontFamilySerialization off and
+// CSSRevertRule on, as Chrome 157 has them.
 bool NeedsQuoting(std::u16string_view name) {
   switch (CssValueIdFromName(name)) {
     case CssValueId::kInherit:

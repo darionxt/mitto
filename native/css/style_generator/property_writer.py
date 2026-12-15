@@ -1,5 +1,6 @@
 # Copyright 2019 The Chromium Authors
 # Copyright 2016 The Chromium Authors
+# Copyright 2017 The Chromium Authors
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file of Chromium's source tree.
 
@@ -9,6 +10,7 @@
 # Upstream: third_party/blink/renderer/build/scripts/core/css/templates/css_property_names.h.tmpl
 # Upstream: third_party/blink/renderer/build/scripts/core/css/properties/templates/css_properties.h.tmpl
 # Upstream: third_party/blink/renderer/build/scripts/core/css/properties/templates/css_properties.cc.tmpl
+# Upstream: third_party/blink/renderer/build/scripts/core/css/parser/templates/at_rule_descriptors.cc.tmpl
 # Upstream: third_party/blink/renderer/core/css/properties/longhands/variable.h
 
 from typing import Any

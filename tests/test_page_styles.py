@@ -272,6 +272,7 @@ _CONDITIONED_IMPORTS = [
     ("true-display", "supports(display: grid)", True),
     ("true-area", "supports(grid-area: a / b) print", True),
     ("empty-area", "supports(grid-area:)", False),
+    ("important-area", "supports(grid-area: !important)", False),
     ("bad-area", "supports(grid-area: a;)", False),
     # Blink leaves out what follows a condition that parses.
     ("more-than-a-condition", "supports((float: left) garbage)", True),

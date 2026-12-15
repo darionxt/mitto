@@ -12,6 +12,7 @@
 #include <memory>
 #include <string_view>
 
+#include "mitto/css/css_parser_mode.h"
 #include "mitto/css/style_rule.h"
 #include "mitto/css/style_sheet_rules.h"
 #include "mitto/test/css/css_test_helpers.h"
@@ -197,6 +198,18 @@ TEST(CssParserImplTest, ImportRulesWithSupports) {
   ExpectRules(u"@import url(foo.css) supports(clear: both) (width >= 0px);",
               u"@import url(\"foo.css\") supports(clear: both) "
               u"(width >= 0px);");
+}
+
+// Without the feature, supports() is a media query that does not parse, and
+// the rule stays, as any import with such a query does.
+TEST(CssParserImplTest, ImportRulesWithoutSupports) {
+  const std::unique_ptr<StyleSheetRules> rules =
+      ParseStyleSheet(u"@import url(a.css) supports(foo: bar);",
+                      MakeTestParserContext(CssParserMode::kHtmlStandardMode,
+                                            "CSSSupportsForImportRules"));
+  const StyleRuleImport* const import = OnlyImport(*rules);
+  ASSERT_TRUE(import);
+  EXPECT_FALSE(import->SupportsText());
 }
 
 TEST(CssParserImplTest, LayeredImportRulesMultipleLayers) {

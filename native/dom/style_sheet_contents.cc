@@ -28,6 +28,8 @@
 #include "base/containers/span.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/per_isolate_data.h"
+#include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/bindings/runtime_features.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/css/css_parser_context.h"
 #include "mitto/css/css_parser_mode.h"
@@ -326,6 +328,10 @@ void StyleSheetImport::NotifyFinished(Resource& resource) {
   // element that takes it from then on, and sends its integrity report, as
   // CSSResourceIntegrityEnforcement has it.
   const bool integrity_failed =
+      bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
+          ->features()
+          .IsEnabled(
+              bindings::RuntimeFeature::kCSSResourceIntegrityEnforcement) &&
       !resource.Integrity().empty() && !resource.PassedIntegrityChecks();
   if (integrity_failed) {
     resource.SetFailedByImport();

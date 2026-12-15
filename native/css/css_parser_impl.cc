@@ -718,7 +718,9 @@ scoped_refptr<const StyleRuleBase> CssParserImpl::ConsumeImportRule(
   }
   stream.ConsumeWhitespace();
 
-  if (stream.Peek().FunctionId() == CssValueId::kSupports) {
+  if (context_->features().IsEnabled(
+          bindings::RuntimeFeature::kCSSSupportsForImportRules) &&
+      stream.Peek().FunctionId() == CssValueId::kSupports) {
     CssSupportsParser::Result result = CssSupportsParser::Result::kSupported;
     {
       const CssTokenStream::BlockGuard guard(stream);
@@ -1089,15 +1091,13 @@ bool CssParserImpl::ConsumeDeclarationOfUnparsedProperty(
     return false;
   }
   stream.ConsumeIncludingWhitespace();
-  if (stream.AtEnd()) {
-    return false;
-  }
   bool important_ignored = false;
-  return CssVariableParser::ConsumeUnparsedDeclaration(
-             stream,
-             {.allow_important_annotation = true, .restricted_value = true},
-             important_ignored, *context_) &&
-         stream.AtEnd();
+  const scoped_refptr<const CssVariableData> value =
+      CssVariableParser::ConsumeUnparsedDeclaration(
+          stream,
+          {.allow_important_annotation = true, .restricted_value = true},
+          important_ignored, *context_);
+  return value && !value->OriginalText().empty() && stream.AtEnd();
 }
 
 scoped_refptr<const CssPropertyValueSet> CssParserImpl::TakePropertyValueSet(
