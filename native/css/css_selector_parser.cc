@@ -1033,6 +1033,15 @@ class Parser {
     }
   }
 
+  // Blink's CSSSelectorParser::ParseScopeBoundary().
+  scoped_refptr<CssSelectorList> ConsumeScopeBoundary(
+      CssTokenStream& stream,
+      CssNestingType nesting_type) {
+    const DisallowPseudoElementsScope disallow(*this);
+    return ConsumeSelector(stream, nesting_type,
+                           /*semicolon_aborts_nested_selector=*/false);
+  }
+
   // Blink's CSSSelectorParser::SupportsComplexSelector().
   bool SupportsComplexSelector(CssTokenStream& stream) {
     stream.ConsumeWhitespace();
@@ -1296,6 +1305,7 @@ class Parser {
     CssSimpleSelector anchor_selector(Match::kPseudoClass);
     anchor_selector.pseudo_type = Pseudo::kRelativeAnchor;
     anchor_selector.name = u"-internal-relative-anchor";
+    anchor_selector.is_implicit = true;
     anchor.simples.push_back(std::move(anchor_selector));
     complex.compounds.push_back(std::move(anchor));
     CssRelation relation = ToRelative(ConsumeCombinator(stream));
@@ -2244,6 +2254,15 @@ scoped_refptr<CssSelectorList> ConsumeCssSelectorList(
     bool semicolon_aborts_nested_selector) {
   return Parser(context, std::move(parent))
       .ConsumeSelector(stream, nesting_type, semicolon_aborts_nested_selector);
+}
+
+scoped_refptr<CssSelectorList> ConsumeCssScopeBoundary(
+    CssTokenStream& stream,
+    const CssSelectorParserContext& context,
+    CssNestingType nesting_type,
+    scoped_refptr<const CssSelectorList> parent) {
+  return Parser(context, std::move(parent))
+      .ConsumeScopeBoundary(stream, nesting_type);
 }
 
 bool SupportsComplexSelector(CssTokenStream& stream,

@@ -235,6 +235,7 @@ std::optional<CssUrlRequestModifiers> ConsumeUrlRequestModifiers(
 
 scoped_refptr<const CssUriValue> ConsumeUrl(CssTokenStream& stream,
                                             const CssParserContext& context) {
+  stream.EnsureLookAhead();
   const size_t start = stream.LookAheadOffset();
   std::u16string url;
   CssUrlRequestModifiers modifiers;

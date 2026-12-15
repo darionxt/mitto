@@ -1308,6 +1308,7 @@ Known Gaps:
 
 - The blocks of `@container`, `@counter-style`, `@font-feature-values`, `@font-palette-values`, `@function`, `@position-try`, `@scope` and `@view-transition`: the parser checks their preludes as Blink does, so that it knows whether a rule is there, and holds the rule as one that it did not read. Two preludes pass that Blink refuses: `style()` with more in it than one query, and a parameter of `@function` whose default value is not of its type.
 - Whether the initial value of an `@property` rule fits a `syntax` other than `*` and is computationally independent, and whether the default of an `@function` parameter fits its type, which need the properties' values: a rule that Blink drops for one stays.
+- Whether a property that [`properties.gni`](../native/css/properties.gni) names takes the value that `supports()` of an `@import` rule gives it: any value counts as one that it takes, so that the sheet is fetched, where Blink drops a rule whose value the property does not take.
 
 `css_parser_test` has the cases of Blink's tests of its rule and selector parsers, and a table of sheets with the rules that Chrome 157's CSSOM gave for them ([building.md](building.md#the-css-parsers-tests)).
 
@@ -1323,7 +1324,7 @@ Each writer is a module with `OUTPUTS`, the files that it writes, and `write()`,
 | [`property_writer.py`](../native/css/style_generator/property_writer.py) | `css_property_id.h`, the IDs of the properties with Blink's values, and `css_property_table.cc`, what [`css_property.h`](../native/css/css_property.h) holds of each: its names, its flags, its feature, its alias and the other properties that it is linked to, and the list of `getComputedStyle()` |
 | [`keyword_writer.py`](../native/css/style_generator/keyword_writer.py) | `css_value_id.h` and `css_value_id.cc`, the value keywords, their names and the modes that each is allowed in |
 | [`shorthand_writer.py`](../native/css/style_generator/shorthand_writer.py) | `style_property_shorthand_table.cc`, the longhands of each shorthand for each set of the features that they are behind, and the shorthands of each longhand in CSSOM's preferred order |
-| [`parse_writer.py`](../native/css/style_generator/parse_writer.py) | `css_property_parsers.h`, the declaration of each property's parser, and `css_property_parsing_table.cc`, the switch that calls them. [`properties.gni`](../native/css/properties.gni) names the properties whose parser is a Known Gap: a property that is in neither place does not link, and the generator refuses a name there that Blink has no parser for |
+| [`parse_writer.py`](../native/css/style_generator/parse_writer.py) | `css_property_parsers.h`, the declaration of each property's parser, and `css_property_parsing_table.cc`, the switch that calls them. [`properties.gni`](../native/css/properties.gni) names the properties whose parser is a Known Gap, which `IsPropertyUnparsed()` tells the parser: a property that is in neither place does not link, and the generator refuses a name there that Blink has no parser for |
 
 The generator takes about 9 seconds.
 

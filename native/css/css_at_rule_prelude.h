@@ -2,6 +2,7 @@
 // Copyright 2021 The Chromium Authors
 // Copyright 2017 The Chromium Authors
 // Copyright 2022 The Chromium Authors
+// Copyright 2025 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -13,6 +14,7 @@
 // parameter's type.
 //
 // Upstream: third_party/blink/renderer/core/css/parser/css_parser_impl.cc
+// Upstream: third_party/blink/renderer/core/css/parser/conditional_parser.cc
 // Upstream: third_party/blink/renderer/core/css/parser/container_query_parser.cc
 // Upstream: third_party/blink/renderer/core/css/properties/css_parsing_utils.cc
 // Upstream: third_party/blink/renderer/core/css/style_scope.cc

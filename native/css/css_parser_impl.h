@@ -131,6 +131,11 @@ class CssParserImpl {
   // Consumes a declaration whose name is next, and returns whether Chrome has
   // the property and it takes the value. Keeps nothing of it.
   bool ConsumeSupportsDeclaration(CssTokenStream& stream);
+  // Consumes a declaration, up to the end, of a property whose values mitto
+  // does not parse yet, and returns whether it is one. Any value counts as one
+  // that Chrome takes, so that the sheet of an @import rule with it is still
+  // fetched.
+  bool ConsumeDeclarationOfUnparsedProperty(CssTokenStream& stream) const;
 
   // What the functions above parsed, in order.
   std::vector<CssPropertyValue>& ParsedProperties() {

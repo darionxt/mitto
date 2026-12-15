@@ -136,6 +136,14 @@ scoped_refptr<CssSelectorList> ConsumeCssSelectorList(
     scoped_refptr<const CssSelectorList> parent,
     bool semicolon_aborts_nested_selector);
 
+// Consumes a boundary of @scope, a selector list that has no pseudo-element.
+// Returns null for one that does not parse, with the stream anywhere.
+scoped_refptr<CssSelectorList> ConsumeCssScopeBoundary(
+    CssTokenStream& stream,
+    const CssSelectorParserContext& context,
+    CssNestingType nesting_type,
+    scoped_refptr<const CssSelectorList> parent);
+
 // Whether the rest of `stream` is one complex selector that CSS.supports()
 // says is there, which no list that drops its unknown selectors and no
 // -webkit- pseudo-element that Chrome does not know make it:

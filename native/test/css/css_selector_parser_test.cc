@@ -113,6 +113,23 @@ TEST(CssSelectorParserTest, EscapedStar) {
   }
 }
 
+// The parser puts this pseudo-class before the first combinator of :has(), and
+// no text shows it there. An author can write it, too, though Chrome 157 ends
+// the page that then reads the selector's text.
+TEST(CssSelectorParserTest, RelativeAnchor) {
+  static const SelectorTestCase kTestCases[] = {
+      {u"a:has(> b)"},
+      {u"a:has(b)"},
+      {u":-internal-relative-anchor"},
+      {u"a:-internal-relative-anchor"},
+      {u":-internal-relative-anchor.b > c"},
+      {u"a:has(:-internal-relative-anchor)"},
+  };
+  for (const SelectorTestCase& test : kTestCases) {
+    ExpectSerialized(test, SelectorContext());
+  }
+}
+
 TEST(CssSelectorParserTest, AttributeSelectorUniversalInvalid) {
   ExpectInvalid(u"[*]");
   ExpectInvalid(u"[*|*]");

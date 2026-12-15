@@ -161,8 +161,6 @@ void SerializePseudoClass(const CssSimpleSelector& selector,
       SerializeIdentifierList(selector.arguments, u", ", text);
       text += u')';
       return;
-    case Pseudo::kRelativeAnchor:
-      NOTREACHED();
     default:
       return;
   }
@@ -415,8 +413,9 @@ std::u16string CssComplexSelector::SelectorText() const {
     const CssSimpleSelector& first = compound.simples.front();
     // The anchor of :has() and an implicit :scope are not written, and what
     // follows them is as a relative selector is. An implicit & is written.
-    if (first.pseudo_type == CssPseudoType::kRelativeAnchor ||
-        (first.pseudo_type == CssPseudoType::kScope && first.is_implicit)) {
+    if (first.is_implicit &&
+        (first.pseudo_type == CssPseudoType::kRelativeAnchor ||
+         first.pseudo_type == CssPseudoType::kScope)) {
       left_out = true;
       continue;
     }

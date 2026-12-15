@@ -2,6 +2,7 @@
 // Copyright 2021 The Chromium Authors
 // Copyright 2017 The Chromium Authors
 // Copyright 2022 The Chromium Authors
+// Copyright 2025 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 
@@ -149,8 +150,8 @@ bool ConsumeScopeBoundary(CssTokenStream& stream,
   }
   CssTokenStream::RestoringBlockGuard guard(stream);
   stream.ConsumeWhitespace();
-  if (!ConsumeCssSelectorList(stream, selector_context, nesting_type, parent,
-                              /*semicolon_aborts_nested_selector=*/false) ||
+  if (!ConsumeCssScopeBoundary(stream, selector_context, nesting_type,
+                               parent) ||
       !guard.Release()) {
     return false;
   }

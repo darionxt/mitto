@@ -478,8 +478,25 @@ def test_a_known_gap_has_no_parser() -> None:
     files = _parsers(("color", "margin"))
 
     assert "ParseMargin(" not in files["css_property_parsers.h"]
-    assert "kColor" not in files["css_property_parsing_table.cc"]
+    assert "ConsumeColor" not in files["css_property_parsing_table.cc"]
     assert "ParseMarginTop(" in files["css_property_parsers.h"]
+    assert (
+        "bool IsPropertyUnparsed(CssPropertyId property_id) {\n"
+        "  switch (property_id) {\n"
+        "    case CssPropertyId::kColor:\n"
+        "    case CssPropertyId::kMargin:\n"
+        "      return true;\n"
+        "    default:\n"
+        "      return false;\n"
+        "  }\n"
+        "}\n"
+    ) in files["css_property_parsing_table.cc"]
+
+
+def test_no_property_is_a_known_gap_once_each_has_its_parser() -> None:
+    table = _parsers()["css_property_parsing_table.cc"]
+
+    assert "bool IsPropertyUnparsed(CssPropertyId) {\n  return false;\n}\n" in table
 
 
 @pytest.mark.parametrize(

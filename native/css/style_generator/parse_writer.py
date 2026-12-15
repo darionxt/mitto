@@ -72,6 +72,22 @@ def known_gaps(properties: Iterable[Any], unparsed: Iterable[str]) -> set[str]:
     return gaps
 
 
+def _unparsed_lines(properties: Iterable[Any], gaps: set[str]) -> Lines:
+    cases = [f"    case {property_id(item)}:" for item in properties if item.name.original in gaps]
+    if not cases:
+        return ["bool IsPropertyUnparsed(CssPropertyId) {", "  return false;", "}"]
+    return [
+        "bool IsPropertyUnparsed(CssPropertyId property_id) {",
+        "  switch (property_id) {",
+        *cases,
+        "      return true;",
+        "    default:",
+        "      return false;",
+        "  }",
+        "}",
+    ]
+
+
 def write(model: StyleModel) -> dict[str, str]:
     """The declarations of the parsers, and the switches, by file name."""
     properties = [item for item in model.properties.properties_including_aliases if not item.alias_for]
@@ -127,6 +143,8 @@ def write(model: StyleModel) -> dict[str, str]:
             "      return false;",
             "  }",
             "}",
+            "",
+            *_unparsed_lines(properties, gaps),
         ],
     )
     return {"css_property_parsers.h": header, "css_property_parsing_table.cc": source}

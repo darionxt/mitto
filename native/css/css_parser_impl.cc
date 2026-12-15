@@ -22,6 +22,8 @@
 #include "mitto/css/css_identifier_value.h"
 #include "mitto/css/css_parsing_utils.h"
 #include "mitto/css/css_property.h"
+#include "mitto/css/css_property_id.h"
+#include "mitto/css/css_property_parsing.h"
 #include "mitto/css/css_string_value.h"
 #include "mitto/css/css_supports_parser.h"
 #include "mitto/css/css_syntax_definition.h"
@@ -727,7 +729,10 @@ scoped_refptr<const StyleRuleBase> CssParserImpl::ConsumeImportRule(
       if (stream.Peek().type != CssTokenType::kIdent ||
           !ConsumeSupportsDeclaration(stream)) {
         stream.Restore(state);
-        result = CssSupportsParser::ConsumeSupportsCondition(stream, *this);
+        if (!ConsumeDeclarationOfUnparsedProperty(stream)) {
+          stream.Restore(state);
+          result = CssSupportsParser::ConsumeSupportsCondition(stream, *this);
+        }
       }
       prelude.supports_text =
           stream.StringRangeAt(start, stream.Offset() - start);
@@ -1068,6 +1073,31 @@ bool CssParserImpl::ConsumeSupportsDeclaration(CssTokenStream& stream) {
   const bool result = ConsumeDeclaration(stream, CssDeclarationHolder::kStyle);
   parsed_properties_.clear();
   return result;
+}
+
+bool CssParserImpl::ConsumeDeclarationOfUnparsedProperty(
+    CssTokenStream& stream) const {
+  if (stream.Peek().type != CssTokenType::kIdent) {
+    return false;
+  }
+  const CssPropertyId property =
+      UnresolvedCssPropertyId(stream.ConsumeIncludingWhitespace().value,
+                              context_->features(), context_->mode());
+  if (property == CssPropertyId::kInvalid ||
+      !IsPropertyUnparsed(ResolveCssPropertyId(property)) ||
+      stream.Peek().type != CssTokenType::kColon) {
+    return false;
+  }
+  stream.ConsumeIncludingWhitespace();
+  if (stream.AtEnd()) {
+    return false;
+  }
+  bool important_ignored = false;
+  return CssVariableParser::ConsumeUnparsedDeclaration(
+             stream,
+             {.allow_important_annotation = true, .restricted_value = true},
+             important_ignored, *context_) &&
+         stream.AtEnd();
 }
 
 scoped_refptr<const CssPropertyValueSet> CssParserImpl::TakePropertyValueSet(
