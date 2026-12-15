@@ -159,7 +159,7 @@ def problems(record: Mapping[str, RecordValue], seen: Sequence[Step]) -> list[st
     found: list[str] = []
     entries = _window_entries(record)
     if any(str(entry.get("type")).startswith("composition") for entry in entries):
-        found.append("the typing came as composition, not as keys: the keyboard layout changed")
+        found.append("the typing came as composition, not as keys")
     if wrong := _wrong_report(_seen_mouse(entries), seen):
         found.append(wrong)
     return found
@@ -262,6 +262,7 @@ class Typing(Protocol):
 
     def use_us_layout(self, window: int, seconds: float = ...) -> bool: ...
     def has_us_layout(self, window: int) -> bool: ...
+    def composes(self, window: int) -> bool: ...
     def typing_state(self, window: int) -> str: ...
 
 
@@ -294,19 +295,20 @@ class _Place:
 
 
 def keep_us_layout(desktop: Typing, window: int) -> None:
-    """Check that the US layout still takes a window's typing, now that the click has put the focus in the field, and ask
-    for it once more if it does not. The log says what took it.
+    """Check, before the first key, that the US layout takes a window's typing as keys, now that the click has put the
+    focus in the field. Ask for the layout once more if the window has another. The log says what would take the typing.
 
     Raises:
-        RuntimeError: Another layout takes it.
+        RuntimeError: The window has another layout, or would compose the typing though it has the US one.
     """
     logging.info("Before the first key: %s", desktop.typing_state(window))
-    if desktop.has_us_layout(window):
-        return
-    taken = desktop.use_us_layout(window, _LAYOUT_SECONDS)
-    logging.info("Asked for the US layout again: %s", desktop.typing_state(window))
-    if not taken:
-        raise RuntimeError("the keyboard layout changed once the field had the focus")
+    if not desktop.has_us_layout(window):
+        taken = desktop.use_us_layout(window, _LAYOUT_SECONDS)
+        logging.info("Asked for the US layout again: %s", desktop.typing_state(window))
+        if not taken:
+            raise RuntimeError("the keyboard layout changed once the field had the focus, so no key was sent")
+    if desktop.composes(window):
+        raise RuntimeError("the typing would come as composition, not as keys, so no key was sent")
 
 
 class _Driver:

@@ -143,6 +143,15 @@ if sys.platform == "win32":
         thread = _user32.GetWindowThreadProcessId(window, None)
         return (_user32.GetKeyboardLayout(thread) or 0) & 0xFFFFFFFF
 
+    def _input_method_open(window: int) -> bool | None:
+        """Whether an input method is open on a window, or None if the window has none or it does not answer."""
+        opened = ctypes.c_size_t(0)
+        method = _imm32.ImmGetDefaultIMEWnd(window)
+        answered = method and _user32.SendMessageTimeoutW(
+            method, _WM_IME_CONTROL, _IMC_GETOPENSTATUS, 0, _SMTO_ABORTIFHUNG, 50, ctypes.byref(opened)
+        )
+        return bool(opened.value) if answered else None
+
     def _registry_values(path: str) -> list[tuple[str, object, int]] | None:
         try:
             key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, path)
@@ -305,15 +314,14 @@ if sys.platform == "win32":
         def has_us_layout(self, window: int) -> bool:
             return _layout_of(window) == _US_LAYOUT
 
+        def composes(self, window: int) -> bool:
+            """Whether an input method is open on a window, which takes the keys first whatever the layout is."""
+            return _input_method_open(window) is True
+
         def typing_state(self, window: int) -> str:
             """What would take a window's typing now, for the driver's log, which stays on the machine: the window's
             keyboard layout, and whether an input method is open on it."""
-            opened = ctypes.c_size_t(0)
-            ime = _imm32.ImmGetDefaultIMEWnd(window)
-            answered = ime and _user32.SendMessageTimeoutW(
-                ime, _WM_IME_CONTROL, _IMC_GETOPENSTATUS, 0, _SMTO_ABORTIFHUNG, 50, ctypes.byref(opened)
-            )
-            method = ("open" if opened.value else "closed") if answered else "not known"
+            method = {True: "open", False: "closed", None: "not known"}[_input_method_open(window)]
             return f"layout {_layout_of(window):08x}, input method {method}"
 
         def unload_us_layout(self) -> None:

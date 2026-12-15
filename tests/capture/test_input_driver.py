@@ -124,17 +124,21 @@ def test_a_press_or_a_release_may_have_the_mouse_s_place_reported_once_more() ->
 def test_a_recording_is_unfit_if_the_typing_was_composed() -> None:
     sent: list[Step] = [Move(0, 100, 50), Key(0.5, "a", True)]
     assert problems(_record((100, 50), (100, 50), "keydown", "compositionstart"), sent) == [
-        "the typing came as composition, not as keys: the keyboard layout changed"
+        "the typing came as composition, not as keys"
     ]
 
 
 class _Window:
     """A desktop with one window, whose layout is another one, or the US one if it takes that."""
 
-    def __init__(self, us: bool, takes: bool) -> None:
+    def __init__(self, us: bool, takes: bool, composing: bool = False) -> None:
         self.us = us
         self.takes = takes
+        self.composing = composing
         self.asked = 0
+
+    def composes(self, window: int) -> bool:
+        return self.composing
 
     def has_us_layout(self, window: int) -> bool:
         return self.us
@@ -157,6 +161,12 @@ def test_the_us_layout_is_asked_for_again_once_the_field_has_the_focus() -> None
     assert again.asked == 1
     with pytest.raises(RuntimeError, match="the keyboard layout changed"):
         keep_us_layout(_Window(us=False, takes=False), 1)
+
+
+@pytest.mark.parametrize("us", [True, False])
+def test_no_key_is_sent_when_the_typing_would_be_composed(us: bool) -> None:
+    with pytest.raises(RuntimeError, match="would come as composition"):
+        keep_us_layout(_Window(us=us, takes=True, composing=True), 1)
 
 
 def test_a_drag_is_fit_when_the_page_saw_each_report_until_it_started() -> None:
