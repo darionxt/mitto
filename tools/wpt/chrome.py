@@ -4,14 +4,16 @@ Chrome starts from a new user data directory, waits for the variations seed and 
 does. Each window of a recording is then a Chrome of its own, started from a copy of that directory with the flags of a
 case page, so that tests in different windows share no cookies or storage, and each runs its tests one after another, as
 wptrunner runs a browser. Each test opens in a new window, as wptrunner gives each test a window, through the browser's
-debugging port. The windows are tiled, so that none covers another: Chrome hides a window that something covers, and a
-hidden page runs its timers late and no animation frames.
+debugging port, with contents of one size, 800 by 600 CSS pixels, as Blink's own runs have them, and the page's focus
+emulated, since only one window of the screen has the system's. At that size few windows fit side by side, so they are
+cascaded, each with a corner that no other covers: Chrome hides only a window that something covers wholly, and a hidden
+page runs its timers late and no animation frames.
 """
 
 import contextlib
 import itertools
 import json
-import math
+import platform
 import queue
 import shutil
 import subprocess
@@ -26,10 +28,21 @@ from typing import Any, Self, cast
 
 from websockets.sync.client import ClientConnection, connect
 
+from tools.wpt.display import Display
 from tools.wpt.results import TIMEOUT, ResultsError, RunResult, result_from_record
 from tools.wpt.server import HOST_RESOLVER_RULES, SPKI, WptServer
 
-__all__ = ["DEBUGGING_PORT", "Chrome", "ChromeError", "Recording", "record", "wait_for_seed"]
+__all__ = [
+    "CONTENTS",
+    "DEBUGGING_PORT",
+    "Chrome",
+    "ChromeError",
+    "Recording",
+    "Tile",
+    "cascade",
+    "record",
+    "wait_for_seed",
+]
 
 DEBUGGING_PORT = 9207
 """The debugging port of the first Chrome, and the next ones count up from it. A fixed one, since port 0 makes
@@ -48,12 +61,26 @@ _RECORDING_FLAGS = (
 _NOT_COPIED = shutil.ignore_patterns("Singleton*", "lockfile", "DevToolsActivePort")
 """What a running Chrome leaves in its user data directory that a copy must not take."""
 
+CONTENTS = (800, 600)
+"""The size of each test window's contents, in CSS pixels: Blink's own runs give it, and most tests are written for it."""
+
+_SMALLEST_CORNER = 16
+"""How far each window of the cascade is from the next at least, across and down, in CSS pixels, which is the corner of
+it that no other window covers."""
+
+_DISPLAY_SCRIPT = (
+    "[innerWidth, innerHeight, devicePixelRatio, matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',"
+    " screen.width, screen.height, screen.availLeft, screen.availTop, screen.availWidth, screen.availHeight]"
+)
+"""What a page sees of the display, in the order of Display's fields."""
+
 _SEED_SECONDS = 360.0
 _START_SECONDS = 60.0
 _STOP_SECONDS = 30.0
 _ANSWER_SECONDS = 30.0
 _POLL_SECONDS = 0.05
 _READ_SECONDS = 5.0
+_RESIZE_POLL_SECONDS = 0.25
 _PROGRESS_EVERY = 500
 _HIDDEN_RETRIES = 2
 """How many times a test that reported from a hidden page runs again, in whichever window is free."""
@@ -187,25 +214,52 @@ class Chrome:
                         browser, calls, "Browser.setWindowBounds", windowId=window, bounds={"windowState": "minimized"}
                     )
 
-    def screen(self) -> Tile:
-        """The screen that windows can take, as a page sees it."""
+    def probe(self) -> tuple[Display, tuple[int, int]]:
+        """Open a window with a test's contents, and return what its page sees of the display, and the window's size
+        with its frame, in CSS pixels.
+
+        Raises:
+            ChromeError: Chrome did not open the window or set its size.
+        """
         with self._connection() as browser:
             calls = itertools.count(1)
             target = str(_call(browser, calls, "Target.createTarget", url="about:blank", newWindow=True)["targetId"])
             try:
-                area = _evaluate(
-                    browser, calls, target, "[screen.availLeft, screen.availTop, screen.availWidth, screen.availHeight]"
+                window = _set_contents(browser, calls, target)
+                bounds = cast(
+                    dict[str, int], _call(browser, calls, "Browser.getWindowBounds", windowId=window)["bounds"]
                 )
+                # The page takes the new size a moment after the window does.
+                deadline = time.monotonic() + _READ_SECONDS
+                while True:
+                    seen = cast(Sequence[Any], _evaluate(browser, calls, target, _DISPLAY_SCRIPT))
+                    if list(seen[:2]) == list(CONTENTS) or time.monotonic() >= deadline:
+                        break
+                    time.sleep(_RESIZE_POLL_SECONDS)
             finally:
                 _call(browser, calls, "Target.closeTarget", targetId=target)
-        return Tile(*cast(Sequence[int], area))
+        display = Display(
+            viewport=(int(seen[0]), int(seen[1])),
+            device_pixel_ratio=float(seen[2]),
+            color_scheme=str(seen[3]),
+            screen=(int(seen[4]), int(seen[5])),
+            work_area=(int(seen[6]), int(seen[7]), int(seen[8]), int(seen[9])),
+            windows=platform.version(),
+        )
+        return display, (bounds["width"], bounds["height"])
 
-    def run_in_window(self, server: WptServer, test: str, seconds: float, tile: Tile) -> tuple[RunResult, str | None]:
-        """Run one test in a new window at a tile, and return its result, with the page's visibility when it reported,
-        which is "visible" unless something hid the window.
+    def run_in_window(
+        self, server: WptServer, test: str, seconds: float, tile: Tile, *, emulate_focus: bool = True
+    ) -> tuple[RunResult, str | None]:
+        """Run one test in a new window at a tile, with a test's contents, and return its result, with the page's
+        visibility when it reported, which is "visible" unless something hid the window.
+
+        The window opens blank, takes its size and, unless `emulate_focus` is false, has its page's focus emulated
+        before it goes to the test, so that the test sees neither change. The debugging session that emulates focus
+        stays attached until the test has given its results.
 
         Raises:
-            ChromeError: Chrome did not open the window.
+            ChromeError: Chrome did not open the window or set its size.
         """
         server.forget(test)
         with self._connection() as browser:
@@ -216,7 +270,7 @@ class Chrome:
                     browser,
                     calls,
                     "Target.createTarget",
-                    url=server.url_for(test),
+                    url="about:blank",
                     newWindow=True,
                     left=tile.left,
                     top=tile.top,
@@ -225,6 +279,11 @@ class Chrome:
                 )["targetId"]
             )
             try:
+                _set_contents(browser, calls, target)
+                session = _attach(browser, calls, target)
+                if emulate_focus:
+                    _call(browser, calls, "Emulation.setFocusEmulationEnabled", session=session, enabled=True)
+                _call(browser, calls, "Page.navigate", session=session, url=server.url_for(test))
                 while (record := server.posted(test)) is None and time.monotonic() < deadline:
                     time.sleep(_POLL_SECONDS)
                 if record is None:
@@ -248,21 +307,31 @@ class Recording:
     Attributes:
         version: Chrome's product and build, such as "Chrome/157.0.8103.39".
         seed: The serial number of its variations seed.
+        display: What a test's page saw of the display.
         results: Each test's result, in no order.
         hidden: The tests that reported from a page that was not visible.
     """
 
     version: str = ""
     seed: str = ""
+    display: Display | None = None
     results: list[RunResult] = field(default_factory=list[RunResult])
     hidden: list[str] = field(default_factory=list[str])
 
 
-def record(executable: Path, directory: Path, tests: Iterable[tuple[str, float]], windows: int) -> Recording:
+def record(
+    executable: Path,
+    directory: Path,
+    tests: Iterable[tuple[str, float]],
+    windows: int,
+    *,
+    emulate_focus: bool = True,
+) -> Recording:
     """Record Chrome's results for tests, each with how many seconds it has, in `windows` Chromes at once.
 
     `directory` must be new: it gets the user data directory that fetches the seed, `seed`, and a copy of it for each
-    window, named by its number. It prints how far it has got.
+    window, named by its number. It prints how far it has got. `emulate_focus` false leaves each page's focus to the
+    system, for a check of what emulating it changes.
 
     Raises:
         ChromeError: Chrome got no seed, did not start, or did not open a window.
@@ -286,8 +355,10 @@ def record(executable: Path, directory: Path, tests: Iterable[tuple[str, float]]
         for chrome in chromes:
             chrome.minimize_windows()
         recording.version = chromes[0].version
+        recording.display, (width, height) = chromes[0].probe()
         print(f"{recording.version}, seed {recording.seed}, {total} tests, {windows} windows.", flush=True)
-        tiles = _tiles(chromes[0].screen(), windows)
+        print(f"{recording.display}, windows of {width}x{height}.", flush=True)
+        tiles = cascade(Tile(*recording.display.work_area), width, height, windows)
 
         hidden_runs: dict[str, int] = {}
 
@@ -297,7 +368,7 @@ def record(executable: Path, directory: Path, tests: Iterable[tuple[str, float]]
                     test, seconds = plan.get_nowait()
                 except queue.Empty:
                     return
-                result, visibility = chrome.run_in_window(server, test, seconds, tile)
+                result, visibility = chrome.run_in_window(server, test, seconds, tile, emulate_focus=emulate_focus)
                 if visibility not in (None, "visible"):
                     hidden_runs[test] = hidden_runs.get(test, 0) + 1
                     if hidden_runs[test] <= _HIDDEN_RETRIES:
@@ -318,14 +389,36 @@ def record(executable: Path, directory: Path, tests: Iterable[tuple[str, float]]
     return recording
 
 
-def _tiles(screen: Tile, count: int) -> list[Tile]:
-    columns = math.ceil(math.sqrt(count))
-    rows = math.ceil(count / columns)
-    width, height = screen.width // columns, screen.height // rows
-    return [
-        Tile(screen.left + (index % columns) * width, screen.top + (index // columns) * height, width, height)
-        for index in range(count)
-    ]
+def cascade(area: Tile, width: int, height: int, count: int) -> list[Tile]:
+    """Where each of `count` windows of a size goes in an area: a cascade from its top left to its bottom right, each
+    window as far across and down from the one before as the area allows. Each keeps the corner at its bottom left, as
+    wide and as high as that step, that no other window covers, whichever of them is in front: the ones before it end
+    above that corner, and the ones after it start to its right.
+
+    Raises:
+        ChromeError: The windows do not fit with a corner of _SMALLEST_CORNER pixels each.
+    """
+    if count == 1:
+        return [Tile(area.left, area.top, width, height)]
+    across = (area.width - width) // (count - 1)
+    down = (area.height - height) // (count - 1)
+    if min(across, down) < _SMALLEST_CORNER:
+        raise ChromeError(
+            f"{count} windows of {width}x{height} leave no corner of {_SMALLEST_CORNER} pixels uncovered in "
+            f"{area.width}x{area.height}"
+        )
+    return [Tile(area.left + index * across, area.top + index * down, width, height) for index in range(count)]
+
+
+def _set_contents(browser: ClientConnection, calls: Iterator[int], target: str) -> int:
+    """Give a target's window contents of CONTENTS' size, and return the window's ID."""
+    window = int(_call(browser, calls, "Browser.getWindowForTarget", targetId=target)["windowId"])
+    _call(browser, calls, "Browser.setContentsSize", windowId=window, width=CONTENTS[0], height=CONTENTS[1])
+    return window
+
+
+def _attach(browser: ClientConnection, calls: Iterator[int], target: str) -> str:
+    return str(_call(browser, calls, "Target.attachToTarget", targetId=target, flatten=True)["sessionId"])
 
 
 def _read_results(browser: ClientConnection, calls: Iterator[int], target: str) -> dict[str, Any] | None:
@@ -340,7 +433,7 @@ def _read_results(browser: ClientConnection, calls: Iterator[int], target: str) 
 def _evaluate(
     browser: ClientConnection, calls: Iterator[int], target: str, expression: str, seconds: float = _ANSWER_SECONDS
 ) -> object:
-    session = str(_call(browser, calls, "Target.attachToTarget", targetId=target, flatten=True)["sessionId"])
+    session = _attach(browser, calls, target)
     answer = _call(
         browser, calls, "Runtime.evaluate", session=session, seconds=seconds, expression=expression, returnByValue=True
     )

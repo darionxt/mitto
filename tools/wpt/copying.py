@@ -7,11 +7,12 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from collections.abc import Iterable, Iterator
 from pathlib import Path
 
 from tools.wpt.needs import needs_of
-from tools.wpt.parts import DIRECTORIES
+from tools.wpt.parts import DIRECTORIES, milestone_of
 from tools.wpt.tests import ListedTest, dumps_tests
 
 __all__ = ["WPT_IN_CHECKOUT", "copy_tests", "write_tests"]
@@ -22,8 +23,12 @@ WPT_IN_CHECKOUT = Path("third_party/blink/web_tests/external/wpt")
 _TOOLS_IN_CHECKOUT = Path("third_party/wpt_tools/wpt/tools")
 
 _WHOLE = ("resources/", "common/", "interfaces/", *DIRECTORIES)
-"""What the copy takes whole: the chosen directories, what nearly every test includes, and the Web IDL files that
+"""What the copy takes whole: M8's directories, what nearly every test includes, and the Web IDL files that
 idlharness.js fetches by the name of their spec."""
+
+_SUPPORT_DIRECTORIES = ("support", "resources", "helpers")
+"""The directories beside a test of M9's parts that the copy takes whole with it: their files are what a test most
+often names in a way that the closure cannot follow, such as a name that a script joins to a directory."""
 
 _ROOT_FILES = ("LICENSE.md",)
 
@@ -63,6 +68,17 @@ _TEXT = (".html", ".htm", ".js", ".mjs", ".xhtml", ".xht", ".svg", ".py", ".head
 _ABSOLUTE = re.compile(r"""["'(=\s,`}]/((?:[A-Za-z0-9_\-.]+/)*[A-Za-z0-9_\-.]+/?)""")
 """A path from the root, after a quote, a bracket, a space or the end of a template's `${self.origin}`."""
 _RELATIVE = re.compile(r"""["'(=`](\.\.?/(?:[A-Za-z0-9_\-.]+/)*[A-Za-z0-9_\-.]*)""")
+_PLAIN_RELATIVE = re.compile(
+    r"""(?:\b(?:src|href|poster|data)\s*=\s*["']?|\burl\(\s*["']?|@import\s+["']|\bscript=)"""
+    r"""(?![A-Za-z][A-Za-z0-9+.\-]*:)([A-Za-z0-9_\-][A-Za-z0-9_\-.]*(?:/[A-Za-z0-9_\-.]+)*)""",
+    re.IGNORECASE,
+)
+"""A path from the naming file's directory with nothing in front, such as `src="support/x.png"`, `url(y.png)`,
+`@import "z.css"` or a `// META: script=helper.js` line, but no URL with a scheme."""
+_LONGEST_NAME = 255
+_LONGEST_PATH = 1024
+"""The longest part of a path, and the longest path, that a file system takes. What reads as a longer path, such as a
+run of a base64 `data:` URL between two slashes, names no file, and asking for it would fail."""
 _QUOTED_NAME = re.compile(r"""["']([A-Za-z0-9_\-.]+\.[A-Za-z0-9]{1,5})["']""")
 _MOST_FILES_OF_A_NAME = 3
 """A name that more files of the tree have, such as `blank.html`, names none of them in particular."""
@@ -74,11 +90,13 @@ _PYTHON_IMPORT = re.compile(
 
 _MANIFEST_SCRIPT = """
 import json, sys
-tools, root = sys.argv[1], sys.argv[2]
+tools, root, cache = sys.argv[1], sys.argv[2], sys.argv[3]
 sys.path.insert(0, tools)
 import localpaths
 from manifest import manifest
-built = manifest.load_and_update(root, root + "/MANIFEST.json", "/", rebuild=True, write_manifest=False, parallel=False)
+built = manifest.load_and_update(
+    root, cache + "/MANIFEST.json", "/", rebuild=True, cache_root=cache, write_manifest=False, parallel=False
+)
 tests = []
 for _, path, items in built.itertypes("testharness"):
     for item in items:
@@ -86,7 +104,8 @@ for _, path, items in built.itertypes("testharness"):
         tests.append([path, item.url, item.timeout or "normal", bool(item.testdriver), scripts])
 json.dump(tests, sys.stdout)
 """
-"""Lists the testharness.js tests of the copy with the copy's own manifest tool, which a run of the Engine Release has."""
+"""Lists the testharness.js tests of a tree with the tree's manifest tool, which a run of the Engine Release has, its
+cache in a directory of its own, so that it writes nothing into the tree."""
 
 _NOT_RUN_VARIANTS = (".sharedworker", ".serviceworker", "shadowrealm")
 """Variants of a `.any.js` test for scopes that M8 leaves out, which #260 chose not to run."""
@@ -95,8 +114,9 @@ _NOT_RUN_VARIANTS = (".sharedworker", ".serviceworker", "shadowrealm")
 def copy_tests(checkout: Path, destination: Path) -> list[ListedTest]:
     """Copy web-platform-tests from a checkout's `src`, and return their tests.
 
-    `destination` becomes a small root of web-platform-tests: the chosen directories whole, `resources` and `common`
-    whole, every file outside them that their files name, and the tools that serve them. What was there goes.
+    `destination` becomes a small root of web-platform-tests: M8's directories whole, the testharness.js tests that M9's
+    parts hold with the support directories beside them, `resources`, `common` and `interfaces` whole, every other file
+    that their files name, and the tools that serve them. What was there goes.
 
     Raises:
         FileNotFoundError: The checkout has no web-platform-tests or no tools.
@@ -107,7 +127,8 @@ def copy_tests(checkout: Path, destination: Path) -> list[ListedTest]:
     for required in (source, tools):
         if not required.is_dir():
             raise FileNotFoundError(f"{required} is not a directory")
-    files = _closure(source, set(_files_under(source, _WHOLE, ())) | set(_ROOT_FILES))
+    chosen = set(_files_under(source, _WHOLE, ())) | set(_ROOT_FILES) | _testharness_files(source, tools)
+    files = _closure(source, chosen)
     if destination.exists():
         shutil.rmtree(destination)
     for name in sorted(files):
@@ -116,6 +137,24 @@ def copy_tests(checkout: Path, destination: Path) -> list[ListedTest]:
         for path in _files_under(tools, (name,), ("tests",)):
             _copy(tools / path, destination / "tools" / path)
     return _list_tests(destination)
+
+
+def _testharness_files(root: Path, tools: Path) -> set[str]:
+    """The files of the testharness.js tests that M9's parts hold in a tree, and of the support directories beside them,
+    as paths from the root. What the tests name comes with the closure."""
+    files: set[str] = set()
+    directories: set[str] = set()
+    for source, url, *_ in _manifest(root, tools):
+        if milestone_of(url.removeprefix("/")) == "M9" and _wanted(Path(source)):
+            files.add(source)
+            directories.add(posixpath.dirname(source))
+    beside = [
+        posixpath.join(directory, name)
+        for directory in sorted(directories)
+        for name in _SUPPORT_DIRECTORIES
+        if (root / directory / name).is_dir()
+    ]
+    return files | set(_files_under(root, beside, ()))
 
 
 def _files_under(root: Path, names: Iterable[str], skipped: tuple[str, ...]) -> Iterator[str]:
@@ -137,8 +176,9 @@ def _wanted(relative: Path) -> bool:
 
 
 def _closure(root: Path, files: set[str]) -> set[str]:
-    """Add every file that the text files name, by an absolute or relative path or a Python import, until none is new,
-    with the `.headers` files that wptserve sends with them.
+    """Add every file that the text files name, by an absolute or relative path, a path with nothing in front of it in
+    an attribute, a `url()`, an `@import` or a `META: script=` line, or a Python import, until none is new, with the
+    `.headers` files that wptserve sends with them.
 
     A handler often joins a file's name to a directory, as `os.path.join(..., "images", "green-96x96.svg")` does, so a
     name with an extension that a Python file quotes counts too, as the few files of the tree that have that name.
@@ -182,14 +222,20 @@ def _references(root: Path, name: str) -> Iterator[str]:
         return
     found = set(_ABSOLUTE.findall(text))
     # Names in the tree are a URL's paths, with "/" on every Host.
-    found.update(posixpath.join(posixpath.dirname(name), relative) for relative in _RELATIVE.findall(text))
+    directory = posixpath.dirname(name)
+    found.update(posixpath.join(directory, relative) for relative in _RELATIVE.findall(text))
+    found.update(posixpath.join(directory, relative) for relative in _PLAIN_RELATIVE.findall(text))
     for module, imported in _PYTHON_IMPORT.findall(text):
         path = (module or imported).replace(".", "/")
         found.update((f"{path}.py", path))
     for reference in found:
         cleaned = _normalized(reference.split("?")[0].split("#")[0].rstrip("/"))
-        if cleaned:
+        if cleaned and _can_name_a_file(cleaned):
             yield cleaned
+
+
+def _can_name_a_file(path: str) -> bool:
+    return len(path) <= _LONGEST_PATH and all(len(part) <= _LONGEST_NAME for part in path.split("/"))
 
 
 def _normalized(path: str) -> str | None:
@@ -209,18 +255,31 @@ def _copy(source: Path, target: Path) -> None:
     shutil.copyfile(source, target)
 
 
+type _ManifestItem = tuple[str, str, str, bool, list[str]]
+"""A testharness.js test as the manifest lists it: its file, its URL, its timeout, whether it uses testdriver.js, and
+the scripts that its `// META: script=` lines include."""
+
+
+def _manifest(root: Path, tools: Path) -> list[_ManifestItem]:
+    """The testharness.js tests of a tree, as its manifest tool lists them."""
+    with tempfile.TemporaryDirectory(prefix="mitto-wpt-manifest-") as cache:
+        output = subprocess.run(
+            [sys.executable, "-I", "-c", _MANIFEST_SCRIPT, str(tools), str(root), cache],
+            check=True,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        ).stdout
+    return [
+        (source, url, timeout, testdriver, scripts) for source, url, timeout, testdriver, scripts in json.loads(output)
+    ]
+
+
 def _list_tests(root: Path) -> list[ListedTest]:
-    output = subprocess.run(
-        [sys.executable, "-I", "-c", _MANIFEST_SCRIPT, str(root / "tools"), str(root)],
-        check=True,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-    ).stdout
     tests: list[ListedTest] = []
-    for source, url, timeout, testdriver, scripts in json.loads(output):
+    for source, url, timeout, testdriver, scripts in _manifest(root, root / "tools"):
         test = url.removeprefix("/")
-        if not test.startswith(DIRECTORIES) or any(variant in test for variant in _NOT_RUN_VARIANTS):
+        if milestone_of(test) is None or any(variant in test for variant in _NOT_RUN_VARIANTS):
             continue
         tests.append(ListedTest(test, timeout == "long", needs_of(root, source, scripts, testdriver)))
     return sorted(tests, key=lambda entry: entry.test)
