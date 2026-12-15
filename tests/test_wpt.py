@@ -776,8 +776,12 @@ def test_a_window_that_stays_open_fails_the_next_test(monkeypatch: pytest.Monkey
     chrome = wpt_chrome.Chrome(Path("chrome"), tmp_path)
     chrome._first_page = "first"  # pyright: ignore[reportPrivateUsage]
 
+    browser = ScriptedBrowser("first", "stays")
+
     with pytest.raises(wpt_chrome.ChromeError, match="windows of earlier tests did not close: 1"):
-        chrome._forget_tests(ScriptedBrowser("first", "stays"))  # pyright: ignore[reportPrivateUsage, reportArgumentType]
+        chrome._forget_tests(browser)  # pyright: ignore[reportPrivateUsage, reportArgumentType]
+
+    assert browser.calls == ["close stays"]
 
 
 def test_a_page_left_hanging_gives_the_next_test_a_new_chrome(

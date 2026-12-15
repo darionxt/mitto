@@ -327,13 +327,16 @@ class Chrome:
             ChromeError: A window did not close within _READ_SECONDS, or Chrome did not clear the data.
         """
         deadline = time.monotonic() + _READ_SECONDS
-        while left := [page for page in _pages(browser) if page != self._first_page]:
+        closing: set[str] = set()
+        while left := set(_pages(browser)) - {self._first_page}:
             if time.monotonic() >= deadline:
                 raise ChromeError(f"windows of earlier tests did not close: {len(left)}")
-            for page in left:
+            # Once each: Chrome gives a page's unload handlers their time anew with each request.
+            for page in left - closing:
                 # Chrome may still list a page that is gone.
                 with contextlib.suppress(_RefusedError):
                     browser.call("Target.closeTarget", targetId=page)
+            closing |= left
             time.sleep(_POLL_SECONDS)
         _ask_settings(browser, _attach(browser, self._first_page), _CLEAR_SITE_DATA)
 
@@ -400,6 +403,9 @@ class Chrome:
                     hangs = False
                 except _NoAnswerError:
                     seen, hangs = None, True
+                    if record is None:
+                        # A Chrome that hangs as a whole does not answer this either, and gave no result of the test.
+                        browser.call("Browser.getVersion", seconds=_READ_SECONDS)
                 if seen not in (None, display):
                     raise ChromeError(f"{test}'s page saw another display: {seen}, not {display}")
             finally:
