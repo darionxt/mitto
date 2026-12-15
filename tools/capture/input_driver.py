@@ -55,14 +55,6 @@ WINDOW_SIZE: Final = (1100, 860)
 RESULT_NAME: Final = "result.json"
 """The file in which the driver says how the recording went, once it has ended."""
 
-_LATE: Final = 0.001
-_STALLED: Final = 0.05
-_ATTEMPTS: Final = 3
-_READY_SECONDS: Final = 60.0
-_RECORD_SECONDS: Final = 30.0
-_CLOSE_SECONDS: Final = 60.0
-_SEED_SECONDS: Final = 360.0
-_REST_SECONDS: Final = 0.5
 WINDOWS_INPUT_SETTINGS: Final[Mapping[str, int]] = {
     "double_click_ms": 500,
     "double_click_width": 4,
@@ -75,6 +67,15 @@ WINDOWS_INPUT_SETTINGS: Final[Mapping[str, int]] = {
 }
 """Windows' own settings of the mouse and the keyboard, which the Persona's constants assume: a double click within
 500 ms and 4 by 4 pixels, a drag from 4 pixels, 3 lines a notch, and the keyboard's delay and speed of repeat."""
+
+_LATE: Final = 0.001
+_STALLED: Final = 0.05
+_ATTEMPTS: Final = 3
+_READY_SECONDS: Final = 60.0
+_RECORD_SECONDS: Final = 30.0
+_CLOSE_SECONDS: Final = 60.0
+_SEED_SECONDS: Final = 360.0
+_REST_SECONDS: Final = 0.5
 _DESCRIPTION: Final = "Record the Recording Cases of input with SendInput, on Windows' desktop."
 
 

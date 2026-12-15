@@ -88,8 +88,6 @@ if sys.platform == "win32":
     _HIGHEST_PRIORITY: Final = 2
     _US_LAYOUT: Final = 0x04090409
     _CHROME_WINDOW_CLASS: Final = "Chrome_WidgetWin_1"
-    # Where the user's keyboard layouts and input languages are set. The driver only reads them, to see that they are
-    # as they were.
     _SM_CXDOUBLECLK: Final = 36
     _SM_CYDOUBLECLK: Final = 37
     _SM_CXDRAG: Final = 68
@@ -98,6 +96,8 @@ if sys.platform == "win32":
     _SPI_GETKEYBOARDSPEED: Final = 0x000A
     _SPI_GETKEYBOARDDELAY: Final = 0x0016
     _SPI_GETWHEELSCROLLLINES: Final = 0x0068
+    # Where the user's keyboard layouts and input languages are set. The driver only reads them, to see that they are
+    # as they were.
     _LAYOUT_SETTINGS: Final = (
         r"Keyboard Layout\Preload",
         r"Keyboard Layout\Substitutes",
