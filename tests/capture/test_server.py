@@ -21,7 +21,14 @@ from cryptography import x509
 from cryptography.hazmat.primitives import serialization
 
 from tests.capture import samples
-from tests.capture.clients import Http2Client, client_context, connect, http1_exchange, http1_get
+from tests.capture.clients import (
+    Http2Client,
+    client_context,
+    connect,
+    http1_exchange,
+    http1_get,
+    read_http1_answer,
+)
 from tests.capture.http3_client import Http3Client
 from tests.local_server import unused_ports
 from tools.capture import (
@@ -38,7 +45,7 @@ from tools.capture import (
 )
 from tools.capture.cases import CASE_HOST, CROSS_SITE_HOST, HOST_NAMES
 from tools.capture.http1 import Http1Request
-from tools.capture.http2 import SETTINGS
+from tools.capture.http2 import DATA, HEADERS, SETTINGS
 from tools.capture.page import DONE_PATH
 from tools.capture.probe import RecordValue, probe_script
 from tools.capture.recording import SCRIPT, ConnectionRecord, QuicConnectionRecord
@@ -55,6 +62,9 @@ from tools.capture.script_page import (
 
 _REPOSITORY = Path(__file__).parents[2]
 _TIMEOUT_SECONDS = 10.0
+# A path whose answer the server holds, and for how long at least.
+_HELD_PATH = "/case/priority-image-in-viewport"
+_HELD_SECONDS = 1.5
 
 
 def free_ports(count: int, kind: socket.SocketKind = socket.SOCK_STREAM) -> list[int]:
@@ -379,6 +389,76 @@ def test_the_test_page_ends_with_the_done_path_over_http3() -> None:
         requests = normal_form(server.recording(HTTP3))["requests"]
         assert isinstance(requests, dict)
         assert list(requests) == ["navigation", "fetch", "script", "image"]
+
+
+def test_holds_an_answer_over_http1_while_another_connection_is_answered() -> None:
+    with CaptureServer() as server, connect(server.port(HTTP1)) as held, connect(server.port(HTTP1)) as other:
+        started = time.monotonic()
+        held.sendall(f"GET {_HELD_PATH} HTTP/1.1\r\nHost: {DEFAULT_HOST}\r\n\r\n".encode())
+        assert http1_get(other, "/fetch").endswith(b"\r\n\r\nfetched\n")
+        answered_other = time.monotonic()
+        answer = read_http1_answer(held)
+
+    assert answer.startswith(b"HTTP/1.1 200 OK\r\n")
+    assert answered_other - started < _HELD_SECONDS
+    assert time.monotonic() - started >= _HELD_SECONDS
+
+
+def test_holds_an_answer_over_http2_while_it_answers_the_connection_s_other_streams() -> None:
+    with CaptureServer() as server, connect(server.port(HTTP2)) as sock:
+        client = Http2Client(sock)
+        started = time.monotonic()
+        sock.sendall(
+            samples.http2_request_frame(_HELD_PATH, stream_id=1, encoder=client.encoder)
+            + samples.http2_request_frame("/fetch", stream_id=3, encoder=client.encoder)
+        )
+        frames = client.read_frames_until(DATA)
+        answered_other = time.monotonic()
+        frames += client.read_frames_until(DATA)
+
+    assert [(frame.type, frame.stream_id) for frame in frames if frame.type in {HEADERS, DATA}] == [
+        (HEADERS, 3),
+        (DATA, 3),
+        (HEADERS, 1),
+        (DATA, 1),
+    ]
+    assert answered_other - started < _HELD_SECONDS
+    assert time.monotonic() - started >= _HELD_SECONDS
+
+
+def test_holds_an_answer_over_http3_while_it_answers_the_connection_s_other_streams() -> None:
+    with CaptureServer() as server, Http3Client(server.port(HTTP3)) as client:
+        client.wait_for_handshake()
+        started = time.monotonic()
+        streams: list[int] = []
+        for target in (_HELD_PATH, "/fetch"):
+            stream_id = client.quic.get_next_available_stream_id()
+            client.http.send_headers(
+                stream_id,
+                [
+                    (b":method", b"GET"),
+                    (b":scheme", b"https"),
+                    (b":authority", server.authority(HTTP3).encode()),
+                    (b":path", target.encode()),
+                ],
+                end_stream=True,
+            )
+            streams.append(stream_id)
+        client.flush()
+        held, other = streams
+        while other not in client.finished:
+            assert time.monotonic() - started < _TIMEOUT_SECONDS, "no answer"
+            client.pump()
+        answered_other = time.monotonic()
+        held_then = held in client.finished
+        while held not in client.finished:
+            assert time.monotonic() - started < _TIMEOUT_SECONDS, "no held answer"
+            client.pump()
+
+    assert not held_then
+    assert client.statuses[held] == b"200"
+    assert answered_other - started < _HELD_SECONDS
+    assert time.monotonic() - started >= _HELD_SECONDS
 
 
 def test_connections_on_a_port_are_recorded_separately_from_the_other_port() -> None:

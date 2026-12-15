@@ -1,5 +1,7 @@
 """Tests for the HTTP/3 side of the capture server."""
 
+from collections.abc import Callable
+
 import pytest
 from pylsqpack import Decoder, Encoder
 
@@ -24,7 +26,7 @@ from tools.capture.http3 import (
     serialize_frame,
     serialize_varint,
 )
-from tools.capture.page import Response, respond
+from tools.capture.page import RequestHead, Response, respond
 from tools.capture.wire import ParseError
 
 CONTROL = 2
@@ -361,3 +363,34 @@ def test_a_varint_has_a_limit() -> None:
 def test_parse_priority_update_refuses_a_payload_without_a_stream() -> None:
     with pytest.raises(ParseError):
         parse_priority_update(Http3Frame(CONTROL, PRIORITY_UPDATE_REQUEST, b""))
+
+
+def _holding(target: str, held: Response) -> Callable[[RequestHead], Response]:
+    return lambda request: held if request.target == target else respond(request)
+
+
+def test_holds_an_answer_until_its_time_while_it_answers_other_streams() -> None:
+    connection = Http3Connection(_holding("/held", Response(200, "text/plain", b"held\n", hold=60.0)))
+    held_headers = [*_HEADERS[:3], (b":path", b"/held")]
+
+    held = connection.receive(FIRST, request_frame(held_headers), end_stream=True)
+    other = connection.receive(SECOND, request_frame(stream_id=SECOND), end_stream=True)
+    due = connection.next_due()
+
+    assert held == []
+    assert [item.stream_id for item in other] == [SECOND]
+    assert due is not None
+    assert connection.answer_due(due - 1.0) == []
+    answered = connection.answer_due(due)
+    assert [item.stream_id for item in answered] == [FIRST]
+    assert decode_response(answered)[1:] == (b"held\n", True)
+    assert connection.next_due() is None
+
+
+def test_does_not_answer_a_held_stream_that_the_client_abandoned() -> None:
+    connection = Http3Connection(_holding("/held", Response(200, "text/plain", b"held\n", hold=60.0)))
+
+    connection.receive(FIRST, request_frame([*_HEADERS[:3], (b":path", b"/held")]), end_stream=True)
+    connection.reset(FIRST)
+
+    assert connection.answer_due(float("inf")) == []

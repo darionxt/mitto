@@ -59,6 +59,7 @@ _TUNNEL_REFUSED = b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: c
 _READ_SIZE = 1 << 16
 _MAX_DATAGRAM_SIZE = 1 << 16
 _POLL_SECONDS = 0.05
+_MIN_WAIT_SECONDS = 0.001
 _CLOSE_TIMEOUT_SECONDS = 5.0
 _LOOPBACKS = ((socket.AF_INET, "127.0.0.1"), (socket.AF_INET6, "::1"))
 _NO_IPV6_ERRORS = (errno.EADDRNOTAVAIL, errno.EAFNOSUPPORT)
@@ -79,6 +80,10 @@ class _HttpConnection(Protocol):
 
     def receive(self, data: bytes) -> bytes: ...
 
+    def next_due(self) -> float | None: ...
+
+    def answer_due(self, now: float) -> bytes: ...
+
 
 class _ConnectionClosedError(Exception):
     """The client went away before the handshake finished."""
@@ -88,7 +93,13 @@ class _ConnectionClosedError(Exception):
 
 
 class _Stream(Protocol):
-    def read(self) -> bytes: ...
+    def read(self, timeout: float | None = None) -> bytes:
+        """Return the next bytes, or nothing at the end of the connection.
+
+        Raises:
+            TimeoutError: Nothing came within `timeout` seconds, if it is given.
+        """
+        ...
 
     def write(self, data: bytes) -> None: ...
 
@@ -204,14 +215,19 @@ class _TlsStream:
                 self._flush()
                 return
 
-    def read(self) -> bytes:
-        """Return the next decrypted bytes, or nothing at the end of the connection."""
+    def read(self, timeout: float | None = None) -> bytes:
+        """Return the next decrypted bytes, or nothing at the end of the connection.
+
+        Raises:
+            TimeoutError: Nothing came from the socket within `timeout` seconds, if it is given. What came before stays
+                for the next read.
+        """
         while True:
             try:
                 return self.tls.read(_READ_SIZE)
             except ssl.SSLWantReadError:
                 self._flush()
-                if not self._fill():
+                if not self._fill(timeout):
                     return b""
             except ssl.SSLZeroReturnError:
                 return b""
@@ -238,8 +254,8 @@ class _TlsStream:
     def resumed(self) -> bool:
         return self.tls.session_reused
 
-    def _fill(self) -> bool:
-        data = self._sock.recv(_READ_SIZE)
+    def _fill(self, timeout: float | None = None) -> bool:
+        data = _receive(self._sock, timeout)
         if not data:
             return False
         self._incoming.write(data)
@@ -249,6 +265,22 @@ class _TlsStream:
         data = self._outgoing.read()
         if data:
             self._sock.sendall(data)
+
+
+def _receive(sock: socket.socket, timeout: float | None) -> bytes:
+    """Read from a blocking socket, waiting at most `timeout` seconds if it is given.
+
+    Raises:
+        TimeoutError: Nothing came in time.
+    """
+    if timeout is None:
+        return sock.recv(_READ_SIZE)
+    # A timeout of 0 would make the socket non-blocking, which raises another error.
+    sock.settimeout(max(timeout, _MIN_WAIT_SECONDS))
+    try:
+        return sock.recv(_READ_SIZE)
+    finally:
+        sock.settimeout(None)
 
 
 class _PlainStream:
@@ -262,8 +294,8 @@ class _PlainStream:
     def __init__(self, sock: socket.socket) -> None:
         self._sock = sock
 
-    def read(self) -> bytes:
-        return self._sock.recv(_READ_SIZE)
+    def read(self, timeout: float | None = None) -> bytes:
+        return _receive(self._sock, timeout)
 
     def write(self, data: bytes) -> None:
         if data:
@@ -599,11 +631,17 @@ class CaptureServer:
             http = self._start_http(live, stream, endpoint)
             stream.write(http.start())
             while not http.closed:
-                data = stream.read()
-                if not data:
-                    break
                 with self._lock:
-                    output = http.receive(data)
+                    due = http.next_due()
+                try:
+                    data = stream.read(None if due is None else due - time.monotonic())
+                except TimeoutError:
+                    data = b""
+                else:
+                    if not data:
+                        break
+                with self._lock:
+                    output = http.receive(data) + http.answer_due(time.monotonic())
                 stream.write(output)
         except (OSError, ParseError, _ConnectionClosedError) as error:
             description = f"{type(error).__name__}: {error}"
