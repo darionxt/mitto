@@ -65,13 +65,16 @@ def main() -> int:
     )
     record.add_argument("--chrome", type=Path, required=True, help="chrome.exe of the Engine Release")
     record.add_argument(
-        "--user-data-dirs", type=Path, required=True, help="a new directory, for a user data directory per recording"
+        "--user-data-dirs",
+        type=Path,
+        required=True,
+        help="a new directory, for a directory per recording, or that of the same command that ended early, to go on",
     )
     record.add_argument(
         "--windows", type=int, default=8, help="windows, each a Chrome of its own (default: %(default)s)"
     )
     record.add_argument(
-        "--times", type=int, default=2, help="recordings, each from a new directory (default: %(default)s)"
+        "--times", type=int, default=2, help="recordings, each with a seed of its own (default: %(default)s)"
     )
     _selection_arguments(record)
 
@@ -268,9 +271,6 @@ def _record(args: argparse.Namespace) -> int:
     displays: list[Display] = []
     for number in range(1, args.times + 1):
         directory: Path = args.user_data_dirs / str(number)
-        if directory.exists():
-            print(f"error: {directory} exists; give a new directory", file=sys.stderr)
-            return 1
         recording = record(args.chrome, directory, plan, args.windows)
         if recording.display is not None:
             displays.append(recording.display)

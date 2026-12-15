@@ -24,7 +24,7 @@ import time
 import urllib.request
 from collections.abc import Generator, Iterable
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from types import TracebackType
 from typing import Any, Self, cast
@@ -34,6 +34,7 @@ from websockets.sync.client import ClientConnection, connect
 
 from tools.wpt.display import Display
 from tools.wpt.files import WPT_ROOT
+from tools.wpt.recording import Recording, RecordingFile
 from tools.wpt.results import TIMEOUT, ResultsError, RunResult, result_from_record
 from tools.wpt.server import HOST_RESOLVER_RULES, SPKI, WptServer
 
@@ -42,7 +43,6 @@ __all__ = [
     "DEBUGGING_PORT",
     "Chrome",
     "ChromeError",
-    "Recording",
     "Tile",
     "WindowRun",
     "cascade",
@@ -134,9 +134,13 @@ def wait_for_seed(executable: Path, user_data_directory: Path) -> str:
         while time.monotonic() < deadline:
             state = _local_state(user_data_directory)
             if "variations_seed_serial_number" in state or "variations_country" in state:
-                return str(state.get("variations_seed_serial_number") or "")
+                return _seed(state)
             time.sleep(1)
     raise ChromeError(f"no variations seed arrived in {_SEED_SECONDS:g} seconds")
+
+
+def _seed(local_state: dict[str, Any]) -> str:
+    return str(local_state.get("variations_seed_serial_number") or "")
 
 
 def _local_state(user_data_directory: Path) -> dict[str, Any]:
@@ -462,7 +466,6 @@ class _Window:
         self._executable = executable
         self._directory = directory
         self._index = index
-        self._starts = 0
         self._tile: Tile | None = None
         self._spoiled: str | None = None  # Why the next test needs a new Chrome, if it does.
         self._used = False  # Whether this Chrome has run a test.
@@ -480,9 +483,9 @@ class _Window:
             self.chrome.__exit__(exc_type, exc, traceback)
 
     def _next_chrome(self) -> Chrome:
-        self._starts += 1
         number = self._index + 1
-        copy = self._directory / (str(number) if self._starts == 1 else f"{number}-{self._starts}")
+        copies = (self._directory / (str(number) if n == 1 else f"{number}-{n}") for n in itertools.count(1))
+        copy = next(itertools.dropwhile(Path.exists, copies))
         shutil.copytree(self._directory / "seed", copy, ignore=_NOT_COPIED)
         if self._tile is not None:
             # The other windows are at their tests then, so even its first window must leave each of them its corner.
@@ -537,25 +540,6 @@ class _Window:
         return run
 
 
-@dataclass(slots=True)
-class Recording:
-    """What one recording gave.
-
-    Attributes:
-        version: Chrome's product and build, such as "Chrome/157.0.8103.39".
-        seed: The serial number of its variations seed.
-        display: What a test's page saw of the display.
-        results: Each test's result, in no order.
-        hidden: The tests that reported from a page that was not visible.
-    """
-
-    version: str = ""
-    seed: str = ""
-    display: Display | None = None
-    results: list[RunResult] = field(default_factory=list[RunResult])
-    hidden: list[str] = field(default_factory=list[str])
-
-
 def record(
     executable: Path,
     directory: Path,
@@ -566,28 +550,57 @@ def record(
 ) -> Recording:
     """Record Chrome's results for tests, each with how many seconds it has, in `windows` Chromes at once.
 
-    `directory` must be new: it gets the user data directory that fetches the seed, `seed`, and a copy of it for each
-    window, named by its number, such as `3`, and one more for each time that the window's Chrome starts again, such as
-    `3-2`. It prints how far it has got, and why a Chrome started again. `emulate_focus` false brings each test's window
-    to the front instead of emulating its page's focus, for a check of what emulating it changes, with one window.
+    `directory` gets the user data directory that fetches the seed, `seed`, and a copy of it for each window, named by
+    its number, such as `3`, and one more for each time that the window's Chrome starts again, such as `3-2`. Each result
+    goes to `results.jsonl` there as it comes. The directory must be new, or that of a recording of the same tests that
+    ended early, which then goes on: it keeps its seed and its results, and only the other tests run.
+
+    It prints how far it has got, and why a Chrome started again. `emulate_focus` false brings each test's window to the
+    front instead of emulating its page's focus, for a check of what emulating it changes, with one window.
 
     Raises:
         ChromeError: Chrome got no seed or did not start, or a test failed twice, such as when its page saw another
-            display than the first window.
+            display than the first window. Or the directory is of another recording, or of one that another build, seed
+            or display gave.
+        ResultsError: The directory's `results.jsonl` is not a recording.
         ServerError: The server did not start.
     """
-    recording = Recording()
-    recording.seed = wait_for_seed(executable, directory / "seed")
+    planned = dict(tests)
+    seed = directory / "seed"
+    file = RecordingFile(directory / "results.jsonl")
+    earlier = file.load()
+    if earlier is None:
+        if seed.exists():
+            raise ChromeError(f"{directory} has no results to go on from; give a new directory")
+        wait_for_seed(executable, seed)
+        recording = Recording(seed=_seed(_local_state(seed)))
+    else:
+        recording = earlier
+        if _seed(_local_state(seed)) != recording.seed:
+            raise ChromeError(f"{directory} has lost the seed of its results, {recording.seed}; give a new directory")
+        for result in recording.results:
+            if planned.pop(result.test, None) is None:
+                raise ChromeError(f"{directory} has a result too many, for {result.test}; give a new directory")
+        print(f"{directory} has {len(recording.results)} results. {len(planned)} tests are left.", flush=True)
+        if not planned:
+            return recording
     plan: queue.SimpleQueue[tuple[str, float]] = queue.SimpleQueue()
-    for test in tests:
+    for test in planned.items():
         plan.put(test)
-    total = plan.qsize()
+    total = len(recording.results) + len(planned)
     started = time.monotonic()
     with WptServer() as server, contextlib.ExitStack() as stack:
         open_windows = [stack.enter_context(_Window(executable, directory, index)) for index in range(windows)]
-        recording.version = open_windows[0].chrome.version
+        version = open_windows[0].chrome.version
         display, (width, height) = open_windows[0].chrome.probe()
-        recording.display = display
+        if earlier is None:
+            recording.version, recording.display = version, display
+            file.begin(version, recording.seed, display)
+        elif (version, display) != (recording.version, recording.display):
+            raise ChromeError(
+                f"{directory} has results of {recording.version} on {recording.display}, and this is {version} on "
+                f"{display}; give a new directory"
+            )
         print(f"{recording.version}, seed {recording.seed}, {total} tests, {windows} windows.", flush=True)
         print(f"{display}, windows of {width}x{height}.", flush=True)
         tiles = cascade(Tile(*display.work_area), width, height, windows)
@@ -601,7 +614,7 @@ def record(
             try:
                 run_tests(window)
             except BaseException:
-                # The recording is lost, so the other windows stop after the test that each is at.
+                # The recording ends here, so the other windows stop after the test that each is at.
                 failed.set()
                 raise
 
@@ -612,13 +625,15 @@ def record(
                 except queue.Empty:
                     return
                 run = window.run(server, test, seconds, display=display, emulate_focus=emulate_focus)
-                if run.visibility not in (None, "visible"):
+                hidden = run.visibility not in (None, "visible")
+                if hidden:
                     hidden_runs[test] = hidden_runs.get(test, 0) + 1
                     if hidden_runs[test] <= _HIDDEN_RETRIES:
                         plan.put((test, seconds))
                         continue
                     recording.hidden.append(test)
                 recording.results.append(run.result)
+                file.add(run.result, hidden=hidden)
                 if len(recording.results) % _PROGRESS_EVERY == 0:
                     print(
                         f"{len(recording.results)} of {total} tests, {time.monotonic() - started:.0f} seconds",

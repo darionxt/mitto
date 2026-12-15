@@ -35,6 +35,7 @@ from tools.wpt.needs import TESTDRIVER, needs_of
 from tools.wpt.owners import NO_OWNER, keep_owners, move, owner_of
 from tools.wpt.pages import run_in_pages
 from tools.wpt.parts import DIRECTORIES, PARTS, directory_of, milestone_of, part_of
+from tools.wpt.recording import Recording, RecordingFile
 from tools.wpt.reporter.collect import result_key
 from tools.wpt.results import (
     ChromeResult,
@@ -711,7 +712,7 @@ def scripted_chrome(monkeypatch: pytest.MonkeyPatch) -> type[ScriptedChrome]:
 
     def seeded(executable: Path, directory: Path) -> str:
         directory.mkdir(parents=True)
-        (directory / "Local State").write_text("{}", encoding="utf-8")
+        (directory / "Local State").write_text('{"variations_seed_serial_number": "seed"}', encoding="utf-8")
         return "seed"
 
     monkeypatch.setattr(wpt_chrome, "Chrome", Scripted)
@@ -884,7 +885,7 @@ def test_the_last_test_that_leaves_its_page_hanging_gives_no_new_chrome(
     recording = record(Path("chrome"), tmp_path, [("loops.html", 1)], 1)
 
     assert "new Chrome" not in capsys.readouterr().out
-    assert sorted(path.name for path in tmp_path.iterdir()) == ["1", "seed"]
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["1", "results.jsonl", "seed"]
     assert [result.harness for result in recording.results] == ["OK"]
 
 
@@ -934,6 +935,89 @@ def test_a_test_that_fails_in_a_new_chrome_too_ends_the_recording(
         record(Path("chrome"), tmp_path, [("a.html", 1), ("b.html", 1)], 1)
 
     assert scripted_chrome.runs == [("1", "a.html"), ("1-2", "a.html")]
+
+
+def test_a_recording_that_ended_early_goes_on_with_the_tests_that_are_left(
+    scripted_chrome: type[ScriptedChrome], tmp_path: Path
+) -> None:
+    scripted_chrome.script = {"b.html": [ChromeError("ended"), ChromeError("ended")]}
+    tests = [("a.html", 1), ("b.html", 1), ("c.html", 1)]
+    with pytest.raises(ChromeError, match="ended"):
+        record(Path("chrome"), tmp_path, tests, 1)
+    scripted_chrome.runs.clear()
+
+    recording = record(Path("chrome"), tmp_path, tests, 1)
+
+    # Its seed stays, and each Chrome gets a new copy of it.
+    assert scripted_chrome.runs == [("1-3", "b.html"), ("1-3", "c.html")]
+    assert [result.test for result in recording.results] == ["a.html", "b.html", "c.html"]
+    assert (recording.version, recording.seed, recording.display) == (ScriptedChrome.version, "seed", DISPLAY)
+
+
+def test_a_recording_that_has_every_result_starts_no_chrome(
+    scripted_chrome: type[ScriptedChrome], tmp_path: Path
+) -> None:
+    recording = record(Path("chrome"), tmp_path, [("a.html", 1)], 1)
+    scripted_chrome.runs.clear()
+
+    assert record(Path("chrome"), tmp_path, [("a.html", 1)], 1) == recording
+    assert scripted_chrome.runs == []
+
+
+def test_a_recording_goes_on_only_with_the_same_tests_seed_build_and_display(
+    scripted_chrome: type[ScriptedChrome], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    record(Path("chrome"), tmp_path, [("a.html", 1)], 1)
+    more = [("a.html", 1), ("b.html", 1)]
+
+    with pytest.raises(ChromeError, match=r"a result too many, for a\.html"):
+        record(Path("chrome"), tmp_path, [("b.html", 1)], 1)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(scripted_chrome, "version", "Chrome/158.0.8127.18")
+        with pytest.raises(ChromeError, match=r"results of Chrome/157\.0\.8103\.39 .* this is Chrome/158"):
+            record(Path("chrome"), tmp_path, more, 1)
+
+    def probe(chrome: ScriptedChrome) -> tuple[Display, tuple[int, int]]:
+        return dataclasses.replace(DISPLAY, color_scheme="light"), (816, 700)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(scripted_chrome, "probe", probe)
+        with pytest.raises(ChromeError, match=r"this is .*light"):
+            record(Path("chrome"), tmp_path, more, 1)
+
+    (tmp_path / "seed" / "Local State").write_text("{}", encoding="utf-8")
+    with pytest.raises(ChromeError, match="lost the seed"):
+        record(Path("chrome"), tmp_path, more, 1)
+
+    (tmp_path / "results.jsonl").unlink()
+    with pytest.raises(ChromeError, match="no results to go on from"):
+        record(Path("chrome"), tmp_path, more, 1)
+
+
+def test_a_recording_on_disk_reads_back_without_a_line_that_was_cut_off(tmp_path: Path) -> None:
+    file = RecordingFile(tmp_path / "results.jsonl")
+    result = RunResult("b.html", "ERROR", "message", (Subtest("é", "FAIL", "why"), Subtest("b", "PASS", None)))
+    assert file.load() is None
+    file.begin("Chrome/157.0.8103.39", "seed", DISPLAY)
+    file.add(result, hidden=True)
+    with (tmp_path / "results.jsonl").open("ab") as cut:
+        cut.write(b'{"result": {"test": "c.h\0\0\0')
+
+    assert file.load() == Recording("Chrome/157.0.8103.39", "seed", DISPLAY, [result], ["b.html"])
+    # The next line starts where the cut one did.
+    file.add(RunResult("c.html", "TIMEOUT"), hidden=False)
+    loaded = file.load()
+    assert loaded is not None
+    assert loaded.results == [result, RunResult("c.html", "TIMEOUT")]
+
+
+@pytest.mark.parametrize("text", ["[]\n", "{}\n", '{"version": "1", "seed": "", "display": {}}\n', "\0\n"])
+def test_a_file_that_is_no_recording_is_refused(tmp_path: Path, text: str) -> None:
+    (tmp_path / "results.jsonl").write_text(text, encoding="utf-8")
+
+    with pytest.raises(ResultsError):
+        RecordingFile(tmp_path / "results.jsonl").load()
 
 
 def test_a_chrome_that_does_not_close_loses_no_result(scripted_chrome: type[ScriptedChrome], tmp_path: Path) -> None:
