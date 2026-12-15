@@ -231,6 +231,10 @@ TEST(CssDeclarationTest, InlineStyle) {
       {u"--a: inherit", u"--a: inherit;"},
       {u"--a: b !important", u"--a: b !important;"},
       {u"--a: );clear:both", u"clear: both;"},
+      {u"--a: [var(--b c)]; clear:both", u"clear: both;"},
+      // Chrome 157 has no inherit(), and gives up on the value within the [].
+      {u"--a: [inherit(--b)]; clear:both", u"clear: both;"},
+      {u"--a: [{(inherit(--b); x)}]; clear:both", u"clear: both;"},
       {u"float: var(--a) !important", u"float: var(--a) !important;"},
       {u"float: var(a)", u""},
       {u"float: env(safe-area-inset-top, left)",

@@ -91,6 +91,7 @@ void CssParserImpl::ConsumeBlockContents(CssTokenStream& stream,
         ConsumeErroneousAtRule(stream);
         break;
       case CssTokenType::kIdent: {
+        const CssTokenStream::State state = stream.Save();
         bool consumed_declaration = false;
         {
           CssTokenStream::Boundary boundary(stream, CssTokenType::kSemicolon);
@@ -103,7 +104,14 @@ void CssParserImpl::ConsumeBlockContents(CssTokenStream& stream,
           }
           break;
         }
-        // Where rules nest, this would start again as one here.
+        if (stream.Peek().type == CssTokenType::kSemicolon) {
+          stream.Consume();
+          break;
+        }
+        // A declaration that failed may have left the stream in a block of its
+        // value, whose end is not the end of the declarations. Where rules
+        // nest, this would also start again as one.
+        stream.Restore(state);
         [[fallthrough]];
       }
       default:
