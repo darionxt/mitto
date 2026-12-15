@@ -1,12 +1,12 @@
 [
-{"release": "157", "case": "move_path", "field": "input", "baseline": "taken", "mitto": "not taken: AttributeError"},
-{"release": "157", "case": "click", "field": "input", "baseline": "taken", "mitto": "not taken: AttributeError"},
-{"release": "157", "case": "click_text", "field": "input", "baseline": "taken", "mitto": "not taken: AttributeError"},
-{"release": "157", "case": "dblclick", "field": "input", "baseline": "taken", "mitto": "not taken: AttributeError"},
-{"release": "157", "case": "right_click", "field": "input", "baseline": "taken", "mitto": "not taken: AttributeError"},
-{"release": "157", "case": "drag", "field": "input", "baseline": "taken", "mitto": "not taken: AttributeError"},
-{"release": "157", "case": "drag_select", "field": "input", "baseline": "taken", "mitto": "not taken: AttributeError"},
-{"release": "157", "case": "wheel", "field": "input", "baseline": "taken", "mitto": "not taken: AttributeError"},
-{"release": "157", "case": "type_field", "field": "input", "baseline": "taken", "mitto": "not taken: AttributeError"},
-{"release": "157", "case": "type_editing_host", "field": "input", "baseline": "taken", "mitto": "not taken: AttributeError"}
+{"release": "157", "case": "move_path", "field": "input", "baseline": "taken", "mitto": "not taken: no page.mouse.move"},
+{"release": "157", "case": "click", "field": "input", "baseline": "taken", "mitto": "not taken: no page.mouse.move"},
+{"release": "157", "case": "click_text", "field": "input", "baseline": "taken", "mitto": "not taken: no page.mouse.move"},
+{"release": "157", "case": "dblclick", "field": "input", "baseline": "taken", "mitto": "not taken: no page.mouse.move"},
+{"release": "157", "case": "right_click", "field": "input", "baseline": "taken", "mitto": "not taken: no page.mouse.move"},
+{"release": "157", "case": "drag", "field": "input", "baseline": "taken", "mitto": "not taken: no page.mouse.move"},
+{"release": "157", "case": "drag_select", "field": "input", "baseline": "taken", "mitto": "not taken: no page.mouse.move"},
+{"release": "157", "case": "wheel", "field": "input", "baseline": "taken", "mitto": "not taken: no page.mouse.move"},
+{"release": "157", "case": "type_field", "field": "input", "baseline": "taken", "mitto": "not taken: no page.mouse.move"},
+{"release": "157", "case": "type_editing_host", "field": "input", "baseline": "taken", "mitto": "not taken: no page.mouse.move"}
 ]

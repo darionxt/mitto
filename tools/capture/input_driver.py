@@ -25,8 +25,21 @@ from itertools import zip_longest
 from pathlib import Path
 from typing import Final, Protocol, cast
 
-from tools.capture.input_form import InputBaseline, dumps_input_baseline, input_normal_form
-from tools.capture.input_gestures import KEYS, Button, Key, Layout, Move, Notch, Press, Step, dumps_steps, inside, plan
+from tools.capture.input_form import InputBaseline, dumps_input_baseline, input_normal_form, is_one_place
+from tools.capture.input_gestures import (
+    KEYS,
+    WHEEL_PIXELS,
+    Button,
+    Key,
+    Layout,
+    Move,
+    Notch,
+    Press,
+    Step,
+    dumps_steps,
+    inside,
+    plan,
+)
 from tools.capture.input_page import CALIBRATION, INPUT_CASES, INPUT_DIRECTORY, InputCase, posted_body, read_posted
 from tools.capture.probe import RecordValue
 from tools.capture.recording import SCRIPT
@@ -95,8 +108,8 @@ _REST_SECONDS: Final = 0.5
 # for again for this long.
 _BEFORE_KEYS_SECONDS: Final = 0.25
 _LAYOUT_SECONDS: Final = 0.1
-# What Chrome on Windows scrolls for a notch, at Windows' own 3 lines a notch.
-_NOTCH_PIXELS: Final = 100
+# A MouseEvent's button, and its buttons while that one alone is down.
+_BUTTONS: Final = {Button.LEFT: (0, 1), Button.MIDDLE: (1, 4), Button.RIGHT: (2, 2)}
 _DESCRIPTION: Final = "Record the Recording Cases of input with SendInput, on Windows' desktop."
 
 
@@ -125,7 +138,7 @@ def physical(place: tuple[float, float], origin: tuple[float, float], scale: flo
 def origin_of(record: dict[str, RecordValue]) -> tuple[float, float] | None:
     """Where the viewport's corner lies on the screen, in device-independent pixels, from the moves of a record: what
     each PointerEvent's screen and client places differ by. None if they do not agree, or there are none."""
-    offsets: set[tuple[float, float]] = set()
+    offsets: list[tuple[float, float]] = []
     events = record.get("events")
     for event in events if isinstance(events, list) else []:
         match event:
@@ -135,10 +148,10 @@ def origin_of(record: dict[str, RecordValue]) -> tuple[float, float] | None:
                 "client": [int() | float() as cx, int() | float() as cy],
                 "screen": [int() | float() as sx, int() | float() as sy],
             }:
-                offsets.add((round(sx - cx, 4), round(sy - cy, 4)))
+                offsets.append((round(sx - cx, 4), round(sy - cy, 4)))
             case _:
                 pass
-    return next(iter(offsets)) if len(offsets) == 1 else None
+    return offsets[0] if offsets and is_one_place(offsets) else None
 
 
 def problems(record: Mapping[str, RecordValue], seen: Sequence[Step]) -> list[str]:
@@ -167,7 +180,7 @@ def problems(record: Mapping[str, RecordValue], seen: Sequence[Step]) -> list[st
     elif wrong := _wrong_key(entries, seen):
         found.append(wrong)
     found += filter(
-        None, (_wrong_notch(entries, seen), _wrong_report(_seen_mouse(entries), seen), _wrong_buttons(entries))
+        None, (_wrong_notch(entries, seen), _wrong_report(_seen_mouse(entries), seen), _wrong_buttons(entries, seen))
     )
     return found
 
@@ -210,37 +223,43 @@ def _wrong_key(entries: Iterable[dict[str, RecordValue]], steps: Iterable[Step])
 def _wrong_notch(entries: Iterable[dict[str, RecordValue]], steps: Iterable[Step]) -> str:
     """The notches as the page got them, if they are not one wheel event each, as they were sent, or nothing."""
     got = [entry.get("delta") for entry in entries if entry.get("type") == "wheel"]
-    due = [[0, step.notches * _NOTCH_PIXELS, 0] for step in steps if isinstance(step, Notch)]
+    due = [[0, step.notches * WHEEL_PIXELS, 0] for step in steps if isinstance(step, Notch)]
     return "" if got == due else f"the wheel's events were {got}, where {due} were due"
 
 
-def _wrong_buttons(entries: Iterable[dict[str, RecordValue]]) -> str:
-    """The first report between a press and its release or drag that has other buttons down than the press, or nothing."""
-    held: RecordValue = None
+def _wrong_buttons(entries: Iterable[dict[str, RecordValue]], steps: Iterable[Step]) -> str:
+    """The first press, release or report of the mouse that has other buttons than were sent, or nothing."""
+    presses = iter([_BUTTONS[step.button] for step in steps if isinstance(step, Press) and step.down])
+    button, held = None, 0
     for entry in entries:
         points = entry.get("coalesced")
         match entry.get("type"):
             case "mousedown":
-                held = entry.get("buttons")
-            case "mouseup" | "dragstart":
-                held = None
-            case "pointerrawupdate" if held is not None and isinstance(points, list):
+                button, held = next(presses, (None, 0))
+                if (entry.get("button"), entry.get("buttons")) != (button, held):
+                    return f"a press had button {entry.get('button')}, where {button} was due"
+            case "mouseup":
+                held = 0
+                if entry.get("button") != button:
+                    return f"a release had button {entry.get('button')}, where {button} was due"
+            case "dragstart":
+                held = 0
+            case "pointerrawupdate" if isinstance(points, list):
                 for point in points:
                     buttons = point[6] if isinstance(point, list) and len(point) > 6 else None
                     if buttons != held:
-                        return f"the mouse was reported with buttons {buttons} while {held} were down"
+                        return f"the mouse was reported with buttons {buttons}, where {held} were down"
             case _:
                 pass
     return ""
 
 
 def _came(got: Sequence[tuple[float, float] | str], index: int, place: tuple[float, float] | None) -> bool:
-    """Whether the mouse was reported next at a place. Chrome rounds places to single precision, which shows at a display
-    scale such as 1.25, and the places of two pixels are never this near."""
+    """Whether the mouse was reported next at a place."""
     came = got[index] if index < len(got) else None
     if place is None or came is None or isinstance(came, str):
         return False
-    return all(abs(one - other) < 0.01 for one, other in zip(came, place, strict=True))
+    return is_one_place([came, place])
 
 
 def _seen_mouse(entries: Iterable[dict[str, RecordValue]]) -> list[tuple[float, float] | str]:

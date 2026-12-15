@@ -31,6 +31,7 @@ from tools.parity.input import (
     input_differences,
     load_input_baselines,
     loads_input_known_gaps,
+    missing_input,
     replay,
 )
 
@@ -143,9 +144,15 @@ def test_the_replay_gives_the_page_each_run_of_moves_at_once_and_each_other_step
     ]
 
 
-def test_a_page_with_no_mouse_takes_no_input() -> None:
-    with pytest.raises(AttributeError):
-        replay(object(), _STEPS)
+class _OnlyMouse:
+    mouse = _Recorder().mouse
+
+
+def test_a_page_lacks_the_first_method_that_the_input_needs() -> None:
+    assert missing_input(_Recorder(), _STEPS) is None
+    assert missing_input(object(), _STEPS) == "page.mouse.move"
+    assert missing_input(_OnlyMouse(), _STEPS) == "page.keyboard.down"
+    assert missing_input(_OnlyMouse(), _STEPS[:-4]) is None
 
 
 _ONE: dict[str, RecordValue] = {
@@ -182,6 +189,13 @@ def test_an_attribute_that_differs_is_one_difference() -> None:
     differences = list(input_differences(_FORM, _changed(events=events)))
 
     assert differences == [("events 2 mousedown at #button on window: buttons", 1, 0)]
+
+
+def test_true_is_not_one() -> None:
+    flag, number = _changed(end={"parts": [{"trusted": True}]}), _changed(end={"parts": [{"trusted": 1}]})
+
+    assert list(input_differences(flag, flag)) == []
+    assert list(input_differences(flag, number)) == [("end: parts", [{"trusted": True}], [{"trusted": 1}])]
 
 
 def test_an_attribute_that_is_null_is_not_one_that_is_missing() -> None:
@@ -226,11 +240,11 @@ def _baseline(case: str) -> InputBaseline:
 def test_a_page_that_takes_no_input_gives_one_gap_for_each_case() -> None:
     baselines = [ReleaseInputBaseline("157", _baseline("click")), ReleaseInputBaseline("157", _baseline("wheel"))]
 
-    gaps = find_input_gaps(baselines, lambda _: InputRecording(None, "AttributeError"))
+    gaps = find_input_gaps(baselines, lambda _: InputRecording(None, "no page.mouse.move"))
 
     assert gaps == [
-        InputGap("157", "click", "input", "taken", "not taken: AttributeError"),
-        InputGap("157", "wheel", "input", "taken", "not taken: AttributeError"),
+        InputGap("157", "click", "input", "taken", "not taken: no page.mouse.move"),
+        InputGap("157", "wheel", "input", "taken", "not taken: no page.mouse.move"),
     ]
 
 
@@ -241,7 +255,8 @@ def test_the_samples_that_a_drag_s_form_hides_are_still_the_input_s() -> None:
 
         before = [event("pointerrawupdate", [100, 50, 100, 50, 0, 0, 0, 0]) for _ in range(2)]
         held = [event("pointerrawupdate", [x, 50, x, 50, 0, 0, 1, 0.5]) for x in places]
-        return {"format": 1, "events": [*before, event("mousedown"), *held, event("dragstart")], "end": {}}
+        press: RecordValue = {"type": "mousedown", "listener": "window", "button": 0, "buttons": 1}
+        return {"format": 1, "events": [*before, press, *held, event("dragstart")], "end": {}}
 
     moves = (Move(0.4, 102, 50), Move(0.408, 104, 50))
     steps = (Move(0, 100, 50), Press(0.3, Button.LEFT, True), *moves, Press(0.5, Button.LEFT, False))

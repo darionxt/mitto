@@ -27,6 +27,7 @@ __all__ = [
     "InputBaseline",
     "dumps_input_baseline",
     "input_normal_form",
+    "is_one_place",
     "read_input_baseline",
 ]
 
@@ -57,6 +58,12 @@ _TIMES = frozenset({"time", "handled"})
 # The parts of a point of getCoalescedEvents() and getPredictedEvents(): clientX, clientY, screenX, screenY, movementX,
 # movementY, buttons and pressure, of which the screen's and the movement's follow the Machine.
 _MACHINE_POINT_PARTS = range(2, 6)
+
+
+def is_one_place(places: Iterable[tuple[float, float]]) -> bool:
+    """Whether places are the same but for how Chrome rounds them, to single precision, which shows at a display scale
+    such as 1.25. Those of two pixels are never this near."""
+    return all(max(axis) - min(axis) < 0.01 for axis in zip(*places, strict=True))
 
 
 def input_normal_form(record: Mapping[str, RecordValue]) -> dict[str, RecordValue]:
@@ -155,7 +162,7 @@ def _screen_follows_client(entries: Iterable[Entry]) -> bool:
     drag's pointercancel is, has no place. While a drag goes on, Chrome may send an event with its two places from
     different moments, so those are left out.
     """
-    exact: set[tuple[float, float]] = set()
+    exact: list[tuple[float, float]] = []
     whole: list[tuple[float, float]] = []
     for entry in entries:
         client, screen = _pair(entry.get("client")), _pair(entry.get("screen"))
@@ -165,14 +172,13 @@ def _screen_follows_client(entries: Iterable[Entry]) -> bool:
             continue
         offset = (round(screen[0] - client[0], 4), round(screen[1] - client[1], 4))
         if _has_fractions(entry):
-            exact.add(offset)
+            exact.append(offset)
         else:
             whole.append(offset)
-    if len(exact) > 1 or not (exact or whole):
+    if not is_one_place(exact) or not (exact or whole):
         return False
     if exact:
-        (x, y) = next(iter(exact))
-        low = (math.floor(x), math.floor(y))
+        low = (math.floor(round(exact[0][0], 2)), math.floor(round(exact[0][1], 2)))
     else:
         low = (min(x for x, _ in whole), min(y for _, y in whole))
     return all(low[0] <= x <= low[0] + 1 and low[1] <= y <= low[1] + 1 for x, y in whole)

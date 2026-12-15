@@ -81,7 +81,7 @@ class InputRecording:
 
     Attributes:
         record: The listener's record, or None if the Page took no input.
-        refused: The type of what the Page raised when it was given the input, or None if it took it.
+        refused: Why the Page took no input: the method it lacks, or the type of what it raised. None if it took it.
     """
 
     record: dict[str, RecordValue] | None
@@ -222,12 +222,31 @@ def replay(page: object, steps: Sequence[Step]) -> None:
         index += 1
 
 
+def missing_input(page: object, steps: Iterable[Step]) -> str | None:
+    """The first method that a Page lacks of those replay() calls for the steps, such as "page.mouse.move", or None."""
+    for step in steps:
+        match step:
+            case Move():
+                name = "mouse.move"
+            case Press():
+                name = "mouse.down" if step.down else "mouse.up"
+            case Notch():
+                name = "mouse.wheel"
+            case Key():
+                name = "keyboard.down" if step.down else "keyboard.up"
+        device, method = name.split(".")
+        if not callable(getattr(getattr(page, device, None), method, None)):
+            return f"page.{name}"
+    return None
+
+
 def record_input(item: ReleaseInputBaseline) -> InputRecording:
     """Give a Page on a new Session, at a new capture server, the input of a Baseline.
 
     The Session presents the Persona of the Baseline's Chrome Release, with a Machine drawn for the Baseline's display:
     its scale and its viewport, as the box's Chrome had them. Its Page loads the case's page, and once the page is ready
-    gets the input through replay(). If the Page cannot take it, nothing waits for the page's record.
+    gets the input through replay(). If the Page lacks a method for it, or says that it cannot give it, nothing waits for
+    the page's record. Anything else that a method raises is a fault, and goes on to the caller.
 
     Raises:
         BaselineError: No Persona presents the Baseline's Chrome Release.
@@ -253,9 +272,11 @@ def record_input(item: ReleaseInputBaseline) -> InputRecording:
             session._open_page(url, timeout=PAGE_SECONDS) as page,  # pyright: ignore[reportPrivateUsage]
         ):
             _wait(server, case, case.ready_path, "got ready")
+            if missing := missing_input(page, baseline.steps):
+                return InputRecording(None, f"no {missing}")
             try:
                 replay(page, baseline.steps)
-            except (AttributeError, TypeError, NotImplementedError) as error:
+            except NotImplementedError as error:
                 return InputRecording(None, type(error).__name__)
             _wait(server, case, case.record_path, "posted its record")
         body = posted_body(server.recording(SCRIPT, host=case.host), case.record_path)
@@ -341,6 +362,17 @@ def input_differences(baseline: dict[str, RecordValue], page: dict[str, RecordVa
         yield from _key_differences(part, baseline.get(part), page.get(part))
 
 
+def _same(one: RecordValue, other: RecordValue) -> bool:
+    """Whether two values are the same JSON. To Python, true is 1 and false is 0."""
+    match one, other:
+        case dict(), dict():
+            return one.keys() == other.keys() and all(_same(value, other[key]) for key, value in one.items())
+        case list(), list():
+            return len(one) == len(other) and all(_same(*pair) for pair in zip(one, other, strict=True))
+        case _:
+            return isinstance(one, bool) == isinstance(other, bool) and one == other
+
+
 def _list(value: RecordValue) -> list[RecordValue]:
     return value if isinstance(value, list) else []
 
@@ -378,7 +410,7 @@ def _event_differences(baseline: list[RecordValue], page: list[RecordValue]) -> 
 
 
 def _key_differences(field: str, baseline: RecordValue, page: RecordValue) -> Iterator[_Difference]:
-    if baseline == page:
+    if _same(baseline, page):
         return
     if not isinstance(baseline, dict) or not isinstance(page, dict):
         yield field, baseline, page
@@ -386,7 +418,7 @@ def _key_differences(field: str, baseline: RecordValue, page: RecordValue) -> It
     for key in dict.fromkeys([*baseline, *page]):
         was, is_now = baseline.get(key), page.get(key)
         if key in baseline and key in page:
-            if was != is_now:
+            if not _same(was, is_now):
                 yield f"{field}: {key}", was, is_now
         elif key in baseline:
             # None stands for the side without the attribute, so one that is null is written out.
@@ -398,6 +430,6 @@ def _key_differences(field: str, baseline: RecordValue, page: RecordValue) -> It
 def _sample_differences(baseline: list[RecordValue], page: list[RecordValue]) -> Iterator[_Difference]:
     if len(baseline) != len(page):
         yield "samples: number", len(baseline), len(page)
-    first = next((index for index, pair in enumerate(zip(baseline, page, strict=False)) if pair[0] != pair[1]), None)
+    first = next((index for index, pair in enumerate(zip(baseline, page, strict=False)) if not _same(*pair)), None)
     if first is not None:
         yield f"samples {first}", baseline[first], page[first]

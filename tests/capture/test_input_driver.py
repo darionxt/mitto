@@ -55,6 +55,9 @@ def test_the_moves_of_the_calibration_say_where_the_viewport_lies() -> None:
     record["events"] = [_move([600.5, 400.0], [649.0, 520.5]), _move([620.0, 410.5], [669.0, 531.0])]
     assert origin_of(record) is None
     assert origin_of({"events": []}) is None
+    # Two places at a scale of 1.75, in single precision.
+    record["events"] = [_move([0, 0], [121.1428, 60]), _move([4, 0], [125.1429, 60])]
+    assert origin_of(record) == (121.1428, 60)
 
 
 type _Seen = tuple[float, float] | str
@@ -63,11 +66,13 @@ type _Seen = tuple[float, float] | str
 def _record(*seen: _Seen) -> dict[str, RecordValue]:
     """A record of the mouse's reports, each a place, with the other events between them."""
     events: list[RecordValue] = []
+    held = 0
     for item in seen:
         if isinstance(item, str):
-            events.append({"type": item, "listener": "window"})
+            held = {"mousedown": 1, "mouseup": 0, "dragstart": 0}.get(item, held)
+            events.append({"type": item, "listener": "window", "button": 0, "buttons": held})
         else:
-            point: list[RecordValue] = [*item, 0, 0, 0, 0, 0, 0]
+            point: list[RecordValue] = [*item, 0, 0, 0, 0, held, 0]
             events.append({"type": "pointerrawupdate", "listener": "window", "coalesced": [point]})
     return {"events": events}
 
@@ -150,20 +155,22 @@ def test_each_notch_of_the_wheel_is_one_event() -> None:
         assert len(problems(record(*wrong), sent)) == 1
 
 
-def test_a_report_has_the_buttons_that_are_down() -> None:
-    def record(buttons: int) -> dict[str, RecordValue]:
+def test_a_press_a_release_and_a_report_have_the_buttons_that_were_sent() -> None:
+    def record(index: int, **parts: RecordValue) -> dict[str, RecordValue]:
         events = _record((100, 50), (100, 50), "mousedown", (105, 50), "mouseup")["events"]
         assert isinstance(events, list)
-        press, report = events[2], events[3]
-        assert isinstance(press, dict)
-        assert isinstance(report, dict)
-        press["buttons"] = 1
-        report["coalesced"] = [[105, 50, 0, 0, 0, 0, buttons, 0]]
+        event = events[index]
+        assert isinstance(event, dict)
+        event.update(parts)
         return {"events": events}
 
     sent: list[Step] = [Move(0, 100, 50), _DOWN, Move(0.35, 105, 50), _UP]
-    assert problems(record(1), sent) == []
-    assert problems(record(0), sent) == ["the mouse was reported with buttons 0 while 1 were down"]
+    assert problems(record(0), sent) == []
+    # What a left press gives where Windows' buttons are swapped.
+    assert problems(record(2, button=2, buttons=2), sent) == ["a press had button 2, where 0 was due"]
+    assert problems(record(4, button=2), sent) == ["a release had button 2, where 0 was due"]
+    up: RecordValue = [[105, 50, 0, 0, 0, 0, 0, 0]]
+    assert problems(record(3, coalesced=up), sent) == ["the mouse was reported with buttons 0, where 1 were down"]
 
 
 def _key(kind: str, code: str, key: str) -> RecordValue:
