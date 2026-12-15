@@ -31,6 +31,8 @@ from tools.capture.certificate import Certificate, generate_certificate
 from tools.capture.client_hello import ClientHelloAssembler, ClientHelloRecords
 from tools.capture.http1 import Http1Connection, Http1Request, parse_request_head
 from tools.capture.http2 import Frame, Http2Connection, Http2Request
+from tools.capture.input_page import INPUT_DONE_PATHS, InputCase, is_input_target
+from tools.capture.input_page import respond as respond_on_input_route
 from tools.capture.page import DONE_PATH, RequestHead, Responder, Response
 from tools.capture.quic_server import Datagram, LiveQuicConnection, QuicDispatcher
 from tools.capture.recording import (
@@ -165,7 +167,7 @@ class _Endpoint:
         self.port = 0
         self.context: ssl.SSLContext | None = None
         self.connections: list[_LiveConnection | LiveQuicConnection] = []
-        self.done = {path: threading.Event() for path in DONE_PATHS | SCRIPT_DONE_PATHS}
+        self.done = {path: threading.Event() for path in DONE_PATHS | SCRIPT_DONE_PATHS | INPUT_DONE_PATHS}
 
 
 @dataclass(frozen=True, slots=True)
@@ -394,11 +396,11 @@ class CaptureServer:
         """Wait until a page has finished loading on a route, which it says at done_path. Returns whether it has."""
         return self._endpoints[route].done[done_path].wait(timeout)
 
-    def start_url(self, run: Run | ScriptRun) -> str:
+    def start_url(self, run: Run | ScriptRun | InputCase) -> str:
         """The address a run starts at."""
         return self.url(run.route, host=run.host, path=run.start_path)
 
-    def chrome_flags(self, run: Run | ScriptRun) -> list[str]:
+    def chrome_flags(self, run: Run | ScriptRun | InputCase) -> list[str]:
         """The flags a Chrome needs for a run, on top of those for any Chrome."""
         flags = [f"--ignore-certificate-errors-spki-list={self.spki_hash}"]
         if run.route in {PROXIED_HTTP1, PROXIED_HTTP2}:
@@ -411,7 +413,7 @@ class CaptureServer:
             flags.append(f"--origin-to-force-quic-on={','.join(self.origins_to_force_quic_on(run))}")
         return flags
 
-    def origins_to_force_quic_on(self, run: Run | ScriptRun) -> list[str]:
+    def origins_to_force_quic_on(self, run: Run | ScriptRun | InputCase) -> list[str]:
         """The origins a client has to be told speak QUIC for a run, each written "host:port"."""
         if run.route != HTTP3:
             return []
@@ -692,6 +694,8 @@ def _page_responder(endpoint: _Endpoint) -> Responder:
         if done is not None:
             done.set()
         if endpoint.route == SCRIPT:
+            if is_input_target(request.target):
+                return respond_on_input_route(request)
             return respond_on_script_route(endpoint.port, request)
         return respond_on(endpoint.scheme, endpoint.port, request)
 
