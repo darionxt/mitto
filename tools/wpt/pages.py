@@ -11,16 +11,14 @@ from pathlib import Path
 
 from mitto import Machine, MittoError, RequestError, Session
 from mitto._errors import PageEndedError, PageTimeoutError, ScriptError
+from tools.wpt.display import loads_display, machine_with
+from tools.wpt.files import DISPLAY_FILE
 from tools.wpt.results import CRASH, TIMEOUT, ResultsError, RunResult, result_from_record
 from tools.wpt.server import WptServer
 
-__all__ = ["MACHINE", "READ_SECONDS", "run_in_page", "run_in_pages"]
+__all__ = ["READ_SECONDS", "run_in_page", "run_in_pages"]
 
 _POLL_SECONDS = 0.02
-
-MACHINE = Machine.draw(seed=0)
-"""The Machine of every test's Session, drawn from a fixed seed, so that what a test reads of it, such as the window's
-height in a message, is the same in every run and on every Host."""
 
 READ_SECONDS = 2.0
 """How long the runner waits at a test's deadline for the Page to give the results that its page could not post."""
@@ -28,14 +26,23 @@ READ_SECONDS = 2.0
 
 def run_in_page(server: WptServer, test: str, seconds: float, cache: Path | None = None) -> RunResult:
     """Run one test in a new Page on a new Session, and return its result, as _run_in_page() does, or a crash with what
-    went wrong if the Page or its Session failed in another way, such as a process that could not start."""
+    went wrong if the Page or its Session failed in another way, such as a process that could not start.
+
+    The Session's Machine shows the test the display that Chrome's results were recorded on, so that what it reads of it,
+    such as the window's height in a message, is Chrome's in every run and on every Host.
+
+    Raises:
+        OSError: The file with that display cannot be read, so no test can run.
+        DisplayError: It holds no display, or one that no Machine has.
+    """
+    machine = machine_with(loads_display(DISPLAY_FILE.read_text(encoding="utf-8")))
     try:
-        return _run_in_page(server, test, seconds, cache)
+        return _run_in_page(server, machine, test, seconds, cache)
     except (MittoError, OSError) as error:
         return RunResult(test, CRASH, f"the runner: {type(error).__name__}: {error}")
 
 
-def _run_in_page(server: WptServer, test: str, seconds: float, cache: Path | None) -> RunResult:
+def _run_in_page(server: WptServer, machine: Machine, test: str, seconds: float, cache: Path | None) -> RunResult:
     """Run one test in a new Page on a new Session, and return its result.
 
     The Page loads the test's URL, as a caller's Page loads a page, and the test posts its results to the server once it
@@ -44,13 +51,14 @@ def _run_in_page(server: WptServer, test: str, seconds: float, cache: Path | Non
 
     Args:
         server: The server, which is running.
+        machine: The Machine of the Session.
         test: The test's address from the root of web-platform-tests.
         seconds: How long the test has, from the start of its Page.
         cache: The directory of the Session's HTTP cache, or None for no cache.
     """
     server.forget(test)
     deadline = time.monotonic() + seconds
-    with Session(machine=MACHINE, cache=cache, _settings=server.settings) as session:
+    with Session(machine=machine, cache=cache, _settings=server.settings) as session:
         try:
             page = session._open_page(server.url_for(test), timeout=seconds)  # pyright: ignore[reportPrivateUsage]
         except PageTimeoutError:

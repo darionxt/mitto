@@ -32,7 +32,7 @@ from typing import Any, Self, cast
 from websockets.exceptions import WebSocketException
 from websockets.sync.client import ClientConnection, connect
 
-from tools.wpt.display import Display
+from tools.wpt.display import Display, machine_with
 from tools.wpt.files import WPT_ROOT
 from tools.wpt.recording import Recording, RecordingFile
 from tools.wpt.results import TIMEOUT, ResultsError, RunResult, result_from_record
@@ -567,6 +567,7 @@ def record(
         ChromeError: Chrome got no seed or did not start, or a test failed twice, such as when its page saw another
             display than the first window. Or the directory is of another recording, or of one that another build, seed
             or display gave.
+        DisplayError: The pages see a display that no Machine has, so no Page could run the tests on it.
         ResultsError: The directory's `results.jsonl` is not a recording.
         ServerError: The server did not start.
     """
@@ -604,6 +605,8 @@ def record(
         version = open_windows[0].chrome.version
         display, (width, height) = open_windows[0].chrome.probe()
         _must_match(earlier or like, version, display)
+        # A run in Pages needs a Machine with this display, so find out now and not after two recordings.
+        machine_with(display)
         recording = earlier or Recording(planned, version, _seed(_local_state(seed)), display)
         if earlier is None:
             file.begin(recording)
