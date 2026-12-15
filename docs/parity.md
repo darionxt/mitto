@@ -263,7 +263,7 @@ The events of the two forms line up by their type, target, listener, phase and w
 | --- | --- | --- |
 | `events N TYPE at TARGET on LISTENER` | An event of the Baseline's that the Page did not give, `N` being its place among the Baseline's events, counted from 0 | The event |
 | `events +N TYPE at TARGET on LISTENER` | An event that the Page gave and the Baseline does not have, before the Baseline's event `N` | The event |
-| `events N TYPE at TARGET on LISTENER: KEY` | An attribute of an event that both gave, such as `buttons`, or the page's state after it | The values |
+| `events N TYPE at TARGET on LISTENER: KEY` | An attribute of an event that both gave, such as `buttons`, or the page's state after it | The values. Where one side has the attribute as `null` and the other does not have it, the first is written `"null"` |
 | `samples: number`, `samples N` | How many samples the page saw, and the first that differs | The number, the sample |
 | `samples: before the drag` | The samples that the form of a drag hides, where they are not the Baseline's input | `as sent`, and the first that was not due |
 | `checks: NAME` | One of the form's five checks | `true` or `false` |

@@ -128,6 +128,44 @@ def test_a_recording_is_unfit_if_the_typing_was_composed() -> None:
     ]
 
 
+def _key(kind: str, code: str, key: str) -> RecordValue:
+    return {"type": kind, "listener": "window", "code": code, "key": key}
+
+
+def test_a_recording_is_unfit_if_a_key_came_as_another_than_was_sent() -> None:
+    sent: list[Step] = [
+        Move(0, 100, 50),
+        Key(0.5, "Shift", True),
+        Key(0.6, "h", True),
+        Key(0.7, "h", False),
+        Key(0.8, "Shift", False),
+        Key(0.9, "i", True),
+        Key(1, "i", False),
+    ]
+
+    def record(*keys: RecordValue) -> dict[str, RecordValue]:
+        mouse = _record((100, 50), (100, 50))["events"]
+        assert isinstance(mouse, list)
+        return {"events": [*mouse, *keys]}
+
+    shift, unshift = _key("keydown", "ShiftLeft", "Shift"), _key("keyup", "ShiftLeft", "Shift")
+    capital = _key("keydown", "KeyH", "H"), _key("keyup", "KeyH", "H")
+    small = _key("keydown", "KeyI", "i"), _key("keyup", "KeyI", "i")
+    assert problems(record(shift, *capital, unshift, *small), sent) == []
+    # With Caps Lock on, Shift gives a small letter and no Shift a capital one.
+    locked = _key("keydown", "KeyH", "h"), _key("keyup", "KeyH", "h")
+    assert problems(record(shift, *locked, unshift, *small), sent) == [
+        "key event 1 was ('keydown', 'KeyH', 'h'), where ('keydown', 'KeyH', 'H') was due"
+    ]
+    # A key held until it repeats, and one whose release the page did not get.
+    assert problems(record(shift, *capital, unshift, small[0], *small), sent) == [
+        "key event 5 was ('keydown', 'KeyI', 'i'), where ('keyup', 'KeyI', 'i') was due"
+    ]
+    assert problems(record(shift, *capital, unshift, small[0]), sent) == [
+        "key event 5 was None, where ('keyup', 'KeyI', 'i') was due"
+    ]
+
+
 class _Window:
     """A desktop with one window, whose layout is another one, or the US one if it takes that."""
 
@@ -179,6 +217,11 @@ def test_a_drag_is_fit_when_the_page_saw_each_report_until_it_started() -> None:
         Press(0.5, Button.LEFT, False),
     ]
     start: list[_Seen] = [(100, 50), (100, 50), "mousedown", (105, 50)]
+    # No report of a move at all before it started, which the mouse's place once more after the press is not.
+    for before in ([], [(100, 50)]):
+        assert problems(_record(*start[:3], *before, "dragstart"), sent) == [
+            f"after {2 + len(before)} reports of the mouse, a drag came where (105.0, 50.0) was due"
+        ]
     assert problems(_record(*start, "dragstart"), sent) == []
     assert problems(_record(*start, (110, 50), "dragstart", (115, 50)), sent) == []
     # A report missing in between, one of the drag's way, and the same with no drag.

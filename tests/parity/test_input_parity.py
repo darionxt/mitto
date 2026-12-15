@@ -179,6 +179,14 @@ def test_an_attribute_that_differs_is_one_difference() -> None:
     assert differences == [("events 2 mousedown at #button on window: buttons", 1, 0)]
 
 
+def test_an_attribute_that_is_null_is_not_one_that_is_missing() -> None:
+    null, missing = _changed(end={"data": None}), _changed(end={})
+
+    assert list(input_differences(null, null)) == []
+    assert list(input_differences(null, missing)) == [("end: data", "null", None)]
+    assert list(input_differences(missing, null)) == [("end: data", None, "null")]
+
+
 def test_an_event_that_one_side_lacks_is_one_difference() -> None:
     events = _changed()["events"]
     assert isinstance(events, list)

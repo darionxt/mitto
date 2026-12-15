@@ -356,6 +356,18 @@ def test_a_drag_never_settles() -> None:
     assert [entry["client"] for entry in _events(form)] == [[123, 330], "<run>", "<run>", [x, y], [x, y]]
 
 
+def test_a_drag_crosses_into_each_element_in_its_order() -> None:
+    def form(*kinds: str) -> list[RecordValue]:
+        events = [_event(kind, 530, 335, _ONE_OFFSET) for kind in ("dragstart", *kinds, "drop")]
+        return [entry["type"] for entry in _events(input_normal_form(_record(events)))]
+
+    once = form("drag", "dragenter", "dragover", "drag", "dragover", "drag")
+    assert once == ["dragstart", "drag", "dragenter", "dragover", "drag", "drop"]
+    # How often the events between came is the frames', but not that the mouse left and entered again.
+    assert form("drag", "drag", "dragenter", "dragover", "drag") == once
+    assert form("drag", "dragenter", "dragover", "drag", "dragleave", "dragenter", "dragover", "drag") != once
+
+
 @pytest.mark.parametrize(
     "record",
     [{"format": 2, "events": [], "end": {}}, {"format": 1, "events": [{"type": 1}], "end": {}}, {"format": 1}],

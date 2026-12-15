@@ -382,8 +382,15 @@ def _key_differences(field: str, baseline: RecordValue, page: RecordValue) -> It
         yield field, baseline, page
         return
     for key in dict.fromkeys([*baseline, *page]):
-        if baseline.get(key) != page.get(key):
-            yield f"{field}: {key}", baseline.get(key), page.get(key)
+        was, is_now = baseline.get(key), page.get(key)
+        if key in baseline and key in page:
+            if was != is_now:
+                yield f"{field}: {key}", was, is_now
+        elif key in baseline:
+            # None stands for the side without the attribute, so one that is null is written out.
+            yield f"{field}: {key}", "null" if was is None else was, None
+        else:
+            yield f"{field}: {key}", None, "null" if is_now is None else is_now
 
 
 def _sample_differences(baseline: list[RecordValue], page: list[RecordValue]) -> Iterator[_Difference]:

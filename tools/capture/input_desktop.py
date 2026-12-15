@@ -112,6 +112,7 @@ if sys.platform == "win32":
     _SPI_GETKEYBOARDSPEED: Final = 0x000A
     _SPI_GETKEYBOARDDELAY: Final = 0x0016
     _SPI_GETWHEELSCROLLLINES: Final = 0x0068
+    _SPI_GETTHREADLOCALINPUTSETTINGS: Final = 0x104E
     # Where the user's keyboard layouts and input languages are set. The driver only reads them, to see that they are
     # as they were.
     _LAYOUT_SETTINGS: Final = (
@@ -142,6 +143,12 @@ if sys.platform == "win32":
     def _layout_of(window: int) -> int:
         thread = _user32.GetWindowThreadProcessId(window, None)
         return (_user32.GetKeyboardLayout(thread) or 0) & 0xFFFFFFFF
+
+    def _system_parameter(action: int) -> int:
+        value = wintypes.UINT()
+        if not _user32.SystemParametersInfoW(action, 0, ctypes.byref(value), 0):
+            raise ctypes.WinError(ctypes.get_last_error())
+        return value.value
 
     def _input_method_open(window: int) -> bool | None:
         """Whether an input method is open on a window, or None if the window has none or it does not answer."""
@@ -266,22 +273,15 @@ if sys.platform == "win32":
 
         def input_settings(self) -> dict[str, int]:
             """Windows' settings of the mouse and the keyboard that a page's events follow, sizes at 100%."""
-
-            def parameter(action: int) -> int:
-                value = wintypes.UINT()
-                if not _user32.SystemParametersInfoW(action, 0, ctypes.byref(value), 0):
-                    raise ctypes.WinError(ctypes.get_last_error())
-                return value.value
-
             return {
                 "double_click_ms": _user32.GetDoubleClickTime(),
                 "double_click_width": _user32.GetSystemMetricsForDpi(_SM_CXDOUBLECLK, _UNSCALED_DPI),
                 "double_click_height": _user32.GetSystemMetricsForDpi(_SM_CYDOUBLECLK, _UNSCALED_DPI),
                 "drag_width": _user32.GetSystemMetricsForDpi(_SM_CXDRAG, _UNSCALED_DPI),
                 "drag_height": _user32.GetSystemMetricsForDpi(_SM_CYDRAG, _UNSCALED_DPI),
-                "wheel_lines": parameter(_SPI_GETWHEELSCROLLLINES),
-                "keyboard_delay": parameter(_SPI_GETKEYBOARDDELAY),
-                "keyboard_speed": parameter(_SPI_GETKEYBOARDSPEED),
+                "wheel_lines": _system_parameter(_SPI_GETWHEELSCROLLLINES),
+                "keyboard_delay": _system_parameter(_SPI_GETKEYBOARDDELAY),
+                "keyboard_speed": _system_parameter(_SPI_GETKEYBOARDSPEED),
             }
 
         def settings(self) -> dict[str, object]:
@@ -325,14 +325,19 @@ if sys.platform == "win32":
             return f"layout {_layout_of(window):08x}, input method {method}"
 
         def unload_us_layout(self) -> None:
-            """Give the window in front its earlier layout back, if the switch reached it, and unload the US layout if
-            this process loaded it.
+            """Switch back to the earlier layout, if the switch to the US one reached more than Chrome's window, and
+            unload the US layout if this process loaded it.
+
+            Chrome's window is closed by now. If the user has each window keep a layout of its own, the switch went with
+            it, and a window in front that has the US layout has it by the user's choice. Otherwise one layout holds for
+            all windows, and the one in front takes it back for them.
 
             Raises:
                 OSError: Windows did not unload it.
             """
             front = _user32.GetForegroundWindow()
-            if self._earlier_layout and front and _layout_of(front) == _US_LAYOUT:
+            shared = not _system_parameter(_SPI_GETTHREADLOCALINPUTSETTINGS)
+            if self._earlier_layout and shared and front and _layout_of(front) == _US_LAYOUT:
                 _user32.PostMessageW(front, _WM_INPUTLANGCHANGEREQUEST, 0, self._earlier_layout)
                 time.sleep(0.5)
             if self._loaded and not _user32.UnloadKeyboardLayout(self._loaded):

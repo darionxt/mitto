@@ -21,11 +21,12 @@ import sys
 import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from itertools import zip_longest
 from pathlib import Path
 from typing import Final, Protocol, cast
 
 from tools.capture.input_form import InputBaseline, dumps_input_baseline, input_normal_form
-from tools.capture.input_gestures import Button, Key, Layout, Move, Notch, Press, Step, dumps_steps, inside, plan
+from tools.capture.input_gestures import KEYS, Button, Key, Layout, Move, Notch, Press, Step, dumps_steps, inside, plan
 from tools.capture.input_page import CALIBRATION, INPUT_CASES, INPUT_DIRECTORY, InputCase, posted_body, read_posted
 from tools.capture.probe import RecordValue
 from tools.capture.recording import SCRIPT
@@ -139,8 +140,9 @@ def origin_of(record: dict[str, RecordValue]) -> tuple[float, float] | None:
 
 
 def problems(record: Mapping[str, RecordValue], seen: Sequence[Step]) -> list[str]:
-    """What makes a recording unfit to be a Baseline: the typing came as composition, not as keys, or the page's reports
-    of the mouse are not the ones that Chrome on Windows gives for what was sent.
+    """What makes a recording unfit to be a Baseline: the typing came as composition, not as keys, or as other keys than
+    were sent, as with Caps Lock on, or the page's reports of the mouse are not the ones that Chrome on Windows gives for
+    what was sent.
 
     Those are the moves, in order, except that:
 
@@ -160,6 +162,8 @@ def problems(record: Mapping[str, RecordValue], seen: Sequence[Step]) -> list[st
     entries = _window_entries(record)
     if any(str(entry.get("type")).startswith("composition") for entry in entries):
         found.append("the typing came as composition, not as keys")
+    elif wrong := _wrong_key(entries, seen):
+        found.append(wrong)
     if wrong := _wrong_report(_seen_mouse(entries), seen):
         found.append(wrong)
     return found
@@ -175,6 +179,29 @@ def _window_entries(record: Mapping[str, RecordValue]) -> list[dict[str, RecordV
         for event in (events if isinstance(events, list) else [])
         if isinstance(event, dict) and event.get("listener") == "window"
     ]
+
+
+def _wrong_key(entries: Iterable[dict[str, RecordValue]], steps: Iterable[Step]) -> str:
+    """The first key that the page did not get as it was sent, or nothing."""
+    got = [
+        (str(entry["type"]), entry.get("code"), entry.get("key"))
+        for entry in entries
+        if entry.get("type") in ("keydown", "keyup")
+    ]
+    due: list[tuple[str, RecordValue, RecordValue]] = []
+    shifted = False
+    for step in steps:
+        if not isinstance(step, Key):
+            continue
+        if step.key == "Shift":
+            shifted = step.down
+        is_letter = len(step.key) == 1 and step.key.isalpha()
+        key = step.key.upper() if shifted and is_letter else step.key
+        due.append(("keydown" if step.down else "keyup", KEYS[step.key].code, key))
+    pairs = enumerate(zip_longest(got, due))
+    return next(
+        (f"key event {index} was {came}, where {sent} was due" for index, (came, sent) in pairs if came != sent), ""
+    )
 
 
 def _seen_mouse(entries: Iterable[dict[str, RecordValue]]) -> list[tuple[float, float] | str]:
@@ -200,6 +227,7 @@ def _wrong_report(got: Sequence[tuple[float, float] | str], steps: Sequence[Step
     are due."""
     index = 0
     held = False
+    held_moves = 0
     place: tuple[float, float] | None = None
     last_plain: tuple[int, int] | None = None
 
@@ -215,6 +243,8 @@ def _wrong_report(got: Sequence[tuple[float, float] | str], steps: Sequence[Step
                 first = place is None
                 place = (float(step.x), float(step.y))
                 if dragging:
+                    if not held_moves:
+                        return wrong(place)
                     continue
                 pixel = (math.floor(step.x), math.floor(step.y))
                 if not held:
@@ -225,8 +255,10 @@ def _wrong_report(got: Sequence[tuple[float, float] | str], steps: Sequence[Step
                     if list(got[index : index + 1]) != [place]:
                         return wrong(place)
                     index += 1
+                held_moves += held
             case Press():
                 held = step.down
+                held_moves = 0
                 if dragging:
                     # No mouseup comes after a drag.
                     index += 1

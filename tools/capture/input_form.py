@@ -38,10 +38,12 @@ type Entry = dict[str, RecordValue]
 _RAW_UPDATE = "pointerrawupdate"
 _MOVES = frozenset({"pointermove", "mousemove", "selectionchange"})
 _SCROLLS = frozenset({"scroll"})
-_DRAGS = frozenset({"drag", "dragover", "dragenter", "dragleave"})
+_DRAGS = frozenset({"drag", "dragover"})
+_DRAG_BOUNDARIES = frozenset({"dragenter", "dragleave"})
 _FAMILIES = (_MOVES, _SCROLLS, _DRAGS)
 _BOUNDARIES = frozenset(
     {"pointerover", "pointerout", "pointerenter", "pointerleave", "mouseover", "mouseout", "mouseenter", "mouseleave"}
+    | _DRAG_BOUNDARIES
 )
 # A drag starts where a frame finds the mouse far enough from the press, so the moves before it end there too.
 _UNSETTLED = _BOUNDARIES | {"dragstart"}
@@ -157,7 +159,9 @@ def _screen_follows_client(entries: Iterable[Entry]) -> bool:
     whole: list[tuple[float, float]] = []
     for entry in entries:
         client, screen = _pair(entry.get("client")), _pair(entry.get("screen"))
-        if client is None or screen is None or client == screen == (0, 0) or entry["type"] in _DRAGS:
+        if client is None or screen is None or client == screen == (0, 0):
+            continue
+        if entry["type"] in _DRAGS | _DRAG_BOUNDARIES:
             continue
         offset = (round(screen[0] - client[0], 4), round(screen[1] - client[1], 4))
         if _has_fractions(entry):
