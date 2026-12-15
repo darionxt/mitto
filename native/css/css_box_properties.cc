@@ -374,8 +374,8 @@ scoped_refptr<const CssValue> ParseMarginTrim(
   if (block_start && block_end) {
     return SpaceSeparated({Keyword(CssValueId::kBlock)});
   }
-  return SpaceSeparated({Keyword(block_start ? CssValueId::kBlockStart
-                                             : CssValueId::kBlockEnd)});
+  return SpaceSeparated(
+      {Keyword(block_start ? CssValueId::kBlockStart : CssValueId::kBlockEnd)});
 }
 
 scoped_refptr<const CssValue> ParseOutlineColor(
@@ -416,8 +416,7 @@ scoped_refptr<const CssValue> ParseOverflowClipMargin(
   if (!reference_box && !length) {
     return nullptr;
   }
-  if (reference_box &&
-      reference_box->value_id() == CssValueId::kPaddingBox) {
+  if (reference_box && reference_box->value_id() == CssValueId::kPaddingBox) {
     reference_box = nullptr;
     if (!length) {
       length = CssNumericLiteralValue::Create(0, CssUnit::kPixels);
@@ -555,12 +554,12 @@ bool ParseBorderRadius(bool important,
       CssPropertyId::kBorderBottomLeftRadius,
   };
   for (size_t i = 0; i < kCorners.size(); ++i) {
-    AddProperty(kCorners[i], CssPropertyId::kBorderRadius,
-                base::MakeRefCounted<CssValuePair>(
-                    std::move(horizontal_radii[i]),
-                    std::move(vertical_radii[i]),
-                    CssValuePair::IdenticalValuesPolicy::kDropIdenticalValues),
-                important, IsImplicitProperty::kNotImplicit, properties);
+    AddProperty(
+        kCorners[i], CssPropertyId::kBorderRadius,
+        base::MakeRefCounted<CssValuePair>(
+            std::move(horizontal_radii[i]), std::move(vertical_radii[i]),
+            CssValuePair::IdenticalValuesPolicy::kDropIdenticalValues),
+        important, IsImplicitProperty::kNotImplicit, properties);
   }
   return true;
 }
