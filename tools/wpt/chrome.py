@@ -26,6 +26,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from types import TracebackType
 from typing import Any, Self, cast
+from urllib.parse import urlsplit
 
 from websockets.sync.client import ClientConnection, connect
 
@@ -79,6 +80,7 @@ _SEED_SECONDS = 360.0
 _START_SECONDS = 60.0
 _STOP_SECONDS = 30.0
 _ANSWER_SECONDS = 30.0
+_REQUEST_SECONDS = 15.0
 _POLL_SECONDS = 0.05
 _READ_SECONDS = 5.0
 _RESIZE_POLL_SECONDS = 0.25
@@ -156,18 +158,15 @@ class _Connection:
                 return cast(dict[str, Any], answer.get("result", {}))
         raise ChromeError(f"{method}: no answer in {seconds:g} seconds")
 
-    def wait_for_event(self, method: str, deadline: float) -> dict[str, Any]:
-        """Return the parameters of the first event of a kind that no call of this has returned yet.
-
-        Raises:
-            ChromeError: None came by the deadline, in time.monotonic()'s seconds.
-        """
+    def wait_for_event(self, method: str, deadline: float) -> dict[str, Any] | None:
+        """The parameters of the first event of a kind that no call of this has returned yet, or None if none comes by the
+        deadline, in time.monotonic()'s seconds."""
         while True:
             for index, event in enumerate(self._events):
                 if event["method"] == method:
                     return cast(dict[str, Any], self._events.pop(index)["params"])
             if self._receive(deadline) is None:
-                raise ChromeError(f"{method}: no event in time")
+                return None
 
     def _receive(self, deadline: float) -> dict[str, Any] | None:
         """The next message, which it keeps if it is an event, or None if none comes by the deadline."""
@@ -311,28 +310,17 @@ class Chrome:
             ChromeError: Chrome did not open the window, ask for the test or set the window's size, or the test's page
                 saw another display than `display`.
         """
-        server.forget(test)
         with self._connection() as browser:
             browser.call("Fetch.enable", patterns=[{"resourceType": "Document", "requestStage": "Request"}])
-            target = str(
-                browser.call(
-                    "Target.createTarget",
-                    url=server.url_for(test),
-                    newWindow=True,
-                    left=tile.left,
-                    top=tile.top,
-                    width=tile.width,
-                    height=tile.height,
-                )["targetId"]
-            )
+            target, request = _open(browser, server.url_for(test), tile)
             try:
-                request = _wait_for_request(browser, target)
                 _set_contents(browser, target)
                 session = _attach(browser, target)
                 if emulate_focus:
                     browser.call("Emulation.setFocusEmulationEnabled", session=session, enabled=True)
                 else:
                     browser.call("Page.bringToFront", session=session)
+                server.forget(test)
                 deadline = time.monotonic() + seconds
                 browser.call("Fetch.continueRequest", requestId=request)
                 browser.call("Fetch.disable")
@@ -340,9 +328,7 @@ class Chrome:
                     time.sleep(_POLL_SECONDS)
                 if record is None:
                     record = _read_results(browser, session)
-                # The page before the test's keeps the size that its window opened with, so only the test's can tell.
-                seen = None if record is None else _read_display(browser, session, target)
-                if seen not in (None, display):
+                if (seen := _read_display(browser, session, target)) not in (None, display):
                     raise ChromeError(f"{test}'s page saw another display: {seen}, not {display}")
             finally:
                 # A test may have closed its window itself.
@@ -478,19 +464,49 @@ def cascade(area: Tile, width: int, height: int, count: int) -> list[Tile]:
     return [Tile(area.left + index * across, area.top + index * down, width, height) for index in range(count)]
 
 
-def _wait_for_request(browser: _Connection, target: str) -> str:
-    """Wait until the Fetch domain holds the request of a target's page, and return the request's ID. The requests of
-    other pages, such as of a window that an earlier test left open, go on.
+def _open(browser: _Connection, url: str, tile: Tile) -> tuple[str, str]:
+    """Open a window at a URL and a tile, and return its target, and the ID of its page's request, which the Fetch domain
+    holds.
 
     Raises:
-        ChromeError: The target's page asked for nothing within _ANSWER_SECONDS.
+        ChromeError: Chrome did not open the window, or did not ask for its page.
     """
-    deadline = time.monotonic() + _ANSWER_SECONDS
-    while (request := browser.wait_for_event("Fetch.requestPaused", deadline))["frameId"] != target:
+    target = _create_window(browser, url, tile)
+    request = _wait_for_request(browser, target)
+    if request is None:
+        # A service worker that an earlier test left may have answered for the page. Without it, Chrome asks the server.
+        origin = urlsplit(url)._replace(path="", query="", fragment="").geturl()
+        browser.call(
+            "Storage.clearDataForOrigin",
+            session=_attach(browser, target),
+            origin=origin,
+            storageTypes="service_workers",
+        )
+        with contextlib.suppress(ChromeError):
+            browser.call("Target.closeTarget", targetId=target)
+        target = _create_window(browser, url, tile)
+        request = _wait_for_request(browser, target)
+    if request is None:
+        raise ChromeError(f"Chrome did not ask for {url}")
+    return target, request
+
+
+def _create_window(browser: _Connection, url: str, tile: Tile) -> str:
+    return str(browser.call("Target.createTarget", url=url, newWindow=True, **asdict(tile))["targetId"])
+
+
+def _wait_for_request(browser: _Connection, target: str) -> str | None:
+    """Wait until the Fetch domain holds the request of a target's page, and return the request's ID, or None if the page
+    asks for nothing within _REQUEST_SECONDS. The requests of other pages, such as of a window that an earlier test left
+    open, go on."""
+    deadline = time.monotonic() + _REQUEST_SECONDS
+    while (request := browser.wait_for_event("Fetch.requestPaused", deadline)) is not None:
+        if request["frameId"] == target:
+            return str(request["requestId"])
         # The page that asked may be gone.
         with contextlib.suppress(ChromeError):
             browser.call("Fetch.continueRequest", requestId=request["requestId"])
-    return str(request["requestId"])
+    return None
 
 
 def _set_contents(browser: _Connection, target: str) -> int:
@@ -521,11 +537,18 @@ def _wait_for_display(browser: _Connection, session: str) -> Display:
 
 def _read_display(browser: _Connection, session: str, target: str) -> Display | None:
     """What a test's page sees of the display, read from a world of its own, where nothing that the test replaced
-    counts. None if the page cannot say, as after the test closed its window."""
+    counts. None if the page cannot say, as after the test closed its window, or if the window is still at the blank page
+    before the test's, which keeps the size that the window opened with."""
     try:
         world = browser.call("Page.createIsolatedWorld", session=session, seconds=_READ_SECONDS, frameId=target)
         return _display(
-            _value(browser, session, _DISPLAY_SCRIPT, seconds=_READ_SECONDS, contextId=world["executionContextId"])
+            _value(
+                browser,
+                session,
+                f"location.href === 'about:blank' ? null : {_DISPLAY_SCRIPT}",
+                seconds=_READ_SECONDS,
+                contextId=world["executionContextId"],
+            )
         )
     except ChromeError:
         return None
