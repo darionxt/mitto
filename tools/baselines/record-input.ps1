@@ -27,7 +27,7 @@
     The Chrome executable: the installed one, or one that tools/baselines/unpack.ps1 unpacked.
 
 .PARAMETER Cases
-    Only these cases, by name.
+    Only these cases, by name, with commas between them.
 
 .PARAMETER TaskName
     The name of the task that runs the driver while it runs.
@@ -82,7 +82,8 @@ if ($LASTEXITCODE -ne 0) { throw 'uv could not run the repository''s Python.' }
 $pythonw = Join-Path (Split-Path $python) 'pythonw.exe'
 $arguments = @('-m', 'tools.capture.input_driver', '--out', "`"$Out`"", '--user-data-dir', "`"$UserDataDir`"",
     '--chrome', "`"$Chrome`"", '--country', $Country)
-foreach ($case in $Cases) { $arguments += @('--case', $case) }
+# powershell -File hands over a list as one text.
+foreach ($case in $Cases -split ',') { $arguments += @('--case', $case) }
 
 $result = Join-Path $recordings 'result.json'
 $log = Join-Path $recordings 'driver.log'
