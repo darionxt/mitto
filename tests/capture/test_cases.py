@@ -10,6 +10,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Iterable, Sequence
+from html.parser import HTMLParser
 from pathlib import Path
 from typing import Protocol
 from urllib.parse import urlsplit
@@ -1067,19 +1068,53 @@ def test_the_image_that_chrome_does_not_ask_for_is_inside_an_element_that_shows_
     assert '.not-rendered { background-image: url("/case/style-image-not-rendered");' in sheet
 
 
+class _StyledElements(HTMLParser):
+    """The elements of a page that have a class or a background image of their own, each with whether it or an element
+    around it is far below the viewport."""
+
+    _VOID = frozenset({"br", "img", "input", "link", "meta"})
+
+    def __init__(self, page: str) -> None:
+        super().__init__()
+        self.below: dict[str, bool] = {}
+        self._open: list[tuple[str, bool]] = []
+        self.feed(page)
+        self.close()
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        values = dict(attrs)
+        style = values.get("style") or ""
+        below = any(outer for _, outer in self._open) or style == "position: absolute; top: 10000px"
+        if "class" in values or "background-image" in style:
+            self.below[values.get("class") or style.split(";")[0]] = below
+        if tag not in self._VOID:
+            self._open.append((tag, below))
+
+    def handle_endtag(self, tag: str) -> None:
+        while self._open and self._open.pop()[0] != tag:
+            pass
+
+
 def test_every_image_of_the_first_style_page_is_far_below_the_viewport() -> None:
     """Layout raises the priority of an image in the viewport, before or after its request starts, whichever it is."""
     page = _pages_from(STYLE_START_PATH)[STYLE_START_PATH]
-    above, _, rest = page.partition('<div style="position: absolute; top: 10000px">')
-    below, _, after = rest.rpartition("</div>")
 
-    styled = {"background", "list", "border", "mask", "cursor", "content", "cross-site"}
-    assert styled <= set(re.findall(r'class="([^"]+)"', below))
-    assert 'style="background-image: url(/case/style-image-inline);' in below
-    for part in (above, after):
-        assert "<div" not in part
-        assert "class=" not in part
-        assert "background-image:" not in part
+    assert _StyledElements(page).below == {
+        "mitto-style": True,
+        "background": True,
+        "list": True,
+        "border": True,
+        "mask": True,
+        "cursor": True,
+        "content": True,
+        "cross-site": True,
+        "background-image: url(/case/style-image-inline)": True,
+        "hidden": True,
+        "not-rendered": True,
+    }
+    # Closed early, the element that is far below no longer holds those after it.
+    early = page.replace('<div class="cross-site">', '</div><div class="cross-site">', 1)
+    assert not _StyledElements(early).below["cross-site"]
 
 
 def test_each_part_of_the_first_style_page_says_by_itself_when_it_is_done() -> None:

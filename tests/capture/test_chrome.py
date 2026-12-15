@@ -564,13 +564,25 @@ def test_chrome_asks_for_what_style_names_and_shows_but_nothing_hidden_or_unused
 
 @pytest.mark.parametrize("name", _STYLE_RUNS)
 def test_layout_raises_the_priority_of_no_image_that_style_names(chrome: str, name: str) -> None:
-    """They are all far below the viewport. In it, a raise would come before or after their requests start."""
+    """They are all far below the viewport. In it, a raise would come before or after their requests start.
+
+    A raise between a request's headers and its HEADERS frame would show in the frame's weight alone.
+    """
     form = recorded(chrome, name)
+    keys = ("priority", "later_frames", "priority_updates")
 
     for case in _STYLE_IMAGES:
         request = request_of(form, case)
-        assert "later_frames" not in request, case
-        assert headers_of(form, case).get("priority") == (None if _PROTOCOLS[name] == "http/1.1" else "i"), case
+        told = (headers_of(form, case).get("priority"), {key: request[key] for key in keys if key in request})
+        # The lowest of Chrome's priorities that a page's requests have, as each protocol tells it.
+        assert (
+            told
+            == {
+                "http/1.1": (None, {}),
+                "h2": ("i", {"priority": {"exclusive": True, "weight": 147}}),
+                "h3": ("i", {"priority_updates": ["i"]}),
+            }[_PROTOCOLS[name]]
+        ), case
 
 
 @pytest.mark.parametrize("name", _STYLE_RUNS)
