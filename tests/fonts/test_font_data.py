@@ -6,6 +6,7 @@ describes.
 
 import bisect
 import json
+import re
 import struct
 from collections.abc import Sequence
 from functools import cache
@@ -258,6 +259,16 @@ def _pairs_of(lookup: dict[str, Any]) -> list[tuple[int, int, Pair]]:
             other = second_values[column] if column < len(second_values) else 0
             out.append((first[row], character, None if value is None else (value, other)))
     return out
+
+
+def test_the_page_reads_a_face_s_numbers_in_the_order_that_the_script_writes_them() -> None:
+    header = (DATA.parent / "font_table.h").read_text(encoding="utf-8")
+    body = re.search(r"struct FaceNumbers \{(.*?)\n\};", header, re.DOTALL)
+    assert body is not None
+    fields: list[str] = []
+    for kind, name in re.findall(r"^  (\w+) (\w+);$", body[1], re.MULTILINE):
+        fields += [name, f"{name}_length"] if kind == "TableList" else [name]
+    assert tuple(fields) == make_font_data.FACE
 
 
 @pytest.mark.parametrize("version", VERSIONS)

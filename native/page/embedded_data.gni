@@ -1,0 +1,37 @@
+# Copyright 2014 The Chromium Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file of Chromium's source tree.
+
+# Writes the file `input` into an assembly file, under the symbol `symbol`, so
+# that the program holds its bytes and opens no file to read them.
+template("embedded_data") {
+  if (is_win) {
+    # The assembler there reads another syntax, so the assembly goes into C++,
+    # as ICU's own build does it there.
+    _assembly = "$target_gen_dir/${target_name}.cc"
+  } else {
+    _assembly = "$target_gen_dir/${target_name}.S"
+  }
+
+  action("${target_name}_assembly") {
+    forward_variables_from(invoker, [ "deps" ])
+    script = "//mitto/page/embed_data.py"
+    inputs = [ invoker.input ]
+    outputs = [ _assembly ]
+    args = [
+      "--symbol",
+      invoker.symbol,
+    ]
+    if (is_win) {
+      args += [ "--format=coff" ]
+    } else if (is_mac) {
+      args += [ "--format=mach-o" ]
+    }
+    args += rebase_path(inputs + outputs, root_build_dir)
+  }
+
+  source_set(target_name) {
+    sources = [ _assembly ]
+    deps = [ ":${target_name}_assembly" ]
+  }
+}

@@ -1,0 +1,96 @@
+// This file is part of the internal font implementation.
+//
+// Copyright (C) 2006, 2008, 2010 Apple Inc. All rights reserved.
+// Copyright (C) 2007-2008 Torch Mobile, Inc.
+// Copyright (C) Research In Motion Limited 2010-2011. All rights reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
+// A font as Blink's layout sees it: a face at a size, with its metrics rounded
+// as Blink rounds them.
+//
+// Upstream: third_party/blink/renderer/platform/fonts/simple_font_data.h
+// Upstream: third_party/blink/renderer/platform/fonts/font_metrics.h
+
+#ifndef MITTO_FONTS_SIMPLE_FONT_DATA_H_
+#define MITTO_FONTS_SIMPLE_FONT_DATA_H_
+
+#include <stdint.h>
+
+#include <optional>
+
+#include "base/memory/ref_counted.h"
+#include "mitto/fonts/font_platform_data.h"
+#include "mitto/fonts/han_kerning.h"
+
+namespace mitto::fonts {
+
+// In pixels, upwards from the baseline but for the descent.
+struct FontMetrics {
+  float ascent = 0;
+  float descent = 0;
+  float line_gap = 0;
+  // What `line-height: normal` takes.
+  float line_spacing = 0;
+  // What `ex` takes, which is a guess if the face does not tell it.
+  float x_height = 0;
+  bool has_x_height = false;
+  // What `cap` takes.
+  float cap_height = 0;
+};
+
+class SimpleFontData : public base::RefCounted<SimpleFontData> {
+ public:
+  SimpleFontData(const FontTable& table,
+                 const FontKey& key,
+                 bool subpixel_ascent_descent);
+
+  SimpleFontData(const SimpleFontData&) = delete;
+  SimpleFontData& operator=(const SimpleFontData&) = delete;
+
+  const FontPlatformData& platform_data() const { return platform_data_; }
+  const FontMetrics& metrics() const { return metrics_; }
+
+  bool HasCharacter(uint32_t character) const;
+
+  // The advance of a character's glyph, or nullopt if the face has none: what
+  // `ch` and `ic` take of "0" and of U+6C34.
+  std::optional<float> WidthForCharacter(uint32_t character) const;
+
+  float space_width() const { return space_width_; }
+  // What a text field's `size` counts.
+  float avg_char_width() const { return avg_char_width_; }
+  float max_char_width() const { return max_char_width_; }
+  const HanKerning::FontData& han_kerning_data() const {
+    return han_kerning_data_;
+  }
+
+ private:
+  friend class base::RefCounted<SimpleFontData>;
+
+  ~SimpleFontData();
+
+  const FontPlatformData platform_data_;
+  const HanKerning::FontData han_kerning_data_;
+  FontMetrics metrics_;
+  float space_width_ = 0;
+  float avg_char_width_ = 0;
+  float max_char_width_ = 0;
+};
+
+}  // namespace mitto::fonts
+
+#endif  // MITTO_FONTS_SIMPLE_FONT_DATA_H_

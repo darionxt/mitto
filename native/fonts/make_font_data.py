@@ -36,7 +36,8 @@ FIXED = 65536
 
 INK = ("other", "open", "middle", "close")
 
-type Json = Mapping[str, Any]
+# The build's Python is 3.11, which has no `type` statement.
+Json = Mapping[str, Any]
 
 
 class Table:
@@ -370,7 +371,10 @@ class Data:
     """The text form of a Windows version's numbers."""
 
     def __init__(self, folder: Path) -> None:
+        self.files_read: list[Path] = []
+
         def read(name: str) -> Any:
+            self.files_read.append(folder / name)
             return json.loads((folder / name).read_text(encoding="utf-8"))
 
         self.list: Json = read("list.json")
@@ -470,8 +474,13 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("data", type=Path, help="the folder of a Windows version's numbers")
     parser.add_argument("output", type=Path, help="the binary table to write")
+    parser.add_argument("--depfile", type=Path, help="a file for the files that were read, which GN needs")
     arguments = parser.parse_args()
-    arguments.output.write_bytes(pack(Data(arguments.data)))
+    data = Data(arguments.data)
+    arguments.output.write_bytes(pack(data))
+    if arguments.depfile is not None:
+        read = " ".join(path.as_posix() for path in data.files_read)
+        arguments.depfile.write_text(f"{arguments.output.as_posix()}: {read}\n", encoding="utf-8")
     return 0
 
 
