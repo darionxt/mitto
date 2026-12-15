@@ -114,7 +114,8 @@ class MutableCssPropertyValueSet final : public CssPropertyValueSet {
   enum class SetResult {
     // Nothing changed, as the value did not parse.
     kParseError,
-    // Nothing changed, as the value was there already.
+    // The value was there already. As in Blink, that is also the result of an
+    // `all` that removed other properties but was there with the same value.
     kUnchanged,
     // A property that was there has another value.
     kModifiedExisting,
@@ -160,7 +161,8 @@ class MutableCssPropertyValueSet final : public CssPropertyValueSet {
   // once the one there is gone if the new one has to come later.
   std::optional<size_t> FindInsertionPointForId(CssPropertyId id);
   bool RemovePropertiesAffectedByAll();
-  // Keeps `properties_` for which `keep` is true, and returns whether any went.
+  // Removes the properties for which `remove` is true, and returns whether any
+  // went.
   template <typename Predicate>
   bool RemoveIf(Predicate remove);
 };

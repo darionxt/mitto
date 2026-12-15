@@ -1291,6 +1291,7 @@ Known Gaps:
 
 - The 529 properties that [`properties.gni`](../native/css/properties.gni) names, such as `color`, `display` and every shorthand: they take a CSS-wide keyword or a value with references, and drop any other, so `CSS.supports("display", "grid")` gives `false` where Chrome gives `true`. The properties that take keywords alone all parse.
 - `if()` in a value, which needs the parser of at-rules.
+- `ident()`, in `var()` and wherever else a value takes an identifier, which is behind `CSSIdentFunction`, a feature that Chrome 157 leaves off.
 - The text of a set of declarations, for `style.cssText`, which joins longhands into shorthands.
 - Rules, at-rules and style sheets: [Links and the document's resources](#links-and-the-documents-resources) says what a Page reads of a sheet.
 

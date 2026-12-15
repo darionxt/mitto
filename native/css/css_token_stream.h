@@ -114,7 +114,7 @@ class CssTokenStream {
   using AttrTaintRanges = std::vector<std::pair<size_t, size_t>>;
 
   // `input`, and `attr_taint_ranges` unless null, must outlive the stream.
-  explicit CssTokenStream(std::u16string_view input, size_t offset = 0);
+  explicit CssTokenStream(std::u16string_view input);
   CssTokenStream(std::u16string_view input,
                  const AttrTaintRanges* attr_taint_ranges);
   CssTokenStream(const CssTokenStream&) = delete;

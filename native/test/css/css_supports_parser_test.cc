@@ -379,6 +379,9 @@ TEST(CssSupportsParserTest, ParseCssSupportsCondition) {
   EXPECT_FALSE(ParseCssSupportsCondition(u"font-tech(nothing)", *context));
   EXPECT_FALSE(ParseCssSupportsCondition(u"font-format(nothing)", *context));
   EXPECT_FALSE(ParseCssSupportsCondition(u"at-rule(@nothing)", *context));
+  EXPECT_TRUE(ParseCssSupportsCondition(u"not at-rule(@nothing)", *context));
+  EXPECT_FALSE(ParseCssSupportsCondition(u"at-rule(@charset)", *context));
+  EXPECT_FALSE(ParseCssSupportsCondition(u"not at-rule(@charset)", *context));
   EXPECT_FALSE(ParseCssSupportsCondition(u"at-rule(media)", *context));
 }
 

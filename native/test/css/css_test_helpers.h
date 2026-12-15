@@ -18,10 +18,12 @@ class CssPropertyValueSet;
 class CssValue;
 
 // A context with no URL, of a document that is not secure, with the stable
-// features but for those in `disabled_features`.
+// features and those in `enabled_features`, but for those in
+// `disabled_features`.
 scoped_refptr<const CssParserContext> MakeTestParserContext(
     CssParserMode mode = CssParserMode::kHtmlStandardMode,
-    std::string_view disabled_features = {});
+    std::string_view disabled_features = {},
+    std::string_view enabled_features = {});
 
 // The declarations of a block, without its braces.
 scoped_refptr<const CssPropertyValueSet> ParseTestDeclarations(

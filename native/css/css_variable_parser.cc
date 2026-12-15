@@ -81,6 +81,24 @@ bool ConsumeEnvVariableReference(CssTokenStream& stream,
   return stream.AtEnd() || ConsumeCommaAndFallback(stream, features, context);
 }
 
+// attr( <declaration-value> , <declaration-value>? ), which is all that is
+// checked with CSSArgumentGrammar:
+// https://drafts.csswg.org/css-values-5/#attr-notation
+bool ConsumeCommonArgumentGrammar(CssTokenStream& stream,
+                                  Features& features,
+                                  const CssParserContext& context) {
+  CssTokenStream::BlockGuard guard(stream);
+  stream.ConsumeWhitespace();
+  const size_t start = stream.Offset();
+  // ConsumeUnparsedValue() takes an empty value, which is an error here.
+  if (!ConsumeUnparsedValue(stream, /*restricted_value=*/false,
+                            CssTokenType::kComma, features, context) ||
+      stream.Offset() == start) {
+    return false;
+  }
+  return stream.AtEnd() || ConsumeCommaAndFallback(stream, features, context);
+}
+
 // attr( <attr-name> <attr-type>? , <declaration-value>? )
 bool ConsumeAttributeReference(CssTokenStream& stream,
                                Features& features,
@@ -188,7 +206,10 @@ std::optional<bool> ConsumeSubstitutionFunction(
     case CssValueId::kEnv:
       return ConsumeEnvVariableReference(stream, features, context);
     case CssValueId::kAttr:
-      return ConsumeAttributeReference(stream, features, context);
+      return context.features().IsEnabled(
+                 bindings::RuntimeFeature::kCSSArgumentGrammar)
+                 ? ConsumeCommonArgumentGrammar(stream, features, context)
+                 : ConsumeAttributeReference(stream, features, context);
     case CssValueId::kInternalAutoBase:
       if (!IsUaSheetBehavior(context.mode())) {
         return std::nullopt;

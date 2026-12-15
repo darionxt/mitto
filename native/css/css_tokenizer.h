@@ -33,8 +33,8 @@ namespace mitto {
 
 class CssTokenizer {
  public:
-  // Starts at `offset`. `input` must outlive the tokenizer.
-  explicit CssTokenizer(std::u16string_view input, size_t offset = 0);
+  // `input` must outlive the tokenizer.
+  explicit CssTokenizer(std::u16string_view input);
   CssTokenizer(const CssTokenizer&) = delete;
   CssTokenizer& operator=(const CssTokenizer&) = delete;
   ~CssTokenizer();

@@ -178,8 +178,14 @@ bool CssSupportsParser::ConsumeAtRuleFn(CssTokenStream& stream) {
   const CssToken name = stream.ConsumeIncludingWhitespace();
   const CssAtRuleId id = CssAtRuleIdFromName(name.value, features);
   // @charset parses, but is no at-rule: https://drafts.csswg.org/css-syntax/
-  return id != CssAtRuleId::kInvalid && id != CssAtRuleId::kCharset &&
-         Release(stream, guard);
+  // As in Blink, its function is consumed all the same, so nothing is left for
+  // ConsumeGeneralEnclosed() and the condition fails even within a not.
+  if (id == CssAtRuleId::kInvalid || !guard.Release() ||
+      id == CssAtRuleId::kCharset) {
+    return false;
+  }
+  stream.ConsumeWhitespace();
+  return true;
 }
 
 bool CssSupportsParser::ConsumeNamedFeatureFn(CssTokenStream& stream) {

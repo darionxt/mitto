@@ -28,10 +28,7 @@ double CssTokenizerInputStream::GetDouble(size_t length) const {
   return value;
 }
 
-CssTokenizer::CssTokenizer(std::u16string_view input, size_t offset)
-    : input_(input) {
-  input_.Advance(offset);
-}
+CssTokenizer::CssTokenizer(std::u16string_view input) : input_(input) {}
 
 CssTokenizer::~CssTokenizer() = default;
 

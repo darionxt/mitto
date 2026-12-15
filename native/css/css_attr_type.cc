@@ -13,15 +13,18 @@ namespace mitto {
 namespace {
 
 bool IsDimensionUnit(CssUnit unit) {
+  // A relative length has no category of its own, unlike an absolute one.
+  if (IsLengthUnit(unit) || unit == CssUnit::kFlex) {
+    return true;
+  }
   switch (CssUnitCategoryOf(unit)) {
-    case CssUnitCategory::kLength:
     case CssUnitCategory::kAngle:
     case CssUnitCategory::kTime:
     case CssUnitCategory::kFrequency:
     case CssUnitCategory::kPercent:
       return true;
     default:
-      return unit == CssUnit::kFlex;
+      return false;
   }
 }
 

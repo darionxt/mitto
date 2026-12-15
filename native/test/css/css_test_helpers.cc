@@ -14,9 +14,11 @@ namespace mitto {
 
 scoped_refptr<const CssParserContext> MakeTestParserContext(
     CssParserMode mode,
-    std::string_view disabled_features) {
+    std::string_view disabled_features,
+    std::string_view enabled_features) {
   CssParserContext::Options options;
   options.mode = mode;
+  CHECK(!options.features.Enable(enabled_features));
   CHECK(!options.features.Disable(disabled_features));
   return base::MakeRefCounted<CssParserContext>(std::move(options));
 }

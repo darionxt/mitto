@@ -86,8 +86,7 @@ CssTokenStream::EnableUnicodeRanges::~EnableUnicodeRanges() {
   stream_->RetokenizeLookAhead();
 }
 
-CssTokenStream::CssTokenStream(std::u16string_view input, size_t offset)
-    : tokenizer_(input, offset) {}
+CssTokenStream::CssTokenStream(std::u16string_view input) : tokenizer_(input) {}
 
 CssTokenStream::CssTokenStream(std::u16string_view input,
                                const AttrTaintRanges* attr_taint_ranges)

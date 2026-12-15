@@ -10,8 +10,13 @@
 
 #include "mitto/css/css_variable_parser.h"
 
+#include <optional>
+
+#include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/css/css_attr_type.h"
 #include "mitto/css/css_parser_context.h"
 #include "mitto/css/css_parser_mode.h"
+#include "mitto/css/css_token.h"
 #include "mitto/css/css_token_stream.h"
 #include "mitto/css/css_unparsed_declaration_value.h"
 #include "mitto/css/css_variable_data.h"
@@ -141,13 +146,17 @@ constexpr const char16_t* kInvalidAutoBaseValues[] = {
     // clang-format on
 };
 
-bool HoldsReference(const char16_t* text, CssParserMode mode) {
+bool HoldsReference(const char16_t* text, const CssParserContext& context) {
   CssTokenStream stream(text);
   bool important = false;
   return !!CssVariableParser::ConsumeUnparsedDeclaration(
       stream,
       {.must_contain_variable_reference = true, .restricted_value = true},
-      important, *MakeTestParserContext(mode));
+      important, context);
+}
+
+bool HoldsReference(const char16_t* text, CssParserMode mode) {
+  return HoldsReference(text, *MakeTestParserContext(mode));
 }
 
 TEST(ValidVariableReferenceTest, ConsumeUnparsedDeclaration) {
@@ -206,6 +215,57 @@ TEST(InvalidAttrTest, ContainsInvalidAttr) {
   for (const char16_t* text : kInvalidAttrValues) {
     SCOPED_TRACE(text);
     EXPECT_FALSE(HoldsReference(text, CssParserMode::kHtmlStandardMode));
+  }
+}
+
+TEST(AttrTest, ArgumentGrammar) {
+  const auto context =
+      MakeTestParserContext(CssParserMode::kHtmlStandardMode,
+                            /*disabled_features=*/{}, "CSSArgumentGrammar");
+  for (const char16_t* text : kValidAttrValues) {
+    SCOPED_TRACE(text);
+    EXPECT_TRUE(HoldsReference(text, *context));
+  }
+  for (const char16_t* text : kArgumentGrammarAttrValues) {
+    SCOPED_TRACE(text);
+    EXPECT_TRUE(HoldsReference(text, *context));
+  }
+  for (const char16_t* text : kInvalidAttrValues) {
+    SCOPED_TRACE(text);
+    EXPECT_FALSE(HoldsReference(text, *context));
+  }
+}
+
+// Not a test of Blink's.
+TEST(AttrTest, Type) {
+  const bindings::RuntimeFeatureSet features =
+      bindings::RuntimeFeatureSet::Stable();
+  const struct {
+    const char16_t* text;
+    CssUnit unit;
+  } kCases[] = {
+      {u"px", CssUnit::kPixels},
+      {u"em", CssUnit::kEms},
+      {u"REM", CssUnit::kRems},
+      {u"vw", CssUnit::kViewportWidth},
+      {u"cqw", CssUnit::kContainerWidth},
+      {u"deg", CssUnit::kDegrees},
+      {u"ms", CssUnit::kMilliseconds},
+      {u"khz", CssUnit::kKilohertz},
+      {u"fr", CssUnit::kFlex},
+      {u"%", CssUnit::kPercentage},
+      {u"number", CssUnit::kNumber},
+      {u"dppx", CssUnit::kUnknown},
+      {u"foo", CssUnit::kUnknown},
+  };
+  for (const auto& [text, unit] : kCases) {
+    SCOPED_TRACE(text);
+    CssTokenStream stream(text);
+    const std::optional<CssAttrType> type =
+        CssAttrType::Consume(stream, features);
+    ASSERT_TRUE(type);
+    EXPECT_EQ(unit, type->dimension_unit());
+    EXPECT_TRUE(stream.AtEnd());
   }
 }
 
