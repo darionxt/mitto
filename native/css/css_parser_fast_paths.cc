@@ -895,12 +895,12 @@ std::optional<std::vector<LChar>> ToLatin1(std::u16string_view string) {
 }  // namespace
 
 bool FastPathParseColor(std::u16string_view string,
-                        const CssParserContext& context,
+                        const bindings::RuntimeFeatureSet& features,
+                        CssParserMode mode,
                         Color& color) {
   const std::optional<std::vector<LChar>> chars = ToLatin1(string);
-  return chars &&
-         FastParseColorInternal(color, LSpan(*chars), context.features(),
-                                IsQuirksModeBehavior(context.mode()));
+  return chars && FastParseColorInternal(color, LSpan(*chars), features,
+                                         IsQuirksModeBehavior(mode));
 }
 
 scoped_refptr<const CssValue> FastPathParseValue(

@@ -24,8 +24,10 @@
 #include <string_view>
 
 #include "base/memory/scoped_refptr.h"
+#include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/css/color.h"
 #include "mitto/css/css_parser_context.h"
+#include "mitto/css/css_parser_mode.h"
 #include "mitto/css/css_property_id.h"
 #include "mitto/css/css_value_id.h"
 
@@ -33,11 +35,12 @@ namespace mitto {
 
 class CssValue;
 
-// CSSParserFastPaths::ParseColor(), with `context`'s mode and features: whether
-// `string`, of Latin-1 code units alone, is one of the colors that the fast
-// path takes, which it gives in `color`.
+// CSSParserFastPaths::ParseColor(): whether `string`, of Latin-1 code units
+// alone, is one of the colors that the fast path takes, which it gives in
+// `color`.
 bool FastPathParseColor(std::u16string_view string,
-                        const CssParserContext& context,
+                        const bindings::RuntimeFeatureSet& features,
+                        CssParserMode mode,
                         Color& color);
 
 // CSSParserFastPaths::MaybeParseValue(), for what it gives otherwise than the

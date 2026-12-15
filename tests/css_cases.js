@@ -257,6 +257,8 @@
   for (const text of [
     "calc(1px + 2)", "calc(1px * 2)", "calc(10px * sibling-index())", "calc(10px * sibling-count())",
     "calc(1px * sign(1 / (2 / 1px)))", "random(fixed 0.5, 1px, 2px)", "calc(1px * progress(1, 0, 2))",
+    "random(fixed calc(sibling-index() / 4), 0px, 100px)", "random(fixed 0.5, 1px * sibling-index(), 5px)",
+    "calc(1px + random(fixed calc(sibling-count() / 4), 0px, 100px))",
   ]) {
     run(`rect.width of ${JSON.stringify(text)}`, () => {
       rect.setAttribute("width", text);

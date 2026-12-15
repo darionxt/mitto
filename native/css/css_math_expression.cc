@@ -2184,7 +2184,13 @@ bool CssMathFunction::IsElementDependent() const {
 
 bool CssMathFunction::HasSiblingFunctions() const {
   return AnyNode(*root_, [](const Node& node) {
-    return node.kind == Node::Kind::kSiblingFunction;
+    if (node.kind != Node::Kind::kRandom) {
+      return node.kind == Node::Kind::kSiblingFunction;
+    }
+    // The number that `fixed` gives is none of the node's operands.
+    const auto* const fixed =
+        DynamicTo<CssMathFunctionValue>(node.random_key->fixed());
+    return fixed && fixed->function().HasSiblingFunctions();
   });
 }
 

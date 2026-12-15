@@ -141,14 +141,15 @@ bool ParseColor(Color& color,
     return true;
   }
 
+  if (FastPathParseColor(string, features, CssParserMode::kHtmlStandardMode,
+                         color)) {
+    return true;
+  }
+
   CssParserContext::Options options;
   options.features = features;
   const auto context =
       base::MakeRefCounted<CssParserContext>(std::move(options));
-  if (FastPathParseColor(string, *context, color)) {
-    return true;
-  }
-
   CssTokenStream stream(string);
   const scoped_refptr<const CssValue> value =
       CssPropertyParser::ParseSingleValue(CssPropertyId::kColor, stream,

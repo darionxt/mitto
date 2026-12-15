@@ -41,7 +41,8 @@ std::u16string FastPathText(
 
 std::u16string FastPathColorText(std::u16string_view text) {
   Color color;
-  return FastPathParseColor(text, *MakeTestParserContext(), color)
+  return FastPathParseColor(text, MakeTestParserContext()->features(),
+                            CssParserMode::kHtmlStandardMode, color)
              ? color.SerializeAsCssColor()
              : u"none";
 }
