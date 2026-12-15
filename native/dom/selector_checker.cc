@@ -113,7 +113,7 @@ bool ClassListContains(std::u16string_view classes,
 // document was put in lower case when it was parsed, and a foreign element
 // there, such as SVG's foreignObject, matches it in any ASCII case.
 bool MatchesTag(const CssSimpleSelector& selector, const Element& element) {
-  if (selector.name != u"*" && selector.name != element.LocalName()) {
+  if (!selector.name.empty() && selector.name != element.LocalName()) {
     if (element.IsHTMLElement() || !element.GetDocument().IsHTMLDocument() ||
         !base::EqualsCaseInsensitiveASCII(selector.name, element.LocalName())) {
       return false;
@@ -124,6 +124,8 @@ bool MatchesTag(const CssSimpleSelector& selector, const Element& element) {
       return true;
     case CssSimpleSelector::Namespace::kNone:
       return !element.NamespaceURI().has_value();
+    case CssSimpleSelector::Namespace::kUri:
+      return element.NamespaceURI() == selector.namespace_uri;
   }
   NOTREACHED();
 }
@@ -199,7 +201,11 @@ bool AnyAttributeMatches(const CssSimpleSelector& selector,
       selector.name_space == CssSimpleSelector::Namespace::kAny;
   for (const Element::Attribute& attribute : element.attributes()) {
     const QualifiedName& name = attribute.name;
-    const bool namespace_matches = any_namespace || !name.namespace_uri;
+    const bool namespace_matches =
+        any_namespace ||
+        (selector.name_space == CssSimpleSelector::Namespace::kUri
+             ? name.namespace_uri == selector.namespace_uri
+             : !name.namespace_uri);
     if (!namespace_matches || name.local_name != selector.name) {
       if (element.IsHTMLElement() || !in_html_document || !namespace_matches ||
           !base::EqualsCaseInsensitiveASCII(name.local_name, selector.name)) {

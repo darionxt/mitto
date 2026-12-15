@@ -23,6 +23,16 @@ constexpr bool IsNonPrintableCodePoint(char32_t c) {
   return c <= 0x8 || c == 0xB || (c >= 0xE && c <= 0x1F) || c == 0x7F;
 }
 
+void ConsumeSingleWhitespaceIfNext(CssTokenizerInputStream& input) {
+  // \r\n and HTML's spaces, since nothing preprocessed them.
+  const char16_t next = input.PeekWithoutReplacement(0);
+  if (next == '\r' && input.PeekWithoutReplacement(1) == '\n') {
+    input.Advance(2);
+  } else if (IsHtmlSpace(next)) {
+    input.Advance();
+  }
+}
+
 }  // namespace
 
 double CssTokenizerInputStream::GetDouble(size_t length) const {
@@ -35,6 +45,64 @@ double CssTokenizerInputStream::GetDouble(size_t length) const {
   // Too large a number gives an infinity, which the token clamps.
   base::StringToDouble(number, &value);
   return value;
+}
+
+// http://www.w3.org/TR/css3-syntax/#consume-a-name
+std::u16string ConsumeCssName(CssTokenizerInputStream& input) {
+  std::u16string result;
+  while (true) {
+    const char16_t cc = input.NextInputChar();
+    if (IsNameCodePoint(cc)) {
+      input.Advance();
+      result.push_back(cc);
+    } else if (TwoCharsAreValidEscape(cc, input.PeekWithoutReplacement(1))) {
+      input.Advance();
+      AppendCodePoint(ConsumeCssEscape(input), result);
+    } else {
+      return result;
+    }
+  }
+}
+
+// https://drafts.csswg.org/css-syntax/#consume-an-escaped-code-point
+char32_t ConsumeCssEscape(CssTokenizerInputStream& input) {
+  char16_t cc = input.NextInputChar();
+  input.Advance();
+  if (IsAsciiHexDigit(cc)) {
+    size_t consumed_hex_digits = 1;
+    uint32_t code_point = HexValue(cc);
+    while (consumed_hex_digits < 6 &&
+           IsAsciiHexDigit(input.PeekWithoutReplacement(0))) {
+      cc = input.NextInputChar();
+      input.Advance();
+      code_point = code_point * 16 + HexValue(cc);
+      ++consumed_hex_digits;
+    }
+    ConsumeSingleWhitespaceIfNext(input);
+    if (code_point == 0 || (code_point >= 0xD800 && code_point <= 0xDFFF) ||
+        code_point > 0x10FFFF) {
+      return kCssReplacementCharacter;
+    }
+    return code_point;
+  }
+  if (cc == kCssEndOfFileMarker) {
+    return kCssReplacementCharacter;
+  }
+  return cc;
+}
+
+// https://drafts.csswg.org/css-syntax/#would-start-an-identifier
+bool NextCssCharsAreIdentifier(char16_t first,
+                               const CssTokenizerInputStream& input) {
+  const char16_t second = input.NextInputChar();
+  if (IsNameStartCodePoint(first) || TwoCharsAreValidEscape(first, second)) {
+    return true;
+  }
+  if (first == '-') {
+    return IsNameStartCodePoint(second) || second == '-' ||
+           TwoCharsAreValidEscape(second, input.PeekWithoutReplacement(1));
+  }
+  return false;
 }
 
 CssTokenizer::CssTokenizer(std::u16string_view input) : input_(input) {}
@@ -223,7 +291,7 @@ CssToken CssTokenizer::NextToken() {
         return Delimiter('~');
       case '@':
         if (NextCharsAreIdentifier()) {
-          return WithValue(CssTokenType::kAtKeyword, ConsumeName());
+          return WithValue(CssTokenType::kAtKeyword, ConsumeCssName(input_));
         }
         return Delimiter('@');
       case 'u':
@@ -282,7 +350,7 @@ CssToken CssTokenizer::HyphenMinus(char16_t cc) {
     input_.Advance(2);
     return Simple(CssTokenType::kCdc);
   }
-  if (NextCharsAreIdentifier(cc)) {
+  if (NextCssCharsAreIdentifier(cc, input_)) {
     Reconsume();
     return ConsumeIdentLikeToken();
   }
@@ -296,7 +364,7 @@ CssToken CssTokenizer::Hash(char16_t cc) {
     const CssHashType type = NextCharsAreIdentifier()
                                  ? CssHashType::kId
                                  : CssHashType::kUnrestricted;
-    CssToken token = WithValue(CssTokenType::kHash, ConsumeName());
+    CssToken token = WithValue(CssTokenType::kHash, ConsumeCssName(input_));
     token.hash_type = type;
     return token;
   }
@@ -409,7 +477,7 @@ CssToken CssTokenizer::ConsumeNumericToken() {
   CssToken token = ConsumeNumber();
   if (NextCharsAreIdentifier()) {
     token.type = CssTokenType::kDimension;
-    token.value = ConsumeName();
+    token.value = ConsumeCssName(input_);
     token.unit = CssUnitFromName(token.value);
   } else if (ConsumeIfNext('%')) {
     token.type = CssTokenType::kPercentage;
@@ -420,7 +488,7 @@ CssToken CssTokenizer::ConsumeNumericToken() {
 
 // https://drafts.csswg.org/css-syntax/#consume-ident-like-token
 CssToken CssTokenizer::ConsumeIdentLikeToken() {
-  std::u16string name = ConsumeName();
+  std::u16string name = ConsumeCssName(input_);
   if (ConsumeIfNext('(')) {
     if (name.size() == 3 && (name[0] | 0x20) == 'u' &&
         (name[1] | 0x20) == 'r' && (name[2] | 0x20) == 'l') {
@@ -477,9 +545,9 @@ CssToken CssTokenizer::ConsumeStringTokenUntil(char16_t ending_code_point) {
       }
       if (IsCssNewLine(input_.PeekWithoutReplacement(0))) {
         // This handles \r\n too.
-        ConsumeSingleWhitespaceIfNext();
+        ConsumeSingleWhitespaceIfNext(input_);
       } else {
-        AppendCodePoint(ConsumeEscape(), output);
+        AppendCodePoint(ConsumeCssEscape(input_), output);
       }
     } else {
       output.push_back(cc);
@@ -524,7 +592,7 @@ CssToken CssTokenizer::ConsumeUrlToken() {
     }
     if (cc == '\\') {
       if (TwoCharsAreValidEscape(cc, input_.PeekWithoutReplacement(0))) {
-        AppendCodePoint(ConsumeEscape(), result);
+        AppendCodePoint(ConsumeCssEscape(input_), result);
         continue;
       }
       break;
@@ -543,18 +611,8 @@ void CssTokenizer::ConsumeBadUrlRemnants() {
       return;
     }
     if (TwoCharsAreValidEscape(cc, input_.PeekWithoutReplacement(0))) {
-      ConsumeEscape();
+      ConsumeCssEscape(input_);
     }
-  }
-}
-
-void CssTokenizer::ConsumeSingleWhitespaceIfNext() {
-  // \r\n and HTML's spaces, since nothing preprocessed them.
-  const char16_t next = input_.PeekWithoutReplacement(0);
-  if (next == '\r' && input_.PeekWithoutReplacement(1) == '\n') {
-    input_.Advance(2);
-  } else if (IsHtmlSpace(next)) {
-    input_.Advance();
   }
 }
 
@@ -575,50 +633,6 @@ void CssTokenizer::ConsumeUntilCommentEndFound() {
   }
 }
 
-// http://www.w3.org/TR/css3-syntax/#consume-a-name
-std::u16string CssTokenizer::ConsumeName() {
-  std::u16string result;
-  while (true) {
-    const char16_t cc = input_.NextInputChar();
-    if (IsNameCodePoint(cc)) {
-      input_.Advance();
-      result.push_back(cc);
-    } else if (TwoCharsAreValidEscape(cc, input_.PeekWithoutReplacement(1))) {
-      input_.Advance();
-      AppendCodePoint(ConsumeEscape(), result);
-    } else {
-      return result;
-    }
-  }
-}
-
-// https://drafts.csswg.org/css-syntax/#consume-an-escaped-code-point
-char32_t CssTokenizer::ConsumeEscape() {
-  char16_t cc = input_.NextInputChar();
-  input_.Advance();
-  if (IsAsciiHexDigit(cc)) {
-    size_t consumed_hex_digits = 1;
-    uint32_t code_point = HexValue(cc);
-    while (consumed_hex_digits < 6 &&
-           IsAsciiHexDigit(input_.PeekWithoutReplacement(0))) {
-      cc = input_.NextInputChar();
-      input_.Advance();
-      code_point = code_point * 16 + HexValue(cc);
-      ++consumed_hex_digits;
-    }
-    ConsumeSingleWhitespaceIfNext();
-    if (code_point == 0 || (code_point >= 0xD800 && code_point <= 0xDFFF) ||
-        code_point > 0x10FFFF) {
-      return kCssReplacementCharacter;
-    }
-    return code_point;
-  }
-  if (cc == kCssEndOfFileMarker) {
-    return kCssReplacementCharacter;
-  }
-  return cc;
-}
-
 // http://www.w3.org/TR/css3-syntax/#starts-with-a-number
 bool CssTokenizer::NextCharsAreNumber(char16_t first) const {
   const char16_t second = input_.PeekWithoutReplacement(0);
@@ -635,25 +649,12 @@ bool CssTokenizer::NextCharsAreNumber(char16_t first) const {
   return false;
 }
 
-// https://drafts.csswg.org/css-syntax/#would-start-an-identifier
-bool CssTokenizer::NextCharsAreIdentifier(char16_t first) const {
-  const char16_t second = input_.NextInputChar();
-  if (IsNameStartCodePoint(first) || TwoCharsAreValidEscape(first, second)) {
-    return true;
-  }
-  if (first == '-') {
-    return IsNameStartCodePoint(second) || second == '-' ||
-           TwoCharsAreValidEscape(second, input_.PeekWithoutReplacement(1));
-  }
-  return false;
-}
-
 bool CssTokenizer::NextCharsAreIdentifier() {
   if (input_.AtEnd()) {
     return false;
   }
   const char16_t first = Consume();
-  const bool are_identifier = NextCharsAreIdentifier(first);
+  const bool are_identifier = NextCssCharsAreIdentifier(first, input_);
   Reconsume();
   return are_identifier;
 }

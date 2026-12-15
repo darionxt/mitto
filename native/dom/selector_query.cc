@@ -68,7 +68,7 @@ std::optional<SelectorQuery> SelectorQuery::Parse(
   context.html_document = document.IsHTMLDocument();
   context.quirks_mode = document.InQuirksMode();
   context.features = FeaturesOfPage();
-  std::unique_ptr<CssSelectorList> list =
+  scoped_refptr<CssSelectorList> list =
       ParseCssSelectorList(selectors, context);
   if (!list) {
     exception_state.ThrowDOMException(
@@ -83,7 +83,7 @@ std::optional<SelectorQuery> SelectorQuery::Parse(
   return SelectorQuery(std::move(list));
 }
 
-SelectorQuery::SelectorQuery(std::unique_ptr<CssSelectorList> list)
+SelectorQuery::SelectorQuery(scoped_refptr<const CssSelectorList> list)
     : list_(std::move(list)) {}
 
 SelectorQuery::SelectorQuery(SelectorQuery&&) = default;

@@ -48,16 +48,8 @@
 
 namespace mitto {
 
-namespace bindings {
-class RuntimeFeatureSet;
-}  // namespace bindings
-
 class Document;
 class Window;
-
-// Which media features parse, as the Page's runtime-enabled features say.
-MediaQueryFeatures MediaQueryFeaturesFor(
-    const bindings::RuntimeFeatureSet& features);
 
 // What the media features of a window read, from the Page's start: its
 // Machine's display, scale, viewport and settings. The fonts that ex, ch, ic,

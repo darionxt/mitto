@@ -6,6 +6,7 @@
 
 #include <algorithm>
 
+#include "base/notreached.h"
 #include "base/strings/string_util.h"
 #include "mitto/css/css_name_lookup.h"
 
@@ -104,6 +105,20 @@ CssAtRuleId CssAtRuleIdFromName(std::u16string_view name,
     }
   }
   return CssAtRuleId::kInvalid;
+}
+
+std::string_view CssAtRuleIdToString(CssAtRuleId id) {
+  for (const AtRuleEntry& entry : kAtRuleEntries) {
+    if (entry.id == id) {
+      return entry.name;
+    }
+  }
+  for (const FlaggedAtRuleEntry& entry : kFlaggedAtRuleEntries) {
+    if (entry.id == id) {
+      return entry.name;
+    }
+  }
+  NOTREACHED();
 }
 
 }  // namespace mitto

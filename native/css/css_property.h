@@ -144,6 +144,9 @@ struct CssPropertyNameEntry {
 base::span<const CssProperty> CssPropertyTable();
 // Those with a name of their own, in the order of the names.
 base::span<const CssPropertyNameEntry> CssPropertyNames();
+// The descriptors of at-rules, such as src, in the order of the names, each
+// with the property of its name, whether or not a page has that.
+base::span<const CssPropertyNameEntry> CssDescriptorNames();
 // The properties that getComputedStyle() lists, in its order. Each is there
 // only if the features expose it.
 base::span<const CssPropertyId> ComputableCssProperties();
@@ -166,6 +169,11 @@ CssPropertyId UnresolvedCssPropertyId(
 CssPropertyId CssPropertyIdFromName(
     std::u16string_view name,
     const bindings::RuntimeFeatureSet& features);
+
+// The property that stands for the descriptor that `name` names in any case, as
+// Blink keeps descriptors, kVariable for the name of a custom property, or
+// kInvalid if no at-rule has a descriptor of the name.
+CssPropertyId CssDescriptorIdFromName(std::u16string_view name);
 
 // The name of a property or of a custom property.
 class CssPropertyName {

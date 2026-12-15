@@ -460,7 +460,7 @@ float HTMLImageElement::SourceSize(Element& element) {
   }
   MediaValues values = MediaValuesFor(*window);
   values.strict_mode = !GetDocument().InQuirksMode();
-  const MediaQueryFeatures features = MediaQueryFeaturesFor(
+  const MediaQueryFeatures features = MediaQueryFeatures::From(
       bindings::PerIsolateData::From(v8::Isolate::GetCurrent())->features());
   SizesAutoContext auto_context;
   auto_context.allows_auto_sizes = AllowAutoSizes();

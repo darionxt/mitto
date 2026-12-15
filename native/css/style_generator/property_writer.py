@@ -173,6 +173,18 @@ def _header(model: StyleModel) -> str:
     return frame_header("MITTO_CSS_CSS_PROPERTY_ID_H_", ["<stddef.h>", "<stdint.h>"], body[:-1])
 
 
+def _descriptors(model: StyleModel) -> Lines:
+    """The entry of each descriptor of an at-rule, and of its other name, with the property of the same name."""
+    properties = {property_.name.original: property_ for property_ in model.properties.properties_including_aliases}
+    entries: dict[str, str] = {}
+    for descriptor in model.at_rule_descriptors:
+        if descriptor.name not in properties:
+            raise UnhandledError(f"descriptor {descriptor.name}: css_properties.json5 has no property of the name")
+        for name in filter(None, (descriptor.name, descriptor.alias)):
+            entries[name] = property_id(properties[descriptor.name])
+    return [f"    {{{string_literal(name)}, {entry}}}," for name, entry in sorted(entries.items())]
+
+
 def _source(model: StyleModel) -> str:
     properties = model.properties
     everything = sorted(properties.properties_including_aliases, key=lambda property_: property_.enum_value)
@@ -206,6 +218,7 @@ def _source(model: StyleModel) -> str:
     ]
     named = sorted(properties.gperf_properties, key=lambda property_: property_.name.original)
     body += [f"    {{{string_literal(item.name.original)}, {property_id(item)}}}," for item in named]
+    body += ["};", "", "constexpr CssPropertyNameEntry kDescriptorNames[] = {", *_descriptors(model)]
     body += ["};", "", "constexpr CssPropertyId kComputable[] = {"]
     body += [f"    {property_id(property_)}," for property_ in properties.computable]
     body += [
@@ -219,6 +232,10 @@ def _source(model: StyleModel) -> str:
         "",
         "base::span<const CssPropertyNameEntry> CssPropertyNames() {",
         "  return kNames;",
+        "}",
+        "",
+        "base::span<const CssPropertyNameEntry> CssDescriptorNames() {",
+        "  return kDescriptorNames;",
         "}",
         "",
         "base::span<const CssPropertyId> ComputableCssProperties() {",

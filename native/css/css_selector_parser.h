@@ -27,8 +27,8 @@
 // the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
 // Boston, MA 02110-1301, USA.
 //
-// The selector parser, as Blink's CSSSelectorParser parses a selector list
-// that querySelector(), matches() and closest() take:
+// The selector parser, as Blink's CSSSelectorParser parses the selector list of
+// a style rule, and the one that querySelector(), matches() and closest() take:
 // https://drafts.csswg.org/selectors/#parse-selector
 //
 // It reads the tokens of CSS Syntax's tokenizer through a CssTokenStream, as
@@ -36,9 +36,8 @@
 // the pseudo-classes and pseudo-elements of Blink's tables that the
 // runtime-enabled features it is given allow, forgiving lists in :is() and
 // :where(), relative selectors in :has(), and Blink's limits on what may
-// follow a pseudo-element. There is no style sheet, so no namespace prefix
-// but "*" and the empty one resolves, and nothing is nested: & matches as
-// :scope does.
+// follow a pseudo-element. The namespace prefixes are those of the style sheet
+// that the context names, and without one only "*" and the empty one resolve.
 //
 // Upstream: third_party/blink/renderer/core/css/parser/css_selector_parser.cc
 // Upstream: third_party/blink/renderer/core/css/css_selector.cc
@@ -47,10 +46,13 @@
 #ifndef MITTO_CSS_CSS_SELECTOR_PARSER_H_
 #define MITTO_CSS_CSS_SELECTOR_PARSER_H_
 
-#include <memory>
 #include <string_view>
 
+#include "base/memory/raw_ptr.h"
+#include "base/memory/scoped_refptr.h"
 #include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/css/css_namespaces.h"
+#include "mitto/css/css_nesting_type.h"
 #include "mitto/css/css_parser_context.h"
 #include "mitto/css/css_selector.h"
 #include "mitto/css/css_token_stream.h"
@@ -88,6 +90,8 @@ struct CssSelectorFeatures {
   bool pseudo_elements_hoverable = false;  // PseudoElementsHoverable
   bool route_matching = false;             // RouteMatching
   bool revert_rule = true;                 // CSSRevertRule
+  // SerializeInvalidSelectorsInForgivingSelectorList
+  bool serialize_invalid_selectors = false;
 
   static CssSelectorFeatures From(const bindings::RuntimeFeatureSet& features);
 };
@@ -100,15 +104,37 @@ struct CssSelectorParserContext {
   bool html_document = true;
   // IDs and classes are put in lower case in a document in quirks mode.
   bool quirks_mode = false;
+  // A user agent style sheet may use internal pseudo-classes and
+  // pseudo-elements, and put any simple selector after a pseudo-element.
+  bool ua_sheet = false;
   CssSelectorFeatures features;
+  // What the style sheet's @namespace rules declare, or null without a sheet.
+  raw_ptr<const CssNamespaces> namespaces = nullptr;
 
   static CssSelectorParserContext From(const CssParserContext& context);
 };
 
-// Parses `text` as a selector list, or returns null if it is not one.
-std::unique_ptr<CssSelectorList> ParseCssSelectorList(
+// Parses `text` as a selector list, or returns null if it is not one. In a
+// rule nested in another, `nesting_type` says in which kind of rule, and
+// `parent` has the selectors of the closest style rule around it, if any. A
+// selector there is relative to the rule around it if it does not say where
+// its & is.
+scoped_refptr<CssSelectorList> ParseCssSelectorList(
     std::u16string_view text,
-    const CssSelectorParserContext& context);
+    const CssSelectorParserContext& context,
+    CssNestingType nesting_type = CssNestingType::kNone,
+    scoped_refptr<const CssSelectorList> parent = nullptr);
+
+// Consumes the selector list before the block of a style rule. Returns null
+// for one that does not parse, with the stream at the next top-level "{" or
+// comma, or, with `semicolon_aborts_nested_selector` in a nested rule, at the
+// next semicolon if that comes first.
+scoped_refptr<CssSelectorList> ConsumeCssSelectorList(
+    CssTokenStream& stream,
+    const CssSelectorParserContext& context,
+    CssNestingType nesting_type,
+    scoped_refptr<const CssSelectorList> parent,
+    bool semicolon_aborts_nested_selector);
 
 // Whether the rest of `stream` is one complex selector that CSS.supports()
 // says is there, which no list that drops its unknown selectors and no

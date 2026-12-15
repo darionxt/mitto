@@ -43,12 +43,18 @@
 
 namespace mitto {
 
-// What holds the declarations, as far as it limits what they may be.
+// What holds the declarations, which decides what they may be.
 enum class CssDeclarationHolder {
-  // A style rule, a style attribute, or any rule that takes every property.
+  // A style rule or a style attribute.
   kStyle,
   kKeyframe,
   kPositionTry,
+  // These two take no custom property.
+  kPage,
+  kPageMargin,
+  // These take descriptors, and no property.
+  kFontFace,
+  kProperty,
 };
 
 class CssPropertyParser {

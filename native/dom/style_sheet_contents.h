@@ -19,11 +19,12 @@
 // the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
 // Boston, MA 02110-1301, USA.
 //
-// What a Page keeps of a style sheet until M9 applies style: its @import
-// rules, each fetched through the document's ResourceFetcher with the sheet's
-// URL as referrer, as Blink's StyleRuleImport fetches one, and its imported
-// sheets, which import in turn. A sheet is loading until each of its imports
-// has loaded, and its owner, a link or a style element, hears of it then.
+// The contents of a style sheet: its rules, as the parser in native/css gives
+// them, and its imports, each fetched through the document's ResourceFetcher
+// with the sheet's URL as referrer, as Blink's StyleRuleImport fetches one,
+// with their own sheets, which import in turn. A sheet is loading until each of
+// its imports has loaded, and its owner, a link or a style element, hears of it
+// then.
 //
 // Upstream: third_party/blink/renderer/core/css/style_sheet_contents.cc
 // Upstream: third_party/blink/renderer/core/css/style_rule_import.cc
@@ -31,9 +32,13 @@
 #ifndef MITTO_DOM_STYLE_SHEET_CONTENTS_H_
 #define MITTO_DOM_STYLE_SHEET_CONTENTS_H_
 
+#include <memory>
 #include <string>
 #include <string_view>
 
+#include "base/memory/scoped_refptr.h"
+#include "mitto/css/style_rule.h"
+#include "mitto/css/style_sheet_rules.h"
 #include "mitto/dom/fetcher.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/resource.h"
@@ -45,7 +50,7 @@
 namespace mitto {
 
 class Document;
-class StyleRuleImport;
+class StyleSheetImport;
 
 // What owns a top-level sheet: a link's or a style element's.
 class StyleSheetOwner : public cppgc::GarbageCollectedMixin {
@@ -80,7 +85,7 @@ class StyleSheetContents final
                      StyleSheetReferrer referrer,
                      std::string charset,
                      StyleSheetOwner* owner,
-                     StyleRuleImport* owner_rule);
+                     StyleSheetImport* owner_rule);
   StyleSheetContents(const StyleSheetContents&) = delete;
   StyleSheetContents& operator=(const StyleSheetContents&) = delete;
   ~StyleSheetContents();
@@ -93,6 +98,8 @@ class StyleSheetContents final
   Document* GetDocument() const { return document_.Get(); }
   const StyleSheetReferrer& Referrer() const { return referrer_; }
   const std::string& Charset() const { return charset_; }
+  // Null until its text is parsed, and for a sheet whose document has gone.
+  const StyleSheetRules* Rules() const { return rules_.get(); }
 
   // ParseAuthorStyleSheet(): reads the sheet's text and fetches its imports.
   void ParseAuthorStyleSheet(std::u16string_view text);
@@ -122,19 +129,22 @@ class StyleSheetContents final
   const StyleSheetReferrer referrer_;
   const std::string charset_;
   cppgc::WeakMember<StyleSheetOwner> owner_;
-  cppgc::WeakMember<StyleRuleImport> owner_rule_;
-  HeapVector<StyleRuleImport> imports_;
+  cppgc::WeakMember<StyleSheetImport> owner_rule_;
+  std::unique_ptr<const StyleSheetRules> rules_;
+  HeapVector<StyleSheetImport> imports_;
   bool did_load_error_occur_ = false;
   bool render_blocking_ = false;
   bool origin_clean_ = true;
 };
 
-// An @import rule, and the sheet that it fetched.
-class StyleRuleImport final : public cppgc::GarbageCollected<StyleRuleImport>,
-                              public ResourceClient {
+// The fetch of an @import rule, and the sheet that came of it, which Blink's
+// StyleRuleImport itself holds.
+class StyleSheetImport final : public cppgc::GarbageCollected<StyleSheetImport>,
+                               public ResourceClient {
  public:
-  StyleRuleImport(StyleSheetContents& parent, std::u16string href);
-  ~StyleRuleImport();
+  StyleSheetImport(StyleSheetContents& parent,
+                   scoped_refptr<const StyleRuleImport> rule);
+  ~StyleSheetImport();
 
   void Trace(cppgc::Visitor* visitor) const override;
 
@@ -154,7 +164,7 @@ class StyleRuleImport final : public cppgc::GarbageCollected<StyleRuleImport>,
   void FailBlockedRequest();
 
   cppgc::WeakMember<StyleSheetContents> parent_;
-  const std::u16string href_;
+  const scoped_refptr<const StyleRuleImport> rule_;
   cppgc::Member<Resource> resource_;
   cppgc::Member<StyleSheetContents> style_sheet_;
   bool loading_ = false;

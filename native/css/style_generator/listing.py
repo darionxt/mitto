@@ -84,7 +84,7 @@ def _lines(model: StyleModel) -> list[str]:
     lines += [keyword.name + (f": {keyword.mode}" if keyword.mode else "") for keyword in model.value_keywords]
     lines.append("# Descriptors of at-rules")
     lines += [
-        descriptor.name + (f": alias of {descriptor.alias}" if descriptor.alias else "")
+        descriptor.name + (f": also {descriptor.alias}" if descriptor.alias else "")
         for descriptor in model.at_rule_descriptors
     ]
     lines.append("# Media features")

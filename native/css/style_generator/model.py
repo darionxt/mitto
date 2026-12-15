@@ -63,7 +63,7 @@ class AtRuleDescriptor:
 
     Attributes:
         name: the descriptor.
-        alias: the descriptor that it is another name for, or "" for none.
+        alias: another name for it, such as "font-width" for "font-stretch", or "" for none.
     """
 
     name: str

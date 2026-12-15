@@ -27,19 +27,24 @@
 
 #include "base/containers/span.h"
 #include "base/strings/utf_string_conversions.h"
+#include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/script_wrappable.h"
-#include "mitto/css/css_selector_parser.h"
-#include "mitto/css/style_sheet_imports.h"
+#include "mitto/css/css_parser_context.h"
+#include "mitto/css/css_parser_mode.h"
+#include "mitto/css/css_url_data.h"
+#include "mitto/css/css_value_id.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/fetcher.h"
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/resource_fetcher.h"
+#include "mitto/dom/subresource_integrity.h"
 #include "mitto/dom/window.h"
 #include "mitto/encoding/content_type.h"
 #include "mitto/encoding/text_encoding_registry.h"
 #include "mitto/encoding/text_resource_decoder.h"
 #include "mitto/encoding/url_with_encoding.h"
 #include "mitto/header_rules.h"
+#include "v8/include/v8-isolate.h"
 
 namespace mitto {
 namespace {
@@ -50,6 +55,31 @@ bool EqualIgnoringFragment(const GURL& a, const GURL& b) {
   no_fragment.ClearRef();
   return a.is_valid() && b.is_valid() &&
          a.ReplaceComponents(no_fragment) == b.ReplaceComponents(no_fragment);
+}
+
+// What the modifiers of an import's url() say of its fetch, the referrer policy
+// over the one that `params` has.
+void ApplyModifiers(const CssUrlRequestModifiers& modifiers,
+                    FetchParameters& params) {
+  if (modifiers.referrer_policy) {
+    params.referrer_policy = FetchReferrerPolicyFromString(
+        base::ASCIIToUTF16(CssValueName(*modifiers.referrer_policy)));
+  }
+  switch (modifiers.cross_origin) {
+    case CssUrlRequestModifiers::CrossOrigin::kNotSet:
+      break;
+    case CssUrlRequestModifiers::CrossOrigin::kAnonymous:
+      params.mode = FetchMode::kCors;
+      params.credentials = FetchCredentialsMode::kSameOrigin;
+      break;
+    case CssUrlRequestModifiers::CrossOrigin::kUseCredentials:
+      params.mode = FetchMode::kCors;
+      params.credentials = FetchCredentialsMode::kInclude;
+      break;
+  }
+  if (modifiers.integrity) {
+    params.integrity = ParseIntegrityAttribute(*modifiers.integrity, nullptr);
+  }
 }
 
 }  // namespace
@@ -108,7 +138,7 @@ StyleSheetContents::StyleSheetContents(Document& document,
                                        StyleSheetReferrer referrer,
                                        std::string charset,
                                        StyleSheetOwner* owner,
-                                       StyleRuleImport* owner_rule)
+                                       StyleSheetImport* owner_rule)
     : document_(&document),
       base_url_(std::move(base_url)),
       original_url_(std::move(original_url)),
@@ -127,7 +157,7 @@ void StyleSheetContents::Trace(cppgc::Visitor* visitor) const {
 }
 
 StyleSheetContents* StyleSheetContents::ParentStyleSheet() const {
-  const StyleRuleImport* const rule = owner_rule_.Get();
+  const StyleSheetImport* const rule = owner_rule_.Get();
   return rule ? rule->ParentStyleSheet() : nullptr;
 }
 
@@ -136,22 +166,33 @@ void StyleSheetContents::ParseAuthorStyleSheet(std::u16string_view text) {
   if (!document) {
     return;
   }
-  CssSelectorParserContext context;
-  context.html_document = document->IsHTMLDocument();
-  context.quirks_mode = document->InQuirksMode();
-  for (StyleSheetImport& import : FindStyleSheetImports(text, context)) {
-    imports_.push_back(bindings::MakeGarbageCollected<StyleRuleImport>(
-        *this, std::move(import.url)));
+  const Window* const window = document->DefaultView();
+  CssParserContext::Options options;
+  options.features =
+      bindings::PerIsolateData::From(v8::Isolate::GetCurrent())->features();
+  options.mode = document->InQuirksMode() ? CssParserMode::kHtmlQuirksMode
+                                          : CssParserMode::kHtmlStandardMode;
+  options.base_url = base_url_.is_valid() ? base_url_ : document->BaseUrl();
+  options.encoding = charset_;
+  options.origin_clean = origin_clean_;
+  options.is_html_document = document->IsHTMLDocument();
+  options.is_secure_context = window && window->IsSecureContext();
+  rules_ = ParseStyleSheet(
+      text, base::MakeRefCounted<CssParserContext>(std::move(options)));
+  for (const scoped_refptr<const StyleRuleImport>& rule :
+       rules_->import_rules) {
+    imports_.push_back(
+        bindings::MakeGarbageCollected<StyleSheetImport>(*this, rule));
   }
   // Each fetch starts once the sheet holds every rule, as Blink requests an
   // import as its rule is set in the sheet, in order.
-  for (StyleRuleImport* import : imports_.ToVector()) {
+  for (StyleSheetImport* import : imports_.ToVector()) {
     import->RequestStyleSheet();
   }
 }
 
 bool StyleSheetContents::IsLoading() const {
-  for (const StyleRuleImport* import : imports_.ToVector()) {
+  for (const StyleSheetImport* import : imports_.ToVector()) {
     if (import->IsLoading()) {
       return true;
     }
@@ -172,29 +213,29 @@ void StyleSheetContents::CheckLoaded() {
   }
 }
 
-StyleRuleImport::StyleRuleImport(StyleSheetContents& parent,
-                                 std::u16string href)
-    : parent_(&parent), href_(std::move(href)) {}
+StyleSheetImport::StyleSheetImport(StyleSheetContents& parent,
+                                   scoped_refptr<const StyleRuleImport> rule)
+    : parent_(&parent), rule_(std::move(rule)) {}
 
-StyleRuleImport::~StyleRuleImport() = default;
+StyleSheetImport::~StyleSheetImport() = default;
 
-void StyleRuleImport::Trace(cppgc::Visitor* visitor) const {
+void StyleSheetImport::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(parent_);
   visitor->Trace(resource_);
   visitor->Trace(style_sheet_);
 }
 
-bool StyleRuleImport::IsLoading() const {
+bool StyleSheetImport::IsLoading() const {
   return loading_ || (style_sheet_ && style_sheet_->IsLoading());
 }
 
-void StyleRuleImport::RequestStyleSheet() {
+void StyleSheetImport::RequestStyleSheet() {
   StyleSheetContents* const parent = parent_.Get();
   Document* const document = parent ? parent->GetDocument() : nullptr;
   if (!document) {
     return;
   }
-  const std::u16string_view href = StripHTMLSpaces(href_);
+  const std::u16string_view href = StripHTMLSpaces(rule_->Href());
   const GURL url = parent->BaseUrl().is_valid()
                        ? parent->BaseUrl().Resolve(href)
                        : document->CompleteUrl(href);
@@ -252,6 +293,7 @@ void StyleRuleImport::RequestStyleSheet() {
   // StyleRuleImport::RequestStyleSheet().
   params.initiator_name = u"css";
   params.from_origin_dirty_style_sheet = !parent->IsOriginClean();
+  ApplyModifiers(rule_->Modifiers(), params);
   Resource* const resource = document->Fetcher().RequestResource(params);
   if (!resource) {
     // A document of no window, whose null fetch context Blink gives it.
@@ -263,7 +305,7 @@ void StyleRuleImport::RequestStyleSheet() {
   resource->AddClient(this);
 }
 
-void StyleRuleImport::FailBlockedRequest() {
+void StyleSheetImport::FailBlockedRequest() {
   // StyleSheetContents::NotifyLoadedSheet() of a resource with an error.
   if (StyleSheetContents* const parent = parent_.Get()) {
     parent->SetLoadErrorOccurred();
@@ -271,7 +313,7 @@ void StyleRuleImport::FailBlockedRequest() {
   }
 }
 
-void StyleRuleImport::NotifyFinished(Resource& resource) {
+void StyleSheetImport::NotifyFinished(Resource& resource) {
   if (&resource != resource_.Get() || !loading_) {
     return;
   }

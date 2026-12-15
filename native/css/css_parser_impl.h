@@ -3,8 +3,12 @@
 // found in the LICENSE file of Chromium's source tree.
 //
 // The parser of what style sheets and style attributes are made of, as Blink's
-// CSSParserImpl: the declarations of a block. css_parser.h has the functions
-// that others call.
+// CSSParserImpl: rules, and the declarations of a block. css_parser.h and
+// style_sheet_rules.h have the functions that others call.
+//
+// Known Gaps: the blocks of @container, @counter-style, @font-feature-values,
+// @font-palette-values, @function, @position-try, @scope and @view-transition,
+// and whether the initial value of an @property fits a syntax other than "*".
 //
 // Upstream: third_party/blink/renderer/core/css/parser/css_parser_impl.h
 // Upstream: third_party/blink/renderer/core/css/parser/css_parser_impl.cc
@@ -12,33 +16,107 @@
 #ifndef MITTO_CSS_CSS_PARSER_IMPL_H_
 #define MITTO_CSS_CSS_PARSER_IMPL_H_
 
+#include <stddef.h>
+
+#include <optional>
 #include <string_view>
 #include <vector>
 
+#include "base/functional/function_ref.h"
+#include "base/memory/raw_ptr.h"
 #include "base/memory/scoped_refptr.h"
+#include "mitto/css/allowed_rules.h"
+#include "mitto/css/css_at_rule_id.h"
+#include "mitto/css/css_namespaces.h"
+#include "mitto/css/css_nesting_type.h"
 #include "mitto/css/css_parser_context.h"
+#include "mitto/css/css_parser_mode.h"
 #include "mitto/css/css_property_id.h"
 #include "mitto/css/css_property_parser.h"
 #include "mitto/css/css_property_value.h"
 #include "mitto/css/css_property_value_set.h"
+#include "mitto/css/css_selector.h"
+#include "mitto/css/css_selector_parser.h"
 #include "mitto/css/css_token_stream.h"
+#include "mitto/css/style_rule.h"
 
 namespace mitto {
 
 class CssParserImpl {
  public:
-  explicit CssParserImpl(scoped_refptr<const CssParserContext> context);
+  // The rules of a group rule such as @media that is nested in no style rule.
+  static constexpr AllowedRules kRegularRules =
+      AllowedRules(CssQualifiedRuleType::kStyle) |
+      AllowedRules{
+          CssAtRuleId::kViewTransition,
+          CssAtRuleId::kFontFace,
+          CssAtRuleId::kFontPaletteValues,
+          CssAtRuleId::kKeyframes,
+          CssAtRuleId::kLayer,
+          CssAtRuleId::kMedia,
+          CssAtRuleId::kPage,
+          CssAtRuleId::kPositionTry,
+          CssAtRuleId::kProperty,
+          CssAtRuleId::kLocation,
+          CssAtRuleId::kNavigation,
+          CssAtRuleId::kContainer,
+          CssAtRuleId::kCounterStyle,
+          CssAtRuleId::kScope,
+          CssAtRuleId::kStartingStyle,
+          CssAtRuleId::kSupports,
+          CssAtRuleId::kWebkitKeyframes,
+          CssAtRuleId::kFontFeatureValues,
+          CssAtRuleId::kFunction,
+          CssAtRuleId::kMixin,
+          CssAtRuleId::kCustomMedia,
+      };
+  static constexpr AllowedRules kTopLevelRules =
+      kRegularRules | AllowedRules{CssAtRuleId::kCharset, CssAtRuleId::kImport,
+                                   CssAtRuleId::kNamespace};
+  static constexpr AllowedRules kKeyframeRules =
+      AllowedRules(CssQualifiedRuleType::kKeyframe);
+  static constexpr AllowedRules kPageMarginRules = {
+      CssAtRuleId::kTopLeftCorner,  CssAtRuleId::kTopLeft,
+      CssAtRuleId::kTopCenter,      CssAtRuleId::kTopRight,
+      CssAtRuleId::kTopRightCorner, CssAtRuleId::kBottomLeftCorner,
+      CssAtRuleId::kBottomLeft,     CssAtRuleId::kBottomCenter,
+      CssAtRuleId::kBottomRight,    CssAtRuleId::kBottomRightCorner,
+      CssAtRuleId::kLeftTop,        CssAtRuleId::kLeftMiddle,
+      CssAtRuleId::kLeftBottom,     CssAtRuleId::kRightTop,
+      CssAtRuleId::kRightMiddle,    CssAtRuleId::kRightBottom,
+  };
+  // Those that nest in a style rule:
+  // https://drafts.csswg.org/css-nesting/#nested-group-rules
+  static constexpr AllowedRules kNestedGroupRules = {
+      CssAtRuleId::kMedia,         CssAtRuleId::kSupports,
+      CssAtRuleId::kContainer,     CssAtRuleId::kNavigation,
+      CssAtRuleId::kLayer,         CssAtRuleId::kScope,
+      CssAtRuleId::kStartingStyle, CssAtRuleId::kViewTransition,
+      CssAtRuleId::kApplyMixin,
+  };
+
+  // `namespaces`, which the selectors resolve their prefixes with, must outlive
+  // the parser, and may grow while it parses.
+  explicit CssParserImpl(scoped_refptr<const CssParserContext> context,
+                         const CssNamespaces* namespaces = nullptr);
   CssParserImpl(const CssParserImpl&) = delete;
   CssParserImpl& operator=(const CssParserImpl&) = delete;
   ~CssParserImpl();
 
   const CssParserContext& context() const { return *context_; }
+  const CssSelectorParserContext& SelectorContext();
 
-  // Consumes the declarations of a block, up to the stream's end:
-  // https://drafts.csswg.org/css-syntax/#consume-block-contents
-  // Rules in it are dropped, as where nothing nests.
-  void ConsumeBlockContents(CssTokenStream& stream,
-                            CssDeclarationHolder holder);
+  // Consumes rules up to the stream's end, and calls `callback` with each:
+  // https://drafts.csswg.org/css-syntax/#consume-stylesheet-contents
+  // With kTopLevelRules, `<!--` and `-->` are skipped.
+  void ConsumeRuleList(
+      CssTokenStream& stream,
+      AllowedRules allowed_rules,
+      base::FunctionRef<void(scoped_refptr<const StyleRuleBase>)> callback);
+  // Consumes the declarations of a block that holds no rules, up to the
+  // stream's end. Rules in it are dropped.
+  void ConsumeDeclarationList(CssTokenStream& stream,
+                              CssDeclarationHolder holder);
   // Consumes the value of `unresolved_property`, which is no custom property.
   void ConsumeDeclarationValue(CssTokenStream& stream,
                                CssPropertyId unresolved_property,
@@ -60,9 +138,100 @@ class CssParserImpl {
   }
   // What they parsed as a set in the context's mode, with the important
   // declarations last and only the last of each property's.
-  scoped_refptr<const CssPropertyValueSet> TakePropertyValueSet();
+  scoped_refptr<const CssPropertyValueSet> TakePropertyValueSet() {
+    return TakePropertyValueSet(context_->mode());
+  }
 
  private:
+  // What a rule stands in: the kind of rule, and the selectors of the closest
+  // style rule around it, if any.
+  struct Nesting {
+    CssNestingType type = CssNestingType::kNone;
+    scoped_refptr<const CssSelectorList> parent;
+  };
+
+  // Consumes the declarations and rules of a block, up to the stream's end:
+  // https://drafts.csswg.org/css-syntax/#consume-block-contents
+  //
+  // The declarations before the first rule are left in ParsedProperties(), or,
+  // with `wraps_leading_declarations`, become a rule themselves, as those after
+  // a rule do. `nesting` is what the block's rules stand in. Without
+  // `child_rules`, they are dropped.
+  void ConsumeBlockContents(CssTokenStream& stream,
+                            CssDeclarationHolder holder,
+                            const Nesting& nesting,
+                            bool wraps_leading_declarations,
+                            StyleRuleList* child_rules);
+  // Consumes the block of a group rule such as @media, where in a style rule
+  // declarations may stand too.
+  StyleRuleList ConsumeGroupRuleContents(CssTokenStream& stream,
+                                         const Nesting& nesting);
+  // Makes a rule of the parsed declarations from `start` on, if there are any.
+  void EmitNestedDeclarations(size_t start,
+                              const Nesting& nesting,
+                              StyleRuleList& child_rules);
+
+  // Each of the functions below consumes the whole rule, and returns null if it
+  // is an error. Those for at-rules start after the at-keyword, and those that
+  // take no `nesting` are for rules that do not nest.
+  scoped_refptr<const StyleRuleBase> ConsumeAtRule(CssTokenStream& stream,
+                                                   CssAtRuleId id,
+                                                   AllowedRules allowed_rules,
+                                                   const Nesting& nesting);
+  scoped_refptr<const StyleRuleBase> ConsumeQualifiedRule(
+      CssTokenStream& stream,
+      AllowedRules allowed_rules);
+  // Consumes a rule in a block, an at-rule if `id` is one. Keeps the parsed
+  // declarations that are the block's.
+  scoped_refptr<const StyleRuleBase> ConsumeNestedRule(
+      CssTokenStream& stream,
+      std::optional<CssAtRuleId> id,
+      CssDeclarationHolder holder,
+      const Nesting& nesting,
+      bool& invalid_rule_error);
+  // `nested` says whether a semicolon ends a prelude that is no selector, and
+  // then the stream is left there. `invalid_rule_error` is set for a rule whose
+  // block was consumed and whose prelude is no selector list:
+  // https://drafts.csswg.org/css-syntax/#invalid-rule-error
+  scoped_refptr<const StyleRuleBase> ConsumeStyleRule(CssTokenStream& stream,
+                                                      const Nesting& nesting,
+                                                      bool nested,
+                                                      bool& invalid_rule_error);
+  scoped_refptr<const StyleRuleBase> ConsumeKeyframeRule(
+      CssTokenStream& stream);
+
+  scoped_refptr<const StyleRuleBase> ConsumeImportRule(CssTokenStream& stream);
+  scoped_refptr<const StyleRuleBase> ConsumeNamespaceRule(
+      CssTokenStream& stream);
+  scoped_refptr<const StyleRuleBase> ConsumeMediaRule(CssTokenStream& stream,
+                                                      const Nesting& nesting);
+  scoped_refptr<const StyleRuleBase> ConsumeSupportsRule(
+      CssTokenStream& stream,
+      const Nesting& nesting);
+  scoped_refptr<const StyleRuleBase> ConsumeStartingStyleRule(
+      CssTokenStream& stream,
+      const Nesting& nesting);
+  scoped_refptr<const StyleRuleBase> ConsumeLayerRule(CssTokenStream& stream,
+                                                      const Nesting& nesting);
+  scoped_refptr<const StyleRuleBase> ConsumeFontFaceRule(
+      CssTokenStream& stream);
+  scoped_refptr<const StyleRuleBase> ConsumeKeyframesRule(
+      CssTokenStream& stream,
+      bool is_vendor_prefixed);
+  scoped_refptr<const StyleRuleBase> ConsumePageRule(CssTokenStream& stream);
+  scoped_refptr<const StyleRuleBase> ConsumePageMarginRule(
+      CssTokenStream& stream,
+      CssAtRuleId id);
+  scoped_refptr<const StyleRuleBase> ConsumePropertyRule(
+      CssTokenStream& stream);
+  scoped_refptr<const StyleRuleBase> ConsumeUnparsedRule(
+      CssTokenStream& stream,
+      CssAtRuleId id,
+      const Nesting& nesting);
+
+  scoped_refptr<const CssPropertyValueSet> TakePropertyValueSet(
+      CssParserMode mode);
+
   // Consumes a declaration and returns whether it set anything. It leaves the
   // stream
   //
@@ -74,6 +243,9 @@ class CssParserImpl {
   bool ConsumeDeclaration(CssTokenStream& stream, CssDeclarationHolder holder);
 
   const scoped_refptr<const CssParserContext> context_;
+  const raw_ptr<const CssNamespaces> namespaces_;
+  // Made once a selector needs it.
+  std::optional<CssSelectorParserContext> selector_context_;
   std::vector<CssPropertyValue> parsed_properties_;
 };
 

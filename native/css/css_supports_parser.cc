@@ -132,8 +132,7 @@ bool CssSupportsParser::ConsumeSupportsSelectorFn(CssTokenStream& stream) {
   }
   CssTokenStream::RestoringBlockGuard guard(stream);
   stream.ConsumeWhitespace();
-  return SupportsComplexSelector(
-             stream, CssSelectorParserContext::From(parser_->context())) &&
+  return SupportsComplexSelector(stream, parser_->SelectorContext()) &&
          Release(stream, guard);
 }
 

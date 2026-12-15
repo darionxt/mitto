@@ -77,6 +77,9 @@ class CssValue : public base::RefCounted<CssValue> {
     kCustomIdent,
     kString,
     kUri,
+    kFontFamily,
+    kFontFaceSrc,
+    kUnicodeRange,
     kValuePair,
 
     // inherit, initial, unset, revert, revert-layer and revert-rule.
