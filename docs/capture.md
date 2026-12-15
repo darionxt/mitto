@@ -177,8 +177,8 @@ The runs at `style/` record what a page's style asks for, which Chrome asks for 
 | `style_font_unused` | A second face of that family, whose `unicode-range` holds no character of the page, which Chrome does not ask for. The page says so as for `style_image_not_rendered` |
 | `paint_worklet`, `paint_worklet_import`, `paint_worklet_cross_site` | `CSS.paintWorklet.addModule()` of a module of the page's origin, which imports another, and of one of another site |
 | `css_module`, `css_module_cross_site` | The CSS modules that a module script of the page imports `with {type: "css"}`, of the page's origin and of another site |
-| `priority_image_in_viewport` | An `<img>` at the top of the second page, which says no size, so that it is no small image. The server holds its answer, and Chrome's layout finds it in the viewport while its request goes on |
-| `priority_image_below` | The same image, held too, `position: absolute` and 10000 pixels down, out of the viewport |
+| `priority_image_in_viewport` | An `<img>` at the top of the second page, which says no size, so that it is no small image. The server holds its answer, and Chrome's layout finds it in the viewport while its request goes on, which raises its priority. Over HTTP/2 Chrome sends a raised priority only when the stream comes to depend on another one (`Http2PriorityDependencies::OnStreamUpdate()`), so this image comes second, depending on the one below until the raise moves it ahead. Over HTTP/3, Chrome 157 sends none at all: `QuicHttpStream::SetPriority()` only keeps the new priority |
+| `priority_image_below` | The same image, before the other in the markup, held too, `position: absolute` and 10000 pixels down, out of the viewport. Blink only ever raises an image's priority, so this one keeps its own |
 
 ### Clicks
 

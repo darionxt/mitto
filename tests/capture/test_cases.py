@@ -1086,10 +1086,11 @@ def test_only_the_images_whose_priority_layout_decides_wait_for_their_answers() 
 
     assert held == {"/case/priority-image-in-viewport", "/case/priority-image-below"}
     assert all(respond_on("https", 8443, _Head(path)).hold == 1.5 for path in held)
-    # The first is at the top of the page and the other far below, and neither says its size, so neither is small.
-    assert '<img src="/case/priority-image-in-viewport" alt="">' in page
+    # The first is far below and the other at the top of the page, and neither says its size, so neither is small. The
+    # one in the viewport comes second, so that over HTTP/2 it depends on the other until its priority rises.
     assert '<img src="/case/priority-image-below" alt="" style="position: absolute; top: 10000px">' in page
-    assert page.index("priority-image-in-viewport") < page.index("priority-image-below")
+    assert '<img src="/case/priority-image-in-viewport" alt="">' in page
+    assert page.index("priority-image-below") < page.index("priority-image-in-viewport")
 
 
 def test_each_page_of_the_clicks_waits_for_a_click_on_its_next_element() -> None:

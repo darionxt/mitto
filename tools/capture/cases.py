@@ -1780,8 +1780,10 @@ def _style_sheet(cross_site: str) -> bytes:
 """.encode()
 
 
-# An image with no size, so that it is no small one, at the top of the page, and the same far below the viewport. Each
-# answer waits, and layout finds where each is meanwhile.
+# An image with no size, so that it is no small one, far below the viewport, and the same at the top of the page. Each
+# answer waits, and layout finds where each is meanwhile. Over HTTP/2 Chrome tells a raised priority only when the
+# stream comes to depend on another, so the image below goes first: the other depends on it, which a priority above
+# them both ends.
 _STYLE_PRIORITY_SCRIPT = f"""
   const loaded = (image) => image.complete
     ? Promise.resolve()
@@ -1844,8 +1846,8 @@ def _style_responses(
         STYLE_PAINT_WORKLETS_DONE_PATH: text,
         STYLE_CSS_MODULES_DONE_PATH: text,
         STYLE_PRIORITY_PATH: _page(
-            f'<img src="{_PRIORITY_IMAGE_IN_VIEWPORT.path}" alt="">',
             f'<img src="{_PRIORITY_IMAGE_BELOW.path}" alt="" style="position: absolute; top: 10000px">',
+            f'<img src="{_PRIORITY_IMAGE_IN_VIEWPORT.path}" alt="">',
             script=_STYLE_PRIORITY_SCRIPT,
         ),
         _PRIORITY_IMAGE_IN_VIEWPORT.path: held_image,

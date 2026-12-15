@@ -10,6 +10,7 @@ import os
 import subprocess
 import tempfile
 from pathlib import Path
+from typing import cast
 
 import pytest
 
@@ -561,14 +562,23 @@ def test_chrome_asks_for_what_style_names_and_shows_but_nothing_hidden_or_unused
 def test_layout_raises_the_priority_of_the_image_it_finds_in_the_viewport_and_of_no_other(
     chrome: str, name: str
 ) -> None:
+    """Blink only ever raises an image's priority. Over HTTP/2 Chrome tells a raise when the stream's parent changes,
+    and over HTTP/3, by QuicHttpStream::SetPriority() of Chrome 157, not at all, which a later Chrome may change."""
     form = recorded(chrome, name)
     raised = request_of(form, "priority_image_in_viewport")
     kept = request_of(form, "priority_image_below")
 
-    if _PROTOCOLS[name] == "h3":
-        assert raised.get("priority_updates")
-        assert "priority_updates" not in kept
     assert "later_frames" not in kept
+    if _PROTOCOLS[name] == "h2":
+        start = raised["priority"]
+        assert isinstance(start, dict)
+        (later,) = cast(list[dict[str, Json]], raised["later_frames"])
+        assert later["type"] == "PRIORITY"
+        assert cast(int, later["weight"]) > cast(int, start["weight"])
+        assert raised["priority"] == kept["priority"]
+    elif _PROTOCOLS[name] == "h3":
+        assert "later_frames" not in raised
+        assert raised.get("priority_updates") == kept.get("priority_updates")
 
 
 @pytest.mark.parametrize("name", _CLICK_RUNS)
