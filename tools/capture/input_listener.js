@@ -33,7 +33,7 @@
   const ELEMENTS = ["target", "inner", "button", "text", "drag", "drop", "field", "edit"];
   const QUIET_MS = 2000;
   const NOTHING_MS = 15000;
-  const SETTLED_MS = 500;
+  const SETTLED_MS = 1000;
   const UNSETTLED_MS = 5000;
   const base = location.pathname;
   const before = [];
@@ -169,7 +169,7 @@
     if (posted) return;
     posted = true;
     clearTimeout(quiet);
-    post("/record", {format: 1, path: base, before, events, end: safe(state)});
+    post("/record", {format: 1, path: base, before, events, end: safe(state), window: measured()});
   }
 
   function heard() {
@@ -223,6 +223,13 @@
     return found;
   }
 
+  function measured() {
+    return {
+      devicePixelRatio, screenX, screenY, outerWidth, outerHeight, innerWidth, innerHeight,
+      screen: [screen.width, screen.height, screen.availWidth, screen.availHeight],
+    };
+  }
+
   // Chrome may still lay out its window when the page has loaded, such as for a bar above the page. So the page is ready
   // once its window has measured the same for SETTLED_MS, or after UNSETTLED_MS at most.
   function whenSettled(then) {
@@ -231,7 +238,7 @@
     let since = started;
     (function look() {
       const now = performance.now();
-      const size = [devicePixelRatio, screenX, screenY, outerWidth, outerHeight, innerWidth, innerHeight].join();
+      const size = JSON.stringify(measured());
       if (size !== last) {
         last = size;
         since = now;
@@ -245,8 +252,7 @@
     const elements = {};
     for (const id of ELEMENTS) elements[id] = safe(() => rect(document.getElementById(id).getBoundingClientRect()));
     post("/ready", {
-      devicePixelRatio, screenX, screenY, outerWidth, outerHeight, innerWidth, innerHeight,
-      screen: [screen.width, screen.height, screen.availWidth, screen.availHeight],
+      ...measured(),
       hasFocus: safe(() => document.hasFocus()), isSecureContext, elements, words: safe(words),
     });
     quiet = setTimeout(finish, NOTHING_MS);

@@ -44,6 +44,7 @@ __all__ = [
     "problems",
     "stall",
     "unusual_input_settings",
+    "window_change",
 ]
 
 WINDOW_POSITION: Final = (40, 40)
@@ -159,6 +160,15 @@ def _has_event(form: Mapping[str, RecordValue], kind: str) -> bool:
     return isinstance(events, list) and any(isinstance(event, dict) and event.get("type") == kind for event in events)
 
 
+def window_change(before: Mapping[str, RecordValue], now: RecordValue) -> str:
+    """What of the window and the display is not as the page measured it before, or nothing. Chrome may lay out a bar
+    above the page after it has loaded, which moves the viewport and makes it less high."""
+    if not isinstance(now, dict):
+        return "the page did not measure it"
+    changes = ((key, before.get(key), now.get(key)) for key in _WINDOW_KEYS)
+    return ", ".join(f"{key} {value}, was {was}" for key, was, value in changes if value != was)
+
+
 class ChromeStuckError(RuntimeError):
     """Chrome did not close, so that no other start of it can begin."""
 
@@ -184,12 +194,12 @@ class Desktop(Protocol):
 
 @dataclass(frozen=True, slots=True)
 class _Place:
-    """Where the viewport lies, from the calibration start."""
+    """Where the viewport lies, from the calibration start, and what its page said when it was ready."""
 
     origin: tuple[float, float]
     scale: float
     viewport: tuple[float, float]
-    window: tuple[RecordValue, ...]
+    ready: dict[str, RecordValue]
 
 
 class _Driver:
@@ -215,7 +225,17 @@ class _Driver:
             raise RuntimeError("Local State lost the variations seed when Chrome closed")
 
     def calibrate(self) -> _Place:
-        """Find where the viewport lies on the screen, from the moves of a start that aims by the window's size."""
+        """Find where the viewport lies on the screen, again if the window changed meanwhile, which would make every case
+        unfit after it."""
+        for attempt in range(1, _ATTEMPTS + 1):
+            found = self._calibrate()
+            if isinstance(found, _Place):
+                return found
+            logging.info("Calibration, attempt %d: %s", attempt, found)
+        raise RuntimeError("Chrome's window did not keep its size and place in any calibration")
+
+    def _calibrate(self) -> _Place | str:
+        """Where the viewport lies, from the moves of a start that aims by the window's size, or what changed."""
         width, height = self._desktop.screen()
         self._desktop.move(width - 10, height // 2)
         with CaptureServer() as server:
@@ -229,13 +249,15 @@ class _Driver:
                 record = self._record(server, CALIBRATION)
             finally:
                 self._close(process)
+        if changed := window_change(ready, record.get("window")):
+            return f"Chrome's window or display changed during it: {changed}"
         origin = origin_of(record)
         if origin is None:
             raise RuntimeError("the calibration's moves do not say where the viewport lies")
         logging.info(
             "Viewport at %s at scale %s, %s wide and high; late by %.4f s", origin, layout.scale, layout.viewport, late
         )
-        return _Place(origin, layout.scale, layout.viewport, _window(ready))
+        return _Place(origin, layout.scale, layout.viewport, ready)
 
     def record(self, case: InputCase, place: _Place) -> list[str]:
         """Record a case once. Returns what made the recording unfit, or nothing once its files are written.
@@ -248,8 +270,8 @@ class _Driver:
             process = self._start(server, case)
             try:
                 ready = self._ready(server, case)
-                if differing := _differing(_window(ready), place.window):
-                    return [f"Chrome's window or display is not as it was in the calibration: {differing}"]
+                if changed := window_change(place.ready, ready):
+                    return [f"Chrome's window or display is not as it was in the calibration: {changed}"]
                 layout = Layout.from_ready(ready)
                 steps = plan(case.name, layout)
                 window = self._front(process, case)
@@ -267,6 +289,8 @@ class _Driver:
         seen = inside(steps, layout.viewport)
         form = input_normal_form(record)
         found = problems(form, seen)
+        if changed := window_change(ready, record.get("window")):
+            found.append(f"Chrome's window or display changed during it: {changed}")
         if late > _LATE:
             found.append(f"a step came {late * 1000:.1f} ms late")
         if (stalled := stall(record)) > _STALLED:
@@ -381,16 +405,6 @@ def _guessed_origin(ready: dict[str, RecordValue]) -> tuple[float, float]:
             return x + border, y + outer_height - height - border
         case _:
             raise ValueError("the page's ready message has no window")
-
-
-def _window(ready: dict[str, RecordValue]) -> tuple[RecordValue, ...]:
-    return tuple(ready.get(key) for key in _WINDOW_KEYS)
-
-
-def _differing(now: tuple[RecordValue, ...], before: tuple[RecordValue, ...]) -> str:
-    """What of the window differs from the calibration's, or nothing."""
-    values = zip(_WINDOW_KEYS, now, before, strict=True)
-    return ", ".join(f"{key} {value}, was {was}" for key, value, was in values if value != was)
 
 
 def _wait_until(what: str, seconds: float, condition: Callable[[], bool]) -> None:

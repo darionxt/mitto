@@ -20,6 +20,7 @@ from tools.capture.input_driver import (
     problems,
     stall,
     unusual_input_settings,
+    window_change,
 )
 from tools.capture.input_gestures import Button, Move, Press, Step
 from tools.capture.input_page import INPUT_CASES
@@ -94,6 +95,23 @@ def test_a_drag_is_fit_when_the_page_saw_each_report_until_it_started() -> None:
     assert problems({"events": [], "samples": [[100, 50, 0], [105, 50, 1]]}, sent) == [
         "the page saw 2 reports of the mouse for 4 sent, or others"
     ]
+
+
+def test_a_window_that_chrome_still_laid_out_is_named_by_what_changed() -> None:
+    before: dict[str, RecordValue] = {
+        "devicePixelRatio": 2,
+        "screenX": 40,
+        "screenY": 40,
+        "outerWidth": 1100,
+        "outerHeight": 860,
+        "innerWidth": 1084,
+        "innerHeight": 773,
+        "screen": [1920, 1080, 1920, 1032],
+    }
+    # A ready message also says other things, which are not the window's.
+    assert window_change({**before, "hasFocus": True}, before) == ""
+    assert window_change(before, {**before, "innerHeight": 660}) == "innerHeight 660, was 773"
+    assert window_change(before, None) == "the page did not measure it"
 
 
 def test_chrome_starts_with_record_ps1_s_flags_and_a_window_of_the_baselines_size() -> None:
