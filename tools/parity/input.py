@@ -15,11 +15,13 @@ from mitto import Machine, Session
 from mitto._native import PrivateSettings
 from mitto._persona import WINDOWS_PERSONAS
 from tools.capture import CaptureServer
+from tools.capture.input_driver import problems
 from tools.capture.input_form import InputBaseline, input_normal_form, read_input_baseline
 from tools.capture.input_gestures import WHEEL_PIXELS, Key, Move, Notch, Press, Step
 from tools.capture.input_page import INPUT_CASES, INPUT_DIRECTORY, InputCase, posted_body, read_posted
 from tools.capture.probe import RecordValue
 from tools.capture.recording import SCRIPT
+from tools.capture.script_normal_form import RUN_PLACEHOLDER
 from tools.parity.check import BaselineError
 from tools.parity.gaps import KnownGapsError
 
@@ -53,6 +55,7 @@ _DISPLAYS: Final = ((1920, 1080), (2560, 1440), (3840, 2160), (5120, 2880))
 _FRAME: Final = (40, 200)
 _NOTHING = "(nothing)"
 _TAKEN = "taken"
+_AS_SENT = "as sent"
 
 
 class InputRecordingError(Exception):
@@ -312,6 +315,12 @@ def find_input_gaps(
             found = [("input", _TAKEN, f"not taken: {recording.refused}")]
         else:
             found = list(input_differences(item.baseline.form, input_normal_form(recording.record)))
+            # The form hides how many samples came before a drag, but the Page must have seen the input's own.
+            if RUN_PLACEHOLDER in _list(item.baseline.form.get("samples")):
+                found += [
+                    ("samples: before the drag", _AS_SENT, wrong)
+                    for wrong in problems(recording.record, item.baseline.steps)
+                ]
         gaps += [InputGap(item.release, item.baseline.case, *difference) for difference in found]
     return gaps
 

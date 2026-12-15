@@ -14,6 +14,7 @@ import json
 import math
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from itertools import pairwise
 from typing import Final, cast
 
 from tools.capture.input_gestures import Step, dumps_steps, read_steps
@@ -76,6 +77,7 @@ def input_normal_form(record: Mapping[str, RecordValue]) -> dict[str, RecordValu
         "samples": _formed_samples(entries),
         "checks": {
             "screen_follows_client": _screen_follows_client(entries),
+            "movement_follows_screen": _movement_follows_screen(entries),
             "page_follows_scroll": _page_follows_scroll(entries),
             "scroll_goes_one_way": _scroll_goes_one_way(entries),
             "moves_carry_samples": bool(samples) and _move_points(entries) == samples,
@@ -170,6 +172,23 @@ def _screen_follows_client(entries: Iterable[Entry]) -> bool:
     else:
         low = (min(x for x, _ in whole), min(y for _, y in whole))
     return all(low[0] <= x <= low[0] + 1 and low[1] <= y <= low[1] + 1 for x, y in whole)
+
+
+def _movement_follows_screen(entries: Iterable[Entry]) -> bool:
+    """Whether each report's movement is how far the mouse went on the screen since the report before, with both places
+    rounded down. Only pointerrawupdate counts from the report before, pointermove and mousemove also from a press."""
+    points: list[list[float]] = []
+    for entry in entries:
+        if entry["type"] == _RAW_UPDATE and _on_window(entry):
+            for point in _points(entry, "coalesced"):
+                numbers = [float(part) for part in point if isinstance(part, int | float)]
+                if len(numbers) != 8:
+                    return False
+                points.append(numbers)
+    return all(
+        here[4:6] == [math.floor(here[axis]) - math.floor(before[axis]) for axis in (2, 3)]
+        for before, here in pairwise(points)
+    )
 
 
 def _has_fractions(entry: Entry) -> bool:

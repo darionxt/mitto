@@ -16,7 +16,7 @@ from typing import Any
 import pytest
 
 import mitto
-from tools.capture.input_form import InputBaseline, dumps_input_baseline
+from tools.capture.input_form import InputBaseline, dumps_input_baseline, input_normal_form
 from tools.capture.input_gestures import Button, Key, Move, Notch, Press, Step
 from tools.capture.input_page import INPUT_CASES
 from tools.capture.probe import RecordValue
@@ -217,6 +217,28 @@ def test_a_page_that_takes_no_input_gives_one_gap_for_each_case() -> None:
         InputGap("157", "click", "input", "taken", "not taken: AttributeError"),
         InputGap("157", "wheel", "input", "taken", "not taken: AttributeError"),
     ]
+
+
+def test_the_samples_that_a_drag_s_form_hides_are_still_the_input_s() -> None:
+    def record(*places: float) -> dict[str, RecordValue]:
+        def event(kind: str, *points: list[RecordValue]) -> RecordValue:
+            return {"type": kind, "listener": "window", "coalesced": list[RecordValue](points)}
+
+        before = [event("pointerrawupdate", [100, 50, 100, 50, 0, 0, 0, 0]) for _ in range(2)]
+        held = [event("pointerrawupdate", [x, 50, x, 50, 0, 0, 1, 0.5]) for x in places]
+        return {"format": 1, "events": [*before, event("mousedown"), *held, event("dragstart")], "end": {}}
+
+    moves = (Move(0.4, 102, 50), Move(0.408, 104, 50))
+    steps = (Move(0, 100, 50), Press(0.3, Button.LEFT, True), *moves, Press(0.5, Button.LEFT, False))
+    form = input_normal_form(record(102, 104))
+    baselines = [ReleaseInputBaseline("157", InputBaseline("drag", 2.0, (1084.0, 742.0), steps, form))]
+
+    def found(page: dict[str, RecordValue]) -> list[InputGap]:
+        return [gap for gap in find_input_gaps(baselines, lambda _: InputRecording(page)) if "samples" in gap.field]
+
+    assert found(record(102)) == []
+    wrong = "after 2 reports of the mouse, (103.0, 50.0) came where (102.0, 50.0) was due"
+    assert found(record(103)) == [InputGap("157", "drag", "samples: before the drag", "as sent", wrong)]
 
 
 def test_the_baselines_are_read_by_release_in_the_order_of_the_cases(tmp_path: Path) -> None:

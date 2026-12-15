@@ -30,8 +30,14 @@ def _state(**changes: RecordValue) -> Entry:
     return state | changes
 
 
-def _point(x: float, y: float, offset: tuple[float, float], buttons: int = 0) -> RecordValue:
-    return [x, y, x + offset[0], y + offset[1], 1.5, 0, buttons, 0.5 if buttons else 0]
+def _point(
+    x: float, y: float, offset: tuple[float, float], buttons: int = 0, before: tuple[float, float] | None = None
+) -> RecordValue:
+    """A point of getCoalescedEvents(), whose movement is the way from another place, both rounded down."""
+    sx, sy = x + offset[0], y + offset[1]
+    from_x, from_y = (sx, sy) if before is None else (before[0] + offset[0], before[1] + offset[1])
+    moved = [math.floor(sx) - math.floor(from_x), math.floor(sy) - math.floor(from_y)]
+    return [x, y, sx, sy, *moved, buttons, 0.5 if buttons else 0]
 
 
 def _event(
@@ -87,8 +93,9 @@ def _click(frames: Sequence[int], offset: tuple[float, float], *, time: float = 
     for index, count in enumerate(frames):
         frame = _SAMPLES[start : start + count]
         start += count
-        for x, y in frame:
-            raw = _event("pointerrawupdate", x, y, offset, pointer=True, coalesced=[_point(x, y, offset)])
+        for number, (x, y) in enumerate(frame, start - count):
+            point = _point(x, y, offset, before=_SAMPLES[number - 1] if number else None)
+            raw = _event("pointerrawupdate", x, y, offset, pointer=True, coalesced=[point])
             events += [raw, _on("pointerrawupdate")]
         x, y = frame[-1]
         time += 16.7
@@ -207,6 +214,7 @@ def test_the_page_s_state_shows_where_it_changed() -> None:
 
 _CHECKS = {
     "screen_follows_client": True,
+    "movement_follows_screen": True,
     "page_follows_scroll": True,
     "scroll_goes_one_way": True,
     "moves_carry_samples": True,
@@ -224,6 +232,20 @@ def test_a_screen_that_does_not_follow_the_viewport_fails_its_check() -> None:
     assert isinstance(events, list)
     events.append(_event("pointermove", 100, 100, _ANOTHER_OFFSET, pointer=True))
     assert input_normal_form(record)["checks"] == {**_CHECKS, "screen_follows_client": False}
+
+
+def test_a_report_whose_movement_is_not_its_way_on_the_screen_fails_its_check() -> None:
+    record = _click([2, 1, 2], _ONE_OFFSET)
+    events = record["events"]
+    assert isinstance(events, list)
+    raw = [event for event in events if isinstance(event, dict) and event["type"] == "pointerrawupdate"]
+    last = [event for event in raw if event["listener"] == "window"][-1]
+    coalesced = last["coalesced"]
+    assert isinstance(coalesced, list)
+    point = coalesced[0]
+    assert isinstance(point, list)
+    point[4] = 0.5
+    assert input_normal_form(record)["checks"] == {**_CHECKS, "movement_follows_screen": False}
 
 
 def test_moves_that_lose_a_report_fail_their_check() -> None:
@@ -303,7 +325,7 @@ def test_the_places_that_the_form_hides_while_the_page_scrolls_are_checked() -> 
 def test_where_a_drag_started_and_how_many_reports_came_before_it_are_hidden() -> None:
     def record(*places: float) -> Entry:
         def report(kind: str, x: float, buttons: int) -> Entry:
-            point: list[RecordValue] = [x, 330, x + _ONE_OFFSET[0], 330 + _ONE_OFFSET[1], 1, 0, buttons, 0]
+            point = _point(x, 330, _ONE_OFFSET, buttons)
             event = _event(kind, x, 330, _ONE_OFFSET, pointer=True)
             event.update({"coalesced": [point], "buttons": buttons})
             return event
