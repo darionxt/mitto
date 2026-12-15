@@ -79,7 +79,7 @@ TEST(CssUriValueTest, DanglingMarkupFlagKeptByMakeResolved) {
 // Not a test of Blink's. A URL that does not resolve keeps its encoding.
 TEST(CssUriValueTest, InvalidUrlInEncoding) {
   const GURL url =
-      ResolveCssUrl(GURL("https://example.com/"), u"http://a b/?\u00e9",
+      ResolveCssUrl(GURL("https://example.com/"), u"http://a:99999/?\u00e9",
                     /*encoding=*/"windows-1252");
   EXPECT_FALSE(url.is_valid());
   EXPECT_TRUE(url.possibly_invalid_spec().ends_with("?%E9"));
