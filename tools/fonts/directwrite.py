@@ -1,0 +1,165 @@
+"""DirectWrite's own widths of a face's glyphs, by the calls that Skia makes for Windows Chrome.
+
+The font files hold no device widths (no `hdmx`): at the sizes of a face's bitmap strikes Chrome measures with
+`IDWriteFontFace::GetGdiCompatibleGlyphMetrics()`, whose widths come from the fonts' TrueType hints, and where a
+family with strikes has no bold face, with the bold that DirectWrite makes up. Only DirectWrite gives those numbers.
+"""
+
+import ctypes
+import sys
+from collections.abc import Sequence
+from ctypes import wintypes
+from pathlib import Path
+from typing import Any
+
+# dwrite.h's DWRITE_FONT_FACE_TYPE and DWRITE_FONT_SIMULATIONS.
+_TRUETYPE = 1
+_TRUETYPE_COLLECTION = 2
+NO_SIMULATIONS = 0
+BOLD_SIMULATION = 1
+
+# Places in the interfaces' tables of functions, in dwrite.h's order.
+_RELEASE = 2
+_FACTORY_CREATE_FONT_FILE_REFERENCE = 7
+_FACTORY_CREATE_FONT_FACE = 9
+_FACE_GET_DESIGN_GLYPH_METRICS = 10
+_FACE_GET_GDI_COMPATIBLE_GLYPH_METRICS = 17
+
+
+class _Guid(ctypes.Structure):
+    _fields_ = (("a", wintypes.DWORD), ("b", wintypes.WORD), ("c", wintypes.WORD), ("d", ctypes.c_ubyte * 8))
+
+
+class _GlyphMetrics(ctypes.Structure):
+    _fields_ = (
+        ("leftSideBearing", ctypes.c_int32),
+        ("advanceWidth", ctypes.c_uint32),
+        ("rightSideBearing", ctypes.c_int32),
+        ("topSideBearing", ctypes.c_int32),
+        ("advanceHeight", ctypes.c_uint32),
+        ("bottomSideBearing", ctypes.c_int32),
+        ("verticalOriginY", ctypes.c_int32),
+    )
+
+
+# IID_IDWriteFactory.
+_FACTORY_ID = _Guid(0xB859EE5A, 0xD838, 0x4B5B, (ctypes.c_ubyte * 8)(0xA2, 0xE8, 0x1A, 0xDC, 0x7D, 0x93, 0xDB, 0x48))
+
+
+def _call(interface: ctypes.c_void_p, place: int, types: Sequence[Any], *arguments: Any) -> None:
+    """Calls the function at `place` in a COM interface's table, and raises OSError when it fails."""
+    if sys.platform != "win32":
+        raise OSError("DirectWrite is on Windows only")
+    table = ctypes.cast(interface, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p))).contents
+    function = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, *types)(table[place] or 0)
+    result = function(interface, *arguments)
+    if result < 0:
+        raise ctypes.WinError(result)
+
+
+def _release(interface: ctypes.c_void_p) -> None:
+    """Gives a COM interface back. `Release` answers with a count, so no answer of it is an error."""
+    if sys.platform == "win32" and interface:
+        table = ctypes.cast(interface, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p))).contents
+        ctypes.WINFUNCTYPE(wintypes.ULONG, ctypes.c_void_p)(table[_RELEASE] or 0)(interface)
+
+
+class FontFace:
+    """A face of a TrueType font file, as Skia's IDWriteFontFace, to close after use."""
+
+    _factory: ctypes.c_void_p
+    _file: ctypes.c_void_p
+    _face: ctypes.c_void_p
+
+    def __init__(self, path: Path, index: int, simulations: int = NO_SIMULATIONS) -> None:
+        if sys.platform != "win32":
+            raise OSError("DirectWrite's widths are read on Windows only")
+        self._factory, self._file, self._face = ctypes.c_void_p(), ctypes.c_void_p(), ctypes.c_void_p()
+        create = ctypes.WinDLL("dwrite").DWriteCreateFactory
+        create.argtypes = (ctypes.c_int, ctypes.POINTER(_Guid), ctypes.POINTER(ctypes.c_void_p))
+        create.restype = ctypes.c_long
+        result = create(0, ctypes.byref(_FACTORY_ID), ctypes.byref(self._factory))
+        if result < 0:
+            raise ctypes.WinError(result)
+        try:
+            _call(
+                self._factory,
+                _FACTORY_CREATE_FONT_FILE_REFERENCE,
+                (wintypes.LPCWSTR, ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)),
+                str(path),
+                None,
+                ctypes.byref(self._file),
+            )
+            _call(
+                self._factory,
+                _FACTORY_CREATE_FONT_FACE,
+                (
+                    ctypes.c_int,
+                    wintypes.UINT,
+                    ctypes.POINTER(ctypes.c_void_p),
+                    wintypes.UINT,
+                    ctypes.c_int,
+                    ctypes.POINTER(ctypes.c_void_p),
+                ),
+                _TRUETYPE_COLLECTION if path.suffix.lower() == ".ttc" else _TRUETYPE,
+                1,
+                ctypes.byref(self._file),
+                index,
+                simulations,
+                ctypes.byref(self._face),
+            )
+        except OSError:
+            self.close()
+            raise
+
+    def close(self) -> None:
+        for interface in (self._face, self._file, self._factory):
+            _release(interface)
+            interface.value = None
+
+    def __enter__(self) -> "FontFace":
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.close()
+
+    def design_advances(self, glyphs: Sequence[int]) -> list[int]:
+        """Each glyph's advance in design units, as Chrome measures away from strike sizes."""
+        out = (_GlyphMetrics * len(glyphs))()
+        _call(
+            self._face,
+            _FACE_GET_DESIGN_GLYPH_METRICS,
+            (ctypes.POINTER(wintypes.WORD), wintypes.UINT, ctypes.POINTER(_GlyphMetrics), wintypes.BOOL),
+            (wintypes.WORD * len(glyphs))(*glyphs),
+            len(glyphs),
+            out,
+            False,
+        )
+        return [metrics.advanceWidth for metrics in out]
+
+    def gdi_advances(self, glyphs: Sequence[int], size: float) -> list[int]:
+        """Each glyph's advance at `size` pixels in DirectWrite's GDI classic mode, in design units, as Skia asks."""
+        out = (_GlyphMetrics * len(glyphs))()
+        _call(
+            self._face,
+            _FACE_GET_GDI_COMPATIBLE_GLYPH_METRICS,
+            (
+                ctypes.c_float,
+                ctypes.c_float,
+                ctypes.c_void_p,
+                wintypes.BOOL,
+                ctypes.POINTER(wintypes.WORD),
+                wintypes.UINT,
+                ctypes.POINTER(_GlyphMetrics),
+                wintypes.BOOL,
+            ),
+            size,
+            1.0,
+            None,
+            False,
+            (wintypes.WORD * len(glyphs))(*glyphs),
+            len(glyphs),
+            out,
+            False,
+        )
+        return [metrics.advanceWidth for metrics in out]

@@ -1,0 +1,186 @@
+"""What Chrome measures on the machine: families, texts, sizes and code points.
+
+The generic, Windows and other families are those of tools/capture/probe.js's step 4, which compares a Page's widths
+with Chrome's, so that the numbers here cover every run it measures. The machine's own families are added to them.
+"""
+
+import re
+from collections.abc import Iterable, Sequence
+from pathlib import Path
+
+# The page's default family, then the generic families, as probe.js's step 4 lists them. Not system-ui, whose font
+# follows Windows' display language.
+GENERIC_FAMILIES: tuple[str | None, ...] = (
+    None,
+    "serif",
+    "sans-serif",
+    "monospace",
+    "cursive",
+    "fantasy",
+    "math",
+    "emoji",
+    "ui-serif",
+    "ui-sans-serif",
+    "ui-monospace",
+    "ui-rounded",
+)
+
+# Windows 11's families that every installation has, and the names of their other faces that pages try.
+WINDOWS_FAMILIES = (
+    "Arial", "Arial Black", "Bahnschrift", "Calibri", "Calibri Light", "Cambria", "Cambria Math", "Candara",
+    "Cascadia Code", "Cascadia Mono", "Comic Sans MS", "Consolas", "Constantia", "Corbel", "Courier New", "Ebrima",
+    "Franklin Gothic Medium", "Gabriola", "Gadugi", "Georgia", "HoloLens MDL2 Assets", "Impact", "Ink Free",
+    "Javanese Text", "Leelawadee UI", "Lucida Console", "Lucida Sans Unicode", "Malgun Gothic", "Marlett",
+    "Microsoft Himalaya", "Microsoft JhengHei", "Microsoft New Tai Lue", "Microsoft PhagsPa", "Microsoft Sans Serif",
+    "Microsoft Tai Le", "Microsoft YaHei", "Microsoft YaHei UI", "Microsoft Yi Baiti", "MingLiU-ExtB",
+    "Mongolian Baiti", "MS Gothic", "MS PGothic", "MS UI Gothic", "MV Boli", "Myanmar Text", "Nirmala UI", "NSimSun",
+    "Palatino Linotype", "Segoe Fluent Icons", "Segoe MDL2 Assets", "Segoe Print", "Segoe Script", "Segoe UI",
+    "Segoe UI Black", "Segoe UI Emoji", "Segoe UI Historic", "Segoe UI Light", "Segoe UI Semibold",
+    "Segoe UI Semilight", "Segoe UI Symbol", "Segoe UI Variable", "Segoe UI Variable Display",
+    "Segoe UI Variable Text", "SimSun", "Sitka", "Sitka Text", "Sylfaen", "Symbol", "Tahoma", "Times New Roman",
+    "Trebuchet MS", "Verdana", "Webdings", "Wingdings", "Yu Gothic", "Yu Gothic UI",
+)  # fmt: skip
+
+# Names that pages try which Windows 11 has not, or has under another name, and one that no machine has.
+OTHER_FAMILIES = (
+    "Helvetica", "Helvetica Neue", "Times", "Courier", "Roboto", "Open Sans", "Noto Sans", "Ubuntu", "DejaVu Sans",
+    "Liberation Sans", "Menlo", "Monaco", "SF Pro Text", "-apple-system", "BlinkMacSystemFont", "Apple Color Emoji",
+    "Aptos", "Century Gothic", "Garamond", "Book Antiqua", "Arial Narrow", "Arial Nova", "mitto-no-such-font",
+)  # fmt: skip
+
+# Every family that Windows 11's optional font features bring, for a language or for Europe, from Microsoft's "Windows 11
+# font list", with each name that a feature's family is asked for by; and the Noto families for Chinese, Japanese and
+# Korean that Windows 11 got after that list, from Chrome's default fonts for Windows. The Machine claims none of them.
+FEATURE_FAMILIES = (
+    "Aharoni", "Aldhabi", "Andalus", "Angsana New", "AngsanaUPC", "Aparajita", "Arabic Typesetting", "Arial Nova",
+    "Arial Nova Cond", "Batang", "BatangChe", "BIZ UDGothic", "BIZ UDMincho", "BIZ UDPGothic", "BIZ UDPMincho",
+    "Browallia New", "BrowalliaUPC", "Cordia New", "CordiaUPC", "DaunPenh", "David", "DengXian", "DFKai-SB",
+    "DilleniaUPC", "DokChampa", "Dotum", "DotumChe", "Estrangelo Edessa", "EucrosiaUPC", "Euphemia", "FangSong",
+    "FrankRuehl", "FreesiaUPC", "Gautami", "Georgia Pro", "Georgia Pro Cond", "Gill Sans Nova", "Gill Sans Nova Cond",
+    "Gisha", "Gulim", "GulimChe", "Gungsuh", "GungsuhChe", "IrisUPC", "Iskoola Pota", "JasmineUPC", "KaiTi", "Kalinga",
+    "Kartika", "Khmer UI", "KodchiangUPC", "Kokila", "Lao UI", "Latha", "Leelawadee", "Levenim MT", "LilyUPC", "Mangal",
+    "Meiryo", "Meiryo UI", "Microsoft Uighur", "MingLiU", "MingLiU_HKSCS", "Miriam", "Miriam Fixed", "MoolBoran",
+    "MS Mincho", "MS PMincho", "Narkisim", "Neue Haas Grotesk Text Pro", "Noto Sans JP", "Noto Sans KR", "Noto Sans SC",
+    "Noto Sans TC", "Noto Serif JP", "Noto Serif KR", "Noto Serif SC", "Noto Serif TC", "Nyala", "Plantagenet Cherokee",
+    "PMingLiU", "Raavi", "Rockwell Nova", "Rockwell Nova Cond", "Rod", "Sakkal Majalla", "Sanskrit Text",
+    "Shonar Bangla", "Shruti", "SimHei", "Simplified Arabic", "Simplified Arabic Fixed", "Traditional Arabic", "Tunga",
+    "UD Digi Kyokasho N-B", "UD Digi Kyokasho N-R", "UD Digi Kyokasho NK-B", "UD Digi Kyokasho NK-R",
+    "UD Digi Kyokasho NP-B", "UD Digi Kyokasho NP-R", "Urdu Typesetting", "Utsaah", "Vani", "Verdana Pro",
+    "Verdana Pro Cond", "Vijaya", "Vrinda", "Yu Mincho",
+)  # fmt: skip
+
+# probe.js's runs, then letters of other scripts, which shape beyond pairs.
+TEXTS = (
+    "mmmmmmmmmmlli",
+    "The quick brown fox jumps over the lazy dog 0123456789",
+    "AVAWAY To Ty Yo LT P. F, r.",
+    "office affluent fi fl ffi",
+    "Wi Ŵ ñ é ß Ж я Ω λ",
+    "\U0001f600\U0001f44d\U0001f3fd\U0001f468‍\U0001f469‍\U0001f467❤️\U0001f1fa\U0001f1f8",
+    "".join(chr(c) for c in range(0x20, 0x7F)),
+    "的一是不了人我在有他这为之大来以个中上们永国和",
+    "あいうえおアイウエオ。、「」",
+    "안녕하세요 세계",
+    "مرحبا بالعالم",
+    "שלום עולם",
+    "สวัสดีชาวโลก",
+    "नमस्ते दुनिया",
+)
+
+# Sizes in CSS pixels, and the device sizes of probe.js, which it reaches at every scale with a margin of 0.004.
+CSS_SIZES = (9.0, 12.0, 13.0, 13.333333, 16.0, 16.5, 20.0, 24.0, 72.0)
+DEVICE_SIZES = (16.0, 72.0)
+DEVICE_SIZE_MARGIN = 0.004
+
+WEIGHTS = (100, 200, 300, 400, 500, 600, 700, 800, 900)
+STYLES = ("normal", "italic")
+
+# What a face's metrics are read at, in CSS pixels: every weight and style at the first size, the usual ones at all.
+METRIC_SIZES = (100.0, *CSS_SIZES)
+
+# Device sizes at which the fonts with bitmap strikes are measured character by character, at scale 1: every quarter
+# pixel, to show how a size between whole pixels measures.
+STRIKE_SIZES = tuple(4 + step / 4 for step in range(81))
+STRIKE_TEXT = "".join(chr(c) for c in range(0x21, 0x7F))
+
+# Code points of Han and Hangul, which fall back by script and language: they are not measured one by one, and one in
+# `HAN_STEP` is a sample.
+HAN_AND_HANGUL = (
+    (0x1100, 0x11FF),
+    (0x3130, 0x318F),
+    (0x3400, 0x4DBF),
+    (0x4E00, 0x9FFF),
+    (0xA960, 0xA97F),
+    (0xAC00, 0xD7AF),
+    (0xD7B0, 0xD7FF),
+    (0xF900, 0xFAFF),
+    (0x20000, 0x3FFFF),
+)
+HAN_STEP = 256
+
+# The languages, generic families and styles of the fallback samples. One in `SAMPLE_STEP` of the other code points
+# is sampled.
+SAMPLE_LANGUAGES = (None, "en", "ja", "zh-Hans", "zh-Hant", "zh-HK", "ko", "ar", "he", "th", "hi")
+SAMPLE_FAMILIES: tuple[str | None, ...] = (None, "serif", "sans-serif", "monospace")
+SAMPLE_STEP = 64
+
+NO_SUCH_FAMILY = "mitto-no-such-font"
+
+# The version of Unicode's list of emoji that the data was measured with.
+EMOJI_VERSION = (17, 0)
+
+
+def in_han_or_hangul(code_point: int) -> bool:
+    return any(first <= code_point <= last for first, last in HAN_AND_HANGUL)
+
+
+def fallback_code_points(covered: Iterable[int]) -> tuple[list[int], list[int]]:
+    """The code points that fall back one by one, and the samples of the rest, from what the faces cover.
+
+    The samples are one in `SAMPLE_STEP` of the first and one in `HAN_STEP` of Han and Hangul.
+    """
+    each: list[int] = []
+    han: list[int] = []
+    for code_point in sorted(set(covered)):
+        if code_point < 0x20 or 0xD800 <= code_point <= 0xDFFF or 0x7F <= code_point < 0xA0:
+            continue
+        (han if in_han_or_hangul(code_point) else each).append(code_point)
+    return each, [*each[::SAMPLE_STEP], *han[::HAN_STEP]]
+
+
+def emoji_sequences(emoji_test: Path) -> list[str]:
+    """Every sequence of Unicode's emoji-test.txt, in its order.
+
+    Raises ValueError for a list older than the data's, such as the one of ICU's own tests, which has few of them.
+    """
+    text = emoji_test.read_text(encoding="utf-8")
+    version = re.search(r"^# Version: (\d+)\.(\d+)$", text, re.MULTILINE)
+    if version is None or (int(version[1]), int(version[2])) < EMOJI_VERSION:
+        raise ValueError(f"{emoji_test} is not Unicode's list of emoji {'.'.join(map(str, EMOJI_VERSION))} or later")
+    out: list[str] = []
+    line_form = re.compile(r"^([0-9A-F ]+?)\s*;")
+    for line in text.splitlines():
+        match = line_form.match(line)
+        if match:
+            out.append("".join(chr(int(c, 16)) for c in match.group(1).split()))
+    return out
+
+
+def unique[T](items: Iterable[T]) -> list[T]:
+    seen: set[T] = set()
+    out: list[T] = []
+    for item in items:
+        if item not in seen:
+            seen.add(item)
+            out.append(item)
+    return out
+
+
+def families(installed: Sequence[str]) -> list[str | None]:
+    """Every family whose runs and metrics Chrome measures: probe.js's and the machine's own."""
+    return unique([*GENERIC_FAMILIES, *WINDOWS_FAMILIES, *OTHER_FAMILIES, *sorted(installed)])
+
+
+def names(installed: Sequence[str]) -> list[str]:
+    """Every name that local() and document.fonts.check() are asked about."""
+    return unique([*WINDOWS_FAMILIES, *OTHER_FAMILIES, *FEATURE_FAMILIES, *sorted(installed)])
