@@ -330,14 +330,15 @@ if sys.platform == "win32":
 
             Chrome's window is closed by now. If the user has each window keep a layout of its own, the switch went with
             it, and a window in front that has the US layout has it by the user's choice. Otherwise one layout holds for
-            all windows, and the one in front takes it back for them.
+            all windows, and the one in front takes it back for them. If that was the US one already, nothing changed.
 
             Raises:
                 OSError: Windows did not unload it, or the window in front kept it.
             """
             front = _user32.GetForegroundWindow()
             shared = not _system_parameter(_SPI_GETTHREADLOCALINPUTSETTINGS)
-            if self._earlier_layout and shared and front and _layout_of(front) == _US_LAYOUT:
+            switched = self._earlier_layout not in (0, _US_LAYOUT)
+            if switched and shared and front and _layout_of(front) == _US_LAYOUT:
                 _user32.PostMessageW(front, _WM_INPUTLANGCHANGEREQUEST, 0, self._earlier_layout)
                 deadline = time.perf_counter() + 0.5
                 while _layout_of(front) == _US_LAYOUT and time.perf_counter() < deadline:
