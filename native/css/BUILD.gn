@@ -344,6 +344,7 @@ executable("css_parser_test") {
     "//mitto/test/css/css_tokenizer_test.cc",
     "//mitto/test/css/css_values_test.cc",
     "//mitto/test/css/css_variable_parser_test.cc",
+    "//mitto/test/css/media_query_values_test.cc",
     "//mitto/test/css/style_sheet_rules_test.cc",
     "//mitto/test/css/style_sheet_text.cc",
     "//mitto/test/css/style_sheet_text.h",

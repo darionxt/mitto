@@ -43,6 +43,7 @@
 #include "base/check.h"
 #include "base/compiler_specific.h"
 #include "base/memory/raw_ref.h"
+#include "base/memory/ref_counted.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/css/css_parser_context.h"
@@ -235,7 +236,11 @@ std::optional<MediaQueryExpValue> ConsumeExpValue(
   // a math function of a number too, which then rounds: Chrome 157 matches
   // (-webkit-device-pixel-ratio: calc(1.4)) at a ratio of 1, and not
   // (-webkit-device-pixel-ratio: 1.4).
-  const CssParserContext& context = *DefaultCssParserContext();
+  CssParserContext::Options options;
+  options.features = features.runtime_features;
+  const auto parser_context =
+      base::MakeRefCounted<CssParserContext>(std::move(options));
+  const CssParserContext& context = *parser_context;
   CssParserLocalContext local_context =
       CssParserLocalContext::WithoutProperty();
   scoped_refptr<const CssPrimitiveValue> value =
@@ -287,7 +292,9 @@ std::optional<MediaQueryExpValue> ConsumeExpValue(
     scoped_refptr<const CssPrimitiveValue> denominator =
         css_parsing_utils::ConsumeNumber(stream, context, local_context,
                                          CssValueRange::kNonNegative);
-    if (!denominator) {
+    // Blink lets one through that has siblings to count, and Chrome 157 ends
+    // the page's process as it compares them.
+    if (!denominator || denominator->IsElementDependent()) {
       return std::nullopt;
     }
     if (value->GetValueIfKnown() == 0.0 &&
@@ -796,6 +803,7 @@ MediaQueryFeatures MediaQueryFeatures::From(
       RuntimeFeature::kDesktopPWAsAdditionalWindowingControls);
   result.scrolled_container_queries =
       features.IsEnabled(RuntimeFeature::kCSSScrolledContainerQueries);
+  result.runtime_features = features;
   return result;
 }
 

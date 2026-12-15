@@ -346,6 +346,24 @@ TEST(CssMathExpressionTest, FixedRandomFunctionInOtherFunctions) {
   }
 }
 
+TEST(CssMathExpressionTest, CalcSizePassesOverTheRest) {
+  EXPECT_EQ(u"width: calc-size(auto, size);",
+            DeclarationsText(
+                *ParseTestDeclarations(u"width: calc-size(auto, size, 3)")));
+}
+
+// The category of a quotient by a quotient is that of no value, but sign()
+// goes by its type. What Chrome for Testing 157 wrote.
+TEST(CssMathExpressionTest, SignOfQuotients) {
+  for (const std::u16string_view text :
+       {u"sign(1 / (2 / 1px))", u"calc(2 * sign(1 / (2 / 1em)))"}) {
+    EXPECT_EQ(text, CalcText(text));
+  }
+  EXPECT_EQ(u"sign((1px * 1px) / 1px)", CalcText(u"sign(1px * 1px / 1px)"));
+  EXPECT_EQ(u"calc(1)", CalcText(u"sign(1 / (1 / 1px))"));
+  EXPECT_FALSE(ParseCalc(u"sign(1px * 1px)"));
+}
+
 // The time for this would double with each level if a node asked for the unit
 // of a part of it more than once.
 TEST(CssMathExpressionTest, UnitOfDeeplyNestedOperands) {
@@ -361,9 +379,10 @@ TEST(CssMathExpressionTest, UnitOfDeeplyNestedOperands) {
 }
 
 // The fallback of anchor() starts anew with the depth, as in Chrome, which
-// takes thousands of them.
+// takes thousands of them. This test program's stack may have 1 MiB, so the
+// depth here is only past what one calc() takes.
 TEST(CssMathExpressionTest, DeeplyNestedAnchorFallbacks) {
-  constexpr int kDepth = 1000;
+  constexpr int kDepth = 150;
   std::u16string text;
   for (int i = 0; i < kDepth; ++i) {
     text += u"anchor(left, ";

@@ -35,6 +35,7 @@
 // Upstream: third_party/blink/renderer/core/css/css_math_expression_node.cc
 // Upstream: third_party/blink/renderer/core/css/css_math_function_value.cc
 // Upstream: third_party/blink/renderer/core/css/css_math_operator.cc
+// Upstream: third_party/blink/renderer/core/css/css_math_operator.h
 // Upstream: third_party/blink/renderer/core/css/css_to_length_conversion_data.cc
 
 #include "mitto/css/css_math_expression.h"
@@ -450,8 +451,14 @@ std::optional<double> ValueInCanonicalUnit(const Node& node,
   switch (node.kind) {
     case Node::Kind::kKeyword:
     case Node::Kind::kAnchorQuery:
-    case Node::Kind::kSiblingFunction:
       return std::nullopt;
+    case Node::Kind::kSiblingFunction:
+      if (!resolver) {
+        return std::nullopt;
+      }
+      return node.keyword == CssValueId::kSiblingIndex
+                 ? resolver->sibling_index
+                 : resolver->sibling_count;
     case Node::Kind::kLiteral:
       if (!HasCanonicalUnit(node.category)) {
         return std::nullopt;
@@ -1123,8 +1130,9 @@ NodePtr CreateExponentialFunction(Operands operands, CssMathOperator op) {
 // CSSMathExpressionOperation::CreateSignRelatedFunction().
 NodePtr CreateSignRelatedFunction(Operands operands, CssMathOperator op) {
   const Node& operand = *operands.front();
-  if (IsCalcSize(operand) ||
-      operand.category == CssCalcCategory::kIntermediate) {
+  // The type and not the category, which a quotient's is that of no value for
+  // even where it is a length's, so sign(1 / (2 / 1px)) parses.
+  if (IsCalcSize(operand) || TypeOf(operand).IsIntermediateResult()) {
     return nullptr;
   }
   const bool is_abs = op == CssMathOperator::kAbs;
@@ -2100,17 +2108,21 @@ std::optional<CssMathFunction> CssMathFunction::Consume(
   if (function_id == CssValueId::kInvalid) {
     return std::nullopt;
   }
-  const CssTokenStream::State savepoint = stream.Save();
   NodePtr root;
   {
-    CssTokenStream::BlockGuard guard(stream);
+    // Going back at once, and not past the block first, keeps a nested
+    // color-mix() that does not parse from being read again at each level.
+    CssTokenStream::RestoringBlockGuard guard(stream);
     stream.ConsumeWhitespace();
     root = Parser(context, local_context, options)
                .ParseMathFunction(function_id, stream, Parser::State());
-  }
-  if (!root) {
-    stream.Restore(savepoint);
-    return std::nullopt;
+    if (!root) {
+      return std::nullopt;
+    }
+    // Blink passes over what calc-size() leaves, as in
+    // calc-size(auto, size, 3).
+    stream.SkipUntilPeekedTypeIs<>();
+    CHECK(guard.Release());
   }
   stream.ConsumeWhitespace();
   return CssMathFunction(std::move(root), range);

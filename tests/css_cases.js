@@ -1,4 +1,4 @@
-// CSS.supports(), CSS.escape() and some of matchMedia(), which tests/test_page_css.py runs in the Page program and
+// CSS.supports(), CSS.escape() and some of matchMedia() and of SVG's lengths, which tests/test_page_css.py runs in the Page program and
 // compares with what Chrome 157 gave for the same script, in tests/data/css_cases.json. The test puts `names` and
 // `keywords` before the script: the names of properties and the value keywords of the recording. Its value is the
 // record as JSON:
@@ -137,7 +137,10 @@
     ["aspect-ratio", [
       "1", "1 / 2", "1/2 auto", "auto 1/2", "auto", "auto auto", "1 /", "-1", "0/0", "calc(1 + 1) / 2",
     ]],
-    ["opacity", ["1", "50%", "-1", "calc(1 + 50%)", "calc(50%)", "1px", "sign(1px)"]],
+    ["opacity", [
+      "1", "50%", "-1", "calc(1 + 50%)", "calc(50%)", "1px", "sign(1px)", "sign(1 / (2 / 1px))", "sign(1px * 1px / 1px)",
+      "sign(1px * 1px)", "abs(1 / (2 / 1px))",
+    ]],
     ["color", [
       "red", "RED", "#123", "#1234", "#12345", "#123456", "#12345678", "#ggg", "123", "rgb(1,2,3)", "rgb(1 2 3)",
       "rgb(1, 2 3)", "rgb(1,2,3,.5)", "rgb(1 2 3 / 50%)", "rgb(1 2 3, .5)", "rgb(1%,2%,3%)", "rgb(1%,2,3)",
@@ -242,6 +245,33 @@
   ]) {
     run(`matchMedia(${JSON.stringify(text)}).media`, () => matchMedia(text).media);
   }
+
+  // A math function as the length of an SVG element, the second of three.
+  // None has a random() that is not fixed but for its text, as Chrome takes a
+  // new value for each document.
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  const [, rect] = [0, 1, 2].map(() =>
+    svg.appendChild(document.createElementNS("http://www.w3.org/2000/svg", "rect")));
+  for (const text of [
+    "calc(1px + 2)", "calc(1px * 2)", "calc(10px * sibling-index())", "calc(10px * sibling-count())",
+    "calc(1px * sign(1 / (2 / 1px)))", "random(fixed 0.5, 1px, 2px)", "calc(1px * progress(1, 0, 2))",
+  ]) {
+    run(`rect.width of ${JSON.stringify(text)}`, () => {
+      rect.setAttribute("width", text);
+      return `${rect.width.baseVal.valueAsString}, ${rect.width.baseVal.value}`;
+    });
+  }
+  for (const text of ["random(1px, 2px)", "random(property-scoped, 1px, 2px)", "random(--a, 1px, 2px)"]) {
+    run(`rect.width of ${JSON.stringify(text)}`, () => {
+      rect.setAttribute("width", text);
+      return rect.width.baseVal.valueAsString;
+    });
+  }
+  run("an SVGLength of sibling-index()", () => {
+    const length = svg.createSVGLength();
+    length.valueAsString = "calc(10px * sibling-index())";
+    return `${length.valueAsString}, ${length.value}`;
+  });
 
   // Strings that are no identifier as they are.
   for (const text of [

@@ -2,9 +2,7 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
-// The tests of CssSupportsParser, which are Blink's of CSSSupportsParser, but
-// that where Blink's declare a `color` or `display`, these declare a `float`,
-// which is one of the properties whose values are parsed here already. Left
+// The tests of CssSupportsParser, which are Blink's of CSSSupportsParser. Left
 // out: the tests of how two results combine, which the conditions below go
 // through.
 //
@@ -105,44 +103,44 @@ TEST(CssSupportsParserTest, ConsumeSupportsCondition) {
   // not <supports-in-parens>
   EXPECT_EQ(Result::kSupported, ConsumeSupportsCondition(u"not (asdf:red)"));
   EXPECT_EQ(Result::kUnsupported,
-            ConsumeSupportsCondition(u"(not (float:left))"));
+            ConsumeSupportsCondition(u"(not (color:red))"));
   EXPECT_EQ(Result::kParseFailure,
-            ConsumeSupportsCondition(u"nay (float:left)"));
+            ConsumeSupportsCondition(u"nay (color:red)"));
 
   // <supports-in-parens> [ and <supports-in-parens> ]*
   EXPECT_EQ(Result::kSupported,
-            ConsumeSupportsCondition(u"(float:left) and (float:right)"));
+            ConsumeSupportsCondition(u"(color:red) and (color:green)"));
   EXPECT_EQ(Result::kUnsupported,
-            ConsumeSupportsCondition(u"(float:left) and (asdf:green)"));
+            ConsumeSupportsCondition(u"(color:red) and (asdf:green)"));
   EXPECT_EQ(Result::kUnsupported,
             ConsumeSupportsCondition(u"(asdf:red) and (asdf:green)"));
   EXPECT_EQ(Result::kUnsupported,
             ConsumeSupportsCondition(
-                u"(float:left) and (float:right) and (asdf:color)"));
+                u"(color:red) and (color:green) and (asdf:color)"));
   EXPECT_EQ(Result::kSupported,
             ConsumeSupportsCondition(
-                u"(float:left) and (float:right) and (not (asdf:color))"));
+                u"(color:red) and (color:green) and (not (asdf:color))"));
 
   // <supports-in-parens> [ or <supports-in-parens> ]*
   EXPECT_EQ(Result::kSupported,
-            ConsumeSupportsCondition(u"(float:left) or (float:asdf)"));
+            ConsumeSupportsCondition(u"(color:red) or (color:asdf)"));
   EXPECT_EQ(Result::kSupported,
-            ConsumeSupportsCondition(u"(float:asdf) or (float:right)"));
+            ConsumeSupportsCondition(u"(color:asdf) or (color:green)"));
   EXPECT_EQ(Result::kUnsupported,
             ConsumeSupportsCondition(u"(asdf:red) or (asdf:green)"));
   EXPECT_EQ(Result::kSupported,
             ConsumeSupportsCondition(
-                u"(float:left) or (float:right) or (asdf:color)"));
+                u"(color:red) or (color:green) or (asdf:color)"));
   EXPECT_EQ(Result::kUnsupported,
             ConsumeSupportsCondition(
-                u"(float:asdf1) or (float:asdf2) or (asdf:asdf2)"));
+                u"(color:asdf1) or (color:asdf2) or (asdf:asdf2)"));
   EXPECT_EQ(Result::kSupported,
             ConsumeSupportsCondition(
-                u"(float:asdf) or (float:ghjk) or (not (asdf:color))"));
+                u"(color:asdf) or (color:ghjk) or (not (asdf:color))"));
 
   // <supports-feature>
-  EXPECT_EQ(Result::kSupported, ConsumeSupportsCondition(u"(float:left)"));
-  EXPECT_EQ(Result::kUnsupported, ConsumeSupportsCondition(u"(float:asdf)"));
+  EXPECT_EQ(Result::kSupported, ConsumeSupportsCondition(u"(color:red)"));
+  EXPECT_EQ(Result::kUnsupported, ConsumeSupportsCondition(u"(color:asdf)"));
 
   // <general-enclosed>
   EXPECT_EQ(Result::kUnsupported, ConsumeSupportsCondition(u"asdf(1)"));
@@ -153,37 +151,37 @@ TEST(CssSupportsParserTest, ConsumeSupportsInParens) {
   // ( <supports-condition> )
   EXPECT_EQ(Result::kSupported, ConsumeSupportsInParens(u"(not (asdf:red))"));
   EXPECT_EQ(Result::kUnsupported,
-            ConsumeSupportsInParens(u"(not (float:left))"));
+            ConsumeSupportsInParens(u"(not (color:red))"));
   EXPECT_EQ(Result::kParseFailure,
-            ConsumeSupportsInParens(u"(not (float:left)])"));
+            ConsumeSupportsInParens(u"(not (color:red)])"));
 
   EXPECT_EQ(Result::kUnsupported,
-            ConsumeSupportsInParens(u"(not ( (float:gjhk) or (float:left) ))"));
+            ConsumeSupportsInParens(u"(not ( (color:gjhk) or (color:red) ))"));
   EXPECT_EQ(
       Result::kUnsupported,
-      ConsumeSupportsInParens(u"(not ( ((float:gjhk)) or (float:left) ))"));
+      ConsumeSupportsInParens(u"(not ( ((color:gjhk)) or (color:blue) ))"));
   EXPECT_EQ(Result::kSupported,
-            ConsumeSupportsInParens(u"(( (float:gjhk) or (float:left) ))"));
+            ConsumeSupportsInParens(u"(( (color:gjhk) or (color:red) ))"));
   EXPECT_EQ(Result::kSupported,
-            ConsumeSupportsInParens(u"(( ((float:gjhk)) or (float:left) ))"));
+            ConsumeSupportsInParens(u"(( ((color:gjhk)) or (color:blue) ))"));
 
   // <supports-feature>
-  EXPECT_EQ(Result::kSupported, ConsumeSupportsInParens(u"(float:left)"));
-  EXPECT_EQ(Result::kUnsupported, ConsumeSupportsInParens(u"(float:asdf)"));
-  EXPECT_EQ(Result::kParseFailure, ConsumeSupportsInParens(u"(float]asdf)"));
+  EXPECT_EQ(Result::kSupported, ConsumeSupportsInParens(u"(color:red)"));
+  EXPECT_EQ(Result::kUnsupported, ConsumeSupportsInParens(u"(color:asdf)"));
+  EXPECT_EQ(Result::kParseFailure, ConsumeSupportsInParens(u"(color]asdf)"));
 
   // <general-enclosed>
   EXPECT_EQ(Result::kUnsupported, ConsumeSupportsInParens(u"asdf(1)"));
   EXPECT_EQ(Result::kUnsupported, ConsumeSupportsInParens(u"asdf()"));
 
   EXPECT_EQ(Result::kSupported,
-            ConsumeSupportsInParens(u"(float:left)and (float:right)"));
+            ConsumeSupportsInParens(u"(color:red)and (color:green)"));
   EXPECT_EQ(Result::kSupported,
-            ConsumeSupportsInParens(u"(float:left)or (float:right)"));
+            ConsumeSupportsInParens(u"(color:red)or (color:green)"));
   EXPECT_EQ(Result::kSupported,
-            ConsumeSupportsInParens(u"selector(div)or (float:right)"));
+            ConsumeSupportsInParens(u"selector(div)or (color:green)"));
   EXPECT_EQ(Result::kSupported,
-            ConsumeSupportsInParens(u"selector(div)and (float:right)"));
+            ConsumeSupportsInParens(u"selector(div)and (color:green)"));
 
   // Invalid <supports-selector-fn> formerly handled by
   // ConsumeSupportsSelectorFn()
@@ -196,13 +194,13 @@ TEST(CssSupportsParserTest, ConsumeSupportsInParens) {
   // Invalid <supports-decl> formerly handled by ConsumeSupportsDecl()
   EXPECT_EQ(Result::kParseFailure, ConsumeSupportsInParens(u""));
   EXPECT_EQ(Result::kParseFailure, ConsumeSupportsInParens(u")"));
-  EXPECT_EQ(Result::kParseFailure, ConsumeSupportsInParens(u"float:left)"));
-  EXPECT_EQ(Result::kParseFailure, ConsumeSupportsInParens(u"float:left"));
+  EXPECT_EQ(Result::kParseFailure, ConsumeSupportsInParens(u"color:red)"));
+  EXPECT_EQ(Result::kParseFailure, ConsumeSupportsInParens(u"color:red"));
 
   // Invalid <general-enclosed> formerly handled by ConsumeGeneralEnclosed()
   EXPECT_EQ(Result::kParseFailure, ConsumeSupportsInParens(u""));
   EXPECT_EQ(Result::kParseFailure, ConsumeSupportsInParens(u")"));
-  EXPECT_EQ(Result::kParseFailure, ConsumeSupportsInParens(u"float:left"));
+  EXPECT_EQ(Result::kParseFailure, ConsumeSupportsInParens(u"color:red"));
   EXPECT_EQ(Result::kParseFailure, ConsumeSupportsInParens(u"asdf"));
 }
 
@@ -273,30 +271,30 @@ TEST(CssSupportsParserTest, ConsumeSupportsSelectorFn) {
 }
 
 TEST(CssSupportsParserTest, ConsumeSupportsDecl) {
-  EXPECT_TRUE(ConsumeSupportsDecl(u"(float:left)"));
-  EXPECT_TRUE(ConsumeSupportsDecl(u"(float:    left)"));
-  EXPECT_TRUE(ConsumeSupportsDecl(u"(float   : left)"));
-  EXPECT_TRUE(ConsumeSupportsDecl(u"(float   :left)"));
-  EXPECT_TRUE(ConsumeSupportsDecl(u"( float:left )"));
+  EXPECT_TRUE(ConsumeSupportsDecl(u"(color:red)"));
+  EXPECT_TRUE(ConsumeSupportsDecl(u"(color:    red)"));
+  EXPECT_TRUE(ConsumeSupportsDecl(u"(color   : red)"));
+  EXPECT_TRUE(ConsumeSupportsDecl(u"(color   :red)"));
+  EXPECT_TRUE(ConsumeSupportsDecl(u"( color:red )"));
   EXPECT_TRUE(ConsumeSupportsDecl(u"(--x:red)"));
   EXPECT_TRUE(ConsumeSupportsDecl(u"(--x:\tred) "));
   EXPECT_TRUE(ConsumeSupportsDecl(u"(--x:\tred) \t "));
-  EXPECT_TRUE(ConsumeSupportsDecl(u"(float:right !important)"));
+  EXPECT_TRUE(ConsumeSupportsDecl(u"(color:green !important)"));
   // For some reason EOF is allowed in place of ')' (everywhere in Blink).
   // Seems to be the case in Firefox too.
-  EXPECT_TRUE(ConsumeSupportsDecl(u"(float:left"));
+  EXPECT_TRUE(ConsumeSupportsDecl(u"(color:red"));
 
-  EXPECT_FALSE(ConsumeSupportsDecl(u"(float:asdf)"));
+  EXPECT_FALSE(ConsumeSupportsDecl(u"(color:asdf)"));
   EXPECT_FALSE(ConsumeSupportsDecl(u"(asdf)"));
-  EXPECT_FALSE(ConsumeSupportsDecl(u"(float)"));
-  EXPECT_FALSE(ConsumeSupportsDecl(u"(float:)"));
+  EXPECT_FALSE(ConsumeSupportsDecl(u"(color)"));
+  EXPECT_FALSE(ConsumeSupportsDecl(u"(color:)"));
 
   EXPECT_FALSE(ConsumeSupportsDecl(u"("));
   EXPECT_FALSE(ConsumeSupportsDecl(u"()"));
 }
 
 TEST(CssSupportsParserTest, ConsumeSupportsFeature) {
-  EXPECT_TRUE(ConsumeSupportsFeature(u"(float:left)"));
+  EXPECT_TRUE(ConsumeSupportsFeature(u"(color:red)"));
   EXPECT_FALSE(ConsumeSupportsFeature(u"asdf(1)"));
 }
 
@@ -324,22 +322,23 @@ TEST(CssSupportsParserTest, ConsumeGeneralEnclosed) {
 
 TEST(CssSupportsParserTest, AtSupportsCondition) {
   EXPECT_EQ(Result::kSupported, AtSupports(u"(--x:red)"));
-  EXPECT_EQ(Result::kSupported, AtSupports(u"(--x:red) and (float:right)"));
-  EXPECT_EQ(Result::kSupported, AtSupports(u"(--x:red) or (float:asdf)"));
+  EXPECT_EQ(Result::kSupported, AtSupports(u"(--x:red) and (color:green)"));
+  EXPECT_EQ(Result::kSupported, AtSupports(u"(--x:red) or (color:asdf)"));
   EXPECT_EQ(Result::kSupported,
-            AtSupports(u"not ((float:gjhk) or (float:asdf))"));
+            AtSupports(u"not ((color:gjhk) or (color:asdf))"));
   EXPECT_EQ(Result::kSupported,
-            AtSupports(u"(float: none) and ( (float: none) )"));
+            AtSupports(u"(display: none) and ( (display: none) )"));
 
-  EXPECT_EQ(Result::kUnsupported, AtSupports(u"(float:ghjk) or (float:asdf)"));
-  EXPECT_EQ(Result::kUnsupported, AtSupports(u"(float:ghjk) or asdf(1)"));
-  EXPECT_EQ(Result::kParseFailure, AtSupports(u"float:left"));
+  EXPECT_EQ(Result::kUnsupported, AtSupports(u"(color:ghjk) or (color:asdf)"));
+  EXPECT_EQ(Result::kUnsupported, AtSupports(u"(color:ghjk) or asdf(1)"));
+  EXPECT_EQ(Result::kParseFailure, AtSupports(u"color:red"));
+  EXPECT_EQ(
+      Result::kParseFailure,
+      AtSupports(u"(display: none) and (display: block) or (display: inline)"));
   EXPECT_EQ(Result::kParseFailure,
-            AtSupports(u"(float: none) and (float: left) or (float: right)"));
+            AtSupports(u"not (display: deadbeef) and (display: block)"));
   EXPECT_EQ(Result::kParseFailure,
-            AtSupports(u"not (float: deadbeef) and (float: left)"));
-  EXPECT_EQ(Result::kParseFailure,
-            AtSupports(u"(margin: 0) and (float: right) or (width:1em)"));
+            AtSupports(u"(margin: 0) and (display: inline) or (width:1em)"));
 
   // "and("/"or(" are function tokens, hence not allowed here.
   EXPECT_EQ(Result::kParseFailure, AtSupports(u"(left:0) and(top:0)"));
@@ -350,32 +349,32 @@ TEST(CssSupportsParserTest, WindowCssSupportsCondition) {
   EXPECT_EQ(Result::kSupported, WindowCssSupports(u"(--x:red)"));
   EXPECT_EQ(Result::kSupported, WindowCssSupports(u"( --x:red )"));
   EXPECT_EQ(Result::kSupported,
-            WindowCssSupports(u"(--x:red) and (float:right)"));
+            WindowCssSupports(u"(--x:red) and (color:green)"));
   EXPECT_EQ(Result::kSupported,
-            WindowCssSupports(u"(--x:red) or (float:asdf)"));
+            WindowCssSupports(u"(--x:red) or (color:asdf)"));
   EXPECT_EQ(Result::kSupported,
-            WindowCssSupports(u"not ((float:gjhk) or (float:asdf))"));
+            WindowCssSupports(u"not ((color:gjhk) or (color:asdf))"));
 
   EXPECT_EQ(Result::kUnsupported,
-            WindowCssSupports(u"(float:ghjk) or (float:asdf)"));
+            WindowCssSupports(u"(color:ghjk) or (color:asdf)"));
   EXPECT_EQ(Result::kUnsupported,
-            WindowCssSupports(u"(float:ghjk) or asdf(1)"));
-  EXPECT_EQ(Result::kSupported, WindowCssSupports(u"float:left"));
+            WindowCssSupports(u"(color:ghjk) or asdf(1)"));
+  EXPECT_EQ(Result::kSupported, WindowCssSupports(u"color:red"));
 }
 
 // What CSS.supports() gives with one argument.
 TEST(CssSupportsParserTest, ParseCssSupportsCondition) {
   const scoped_refptr<const CssParserContext> context = MakeTestParserContext();
-  EXPECT_TRUE(ParseCssSupportsCondition(u"float:left", *context));
-  EXPECT_TRUE(ParseCssSupportsCondition(u"(float:left)", *context));
-  EXPECT_TRUE(ParseCssSupportsCondition(u"not (float:up)", *context));
+  EXPECT_TRUE(ParseCssSupportsCondition(u"color:red", *context));
+  EXPECT_TRUE(ParseCssSupportsCondition(u"(color:red)", *context));
+  EXPECT_TRUE(ParseCssSupportsCondition(u"not (color:up)", *context));
   EXPECT_TRUE(ParseCssSupportsCondition(u"font-tech(color-COLRv1)", *context));
   EXPECT_TRUE(ParseCssSupportsCondition(u"font-format(woff2)", *context));
   EXPECT_TRUE(ParseCssSupportsCondition(u"at-rule(@media)", *context));
   EXPECT_FALSE(ParseCssSupportsCondition(u"", *context));
-  EXPECT_FALSE(ParseCssSupportsCondition(u"float:up", *context));
-  EXPECT_FALSE(ParseCssSupportsCondition(u"float:left)", *context));
-  EXPECT_FALSE(ParseCssSupportsCondition(u"float:left) and (a:b", *context));
+  EXPECT_FALSE(ParseCssSupportsCondition(u"color:up", *context));
+  EXPECT_FALSE(ParseCssSupportsCondition(u"color:red)", *context));
+  EXPECT_FALSE(ParseCssSupportsCondition(u"color:red) and (a:b", *context));
   EXPECT_FALSE(ParseCssSupportsCondition(u"font-tech(nothing)", *context));
   EXPECT_FALSE(ParseCssSupportsCondition(u"font-format(nothing)", *context));
   EXPECT_FALSE(ParseCssSupportsCondition(u"at-rule(@nothing)", *context));

@@ -103,6 +103,7 @@
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversion_utils.h"
 #include "base/strings/utf_string_conversions.h"
+#include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/css/css_math_expression.h"
 #include "mitto/css/css_token.h"
 #include "mitto/dom/svg_length.h"
@@ -961,7 +962,7 @@ std::optional<float> IntrinsicLength(const std::u16string* attribute) {
     return std::nullopt;
   }
   const std::optional<SVGLengthValue> length =
-      SVGLengthValue::Parse(*attribute);
+      SVGLengthValue::Parse(*attribute, bindings::RuntimeFeatureSet::Stable());
   if (!length || length->IsUnparsed()) {
     return std::nullopt;
   }

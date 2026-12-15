@@ -78,6 +78,7 @@
 #include <string>
 #include <string_view>
 
+#include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/css/css_math_expression.h"
 #include "mitto/css/css_token.h"
@@ -103,7 +104,9 @@ class SVGLengthValue {
   static SVGLengthValue UnknownNumber(double value);
   // Blink's SetValueAsString(): the attribute as the CSS parser reads the
   // property x in SVG's attribute mode, or nothing.
-  static std::optional<SVGLengthValue> Parse(std::u16string_view text);
+  static std::optional<SVGLengthValue> Parse(
+      std::u16string_view text,
+      const bindings::RuntimeFeatureSet& features);
 
   SVGLengthValue(const SVGLengthValue&);
   SVGLengthValue& operator=(const SVGLengthValue&);
@@ -122,6 +125,8 @@ class SVGLengthValue {
   std::u16string CssText() const;
   // A math function's value in user units, or 0 for anything else.
   double ComputeMath(const CssLengthResolver& resolver) const;
+  // Whether ComputeMath() needs the element's siblings.
+  bool IsElementDependent() const;
 
  private:
   enum class Kind { kLiteral, kMath, kUnparsed };

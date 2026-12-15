@@ -44,6 +44,7 @@
 // Upstream: third_party/blink/renderer/core/css/css_math_expression_node.h
 // Upstream: third_party/blink/renderer/core/css/css_math_function_value.cc
 // Upstream: third_party/blink/renderer/core/css/css_math_operator.cc
+// Upstream: third_party/blink/renderer/core/css/css_math_operator.h
 
 #ifndef MITTO_CSS_CSS_MATH_EXPRESSION_H_
 #define MITTO_CSS_CSS_MATH_EXPRESSION_H_
@@ -87,6 +88,10 @@ struct CssLengthResolver {
   // query's container all equal in a desktop window.
   double viewport_width = 0;
   double viewport_height = 0;
+  // What sibling-index() and sibling-count() are for the element that the
+  // value is for, if it has one.
+  std::optional<double> sibling_index;
+  std::optional<double> sibling_count;
 
   // A length in `unit` in pixels, as Blink's ZoomedComputedPixels() gives it
   // at a zoom of 1.
