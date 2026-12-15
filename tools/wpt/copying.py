@@ -69,14 +69,14 @@ _ABSOLUTE = re.compile(r"""["'(=\s,`}]/((?:[A-Za-z0-9_\-.]+/)*[A-Za-z0-9_\-.]+/?
 """A path from the root, after a quote, a bracket, a space or the end of a template's `${self.origin}`."""
 _RELATIVE = re.compile(r"""["'(=`](\.\.?/(?:[A-Za-z0-9_\-.]+/)*[A-Za-z0-9_\-.]*)""")
 _PLAIN_RELATIVE = re.compile(
-    r"""(?:\b(?:src|href|poster|data)\s*=\s*["']?|\burl\(\s*["']?|@import\s+["']|\bscript="""
-    r"""|\bsetAttribute(?:NS\(\s*[^,()]*,|\()\s*["'](?:xlink:)?(?:src|href|poster|data)["']\s*,\s*["'])"""
+    r"""(?:\b(?:src|href|poster|data)\s*=\s*["'`]?|\burl\(\s*["']?|@import\s+["']|\bscript="""
+    r"""|\bsetAttribute(?:NS\(\s*[^,()]*,|\()\s*["'](?:xlink:)?(?:src|href|poster|data)["']\s*,\s*["'`])"""
     r"""(?![A-Za-z][A-Za-z0-9+.\-]*:)([A-Za-z0-9_\-][A-Za-z0-9_\-.]*(?:/[A-Za-z0-9_\-.]+)*)""",
     re.IGNORECASE,
 )
 """A path from the naming file's directory with nothing in front, such as `src="support/x.png"`, `url(y.png)`,
-`@import "z.css"`, a `// META: script=helper.js` line or `setAttribute("href", "scripts/x.js")`, but no URL with a
-scheme."""
+`@import "z.css"`, a `// META: script=helper.js` line, `setAttribute("href", "scripts/x.js")` or the start of a template
+literal that a script gives `src`, but no URL with a scheme."""
 _LONGEST_NAME = 255
 _LONGEST_PATH = 1024
 """The longest part of a path, and the longest path, that a file system takes. What reads as a longer path, such as a
@@ -186,7 +186,12 @@ def _closure(root: Path, files: set[str]) -> set[str]:
     name with an extension that a Python file quotes counts too, as the few files of the tree that have that name.
     """
     have = set(files)
-    have.update(sidecar for name in files for sidecar in _sidecars(name) if (root / sidecar).is_file())
+    have.update(
+        sidecar
+        for name in files
+        for sidecar in _sidecars(name)
+        if _can_name_a_file(sidecar) and (root / sidecar).is_file()
+    )
     by_name: dict[str, list[str]] = {}
     for path in root.rglob("*"):
         if path.is_file():

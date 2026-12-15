@@ -563,8 +563,9 @@ def test_the_copy_takes_only_the_testharness_tests_of_m9s_parts_with_their_suppo
         "resources/testharness.js": "",
         "css/css-grid/a.html": (
             f'{HARNESS}<link rel=stylesheet href="grid.css"><img src={jpeg}><img src="x/y.png"><img src="{long_name}">'
-            "<script>link.setAttribute('href', 'scripts/linked.js')</script>"
+            "<script>link.setAttribute('href', 'scripts/linked.js'); frame.src = `framed.html?${query}`</script>"
         ),
+        "css/css-grid/framed.html": "",
         "css/css-grid/a.html.headers": "Cache-Control: no-store",
         "css/css-grid/__dir__.sub.headers": "X-Host: {{host}}",
         "css/css-grid/scripts/linked.js": "",
@@ -573,6 +574,7 @@ def test_the_copy_takes_only_the_testharness_tests_of_m9s_parts_with_their_suppo
         "css/css-grid/green.png": "",
         "css/css-grid/x/y.png": "",
         "css/css-grid/support/helper.js": "",
+        f"css/css-grid/support/{long_name}": "",
         "css/css-grid/unnamed.png": "",
         "css/css-grid/a-expected.txt": "Chromium's baseline",
         # A reftest and its reference, which the copy leaves out with the parts that M9 does not hold.
@@ -595,11 +597,13 @@ def test_the_copy_takes_only_the_testharness_tests_of_m9s_parts_with_their_suppo
         "css/css-grid/a.html.headers",
         "css/css-grid/__dir__.sub.headers",
         "css/css-grid/scripts/linked.js",
+        "css/css-grid/framed.html",
         "css/css-grid/grid.css",
         "css/css-grid/more.css",
         "css/css-grid/green.png",
         "css/css-grid/x/y.png",
         "css/css-grid/support/helper.js",
+        f"css/css-grid/support/{long_name}",
         "css/cssom/b.any.js",
         "css/cssom/helper.js",
     }

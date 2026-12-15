@@ -219,7 +219,7 @@ class Chrome:
         with its frame, in CSS pixels.
 
         Raises:
-            ChromeError: Chrome did not open the window or set its size.
+            ChromeError: Chrome did not open the window or set its size, or the page never took that size.
         """
         with self._connection() as browser:
             calls = itertools.count(1)
@@ -231,11 +231,14 @@ class Chrome:
                 )
                 # The page takes the new size a moment after the window does.
                 deadline = time.monotonic() + _READ_SECONDS
-                while True:
-                    seen = cast(Sequence[Any], _evaluate(browser, calls, target, _DISPLAY_SCRIPT))
-                    if list(seen[:2]) == list(CONTENTS) or time.monotonic() >= deadline:
-                        break
+                seen = cast(Sequence[Any], _evaluate(browser, calls, target, _DISPLAY_SCRIPT))
+                while list(seen[:2]) != list(CONTENTS):
+                    if time.monotonic() >= deadline:
+                        raise ChromeError(
+                            f"the page's viewport stayed {seen[0]}x{seen[1]}, not {CONTENTS[0]}x{CONTENTS[1]}"
+                        )
                     time.sleep(_RESIZE_POLL_SECONDS)
+                    seen = cast(Sequence[Any], _evaluate(browser, calls, target, _DISPLAY_SCRIPT))
             finally:
                 _call(browser, calls, "Target.closeTarget", targetId=target)
         display = Display(
