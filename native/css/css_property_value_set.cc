@@ -27,6 +27,7 @@
 
 #include "base/check.h"
 #include "base/check_op.h"
+#include "mitto/css/style_property_serializer.h"
 #include "mitto/css/style_property_shorthand.h"
 
 namespace mitto {
@@ -50,6 +51,12 @@ bool IsInSameLogicalGroupWithDifferentMappingLogic(const CssProperty& property,
   return property.logical_group != CssLogicalGroup::kNone &&
          property.logical_group == other.logical_group &&
          property.IsLogical() != other.IsLogical();
+}
+
+bool IsAffectedByAll(const CssPropertyName& name,
+                     const bindings::RuntimeFeatureSet& features) {
+  return !name.IsCustomProperty() &&
+         CssProperty::Get(name.id()).IsAffectedByAll(features);
 }
 
 }  // namespace
@@ -98,6 +105,46 @@ const CssValue* CssPropertyValueSet::GetPropertyCssValue(
     const CssPropertyName& name) const {
   const std::optional<size_t> index = FindPropertyIndex(name);
   return index ? &properties_[*index].Value() : nullptr;
+}
+
+std::u16string CssPropertyValueSet::GetPropertyValue(
+    const CssPropertyName& name,
+    const bindings::RuntimeFeatureSet& features) const {
+  const std::optional<size_t> all =
+      has_all_ ? FindPropertyIndex(CssPropertyId::kAll) : std::nullopt;
+  if (name.id() == CssPropertyId::kAll) {
+    // Only where nothing after it that it sets has another value.
+    if (!all || std::ranges::any_of(
+                    Properties().subspan(*all + 1),
+                    [&](const CssPropertyValue& property) {
+                      return IsAffectedByAll(property.name(), features) &&
+                             !(property.Value() == properties_[*all].Value());
+                    })) {
+      return u"";
+    }
+    return properties_[*all].Value().CssText();
+  }
+  if (!name.IsCustomProperty() &&
+      !ShorthandForProperty(name.id(), features).longhands.empty()) {
+    std::optional<std::u16string> value =
+        SerializeShorthand(*this, name.id(), features);
+    if (value) {
+      return *std::move(value);
+    }
+  }
+  const std::optional<size_t> index = FindPropertyIndex(name);
+  // Blink also gives the value of `all` for a custom property, which it does
+  // not set.
+  if (all && (!index || *index < *all) &&
+      (name.IsCustomProperty() || IsAffectedByAll(name, features))) {
+    return properties_[*all].Value().CssText();
+  }
+  return index ? properties_[*index].Value().CssText() : u"";
+}
+
+std::u16string CssPropertyValueSet::AsText(
+    const bindings::RuntimeFeatureSet& features) const {
+  return SerializeDeclarations(*this, features);
 }
 
 CssPropertyId CssPropertyValueSet::GetPropertyShorthand(

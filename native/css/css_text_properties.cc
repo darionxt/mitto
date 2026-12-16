@@ -10,7 +10,6 @@
 // Upstream: third_party/blink/renderer/core/css/properties/css_parsing_utils.cc
 // Upstream: third_party/blink/renderer/core/css/properties/longhands/longhands_custom.cc
 // Upstream: third_party/blink/renderer/core/css/properties/shorthands/shorthands_custom.cc
-// Upstream: third_party/blink/renderer/core/css/white_space.h
 
 #include <optional>
 #include <utility>
@@ -39,6 +38,7 @@
 #include "mitto/css/css_value_id.h"
 #include "mitto/css/css_value_list.h"
 #include "mitto/css/css_value_pair.h"
+#include "mitto/css/white_space.h"
 
 namespace mitto::css_property_parsers {
 
@@ -57,33 +57,6 @@ scoped_refptr<const CssIdentifierValue> Keyword(CssValueId id) {
 scoped_refptr<const CssValue> SpaceSeparated(CssValueList::Values values) {
   return base::MakeRefCounted<CssValueList>(CssValueList::Separator::kSpace,
                                             std::move(values));
-}
-
-// The longhands that a keyword of `white-space` stands for, from when it was a
-// longhand itself: https://drafts.csswg.org/css-text-4/#white-space-property
-struct WhiteSpaceLonghands {
-  CssValueId collapse;
-  CssValueId text_wrap_mode;
-};
-
-std::optional<WhiteSpaceLonghands> WhiteSpaceLonghandsOf(CssValueId id) {
-  switch (id) {
-    case CssValueId::kNormal:
-      return WhiteSpaceLonghands(CssValueId::kCollapse, CssValueId::kWrap);
-    case CssValueId::kNowrap:
-      return WhiteSpaceLonghands(CssValueId::kCollapse, CssValueId::kNowrap);
-    case CssValueId::kPre:
-      return WhiteSpaceLonghands(CssValueId::kPreserve, CssValueId::kNowrap);
-    case CssValueId::kPreLine:
-      return WhiteSpaceLonghands(CssValueId::kPreserveBreaks,
-                                 CssValueId::kWrap);
-    case CssValueId::kPreWrap:
-      return WhiteSpaceLonghands(CssValueId::kPreserve, CssValueId::kWrap);
-    case CssValueId::kBreakSpaces:
-      return WhiteSpaceLonghands(CssValueId::kBreakSpaces, CssValueId::kWrap);
-    default:
-      return std::nullopt;
-  }
 }
 
 // Whether the value ends here, but for an `!important`.

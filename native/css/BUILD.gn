@@ -304,12 +304,16 @@ source_set("parser") {
     "sizes_attribute_parser.h",
     "style_color.cc",
     "style_color.h",
+    "style_property_serializer.cc",
+    "style_property_serializer.h",
     "style_property_shorthand.cc",
     "style_property_shorthand.h",
     "style_rule.cc",
     "style_rule.h",
     "style_sheet_rules.cc",
     "style_sheet_rules.h",
+    "white_space.cc",
+    "white_space.h",
   ]
   public_deps = [
     ":style_tables",
