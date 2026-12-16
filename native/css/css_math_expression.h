@@ -138,20 +138,31 @@ struct CssMathNode {
   bool is_nested_calc = false;
 };
 
+// The values that a number may have where it stands, as Blink's
+// CSSPrimitiveValue::ValueRange. A math function's result is held to them, and
+// rounded for the integers.
+enum class CssValueRange {
+  kAll,
+  kNonNegative,
+  kInteger,
+  kNonNegativeInteger,
+  kPositiveInteger,
+};
+
 // A math function's value, as Blink's CSSMathFunctionValue holds one.
 class CssMathFunction {
  public:
   // Parses the math function that starts at the next token, which must be a
   // function token, and consumes it, or returns nullopt and consumes nothing.
-  // `integer` rounds the result as Blink does for a function that stands
-  // where an integer goes, and `non_negative` holds it to 0 and up.
   static std::optional<CssMathFunction> Consume(CssTokenStream& stream,
-                                                bool integer,
-                                                bool non_negative);
+                                                CssValueRange range);
 
   CssMathFunction(const CssMathFunction&);
   CssMathFunction& operator=(const CssMathFunction&);
   ~CssMathFunction();
+
+  // Whether both are the same expression, whatever their ranges.
+  bool operator==(const CssMathFunction& other) const;
 
   CssCalcCategory Category() const { return root_->category; }
   // As Blink writes it: "calc(3dppx)" or "min(1px, 2em)".
@@ -162,15 +173,12 @@ class CssMathFunction {
   double ComputeValueInCanonicalUnit(const CssLengthResolver& resolver) const;
 
  private:
-  CssMathFunction(std::shared_ptr<const CssMathNode> root,
-                  bool integer,
-                  bool non_negative);
+  CssMathFunction(std::shared_ptr<const CssMathNode> root, CssValueRange range);
 
   double ClampToPermittedRange(double value) const;
 
   std::shared_ptr<const CssMathNode> root_;
-  bool integer_;
-  bool non_negative_;
+  CssValueRange range_;
 };
 
 }  // namespace mitto

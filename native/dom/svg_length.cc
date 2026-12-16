@@ -598,8 +598,8 @@ std::optional<SVGLengthValue> SVGLengthValue::Parse(std::u16string_view text) {
     const CssToken& token = stream.Peek();
     std::optional<SVGLengthValue> length;
     if (token.type == CssTokenType::kFunction) {
-      std::optional<CssMathFunction> math = CssMathFunction::Consume(
-          stream, /*integer=*/false, /*non_negative=*/false);
+      std::optional<CssMathFunction> math =
+          CssMathFunction::Consume(stream, CssValueRange::kAll);
       if (math && (math->Category() == CssCalcCategory::kLength ||
                    math->Category() == CssCalcCategory::kNumber)) {
         length = SVGLengthValue(Kind::kMath);

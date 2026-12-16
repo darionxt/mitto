@@ -18,6 +18,10 @@
 // along with this library; see the file COPYING.LIB.  If not, write to
 // the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
 // Boston, MA 02110-1301, USA.
+//
+// Copyright 2014 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
 
 #include "mitto/css/css_token.h"
 
@@ -118,6 +122,55 @@ CssToken::CssToken(CssToken&&) = default;
 CssToken& CssToken::operator=(const CssToken&) = default;
 CssToken& CssToken::operator=(CssToken&&) = default;
 CssToken::~CssToken() = default;
+
+// Upstream: third_party/blink/renderer/core/css/parser/css_parser_token.cc
+bool CssToken::operator==(const CssToken& other) const {
+  if (type != other.type) {
+    return false;
+  }
+  switch (type) {
+    case CssTokenType::kDelimiter:
+      return delimiter == other.delimiter;
+    case CssTokenType::kHash:
+      return hash_type == other.hash_type && value == other.value;
+    case CssTokenType::kIdent:
+    case CssTokenType::kAtKeyword:
+    case CssTokenType::kFunction:
+    case CssTokenType::kString:
+    case CssTokenType::kUrl:
+      return value == other.value;
+    case CssTokenType::kDimension:
+      if (value != other.value) {
+        return false;
+      }
+      [[fallthrough]];
+    case CssTokenType::kNumber:
+    case CssTokenType::kPercentage:
+      return numeric_sign == other.numeric_sign &&
+             numeric_value == other.numeric_value &&
+             numeric_value_type == other.numeric_value_type;
+    case CssTokenType::kUnicodeRange:
+      return unicode_range_start == other.unicode_range_start &&
+             unicode_range_end == other.unicode_range_end;
+    default:
+      return true;
+  }
+}
+
+CssValueId CssToken::Id() const {
+  return type == CssTokenType::kIdent ? CachedId() : CssValueId::kInvalid;
+}
+
+CssValueId CssToken::FunctionId() const {
+  return type == CssTokenType::kFunction ? CachedId() : CssValueId::kInvalid;
+}
+
+CssValueId CssToken::CachedId() const {
+  if (!id_) {
+    id_ = CssValueIdFromName(value);
+  }
+  return *id_;
+}
 
 // Upstream: third_party/blink/renderer/core/css/css_primitive_value.cc
 CssUnit CssUnitFromName(std::u16string_view name) {

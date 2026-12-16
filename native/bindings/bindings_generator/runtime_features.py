@@ -71,7 +71,9 @@ from typing import Any
 
 from bindings_generator.errors import UnhandledError
 
-__all__ = ["Feature", "read_features"]
+__all__ = ["Feature", "read_features", "write_features"]
+
+_BANNER = "// Written by native/bindings/generate_runtime_features.py from Blink's\n// runtime_enabled_features.json5. Do not edit.\n"
 
 # The platform whose status counts: every Persona is Windows Chrome.
 PLATFORM = "Win"
@@ -193,3 +195,84 @@ def read_features(entries: Sequence[Mapping[str, Any]]) -> list[Feature]:
             if other not in names:
                 raise UnhandledError(f"runtime-enabled feature {feature.name} names {other}, which is not a feature")
     return features
+
+
+def write_features(features: list[Feature]) -> dict[str, str]:
+    """Returns the C++ header and source of the table of `features`, by file name, which `generate_runtime_features.py`
+    writes."""
+    index = {feature.name: position for position, feature in enumerate(features)}
+    header = [
+        _BANNER,
+        "#ifndef MITTO_BINDINGS_RUNTIME_FEATURES_H_",
+        "#define MITTO_BINDINGS_RUNTIME_FEATURES_H_",
+        "",
+        "#include <stddef.h>",
+        "#include <stdint.h>",
+        "",
+        '#include "base/containers/span.h"',
+        "",
+        "namespace mitto::bindings {",
+        "",
+        "// Blink's runtime-enabled features, in the order of",
+        "// runtime_enabled_features.json5.",
+        "enum class RuntimeFeature : uint16_t {",
+        *[f"  k{feature.name}," for feature in features],
+        "};",
+        "",
+        f"inline constexpr size_t kRuntimeFeatureCount = {len(features)};",
+        "",
+        "struct RuntimeFeatureInfo {",
+        "  const char* name;",
+        "  // Whether a Page has it on by default: whether the Engine Release has it on",
+        "  // for stable on Windows, on a machine without a touch screen.",
+        "  bool stable;",
+        "  base::span<const RuntimeFeature> depends_on;",
+        "  base::span<const RuntimeFeature> implied_by;",
+        "};",
+        "",
+        "// Every feature, by its RuntimeFeature.",
+        "base::span<const RuntimeFeatureInfo> RuntimeFeatureTable();",
+        "",
+        "}  // namespace mitto::bindings",
+        "",
+        "#endif  // MITTO_BINDINGS_RUNTIME_FEATURES_H_",
+        "",
+    ]
+    source = [
+        _BANNER,
+        '#include "mitto/bindings/runtime_features.h"',
+        "",
+        "#include <iterator>",
+        "",
+        "namespace mitto::bindings {",
+        "",
+        "namespace {",
+        "",
+    ]
+    for feature in features:
+        for kind, names in (("DependsOn", feature.depends_on), ("ImpliedBy", feature.implied_by)):
+            if names:
+                items = ", ".join(f"RuntimeFeature::k{name}" for name in names)
+                source.append(f"constexpr RuntimeFeature k{kind}{index[feature.name]}[] = {{{items}}};")
+    source += ["", "constexpr RuntimeFeatureInfo kFeatures[] = {"]
+    for feature in features:
+        position = index[feature.name]
+        depends = f"k{'DependsOn'}{position}" if feature.depends_on else "{}"
+        implied = f"k{'ImpliedBy'}{position}" if feature.implied_by else "{}"
+        stable = "true" if feature.stable else "false"
+        source.append(f'    {{"{feature.name}", {stable}, {depends}, {implied}}},')
+    source += [
+        "};",
+        "",
+        "static_assert(std::size(kFeatures) == kRuntimeFeatureCount);",
+        "",
+        "}  // namespace",
+        "",
+        "base::span<const RuntimeFeatureInfo> RuntimeFeatureTable() {",
+        "  return kFeatures;",
+        "}",
+        "",
+        "}  // namespace mitto::bindings",
+        "",
+    ]
+    return {"runtime_features.h": "\n".join(header), "runtime_features.cc": "\n".join(source)}

@@ -35,8 +35,11 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <optional>
 #include <string>
 #include <string_view>
+
+#include "mitto/css/css_value_id.h"
 
 namespace mitto {
 
@@ -207,7 +210,13 @@ struct CssToken {
   CssToken& operator=(CssToken&&);
   ~CssToken();
 
-  friend bool operator==(const CssToken&, const CssToken&) = default;
+  // Whether both have the same type and value, wherever they are.
+  bool operator==(const CssToken& other) const;
+
+  // The keyword that an ident names, and the one that a function does, or
+  // kInvalid.
+  CssValueId Id() const;
+  CssValueId FunctionId() const;
 
   CssTokenType type = CssTokenType::kEndOfFile;
   CssBlockType block_type = CssBlockType::kNotBlock;
@@ -234,6 +243,12 @@ struct CssToken {
   // start.
   size_t start = 0;
   size_t end = 0;
+
+ private:
+  CssValueId CachedId() const;
+
+  // The keyword that `value` names, once something asked.
+  mutable std::optional<CssValueId> id_;
 };
 
 }  // namespace mitto

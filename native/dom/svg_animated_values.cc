@@ -63,13 +63,13 @@
 #include "base/numerics/safe_conversions.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
-#include "base/third_party/double_conversion/double-conversion/double-conversion.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/v8_svg_animated_boolean.h"
 #include "mitto/bindings/v8_svg_animated_enumeration.h"
 #include "mitto/bindings/v8_svg_animated_integer.h"
 #include "mitto/bindings/v8_svg_animated_number.h"
 #include "mitto/bindings/v8_svg_animated_string.h"
+#include "mitto/css/css_serialization.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/svg_element.h"
 #include "mitto/dom/svg_geometry.h"
@@ -508,24 +508,8 @@ std::optional<std::vector<SVGTransformArguments>> ParseSVGTransforms(
   return transforms;
 }
 
-// DoubleToStringConverter::ToStringWithFixedPrecision() of WTF's dtoa.cc.
 std::u16string SVGNumberToString(double value) {
-  char buffer[128];
-  double_conversion::StringBuilder builder(buffer, sizeof(buffer));
-  double_conversion::DoubleToStringConverter::EcmaScriptConverter().ToPrecision(
-      value, 6, &builder);
-  std::string text(builder.Finalize());
-  // Blink keeps the trailing zeros of a number with an exponent.
-  if (text.find('e') == std::string::npos &&
-      text.find('.') != std::string::npos) {
-    while (text.back() == '0') {
-      text.pop_back();
-    }
-    if (text.back() == '.') {
-      text.pop_back();
-    }
-  }
-  return std::u16string(text.begin(), text.end());
+  return SixDigitNumberText(value);
 }
 
 SVGAnimatedPropertyBase::SVGAnimatedPropertyBase(SVGElement& element,

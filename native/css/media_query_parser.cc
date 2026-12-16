@@ -46,9 +46,16 @@
 #include "base/memory/raw_ref.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
+#include "mitto/css/css_parsing_utils.h"
 #include "mitto/css/css_token_stream.h"
 
 namespace mitto {
+
+using css_parsing_utils::AtDelimiter;
+using css_parsing_utils::AtIdent;
+using css_parsing_utils::ConsumeAnyValue;
+using css_parsing_utils::ConsumeIfDelimiter;
+using css_parsing_utils::ConsumeIfIdent;
 
 namespace {
 
@@ -78,73 +85,6 @@ bool IsOneOf(std::u16string_view name,
 
 bool IsValidVariableName(std::u16string_view name) {
   return name.size() >= 3 && name[0] == '-' && name[1] == '-';
-}
-
-// As Blink's css_parsing_utils::AtIdent().
-bool AtIdent(const CssToken& token, std::string_view ident) {
-  return token.type == CssTokenType::kIdent &&
-         EqualsIgnoringAsciiCase(token.value, ident);
-}
-
-bool ConsumeIfIdent(CssTokenStream& stream, std::string_view ident) {
-  if (!AtIdent(stream.Peek(), ident)) {
-    return false;
-  }
-  stream.ConsumeIncludingWhitespace();
-  return true;
-}
-
-bool AtDelimiter(const CssToken& token, char32_t c) {
-  return token.type == CssTokenType::kDelimiter && token.delimiter == c;
-}
-
-bool ConsumeIfDelimiter(CssTokenStream& stream, char32_t c) {
-  if (!AtDelimiter(stream.Peek(), c)) {
-    return false;
-  }
-  stream.ConsumeIncludingWhitespace();
-  return true;
-}
-
-// As Blink's IsTokenAllowedForAnyValue().
-bool IsTokenAllowedForAnyValue(const CssToken& token) {
-  switch (token.type) {
-    case CssTokenType::kBadString:
-    case CssTokenType::kEndOfFile:
-    case CssTokenType::kBadUrl:
-      return false;
-    case CssTokenType::kRightParenthesis:
-    case CssTokenType::kRightBracket:
-    case CssTokenType::kRightBrace:
-      return token.block_type == CssBlockType::kBlockEnd;
-    default:
-      return true;
-  }
-}
-
-void ConsumeAnyValue(CssTokenStream& stream);
-
-bool ConsumeAnyComponentValue(CssTokenStream& stream) {
-  if (stream.Peek().block_type == CssBlockType::kBlockStart) {
-    CssTokenStream::RestoringBlockGuard guard(stream);
-    ConsumeAnyValue(stream);
-    if (guard.Release()) {
-      return true;
-    }
-  } else if (IsTokenAllowedForAnyValue(stream.Peek())) {
-    stream.Consume();
-    return true;
-  }
-  return false;
-}
-
-// As Blink's css_parsing_utils::ConsumeAnyValue().
-void ConsumeAnyValue(CssTokenStream& stream) {
-  while (!stream.AtEnd()) {
-    if (!ConsumeAnyComponentValue(stream)) {
-      return;
-    }
-  }
 }
 
 // The keywords that each media feature takes.
@@ -289,85 +229,81 @@ bool FeatureWithZeroOrOne(std::u16string_view feature,
 // A math function of `category` at the next token, or nullopt with nothing
 // consumed.
 // As Blink's MathFunctionParser.
-std::optional<CssPrimitiveValue> ConsumeMath(CssTokenStream& stream,
-                                             CssCalcCategory category,
-                                             bool integer,
-                                             bool non_negative) {
+scoped_refptr<const CssPrimitiveValue> ConsumeMath(CssTokenStream& stream,
+                                                   CssCalcCategory category,
+                                                   CssValueRange range) {
   const CssTokenStream::State savepoint = stream.Save();
-  std::optional<CssMathFunction> math =
-      CssMathFunction::Consume(stream, integer, non_negative);
+  std::optional<CssMathFunction> math = CssMathFunction::Consume(stream, range);
   if (!math || math->Category() != category) {
     stream.Restore(savepoint);
-    return std::nullopt;
+    return nullptr;
   }
-  return CssPrimitiveValue::Math(std::move(*math));
+  return base::MakeRefCounted<CssMathFunctionValue>(std::move(*math));
 }
 
 // As Blink's css_parsing_utils::ConsumeInteger().
-std::optional<CssPrimitiveValue> ConsumeInteger(CssTokenStream& stream) {
+scoped_refptr<const CssPrimitiveValue> ConsumeInteger(CssTokenStream& stream) {
   const CssToken& token = stream.Peek();
   if (token.type == CssTokenType::kNumber) {
     if (token.numeric_value_type == CssNumericValueType::kNumber) {
-      return std::nullopt;
+      return nullptr;
     }
-    return CssPrimitiveValue::Literal(
+    return CssNumericLiteralValue::Create(
         stream.ConsumeIncludingWhitespace().numeric_value, CssUnit::kInteger);
   }
-  return ConsumeMath(stream, CssCalcCategory::kNumber, /*integer=*/true,
-                     /*non_negative=*/false);
+  return ConsumeMath(stream, CssCalcCategory::kNumber, CssValueRange::kInteger);
 }
 
 // As Blink's css_parsing_utils::ConsumeNumber().
-std::optional<CssPrimitiveValue> ConsumeNumber(CssTokenStream& stream,
-                                               bool non_negative) {
+scoped_refptr<const CssPrimitiveValue> ConsumeNumber(CssTokenStream& stream,
+                                                     CssValueRange range) {
   const CssToken& token = stream.Peek();
   if (token.type == CssTokenType::kNumber) {
-    if (non_negative && token.numeric_value < 0) {
-      return std::nullopt;
+    if (range == CssValueRange::kNonNegative && token.numeric_value < 0) {
+      return nullptr;
     }
-    return CssPrimitiveValue::Literal(
+    return CssNumericLiteralValue::Create(
         stream.ConsumeIncludingWhitespace().numeric_value, CssUnit::kNumber);
   }
-  return ConsumeMath(stream, CssCalcCategory::kNumber, /*integer=*/false,
-                     non_negative);
+  return ConsumeMath(stream, CssCalcCategory::kNumber, range);
 }
 
 // In standard mode, which a media query is parsed in.
 // As Blink's css_parsing_utils::ConsumeLength().
-std::optional<CssPrimitiveValue> ConsumeLength(CssTokenStream& stream) {
+scoped_refptr<const CssPrimitiveValue> ConsumeLength(CssTokenStream& stream) {
   const CssToken& token = stream.Peek();
   if (token.type == CssTokenType::kDimension) {
     if (!IsLengthUnit(token.unit) || token.unit == CssUnit::kQuirkyEms) {
-      return std::nullopt;
+      return nullptr;
     }
     const CssUnit unit = token.unit;
-    return CssPrimitiveValue::Literal(
+    return CssNumericLiteralValue::Create(
         stream.ConsumeIncludingWhitespace().numeric_value, unit);
   }
   if (token.type == CssTokenType::kNumber) {
     if (token.numeric_value != 0) {
-      return std::nullopt;
+      return nullptr;
     }
-    return CssPrimitiveValue::Literal(
+    return CssNumericLiteralValue::Create(
         stream.ConsumeIncludingWhitespace().numeric_value, CssUnit::kPixels);
   }
-  return ConsumeMath(stream, CssCalcCategory::kLength, /*integer=*/false,
-                     /*non_negative=*/false);
+  return ConsumeMath(stream, CssCalcCategory::kLength, CssValueRange::kAll);
 }
 
 // As Blink's css_parsing_utils::ConsumeResolution().
-std::optional<CssPrimitiveValue> ConsumeResolution(CssTokenStream& stream) {
+scoped_refptr<const CssPrimitiveValue> ConsumeResolution(
+    CssTokenStream& stream) {
   const CssToken& token = stream.Peek();
   if (token.type == CssTokenType::kDimension) {
     if (!IsResolutionUnit(token.unit) || token.numeric_value < 0.0) {
-      return std::nullopt;
+      return nullptr;
     }
     const CssUnit unit = token.unit;
-    return CssPrimitiveValue::Literal(
+    return CssNumericLiteralValue::Create(
         stream.ConsumeIncludingWhitespace().numeric_value, unit);
   }
-  return ConsumeMath(stream, CssCalcCategory::kResolution, /*integer=*/false,
-                     /*non_negative=*/true);
+  return ConsumeMath(stream, CssCalcCategory::kResolution,
+                     CssValueRange::kNonNegative);
 }
 
 // As Blink's MediaQueryExpValue::Consume().
@@ -379,9 +315,9 @@ std::optional<MediaQueryExpValue> ConsumeExpValue(
   // a math function of a number too, which then rounds: Chrome 157 matches
   // (-webkit-device-pixel-ratio: calc(1.4)) at a ratio of 1, and not
   // (-webkit-device-pixel-ratio: 1.4).
-  std::optional<CssPrimitiveValue> value = ConsumeInteger(stream);
+  scoped_refptr<const CssPrimitiveValue> value = ConsumeInteger(stream);
   if (!value && !FeatureExpectingInteger(feature, features)) {
-    value = ConsumeNumber(stream, /*non_negative=*/false);
+    value = ConsumeNumber(stream, CssValueRange::kAll);
   }
   if (!value) {
     value = ConsumeLength(stream);
@@ -413,21 +349,22 @@ std::optional<MediaQueryExpValue> ConsumeExpValue(
     }
     if (!AtDelimiter(stream.Peek(), '/')) {
       return MediaQueryExpValue(
-          std::move(*value), CssPrimitiveValue::Literal(1, CssUnit::kNumber));
+          std::move(value),
+          CssNumericLiteralValue::Create(1, CssUnit::kNumber));
     }
     stream.ConsumeIncludingWhitespace();
-    std::optional<CssPrimitiveValue> denominator =
-        ConsumeNumber(stream, /*non_negative=*/true);
+    scoped_refptr<const CssPrimitiveValue> denominator =
+        ConsumeNumber(stream, CssValueRange::kNonNegative);
     if (!denominator) {
       return std::nullopt;
     }
     if (value->GetValueIfKnown() == 0.0 &&
         denominator->GetValueIfKnown() == 0.0) {
       return MediaQueryExpValue(
-          CssPrimitiveValue::Literal(1, CssUnit::kNumber),
-          CssPrimitiveValue::Literal(0, CssUnit::kNumber));
+          CssNumericLiteralValue::Create(1, CssUnit::kNumber),
+          CssNumericLiteralValue::Create(0, CssUnit::kNumber));
     }
-    return MediaQueryExpValue(std::move(*value), std::move(*denominator));
+    return MediaQueryExpValue(std::move(value), std::move(denominator));
   }
 
   if ((value->IsInteger() && FeatureExpectingInteger(feature, features)) ||
@@ -435,7 +372,7 @@ std::optional<MediaQueryExpValue> ConsumeExpValue(
       FeatureWithZeroOrOne(feature, *value) ||
       FeatureWithValidLength(feature, *value) ||
       FeatureWithValidDensity(feature, *value)) {
-    return MediaQueryExpValue(std::move(*value));
+    return MediaQueryExpValue(std::move(value));
   }
   return std::nullopt;
 }
@@ -497,7 +434,7 @@ class Parser {
   };
 
   static bool ConsumeUntilCommaInclusive(CssTokenStream& stream) {
-    stream.SkipUntilPeekedTypeIs(CssTokenType::kComma);
+    stream.SkipUntilPeekedTypeIs<CssTokenType::kComma>();
     if (stream.Peek().type == CssTokenType::kComma) {
       stream.ConsumeIncludingWhitespace();
       return true;
@@ -507,8 +444,8 @@ class Parser {
 
   static void SkipUntilComparisonOrColon(CssTokenStream& stream) {
     while (!stream.AtEnd()) {
-      stream.SkipUntilPeekedTypeIs(CssTokenType::kDelimiter,
-                                   CssTokenType::kColon);
+      stream.SkipUntilPeekedTypeIs<CssTokenType::kDelimiter,
+                                   CssTokenType::kColon>();
       if (stream.AtEnd()) {
         return;
       }
