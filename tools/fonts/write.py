@@ -14,13 +14,13 @@ Whatever does not fit that stops the writer instead of going in.
 """
 
 import json
-from collections.abc import Container, Iterable, Mapping, Sequence
+from collections.abc import Container, Iterable, Mapping, Sequence, Set
 from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
 from typing import Any, cast
 
-from tools.fonts.cases import CLAIMED_FAMILIES, MATCHED_WEIGHTS
+from tools.fonts.cases import MATCHED_WEIGHTS, claimed_families
 from tools.fonts.chrome_fallback import Characters, ChromeFallback, FallbackFamily, Lists
 from tools.fonts.compact import dumps, fold_advances, fold_ranges, group_pairs
 from tools.fonts.families import families_of
@@ -191,8 +191,9 @@ def write(source: Path, out: Path, chromium: Path) -> list[str]:
     }
     _check_names(gathered.chrome("other-names"))
     measured = gathered.chrome("metrics")
+    claimed = claimed_families(gathered.windows)
     documents |= {
-        f"faces/{key}.json": face(numbers, missing_heights(numbers, measured))
+        f"faces/{key}.json": face(numbers, missing_heights(numbers, measured), claimed)
         for key, numbers in gathered.faces.items()
     }
     (out / "faces").mkdir(parents=True, exist_ok=True)
@@ -290,13 +291,16 @@ def _substitutions(numbers: Mapping[str, Any]) -> dict[str, Json]:
     return out
 
 
-def face(numbers: Mapping[str, Any], heights: Mapping[str, Any]) -> Json:
-    """A face's numbers, or an instance's, whose names are the face's, with the `heights` that its table lacks."""
+def face(numbers: Mapping[str, Any], heights: Mapping[str, Any], claimed: Set[str]) -> Json:
+    """A face's numbers, or an instance's, whose names are the face's, with the `heights` that its table lacks.
+
+    Raises ValueError for a face of none of the families `claimed`.
+    """
     out: Json = {}
     instance = numbers.get("instance")
     if instance is None:
         names = {name: english_name(numbers, name_id) for name, name_id in _NAMES.items()}
-        if CLAIMED_FAMILIES.isdisjoint((names["family"], names["typographic_family"])):
+        if claimed.isdisjoint((names["family"], names["typographic_family"])):
             raise ValueError("a face of a family that the Machine does not claim")
         out["names"] = {name: text for name, text in names.items() if text is not None}
         others = {name: other_names(numbers, name_id) for name, name_id in _OTHER_NAMES.items()}

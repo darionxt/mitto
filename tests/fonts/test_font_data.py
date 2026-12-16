@@ -144,8 +144,8 @@ def _glyphs(
     return {character: glyph for character, glyph in glyphs.items() if character < first} | numbered
 
 
-def _claims(names: dict[str, str]) -> bool:
-    return not CLAIMED_FAMILIES.isdisjoint((names["family"], names.get("typographic_family")))
+def _claims(version: str, names: dict[str, str]) -> bool:
+    return not CLAIMED_FAMILIES[version].isdisjoint((names["family"], names.get("typographic_family")))
 
 
 @pytest.mark.parametrize("version", VERSIONS)
@@ -153,7 +153,7 @@ def test_the_data_is_of_the_families_that_the_machine_claims(version: str) -> No
     data = _data(version)
     faces = {key: numbers["names"] for key, numbers in data.faces.items() if "names" in numbers}
 
-    assert [key for key, names in faces.items() if not _claims(names)] == []
+    assert [key for key, names in faces.items() if not _claims(version, names)] == []
     postscripts = {names["postscript"] for names in faces.values()}
     assert {postscript for _, _, postscript in data.fallback} <= postscripts
     assert data.strikes.keys() <= faces.keys()

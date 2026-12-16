@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 
+from tools.fonts.cases import CLAIMED_FAMILIES
 from tools.fonts.chrome_fallback import Characters, Lists
 from tools.fonts.diff import changes
 from tools.fonts.write import (
@@ -23,6 +24,7 @@ from tools.fonts.write import (
     write,
 )
 
+CLAIMED = CLAIMED_FAMILIES["windows_11"]
 OTHER_NAME = "Mitto Sans"
 METRICS: dict[str, Any] = {
     "units_per_em": 1000,
@@ -160,7 +162,7 @@ def test_a_face_keeps_its_numbers_and_its_names_in_us_english() -> None:
     numbers = copy.deepcopy(FACES["tahoma-0"])
     numbers["names"]["2"].append([1041, "ミット"])
 
-    found = face(numbers, {})
+    found = face(numbers, {}, CLAIMED)
 
     assert found["names"] == {"family": "Tahoma", "style": "Regular", "full": "Tahoma", "postscript": "Tahoma"}
     assert found["revision"] == 1.5
@@ -178,7 +180,7 @@ def test_a_face_s_names_in_every_other_language_are_kept_alike() -> None:
     numbers["names"]["6"].append([1041, "Tahoma"])
     numbers["names"]["16"] = [[1033, "Tahoma"], [1041, "ミ"]]
 
-    names = face(numbers, {})["names"]
+    names = face(numbers, {}, CLAIMED)["names"]
 
     assert names["other_families"] == ["Mitto Schmal", "ミット"]
     assert names["other_full_names"] == ["Mitto Fett", "Mitto Negreta"]
@@ -192,7 +194,7 @@ def test_a_text_of_another_language_that_is_no_name_is_refused(text: str) -> Non
     numbers["names"]["1"].append([1041, text])
 
     with pytest.raises(ValueError, match="text of name 1 is no name"):
-        face(numbers, {})
+        face(numbers, {}, CLAIMED)
 
 
 @pytest.mark.parametrize(
@@ -214,19 +216,29 @@ def test_a_name_that_does_not_find_the_same_font_stops_the_writer(
 
 def test_a_face_of_another_family_is_refused() -> None:
     with pytest.raises(ValueError, match="does not claim"):
-        face(_numbers(OTHER_NAME, "MittoSans", "A"), {})
+        face(_numbers(OTHER_NAME, "MittoSans", "A"), {}, CLAIMED)
+
+
+def test_a_family_of_another_windows_stops_the_writer(gathered: Path, chromium: Path, tmp_path: Path) -> None:
+    _write_json(gathered / "faces/tahoma-0.json", _numbers("Cascadia Code", "CascadiaCode-Regular", "กข"))
+    windows = json.loads((gathered / "system.json").read_text(encoding="utf-8"))
+    windows["windows"] |= {"DisplayVersion": "22H2", "CurrentBuild": "19045"}
+    _write_json(gathered / "system.json", windows)
+
+    with pytest.raises(ValueError, match="does not claim"):
+        write(gathered, tmp_path / "data", chromium)
 
 
 def test_a_name_that_is_not_english_is_refused() -> None:
     with pytest.raises(ValueError, match="not one plain name"):
-        face(_numbers("Tahoma", "ミット", "A"), {})
+        face(_numbers("Tahoma", "ミット", "A"), {}, CLAIMED)
 
 
 def test_an_instance_has_its_coordinates_for_names() -> None:
     numbers = _numbers("Bahnschrift", "Bahnschrift", "A")
     numbers["instance"] = {"number": 2, "coordinates": {"wght": 600.0}}
 
-    found = face(numbers, {})
+    found = face(numbers, {}, CLAIMED)
 
     assert found["coordinates"] == {"wght": 600.0}
     assert "names" not in found
@@ -242,7 +254,7 @@ def test_nothing_new_in_a_part_of_a_face_gets_into_the_data() -> None:
     value: dict[str, Any] = {"format": 1, "flags": 0, "name": "Bold", "axis": "wght", "value": 700.0}
     stat: dict[str, Any] = {"axes": ["wght"], "values": [value], "elided": "Regular"}
     numbers["variation"] = {"axes": [axis], "instances": [instance], "stat": stat}
-    expected = face(copy.deepcopy(numbers), {})
+    expected = face(copy.deepcopy(numbers), {}, CLAIMED)
     metrics = numbers["metrics"]
     parts: list[dict[str, Any]] = [metrics, metrics["os2"], metrics["post"], lookup, axis, instance, value, stat]
     parts += [numbers["ligatures"], numbers["swaps"], numbers["variation"]]
@@ -250,13 +262,13 @@ def test_nothing_new_in_a_part_of_a_face_gets_into_the_data() -> None:
     for part in parts:
         part["new"] = "mitto"
 
-    assert face(numbers, {}) == expected
+    assert face(numbers, {}, CLAIMED) == expected
 
 
 def test_a_face_says_whether_it_has_classes_of_glyphs() -> None:
     """Without them HarfBuzz takes Unicode's marks, and with them the font's, though it may have none."""
-    assert face(_numbers("Tahoma", "Tahoma", "A"), {})["marks"] == []
-    assert "marks" not in face(_numbers("Tahoma", "Tahoma", "A") | {"marks": None}, {})
+    assert face(_numbers("Tahoma", "Tahoma", "A"), {}, CLAIMED)["marks"] == []
+    assert "marks" not in face(_numbers("Tahoma", "Tahoma", "A") | {"marks": None}, {}, CLAIMED)
 
 
 def test_heights_that_a_table_lacks_are_those_that_chrome_measures() -> None:
@@ -271,7 +283,7 @@ def test_heights_that_a_table_lacks_are_those_that_chrome_measures() -> None:
     heights = missing_heights(numbers, measured)
 
     assert heights == {"x_height": 521, "cap_height": 733}
-    assert face(numbers, heights)["metrics"]["os2"] == METRICS["os2"] | heights
+    assert face(numbers, heights, CLAIMED)["metrics"]["os2"] == METRICS["os2"] | heights
 
 
 @pytest.mark.parametrize(
@@ -374,7 +386,7 @@ def test_write_refuses_substitutions_without_their_features(part: str) -> None:
     numbers[part] = {"scripts": {"latn": [0]}, "lookups": {"0": {}}}
 
     with pytest.raises(ValueError, match="without their features"):
-        face(numbers, {})
+        face(numbers, {}, CLAIMED)
 
 
 def test_emoji_keep_the_sequences_that_the_faces_ligatures_do_not_give(gathered: Path) -> None:

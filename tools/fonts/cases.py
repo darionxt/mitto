@@ -6,8 +6,9 @@ with Chrome's, so that the numbers here cover every run it measures. The machine
 
 import re
 import unicodedata
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
+from typing import Any
 
 # The page's default family, then the generic families, as probe.js's step 4 lists them. Not system-ui, whose font
 # follows Windows' display language.
@@ -42,9 +43,29 @@ WINDOWS_FAMILIES = (
     "Times New Roman", "Trebuchet MS", "Verdana", "Webdings", "Wingdings", "Yu Gothic", "Yu Gothic UI",
 )  # fmt: skip
 
-# The families that the Machine claims, by name ID 1 or 16: those that every installation of Windows 11 has. The faces
-# of any other family are listed and not read.
-CLAIMED_FAMILIES = frozenset(
+# Where Microsoft's "Windows 10 font list" differs from Windows 11's: it lacks the first families, which a program can
+# bring all the same, and has Sitka's optical sizes as static faces. The optional features of both bring the same
+# families.
+_NOT_OF_WINDOWS_10 = frozenset(
+    {
+        "Cascadia Code",
+        "Cascadia Mono",
+        "MingLiU_MSCS-ExtB",
+        "Nirmala Text",
+        "Sans Serif Collection",
+        "Segoe Fluent Icons",
+        "Segoe UI Variable",
+        "Segoe UI Variable Display",
+        "Segoe UI Variable Small",
+        "Segoe UI Variable Text",
+        "SimSun-ExtG",
+    }
+)
+_SITKA_OF_WINDOWS_10 = frozenset(
+    {"Sitka Banner", "Sitka Display", "Sitka Heading", "Sitka Small", "Sitka Subheading", "Sitka Text"}
+)
+
+_OF_WINDOWS_11 = frozenset(
     {
         *WINDOWS_FAMILIES,
         "Microsoft JhengHei UI",
@@ -57,6 +78,15 @@ CLAIMED_FAMILIES = frozenset(
         "SimSun-ExtG",
     }
 )
+
+# The families that a Machine claims, by name ID 1 or 16, for each folder of data: those that every installation of that
+# Windows has. The faces of any other family are listed and not read.
+CLAIMED_FAMILIES: Mapping[str, frozenset[str]] = {
+    "windows_10": _OF_WINDOWS_11 - _NOT_OF_WINDOWS_10 | _SITKA_OF_WINDOWS_10,
+    "windows_11": _OF_WINDOWS_11,
+}
+
+_FIRST_BUILD_OF_WINDOWS_11 = 22000
 
 # Names that pages try which Windows 11 has not, or has under another name, and one that no machine has.
 OTHER_FAMILIES = (
@@ -257,6 +287,12 @@ def unique[T](items: Iterable[T]) -> list[T]:
             seen.add(item)
             out.append(item)
     return out
+
+
+def claimed_families(windows: Mapping[str, Any] | None) -> frozenset[str]:
+    """The families that a Machine claims of the `windows` that `collect` read: Windows 11's where it read none."""
+    is_11 = windows is None or int(windows["CurrentBuild"]) >= _FIRST_BUILD_OF_WINDOWS_11
+    return CLAIMED_FAMILIES["windows_11" if is_11 else "windows_10"]
 
 
 def families(installed: Sequence[str]) -> list[str | None]:

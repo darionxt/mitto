@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from tools.fonts.cases import CLAIMED_FAMILIES, GENERIC_FAMILIES, OTHER_FAMILIES, TEXTS
+from tools.fonts.cases import CLAIMED_FAMILIES, GENERIC_FAMILIES, OTHER_FAMILIES, TEXTS, WINDOWS_FAMILIES
 from tools.fonts.compact import characters
 from tools.fonts.expected import CHECKED_TEXTS, faces_of, joined_of, left_out, settings_of, widths_of
 from tools.fonts.write import Gathered
@@ -34,8 +34,8 @@ def test_the_cases_name_no_font_that_the_machine_does_not_claim(version: str) ->
     families = set(cases["widths"]["families"])
     assert families >= {*GENERIC_FAMILIES, *OTHER_FAMILIES}
     # Besides them, a claimed family's faces have names of their own, such as "Yu Gothic Light".
-    others = families - {*GENERIC_FAMILIES, *OTHER_FAMILIES, *CLAIMED_FAMILIES}
-    assert all(any(name.startswith(f"{family} ") for family in CLAIMED_FAMILIES) for name in others)
+    others = families - {*GENERIC_FAMILIES, *OTHER_FAMILIES, *WINDOWS_FAMILIES, *CLAIMED_FAMILIES[version]}
+    assert all(any(name.startswith(f"{family} ") for family in CLAIMED_FAMILIES[version]) for name in others)
 
 
 @pytest.mark.parametrize("version", VERSIONS)
