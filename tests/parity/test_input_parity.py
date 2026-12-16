@@ -1,9 +1,8 @@
 """The Parity Checks of input: the replay of a case's input into a Page, and how a Page's events compare with a
 Baseline's.
 
-Until #744 records the Baselines of input, the check runs against samples of a recording of Chrome 157 on Windows, in
-tests/capture/data/input, beside their own known-gaps list. Tests that take the page_program fixture need the native
-library with the Page program beside it, as CI's native job installs it on every Host, and are skipped elsewhere.
+Tests that take the page_program fixture need the native library with the Page program beside it, as CI's native job
+installs it on every Host, and are skipped elsewhere.
 """
 
 import json
@@ -16,6 +15,7 @@ from typing import Any
 import pytest
 
 import mitto
+from mitto._persona import WINDOWS_PERSONAS
 from tools.capture.input_form import InputBaseline, dumps_input_baseline, input_normal_form
 from tools.capture.input_gestures import Button, Key, Move, Notch, Press, Step
 from tools.capture.input_page import INPUT_CASES
@@ -36,41 +36,37 @@ from tools.parity.input import (
 )
 
 _REPOSITORY = Path(__file__).parents[2]
-_SAMPLES = _REPOSITORY / "tests" / "capture" / "data" / "input"
-# The samples stand in until there are Baselines.
-_CHECKED, _REGENERATE = (
-    (BASELINES_DIRECTORY, "uv run python -m tools.parity --input")
-    if any(BASELINES_DIRECTORY.glob("*/input/*.json"))
-    else (_SAMPLES, "uv run python -m tools.parity --input --baselines tests/capture/data/input")
-)
+_REGENERATE = "uv run python -m tools.parity --input"
 
 
-def listed(directory: Path) -> list[InputGap]:
-    return loads_input_known_gaps((directory / INPUT_KNOWN_GAPS_FILE_NAME).read_text(encoding="utf-8"))
+def _list() -> str:
+    return (BASELINES_DIRECTORY / INPUT_KNOWN_GAPS_FILE_NAME).read_text(encoding="utf-8")
 
 
 @pytest.mark.usefixtures("page_program", "both_apis")
-def test_a_page_sees_the_samples_input_as_chrome_did_but_for_the_known_gaps(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_page_sees_the_baselines_input_as_chrome_did_but_for_the_known_gaps(monkeypatch: pytest.MonkeyPatch) -> None:
     """What M9's input is measured with, through each API, on every Host with one list."""
     monkeypatch.setattr(input_check, "Session", mitto.Session)
-    found = mismatches(find_input_gaps(load_input_baselines(_CHECKED)), listed(_CHECKED))
+    found = mismatches(find_input_gaps(load_input_baselines(BASELINES_DIRECTORY)), loads_input_known_gaps(_list()))
 
     if found:
         pytest.fail(f"{found}\n\nIf this is what you meant, write the list again: {_REGENERATE}", pytrace=False)
 
 
-@pytest.mark.parametrize("directory", [BASELINES_DIRECTORY, _SAMPLES])
-def test_each_list_is_written_the_way_the_command_writes_it(directory: Path) -> None:
-    text = (directory / INPUT_KNOWN_GAPS_FILE_NAME).read_text(encoding="utf-8")
-
-    assert dumps_known_gaps(loads_input_known_gaps(text)) == text
+def test_the_known_gaps_list_is_written_the_way_the_command_writes_it() -> None:
+    assert dumps_known_gaps(loads_input_known_gaps(_list())) == _list()
 
 
-def test_the_samples_are_of_every_case_and_hide_what_the_box_decides() -> None:
-    samples = load_input_baselines(_SAMPLES)
+def test_each_release_has_a_baseline_of_every_case() -> None:
+    baselines = load_input_baselines(BASELINES_DIRECTORY)
 
-    assert [item.baseline.case for item in samples] == [case.name for case in INPUT_CASES]
-    for path in (_SAMPLES / "157" / "input").glob("*.json"):
+    assert [(item.release, item.baseline.case) for item in baselines] == [
+        (release, case.name) for release in sorted(WINDOWS_PERSONAS) for case in INPUT_CASES
+    ]
+
+
+def test_the_baselines_hide_what_the_recording_machine_decides_and_type_with_keys() -> None:
+    for path in BASELINES_DIRECTORY.glob("*/input/*.json"):
         text = path.read_text(encoding="utf-8")
         assert '"screen": [' not in text
         assert '"movement": [' not in text

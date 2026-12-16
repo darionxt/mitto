@@ -6,9 +6,9 @@
     Starts tools/capture/input_driver.py in a task on the desktop of whoever is logged in at the machine, where
     SendInput reaches Chrome as a mouse and a keyboard do, also when this script runs over SSH, and waits for it. For
     each case, the driver starts Chrome from the user data directory with record.ps1's flags, in a window of the
-    Baselines' size, plays the case's input and writes input\CASE.json in -Out. It loads a US keyboard layout for the
-    typing cases only while it records them, unloads it after the last case, and checks that the session's keyboard
-    layouts and the user's settings of them are as they were.
+    Baselines' size, plays the case's input and writes input\CASE.json in -Out. The typing cases need -UsLayout and are
+    left out without it. After the last case, the driver checks that the session's keyboard layouts and the user's
+    settings of them are as they were.
 
     Nothing else may use the desktop meanwhile: the driver's input goes to the window in front.
 
@@ -29,6 +29,10 @@
 .PARAMETER Cases
     Only these cases, by name, with commas between them.
 
+.PARAMETER UsLayout
+    Records the typing cases too. The whole desktop has a US keyboard layout while they are recorded, and gets its
+    earlier one back after the last, so decide that with whoever looks after the machine first.
+
 .PARAMETER TaskName
     The name of the task that runs the driver while it runs.
 
@@ -43,6 +47,7 @@ param(
     [string]$Country = 'us',
     [string]$Chrome = (Join-Path $env:LOCALAPPDATA 'Google\Chrome\Application\chrome.exe'),
     [string[]]$Cases = @(),
+    [switch]$UsLayout,
     [string]$TaskName = 'mitto-baselines-input',
     [int]$TimeoutMinutes = 60
 )
@@ -84,6 +89,7 @@ $arguments = @('-m', 'tools.capture.input_driver', '--out', "`"$Out`"", '--user-
     '--chrome', "`"$Chrome`"", '--country', $Country)
 # powershell -File hands over a list as one text.
 foreach ($case in $Cases -split ',') { $arguments += @('--case', $case) }
+if ($UsLayout) { $arguments += '--us-layout' }
 
 $result = Join-Path $recordings 'result.json'
 $log = Join-Path $recordings 'driver.log'

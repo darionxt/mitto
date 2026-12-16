@@ -1,6 +1,6 @@
 Which Chrome recorded the Baselines in this directory. See docs/baselines.md.
 
-Recorded: 2026-12-11
+Recorded: 2026-12-16
 Product: Google Chrome
 Chrome: 156.0.8078.80
 Flags: --user-data-dir=<new directory> --no-first-run --no-default-browser-check --lang=en-US --variations-override-country=us --ignore-certificate-errors-spki-list=<hash>
@@ -22,13 +22,19 @@ Flags of a recording on top of those, without their values but the debugging por
   documents/http1.json: --host-resolver-rules --no-proxy-server --remote-debugging-port=0
   documents/http2.json: --host-resolver-rules --no-proxy-server --remote-debugging-port=0
   documents/http3.json: --host-resolver-rules --no-proxy-server --origin-to-force-quic-on --remote-debugging-port=0
+  style/http1.json: --host-resolver-rules --no-proxy-server --remote-debugging-port=0
+  style/http2.json: --host-resolver-rules --no-proxy-server --remote-debugging-port=0
+  style/http3.json: --host-resolver-rules --no-proxy-server --origin-to-force-quic-on --remote-debugging-port=0
+  clicks/http1.json: --host-resolver-rules --no-proxy-server --remote-debugging-port=0
+  clicks/http2.json: --host-resolver-rules --no-proxy-server --remote-debugging-port=0
+  clicks/http3.json: --host-resolver-rules --no-proxy-server --origin-to-force-quic-on --remote-debugging-port=0
   cases/client_hints_http1.json: --host-resolver-rules --no-proxy-server --remote-debugging-port=0
   cases/client_hints_http2.json: --host-resolver-rules --no-proxy-server --remote-debugging-port=0
   cases/client_hints_http3.json: --host-resolver-rules --no-proxy-server --origin-to-force-quic-on --remote-debugging-port=0
   cases/client_hints_plain_http.json: --host-resolver-rules --no-proxy-server --remote-debugging-port=0
-Variations seed: SMChYyMDI2MTIxMC0xNzAwNDguMDAxMDAwEgsIABADGJwBIAAoAQ==#fb/s2XQ1Vi8=
+Variations seed: SMChYyMDI2MTIxNi0wMTAwMzIuMzc5MDAwEgsIABADGJwBIAAoAQ==#/4ftYmgcS94=
 Version: 156.0.8078.80 (Official Build) (64-bit)
-System: Windows 11 Version 26H2 (Build 26300.10248)
+System: Windows 11 Version 26H2 (Build 26300.10251)
 User agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36
 
 script/page.json: the groups of the studies that change what a page sees, in the Chrome that recorded it
@@ -59,7 +65,7 @@ script/worker.json: the groups of the studies that change what a page sees, in t
 http1.json: the network-related part of chrome://version/?show-variations-cmd in the Chrome that recorded it
 --force-fieldtrials:
   AdjustPreconnectRetryInterval/Multiplier1.2WithZeroDelaysLaunch
-  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261016
+  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261211
   CdmServicePriorityElevation/ProcessAndThreadPriorityLaunch
   ContextualTasksDesktop/Launched
   EnhancedFieldsForSecOpsWin24H2KillSwitch/Disabled_EmergencyKillSwitch
@@ -70,10 +76,9 @@ http1.json: the network-related part of chrome://version/?show-variations-cmd in
   IncreaseHttp3Usage/EnabledWithConfigureMinimalQuicHints
   NtpMostVisitedHighDpiFavicons/EnabledLaunch
   OptimisticDnsForTcp/OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1
-  OptimizeWebRequestProxyForServiceWorkerAutoPreload/Default
+  OptimizeWebRequestProxyForServiceWorkerAutoPreload/Enabled_AllowDeclarativeNetRequest_20261109
   PervasiveSharedDictionaries/EnabledLaunch
-  PrioritizeResizeTaskRunnerOnStartupStudy/Default_20261020
-  ReduceMojoURLLoaderFactoryCloning/EnabledWithSWFallback_20261116
+  PrioritizeResizeTaskRunnerOnStartupStudy/Default_159_20261214
   SafeBrowsingWaitForDnsForRealTimeLookup/Default
   SearchPrefetchHighPriorityPrefetches/EnabledLaunch
   ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite/EnabledLaunch
@@ -86,7 +91,7 @@ http1.json: the network-related part of chrome://version/?show-variations-cmd in
   ContextualTasksDesktop.Launched:allow-signed-out/true
   IncreaseHttp3Usage.EnabledWithConfigureMinimalQuicHints:quic_hints/google%2Ecom%2C443%2C443%2Cwww%2Egoogle%2Ecom%2C443%2C443
   OptimisticDnsForTcp.OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1:IPv6FallbackMax/1500ms/IPv6FallbackMin/50ms/IPv6FallbackRTTMultiplier/1%2E1/fallback_time/100ms/use_stale_connectors/true
-  ReduceMojoURLLoaderFactoryCloning.EnabledWithSWFallback_20261116:UseLazyURLLoaderFactoryForServiceWorkerFallback/true
+  OptimizeWebRequestProxyForServiceWorkerAutoPreload.Enabled_AllowDeclarativeNetRequest_20261109:allow_declarative_net_request/true
   VariationsFeatureAccessLogging.EnabledLaunch:histogram_denylist/%22%22
 --enable-features:
   AdjustIPv6FallbackTime<OptimisticDnsForTcp
@@ -108,12 +113,12 @@ http1.json: the network-related part of chrome://version/?show-variations-cmd in
   OptimizeWebRequestProxyForServiceWorkerAutoPreload<OptimizeWebRequestProxyForServiceWorkerAutoPreload
   PervasiveSharedDictionaries<PervasiveSharedDictionaries
   PrioritizeResizeTaskRunnerOnStartup<PrioritizeResizeTaskRunnerOnStartupStudy
-  ReduceMojoURLLoaderFactoryCloning<ReduceMojoURLLoaderFactoryCloning
   SafeBrowsingWaitForDnsForRealTimeLookup<SafeBrowsingWaitForDnsForRealTimeLookup
   SearchNavigationPrefetch<SearchPrefetchHighPriorityPrefetches
   ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite<ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite
   StructuredHeadersInRust<StructuredHeadersInRust
 --disable-features:
+  BackForwardCacheCCNSAllowlist<BackForwardCacheCCNSIgnoreUnchangedCookies
   ContextualTasksCookiePrefetch<ContextualTasksDesktop
   EnhancedFieldsForSecOps<EnhancedFieldsForSecOpsWin24H2KillSwitch
   EnhancedSecurityEventFields<EnhancedSecurityEventFieldsWin24H2KillSwitch
@@ -124,7 +129,7 @@ On in Chrome's own code, unless overridden:
 http2.json: the network-related part of chrome://version/?show-variations-cmd in the Chrome that recorded it
 --force-fieldtrials:
   AdjustPreconnectRetryInterval/Multiplier1.2WithZeroDelaysLaunch
-  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261016
+  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261211
   CdmServicePriorityElevation/ProcessAndThreadPriorityLaunch
   ContextualTasksDesktop/Launched
   EnhancedFieldsForSecOpsWin24H2KillSwitch/Disabled_EmergencyKillSwitch
@@ -135,10 +140,9 @@ http2.json: the network-related part of chrome://version/?show-variations-cmd in
   IncreaseHttp3Usage/EnabledWithConfigureMinimalQuicHints
   NtpMostVisitedHighDpiFavicons/EnabledLaunch
   OptimisticDnsForTcp/OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1
-  OptimizeWebRequestProxyForServiceWorkerAutoPreload/Default
+  OptimizeWebRequestProxyForServiceWorkerAutoPreload/Enabled_AllowDeclarativeNetRequest_20261109
   PervasiveSharedDictionaries/EnabledLaunch
-  PrioritizeResizeTaskRunnerOnStartupStudy/Default_20261020
-  ReduceMojoURLLoaderFactoryCloning/EnabledWithSWFallback_20261116
+  PrioritizeResizeTaskRunnerOnStartupStudy/Default_159_20261214
   SafeBrowsingWaitForDnsForRealTimeLookup/Default
   SearchPrefetchHighPriorityPrefetches/EnabledLaunch
   ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite/EnabledLaunch
@@ -151,7 +155,7 @@ http2.json: the network-related part of chrome://version/?show-variations-cmd in
   ContextualTasksDesktop.Launched:allow-signed-out/true
   IncreaseHttp3Usage.EnabledWithConfigureMinimalQuicHints:quic_hints/google%2Ecom%2C443%2C443%2Cwww%2Egoogle%2Ecom%2C443%2C443
   OptimisticDnsForTcp.OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1:IPv6FallbackMax/1500ms/IPv6FallbackMin/50ms/IPv6FallbackRTTMultiplier/1%2E1/fallback_time/100ms/use_stale_connectors/true
-  ReduceMojoURLLoaderFactoryCloning.EnabledWithSWFallback_20261116:UseLazyURLLoaderFactoryForServiceWorkerFallback/true
+  OptimizeWebRequestProxyForServiceWorkerAutoPreload.Enabled_AllowDeclarativeNetRequest_20261109:allow_declarative_net_request/true
   VariationsFeatureAccessLogging.EnabledLaunch:histogram_denylist/%22%22
 --enable-features:
   AdjustIPv6FallbackTime<OptimisticDnsForTcp
@@ -173,12 +177,12 @@ http2.json: the network-related part of chrome://version/?show-variations-cmd in
   OptimizeWebRequestProxyForServiceWorkerAutoPreload<OptimizeWebRequestProxyForServiceWorkerAutoPreload
   PervasiveSharedDictionaries<PervasiveSharedDictionaries
   PrioritizeResizeTaskRunnerOnStartup<PrioritizeResizeTaskRunnerOnStartupStudy
-  ReduceMojoURLLoaderFactoryCloning<ReduceMojoURLLoaderFactoryCloning
   SafeBrowsingWaitForDnsForRealTimeLookup<SafeBrowsingWaitForDnsForRealTimeLookup
   SearchNavigationPrefetch<SearchPrefetchHighPriorityPrefetches
   ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite<ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite
   StructuredHeadersInRust<StructuredHeadersInRust
 --disable-features:
+  BackForwardCacheCCNSAllowlist<BackForwardCacheCCNSIgnoreUnchangedCookies
   ContextualTasksCookiePrefetch<ContextualTasksDesktop
   EnhancedFieldsForSecOps<EnhancedFieldsForSecOpsWin24H2KillSwitch
   EnhancedSecurityEventFields<EnhancedSecurityEventFieldsWin24H2KillSwitch
@@ -189,7 +193,7 @@ On in Chrome's own code, unless overridden:
 http3.json: the network-related part of chrome://version/?show-variations-cmd in the Chrome that recorded it
 --force-fieldtrials:
   AdjustPreconnectRetryInterval/Multiplier1.2WithZeroDelaysLaunch
-  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261016
+  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261211
   CdmServicePriorityElevation/ProcessAndThreadPriorityLaunch
   ContextualTasksDesktop/Launched
   EnhancedFieldsForSecOpsWin24H2KillSwitch/Disabled_EmergencyKillSwitch
@@ -200,10 +204,9 @@ http3.json: the network-related part of chrome://version/?show-variations-cmd in
   IncreaseHttp3Usage/EnabledWithConfigureMinimalQuicHints
   NtpMostVisitedHighDpiFavicons/EnabledLaunch
   OptimisticDnsForTcp/OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1
-  OptimizeWebRequestProxyForServiceWorkerAutoPreload/Default
+  OptimizeWebRequestProxyForServiceWorkerAutoPreload/Enabled_AllowDeclarativeNetRequest_20261109
   PervasiveSharedDictionaries/EnabledLaunch
-  PrioritizeResizeTaskRunnerOnStartupStudy/Default_20261020
-  ReduceMojoURLLoaderFactoryCloning/EnabledWithSWFallback_20261116
+  PrioritizeResizeTaskRunnerOnStartupStudy/Default_159_20261214
   SafeBrowsingWaitForDnsForRealTimeLookup/Default
   SearchPrefetchHighPriorityPrefetches/EnabledLaunch
   ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite/EnabledLaunch
@@ -216,7 +219,7 @@ http3.json: the network-related part of chrome://version/?show-variations-cmd in
   ContextualTasksDesktop.Launched:allow-signed-out/true
   IncreaseHttp3Usage.EnabledWithConfigureMinimalQuicHints:quic_hints/google%2Ecom%2C443%2C443%2Cwww%2Egoogle%2Ecom%2C443%2C443
   OptimisticDnsForTcp.OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1:IPv6FallbackMax/1500ms/IPv6FallbackMin/50ms/IPv6FallbackRTTMultiplier/1%2E1/fallback_time/100ms/use_stale_connectors/true
-  ReduceMojoURLLoaderFactoryCloning.EnabledWithSWFallback_20261116:UseLazyURLLoaderFactoryForServiceWorkerFallback/true
+  OptimizeWebRequestProxyForServiceWorkerAutoPreload.Enabled_AllowDeclarativeNetRequest_20261109:allow_declarative_net_request/true
   VariationsFeatureAccessLogging.EnabledLaunch:histogram_denylist/%22%22
 --enable-features:
   AdjustIPv6FallbackTime<OptimisticDnsForTcp
@@ -238,12 +241,12 @@ http3.json: the network-related part of chrome://version/?show-variations-cmd in
   OptimizeWebRequestProxyForServiceWorkerAutoPreload<OptimizeWebRequestProxyForServiceWorkerAutoPreload
   PervasiveSharedDictionaries<PervasiveSharedDictionaries
   PrioritizeResizeTaskRunnerOnStartup<PrioritizeResizeTaskRunnerOnStartupStudy
-  ReduceMojoURLLoaderFactoryCloning<ReduceMojoURLLoaderFactoryCloning
   SafeBrowsingWaitForDnsForRealTimeLookup<SafeBrowsingWaitForDnsForRealTimeLookup
   SearchNavigationPrefetch<SearchPrefetchHighPriorityPrefetches
   ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite<ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite
   StructuredHeadersInRust<StructuredHeadersInRust
 --disable-features:
+  BackForwardCacheCCNSAllowlist<BackForwardCacheCCNSIgnoreUnchangedCookies
   ContextualTasksCookiePrefetch<ContextualTasksDesktop
   EnhancedFieldsForSecOps<EnhancedFieldsForSecOpsWin24H2KillSwitch
   EnhancedSecurityEventFields<EnhancedSecurityEventFieldsWin24H2KillSwitch
@@ -254,7 +257,7 @@ On in Chrome's own code, unless overridden:
 cases/http1.json: the network-related part of chrome://version/?show-variations-cmd in the Chrome that recorded it
 --force-fieldtrials:
   AdjustPreconnectRetryInterval/Multiplier1.2WithZeroDelaysLaunch
-  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261016
+  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261211
   CdmServicePriorityElevation/ProcessAndThreadPriorityLaunch
   ContextualTasksDesktop/Launched
   EnhancedFieldsForSecOpsWin24H2KillSwitch/Disabled_EmergencyKillSwitch
@@ -265,10 +268,9 @@ cases/http1.json: the network-related part of chrome://version/?show-variations-
   IncreaseHttp3Usage/EnabledWithConfigureMinimalQuicHints
   NtpMostVisitedHighDpiFavicons/EnabledLaunch
   OptimisticDnsForTcp/OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1
-  OptimizeWebRequestProxyForServiceWorkerAutoPreload/Default
+  OptimizeWebRequestProxyForServiceWorkerAutoPreload/Enabled_AllowDeclarativeNetRequest_20261109
   PervasiveSharedDictionaries/EnabledLaunch
-  PrioritizeResizeTaskRunnerOnStartupStudy/Default_20261020
-  ReduceMojoURLLoaderFactoryCloning/EnabledWithSWFallback_20261116
+  PrioritizeResizeTaskRunnerOnStartupStudy/Default_159_20261214
   SafeBrowsingWaitForDnsForRealTimeLookup/Default
   SearchPrefetchHighPriorityPrefetches/EnabledLaunch
   ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite/EnabledLaunch
@@ -281,7 +283,7 @@ cases/http1.json: the network-related part of chrome://version/?show-variations-
   ContextualTasksDesktop.Launched:allow-signed-out/true
   IncreaseHttp3Usage.EnabledWithConfigureMinimalQuicHints:quic_hints/google%2Ecom%2C443%2C443%2Cwww%2Egoogle%2Ecom%2C443%2C443
   OptimisticDnsForTcp.OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1:IPv6FallbackMax/1500ms/IPv6FallbackMin/50ms/IPv6FallbackRTTMultiplier/1%2E1/fallback_time/100ms/use_stale_connectors/true
-  ReduceMojoURLLoaderFactoryCloning.EnabledWithSWFallback_20261116:UseLazyURLLoaderFactoryForServiceWorkerFallback/true
+  OptimizeWebRequestProxyForServiceWorkerAutoPreload.Enabled_AllowDeclarativeNetRequest_20261109:allow_declarative_net_request/true
   VariationsFeatureAccessLogging.EnabledLaunch:histogram_denylist/%22%22
 --enable-features:
   AdjustIPv6FallbackTime<OptimisticDnsForTcp
@@ -303,12 +305,12 @@ cases/http1.json: the network-related part of chrome://version/?show-variations-
   OptimizeWebRequestProxyForServiceWorkerAutoPreload<OptimizeWebRequestProxyForServiceWorkerAutoPreload
   PervasiveSharedDictionaries<PervasiveSharedDictionaries
   PrioritizeResizeTaskRunnerOnStartup<PrioritizeResizeTaskRunnerOnStartupStudy
-  ReduceMojoURLLoaderFactoryCloning<ReduceMojoURLLoaderFactoryCloning
   SafeBrowsingWaitForDnsForRealTimeLookup<SafeBrowsingWaitForDnsForRealTimeLookup
   SearchNavigationPrefetch<SearchPrefetchHighPriorityPrefetches
   ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite<ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite
   StructuredHeadersInRust<StructuredHeadersInRust
 --disable-features:
+  BackForwardCacheCCNSAllowlist<BackForwardCacheCCNSIgnoreUnchangedCookies
   ContextualTasksCookiePrefetch<ContextualTasksDesktop
   EnhancedFieldsForSecOps<EnhancedFieldsForSecOpsWin24H2KillSwitch
   EnhancedSecurityEventFields<EnhancedSecurityEventFieldsWin24H2KillSwitch
@@ -319,7 +321,7 @@ On in Chrome's own code, unless overridden:
 cases/http2.json: the network-related part of chrome://version/?show-variations-cmd in the Chrome that recorded it
 --force-fieldtrials:
   AdjustPreconnectRetryInterval/Multiplier1.2WithZeroDelaysLaunch
-  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261016
+  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261211
   CdmServicePriorityElevation/ProcessAndThreadPriorityLaunch
   ContextualTasksDesktop/Launched
   EnhancedFieldsForSecOpsWin24H2KillSwitch/Disabled_EmergencyKillSwitch
@@ -330,10 +332,9 @@ cases/http2.json: the network-related part of chrome://version/?show-variations-
   IncreaseHttp3Usage/EnabledWithConfigureMinimalQuicHints
   NtpMostVisitedHighDpiFavicons/EnabledLaunch
   OptimisticDnsForTcp/OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1
-  OptimizeWebRequestProxyForServiceWorkerAutoPreload/Default
+  OptimizeWebRequestProxyForServiceWorkerAutoPreload/Enabled_AllowDeclarativeNetRequest_20261109
   PervasiveSharedDictionaries/EnabledLaunch
-  PrioritizeResizeTaskRunnerOnStartupStudy/Default_20261020
-  ReduceMojoURLLoaderFactoryCloning/EnabledWithSWFallback_20261116
+  PrioritizeResizeTaskRunnerOnStartupStudy/Default_159_20261214
   SafeBrowsingWaitForDnsForRealTimeLookup/Default
   SearchPrefetchHighPriorityPrefetches/EnabledLaunch
   ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite/EnabledLaunch
@@ -346,7 +347,7 @@ cases/http2.json: the network-related part of chrome://version/?show-variations-
   ContextualTasksDesktop.Launched:allow-signed-out/true
   IncreaseHttp3Usage.EnabledWithConfigureMinimalQuicHints:quic_hints/google%2Ecom%2C443%2C443%2Cwww%2Egoogle%2Ecom%2C443%2C443
   OptimisticDnsForTcp.OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1:IPv6FallbackMax/1500ms/IPv6FallbackMin/50ms/IPv6FallbackRTTMultiplier/1%2E1/fallback_time/100ms/use_stale_connectors/true
-  ReduceMojoURLLoaderFactoryCloning.EnabledWithSWFallback_20261116:UseLazyURLLoaderFactoryForServiceWorkerFallback/true
+  OptimizeWebRequestProxyForServiceWorkerAutoPreload.Enabled_AllowDeclarativeNetRequest_20261109:allow_declarative_net_request/true
   VariationsFeatureAccessLogging.EnabledLaunch:histogram_denylist/%22%22
 --enable-features:
   AdjustIPv6FallbackTime<OptimisticDnsForTcp
@@ -368,12 +369,12 @@ cases/http2.json: the network-related part of chrome://version/?show-variations-
   OptimizeWebRequestProxyForServiceWorkerAutoPreload<OptimizeWebRequestProxyForServiceWorkerAutoPreload
   PervasiveSharedDictionaries<PervasiveSharedDictionaries
   PrioritizeResizeTaskRunnerOnStartup<PrioritizeResizeTaskRunnerOnStartupStudy
-  ReduceMojoURLLoaderFactoryCloning<ReduceMojoURLLoaderFactoryCloning
   SafeBrowsingWaitForDnsForRealTimeLookup<SafeBrowsingWaitForDnsForRealTimeLookup
   SearchNavigationPrefetch<SearchPrefetchHighPriorityPrefetches
   ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite<ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite
   StructuredHeadersInRust<StructuredHeadersInRust
 --disable-features:
+  BackForwardCacheCCNSAllowlist<BackForwardCacheCCNSIgnoreUnchangedCookies
   ContextualTasksCookiePrefetch<ContextualTasksDesktop
   EnhancedFieldsForSecOps<EnhancedFieldsForSecOpsWin24H2KillSwitch
   EnhancedSecurityEventFields<EnhancedSecurityEventFieldsWin24H2KillSwitch
@@ -384,7 +385,7 @@ On in Chrome's own code, unless overridden:
 cases/http3.json: the network-related part of chrome://version/?show-variations-cmd in the Chrome that recorded it
 --force-fieldtrials:
   AdjustPreconnectRetryInterval/Multiplier1.2WithZeroDelaysLaunch
-  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261016
+  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261211
   CdmServicePriorityElevation/ProcessAndThreadPriorityLaunch
   ContextualTasksDesktop/Launched
   EnhancedFieldsForSecOpsWin24H2KillSwitch/Disabled_EmergencyKillSwitch
@@ -395,10 +396,9 @@ cases/http3.json: the network-related part of chrome://version/?show-variations-
   IncreaseHttp3Usage/EnabledWithConfigureMinimalQuicHints
   NtpMostVisitedHighDpiFavicons/EnabledLaunch
   OptimisticDnsForTcp/OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1
-  OptimizeWebRequestProxyForServiceWorkerAutoPreload/Default
+  OptimizeWebRequestProxyForServiceWorkerAutoPreload/Enabled_AllowDeclarativeNetRequest_20261109
   PervasiveSharedDictionaries/EnabledLaunch
-  PrioritizeResizeTaskRunnerOnStartupStudy/Default_20261020
-  ReduceMojoURLLoaderFactoryCloning/EnabledWithSWFallback_20261116
+  PrioritizeResizeTaskRunnerOnStartupStudy/Default_159_20261214
   SafeBrowsingWaitForDnsForRealTimeLookup/Default
   SearchPrefetchHighPriorityPrefetches/EnabledLaunch
   ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite/EnabledLaunch
@@ -411,7 +411,7 @@ cases/http3.json: the network-related part of chrome://version/?show-variations-
   ContextualTasksDesktop.Launched:allow-signed-out/true
   IncreaseHttp3Usage.EnabledWithConfigureMinimalQuicHints:quic_hints/google%2Ecom%2C443%2C443%2Cwww%2Egoogle%2Ecom%2C443%2C443
   OptimisticDnsForTcp.OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1:IPv6FallbackMax/1500ms/IPv6FallbackMin/50ms/IPv6FallbackRTTMultiplier/1%2E1/fallback_time/100ms/use_stale_connectors/true
-  ReduceMojoURLLoaderFactoryCloning.EnabledWithSWFallback_20261116:UseLazyURLLoaderFactoryForServiceWorkerFallback/true
+  OptimizeWebRequestProxyForServiceWorkerAutoPreload.Enabled_AllowDeclarativeNetRequest_20261109:allow_declarative_net_request/true
   VariationsFeatureAccessLogging.EnabledLaunch:histogram_denylist/%22%22
 --enable-features:
   AdjustIPv6FallbackTime<OptimisticDnsForTcp
@@ -433,12 +433,12 @@ cases/http3.json: the network-related part of chrome://version/?show-variations-
   OptimizeWebRequestProxyForServiceWorkerAutoPreload<OptimizeWebRequestProxyForServiceWorkerAutoPreload
   PervasiveSharedDictionaries<PervasiveSharedDictionaries
   PrioritizeResizeTaskRunnerOnStartup<PrioritizeResizeTaskRunnerOnStartupStudy
-  ReduceMojoURLLoaderFactoryCloning<ReduceMojoURLLoaderFactoryCloning
   SafeBrowsingWaitForDnsForRealTimeLookup<SafeBrowsingWaitForDnsForRealTimeLookup
   SearchNavigationPrefetch<SearchPrefetchHighPriorityPrefetches
   ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite<ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite
   StructuredHeadersInRust<StructuredHeadersInRust
 --disable-features:
+  BackForwardCacheCCNSAllowlist<BackForwardCacheCCNSIgnoreUnchangedCookies
   ContextualTasksCookiePrefetch<ContextualTasksDesktop
   EnhancedFieldsForSecOps<EnhancedFieldsForSecOpsWin24H2KillSwitch
   EnhancedSecurityEventFields<EnhancedSecurityEventFieldsWin24H2KillSwitch
@@ -449,7 +449,7 @@ On in Chrome's own code, unless overridden:
 cases/plain_http.json: the network-related part of chrome://version/?show-variations-cmd in the Chrome that recorded it
 --force-fieldtrials:
   AdjustPreconnectRetryInterval/Multiplier1.2WithZeroDelaysLaunch
-  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261016
+  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261211
   CdmServicePriorityElevation/ProcessAndThreadPriorityLaunch
   ContextualTasksDesktop/Launched
   EnhancedFieldsForSecOpsWin24H2KillSwitch/Disabled_EmergencyKillSwitch
@@ -460,10 +460,9 @@ cases/plain_http.json: the network-related part of chrome://version/?show-variat
   IncreaseHttp3Usage/EnabledWithConfigureMinimalQuicHints
   NtpMostVisitedHighDpiFavicons/EnabledLaunch
   OptimisticDnsForTcp/OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1
-  OptimizeWebRequestProxyForServiceWorkerAutoPreload/Default
+  OptimizeWebRequestProxyForServiceWorkerAutoPreload/Enabled_AllowDeclarativeNetRequest_20261109
   PervasiveSharedDictionaries/EnabledLaunch
-  PrioritizeResizeTaskRunnerOnStartupStudy/Default_20261020
-  ReduceMojoURLLoaderFactoryCloning/EnabledWithSWFallback_20261116
+  PrioritizeResizeTaskRunnerOnStartupStudy/Default_159_20261214
   SafeBrowsingWaitForDnsForRealTimeLookup/Default
   SearchPrefetchHighPriorityPrefetches/EnabledLaunch
   ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite/EnabledLaunch
@@ -476,7 +475,7 @@ cases/plain_http.json: the network-related part of chrome://version/?show-variat
   ContextualTasksDesktop.Launched:allow-signed-out/true
   IncreaseHttp3Usage.EnabledWithConfigureMinimalQuicHints:quic_hints/google%2Ecom%2C443%2C443%2Cwww%2Egoogle%2Ecom%2C443%2C443
   OptimisticDnsForTcp.OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1:IPv6FallbackMax/1500ms/IPv6FallbackMin/50ms/IPv6FallbackRTTMultiplier/1%2E1/fallback_time/100ms/use_stale_connectors/true
-  ReduceMojoURLLoaderFactoryCloning.EnabledWithSWFallback_20261116:UseLazyURLLoaderFactoryForServiceWorkerFallback/true
+  OptimizeWebRequestProxyForServiceWorkerAutoPreload.Enabled_AllowDeclarativeNetRequest_20261109:allow_declarative_net_request/true
   VariationsFeatureAccessLogging.EnabledLaunch:histogram_denylist/%22%22
 --enable-features:
   AdjustIPv6FallbackTime<OptimisticDnsForTcp
@@ -498,12 +497,12 @@ cases/plain_http.json: the network-related part of chrome://version/?show-variat
   OptimizeWebRequestProxyForServiceWorkerAutoPreload<OptimizeWebRequestProxyForServiceWorkerAutoPreload
   PervasiveSharedDictionaries<PervasiveSharedDictionaries
   PrioritizeResizeTaskRunnerOnStartup<PrioritizeResizeTaskRunnerOnStartupStudy
-  ReduceMojoURLLoaderFactoryCloning<ReduceMojoURLLoaderFactoryCloning
   SafeBrowsingWaitForDnsForRealTimeLookup<SafeBrowsingWaitForDnsForRealTimeLookup
   SearchNavigationPrefetch<SearchPrefetchHighPriorityPrefetches
   ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite<ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite
   StructuredHeadersInRust<StructuredHeadersInRust
 --disable-features:
+  BackForwardCacheCCNSAllowlist<BackForwardCacheCCNSIgnoreUnchangedCookies
   ContextualTasksCookiePrefetch<ContextualTasksDesktop
   EnhancedFieldsForSecOps<EnhancedFieldsForSecOpsWin24H2KillSwitch
   EnhancedSecurityEventFields<EnhancedSecurityEventFieldsWin24H2KillSwitch
@@ -514,7 +513,7 @@ On in Chrome's own code, unless overridden:
 cases/proxy_http1.json: the network-related part of chrome://version/?show-variations-cmd in the Chrome that recorded it
 --force-fieldtrials:
   AdjustPreconnectRetryInterval/Multiplier1.2WithZeroDelaysLaunch
-  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261016
+  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261211
   CdmServicePriorityElevation/ProcessAndThreadPriorityLaunch
   ContextualTasksDesktop/Launched
   EnhancedFieldsForSecOpsWin24H2KillSwitch/Disabled_EmergencyKillSwitch
@@ -525,10 +524,9 @@ cases/proxy_http1.json: the network-related part of chrome://version/?show-varia
   IncreaseHttp3Usage/EnabledWithConfigureMinimalQuicHints
   NtpMostVisitedHighDpiFavicons/EnabledLaunch
   OptimisticDnsForTcp/OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1
-  OptimizeWebRequestProxyForServiceWorkerAutoPreload/Default
+  OptimizeWebRequestProxyForServiceWorkerAutoPreload/Enabled_AllowDeclarativeNetRequest_20261109
   PervasiveSharedDictionaries/EnabledLaunch
-  PrioritizeResizeTaskRunnerOnStartupStudy/Default_20261020
-  ReduceMojoURLLoaderFactoryCloning/EnabledWithSWFallback_20261116
+  PrioritizeResizeTaskRunnerOnStartupStudy/Default_159_20261214
   SafeBrowsingWaitForDnsForRealTimeLookup/Default
   SearchPrefetchHighPriorityPrefetches/EnabledLaunch
   ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite/EnabledLaunch
@@ -541,7 +539,7 @@ cases/proxy_http1.json: the network-related part of chrome://version/?show-varia
   ContextualTasksDesktop.Launched:allow-signed-out/true
   IncreaseHttp3Usage.EnabledWithConfigureMinimalQuicHints:quic_hints/google%2Ecom%2C443%2C443%2Cwww%2Egoogle%2Ecom%2C443%2C443
   OptimisticDnsForTcp.OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1:IPv6FallbackMax/1500ms/IPv6FallbackMin/50ms/IPv6FallbackRTTMultiplier/1%2E1/fallback_time/100ms/use_stale_connectors/true
-  ReduceMojoURLLoaderFactoryCloning.EnabledWithSWFallback_20261116:UseLazyURLLoaderFactoryForServiceWorkerFallback/true
+  OptimizeWebRequestProxyForServiceWorkerAutoPreload.Enabled_AllowDeclarativeNetRequest_20261109:allow_declarative_net_request/true
   VariationsFeatureAccessLogging.EnabledLaunch:histogram_denylist/%22%22
 --enable-features:
   AdjustIPv6FallbackTime<OptimisticDnsForTcp
@@ -563,12 +561,12 @@ cases/proxy_http1.json: the network-related part of chrome://version/?show-varia
   OptimizeWebRequestProxyForServiceWorkerAutoPreload<OptimizeWebRequestProxyForServiceWorkerAutoPreload
   PervasiveSharedDictionaries<PervasiveSharedDictionaries
   PrioritizeResizeTaskRunnerOnStartup<PrioritizeResizeTaskRunnerOnStartupStudy
-  ReduceMojoURLLoaderFactoryCloning<ReduceMojoURLLoaderFactoryCloning
   SafeBrowsingWaitForDnsForRealTimeLookup<SafeBrowsingWaitForDnsForRealTimeLookup
   SearchNavigationPrefetch<SearchPrefetchHighPriorityPrefetches
   ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite<ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite
   StructuredHeadersInRust<StructuredHeadersInRust
 --disable-features:
+  BackForwardCacheCCNSAllowlist<BackForwardCacheCCNSIgnoreUnchangedCookies
   ContextualTasksCookiePrefetch<ContextualTasksDesktop
   EnhancedFieldsForSecOps<EnhancedFieldsForSecOpsWin24H2KillSwitch
   EnhancedSecurityEventFields<EnhancedSecurityEventFieldsWin24H2KillSwitch
@@ -579,7 +577,7 @@ On in Chrome's own code, unless overridden:
 cases/proxy_http2.json: the network-related part of chrome://version/?show-variations-cmd in the Chrome that recorded it
 --force-fieldtrials:
   AdjustPreconnectRetryInterval/Multiplier1.2WithZeroDelaysLaunch
-  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261016
+  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261211
   CdmServicePriorityElevation/ProcessAndThreadPriorityLaunch
   ContextualTasksDesktop/Launched
   EnhancedFieldsForSecOpsWin24H2KillSwitch/Disabled_EmergencyKillSwitch
@@ -590,10 +588,9 @@ cases/proxy_http2.json: the network-related part of chrome://version/?show-varia
   IncreaseHttp3Usage/EnabledWithConfigureMinimalQuicHints
   NtpMostVisitedHighDpiFavicons/EnabledLaunch
   OptimisticDnsForTcp/OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1
-  OptimizeWebRequestProxyForServiceWorkerAutoPreload/Default
+  OptimizeWebRequestProxyForServiceWorkerAutoPreload/Enabled_AllowDeclarativeNetRequest_20261109
   PervasiveSharedDictionaries/EnabledLaunch
-  PrioritizeResizeTaskRunnerOnStartupStudy/Default_20261020
-  ReduceMojoURLLoaderFactoryCloning/EnabledWithSWFallback_20261116
+  PrioritizeResizeTaskRunnerOnStartupStudy/Default_159_20261214
   SafeBrowsingWaitForDnsForRealTimeLookup/Default
   SearchPrefetchHighPriorityPrefetches/EnabledLaunch
   ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite/EnabledLaunch
@@ -606,7 +603,7 @@ cases/proxy_http2.json: the network-related part of chrome://version/?show-varia
   ContextualTasksDesktop.Launched:allow-signed-out/true
   IncreaseHttp3Usage.EnabledWithConfigureMinimalQuicHints:quic_hints/google%2Ecom%2C443%2C443%2Cwww%2Egoogle%2Ecom%2C443%2C443
   OptimisticDnsForTcp.OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1:IPv6FallbackMax/1500ms/IPv6FallbackMin/50ms/IPv6FallbackRTTMultiplier/1%2E1/fallback_time/100ms/use_stale_connectors/true
-  ReduceMojoURLLoaderFactoryCloning.EnabledWithSWFallback_20261116:UseLazyURLLoaderFactoryForServiceWorkerFallback/true
+  OptimizeWebRequestProxyForServiceWorkerAutoPreload.Enabled_AllowDeclarativeNetRequest_20261109:allow_declarative_net_request/true
   VariationsFeatureAccessLogging.EnabledLaunch:histogram_denylist/%22%22
 --enable-features:
   AdjustIPv6FallbackTime<OptimisticDnsForTcp
@@ -628,12 +625,12 @@ cases/proxy_http2.json: the network-related part of chrome://version/?show-varia
   OptimizeWebRequestProxyForServiceWorkerAutoPreload<OptimizeWebRequestProxyForServiceWorkerAutoPreload
   PervasiveSharedDictionaries<PervasiveSharedDictionaries
   PrioritizeResizeTaskRunnerOnStartup<PrioritizeResizeTaskRunnerOnStartupStudy
-  ReduceMojoURLLoaderFactoryCloning<ReduceMojoURLLoaderFactoryCloning
   SafeBrowsingWaitForDnsForRealTimeLookup<SafeBrowsingWaitForDnsForRealTimeLookup
   SearchNavigationPrefetch<SearchPrefetchHighPriorityPrefetches
   ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite<ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite
   StructuredHeadersInRust<StructuredHeadersInRust
 --disable-features:
+  BackForwardCacheCCNSAllowlist<BackForwardCacheCCNSIgnoreUnchangedCookies
   ContextualTasksCookiePrefetch<ContextualTasksDesktop
   EnhancedFieldsForSecOps<EnhancedFieldsForSecOpsWin24H2KillSwitch
   EnhancedSecurityEventFields<EnhancedSecurityEventFieldsWin24H2KillSwitch
@@ -644,7 +641,7 @@ On in Chrome's own code, unless overridden:
 documents/http1.json: the network-related part of chrome://version/?show-variations-cmd in the Chrome that recorded it
 --force-fieldtrials:
   AdjustPreconnectRetryInterval/Multiplier1.2WithZeroDelaysLaunch
-  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261016
+  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261211
   CdmServicePriorityElevation/ProcessAndThreadPriorityLaunch
   ContextualTasksDesktop/Launched
   EnhancedFieldsForSecOpsWin24H2KillSwitch/Disabled_EmergencyKillSwitch
@@ -655,10 +652,9 @@ documents/http1.json: the network-related part of chrome://version/?show-variati
   IncreaseHttp3Usage/EnabledWithConfigureMinimalQuicHints
   NtpMostVisitedHighDpiFavicons/EnabledLaunch
   OptimisticDnsForTcp/OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1
-  OptimizeWebRequestProxyForServiceWorkerAutoPreload/Default
+  OptimizeWebRequestProxyForServiceWorkerAutoPreload/Enabled_AllowDeclarativeNetRequest_20261109
   PervasiveSharedDictionaries/EnabledLaunch
-  PrioritizeResizeTaskRunnerOnStartupStudy/Default_20261020
-  ReduceMojoURLLoaderFactoryCloning/EnabledWithSWFallback_20261116
+  PrioritizeResizeTaskRunnerOnStartupStudy/Default_159_20261214
   SafeBrowsingWaitForDnsForRealTimeLookup/Default
   SearchPrefetchHighPriorityPrefetches/EnabledLaunch
   ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite/EnabledLaunch
@@ -671,7 +667,7 @@ documents/http1.json: the network-related part of chrome://version/?show-variati
   ContextualTasksDesktop.Launched:allow-signed-out/true
   IncreaseHttp3Usage.EnabledWithConfigureMinimalQuicHints:quic_hints/google%2Ecom%2C443%2C443%2Cwww%2Egoogle%2Ecom%2C443%2C443
   OptimisticDnsForTcp.OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1:IPv6FallbackMax/1500ms/IPv6FallbackMin/50ms/IPv6FallbackRTTMultiplier/1%2E1/fallback_time/100ms/use_stale_connectors/true
-  ReduceMojoURLLoaderFactoryCloning.EnabledWithSWFallback_20261116:UseLazyURLLoaderFactoryForServiceWorkerFallback/true
+  OptimizeWebRequestProxyForServiceWorkerAutoPreload.Enabled_AllowDeclarativeNetRequest_20261109:allow_declarative_net_request/true
   VariationsFeatureAccessLogging.EnabledLaunch:histogram_denylist/%22%22
 --enable-features:
   AdjustIPv6FallbackTime<OptimisticDnsForTcp
@@ -693,12 +689,12 @@ documents/http1.json: the network-related part of chrome://version/?show-variati
   OptimizeWebRequestProxyForServiceWorkerAutoPreload<OptimizeWebRequestProxyForServiceWorkerAutoPreload
   PervasiveSharedDictionaries<PervasiveSharedDictionaries
   PrioritizeResizeTaskRunnerOnStartup<PrioritizeResizeTaskRunnerOnStartupStudy
-  ReduceMojoURLLoaderFactoryCloning<ReduceMojoURLLoaderFactoryCloning
   SafeBrowsingWaitForDnsForRealTimeLookup<SafeBrowsingWaitForDnsForRealTimeLookup
   SearchNavigationPrefetch<SearchPrefetchHighPriorityPrefetches
   ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite<ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite
   StructuredHeadersInRust<StructuredHeadersInRust
 --disable-features:
+  BackForwardCacheCCNSAllowlist<BackForwardCacheCCNSIgnoreUnchangedCookies
   ContextualTasksCookiePrefetch<ContextualTasksDesktop
   EnhancedFieldsForSecOps<EnhancedFieldsForSecOpsWin24H2KillSwitch
   EnhancedSecurityEventFields<EnhancedSecurityEventFieldsWin24H2KillSwitch
@@ -709,7 +705,7 @@ On in Chrome's own code, unless overridden:
 documents/http2.json: the network-related part of chrome://version/?show-variations-cmd in the Chrome that recorded it
 --force-fieldtrials:
   AdjustPreconnectRetryInterval/Multiplier1.2WithZeroDelaysLaunch
-  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261016
+  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261211
   CdmServicePriorityElevation/ProcessAndThreadPriorityLaunch
   ContextualTasksDesktop/Launched
   EnhancedFieldsForSecOpsWin24H2KillSwitch/Disabled_EmergencyKillSwitch
@@ -720,10 +716,9 @@ documents/http2.json: the network-related part of chrome://version/?show-variati
   IncreaseHttp3Usage/EnabledWithConfigureMinimalQuicHints
   NtpMostVisitedHighDpiFavicons/EnabledLaunch
   OptimisticDnsForTcp/OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1
-  OptimizeWebRequestProxyForServiceWorkerAutoPreload/Default
+  OptimizeWebRequestProxyForServiceWorkerAutoPreload/Enabled_AllowDeclarativeNetRequest_20261109
   PervasiveSharedDictionaries/EnabledLaunch
-  PrioritizeResizeTaskRunnerOnStartupStudy/Default_20261020
-  ReduceMojoURLLoaderFactoryCloning/EnabledWithSWFallback_20261116
+  PrioritizeResizeTaskRunnerOnStartupStudy/Default_159_20261214
   SafeBrowsingWaitForDnsForRealTimeLookup/Default
   SearchPrefetchHighPriorityPrefetches/EnabledLaunch
   ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite/EnabledLaunch
@@ -736,7 +731,7 @@ documents/http2.json: the network-related part of chrome://version/?show-variati
   ContextualTasksDesktop.Launched:allow-signed-out/true
   IncreaseHttp3Usage.EnabledWithConfigureMinimalQuicHints:quic_hints/google%2Ecom%2C443%2C443%2Cwww%2Egoogle%2Ecom%2C443%2C443
   OptimisticDnsForTcp.OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1:IPv6FallbackMax/1500ms/IPv6FallbackMin/50ms/IPv6FallbackRTTMultiplier/1%2E1/fallback_time/100ms/use_stale_connectors/true
-  ReduceMojoURLLoaderFactoryCloning.EnabledWithSWFallback_20261116:UseLazyURLLoaderFactoryForServiceWorkerFallback/true
+  OptimizeWebRequestProxyForServiceWorkerAutoPreload.Enabled_AllowDeclarativeNetRequest_20261109:allow_declarative_net_request/true
   VariationsFeatureAccessLogging.EnabledLaunch:histogram_denylist/%22%22
 --enable-features:
   AdjustIPv6FallbackTime<OptimisticDnsForTcp
@@ -758,12 +753,12 @@ documents/http2.json: the network-related part of chrome://version/?show-variati
   OptimizeWebRequestProxyForServiceWorkerAutoPreload<OptimizeWebRequestProxyForServiceWorkerAutoPreload
   PervasiveSharedDictionaries<PervasiveSharedDictionaries
   PrioritizeResizeTaskRunnerOnStartup<PrioritizeResizeTaskRunnerOnStartupStudy
-  ReduceMojoURLLoaderFactoryCloning<ReduceMojoURLLoaderFactoryCloning
   SafeBrowsingWaitForDnsForRealTimeLookup<SafeBrowsingWaitForDnsForRealTimeLookup
   SearchNavigationPrefetch<SearchPrefetchHighPriorityPrefetches
   ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite<ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite
   StructuredHeadersInRust<StructuredHeadersInRust
 --disable-features:
+  BackForwardCacheCCNSAllowlist<BackForwardCacheCCNSIgnoreUnchangedCookies
   ContextualTasksCookiePrefetch<ContextualTasksDesktop
   EnhancedFieldsForSecOps<EnhancedFieldsForSecOpsWin24H2KillSwitch
   EnhancedSecurityEventFields<EnhancedSecurityEventFieldsWin24H2KillSwitch
@@ -774,7 +769,7 @@ On in Chrome's own code, unless overridden:
 documents/http3.json: the network-related part of chrome://version/?show-variations-cmd in the Chrome that recorded it
 --force-fieldtrials:
   AdjustPreconnectRetryInterval/Multiplier1.2WithZeroDelaysLaunch
-  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261016
+  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261211
   CdmServicePriorityElevation/ProcessAndThreadPriorityLaunch
   ContextualTasksDesktop/Launched
   EnhancedFieldsForSecOpsWin24H2KillSwitch/Disabled_EmergencyKillSwitch
@@ -785,10 +780,9 @@ documents/http3.json: the network-related part of chrome://version/?show-variati
   IncreaseHttp3Usage/EnabledWithConfigureMinimalQuicHints
   NtpMostVisitedHighDpiFavicons/EnabledLaunch
   OptimisticDnsForTcp/OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1
-  OptimizeWebRequestProxyForServiceWorkerAutoPreload/Default
+  OptimizeWebRequestProxyForServiceWorkerAutoPreload/Enabled_AllowDeclarativeNetRequest_20261109
   PervasiveSharedDictionaries/EnabledLaunch
-  PrioritizeResizeTaskRunnerOnStartupStudy/Default_20261020
-  ReduceMojoURLLoaderFactoryCloning/EnabledWithSWFallback_20261116
+  PrioritizeResizeTaskRunnerOnStartupStudy/Default_159_20261214
   SafeBrowsingWaitForDnsForRealTimeLookup/Default
   SearchPrefetchHighPriorityPrefetches/EnabledLaunch
   ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite/EnabledLaunch
@@ -801,7 +795,7 @@ documents/http3.json: the network-related part of chrome://version/?show-variati
   ContextualTasksDesktop.Launched:allow-signed-out/true
   IncreaseHttp3Usage.EnabledWithConfigureMinimalQuicHints:quic_hints/google%2Ecom%2C443%2C443%2Cwww%2Egoogle%2Ecom%2C443%2C443
   OptimisticDnsForTcp.OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1:IPv6FallbackMax/1500ms/IPv6FallbackMin/50ms/IPv6FallbackRTTMultiplier/1%2E1/fallback_time/100ms/use_stale_connectors/true
-  ReduceMojoURLLoaderFactoryCloning.EnabledWithSWFallback_20261116:UseLazyURLLoaderFactoryForServiceWorkerFallback/true
+  OptimizeWebRequestProxyForServiceWorkerAutoPreload.Enabled_AllowDeclarativeNetRequest_20261109:allow_declarative_net_request/true
   VariationsFeatureAccessLogging.EnabledLaunch:histogram_denylist/%22%22
 --enable-features:
   AdjustIPv6FallbackTime<OptimisticDnsForTcp
@@ -823,12 +817,396 @@ documents/http3.json: the network-related part of chrome://version/?show-variati
   OptimizeWebRequestProxyForServiceWorkerAutoPreload<OptimizeWebRequestProxyForServiceWorkerAutoPreload
   PervasiveSharedDictionaries<PervasiveSharedDictionaries
   PrioritizeResizeTaskRunnerOnStartup<PrioritizeResizeTaskRunnerOnStartupStudy
-  ReduceMojoURLLoaderFactoryCloning<ReduceMojoURLLoaderFactoryCloning
   SafeBrowsingWaitForDnsForRealTimeLookup<SafeBrowsingWaitForDnsForRealTimeLookup
   SearchNavigationPrefetch<SearchPrefetchHighPriorityPrefetches
   ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite<ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite
   StructuredHeadersInRust<StructuredHeadersInRust
 --disable-features:
+  BackForwardCacheCCNSAllowlist<BackForwardCacheCCNSIgnoreUnchangedCookies
+  ContextualTasksCookiePrefetch<ContextualTasksDesktop
+  EnhancedFieldsForSecOps<EnhancedFieldsForSecOpsWin24H2KillSwitch
+  EnhancedSecurityEventFields<EnhancedSecurityEventFieldsWin24H2KillSwitch
+On in Chrome's own code, unless overridden:
+  PartitionConnectionsByNetworkIsolationKey: not overridden
+  SplitCacheByNetworkIsolationKey: not overridden
+
+style/http1.json: the network-related part of chrome://version/?show-variations-cmd in the Chrome that recorded it
+--force-fieldtrials:
+  AdjustPreconnectRetryInterval/Multiplier1.2WithZeroDelaysLaunch
+  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261211
+  CdmServicePriorityElevation/ProcessAndThreadPriorityLaunch
+  ContextualTasksDesktop/Launched
+  EnhancedFieldsForSecOpsWin24H2KillSwitch/Disabled_EmergencyKillSwitch
+  EnhancedSecurityEventFieldsWin24H2KillSwitch/Disabled_EmergencyKillSwitch
+  HttpCacheZstdCompression/EnabledLaunch
+  HttpsFirstBalancedModeAutoEnableDesktop/EnabledLaunch
+  IgnoreQuicCryptoConfigMemoryPressure/EnabledLaunch
+  IncreaseHttp3Usage/EnabledWithConfigureMinimalQuicHints
+  NtpMostVisitedHighDpiFavicons/EnabledLaunch
+  OptimisticDnsForTcp/OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1
+  OptimizeWebRequestProxyForServiceWorkerAutoPreload/Enabled_AllowDeclarativeNetRequest_20261109
+  PervasiveSharedDictionaries/EnabledLaunch
+  PrioritizeResizeTaskRunnerOnStartupStudy/Default_159_20261214
+  SafeBrowsingWaitForDnsForRealTimeLookup/Default
+  SearchPrefetchHighPriorityPrefetches/EnabledLaunch
+  ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite/EnabledLaunch
+  SpeedUpClearSiteDataCacheDeletion/Enabled_20261209
+  StructuredHeadersInRust/EnabledLaunch
+  VariationsFeatureAccessLogging/EnabledLaunch
+  WinSboxCsrssLockdown/Default
+--force-fieldtrial-params:
+  AdjustPreconnectRetryInterval.Multiplier1%2E2WithZeroDelaysLaunch:kPreconnectBackoffMultiplier/1%2E2/kPreconnectInitialRetryInterval/0ms/kPreconnectNetworkChangeInterval/0ms
+  ContextualTasksDesktop.Launched:allow-signed-out/true
+  IncreaseHttp3Usage.EnabledWithConfigureMinimalQuicHints:quic_hints/google%2Ecom%2C443%2C443%2Cwww%2Egoogle%2Ecom%2C443%2C443
+  OptimisticDnsForTcp.OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1:IPv6FallbackMax/1500ms/IPv6FallbackMin/50ms/IPv6FallbackRTTMultiplier/1%2E1/fallback_time/100ms/use_stale_connectors/true
+  OptimizeWebRequestProxyForServiceWorkerAutoPreload.Enabled_AllowDeclarativeNetRequest_20261109:allow_declarative_net_request/true
+  VariationsFeatureAccessLogging.EnabledLaunch:histogram_denylist/%22%22
+--enable-features:
+  AdjustIPv6FallbackTime<OptimisticDnsForTcp
+  AdjustPreconnectRetryInterval<AdjustPreconnectRetryInterval
+  BackForwardCacheCCNSIgnoreUnchangedCookies<BackForwardCacheCCNSIgnoreUnchangedCookies
+  CdmProcessPriorityElevation<CdmServicePriorityElevation
+  CdmThreadPriorityElevation<CdmServicePriorityElevation
+  ConfigureQuicHints<IncreaseHttp3Usage
+  EnableIntermediateDnsResults<OptimisticDnsForTcp
+  HistogramDenylist<VariationsFeatureAccessLogging
+  HttpCacheZstdCompression<HttpCacheZstdCompression
+  HttpCacheZstdDecompression<HttpCacheZstdCompression
+  HttpsFirstBalancedModeAutoEnable<HttpsFirstBalancedModeAutoEnableDesktop
+  IgnoreQuicCryptoConfigMemoryPressure<IgnoreQuicCryptoConfigMemoryPressure
+  IPv6FallbackBasedOnRTT<OptimisticDnsForTcp
+  LogicalClearHttpCache<SpeedUpClearSiteDataCacheDeletion
+  NtpMostVisitedHighDpiFavicons<NtpMostVisitedHighDpiFavicons
+  OptimisticDnsForTcp<OptimisticDnsForTcp
+  OptimizeWebRequestProxyForServiceWorkerAutoPreload<OptimizeWebRequestProxyForServiceWorkerAutoPreload
+  PervasiveSharedDictionaries<PervasiveSharedDictionaries
+  PrioritizeResizeTaskRunnerOnStartup<PrioritizeResizeTaskRunnerOnStartupStudy
+  SafeBrowsingWaitForDnsForRealTimeLookup<SafeBrowsingWaitForDnsForRealTimeLookup
+  SearchNavigationPrefetch<SearchPrefetchHighPriorityPrefetches
+  ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite<ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite
+  StructuredHeadersInRust<StructuredHeadersInRust
+--disable-features:
+  BackForwardCacheCCNSAllowlist<BackForwardCacheCCNSIgnoreUnchangedCookies
+  ContextualTasksCookiePrefetch<ContextualTasksDesktop
+  EnhancedFieldsForSecOps<EnhancedFieldsForSecOpsWin24H2KillSwitch
+  EnhancedSecurityEventFields<EnhancedSecurityEventFieldsWin24H2KillSwitch
+On in Chrome's own code, unless overridden:
+  PartitionConnectionsByNetworkIsolationKey: not overridden
+  SplitCacheByNetworkIsolationKey: not overridden
+
+style/http2.json: the network-related part of chrome://version/?show-variations-cmd in the Chrome that recorded it
+--force-fieldtrials:
+  AdjustPreconnectRetryInterval/Multiplier1.2WithZeroDelaysLaunch
+  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261211
+  CdmServicePriorityElevation/ProcessAndThreadPriorityLaunch
+  ContextualTasksDesktop/Launched
+  EnhancedFieldsForSecOpsWin24H2KillSwitch/Disabled_EmergencyKillSwitch
+  EnhancedSecurityEventFieldsWin24H2KillSwitch/Disabled_EmergencyKillSwitch
+  HttpCacheZstdCompression/EnabledLaunch
+  HttpsFirstBalancedModeAutoEnableDesktop/EnabledLaunch
+  IgnoreQuicCryptoConfigMemoryPressure/EnabledLaunch
+  IncreaseHttp3Usage/EnabledWithConfigureMinimalQuicHints
+  NtpMostVisitedHighDpiFavicons/EnabledLaunch
+  OptimisticDnsForTcp/OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1
+  OptimizeWebRequestProxyForServiceWorkerAutoPreload/Enabled_AllowDeclarativeNetRequest_20261109
+  PervasiveSharedDictionaries/EnabledLaunch
+  PrioritizeResizeTaskRunnerOnStartupStudy/Default_159_20261214
+  SafeBrowsingWaitForDnsForRealTimeLookup/Default
+  SearchPrefetchHighPriorityPrefetches/EnabledLaunch
+  ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite/EnabledLaunch
+  SpeedUpClearSiteDataCacheDeletion/Enabled_20261209
+  StructuredHeadersInRust/EnabledLaunch
+  VariationsFeatureAccessLogging/EnabledLaunch
+  WinSboxCsrssLockdown/Default
+--force-fieldtrial-params:
+  AdjustPreconnectRetryInterval.Multiplier1%2E2WithZeroDelaysLaunch:kPreconnectBackoffMultiplier/1%2E2/kPreconnectInitialRetryInterval/0ms/kPreconnectNetworkChangeInterval/0ms
+  ContextualTasksDesktop.Launched:allow-signed-out/true
+  IncreaseHttp3Usage.EnabledWithConfigureMinimalQuicHints:quic_hints/google%2Ecom%2C443%2C443%2Cwww%2Egoogle%2Ecom%2C443%2C443
+  OptimisticDnsForTcp.OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1:IPv6FallbackMax/1500ms/IPv6FallbackMin/50ms/IPv6FallbackRTTMultiplier/1%2E1/fallback_time/100ms/use_stale_connectors/true
+  OptimizeWebRequestProxyForServiceWorkerAutoPreload.Enabled_AllowDeclarativeNetRequest_20261109:allow_declarative_net_request/true
+  VariationsFeatureAccessLogging.EnabledLaunch:histogram_denylist/%22%22
+--enable-features:
+  AdjustIPv6FallbackTime<OptimisticDnsForTcp
+  AdjustPreconnectRetryInterval<AdjustPreconnectRetryInterval
+  BackForwardCacheCCNSIgnoreUnchangedCookies<BackForwardCacheCCNSIgnoreUnchangedCookies
+  CdmProcessPriorityElevation<CdmServicePriorityElevation
+  CdmThreadPriorityElevation<CdmServicePriorityElevation
+  ConfigureQuicHints<IncreaseHttp3Usage
+  EnableIntermediateDnsResults<OptimisticDnsForTcp
+  HistogramDenylist<VariationsFeatureAccessLogging
+  HttpCacheZstdCompression<HttpCacheZstdCompression
+  HttpCacheZstdDecompression<HttpCacheZstdCompression
+  HttpsFirstBalancedModeAutoEnable<HttpsFirstBalancedModeAutoEnableDesktop
+  IgnoreQuicCryptoConfigMemoryPressure<IgnoreQuicCryptoConfigMemoryPressure
+  IPv6FallbackBasedOnRTT<OptimisticDnsForTcp
+  LogicalClearHttpCache<SpeedUpClearSiteDataCacheDeletion
+  NtpMostVisitedHighDpiFavicons<NtpMostVisitedHighDpiFavicons
+  OptimisticDnsForTcp<OptimisticDnsForTcp
+  OptimizeWebRequestProxyForServiceWorkerAutoPreload<OptimizeWebRequestProxyForServiceWorkerAutoPreload
+  PervasiveSharedDictionaries<PervasiveSharedDictionaries
+  PrioritizeResizeTaskRunnerOnStartup<PrioritizeResizeTaskRunnerOnStartupStudy
+  SafeBrowsingWaitForDnsForRealTimeLookup<SafeBrowsingWaitForDnsForRealTimeLookup
+  SearchNavigationPrefetch<SearchPrefetchHighPriorityPrefetches
+  ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite<ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite
+  StructuredHeadersInRust<StructuredHeadersInRust
+--disable-features:
+  BackForwardCacheCCNSAllowlist<BackForwardCacheCCNSIgnoreUnchangedCookies
+  ContextualTasksCookiePrefetch<ContextualTasksDesktop
+  EnhancedFieldsForSecOps<EnhancedFieldsForSecOpsWin24H2KillSwitch
+  EnhancedSecurityEventFields<EnhancedSecurityEventFieldsWin24H2KillSwitch
+On in Chrome's own code, unless overridden:
+  PartitionConnectionsByNetworkIsolationKey: not overridden
+  SplitCacheByNetworkIsolationKey: not overridden
+
+style/http3.json: the network-related part of chrome://version/?show-variations-cmd in the Chrome that recorded it
+--force-fieldtrials:
+  AdjustPreconnectRetryInterval/Multiplier1.2WithZeroDelaysLaunch
+  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261211
+  CdmServicePriorityElevation/ProcessAndThreadPriorityLaunch
+  ContextualTasksDesktop/Launched
+  EnhancedFieldsForSecOpsWin24H2KillSwitch/Disabled_EmergencyKillSwitch
+  EnhancedSecurityEventFieldsWin24H2KillSwitch/Disabled_EmergencyKillSwitch
+  HttpCacheZstdCompression/EnabledLaunch
+  HttpsFirstBalancedModeAutoEnableDesktop/EnabledLaunch
+  IgnoreQuicCryptoConfigMemoryPressure/EnabledLaunch
+  IncreaseHttp3Usage/EnabledWithConfigureMinimalQuicHints
+  NtpMostVisitedHighDpiFavicons/EnabledLaunch
+  OptimisticDnsForTcp/OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1
+  OptimizeWebRequestProxyForServiceWorkerAutoPreload/Enabled_AllowDeclarativeNetRequest_20261109
+  PervasiveSharedDictionaries/EnabledLaunch
+  PrioritizeResizeTaskRunnerOnStartupStudy/Default_159_20261214
+  SafeBrowsingWaitForDnsForRealTimeLookup/Default
+  SearchPrefetchHighPriorityPrefetches/EnabledLaunch
+  ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite/EnabledLaunch
+  SpeedUpClearSiteDataCacheDeletion/Enabled_20261209
+  StructuredHeadersInRust/EnabledLaunch
+  VariationsFeatureAccessLogging/EnabledLaunch
+  WinSboxCsrssLockdown/Default
+--force-fieldtrial-params:
+  AdjustPreconnectRetryInterval.Multiplier1%2E2WithZeroDelaysLaunch:kPreconnectBackoffMultiplier/1%2E2/kPreconnectInitialRetryInterval/0ms/kPreconnectNetworkChangeInterval/0ms
+  ContextualTasksDesktop.Launched:allow-signed-out/true
+  IncreaseHttp3Usage.EnabledWithConfigureMinimalQuicHints:quic_hints/google%2Ecom%2C443%2C443%2Cwww%2Egoogle%2Ecom%2C443%2C443
+  OptimisticDnsForTcp.OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1:IPv6FallbackMax/1500ms/IPv6FallbackMin/50ms/IPv6FallbackRTTMultiplier/1%2E1/fallback_time/100ms/use_stale_connectors/true
+  OptimizeWebRequestProxyForServiceWorkerAutoPreload.Enabled_AllowDeclarativeNetRequest_20261109:allow_declarative_net_request/true
+  VariationsFeatureAccessLogging.EnabledLaunch:histogram_denylist/%22%22
+--enable-features:
+  AdjustIPv6FallbackTime<OptimisticDnsForTcp
+  AdjustPreconnectRetryInterval<AdjustPreconnectRetryInterval
+  BackForwardCacheCCNSIgnoreUnchangedCookies<BackForwardCacheCCNSIgnoreUnchangedCookies
+  CdmProcessPriorityElevation<CdmServicePriorityElevation
+  CdmThreadPriorityElevation<CdmServicePriorityElevation
+  ConfigureQuicHints<IncreaseHttp3Usage
+  EnableIntermediateDnsResults<OptimisticDnsForTcp
+  HistogramDenylist<VariationsFeatureAccessLogging
+  HttpCacheZstdCompression<HttpCacheZstdCompression
+  HttpCacheZstdDecompression<HttpCacheZstdCompression
+  HttpsFirstBalancedModeAutoEnable<HttpsFirstBalancedModeAutoEnableDesktop
+  IgnoreQuicCryptoConfigMemoryPressure<IgnoreQuicCryptoConfigMemoryPressure
+  IPv6FallbackBasedOnRTT<OptimisticDnsForTcp
+  LogicalClearHttpCache<SpeedUpClearSiteDataCacheDeletion
+  NtpMostVisitedHighDpiFavicons<NtpMostVisitedHighDpiFavicons
+  OptimisticDnsForTcp<OptimisticDnsForTcp
+  OptimizeWebRequestProxyForServiceWorkerAutoPreload<OptimizeWebRequestProxyForServiceWorkerAutoPreload
+  PervasiveSharedDictionaries<PervasiveSharedDictionaries
+  PrioritizeResizeTaskRunnerOnStartup<PrioritizeResizeTaskRunnerOnStartupStudy
+  SafeBrowsingWaitForDnsForRealTimeLookup<SafeBrowsingWaitForDnsForRealTimeLookup
+  SearchNavigationPrefetch<SearchPrefetchHighPriorityPrefetches
+  ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite<ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite
+  StructuredHeadersInRust<StructuredHeadersInRust
+--disable-features:
+  BackForwardCacheCCNSAllowlist<BackForwardCacheCCNSIgnoreUnchangedCookies
+  ContextualTasksCookiePrefetch<ContextualTasksDesktop
+  EnhancedFieldsForSecOps<EnhancedFieldsForSecOpsWin24H2KillSwitch
+  EnhancedSecurityEventFields<EnhancedSecurityEventFieldsWin24H2KillSwitch
+On in Chrome's own code, unless overridden:
+  PartitionConnectionsByNetworkIsolationKey: not overridden
+  SplitCacheByNetworkIsolationKey: not overridden
+
+clicks/http1.json: the network-related part of chrome://version/?show-variations-cmd in the Chrome that recorded it
+--force-fieldtrials:
+  AdjustPreconnectRetryInterval/Multiplier1.2WithZeroDelaysLaunch
+  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261211
+  CdmServicePriorityElevation/ProcessAndThreadPriorityLaunch
+  ContextualTasksDesktop/Launched
+  EnhancedFieldsForSecOpsWin24H2KillSwitch/Disabled_EmergencyKillSwitch
+  EnhancedSecurityEventFieldsWin24H2KillSwitch/Disabled_EmergencyKillSwitch
+  HttpCacheZstdCompression/EnabledLaunch
+  HttpsFirstBalancedModeAutoEnableDesktop/EnabledLaunch
+  IgnoreQuicCryptoConfigMemoryPressure/EnabledLaunch
+  IncreaseHttp3Usage/EnabledWithConfigureMinimalQuicHints
+  NtpMostVisitedHighDpiFavicons/EnabledLaunch
+  OptimisticDnsForTcp/OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1
+  OptimizeWebRequestProxyForServiceWorkerAutoPreload/Enabled_AllowDeclarativeNetRequest_20261109
+  PervasiveSharedDictionaries/EnabledLaunch
+  PrioritizeResizeTaskRunnerOnStartupStudy/Default_159_20261214
+  SafeBrowsingWaitForDnsForRealTimeLookup/Default
+  SearchPrefetchHighPriorityPrefetches/EnabledLaunch
+  ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite/EnabledLaunch
+  SpeedUpClearSiteDataCacheDeletion/Enabled_20261209
+  StructuredHeadersInRust/EnabledLaunch
+  VariationsFeatureAccessLogging/EnabledLaunch
+  WinSboxCsrssLockdown/Default
+--force-fieldtrial-params:
+  AdjustPreconnectRetryInterval.Multiplier1%2E2WithZeroDelaysLaunch:kPreconnectBackoffMultiplier/1%2E2/kPreconnectInitialRetryInterval/0ms/kPreconnectNetworkChangeInterval/0ms
+  ContextualTasksDesktop.Launched:allow-signed-out/true
+  IncreaseHttp3Usage.EnabledWithConfigureMinimalQuicHints:quic_hints/google%2Ecom%2C443%2C443%2Cwww%2Egoogle%2Ecom%2C443%2C443
+  OptimisticDnsForTcp.OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1:IPv6FallbackMax/1500ms/IPv6FallbackMin/50ms/IPv6FallbackRTTMultiplier/1%2E1/fallback_time/100ms/use_stale_connectors/true
+  OptimizeWebRequestProxyForServiceWorkerAutoPreload.Enabled_AllowDeclarativeNetRequest_20261109:allow_declarative_net_request/true
+  VariationsFeatureAccessLogging.EnabledLaunch:histogram_denylist/%22%22
+--enable-features:
+  AdjustIPv6FallbackTime<OptimisticDnsForTcp
+  AdjustPreconnectRetryInterval<AdjustPreconnectRetryInterval
+  BackForwardCacheCCNSIgnoreUnchangedCookies<BackForwardCacheCCNSIgnoreUnchangedCookies
+  CdmProcessPriorityElevation<CdmServicePriorityElevation
+  CdmThreadPriorityElevation<CdmServicePriorityElevation
+  ConfigureQuicHints<IncreaseHttp3Usage
+  EnableIntermediateDnsResults<OptimisticDnsForTcp
+  HistogramDenylist<VariationsFeatureAccessLogging
+  HttpCacheZstdCompression<HttpCacheZstdCompression
+  HttpCacheZstdDecompression<HttpCacheZstdCompression
+  HttpsFirstBalancedModeAutoEnable<HttpsFirstBalancedModeAutoEnableDesktop
+  IgnoreQuicCryptoConfigMemoryPressure<IgnoreQuicCryptoConfigMemoryPressure
+  IPv6FallbackBasedOnRTT<OptimisticDnsForTcp
+  LogicalClearHttpCache<SpeedUpClearSiteDataCacheDeletion
+  NtpMostVisitedHighDpiFavicons<NtpMostVisitedHighDpiFavicons
+  OptimisticDnsForTcp<OptimisticDnsForTcp
+  OptimizeWebRequestProxyForServiceWorkerAutoPreload<OptimizeWebRequestProxyForServiceWorkerAutoPreload
+  PervasiveSharedDictionaries<PervasiveSharedDictionaries
+  PrioritizeResizeTaskRunnerOnStartup<PrioritizeResizeTaskRunnerOnStartupStudy
+  SafeBrowsingWaitForDnsForRealTimeLookup<SafeBrowsingWaitForDnsForRealTimeLookup
+  SearchNavigationPrefetch<SearchPrefetchHighPriorityPrefetches
+  ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite<ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite
+  StructuredHeadersInRust<StructuredHeadersInRust
+--disable-features:
+  BackForwardCacheCCNSAllowlist<BackForwardCacheCCNSIgnoreUnchangedCookies
+  ContextualTasksCookiePrefetch<ContextualTasksDesktop
+  EnhancedFieldsForSecOps<EnhancedFieldsForSecOpsWin24H2KillSwitch
+  EnhancedSecurityEventFields<EnhancedSecurityEventFieldsWin24H2KillSwitch
+On in Chrome's own code, unless overridden:
+  PartitionConnectionsByNetworkIsolationKey: not overridden
+  SplitCacheByNetworkIsolationKey: not overridden
+
+clicks/http2.json: the network-related part of chrome://version/?show-variations-cmd in the Chrome that recorded it
+--force-fieldtrials:
+  AdjustPreconnectRetryInterval/Multiplier1.2WithZeroDelaysLaunch
+  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261211
+  CdmServicePriorityElevation/ProcessAndThreadPriorityLaunch
+  ContextualTasksDesktop/Launched
+  EnhancedFieldsForSecOpsWin24H2KillSwitch/Disabled_EmergencyKillSwitch
+  EnhancedSecurityEventFieldsWin24H2KillSwitch/Disabled_EmergencyKillSwitch
+  HttpCacheZstdCompression/EnabledLaunch
+  HttpsFirstBalancedModeAutoEnableDesktop/EnabledLaunch
+  IgnoreQuicCryptoConfigMemoryPressure/EnabledLaunch
+  IncreaseHttp3Usage/EnabledWithConfigureMinimalQuicHints
+  NtpMostVisitedHighDpiFavicons/EnabledLaunch
+  OptimisticDnsForTcp/OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1
+  OptimizeWebRequestProxyForServiceWorkerAutoPreload/Enabled_AllowDeclarativeNetRequest_20261109
+  PervasiveSharedDictionaries/EnabledLaunch
+  PrioritizeResizeTaskRunnerOnStartupStudy/Default_159_20261214
+  SafeBrowsingWaitForDnsForRealTimeLookup/Default
+  SearchPrefetchHighPriorityPrefetches/EnabledLaunch
+  ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite/EnabledLaunch
+  SpeedUpClearSiteDataCacheDeletion/Enabled_20261209
+  StructuredHeadersInRust/EnabledLaunch
+  VariationsFeatureAccessLogging/EnabledLaunch
+  WinSboxCsrssLockdown/Default
+--force-fieldtrial-params:
+  AdjustPreconnectRetryInterval.Multiplier1%2E2WithZeroDelaysLaunch:kPreconnectBackoffMultiplier/1%2E2/kPreconnectInitialRetryInterval/0ms/kPreconnectNetworkChangeInterval/0ms
+  ContextualTasksDesktop.Launched:allow-signed-out/true
+  IncreaseHttp3Usage.EnabledWithConfigureMinimalQuicHints:quic_hints/google%2Ecom%2C443%2C443%2Cwww%2Egoogle%2Ecom%2C443%2C443
+  OptimisticDnsForTcp.OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1:IPv6FallbackMax/1500ms/IPv6FallbackMin/50ms/IPv6FallbackRTTMultiplier/1%2E1/fallback_time/100ms/use_stale_connectors/true
+  OptimizeWebRequestProxyForServiceWorkerAutoPreload.Enabled_AllowDeclarativeNetRequest_20261109:allow_declarative_net_request/true
+  VariationsFeatureAccessLogging.EnabledLaunch:histogram_denylist/%22%22
+--enable-features:
+  AdjustIPv6FallbackTime<OptimisticDnsForTcp
+  AdjustPreconnectRetryInterval<AdjustPreconnectRetryInterval
+  BackForwardCacheCCNSIgnoreUnchangedCookies<BackForwardCacheCCNSIgnoreUnchangedCookies
+  CdmProcessPriorityElevation<CdmServicePriorityElevation
+  CdmThreadPriorityElevation<CdmServicePriorityElevation
+  ConfigureQuicHints<IncreaseHttp3Usage
+  EnableIntermediateDnsResults<OptimisticDnsForTcp
+  HistogramDenylist<VariationsFeatureAccessLogging
+  HttpCacheZstdCompression<HttpCacheZstdCompression
+  HttpCacheZstdDecompression<HttpCacheZstdCompression
+  HttpsFirstBalancedModeAutoEnable<HttpsFirstBalancedModeAutoEnableDesktop
+  IgnoreQuicCryptoConfigMemoryPressure<IgnoreQuicCryptoConfigMemoryPressure
+  IPv6FallbackBasedOnRTT<OptimisticDnsForTcp
+  LogicalClearHttpCache<SpeedUpClearSiteDataCacheDeletion
+  NtpMostVisitedHighDpiFavicons<NtpMostVisitedHighDpiFavicons
+  OptimisticDnsForTcp<OptimisticDnsForTcp
+  OptimizeWebRequestProxyForServiceWorkerAutoPreload<OptimizeWebRequestProxyForServiceWorkerAutoPreload
+  PervasiveSharedDictionaries<PervasiveSharedDictionaries
+  PrioritizeResizeTaskRunnerOnStartup<PrioritizeResizeTaskRunnerOnStartupStudy
+  SafeBrowsingWaitForDnsForRealTimeLookup<SafeBrowsingWaitForDnsForRealTimeLookup
+  SearchNavigationPrefetch<SearchPrefetchHighPriorityPrefetches
+  ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite<ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite
+  StructuredHeadersInRust<StructuredHeadersInRust
+--disable-features:
+  BackForwardCacheCCNSAllowlist<BackForwardCacheCCNSIgnoreUnchangedCookies
+  ContextualTasksCookiePrefetch<ContextualTasksDesktop
+  EnhancedFieldsForSecOps<EnhancedFieldsForSecOpsWin24H2KillSwitch
+  EnhancedSecurityEventFields<EnhancedSecurityEventFieldsWin24H2KillSwitch
+On in Chrome's own code, unless overridden:
+  PartitionConnectionsByNetworkIsolationKey: not overridden
+  SplitCacheByNetworkIsolationKey: not overridden
+
+clicks/http3.json: the network-related part of chrome://version/?show-variations-cmd in the Chrome that recorded it
+--force-fieldtrials:
+  AdjustPreconnectRetryInterval/Multiplier1.2WithZeroDelaysLaunch
+  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261211
+  CdmServicePriorityElevation/ProcessAndThreadPriorityLaunch
+  ContextualTasksDesktop/Launched
+  EnhancedFieldsForSecOpsWin24H2KillSwitch/Disabled_EmergencyKillSwitch
+  EnhancedSecurityEventFieldsWin24H2KillSwitch/Disabled_EmergencyKillSwitch
+  HttpCacheZstdCompression/EnabledLaunch
+  HttpsFirstBalancedModeAutoEnableDesktop/EnabledLaunch
+  IgnoreQuicCryptoConfigMemoryPressure/EnabledLaunch
+  IncreaseHttp3Usage/EnabledWithConfigureMinimalQuicHints
+  NtpMostVisitedHighDpiFavicons/EnabledLaunch
+  OptimisticDnsForTcp/OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1
+  OptimizeWebRequestProxyForServiceWorkerAutoPreload/Enabled_AllowDeclarativeNetRequest_20261109
+  PervasiveSharedDictionaries/EnabledLaunch
+  PrioritizeResizeTaskRunnerOnStartupStudy/Default_159_20261214
+  SafeBrowsingWaitForDnsForRealTimeLookup/Default
+  SearchPrefetchHighPriorityPrefetches/EnabledLaunch
+  ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite/EnabledLaunch
+  SpeedUpClearSiteDataCacheDeletion/Enabled_20261209
+  StructuredHeadersInRust/EnabledLaunch
+  VariationsFeatureAccessLogging/EnabledLaunch
+  WinSboxCsrssLockdown/Default
+--force-fieldtrial-params:
+  AdjustPreconnectRetryInterval.Multiplier1%2E2WithZeroDelaysLaunch:kPreconnectBackoffMultiplier/1%2E2/kPreconnectInitialRetryInterval/0ms/kPreconnectNetworkChangeInterval/0ms
+  ContextualTasksDesktop.Launched:allow-signed-out/true
+  IncreaseHttp3Usage.EnabledWithConfigureMinimalQuicHints:quic_hints/google%2Ecom%2C443%2C443%2Cwww%2Egoogle%2Ecom%2C443%2C443
+  OptimisticDnsForTcp.OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1:IPv6FallbackMax/1500ms/IPv6FallbackMin/50ms/IPv6FallbackRTTMultiplier/1%2E1/fallback_time/100ms/use_stale_connectors/true
+  OptimizeWebRequestProxyForServiceWorkerAutoPreload.Enabled_AllowDeclarativeNetRequest_20261109:allow_declarative_net_request/true
+  VariationsFeatureAccessLogging.EnabledLaunch:histogram_denylist/%22%22
+--enable-features:
+  AdjustIPv6FallbackTime<OptimisticDnsForTcp
+  AdjustPreconnectRetryInterval<AdjustPreconnectRetryInterval
+  BackForwardCacheCCNSIgnoreUnchangedCookies<BackForwardCacheCCNSIgnoreUnchangedCookies
+  CdmProcessPriorityElevation<CdmServicePriorityElevation
+  CdmThreadPriorityElevation<CdmServicePriorityElevation
+  ConfigureQuicHints<IncreaseHttp3Usage
+  EnableIntermediateDnsResults<OptimisticDnsForTcp
+  HistogramDenylist<VariationsFeatureAccessLogging
+  HttpCacheZstdCompression<HttpCacheZstdCompression
+  HttpCacheZstdDecompression<HttpCacheZstdCompression
+  HttpsFirstBalancedModeAutoEnable<HttpsFirstBalancedModeAutoEnableDesktop
+  IgnoreQuicCryptoConfigMemoryPressure<IgnoreQuicCryptoConfigMemoryPressure
+  IPv6FallbackBasedOnRTT<OptimisticDnsForTcp
+  LogicalClearHttpCache<SpeedUpClearSiteDataCacheDeletion
+  NtpMostVisitedHighDpiFavicons<NtpMostVisitedHighDpiFavicons
+  OptimisticDnsForTcp<OptimisticDnsForTcp
+  OptimizeWebRequestProxyForServiceWorkerAutoPreload<OptimizeWebRequestProxyForServiceWorkerAutoPreload
+  PervasiveSharedDictionaries<PervasiveSharedDictionaries
+  PrioritizeResizeTaskRunnerOnStartup<PrioritizeResizeTaskRunnerOnStartupStudy
+  SafeBrowsingWaitForDnsForRealTimeLookup<SafeBrowsingWaitForDnsForRealTimeLookup
+  SearchNavigationPrefetch<SearchPrefetchHighPriorityPrefetches
+  ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite<ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite
+  StructuredHeadersInRust<StructuredHeadersInRust
+--disable-features:
+  BackForwardCacheCCNSAllowlist<BackForwardCacheCCNSIgnoreUnchangedCookies
   ContextualTasksCookiePrefetch<ContextualTasksDesktop
   EnhancedFieldsForSecOps<EnhancedFieldsForSecOpsWin24H2KillSwitch
   EnhancedSecurityEventFields<EnhancedSecurityEventFieldsWin24H2KillSwitch
@@ -839,7 +1217,7 @@ On in Chrome's own code, unless overridden:
 cases/client_hints_http1.json: the network-related part of chrome://version/?show-variations-cmd in the Chrome that recorded it
 --force-fieldtrials:
   AdjustPreconnectRetryInterval/Multiplier1.2WithZeroDelaysLaunch
-  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261016
+  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261211
   CdmServicePriorityElevation/ProcessAndThreadPriorityLaunch
   ContextualTasksDesktop/Launched
   EnhancedFieldsForSecOpsWin24H2KillSwitch/Disabled_EmergencyKillSwitch
@@ -850,10 +1228,9 @@ cases/client_hints_http1.json: the network-related part of chrome://version/?sho
   IncreaseHttp3Usage/EnabledWithConfigureMinimalQuicHints
   NtpMostVisitedHighDpiFavicons/EnabledLaunch
   OptimisticDnsForTcp/OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1
-  OptimizeWebRequestProxyForServiceWorkerAutoPreload/Default
+  OptimizeWebRequestProxyForServiceWorkerAutoPreload/Enabled_AllowDeclarativeNetRequest_20261109
   PervasiveSharedDictionaries/EnabledLaunch
-  PrioritizeResizeTaskRunnerOnStartupStudy/Default_20261020
-  ReduceMojoURLLoaderFactoryCloning/EnabledWithSWFallback_20261116
+  PrioritizeResizeTaskRunnerOnStartupStudy/Default_159_20261214
   SafeBrowsingWaitForDnsForRealTimeLookup/Default
   SearchPrefetchHighPriorityPrefetches/EnabledLaunch
   ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite/EnabledLaunch
@@ -866,7 +1243,7 @@ cases/client_hints_http1.json: the network-related part of chrome://version/?sho
   ContextualTasksDesktop.Launched:allow-signed-out/true
   IncreaseHttp3Usage.EnabledWithConfigureMinimalQuicHints:quic_hints/google%2Ecom%2C443%2C443%2Cwww%2Egoogle%2Ecom%2C443%2C443
   OptimisticDnsForTcp.OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1:IPv6FallbackMax/1500ms/IPv6FallbackMin/50ms/IPv6FallbackRTTMultiplier/1%2E1/fallback_time/100ms/use_stale_connectors/true
-  ReduceMojoURLLoaderFactoryCloning.EnabledWithSWFallback_20261116:UseLazyURLLoaderFactoryForServiceWorkerFallback/true
+  OptimizeWebRequestProxyForServiceWorkerAutoPreload.Enabled_AllowDeclarativeNetRequest_20261109:allow_declarative_net_request/true
   VariationsFeatureAccessLogging.EnabledLaunch:histogram_denylist/%22%22
 --enable-features:
   AdjustIPv6FallbackTime<OptimisticDnsForTcp
@@ -888,12 +1265,12 @@ cases/client_hints_http1.json: the network-related part of chrome://version/?sho
   OptimizeWebRequestProxyForServiceWorkerAutoPreload<OptimizeWebRequestProxyForServiceWorkerAutoPreload
   PervasiveSharedDictionaries<PervasiveSharedDictionaries
   PrioritizeResizeTaskRunnerOnStartup<PrioritizeResizeTaskRunnerOnStartupStudy
-  ReduceMojoURLLoaderFactoryCloning<ReduceMojoURLLoaderFactoryCloning
   SafeBrowsingWaitForDnsForRealTimeLookup<SafeBrowsingWaitForDnsForRealTimeLookup
   SearchNavigationPrefetch<SearchPrefetchHighPriorityPrefetches
   ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite<ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite
   StructuredHeadersInRust<StructuredHeadersInRust
 --disable-features:
+  BackForwardCacheCCNSAllowlist<BackForwardCacheCCNSIgnoreUnchangedCookies
   ContextualTasksCookiePrefetch<ContextualTasksDesktop
   EnhancedFieldsForSecOps<EnhancedFieldsForSecOpsWin24H2KillSwitch
   EnhancedSecurityEventFields<EnhancedSecurityEventFieldsWin24H2KillSwitch
@@ -904,7 +1281,7 @@ On in Chrome's own code, unless overridden:
 cases/client_hints_http2.json: the network-related part of chrome://version/?show-variations-cmd in the Chrome that recorded it
 --force-fieldtrials:
   AdjustPreconnectRetryInterval/Multiplier1.2WithZeroDelaysLaunch
-  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261016
+  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261211
   CdmServicePriorityElevation/ProcessAndThreadPriorityLaunch
   ContextualTasksDesktop/Launched
   EnhancedFieldsForSecOpsWin24H2KillSwitch/Disabled_EmergencyKillSwitch
@@ -915,10 +1292,9 @@ cases/client_hints_http2.json: the network-related part of chrome://version/?sho
   IncreaseHttp3Usage/EnabledWithConfigureMinimalQuicHints
   NtpMostVisitedHighDpiFavicons/EnabledLaunch
   OptimisticDnsForTcp/OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1
-  OptimizeWebRequestProxyForServiceWorkerAutoPreload/Default
+  OptimizeWebRequestProxyForServiceWorkerAutoPreload/Enabled_AllowDeclarativeNetRequest_20261109
   PervasiveSharedDictionaries/EnabledLaunch
-  PrioritizeResizeTaskRunnerOnStartupStudy/Default_20261020
-  ReduceMojoURLLoaderFactoryCloning/EnabledWithSWFallback_20261116
+  PrioritizeResizeTaskRunnerOnStartupStudy/Default_159_20261214
   SafeBrowsingWaitForDnsForRealTimeLookup/Default
   SearchPrefetchHighPriorityPrefetches/EnabledLaunch
   ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite/EnabledLaunch
@@ -931,7 +1307,7 @@ cases/client_hints_http2.json: the network-related part of chrome://version/?sho
   ContextualTasksDesktop.Launched:allow-signed-out/true
   IncreaseHttp3Usage.EnabledWithConfigureMinimalQuicHints:quic_hints/google%2Ecom%2C443%2C443%2Cwww%2Egoogle%2Ecom%2C443%2C443
   OptimisticDnsForTcp.OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1:IPv6FallbackMax/1500ms/IPv6FallbackMin/50ms/IPv6FallbackRTTMultiplier/1%2E1/fallback_time/100ms/use_stale_connectors/true
-  ReduceMojoURLLoaderFactoryCloning.EnabledWithSWFallback_20261116:UseLazyURLLoaderFactoryForServiceWorkerFallback/true
+  OptimizeWebRequestProxyForServiceWorkerAutoPreload.Enabled_AllowDeclarativeNetRequest_20261109:allow_declarative_net_request/true
   VariationsFeatureAccessLogging.EnabledLaunch:histogram_denylist/%22%22
 --enable-features:
   AdjustIPv6FallbackTime<OptimisticDnsForTcp
@@ -953,12 +1329,12 @@ cases/client_hints_http2.json: the network-related part of chrome://version/?sho
   OptimizeWebRequestProxyForServiceWorkerAutoPreload<OptimizeWebRequestProxyForServiceWorkerAutoPreload
   PervasiveSharedDictionaries<PervasiveSharedDictionaries
   PrioritizeResizeTaskRunnerOnStartup<PrioritizeResizeTaskRunnerOnStartupStudy
-  ReduceMojoURLLoaderFactoryCloning<ReduceMojoURLLoaderFactoryCloning
   SafeBrowsingWaitForDnsForRealTimeLookup<SafeBrowsingWaitForDnsForRealTimeLookup
   SearchNavigationPrefetch<SearchPrefetchHighPriorityPrefetches
   ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite<ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite
   StructuredHeadersInRust<StructuredHeadersInRust
 --disable-features:
+  BackForwardCacheCCNSAllowlist<BackForwardCacheCCNSIgnoreUnchangedCookies
   ContextualTasksCookiePrefetch<ContextualTasksDesktop
   EnhancedFieldsForSecOps<EnhancedFieldsForSecOpsWin24H2KillSwitch
   EnhancedSecurityEventFields<EnhancedSecurityEventFieldsWin24H2KillSwitch
@@ -969,7 +1345,7 @@ On in Chrome's own code, unless overridden:
 cases/client_hints_http3.json: the network-related part of chrome://version/?show-variations-cmd in the Chrome that recorded it
 --force-fieldtrials:
   AdjustPreconnectRetryInterval/Multiplier1.2WithZeroDelaysLaunch
-  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261016
+  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261211
   CdmServicePriorityElevation/ProcessAndThreadPriorityLaunch
   ContextualTasksDesktop/Launched
   EnhancedFieldsForSecOpsWin24H2KillSwitch/Disabled_EmergencyKillSwitch
@@ -980,10 +1356,9 @@ cases/client_hints_http3.json: the network-related part of chrome://version/?sho
   IncreaseHttp3Usage/EnabledWithConfigureMinimalQuicHints
   NtpMostVisitedHighDpiFavicons/EnabledLaunch
   OptimisticDnsForTcp/OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1
-  OptimizeWebRequestProxyForServiceWorkerAutoPreload/Default
+  OptimizeWebRequestProxyForServiceWorkerAutoPreload/Enabled_AllowDeclarativeNetRequest_20261109
   PervasiveSharedDictionaries/EnabledLaunch
-  PrioritizeResizeTaskRunnerOnStartupStudy/Default_20261020
-  ReduceMojoURLLoaderFactoryCloning/EnabledWithSWFallback_20261116
+  PrioritizeResizeTaskRunnerOnStartupStudy/Default_159_20261214
   SafeBrowsingWaitForDnsForRealTimeLookup/Default
   SearchPrefetchHighPriorityPrefetches/EnabledLaunch
   ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite/EnabledLaunch
@@ -996,7 +1371,7 @@ cases/client_hints_http3.json: the network-related part of chrome://version/?sho
   ContextualTasksDesktop.Launched:allow-signed-out/true
   IncreaseHttp3Usage.EnabledWithConfigureMinimalQuicHints:quic_hints/google%2Ecom%2C443%2C443%2Cwww%2Egoogle%2Ecom%2C443%2C443
   OptimisticDnsForTcp.OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1:IPv6FallbackMax/1500ms/IPv6FallbackMin/50ms/IPv6FallbackRTTMultiplier/1%2E1/fallback_time/100ms/use_stale_connectors/true
-  ReduceMojoURLLoaderFactoryCloning.EnabledWithSWFallback_20261116:UseLazyURLLoaderFactoryForServiceWorkerFallback/true
+  OptimizeWebRequestProxyForServiceWorkerAutoPreload.Enabled_AllowDeclarativeNetRequest_20261109:allow_declarative_net_request/true
   VariationsFeatureAccessLogging.EnabledLaunch:histogram_denylist/%22%22
 --enable-features:
   AdjustIPv6FallbackTime<OptimisticDnsForTcp
@@ -1018,12 +1393,12 @@ cases/client_hints_http3.json: the network-related part of chrome://version/?sho
   OptimizeWebRequestProxyForServiceWorkerAutoPreload<OptimizeWebRequestProxyForServiceWorkerAutoPreload
   PervasiveSharedDictionaries<PervasiveSharedDictionaries
   PrioritizeResizeTaskRunnerOnStartup<PrioritizeResizeTaskRunnerOnStartupStudy
-  ReduceMojoURLLoaderFactoryCloning<ReduceMojoURLLoaderFactoryCloning
   SafeBrowsingWaitForDnsForRealTimeLookup<SafeBrowsingWaitForDnsForRealTimeLookup
   SearchNavigationPrefetch<SearchPrefetchHighPriorityPrefetches
   ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite<ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite
   StructuredHeadersInRust<StructuredHeadersInRust
 --disable-features:
+  BackForwardCacheCCNSAllowlist<BackForwardCacheCCNSIgnoreUnchangedCookies
   ContextualTasksCookiePrefetch<ContextualTasksDesktop
   EnhancedFieldsForSecOps<EnhancedFieldsForSecOpsWin24H2KillSwitch
   EnhancedSecurityEventFields<EnhancedSecurityEventFieldsWin24H2KillSwitch
@@ -1034,7 +1409,7 @@ On in Chrome's own code, unless overridden:
 cases/client_hints_plain_http.json: the network-related part of chrome://version/?show-variations-cmd in the Chrome that recorded it
 --force-fieldtrials:
   AdjustPreconnectRetryInterval/Multiplier1.2WithZeroDelaysLaunch
-  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261016
+  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261211
   CdmServicePriorityElevation/ProcessAndThreadPriorityLaunch
   ContextualTasksDesktop/Launched
   EnhancedFieldsForSecOpsWin24H2KillSwitch/Disabled_EmergencyKillSwitch
@@ -1045,10 +1420,9 @@ cases/client_hints_plain_http.json: the network-related part of chrome://version
   IncreaseHttp3Usage/EnabledWithConfigureMinimalQuicHints
   NtpMostVisitedHighDpiFavicons/EnabledLaunch
   OptimisticDnsForTcp/OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1
-  OptimizeWebRequestProxyForServiceWorkerAutoPreload/Default
+  OptimizeWebRequestProxyForServiceWorkerAutoPreload/Enabled_AllowDeclarativeNetRequest_20261109
   PervasiveSharedDictionaries/EnabledLaunch
-  PrioritizeResizeTaskRunnerOnStartupStudy/Default_20261020
-  ReduceMojoURLLoaderFactoryCloning/EnabledWithSWFallback_20261116
+  PrioritizeResizeTaskRunnerOnStartupStudy/Default_159_20261214
   SafeBrowsingWaitForDnsForRealTimeLookup/Default
   SearchPrefetchHighPriorityPrefetches/EnabledLaunch
   ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite/EnabledLaunch
@@ -1061,7 +1435,7 @@ cases/client_hints_plain_http.json: the network-related part of chrome://version
   ContextualTasksDesktop.Launched:allow-signed-out/true
   IncreaseHttp3Usage.EnabledWithConfigureMinimalQuicHints:quic_hints/google%2Ecom%2C443%2C443%2Cwww%2Egoogle%2Ecom%2C443%2C443
   OptimisticDnsForTcp.OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1:IPv6FallbackMax/1500ms/IPv6FallbackMin/50ms/IPv6FallbackRTTMultiplier/1%2E1/fallback_time/100ms/use_stale_connectors/true
-  ReduceMojoURLLoaderFactoryCloning.EnabledWithSWFallback_20261116:UseLazyURLLoaderFactoryForServiceWorkerFallback/true
+  OptimizeWebRequestProxyForServiceWorkerAutoPreload.Enabled_AllowDeclarativeNetRequest_20261109:allow_declarative_net_request/true
   VariationsFeatureAccessLogging.EnabledLaunch:histogram_denylist/%22%22
 --enable-features:
   AdjustIPv6FallbackTime<OptimisticDnsForTcp
@@ -1083,12 +1457,12 @@ cases/client_hints_plain_http.json: the network-related part of chrome://version
   OptimizeWebRequestProxyForServiceWorkerAutoPreload<OptimizeWebRequestProxyForServiceWorkerAutoPreload
   PervasiveSharedDictionaries<PervasiveSharedDictionaries
   PrioritizeResizeTaskRunnerOnStartup<PrioritizeResizeTaskRunnerOnStartupStudy
-  ReduceMojoURLLoaderFactoryCloning<ReduceMojoURLLoaderFactoryCloning
   SafeBrowsingWaitForDnsForRealTimeLookup<SafeBrowsingWaitForDnsForRealTimeLookup
   SearchNavigationPrefetch<SearchPrefetchHighPriorityPrefetches
   ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite<ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite
   StructuredHeadersInRust<StructuredHeadersInRust
 --disable-features:
+  BackForwardCacheCCNSAllowlist<BackForwardCacheCCNSIgnoreUnchangedCookies
   ContextualTasksCookiePrefetch<ContextualTasksDesktop
   EnhancedFieldsForSecOps<EnhancedFieldsForSecOpsWin24H2KillSwitch
   EnhancedSecurityEventFields<EnhancedSecurityEventFieldsWin24H2KillSwitch

@@ -752,7 +752,7 @@ def _post_a_record(entry: dict[str, str]) -> None:
     address = urlsplit(entry["url"])
     assert address.hostname is not None
     assert address.port is not None
-    record = b'{"format": 1, "objects": [], "values": {}, "reports": []}'
+    record = b'{"format": 2, "objects": [], "values": {}, "reports": []}'
     with connect(address.port, offered=("http/1.1",), host=address.hostname) as sock:
         http1_exchange(sock, "POST", run.done_path, authority=address.netloc, body=record)
 
