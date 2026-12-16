@@ -45,7 +45,8 @@ WINDOWS_FAMILIES = (
 
 # Where Microsoft's "Windows 10 font list" differs from Windows 11's: it lacks the first families, which a program can
 # bring all the same, and has Sitka's optical sizes as static faces. The optional features of both bring the same
-# families.
+# families. SimSun-ExtG isn't on that list either, but a clean installation of 22H2 has it once it is updated
+# (19045.6456), so it counts as Windows 10's.
 _NOT_OF_WINDOWS_10 = frozenset(
     {
         "Cascadia Code",
@@ -58,7 +59,6 @@ _NOT_OF_WINDOWS_10 = frozenset(
         "Segoe UI Variable Display",
         "Segoe UI Variable Small",
         "Segoe UI Variable Text",
-        "SimSun-ExtG",
     }
 )
 _SITKA_OF_WINDOWS_10 = frozenset(

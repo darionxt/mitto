@@ -101,9 +101,10 @@ def test_each_windows_has_its_own_families_read(tmp_path: Path) -> None:
     fonts.mkdir()
     _kerned_font(fonts / "cascadia.ttf", "Cascadia Code")
     _kerned_font(fonts / "sitka.ttf", "Sitka Small")
+    _kerned_font(fonts / "simsunextg.ttf", "SimSun-ExtG")
     read = {}
     for version, claimed in CLAIMED_FAMILIES.items():
         inventory([fonts], tmp_path / version, claimed, workers=1)
         read[version] = {path.stem for path in (tmp_path / version / "faces").iterdir()}
 
-    assert read == {"windows_10": {"sitka-0"}, "windows_11": {"cascadia-0"}}
+    assert read == {"windows_10": {"simsunextg-0", "sitka-0"}, "windows_11": {"cascadia-0", "simsunextg-0"}}
