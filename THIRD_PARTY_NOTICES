@@ -16083,6 +16083,8 @@ Files:
   native/bindings/script_regexp.h
   native/css/color.cc
   native/css/color.h
+  native/css/css_animation_values.cc
+  native/css/css_animation_values.h
   native/css/css_border_image_slice_value.cc
   native/css/css_border_image_slice_value.h
   native/css/css_font_face_src_value.cc
@@ -16202,6 +16204,8 @@ Copyright (C) 2013 Google Inc. All rights reserved.
 Copyright (C) 2003, 2008, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2004, 2005, 2006, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2004, 2005, 2006, 2010 Apple Inc. All rights reserved.
+Copyright (C) 2007 Apple Computer, Inc.  All rights reserved.
+Copyright (C) 2007, 2008, 2012 Apple Inc. All rights reserved.
 Copyright (C) 2011 Apple Inc. All rights reserved.
 Copyright (C) 2007, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2007, 2008 Apple Inc. All rights reserved.
@@ -17163,6 +17167,7 @@ version of this file under any of the LGPL, the MPL or the GPL.
 ================================================================================
 Files:
   native/bindings/v8_conversions.h
+  native/css/css_animation_properties.cc
   native/css/css_background_parsing.cc
   native/css/css_counter_content_value.h
   native/css/css_font_family_value.cc
@@ -17519,8 +17524,10 @@ Licence texts:
   //third_party/blink/renderer/core/LICENSE-LGPL-2
 
 Copyright (C) 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
-Copyright (C) 2012 Nokia Corporation and/or its subsidiary(-ies)
 (C) 1999-2003 Lars Knoll (knoll@kde.org)
+Copyright (C) 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
+Copyright (C) 2013 Intel Corporation. All rights reserved.
+Copyright (C) 2012 Nokia Corporation and/or its subsidiary(-ies)
 Copyright (C) 2004, 2005, 2006, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2003 Lars Knoll (knoll@kde.org)
 Copyright (C) 2005 Allan Sandfeld Jensen (kde@carewolf.com)
@@ -17550,10 +17557,8 @@ Copyright (C) 2004, 2005, 2006 Apple Computer, Inc.
 Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012, 2013 Apple Inc.
     All rights reserved.
 Copyright (C) 2011 Research In Motion Limited. All rights reserved.
-Copyright (C) 2013 Intel Corporation. All rights reserved.
 Copyright (C) 2004, 2005, 2006, 2008, 2012 Apple Inc. All rights reserved.
 Copyright (C) 1999-2003 Lars Knoll (knoll@kde.org)
-Copyright (C) 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
 Copyright (C) 1999-2003 Lars Knoll (knoll@kde.org)
     1999 Waldo Bastian (bastian@kde.org)
     2001 Andreas Schlapbach (schlpbch@iam.unibe.ch)
@@ -20075,6 +20080,7 @@ licences, which they name.
 
 Files of mitto:
   native/bindings/v8_conversions.h
+  native/css/css_animation_properties.cc
   native/css/css_background_parsing.cc
   native/css/css_counter_content_value.h
   native/css/css_font_family_value.cc
