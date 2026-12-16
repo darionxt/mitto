@@ -7,7 +7,7 @@ describes.
 import bisect
 import re
 import struct
-from collections.abc import Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -23,6 +23,8 @@ DATA = Path(__file__).parents[2] / "native/fonts/data"
 VERSIONS = sorted(path.name for path in DATA.iterdir())
 
 type Pair = tuple[int, int] | None
+# The glyphs that become one, and that one.
+type Ligature = tuple[list[int], int]
 
 
 class Reader:
@@ -68,6 +70,15 @@ class Reader:
             else:
                 out |= {first + i: advance for i, advance in enumerate(self.numbers(value, count, "H"))}
         return out
+
+    def ligatures(self, place: Sequence[int]) -> dict[int, list[Ligature]]:
+        """A lookup's ligatures by their first glyph."""
+        return {
+            first: [
+                ([first, *self.numbers(rest, count, "H")], glyph) for rest, count, glyph in self.rows((at, length), 3)
+            ]
+            for first, at, length in self.rows(place, 3)
+        }
 
     def by_script(self, place: Sequence[int]) -> dict[str, dict[str, list[int]]]:
         """The places of the lookups of each feature of each script."""
@@ -373,9 +384,9 @@ def test_the_table_has_the_faces_substitutions(version: str) -> None:
         for lookup, (ignores, at, length, swaps, swaps_length) in zip(expected.lookups, rows, strict=True):
             assert bool(ignores) == lookup.ignores_marks, key
             assert [
-                ([number_of[part] for part in (first, *reader.numbers(rest, rest_length, "H"))], number_of[glyph])
-                for first, place, count in reader.rows((at, length), 3)
-                for rest, rest_length, glyph in reader.rows((place, count), 3)
+                ([number_of[part] for part in sequence], number_of[glyph])
+                for of_first in reader.ligatures((at, length)).values()
+                for sequence, glyph in of_first
             ] == [
                 (list(sequence), glyph)
                 for sequence, _, glyph in sorted(lookup.ligatures, key=lambda row: row[0][0])
@@ -473,43 +484,35 @@ def test_a_fonts_lookups_keep_their_order_and_their_scripts() -> None:
     assert make_font_data.font_substitutions({}) == ({}, [])
 
 
-class Joiner:
-    """Puts ligatures in the place of a text's glyphs, one lookup after the other."""
-
-    def __init__(self, lookups: Sequence[make_font_data.Lookup]) -> None:
-        self._lookups: list[dict[int, list[tuple[list[int], int]]]] = []
-        for lookup in lookups:
-            by_first: dict[int, list[tuple[list[int], int]]] = {}
-            for sequence, _, glyph in lookup.ligatures:
-                by_first.setdefault(sequence[0], []).append((list(sequence), glyph))
-            self._lookups.append(by_first)
-
-    def join(self, text: Sequence[int]) -> list[int]:
-        glyphs = list(text)
-        for by_first in self._lookups:
-            at = 0
-            while at < len(glyphs):
-                for sequence, glyph in by_first.get(glyphs[at], []):
-                    if glyphs[at : at + len(sequence)] == sequence:
-                        glyphs[at : at + len(sequence)] = [glyph]
-                        break
-                at += 1
-        return glyphs
+def _join(lookups: Iterable[Mapping[int, Sequence[Ligature]]], text: Iterable[int]) -> list[int]:
+    """The glyphs that ligatures leave of a text's, one lookup after the other, each with its ligatures by their first
+    glyph."""
+    glyphs = list(text)
+    for by_first in lookups:
+        at = 0
+        while at < len(glyphs):
+            for sequence, glyph in by_first.get(glyphs[at], []):
+                if glyphs[at : at + len(sequence)] == sequence:
+                    glyphs[at : at + len(sequence)] = [glyph]
+                    break
+            at += 1
+    return glyphs
 
 
 @pytest.mark.parametrize("version", VERSIONS)
-def test_the_emoji_face_joins_the_emoji_that_windows_draws_as_one(version: str) -> None:
-    data = _data(version)
-    lookups = data.substitutions(data.emoji).lookups
-    joiner = Joiner(lookups)
-    advances = {glyph: advance for lookup in lookups for _, advance, glyph in lookup.ligatures}
+def test_the_table_joins_the_emoji_that_windows_draws_as_one(version: str) -> None:
+    data, reader = _data(version), _reader(version)
+    found = reader.faces()[data.place[data.emoji]]
+    glyphs = reader.glyphs(found)
+    advances = dict(glyphs.values())
+    _, places = reader.rows((found["substitutions"], 2), 2)
+    lookups = [reader.ligatures((at, length)) for _, at, length, *_ in reader.rows(places, 5)]
 
-    lengths = [len(sequence) for sequence, *_ in lookups[0].ligatures]
-    assert lengths == sorted(lengths, reverse=True)
+    assert data.emoji_sequences
     for text, advance in data.emoji_sequences:
         # HarfBuzz passes over the selectors of a presentation.
         drawn = [c for c in (int(part, 16) for part in text.split()) if c not in (0xFE0E, 0xFE0F)]
-        assert [advances[glyph] for glyph in joiner.join(drawn)] == [advance], text
+        assert [advances[glyph] for glyph in _join(lookups, [glyphs[c][0] for c in drawn])] == [advance], text
 
 
 def test_emoji_need_no_ligature_of_the_fonts_own() -> None:
@@ -536,9 +539,6 @@ def test_an_emoji_that_starts_another_leaves_it_to_a_later_lookup() -> None:
     assert found.scripts == own.scripts
     assert found.lookups[0].ligatures == [whole, toned, ([0x1F468], 1100, 0x110003)]
     assert found.lookups[1:] == own.lookups[1:]
-    joiner = Joiner(found.lookups)
-    assert joiner.join([0x1F468, 0x200D, 0x1F469]) == [0x110001]
-    assert joiner.join([0x1F468, 0x1F3FB, 0x200D, 0x1F469]) == [0x110002]
 
 
 def test_chromes_width_of_an_emoji_comes_before_the_fonts_own() -> None:

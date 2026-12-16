@@ -395,6 +395,19 @@ def test_emoji_keep_the_sequences_that_the_faces_ligatures_do_not_give(gathered:
     assert found == {"face": "seguiemj-0", "sequences": [["1F469 1F468", 1300]]}
 
 
+def test_an_emoji_with_a_character_that_the_face_lacks_is_no_ligature() -> None:
+    measured = {
+        "size": 1000.0,
+        "sequences": ["\U0001f468\U000e0067"],
+        "emoji": [1000],
+        "fonts": [[["", "SegoeUIEmoji", 1]]],
+    }
+
+    assert emoji(measured, FACES)["sequences"] == []
+    with pytest.raises(ValueError, match="another width"):
+        emoji(measured | {"emoji": [1300]}, FACES)
+
+
 def test_the_fallback_data_holds_directwrites_answers_alone(gathered: Path) -> None:
     """Neither the characters that the lists decide, nor the one that the machine's other family took, nor a missing one."""
     answers, unanswered = directwrite_fallback(Gathered(gathered), LISTS, CHARACTERS)

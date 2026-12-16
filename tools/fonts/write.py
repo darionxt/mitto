@@ -470,6 +470,11 @@ def emoji(measured: Mapping[str, Any], faces: Mapping[str, Json]) -> Json:
         if [postscript for _, postscript, _ in used] != [EMOJI_FACE]:
             continue
         drawn = tuple(ord(c) for c in text if ord(c) not in _PRESENTATION_SELECTORS)
+        if not advances.keys() >= set(drawn):
+            # No ligature is of a character that the face lacks, such as the tags of a flag, which then show nothing.
+            if sum(advances.get(character, 0) for character in drawn) != width:
+                raise ValueError(f"the emoji {text!a} has a character that the face lacks, and another width")
+            continue
         if (advances.get(drawn[0]) if len(drawn) == 1 else whole.get(drawn)) != width:
             sequences.append([" ".join(f"{ord(c):04X}" for c in text), width])
     return {"face": key, "sequences": sequences}
