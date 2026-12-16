@@ -754,6 +754,8 @@
 "css_alternate_value.h":[["0a940c1a","Copyright 2022 The Chromium Authors"]],
 "css_attr_type.cc":[["0a940c1a","Copyright 2024 The Chromium Authors"]],
 "css_attr_type.h":[["0a940c1a","Copyright 2024 The Chromium Authors"]],
+"css_axis_value.cc":[["0a940c1a","Copyright 2019 The Chromium Authors"]],
+"css_axis_value.h":[["0a940c1a","Copyright 2019 The Chromium Authors"]],
 "css_basic_shape_values.cc":[["53a1648d","Copyright (C) 2011 Adobe Systems Incorporated. All rights reserved."]],
 "css_basic_shape_values.h":[["53a1648d","Copyright (C) 2011 Adobe Systems Incorporated. All rights reserved."]],
 "css_border_image_slice_value.cc":[["69563e15","Copyright (C) 2011 Apple Inc. All rights reserved."]],
