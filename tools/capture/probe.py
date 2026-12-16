@@ -6,6 +6,7 @@ what it records and what it leaves out, and script_normal_form.py writes its Nor
 """
 
 import json
+import re
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Final, cast
@@ -43,6 +44,14 @@ FOURTH_STEP: Final = (STYLE, SUPPORTS, TEXT, FONTS_CHECK)
 def probe_script() -> str:
     """Return the probe's source."""
     return PROBE_PATH.read_text(encoding="utf-8")
+
+
+def windows_families() -> list[str]:
+    """Return the families of Windows 11's own fonts that the probe asks document.fonts.check() about, its
+    WINDOWS_FAMILIES."""
+    found = re.search(r"const WINDOWS_FAMILIES = \[(.*?)\];", probe_script(), re.DOTALL)
+    assert found is not None
+    return re.findall(r'"([^"]+)"', found[1])
 
 
 def read_record(text: str) -> dict[str, RecordValue]:

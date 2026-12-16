@@ -15,9 +15,10 @@ from tools.capture.machine_forms import (
     count_forms,
     hidden_values,
     main,
+    other_fonts,
 )
 from tools.capture.normal_form import HINTS_FROM_THE_MACHINE
-from tools.capture.probe import RecordValue, dumps_record
+from tools.capture.probe import FONTS_CHECK, RecordValue, dumps_record, read_record
 from tools.capture.recording import Recording, raw_form
 from tools.capture.script_delta import dumps_script_delta, script_delta
 from tools.capture.script_normal_form import (
@@ -41,6 +42,7 @@ from tools.capture.script_normal_form import (
 from tools.capture.script_page import SCRIPT_DIRECTORY, SCRIPT_RUNS, ScriptRun
 
 _PAGE_URL = "https://capture.test:8448/script/page"
+_BASELINES = Path(__file__).parents[1] / "baselines"
 
 
 def write_raw(path: Path, *lines: str) -> None:
@@ -412,6 +414,51 @@ def test_a_raw_record_with_no_normal_form_beside_it_fails(tmp_path: Path, capsys
 
     assert main([str(tmp_path)]) == 1
     assert "    FAIL  no script/page.json to look in" in capsys.readouterr().out
+
+
+def font_answers(**has_font: bool) -> dict[Place, RecordValue]:
+    """Return what document.fonts.check() says of each name, alone, to which Chrome always says yes, and with the face,
+    with a space for each underscore of a name."""
+    return {
+        Computed(f"{FONTS_CHECK}of each name", (name.replace("_", " "),)): [True, answer]
+        for name, answer in has_font.items()
+    }
+
+
+def test_a_machine_with_only_the_fonts_of_windows_passes(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    fonts = font_answers(Arial=True, Segoe_UI_Variable_Small=True, Helvetica=True, Aptos=False, Meiryo=False)
+    write_script(tmp_path, {**windows_values(), **fonts})
+
+    assert main([str(tmp_path)]) == 0
+    assert "    pass  document.fonts.check() found only Windows 11's own fonts" in capsys.readouterr().out
+
+
+def test_a_machine_with_other_fonts_fails_and_their_names_are_not_printed(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fonts = font_answers(Arial=True, Aptos=True, Meiryo=True, Roboto=False)
+    write_script(tmp_path, {**windows_values(), **fonts})
+
+    assert main([str(tmp_path)]) == 1
+
+    printed = capsys.readouterr().out
+    assert "    FAIL  document.fonts.check() found 2 fonts that are not Windows 11's own" in printed
+    assert "Aptos" not in printed
+    assert "Meiryo" not in printed
+
+
+def test_a_record_that_says_nothing_of_fonts_is_not_held_to_them(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    write_script(tmp_path, windows_values())
+
+    assert main([str(tmp_path)]) == 0
+    assert "fonts.check" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("path", sorted(_BASELINES.glob("*/script/page.json")), ids=lambda path: path.parts[-3])
+def test_each_baseline_comes_from_a_machine_with_only_the_fonts_of_windows(path: Path) -> None:
+    assert other_fonts(read_record(path.read_text(encoding="utf-8"))) == []
 
 
 def write_later_case(directory: Path, name: str, values: dict[Place, RecordValue], places: tuple[Place, ...]) -> None:

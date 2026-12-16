@@ -5,10 +5,12 @@ which is how a Session or its Page writes it. Each form of a hint is what Chrome
 docs/persona.md, "What decides each value", and each form of a Script Fingerprint's value what Chrome on Windows can
 give a page, by its place in the probe's record. The tests hold a Session's values to these forms, and this module's
 check holds real Chrome's. For a Script Fingerprint it also looks for each value of the machine in the record's Normal
-Form, beside the place that hides it.
+Form, beside the place that hides it, and refuses a machine with fonts that Windows 11 doesn't have of its own, which
+change what a page measures and which no Normal Form hides.
 
 The check reads the values of the machine that recorded them, so it runs where the recordings are kept, and it prints
-only the forms, how many values each had, whether they all had their form, and where a value of the machine shows:
+only the forms, how many values each had, whether they all had their form, where a value of the machine shows, and how
+many other fonts the machine has:
 
     uv run python -m tools.capture.machine_forms recordings/a recordings/b
 """
@@ -25,7 +27,7 @@ from typing import Any
 
 from mitto._machine import windows_time_zones
 from tools.capture.normal_form import HINTS_FROM_THE_MACHINE, MACHINE_PLACEHOLDER
-from tools.capture.probe import RecordValue
+from tools.capture.probe import FONTS_CHECK, RecordValue, windows_families
 from tools.capture.script_normal_form import (
     DATE_STRINGS,
     DATE_TIME_FORMAT,
@@ -351,6 +353,9 @@ SCRIPT_FORMS: Mapping[Place, ValueForm] = {
 """The form of each value that the Normal Form of a Script Fingerprint hides as <machine>, by its place in the probe's
 record: what Chrome on Windows can give a page there, with the Persona's en-US locale."""
 
+WINDOWS_OTHER_NAMES = frozenset({"Arial Narrow", "Courier", "Helvetica", "Times"})
+"""The names that the probe asks document.fonts.check() about which Windows 11 gives one of its own families for."""
+
 _RAW_RECORDINGS = "*.raw.json"
 
 
@@ -446,6 +451,20 @@ def count_script_forms(
     return [PlaceCount(place, seen[place], misfits[place]) for place in places]
 
 
+def other_fonts(record: Mapping[str, Any]) -> list[str] | None:
+    """Return the names of the fonts that document.fonts.check() said the machine has and Windows 11 doesn't have of its
+    own, or None for a record without its answers, such as a worker's.
+
+    A program or a language's fonts feature brings them, and then changes the widths of text too (docs/runtime.md, "The
+    probe").
+    """
+    answers = [value["value"] for key, value in record.get("values", {}).items() if key.startswith(FONTS_CHECK)]
+    if not answers:
+        return None
+    own = {*windows_families(), *WINDOWS_OTHER_NAMES}
+    return [name for name, (_, has_font) in answers[0].items() if has_font and name not in own]
+
+
 @dataclass(frozen=True, slots=True)
 class ScriptRecordCheck:
     """What the check found in one raw record of a Script Fingerprint.
@@ -458,6 +477,8 @@ class ScriptRecordCheck:
         shown: Where in the Normal Form one of them showed.
         own: For each place whose value the case decides, such as a frame's size, how many values it had and how many
             of those were not the case's own.
+        other_fonts: How many fonts the machine has that Windows 11 doesn't have of its own, or None for a record that
+            doesn't say.
     """
 
     raw_name: str
@@ -466,6 +487,7 @@ class ScriptRecordCheck:
     sought: int | None
     shown: list[str]
     own: list[PlaceCount]
+    other_fonts: int | None
 
     @property
     def values(self) -> int:
@@ -474,7 +496,8 @@ class ScriptRecordCheck:
     @property
     def passed(self) -> bool:
         has_misfits = any(count.misfits for count in (*self.counts, *self.own))
-        return self.values > 0 and not has_misfits and self.sought is not None and not self.shown
+        has_form = self.sought is not None and not self.shown
+        return self.values > 0 and not has_misfits and has_form and not self.other_fonts
 
 
 def check_script_records(directory: Path) -> list[ScriptRecordCheck]:
@@ -497,6 +520,7 @@ def check_script_records(directory: Path) -> list[ScriptRecordCheck]:
         if form_path.is_file():
             form = json.loads(form_path.read_text(encoding="utf-8"))
             sought, shown = machine_values_shown(raw, form, run.machine_places, run.own_values)
+        fonts = other_fonts(raw)
         checks.append(
             ScriptRecordCheck(
                 path.relative_to(directory).as_posix(),
@@ -505,6 +529,7 @@ def check_script_records(directory: Path) -> list[ScriptRecordCheck]:
                 sought,
                 shown,
                 _count_own(raw, run.own_values),
+                None if fonts is None else len(fonts),
             )
         )
     return checks
@@ -568,6 +593,10 @@ def _check_and_print(directory: Path) -> bool:
             print(f"    FAIL  a value of the machine shows in {check.form_name}, at {', '.join(check.shown)}")
         else:
             print(f"    pass  none of {check.sought} values of the machine shows in {check.form_name}")
+        if check.other_fonts:
+            print(f"    FAIL  document.fonts.check() found {check.other_fonts} fonts that are not Windows 11's own")
+        elif check.other_fonts is not None:
+            print("    pass  document.fonts.check() found only Windows 11's own fonts")
     return passed
 
 
