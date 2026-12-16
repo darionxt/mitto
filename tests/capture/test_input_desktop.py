@@ -30,6 +30,7 @@ class _Windows:
         focus: Whether a window of the driver gets the focus.
         refuses: The windows that keep the layout they have when they are asked to take another.
         stuck: The windows that keep the US layout once they have it, even when the session no longer does.
+        unloads: Whether Windows unloads a layout when it is asked to.
     """
 
     def __init__(self, *session: int) -> None:
@@ -40,6 +41,7 @@ class _Windows:
         self.focus = True
         self.refuses: set[int] = set()
         self.stuck: set[int] = set()
+        self.unloads = True
         self.now = 0.0
         self.user32 = MagicMock()
         for function in (
@@ -113,10 +115,12 @@ class _Windows:
         return _US
 
     def unload_keyboard_layout(self, layout: int) -> bool:
+        if not self.unloads:
+            return False
         self.session.remove(layout)
         # A window whose layout goes takes another one that the session has, which need not be its earlier one.
         for window, current in self.layouts.items():
-            if current == layout and window not in self.stuck:
+            if current == layout and window not in self.refuses | self.stuck:
                 self.layouts[window] = self.session[0]
         return True
 
@@ -145,11 +149,16 @@ def desktop_on(monkeypatch: pytest.MonkeyPatch) -> Callable[[_Windows], Any]:
         assert spec.loader is not None
         module: Any = importlib.util.module_from_spec(spec)
 
+        def windows_error(code: int) -> OSError:
+            return OSError(code, "refused")
+
         def library(name: str, **_: bool) -> MagicMock:
             return windows.user32 if name == "user32" else none
 
         monkeypatch.setattr(ctypes, "WinDLL", library, raising=False)
         monkeypatch.setattr(ctypes, "WINFUNCTYPE", ctypes.CFUNCTYPE, raising=False)
+        monkeypatch.setattr(ctypes, "get_last_error", lambda: 5, raising=False)
+        monkeypatch.setattr(ctypes, "WinError", windows_error, raising=False)
         monkeypatch.setitem(sys.modules, "winreg", MagicMock())
         with monkeypatch.context() as patch:
             patch.setattr(sys, "platform", "win32")
@@ -237,7 +246,9 @@ def test_nothing_is_loaded_if_the_window_in_front_has_a_layout_that_the_session_
     windows.user32.LoadKeyboardLayoutW.assert_not_called()
 
 
-def test_a_window_that_refuses_gets_its_earlier_layout_with_the_others(desktop_on: Callable[[_Windows], Any]) -> None:
+def test_a_window_that_takes_no_layout_when_asked_gets_its_earlier_one_with_the_others(
+    desktop_on: Callable[[_Windows], Any],
+) -> None:
     windows = _Windows(_GERMAN)
     windows.refuses = {_TASKBAR}
     desktop = desktop_on(windows)
@@ -259,3 +270,17 @@ def test_a_window_that_keeps_the_us_layout_is_an_error(desktop_on: Callable[[_Wi
         desktop.unload_us_layout()
 
     assert windows.session == [_GERMAN]
+
+
+def test_the_windows_get_their_earlier_layout_also_if_the_us_one_stays_loaded(
+    desktop_on: Callable[[_Windows], Any],
+) -> None:
+    windows = _Windows(_GERMAN)
+    windows.unloads = False
+    desktop = desktop_on(windows)
+    desktop.load_us_layout()
+
+    with pytest.raises(OSError, match="refused"):
+        desktop.unload_us_layout()
+
+    assert windows.layouts == {_FRONT: _GERMAN, _TASKBAR: _GERMAN}
