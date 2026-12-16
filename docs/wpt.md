@@ -78,13 +78,6 @@ uv run python -m tools.wpt differences
 
 It takes about 80 minutes on the Mac with its 12 Pages at once, and prints how many differences each ticket owns, and how many tests and subtests differ in each part of M8 and each directory. `--from FILE ...` writes it from the results of earlier runs instead, such as those that CI's jobs keep on each Host, and marks a test flaky where they disagree. Those runs gave 3 seconds to each test that the list had run out of time, so such a test stays out of time in the list even if it now finishes later than that. A test that the list marks stays marked: delete its line by hand once it no longer varies. A prefix or `--milestone` writes only the part of those tests. `uv run python -m tools.wpt counts` prints the counts of the list as it is. Read the diff before you commit it: fixing something only removes lines, and an added line means the Page moved away from Chrome.
 
-A pull request that changes what a Page does changes the list in the same pull request. Its `wpt` jobs fail until then, and keep the results that write the list for every Host at once, from the run's number, into a directory to delete afterwards. A draft runs no `wpt` job, so run one by hand on its branch first ([a full run of a draft](building.md#a-full-run-of-a-draft)), and take the list from its results. The full run that marking it ready starts is of the pull request, which builds its own wheels. A push to a ready pull request that changes only the list takes the wheels of the run before it ([below](#in-ci)).
-
-```bash
-gh run download RUN --pattern 'wpt-results-*' --dir wpt-results
-uv run python -m tools.wpt differences --from wpt-results/*/wpt-results.json
-```
-
 How many subtests differ counts each subtest whose outcome differs, each that one side ran and the other did not, and all of Chrome's subtests of a test that ran out of time or crashed on one side only. A subtest counts once where the list can tell that its line and the difference in how many ran are the same subtest: one of Chrome's that the Page did not run, or one that only the Page ran in a test where Chrome ran fewer.
 
 ### One line for a test of M9
@@ -95,7 +88,7 @@ M9's tests ask for style and layout, so a Page that has neither fails them in bu
 {"test": "css/css-grid/parsing/grid-area-valid.html", "subtest": null, "chrome": "OK, 24 of 24 subtests pass", "mitto": "OK, 3 of 24 subtests pass", "differing": 21, "digest": "0123456789abcdef"}
 ```
 
-`chrome` and `mitto` are each side's harness status and counts, and `differing` is how many subtests differ, counted as above. `digest` stands for which those are: the start of the SHA-256 of each differing subtest's name with both sides' statuses, and of the harness status and the number of subtests where those differ. It leaves every message out, the harness's too, so a message with a number or an address in it changes nothing, and nor does a subtest that fails as before for another reason.
+`chrome` and `mitto` are each side's harness status and counts, and `differing` is how many subtests differ, counted as above. `digest` stands for which those are: the start of the SHA-256 of each differing subtest's name with both sides' statuses, and of the harness status and the number of subtests where those differ. It leaves every message out, the harness's too, so a message with a number or an address in it changes nothing, and nor does a subtest that fails as before for another reason. A subtest that fails in Chrome too, with another message, is one that differs, and stays in the digest until the messages are the same. A subtest that passed in only one of Chrome's two recordings never counts as passing, since a Page may do either.
 
 These keep a line for each difference, however many there are:
 
@@ -109,6 +102,34 @@ uv run python -m tools.wpt differences PREFIX --line-by-line --from wpt-results/
 ```
 
 `differences` turns a test from one form into the other by itself: once a Page passes something of it and 20 subtests or fewer differ, each has a line, with the owner that the one line had. `--line-by-line` is also how `move` can give the differences of one test to several owners: the next `differences` without it leaves such a test line by line.
+
+### A change of what a Page does
+
+A pull request that changes what a Page does changes the list in the same pull request. One command does that with the pull request's own build, on any one Host ([what a run needs](#run-them)):
+
+```bash
+uv run python -m tools.wpt update
+```
+
+It runs the tests as `run` does, in as much time, and writes into the list only what changed, with each line's owner kept, and one line or one for each difference as [M9's tests have them](#one-line-for-a-test-of-m9). Prefixes such as `css/selectors/ css/css-values/` or `--milestone M9` run only those tests and leave every other line alone, which is enough while you work. Run all of them before the pull request is ready, since a change in one place reaches tests in many: `CSS.supports()` decides what tests of every directory do.
+
+A busy machine can make a test late, so a test whose result is not the list's runs again, with its full timeout. Its lines change only once two of at most three runs give the same ones. The command names the tests that never did, leaves their lines as they were, and exits with 1.
+
+Last, it prints each test that differs in more subtests than before, how many tests changed, and each owner's differences before and after. Read the first part: a diff of the list shows a test that moved away from Chrome as one more line only where it has a line for each difference.
+
+Two things need more than this command:
+
+- **A test that the list has as `TIMEOUT`** gets 3 seconds, as in any run. If the change should let it finish later than that, `differences` with its address as the prefix gives it its full timeout.
+- **Another Host.** There is one list for all, and CI holds each Host to it. Where a Host's job fails on a test that `update` wrote, write the list from the results that the jobs of that run keep, into a directory to delete afterwards. A test on which they disagree is then `FLAKY`:
+
+  ```bash
+  gh run download RUN --pattern 'wpt-results-*' --dir wpt-results
+  uv run python -m tools.wpt differences --from wpt-results/*/wpt-results.json
+  ```
+
+A draft runs no `wpt` job, so run one by hand on its branch first ([a full run of a draft](building.md#a-full-run-of-a-draft)) to see the other Hosts. The full run that marking it ready starts is of the pull request, which builds its own wheels. A push to a ready pull request that changes only the list takes the wheels of the run before it ([below](#in-ci)).
+
+If main has changed the same lines when you merge it, neither side's line is right, since a digest is of what both changes do together. Take main's `differences.json` whole, build, run `update` again, and repeat any `move` of the pull request's own.
 
 ## Who owns a difference
 

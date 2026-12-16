@@ -8,10 +8,10 @@ import time
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 
-from tools.wpt.check import check, list_differences, run_tests
+from tools.wpt.check import check, list_differences, run_tests, update_list
 from tools.wpt.chrome import ChromeError, record
 from tools.wpt.copying import copy_tests, write_tests
-from tools.wpt.counts import count_by, count_by_owner, owner_table, table
+from tools.wpt.counts import change_report, count_by, count_by_owner, owner_table, table
 from tools.wpt.differences import (
     DifferencesError,
     dumps_differences,
@@ -49,6 +49,14 @@ def main() -> int:
     run = commands.add_parser("run", help="run the tests in Pages, and compare with Chrome's and the list")
     _run_arguments(run)
     run.add_argument("--results", type=Path, help="also write each test's result to this file")
+
+    _run_arguments(
+        commands.add_parser(
+            "update",
+            help=f"run the tests in Pages as `run` does, and write what a change of mitto changed into "
+            f"{DIFFERENCES_FILE.name}",
+        )
+    )
 
     write = commands.add_parser("differences", help=f"write {DIFFERENCES_FILE.name} again")
     _run_arguments(write)
@@ -110,6 +118,8 @@ def main() -> int:
                 return _copy(args.checkout)
             case "run":
                 return _run(args)
+            case "update":
+                return _update(args)
             case "differences":
                 return _write_differences(args)
             case "record":
@@ -181,6 +191,26 @@ def _run(args: argparse.Namespace) -> int:
         f"{len(outcome.found)} differences from Chrome: {len(changes.unlisted)} not in the list, {len(changes.gone)} gone."
     )
     return 0 if outcome else 1
+
+
+def _update(args: argparse.Namespace) -> int:
+    chrome = loads_chrome_results(CHROME_FILE.read_text(encoding="utf-8"))
+    listed = loads_differences(DIFFERENCES_FILE.read_text(encoding="utf-8"))
+    update = update_list(_selected(args.tests, args.milestone), chrome, listed, args.jobs)
+    DIFFERENCES_FILE.write_text(dumps_differences(update.written), encoding="utf-8")
+    print("\n".join(change_report(chrome, listed, update.written, update.changed)))
+    print()
+    if update.agreed_again:
+        print(f"{len(update.agreed_again)} tests agreed with the list when run again: {', '.join(update.agreed_again)}")
+    if update.varying:
+        print(
+            f"{len(update.varying)} tests gave another result each time, and their lines stay as they were: "
+            f"{', '.join(update.varying)}"
+        )
+    if update.unrecorded:
+        print(f"No result of Chrome for {len(update.unrecorded)} tests: {', '.join(update.unrecorded[:20])}")
+    print(f"Wrote {len(update.written):,} differences to {DIFFERENCES_FILE}.")
+    return 0 if update else 1
 
 
 def _write_differences(args: argparse.Namespace) -> int:

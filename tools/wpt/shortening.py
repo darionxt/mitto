@@ -9,6 +9,7 @@ this size before M9's.
 
 import hashlib
 import json
+from collections import Counter
 from collections.abc import Iterable, Sequence
 
 from tools.wpt.differences import Difference, differing_subtests
@@ -19,7 +20,7 @@ from tools.wpt.results import PASS, ChromeResult, RunResult
 __all__ = ["MOST_LISTED", "shortened"]
 
 MOST_LISTED = 20
-"""How many subtests that differ the list gives a line each, in a test that a Page passes something of."""
+"""How many subtests may differ in a test that a Page passes something of, for the list to give each a line."""
 
 _DIGITS = 16
 
@@ -38,9 +39,10 @@ def shortened(chrome: Sequence[ChromeResult], result: RunResult, found: Iterable
         return None
     if len({owner_of(difference) for difference in found}) > 1:
         return None
-    passing = sum(1 for subtest in result.subtests if subtest.status == PASS)
-    named = sum(1 for difference in found if difference.subtest is not None)
-    if passing and named <= MOST_LISTED:
+    varying = _varying(chrome)
+    passing = sum(1 for subtest in result.subtests if subtest.status == PASS and subtest.name not in varying)
+    differing = differing_subtests(chrome, found)
+    if passing and differing <= MOST_LISTED:
         return None
     recorded = chrome[0]
     return Difference(
@@ -49,9 +51,16 @@ def shortened(chrome: Sequence[ChromeResult], result: RunResult, found: Iterable
         _counts(recorded.harness, recorded.subtests - len(recorded.not_passing), recorded.subtests),
         _counts(result.harness, passing, len(result.subtests)),
         owner=found[0].owner,
-        differing=differing_subtests(chrome, found),
+        differing=differing,
         digest=_digest(found),
     )
+
+
+def _varying(chrome: Sequence[ChromeResult]) -> set[str]:
+    """The subtests that passed in one recording of Chrome and not in the other. A Page may do either, so they count as
+    not passing, or its line would vary while nothing differs."""
+    recordings = Counter(name for recorded in chrome for name in recorded.not_passing_by_name())
+    return {name for name, count in recordings.items() if count < len(chrome)}
 
 
 def _counts(harness: str, passing: int, subtests: int) -> str:

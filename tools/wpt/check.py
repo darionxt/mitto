@@ -13,7 +13,16 @@ from tools.wpt.server import WptServer
 from tools.wpt.shortening import shortened
 from tools.wpt.tests import ListedTest
 
-__all__ = ["SHORT_SECONDS", "Check", "check", "expected_timeouts", "list_differences", "run_tests"]
+__all__ = [
+    "SHORT_SECONDS",
+    "Check",
+    "Update",
+    "check",
+    "expected_timeouts",
+    "list_differences",
+    "run_tests",
+    "update_list",
+]
 
 SHORT_SECONDS = 3.0
 """How long a run gives a test that runs out of time in a Page as the list has it, rather than its full timeout. One that
@@ -21,6 +30,9 @@ now finishes within it shows as a difference. One that would finish later stays 
 again, which gives every test its full timeout."""
 
 _PROGRESS_EVERY = 500
+
+_RUNS_OF_A_CHANGE = 3
+"""How many runs a test that disagrees with the list has at most, for two of them to agree on its new lines."""
 
 type Runner = Callable[[Sequence[tuple[str, float]], int], Iterable[RunResult]]
 """What runs tests, each with how many seconds it has, so many at once, and gives each result: Pages, by default."""
@@ -145,6 +157,70 @@ def check(
     return Check(ordered, found, changes, [test for test in sorted(results) if test not in chrome], agreed)
 
 
+@dataclass(frozen=True, slots=True)
+class Update:
+    """What a change of mitto does to the list. It is false if the list still needs a hand.
+
+    Attributes:
+        written: The list as it is now, with every line that the run left alone.
+        changed: The lines, none for one that matches Chrome, of each test whose result changed.
+        agreed_again: The tests that agreed with the list only when run again.
+        varying: The tests that gave another result each time, whose lines stay as they were.
+        unrecorded: The tests that Chrome has no result for.
+    """
+
+    written: list[Difference]
+    changed: dict[str, list[Difference]]
+    agreed_again: list[str]
+    varying: list[str]
+    unrecorded: list[str]
+
+    def __bool__(self) -> bool:
+        return not self.varying and not self.unrecorded
+
+
+def update_list(
+    tests: Sequence[ListedTest],
+    chrome: Mapping[str, Sequence[ChromeResult]],
+    listed: Sequence[Difference],
+    jobs: int,
+    runner: Runner = _in_pages,
+) -> Update:
+    """Run tests as check() does, and write what changed into the list, with each line's owner kept.
+
+    A busy machine can make a test late once, so a test that disagrees with the list runs again with its full timeout,
+    twice at most, until it agrees with the list or two of its runs give the same lines, which the list then has. A
+    test that the list marks as flaky stays marked.
+    """
+    in_list = _by_test(listed)
+    first = run_tests(tests, jobs, short=expected_timeouts(chrome, listed), runner=runner)
+    unrecorded = sorted(result.test for result in first if result.test not in chrome)
+    seen: dict[str, list[frozenset[Difference]]] = {}
+    changed: dict[str, list[Difference]] = {}
+    agreed: list[str] = []
+    results = [result for result in first if result.test in chrome]
+    for number in range(1, _RUNS_OF_A_CHANGE + 1):
+        for result in results:
+            before = in_list.get(result.test, ())
+            if not _hold_to_the_list({result.test: result}, chrome, before)[1]:
+                if seen.pop(result.test, None) is not None:
+                    agreed.append(result.test)
+                continue
+            lines, _ = list_differences([[result]], chrome, before)
+            earlier = seen.setdefault(result.test, [])
+            if frozenset(lines) in earlier:
+                changed[result.test] = lines
+                del seen[result.test]
+            else:
+                earlier.append(frozenset(lines))
+        if not seen or number == _RUNS_OF_A_CHANGE:
+            break
+        results = run_tests([test for test in tests if test.test in seen], jobs, runner=runner)
+    written = [difference for difference in listed if difference.test not in changed]
+    written += [line for lines in changed.values() for line in lines]
+    return Update(written, dict(sorted(changed.items())), sorted(agreed), sorted(seen), unrecorded)
+
+
 def list_differences(
     runs: Iterable[Iterable[RunResult]],
     chrome: Mapping[str, Sequence[ChromeResult]],
@@ -157,11 +233,12 @@ def list_differences(
 
     A test whose runs disagree is flaky: the list marks it, and holds none of its differences. A test that the list
     marks already stays marked, since agreeing runs do not show that it no longer varies. Each line keeps its owner, as
-    keep_owners() gives it. A test that shortened() gives one line has that one, unless `line_by_line` asks for each
-    difference; of such a test, runs disagree only where that line differs, so a message may vary.
+    keep_owners() gives it. A test that shortened() gives one line has that one, and its runs disagree only where that
+    line differs, so a message may vary. `line_by_line` asks for each difference of such a test instead, as the first
+    of the runs had it.
     """
     in_list = _by_test(listed)
-    by_test: dict[str, set[frozenset[Difference]]] = {}
+    by_test: dict[str, dict[frozenset[Difference], list[Difference]]] = {}
     unrecorded: set[str] = set()
     for result in (result for run in runs for result in run):
         recorded = chrome.get(result.test)
@@ -169,12 +246,13 @@ def list_differences(
             unrecorded.add(result.test)
             continue
         found = keep_owners(differences_of(recorded, result), in_list.get(result.test, ()))
-        line = None if line_by_line else shortened(recorded, result, found)
-        by_test.setdefault(result.test, set()).add(frozenset(found if line is None else [line]))
+        line = shortened(recorded, result, found)
+        lines = found if line is None else [line]
+        by_test.setdefault(result.test, {}).setdefault(frozenset(lines), found if line_by_line else lines)
     flaky_before = {test for test, lines in in_list.items() if flaky_tests(lines)}
     marked = flaky_before | {test for test, seen in by_test.items() if len(seen) > 1}
     written = [line for test in sorted(marked) for line in keep_owners([flaky(test)], in_list.get(test, ()))]
     for test, seen in by_test.items():
         if test not in marked:
-            written += next(iter(seen))
+            written += next(iter(seen.values()))
     return written, sorted(unrecorded)

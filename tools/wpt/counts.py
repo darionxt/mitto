@@ -11,7 +11,7 @@ from tools.wpt.parts import PARTS, directory_of, part_of
 from tools.wpt.results import ChromeResult
 from tools.wpt.tests import ListedTest
 
-__all__ = ["Count", "OwnerCount", "count_by", "count_by_owner", "owner_table", "table"]
+__all__ = ["Count", "OwnerCount", "change_report", "count_by", "count_by_owner", "owner_table", "table"]
 
 
 @dataclass(slots=True)
@@ -159,3 +159,54 @@ def _add(total: OwnerCount, count: OwnerCount) -> None:
 
 def _owner_row(name: str, count: OwnerCount) -> str:
     return f"| {name} | {count.differences:,} | {count.tests:,} | {count.differing_subtests:,} |"
+
+
+def change_report(
+    chrome: Mapping[str, Sequence[ChromeResult]],
+    before: Iterable[Difference],
+    after: Iterable[Difference],
+    changed: Mapping[str, Sequence[Difference]],
+) -> list[str]:
+    """Say what a change did to the list: each test that differs in more subtests than it did, which a diff of the list
+    does not show in a test with one line, then how many changed, and a Markdown table of what each owner owns before
+    and after, for the owners whose count changed.
+
+    Args:
+        chrome: Chrome's results.
+        before: The whole list as it was.
+        after: The whole list as it is.
+        changed: The lines that each test which changed has now.
+    """
+    before, after = list(before), list(after)
+    had: defaultdict[str, list[Difference]] = defaultdict(list)
+    for difference in before:
+        if difference.test in changed:
+            had[difference.test].append(difference)
+    counts = {
+        test: tuple(differing_subtests(chrome.get(test, []), lines) for lines in (had[test], now))
+        for test, now in changed.items()
+    }
+    more = {test: count for test, count in counts.items() if count[1] > count[0]}
+    as_many = sum(1 for was, now in counts.values() if was == now)
+    report: list[str] = []
+    if more:
+        report.append(f"Tests that differ in more subtests than the list had ({len(more)}):")
+        report += [f"  {test}: {now:,}, was {was:,}" for test, (was, now) in more.items()]
+        report.append("")
+    report.append(
+        f"Tests that changed: {len(counts):,}. Fewer subtests differ in {len(counts) - as_many - len(more):,} of them, "
+        f"as many in {as_many:,} and more in {len(more):,}."
+    )
+    owned_before, owned_after = count_by_owner(chrome, before), count_by_owner(chrome, after)
+    titles = {part.ticket: f"{part.ticket} {part.title}" for part in PARTS}
+    rows: list[str] = []
+    for owner in count_by_owner(chrome, [*before, *after]):
+        was, now = owned_before.get(owner, OwnerCount()), owned_after.get(owner, OwnerCount())
+        if was != now:
+            rows.append(
+                f"| {titles.get(owner, owner)} | {was.differences:,} → {now.differences:,} | "
+                f"{was.differing_subtests:,} → {now.differing_subtests:,} |"
+            )
+    if rows:
+        report += ["", "| Owner | Differences | Subtests that differ |", "| --- | ---: | ---: |", *rows]
+    return report
