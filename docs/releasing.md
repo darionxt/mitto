@@ -86,7 +86,7 @@ Each Chrome Release is recorded at its newest pinnable build, because that is th
 
    That builds the old database and the listing only, not V8. The diff names each interface and member with the features and conditions it is behind, so it shows what a page of the new release gains or loses, and what a feature now turns on. An interface with a class in [`interfaces.gni`](../native/bindings/interfaces.gni) that changed is one whose class may have to follow. The [Parity Checks of the Script Fingerprint](parity.md#the-script-fingerprint) in [step 9](#9-the-known-gaps-list) show what the new release changed in a page, against the Baselines that [step 4](#4-record-baselines) records.
 
-   The same build runs [the style generator](runtime.md#the-style-generator) over the new release's CSS data. If it stops on a parameter that it does not know, or on one that is gone, read what the new release's scripts in `third_party/blink/renderer/build/scripts` do with it, and teach the generator, in the module that the message names. Then compare its listing too, the old one built again by the same generator, as above:
+   The same build runs [the style generator](runtime.md#the-style-generator) over the new release's CSS data. If it stops on a parameter that it does not know, or on one that is gone, read what the new release's scripts in `third_party/blink/renderer/build/scripts` do with it, and teach the generator, in the module that the message names. A generator that knows the new parameters refuses the old release's data, so build the old listing first, in the old release's Runtime build directory, with the generator as it was. Then compare the two:
 
    ```bash
    autoninja -C ../../chromium-OLD_BUILD/src/out/runtime mitto/css:style_tables

@@ -695,6 +695,9 @@
 "third_party/blink/renderer/build/scripts/blinkbuild":{
 "name_style_converter.py":[["0a940c1a","Copyright 2017 The Chromium Authors"]]
 },
+"third_party/blink/renderer/build/scripts/core/css":{
+"make_css_value_keywords.py":[]
+},
 "third_party/blink/renderer/build/scripts/templates":{
 "event_factory.cc.tmpl":[],
 "features_generated.cc.tmpl":[],
@@ -2234,6 +2237,7 @@
 "mp4box.rs":[["a47b5281","Copyright 2024 Google LLC"]]
 },
 "third_party/harfbuzz/src/src":{
+"hb-icu.cc":[["ef47c943","Copyright © 2009  Red Hat, Inc.","Copyright © 2009  Keith Stribley","Copyright © 2011  Google, Inc.",""," This is part of HarfBuzz, a text shaping library."]],
 "hb-ot-layout.cc":[["ef47c943","Copyright © 1998-2004  David Turner and Werner Lemberg","Copyright © 2006  Behdad Esfahbod","Copyright © 2007,2008,2009  Red Hat, Inc.","Copyright © 2012,2013  Google, Inc.",""," This is part of HarfBuzz, a text shaping library."]],
 "hb-ot-shape.cc":[["ef47c943","Copyright © 2009,2010  Red Hat, Inc.","Copyright © 2010,2011,2012  Google, Inc.",""," This is part of HarfBuzz, a text shaping library."]]
 },
@@ -2245,6 +2249,10 @@
 },
 "third_party/skia/modules/skcms":{
 "skcms.cc":[["c92eda37","Copyright 2018 Google Inc."]]
+},
+"third_party/skia/src/core":{
+"SkCubicClipper.cpp":[["65868f6c","Copyright 2009 The Android Open Source Project"]],
+"SkPaint.cpp":[["65868f6c","Copyright 2006 The Android Open Source Project"]]
 },
 "third_party/skia/src/ports":{
 "SkFontMgr_win_dw.cpp":[["65868f6c","Copyright 2014 Google Inc."]],

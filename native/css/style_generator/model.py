@@ -6,6 +6,8 @@ one it does: a new Engine Release that changes them stops the build until someon
 the Runtime and updates KNOWN_PARAMETERS, and the writers that it concerns.
 """
 
+# Upstream: third_party/blink/renderer/build/scripts/core/css/make_css_value_keywords.py
+
 import dataclasses
 import importlib
 from collections.abc import Iterable, Mapping
@@ -22,6 +24,7 @@ __all__ = [
     "StyleModel",
     "ValueKeyword",
     "check_names",
+    "keyword_mode",
     "read_model",
 ]
 
@@ -61,7 +64,7 @@ class AtRuleDescriptor:
 
     Attributes:
         name: the descriptor.
-        alias: the descriptor that it is another name for, or "" for none.
+        alias: another name for it, such as "font-width" for "font-stretch", or "" for none.
     """
 
     name: str
@@ -234,6 +237,21 @@ def _load(path: Path, key: str, default_parameters: Mapping[str, Any] | None = N
     return loaded
 
 
+def keyword_mode(name: str, mode: str | None) -> str | None:
+    """The mode that Blink's make_css_value_keywords.py gives a keyword of css_value_keywords.json5.
+
+    Only the user agent style sheets may use a keyword that starts with "-internal-". The file leaves that mode out, and
+    Blink's script refuses one that has it written.
+
+    Raises:
+        UnhandledError: if the file writes a mode that Blink's script refuses.
+    """
+    internal = name.startswith("-internal-")
+    if mode == "UASheet" or (internal and mode is not None):
+        raise UnhandledError(f"css_value_keywords.json5 gives {name} the mode {mode}, which Blink's own script refuses")
+    return "UASheet" if internal else mode
+
+
 def read_model(files: DataFiles) -> StyleModel:
     """Reads Blink's CSS data with Blink's own scripts, which the caller has put on the import path.
 
@@ -267,7 +285,8 @@ def read_model(files: DataFiles) -> StyleModel:
         properties=_blink("core.css.css_properties").CSSProperties(model_files),
         computed_style=computed_style,
         value_keywords=tuple(
-            ValueKeyword(name=entry["name"].original, mode=entry["mode"]) for entry in keywords.name_dictionaries
+            ValueKeyword(name=entry["name"].original, mode=keyword_mode(entry["name"].original, entry["mode"]))
+            for entry in keywords.name_dictionaries
         ),
         at_rule_descriptors=tuple(
             AtRuleDescriptor(name=entry["name"].original, alias=entry["alias"])
