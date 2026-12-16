@@ -257,7 +257,6 @@ mitto_css_unparsed_properties = [
   "timeline-trigger-name",
   "timeline-trigger-source",
   "touch-action",
-  "transform",
   "transform-origin",
   "transition",
   "transition-behavior",

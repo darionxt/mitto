@@ -129,6 +129,7 @@ def write(model: StyleModel) -> dict[str, str]:
             '"mitto/css/css_shape_parsing.h"',
             '"mitto/css/css_shorthand_parsing.h"',
             '"mitto/css/css_text_parsing.h"',
+            '"mitto/css/css_transform_parsing.h"',
         ),
         [
             f"{_SINGLE_VALUE.format(name='ParseSingleValue').replace('(', '(CssPropertyId property_id,', 1)} {{",
