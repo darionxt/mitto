@@ -120,6 +120,7 @@ def write(model: StyleModel) -> dict[str, str]:
     source = frame_source(
         "mitto/css/css_property_parsing.h",
         (
+            '"mitto/css/css_background_parsing.h"',
             '"mitto/css/css_box_parsing.h"',
             '"mitto/css/css_color_parsing.h"',
             '"mitto/css/css_font_parsing.h"',
