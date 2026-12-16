@@ -1,0 +1,47 @@
+// Copyright 2015 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// A <url> as a value of its own, such as an SVG reference in clip-path.
+//
+// Upstream: third_party/blink/renderer/core/css/css_uri_value.h
+// Upstream: third_party/blink/renderer/core/css/css_uri_value.cc
+
+#ifndef MITTO_CSS_CSS_URI_VALUE_H_
+#define MITTO_CSS_CSS_URI_VALUE_H_
+
+#include <string>
+#include <string_view>
+
+#include "base/memory/scoped_refptr.h"
+#include "mitto/css/css_url_data.h"
+#include "mitto/css/css_value.h"
+
+namespace mitto {
+
+class CssUriValue final : public CssValue {
+ public:
+  static bool Is(const CssValue& value) { return value.type() == Type::kUri; }
+
+  explicit CssUriValue(CssUrlData url_data);
+
+  const CssUrlData& UrlData() const { return url_data_; }
+
+  // See CssUrlData::MakeResolved().
+  scoped_refptr<const CssUriValue> ComputedCssValue(
+      const GURL& base_url,
+      std::string_view encoding) const;
+
+  std::u16string CssText() const override;
+
+ private:
+  ~CssUriValue() override;
+
+  bool EqualsSameType(const CssValue& other) const override;
+
+  const CssUrlData url_data_;
+};
+
+}  // namespace mitto
+
+#endif  // MITTO_CSS_CSS_URI_VALUE_H_

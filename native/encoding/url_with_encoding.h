@@ -51,10 +51,12 @@ GURL ResolveUrlWithEncoding(const GURL& base,
                             std::u16string_view relative,
                             std::string_view encoding);
 
-// Blink's KURL(base, relative) in UTF-8: the URL that `relative` resolves to
-// against `base`, or else a URL that is not valid, of the canonicalizer's
-// output as far as it got, which KURL keeps as its string.
-GURL ResolveUrlKeepingFailure(const GURL& base, std::u16string_view relative);
+// Blink's KURL(base, relative, encoding): as ResolveUrlWithEncoding(), but for
+// a URL that does not resolve, which gives one that is not valid, of the
+// canonicalizer's output as far as it got, as KURL keeps it as its string.
+GURL ResolveUrlKeepingFailure(const GURL& base,
+                              std::u16string_view relative,
+                              std::string_view encoding = {});
 
 // What Blink's KURL keeps of `relative` when it does not resolve against
 // `base`: the canonicalizer's output as far as it got, which KURL keeps as its

@@ -231,7 +231,11 @@ mitto_bindings_interfaces = [
     # A namespace. What needs style, the CSSOM or worklets waits for M9.
     name = "CSS"
     file = "css"
-    implemented = [ "highlights" ]
+    implemented = [
+      "escape",
+      "highlights",
+      "supports",
+    ]
   },
   {
     name = "CustomElementRegistry"

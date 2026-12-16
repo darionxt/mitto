@@ -27,6 +27,23 @@
 // Copyright 2019 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
+//
+// The author of this software is David M. Gay.
+//
+// Copyright (c) 1991, 2000, 2001 by Lucent Technologies.
+// Copyright (C) 2002, 2005, 2006, 2007, 2008, 2010, 2012 Apple Inc.
+// All rights reserved.
+//
+// Permission to use, copy, modify, and distribute this software for any
+// purpose without fee is hereby granted, provided that this entire notice
+// is included in all copies of any software which is or includes a copy
+// or modification of this software and in all copies of the supporting
+// documentation for such software.
+//
+// THIS SOFTWARE IS BEING PROVIDED "AS IS", WITHOUT ANY EXPRESS OR IMPLIED
+// WARRANTY.  IN PARTICULAR, NEITHER THE AUTHOR NOR LUCENT MAKES ANY
+// REPRESENTATION OR WARRANTY OF ANY KIND CONCERNING THE MERCHANTABILITY
+// OF THIS SOFTWARE OR ITS FITNESS FOR ANY PARTICULAR PURPOSE.
 
 #include "mitto/css/css_serialization.h"
 
@@ -36,19 +53,27 @@
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/stringprintf.h"
 #include "base/strings/utf_string_conversions.h"
+#include "base/third_party/double_conversion/double-conversion/double-conversion.h"
 #include "base/third_party/icu/icu_utf.h"
+#include "mitto/css/css_parser_idioms.h"
 
 namespace mitto {
 
 namespace {
 
-void AppendCodePoint(char32_t c, std::u16string& output) {
-  if (c <= 0xFFFF) {
-    output.push_back(static_cast<char16_t>(c));
-  } else {
-    output.push_back(static_cast<char16_t>(0xD7C0 + (c >> 10)));
-    output.push_back(static_cast<char16_t>(0xDC00 | (c & 0x3FF)));
+constexpr size_t kNumberBufferSize = 128;
+
+// The code point at `index`, whose length it sets: a lone surrogate, if it is
+// one.
+char32_t CodePointAt(std::u16string_view string, size_t index, size_t& length) {
+  char32_t c = string[index];
+  length = 1;
+  if (CBU16_IS_LEAD(c) && index + 1 < string.size() &&
+      CBU16_IS_TRAIL(string[index + 1])) {
+    c = CBU16_GET_SUPPLEMENTARY(c, string[index + 1]);
+    length = 2;
   }
+  return c;
 }
 
 void SerializeCharacter(char32_t c, std::u16string& append_to) {
@@ -64,19 +89,15 @@ void SerializeCharacterAsCodePoint(char32_t c, std::u16string& append_to) {
 }  // namespace
 
 void SerializeIdentifier(std::u16string_view identifier,
-                         std::u16string& append_to) {
-  bool is_first = true;
+                         std::u16string& append_to,
+                         bool skip_start_checks) {
+  bool is_first = !skip_start_checks;
   bool is_second = false;
   bool is_first_char_hyphen = false;
   size_t index = 0;
   while (index < identifier.size()) {
-    char32_t c = identifier[index];
-    size_t length = 1;
-    if (CBU16_IS_LEAD(c) && index + 1 < identifier.size() &&
-        CBU16_IS_TRAIL(identifier[index + 1])) {
-      c = CBU16_GET_SUPPLEMENTARY(c, identifier[index + 1]);
-      length = 2;
-    }
+    size_t length;
+    const char32_t c = CodePointAt(identifier, index, length);
     index += length;
 
     if (c == 0) {
@@ -103,6 +124,28 @@ void SerializeIdentifier(std::u16string_view identifier,
       is_second = false;
     }
   }
+}
+
+void SerializeString(std::u16string_view string, std::u16string& append_to) {
+  append_to.push_back(u'"');
+  size_t index = 0;
+  while (index < string.size()) {
+    size_t length;
+    char32_t c = CodePointAt(string, index, length);
+    index += length;
+    // Blink writes a lone surrogate as it writes U+0000.
+    if (CBU_IS_SURROGATE(c)) {
+      c = 0;
+    }
+    if (c <= 0x1F || c == 0x7F) {
+      SerializeCharacterAsCodePoint(c, append_to);
+    } else if (c == 0x22 || c == 0x5C) {
+      SerializeCharacter(c, append_to);
+    } else {
+      AppendCodePoint(c, append_to);
+    }
+  }
+  append_to.push_back(u'"');
 }
 
 // As Blink's CSSNumericLiteralValue::CustomCSSText().
@@ -132,6 +175,33 @@ std::u16string NumericLiteralCssText(double value, CssUnit unit) {
   }
   return base::NumberToString16(static_cast<int>(value)) +
          base::ASCIIToUTF16(unit_name);
+}
+
+std::u16string ShortestNumberText(double value) {
+  char buffer[kNumberBufferSize];
+  double_conversion::StringBuilder builder(buffer, sizeof(buffer));
+  double_conversion::DoubleToStringConverter::EcmaScriptConverter().ToShortest(
+      value, &builder);
+  return base::ASCIIToUTF16(builder.Finalize());
+}
+
+std::u16string SixDigitNumberText(double value) {
+  char buffer[kNumberBufferSize];
+  double_conversion::StringBuilder builder(buffer, sizeof(buffer));
+  double_conversion::DoubleToStringConverter::EcmaScriptConverter().ToPrecision(
+      value, 6, &builder);
+  std::string text(builder.Finalize());
+  // Blink keeps the trailing zeros of a number with an exponent.
+  if (text.find('e') == std::string::npos &&
+      text.find('.') != std::string::npos) {
+    while (text.back() == '0') {
+      text.pop_back();
+    }
+    if (text.back() == '.') {
+      text.pop_back();
+    }
+  }
+  return base::ASCIIToUTF16(text);
 }
 
 }  // namespace mitto

@@ -1,0 +1,51 @@
+// Copyright 2016 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
+#include "mitto/css/css_parser_context.h"
+
+#include <utility>
+
+#include "mitto/css/css_url_data.h"
+
+namespace mitto {
+
+CssParserContext::Options::Options()
+    : features(bindings::RuntimeFeatureSet::Stable()) {}
+CssParserContext::Options::Options(const Options&) = default;
+CssParserContext::Options& CssParserContext::Options::operator=(
+    const Options&) = default;
+CssParserContext::Options::~Options() = default;
+
+bool CssParserContext::Options::operator==(const Options& other) const {
+  // The features are the Page's, whatever the context.
+  return mode == other.mode && base_url == other.base_url &&
+         encoding == other.encoding && origin_clean == other.origin_clean &&
+         is_html_document == other.is_html_document &&
+         is_secure_context == other.is_secure_context;
+}
+
+CssParserContext::CssParserContext(Options options)
+    : options_(std::move(options)) {}
+
+CssParserContext::~CssParserContext() = default;
+
+bool CssParserContext::operator==(const CssParserContext& other) const {
+  return options_ == other.options_;
+}
+
+scoped_refptr<const CssParserContext> CssParserContext::WithMode(
+    CssParserMode mode) const {
+  if (mode == options_.mode) {
+    return this;
+  }
+  Options options = options_;
+  options.mode = mode;
+  return base::MakeRefCounted<CssParserContext>(std::move(options));
+}
+
+GURL CssParserContext::CompleteUrl(std::u16string_view url) const {
+  return ResolveCssUrl(options_.base_url, url, options_.encoding);
+}
+
+}  // namespace mitto

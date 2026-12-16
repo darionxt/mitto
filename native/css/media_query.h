@@ -68,7 +68,9 @@
 #include <utility>
 #include <vector>
 
+#include "base/memory/scoped_refptr.h"
 #include "mitto/css/css_math_expression.h"
+#include "mitto/css/css_primitive_value.h"
 #include "mitto/css/css_token.h"
 
 namespace mitto {
@@ -79,36 +81,6 @@ enum class KleeneValue {
   kTrue,
   kFalse,
   kUnknown,
-};
-
-// A number, length or resolution, written or a math function's, as Blink's
-// CSSPrimitiveValue.
-class CssPrimitiveValue {
- public:
-  static CssPrimitiveValue Literal(double value, CssUnit unit);
-  static CssPrimitiveValue Math(CssMathFunction math);
-
-  CssPrimitiveValue(const CssPrimitiveValue&);
-  CssPrimitiveValue& operator=(const CssPrimitiveValue&);
-  ~CssPrimitiveValue();
-
-  bool IsNumber() const;
-  // Where an integer goes, a math function of a number counts as one.
-  bool IsInteger() const;
-  bool IsLength() const;
-  bool IsResolution() const;
-  bool IsDotsPerCentimeter() const;
-  std::optional<double> GetValueIfKnown() const;
-  double ComputeValueInCanonicalUnit(const CssLengthResolver& resolver) const;
-  std::u16string CssText() const;
-
- private:
-  CssPrimitiveValue(double value, CssUnit unit);
-  explicit CssPrimitiveValue(CssMathFunction math);
-
-  double value_ = 0;
-  CssUnit unit_ = CssUnit::kNumber;
-  std::optional<CssMathFunction> math_;
 };
 
 // What a media feature compares with: a value, a ratio or a keyword.
@@ -122,9 +94,9 @@ class MediaQueryExpValue {
   };
 
   MediaQueryExpValue();
-  explicit MediaQueryExpValue(CssPrimitiveValue value);
-  MediaQueryExpValue(CssPrimitiveValue numerator,
-                     CssPrimitiveValue denominator);
+  explicit MediaQueryExpValue(scoped_refptr<const CssPrimitiveValue> value);
+  MediaQueryExpValue(scoped_refptr<const CssPrimitiveValue> numerator,
+                     scoped_refptr<const CssPrimitiveValue> denominator);
   // A keyword, in lower case.
   explicit MediaQueryExpValue(std::u16string id);
   MediaQueryExpValue(const MediaQueryExpValue&);
@@ -137,9 +109,7 @@ class MediaQueryExpValue {
   bool IsRatio() const { return type_ == Type::kRatio; }
   bool IsNumber() const { return IsValue() && value_->IsNumber(); }
   bool IsResolution() const { return IsValue() && value_->IsResolution(); }
-  bool IsDotsPerCentimeter() const {
-    return IsValue() && value_->IsDotsPerCentimeter();
-  }
+  bool IsDotsPerCentimeter() const;
 
   const std::u16string& Id() const { return id_; }
   double Value(const CssLengthResolver& resolver) const;
@@ -149,8 +119,8 @@ class MediaQueryExpValue {
 
  private:
   Type type_ = Type::kInvalid;
-  std::optional<CssPrimitiveValue> value_;
-  std::optional<CssPrimitiveValue> denominator_;
+  scoped_refptr<const CssPrimitiveValue> value_;
+  scoped_refptr<const CssPrimitiveValue> denominator_;
   std::u16string id_;
 };
 

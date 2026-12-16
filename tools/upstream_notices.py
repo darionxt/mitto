@@ -88,7 +88,8 @@ _XML_COMMENTS = {".grd"}
 _PLAIN_TEXT = {".md"}
 
 # Kinds of file that hold no notice of their own: data, and Jinja templates, whose notice a macro puts into the files
-# they generate. A copyright line in one is an error, as is a kind of file that none of these sets names.
+# they generate, but for those that start with the comments of the kind of file that they make (_kind). Another copyright
+# line in one is an error, as is a kind of file that none of these sets names.
 _NO_NOTICES = {".csv", ".tmpl"}
 
 # The width of a line of a notice in a port, with its comment marker: the column limit of Chromium's C++ style.
@@ -245,6 +246,13 @@ def _normal(text: str) -> str:
 def text_id(text: Sequence[str]) -> str:
     """Returns the id of a licence's text, from its words, as the record has it."""
     return hashlib.sha256(_normal(" ".join(text)).encode()).hexdigest()[:8]
+
+
+def _kind(file: Path) -> str:
+    """Returns the suffix that says how a file writes its comments, which for a Jinja template is that of the file that
+    it makes: ".h" for "style_property_shorthand.h.tmpl"."""
+    made = Path(file.stem).suffix if file.suffix == ".tmpl" else ""
+    return made if _marker(made) else file.suffix
 
 
 def _marker(suffix: str) -> str | None:
@@ -678,13 +686,13 @@ def read_upstream(src: Path, paths: Iterable[str]) -> Record:
             errors.append(f"{path} is not a file in Chromium {tag}")
             continue
         text = file.read_text(encoding="utf-8", errors="replace")
-        if error := _kind_error(file.suffix, text):
-            errors.append(f"{path}: {error}")
-            continue
         try:
-            found = notices_in(text, file.suffix)
+            found = notices_in(text, _kind(file))
         except NoticeError as error:
             errors.append(f"{path}:{error}")
+            continue
+        if error := _kind_error(file.suffix, text, found):
+            errors.append(f"{path}: {error}")
             continue
         notices[path] = tuple(_name_licence_file(src, path, notice) for notice in found)
         for notice in notices[path]:
@@ -745,16 +753,26 @@ def read_licences(src: Path, paths: Iterable[str]) -> dict[str, tuple[str, ...]]
     return licences
 
 
-def _kind_error(suffix: str, text: str) -> str | None:
+def _copyright_lines(lines: Iterable[str]) -> int:
+    """Counts the copyright lines among the lines of any kind of file."""
+    return sum(
+        1
+        for line in lines
+        if re.match(r"\W*copyright\b", line, re.IGNORECASE) or _starts_notice(re.sub(r"^[\s{}#*/!<>%\"'-]+", "", line))
+    )
+
+
+def _kind_error(suffix: str, text: str, found: Sequence[Notice]) -> str | None:
     """Says why the notices of a kind of file cannot be read, if they cannot: the script knows no comments of its kind,
-    or it is of a kind that holds no notice but has a copyright line."""
+    or it is of a kind that holds no notice but has a copyright line that is in none of the notices `found`."""
     if suffix in _NO_NOTICES:
-        for line in text.splitlines():
-            if re.match(r"\W*copyright\b", line, re.IGNORECASE) or _starts_notice(
-                re.sub(r"^[\s{}#*/!<>%\"'-]+", "", line)
-            ):
-                return f"a {suffix} file holds no notice, but this one has a copyright line"
-        return None
+        # A licence's text may have a line that starts with "copyright notice".
+        in_notices = sum(_copyright_lines((*notice.lines, *notice.text)) for notice in found)
+        if _copyright_lines(text.splitlines()) <= in_notices:
+            return None
+        if found:
+            return f"this {suffix} file has a copyright line outside the notice that it starts with"
+        return f"a {suffix} file holds no notice, but this one has a copyright line"
     if _marker(suffix) is None and suffix not in _XML_COMMENTS | _PLAIN_TEXT:
         return f"the script cannot read the notices of a {suffix or 'suffixless'} file"
     return None

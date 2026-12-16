@@ -8,8 +8,8 @@
 For each such interface it writes v8_<name>.h and .cc: a callback for each attribute, operation and constructor, which
 checks its receiver and arguments, converts them and calls the class, a function that installs them on V8's templates
 in the order of the install plan, and one that installs what each context decides on that context's objects. It also
-writes the dictionaries and unions those use, the table of runtime-enabled features and the function that puts the
-interface objects on a Page's global object.
+writes the dictionaries and unions those use, and the function that puts the interface objects on a Page's global
+object.
 
 What the callbacks check, and in which order, follows bind_gen's interface.py: the receiver, through V8's signature
 check, whose message is "Illegal invocation"; then for a constructor that it is called with `new`; then the number of
@@ -55,7 +55,6 @@ from bindings_generator.model import (
     SpecialOperation,
     TypeKind,
 )
-from bindings_generator.runtime_features import Feature
 from bindings_generator.table_writer import HEADER as TABLES_HEADER
 from bindings_generator.table_writer import Construct, KnownGapContext, member_row, write_tables
 from bindings_generator.type_tables import HEADER as TYPES_HEADER
@@ -3341,87 +3340,6 @@ def _write_dictionary(
     return struct + public, ["namespace {", "", *fill, "}  // namespace", "", *functions[len(fill) :]]
 
 
-def _write_features(features: list[Feature]) -> tuple[str, str]:
-    index = {feature.name: position for position, feature in enumerate(features)}
-    header = [
-        _BANNER,
-        "#ifndef MITTO_BINDINGS_RUNTIME_FEATURES_H_",
-        "#define MITTO_BINDINGS_RUNTIME_FEATURES_H_",
-        "",
-        "#include <stddef.h>",
-        "#include <stdint.h>",
-        "",
-        '#include "base/containers/span.h"',
-        "",
-        "namespace mitto::bindings {",
-        "",
-        "// Blink's runtime-enabled features, in the order of",
-        "// runtime_enabled_features.json5.",
-        "enum class RuntimeFeature : uint16_t {",
-        *[f"  k{feature.name}," for feature in features],
-        "};",
-        "",
-        f"inline constexpr size_t kRuntimeFeatureCount = {len(features)};",
-        "",
-        "struct RuntimeFeatureInfo {",
-        "  const char* name;",
-        "  // Whether a Page has it on by default: whether the Engine Release has it on",
-        "  // for stable on Windows, on a machine without a touch screen.",
-        "  bool stable;",
-        "  base::span<const RuntimeFeature> depends_on;",
-        "  base::span<const RuntimeFeature> implied_by;",
-        "};",
-        "",
-        "// Every feature, by its RuntimeFeature.",
-        "base::span<const RuntimeFeatureInfo> RuntimeFeatureTable();",
-        "",
-        "}  // namespace mitto::bindings",
-        "",
-        "#endif  // MITTO_BINDINGS_RUNTIME_FEATURES_H_",
-        "",
-    ]
-    source = [
-        _BANNER,
-        '#include "mitto/bindings/runtime_features.h"',
-        "",
-        "namespace mitto::bindings {",
-        "",
-        "namespace {",
-        "",
-    ]
-    for feature in features:
-        for kind, names in (("DependsOn", feature.depends_on), ("ImpliedBy", feature.implied_by)):
-            if names:
-                items = ", ".join(f"RuntimeFeature::k{name}" for name in names)
-                source.append(f"constexpr RuntimeFeature k{kind}{index[feature.name]}[] = {{{items}}};")
-    source += ["", "constexpr RuntimeFeatureInfo kFeatures[] = {"]
-    for feature in features:
-        position = index[feature.name]
-        depends = f"k{'DependsOn'}{position}" if feature.depends_on else "{}"
-        implied = f"k{'ImpliedBy'}{position}" if feature.implied_by else "{}"
-        stable = "true" if feature.stable else "false"
-        source.append(f'    {{"{feature.name}", {stable}, {depends}, {implied}}},')
-    source += [
-        "};",
-        "",
-        "static_assert(std::size(kFeatures) == kRuntimeFeatureCount);",
-        "",
-        "}  // namespace",
-        "",
-        "base::span<const RuntimeFeatureInfo> RuntimeFeatureTable() {",
-        "  return kFeatures;",
-        "}",
-        "",
-        "}  // namespace mitto::bindings",
-        "",
-    ]
-    return "\n".join(header), "\n".join(source).replace(
-        '#include "mitto/bindings/runtime_features.h"\n',
-        '#include "mitto/bindings/runtime_features.h"\n\n#include <iterator>\n',
-        1,
-    )
-
-
 def _page_globals(definitions: Definitions, implemented: dict[str, ImplementedInterface]) -> list[str]:
     """The global interfaces of a Page's contexts that have a C++ class: Window, and DedicatedWorkerGlobalScope once
     workers have one."""
@@ -3664,7 +3582,6 @@ def _is_exposed_on_a_page(interface: Interface, globals_: list[str]) -> bool:
 
 def write_bindings(
     definitions: Definitions,
-    features: list[Feature],
     implemented: Iterable[ImplementedInterface],
     table_shards: int = 1,
     marks: dict[tuple[str, str, str], str] | None = None,
@@ -3673,7 +3590,6 @@ def write_bindings(
 
     Args:
         definitions: everything the reader took from the database.
-        features: the runtime-enabled features.
         implemented: the interfaces that have a C++ class.
         table_shards: how many files hold the tables of the constructs that have no class.
         marks: filled with what the listing says of each property that has no behaviour (listing.write_listing()).
@@ -3760,6 +3676,5 @@ def write_bindings(
     type_includes = {header_of(name) for name in named_classes} | {f"mitto/bindings/{TABLES_HEADER}"}
     files[TYPES_HEADER], files[TYPES_SOURCE] = context.types.write(type_includes)
     files["dictionaries.h"], files["dictionaries.cc"] = _write_dictionaries(definitions, types)
-    files["runtime_features.h"], files["runtime_features.cc"] = _write_features(features)
     files["interface_objects.h"], files["interface_objects.cc"] = _write_interface_objects(definitions, by_name)
     return files

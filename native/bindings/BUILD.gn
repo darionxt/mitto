@@ -103,10 +103,6 @@ build_web_idl_database("web_idl_database") {
 # code they run on. docs/runtime.md says how the generator works.
 
 _generated_dir = "$root_gen_dir/mitto/bindings"
-_generated_runtime = [
-  "runtime_features.cc",
-  "runtime_features.h",
-]
 
 # Reads the whole database, and stops the build if anything in it is a
 # construct, a type or an extended attribute that the generator does not
@@ -137,7 +133,7 @@ action_with_pydeps("generate_bindings") {
   # command line of a process holds at most 32,767 characters.
   args += [ "@{{response_file_name}}" ]
   response_file_contents = []
-  foreach(file, _generated_runtime + mitto_bindings_generated_dom_files) {
+  foreach(file, mitto_bindings_generated_dom_files) {
     outputs += [ "$_generated_dir/$file" ]
     response_file_contents += [
       "--output",
@@ -215,8 +211,6 @@ source_set("bindings") {
     "per_context_data.h",
     "per_isolate_data.cc",
     "per_isolate_data.h",
-    "runtime_feature_set.cc",
-    "runtime_feature_set.h",
     "script_function.cc",
     "script_function.h",
     "script_iterator.cc",
@@ -232,12 +226,10 @@ source_set("bindings") {
     "v8_conversions.h",
     "wrapper_type_info.h",
   ]
-  foreach(file, _generated_runtime) {
-    sources += [ "$_generated_dir/$file" ]
-  }
   public_deps = [
     ":generate_bindings",
     "//base",
+    "//mitto/bindings/runtime_features",
     "//v8",
   ]
 }

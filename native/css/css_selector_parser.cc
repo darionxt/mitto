@@ -873,6 +873,82 @@ CssRelation ToRelative(CssRelation relation) {
   }
 }
 
+// The pseudo-elements of Blink's FeatureForWebKitCustomPseudoElement(), sorted:
+// those that it counts the uses of, which are those that it knows.
+constexpr std::string_view kKnownWebkitPseudoElements[] = {
+    "-internal-media-controls-overlay-cast-button",
+    "-webkit-calendar-picker-indicator",
+    "-webkit-color-swatch",
+    "-webkit-color-swatch-wrapper",
+    "-webkit-date-and-time-value",
+    "-webkit-datetime-edit",
+    "-webkit-datetime-edit-ampm-field",
+    "-webkit-datetime-edit-day-field",
+    "-webkit-datetime-edit-fields-wrapper",
+    "-webkit-datetime-edit-hour-field",
+    "-webkit-datetime-edit-millisecond-field",
+    "-webkit-datetime-edit-minute-field",
+    "-webkit-datetime-edit-month-field",
+    "-webkit-datetime-edit-second-field",
+    "-webkit-datetime-edit-text",
+    "-webkit-datetime-edit-week-field",
+    "-webkit-datetime-edit-year-field",
+    "-webkit-file-upload-button",
+    "-webkit-inner-spin-button",
+    "-webkit-input-placeholder",
+    "-webkit-media-controls",
+    "-webkit-media-controls-current-time-display",
+    "-webkit-media-controls-enclosure",
+    "-webkit-media-controls-fullscreen-button",
+    "-webkit-media-controls-mute-button",
+    "-webkit-media-controls-overlay-enclosure",
+    "-webkit-media-controls-overlay-play-button",
+    "-webkit-media-controls-panel",
+    "-webkit-media-controls-play-button",
+    "-webkit-media-controls-time-remaining-display",
+    "-webkit-media-controls-timeline",
+    "-webkit-media-controls-timeline-container",
+    "-webkit-media-controls-toggle-closed-captions-button",
+    "-webkit-media-controls-volume-slider",
+    "-webkit-media-slider-container",
+    "-webkit-media-slider-thumb",
+    "-webkit-media-text-track-container",
+    "-webkit-media-text-track-display",
+    "-webkit-media-text-track-region",
+    "-webkit-media-text-track-region-container",
+    "-webkit-meter-bar",
+    "-webkit-meter-even-less-good-value",
+    "-webkit-meter-inner-element",
+    "-webkit-meter-optimum-value",
+    "-webkit-meter-suboptimum-value",
+    "-webkit-progress-bar",
+    "-webkit-progress-inner-element",
+    "-webkit-progress-value",
+    "-webkit-search-cancel-button",
+    "-webkit-slider-container",
+    "-webkit-slider-runnable-track",
+    "-webkit-slider-thumb",
+    "-webkit-textfield-decoration-container",
+    "cue",
+};
+
+static_assert(std::ranges::is_sorted(kKnownWebkitPseudoElements));
+
+// Blink's ContainsUnknownWebkitPseudoElements().
+bool ContainsUnknownWebkitPseudoElement(const CssComplexSelector& complex) {
+  for (const CssCompoundSelector& compound : complex.compounds) {
+    for (const CssSimpleSelector& simple : compound.simples) {
+      if (simple.pseudo_type == Pseudo::kWebKitCustomElement &&
+          !std::ranges::binary_search(
+              kKnownWebkitPseudoElements,
+              std::string_view(base::UTF16ToUTF8(simple.name)))) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 class Parser {
  public:
   explicit Parser(const CssSelectorParserContext& context)
@@ -886,6 +962,16 @@ class Parser {
       return nullptr;
     }
     return list;
+  }
+
+  // Blink's CSSSelectorParser::SupportsComplexSelector().
+  bool SupportsComplexSelector(CssTokenStream& stream) {
+    stream.ConsumeWhitespace();
+    in_supports_parsing_ = true;
+    const std::optional<CssComplexSelector> complex =
+        ConsumeComplexSelector(stream);
+    return complex && !failed_parsing_ && stream.AtEnd() &&
+           !ContainsUnknownWebkitPseudoElement(*complex);
   }
 
  private:
@@ -962,6 +1048,9 @@ class Parser {
     if (inside_compound_pseudo_) {
       return ConsumeForgivingCompoundSelectorList(stream);
     }
+    if (in_supports_parsing_) {
+      return ConsumeComplexSelectorList(stream);
+    }
     auto list = std::make_unique<CssSelectorList>();
     while (!stream.AtEnd()) {
       base::AutoReset<bool> reset_failure(&failed_parsing_, false);
@@ -973,7 +1062,7 @@ class Parser {
         stream.Restore(state);
         // Blink's AddPlaceholderSelectorIfNeeded() goes to the end of the
         // argument; the placeholder it may keep never matches.
-        stream.SkipUntilPeekedTypeIs(CssTokenType::kComma);
+        stream.SkipUntilPeekedTypeIs<CssTokenType::kComma>();
       }
       if (complex) {
         list->complexes.push_back(std::move(*complex));
@@ -988,6 +1077,9 @@ class Parser {
 
   std::unique_ptr<CssSelectorList> ConsumeForgivingCompoundSelectorList(
       CssTokenStream& stream) {
+    if (in_supports_parsing_) {
+      return ConsumeCompoundSelectorList(stream);
+    }
     auto list = std::make_unique<CssSelectorList>();
     while (!stream.AtEnd()) {
       base::AutoReset<bool> reset_failure(&failed_parsing_, false);
@@ -999,7 +1091,7 @@ class Parser {
       }
       if (failed_parsing_ ||
           (!stream.AtEnd() && stream.Peek().type != CssTokenType::kComma)) {
-        stream.SkipUntilPeekedTypeIs(CssTokenType::kComma);
+        stream.SkipUntilPeekedTypeIs<CssTokenType::kComma>();
       } else {
         CssComplexSelector complex;
         complex.compounds.push_back(std::move(*compound));
@@ -1060,7 +1152,7 @@ class Parser {
     return complex;
   }
 
-  static bool AtEndOfComplexSelector(const CssTokenStream& stream) {
+  static bool AtEndOfComplexSelector(CssTokenStream& stream) {
     const CssToken& token = stream.Peek();
     return stream.AtEnd() || token.type == CssTokenType::kLeftBrace ||
            token.type == CssTokenType::kComma;
@@ -1813,6 +1905,7 @@ class Parser {
   bool disallow_pseudo_elements_ = false;
   bool inside_compound_pseudo_ = false;
   bool is_inside_has_argument_ = false;
+  bool in_supports_parsing_ = false;
   Pseudo restricting_pseudo_element_ = Pseudo::kUnknown;
 };
 
@@ -1850,6 +1943,74 @@ std::unique_ptr<CssSelectorList> ParseCssSelectorList(
     const CssSelectorParserContext& context) {
   CssTokenStream stream(text);
   return Parser(context).ParseSelector(stream);
+}
+
+bool SupportsComplexSelector(CssTokenStream& stream,
+                             const CssSelectorParserContext& context) {
+  return Parser(context).SupportsComplexSelector(stream);
+}
+
+// static
+CssSelectorParserContext CssSelectorParserContext::From(
+    const CssParserContext& context) {
+  return {.html_document = context.IsHtmlDocument(),
+          .quirks_mode = IsQuirksModeBehavior(context.mode()),
+          .features = CssSelectorFeatures::From(context.features())};
+}
+
+// static
+CssSelectorFeatures CssSelectorFeatures::From(
+    const bindings::RuntimeFeatureSet& features) {
+  using bindings::RuntimeFeature;
+  CssSelectorFeatures result;
+  result.media_element_pseudos =
+      features.IsEnabled(RuntimeFeature::kCSSMediaElementPseudos);
+  result.permission_elements =
+      features.IsEnabled(RuntimeFeature::kGeolocationElement) ||
+      features.IsEnabled(RuntimeFeature::kUserMediaElement) ||
+      features.IsEnabled(RuntimeFeature::kInstallElement);
+  result.pseudo_scroll_markers =
+      features.IsEnabled(RuntimeFeature::kCSSPseudoScrollMarkers);
+  result.scroll_marker_target_before_after =
+      features.IsEnabled(RuntimeFeature::kCSSScrollMarkerTargetBeforeAfter);
+  result.pseudo_scroll_buttons =
+      features.IsEnabled(RuntimeFeature::kCSSPseudoScrollButtons);
+  result.pseudo_column = features.IsEnabled(RuntimeFeature::kCSSPseudoColumn);
+  result.search_text_highlight =
+      features.IsEnabled(RuntimeFeature::kSearchTextHighlightPseudo);
+  result.declarative_web_mcp =
+      features.IsEnabled(RuntimeFeature::kDeclarativeWebMCP) &&
+      features.IsEnabled(RuntimeFeature::kWebMCP);
+  result.unbounded_element =
+      features.IsEnabled(RuntimeFeature::kUnboundedElement);
+  result.pseudo_has_slotted =
+      features.IsEnabled(RuntimeFeature::kCSSPseudoHasSlotted);
+  result.overscroll_areas =
+      features.IsEnabled(RuntimeFeature::kOverscrollAreas);
+  result.customizable_combobox =
+      features.IsEnabled(RuntimeFeature::kCustomizableCombobox);
+  result.filterable_select =
+      features.IsEnabled(RuntimeFeature::kFilterableSelect);
+  result.image_animation =
+      features.IsEnabled(RuntimeFeature::kCSSImageAnimation);
+  result.menu_elements = features.IsEnabled(RuntimeFeature::kMenuElements);
+  result.navigation_source =
+      features.IsEnabled(RuntimeFeature::kNavigationSourcePseudoClass);
+  result.declarative_skeletons =
+      features.IsEnabled(RuntimeFeature::kDeclarativeSkeletons);
+  result.marker_nested =
+      features.IsEnabled(RuntimeFeature::kCSSMarkerNestedPseudoElement);
+  result.lang_extended_ranges =
+      features.IsEnabled(RuntimeFeature::kCSSLangExtendedRanges);
+  result.case_sensitive_selector =
+      features.IsEnabled(RuntimeFeature::kCSSCaseSensitiveSelector);
+  result.highlight_universal =
+      features.IsEnabled(RuntimeFeature::kCSSCustomHighlightUniversalSelector);
+  result.pseudo_elements_hoverable =
+      features.IsEnabled(RuntimeFeature::kPseudoElementsHoverable);
+  result.route_matching = features.IsEnabled(RuntimeFeature::kRouteMatching);
+  result.revert_rule = features.IsEnabled(RuntimeFeature::kCSSRevertRule);
+  return result;
 }
 
 }  // namespace mitto

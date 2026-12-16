@@ -2,10 +2,15 @@
 # by hand: tests/test_style_generator.py checks that it names every module of the generator.
 generate_style.py
 style_generator/__init__.py
+style_generator/cpp.py
 style_generator/errors.py
+style_generator/keyword_writer.py
 style_generator/listing.py
 style_generator/main.py
 style_generator/model.py
+style_generator/parse_writer.py
+style_generator/property_writer.py
+style_generator/shorthand_writer.py
 ../../third_party/blink/renderer/build/scripts/blinkbuild/__init__.py
 ../../third_party/blink/renderer/build/scripts/blinkbuild/name_style_converter.py
 ../../third_party/blink/renderer/build/scripts/core/__init__.py

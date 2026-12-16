@@ -198,8 +198,8 @@ std::optional<double> ConsumeMathFunction(CssTokenStream& stream,
     return std::nullopt;
   }
   const CssTokenStream::State state = stream.Save();
-  std::optional<CssMathFunction> function = CssMathFunction::Consume(
-      stream, /*integer=*/false, /*non_negative=*/false);
+  std::optional<CssMathFunction> function =
+      CssMathFunction::Consume(stream, CssValueRange::kAll);
   if (!function || function->Category() != category) {
     stream.Restore(state);
     return std::nullopt;

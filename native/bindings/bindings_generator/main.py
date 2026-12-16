@@ -124,7 +124,7 @@ def main(argv: list[str], database: Any, runtime_enabled_features: Any) -> int:
         # GN names the files of the tables, as many as it wants of them.
         shards = sum(1 for output in arguments.output if re.fullmatch(r"interfaces_without_class_\d+\.cc", output))
         marks: dict[tuple[str, str, str], str] = {}
-        files = write_bindings(definitions, features, implemented, max(shards, 1), marks)
+        files = write_bindings(definitions, implemented, max(shards, 1), marks)
     except UnhandledError as error:
         print(f"generate_bindings.py: {error}", file=sys.stderr)
         return 1
