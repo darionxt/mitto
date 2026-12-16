@@ -82,20 +82,3 @@ def test_a_letter_is_measured_as_it_joins_on_each_side() -> None:
         for letter in (alef, lam, lam + alef)
         for form in (letter, joiner + letter, joiner + letter + joiner, letter + joiner)
     ]
-
-
-@pytest.mark.parametrize(
-    ("characters", "text"),
-    [
-        ([0x66, 0x69], "fi"),
-        # An initial lam and a final alef, and the same after a letter that joins the lam.
-        ([0xFEDF, 0xFE8E], "\u0644\u0627"),
-        ([0xFEE0, 0xFE8E], "\u200d\u0644\u0627"),
-        ([0xFEE0, 0xFEE0], "\u200d\u0644\u0644\u200d"),
-        # A form of two letters stays as it is, and so does a letter that Unicode takes apart into a letter and a mark.
-        ([0xFEFB, 0x00E9], "\ufefb\u00e9"),
-        ([0x66, 0x110000], None),
-    ],
-)
-def test_a_ligature_is_typed_by_the_letters_of_its_forms(characters: list[int], text: str | None) -> None:
-    assert cases.typed(characters) == text

@@ -123,25 +123,22 @@ async function locals(names) {
   return out;
 }
 
-// What `widths` gives for the runs in the font that local() finds by `name`, or null if it finds none.
-async function widthsBy(name, runs) {
-  const face = new FontFace('local-width', `local("${name.replace(/["\\]/g, '\\$&')}")`);
-  try {
-    await face.load();
-  } catch (e) {
-    return null;
-  }
-  document.fonts.add(face);
-  const out = widths(runs.map(([font, text]) => [{...font, family: 'local-width'}, text]));
-  document.fonts.delete(face);
-  return out;
-}
-
-// The width of each case's text at 100 CSS pixels in the font that local() finds by the case's name, or null where it
-// finds none: `cases` is a list of [name, text].
+// The width of each case's text at 100 CSS pixels in the font that local() finds by the case's name, in device pixels
+// as `widths` gives them, or null where it finds none: `cases` is a list of [name, text].
 async function localWidths(cases) {
   const out = [];
-  for (const [name, text] of cases) out.push(((await widthsBy(name, [[{size: 100}, text]])) || [null])[0]);
+  for (const [name, text] of cases) {
+    const face = new FontFace('local-width', `local("${name.replace(/["\\]/g, '\\$&')}")`);
+    try {
+      await face.load();
+    } catch (e) {
+      out.push(null);
+      continue;
+    }
+    document.fonts.add(face);
+    out.push(widths([[{family: 'local-width', size: 100}, text]])[0]);
+    document.fonts.delete(face);
+  }
   return out;
 }
 
@@ -161,7 +158,7 @@ function installed(names) {
   return out;
 }
 
-window.fontsProbe = {widths, metrics, place, clear, locals, localWidths, widthsBy, installed};
+window.fontsProbe = {widths, metrics, place, clear, locals, localWidths, installed};
 </script>
 </body>
 </html>

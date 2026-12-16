@@ -215,10 +215,14 @@ def with_arabic_forms(own: Substitutions, advances: Mapping[int, int]) -> Substi
     for feature, of_letters in forms.items():
         features[feature] = [len(lookups)]
         lookups.append(Lookup(swaps=[(letter, advances[form], form) for letter, form in of_letters.items()]))
+    # Calibri has no final form of one alef, which then stays as it is. A glyph as narrow as its alef alone is of no lam:
+    # Segoe UI has one such, and Chrome draws the two letters there.
     ligatures = [
-        ((forms[feature][LAM], forms["fina"][alef]), advances[form], form)
+        ((forms[feature][LAM], final), advances[form], form)
         for feature, alef, form in of_lam
-        if LAM in forms[feature] and alef in forms["fina"]
+        if LAM in forms[feature]
+        and (final := forms["fina"].get(alef, alef)) in advances
+        and advances[form] > advances[final]
     ]
     features["rlig"] = [*features.get("rlig", ()), len(lookups)]
     lookups.append(Lookup(ignores_marks=True, ligatures=ligatures))

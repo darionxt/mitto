@@ -3,6 +3,9 @@
 Everything here was measured beside the numbers in native/fonts/data, and none of it is in them, but for the fallback
 fonts, which this takes from Chrome's lists and the measurements as `write` does, for each character of the fonts.
 
+`widths` has each family's texts at every size, weight and style, `settings` those with a setting of CSS, such as
+`letter-spacing`, and `joined` Arabic's letters as they join.
+
 Every family is measured with each text of `CHECKED_TEXTS`. Han alone is left out, for every family alike, since its font
 goes by more than the family. `left_out` counts its runs.
 """

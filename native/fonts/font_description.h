@@ -143,6 +143,7 @@ struct FontDescription {
   // The script whose font settings the text takes.
   UScriptCode GetScriptForFont() const;
 
+  // The style's, or none for the page's default font.
   std::vector<FontFamily> families;
   GenericFamily generic_family = GenericFamily::kNone;
   // The font's size in device pixels, with the zoom and the Machine's scale.

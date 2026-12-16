@@ -1300,11 +1300,21 @@ A page learns its machine's fonts from how wide text comes out, so a Page has th
 - **Widths.** An advance is the font's units at the size, cut to 1/65536 px as HarfBuzz gets it from Skia, with the font's kerning, ligatures and single substitutions. Next to other punctuation, full-width punctuation takes half of its width in a font that has half widths, as `text-spacing-trim` has it by default. The few old faces with bitmaps take GDI's whole-pixel widths at the sizes of those bitmaps. A style's size is cut to 1/100 px first, as Blink's is, after the zoom and the Machine's scale.
 - **Metrics.** Ascent, descent and line gap come from the typographic heights of a font that asks for those, and otherwise from Windows' own, each rounded to whole pixels.
 
-HarfBuzz, which shapes text in Chrome, is not in the Runtime yet. [`stand_in_shaper.cc`](../native/fonts/stand_in_shaper.cc) stands in for it, and gives the same widths where a script's letters do not change with their neighbours. `fonts_test` checks all of this against what Chrome on Windows 11 made of the same fonts ([building.md](building.md#the-fonts-test)).
+- **Arabic.** A letter takes its joined form from Unicode's presentation forms where the font has a character for it, and lam with an alef after it the one glyph that Unicode has for the two, since the numbers do not hold the font's own rules for joining.
+- **Ligatures.** `letter-spacing`, `font-variant-ligatures` and `text-rendering: optimizeSpeed` turn off the ligatures that they turn off in Chrome, as the numbers say which of a font's are optional.
+
+`fonts_test` checks all of this against what Chrome on Windows 11 made of the same fonts ([building.md](building.md#the-fonts-test)).
 
 **Known Gaps**:
 
-- Scripts that need HarfBuzz, such as Arabic, Hebrew's marks, Thai, Devanagari and the other scripts of India, come out as wide as their letters alone. So do Segoe Script, Gabriola and Mongolian Baiti where their letters change with their neighbours.
+- A font's rules that change a glyph by its neighbours, or by the features of one script, are not in the numbers. The counts are of the runs at four scales that [persona.md](persona.md#the-fonts) describes.
+  - Devanagari and the other scripts of India come out as wide as their letters alone: the Devanagari text about 6 % too wide, in all of its 9,112 runs.
+  - Letters that change with their neighbours differ in Segoe Script, in 408 runs, and in Gabriola and Mongolian Baiti, in 68 each.
+  - The space between Arabic words in Calibri and Calibri Light is too wide: by 1/29 em in the text of the test, in 104 runs.
+- An Arabic letter that has no joined form among Unicode's characters keeps the width that it has alone. 122 of the 198 are such letters, which Pashto, Sorani Kurdish and Malay use among others. Of 13,787 widths of letters as they join, in the 17 faces that have Arabic, 10,030 come out exact, and 3,685 of the others are of such letters.
+- The kerning of a variable font at a size between two of its designs, as in `Segoe UI Variable Small`, is held in whole units, which can be 1/32 px off in a line of text at 72 px.
+- Which font draws Han text goes by more than the family, so the fonts' test leaves out that text, 9,112 runs at the four scales.
+- `font-feature-settings`, and the values of `font-variant` that ask for a font's other glyphs, such as small capitals.
 - What `text-spacing-trim` does at the start and the end of a line, which line layout asks for, and its other values.
 - A font's own glyphs for a character and a variation selector, beside those of emoji: the table does not say which a font has.
 - Vertical text. The numbers are in the table too.

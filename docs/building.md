@@ -237,13 +237,13 @@ The build job of each Host in CI runs it, and the `runtime-asan` and `runtime-ub
 
 ### The fonts' test
 
-`fonts_test` checks the Machine's fonts ([runtime.md](runtime.md#fonts-and-text)) against what Chrome on Windows 11 made of them, which [`native/test/fonts/windows_11.json`](../native/test/fonts/windows_11.json) holds: the widths of text in each family at several sizes, weights and styles, the metrics of lines and of the units `ex`, `ch` and `ic`, the face that a family, a weight, a width and a style take, also by the names that fonts have in other languages, the widths of emoji sequences and of characters that no font has, and the face that draws each character of the fonts on a page that has no font for it. Run it from `$MITTO_WORKSPACE/chromium-<tag>/src`:
+`fonts_test` checks the Machine's fonts ([runtime.md](runtime.md#fonts-and-text)) against what Chrome on Windows 11 made of them, which [`native/test/fonts/windows_11.json`](../native/test/fonts/windows_11.json) holds: the widths of text in each family at several sizes, weights and styles, with spacing, and with kerning or ligatures off, each Arabic letter as it joins others, the metrics of lines and of the units `ex`, `ch` and `ic`, the face that a family, a weight, a width and a style take, also by the names that fonts have in other languages, the widths of emoji sequences and of characters that no font has, and the face that draws each character of the fonts on a page that has no font for it. Run it from `$MITTO_WORKSPACE/chromium-<tag>/src`:
 
 ```bash
 out/runtime/fonts_test mitto/test/fonts/windows_11.json
 ```
 
-It prints how many cases of each kind come out as Chrome's, and the first that do not, and fails if one does not. Three families need HarfBuzz, which the Runtime does not hold yet. Their widths are counted by themselves, and the program also fails if all of one's come out as Chrome's, so that it leaves the list then. It needs neither V8 nor a document, and runs in seconds.
+It prints how many cases of each kind come out as Chrome's, and the first that do not, or all of them with `--all`. `kKnownGaps` in [`fonts_test.cc`](../native/test/fonts_test.cc) has how many of a kind are known not to, for the reasons that [runtime.md](runtime.md#fonts-and-text) gives, and the program fails if it finds more or fewer. It needs neither V8 nor a document, and runs in seconds.
 
 [`tools/fonts/expected.py`](../tools/fonts/expected.py) writes the cases from the folder that `python -m tools.fonts collect` filled on a Windows machine, in the [release routine](releasing.md#the-fonts-numbers). The cases in the repository are those at the scale 1. `--scales` writes those of other scales too, of which a change to how text is measured should try all:
 

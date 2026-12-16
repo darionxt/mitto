@@ -200,4 +200,9 @@ std::string_view FamilyNameFromSettings(std::u16string_view generic_family,
   return GenericFontFamilyForScript(*setting, script, is_font_present);
 }
 
+std::string_view StandardFontFamilyName() {
+  return GenericFontFamilyForScript(Setting::kStandard, USCRIPT_COMMON,
+                                    [](std::string_view) { return true; });
+}
+
 }  // namespace mitto::fonts

@@ -205,23 +205,6 @@ def joined_texts(covered: Iterable[int]) -> list[str]:
     return [*texts, *(word for word in ARABIC_WORDS if {ord(c) for c in word} <= of_font)]
 
 
-def typed(characters: Sequence[int]) -> str | None:
-    """The text that a font draws with the glyphs of `characters`, or None if one of them is no character.
-
-    A font's ligatures name an Arabic letter by the form that it takes beside its neighbours, which no one types.
-    """
-    if any(c > 0x10FFFF for c in characters):
-        return None
-    text = ""
-    sides: list[tuple[bool, bool]] = []
-    for character in map(chr, characters):
-        kind, *letters = unicodedata.decomposition(character).split() or [""]
-        is_form = kind in JOINED_SIDES and len(letters) == 1
-        sides.append(JOINED_SIDES[kind] if is_form else (False, False))
-        text += chr(int(letters[0], 16)) if is_form else character
-    return JOINER * sides[0][0] + text + JOINER * sides[-1][1]
-
-
 def is_control(code_point: int) -> bool:
     return code_point < 0x20 or 0x7F <= code_point < 0xA0
 

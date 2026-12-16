@@ -506,6 +506,16 @@ def test_arabic_takes_its_joined_forms_from_unicode() -> None:
     assert lookups[-1] == (True, [((0xFEDF, 0xFE8E), 600, 0xFEFB)], ())
 
 
+def test_lam_joins_an_alef_without_a_final_form_but_not_by_a_glyph_as_narrow_as_the_alef() -> None:
+    # Lam's initial and medial forms, two alefs of which only the first has a final form, and their ligatures.
+    advances = {0x0622: 630, 0x0625: 400, 0x0644: 500, 0xFE88: 513, 0xFEDF: 461, 0xFEE0: 684}
+    advances |= {0xFEF5: 1082, 0xFEF9: 1197, 0xFEFA: 513}
+    found = make_font_data.with_arabic_forms(make_font_data.Substitutions({}, []), advances)
+
+    (of_lam,) = found.scripts["arab"]["rlig"]
+    assert found.lookups[of_lam].ligatures == [((0xFEDF, 0x0622), 1082, 0xFEF5), ((0xFEDF, 0xFE88), 1197, 0xFEF9)]
+
+
 def test_only_arabics_heh_goal_has_a_form_of_its_own_when_it_stands_alone() -> None:
     """Calibri's heh is wider than Unicode's isolated form of it, and Chrome draws the heh."""
     advances = {0x0647: 1316, 0x06C1: 926, 0xFBA6: 720, 0xFBA7: 730, 0xFEE9: 710, 0xFEEA: 740}

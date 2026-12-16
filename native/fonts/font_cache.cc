@@ -354,13 +354,13 @@ bool FontCache::HasCharacter(const FontKey& key, uint32_t character) const {
 std::optional<FontKey> FontCache::FallbackOnStandardFontStyle(
     const FontDescription& description,
     uint32_t character) const {
-  if (description.families.empty()) {
-    return std::nullopt;
-  }
   FontDescription substitute = description;
   substitute.style = kNormalSlopeValue;
   substitute.weight = kNormalWeightValue;
-  const std::string family = FoldName(description.families.front().name);
+  const std::string family =
+      FoldName(description.families.empty()
+                   ? base::ASCIIToUTF16(StandardFontFamilyName())
+                   : description.families.front().name);
   std::optional<FontKey> key =
       GetFontKey(substitute, family, AlternateFontName::kAllowAlternate);
   if (!key || !HasCharacter(*key, character)) {

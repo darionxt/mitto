@@ -15,7 +15,6 @@ from tools.fonts.collect import (
     check_inputs,
     chrome_sections,
     collect,
-    typed_substitutions,
 )
 from tools.fonts.files import unfinished, write_json
 
@@ -129,15 +128,3 @@ def test_names_in_other_languages_are_asked_for_once() -> None:
     machine = Machine({"b-0": {"names": names}, "a-0": {"names": {"1": [[1033, "Mitto Two"], [1041, "Mitto"]]}}})
 
     assert machine.other_names(1, 16) == {"ミット": "b-0", "미토": "b-0"}
-
-
-def test_the_ligatures_that_tell_by_their_width_are_typed_first() -> None:
-    rows = [[[65, 66], 1000, 0x110000], [[65, 67], 900, 0x110001], [[0x110000, 67], 900, 0x110002], [[65, 90], 1, 66]]
-    face = {
-        "advances": [[65, [500, 500, 500]]],
-        "ligatures": {"scripts": {"latn": [4]}, "lookups": {"4": {"ignore_marks": False, "sequences": rows}}},
-        "swaps": {"scripts": {"latn": [7]}, "lookups": {"7": [[67, 400, 0x110003]]}},
-    }
-
-    assert typed_substitutions(face) == [("ligatures", 4, "AC"), ("ligatures", 4, "AB"), ("swaps", 7, "C")]
-    assert typed_substitutions({**face, "ligatures": None, "swaps": None}) == []
