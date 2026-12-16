@@ -273,11 +273,15 @@ def _variation(numbers: Mapping[str, Any]) -> Json:
     }
 
 
-def _ligatures(numbers: Mapping[str, Any] | None) -> Json | None:
-    if numbers is None:
-        return None
-    lookups = {index: _only(lookup, ("ignore_marks", "sequences")) for index, lookup in numbers["lookups"].items()}
-    return {"scripts": numbers["scripts"], "lookups": lookups}
+def _substitutions(numbers: Mapping[str, Any]) -> dict[str, Json]:
+    """What the data holds of a font's own substitutions. Nothing else in the data depends on it."""
+    out: dict[str, Json] = {}
+    if ligatures := numbers["ligatures"]:
+        rows = {index: _only(lookup, ("ignore_marks", "sequences")) for index, lookup in ligatures["lookups"].items()}
+        out["ligatures"] = {"scripts": ligatures["scripts"], "lookups": rows}
+    if numbers["swaps"]:
+        out["swaps"] = _only(numbers["swaps"], ("scripts", "lookups"))
+    return out
 
 
 def face(numbers: Mapping[str, Any], heights: Mapping[str, Any]) -> Json:
@@ -306,8 +310,7 @@ def face(numbers: Mapping[str, Any], heights: Mapping[str, Any]) -> Json:
     sections = {
         "marks": _folded(numbers["marks"]),
         "kerning": kerning(numbers["kerning"]),
-        "ligatures": _ligatures(numbers["ligatures"]),
-        "swaps": None if numbers["swaps"] is None else _only(numbers["swaps"], ("scripts", "lookups")),
+        **_substitutions(numbers),
         "trim": _trim(numbers["trim"]),
         "vertical": _vertical(numbers["vertical"]),
     }
@@ -448,7 +451,7 @@ def emoji(measured: Mapping[str, Any], faces: Mapping[str, Json]) -> Json:
     advances = by_character(numbers["advances"])
     whole = {
         tuple(characters): advance
-        for lookup in numbers["ligatures"]["lookups"].values()
+        for lookup in _substitutions(numbers).get("ligatures", {"lookups": {}})["lookups"].values()
         for characters, advance, _number in reversed(lookup["sequences"])
     }
     sequences: list[list[str | int]] = []

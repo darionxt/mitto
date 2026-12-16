@@ -19,9 +19,10 @@ GN runs this script with the build's own Python. See docs/building.md.
 import argparse
 import json
 import struct
+import unicodedata
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 MAGIC = 0x4D464E54
 VERSION = 3
@@ -43,6 +44,18 @@ NO_PAIR = -(2**15)
 FIXED = 65536
 
 INK = ("other", "open", "middle", "close")
+
+# Selectors of text or emoji presentation, which HarfBuzz passes over in a ligature.
+PRESENTATION_SELECTORS = (0xFE0E, 0xFE0F)
+
+# The blocks of Arabic's presentation forms, and the features by which HarfBuzz takes the forms of a letter: each the
+# kind of decomposition that Unicode gives such a form.
+ARABIC_FORMS = (range(0xFB50, 0xFE00), range(0xFE70, 0xFF00))
+JOINED = {"<isolated>": "isol", "<final>": "fina", "<medial>": "medi", "<initial>": "init"}
+# Arabic writes lam and an alef after it as one glyph in every font: the letters, and the features of the form of lam
+# that each kind of that glyph stands for, as a lam that the letter before it joins is a medial one.
+LAM, ALEFS = 0x0644, (0x0622, 0x0623, 0x0625, 0x0627)
+LAM_OF = {"<isolated>": "init", "<final>": "medi"}
 
 # The build's Python is 3.11, which has no `type` statement.
 Json = Mapping[str, Any]
@@ -108,26 +121,114 @@ def folded_ranges(numbers: Iterable[int]) -> list[tuple[int, int]]:
     return out
 
 
+class Lookup(NamedTuple):
+    """A lookup of substitutions, which names the glyphs as the text form does."""
+
+    ignores_marks: bool = False
+    # The glyphs that become one, and that one's advance and number. The first that fits is taken.
+    ligatures: Sequence[tuple[Sequence[int], int, int]] = ()
+    # A glyph, and the advance and the number of the one that takes its place.
+    swaps: Sequence[tuple[int, int, int]] = ()
+
+
+class Substitutions(NamedTuple):
+    """What takes the place of a face's glyphs before their advances count: lookups, and each script's by feature."""
+
+    scripts: Mapping[str, Mapping[str, Sequence[int]]] = {}
+    lookups: Sequence[Lookup] = ()
+
+
+def character_advances(numbers: Json) -> dict[int, int]:
+    """Each character that a face has, with its advance."""
+    out: dict[int, int] = {}
+    for first, *rest in numbers["advances"]:
+        values: Sequence[int] = rest[0] if len(rest) == 1 else [rest[1]] * rest[0]
+        out |= zip(range(first, first + len(values)), values, strict=True)
+    return out
+
+
+def font_substitutions(numbers: Json) -> Substitutions:
+    """The substitutions that the text form has of the font itself."""
+    nothing: Json = {"scripts": {}, "lookups": {}}
+    ligatures: Json = numbers.get("ligatures") or nothing
+    swaps: Json = numbers.get("swaps") or nothing
+    indices = sorted({int(index) for part in (ligatures, swaps) for index in part["lookups"]})
+    lookups: list[Lookup] = []
+    for index in map(str, indices):
+        of_ligatures = ligatures["lookups"].get(index, {"ignore_marks": False, "sequences": ()})
+        lookups.append(Lookup(of_ligatures["ignore_marks"], of_ligatures["sequences"], swaps["lookups"].get(index, ())))
+    scripts: dict[str, Json] = {}
+    for script in {*ligatures["scripts"], *swaps["scripts"]}:
+        used = {*ligatures["scripts"].get(script, ()), *swaps["scripts"].get(script, ())}
+        places = [indices.index(index) for index in sorted(used)]
+        # HarfBuzz applies a script's lookups by features. Arabic's ligatures are of its joined forms, which HarfBuzz
+        # takes after `ccmp`.
+        scripts[script] = {"ccmp": places, "rlig": places} if script == "arab" else {"ccmp": places}
+    return Substitutions(scripts, lookups)
+
+
+def with_emoji(own: Substitutions, sequences: Iterable[tuple[str, int]]) -> Substitutions:
+    """The emoji face's, with a ligature for each of the emoji `sequences`, whose widths Chrome gave."""
+    (lookup,) = own.lookups or (Lookup(),)
+    rows = [([int(part, 16) for part in text.split()], advance) for text, advance in sequences]
+    advances = sorted({advance for _, advance in rows})
+    number = 1 + max((glyph for *_, glyph in lookup.ligatures), default=FIRST_DRAWN - 1)
+    ligatures = [
+        *lookup.ligatures,
+        *(
+            ([c for c in text if c not in PRESENTATION_SELECTORS], advance, number + advances.index(advance))
+            for text, advance in rows
+        ),
+    ]
+    longest_first = sorted(ligatures, key=lambda ligature: -len(ligature[0]))
+    return Substitutions(own.scripts or {"DFLT": {"ccmp": [0]}}, [lookup._replace(ligatures=longest_first)])
+
+
+def with_arabic_forms(own: Substitutions, advances: Mapping[int, int]) -> Substitutions:
+    """A face's, with the joined forms of Arabic's letters and the ligatures of lam and alef, where the face has
+    Unicode's characters for them.
+
+    Without any such feature HarfBuzz makes joined forms of these characters itself, as for a font of the time before
+    OpenType, and more ligatures than a font of today has.
+    """
+    forms: dict[str, dict[int, int]] = {feature: {} for feature in JOINED.values()}
+    of_lam: list[tuple[str, int, int]] = []
+    for form in (character for block in ARABIC_FORMS for character in block if character in advances):
+        kind, *rest = unicodedata.decomposition(chr(form)).split() or [""]
+        letters = [int(letter, 16) for letter in rest]
+        if len(letters) == 1 and letters[0] in advances:
+            forms[JOINED[kind]][letters[0]] = form
+        elif len(letters) == 2 and letters[0] == LAM and letters[1] in ALEFS:
+            of_lam.append((LAM_OF[kind], letters[1], form))
+    if not any(forms.values()):
+        return own
+    lookups, features = [*own.lookups], dict(own.scripts.get("arab", {}))
+    for feature, of_letters in forms.items():
+        features[feature] = [len(lookups)]
+        lookups.append(Lookup(swaps=[(letter, advances[form], form) for letter, form in of_letters.items()]))
+    ligatures = [
+        ((forms[feature][LAM], forms["fina"][alef]), advances[form], form)
+        for feature, alef, form in of_lam
+        if LAM in forms[feature] and alef in forms["fina"]
+    ]
+    features["rlig"] = [*features.get("rlig", ()), len(lookups)]
+    lookups.append(Lookup(ignores_marks=True, ligatures=ligatures))
+    return Substitutions({**own.scripts, "arab": features}, lookups)
+
+
 class Glyphs:
     """The numbers of a face's glyphs, by the characters and the text form's numbers that stand for them."""
 
-    def __init__(self, numbers: Json) -> None:
-        self.advances: dict[int, int] = {}
-        for first, *rest in numbers["advances"]:
-            values: Sequence[int] = rest[0] if len(rest) == 1 else [rest[1]] * rest[0]
-            self.advances |= zip(range(first, first + len(values)), values, strict=True)
+    def __init__(self, advances: Mapping[int, int], substitutions: Substitutions) -> None:
+        self.advances = dict(advances)
         self.number = {character: place + 1 for place, character in enumerate(self.advances)}
         if list(self.number) != sorted(self.number):
             raise ValueError("a face's characters are not in order")
         self.characters = len(self.number)
         # A glyph that only a substitution draws. One that none of them draws, which the kerning or another
         # substitution may still name, has no number, as no text shows it.
-        nothing: Json = {"lookups": {}}
-        ligatures: Json = numbers.get("ligatures") or nothing
-        swaps: Json = numbers.get("swaps") or nothing
-        rows: list[Sequence[Any]] = [row for lookup in ligatures["lookups"].values() for row in lookup["sequences"]]
-        rows += [row for lookup in swaps["lookups"].values() for row in lookup]
-        drawn: dict[int, int] = {glyph: advance for *_, advance, glyph in rows if glyph not in self.advances}
+        rows = [row for lookup in substitutions.lookups for part in (lookup.ligatures, lookup.swaps) for row in part]
+        drawn = {glyph: advance for _, advance, glyph in rows if glyph not in self.advances}
         if drawn and min(drawn) < FIRST_DRAWN:
             raise ValueError("a substitution draws a character that the face does not have")
         for glyph in sorted(drawn):
@@ -262,14 +363,14 @@ def tag(text: str) -> int:
     return int.from_bytes(text.encode("ascii"), "big")
 
 
-def by_script(table: Table, scripts: Json, places: Mapping[str, int]) -> tuple[int, int]:
+def by_script(table: Table, scripts: Mapping[str, Mapping[str, Sequence[int]]]) -> tuple[int, int]:
     """The features of each script, [tag, offset, number] each, and the lookups of a feature, [tag, the offset of their
     places in the list of lookups, their number] each."""
     out: list[int] = []
     for script in sorted(scripts, key=tag):
         features: list[int] = []
         for feature, lookups in sorted(scripts[script].items()):
-            features += (tag(feature), *table.list_of([places[str(index)] for index in lookups]))
+            features += (tag(feature), *table.list_of(lookups))
         out += (tag(script), *table.list_of(features, 3))
     return table.list_of(out, 3)
 
@@ -282,11 +383,12 @@ def kerning(table: Table, numbers: Json | None, glyphs: Glyphs) -> int:
     places = {index: place for place, index in enumerate(lookups)}
     # HarfBuzz reads the `kern` table for a script without the feature.
     scripts = {
-        script: {} if lookups is None else {"kern": lookups} for script, lookups in numbers.get("scripts", {}).items()
+        script: {} if used is None else {"kern": [places[str(index)] for index in used]}
+        for script, used in numbers.get("scripts", {}).items()
     }
     return table.numbers(
         [
-            *by_script(table, scripts, places),
+            *by_script(table, scripts),
             *table.list_of([pairs(table, lookup, glyphs) for lookup in lookups.values()]),
             *table.list_of([pairs(table, lookup, glyphs) for lookup in numbers.get("table", [])]),
         ],
@@ -294,53 +396,39 @@ def kerning(table: Table, numbers: Json | None, glyphs: Glyphs) -> int:
     )
 
 
-def ligature_lookup(table: Table, lookup: Json, glyphs: Glyphs) -> tuple[int, int, int]:
-    """Whether the lookup ignores marks, and its ligatures by their first glyph: [glyph, offset, number] each.
+def ligature_lists(table: Table, lookup: Lookup, glyphs: Glyphs) -> tuple[int, int]:
+    """A lookup's ligatures by their first glyph: [glyph, offset, number] each.
 
     A glyph's ligatures stay in the font's order, as the first that fits is taken: [the offset of its other glyphs, of
     16 bits each, their number, the glyph that is drawn] each.
     """
     found: dict[int, list[int]] = {}
-    for sequence, _advance, glyph in lookup["sequences"]:
+    for sequence, _advance, glyph in lookup.ligatures:
         if all(part in glyphs.number for part in sequence):
             first, *rest = (glyphs.number[part] for part in sequence)
             found.setdefault(first, []).extend((*table.list_of(rest, form="H"), glyphs.number[glyph]))
     rows = [(first, *table.list_of(found[first], 3)) for first in sorted(found)]
-    return int(lookup["ignore_marks"]), *table.list_of([number for row in rows for number in row], 3)
+    return table.list_of([number for row in rows for number in row], 3)
 
 
-def substitutions(table: Table, ligatures: Json | None, swaps: Json | None, glyphs: Glyphs) -> int:
+def substitutions(table: Table, of_face: Substitutions, glyphs: Glyphs) -> int:
     """The substitutions by script and feature, and the lookups themselves.
 
-    A lookup is whether it ignores marks, its ligatures as `ligature_lookup` has them, and its swaps, [glyph, the glyph
+    A lookup is whether it ignores marks, its ligatures as `ligature_lists` has them, and its swaps, [glyph, the glyph
     that is drawn] each.
     """
-    if ligatures is None and swaps is None:
+    if not of_face.lookups:
         return 0
-    nothing: Json = {"scripts": {}, "lookups": {}}
-    ligatures, swaps = ligatures or nothing, swaps or nothing
-    indices = sorted({int(index) for part in (ligatures, swaps) for index in part["lookups"]})
     lookups: list[int] = []
-    for index in indices:
-        ligature, swap = ligatures["lookups"].get(str(index)), swaps["lookups"].get(str(index), [])
-        lookups += (0, 0, 0) if ligature is None else ligature_lookup(table, ligature, glyphs)
+    for lookup in of_face.lookups:
         changes = sorted(
             (glyphs.number[character], glyphs.number[glyph])
-            for character, _advance, glyph in swap
+            for character, _advance, glyph in lookup.swaps
             if character in glyphs.number
         )
+        lookups += (int(lookup.ignores_marks), *ligature_lists(table, lookup, glyphs))
         lookups += table.list_of([number for change in changes for number in change], 2)
-    scripts = {
-        script: features_of(script, sorted({*ligatures["scripts"].get(script, ()), *swaps["scripts"].get(script, ())}))
-        for script in {*ligatures["scripts"], *swaps["scripts"]}
-    }
-    places = {str(index): place for place, index in enumerate(indices)}
-    return table.numbers([*by_script(table, scripts, places), *table.list_of(lookups, 5)], "I")
-
-
-def features_of(script: str, lookups: Sequence[int]) -> Json:
-    """The features that HarfBuzz applies a script's lookups by, in the order of their numbers."""
-    return {"ccmp": lookups, "rlig": lookups} if script == "arab" else {"ccmp": lookups}
+    return table.numbers([*by_script(table, of_face.scripts), *table.list_of(lookups, 5)], "I")
 
 
 def trim(table: Table, numbers: Json | None, glyphs: Glyphs) -> int:
@@ -485,13 +573,14 @@ def face(table: Table, key: str, numbers: Json, data: "Data") -> dict[str, int]:
     out |= zip(("win_ascent", "win_descent"), os2["win"], strict=True)
     out |= zip(("strikeout_size", "strikeout_position"), os2["strikeout"], strict=True)
     out |= zip(("underline_position", "underline_thickness"), post["underline"], strict=True)
-    glyphs = Glyphs(numbers)
+    drawn = data.substitutions(key)
+    glyphs = Glyphs(character_advances(numbers), drawn)
     out["missing"] = numbers["missing"]
     out["glyphs"], out["characters"] = glyphs.count, glyphs.characters
     out["advances"], out["advances_length"] = advances(table, glyphs)
     out["marks"], out["marks_length"] = ranges(table, glyphs.of(numbers.get("marks", [])))
     out["kerning"] = kerning(table, numbers.get("kerning"), glyphs)
-    out["substitutions"] = substitutions(table, numbers.get("ligatures"), numbers.get("swaps"), glyphs)
+    out["substitutions"] = substitutions(table, drawn, glyphs)
     out["trim"] = trim(table, numbers.get("trim"), glyphs)
     out["vertical"] = vertical(table, numbers.get("vertical"), glyphs)
     out["strikes"] = strikes(table, data.strikes.get(key), glyphs)
@@ -522,27 +611,16 @@ class Data:
                 for number in range(len(variation["instances"])):
                     self.faces[f"{key}-i{number}"] = read(f"faces/{key}-i{number}.json")
         self.emoji: str = emoji["face"]
-        self.faces[self.emoji] = with_emoji(self.faces[self.emoji], emoji["sequences"])
+        self.emoji_sequences: Sequence[tuple[str, int]] = emoji["sequences"]
         # The faces' places in the table: each of a file after the other, and a face's instances right after it.
         self.place = {key: place for place, key in enumerate(self.faces)}
 
-
-def with_emoji(numbers: Json, sequences: Iterable[tuple[str, int]]) -> Json:
-    """The emoji face with a ligature for each of the emoji that the font puts together in steps of its own."""
-    advances = sorted({advance for _, advance in sequences})
-    ligatures: Json = numbers["ligatures"]
-    ((index, lookup),) = ligatures["lookups"].items()
-    number = 1 + max(glyph for *_, glyph in lookup["sequences"])
-    steps = [
-        # HarfBuzz passes over a selector of text or emoji presentation in a ligature.
-        ([c for c in (int(part, 16) for part in text.split()) if c not in (0xFE0E, 0xFE0F)], advance)
-        for text, advance in sequences
-    ]
-    longest_first = sorted(
-        [*lookup["sequences"], *((drawn, advance, number + advances.index(advance)) for drawn, advance in steps)],
-        key=lambda sequence: -len(sequence[0]),
-    )
-    return {**numbers, "ligatures": {**ligatures, "lookups": {index: {**lookup, "sequences": longest_first}}}}
+    def substitutions(self, key: str) -> Substitutions:
+        """A face's substitutions, from wherever they come."""
+        own = font_substitutions(self.faces[key])
+        if key == self.emoji:
+            return with_emoji(own, self.emoji_sequences)
+        return with_arabic_forms(own, character_advances(self.faces[key]))
 
 
 def folded(name: str) -> str:

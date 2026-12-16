@@ -8,7 +8,7 @@ import bisect
 import json
 import re
 import struct
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -133,14 +133,13 @@ def _reader(version: str) -> Reader:
     return Reader(make_font_data.pack(_data(version)))
 
 
-def _glyphs(reader: Reader, found: dict[str, int], numbers: Mapping[str, Any]) -> dict[int, tuple[int, int]]:
+def _glyphs(
+    reader: Reader, found: dict[str, int], substitutions: make_font_data.Substitutions
+) -> dict[int, tuple[int, int]]:
     """Each of a face's glyphs and its advance, by the number that stands for it in the text form."""
     glyphs = reader.glyphs(found)
     first = make_font_data.FIRST_DRAWN
-    ligatures: dict[str, Any] = numbers.get("ligatures", {"lookups": {}})["lookups"]
-    swaps: dict[str, Any] = numbers.get("swaps", {"lookups": {}})["lookups"]
-    drawn: set[int] = {row[-1] for lookup in ligatures.values() for row in lookup["sequences"]}
-    drawn |= {row[-1] for lookup in swaps.values() for row in lookup}
+    drawn = {row[-1] for lookup in substitutions.lookups for part in lookup[1:] for row in part}
     numbered = {number: glyphs[first + place] for place, number in enumerate(sorted(n for n in drawn if n >= first))}
     return {character: glyph for character, glyph in glyphs.items() if character < first} | numbered
 
@@ -277,7 +276,7 @@ def test_the_table_has_the_faces_numbers(version: str) -> None:
         assert found["x_height"] == metrics["os2"]["x_height"], key
         assert found["cap_height"] == metrics["os2"]["cap_height"], key
         assert found["missing"] == numbers["missing"], key
-        glyphs = _glyphs(reader, found, numbers)
+        glyphs = _glyphs(reader, found, data.substitutions(key))
         # A glyph's number is its place, after the missing glyph's.
         assert [glyph for glyph, _ in glyphs.values()] == list(range(1, found["glyphs"])), key
         drawn = [character for character in glyphs if character >= make_font_data.FIRST_DRAWN]
@@ -337,7 +336,7 @@ def test_the_table_has_the_faces_kerning(version: str) -> None:
             for script, features in reader.by_script(scripts).items()
         }
         assert places == kerning.get("scripts", {}), key
-        glyphs = _glyphs(reader, found, numbers)
+        glyphs = _glyphs(reader, found, data.substitutions(key))
         offsets = [offset for at in (lookups, table) for (offset,) in reader.rows(at, 1)]
         of_text = [*kerning.get("lookups", {}).values(), *kerning.get("table", [])]
         for offset, lookup in zip(offsets, of_text, strict=True):
@@ -351,41 +350,35 @@ def test_the_table_has_the_faces_kerning(version: str) -> None:
 @pytest.mark.parametrize("version", VERSIONS)
 def test_the_table_has_the_faces_substitutions(version: str) -> None:
     data, reader = _data(version), _reader(version)
-    for (key, numbers), found in zip(data.faces.items(), reader.faces(), strict=True):
-        parts = {name: numbers.get(name, {"scripts": {}, "lookups": {}}) for name in ("ligatures", "swaps")}
+    for key, found in zip(data.faces, reader.faces(), strict=True):
+        expected = data.substitutions(key)
         if not found["substitutions"]:
-            assert not any(part["lookups"] for part in parts.values()), key
+            assert not expected.lookups, key
             continue
         scripts, lookups = reader.rows((found["substitutions"], 2), 2)
-        indices = sorted({int(index) for part in parts.values() for index in part["lookups"]})
-        for script, features in reader.by_script(scripts).items():
-            of_text = {index for part in parts.values() for index in part["scripts"].get(script, [])}
-            for used in features.values():
-                assert [indices[place] for place in used] == sorted(of_text), key
-        glyphs = _glyphs(reader, found, numbers)
+        assert reader.by_script(scripts) == {
+            script: {feature: list(places) for feature, places in features.items()}
+            for script, features in expected.scripts.items()
+        }, key
+        glyphs = _glyphs(reader, found, expected)
         number_of = {glyph: number for number, (glyph, _) in glyphs.items()}
-        for index, (ignores, at, length, swaps, swaps_length) in zip(indices, reader.rows(lookups, 5), strict=True):
-            lookup = parts["ligatures"]["lookups"].get(str(index), {"ignore_marks": False, "sequences": []})
-            assert bool(ignores) == lookup["ignore_marks"], key
-            sequences = [
-                ([number_of[part] for part in (first, *reader.numbers(rest, rest_length, "H"))], glyph)
+        rows = reader.rows(lookups, 5)
+        for lookup, (ignores, at, length, swaps, swaps_length) in zip(expected.lookups, rows, strict=True):
+            assert bool(ignores) == lookup.ignores_marks, key
+            assert [
+                ([number_of[part] for part in (first, *reader.numbers(rest, rest_length, "H"))], number_of[glyph])
                 for first, place, count in reader.rows((at, length), 3)
                 for rest, rest_length, glyph in reader.rows((place, count), 3)
-            ]
-            expected = [
-                (sequence, advance, glyph)
-                for sequence, advance, glyph in sorted(lookup["sequences"], key=lambda row: row[0][0])
+            ] == [
+                (list(sequence), glyph)
+                for sequence, _, glyph in sorted(lookup.ligatures, key=lambda row: row[0][0])
                 if all(part in glyphs for part in sequence)
-            ]
+            ], key
             assert [
-                (sequence, glyphs[number_of[glyph]][1], number_of[glyph]) for sequence, glyph in sequences
-            ] == expected, key
-            of_text = [row for row in parts["swaps"]["lookups"].get(str(index), []) if row[0] in glyphs]
-            found_swaps = [
-                [number_of[glyph], glyphs[number_of[drawn]][1], number_of[drawn]]
-                for glyph, drawn in reader.rows((swaps, swaps_length), 2)
-            ]
-            assert found_swaps == of_text, key
+                (number_of[glyph], number_of[drawn]) for glyph, drawn in reader.rows((swaps, swaps_length), 2)
+            ] == sorted((character, glyph) for character, _, glyph in lookup.swaps if character in glyphs), key
+            for part in (lookup.ligatures, lookup.swaps):
+                assert all(glyphs[glyph][1] == advance for _, advance, glyph in part if glyph in glyphs), key
 
 
 @pytest.mark.parametrize("version", VERSIONS)
@@ -448,26 +441,77 @@ def test_the_table_has_the_faces_punctuation_and_vertical_text(version: str) -> 
     assert trimmed
 
 
+def test_a_fonts_lookups_keep_their_order_and_their_scripts() -> None:
+    ligature, swap = [[102, 105], 500, 0x110000], [65, 300, 0x110001]
+    numbers: dict[str, Any] = {
+        "ligatures": {
+            "scripts": {"arab": [7], "latn": [7, 12]},
+            "lookups": {
+                "12": {"ignore_marks": True, "sequences": [ligature]},
+                "7": {"ignore_marks": False, "sequences": []},
+            },
+        },
+        "swaps": {"scripts": {"latn": [9]}, "lookups": {"9": [swap]}},
+    }
+    found = make_font_data.font_substitutions(numbers)
+
+    assert found.lookups == [(False, [], ()), (False, (), [swap]), (True, [ligature], ())]
+    assert found.scripts == {"arab": {"ccmp": [0], "rlig": [0]}, "latn": {"ccmp": [0, 1, 2]}}
+    assert make_font_data.font_substitutions({}) == ({}, [])
+
+
 @pytest.mark.parametrize("version", VERSIONS)
 def test_the_emoji_face_joins_the_emoji_that_windows_draws_as_one(version: str) -> None:
-    folder = DATA / version
-    emoji = json.loads((folder / "emoji.json").read_text(encoding="utf-8"))
-    numbers = _data(version).faces[emoji["face"]]
-    ((_, lookup),) = numbers["ligatures"]["lookups"].items()
-    first_that_fits = {tuple(sequence): advance for sequence, advance, _ in reversed(lookup["sequences"])}
+    data = _data(version)
+    (lookup,) = data.substitutions(data.emoji).lookups
+    first_that_fits = {tuple(sequence): advance for sequence, advance, _ in reversed(lookup.ligatures)}
 
-    lengths = [len(sequence) for sequence, *_ in lookup["sequences"]]
+    lengths = [len(sequence) for sequence, *_ in lookup.ligatures]
     assert lengths == sorted(lengths, reverse=True)
-    for text, advance in emoji["sequences"]:
+    for text, advance in data.emoji_sequences:
         # HarfBuzz passes over the selectors of a presentation.
         drawn = tuple(c for c in (int(part, 16) for part in text.split()) if c not in (0xFE0E, 0xFE0F))
         assert first_that_fits[drawn] == advance, text
 
 
+def test_emoji_need_no_ligature_of_the_fonts_own() -> None:
+    found = make_font_data.with_emoji(
+        make_font_data.Substitutions(), [("1F468 FE0F", 1300), ("1F468 200D 1F469", 1400)]
+    )
+
+    assert found.scripts == {"DFLT": {"ccmp": [0]}}
+    assert found.lookups == [(False, [([0x1F468, 0x200D, 0x1F469], 1400, 0x110001), ([0x1F468], 1300, 0x110000)], ())]
+
+
+def test_arabic_takes_its_joined_forms_from_unicode() -> None:
+    own = make_font_data.Substitutions(
+        {"arab": {"ccmp": [0], "rlig": [0]}, "latn": {"ccmp": [0]}}, [make_font_data.Lookup()]
+    )
+    # Alef and its final form, lam and its initial one, lam with meem, and lam with alef.
+    advances = {0x0627: 400, 0x0644: 500, 0xFC42: 700, 0xFE8E: 410, 0xFEDF: 300, 0xFEFB: 600, 0xFEFC: 650}
+    found = make_font_data.with_arabic_forms(own, advances)
+    (_, *lookups), features = found.lookups, found.scripts["arab"]
+
+    assert found.scripts["latn"] == {"ccmp": [0]}
+    assert {feature: [lookups[place - 1].swaps for place in features[feature]] for feature in ("init", "fina")} == {
+        "init": [[(0x0644, 300, 0xFEDF)]],
+        "fina": [[(0x0627, 410, 0xFE8E)]],
+    }
+    # A lam that the letter before it joins has no form here, so its ligature has none either.
+    assert features["rlig"] == [0, len(lookups)]
+    assert lookups[-1] == (True, [((0xFEDF, 0xFE8E), 600, 0xFEFB)], ())
+
+
+def test_a_face_without_arabics_forms_keeps_its_own_substitutions() -> None:
+    own = make_font_data.Substitutions({"latn": {"ccmp": [0]}}, [make_font_data.Lookup()])
+
+    assert make_font_data.with_arabic_forms(own, {0x41: 500, 0x0628: 600, 0xFDFD: 900}) is own
+
+
 def test_a_row_of_many_values_is_held_without_a_palette() -> None:
     table = make_font_data.Table()
     table.reserve(17)
-    glyphs = make_font_data.Glyphs({"advances": [[65, 1, 500], [1000, 300, 500]]})
+    glyphs = make_font_data.Glyphs(dict.fromkeys([65, *range(1000, 1300)], 500), make_font_data.Substitutions())
     lookup = {"first": [[65]], "second": [[c] for c in range(1000, 1300)], "values": [list(range(1, 301))]}
     offset = make_font_data.pairs(table, lookup, glyphs)
     reader = Reader(table.finish([make_font_data.MAGIC, make_font_data.VERSION, *[0] * 15]))
@@ -478,16 +522,15 @@ def test_a_row_of_many_values_is_held_without_a_palette() -> None:
 
 
 def test_a_glyph_that_no_substitution_draws_has_no_number() -> None:
-    numbers = {
-        "advances": [[65, 2, 500]],
-        "swaps": {"scripts": {}, "lookups": {"0": [[65, 300, 0x110001], [66, 500, 65]]}},
-    }
-    glyphs = make_font_data.Glyphs(numbers)
+    advances = {65: 500, 66: 500}
+    lookup = make_font_data.Lookup(swaps=[(65, 300, 0x110001), (66, 500, 65)])
+    glyphs = make_font_data.Glyphs(advances, make_font_data.Substitutions(lookups=[lookup]))
 
     assert glyphs.number == {65: 1, 66: 2, 0x110001: 3}
     assert glyphs.of([65, [0x110000, 0x110001]]) == [1, 3]
+    unknown = make_font_data.Lookup(swaps=[(65, 300, 67)])
     with pytest.raises(ValueError, match="does not have"):
-        make_font_data.Glyphs({**numbers, "swaps": {"lookups": {"0": [[65, 300, 67]]}}})
+        make_font_data.Glyphs(advances, make_font_data.Substitutions(lookups=[unknown]))
 
 
 def test_the_script_writes_the_table(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
