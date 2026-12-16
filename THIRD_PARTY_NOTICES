@@ -17853,6 +17853,7 @@ Files:
   native/fonts/font_platform_data.h
   native/fonts/machine_fonts.cc
   native/fonts/machine_fonts.h
+  native/skia/sk_path_support.cc
   tools/fonts/bitmaps.py
 Licence texts:
   //third_party/skia/LICENSE
@@ -17860,6 +17861,8 @@ Licence texts:
 Copyright 2016 Google Inc.
 Copyright 2011 Google Inc.
 Copyright 2014 Google Inc.
+Copyright 2009 The Android Open Source Project
+Copyright 2006 The Android Open Source Project
 
 Use of this source code is governed by a BSD-style license that can be
 found in the file third_party/skia/LICENSE of Chromium's source tree.
