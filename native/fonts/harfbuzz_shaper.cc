@@ -276,7 +276,8 @@ class ShapeResultExtractor {
       ClusterResult glyph_result = ClusterResult::kShaped;
       if (glyph.codepoint == kMissingGlyph) {
         glyph_result = ClusterResult::kNotDef;
-      } else if (glyph.codepoint == font->space_glyph() &&
+      } else if (glyph.codepoint ==
+                     font->platform_data().GetHarfBuzzFace().space_glyph() &&
                  !IsLastFontToShape(fallback_stage) &&
                  text_[current_cluster] == kIdeographicSpace) {
         // HarfBuzz synthesizes U+3000 IDEOGRAPHIC SPACE using the space glyph.

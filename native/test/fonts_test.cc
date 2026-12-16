@@ -11,6 +11,10 @@
 // how many there are, and exits with an error if they are not as many as
 // `kKnownGaps` says.
 //
+// With `--fonts=FOLDER` it shapes text by the font files of that folder, as for
+// a caller who has copies of Windows' own (docs/runtime.md). Then fewer cases
+// may differ than are known to, and none that does not without the files.
+//
 // Upstream: third_party/blink/renderer/platform/fonts/shaping/run_segmenter_test.cc
 
 #include <math.h>
@@ -27,9 +31,14 @@
 #include <vector>
 
 #include "base/command_line.h"
+#include "base/compiler_specific.h"
 #include "base/containers/fixed_flat_map.h"
+#include "base/containers/span.h"
+#include "base/containers/to_vector.h"
 #include "base/files/file_path.h"
 #include "base/files/file_util.h"
+#include "base/files/scoped_temp_dir.h"
+#include "base/functional/bind.h"
 #include "base/json/json_reader.h"
 #include "base/numerics/safe_conversions.h"
 #include "base/strings/strcat.h"
@@ -41,7 +50,9 @@
 #include "base/values.h"
 #include "mitto/fonts/font.h"
 #include "mitto/fonts/font_cache.h"
+#include "mitto/fonts/font_copies.h"
 #include "mitto/fonts/font_description.h"
+#include "mitto/fonts/font_files.h"
 #include "mitto/fonts/font_table.h"
 #include "mitto/fonts/harfbuzz_shaper.h"
 #include "mitto/fonts/layout_locale.h"
@@ -56,12 +67,24 @@ extern "C" {
 extern const char mitto_icu_data[];
 }
 
+// The test font of our own, as tools/fonts/sample.py makes it: its numbers as
+// one table, and the file itself.
+extern "C" {
+extern const uint8_t mitto_fonts_sample[];
+extern const uint64_t mitto_fonts_sample_size;
+extern const uint8_t mitto_fonts_sample_file[];
+extern const uint64_t mitto_fonts_sample_file_size;
+}
+
 namespace mitto::fonts {
 namespace {
 
 // How many cases of a kind are printed, if `--all` does not ask for all.
 constexpr int kPrinted = 10;
 constexpr char kPrintAll[] = "all";
+
+// The folder of the caller's font files.
+constexpr char kFonts[] = "fonts";
 
 // probe.js's device sizes are this much larger, so that no scale makes them
 // smaller than they say.
@@ -188,13 +211,16 @@ class Results {
     }
   }
 
-  // Prints the counts. True if as many cases differed as are known to.
+  // Prints the counts. True if as many cases differed as are known to, or no
+  // more than that with the font files.
   bool Report() const {
     const auto known = kKnownGaps.find(kind_);
     const int expected = known == kKnownGaps.end() ? 0 : known->second;
     printf("%s: %d of %d as Chrome\n", name_.c_str(), cases_ - failures_,
            cases_);
-    if (failures_ != expected) {
+    const bool is_expected =
+        has_files_ ? failures_ <= expected : failures_ == expected;
+    if (!is_expected) {
       fprintf(stderr, "%s: %d differ, and %d are known to\n", name_.c_str(),
               failures_, expected);
     }
@@ -202,7 +228,7 @@ class Results {
       fprintf(stderr, "%s: %d of them are none of those\n", name_.c_str(),
               surprises_);
     }
-    return cases_ && failures_ == expected && surprises_ == 0;
+    return cases_ && is_expected && surprises_ == 0;
   }
 
  private:
@@ -215,6 +241,8 @@ class Results {
   const std::string name_;
   const bool prints_all_ =
       base::CommandLine::ForCurrentProcess()->HasSwitch(kPrintAll);
+  const bool has_files_ =
+      base::CommandLine::ForCurrentProcess()->HasSwitch(kFonts);
   int cases_ = 0;
   int failures_ = 0;
   // Of the failures, those that are not known.
@@ -799,6 +827,161 @@ bool CheckSpacing(FontCache& cache) {
   return results.Report();
 }
 
+// The bytes that embed_data.py put into the program.
+base::span<const uint8_t> GetSampleFile() {
+  // SAFETY: embed_data.py gives the number of the bytes beside them.
+  return UNSAFE_BUFFERS(
+      base::span(&mitto_fonts_sample_file[0],
+                 static_cast<size_t>(mitto_fonts_sample_file_size)));
+}
+
+// The font files of `folder`, as they give the tables of a face.
+scoped_refptr<FontCopies> CopiesIn(const FontFolder& folder) {
+  return base::MakeRefCounted<FontCopies>(
+      base::BindRepeating(&FontFolder::ReadTables, base::Unretained(&folder)));
+}
+
+// Checks text that is shaped by the caller's copy of a font, with the test font
+// of our own. One pixel is one of its units at most sizes here, so that a width
+// is the sum of the advances that tools/fonts/sample.py gives the glyphs.
+bool CheckCopies() {
+  struct Case {
+    std::string_view family;
+    double weight;
+    double size;
+    std::u16string_view text;
+    // By the numbers alone, and with the file.
+    double by_table;
+    double by_copy;
+  };
+  static constexpr std::string_view kStatic = "Mitto Sample Static";
+  static constexpr std::string_view kVariable = "Mitto Sample Variable";
+  static constexpr std::string_view kPlain = "Mitto Sample Plain";
+  static constexpr Case kCases[] = {
+      // What the numbers hold too.
+      {kStatic, 400, 1000, u"a bac", 500 + 250 + 510 + 500 + 440,
+       500 + 250 + 510 + 500 + 440},
+      {kStatic, 400, 1000, u"AV", 600 + 610 - 80, 600 + 610 - 80},
+      // A letter before "b" is another one, which no character has or which
+      // "e" has, also over an accent.
+      {kStatic, 400, 1000, u"aba", 500 + 510 + 500, 300 + 510 + 500},
+      {kStatic, 400, 1000, u"cb", 440 + 510, 450 + 510},
+      {kStatic, 400, 1000, u"a\u0301b", 500 + 510, 300 + 510},
+      // A letter that joins, without characters for its joined forms.
+      {kStatic, 400, 1000, u"\u0750\u0750\u0750", 700 * 3, 310 + 320 + 330},
+      {kStatic, 400, 1000, u"\u0750", 700, 700},
+      // A sequence that the font has a glyph for, and one that it has not.
+      {kStatic, 400, 1000, u"\u2229", 800, 800},
+      {kStatic, 400, 1000, u"\u2229\uFE00", 800, 900},
+      {kStatic, 400, 1000, u"a\uFE00", 500, 500},
+      // A bold that DirectWrite makes up adds a fiftieth of an em to each.
+      {kStatic, 700, 1000, u"aba", 500 + 510 + 500 + 20 * 3,
+       300 + 510 + 500 + 20 * 3},
+      // At a size with bitmaps, "a" and "e" have GDI's widths, and the others
+      // the nearest whole pixels.
+      {kStatic, 400, 12, u"aba", 9 + 6 + 9, 4 + 6 + 9},
+      {kStatic, 400, 12, u"cb", 5 + 6, 11 + 6},
+      // The advances and the kerning go by the weight.
+      {kVariable, 400, 1000, u"ab", 500 + 510, 300 + 510},
+      {kVariable, 700, 1000, u"ab", 600 + 610, 350 + 610},
+      {kVariable, 700, 1000, u"AV", 700 + 710 - 120, 700 + 710 - 120},
+      // A font that does not say how its advances vary is left to the numbers.
+      {kPlain, 700, 1000, u"ab", 600 + 610, 600 + 610},
+      {kPlain, 700, 1000, u"AV", 700 + 710 - 120, 700 + 710 - 120},
+  };
+
+  // SAFETY: embed_data.py gives the number of the bytes beside them.
+  const FontTable table(UNSAFE_BUFFERS(base::span(
+      &mitto_fonts_sample[0], static_cast<size_t>(mitto_fonts_sample_size))));
+  // The file's name says nothing, and a file of the same size is not it.
+  std::vector<uint8_t> other = base::ToVector(GetSampleFile());
+  other.back() ^= 1;
+  base::ScopedTempDir with_file, without_file;
+  CHECK(with_file.CreateUniqueTempDir() && without_file.CreateUniqueTempDir());
+  CHECK(base::WriteFile(with_file.GetPath().AppendASCII("1"), other) &&
+        base::WriteFile(with_file.GetPath().AppendASCII("2"), GetSampleFile()));
+  CHECK(base::WriteFile(without_file.GetPath().AppendASCII("1"), other));
+  const FontFolder folder(with_file.GetPath());
+  const FontFolder others(without_file.GetPath());
+
+  Results by_table("numbers alone"), by_copy("with a copy of the font"),
+      by_other("with a font that is no copy"), asked("faces asked for");
+  int requests = 0;
+  FontCache table_cache(table, {"en"});
+  FontCache other_cache(table, {"en"}, CopiesIn(others));
+  FontCache copy_cache(
+      table, {"en"},
+      base::MakeRefCounted<FontCopies>(base::BindRepeating(
+          [](const FontFolder& files, int& count, const FaceFile& file) {
+            ++count;
+            return files.ReadTables(file);
+          },
+          std::cref(folder), std::ref(requests))));
+  for (const Case& each : kCases) {
+    const FontDescription description =
+        Describe(base::Value(each.family), each.size, each.weight,
+                 base::Value("normal"));
+    const auto width = [&](FontCache& cache) {
+      return static_cast<double>(Font(cache, description)
+                                     .Shape(each.text, DirectionOf(each.text))
+                                     .Width());
+    };
+    const std::string name =
+        base::StrCat({each.family, ", ", base::NumberToString(each.weight),
+                      ", ", base::NumberToString(each.size), " px, ",
+                      base::UTF16ToUTF8(each.text)});
+    // Only a text to shape asks for the file.
+    Font(copy_cache, description).PrimaryFont();
+    if (&each == &kCases[0]) {
+      asked.Check("metrics", 0.0, static_cast<double>(requests));
+    }
+    by_table.Check(name, each.by_table, width(table_cache));
+    by_copy.Check(name, each.by_copy, width(copy_cache));
+    by_other.Check(name, each.by_table, width(other_cache));
+  }
+  // Two instances of a variable face share its tables.
+  asked.Check("all texts", 3.0, static_cast<double>(requests));
+  bool passed = by_table.Report();
+  passed &= by_copy.Report();
+  passed &= by_other.Report();
+  passed &= asked.Report();
+  return passed;
+}
+
+// Files that end too early or whose head is wrong give no tables, or only such
+// as lie in them.
+bool CheckDamagedFiles() {
+  Results results("damaged font files");
+  const base::span<const uint8_t> file = GetSampleFile();
+  for (uint32_t index = 0; index < 4; ++index) {
+    const std::string name =
+        base::StrCat({"face ", base::NumberToString(index)});
+    const std::optional<FontTables> whole = ReadFontTables(file, index);
+    results.Check(name, index < 3, whole.has_value());
+    if (!whole) {
+      continue;
+    }
+    // Its own vector, so that a sanitizer sees a read beyond it.
+    for (size_t length = 0; length < file.size(); ++length) {
+      const std::vector<uint8_t> cut = base::ToVector(file.first(length));
+      const std::optional<FontTables> tables = ReadFontTables(cut, index);
+      results.Check(name, true, !tables || *tables == *whole);
+    }
+    for (size_t place = 0; place < file.size(); ++place) {
+      std::vector<uint8_t> changed = base::ToVector(file);
+      changed[place] = 0xFF;
+      const std::optional<FontTables> tables = ReadFontTables(changed, index);
+      results.Check(
+          name, true,
+          !tables || std::ranges::all_of(*tables, [&](const auto& table) {
+            return table.second.size() <= file.size();
+          }));
+    }
+  }
+  results.Check("no face", false, ReadFontTables({}, 0).has_value());
+  return results.Report();
+}
+
 // Checks the runs that a text is shaped in, with Blink's own cases of
 // horizontal text.
 bool CheckSegments() {
@@ -926,7 +1109,15 @@ bool Run(const base::FilePath& path) {
   if (!root) {
     return false;
   }
-  FontCache cache(FontTable::Windows11(), {"en-US", "en"});
+  std::optional<FontFolder> folder;
+  scoped_refptr<FontCopies> copies;
+  const base::CommandLine& command_line =
+      *base::CommandLine::ForCurrentProcess();
+  if (command_line.HasSwitch(kFonts)) {
+    folder.emplace(command_line.GetSwitchValuePath(kFonts));
+    copies = CopiesIn(*folder);
+  }
+  FontCache cache(FontTable::Windows11(), {"en-US", "en"}, copies);
   Kinds compared;
   bool passed = CheckWidths(cache, *root->FindDict("widths"), compared);
   passed &= CheckSettings(cache, *root->FindDict("settings"), compared);
@@ -938,6 +1129,8 @@ bool Run(const base::FilePath& path) {
       passed = false;
     }
   }
+  passed &= CheckCopies();
+  passed &= CheckDamagedFiles();
   passed &= CheckSegments();
   passed &= CheckShapes(cache, *root->FindDict("widths"));
   passed &= CheckEdges(cache);
@@ -965,7 +1158,7 @@ int main(int argc, char** argv) {
   const base::CommandLine::StringVector arguments =
       base::CommandLine::ForCurrentProcess()->GetArgs();
   if (arguments.size() != 1) {
-    fprintf(stderr, "usage: fonts_test [--all] CASES.json\n");
+    fprintf(stderr, "usage: fonts_test [--all] [--fonts=FOLDER] CASES.json\n");
     return 2;
   }
   return mitto::fonts::Run(base::FilePath(arguments[0])) ? 0 : 1;

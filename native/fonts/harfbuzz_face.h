@@ -43,10 +43,12 @@
 #include <hb-cplusplus.hh>
 // clang-format on
 
+#include "base/memory/raw_ptr.h"
 #include "base/memory/raw_ref.h"
 
 namespace mitto::fonts {
 
+class CopiedFace;
 class FontPlatformData;
 
 // What a character's glyph becomes when a face has the character, but not in
@@ -80,6 +82,13 @@ class HarfBuzzFace {
 
   const FontPlatformData& platform_data() const { return *platform_data_; }
 
+  // The caller's copy of the font, by whose numbers the glyphs then go, or
+  // null.
+  const CopiedFace* copy() const { return copy_; }
+
+  // The glyph of a space, or the missing one.
+  hb_codepoint_t space_glyph() const { return space_glyph_; }
+
   VariationSelectorMode variation_selector_mode() const {
     return variation_selector_mode_;
   }
@@ -89,7 +98,9 @@ class HarfBuzzFace {
 
  private:
   const raw_ref<const FontPlatformData> platform_data_;
+  const raw_ptr<const CopiedFace> copy_;
   const hb::unique_ptr<hb_font_t> font_;
+  hb_codepoint_t space_glyph_ = 0;
   VariationSelectorMode variation_selector_mode_ =
       VariationSelectorMode::kUseSpecifiedVariationSelector;
 };

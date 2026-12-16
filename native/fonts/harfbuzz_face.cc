@@ -38,6 +38,7 @@
 #include "base/compiler_specific.h"
 #include "base/no_destructor.h"
 #include "mitto/fonts/character.h"
+#include "mitto/fonts/copied_face.h"
 #include "mitto/fonts/font_face.h"
 #include "mitto/fonts/font_platform_data.h"
 
@@ -55,7 +56,8 @@ bool GetOwnGlyph(const HarfBuzzFace& face,
                  hb_codepoint_t unicode,
                  hb_codepoint_t* glyph) {
   const std::optional<Glyph> own =
-      face.platform_data().face().GlyphForCharacter(unicode);
+      face.copy() ? face.copy()->GlyphForCharacter(unicode)
+                  : face.platform_data().face().GlyphForCharacter(unicode);
   if (!own) {
     return false;
   }
@@ -80,8 +82,17 @@ hb_bool_t GetGlyph(hb_font_t*,
     unicode = kSpace;
   }
 
-  // The Machine's fonts do not tell which glyphs they have for a variation
-  // sequence. Blink takes one of those first.
+  // Only the caller's copy of a font tells which glyphs it has for a variation
+  // sequence. Where it has none for a sequence that is not of emoji, Blink
+  // looks for one in the other fonts first, which may be no copies here, so
+  // that this font keeps the character.
+  if (variation_selector != 0 && face.copy()) {
+    if (const std::optional<Glyph> own =
+            face.copy()->GlyphForSequence(unicode, variation_selector)) {
+      *glyph = *own;
+      return true;
+    }
+  }
   const bool consider_variation_selector =
       face.variation_selector_mode() !=
           VariationSelectorMode::kIgnoreVariationSelector &&
@@ -152,6 +163,11 @@ unsigned int GetNominalGlyphs(hb_font_t*,
 
 hb_position_t GetAdvance(const HarfBuzzFace& face, hb_codepoint_t glyph) {
   const FontPlatformData& platform_data = face.platform_data();
+  if (const CopiedFace* const copy = face.copy()) {
+    const std::optional<Glyph> in_table = copy->GlyphInTable(glyph);
+    return in_table ? platform_data.GetAdvance(*in_table)
+                    : platform_data.GetDrawnAdvance(copy->GetAdvance(glyph));
+  }
   return glyph < platform_data.face().numbers().glyphs
              ? platform_data.GetAdvance(static_cast<Glyph>(glyph))
              : 0;
@@ -203,10 +219,15 @@ hb_font_funcs_t* GetFontFunctions() {
 
 HarfBuzzFace::HarfBuzzFace(const FontPlatformData& platform_data)
     : platform_data_(platform_data),
-      font_(hb_font_create(platform_data.face().GetHarfBuzzFace())) {
+      copy_(platform_data.face().GetCopy()),
+      font_(copy_ ? hb_font_create_sub_font(copy_->font())
+                  : hb_font_create(platform_data.face().GetHarfBuzzFace())) {
   hb_font_set_funcs(font_.get(), GetFontFunctions(), this, nullptr);
   const int32_t scale = ToHarfBuzzPosition(platform_data.size());
   hb_font_set_scale(font_.get(), scale, scale);
+  if (!GetOwnGlyph(*this, kSpace, &space_glyph_)) {
+    space_glyph_ = kMissingGlyph;
+  }
 }
 
 HarfBuzzFace::~HarfBuzzFace() = default;

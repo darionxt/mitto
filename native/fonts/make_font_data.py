@@ -700,7 +700,11 @@ def pack(data: Data) -> bytes:
     table.reserve(len(head) + 7 * 2 + 1)
     faces = [face(table, key, numbers, data) for key, numbers in data.faces.items()]
     head += table.list_of([numbers[name] for numbers in faces for name in FACE], len(FACE), "i")
-    # [offset of the SHA-256, size, offset of the faces' places, their number] each, by the SHA-256.
+    # [offset of the SHA-256, size, offset of the faces' places, their number] each, by the SHA-256. A face's place
+    # among a file's is its index in the file.
+    for entry in data.list["files"]:
+        if [key.rpartition("-")[2] for key in entry["faces"]] != [str(index) for index in range(len(entry["faces"]))]:
+            raise ValueError(f"the faces of {entry['file']} are not all there in their order")
     files = [
         (
             table.add(bytes.fromhex(entry["sha256"])),

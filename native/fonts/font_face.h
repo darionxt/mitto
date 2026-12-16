@@ -10,13 +10,19 @@
 // clang-format on
 #include <stdint.h>
 
+#include <memory>
 #include <optional>
 
+#include "base/functional/function_ref.h"
 #include "base/memory/raw_ref.h"
 #include "base/memory/ref_counted.h"
+#include "base/memory/scoped_refptr.h"
+#include "mitto/fonts/font_copies.h"
 #include "mitto/fonts/font_table.h"
 
 namespace mitto::fonts {
+
+class CopiedFace;
 
 // A glyph by the number that make_font_data.py gives it, and the one that
 // stands for a character that the face has no glyph for.
@@ -25,8 +31,11 @@ inline constexpr Glyph kMissingGlyph = 0;
 
 class FontFace : public base::RefCounted<FontFace> {
  public:
-  // A face of `table`, or a named instance of one, which outlives this.
-  FontFace(const FontTable& table, uint32_t face);
+  // A face of `table`, or a named instance of one, which outlives this. The
+  // caller's copies may be null.
+  FontFace(const FontTable& table,
+           uint32_t face,
+           scoped_refptr<FontCopies> copies);
 
   FontFace(const FontFace&) = delete;
   FontFace& operator=(const FontFace&) = delete;
@@ -42,6 +51,10 @@ class FontFace : public base::RefCounted<FontFace> {
   // The glyph of a character, or nullopt if the face has none. A symbol font
   // has its characters in the private area too, from U+F000 on.
   std::optional<Glyph> GlyphForCharacter(uint32_t character) const;
+
+  // Calls `function` with each character that the face has and its glyph.
+  void ForEachCharacter(
+      base::FunctionRef<void(uint32_t, Glyph)> function) const;
 
   // Whether a character has the glyph. It is otherwise one that only a
   // substitution draws, or the missing one.
@@ -67,6 +80,11 @@ class FontFace : public base::RefCounted<FontFace> {
   // is made at the first call.
   hb_face_t* GetHarfBuzzFace() const;
 
+  // The face as the caller's copy of its file has it, with the rules that the
+  // table lacks, or null if there is none. A text is shaped with it, while
+  // everything else goes by the table. It is asked for at the first call.
+  const CopiedFace* GetCopy() const;
+
  private:
   friend class base::RefCounted<FontFace>;
 
@@ -75,7 +93,9 @@ class FontFace : public base::RefCounted<FontFace> {
   const raw_ref<const FontTable> table_;
   const uint32_t index_;
   const FaceNumbers numbers_;
+  const scoped_refptr<FontCopies> copies_;
   mutable hb::unique_ptr<hb_face_t> harfbuzz_face_;
+  mutable std::optional<std::unique_ptr<const CopiedFace>> copy_;
 };
 
 }  // namespace mitto::fonts
