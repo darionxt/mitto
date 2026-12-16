@@ -7,10 +7,13 @@
 #
 # The Page program links none of them yet: //mitto:runtime builds this group
 # for the export, and the target that first links one takes it out of here.
+# libraries_test links them all, so that a file or a function that one lacks
+# stops the build of the Host that asks for it.
 
 group("libraries") {
   deps = [
     ":emoji_scanner",
+    ":libraries_test",
     "//mitto/skia:geometry_skia",
     "//mitto/skia:path",
     "//third_party/harfbuzz",
@@ -26,4 +29,17 @@ group("libraries") {
 source_set("emoji_scanner") {
   public = [ "//third_party/emoji-segmenter/src/emoji_presentation_scanner.c" ]
   public_deps = [ "//third_party/emoji-segmenter" ]
+}
+
+executable("libraries_test") {
+  sources = [ "//mitto/test/libraries_test.cc" ]
+  deps = [
+    ":emoji_scanner",
+    "//mitto/skia:geometry_skia",
+    "//mitto/skia:path",
+    "//third_party/harfbuzz",
+    "//third_party/ots",
+    "//third_party/woff2:woff2_dec",
+    "//ui/gfx/geometry",
+  ]
 }

@@ -2330,6 +2330,10 @@
 "third_party/skia/modules/skcms":{
 "skcms.cc":[["c92eda37","Copyright 2018 Google Inc."]]
 },
+"third_party/skia/src/core":{
+"SkCubicClipper.cpp":[["65868f6c","Copyright 2009 The Android Open Source Project"]],
+"SkPaint.cpp":[["65868f6c","Copyright 2006 The Android Open Source Project"]]
+},
 "third_party/skia/src/ports":{
 "SkFontMgr_win_dw.cpp":[["65868f6c","Copyright 2014 Google Inc."]],
 "SkScalerContext_win_dw.cpp":[["65868f6c","Copyright 2011 Google Inc."]],

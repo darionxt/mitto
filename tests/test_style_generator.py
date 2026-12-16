@@ -13,7 +13,15 @@ from typing import Any
 import pytest
 from style_generator import keyword_writer, listing, main, parse_writer, property_writer, shorthand_writer
 from style_generator.errors import UnhandledError
-from style_generator.model import KNOWN_PARAMETERS, DataFiles, StyleModel, ValueKeyword, check_names
+from style_generator.model import (
+    KNOWN_PARAMETERS,
+    AtRuleDescriptor,
+    DataFiles,
+    StyleModel,
+    ValueKeyword,
+    check_names,
+    keyword_mode,
+)
 
 CSS = Path(__file__).resolve().parents[1] / "native" / "css"
 
@@ -105,10 +113,10 @@ def _model(
         computed_style=SimpleNamespace(_root_group=root),
         value_keywords=(
             ValueKeyword("inherit", None, "kInherit"),
-            ValueKeyword("-internal-auto-base", None, "kInternalAutoBase"),
+            ValueKeyword("-internal-auto-base", "UASheet", "kInternalAutoBase"),
             ValueKeyword("-webkit-text", "QuirksOrUASheet", "kWebkitText"),
         ),
-        at_rule_descriptors=(),
+        at_rule_descriptors=(AtRuleDescriptor("font-stretch", "font-width"), AtRuleDescriptor("src", "")),
         media_features=("width",),
         unparsed_properties=unparsed_properties,
     )
@@ -164,12 +172,35 @@ def test_the_listing_has_its_sections_in_order() -> None:
         "/box margin_top: external\n"
         "# Value keywords, in the order of their IDs\n"
         "inherit\n"
-        "-internal-auto-base\n"
+        "-internal-auto-base: UASheet\n"
         "-webkit-text: QuirksOrUASheet\n"
         "# Descriptors of at-rules\n"
+        "font-stretch\n"
+        "font-width: alias of font-stretch\n"
+        "src\n"
         "# Media features\n"
         "width\n"
     )
+
+
+@pytest.mark.parametrize(
+    ("name", "written", "mode"),
+    [
+        ("inherit", None, None),
+        ("-internal-auto-base", None, "UASheet"),
+        ("-webkit-activelink", "QuirksOrUASheet", "QuirksOrUASheet"),
+    ],
+)
+def test_only_the_user_agent_sheets_may_use_an_internal_keyword(
+    name: str, written: str | None, mode: str | None
+) -> None:
+    assert keyword_mode(name, written) == mode
+
+
+@pytest.mark.parametrize(("name", "written"), [("-internal-auto-base", "QuirksOrUASheet"), ("inherit", "UASheet")])
+def test_a_keywords_mode_that_blinks_script_refuses_is_refused(name: str, written: str) -> None:
+    with pytest.raises(UnhandledError, match=name):
+        keyword_mode(name, written)
 
 
 def test_a_file_with_the_parameters_the_generator_knows_passes() -> None:
@@ -343,7 +374,7 @@ def test_the_value_keywords_keep_their_order_and_are_looked_up_by_name() -> None
     files = _keywords(
         ValueKeyword("inherit", None, "kInherit"),
         ValueKeyword("ActiveText", "", "kActivetext"),
-        ValueKeyword("-internal-x", None, "kInternalX"),
+        ValueKeyword("-internal-x", "UASheet", "kInternalX"),
         ValueKeyword("-webkit-text", "QuirksOrUASheet", "kWebkitText"),
     )
 
@@ -368,7 +399,6 @@ def test_the_value_keywords_keep_their_order_and_are_looked_up_by_name() -> None
     ("keywords", "message"),
     [
         ((ValueKeyword("x", "Other", "kX"),), "does not handle the mode Other"),
-        ((ValueKeyword("-internal-x", "QuirksOrUASheet", "kInternalX"),), "an internal keyword has the mode"),
         ((ValueKeyword("a", None, "kA"), ValueKeyword("A", None, "kA2")), "two keywords have this name"),
     ],
 )

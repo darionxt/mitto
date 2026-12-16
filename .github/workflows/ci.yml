@@ -221,6 +221,7 @@ jobs:
             html-tokenizer-test: html_tokenizer_test
             html-tree-builder-test: html_tree_builder_test
             fonts-test: fonts_test
+            libraries-test: libraries_test
             media-query-test: media_query_test
             css-parser-test: css_parser_test
             csp-test: content_security_policy_test
@@ -351,11 +352,12 @@ jobs:
           PAGE_PROGRAM_SYMBOLS: ${{ matrix.page-program-symbols }}
           HTML_TREE_BUILDER_TEST: ${{ matrix.html-tree-builder-test }}
           FONTS_TEST: ${{ matrix.fonts-test }}
+          LIBRARIES_TEST: ${{ matrix.libraries-test }}
         run: |
           uv run tools/workspace/export.py build "$RUNNER_TEMP/export" --config runtime ${JOBS:+--jobs "$JOBS"}
           build_dir="$RUNNER_TEMP/export/chromium-$TAG/src/out/runtime"
           mkdir "$RUNNER_TEMP/runtime"
-          for file in $PAGE_PROGRAM $PAGE_PROGRAM_SYMBOLS $HTML_TREE_BUILDER_TEST $FONTS_TEST; do
+          for file in $PAGE_PROGRAM $PAGE_PROGRAM_SYMBOLS $HTML_TREE_BUILDER_TEST $FONTS_TEST $LIBRARIES_TEST; do
             cp "$build_dir/$file" "$RUNNER_TEMP/runtime"
           done
           # The notices of what the Page program links, which the test of the wheel's notices compares with them.
@@ -414,6 +416,12 @@ jobs:
           FONTS_TEST: ${{ matrix.fonts-test }}
         run: |
           "$RUNNER_TEMP/runtime/$FONTS_TEST" native/test/fonts/windows_11.json
+      # The libraries that the Runtime builds before the Page program calls them.
+      - name: Link and call the Runtime's libraries
+        env:
+          LIBRARIES_TEST: ${{ matrix.libraries-test }}
+        run: |
+          "$RUNNER_TEMP/runtime/$LIBRARIES_TEST"
       # With the Page program, for the test job and web-platform-tests. A release leaves it out.
       - name: Build the wheel
         env:
@@ -462,6 +470,7 @@ jobs:
             html-tokenizer-test: html_tokenizer_test
             html-tree-builder-test: html_tree_builder_test
             fonts-test: fonts_test
+            libraries-test: libraries_test
             media-query-test: media_query_test
             css-parser-test: css_parser_test
             csp-test: content_security_policy_test
@@ -490,6 +499,7 @@ jobs:
             html-tokenizer-test: html_tokenizer_test.exe
             html-tree-builder-test: html_tree_builder_test.exe
             fonts-test: fonts_test.exe
+            libraries-test: libraries_test.exe
             media-query-test: media_query_test.exe
             css-parser-test: css_parser_test.exe
             csp-test: content_security_policy_test.exe
