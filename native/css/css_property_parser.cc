@@ -51,11 +51,16 @@ bool IsPropertyAllowedIn(const CssProperty& property,
                          CssDeclarationHolder holder) {
   switch (holder) {
     case CssDeclarationHolder::kStyle:
+    case CssDeclarationHolder::kPage:
+    case CssDeclarationHolder::kPageMargin:
       return true;
     case CssDeclarationHolder::kKeyframe:
       return property.Has(CssProperty::kValidForKeyframe);
     case CssDeclarationHolder::kPositionTry:
       return property.Has(CssProperty::kValidForPositionTry);
+    case CssDeclarationHolder::kFontFace:
+    case CssDeclarationHolder::kProperty:
+      return false;
   }
 }
 

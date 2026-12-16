@@ -24,11 +24,15 @@
 #include "base/memory/ref_counted.h"
 #include "base/memory/scoped_refptr.h"
 #include "mitto/css/css_invalid_variable_value.h"
+#include "mitto/css/css_parsing_utils.h"
+#include "mitto/css/css_token.h"
+#include "mitto/css/css_token_stream.h"
 #include "mitto/css/css_uri_value.h"
 #include "mitto/css/css_url_data.h"
 #include "mitto/css/css_value.h"
 #include "mitto/css/css_value_id.h"
 #include "mitto/css/css_wide_keyword_value.h"
+#include "mitto/test/css/css_test_helpers.h"
 #include "mitto/test/unit_test.h"
 #include "url/gurl.h"
 
@@ -106,6 +110,16 @@ TEST(CssUriValueTest, LocalComputedCssValue) {
 
 TEST(CssUriValueTest, EmptyComputedCssValue) {
   EXPECT_EQ(u"url(\"\")", ComputedText(u"", ""));
+}
+
+TEST(CssUriValueTest, ConsumedFromTheStartOfAStream) {
+  // Nothing has looked at the stream's first token yet.
+  CssTokenStream stream(u"url(a) b");
+  const scoped_refptr<const CssUriValue> url =
+      css_parsing_utils::ConsumeUrl(stream, *MakeTestParserContext());
+  ASSERT_TRUE(url);
+  EXPECT_EQ(u"url(\"a\")", url->CssText());
+  EXPECT_EQ(CssTokenType::kIdent, stream.Peek().type);
 }
 
 TEST(CssInvalidVariableValueTest, Equals) {

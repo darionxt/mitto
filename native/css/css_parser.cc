@@ -114,7 +114,7 @@ scoped_refptr<const CssPropertyValueSet> ParseInlineStyleDeclaration(
     const CssParserContext& context) {
   CssParserImpl parser(&context);
   CssTokenStream stream(string);
-  parser.ConsumeBlockContents(stream, CssDeclarationHolder::kStyle);
+  parser.ConsumeDeclarationList(stream, CssDeclarationHolder::kStyle);
   return parser.TakePropertyValueSet();
 }
 

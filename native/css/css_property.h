@@ -1,6 +1,7 @@
 // Copyright 2019 The Chromium Authors
 // Copyright 2018 The Chromium Authors
 // Copyright 2015 The Chromium Authors
+// Copyright 2017 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -20,6 +21,7 @@
 // Upstream: third_party/blink/renderer/core/css/css_property_name.h
 // Upstream: third_party/blink/renderer/core/css/css_property_name.cc
 // Upstream: third_party/blink/renderer/core/css/parser/css_property_parser.cc
+// Upstream: third_party/blink/renderer/build/scripts/core/css/parser/templates/at_rule_descriptors.cc.tmpl
 
 #ifndef MITTO_CSS_CSS_PROPERTY_H_
 #define MITTO_CSS_CSS_PROPERTY_H_
@@ -144,6 +146,9 @@ struct CssPropertyNameEntry {
 base::span<const CssProperty> CssPropertyTable();
 // Those with a name of their own, in the order of the names.
 base::span<const CssPropertyNameEntry> CssPropertyNames();
+// The descriptors of at-rules, such as src, in the order of the names, each
+// with the property of its name, whether or not a page has that.
+base::span<const CssPropertyNameEntry> CssDescriptorNames();
 // The properties that getComputedStyle() lists, in its order. Each is there
 // only if the features expose it.
 base::span<const CssPropertyId> ComputableCssProperties();
@@ -166,6 +171,11 @@ CssPropertyId UnresolvedCssPropertyId(
 CssPropertyId CssPropertyIdFromName(
     std::u16string_view name,
     const bindings::RuntimeFeatureSet& features);
+
+// The property that stands for the descriptor that `name` names in any case, as
+// Blink keeps descriptors, kVariable for the name of a custom property, or
+// kInvalid if no at-rule has a descriptor of the name.
+CssPropertyId CssDescriptorIdFromName(std::u16string_view name);
 
 // The name of a property or of a custom property.
 class CssPropertyName {

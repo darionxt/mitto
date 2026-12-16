@@ -1,6 +1,7 @@
 // Copyright 2016 The Chromium Authors
 // Copyright 2018 The Chromium Authors
 // Copyright 2026 The Chromium Authors
+// Copyright 2019 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -13,12 +14,15 @@
 // Upstream: third_party/blink/renderer/core/css/css_syntax_definition.cc
 // Upstream: third_party/blink/renderer/core/css/css_syntax_component.h
 // Upstream: third_party/blink/renderer/core/css/css_syntax_component.cc
+// Upstream: third_party/blink/renderer/core/css/css_syntax_string_parser.h
+// Upstream: third_party/blink/renderer/core/css/css_syntax_string_parser.cc
 
 #ifndef MITTO_CSS_CSS_SYNTAX_DEFINITION_H_
 #define MITTO_CSS_CSS_SYNTAX_DEFINITION_H_
 
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "mitto/bindings/runtime_feature_set.h"
@@ -66,6 +70,16 @@ class CssSyntaxDefinition {
   // The <syntax> at the next token, or nullopt with nothing consumed.
   static std::optional<CssSyntaxDefinition> Consume(
       CssTokenStream& stream,
+      const bindings::RuntimeFeatureSet& features);
+  // The same for one <syntax-component>, which is never "*".
+  static std::optional<CssSyntaxDefinition> ConsumeComponent(
+      CssTokenStream& stream,
+      const bindings::RuntimeFeatureSet& features);
+  // The syntax that `string` is, as the syntax descriptor of @property and
+  // CSS.registerProperty() write one, or nullopt. It differs from Consume() of
+  // the same text in what no page writes, such as comments.
+  static std::optional<CssSyntaxDefinition> FromString(
+      std::u16string_view string,
       const bindings::RuntimeFeatureSet& features);
   static CssSyntaxDefinition CreateUniversal();
 

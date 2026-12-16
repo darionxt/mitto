@@ -98,38 +98,16 @@ bool MediaAttributeMatches(const Document& document,
   MediaValues values = MediaValuesFor(*window);
   values.strict_mode = !document.InQuirksMode();
   return MediaQueryEvaluator(values).Eval(*ParseMediaQuerySet(
-      media, MediaQueryFeaturesFor(
+      media, MediaQueryFeatures::From(
                  bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
                      ->features())));
-}
-
-MediaQueryFeatures MediaQueryFeaturesFor(
-    const bindings::RuntimeFeatureSet& features) {
-  using bindings::RuntimeFeature;
-  MediaQueryFeatures result;
-  result.forced_colors = features.IsEnabled(RuntimeFeature::kForcedColors);
-  result.inverted_colors = features.IsEnabled(RuntimeFeature::kInvertedColors);
-  result.prefers_reduced_data =
-      features.IsEnabled(RuntimeFeature::kPrefersReducedData);
-  result.video_dynamic_range =
-      features.IsEnabled(RuntimeFeature::kCSSVideoDynamicRangeMediaQueries);
-  result.navigation_controls =
-      features.IsEnabled(RuntimeFeature::kMediaQueryNavigationControls);
-  result.viewport_segments =
-      features.IsEnabled(RuntimeFeature::kViewportSegments);
-  result.device_posture = features.IsEnabled(RuntimeFeature::kDevicePosture);
-  result.additional_windowing_controls = features.IsEnabled(
-      RuntimeFeature::kDesktopPWAsAdditionalWindowingControls);
-  result.scrolled_container_queries =
-      features.IsEnabled(RuntimeFeature::kCSSScrolledContainerQueries);
-  return result;
 }
 
 // As Blink's MediaQueryMatcher::MatchMedia().
 // static
 MediaQueryList* MediaQueryList::Create(Window* window,
                                        const std::u16string& query) {
-  const MediaQueryFeatures features = MediaQueryFeaturesFor(
+  const MediaQueryFeatures features = MediaQueryFeatures::From(
       bindings::PerIsolateData::From(v8::Isolate::GetCurrent())->features());
   return bindings::MakeGarbageCollected<MediaQueryList>(
       window, ParseMediaQuerySet(query, features));

@@ -41,6 +41,7 @@
 #include <vector>
 
 #include "base/auto_reset.h"
+#include "base/compiler_specific.h"
 #include "base/memory/raw_ref.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
@@ -84,6 +85,23 @@ bool IsUnicodeWhitespace(char16_t c) {
          c == '\r' || c == 0x85 || c == 0xA0 || c == 0x1680 ||
          (c >= 0x2000 && c <= 0x200A) || c == 0x2028 || c == 0x2029 ||
          c == 0x202F || c == 0x205F || c == 0x3000;
+}
+
+// Blink's StripWhiteSpace(), which leaves what a name can hold but for the
+// spaces that Unicode has as white space neutral.
+std::u16string_view StripWhitespace(std::u16string_view text) {
+  const auto is_space = [](char16_t c) {
+    return c == ' ' || (c >= '\t' && c <= '\r') || c == 0x1680 ||
+           (c >= 0x2000 && c <= 0x200A) || c == 0x2028 || c == 0x205F ||
+           c == 0x3000;
+  };
+  while (!text.empty() && is_space(text.front())) {
+    text.remove_prefix(1);
+  }
+  while (!text.empty() && is_space(text.back())) {
+    text.remove_suffix(1);
+  }
+  return text;
 }
 
 // WTF's StringToIntStrict() for what follows the "n" of An+B, which starts
@@ -408,13 +426,14 @@ Pseudo ParsePseudoType(std::u16string_view name,
   return Pseudo::kUnknown;
 }
 
-// Blink's CSSSelector::UpdatePseudoType() for an author's selector: the
-// type of `name`, and kUnknown where the kind of selector does not fit it
-// or only the user agent's style sheets may use it. A single colon before
-// one of the four legacy pseudo-elements makes a pseudo-element.
+// Blink's CSSSelector::UpdatePseudoType(): the type of `name`, and kUnknown
+// where the kind of selector does not fit it or only the user agent's style
+// sheets may use it and this is none. A single colon before one of the four
+// legacy pseudo-elements makes a pseudo-element.
 void UpdatePseudoType(CssSimpleSelector& selector,
                       std::u16string_view name,
                       bool has_arguments,
+                      bool ua_sheet,
                       const CssSelectorFeatures& features) {
   selector.name = base::ToLowerASCII(name);
   selector.pseudo_type =
@@ -472,9 +491,12 @@ void UpdatePseudoType(CssSimpleSelector& selector,
         selector.pseudo_type = Pseudo::kUnknown;
       }
       return;
-    // Only the user agent's style sheets use these.
     case Pseudo::kOverscrollAreaParent:
     case Pseudo::kBlinkInternalElement:
+      if (!is_element || !ua_sheet) {
+        selector.pseudo_type = Pseudo::kUnknown;
+      }
+      return;
     case Pseudo::kHasDatalist:
     case Pseudo::kHasOpenMenuitem:
     case Pseudo::kHostHasNonAutoAppearance:
@@ -485,6 +507,10 @@ void UpdatePseudoType(CssSimpleSelector& selector,
     case Pseudo::kSpatialNavigationFocus:
     case Pseudo::kVideoPersistent:
     case Pseudo::kVideoPersistentAncestor:
+      if (is_element || !ua_sheet) {
+        selector.pseudo_type = Pseudo::kUnknown;
+      }
+      return;
     // Only @page uses these.
     case Pseudo::kFirstPage:
     case Pseudo::kLeftPage:
@@ -853,11 +879,18 @@ bool IsScrollButtonDirection(std::u16string_view ident) {
   return false;
 }
 
-bool HasPseudoElementForRightmostCompound(const CssCompoundSelector& compound) {
-  return std::any_of(compound.simples.begin(), compound.simples.end(),
-                     [](const CssSimpleSelector& simple) {
-                       return simple.match == Match::kPseudoElement;
-                     });
+// Blink's ExtractCompoundFlags(): whether `compound` holds a pseudo-element,
+// which no compound may follow. The style sheets of media controls have some
+// follow one, such as
+// video::-webkit-media-text-track-region-container.scrolling.
+bool HasPseudoElementForRightmostCompound(const CssCompoundSelector& compound,
+                                          bool ua_sheet) {
+  return std::ranges::any_of(
+      compound.simples, [ua_sheet](const CssSimpleSelector& simple) {
+        return simple.match == Match::kPseudoElement &&
+               !(ua_sheet &&
+                 simple.pseudo_type == Pseudo::kWebKitCustomElement);
+      });
 }
 
 CssRelation ToRelative(CssRelation relation) {
@@ -951,17 +984,64 @@ bool ContainsUnknownWebkitPseudoElement(const CssComplexSelector& complex) {
 
 class Parser {
  public:
-  explicit Parser(const CssSelectorParserContext& context)
-      : context_(context), features_(context_.features) {}
+  Parser(const CssSelectorParserContext& context,
+         scoped_refptr<const CssSelectorList> parent)
+      : context_(context),
+        features_(context.features),
+        parent_(std::move(parent)) {}
 
   // Blink's CSSSelectorParser::ParseSelector().
-  std::unique_ptr<CssSelectorList> ParseSelector(CssTokenStream& stream) {
+  scoped_refptr<CssSelectorList> ParseSelector(CssTokenStream& stream,
+                                               CssNestingType nesting_type) {
     stream.ConsumeWhitespace();
-    std::unique_ptr<CssSelectorList> list = ConsumeComplexSelectorList(stream);
+    scoped_refptr<CssSelectorList> list =
+        ConsumeComplexSelectorList(stream, nesting_type);
     if (!list || !stream.AtEnd()) {
       return nullptr;
     }
     return list;
+  }
+
+  // Blink's CSSSelectorParser::ConsumeSelector().
+  scoped_refptr<CssSelectorList> ConsumeSelector(
+      CssTokenStream& stream,
+      CssNestingType nesting_type,
+      bool semicolon_aborts_nested_selector) {
+    stream.ConsumeWhitespace();
+    auto list = base::MakeRefCounted<CssSelectorList>();
+    const bool semicolon_aborts = semicolon_aborts_nested_selector &&
+                                  nesting_type != CssNestingType::kNone;
+    while (true) {
+      std::optional<CssComplexSelector> complex =
+          ConsumeComplexSelector(stream, nesting_type);
+      if (!complex || failed_parsing_ || !AtEndOfComplexSelector(stream)) {
+        if (semicolon_aborts) {
+          stream.SkipUntilPeekedTypeIs<CssTokenType::kLeftBrace,
+                                       CssTokenType::kComma,
+                                       CssTokenType::kSemicolon>();
+        } else {
+          stream.SkipUntilPeekedTypeIs<CssTokenType::kLeftBrace,
+                                       CssTokenType::kComma>();
+        }
+        return nullptr;
+      }
+      list->complexes.push_back(std::move(*complex));
+      if (stream.AtEnd() || stream.Peek().type == CssTokenType::kLeftBrace) {
+        return list;
+      }
+      stream.ConsumeIncludingWhitespace();  // The comma.
+    }
+  }
+
+  // Blink's CSSSelectorParser::ParseScopeBoundary().
+  scoped_refptr<CssSelectorList> ConsumeScopeBoundary(
+      CssTokenStream& stream,
+      CssNestingType nesting_type) {
+    const DisallowPseudoElementsScope disallow(*this);
+    scoped_refptr<CssSelectorList> list =
+        ConsumeSelector(stream, nesting_type,
+                        /*semicolon_aborts_nested_selector=*/false);
+    return stream.AtEnd() ? list : nullptr;
   }
 
   // Blink's CSSSelectorParser::SupportsComplexSelector().
@@ -969,7 +1049,7 @@ class Parser {
     stream.ConsumeWhitespace();
     in_supports_parsing_ = true;
     const std::optional<CssComplexSelector> complex =
-        ConsumeComplexSelector(stream);
+        ConsumeComplexSelector(stream, CssNestingType::kNone);
     return complex && !failed_parsing_ && stream.AtEnd() &&
            !ContainsUnknownWebkitPseudoElement(*complex);
   }
@@ -986,17 +1066,20 @@ class Parser {
   };
 
   // Null, or a list of one complex selector or more.
-  std::unique_ptr<CssSelectorList> ConsumeComplexSelectorList(
-      CssTokenStream& stream) {
-    auto list = std::make_unique<CssSelectorList>();
-    std::optional<CssComplexSelector> complex = ConsumeComplexSelector(stream);
+  scoped_refptr<CssSelectorList> ConsumeComplexSelectorList(
+      CssTokenStream& stream,
+      CssNestingType nesting_type = CssNestingType::kNone) {
+    auto list = base::MakeRefCounted<CssSelectorList>();
+    std::optional<CssComplexSelector> complex =
+        ConsumeComplexSelector(stream, nesting_type);
     if (!complex) {
       return nullptr;
     }
     list->complexes.push_back(std::move(*complex));
     while (!stream.AtEnd() && stream.Peek().type == CssTokenType::kComma) {
-      stream.ConsumeIncludingWhitespace();
-      complex = ConsumeComplexSelector(stream);
+      stream.Consume();
+      stream.ConsumeWhitespace();
+      complex = ConsumeComplexSelector(stream, nesting_type);
       if (!complex) {
         return nullptr;
       }
@@ -1009,9 +1092,9 @@ class Parser {
   }
 
   // Null, or a list of compounds, as ::slotted() and :host() take.
-  std::unique_ptr<CssSelectorList> ConsumeCompoundSelectorList(
+  scoped_refptr<CssSelectorList> ConsumeCompoundSelectorList(
       CssTokenStream& stream) {
-    auto list = std::make_unique<CssSelectorList>();
+    auto list = base::MakeRefCounted<CssSelectorList>();
     while (true) {
       std::optional<CssCompoundSelector> compound =
           ConsumeCompoundSelector(stream);
@@ -1025,7 +1108,8 @@ class Parser {
       if (stream.AtEnd() || stream.Peek().type != CssTokenType::kComma) {
         break;
       }
-      stream.ConsumeIncludingWhitespace();
+      stream.Consume();
+      stream.ConsumeWhitespace();
     }
     if (failed_parsing_) {
       return nullptr;
@@ -1033,7 +1117,7 @@ class Parser {
     return list;
   }
 
-  std::unique_ptr<CssSelectorList> ConsumeNestedSelectorList(
+  scoped_refptr<CssSelectorList> ConsumeNestedSelectorList(
       CssTokenStream& stream) {
     if (inside_compound_pseudo_) {
       return ConsumeCompoundSelectorList(stream);
@@ -1042,8 +1126,10 @@ class Parser {
   }
 
   // A list that drops the selectors that do not parse, as :is() and
-  // :where() take, which may then be empty.
-  std::unique_ptr<CssSelectorList> ConsumeForgivingNestedSelectorList(
+  // :where() take, which may then be empty. One with a nesting selector or
+  // :scope in it stays as a placeholder, so that the rule still refers to its
+  // parent and serializes with it.
+  scoped_refptr<CssSelectorList> ConsumeForgivingNestedSelectorList(
       CssTokenStream& stream) {
     if (inside_compound_pseudo_) {
       return ConsumeForgivingCompoundSelectorList(stream);
@@ -1051,38 +1137,108 @@ class Parser {
     if (in_supports_parsing_) {
       return ConsumeComplexSelectorList(stream);
     }
-    auto list = std::make_unique<CssSelectorList>();
+    auto list = base::MakeRefCounted<CssSelectorList>();
+    // Whether the list is empty or ends in a comma.
+    bool has_trailing_empty_argument = true;
     while (!stream.AtEnd()) {
       base::AutoReset<bool> reset_failure(&failed_parsing_, false);
       const CssTokenStream::State state = stream.Save();
       std::optional<CssComplexSelector> complex =
-          ConsumeComplexSelector(stream);
-      if (!complex || failed_parsing_ || !AtEndOfComplexSelector(stream)) {
-        complex.reset();
-        stream.Restore(state);
-        // Blink's AddPlaceholderSelectorIfNeeded() goes to the end of the
-        // argument; the placeholder it may keep never matches.
-        stream.SkipUntilPeekedTypeIs<CssTokenType::kComma>();
-      }
-      if (complex) {
+          ConsumeComplexSelector(stream, CssNestingType::kNone);
+      if (complex && !failed_parsing_ && AtEndOfComplexSelector(stream)) {
         list->complexes.push_back(std::move(*complex));
+      } else {
+        stream.EnsureLookAhead();
+        stream.Restore(state);
+        AddPlaceholderSelectorIfNeeded(stream, *list);
       }
       if (stream.Peek().type != CssTokenType::kComma) {
+        has_trailing_empty_argument = false;
         break;
       }
-      stream.ConsumeIncludingWhitespace();
+      stream.Consume();
+      stream.ConsumeWhitespace();
+    }
+    if (has_trailing_empty_argument) {
+      AddInvalidSelector(u"", *list);
     }
     return list;
   }
 
-  std::unique_ptr<CssSelectorList> ConsumeForgivingCompoundSelectorList(
+  // Consumes up to the next comma of this level or the end of the block, and
+  // says what the tokens nest in.
+  static CssNestingType ConsumeUntilCommaAndFindNestingType(
+      CssTokenStream& stream) {
+    CssNestingType nesting_type = CssNestingType::kNone;
+    bool after_colon = false;
+    while (!stream.AtEnd()) {
+      const CssToken& token = stream.Peek();
+      if (token.block_type == CssBlockType::kBlockStart) {
+        CssTokenStream::BlockGuard guard(stream);
+        while (!stream.AtEnd()) {
+          nesting_type = std::max(nesting_type,
+                                  ConsumeUntilCommaAndFindNestingType(stream));
+          if (!stream.AtEnd()) {
+            stream.Consume();  // The comma.
+          }
+        }
+        continue;
+      }
+      if (token.type == CssTokenType::kComma) {
+        break;
+      }
+      if (IsDelimiter(token, '&')) {
+        nesting_type = std::max(nesting_type, CssNestingType::kNesting);
+      }
+      if (after_colon && token.type == CssTokenType::kIdent &&
+          EqualsIgnoringASCIICase(token.value, "scope")) {
+        // Also after &, as in Blink.
+        nesting_type = CssNestingType::kScope;
+      }
+      after_colon = token.type == CssTokenType::kColon;
+      stream.Consume();
+    }
+    return nesting_type;
+  }
+
+  // Goes to the end of an argument that does not parse, and keeps its text if
+  // it refers to a parent.
+  NOINLINE void AddPlaceholderSelectorIfNeeded(CssTokenStream& stream,
+                                               CssSelectorList& list) const {
+    const size_t start = stream.LookAheadOffset();
+    const CssNestingType nesting_type =
+        ConsumeUntilCommaAndFindNestingType(stream);
+    stream.EnsureLookAhead();
+    const std::u16string_view text =
+        stream.StringRangeAt(start, stream.LookAheadOffset() - start);
+    if (nesting_type != CssNestingType::kNone) {
+      list.complexes.emplace_back(CssSimpleSelector::Unparsed(
+          nesting_type, std::u16string(StripWhitespace(text))));
+    } else {
+      AddInvalidSelector(text, list);
+    }
+  }
+
+  // Keeps an argument that does not parse, for its text alone, where Chrome's
+  // experimental SerializeInvalidSelectorsInForgivingSelectorList has it.
+  NOINLINE void AddInvalidSelector(std::u16string_view text,
+                                   CssSelectorList& list) const {
+    if (features_->serialize_invalid_selectors) {
+      list.complexes.emplace_back(CssSimpleSelector::Unparsed(
+          CssNestingType::kNone, std::u16string(StripWhitespace(text))));
+    }
+  }
+
+  scoped_refptr<CssSelectorList> ConsumeForgivingCompoundSelectorList(
       CssTokenStream& stream) {
     if (in_supports_parsing_) {
       return ConsumeCompoundSelectorList(stream);
     }
-    auto list = std::make_unique<CssSelectorList>();
+    auto list = base::MakeRefCounted<CssSelectorList>();
+    bool has_trailing_empty_argument = true;
     while (!stream.AtEnd()) {
       base::AutoReset<bool> reset_failure(&failed_parsing_, false);
+      const size_t start = stream.LookAheadOffset();
       std::optional<CssCompoundSelector> compound =
           ConsumeCompoundSelector(stream);
       stream.ConsumeWhitespace();
@@ -1092,30 +1248,40 @@ class Parser {
       if (failed_parsing_ ||
           (!stream.AtEnd() && stream.Peek().type != CssTokenType::kComma)) {
         stream.SkipUntilPeekedTypeIs<CssTokenType::kComma>();
+        stream.EnsureLookAhead();
+        AddInvalidSelector(
+            stream.StringRangeAt(start, stream.LookAheadOffset() - start),
+            *list);
       } else {
         CssComplexSelector complex;
         complex.compounds.push_back(std::move(*compound));
         list->complexes.push_back(std::move(complex));
       }
       if (stream.AtEnd()) {
+        has_trailing_empty_argument = false;
         break;
       }
-      stream.ConsumeIncludingWhitespace();
+      stream.Consume();
+      stream.ConsumeWhitespace();
+    }
+    if (has_trailing_empty_argument) {
+      AddInvalidSelector(u"", *list);
     }
     return list;
   }
 
   // The relative selectors of :has().
-  std::unique_ptr<CssSelectorList> ConsumeRelativeSelectorList(
+  scoped_refptr<CssSelectorList> ConsumeRelativeSelectorList(
       CssTokenStream& stream) {
-    auto list = std::make_unique<CssSelectorList>();
+    auto list = base::MakeRefCounted<CssSelectorList>();
     std::optional<CssComplexSelector> complex = ConsumeRelativeSelector(stream);
     if (!complex) {
       return nullptr;
     }
     list->complexes.push_back(std::move(*complex));
     while (!stream.AtEnd() && stream.Peek().type == CssTokenType::kComma) {
-      stream.ConsumeIncludingWhitespace();
+      stream.Consume();
+      stream.ConsumeWhitespace();
       complex = ConsumeRelativeSelector(stream);
       if (!complex) {
         return nullptr;
@@ -1141,6 +1307,7 @@ class Parser {
     CssSimpleSelector anchor_selector(Match::kPseudoClass);
     anchor_selector.pseudo_type = Pseudo::kRelativeAnchor;
     anchor_selector.name = u"-internal-relative-anchor";
+    anchor_selector.is_implicit = true;
     anchor.simples.push_back(std::move(anchor_selector));
     complex.compounds.push_back(std::move(anchor));
     CssRelation relation = ToRelative(ConsumeCombinator(stream));
@@ -1158,8 +1325,41 @@ class Parser {
            token.type == CssTokenType::kComma;
   }
 
+  // Blink's CreateImplicitAnchor(): what a nested selector that names no
+  // parent is relative to.
+  CssSimpleSelector CreateImplicitAnchor(CssNestingType nesting_type) const {
+    if (nesting_type == CssNestingType::kNesting) {
+      return CssSimpleSelector::Nesting(parent_, /*is_implicit=*/true);
+    }
+    CHECK(nesting_type == CssNestingType::kScope);
+    CssSimpleSelector scope(Match::kPseudoClass);
+    scope.pseudo_type = Pseudo::kScope;
+    scope.name = u"scope";
+    scope.is_implicit = true;
+    return scope;
+  }
+
+  // A nested selector that starts with a combinator, such as "> .a" for
+  // "& > .a".
+  NOINLINE std::optional<CssComplexSelector> ConsumeNestedRelativeSelector(
+      CssTokenStream& stream,
+      CssNestingType nesting_type) {
+    CssComplexSelector complex(CreateImplicitAnchor(nesting_type));
+    const CssRelation relation = ConsumeCombinator(stream);
+    if (!ConsumePartialComplexSelector(stream, relation,
+                                       /*previous_has_pseudo_element=*/false,
+                                       complex)) {
+      return std::nullopt;
+    }
+    return complex;
+  }
+
   std::optional<CssComplexSelector> ConsumeComplexSelector(
-      CssTokenStream& stream) {
+      CssTokenStream& stream,
+      CssNestingType nesting_type) {
+    if (nesting_type != CssNestingType::kNone && PeekIsCombinator(stream)) {
+      return ConsumeNestedRelativeSelector(stream, nesting_type);
+    }
     std::optional<CssCompoundSelector> compound =
         ConsumeCompoundSelector(stream);
     if (!compound) {
@@ -1167,7 +1367,7 @@ class Parser {
     }
     CssComplexSelector complex;
     const bool has_pseudo_element =
-        HasPseudoElementForRightmostCompound(*compound);
+        HasPseudoElementForRightmostCompound(*compound, context_->ua_sheet);
     complex.compounds.push_back(std::move(*compound));
     CssRelation relation = ConsumeCombinator(stream);
     if (relation != CssRelation::kNone &&
@@ -1175,7 +1375,21 @@ class Parser {
                                        complex)) {
       return std::nullopt;
     }
+    // A nested selector without & is relative to it as a descendant, and one
+    // of @scope without & or :scope to :scope.
+    if (nesting_type != CssNestingType::kNone &&
+        complex.NestingType() < nesting_type) {
+      PrependImplicitAnchor(nesting_type, complex);
+    }
     return complex;
+  }
+
+  NOINLINE void PrependImplicitAnchor(CssNestingType nesting_type,
+                                      CssComplexSelector& complex) const {
+    CssCompoundSelector anchor;
+    anchor.simples.push_back(CreateImplicitAnchor(nesting_type));
+    complex.compounds.front().relation = CssRelation::kDescendant;
+    complex.compounds.insert(complex.compounds.begin(), std::move(anchor));
   }
 
   bool ConsumePartialComplexSelector(CssTokenStream& stream,
@@ -1196,10 +1410,17 @@ class Parser {
         return false;
       }
       previous_has_pseudo_element =
-          HasPseudoElementForRightmostCompound(*compound);
+          HasPseudoElementForRightmostCompound(*compound, context_->ua_sheet);
       complex.compounds.push_back(std::move(*compound));
     } while ((relation = ConsumeCombinator(stream)) != CssRelation::kNone);
     return true;
+  }
+
+  static bool PeekIsCombinator(CssTokenStream& stream) {
+    stream.ConsumeWhitespace();
+    const CssToken& token = stream.Peek();
+    return IsDelimiter(token, '+') || IsDelimiter(token, '~') ||
+           IsDelimiter(token, '>');
   }
 
   // Blink's ConsumeCombinator(): kNone where Blink gives kSubSelector.
@@ -1231,18 +1452,108 @@ class Parser {
     return relation;
   }
 
-  // The namespace that `prefix` names: none for no prefix, as there is no
-  // default namespace, and null for a prefix that no @namespace rule
-  // declares, which is every prefix but "*" and the empty one.
-  static std::optional<Namespace> DetermineNamespace(
-      const std::optional<std::u16string>& prefix) {
-    if (!prefix || *prefix == u"*") {
-      return Namespace::kAny;
+  // What a prefix names, with the URI for kUri alone.
+  struct ResolvedNamespace {
+    explicit ResolvedNamespace(Namespace name_space) : name_space(name_space) {}
+    // A rule can give "*" for any namespace, and an empty URI for none.
+    explicit ResolvedNamespace(const CssNamespaceUri& declared)
+        : name_space(declared->data == u"*"   ? Namespace::kAny
+                     : declared->data.empty() ? Namespace::kNone
+                                              : Namespace::kUri) {
+      if (name_space == Namespace::kUri) {
+        uri = declared;
+      }
+    }
+
+    bool operator==(const ResolvedNamespace& other) const {
+      return name_space == other.name_space &&
+             (uri == other.uri ||
+              (uri && other.uri && uri->data == other.uri->data));
+    }
+
+    Namespace name_space;
+    CssNamespaceUri uri;
+  };
+
+  // Any namespace, without a @namespace rule for it.
+  ResolvedNamespace DefaultNamespace() const {
+    if (!context_->namespaces || ignore_default_namespace_ ||
+        !context_->namespaces->DefaultNamespace()) {
+      return ResolvedNamespace(Namespace::kAny);
+    }
+    return ResolvedNamespace(context_->namespaces->DefaultNamespace());
+  }
+
+  // What `prefix` names, or nullopt for a prefix that no @namespace rule
+  // declares.
+  std::optional<ResolvedNamespace> DetermineNamespace(
+      const std::optional<std::u16string>& prefix) const {
+    if (!prefix) {
+      return DefaultNamespace();
     }
     if (prefix->empty()) {
-      return Namespace::kNone;
+      return ResolvedNamespace(Namespace::kNone);
     }
-    return std::nullopt;
+    if (*prefix == u"*") {
+      return ResolvedNamespace(Namespace::kAny);
+    }
+    const CssNamespaceUri uri =
+        context_->namespaces ? context_->namespaces->UriFromPrefix(*prefix)
+                             : nullptr;
+    if (!uri) {
+      return std::nullopt;
+    }
+    return ResolvedNamespace(uri);
+  }
+
+  static void SetNamespace(CssSimpleSelector& selector,
+                           std::optional<std::u16string> prefix,
+                           ResolvedNamespace resolved) {
+    selector.namespace_prefix = std::move(prefix);
+    selector.name_space = resolved.name_space;
+    selector.namespace_uri = std::move(resolved.uri);
+  }
+
+  // Blink's PrependTypeSelectorIfNeeded(): puts the type selector before the
+  // other selectors of `compound`, if there is any, and "*" of the default
+  // namespace if there is none. "*" of any namespace stays out, but alone and
+  // before :host, which never matches with it.
+  NOINLINE void PrependTypeSelectorIfNeeded(
+      std::optional<std::u16string> namespace_prefix,
+      bool has_q_name,
+      std::u16string element_name,
+      CssCompoundSelector& compound) {
+    if (!has_q_name && DefaultNamespace().name_space == Namespace::kAny) {
+      // Blink puts "*" before a pseudo-element such as ::part() here, for the
+      // combinator that it has between the two.
+      return;
+    }
+    std::optional<ResolvedNamespace> resolved =
+        DetermineNamespace(namespace_prefix);
+    if (!resolved) {
+      failed_parsing_ = true;
+      return;
+    }
+    if (*resolved == DefaultNamespace()) {
+      namespace_prefix.reset();
+    }
+    const bool is_universal = !namespace_prefix && element_name.empty();
+    bool is_implicit = false;
+    if (!compound.simples.empty()) {
+      const bool is_host = compound.simples.front().IsHostPseudoClass();
+      if (is_host && !has_q_name) {
+        return;
+      }
+      if (is_universal && resolved->name_space == Namespace::kAny && !is_host) {
+        return;
+      }
+      is_implicit = is_universal && !is_host;
+    }
+    CssSimpleSelector tag(Match::kTag);
+    tag.name = std::move(element_name);
+    tag.is_implicit = is_implicit;
+    SetNamespace(tag, std::move(namespace_prefix), *std::move(resolved));
+    compound.simples.insert(compound.simples.begin(), std::move(tag));
   }
 
   std::optional<CssCompoundSelector> ConsumeCompoundSelector(
@@ -1252,7 +1563,7 @@ class Parser {
     std::u16string element_name;
     std::optional<std::u16string> namespace_prefix;
     const bool has_q_name = ConsumeName(stream, element_name, namespace_prefix);
-    if (context_.html_document) {
+    if (context_->html_document) {
       element_name = base::ToLowerASCII(element_name);
     }
     // A type selector may not follow a pseudo-element, as in
@@ -1271,30 +1582,29 @@ class Parser {
     if (compound.simples.empty() && !has_q_name) {
       return std::nullopt;
     }
-    if (has_q_name) {
-      const std::optional<Namespace> name_space =
-          DetermineNamespace(namespace_prefix);
-      if (!name_space) {
-        failed_parsing_ = true;
-        if (compound.simples.empty()) {
-          return std::nullopt;
-        }
-        return compound;
-      }
-      // "*" in any namespace matches every element, and Blink leaves it
-      // out.
-      if (element_name != u"*" || *name_space != Namespace::kAny) {
-        CssSimpleSelector tag(Match::kTag);
-        tag.name = std::move(element_name);
-        tag.name_space = *name_space;
-        compound.simples.insert(compound.simples.begin(), std::move(tag));
-      } else if (compound.simples.empty()) {
-        CssSimpleSelector tag(Match::kTag);
-        tag.name = u"*";
-        compound.simples.push_back(std::move(tag));
-      }
+    // The default namespace does not count in an argument of :is() and the
+    // like for a compound that is the selector's subject and names no type:
+    // https://drafts.csswg.org/selectors/#matches
+    base::AutoReset<bool> ignore_namespace(
+        &ignore_default_namespace_,
+        ignore_default_namespace_ ||
+            (resist_default_namespace_ && !has_q_name &&
+             AtEndIgnoringWhitespace(stream)));
+    PrependTypeSelectorIfNeeded(std::move(namespace_prefix), has_q_name,
+                                std::move(element_name), compound);
+    if (compound.simples.empty()) {
+      return std::nullopt;
     }
     return compound;
+  }
+
+  static bool AtEndIgnoringWhitespace(CssTokenStream& stream) {
+    stream.EnsureLookAhead();
+    const CssTokenStream::State state = stream.Save();
+    stream.ConsumeWhitespace();
+    const bool at_end = stream.AtEnd();
+    stream.Restore(state);
+    return at_end;
   }
 
   bool ConsumeSimpleSelector(CssTokenStream& stream,
@@ -1311,36 +1621,37 @@ class Parser {
       ok = ConsumePseudo(stream, simples);
     } else if (IsDelimiter(token, '&')) {
       stream.Consume();
-      CssSimpleSelector parent(Match::kPseudoClass);
-      parent.pseudo_type = Pseudo::kParent;
-      simples.push_back(std::move(parent));
+      simples.push_back(
+          CssSimpleSelector::Nesting(parent_, /*is_implicit=*/false));
       ok = true;
     } else {
       return false;
     }
-    if (!ok || !IsSimpleSelectorValidAfterPseudoElement(
-                   simples.back(), restricting_pseudo_element_, *features_)) {
+    if (!ok || (!context_->ua_sheet &&
+                !IsSimpleSelectorValidAfterPseudoElement(
+                    simples.back(), restricting_pseudo_element_, *features_))) {
       failed_parsing_ = true;
       return false;
     }
     return true;
   }
 
-  // A type selector's or an attribute's name, with its namespace prefix if
-  // it has one. Returns false, with nothing consumed after a "|" that no
-  // name follows, if there is none.
+  // A type selector's or an attribute's name, empty for "*", with its namespace
+  // prefix if it has one. Returns false, with nothing consumed after a "|" that
+  // no name follows, if there is none.
   static bool ConsumeName(CssTokenStream& stream,
                           std::u16string& name,
                           std::optional<std::u16string>& namespace_prefix) {
     name.clear();
     namespace_prefix.reset();
+    bool is_any = false;
     const CssToken& first = stream.Peek();
     if (first.type == CssTokenType::kIdent) {
       name = first.value;
       stream.Consume();
     } else if (IsDelimiter(first, '*')) {
-      name = u"*";
       stream.Consume();
+      is_any = true;
     } else if (IsDelimiter(first, '|')) {
       // An empty prefix, which the "|" below ends.
     } else {
@@ -1351,14 +1662,14 @@ class Parser {
     }
     const CssTokenStream::State state = stream.Save();
     stream.Consume();
-    namespace_prefix = name;
+    namespace_prefix = is_any ? u"*" : name;
     const CssToken& next = stream.Peek();
     if (next.type == CssTokenType::kIdent) {
       name = next.value;
       stream.Consume();
     } else if (IsDelimiter(next, '*')) {
       stream.Consume();
-      name = u"*";
+      name.clear();
     } else {
       name.clear();
       namespace_prefix.reset();
@@ -1368,37 +1679,44 @@ class Parser {
     return true;
   }
 
-  bool ConsumeId(CssTokenStream& stream,
-                 std::vector<CssSimpleSelector>& simples) {
+  // A name matches in any case in quirks mode, and serializes as written.
+  void SetIdOrClassName(CssSimpleSelector& selector,
+                        std::u16string name) const {
+    if (context_->quirks_mode) {
+      selector.name = base::ToLowerASCII(name);
+      if (selector.name != name) {
+        selector.value = std::move(name);
+      }
+    } else {
+      selector.name = std::move(name);
+    }
+  }
+
+  NOINLINE bool ConsumeId(CssTokenStream& stream,
+                          std::vector<CssSimpleSelector>& simples) {
     if (stream.Peek().hash_type != CssHashType::kId) {
       return false;
     }
     CssSimpleSelector selector(Match::kId);
-    selector.name = stream.Consume().value;
-    if (context_.quirks_mode) {
-      selector.name = base::ToLowerASCII(selector.name);
-    }
+    SetIdOrClassName(selector, stream.Consume().value);
     simples.push_back(std::move(selector));
     return true;
   }
 
-  bool ConsumeClass(CssTokenStream& stream,
-                    std::vector<CssSimpleSelector>& simples) {
+  NOINLINE bool ConsumeClass(CssTokenStream& stream,
+                             std::vector<CssSimpleSelector>& simples) {
     stream.Consume();
     if (stream.Peek().type != CssTokenType::kIdent) {
       return false;
     }
     CssSimpleSelector selector(Match::kClass);
-    selector.name = stream.Consume().value;
-    if (context_.quirks_mode) {
-      selector.name = base::ToLowerASCII(selector.name);
-    }
+    SetIdOrClassName(selector, stream.Consume().value);
     simples.push_back(std::move(selector));
     return true;
   }
 
-  bool ConsumeAttribute(CssTokenStream& stream,
-                        std::vector<CssSimpleSelector>& simples) {
+  NOINLINE bool ConsumeAttribute(CssTokenStream& stream,
+                                 std::vector<CssSimpleSelector>& simples) {
     CssTokenStream::BlockGuard guard(stream);
     stream.ConsumeWhitespace();
     std::u16string attribute_name;
@@ -1406,23 +1724,26 @@ class Parser {
     if (!ConsumeName(stream, attribute_name, namespace_prefix)) {
       return false;
     }
-    if (attribute_name == u"*") {
+    if (attribute_name.empty()) {
       return false;
     }
     stream.ConsumeWhitespace();
-    if (context_.html_document) {
+    if (context_->html_document) {
       attribute_name = base::ToLowerASCII(attribute_name);
     }
-    if (!DetermineNamespace(namespace_prefix)) {
+    std::optional<ResolvedNamespace> resolved =
+        DetermineNamespace(namespace_prefix);
+    if (!resolved) {
       return false;
     }
     CssSimpleSelector selector(Match::kAttributeSet);
     selector.name = std::move(attribute_name);
-    // An attribute selector without a prefix matches attributes in no
-    // namespace.
-    selector.name_space = namespace_prefix && *namespace_prefix == u"*"
-                              ? Namespace::kAny
-                              : Namespace::kNone;
+    // Without a prefix it matches attributes in no namespace, whatever the
+    // default one is.
+    const bool has_prefix = namespace_prefix.has_value();
+    SetNamespace(selector, std::move(namespace_prefix),
+                 has_prefix ? *std::move(resolved)
+                            : ResolvedNamespace(Namespace::kNone));
     if (stream.AtEnd()) {
       simples.push_back(std::move(selector));
       return true;
@@ -1523,6 +1844,16 @@ class Parser {
 
   bool ConsumePseudo(CssTokenStream& stream,
                      std::vector<CssSimpleSelector>& simples) {
+    if (ConsumePseudo(stream, simples.emplace_back(Match::kPseudoClass))) {
+      return true;
+    }
+    simples.pop_back();
+    return false;
+  }
+
+  // Selectors nest in each other through this, and Chrome takes some thousands
+  // of levels, so it and what it calls on the way keep little on the stack.
+  bool ConsumePseudo(CssTokenStream& stream, CssSimpleSelector& selector) {
     stream.Consume();
     int colons = 1;
     if (stream.Peek().type == CssTokenType::kColon) {
@@ -1534,10 +1865,12 @@ class Parser {
         token.type != CssTokenType::kFunction) {
       return false;
     }
-    CssSimpleSelector selector(colons == 1 ? Match::kPseudoClass
-                                           : Match::kPseudoElement);
+    if (colons == 2) {
+      selector.match = Match::kPseudoElement;
+    }
     const bool has_arguments = token.type == CssTokenType::kFunction;
-    UpdatePseudoType(selector, token.value, has_arguments, *features_);
+    UpdatePseudoType(selector, token.value, has_arguments, context_->ua_sheet,
+                     *features_);
     if (selector.match == Match::kPseudoElement && disallow_pseudo_elements_) {
       return false;
     }
@@ -1550,7 +1883,6 @@ class Parser {
       if (selector.pseudo_type == Pseudo::kUnknown) {
         return false;
       }
-      simples.push_back(std::move(selector));
       return true;
     }
 
@@ -1565,6 +1897,7 @@ class Parser {
         // Chrome's stable set lacks CSSLogicalCombinationPseudo, which would
         // let pseudo-elements in.
         DisallowPseudoElementsScope disallow(*this);
+        base::AutoReset<bool> resist(&resist_default_namespace_, true);
         selector.selector_list = ConsumeForgivingNestedSelectorList(stream);
         if (!selector.selector_list || !stream.AtEnd()) {
           return false;
@@ -1577,6 +1910,9 @@ class Parser {
       case Pseudo::kCue: {
         DisallowPseudoElementsScope disallow(*this);
         base::AutoReset<bool> inside_compound(&inside_compound_pseudo_, true);
+        base::AutoReset<bool> ignore_namespace(
+            &ignore_default_namespace_,
+            ignore_default_namespace_ || selector.pseudo_type == Pseudo::kCue);
         selector.selector_list = ConsumeCompoundSelectorList(stream);
         if (!selector.selector_list || !stream.AtEnd()) {
           return false;
@@ -1590,6 +1926,7 @@ class Parser {
       }
       case Pseudo::kHas: {
         DisallowPseudoElementsScope disallow(*this);
+        base::AutoReset<bool> resist(&resist_default_namespace_, true);
         base::AutoReset<bool> inside_has(&is_inside_has_argument_, true);
         selector.selector_list = ConsumeRelativeSelectorList(stream);
         if (!selector.selector_list || !stream.AtEnd()) {
@@ -1599,12 +1936,67 @@ class Parser {
       }
       case Pseudo::kNot: {
         DisallowPseudoElementsScope disallow(*this);
+        base::AutoReset<bool> resist(&resist_default_namespace_, true);
         selector.selector_list = ConsumeNestedSelectorList(stream);
         if (!selector.selector_list || !stream.AtEnd()) {
           return false;
         }
         break;
       }
+      case Pseudo::kSlotted: {
+        DisallowPseudoElementsScope disallow(*this);
+        base::AutoReset<bool> inside_compound(&inside_compound_pseudo_, true);
+        std::optional<CssCompoundSelector> inner =
+            ConsumeCompoundSelector(stream);
+        stream.ConsumeWhitespace();
+        if (!inner || !stream.AtEnd()) {
+          return false;
+        }
+        auto list = base::MakeRefCounted<CssSelectorList>();
+        list->complexes.emplace_back().compounds.push_back(std::move(*inner));
+        selector.selector_list = std::move(list);
+        break;
+      }
+      case Pseudo::kNthChild:
+      case Pseudo::kNthLastChild:
+      case Pseudo::kNthOfType:
+      case Pseudo::kNthLastOfType: {
+        if (!ConsumeANPlusB(stream, selector.nth_a, selector.nth_b)) {
+          return false;
+        }
+        stream.ConsumeWhitespace();
+        if (stream.AtEnd()) {
+          break;
+        }
+        if (selector.pseudo_type != Pseudo::kNthChild &&
+            selector.pseudo_type != Pseudo::kNthLastChild) {
+          return false;
+        }
+        if (stream.Peek().type != CssTokenType::kIdent ||
+            stream.Consume().value != u"of") {
+          return false;
+        }
+        stream.ConsumeWhitespace();
+        selector.selector_list = ConsumeComplexSelectorList(stream);
+        if (!selector.selector_list) {
+          return false;
+        }
+        stream.ConsumeWhitespace();
+        if (!stream.AtEnd()) {
+          return false;
+        }
+        break;
+      }
+      default:
+        return ConsumePlainArguments(stream, selector);
+    }
+    return true;
+  }
+
+  // The arguments that hold no selector.
+  NOINLINE bool ConsumePlainArguments(CssTokenStream& stream,
+                                      CssSimpleSelector& selector) {
+    switch (selector.pseudo_type) {
       case Pseudo::kPicker: {
         const CssToken& ident = stream.Peek();
         if (ident.type != CssTokenType::kIdent ||
@@ -1663,56 +2055,18 @@ class Parser {
           return false;
         }
         break;
-      case Pseudo::kSlotted: {
-        DisallowPseudoElementsScope disallow(*this);
-        base::AutoReset<bool> inside_compound(&inside_compound_pseudo_, true);
-        std::optional<CssCompoundSelector> inner =
-            ConsumeCompoundSelector(stream);
-        stream.ConsumeWhitespace();
-        if (!inner || !stream.AtEnd()) {
-          return false;
-        }
-        selector.selector_list = std::make_unique<CssSelectorList>();
-        CssComplexSelector complex;
-        complex.compounds.push_back(std::move(*inner));
-        selector.selector_list->complexes.push_back(std::move(complex));
-        break;
-      }
       case Pseudo::kLang:
         if (!ConsumeLangArguments(stream, selector)) {
           return false;
         }
         break;
-      case Pseudo::kNthChild:
-      case Pseudo::kNthLastChild:
-      case Pseudo::kNthOfType:
-      case Pseudo::kNthLastOfType: {
-        if (!ConsumeANPlusB(stream, selector.nth_a, selector.nth_b)) {
+      case Pseudo::kOverscrollAreaParent:
+        // What follows the "*" does not count.
+        if (!IsDelimiter(stream.Peek(), '*')) {
           return false;
         }
-        stream.ConsumeWhitespace();
-        if (stream.AtEnd()) {
-          break;
-        }
-        if (selector.pseudo_type != Pseudo::kNthChild &&
-            selector.pseudo_type != Pseudo::kNthLastChild) {
-          return false;
-        }
-        if (stream.Peek().type != CssTokenType::kIdent ||
-            stream.Consume().value != u"of") {
-          return false;
-        }
-        stream.ConsumeWhitespace();
-        selector.selector_list = ConsumeComplexSelectorList(stream);
-        if (!selector.selector_list) {
-          return false;
-        }
-        stream.ConsumeWhitespace();
-        if (!stream.AtEnd()) {
-          return false;
-        }
+        selector.arguments.push_back(u"*");
         break;
-      }
       case Pseudo::kScrollButton: {
         const CssToken& ident = stream.Peek();
         if (ident.type == CssTokenType::kIdent) {
@@ -1736,7 +2090,7 @@ class Parser {
         if (ident.type == CssTokenType::kIdent) {
           selector.arguments.push_back(ident.value);
         } else if (features_->highlight_universal && IsDelimiter(ident, '*')) {
-          selector.arguments.push_back(u"*");
+          selector.arguments.emplace_back();
         } else {
           return false;
         }
@@ -1751,7 +2105,6 @@ class Parser {
         // and a navigation location's parser.
         return false;
     }
-    simples.push_back(std::move(selector));
     return true;
   }
 
@@ -1784,9 +2137,9 @@ class Parser {
   bool ConsumeViewTransitionArguments(CssTokenStream& stream,
                                       CssSimpleSelector& selector) {
     if (IsDelimiter(stream.Peek(), '.')) {
-      selector.arguments.push_back(u"*");
+      selector.arguments.emplace_back();
     } else if (IsDelimiter(stream.Peek(), '*')) {
-      selector.arguments.push_back(u"*");
+      selector.arguments.emplace_back();
       stream.Consume();
     } else if (std::optional<std::u16string> name =
                    ConsumeCustomIdent(stream)) {
@@ -1899,55 +2252,53 @@ class Parser {
     return true;
   }
 
-  const CssSelectorParserContext context_;
+  const raw_ref<const CssSelectorParserContext> context_;
   const raw_ref<const CssSelectorFeatures> features_;
+  // The selectors of the rule that the selector is nested in.
+  const scoped_refptr<const CssSelectorList> parent_;
   bool failed_parsing_ = false;
   bool disallow_pseudo_elements_ = false;
   bool inside_compound_pseudo_ = false;
   bool is_inside_has_argument_ = false;
   bool in_supports_parsing_ = false;
+  bool resist_default_namespace_ = false;
+  bool ignore_default_namespace_ = false;
   Pseudo restricting_pseudo_element_ = Pseudo::kUnknown;
 };
 
 }  // namespace
 
-CssSimpleSelector::CssSimpleSelector(Match match) : match(match) {}
-CssSimpleSelector::CssSimpleSelector(CssSimpleSelector&&) = default;
-CssSimpleSelector& CssSimpleSelector::operator=(CssSimpleSelector&&) = default;
-CssSimpleSelector::~CssSimpleSelector() = default;
-
-CssCompoundSelector::CssCompoundSelector() = default;
-CssCompoundSelector::CssCompoundSelector(CssCompoundSelector&&) = default;
-CssCompoundSelector& CssCompoundSelector::operator=(CssCompoundSelector&&) =
-    default;
-CssCompoundSelector::~CssCompoundSelector() = default;
-
-CssComplexSelector::CssComplexSelector() = default;
-CssComplexSelector::CssComplexSelector(CssComplexSelector&&) = default;
-CssComplexSelector& CssComplexSelector::operator=(CssComplexSelector&&) =
-    default;
-CssComplexSelector::~CssComplexSelector() = default;
-
-bool CssComplexSelector::HasPseudoElement() const {
-  return std::any_of(compounds.begin(), compounds.end(),
-                     HasPseudoElementForRightmostCompound);
+scoped_refptr<CssSelectorList> ParseCssSelectorList(
+    std::u16string_view text,
+    const CssSelectorParserContext& context,
+    CssNestingType nesting_type,
+    scoped_refptr<const CssSelectorList> parent) {
+  CssTokenStream stream(text);
+  return Parser(context, std::move(parent)).ParseSelector(stream, nesting_type);
 }
 
-CssSelectorList::CssSelectorList() = default;
-CssSelectorList::CssSelectorList(CssSelectorList&&) = default;
-CssSelectorList& CssSelectorList::operator=(CssSelectorList&&) = default;
-CssSelectorList::~CssSelectorList() = default;
+scoped_refptr<CssSelectorList> ConsumeCssSelectorList(
+    CssTokenStream& stream,
+    const CssSelectorParserContext& context,
+    CssNestingType nesting_type,
+    scoped_refptr<const CssSelectorList> parent,
+    bool semicolon_aborts_nested_selector) {
+  return Parser(context, std::move(parent))
+      .ConsumeSelector(stream, nesting_type, semicolon_aborts_nested_selector);
+}
 
-std::unique_ptr<CssSelectorList> ParseCssSelectorList(
-    std::u16string_view text,
-    const CssSelectorParserContext& context) {
-  CssTokenStream stream(text);
-  return Parser(context).ParseSelector(stream);
+scoped_refptr<CssSelectorList> ConsumeCssScopeBoundary(
+    CssTokenStream& stream,
+    const CssSelectorParserContext& context,
+    CssNestingType nesting_type,
+    scoped_refptr<const CssSelectorList> parent) {
+  return Parser(context, std::move(parent))
+      .ConsumeScopeBoundary(stream, nesting_type);
 }
 
 bool SupportsComplexSelector(CssTokenStream& stream,
                              const CssSelectorParserContext& context) {
-  return Parser(context).SupportsComplexSelector(stream);
+  return Parser(context, /*parent=*/nullptr).SupportsComplexSelector(stream);
 }
 
 // static
@@ -1955,6 +2306,7 @@ CssSelectorParserContext CssSelectorParserContext::From(
     const CssParserContext& context) {
   return {.html_document = context.IsHtmlDocument(),
           .quirks_mode = IsQuirksModeBehavior(context.mode()),
+          .ua_sheet = IsUaSheetBehavior(context.mode()),
           .features = CssSelectorFeatures::From(context.features())};
 }
 
@@ -2010,6 +2362,8 @@ CssSelectorFeatures CssSelectorFeatures::From(
       features.IsEnabled(RuntimeFeature::kPseudoElementsHoverable);
   result.route_matching = features.IsEnabled(RuntimeFeature::kRouteMatching);
   result.revert_rule = features.IsEnabled(RuntimeFeature::kCSSRevertRule);
+  result.serialize_invalid_selectors = features.IsEnabled(
+      RuntimeFeature::kSerializeInvalidSelectorsInForgivingSelectorList);
   return result;
 }
 

@@ -1,0 +1,1 @@
+not (at-rule(@media) and named-feature(a) and font-format(woff2) and (--a: {b}))

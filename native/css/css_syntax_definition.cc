@@ -1,6 +1,7 @@
 // Copyright 2016 The Chromium Authors
 // Copyright 2018 The Chromium Authors
 // Copyright 2026 The Chromium Authors
+// Copyright 2019 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 
@@ -14,9 +15,11 @@
 #include "base/check.h"
 #include "base/notreached.h"
 #include "base/strings/utf_string_conversions.h"
+#include "mitto/css/css_parser_idioms.h"
 #include "mitto/css/css_parsing_utils.h"
 #include "mitto/css/css_serialization.h"
 #include "mitto/css/css_token.h"
+#include "mitto/css/css_tokenizer_input_stream.h"
 
 namespace mitto {
 
@@ -60,20 +63,24 @@ CssSyntaxRepeat ConsumeSyntaxMultiplier(CssTokenStream& stream) {
 }
 
 // The names match in their own case alone, as in Blink.
+std::optional<CssSyntaxType> TypeFromName(std::u16string_view name) {
+  const auto found =
+      std::ranges::find_if(kTypeNames, [&](const TypeName& type_name) {
+        return std::ranges::equal(name, type_name.name);
+      });
+  return found != kTypeNames.end() ? std::optional(found->type) : std::nullopt;
+}
+
 std::optional<CssSyntaxType> ConsumeTypeName(CssTokenStream& stream) {
   const CssToken& token = stream.Peek();
   if (token.type != CssTokenType::kIdent) {
     return std::nullopt;
   }
-  const auto found =
-      std::ranges::find_if(kTypeNames, [&](const TypeName& type_name) {
-        return std::ranges::equal(token.value, type_name.name);
-      });
-  if (found == kTypeNames.end()) {
-    return std::nullopt;
+  const std::optional<CssSyntaxType> type = TypeFromName(token.value);
+  if (type) {
+    stream.Consume();
   }
-  stream.Consume();
-  return found->type;
+  return type;
 }
 
 // A component without its multiplier. It may leave the stream anywhere where
@@ -116,6 +123,66 @@ std::optional<CssSyntaxComponent> ConsumeSyntaxComponent(
   if (component->type == CssSyntaxType::kTransformList &&
       component->repeat != CssSyntaxRepeat::kNone) {
     return std::nullopt;
+  }
+  return component;
+}
+
+// The type of a syntax string whose "<" is consumed, with its ">".
+std::optional<CssSyntaxType> ConsumeTypeName(CssTokenizerInputStream& input) {
+  size_t length = 0;
+  while (IsNameCodePoint(input.PeekWithoutReplacement(length))) {
+    ++length;
+  }
+  if (input.PeekWithoutReplacement(length) != '>') {
+    return std::nullopt;
+  }
+  const size_t start = input.Offset();
+  input.Advance(length + 1);
+  return TypeFromName(input.Range(start, length));
+}
+
+CssSyntaxRepeat ConsumeSyntaxMultiplier(CssTokenizerInputStream& input) {
+  switch (input.NextInputChar()) {
+    case '+':
+      input.Advance();
+      return CssSyntaxRepeat::kSpaceSeparated;
+    case '#':
+      input.Advance();
+      return CssSyntaxRepeat::kCommaSeparated;
+    default:
+      return CssSyntaxRepeat::kNone;
+  }
+}
+
+// A component of a syntax string, with its multiplier.
+std::optional<CssSyntaxComponent> ConsumeSyntaxComponent(
+    CssTokenizerInputStream& input,
+    const bindings::RuntimeFeatureSet& features) {
+  input.AdvanceUntilNonWhitespace();
+  CssSyntaxComponent component;
+  const char16_t first = input.NextInputChar();
+  input.Advance();
+  if (first == '<') {
+    const std::optional<CssSyntaxType> type = ConsumeTypeName(input);
+    if (!type) {
+      return std::nullopt;
+    }
+    component.type = *type;
+  } else if (!IsNameStartCodePoint(first) && first != '\\') {
+    return std::nullopt;
+  } else if (NextCssCharsAreIdentifier(first, input)) {
+    input.PushBack();
+    component.type = CssSyntaxType::kIdent;
+    component.ident = ConsumeCssName(input);
+    if (css_parsing_utils::IsCssWideKeyword(component.ident, features) ||
+        css_parsing_utils::IsDefaultKeyword(component.ident)) {
+      return std::nullopt;
+    }
+  }
+  // Else it is a backslash that escapes nothing, which Blink's release build
+  // takes as "*".
+  if (component.type != CssSyntaxType::kTransformList) {
+    component.repeat = ConsumeSyntaxMultiplier(input);
   }
   return component;
 }
@@ -163,6 +230,54 @@ std::optional<CssSyntaxDefinition> CssSyntaxDefinition::Consume(
     components.push_back(*std::move(component));
   } while (ConsumeIfDelimiter(stream, '|'));
   return CssSyntaxDefinition(std::move(components));
+}
+
+// static
+std::optional<CssSyntaxDefinition> CssSyntaxDefinition::ConsumeComponent(
+    CssTokenStream& stream,
+    const bindings::RuntimeFeatureSet& features) {
+  stream.EnsureLookAhead();
+  const CssTokenStream::State savepoint = stream.Save();
+  std::optional<CssSyntaxComponent> component =
+      ConsumeSyntaxComponent(stream, features);
+  if (!component) {
+    stream.Restore(savepoint);
+    return std::nullopt;
+  }
+  return CssSyntaxDefinition({*std::move(component)});
+}
+
+// static
+std::optional<CssSyntaxDefinition> CssSyntaxDefinition::FromString(
+    std::u16string_view string,
+    const bindings::RuntimeFeatureSet& features) {
+  CssTokenizerInputStream input(string);
+  input.AdvanceUntilNonWhitespace();
+  if (input.AtEnd()) {
+    return std::nullopt;
+  }
+  if (input.NextInputChar() == '*') {
+    input.Advance();
+    input.AdvanceUntilNonWhitespace();
+    return input.AtEnd() ? std::optional(CreateUniversal()) : std::nullopt;
+  }
+  std::vector<CssSyntaxComponent> components;
+  while (true) {
+    std::optional<CssSyntaxComponent> component =
+        ConsumeSyntaxComponent(input, features);
+    if (!component) {
+      return std::nullopt;
+    }
+    components.push_back(std::move(*component));
+    input.AdvanceUntilNonWhitespace();
+    if (input.AtEnd()) {
+      return CssSyntaxDefinition(std::move(components));
+    }
+    if (input.NextInputChar() != '|') {
+      return std::nullopt;
+    }
+    input.Advance();
+  }
 }
 
 // static

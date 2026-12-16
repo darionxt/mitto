@@ -844,6 +844,29 @@ class Parser {
 
 }  // namespace
 
+// static
+MediaQueryFeatures MediaQueryFeatures::From(
+    const bindings::RuntimeFeatureSet& features) {
+  using bindings::RuntimeFeature;
+  MediaQueryFeatures result;
+  result.forced_colors = features.IsEnabled(RuntimeFeature::kForcedColors);
+  result.inverted_colors = features.IsEnabled(RuntimeFeature::kInvertedColors);
+  result.prefers_reduced_data =
+      features.IsEnabled(RuntimeFeature::kPrefersReducedData);
+  result.video_dynamic_range =
+      features.IsEnabled(RuntimeFeature::kCSSVideoDynamicRangeMediaQueries);
+  result.navigation_controls =
+      features.IsEnabled(RuntimeFeature::kMediaQueryNavigationControls);
+  result.viewport_segments =
+      features.IsEnabled(RuntimeFeature::kViewportSegments);
+  result.device_posture = features.IsEnabled(RuntimeFeature::kDevicePosture);
+  result.additional_windowing_controls = features.IsEnabled(
+      RuntimeFeature::kDesktopPWAsAdditionalWindowingControls);
+  result.scrolled_container_queries =
+      features.IsEnabled(RuntimeFeature::kCSSScrolledContainerQueries);
+  return result;
+}
+
 std::unique_ptr<MediaQuerySet> ParseMediaQuerySet(
     std::u16string_view input,
     const MediaQueryFeatures& features) {
