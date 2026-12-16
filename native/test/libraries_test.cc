@@ -1,3 +1,7 @@
+// Copyright 2019 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // Links the libraries of //mitto/libraries and calls each one, so that every
 // Host's build shows that the source export holds all that their first user
 // needs: they are built before anything in the Page program calls them.
@@ -5,6 +9,8 @@
 //   libraries_test
 //
 // It prints each check that fails, and then exits with an error.
+//
+// Upstream: third_party/blink/renderer/platform/text/emoji_segmentation_category.h
 
 #include <hb-fontations.h>
 #include <hb.h>
@@ -77,17 +83,25 @@ void TestTransforms() {
          "a transform's inverse");
 }
 
-// A face with no tables has a glyph 0 for each letter.
+// A face that has none of its tables gives each letter the glyph 0. HarfBuzz
+// shapes nothing with the one that hb_face_get_empty() gives.
 void TestHarfBuzz() {
-  hb_font_t* const font = hb_font_create(hb_face_get_empty());
+  hb_face_t* const face = hb_face_create_for_tables(
+      [](hb_face_t*, hb_tag_t, void*) -> hb_blob_t* { return nullptr; },
+      nullptr, nullptr);
+  hb_font_t* const font = hb_font_create(face);
   hb_fontations_font_set_funcs(font);
   hb_buffer_t* const buffer = hb_buffer_create();
   hb_buffer_add_utf8(buffer, "ab", -1, 0, -1);
   hb_buffer_guess_segment_properties(buffer);
-  hb_shape(font, buffer, nullptr, 0);
-  Expect(hb_buffer_get_length(buffer) == 2, "HarfBuzz's glyphs of two letters");
+  Expect(hb_shape_full(font, buffer, nullptr, 0, nullptr),
+         "HarfBuzz's shaping");
+  Expect(hb_buffer_get_content_type(buffer) == HB_BUFFER_CONTENT_TYPE_GLYPHS &&
+             hb_buffer_get_length(buffer) == 2,
+         "HarfBuzz's glyphs of two letters");
   hb_buffer_destroy(buffer);
   hb_font_destroy(font);
+  hb_face_destroy(face);
 }
 
 // Neither takes a file that ends after its signature.
