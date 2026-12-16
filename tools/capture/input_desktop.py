@@ -20,9 +20,12 @@ def absolute(pixel: int, size: int) -> int:
 
 
 if sys.platform == "win32":
+    import contextlib
     import ctypes
+    import logging
     import time
     import winreg
+    from collections.abc import Generator
     from ctypes import wintypes
     from types import TracebackType
     from typing import Final, Self
@@ -52,6 +55,19 @@ if sys.platform == "win32":
     ]
     _user32.SendMessageTimeoutW.restype = ctypes.c_ssize_t
     _user32.GetForegroundWindow.restype = wintypes.HWND
+    _user32.GetFocus.restype = wintypes.HWND
+    _user32.SetFocus.argtypes = [wintypes.HWND]
+    _user32.DestroyWindow.argtypes = [wintypes.HWND]
+    _user32.CreateWindowExW.restype = wintypes.HWND
+    _user32.PeekMessageW.argtypes = [
+        ctypes.POINTER(wintypes.MSG),
+        wintypes.HWND,
+        wintypes.UINT,
+        wintypes.UINT,
+        wintypes.UINT,
+    ]
+    _user32.DispatchMessageW.argtypes = [ctypes.POINTER(wintypes.MSG)]
+    _user32.DispatchMessageW.restype = ctypes.c_ssize_t
     _WindowsCallback = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 
     class _MouseInput(ctypes.Structure):
@@ -100,6 +116,10 @@ if sys.platform == "win32":
     _IMC_GETOPENSTATUS: Final = 0x0005
     _SMTO_ABORTIFHUNG: Final = 0x0002
     _SW_RESTORE: Final = 9
+    _PM_REMOVE: Final = 1
+    _KLF_ACTIVATE: Final = 1
+    _WS_POPUP_VISIBLE: Final = 0x90000000
+    _WS_EX_TOOL_TOPMOST: Final = 0x00000088
     _PER_MONITOR_AWARE_V2: Final = -4
     _HIGHEST_PRIORITY: Final = 2
     _US_LAYOUT: Final = 0x04090409
@@ -143,6 +163,52 @@ if sys.platform == "win32":
     def _layout_of(window: int) -> int:
         thread = _user32.GetWindowThreadProcessId(window, None)
         return (_user32.GetKeyboardLayout(thread) or 0) & 0xFFFFFFFF
+
+    def _dispatch() -> None:
+        """Handle the messages of this thread's windows, which no loop of its own does."""
+        message = wintypes.MSG()
+        while _user32.PeekMessageW(ctypes.byref(message), None, 0, 0, _PM_REMOVE):
+            _user32.DispatchMessageW(ctypes.byref(message))
+
+    def _switch(window: int, layout: int, seconds: float) -> bool:
+        """Ask a window to take a layout that the session has, and say whether it took it in that time."""
+        # A layout's handle is as wide as a pointer, with the sign of its 32 bits.
+        _user32.PostMessageW(window, _WM_INPUTLANGCHANGEREQUEST, 0, ctypes.c_int32(layout).value)
+        deadline = time.perf_counter() + seconds
+        while True:
+            _dispatch()
+            if _layout_of(window) == layout:
+                return True
+            if time.perf_counter() > deadline:
+                return False
+            time.sleep(0.01)
+
+    def _bring_to_front(window: int) -> bool:
+        if _user32.GetForegroundWindow() != window:
+            # Alt down and up lets this process move the foreground, and goes to the window in front now.
+            _scan(_ALT_SCAN_CODE, True)
+            _scan(_ALT_SCAN_CODE, False)
+            _user32.ShowWindow(window, _SW_RESTORE)
+            _user32.SetForegroundWindow(window)
+            time.sleep(0.3)
+        return _user32.GetForegroundWindow() == window
+
+    @contextlib.contextmanager
+    def _own_window() -> Generator[tuple[int, bool]]:
+        """A small window of this process in front of the others, and whether it has the keyboard focus."""
+        window = _user32.CreateWindowExW(
+            _WS_EX_TOOL_TOPMOST, "Static", "mitto input", _WS_POPUP_VISIBLE, 0, 0, 160, 40, None, None, None, None
+        )
+        if not window:
+            raise ctypes.WinError(ctypes.get_last_error())
+        try:
+            _bring_to_front(window)
+            _user32.SetFocus(window)
+            _dispatch()
+            yield window, _user32.GetForegroundWindow() == window and _user32.GetFocus() == window
+        finally:
+            _user32.DestroyWindow(window)
+            _dispatch()
 
     def _system_parameter(action: int) -> int:
         value = wintypes.UINT()
@@ -251,14 +317,7 @@ if sys.platform == "win32":
             return next((window for window, text, _ in self.windows_of(process_id) if text.startswith(title)), None)
 
         def foreground(self, window: int) -> bool:
-            if _user32.GetForegroundWindow() != window:
-                # Alt down and up lets this process move the foreground, and goes to the window in front now.
-                _scan(_ALT_SCAN_CODE, True)
-                _scan(_ALT_SCAN_CODE, False)
-                _user32.ShowWindow(window, _SW_RESTORE)
-                _user32.SetForegroundWindow(window)
-                time.sleep(0.3)
-            return _user32.GetForegroundWindow() == window
+            return _bring_to_front(window)
 
         def close(self, process_id: int) -> None:
             for window, _, name in self.windows_of(process_id):
@@ -289,27 +348,36 @@ if sys.platform == "win32":
             return {"layouts": self.layouts(), **{path: _registry_values(path) for path in _LAYOUT_SETTINGS}}
 
         def load_us_layout(self) -> None:
-            """Load the US layout into the session for this process, unless the session has it already."""
+            """Load the US layout, unless the session has it already, and make it the one that windows take.
+
+            Since Windows 8, LoadKeyboardLayout loads a layout for every window, and only for a process whose window has
+            the keyboard focus, so this opens one of its own for as long as it takes. The window in front says first
+            which layout to give back.
+
+            Raises:
+                RuntimeError: The window did not get the focus, so nothing was loaded.
+                OSError: Windows did not load it.
+            """
             had = _US_LAYOUT in self.layouts()
-            handle = _user32.LoadKeyboardLayoutW("00000409", 0)
-            if not handle:
-                raise ctypes.WinError(ctypes.get_last_error())
-            self._us_layout = handle
-            self._loaded = 0 if had else handle
+            front = _user32.GetForegroundWindow()
+            self._earlier_layout = _layout_of(front) if front else 0
+            with _own_window() as (window, focused):
+                if not focused:
+                    raise RuntimeError(
+                        "the driver's own window did not get the keyboard focus, so no layout was loaded"
+                    )
+                logging.info("Before the US layout: %s", self.typing_state(window))
+                handle = _user32.LoadKeyboardLayoutW("00000409", _KLF_ACTIVATE)
+                if not handle:
+                    raise ctypes.WinError(ctypes.get_last_error())
+                self._us_layout = handle
+                self._loaded = 0 if had else handle
+                _switch(window, _US_LAYOUT, 1.0)
+                logging.info("With the US layout: %s", self.typing_state(window))
 
         def use_us_layout(self, window: int, seconds: float = 2.0) -> bool:
             """Switch a window to the US layout, and say whether it took it in that time."""
-            if not self._us_layout:
-                return False
-            if not self._earlier_layout:
-                self._earlier_layout = _layout_of(window)
-            _user32.PostMessageW(window, _WM_INPUTLANGCHANGEREQUEST, 0, self._us_layout)
-            deadline = time.perf_counter() + seconds
-            while _layout_of(window) != _US_LAYOUT:
-                if time.perf_counter() > deadline:
-                    return False
-                time.sleep(0.01)
-            return True
+            return bool(self._us_layout) and _switch(window, _US_LAYOUT, seconds)
 
         def has_us_layout(self, window: int) -> bool:
             return _layout_of(window) == _US_LAYOUT
@@ -325,30 +393,28 @@ if sys.platform == "win32":
             return f"layout {_layout_of(window):08x}, input method {method}"
 
         def unload_us_layout(self) -> None:
-            """Switch back to the earlier layout, if the switch to the US one reached more than Chrome's window, and
-            unload the US layout if this process loaded it.
+            """Give the windows back their earlier layout, if that was not the US one already, and unload the US layout if
+            this process loaded it.
 
-            Chrome's window is closed by now. If the user has each window keep a layout of its own, the switch went with
-            it, and a window in front that has the US layout has it by the user's choice. Otherwise one layout holds for
-            all windows, and the one in front takes it back for them. If that was the US one already, nothing changed.
+            Chrome's window is closed by now. A window of this process takes the earlier layout for the others, as one
+            took the US layout for them. If the user has each window keep a layout of its own, the others never left
+            theirs, and a window in front that has the US layout has it by the user's choice.
 
             Raises:
                 OSError: Windows did not unload it, or the window in front kept it.
             """
-            front = _user32.GetForegroundWindow()
             shared = not _system_parameter(_SPI_GETTHREADLOCALINPUTSETTINGS)
-            switched = self._earlier_layout not in (0, _US_LAYOUT)
-            if switched and shared and front and _layout_of(front) == _US_LAYOUT:
-                _user32.PostMessageW(front, _WM_INPUTLANGCHANGEREQUEST, 0, self._earlier_layout)
-                deadline = time.perf_counter() + 0.5
-                while _layout_of(front) == _US_LAYOUT and time.perf_counter() < deadline:
-                    time.sleep(0.01)
-            else:
-                front = 0
+            switched = shared and self._earlier_layout not in (0, _US_LAYOUT)
+            if switched:
+                with _own_window() as (window, _):
+                    _switch(window, self._earlier_layout, 1.0)
+                    logging.info("With the earlier layout: %s", self.typing_state(window))
+            front = _user32.GetForegroundWindow()
+            if switched and front and _layout_of(front) == _US_LAYOUT:
+                _switch(front, self._earlier_layout, 0.5)
             if self._loaded and not _user32.UnloadKeyboardLayout(self._loaded):
                 raise ctypes.WinError(ctypes.get_last_error())
-            self._us_layout = 0
+            loaded, self._loaded, self._us_layout = self._loaded, 0, 0
             # Unloading takes it from the window too, so this is a layout that the session had before.
-            if front and not self._loaded and _layout_of(front) == _US_LAYOUT:
+            if switched and front and not loaded and _layout_of(front) == _US_LAYOUT:
                 raise OSError("the window in front did not take its earlier layout back")
-            self._loaded = 0
