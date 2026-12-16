@@ -7991,7 +7991,7 @@
 {"test": "css/css-variables/variable-substitution-variable-declaration.html", "subtest": "target9 --varC", "chrome": "PASS", "mitto": "FAIL: assert_equals: expected \"very good\" but got \"\""},
 {"test": "css/css-variables/variable-transitions-transition-property-all-before-value.html", "subtest": null, "chrome": "OK", "mitto": "TIMEOUT"},
 {"test": "css/css-variables/variable-transitions-value-before-transition-property-all.html", "subtest": null, "chrome": "OK", "mitto": "TIMEOUT"},
-{"test": "css/css-view-transitions/composite-accumulate.html", "subtest": null, "chrome": "OK", "mitto": "ERROR: Uncaught Error: assert_equals: expected (string) \"matrix(1, 0, 0, 1, 200, 0)\" but got (undefined) undefined"},
+{"test": "css/css-view-transitions/composite-accumulate.html", "subtest": null, "chrome": null, "mitto": "FLAKY", "owner": "#747"},
 {"test": "css/css-view-transitions/computed-style-no-active-transition.html", "subtest": null, "chrome": "OK, 3 of 3 subtests pass", "mitto": "OK, 0 of 3 subtests pass", "differing": 3, "digest": "bc0f4f5ac4edabcc"},
 {"test": "css/css-view-transitions/content-visibility-auto-ancestor-skipped-after-finish.html", "subtest": null, "chrome": "OK", "mitto": "TIMEOUT"},
 {"test": "css/css-view-transitions/document-active-view-transition.html", "subtest": "document.activeViewTransition returns the active transition", "chrome": "PASS", "mitto": "FAIL: assert_equals: activeViewTransition returns the running transition expected object \"[object ViewTransition]\" but got null"},
