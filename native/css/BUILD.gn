@@ -423,6 +423,7 @@ executable("css_parser_test") {
     "//mitto/test/css/css_font_properties_test.cc",
     "//mitto/test/css/css_if_parser_test.cc",
     "//mitto/test/css/css_image_parsing_test.cc",
+    "//mitto/test/css/css_layout_properties_test.cc",
     "//mitto/test/css/css_math_expression_test.cc",
     "//mitto/test/css/css_paint_properties_test.cc",
     "//mitto/test/css/css_parser_fast_paths_test.cc",
