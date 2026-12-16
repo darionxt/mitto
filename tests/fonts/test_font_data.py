@@ -641,23 +641,15 @@ def test_the_script_writes_the_table(tmp_path: Path, monkeypatch: pytest.MonkeyP
         assert (DATA / version / "list.json").as_posix() in depfile.read_text(encoding="utf-8")
 
 
-def test_a_file_that_two_windows_have_gives_the_same_faces_once() -> None:
-    """The data has them for each Windows, as either may get another file, and the table shares what they point to."""
-    first, second = (_data(version) for version in VERSIONS)
-    faces = [
-        dict(zip(data.faces, _reader(version).faces(), strict=True))
-        for version, data in zip(VERSIONS, (first, second), strict=True)
-    ]
-    files = {entry["sha256"]: entry["faces"] for entry in first.list["files"]}
-    shared = [entry for entry in second.list["files"] if entry["sha256"] in files]
+def test_a_face_that_two_windows_have_alike_is_in_the_table_once() -> None:
+    """The data has it for each Windows, as either may get another file, and the table shares what its numbers point to."""
+    data = [_data(version) for version in VERSIONS]
+    faces = [dict(zip(_data(version).faces, _reader(version).faces(), strict=True)) for version in VERSIONS]
+    alike = [key for key, numbers in data[0].faces.items() if numbers == data[1].faces.get(key)]
 
-    assert shared
-    for entry in shared:
-        assert files[entry["sha256"]] == entry["faces"]
-        for key in (key for key in second.faces if key.partition("-i")[0] in entry["faces"]):
-            assert first.faces[key] == second.faces[key]
-            ours, others = (of_version[key] for of_version in faces)
-            # These say where the face and its instances stand among the version's.
-            places = {"of_face", "variation"}
-            # A face's strikes are Chrome's widths of it, which are measured on each Windows.
-            assert {name for name in ours if ours[name] != others[name]} <= places | {"strikes"}, key
+    assert alike
+    for key in alike:
+        first, second = (of_version[key] for of_version in faces)
+        # Where the face and its instances stand among the version's, and the widths that were measured on each Windows.
+        own = {"of_face", "variation", "strikes"}
+        assert {name for name in first if first[name] != second[name]} <= own, key

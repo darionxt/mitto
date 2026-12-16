@@ -186,7 +186,8 @@ bool MayDifferWith(std::string_view property,
                    double size,
                    std::string_view family,
                    size_t text) {
-  if (family == "Segoe UI Variable Small" && (text == 2 || text == 3)) {
+  if (g_windows == WindowsVersion::k11 && family == "Segoe UI Variable Small" &&
+      (text == 2 || text == 3)) {
     return property != "font-kerning" &&
            (size == 72 || (property == "word-spacing" && text == 3));
   }
