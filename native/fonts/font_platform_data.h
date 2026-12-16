@@ -1,0 +1,107 @@
+// Copyright (c) 2006, 2007, 2008, Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright 2014 Google Inc.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the file third_party/skia/LICENSE of Chromium's source tree.
+//
+// A face at a size in device pixels, with the numbers that Skia reads from
+// DirectWrite for it on Windows.
+//
+// Upstream: third_party/blink/renderer/platform/fonts/font_platform_data.h
+// Upstream: third_party/skia/src/ports/SkScalerContext_win_dw.h
+
+#ifndef MITTO_FONTS_FONT_PLATFORM_DATA_H_
+#define MITTO_FONTS_FONT_PLATFORM_DATA_H_
+
+#include <stdint.h>
+
+#include <compare>
+
+#include "mitto/fonts/font_face.h"
+
+namespace mitto::fonts {
+
+// What makes one font another: the parts of Blink's FontPlatformData that its
+// widths and its looks depend on.
+struct FontKey {
+  auto operator<=>(const FontKey&) const = default;
+
+  uint32_t face = 0;
+  float size = 0;
+  // Whether DirectWrite makes the face bolder itself, which it still does in
+  // Chrome for a face with bitmaps.
+  bool made_up_bold = false;
+  // Whether Blink draws the glyphs bolder or at a slant, which leaves their
+  // advances alone.
+  bool synthetic_bold = false;
+  bool synthetic_italic = false;
+};
+
+// The parts of SkFontMetrics that Blink's layout reads, all of them upwards
+// from the baseline but the descent.
+struct PlatformMetrics {
+  float ascent = 0;
+  float descent = 0;
+  float leading = 0;
+  float x_height = 0;
+  float cap_height = 0;
+  float max_char_width = 0;
+};
+
+class FontPlatformData {
+ public:
+  FontPlatformData(const FontTable& table, const FontKey& key);
+
+  const FontFace& face() const { return face_; }
+  const FontKey& key() const { return key_; }
+  float size() const { return key_.size; }
+
+  // A glyph's advance in 1/65536 px, as HarfBuzz gets it from Skia, and a
+  // change of one in the face's units, as HarfBuzz scales it.
+  int32_t GetAdvance(const RunGlyph& glyph) const;
+  int32_t ScaleAdjustment(int32_t units) const;
+
+  PlatformMetrics GetMetrics() const;
+
+ private:
+  int32_t GetGdiAdvance(const RunGlyph& glyph) const;
+  // A width of the face in whole pixels at `size`, as GDI gives it.
+  int32_t GetGdiWidth(Glyph glyph, uint32_t size) const;
+
+  const FontFace face_;
+  const FontKey key_;
+  // Whether Skia measures the text in GDI's mode at this size, for which the
+  // face then has bitmaps, and the size that it asks DirectWrite for.
+  const float gdi_text_size_;
+  const bool measures_with_gdi_;
+};
+
+}  // namespace mitto::fonts
+
+#endif  // MITTO_FONTS_FONT_PLATFORM_DATA_H_

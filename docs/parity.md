@@ -81,6 +81,21 @@ The `document_*` cases, what a document's markup asks for, replay through a Page
 
 When a **Session** gains what a case needs, change its replay to pass it on, and write the list again. `cookie` and the hops of a redirect need no change, because they already make the requests that show it. Only `revalidation` and the two `stale_revalidation_*` cases have a cache, since a Session has none by default, and `tests/parity/test_replay.py` checks that every other case sends the same with one.
 
+### What only a Page makes of style and clicks
+
+A page makes each case of [style](capture.md#style) and [clicks](capture.md#clicks) in a way that no caller can say: what an element's style names, which Chrome asks for once it has the element's style, a paint worklet's module and a CSS module, an image whose priority layout raises while its request goes on, and a navigation that a person's click makes the user's. So each replays through a **Page** alone. Its replay is written, and `made_by_a_page` in its `Replay` names the issue that makes a Page do what the replay asks. A check skips the case until that issue clears the mark, and `python -m tools.parity` lists it as skipped, so their Baselines need no known gap before then:
+
+| Cases | What the Page does | Who makes a Page make them |
+| --- | --- | --- |
+| `style_background_image`, `style_list_style_image`, `style_border_image`, `style_mask_image`, `style_cursor_image`, `style_content_image`, `style_image_cross_site`, `style_image_inline`, `style_image_not_rendered` | Opens at `/case/style-start` and stays until the page asks for `/case/style-images-and-fonts-done`. It asks for the image that the style of each element that shows names, with the sheet as `Referer` for what the sheet names, and for none of an element inside one that shows nothing | [#724](https://github.com/darionxt/mitto/issues/724) |
+| `style_font`, `style_font_unused` | In the same Page, until the same path, asks for the face of the page's own `<style>` whose `unicode-range` holds characters of its text, and not for the other face of that family | [#724](https://github.com/darionxt/mitto/issues/724) |
+| `paint_worklet`, `paint_worklet_import`, `paint_worklet_cross_site` | In the same Page, until it asks for `/case/style-paint-worklets-done`, loads the modules of `CSS.paintWorklet.addModule()` | [#724](https://github.com/darionxt/mitto/issues/724) |
+| `css_module`, `css_module_cross_site` | In the same Page, until it asks for `/case/style-css-modules-done`, loads the CSS modules that the page's module script imports | [#723](https://github.com/darionxt/mitto/issues/723) |
+| `priority_image_in_viewport`, `priority_image_below` | Opens at `/case/style-priority` and stays until the run's last path. Its layout finds the image at the top in the viewport while the server holds the answer, and raises that request's priority, but not that of the other, far below | [#735](https://github.com/darionxt/mitto/issues/735) |
+| `user_link`, `user_form`, `user_window_open` | Opens at the page of the click, and clicks its element as [the clicker](capture.md#record-a-client) does, with the user activation that only a click gives: a link, a form's button, and a button whose listener opens a window, where the Page stays until that window asks for the run's last path. `_click_as_user()` in `tools/parity/replay.py` raises until a Page can | [#739](https://github.com/darionxt/mitto/issues/739) |
+
+The first page's three parts each go on by themselves and say when they are done, so a replay waits only for its own part, and an issue can clear its marks whether or not another has cleared its own. The `kind` of each of these replays is the nearest that a caller has, which says only whether the request is a navigation, since a Page makes the request: a paint worklet's module and a CSS module get their Request Kinds from these Baselines, from the issues that make them. Once an issue clears a case's mark, its gaps go to the known-gaps list, as any case's do.
+
 ## Gaps
 
 A gap is one field in which the two normal forms differ. A failure names the Chrome Release, Recording Case, protocol and field, with both values:
@@ -210,6 +225,68 @@ uv run python -m tools.parity --script
 ```
 
 It needs a native library with the Page program beside it, prints how many gaps there are of each kind and for each Chrome Release, and takes `--baselines DIR` as the wire's command does. Read the diff before you commit it: a fixed gap only removes lines.
+
+## Input
+
+The Parity Checks of input give a **Page** the input that real Chrome got in a [Recording Case of input](capture.md#recording-cases-of-input), and compare what the page saw in each: the Normal Form of the page's record against the Baselines in `tests/baselines/RELEASE/input/`, which [baselines.md](baselines.md#input) records.
+
+### Run them
+
+As the Script Fingerprint's, they need a native library with the Page program beside it, and `uv run pytest tests/parity` runs them, through `mitto.Session` and through a `mitto.AsyncSession` in its place, and skips them without a Page program. CI's native job runs them on every **Host**.
+
+### What a check does
+
+For each Baseline, it:
+
+1. starts a [capture server](capture.md);
+2. creates a new `mitto.Session` with the **Persona** of the Baseline's **Chrome Release** and a **Machine** drawn with the Baseline's scale and viewport, on a display of the table that has them, or else on the smallest of 1920 by 1080, 2560 by 1440, 3840 by 2160 and 5120 by 2880 pixels that holds a window around that viewport at that scale, since a Baseline holds nothing else of the display that recorded it. As for the Script Fingerprint, `_settings` accepts the server's certificate and finds the case pages' names;
+3. opens a Page on the case's page through `Session._open_page()`, and waits until the page says that it is ready;
+4. gives the Page the Baseline's input with `replay()` in [`tools/parity/input.py`](../tools/parity/input.py), as the driver gave it to Chrome;
+5. waits for the page's record, takes its [Normal Form](capture.md#the-normal-form-of-input), and compares it with the Baseline's.
+
+`replay()` is the only function that calls a Page's input, so a change of that API changes only it:
+
+| Input | Call |
+| --- | --- |
+| Each run of moves | `page.mouse.move([(x, y, t), ...])`: the samples in CSS pixels of the viewport, `t` in seconds from the call's start |
+| A press and a release | `page.mouse.down(button=B, after=s)` and `page.mouse.up(button=B, after=s)`, `B` being `"left"`, `"right"` or `"middle"` |
+| Each notch of the wheel | `page.mouse.wheel(0, 100, after=s)` down, `-100` up: the Persona's 100 pixels a notch, at the notch's time |
+| A key going down and up | `page.keyboard.down(key, after=s)` and `page.keyboard.up(key, after=s)`, with US key names such as `"Shift"`, `"h"`, `"Enter"` and `"ArrowLeft"`: a letter's own key, with Shift pressed apart, as the driver pressed them |
+
+`after` is the seconds since the end of the call before: its last sample, or its event.
+
+### Gaps
+
+The events of the two forms line up by their type, target, listener, phase and whether they stand for a stretch, as `difflib` lines up two lists, so that an event that one side lacks is one gap and the others compare attribute by attribute:
+
+| Field | What differs | Its values |
+| --- | --- | --- |
+| `events N TYPE at TARGET on LISTENER` | An event of the Baseline's that the Page did not give, `N` being its place among the Baseline's events, counted from 0 | The event |
+| `events +N.K TYPE at TARGET on LISTENER` | An event that the Page gave and the Baseline does not have, before the Baseline's event `N`, `K` being its place among those there, counted from 0 | The event |
+| `events N TYPE at TARGET on LISTENER: KEY` | An attribute of an event that both gave, such as `buttons`, or the page's state after it | The values. Where one side has the attribute as `null` and the other does not have it, the first is written `"null"` |
+| `samples: number`, `samples N` | How many samples the page saw, and the first that differs | The number, the sample |
+| `samples: before the drag` | The samples that the form of a drag hides, where they are not the Baseline's input | `as sent`, and the first that was not due |
+| `checks: NAME` | One of the form's five checks | `true` or `false` |
+| `end: KEY` | The page's state at the end | The values |
+| `input` | The Page took no input: `taken` in the Baseline, `not taken:` and why: the method that the Page lacks, such as `no page.mouse.move`, or `NotImplementedError`. Anything else that a method raises fails the check | |
+
+A failure names the Chrome Release, the Recording Case and the field, with both values:
+
+```text
+Chrome 157, click, events 14 pointerdown at #button on window: buttons
+  Baseline: 1
+  mitto:    0
+```
+
+### The known-gaps list of input
+
+`tests/baselines/input_known_gaps.json` holds the Known Gaps of input, one per line, with the keys `release`, `case`, `field`, `baseline` and `mitto`, and a run fails on a gap that is not in it and on one in it that is gone, as the wire's does. One list holds for every Host. To write it again from what the Page does now:
+
+```bash
+uv run python -m tools.parity --input
+```
+
+It needs a native library with the Page program beside it, prints how many gaps each Chrome Release and Recording Case has, and takes `--baselines DIR`. The list is empty until Baselines of input are recorded ([#744](https://github.com/darionxt/mitto/issues/744)). Until then, the test runs the check on a sample, and on the Baselines once there are any: the Normal Forms of one recording of Chrome 157 on Windows, in `tests/capture/data/input/157/input/`, with their own list beside them, which `--baselines tests/capture/data/input` writes. Until a Page takes input ([#739](https://github.com/darionxt/mitto/issues/739), [#740](https://github.com/darionxt/mitto/issues/740)), each case has one gap, `input`, `not taken: no page.mouse.move`.
 
 ## What the native core states
 

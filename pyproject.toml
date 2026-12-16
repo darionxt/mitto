@@ -49,6 +49,12 @@ dev = [
     "ruff>=0.8",
     "websockets>=17.4",
 ]
+# What tools/fonts reads Windows' fonts and drives Chrome with, on the Windows machine of the release routine. In CI one
+# Python job installs it, for the tests of tools/fonts. See docs/releasing.md.
+fonts = [
+    "fonttools==4.69.1",
+    "websockets>=17.4",
+]
 
 [build-system]
 requires = ["hatchling"]
@@ -92,6 +98,7 @@ include = [
     "native/css/generate_style.py",
     "native/css/style_generator",
     "native/dom/make_sanitizer_builtins.py",
+    "native/fonts/make_font_data.py",
     "native/page_protocol_version.py",
 ]
 # The bindings and style generators are packages in native/bindings and native/css, which GN runs from there. Naming

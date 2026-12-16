@@ -10,7 +10,7 @@ from typing import NamedTuple
 
 from pylsqpack import Decoder, DecompressionFailed, Encoder, EncoderStreamError, StreamBlocked
 
-from tools.capture.page import Responder, Response
+from tools.capture.page import HeldAnswers, Responder, Response
 from tools.capture.wire import ParseError, Reader
 
 DATA = 0x0
@@ -198,7 +198,11 @@ class Http3Connection:
         # Never told of a table it may use, the encoder uses none, so responses need no encoder stream data.
         self._encoder = Encoder()
         self._request_streams: dict[int, _RequestStream] = {}
+        # Streams that the client abandoned before anything of them came, which a reordered packet can do.
+        self._reset_first: set[int] = set()
         self._unidirectional_streams: dict[int, _UnidirectionalStream] = {}
+        # The answers that wait for their time, by stream.
+        self._held = HeldAnswers[tuple[int, Response]]()
         self.frames: list[Http3Frame] = []
         self.requests: list[Http3Request] = []
 
@@ -238,14 +242,32 @@ class Http3Connection:
             return self._receive_unidirectional(stream_id, data)
         raise ParseError(f"data on stream {stream_id}, which a client cannot open")
 
+    def next_due(self) -> float | None:
+        """Return when the first held answer is due, by the clock of time.monotonic(), or None if none is held."""
+        return self._held.next_due()
+
+    def answer_due(self, now: float) -> list[StreamData]:
+        """Return the held answers that are due at `now`, but for those of streams the client abandoned."""
+        output: list[StreamData] = []
+        for stream_id, response in self._held.take_due(now):
+            if not self._request_streams[stream_id].reset:
+                output += self._answered(stream_id, response)
+        return output
+
     def reset(self, stream_id: int) -> None:
-        """Note that the client abandoned a stream, so it gets no answer. What it sent stays on record."""
+        """Note that the client abandoned a stream, or stopped reading it, so it gets no answer. What it sent stays on
+        record."""
         stream = self._request_streams.get(stream_id)
-        if stream is not None:
+        if stream is None:
+            self._reset_first.add(stream_id)
+        else:
             stream.reset = True
 
     def _receive_request(self, stream_id: int, data: bytes, end_stream: bool) -> list[StreamData]:
-        stream = self._request_streams.setdefault(stream_id, _RequestStream())
+        stream = self._request_streams.get(stream_id)
+        if stream is None:
+            stream = self._request_streams[stream_id] = _RequestStream()
+            stream.reset = stream_id in self._reset_first
         stream.data += data
         stream.finished = stream.finished or end_stream
         for frame_type, payload in stream.parser.feed(data):
@@ -284,6 +306,12 @@ class Http3Connection:
             return []
         stream.answered = True
         response = self._respond(stream.request)
+        if response.hold:
+            self._held.hold(response.hold, (stream_id, response))
+            return []
+        return self._answered(stream_id, response)
+
+    def _answered(self, stream_id: int, response: Response) -> list[StreamData]:
         output = self._serialize(stream_id, response)
         if response.close:
             # What the client may still send on this connection, as the number of the first stream the server will not

@@ -1,0 +1,159 @@
+// Copyright 2023 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// Copyright (C) 2014 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Upstream: third_party/blink/renderer/platform/fonts/shaping/han_kerning.h
+// Upstream: third_party/blink/renderer/platform/text/character.h
+// Upstream: third_party/blink/renderer/platform/text/han_kerning_char_type.h
+
+#ifndef MITTO_FONTS_HAN_KERNING_H_
+#define MITTO_FONTS_HAN_KERNING_H_
+
+#include <stdint.h>
+
+#include <string_view>
+#include <vector>
+
+#include "mitto/fonts/font_face.h"
+
+namespace mitto::fonts {
+
+class SimpleFontData;
+
+// Character types for the `HanKerning` class.
+//
+// https://drafts.csswg.org/css-text-4/#text-spacing-classes
+enum class HanKerningCharType : uint8_t {
+  kOther,
+  kOpen,
+  kClose,
+  kMiddle,
+
+  // Unicode General Category `Ps` and `Pe` that are not fullwidth. They are not
+  // in the "Text Spacing Character Classes", but the "Fullwidth Punctuation
+  // Collapsing" has them.
+  // https://drafts.csswg.org/css-text-4/#fullwidth-collapsing
+  kOpenNarrow,
+  kCloseNarrow,
+
+  // Following types depend on fonts. `HanKerning` can resolve them to types
+  // above.
+  kDot,
+  kColon,
+  kSemicolon,
+  kOpenQuote,
+  kCloseQuote,
+
+  // This value is used only during the computation.
+  kInvalid,
+};
+
+HanKerningCharType GetHanKerningCharType(char16_t character);
+
+// The behavior of the CSS `text-spacing-trim` property at its initial value:
+// next to other punctuation, full-width punctuation takes half of its width. A
+// font has the half widths in its `halt` feature.
+//
+// https://drafts.csswg.org/css-text-4/#text-spacing-trim-property
+class HanKerning {
+ public:
+  using CharType = HanKerningCharType;
+
+  // What a font's punctuation looks like.
+  struct FontData {
+    FontData() = default;
+    explicit FontData(const FontFace& face);
+
+    // True if this font has `halt`.
+    bool has_alternate_spacing = false;
+    // True if this font has `chws`, with which it trims by itself.
+    bool has_contextual_spacing = false;
+
+    // True if quote characters are fullwdith. In a common convention, they are
+    // proportional (Latin) in Japanese, but fullwidth in Chinese.
+    bool is_quote_fullwidth = false;
+
+    CharType type_for_dot = CharType::kOther;
+    CharType type_for_colon = CharType::kOther;
+    CharType type_for_semicolon = CharType::kOther;
+  };
+
+  // For the part of `text` from `start` to `end`, which has one script. `text`
+  // outlives this.
+  HanKerning(std::u16string_view text, uint32_t start, uint32_t end);
+
+  HanKerning(const HanKerning&) = delete;
+  HanKerning& operator=(const HanKerning&) = delete;
+
+  ~HanKerning();
+
+  bool MayApply() const { return may_apply_; }
+
+  // Adds the places of the characters from `start` to `end` that `halt` narrows
+  // in `font`. False if the font trims nothing.
+  bool AppendIndices(uint32_t start,
+                     uint32_t end,
+                     const SimpleFontData& font,
+                     std::vector<uint32_t>& indices);
+
+  // Keeps what the last font made of its characters, for the other fonts that
+  // the rest of the text goes to.
+  void PrepareFallback();
+
+ private:
+  enum class Priority : uint8_t { kText, kCache };
+
+  CharType GetCharType(uint32_t index,
+                       const FontData& font_data,
+                       Priority priority = Priority::kText);
+
+  // What `PrepareFallback()` kept of the character at `index` of the text.
+  CharType& KeptType(uint32_t index) {
+    return char_types_[index - first_kept_];
+  }
+
+  const std::u16string_view text_;
+  // Blink keeps the types of the whole text. Only those of the part and of the
+  // characters next to it are asked for.
+  const uint32_t first_kept_;
+  const uint32_t kept_count_;
+  const bool may_apply_;
+  bool is_start_prev_used_ = false;
+  bool is_end_next_used_ = false;
+  uint32_t last_start_ = 0;
+  uint32_t last_end_ = 0;
+  FontData last_font_data_;
+  std::vector<CharType> char_types_;
+};
+
+}  // namespace mitto::fonts
+
+#endif  // MITTO_FONTS_HAN_KERNING_H_

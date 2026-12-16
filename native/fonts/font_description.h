@@ -1,0 +1,160 @@
+// Copyright (C) 2000 Lars Knoll (knoll@kde.org)
+//           (C) 2000 Antti Koivisto (koivisto@kde.org)
+//           (C) 2000 Dirk Mueller (mueller@kde.org)
+// Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights
+// reserved.
+// Copyright (C) 2007 Nicholas Shanks <webkit@nickshanks.com>
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
+// Copyright (C) 2003, 2006, 2008 Apple Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+// 1. Redistributions of source code must retain the above copyright
+//    notice, this list of conditions and the following disclaimer.
+// 2. Redistributions in binary form must reproduce the above copyright
+//    notice, this list of conditions and the following disclaimer in the
+//    documentation and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE COMPUTER, INC. ``AS IS'' AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+// PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL APPLE COMPUTER, INC. OR
+// CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+// EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+// PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+// PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
+// OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright (C) 2017 Apple Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+// 1. Redistributions of source code must retain the above copyright
+//    notice, this list of conditions and the following disclaimer.
+// 2. Redistributions in binary form must reproduce the above copyright
+//    notice, this list of conditions and the following disclaimer in the
+//    documentation and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE INC. AND ITS CONTRIBUTORS ``AS IS''
+// AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO,
+// THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+// PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL APPLE INC. OR ITS CONTRIBUTORS
+// BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+// CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+// SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+// INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+// CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+// ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
+// THE POSSIBILITY OF SUCH DAMAGE.
+//
+// What an element's style asks of its font, as Blink's FontDescription holds
+// it: the parts that choose a face and its size.
+//
+// Upstream: third_party/blink/renderer/platform/fonts/font_description.h
+// Upstream: third_party/blink/renderer/platform/fonts/font_family.h
+// Upstream: third_party/blink/renderer/platform/fonts/font_selection_types.h
+
+#ifndef MITTO_FONTS_FONT_DESCRIPTION_H_
+#define MITTO_FONTS_FONT_DESCRIPTION_H_
+
+#include <stdint.h>
+
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "mitto/fonts/layout_locale.h"
+
+namespace mitto::fonts {
+
+// The values of `font-style`, `font-weight` and `font-stretch` that Blink's
+// rules turn on. An oblique's angle is in degrees.
+inline constexpr float kNormalSlopeValue = 0;
+inline constexpr float kItalicSlopeValue = 14;
+inline constexpr float kNormalWeightValue = 400;
+inline constexpr float kBoldThreshold = 600;
+inline constexpr float kBoldWeightValue = 700;
+inline constexpr float kNormalWidthValue = 100;
+
+// A family of `font-family`: a name, or one of CSS's generic families if
+// `is_generic`, whose name is then its keyword.
+struct FontFamily {
+  bool operator==(const FontFamily&) const = default;
+
+  std::u16string name;
+  bool is_generic = false;
+};
+
+// A weight, a stretch and a style as DirectWrite counts them: from 1 to 999,
+// as DWRITE_FONT_STRETCH, from 1 to 9 with 5 for normal, and as
+// DWRITE_FONT_STYLE, 0 for upright, 1 for oblique and 2 for italic.
+struct FontStyle {
+  bool operator==(const FontStyle&) const = default;
+
+  int weight = 400;
+  int stretch = 5;
+  int style = 0;
+};
+
+struct FontDescription {
+  // The generic family that the style names, which some of the fallback and the
+  // last resort go by.
+  enum class GenericFamily : uint8_t {
+    kNone,
+    kStandard,
+    kSerif,
+    kSansSerif,
+    kMonospace,
+    kCursive,
+    kFantasy,
+  };
+
+  // FontDescription::SkiaFontStyle().
+  FontStyle GetFontStyle() const;
+
+  // FontDescription::EffectiveFontSize(): the size that a font is made at.
+  float EffectiveFontSize() const;
+
+  // The script whose font settings the text takes.
+  UScriptCode GetScriptForFont() const;
+
+  std::vector<FontFamily> families;
+  GenericFamily generic_family = GenericFamily::kNone;
+  // The font's size in device pixels, with the zoom and the Machine's scale.
+  float computed_size = 0;
+  float weight = kNormalWeightValue;
+  // In percent.
+  float stretch = kNormalWidthValue;
+  float style = kNormalSlopeValue;
+  // Of `lang`, if the element has a language.
+  std::optional<LayoutLocale> locale;
+  // `font-synthesis-weight` and `font-synthesis-style`.
+  bool synthetic_bold_allowed = true;
+  bool synthetic_italic_allowed = true;
+  // Whether a tiny font keeps the fractions of its ascent and its descent, as a
+  // canvas has it.
+  bool subpixel_ascent_descent = false;
+};
+
+}  // namespace mitto::fonts
+
+#endif  // MITTO_FONTS_FONT_DESCRIPTION_H_
