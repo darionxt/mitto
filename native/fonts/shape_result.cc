@@ -233,72 +233,6 @@ void ShapeResult::Invalidate() {
   character_position_.clear();
 }
 
-void ShapeResult::InsertRun(ShapedRun run,
-                            base::span<const hb_glyph_info_t> infos,
-                            base::span<const hb_glyph_position_t> positions) {
-  CHECK_EQ(infos.size(), positions.size());
-  // HarfBuzz returns result in visual order, no need to flip for RTL.
-  run.glyphs.reserve(infos.size());
-  for (size_t i = 0; i < infos.size(); ++i) {
-    CHECK_GE(infos[i].cluster, run.start);
-    const uint32_t character_index = infos[i].cluster - run.start;
-    CHECK_LT(character_index, run.length);
-    run.glyphs.push_back(
-        {.glyph = static_cast<Glyph>(infos[i].codepoint),
-         .is_safe_to_break_before = IsSafeToBreakBefore(infos, i, direction_),
-         .character_index = character_index,
-         .advance = positions[i].x_advance});
-  }
-  run.width = ToFloat(std::max<int64_t>(SumAdvances(run.glyphs), 0));
-  width_ += run.width;
-  Invalidate();
-
-  // The runs are in visual order. For LTR, we place the run to be inserted
-  // before the next run with a bigger character start index, and for RTL
-  // before the next run with a lower one.
-  const uint32_t start = run.start;
-  runs_.insert(std::ranges::partition_point(runs_,
-                                            [&](const ShapedRun& other) {
-                                              return IsLtr()
-                                                         ? other.start < start
-                                                         : other.start > start;
-                                            }),
-               std::move(run));
-}
-
-std::pair<size_t, size_t> ShapeResult::RunsOf(uint32_t start_index,
-                                              uint32_t end_index) const {
-  const auto first =
-      std::ranges::partition_point(runs_, [&](const ShapedRun& run) {
-        return IsLtr() ? run.start + run.length <= start_index
-                       : run.start >= end_index;
-      });
-  const auto last = std::ranges::partition_point(
-      first, runs_.end(), [&](const ShapedRun& run) {
-        return IsLtr() ? run.start < end_index
-                       : run.start + run.length > start_index;
-      });
-  return {static_cast<size_t>(first - runs_.begin()),
-          static_cast<size_t>(last - runs_.begin())};
-}
-
-void ShapeResult::AddUnsafeToBreak(base::span<const uint32_t> indices) {
-  if (indices.empty()) {
-    return;
-  }
-  const auto [first, last] = RunsOf(indices.front(), indices.back() + 1);
-  for (size_t i = first; i < last; ++i) {
-    ShapedRun& run = runs_[i];
-    for (ShapedGlyph& glyph : run.glyphs) {
-      if (std::ranges::binary_search(indices,
-                                     run.start + glyph.character_index)) {
-        glyph.is_safe_to_break_before = false;
-      }
-    }
-  }
-  Invalidate();
-}
-
 void ShapeResult::ApplySpacing(const ShapeResultSpacing& spacing) {
   DCHECK(!is_applied_spacing_);
   is_applied_spacing_ = true;
@@ -624,6 +558,9 @@ void ShapeResult::CharacterIndexForXPosition(size_t run_index,
 
 // If the position is outside of the result, returns the start or the end offset
 // depends on the position.
+//
+// Offsets count the characters of the runs before, as in Blink, though a font
+// without a space has no glyph and no run for a text of U+200B alone.
 ShapeResult::GlyphIndexResult ShapeResult::OffsetForPosition(
     float target_x,
     bool break_glyphs) const {
@@ -906,9 +843,15 @@ void ShapeResult::CopyRange(uint32_t start_index,
 
   const size_t size_before = target.runs_.size();
   bool should_merge = size_before != 0;
-  const auto [first_run, last_run] = RunsOf(first, last);
-  for (size_t i = first_run; i < last_run; ++i) {
-    const ShapedRun& run = runs_[i];
+  const auto first_run =
+      std::ranges::partition_point(runs_, [&](const ShapedRun& run) {
+        return IsLtr() ? run.start + run.length <= first : run.start >= last;
+      });
+  const auto last_run = std::ranges::partition_point(
+      first_run, runs_.end(), [&](const ShapedRun& run) {
+        return IsLtr() ? run.start < last : run.start + run.length > first;
+      });
+  for (const ShapedRun& run : std::ranges::subrange(first_run, last_run)) {
     std::optional<ShapedRun> sub_run = run.SubRun(
         std::max(first, run.start) - run.start,
         std::min(last, run.start + run.length) - run.start, direction_);
@@ -945,6 +888,68 @@ ShapeResult ShapeResult::SubRange(uint32_t start_index,
   ShapeResult sub_range(0, 0, direction_);
   CopyRange(start_index, end_index, sub_range);
   return sub_range;
+}
+
+ShapeResultBuilder::ShapeResultBuilder(uint32_t start_index,
+                                       uint32_t num_characters,
+                                       TextDirection direction)
+    : result_(start_index, num_characters, direction) {}
+
+ShapeResultBuilder::~ShapeResultBuilder() = default;
+
+void ShapeResultBuilder::InsertRun(
+    ShapedRun run,
+    base::span<const hb_glyph_info_t> infos,
+    base::span<const hb_glyph_position_t> positions) {
+  CHECK_EQ(infos.size(), positions.size());
+  // HarfBuzz returns result in visual order, no need to flip for RTL.
+  run.glyphs.reserve(infos.size());
+  for (size_t i = 0; i < infos.size(); ++i) {
+    CHECK_GE(infos[i].cluster, run.start);
+    const uint32_t character_index = infos[i].cluster - run.start;
+    CHECK_LT(character_index, run.length);
+    run.glyphs.push_back(
+        {.glyph = static_cast<Glyph>(infos[i].codepoint),
+         .is_safe_to_break_before = IsSafeToBreakBefore(infos, i, Direction()),
+         .character_index = character_index,
+         .advance = positions[i].x_advance});
+  }
+  run.width = ToFloat(std::max<int64_t>(SumAdvances(run.glyphs), 0));
+  // As in Blink, the sum of floats is in the order of the calls.
+  result_.width_ += run.width;
+  const uint32_t start = run.start;
+  runs_.emplace(start, std::move(run));
+}
+
+void ShapeResultBuilder::AddUnsafeToBreak(base::span<const uint32_t> indices) {
+  if (indices.empty()) {
+    return;
+  }
+  auto it = runs_.upper_bound(indices.front());
+  if (it != runs_.begin()) {
+    --it;
+  }
+  for (; it != runs_.end() && it->first <= indices.back(); ++it) {
+    ShapedRun& run = it->second;
+    for (ShapedGlyph& glyph : run.glyphs) {
+      if (std::ranges::binary_search(indices,
+                                     run.start + glyph.character_index)) {
+        glyph.is_safe_to_break_before = false;
+      }
+    }
+  }
+}
+
+ShapeResult ShapeResultBuilder::Build() && {
+  result_.runs_.reserve(runs_.size());
+  for (auto& [start, run] : runs_) {
+    result_.runs_.push_back(std::move(run));
+  }
+  // The result's runs are in visual order.
+  if (result_.IsRtl()) {
+    std::ranges::reverse(result_.runs_);
+  }
+  return std::move(result_);
 }
 
 }  // namespace mitto::fonts

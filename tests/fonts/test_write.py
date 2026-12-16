@@ -368,6 +368,15 @@ def test_a_face_that_chrome_measures_by_design_has_no_strike_sizes() -> None:
     assert found == {"cambria-0": {"sizes": [], "blank": [0x20], "widths": {}}}
 
 
+@pytest.mark.parametrize("part", ["ligatures", "swaps"])
+def test_write_refuses_substitutions_without_their_features(part: str) -> None:
+    numbers = _numbers("Arial", "ArialMT", "A")
+    numbers[part] = {"scripts": {"latn": [0]}, "lookups": {"0": {}}}
+
+    with pytest.raises(ValueError, match="without their features"):
+        face(numbers, {})
+
+
 def test_emoji_keep_the_sequences_that_the_faces_ligatures_do_not_give(gathered: Path) -> None:
     found = emoji(Gathered(gathered).chrome("emoji"), FACES)
 

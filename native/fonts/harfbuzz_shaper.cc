@@ -63,6 +63,7 @@
 #include <stddef.h>
 
 #include <algorithm>
+#include <ranges>
 #include <utility>
 
 #include "base/check_op.h"
@@ -232,7 +233,7 @@ class ShapeResultExtractor {
   ShapeResultExtractor(std::u16string_view text,
                        hb_script_t script,
                        ReshapeQueue& reshape_queue,
-                       ShapeResult& result)
+                       ShapeResultBuilder& result)
       : text_(text),
         script_(script),
         reshape_queue_(reshape_queue),
@@ -361,7 +362,7 @@ class ShapeResultExtractor {
   const std::u16string_view text_;
   const hb_script_t script_;
   const raw_ref<ReshapeQueue> reshape_queue_;
-  const raw_ref<ShapeResult> result_;
+  const raw_ref<ShapeResultBuilder> result_;
   bool font_cycle_queued_ = false;
 };
 
@@ -421,19 +422,24 @@ HarfBuzzShaper::~HarfBuzzShaper() = default;
 void HarfBuzzShaper::ShapeSegment(const Font& font,
                                   const RunSegmenter::Range& segment,
                                   HanKerning::Options options,
-                                  ShapeResult& result) const {
+                                  ShapeResultBuilder& result) const {
   const hb_script_t script = ICUScriptToHBScript(segment.script);
   const std::vector<hb_feature_t> font_features =
       GetFontFeatures(font.description());
   const hb::unique_ptr<hb_buffer_t> buffer(hb_buffer_create());
-  HanKerning han_kerning(text_, segment.start, segment.end);
+  // Only the part of the segment in the shaping window is looked at. The first
+  // font goes by the style alone, and none of the text asks for it.
+  const uint32_t window_start = std::max(result.StartIndex(), segment.start);
+  const uint32_t window_end = std::min(result.EndIndex(), segment.end);
+  CHECK_GT(window_end, window_start);
+  HanKerning han_kerning(text_, window_start, window_end);
   FontFallbackIterator fallback_iterator(*cache_, font,
                                          segment.font_fallback_priority);
 
   ReshapeQueue reshape_queue;
   reshape_queue.push_back({ReshapeQueueItemAction::kNextFont});
-  reshape_queue.push_back({ReshapeQueueItemAction::kRange, segment.start,
-                           segment.end - segment.start});
+  reshape_queue.push_back({ReshapeQueueItemAction::kRange, window_start,
+                           window_end - window_start});
   ShapeResultExtractor extractor(text_, script, reshape_queue, result);
 
   scoped_refptr<const SimpleFontData> current_font;
@@ -476,12 +482,8 @@ void HarfBuzzShaper::ShapeSegment(const Font& font,
       fallback_stage = ChangeStageToLast(fallback_stage);
     }
 
-    // Clamp the start and end offsets of the queue item to the offsets
-    // representing the shaping window.
-    const uint32_t shape_start =
-        std::max(result.StartIndex(), item.start_index);
-    const uint32_t shape_end =
-        std::min(result.EndIndex(), item.start_index + item.num_characters);
+    const uint32_t shape_start = item.start_index;
+    const uint32_t shape_end = item.start_index + item.num_characters;
     CHECK_GT(shape_end, shape_start);
 
     std::vector<hb_feature_t> features = font_features;
@@ -524,19 +526,26 @@ ShapeResult HarfBuzzShaper::Shape(const Font& font,
                                   HanKerning::Options options) const {
   CHECK_GE(end, start);
   CHECK_LE(end, text_.size());
-  ShapeResult result(start, end - start, direction);
+  ShapeResultBuilder result(start, end - start, direction);
   if (start == end) {
-    return result;
+    return std::move(result).Build();
   }
   // Run segmentation needs to operate on the entire string, regardless of the
   // shaping window (defined by the start and end parameters). Only shape
   // segments overlapping with it, not only those strictly within.
-  for (const RunSegmenter::Range& segment : segments_) {
-    if (start < segment.end && end > segment.start) {
-      ShapeSegment(font, segment, options, result);
-    }
+  const auto first = std::ranges::partition_point(
+      segments_, [start](const RunSegmenter::Range& segment) {
+        return segment.end <= start;
+      });
+  const auto last = std::ranges::partition_point(
+      first, segments_.end(), [end](const RunSegmenter::Range& segment) {
+        return segment.start < end;
+      });
+  for (const RunSegmenter::Range& segment :
+       std::ranges::subrange(first, last)) {
+    ShapeSegment(font, segment, options, result);
   }
-  return result;
+  return std::move(result).Build();
 }
 
 }  // namespace mitto::fonts

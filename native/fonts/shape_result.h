@@ -45,9 +45,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <map>
 #include <optional>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 #include "base/containers/span.h"
@@ -132,15 +132,6 @@ class ShapeResult {
   float Width() const { return width_; }
   float SnappedWidth() const;
 
-  // Adds a run with the glyphs of HarfBuzz's buffer that stand for it.
-  void InsertRun(ShapedRun run,
-                 base::span<const hb_glyph_info_t> infos,
-                 base::span<const hb_glyph_position_t> positions);
-
-  // Marks the places before these characters as ones where a cut changes the
-  // text. The indices ascend.
-  void AddUnsafeToBreak(base::span<const uint32_t> indices);
-
   // Adds `letter-spacing` and `word-spacing`, at most once. The spacing's text
   // is the whole one.
   void ApplySpacing(const ShapeResultSpacing& spacing);
@@ -188,6 +179,8 @@ class ShapeResult {
   ShapeResult SubRange(uint32_t start_index, uint32_t end_index) const;
 
  private:
+  friend class ShapeResultBuilder;
+
   // What a position falls on: the characters left and right of the group of
   // glyphs there, and the group's place and width.
   struct GlyphIndexResult {
@@ -204,11 +197,6 @@ class ShapeResult {
     bool is_cluster_base = false;
     bool safe_to_break_before = false;
   };
-
-  // The places in `runs_` of the first run that has characters of
-  // [start_index, end_index), and of the first after those.
-  std::pair<size_t, size_t> RunsOf(uint32_t start_index,
-                                   uint32_t end_index) const;
 
   // The number of graphemes of a run up to each of its characters.
   using Graphemes = std::vector<uint32_t>;
@@ -242,6 +230,42 @@ class ShapeResult {
   mutable float width_ = 0;
   mutable std::vector<Graphemes> graphemes_;
   mutable std::vector<CharacterData> character_position_;
+};
+
+// Collects the runs of a text while it is shaped. Those of its fallback fonts
+// come after all of the first font's, wherever in the text they are.
+class ShapeResultBuilder {
+ public:
+  ShapeResultBuilder(uint32_t start_index,
+                     uint32_t num_characters,
+                     TextDirection direction);
+
+  ShapeResultBuilder(const ShapeResultBuilder&) = delete;
+  ShapeResultBuilder& operator=(const ShapeResultBuilder&) = delete;
+
+  ~ShapeResultBuilder();
+
+  uint32_t StartIndex() const { return result_.StartIndex(); }
+  uint32_t EndIndex() const { return result_.EndIndex(); }
+  TextDirection Direction() const { return result_.Direction(); }
+
+  // Adds a run with the glyphs of HarfBuzz's buffer that stand for it.
+  void InsertRun(ShapedRun run,
+                 base::span<const hb_glyph_info_t> infos,
+                 base::span<const hb_glyph_position_t> positions);
+
+  // Marks the places before these characters as ones where a cut changes the
+  // text. The indices ascend.
+  void AddUnsafeToBreak(base::span<const uint32_t> indices);
+
+  ShapeResult Build() &&;
+
+ private:
+  // Has the runs' width, but not the runs.
+  ShapeResult result_;
+  // By where they start. Blink puts each in its place among the result's, and
+  // so moves those after it.
+  std::multimap<uint32_t, ShapedRun> runs_;
 };
 
 }  // namespace mitto::fonts

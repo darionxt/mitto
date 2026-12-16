@@ -280,6 +280,8 @@ def _substitutions(numbers: Mapping[str, Any]) -> dict[str, Json]:
     out: dict[str, Json] = {}
     for name in ("ligatures", "swaps"):
         if part := numbers[name]:
+            if any(isinstance(features, list) for features in part["scripts"].values()):
+                raise ValueError("substitutions without their features: `collect` again, in a new folder")
             scripts = {script: _only(features, _FEATURES) for script, features in part["scripts"].items()}
             out[name] = {"scripts": scripts, "lookups": dict(part["lookups"])}
     if "ligatures" in out:

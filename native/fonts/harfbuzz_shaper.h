@@ -71,7 +71,7 @@ class HarfBuzzShaper {
   void ShapeSegment(const Font& font,
                     const RunSegmenter::Range& segment,
                     HanKerning::Options options,
-                    ShapeResult& result) const;
+                    ShapeResultBuilder& result) const;
 
   const raw_ref<FontCache> cache_;
   const std::u16string_view text_;
