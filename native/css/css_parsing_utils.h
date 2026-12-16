@@ -10,19 +10,25 @@
 #ifndef MITTO_CSS_CSS_PARSING_UTILS_H_
 #define MITTO_CSS_CSS_PARSING_UTILS_H_
 
+#include <optional>
+#include <string>
 #include <string_view>
 #include <vector>
 
 #include "base/memory/scoped_refptr.h"
 #include "base/strings/string_util.h"
 #include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/css/css_font_family_value.h"
 #include "mitto/css/css_identifier_value.h"
 #include "mitto/css/css_parser_context.h"
 #include "mitto/css/css_parser_local_context.h"
 #include "mitto/css/css_property_id.h"
 #include "mitto/css/css_property_value.h"
+#include "mitto/css/css_string_value.h"
 #include "mitto/css/css_token.h"
 #include "mitto/css/css_token_stream.h"
+#include "mitto/css/css_uri_value.h"
+#include "mitto/css/css_url_data.h"
 #include "mitto/css/css_value.h"
 #include "mitto/css/css_value_id.h"
 
@@ -95,6 +101,35 @@ scoped_refptr<const CssValue> ConsumeCssWideKeyword(
 bool IsSupportedKeywordTech(CssValueId keyword,
                             const bindings::RuntimeFeatureSet& features);
 bool IsSupportedKeywordFormat(CssValueId keyword);
+
+// Consumes a comma with the whitespace after it, if that is next, and returns
+// whether it was.
+bool ConsumeCommaIncludingWhitespace(CssTokenStream& stream);
+scoped_refptr<const CssStringValue> ConsumeString(CssTokenStream& stream);
+// Consumes a url(), with its modifiers.
+scoped_refptr<const CssUriValue> ConsumeUrl(CssTokenStream& stream,
+                                            const CssParserContext& context);
+// Consumes the modifiers of a url() up to the end of its block, or returns
+// nullopt: https://drafts.csswg.org/css-values-5/#request-url-modifiers
+std::optional<CssUrlRequestModifiers> ConsumeUrlRequestModifiers(
+    CssTokenStream& stream,
+    const bindings::RuntimeFeatureSet& features);
+
+// https://drafts.csswg.org/css-fonts/#generic-family-name-syntax
+scoped_refptr<const CssIdentifierValue> ConsumeGenericFamily(
+    CssTokenStream& stream);
+// https://drafts.csswg.org/css-fonts/#family-name-syntax
+scoped_refptr<const CssFontFamilyValue> ConsumeFamilyName(
+    CssTokenStream& stream,
+    const bindings::RuntimeFeatureSet& features);
+// Consumes idents and joins them with spaces. Nullopt for one ident that is no
+// family name, which it consumes, and empty for no ident.
+std::optional<std::u16string> ConcatenateFamilyName(
+    CssTokenStream& stream,
+    const bindings::RuntimeFeatureSet& features);
+// Whether an ident may name an animation, as a <keyframes-name>.
+bool IsValidIdentAnimationName(std::u16string_view name,
+                               const bindings::RuntimeFeatureSet& features);
 
 // Consumes whitespace and then `!important` with the whitespace after it, if
 // that is next and allowed, and returns whether it was.

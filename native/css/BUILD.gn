@@ -154,19 +154,28 @@ copy("ua_style_sheet_images") {
 source_set("parser") {
   sources = filter_exclude(get_target_outputs(":style_tables"), [ "*.txt" ])
   sources += [
+    "allowed_rules.h",
     "color.cc",
     "color.h",
     "color_conversions.cc",
     "color_conversions.h",
     "color_data.cc",
+    "css_at_rule_descriptor_parser.cc",
+    "css_at_rule_descriptor_parser.h",
     "css_at_rule_id.cc",
     "css_at_rule_id.h",
+    "css_at_rule_prelude.cc",
+    "css_at_rule_prelude.h",
     "css_attr_type.cc",
     "css_attr_type.h",
     "css_color_function_parser.cc",
     "css_color_function_parser.h",
     "css_custom_ident_value.cc",
     "css_custom_ident_value.h",
+    "css_font_face_src_value.cc",
+    "css_font_face_src_value.h",
+    "css_font_family_value.cc",
+    "css_font_family_value.h",
     "css_function_value.cc",
     "css_function_value.h",
     "css_identifier_value.cc",
@@ -176,6 +185,9 @@ source_set("parser") {
     "css_math_expression.cc",
     "css_math_expression.h",
     "css_name_lookup.h",
+    "css_namespaces.cc",
+    "css_namespaces.h",
+    "css_nesting_type.h",
     "css_parser.cc",
     "css_parser.h",
     "css_parser_context.cc",
@@ -204,6 +216,7 @@ source_set("parser") {
     "css_property_value.h",
     "css_property_value_set.cc",
     "css_property_value_set.h",
+    "css_selector.cc",
     "css_selector.h",
     "css_selector_parser.cc",
     "css_selector_parser.h",
@@ -222,6 +235,8 @@ source_set("parser") {
     "css_tokenizer.cc",
     "css_tokenizer.h",
     "css_tokenizer_input_stream.h",
+    "css_unicode_range_value.cc",
+    "css_unicode_range_value.h",
     "css_unparsed_declaration_value.cc",
     "css_unparsed_declaration_value.h",
     "css_uri_value.cc",
@@ -254,8 +269,10 @@ source_set("parser") {
     "style_color.h",
     "style_property_shorthand.cc",
     "style_property_shorthand.h",
-    "style_sheet_imports.cc",
-    "style_sheet_imports.h",
+    "style_rule.cc",
+    "style_rule.h",
+    "style_sheet_rules.cc",
+    "style_sheet_rules.h",
   ]
   public_deps = [
     ":style_tables",
@@ -266,6 +283,7 @@ source_set("parser") {
   deps = [
     "//base/third_party/double_conversion",
     "//mitto/encoding",
+    "//third_party/icu",
   ]
 }
 
@@ -284,15 +302,22 @@ executable("media_query_test") {
 # test, with a small stand-in for GoogleTest.
 executable("css_parser_test") {
   sources = [
+    "//mitto/test/css/allowed_rules_test.cc",
+    "//mitto/test/css/css_parser_impl_test.cc",
     "//mitto/test/css/css_property_parser_test.cc",
     "//mitto/test/css/css_property_value_set_test.cc",
+    "//mitto/test/css/css_selector_parser_test.cc",
     "//mitto/test/css/css_supports_parser_test.cc",
+    "//mitto/test/css/css_syntax_string_parser_test.cc",
     "//mitto/test/css/css_test_helpers.cc",
     "//mitto/test/css/css_test_helpers.h",
     "//mitto/test/css/css_token_stream_test.cc",
     "//mitto/test/css/css_tokenizer_test.cc",
     "//mitto/test/css/css_values_test.cc",
     "//mitto/test/css/css_variable_parser_test.cc",
+    "//mitto/test/css/style_sheet_rules_test.cc",
+    "//mitto/test/css/style_sheet_text.cc",
+    "//mitto/test/css/style_sheet_text.h",
     "//mitto/test/unit_test.h",
     "//mitto/test/unit_test_main.cc",
   ]
@@ -317,6 +342,22 @@ if (use_libfuzzer) {
     ]
   }
 
+  fuzzer_test("css_parser_fuzzer") {
+    sources = [
+      "//mitto/test/css/css_test_helpers.cc",
+      "//mitto/test/css/css_test_helpers.h",
+      "//mitto/test/css/style_sheet_text.cc",
+      "//mitto/test/css/style_sheet_text.h",
+      "//mitto/test/css_parser_fuzzer.cc",
+    ]
+    deps = [
+      ":parser",
+      "//base",
+      "//mitto:icu_data",
+      "//url",
+    ]
+  }
+
   fuzzer_test("css_selector_fuzzer") {
     sources = [ "//mitto/test/css_selector_fuzzer.cc" ]
     deps = [
@@ -335,6 +376,7 @@ group("css") {
   ]
   if (use_libfuzzer) {
     deps += [
+      ":css_parser_fuzzer",
       ":css_selector_fuzzer",
       ":media_query_fuzzer",
     ]

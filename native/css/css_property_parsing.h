@@ -41,6 +41,9 @@ bool ParseShorthand(CssPropertyId property_id,
                     CssParserLocalContext& local_context,
                     std::vector<CssPropertyValue>& properties);
 
+// Whether properties.gni says that the property is a Known Gap.
+bool IsPropertyUnparsed(CssPropertyId property_id);
+
 }  // namespace mitto
 
 #endif  // MITTO_CSS_CSS_PROPERTY_PARSING_H_

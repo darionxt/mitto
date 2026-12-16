@@ -18,6 +18,7 @@ scoped_refptr<const CssParserContext> MakeTestParserContext(
     std::string_view enabled_features) {
   CssParserContext::Options options;
   options.mode = mode;
+  options.is_html_document = true;
   CHECK(!options.features.Enable(enabled_features));
   CHECK(!options.features.Disable(disabled_features));
   return base::MakeRefCounted<CssParserContext>(std::move(options));

@@ -13,6 +13,7 @@
 #include <stddef.h>
 
 #include <algorithm>
+#include <string>
 #include <string_view>
 
 #include "mitto/css/css_parser_idioms.h"
@@ -92,6 +93,17 @@ class CssTokenizerInputStream {
   const std::u16string_view input_;
   size_t offset_ = 0;
 };
+
+// Consumes a name, with its escapes decoded, which may be empty:
+// http://www.w3.org/TR/css3-syntax/#consume-a-name
+std::u16string ConsumeCssName(CssTokenizerInputStream& input);
+// Consumes an escape whose backslash is consumed:
+// https://drafts.csswg.org/css-syntax/#consume-an-escaped-code-point
+char32_t ConsumeCssEscape(CssTokenizerInputStream& input);
+// Whether `first`, which is consumed, and what is next start an identifier:
+// https://drafts.csswg.org/css-syntax/#would-start-an-identifier
+bool NextCssCharsAreIdentifier(char16_t first,
+                               const CssTokenizerInputStream& input);
 
 }  // namespace mitto
 

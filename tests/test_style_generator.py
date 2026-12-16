@@ -99,6 +99,7 @@ def _model(
     longhands: list[SimpleNamespace] | None = None,
     shorthands: list[SimpleNamespace] | None = None,
     unparsed_properties: tuple[str, ...] = (),
+    at_rule_descriptors: tuple[AtRuleDescriptor, ...] = (),
 ) -> StyleModel:
     root = _group(
         None,
@@ -116,7 +117,7 @@ def _model(
             ValueKeyword("-internal-auto-base", "UASheet", "kInternalAutoBase"),
             ValueKeyword("-webkit-text", "QuirksOrUASheet", "kWebkitText"),
         ),
-        at_rule_descriptors=(AtRuleDescriptor("font-stretch", "font-width"), AtRuleDescriptor("src", "")),
+        at_rule_descriptors=at_rule_descriptors,
         media_features=("width",),
         unparsed_properties=unparsed_properties,
     )
@@ -156,7 +157,8 @@ def test_a_field_without_flags_of_inheritance_is_listed_with_its_template_alone(
 
 
 def test_the_listing_has_its_sections_in_order() -> None:
-    text = listing.write(_model())["css_properties_listing.txt"]
+    model = _model(at_rule_descriptors=(AtRuleDescriptor("font-stretch", "font-width"), AtRuleDescriptor("src", "")))
+    text = listing.write(model)["css_properties_listing.txt"]
 
     assert text == (
         "# Properties and aliases, in the order of their IDs\n"
@@ -201,6 +203,26 @@ def test_only_the_user_agent_sheets_may_use_an_internal_keyword(
 def test_a_keywords_mode_that_blinks_script_refuses_is_refused(name: str, written: str) -> None:
     with pytest.raises(UnhandledError, match=name):
         keyword_mode(name, written)
+
+
+def test_a_descriptor_goes_by_each_of_its_names_and_the_id_of_its_property() -> None:
+    longhands = [_property("font-stretch"), _property("color")]
+    descriptors = (AtRuleDescriptor("font-stretch", "font-width"), AtRuleDescriptor("color", ""))
+
+    table = property_writer.write(_model(longhands, at_rule_descriptors=descriptors))["css_property_table.cc"]
+
+    assert (
+        "constexpr CssPropertyNameEntry kDescriptorNames[] = {\n"
+        '    {"color", CssPropertyId::kColor},\n'
+        '    {"font-stretch", CssPropertyId::kFontStretch},\n'
+        '    {"font-width", CssPropertyId::kFontStretch},\n'
+        "};\n"
+    ) in table
+
+
+def test_a_descriptor_with_no_property_of_its_name_is_refused() -> None:
+    with pytest.raises(UnhandledError, match=r"descriptor src: css_properties\.json5 has no property of the name"):
+        property_writer.write(_model(at_rule_descriptors=(AtRuleDescriptor("src", ""),)))
 
 
 def test_a_file_with_the_parameters_the_generator_knows_passes() -> None:
@@ -472,8 +494,25 @@ def test_a_known_gap_has_no_parser() -> None:
     files = _parsers(("color", "margin"))
 
     assert "ParseMargin(" not in files["css_property_parsers.h"]
-    assert "kColor" not in files["css_property_parsing_table.cc"]
+    assert "ConsumeColor" not in files["css_property_parsing_table.cc"]
     assert "ParseMarginTop(" in files["css_property_parsers.h"]
+    assert (
+        "bool IsPropertyUnparsed(CssPropertyId property_id) {\n"
+        "  switch (property_id) {\n"
+        "    case CssPropertyId::kColor:\n"
+        "    case CssPropertyId::kMargin:\n"
+        "      return true;\n"
+        "    default:\n"
+        "      return false;\n"
+        "  }\n"
+        "}\n"
+    ) in files["css_property_parsing_table.cc"]
+
+
+def test_no_property_is_a_known_gap_once_each_has_its_parser() -> None:
+    table = _parsers()["css_property_parsing_table.cc"]
+
+    assert "bool IsPropertyUnparsed(CssPropertyId) {\n  return false;\n}\n" in table
 
 
 @pytest.mark.parametrize(

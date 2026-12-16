@@ -857,7 +857,7 @@ bool HTMLLinkElement::PreloadMediaMatches(Window& window) const {
   MediaValues values = MediaValuesFor(window);
   values.strict_mode = !GetDocument().InQuirksMode();
   return MediaQueryEvaluator(values).Eval(*ParseMediaQuerySet(
-      *media, MediaQueryFeaturesFor(
+      *media, MediaQueryFeatures::From(
                   bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
                       ->features())));
 }
@@ -876,7 +876,7 @@ Resource* HTMLLinkElement::PreloadIfNeeded() {
   GURL url = href.empty() ? GURL() : document.CompleteUrl(href);
   MediaValues values = MediaValuesFor(*window);
   values.strict_mode = !document.InQuirksMode();
-  const MediaQueryFeatures features = MediaQueryFeaturesFor(
+  const MediaQueryFeatures features = MediaQueryFeatures::From(
       bindings::PerIsolateData::From(v8::Isolate::GetCurrent())->features());
   // An image's imagesrcset and imagesizes choose its URL, as an img's do.
   const std::u16string* image_srcset = FindAttribute(u"imagesrcset");
@@ -1040,7 +1040,7 @@ void HTMLLinkElement::ModulePreloadIfNeeded() {
   if (media && !media->empty()) {
     MediaValues values = MediaValuesFor(*window);
     values.strict_mode = !document.InQuirksMode();
-    const MediaQueryFeatures features = MediaQueryFeaturesFor(
+    const MediaQueryFeatures features = MediaQueryFeatures::From(
         bindings::PerIsolateData::From(v8::Isolate::GetCurrent())->features());
     if (!MediaQueryEvaluator(values).Eval(
             *ParseMediaQuerySet(*media, features))) {

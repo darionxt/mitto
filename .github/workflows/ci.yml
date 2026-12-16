@@ -745,8 +745,10 @@ jobs:
     defaults: *bash
     steps: *reuse-steps
 
+  # web-platform-tests of a Host are two jobs, of M8's directories and of M9's parts. Neither cancels the other when it
+  # fails, so that a run keeps the results of both, which the list is written from.
   wpt-linux:
-    name: web-platform-tests on ${{ matrix.runner }}
+    name: web-platform-tests (${{ matrix.milestone }}) on ${{ matrix.runner }}
     # From this Host's wheel, which its build job made or, for a push that changes only the list, its reuse job took.
     # So it waits for that job alone, runs beside this Host's tests, and runs only when that job passed. A draft pull
     # request builds no wheel, and runs this once it is marked ready for review. Nor does a pull request marked ready
@@ -756,9 +758,14 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     strategy:
+      fail-fast: false
       matrix:
         include:
           - runner: ubuntu-latest
+            milestone: M8
+            environment-python: bin/python
+          - runner: ubuntu-latest
+            milestone: M9
             environment-python: bin/python
     env: *uv-locked
     defaults: *bash
@@ -781,17 +788,18 @@ jobs:
       - name: Run web-platform-tests
         env:
           ENVIRONMENT_PYTHON: ${{ runner.temp }}/wheel-env/${{ matrix.environment-python }}
+          MILESTONE: ${{ matrix.milestone }}
         run: |
-          "$ENVIRONMENT_PYTHON" -m tools.wpt run --jobs 12 --results "$RUNNER_TEMP/wpt-results.json"
+          "$ENVIRONMENT_PYTHON" -m tools.wpt run --milestone "$MILESTONE" --jobs 12 --results "$RUNNER_TEMP/wpt-results.json"
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: wpt-results-${{ matrix.runner }}
+          name: wpt-results-${{ matrix.runner }}-${{ matrix.milestone }}
           path: ${{ runner.temp }}/wpt-results.json
           if-no-files-found: ignore
 
   wpt-macos:
-    name: web-platform-tests on ${{ matrix.runner }}
+    name: web-platform-tests (${{ matrix.milestone }}) on ${{ matrix.runner }}
     needs: [changes, build-macos, reuse-macos]
     if: ${{ !cancelled() && (needs.build-macos.result == 'success' || (needs.reuse-macos.result == 'success' && needs.changes.outputs.reuse == 'list')) }}
     runs-on: ${{ matrix.runner }}
@@ -800,21 +808,45 @@ jobs:
       matrix:
         include:
           - runner: xcode-27
+            milestone: M8
+            environment-python: bin/python
+    env: *uv-locked
+    defaults: *bash
+    steps: *wpt-steps
+
+  # Once the job above has ended, however it ended, so that a run holds no second macOS runner for these tests: GitHub
+  # cancels a job that gets no runner in time, and macOS runners are few. Skipped when that job is, for want of a wheel.
+  wpt-macos-m9:
+    name: web-platform-tests (${{ matrix.milestone }}) on ${{ matrix.runner }}
+    needs: wpt-macos
+    if: ${{ !cancelled() && needs.wpt-macos.result != 'skipped' }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      matrix:
+        include:
+          - runner: xcode-27
+            milestone: M9
             environment-python: bin/python
     env: *uv-locked
     defaults: *bash
     steps: *wpt-steps
 
   wpt-windows:
-    name: web-platform-tests on ${{ matrix.runner }}
+    name: web-platform-tests (${{ matrix.milestone }}) on ${{ matrix.runner }}
     needs: [changes, build-windows, reuse-windows]
     if: ${{ !cancelled() && (needs.build-windows.result == 'success' || (needs.reuse-windows.result == 'success' && needs.changes.outputs.reuse == 'list')) }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     strategy:
+      fail-fast: false
       matrix:
         include:
           - runner: windows-2025-vs2026
+            milestone: M8
+            environment-python: Scripts/python.exe
+          - runner: windows-2025-vs2026
+            milestone: M9
             environment-python: Scripts/python.exe
     env: *uv-locked
     defaults: *bash

@@ -21,10 +21,18 @@ from tools.wpt import __main__ as wpt_main
 from tools.wpt import chrome as wpt_chrome
 from tools.wpt import pages as wpt_pages
 from tools.wpt import server as wpt_server
-from tools.wpt.check import SHORT_SECONDS, check, expected_timeouts, list_differences, run_tests
+from tools.wpt.check import (
+    SHORT_SECONDS,
+    Update,
+    check,
+    expected_timeouts,
+    list_differences,
+    run_tests,
+    update_list,
+)
 from tools.wpt.chrome import ChromeError, Tile, WindowRun, cascade, record
 from tools.wpt.copying import copy_tests
-from tools.wpt.counts import count_by, count_by_owner, owner_table, table
+from tools.wpt.counts import change_report, count_by, count_by_owner, owner_table, table
 from tools.wpt.differences import (
     Difference,
     DifferencesError,
@@ -56,6 +64,7 @@ from tools.wpt.results import (
     result_from_record,
 )
 from tools.wpt.server import ServerError, WptServer, ports_in_use
+from tools.wpt.shortening import MOST_LISTED, shortened
 from tools.wpt.tests import ListedTest, ListedTestsError, dumps_tests, loads_tests
 
 TEST = "dom/nodes/Node-textContent.html"
@@ -1466,6 +1475,326 @@ def test_counts_put_later_milestones_and_what_is_left_out_apart_from_the_tickets
         "| M10 | 1 | 1 | 1 |",
         "| out | 1 | 1 | 1 |",
         "| All | 6 | 6 | 8 |",
+    ]
+
+
+# One line for a test of M9
+
+GRID = "css/css-grid/parsing/grid-area-valid.html"
+
+
+def of_grid(passes: int, fails: int, message: str = "no", test: str = GRID) -> RunResult:
+    """A result of a test that passes the first subtests and fails the rest."""
+    failing = (Subtest(f"fails {number}", "FAIL", message) for number in range(fails))
+    return RunResult(test, "OK", None, (*passing(*(f"passes {number}" for number in range(passes))), *failing))
+
+
+def grid_in_chrome(passes: int, fails: int) -> dict[str, list[ChromeResult]]:
+    """Chrome's result for that test, which passes all of it."""
+    names = [subtest.name for subtest in of_grid(passes, fails).subtests]
+    return {GRID: [ChromeResult.of(RunResult(GRID, "OK", None, passing(*names)))]}
+
+
+def written_list(
+    passes: int, fails: int, listed: Sequence[Difference] = (), message: str = "no", *, line_by_line: bool = False
+) -> list[Difference]:
+    run = [of_grid(passes, fails, message)]
+    written, _ = list_differences([run], grid_in_chrome(passes, fails), listed, line_by_line=line_by_line)
+    return written
+
+
+def test_a_test_that_passes_nothing_or_differs_in_many_subtests_has_one_line_with_its_counts() -> None:
+    (nothing,) = written_list(0, 2)
+    (many,) = written_list(3, MOST_LISTED + 1)
+
+    assert (nothing.chrome, nothing.mitto) == ("OK, 2 of 2 subtests pass", "OK, 0 of 2 subtests pass")
+    assert (nothing.subtest, nothing.differing) == (None, 2)
+    assert (many.chrome, many.mitto) == ("OK, 24 of 24 subtests pass", "OK, 3 of 24 subtests pass")
+    assert many.differing == 21
+    text = dumps_differences([many])
+    assert json.loads(text.splitlines()[1]) == {
+        "test": GRID,
+        "subtest": None,
+        "chrome": "OK, 24 of 24 subtests pass",
+        "mitto": "OK, 3 of 24 subtests pass",
+        "differing": 21,
+        "digest": many.digest,
+    }
+    assert loads_differences(text) == [many]
+    assert differing_subtests(grid_in_chrome(3, 21)[GRID], [many]) == 21
+
+
+def test_a_test_with_few_differences_or_one_has_a_line_for_each() -> None:
+    assert {d.subtest for d in written_list(1, 2)} == {"fails 0", "fails 1"}
+    assert len(written_list(1, MOST_LISTED)) == MOST_LISTED
+    assert written_list(0, 1) == [Difference(GRID, "fails 0", "PASS", "FAIL: no")]
+    timeout, _ = list_differences([[RunResult(GRID, "TIMEOUT")]], grid_in_chrome(0, 30), [])
+    assert timeout == [Difference(GRID, None, "OK", "TIMEOUT")]
+
+
+def test_a_test_of_m8_has_a_line_for_each_difference_however_many() -> None:
+    result = of_grid(0, 30, test=TEST)
+    recorded = [ChromeResult.of(RunResult(TEST, "OK", None, passing(*(s.name for s in result.subtests))))]
+
+    assert shortened(recorded, result, differences_of(recorded, result)) is None
+    assert len(list_differences([[result]], {TEST: recorded}, [])[0]) == 30
+
+
+def test_the_digest_goes_by_the_subtests_and_their_statuses_and_not_by_messages() -> None:
+    (line,) = written_list(0, 3)
+    recorded = grid_in_chrome(0, 3)
+
+    def digest(*subtests: Subtest) -> str | None:
+        result = RunResult(GRID, "OK", None, subtests)
+        found = shortened(recorded[GRID], result, differences_of(recorded[GRID], result))
+        assert found is not None
+        return found.digest
+
+    a, b, c = of_grid(0, 3).subtests
+    assert written_list(0, 3, message="got 127.0.0.1:8001") == [line]
+    assert digest(c, b, a) == line.digest
+    assert digest(a, b, dataclasses.replace(c, status="TIMEOUT")) != line.digest
+    assert digest(a, b, dataclasses.replace(c, name="other")) != line.digest
+
+
+def test_a_test_whose_differences_have_several_owners_keeps_a_line_for_each() -> None:
+    each = written_list(0, 30, line_by_line=True)
+    assert len(each) == 30
+
+    some, moved = move(each, "M10", [GRID])
+    shared = [*some[:10], *each[10:]]
+    assert moved == 30
+    assert {d.subtest: d.owner for d in written_list(0, 30, shared)} == {d.subtest: d.owner for d in shared}
+    (line,) = written_list(0, 30, some)
+    assert line.owner == "M10"
+
+
+def test_a_test_down_to_few_differences_is_written_out_with_its_owner() -> None:
+    (line,) = written_list(3, 30, written_list(3, 30, line_by_line=True))
+    owned, moved = move([line], "out", [GRID])
+    assert moved == 1
+
+    written = written_list(13, 20, owned)
+
+    assert [d.owner for d in written] == ["out"] * 20
+    assert all(d.digest is None for d in written)
+    assert [d.owner for d in written_list(0, 30, owned)] == ["out"]
+
+
+def test_moving_by_an_outcome_leaves_a_test_with_one_line() -> None:
+    (line,) = written_list(0, 30)
+
+    assert move([line], "M10", outcome="subtests pass") == ([line], 0)
+    assert move([line], "M10", [GRID])[1] == 1
+
+
+def test_runs_whose_messages_alone_differ_do_not_make_a_test_with_one_line_flaky() -> None:
+    runs = [[of_grid(0, 30, message)] for message in ("one", "other")]
+    recorded = grid_in_chrome(0, 30)
+
+    assert list_differences(runs, recorded, [])[0] == written_list(0, 30)
+    assert list_differences([*runs, [of_grid(0, 29)]], recorded, [])[0] == [flaky(GRID)]
+    each, _ = list_differences(runs, recorded, [], line_by_line=True)
+    assert {(d.subtest, d.mitto) for d in each} == {(f"fails {number}", "FAIL: one") for number in range(30)}
+
+
+def test_a_subtest_that_varies_in_chrome_changes_nothing_in_the_one_line_of_its_test() -> None:
+    names = [subtest.name for subtest in of_grid(1, 30).subtests]
+    passed = ChromeResult.of(RunResult(GRID, "OK", None, passing(*names)))
+    failed = ChromeResult.of(RunResult(GRID, "OK", None, (Subtest(names[0], "FAIL", "no"), *passing(*names[1:]))))
+    runs = [
+        [of_grid(1, 30)],
+        [RunResult(GRID, "OK", None, (Subtest(names[0], "FAIL", "no"), *of_grid(0, 30).subtests))],
+    ]
+
+    (line,), _ = list_differences(runs, {GRID: [passed, failed]}, [])
+
+    assert (line.mitto, line.differing) == ("OK, 0 of 31 subtests pass", 30)
+
+
+def test_a_test_whose_number_of_subtests_varies_in_chrome_keeps_a_line_for_each_difference() -> None:
+    names = [subtest.name for subtest in of_grid(1, 30).subtests]
+    recorded = [ChromeResult.of(RunResult(GRID, "OK", None, passing(*names, *more))) for more in ((), ("one more",))]
+    runs = [[of_grid(1, 30)], [RunResult(GRID, "OK", None, (*passing("one more"), *of_grid(1, 30).subtests))]]
+
+    written, _ = list_differences(runs, {GRID: recorded}, [])
+
+    assert {(d.subtest, d.mitto) for d in written} == {(f"fails {number}", "FAIL: no") for number in range(30)}
+
+
+def test_subtests_that_a_page_did_not_run_count_toward_the_one_line() -> None:
+    result, recorded = of_grid(1, 1), grid_in_chrome(1, 40)[GRID]
+
+    line = shortened(recorded, result, differences_of(recorded, result))
+
+    assert line is not None
+    assert (line.mitto, line.differing) == ("OK, 1 of 2 subtests pass", 40)
+
+
+def test_a_run_agrees_with_the_one_line_of_a_test_whatever_its_messages() -> None:
+    runner = FakeRunner({GRID: [of_grid(0, 30, "other")]})
+
+    outcome = check([ListedTest(GRID, False, [])], grid_in_chrome(0, 30), written_list(0, 30), 1, runner)
+
+    assert outcome
+    assert outcome.found == written_list(0, 30)
+
+
+def test_a_run_says_what_differs_now_in_a_test_with_one_line() -> None:
+    listed = written_list(0, 30)
+    now = RunResult(GRID, "OK", None, (*passing("fails 0", "fails 1"), *of_grid(0, 30).subtests[2:]))
+    runner = FakeRunner({GRID: [now, now]})
+
+    outcome = check([ListedTest(GRID, False, [])], grid_in_chrome(0, 30), listed, 1, runner)
+
+    assert not outcome
+    lines = str(outcome.changes).splitlines()
+    assert lines[1] == GRID
+    assert lines[2].startswith(
+        "  In the list: Chrome OK, 30 of 30 subtests pass; mitto OK, 0 of 30 subtests pass; 30 subtests differ"
+    )
+    assert lines[3].startswith(
+        "  Now:         Chrome OK, 30 of 30 subtests pass; mitto OK, 2 of 30 subtests pass; 28 subtests differ"
+    )
+    assert lines[4:7] == ["    fails 10", "      Chrome: PASS", "      mitto:  FAIL: no"]
+    assert lines[-1] == "    and 18 more"
+
+
+def test_a_run_says_what_is_left_of_a_test_with_one_line_that_few_differences_are_of() -> None:
+    listed, recorded = written_list(1, 30), grid_in_chrome(1, 30)
+    names = [subtest.name for subtest in of_grid(1, 30).subtests]
+    fixed = RunResult(GRID, "OK", None, passing(*names))
+    two_left = RunResult(GRID, "OK", None, (*passing(*names[:-2]), *of_grid(1, 30).subtests[-2:]))
+
+    few = check([ListedTest(GRID, False, [])], recorded, listed, 1, FakeRunner({GRID: [two_left, two_left]}))
+    none = check([ListedTest(GRID, False, [])], recorded, listed, 1, FakeRunner({GRID: [fixed, fixed]}))
+
+    assert [d.subtest for d in few.changes.unlisted] == ["fails 28", "fails 29"]
+    assert few.changes.gone == none.changes.gone == listed
+    assert "  Now:         2 differences, few enough for a line each\n    fails 28" in str(few.changes)
+    assert str(none.changes).endswith("\n  Now:         none")
+
+
+def test_a_list_whose_line_has_a_digest_without_a_count_cannot_be_read() -> None:
+    entry = {"test": GRID, "subtest": None, "chrome": "OK", "mitto": "OK", "digest": "0123456789abcdef"}
+
+    with pytest.raises(DifferencesError, match="both `differing` and `digest`"):
+        loads_differences(json.dumps([entry]))
+
+
+# What a change of mitto does to the list
+
+
+def test_an_update_changes_only_the_lines_of_tests_whose_result_changed_and_keeps_their_owner() -> None:
+    other = "a/b.html"
+    (line,) = written_list(3, 30)
+    owned, _ = move([line], "out", [GRID])
+    listed = [*owned, Difference(other, "a", "PASS", "FAIL: no")]
+    recorded = {**grid_in_chrome(3, 30), other: [chrome(*passing("a"))]}
+    now = RunResult(GRID, "OK", None, (*passing(*(f"passes {n}" for n in range(3))), *of_grid(0, 30).subtests[:25]))
+    runner = FakeRunner({GRID: [now, now], other: [RunResult(other, "OK", None, (Subtest("a", "FAIL", "no"),))]})
+
+    update = update_list([ListedTest(GRID, False, []), ListedTest(other, False, [])], recorded, listed, 1, runner)
+
+    assert update
+    assert list(update.changed) == [GRID]
+    (grid,) = update.changed[GRID]
+    assert (grid.mitto, grid.owner) == ("OK, 3 of 28 subtests pass", "out")
+    assert sorted(update.written, key=lambda d: d.test) == [listed[1], grid]
+    assert [test for test, _ in runner.seconds] == [GRID, other, GRID]
+
+
+def test_an_update_drops_the_lines_of_a_test_that_matches_chrome_now_and_adds_those_of_one_that_no_longer_does() -> (
+    None
+):
+    fixed, broken = "dom/a.html", "dom/b.html"
+    recorded = {fixed: [chrome(*passing("a"))], broken: [chrome(*passing("a"))]}
+    good, bad = (
+        RunResult(test, "OK", None, result)
+        for test, result in ((fixed, passing("a")), (broken, (Subtest("a", "FAIL", "no"),)))
+    )
+    tests = [ListedTest(fixed, False, []), ListedTest(broken, False, [])]
+
+    update = update_list(
+        tests,
+        recorded,
+        [Difference(fixed, "a", "PASS", "FAIL: no")],
+        1,
+        FakeRunner({fixed: [good] * 2, broken: [bad] * 2}),
+    )
+
+    assert update.changed == {fixed: [], broken: [Difference(broken, "a", "PASS", "FAIL: no")]}
+    assert update.written == update.changed[broken]
+
+
+def test_an_update_goes_by_the_result_that_two_runs_gave() -> None:
+    recorded = {TEST: [chrome(*passing("a"))]}
+    late, failed, other = (
+        RunResult(TEST, "TIMEOUT"),
+        RunResult(TEST, "OK", None, (Subtest("a", "FAIL", "no"),)),
+        RunResult(TEST, "OK", None, (Subtest("a", "FAIL", "other"),)),
+    )
+    good = RunResult(TEST, "OK", None, passing("a"))
+
+    def update(*results: RunResult) -> Update:
+        return update_list([ListedTest(TEST, False, [])], recorded, [], 1, FakeRunner({TEST: list(results)}))
+
+    assert update(late, failed, failed).written == [Difference(TEST, "a", "PASS", "FAIL: no")]
+    agreed = update(late, good)
+    assert (agreed.written, agreed.changed, agreed.varying) == ([], {}, [])
+    varying = update(late, failed, other)
+    assert (varying.written, varying.changed, varying.varying) == ([], {}, [TEST])
+    assert not varying
+
+
+def test_an_update_gives_a_test_its_full_timeout_once_it_no_longer_runs_out_of_time_as_listed() -> None:
+    recorded = {TEST: [chrome(*passing("a"))]}
+    listed = [Difference(TEST, None, "OK", "TIMEOUT")]
+    good = RunResult(TEST, "OK", None, passing("a"))
+    runner = FakeRunner({TEST: [good, good]})
+
+    update = update_list([ListedTest(TEST, False, [])], recorded, listed, 1, runner)
+
+    assert runner.seconds == [(TEST, SHORT_SECONDS), (TEST, 10.0)]
+    assert update.written == []
+
+
+def test_an_update_leaves_a_test_marked_flaky_and_those_it_did_not_run() -> None:
+    listed = [Difference("dom/other.html", "a", "PASS", "FAIL: no"), flaky(TEST)]
+    runner = FakeRunner({TEST: [RunResult(TEST, "TIMEOUT")]})
+
+    update = update_list([ListedTest(TEST, False, [])], {TEST: [chrome(*passing("a"))]}, listed, 1, runner)
+
+    assert (update.written, update.changed) == (listed, {})
+
+
+def test_an_update_leaves_the_lines_of_a_test_that_chrome_has_no_result_for() -> None:
+    listed = [Difference(TEST, "a", "PASS", "FAIL: no")]
+
+    update = update_list([ListedTest(TEST, False, [])], {}, listed, 1, FakeRunner({TEST: [RunResult(TEST, "OK")]}))
+
+    assert (update.written, update.changed, update.unrecorded) == (listed, {}, [TEST])
+    assert not update
+
+
+def test_an_update_says_which_tests_moved_away_from_chrome_and_how_each_owner_stands() -> None:
+    away, closer = "encoding/a.html", GRID
+    recorded = {away: [chrome(*passing("a", "b"))], **grid_in_chrome(3, 30)}
+    before = written_list(3, 30)
+    after = [Difference(away, "a", "PASS", "FAIL: no")]
+
+    lines = change_report(recorded, before, after, {away: after, closer: []})
+
+    assert lines == [
+        "Tests that differ in more subtests than the list had (1):",
+        "  encoding/a.html: 1, was 0",
+        "",
+        "Tests that changed: 2. Fewer subtests differ in 1 of them, as many in 0 and more in 1.",
+        "",
+        "| Owner | Differences | Tests | Subtests that differ |",
+        "| --- | ---: | ---: | ---: |",
+        "| #268 Encodings | 0 → 1 | 0 → 1 | 0 → 1 |",
+        "| #729 Flexbox and grid | 1 → 0 | 1 → 0 | 30 → 0 |",
     ]
 
 

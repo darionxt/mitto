@@ -91,16 +91,9 @@ class CssTokenizer {
   CssToken ConsumeUrlToken();
   // https://drafts.csswg.org/css-syntax/#consume-the-remnants-of-a-bad-url
   void ConsumeBadUrlRemnants();
-  void ConsumeSingleWhitespaceIfNext();
   void ConsumeUntilCommentEndFound();
-  // http://www.w3.org/TR/css3-syntax/#consume-a-name
-  std::u16string ConsumeName();
-  // https://drafts.csswg.org/css-syntax/#consume-an-escaped-code-point
-  char32_t ConsumeEscape();
   // http://www.w3.org/TR/css3-syntax/#starts-with-a-number
   bool NextCharsAreNumber(char16_t first) const;
-  // https://drafts.csswg.org/css-syntax/#would-start-an-identifier
-  bool NextCharsAreIdentifier(char16_t first) const;
   bool NextCharsAreIdentifier();
 
   CssTokenizerInputStream input_;

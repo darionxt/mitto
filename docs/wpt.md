@@ -12,7 +12,7 @@ Everything is in [`tests/wpt`](../tests/wpt):
 | `tests.json` | Each testharness.js test of the copy, one per line: its address, whether it has the long timeout, and what it needs that a Page cannot give in M8 | The same command |
 | `chrome.json` | Chrome's result for each test that runs, one per line: the harness status, how many subtests ran, and each subtest that does not pass, with its status and message. A flaky test has a line for each of its two results | `uv run python -m tools.wpt record`, on the Windows machine |
 | `display.json` | What the pages of that recording saw of the display: the viewport, `devicePixelRatio`, the colour scheme, the screen and its work area, and the version of Windows | The same command |
-| `differences.json` | Each place where a Page's result differs from Chrome's, one per line | `uv run python -m tools.wpt differences` |
+| `differences.json` | Each place where a Page's result differs from Chrome's, one per line, or [one line for a test of M9](#one-line-for-a-test-of-m9) that fails in bulk | `uv run python -m tools.wpt differences` |
 
 The code is in [`tools/wpt`](../tools/wpt).
 
@@ -22,7 +22,7 @@ The copy holds the directories of #260's table, which cover each part of M8, the
 
 M9's parts are those of #720's table, which [`parts.py`](../tools/wpt/parts.py) names after M8's: places such as `css/css-grid/` or `css/selectors/hover-`, each the ticket of M9 that its tests are for. A test belongs to the first part that holds it, so a test of M8's directories stays in the copy as M8's, though a part of M9 owns its differences, as `css-module/` of the scripts' directory is #723's. Most tests of those places are reftests, so the copy takes only their testharness.js tests, as the manifest lists them, with the `support/`, `resources/` and `helpers/` directories beside them and every file that they name, rather than whole directories. What #720 left out of M9 is in no part: `editing/run/`, MathML, SMIL in `svg/animations/`, canvas, which is M10's, fullscreen, pointer lock, the clipboard, touch events, text fragments, the permission element, the tentative interest invokers and menus, animation worklets, the CSS layout API and printing. `--milestone M8` or `--milestone M9` gives a command only the tests of M8's directories or of M9's parts.
 
-Of the 10,775 tests, the 470 that drive the browser through `testdriver.js` do not run: they need input or other automation, which no recording of Chrome here gives either, and they stay listed in `tests.json` with `testdriver` in what they need. 10,305 tests run.
+Of the 22,006 tests, 10,775 of M8's and 11,231 of M9's, the 2,153 that drive the browser through `testdriver.js` do not run, 470 and 1,683: they need input or other automation, which no recording of Chrome here gives either, and they stay listed in `tests.json` with `testdriver` in what they need. 19,853 tests run, 10,305 and 9,548.
 
 What else a test needs that a Page cannot give in M8 comes from #260's scan of the test and the scripts it includes: layout or style, a second window, a service or shared worker, WebSocket, graphics, media or WebCrypto. Media is a video or audio element in the page's own markup, or a script that makes media, not one that only writes `<video>` as text, as editing's tests do. The scan reads text, so it finds a need a little too often. Such a test runs like any other, and its differences stay in the list until a later milestone gives what it needs.
 
@@ -64,9 +64,9 @@ Before they compare, messages have what differs from run to run replaced by a pl
 
 ## The list of differences
 
-`tests/wpt/differences.json` holds each difference, one per line, with the keys `test`, `subtest`, `chrome` and `mitto`, and `owner` on a line that another ticket owns ([below](#who-owns-a-difference)). `subtest` is `null` for the test as a whole: its harness status, or how many subtests ran, such as `"222 subtests"`. `chrome` and `mitto` are each side's outcome, such as `"PASS"`, `"FAIL: assert_true: expected true got false"` or `"TIMEOUT"`, and `null` for a subtest that one side did not run. A test with no line matches Chrome, and `grep '"test": "dom/nodes/' tests/wpt/differences.json` lists a directory's.
+`tests/wpt/differences.json` holds each difference, one per line, with the keys `test`, `subtest`, `chrome` and `mitto`, and `owner` on a line that another ticket owns ([below](#who-owns-a-difference)). `subtest` is `null` for the test as a whole: its harness status, or how many subtests ran, such as `"222 subtests"`. `chrome` and `mitto` are each side's outcome, such as `"PASS"`, `"FAIL: assert_true: expected true got false"` or `"TIMEOUT"`, and `null` for a subtest that one side did not run. A line of M9's can stand for [a whole test](#one-line-for-a-test-of-m9). A test with no line matches Chrome, and `grep '"test": "dom/nodes/' tests/wpt/differences.json` lists a directory's.
 
-A test whose result in a Page varies between runs or Hosts, such as one that depends on timing, has one line whose `mitto` is `"FLAKY"`, with `subtest` and `chrome` `null`, and none of its differences: a run does not compare it.
+A test whose result in a Page varies between runs or Hosts, such as one that depends on timing, has one line whose `mitto` is `"FLAKY"`, with `subtest` and `chrome` `null`, and none of its differences: a run does not compare it. M9 has two. `css/css-view-transitions/composite-accumulate.html` makes its check in an animation frame that it does not wait for, so the failure counts only if the frame comes before the end of the test. `css/mediaqueries/mq-non-matching-lazy-load.tentative.html` fails in a Page just as in Chrome, but with a time in its message that has fewer than eight decimals in some runs, such as `1002.5`, and then has [no placeholder](#blinks-rule).
 
 A run fails on a difference that is not in the list and on one in the list that is gone. A difference whose outcome has changed counts as both, so the list always says exactly how a Page differs from Chrome. There is one list for every **Host**. Each of M8's tickets empties what it owns, and M8's exit leaves only the differences of tests that need what a later milestone gives.
 
@@ -76,16 +76,63 @@ To write the list again from what the Page does now, with every test at its full
 uv run python -m tools.wpt differences
 ```
 
-It takes about 80 minutes on the Mac with its 12 Pages at once, and prints how many differences each ticket owns, and how many tests and subtests differ in each part of M8 and each directory. `--from FILE ...` writes it from the results of earlier runs instead, such as those that CI's job keeps on each Host, and marks a test flaky where they disagree. Those runs gave 3 seconds to each test that the list had run out of time, so such a test stays out of time in the list even if it now finishes later than that. A test that the list marks stays marked: delete its line by hand once it no longer varies. A prefix or `--milestone` writes only the part of those tests. `uv run python -m tools.wpt counts` prints the counts of the list as it is. Read the diff before you commit it: fixing something only removes lines, and an added line means the Page moved away from Chrome.
-
-A pull request that changes what a Page does changes the list in the same pull request. Its `wpt` jobs fail until then, and keep the results that write the list for every Host at once, from the run's number, into a directory to delete afterwards. A draft runs no `wpt` job, so run one by hand on its branch first ([a full run of a draft](building.md#a-full-run-of-a-draft)), and take the list from its results. The full run that marking it ready starts is of the pull request, which builds its own wheels. A push to a ready pull request that changes only the list takes the wheels of the run before it ([below](#in-ci)).
-
-```bash
-gh run download RUN --pattern 'wpt-results-*' --dir wpt-results
-uv run python -m tools.wpt differences --from wpt-results/*/wpt-results.json
-```
+It takes about 80 minutes for M8's tests and 12 for M9's on the Mac with its 12 Pages at once, and prints how many differences each ticket owns, and how many tests and subtests differ in each part of M8 and each directory. `--from FILE ...` writes it from the results of earlier runs instead, such as those that CI's jobs keep on each Host, and marks a test flaky where they disagree. Those runs gave 3 seconds to each test that the list had run out of time, so such a test stays out of time in the list even if it now finishes later than that. A test that the list marks stays marked: delete its line by hand once it no longer varies. A prefix or `--milestone` writes only the part of those tests. `uv run python -m tools.wpt counts` prints the counts of the list as it is. Read the diff before you commit it: fixing something only removes lines, and an added line means the Page moved away from Chrome.
 
 How many subtests differ counts each subtest whose outcome differs, each that one side ran and the other did not, and all of Chrome's subtests of a test that ran out of time or crashed on one side only. A subtest counts once where the list can tell that its line and the difference in how many ran are the same subtest: one of Chrome's that the Page did not run, or one that only the Page ran in a test where Chrome ran fewer.
+
+### One line for a test of M9
+
+M9's tests ask for style and layout, so a Page that has neither fails them in bulk: with a line for each subtest the list would have about 180,000 lines and 57 MB. So a test of M9 has one line if a Page passes nothing of it, or if more than 20 of its subtests differ:
+
+```json
+{"test": "css/css-grid/parsing/grid-area-valid.html", "subtest": null, "chrome": "OK, 24 of 24 subtests pass", "mitto": "OK, 3 of 24 subtests pass", "differing": 21, "digest": "0123456789abcdef"}
+```
+
+`chrome` and `mitto` are each side's harness status and counts, and `differing` is how many subtests differ, counted as above. `digest` stands for which those are: the start of the SHA-256 of each differing subtest's name with both sides' statuses, and of the harness status and the number of subtests where those differ. It leaves every message out, the harness's too, so a message with a number or an address in it changes nothing, and nor does a subtest that fails as before for another reason. A subtest that fails in Chrome too, with another message, is one that differs, and stays in the digest until the messages are the same. A subtest that passed in only one of Chrome's two recordings never counts as passing, since a Page may do either.
+
+These keep a line for each difference, however many there are:
+
+- a test whose differences have several owners, since a line has one;
+- a test that ran another number of subtests in each of Chrome's two recordings, since a Page may run either;
+- a test of M8's directories, whose list was of a size to read before M9's tests came.
+
+A run holds such a test to its one line. When that changes, the run prints the test's counts and digest in the list and now, and the first 10 differences there are now, since a digest does not say which subtests it stands for. This writes every one of them into the list from the results of that run, to read in the diff and then drop:
+
+```bash
+uv run python -m tools.wpt differences PREFIX --line-by-line --from wpt-results/*/wpt-results.json
+```
+
+`differences` turns a test from one form into the other by itself: once a Page passes something of it and 20 subtests or fewer differ, each has a line, with the owner that the one line had. `--line-by-line` is also how `move` can give the differences of one test to several owners: the next `differences` without it leaves such a test line by line. Run that one before you commit the list, since `--line-by-line` takes the messages of the first run that it reads, and a Host whose messages differ would not match them. A test that stays line by line is `FLAKY` if its messages differ between Hosts, as any other is.
+
+### A change of what a Page does
+
+A pull request that changes what a Page does changes the list in the same pull request. One command does that with the pull request's own build, on any one Host ([what a run needs](#run-them)):
+
+```bash
+uv run python -m tools.wpt update
+```
+
+It runs the tests as `run` does and writes into the list only what changed, with each line's owner kept, and one line or one for each difference as [M9's tests have them](#one-line-for-a-test-of-m9). Prefixes such as `css/selectors/ css/css-values/` or `--milestone M9` run only those tests and leave every other line alone, which is enough while you work. All of M9's tests take about 4 and a half minutes on the Mac, and M8's and M9's together about 13 and a half. Run them all before the pull request is ready, since a change in one place reaches tests in many: `CSS.supports()` decides what tests of every directory do.
+
+A busy machine can make a test late, so a test whose result is not the list's runs again, with its full timeout. Its lines change only once two of at most three runs give the same ones. The command names the tests that never did, leaves their lines as they were, and exits with 1.
+
+Last, it prints each test that differs in more subtests than before, how many tests changed, and each owner's differences before and after. Read the first part: a diff of the list shows a test that moved away from Chrome as one more line only where it has a line for each difference.
+
+A test can also move away because a Page does more than before. One that asks `CSS.supports()` first goes on into checks that it used to skip. And some tests pass without showing anything: those that use `css/support/interpolation-testcommon.js` compare two computed values, which are both the empty string until a Page computes style, so they leave the list once `CSS.supports()` takes their values. They come back when a Page computes style, and stay until it animates. Their lines are then new ones of their part's ticket, so [`move`](#who-owns-a-difference) them to the ticket for animations, #736.
+
+Two things need more than this command:
+
+- **A test that the list has as `TIMEOUT`** gets 3 seconds, as in any run. If the change should let it finish later than that, `differences` with its address as the prefix gives it its full timeout.
+- **Another Host.** There is one list for all, and CI holds each Host to it. On 2026-12-16 the Mac, Linux and Windows gave the same results for M9's tests, two runs on each, but for the second test that is `FLAKY` [above](#the-list-of-differences), so any Host will do. That was before a Page had layout, and fonts, scale or speed may tell the Hosts apart later. Since a Page claims the same Machine on every Host, look for the cause in mitto first. Where a Host's job fails on a test that `update` wrote, write the list from the results that the jobs of that run keep, into a directory to delete afterwards. A test on which they disagree is then `FLAKY`:
+
+  ```bash
+  gh run download RUN --pattern 'wpt-results-*' --dir wpt-results
+  uv run python -m tools.wpt differences --from wpt-results/*/wpt-results.json
+  ```
+
+A draft runs no `wpt` job, so run one by hand on its branch first ([a full run of a draft](building.md#a-full-run-of-a-draft)) to see the other Hosts. The full run that marking it ready starts is of the pull request, which builds its own wheels. A push to a ready pull request that changes only the list takes the wheels of the run before it ([below](#in-ci)).
+
+If main has changed the same lines when you merge it, neither side's line is right, since a digest is of what both changes do together. Take main's `differences.json` whole, build, run `update` again, and repeat any `move` of the pull request's own.
 
 ## Who owns a difference
 
@@ -103,7 +150,7 @@ A ticket whose own differences come from what another ticket makes gives them to
 uv run python -m tools.wpt move '#285' encoding/legacy-mb-
 ```
 
-That gives #285 every difference of the tests whose address starts with a prefix. `--outcome TEXT` moves only those whose outcome in a Page contains the text, with or without prefixes. Moving differences back to the ticket of their part takes the owner off their lines. Editing a line by hand does the same as `move`.
+That gives #285 every difference of the tests whose address starts with a prefix. `--outcome TEXT` moves only those whose outcome in a Page contains the text, with or without prefixes. A test with [one line](#one-line-for-a-test-of-m9) moves whole or not at all: its line holds no subtest's outcome, so `--outcome` leaves it and says so, until `--line-by-line` has written it out. Moving differences back to the ticket of their part takes the owner off their lines. Editing a line by hand does the same as `move`.
 
 A difference whose cause is behaviour that the [roadmap](roadmap.md) or #259's Decisions put in a later milestone belongs to that milestone, such as `"owner": "M10"` for structured clones of `ImageData` and `ImageBitmap`, which need canvas, and one whose cause is what the roadmap leaves out, such as media playback, WebSocket, WebRTC, WebGPU's behaviour or service workers, belongs to `"out"`. A line names such an owner only where the roadmap or #259 puts the behaviour there: what an M8 ticket covers belongs to that ticket. `move` takes them as it takes a ticket:
 
@@ -145,7 +192,7 @@ For each of two recordings, it:
 4. gives a window a new Chrome for its next test, from a new copy of the directory with the seed such as `N/3-2`, if its Chrome hangs or ends or a test leaves its page hanging, whose process Chrome may give to the next test's page. A test whose headers name an endpoint for the Reporting API gets a new Chrome too, unless it is the first of its Chrome: Chrome delivers one report at once, and any page's others only a minute later, and nothing clears that. The new Chrome's first window opens at the window's own place, so it covers no other test. A test that Chrome failed, or that hung with no result, runs once more there, and only one that Chrome fails twice ends the recording. The command prints why each new Chrome started;
 5. writes each result to `N/results.jsonl` as it comes, so that a recording that ends early can [go on](#a-recording-that-ended-early), and at the end all of them to `results-N.json` beside the user data directories, and closes each Chrome.
 
-It then writes `chrome.json` from both recordings: a test whose two results differ is flaky, and keeps both. A prefix or `--milestone` records only those tests and keeps the others' lines as they are. Beside it, `display.json` says what the pages saw of the display. The command reads it in a blank window first, and again in each test's page once the test has reported, and it fails if a page saw another display, or if the two recordings did or had another build of Chrome. It also fails, before the first test, on a display that no Machine has, such as one at a custom scale of 110%, since no Page could show that to its tests. The lines that a prefix or `--milestone` keeps must be of the same display, so the command fails without a `display.json` that says so. The recording keeps the Windows machine's own display settings, its scale and its colour scheme, and only notes them there. It prints Chrome's build, which must be the Engine Release's, as `tools/workspace/chromium_tag` names it. The two recordings of M8's tests take about 100 minutes. Copy `chrome.json` and `display.json` back to the repository together, since a run shows Pages the display that `display.json` names, and the results files if you want to read them, which name no path or machine.
+It then writes `chrome.json` from both recordings: a test whose two results differ is flaky, and keeps both. A prefix or `--milestone` records only those tests and keeps the others' lines as they are. Beside it, `display.json` says what the pages saw of the display. The command reads it in a blank window first, and again in each test's page once the test has reported, and it fails if a page saw another display, or if the two recordings did or had another build of Chrome. It also fails, before the first test, on a display that no Machine has, such as one at a custom scale of 110%, since no Page could show that to its tests. The lines that a prefix or `--milestone` keeps must be of the same display, so the command fails without a `display.json` that says so. The recording keeps the Windows machine's own display settings, its scale and its colour scheme, and only notes them there. It prints Chrome's build, which must be the Engine Release's, as `tools/workspace/chromium_tag` names it. The two recordings take about 100 minutes for M8's tests and 50 for M9's. Copy `chrome.json` and `display.json` back to the repository together, since a run shows Pages the display that `display.json` names, and the results files if you want to read them, which name no path or machine.
 
 Covered windows and emulated focus change no result. On 2026-12-15, Chrome 157.0.8103.39 on the recording machine ran 324 tests that need animation frames and 152 of focus twice: in 8 cascaded windows with emulated focus, and one at a time in a window in front without it. The 4,791 subtests gave the same results byte for byte, and no page was hidden. 28 of the focus tests run out of time both ways, since each opens a window without a gesture, so what this says about focus rests on the other 124.
 
@@ -157,6 +204,6 @@ Start the same command again, with the same `--user-data-dirs`, if a recording e
 
 ## In CI
 
-The `wpt` job of CI runs on each Host once that Host's build job has built the wheel, beside that Host's tests ([building.md](building.md#the-jobs-of-a-host)), from the installed wheel, as the test job tests it: `python -m tools.wpt run --jobs 12`, since most Pages wait out a timeout with nothing to do. It keeps each test's result as the artifact `wpt-results-RUNNER`, whose files `--from` takes. A draft pull request runs no native job, so no `wpt` job either, unless it is started by hand ([a full run of a draft](building.md#a-full-run-of-a-draft)). On each Host it takes about 15 to 20 minutes.
+The `wpt` jobs of CI, two for each Host, run once that Host's build job has built the wheel, beside that Host's tests ([building.md](building.md#the-jobs-of-a-host)), from the installed wheel, as the test job tests it: `python -m tools.wpt run --milestone M8 --jobs 12` in one and `--milestone M9` in the other, 12 at once since most Pages wait out a timeout with nothing to do. Each keeps its tests' results as the artifact `wpt-results-RUNNER-M8` or `wpt-results-RUNNER-M9`, and `--from` takes the files of all six together. On macOS, whose runners are few, M9's job starts once M8's has ended, so running M8's again runs M9's again too. A draft pull request runs no native job, so no `wpt` job either, unless it is started by hand ([a full run of a draft](building.md#a-full-run-of-a-draft)). On each Host M8's takes about 15 to 20 minutes, and M9's about 8 on Linux and Windows.
 
-A push to a ready pull request that changes only the list of differences takes the wheels of the run before it, and its `wpt` job starts within a few minutes of the push, without the native jobs' builds and tests ([building.md](building.md#a-push-that-changes-only-the-list-of-differences)). `docs/building.md` says when it does not, and why a run of it cannot pass a required check for code that the tests have not seen. A pull request marked ready right after a green [full run](building.md#a-full-run-of-a-draft) on its head, with `main` unmoved, runs no `wpt` job: the full run's results are for the same files ([building.md](building.md#a-pull-request-marked-ready-after-its-full-run)).
+A push to a ready pull request that changes only the list of differences takes the wheels of the run before it, and its `wpt` jobs start within a few minutes of the push, without the native jobs' builds and tests ([building.md](building.md#a-push-that-changes-only-the-list-of-differences)). `docs/building.md` says when it does not, and why a run of it cannot pass a required check for code that the tests have not seen. A pull request marked ready right after a green [full run](building.md#a-full-run-of-a-draft) on its head, with `main` unmoved, runs no `wpt` job: the full run's results are for the same files ([building.md](building.md#a-pull-request-marked-ready-after-its-full-run)).
