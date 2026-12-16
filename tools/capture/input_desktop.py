@@ -1,0 +1,354 @@
+"""Windows' desktop, as the driver of the Recording Cases of input uses it: SendInput, Chrome's windows, and a US keyboard
+layout that the driver's process loads for the typing cases and unloads after them.
+
+Only the coordinates of SendInput are on every system; the rest is Windows'. tools/capture/input_driver.py says what the
+driver does with them.
+"""
+
+import math
+import sys
+
+__all__ = ["absolute"]
+
+
+def absolute(pixel: int, size: int) -> int:
+    """The coordinate of SendInput's absolute moves, from 0 to 65535 across the screen, that lands on a pixel.
+
+    Windows takes the pixel that holds the coordinate's place on the screen, so the middle of the pixel lands on it.
+    """
+    return min(65535, math.floor((pixel + 0.5) * 65536 / size))
+
+
+if sys.platform == "win32":
+    import ctypes
+    import time
+    import winreg
+    from ctypes import wintypes
+    from types import TracebackType
+    from typing import Final, Self
+
+    from tools.capture.input_gestures import KEYS, Button
+
+    __all__ += ["WindowsDesktop"]
+
+    _user32 = ctypes.WinDLL("user32", use_last_error=True)
+    _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    _winmm = ctypes.WinDLL("winmm")
+    _imm32 = ctypes.WinDLL("imm32")
+    _imm32.ImmGetDefaultIMEWnd.argtypes = [wintypes.HWND]
+    _imm32.ImmGetDefaultIMEWnd.restype = wintypes.HWND
+    _user32.LoadKeyboardLayoutW.restype = ctypes.c_void_p
+    _user32.GetKeyboardLayout.restype = ctypes.c_void_p
+    _user32.UnloadKeyboardLayout.argtypes = [ctypes.c_void_p]
+    _user32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+    _user32.SendMessageTimeoutW.argtypes = [
+        wintypes.HWND,
+        wintypes.UINT,
+        wintypes.WPARAM,
+        wintypes.LPARAM,
+        wintypes.UINT,
+        wintypes.UINT,
+        ctypes.POINTER(ctypes.c_size_t),
+    ]
+    _user32.SendMessageTimeoutW.restype = ctypes.c_ssize_t
+    _user32.GetForegroundWindow.restype = wintypes.HWND
+    _WindowsCallback = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+    class _MouseInput(ctypes.Structure):
+        _fields_ = (
+            ("dx", wintypes.LONG),
+            ("dy", wintypes.LONG),
+            ("mouseData", wintypes.DWORD),
+            ("dwFlags", wintypes.DWORD),
+            ("time", wintypes.DWORD),
+            ("dwExtraInfo", ctypes.c_size_t),
+        )
+
+    class _KeyboardInput(ctypes.Structure):
+        _fields_ = (
+            ("wVk", wintypes.WORD),
+            ("wScan", wintypes.WORD),
+            ("dwFlags", wintypes.DWORD),
+            ("time", wintypes.DWORD),
+            ("dwExtraInfo", ctypes.c_size_t),
+        )
+
+    class _HardwareInput(ctypes.Structure):
+        _fields_ = (("uMsg", wintypes.DWORD), ("wParamL", wintypes.WORD), ("wParamH", wintypes.WORD))
+
+    class _Union(ctypes.Union):
+        _fields_ = (("mi", _MouseInput), ("ki", _KeyboardInput), ("hi", _HardwareInput))
+
+    class _Input(ctypes.Structure):
+        _fields_ = (("type", wintypes.DWORD), ("u", _Union))
+
+    _user32.SendInput.argtypes = [wintypes.UINT, ctypes.POINTER(_Input), ctypes.c_int]
+
+    _MOUSE: Final = 0
+    _KEYBOARD: Final = 1
+    _MOVE_ABSOLUTE: Final = 0x8001
+    _WHEEL: Final = 0x0800
+    _WHEEL_DELTA: Final = 120
+    _BUTTONS: Final = {Button.LEFT: (0x0002, 0x0004), Button.RIGHT: (0x0008, 0x0010), Button.MIDDLE: (0x0020, 0x0040)}
+    _EXTENDED: Final = 0x0001
+    _KEY_UP: Final = 0x0002
+    _SCAN_CODE: Final = 0x0008
+    _ALT_SCAN_CODE: Final = 0x38
+    _WM_CLOSE: Final = 0x0010
+    _WM_INPUTLANGCHANGEREQUEST: Final = 0x0050
+    _WM_IME_CONTROL: Final = 0x0283
+    _IMC_GETOPENSTATUS: Final = 0x0005
+    _SMTO_ABORTIFHUNG: Final = 0x0002
+    _SW_RESTORE: Final = 9
+    _PER_MONITOR_AWARE_V2: Final = -4
+    _HIGHEST_PRIORITY: Final = 2
+    _US_LAYOUT: Final = 0x04090409
+    _CHROME_WINDOW_CLASS: Final = "Chrome_WidgetWin_1"
+    _SM_CXDOUBLECLK: Final = 36
+    _SM_CYDOUBLECLK: Final = 37
+    _SM_CXDRAG: Final = 68
+    _SM_CYDRAG: Final = 69
+    _UNSCALED_DPI: Final = 96
+    _SPI_GETKEYBOARDSPEED: Final = 0x000A
+    _SPI_GETKEYBOARDDELAY: Final = 0x0016
+    _SPI_GETWHEELSCROLLLINES: Final = 0x0068
+    _SPI_GETTHREADLOCALINPUTSETTINGS: Final = 0x104E
+    # Where the user's keyboard layouts and input languages are set. The driver only reads them, to see that they are
+    # as they were.
+    _LAYOUT_SETTINGS: Final = (
+        r"Keyboard Layout\Preload",
+        r"Keyboard Layout\Substitutes",
+        r"Control Panel\International\User Profile",
+    )
+
+    def _send(*inputs: _Input) -> None:
+        array = (_Input * len(inputs))(*inputs)
+        if _user32.SendInput(len(inputs), array, ctypes.sizeof(_Input)) != len(inputs):
+            raise ctypes.WinError(ctypes.get_last_error())
+
+    def _mouse(flags: int, dx: int = 0, dy: int = 0, data: int = 0) -> None:
+        item = _Input(type=_MOUSE)
+        item.u.mi.dx = dx
+        item.u.mi.dy = dy
+        item.u.mi.mouseData = data & 0xFFFFFFFF
+        item.u.mi.dwFlags = flags
+        _send(item)
+
+    def _scan(scan: int, down: bool) -> None:
+        item = _Input(type=_KEYBOARD)
+        item.u.ki.wScan = scan & 0xFF
+        item.u.ki.dwFlags = _SCAN_CODE | (_EXTENDED if scan > 0xFF else 0) | (0 if down else _KEY_UP)
+        _send(item)
+
+    def _layout_of(window: int) -> int:
+        thread = _user32.GetWindowThreadProcessId(window, None)
+        return (_user32.GetKeyboardLayout(thread) or 0) & 0xFFFFFFFF
+
+    def _system_parameter(action: int) -> int:
+        value = wintypes.UINT()
+        if not _user32.SystemParametersInfoW(action, 0, ctypes.byref(value), 0):
+            raise ctypes.WinError(ctypes.get_last_error())
+        return value.value
+
+    def _input_method_open(window: int) -> bool | None:
+        """Whether an input method is open on a window, or None if the window has none or it does not answer."""
+        opened = ctypes.c_size_t(0)
+        method = _imm32.ImmGetDefaultIMEWnd(window)
+        answered = method and _user32.SendMessageTimeoutW(
+            method, _WM_IME_CONTROL, _IMC_GETOPENSTATUS, 0, _SMTO_ABORTIFHUNG, 50, ctypes.byref(opened)
+        )
+        return bool(opened.value) if answered else None
+
+    def _registry_values(path: str) -> list[tuple[str, object, int]] | None:
+        try:
+            key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, path)
+        except FileNotFoundError:
+            return None
+        values: list[tuple[str, object, int]] = []
+        with key:
+            index = 0
+            while True:
+                try:
+                    values.append(winreg.EnumValue(key, index))
+                except OSError:
+                    break
+                index += 1
+        return sorted(values, key=lambda value: value[0])
+
+    class WindowsDesktop:
+        """The desktop of whoever is logged in, from a process on it: a mouse, a keyboard and Chrome's windows.
+
+        As a context, it makes the process see the screen's own pixels, sleep to the millisecond and run before others.
+        """
+
+        def __init__(self) -> None:
+            self._us_layout = 0
+            self._loaded = 0
+            self._earlier_layout = 0
+
+        def __enter__(self) -> Self:
+            _user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(_PER_MONITOR_AWARE_V2))
+            _winmm.timeBeginPeriod(1)
+            _kernel32.SetThreadPriority(_kernel32.GetCurrentThread(), _HIGHEST_PRIORITY)
+            return self
+
+        def __exit__(
+            self, kind: type[BaseException] | None, error: BaseException | None, traceback: TracebackType | None
+        ) -> None:
+            _winmm.timeEndPeriod(1)
+
+        def screen(self) -> tuple[int, int]:
+            return _user32.GetSystemMetrics(0), _user32.GetSystemMetrics(1)
+
+        def move(self, x: int, y: int) -> None:
+            width, height = self.screen()
+            _mouse(_MOVE_ABSOLUTE, absolute(x, width), absolute(y, height))
+
+        def check_aim(self) -> None:
+            """Check that a move lands on the pixel it aims at, across the screen.
+
+            Raises:
+                RuntimeError: One landed elsewhere.
+            """
+            width, height = self.screen()
+            for x, y in ((0, 0), (width - 1, height - 1), (width // 3, height // 2), (width - 2, 1), (1, height - 2)):
+                self.move(x, y)
+                time.sleep(0.02)
+                point = wintypes.POINT()
+                _user32.GetCursorPos(ctypes.byref(point))
+                if (point.x, point.y) != (x, y):
+                    raise RuntimeError(f"a move to {x}, {y} landed on {point.x}, {point.y}")
+
+        def press(self, button: Button, down: bool) -> None:
+            _mouse(_BUTTONS[button][0 if down else 1])
+
+        def wheel(self, notches: int) -> None:
+            # A notch down turns the wheel towards the user, which Windows gives as a negative delta.
+            _mouse(_WHEEL, data=-_WHEEL_DELTA * notches)
+
+        def key(self, name: str, down: bool) -> None:
+            _scan(KEYS[name].scan, down)
+
+        def windows_of(self, process_id: int) -> list[tuple[int, str, str]]:
+            """The visible top-level windows of a process, with their titles and classes."""
+            found: list[tuple[int, str, str]] = []
+
+            def callback(window: int, _: int) -> bool:
+                owner = wintypes.DWORD()
+                _user32.GetWindowThreadProcessId(window, ctypes.byref(owner))
+                if owner.value == process_id and _user32.IsWindowVisible(window):
+                    title = ctypes.create_unicode_buffer(512)
+                    _user32.GetWindowTextW(window, title, 512)
+                    name = ctypes.create_unicode_buffer(256)
+                    _user32.GetClassNameW(window, name, 256)
+                    found.append((window, title.value, name.value))
+                return True
+
+            _user32.EnumWindows(_WindowsCallback(callback), 0)
+            return found
+
+        def window_of(self, process_id: int, title: str) -> int | None:
+            return next((window for window, text, _ in self.windows_of(process_id) if text.startswith(title)), None)
+
+        def foreground(self, window: int) -> bool:
+            if _user32.GetForegroundWindow() != window:
+                # Alt down and up lets this process move the foreground, and goes to the window in front now.
+                _scan(_ALT_SCAN_CODE, True)
+                _scan(_ALT_SCAN_CODE, False)
+                _user32.ShowWindow(window, _SW_RESTORE)
+                _user32.SetForegroundWindow(window)
+                time.sleep(0.3)
+            return _user32.GetForegroundWindow() == window
+
+        def close(self, process_id: int) -> None:
+            for window, _, name in self.windows_of(process_id):
+                if name == _CHROME_WINDOW_CLASS:
+                    _user32.PostMessageW(window, _WM_CLOSE, 0, 0)
+
+        def layouts(self) -> list[int]:
+            """The keyboard layouts that the session has loaded."""
+            handles = (ctypes.c_void_p * 64)()
+            count = _user32.GetKeyboardLayoutList(64, handles)
+            return sorted((handles[index] or 0) & 0xFFFFFFFF for index in range(count))
+
+        def input_settings(self) -> dict[str, int]:
+            """Windows' settings of the mouse and the keyboard that a page's events follow, sizes at 100%."""
+            return {
+                "double_click_ms": _user32.GetDoubleClickTime(),
+                "double_click_width": _user32.GetSystemMetricsForDpi(_SM_CXDOUBLECLK, _UNSCALED_DPI),
+                "double_click_height": _user32.GetSystemMetricsForDpi(_SM_CYDOUBLECLK, _UNSCALED_DPI),
+                "drag_width": _user32.GetSystemMetricsForDpi(_SM_CXDRAG, _UNSCALED_DPI),
+                "drag_height": _user32.GetSystemMetricsForDpi(_SM_CYDRAG, _UNSCALED_DPI),
+                "wheel_lines": _system_parameter(_SPI_GETWHEELSCROLLLINES),
+                "keyboard_delay": _system_parameter(_SPI_GETKEYBOARDDELAY),
+                "keyboard_speed": _system_parameter(_SPI_GETKEYBOARDSPEED),
+            }
+
+        def settings(self) -> dict[str, object]:
+            """The session's keyboard layouts and the user's settings of them, to compare, never to write anywhere."""
+            return {"layouts": self.layouts(), **{path: _registry_values(path) for path in _LAYOUT_SETTINGS}}
+
+        def load_us_layout(self) -> None:
+            """Load the US layout into the session for this process, unless the session has it already."""
+            had = _US_LAYOUT in self.layouts()
+            handle = _user32.LoadKeyboardLayoutW("00000409", 0)
+            if not handle:
+                raise ctypes.WinError(ctypes.get_last_error())
+            self._us_layout = handle
+            self._loaded = 0 if had else handle
+
+        def use_us_layout(self, window: int, seconds: float = 2.0) -> bool:
+            """Switch a window to the US layout, and say whether it took it in that time."""
+            if not self._us_layout:
+                return False
+            if not self._earlier_layout:
+                self._earlier_layout = _layout_of(window)
+            _user32.PostMessageW(window, _WM_INPUTLANGCHANGEREQUEST, 0, self._us_layout)
+            deadline = time.perf_counter() + seconds
+            while _layout_of(window) != _US_LAYOUT:
+                if time.perf_counter() > deadline:
+                    return False
+                time.sleep(0.01)
+            return True
+
+        def has_us_layout(self, window: int) -> bool:
+            return _layout_of(window) == _US_LAYOUT
+
+        def composes(self, window: int) -> bool:
+            """Whether an input method is open on a window, which takes the keys first whatever the layout is."""
+            return _input_method_open(window) is True
+
+        def typing_state(self, window: int) -> str:
+            """What would take a window's typing now, for the driver's log, which stays on the machine: the window's
+            keyboard layout, and whether an input method is open on it."""
+            method = {True: "open", False: "closed", None: "not known"}[_input_method_open(window)]
+            return f"layout {_layout_of(window):08x}, input method {method}"
+
+        def unload_us_layout(self) -> None:
+            """Switch back to the earlier layout, if the switch to the US one reached more than Chrome's window, and
+            unload the US layout if this process loaded it.
+
+            Chrome's window is closed by now. If the user has each window keep a layout of its own, the switch went with
+            it, and a window in front that has the US layout has it by the user's choice. Otherwise one layout holds for
+            all windows, and the one in front takes it back for them. If that was the US one already, nothing changed.
+
+            Raises:
+                OSError: Windows did not unload it, or the window in front kept it.
+            """
+            front = _user32.GetForegroundWindow()
+            shared = not _system_parameter(_SPI_GETTHREADLOCALINPUTSETTINGS)
+            switched = self._earlier_layout not in (0, _US_LAYOUT)
+            if switched and shared and front and _layout_of(front) == _US_LAYOUT:
+                _user32.PostMessageW(front, _WM_INPUTLANGCHANGEREQUEST, 0, self._earlier_layout)
+                deadline = time.perf_counter() + 0.5
+                while _layout_of(front) == _US_LAYOUT and time.perf_counter() < deadline:
+                    time.sleep(0.01)
+            else:
+                front = 0
+            if self._loaded and not _user32.UnloadKeyboardLayout(self._loaded):
+                raise ctypes.WinError(ctypes.get_last_error())
+            self._us_layout = 0
+            # Unloading takes it from the window too, so this is a layout that the session had before.
+            if front and not self._loaded and _layout_of(front) == _US_LAYOUT:
+                raise OSError("the window in front did not take its earlier layout back")
+            self._loaded = 0

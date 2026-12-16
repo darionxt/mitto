@@ -113,7 +113,7 @@ _LICENCE_START = re.compile(
     r"^(?:use of this source code is governed|redistribution and use|this (?:library|program|file) is free software|"
     r"permission is hereby granted|permission to use, copy|licensed under|the contents of this file are subject|"
     r"alternatively,|this software is provided|this code is licensed|as a special exception|"
-    r"this special exception was added|except as contained in this notice|\[\d+\] https?://)",
+    r"this special exception was added|the copyright holder specifically disclaims|except as contained in this notice|\[\d+\] https?://)",
     re.IGNORECASE,
 )
 
@@ -127,7 +127,7 @@ _LICENCE_END = re.compile(
     r"such damage|(?:boston, )?ma\s+0211\d-\d{4},?\s+usa|^usa|<https?://www\.gnu\.org/licenses/>|dealings in the software|"
     r"without this special exception|under (?:the terms of )?any (?:one )?of the [LMG]+PL, the [LMG]+PL,? or the [LMG]+PL|"
     r"limitations under the license|fitness for any particular purpose|version [\d.]+ of bison|"
-    r"without prior written authorization (?:from \w+|of the copyright holder)|provided that this notice is preserved|"
+    r"enhancements, or modifications|without prior written authorization (?:from \w+|of the copyright holder)|provided that this notice is preserved|"
     r"^\[\d+\] https?://\S+)\.?$",
     re.IGNORECASE,
 )

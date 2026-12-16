@@ -1,17 +1,28 @@
 """Tests of the web-platform-tests harness: how it compares a Page's results with Chrome's, and the repository's files
 of tests, Chrome's results and the list of differences. They need no native library."""
 
+import argparse
+import contextlib
 import dataclasses
 import json
 import shutil
+import socket
 import threading
 import time
 from collections.abc import Sequence
+from fractions import Fraction
 from pathlib import Path
+from typing import Any, ClassVar
 
 import pytest
 
+from mitto._window import screen_size
+from tools.wpt import __main__ as wpt_main
+from tools.wpt import chrome as wpt_chrome
+from tools.wpt import pages as wpt_pages
+from tools.wpt import server as wpt_server
 from tools.wpt.check import SHORT_SECONDS, check, expected_timeouts, list_differences, run_tests
+from tools.wpt.chrome import ChromeError, Tile, WindowRun, cascade, record
 from tools.wpt.copying import copy_tests
 from tools.wpt.counts import count_by, count_by_owner, owner_table, table
 from tools.wpt.differences import (
@@ -25,11 +36,13 @@ from tools.wpt.differences import (
     loads_differences,
     mismatches,
 )
-from tools.wpt.files import CHROME_FILE, DIFFERENCES_FILE, TESTS_FILE, WPT_ROOT
+from tools.wpt.display import Display, DisplayError, dumps_display, loads_display, machine_with
+from tools.wpt.files import CHROME_FILE, DIFFERENCES_FILE, DISPLAY_FILE, TESTS_FILE, WPT_ROOT
 from tools.wpt.needs import TESTDRIVER, needs_of
 from tools.wpt.owners import NO_OWNER, keep_owners, move, owner_of
 from tools.wpt.pages import run_in_pages
-from tools.wpt.parts import DIRECTORIES, PARTS, directory_of, part_of
+from tools.wpt.parts import DIRECTORIES, PARTS, directory_of, milestone_of, part_of
+from tools.wpt.recording import Recording, RecordingFile
 from tools.wpt.reporter.collect import result_key
 from tools.wpt.results import (
     ChromeResult,
@@ -42,7 +55,7 @@ from tools.wpt.results import (
     loads_results,
     result_from_record,
 )
-from tools.wpt.server import WptServer
+from tools.wpt.server import ServerError, WptServer, ports_in_use
 from tools.wpt.tests import ListedTest, ListedTestsError, dumps_tests, loads_tests
 
 TEST = "dom/nodes/Node-textContent.html"
@@ -89,6 +102,48 @@ def test_the_copy_takes_each_directory_once() -> None:
     assert all(not a.startswith(b) for a in DIRECTORIES for b in DIRECTORIES if a != b)
 
 
+def ticket_of(test: str) -> str | None:
+    part = part_of(test)
+    return None if part is None else part.ticket
+
+
+def test_m9s_parts_take_what_m8_left_by_the_plan_of_720() -> None:
+    assert ticket_of("css/css-grid/grid-items/grid-item-001.html") == "#729"
+    # Selectors that input matches are #739's, but for focus-visible, which is focus's.
+    assert ticket_of("css/selectors/hover-001.html") == "#739"
+    assert ticket_of("css/selectors/focus-visible-001.html") == "#737"
+    assert ticket_of("css/selectors/is-where-basic.html") == "#722"
+    # Scrolling of the CSSOM View is #734's with the rest of scrolling.
+    assert ticket_of("css/cssom-view/scrollIntoView-smooth.html") == "#734"
+    assert ticket_of("css/cssom-view/elementFromPoint.html") == "#733"
+    assert ticket_of("html/editing/the-hidden-attribute/beforematch-scroll.html") == "#740"
+    # CSS modules are M8's directory's, but #723's to fix.
+    assert ticket_of("html/semantics/scripting-1/the-script-element/css-module/a.html") == "#723"
+    for left_out in (
+        "editing/run/bold.html",
+        "svg/animations/a.html",
+        "mathml/a.html",
+        "css/x.html",
+        "worklets/animation-worklet-import.https.html",
+        "worklets/layout-worklet-import.https.html",
+        "pointerevents/pointerlock/pointerevent_movementxy_with_pointerlock.html",
+        "html/semantics/popovers/popover-hint-loseinterest-show-child.html",
+        "css/compositing/canvas-composite-modes.html",
+        "css/css-color/canvas-srgb-gamut-mapping.html",
+        "editing/other/paste_text_with_text_transform.html",
+    ):
+        assert ticket_of(left_out) is None
+
+
+def test_a_test_is_m8s_in_its_directories_m9s_in_its_parts_and_neither_elsewhere() -> None:
+    assert milestone_of("dom/nodes/Node-textContent.html") == "M8"
+    assert milestone_of("html/semantics/scripting-1/the-script-element/css-module/a.html") == "M8"
+    assert milestone_of("css/css-grid/grid-items/grid-item-001.html") == "M9"
+    assert milestone_of("editing/other/delete.html") == "M9"
+    assert milestone_of("editing/run/bold.html") is None
+    assert milestone_of("images/green.png") is None
+
+
 def test_needs_come_from_the_test_and_the_scripts_it_includes(tmp_path: Path) -> None:
     (tmp_path / "a").mkdir()
     (tmp_path / "a" / "test.html").write_text('<script src="helper.js"></script><script>x.offsetWidth</script>')
@@ -98,6 +153,23 @@ def test_needs_come_from_the_test_and_the_scripts_it_includes(tmp_path: Path) ->
     assert needs_of(tmp_path, "a/test.html", [], testdriver=True) == [TESTDRIVER, "layout", "second window"]
     assert needs_of(tmp_path, "a/plain.html", ["/a/helper.js"], testdriver=False) == ["second window"]
     assert needs_of(tmp_path, "a/plain.html", ["../../outside.js"], testdriver=False) == []
+
+
+def test_media_is_needed_by_an_element_of_the_pages_markup_or_a_script_that_makes_media(tmp_path: Path) -> None:
+    files = {
+        "element.html": "<video src=a.webm></video>",
+        "created.html": "<script>document.createElement('audio')</script>",
+        "written.html": "<script>editor.innerHTML = '<video></video>'</script>",
+        "animation.html": "<script>animation.play()</script>",
+        "worker.js": "const markup = '<audio>';",
+    }
+    for name, text in files.items():
+        (tmp_path / name).write_text(text)
+
+    assert [name for name in files if "media" in needs_of(tmp_path, name, [], testdriver=False)] == [
+        "element.html",
+        "created.html",
+    ]
 
 
 # A run's results
@@ -390,7 +462,7 @@ def test_the_copy_holds_each_listed_test() -> None:
     tests = loads_tests(TESTS_FILE.read_text(encoding="utf-8"))
 
     assert len(tests) > 8000
-    assert all(test.test.startswith(DIRECTORIES) for test in tests)
+    assert all(milestone_of(test.test) is not None for test in tests)
     missing = sorted({_source(test.test.split("?")[0]) for test in tests} - _files())
     assert missing == []
 
@@ -434,19 +506,37 @@ def test_each_listed_difference_is_of_a_test_that_runs() -> None:
 # The copy
 
 
-def test_the_copy_takes_the_directories_what_they_name_and_the_tools(tmp_path: Path) -> None:
+HARNESS = '<script src="/resources/testharness.js"></script>'
+
+
+def make_checkout(tmp_path: Path, files: dict[str, str]) -> Path:
+    """A checkout's `src` with web-platform-tests of these files and the tools of the repository's copy."""
     checkout = tmp_path / "src"
     wpt = checkout / "third_party" / "blink" / "web_tests" / "external" / "wpt"
     shutil.copytree(WPT_ROOT / "tools", checkout / "third_party" / "wpt_tools" / "wpt" / "tools")
-    harness = '<script src="/resources/testharness.js"></script>'
+    for name, text in files.items():
+        (wpt / name).parent.mkdir(parents=True, exist_ok=True)
+        (wpt / name).write_text(text)
+    return checkout
+
+
+def copied_tests(destination: Path) -> set[str]:
+    return {
+        path.relative_to(destination).as_posix()
+        for path in destination.rglob("*")
+        if path.is_file() and not path.relative_to(destination).as_posix().startswith("tools/")
+    }
+
+
+def test_the_copy_takes_the_directories_what_they_name_and_the_tools(tmp_path: Path) -> None:
     files = {
         "LICENSE.md": "licence",
         "resources/testharness.js": "",
-        "dom/a.html": f'{harness}<script src="/images/helper.js"></script><script src="../css/b.js"></script>',
+        "dom/a.html": f'{HARNESS}<script src="/images/helper.js"></script><script src="../css/b.js"></script>',
         "dom/a-expected.txt": "Chromium's baseline",
         "dom/OWNERS": "someone",
         "dom/b.any.js": "// META: script=/resources/x.js\ntest(() => {});",
-        "dom/c.html": f"{harness}<script src='/resources/testdriver.js'></script>",
+        "dom/c.html": f"{HARNESS}<script src='/resources/testdriver.js'></script>",
         "images/helper.js": "",
         "images/helper.js.headers": "Content-Type: text/javascript",
         "images/unused.js": "",
@@ -456,16 +546,14 @@ def test_the_copy_takes_the_directories_what_they_name_and_the_tools(tmp_path: P
         "xml/xslt/large-cdata.html": '<iframe src="resources/large_CDATA.xml"></iframe>',
         "xml/xslt/resources/large_CDATA.xml": "<large/>",
     }
-    for name, text in files.items():
-        (wpt / name).parent.mkdir(parents=True, exist_ok=True)
-        (wpt / name).write_text(text)
+    checkout = make_checkout(tmp_path, files)
     destination = tmp_path / "copy"
     (destination / "old").mkdir(parents=True)
 
     tests = copy_tests(checkout, destination)
 
     copied = {path.relative_to(destination).as_posix() for path in destination.rglob("*") if path.is_file()}
-    assert {name for name in copied if not name.startswith("tools/")} == {
+    assert copied_tests(destination) == {
         "LICENSE.md",
         "resources/testharness.js",
         "dom/a.html",
@@ -484,6 +572,629 @@ def test_the_copy_takes_the_directories_what_they_name_and_the_tools(tmp_path: P
         ListedTest("dom/b.any.worker.html", False, []),
         ListedTest("dom/c.html", False, [TESTDRIVER]),
     ]
+
+
+def test_the_copy_takes_only_the_testharness_tests_of_m9s_parts_with_their_support_and_what_they_name(
+    tmp_path: Path,
+) -> None:
+    # Base64 after a data: URL's comma can read as a path from the root, here with a name longer than any file's.
+    jpeg = "data:image/jpeg;base64,/" + "A" * 400
+    # A name that a file system takes, but not with ".headers" after it.
+    long_name = "b" * 250 + ".png"
+    files = {
+        "LICENSE.md": "licence",
+        "resources/testharness.js": "",
+        "css/css-grid/a.html": (
+            f'{HARNESS}<link rel=stylesheet href="grid.css"><img src={jpeg}><img src="x/y.png"><img src="{long_name}">'
+            "<script>link.setAttribute('href', 'scripts/linked.js'); frame.src = `framed.html?${query}`;"
+            " open('helper-popup.html', '_blank')</script>"
+        ),
+        "css/css-grid/helper-popup.html": "",
+        "css/css-grid/framed.html": "",
+        "css/css-grid/a.html.headers": "Cache-Control: no-store",
+        "css/css-grid/__dir__.sub.headers": "X-Host: {{host}}",
+        "css/css-grid/scripts/linked.js": "",
+        "css/css-grid/grid.css": "@import 'more.css'; div { background: url(green.png) }",
+        "css/css-grid/more.css": "",
+        "css/css-grid/green.png": "",
+        "css/css-grid/x/y.png": "",
+        "css/css-grid/support/helper.js": "",
+        f"css/css-grid/support/{long_name}": "",
+        "css/css-grid/unnamed.png": "",
+        "css/css-grid/a-expected.txt": "Chromium's baseline",
+        # A reftest and its reference, which the copy leaves out with the parts that M9 does not hold.
+        "css/css-grid/reftest.html": '<link rel="match" href="reftest-ref.html">',
+        "css/css-grid/reftest-ref.html": "",
+        "css/cssom/b.any.js": "// META: script=helper.js\ntest(() => {});",
+        "css/cssom/helper.js": "",
+        "editing/run/bold.html": HARNESS,
+        "mathml/c.html": HARNESS,
+    }
+    checkout = make_checkout(tmp_path, files)
+    destination = tmp_path / "copy"
+
+    tests = copy_tests(checkout, destination)
+
+    assert copied_tests(destination) == {
+        "LICENSE.md",
+        "resources/testharness.js",
+        "css/css-grid/a.html",
+        "css/css-grid/a.html.headers",
+        "css/css-grid/__dir__.sub.headers",
+        "css/css-grid/scripts/linked.js",
+        "css/css-grid/framed.html",
+        "css/css-grid/helper-popup.html",
+        "css/css-grid/grid.css",
+        "css/css-grid/more.css",
+        "css/css-grid/green.png",
+        "css/css-grid/x/y.png",
+        "css/css-grid/support/helper.js",
+        f"css/css-grid/support/{long_name}",
+        "css/cssom/b.any.js",
+        "css/cssom/helper.js",
+    }
+    assert tests == [
+        ListedTest("css/css-grid/a.html", False, []),
+        ListedTest("css/cssom/b.any.html", False, []),
+        ListedTest("css/cssom/b.any.worker.html", False, []),
+    ]
+
+
+# Recording Chrome
+
+
+def test_cascaded_windows_fit_the_area_and_each_keeps_a_corner_that_no_other_covers() -> None:
+    area = Tile(10, 20, 1900, 1000)
+
+    tiles = cascade(area, 816, 700, 8)
+
+    assert tiles[0] == Tile(10, 20, 816, 700)
+    assert tiles[-1] == Tile(10 + 1084 // 7 * 7, 20 + 300 // 7 * 7, 816, 700)
+    assert tiles[-1].left + tiles[-1].width <= area.left + area.width
+    assert tiles[-1].top + tiles[-1].height <= area.top + area.height
+    across, down = tiles[1].left - tiles[0].left, tiles[1].top - tiles[0].top
+    for tile in tiles:
+        corner = (tile.left, tile.top + tile.height - down, tile.left + across, tile.top + tile.height)
+        for other in tiles:
+            if other != tile:
+                covers = (
+                    other.left < corner[2]
+                    and corner[0] < other.left + other.width
+                    and other.top < corner[3]
+                    and corner[1] < other.top + other.height
+                )
+                assert not covers, (tile, other)
+    assert cascade(area, 816, 700, 1) == [Tile(10, 20, 816, 700)]
+    with pytest.raises(ChromeError, match="no corner"):
+        cascade(area, 816, 700, 20)
+
+
+DISPLAY = Display((800, 600), 2.0, "dark", (1920, 1080), (0, 0, 1920, 1032), "10.0.26300")
+
+
+class ScriptedChrome:
+    """A stand-in for a recording's Chrome: what each run of a test does comes from `script`, and any other passes."""
+
+    script: ClassVar[dict[str, list[WindowRun | ChromeError]]]
+    runs: ClassVar[list[tuple[str, str]]]
+    closes_badly = False
+    version = "Chrome/157.0.8103.39"
+
+    def __init__(self, executable: Path, user_data_directory: Path, *, port: int) -> None:
+        self._directory = user_data_directory
+
+    def __enter__(self) -> "ScriptedChrome":
+        assert (self._directory / "Local State").exists()
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        if self.closes_badly:
+            raise ChromeError("Chrome did not close")
+
+    def probe(self) -> tuple[Display, tuple[int, int]]:
+        return DISPLAY, (816, 700)
+
+    def minimize_first_window(self, tile: Tile) -> None:
+        pass
+
+    def run_in_window(self, server: object, test: str, seconds: float, tile: Tile, **options: object) -> WindowRun:
+        self.runs.append((self._directory.name, test))
+        step = self.script[test].pop(0) if self.script.get(test) else passes(test)
+        if isinstance(step, ChromeError):
+            raise step
+        return step
+
+
+def passes(test: str) -> WindowRun:
+    return WindowRun(RunResult(test, "OK", None, (Subtest("a", "PASS", None),)), "visible", reported=True, hangs=False)
+
+
+@pytest.fixture
+def scripted_chrome(monkeypatch: pytest.MonkeyPatch) -> type[ScriptedChrome]:
+    """Let `record` drive a scripted Chrome of this test's own, with no server."""
+
+    class Scripted(ScriptedChrome):
+        script: ClassVar[dict[str, list[WindowRun | ChromeError]]] = {}
+        runs: ClassVar[list[tuple[str, str]]] = []
+
+    def seeded(executable: Path, directory: Path) -> str:
+        directory.mkdir(parents=True)
+        (directory / "Local State").write_text('{"variations_seed_serial_number": "seed"}', encoding="utf-8")
+        return "seed"
+
+    monkeypatch.setattr(wpt_chrome, "Chrome", Scripted)
+    monkeypatch.setattr(wpt_chrome, "WptServer", contextlib.nullcontext)
+    monkeypatch.setattr(wpt_chrome, "wait_for_seed", seeded)
+    return Scripted
+
+
+class ScriptedBrowser:
+    """A stand-in for a Chrome's debugging port, whose windows are pages."""
+
+    def __init__(self, *pages: str) -> None:
+        self.pages = list(pages)
+        self.calls: list[str] = []
+        self.clears = True
+
+    def call(self, method: str, **params: Any) -> dict[str, Any]:
+        match method:
+            case "Target.getTargets":
+                return {"targetInfos": [{"type": "page", "targetId": page} for page in self.pages]}
+            case "Target.closeTarget":
+                # Chrome may list a page that is gone by the time it is to close.
+                page = params["targetId"]
+                if page == "gone":
+                    self.pages.remove(page)
+                    raise wpt_chrome._RefusedError("No target with given id found")  # pyright: ignore[reportPrivateUsage]
+                if page != "stays":
+                    self.pages.remove(page)
+                self.calls.append(f"close {page}")
+                return {}
+            case "Target.attachToTarget":
+                return {"sessionId": params["targetId"]}
+            case _:
+                assert "'clearBrowsingData', ['browser.clear_data.cookies']" in params["expression"]
+                self.calls.append(f"clear {params['session']}")
+                return {"result": {"value": True} if self.clears else {}}
+
+
+def test_a_test_starts_with_nothing_that_an_earlier_one_left(tmp_path: Path) -> None:
+    chrome = wpt_chrome.Chrome(Path("chrome"), tmp_path)
+    chrome._first_page = "first"  # pyright: ignore[reportPrivateUsage]
+    browser = ScriptedBrowser("gone", "first", "popup")
+
+    chrome._forget_tests(browser)  # pyright: ignore[reportPrivateUsage, reportArgumentType]
+
+    assert browser.pages == ["first"]
+    assert browser.calls == ["close popup", "clear first"]
+
+
+def test_chrome_not_clearing_site_data_fails_the_next_test(tmp_path: Path) -> None:
+    chrome = wpt_chrome.Chrome(Path("chrome"), tmp_path)
+    chrome._first_page = "first"  # pyright: ignore[reportPrivateUsage]
+    browser = ScriptedBrowser("first")
+    browser.clears = False
+
+    with pytest.raises(wpt_chrome.ChromeError, match="settings page did not run"):
+        chrome._forget_tests(browser)  # pyright: ignore[reportPrivateUsage, reportArgumentType]
+
+
+def test_a_window_that_stays_open_fails_the_next_test(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    class Clock:
+        now = 0.0
+        sleeps = 0
+
+        def monotonic(self) -> float:
+            return self.now
+
+        def sleep(self, seconds: float) -> None:
+            self.now += seconds
+            self.sleeps += 1
+
+    clock = Clock()
+    monkeypatch.setattr(wpt_chrome, "time", clock)
+    chrome = wpt_chrome.Chrome(Path("chrome"), tmp_path)
+    chrome._first_page = "first"  # pyright: ignore[reportPrivateUsage]
+    browser = ScriptedBrowser("first", "stays")
+
+    with pytest.raises(wpt_chrome.ChromeError, match="windows of earlier tests did not close: 1"):
+        chrome._forget_tests(browser)  # pyright: ignore[reportPrivateUsage, reportArgumentType]
+
+    assert clock.sleeps > 1
+    assert browser.calls == ["close stays"]
+
+
+def test_a_page_left_hanging_gives_the_next_test_a_new_chrome(
+    scripted_chrome: type[ScriptedChrome], tmp_path: Path
+) -> None:
+    reported = dataclasses.replace(passes("loops.html"), hangs=True)
+    scripted_chrome.script = {"loops.html": [reported]}
+
+    recording = record(Path("chrome"), tmp_path, [("loops.html", 1), ("b.html", 1), ("c.html", 1)], 1)
+
+    assert scripted_chrome.runs == [("1", "loops.html"), ("1-2", "b.html"), ("1-2", "c.html")]
+    assert [result.harness for result in recording.results] == ["OK", "OK", "OK"]
+
+
+def test_a_test_that_reads_reports_gets_a_new_chrome(
+    monkeypatch: pytest.MonkeyPatch, scripted_chrome: type[ScriptedChrome], tmp_path: Path
+) -> None:
+    root = tmp_path / "wpt"
+    root.mkdir()
+    (root / "a.html.headers").write_bytes(b"X-Name: \xe9\n")
+    (root / "reads.html.sub.headers").write_text('Expires: 0\nReporting-Endpoints: group="https://{{host}}/"\n')
+    (root / "reads.https.any.js.headers").write_text("report-to: {}\n")
+    monkeypatch.setattr(wpt_chrome, "WPT_ROOT", root)
+    tests = ["reads.html", "a.html", "reads.html?b", "b.html", "reads.https.any.worker.html", "c.html"]
+
+    record(Path("chrome"), tmp_path / "recording", [(test, 1) for test in tests], 1)
+
+    # The first test of a Chrome needs no other one.
+    assert scripted_chrome.runs == [
+        ("1", "reads.html"),
+        ("1", "a.html"),
+        ("1-2", "reads.html?b"),
+        ("1-2", "b.html"),
+        ("1-3", "reads.https.any.worker.html"),
+        ("1-3", "c.html"),
+    ]
+
+
+def test_a_test_s_headers_are_those_that_the_server_would_send(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(wpt_chrome, "WPT_ROOT", tmp_path)
+    for directory in ("all", "own"):
+        (tmp_path / directory).mkdir()
+    (tmp_path / "all" / "__dir__.headers").write_text('Reporting-Endpoints: group="/report"\n')
+    (tmp_path / "own" / "a.html.headers").write_text('Reporting-Endpoints: group="/report"\n')
+    (tmp_path / "own" / "a.html.sub.headers").write_text("Cache-Control: no-store\n")
+    reads_reports = wpt_chrome._reads_reports  # pyright: ignore[reportPrivateUsage]
+
+    assert reads_reports("all/a.html")
+    # The server reads only the file with ".sub" in its name where there are both.
+    assert not reads_reports("own/a.html")
+
+
+def test_a_new_chrome_opens_at_its_window_s_tile_and_keeps_the_seed_s_preferences(
+    scripted_chrome: type[ScriptedChrome], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Anywhere else, its first window might cover another window's test.
+    saved = {"browser": {"window_placement": {"left": 10, "maximized": True, "work_area_right": 1920}}, "other": 1}
+
+    def seeded(executable: Path, directory: Path) -> str:
+        (directory / "Default").mkdir(parents=True)
+        (directory / "Local State").write_text("{}", encoding="utf-8")
+        (directory / "Default" / "Preferences").write_text(json.dumps(saved), encoding="utf-8")
+        return "seed"
+
+    monkeypatch.setattr(wpt_chrome, "wait_for_seed", seeded)
+    scripted_chrome.script = {"a.html": [ChromeError("Chrome ended")]}
+
+    record(Path("chrome"), tmp_path, [("a.html", 1)], 1)
+
+    def preferences(name: str) -> object:
+        return json.loads((tmp_path / name / "Default" / "Preferences").read_text(encoding="utf-8"))
+
+    (tile,) = cascade(Tile(*DISPLAY.work_area), 816, 700, 1)
+    place = {"left": tile.left, "top": tile.top, "right": tile.left + 816, "bottom": tile.top + 700}
+    assert preferences("1") == saved
+    assert preferences("1-2") == {
+        "browser": {"window_placement": {**place, "maximized": False, "work_area_right": 1920}},
+        "other": 1,
+    }
+
+
+def test_the_last_test_that_leaves_its_page_hanging_gives_no_new_chrome(
+    scripted_chrome: type[ScriptedChrome], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # A new Chrome that did not start would lose the recording for nothing.
+    scripted_chrome.script = {"loops.html": [dataclasses.replace(passes("loops.html"), hangs=True)]}
+
+    recording = record(Path("chrome"), tmp_path, [("loops.html", 1)], 1)
+
+    assert "new Chrome" not in capsys.readouterr().out
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["1", "results.jsonl", "seed"]
+    assert [result.harness for result in recording.results] == ["OK"]
+
+
+def test_a_timeout_that_the_test_reported_stays_though_its_page_hangs(
+    scripted_chrome: type[ScriptedChrome], tmp_path: Path
+) -> None:
+    reported = WindowRun(RunResult("loops.html", "TIMEOUT"), "visible", reported=True, hangs=True)
+    scripted_chrome.script = {"loops.html": [reported]}
+
+    recording = record(Path("chrome"), tmp_path, [("loops.html", 1), ("b.html", 1)], 1)
+
+    assert scripted_chrome.runs == [("1", "loops.html"), ("1-2", "b.html")]
+    assert [result.harness for result in recording.results] == ["TIMEOUT", "OK"]
+
+
+def test_a_test_that_hangs_with_no_result_times_out_only_in_a_new_chrome_too(
+    scripted_chrome: type[ScriptedChrome], tmp_path: Path
+) -> None:
+    def hangs(test: str) -> WindowRun:
+        return WindowRun(RunResult(test, "TIMEOUT"), None, reported=False, hangs=True)
+
+    scripted_chrome.script = {"loops.html": [hangs("loops.html"), hangs("loops.html")], "b.html": [hangs("b.html")]}
+
+    recording = record(Path("chrome"), tmp_path, [("loops.html", 1), ("b.html", 1)], 1)
+
+    assert scripted_chrome.runs == [("1", "loops.html"), ("1-2", "loops.html"), ("1-3", "b.html"), ("1-4", "b.html")]
+    assert [result.harness for result in recording.results] == ["TIMEOUT", "OK"]
+
+
+def test_a_test_that_chrome_fails_runs_once_more_in_a_new_chrome(
+    scripted_chrome: type[ScriptedChrome], tmp_path: Path
+) -> None:
+    scripted_chrome.script = {"a.html": [ChromeError("Chrome ended")]}
+
+    recording = record(Path("chrome"), tmp_path, [("a.html", 1), ("b.html", 1)], 1)
+
+    assert scripted_chrome.runs == [("1", "a.html"), ("1-2", "a.html"), ("1-2", "b.html")]
+    assert [result.test for result in recording.results] == ["a.html", "b.html"]
+
+
+def test_a_test_that_fails_in_a_new_chrome_too_ends_the_recording(
+    scripted_chrome: type[ScriptedChrome], tmp_path: Path
+) -> None:
+    scripted_chrome.script = {"a.html": [ChromeError("another display"), ChromeError("another display")]}
+
+    with pytest.raises(ChromeError, match="another display"):
+        record(Path("chrome"), tmp_path, [("a.html", 1), ("b.html", 1)], 1)
+
+    assert scripted_chrome.runs == [("1", "a.html"), ("1-2", "a.html")]
+
+
+def test_a_recording_that_ended_early_goes_on_with_the_tests_that_are_left(
+    scripted_chrome: type[ScriptedChrome], tmp_path: Path
+) -> None:
+    scripted_chrome.script = {"b.html": [ChromeError("ended"), ChromeError("ended")]}
+    tests = [("a.html", 1), ("b.html", 1), ("c.html", 1)]
+    with pytest.raises(ChromeError, match="ended"):
+        record(Path("chrome"), tmp_path, tests, 1)
+    scripted_chrome.runs.clear()
+
+    recording = record(Path("chrome"), tmp_path, tests, 1)
+
+    # Its seed stays, and each Chrome gets a new copy of it.
+    assert scripted_chrome.runs == [("1-3", "b.html"), ("1-3", "c.html")]
+    assert [result.test for result in recording.results] == ["a.html", "b.html", "c.html"]
+    assert (recording.version, recording.seed, recording.display) == (ScriptedChrome.version, "seed", DISPLAY)
+
+
+def test_a_recording_that_has_every_result_starts_no_chrome(
+    scripted_chrome: type[ScriptedChrome], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    recording = record(Path("chrome"), tmp_path, [("a.html", 1)], 1)
+    scripted_chrome.runs.clear()
+    capsys.readouterr()
+
+    assert record(Path("chrome"), tmp_path, [("a.html", 1)], 1) == recording
+    assert scripted_chrome.runs == []
+    assert capsys.readouterr().out == f"Goes on from an earlier start of {tmp_path}: 1 results kept, 0 tests left.\n"
+
+
+def test_a_recording_goes_on_only_with_the_same_tests_seed_build_and_display(
+    scripted_chrome: type[ScriptedChrome], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    scripted_chrome.script = {"b.html": [ChromeError("ended"), ChromeError("ended")]}
+    tests = [("a.html", 1), ("b.html", 1)]
+    with pytest.raises(ChromeError, match="ended"):
+        record(Path("chrome"), tmp_path, tests, 1)
+
+    for others in ([("b.html", 1)], [("a.html", 1), ("b.html", 60)]):
+        with pytest.raises(ChromeError, match="other tests or timeouts"):
+            record(Path("chrome"), tmp_path, others, 1)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(scripted_chrome, "version", "Chrome/158.0.8127.18")
+        with pytest.raises(ChromeError, match=r"results of Chrome/157\.0\.8103\.39 .* this is Chrome/158"):
+            record(Path("chrome"), tmp_path, tests, 1)
+
+    def probe(chrome: ScriptedChrome) -> tuple[Display, tuple[int, int]]:
+        return dataclasses.replace(DISPLAY, color_scheme="light"), (816, 700)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(scripted_chrome, "probe", probe)
+        with pytest.raises(ChromeError, match=r"this is .*light"):
+            record(Path("chrome"), tmp_path, tests, 1)
+
+    (tmp_path / "seed" / "Local State").write_text("{}", encoding="utf-8")
+    with pytest.raises(ChromeError, match="lost the seed"):
+        record(Path("chrome"), tmp_path, tests, 1)
+
+    (tmp_path / "results.jsonl").unlink()
+    with pytest.raises(ChromeError, match="no results to go on from"):
+        record(Path("chrome"), tmp_path, tests, 1)
+
+
+def test_a_recording_like_another_must_have_its_build_before_any_test_runs(
+    scripted_chrome: type[ScriptedChrome], tmp_path: Path
+) -> None:
+    tests = [("a.html", 1)]
+    first = record(Path("chrome"), tmp_path / "1", tests, 1)
+    record(Path("chrome"), tmp_path / "2", tests, 1, like=first)
+    scripted_chrome.runs.clear()
+    newer = dataclasses.replace(first, version="Chrome/158.0.8127.18")
+
+    # The second recording has all its results, and the third one has none.
+    for directory in ("2", "3"):
+        with pytest.raises(ChromeError, match=r"results of Chrome/158\.0\.8127\.18 .* this is Chrome/157"):
+            record(Path("chrome"), tmp_path / directory, tests, 1, like=newer)
+    assert scripted_chrome.runs == []
+
+
+def test_a_recording_on_a_display_that_no_machine_has_ends_before_its_first_test(
+    scripted_chrome: type[ScriptedChrome], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def probe(chrome: ScriptedChrome) -> tuple[Display, tuple[int, int]]:
+        return dataclasses.replace(DISPLAY, device_pixel_ratio=1.1), (816, 700)
+
+    monkeypatch.setattr(scripted_chrome, "probe", probe)
+
+    with pytest.raises(DisplayError, match=r"this display: scale .* not 1\.1"):
+        record(Path("chrome"), tmp_path, [("a.html", 1)], 1)
+
+    assert scripted_chrome.runs == []
+    assert not (tmp_path / "results.jsonl").exists()
+
+
+def test_the_command_writes_chrome_s_results_once_every_recording_has_them(
+    scripted_chrome: type[ScriptedChrome], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    test = "dom/nodes/Node-textContent.html"
+    fails = RunResult(test, "OK", None, (Subtest("a", "FAIL", "why"),))
+    scripted_chrome.script = {
+        test: [
+            passes(test),
+            ChromeError("ended"),
+            ChromeError("ended"),
+            WindowRun(fails, "visible", reported=True, hangs=False),
+        ]
+    }
+    files = {name: tmp_path / name for name in ("CHROME_FILE", "DISPLAY_FILE")}
+    for name, path in files.items():
+        monkeypatch.setattr(wpt_main, name, path)
+    arguments = argparse.Namespace(
+        tests=[test], milestone=None, times=2, chrome=Path("chrome"), user_data_dirs=tmp_path / "data", windows=1
+    )
+
+    with pytest.raises(ChromeError, match="ended"):
+        wpt_main._record(arguments)  # pyright: ignore[reportPrivateUsage]
+    assert not files["CHROME_FILE"].exists()
+
+    assert wpt_main._record(arguments) == 0  # pyright: ignore[reportPrivateUsage]
+    # The first recording's result stayed, so the two differ.
+    results = loads_chrome_results(files["CHROME_FILE"].read_text(encoding="utf-8"))[test]
+    assert sorted(len(result.not_passing) for result in results) == [0, 1]
+    assert loads_display(files["DISPLAY_FILE"].read_text(encoding="utf-8")) == DISPLAY
+
+
+@pytest.mark.parametrize("extra", ["a.html", "c.html"])
+def test_a_second_result_or_one_of_another_test_is_no_recording(tmp_path: Path, extra: str) -> None:
+    file = RecordingFile(tmp_path / "results.jsonl")
+    file.begin(Recording({"a.html": 1, "b.html": 1}, "Chrome/157.0.8103.39", "seed", DISPLAY))
+    for test in ("a.html", extra):
+        file.add(RunResult(test, "OK"), hidden=False)
+
+    with pytest.raises(ResultsError):
+        file.load()
+
+
+def test_a_recording_on_disk_reads_back_without_a_line_that_was_cut_off(tmp_path: Path) -> None:
+    file = RecordingFile(tmp_path / "results.jsonl")
+    result = RunResult("b.html", "ERROR", "message", (Subtest("é", "FAIL", "why"), Subtest("b", "PASS", None)))
+    recording = Recording({"b.html": 10.0, "c.html": 60.0}, "Chrome/157.0.8103.39", "seed", DISPLAY)
+    assert file.load() is None
+    file.begin(recording)
+    file.add(result, hidden=True)
+    with (tmp_path / "results.jsonl").open("ab") as cut:
+        cut.write(b'{"result": {"test": "c.h\0\0\0')
+
+    assert file.load() == dataclasses.replace(recording, results=[result], hidden=["b.html"])
+    # The next line starts where the cut one did.
+    file.add(RunResult("c.html", "TIMEOUT"), hidden=False)
+    loaded = file.load()
+    assert loaded is not None
+    assert loaded.results == [result, RunResult("c.html", "TIMEOUT")]
+
+
+@pytest.mark.parametrize("text", ["[]\n", "{}\n", '{"tests": {}, "version": "1", "seed": "", "display": {}}\n', "\0\n"])
+def test_a_file_that_is_no_recording_is_refused(tmp_path: Path, text: str) -> None:
+    (tmp_path / "results.jsonl").write_text(text, encoding="utf-8")
+
+    with pytest.raises(ResultsError):
+        RecordingFile(tmp_path / "results.jsonl").load()
+
+
+def test_a_port_whose_connections_just_closed_is_not_in_use(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(wpt_server, "_STOP_SECONDS", 0)
+    with socket.create_server(("127.0.0.1", 0)) as server:
+        port = server.getsockname()[1]
+        with socket.create_connection(("127.0.0.1", port)) as client:
+            accepted, _ = server.accept()
+            assert ports_in_use([port]) == [port]
+            # The side that closes first keeps the port in TIME_WAIT.
+            accepted.close()
+            assert client.recv(1) == b""
+
+    assert ports_in_use([port]) == []
+
+
+def test_nothing_starts_on_a_port_that_an_earlier_run_left_in_use(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(wpt_server, "_STOP_SECONDS", 0.1)
+    with socket.create_server(("127.0.0.1", 0)) as left:
+        port = left.getsockname()[1]
+        monkeypatch.setattr(wpt_server, "PORTS", {"http": [port]})
+
+        with pytest.raises(ServerError, match=rf"ports \[{port}\] are in use"):
+            WptServer(tmp_path / "results").start()
+        with pytest.raises(ChromeError, match=f"port {port} is in use"):
+            wpt_chrome.Chrome(Path("chrome"), tmp_path / "data", port=port).__enter__()
+
+
+def test_a_chrome_that_does_not_close_loses_no_result(scripted_chrome: type[ScriptedChrome], tmp_path: Path) -> None:
+    scripted_chrome.closes_badly = True
+
+    recording = record(Path("chrome"), tmp_path, [("a.html", 1), ("b.html", 1)], 2)
+
+    assert sorted(result.test for result in recording.results) == ["a.html", "b.html"]
+
+
+def test_a_display_reads_back_as_it_was_written() -> None:
+    assert loads_display(dumps_display(DISPLAY)) == DISPLAY
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"viewport": [800]},
+        {"work_area": [0, 0, 1920, "1032"]},
+        {"screen": [True, 1080]},
+        {"color_scheme": "no-preference"},
+        {"device_pixel_ratio": "two"},
+        {"windows": None},
+    ],
+)
+def test_a_bad_display_is_refused(change: dict[str, object]) -> None:
+    value = {**json.loads(dumps_display(DISPLAY)), **change}
+
+    with pytest.raises(DisplayError):
+        loads_display(json.dumps(value))
+
+
+def test_a_display_without_a_field_is_refused() -> None:
+    value = json.loads(dumps_display(DISPLAY))
+    del value["windows"]
+
+    with pytest.raises(DisplayError):
+        loads_display(json.dumps(value))
+
+
+@pytest.mark.parametrize(
+    "display",
+    [
+        pytest.param(loads_display(DISPLAY_FILE.read_text(encoding="utf-8")), id="the recording's"),
+        pytest.param(
+            Display((1000, 500), 1.25, "light", (1536, 864), (0, 0, 1536, 816), "10.0.26300"), id="another one"
+        ),
+        # 2880 by 1800 at 175%, which is no whole number of CSS pixels.
+        pytest.param(
+            Display((800, 600), 1.75, "light", (1646, 1029), (0, 0, 1646, 981), "10.0.26300"), id="a fractional one"
+        ),
+    ],
+)
+def test_the_machine_of_a_run_shows_a_display_to_its_pages(display: Display) -> None:
+    machine = machine_with(display)
+
+    assert machine == machine_with(display)
+    assert (machine.viewport_width, machine.viewport_height) == display.viewport
+    assert (machine.scale, machine.color_scheme) == (display.device_pixel_ratio, display.color_scheme)
+    # A Machine has its display in device pixels, and a page sees it in CSS pixels.
+    assert screen_size(machine.display_width, machine.display_height, Fraction(machine.scale)) == display.screen
+    work_area = (machine.work_area_x, machine.work_area_y, machine.work_area_width, machine.work_area_height)
+    assert work_area == display.work_area
 
 
 # A run
@@ -783,3 +1494,11 @@ def test_the_pages_that_run_at_once_each_keep_an_http_cache_that_their_tests_sha
     assert sorted(result.test for result in results) == sorted(test for test, _ in tests)
     assert len(set(seen)) == 3
     assert not any(cache.exists() for cache in seen)
+
+
+def test_a_run_without_the_recordings_display_has_no_results(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(wpt_pages, "DISPLAY_FILE", tmp_path / "display.json")
+
+    # A crash for each test would look like results, which `tools.wpt differences` writes into the list.
+    with pytest.raises(FileNotFoundError):
+        list(run_in_pages(WptServer(tmp_path), [("a/b.html", 10.0)], 1))

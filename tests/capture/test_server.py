@@ -8,8 +8,10 @@ import html
 import json
 import logging
 import re
+import select
 import signal
 import socket
+import ssl
 import subprocess
 import sys
 import time
@@ -21,7 +23,14 @@ from cryptography import x509
 from cryptography.hazmat.primitives import serialization
 
 from tests.capture import samples
-from tests.capture.clients import Http2Client, client_context, connect, http1_exchange, http1_get
+from tests.capture.clients import (
+    Http2Client,
+    client_context,
+    connect,
+    http1_exchange,
+    http1_get,
+    read_http1_answer,
+)
 from tests.capture.http3_client import Http3Client
 from tests.local_server import unused_ports
 from tools.capture import (
@@ -38,7 +47,7 @@ from tools.capture import (
 )
 from tools.capture.cases import CASE_HOST, CROSS_SITE_HOST, HOST_NAMES
 from tools.capture.http1 import Http1Request
-from tools.capture.http2 import SETTINGS
+from tools.capture.http2 import DATA, HEADERS, SETTINGS
 from tools.capture.page import DONE_PATH
 from tools.capture.probe import RecordValue, probe_script
 from tools.capture.recording import SCRIPT, ConnectionRecord, QuicConnectionRecord
@@ -52,9 +61,13 @@ from tools.capture.script_page import (
     SAME_ORIGIN_FRAME,
     SRCDOC_FRAME,
 )
+from tools.capture.server import _TlsStream  # pyright: ignore[reportPrivateUsage]
 
 _REPOSITORY = Path(__file__).parents[2]
 _TIMEOUT_SECONDS = 10.0
+# A path whose answer the server holds, and for how long at least.
+_HELD_PATH = "/case/priority-image-in-viewport"
+_HELD_SECONDS = 1.5
 
 
 def free_ports(count: int, kind: socket.SocketKind = socket.SOCK_STREAM) -> list[int]:
@@ -379,6 +392,101 @@ def test_the_test_page_ends_with_the_done_path_over_http3() -> None:
         requests = normal_form(server.recording(HTTP3))["requests"]
         assert isinstance(requests, dict)
         assert list(requests) == ["navigation", "fetch", "script", "image"]
+
+
+def test_holds_an_answer_over_http1_while_another_connection_is_answered() -> None:
+    with CaptureServer() as server, connect(server.port(HTTP1)) as held, connect(server.port(HTTP1)) as other:
+        started = time.monotonic()
+        held.sendall(f"GET {_HELD_PATH} HTTP/1.1\r\nHost: {DEFAULT_HOST}\r\n\r\n".encode())
+        other.sendall(f"GET /fetch HTTP/1.1\r\nHost: {DEFAULT_HOST}\r\n\r\n".encode())
+        answer = read_http1_answer(held)
+        # However late this client reads, the other answer was waiting before the held one came.
+        other_was_answered = select.select([other], [], [], 0)[0] == [other]
+        other_answer = read_http1_answer(other)
+
+    assert answer.startswith(b"HTTP/1.1 200 OK\r\n")
+    assert other_was_answered
+    assert other_answer.endswith(b"\r\n\r\nfetched\n")
+    assert time.monotonic() - started >= _HELD_SECONDS
+
+
+def test_sends_a_held_answer_to_a_client_that_has_stopped_sending() -> None:
+    with CaptureServer() as server, socket.create_connection(("127.0.0.1", server.port(PLAIN_HTTP))) as sock:
+        sock.settimeout(_TIMEOUT_SECONDS)
+        started = time.monotonic()
+        sock.sendall(f"GET {_HELD_PATH} HTTP/1.1\r\nHost: {DEFAULT_HOST}\r\n\r\n".encode())
+        sock.shutdown(socket.SHUT_WR)
+        # The server closes the connection once it has nothing more to send.
+        answer = b""
+        while chunk := sock.recv(1 << 16):
+            answer += chunk
+
+    assert answer.startswith(b"HTTP/1.1 200 OK\r\n")
+    assert time.monotonic() - started >= _HELD_SECONDS
+
+
+def test_a_server_that_closes_does_not_wait_for_a_held_answer() -> None:
+    with CaptureServer() as server, connect(server.port(HTTP1)) as sock:
+        sock.sendall(f"GET {_HELD_PATH} HTTP/1.1\r\nHost: {DEFAULT_HOST}\r\n\r\n".encode())
+        deadline = time.monotonic() + _TIMEOUT_SECONDS
+        while not any(connection.requests for connection in server.recording(HTTP1).connections):
+            assert time.monotonic() < deadline, "no request"
+            time.sleep(0.01)
+        started = time.monotonic()
+        server.close()
+        closed = time.monotonic()
+
+    # Well before the answer would be due, which by then is nearly the whole hold away.
+    assert closed - started < _HELD_SECONDS / 2
+
+
+def test_holds_an_answer_over_http2_while_it_answers_the_connection_s_other_streams() -> None:
+    with CaptureServer() as server, connect(server.port(HTTP2)) as sock:
+        client = Http2Client(sock)
+        started = time.monotonic()
+        sock.sendall(
+            samples.http2_request_frame(_HELD_PATH, stream_id=1, encoder=client.encoder)
+            + samples.http2_request_frame("/fetch", stream_id=3, encoder=client.encoder)
+        )
+        frames = client.read_frames_until(DATA)
+        frames += client.read_frames_until(DATA)
+
+    assert [(frame.type, frame.stream_id) for frame in frames if frame.type in {HEADERS, DATA}] == [
+        (HEADERS, 3),
+        (DATA, 3),
+        (HEADERS, 1),
+        (DATA, 1),
+    ]
+    assert time.monotonic() - started >= _HELD_SECONDS
+
+
+def test_holds_an_answer_over_http3_while_it_answers_the_connection_s_other_streams() -> None:
+    with CaptureServer() as server, Http3Client(server.port(HTTP3)) as client:
+        client.wait_for_handshake()
+        started = time.monotonic()
+        streams: list[int] = []
+        for target in (_HELD_PATH, "/fetch"):
+            stream_id = client.quic.get_next_available_stream_id()
+            client.http.send_headers(
+                stream_id,
+                [
+                    (b":method", b"GET"),
+                    (b":scheme", b"https"),
+                    (b":authority", server.authority(HTTP3).encode()),
+                    (b":path", target.encode()),
+                ],
+                end_stream=True,
+            )
+            streams.append(stream_id)
+        client.flush()
+        held, other = streams
+        while not {held, other} <= client.finished:
+            assert time.monotonic() - started < _TIMEOUT_SECONDS, "no answer"
+            client.pump()
+
+    # In the order their headers came, however late this client read them.
+    assert list(client.statuses.items()) == [(other, b"200"), (held, b"200")]
+    assert time.monotonic() - started >= _HELD_SECONDS
 
 
 def test_connections_on_a_port_are_recorded_separately_from_the_other_port() -> None:
@@ -1062,3 +1170,47 @@ def test_command_line_refuses_a_later_case_without_the_first(tmp_path: Path) -> 
 
     assert result.returncode == 2
     assert "script/page" in result.stderr
+
+
+class _TricklingSocket:
+    """A socket that has a byte of `data` every `every` seconds, and waits as long as its timeout says for one."""
+
+    def __init__(self, data: bytes, every: float) -> None:
+        self._data = data
+        self._every = every
+        self._timeout: float | None = None
+
+    def settimeout(self, timeout: float | None) -> None:
+        self._timeout = timeout
+
+    def recv(self, size: int) -> bytes:
+        if self._timeout is not None and self._timeout < self._every:
+            time.sleep(self._timeout)
+            raise TimeoutError
+        time.sleep(self._every)
+        byte, self._data = self._data[:1], self._data[1:]
+        return byte
+
+    def sendall(self, data: bytes) -> None:
+        pass
+
+
+def test_a_tls_read_ends_when_its_time_is_up_though_a_record_still_comes_a_byte_at_a_time() -> None:
+    """So a held answer goes when it is due, though the client is still sending its next request."""
+    # The header of a record of 20 bytes, and its first 19.
+    record = bytes([0x16, 0x03, 0x01, 0x00, 20]) + bytes(19)
+    sock = _TricklingSocket(record, every=0.05)
+    stream = _TlsStream(sock, ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER))  # pyright: ignore[reportArgumentType]
+
+    with pytest.raises(TimeoutError):
+        stream.read(0.12)
+
+
+def test_a_tls_read_ends_when_its_time_is_up_though_the_bytes_of_a_record_come_without_a_pause() -> None:
+    # A record of 2000 bytes, of which a byte comes every half a millisecond, sooner than any wait for one would end.
+    record = bytes([0x16, 0x03, 0x01, 0x07, 0xD0]) + bytes(1999)
+    sock = _TricklingSocket(record, every=0.0005)
+    stream = _TlsStream(sock, ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER))  # pyright: ignore[reportArgumentType]
+
+    with pytest.raises(TimeoutError):
+        stream.read(0.05)

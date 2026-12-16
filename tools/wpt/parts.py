@@ -1,16 +1,34 @@
-"""Which web-platform-tests the Runtime is held to, and which of M8's tickets each one belongs to.
+"""Which web-platform-tests the Runtime is held to, and which of M8's and M9's tickets each one belongs to.
 
-darionxt/mitto#260 chose them: the directories that cover each part of M8, and the rest of that ticket's list, whole.
+darionxt/mitto#260 chose M8's: the directories that cover each part of M8, and the rest of that ticket's list, whole.
+darionxt/mitto#720 chose M9's: the testharness.js tests of the places that cover each part of M9, and not the rest of
+their directories, most of which are reftests that the harness never runs.
 """
 
 from dataclasses import dataclass
+from typing import Literal
 
-__all__ = ["DIRECTORIES", "PARTS", "Part", "directory_of", "part_of"]
+__all__ = [
+    "DIRECTORIES",
+    "M9_PARTS",
+    "MILESTONES",
+    "PARTS",
+    "Milestone",
+    "Part",
+    "directory_of",
+    "milestone_of",
+    "part_of",
+]
+
+type Milestone = Literal["M8", "M9"]
+"""Whose tests a test is: M8's, of its directories, or M9's, of the places of its parts."""
+
+MILESTONES: tuple[Milestone, ...] = ("M8", "M9")
 
 
 @dataclass(frozen=True, slots=True)
 class Part:
-    """A part of M8, with the tests that cover it.
+    """A part of M8 or M9, with the tests that cover it.
 
     Attributes:
         ticket: The ticket that makes the part, such as "#267".
@@ -29,7 +47,7 @@ class Part:
         return test.startswith(self.include) and not test.startswith(self.exclude)
 
 
-PARTS = (
+_M8_PARTS = (
     Part(
         "#267",
         "Tree construction",
@@ -183,7 +201,246 @@ PARTS = (
         ("content-security-policy/", "mixed-content/", "trusted-types/", "upgrade-insecure-requests/"),
     ),
 )
-"""The parts of M8 that web-platform-tests cover. A test belongs to at most one."""
+
+_SELECTORS_OF_INPUT = (
+    "css/selectors/focus-visible-",
+    "css/selectors/hover-",
+    "css/selectors/active-",
+    "css/selectors/user-action-",
+    "css/selectors/user-valid",
+    "css/selectors/user-invalid",
+)
+"""The tests of selectors that match by what a user does, which belong to focus and input rather than the cascade."""
+
+_SCROLLING_OF_CSSOM_VIEW = (
+    "css/cssom-view/scroll",
+    "css/cssom-view/smooth-scroll",
+    "css/cssom-view/scrollIntoView",
+    "css/cssom-view/visual-scrollIntoView",
+)
+
+M9_PARTS = (
+    Part(
+        "#721",
+        "CSS as Blink parses it",
+        (
+            "css/css-syntax/",
+            "css/css-conditional/",
+            "css/css-nesting/",
+            "css/css-parser-api/",
+            "css/css-device-adapt/",
+            "css/css-namespaces/",
+        ),
+        ("css/css-conditional/container-queries/",),
+    ),
+    Part(
+        "#722",
+        "The cascade and computed style",
+        (
+            "css/css-cascade/",
+            "css/selectors/",
+            "css/css-values/",
+            "css/css-variables/",
+            "css/css-color/",
+            "css/css-color-adjust/",
+            "css/css-color-hdr/",
+            "css/css-forced-color-adjust/",
+            "css/css-pseudo/",
+            "css/css-logical/",
+            "css/css-env/",
+            "css/css-mixins/",
+            "css/css-properties-values-api/",
+            "css/css-backgrounds/",
+            "css/css-borders/",
+            "css/css-box/",
+            "css/css-shadow/",
+            "css/css-masking/",
+            "css/filter-effects/",
+            "css/compositing/",
+            "css/css-images/",
+            "css/css-image-animation/",
+            "css/css-content/",
+            "css/css-counter-styles/",
+            "css/css-will-change/",
+            "css/css-size-adjust/",
+            "css/css-link-params/",
+            "css/css-rhythm/",
+            "css/css-navigation/",
+            "css/fill-stroke/",
+            "css/mediaqueries/",
+            "compat/",
+            "forced-colors-mode/",
+            "html/rendering/non-replaced-elements/",
+            "html/rendering/the-css-user-agent-style-sheet-and-presentational-hints/",
+            "html/rendering/the-details-element/",
+            "html/rendering/dimension-attributes.html",
+            "html/rendering/pixel-length-attributes.html",
+            "html/rendering/unmapped-attributes.html",
+        ),
+        (*_SELECTORS_OF_INPUT, "css/css-color/canvas-", "css/compositing/canvas-"),
+    ),
+    Part(
+        "#723",
+        "The CSSOM",
+        (
+            "css/cssom/",
+            "css/css-typed-om/",
+            "css/css-page/",
+            "html/semantics/scripting-1/the-script-element/css-module/",
+        ),
+    ),
+    Part(
+        "#724",
+        "What style loads",
+        ("css/css-font-loading/", "css/css-paint-api/", "css/fetching/", "worklets/"),
+        # Animation worklets and the CSS layout API are out of M9.
+        ("worklets/animation-worklet-", "worklets/layout-worklet-"),
+    ),
+    Part("#725", "Fonts", ("css/css-fonts/",)),
+    Part(
+        "#727",
+        "Box tree, block layout, positioning",
+        (
+            "css/CSS2/",
+            "css/css-position/",
+            "css/css-sizing/",
+            "css/css-overflow/",
+            "css/css-display/",
+            "css/css-contain/",
+            "css/css-conditional/container-queries/",
+            "css/css-anchor-position/",
+            "css/css-viewport/",
+            "css/css-shapes/",
+            "css/css-lists/",
+            "quirks/",
+        ),
+        ("css/css-overflow/scroll-markers/", "css/css-contain/content-visibility/"),
+    ),
+    Part(
+        "#728",
+        "Inline layout",
+        (
+            "css/css-text/",
+            "css/css-text-decor/",
+            "css/css-inline/",
+            "css/css-ruby/",
+            "css/css-writing-modes/",
+            "html/rendering/bidi-rendering/",
+        ),
+    ),
+    Part("#729", "Flexbox and grid", ("css/css-flexbox/", "css/css-grid/", "css/css-align/", "css/css-gaps/")),
+    Part("#730", "Tables and multi-column", ("css/css-tables/", "css/css-multicol/", "css/css-break/")),
+    Part(
+        "#731",
+        "Replaced elements and form controls",
+        (
+            "css/css-ui/",
+            "css/css-forms/",
+            "html/rendering/replaced-elements/",
+            "html/rendering/widgets/",
+            "density-size-correction/",
+        ),
+    ),
+    # SMIL's animations are no part of M9, nor is printing.
+    Part("#732", "SVG", ("svg/",), ("svg/animations/", "svg/print/")),
+    Part(
+        "#733",
+        "CSSOM View and hit testing",
+        ("css/cssom-view/", "css/css-transforms/", "css/geometry/", "css/motion/"),
+        _SCROLLING_OF_CSSOM_VIEW,
+    ),
+    Part(
+        "#734",
+        "Scrolling and the viewport",
+        (
+            "css/css-scroll-snap/",
+            "css/css-scroll-anchoring/",
+            "css/css-overscroll-behavior/",
+            "css/css-scrollbars/",
+            "css/css-overflow/scroll-markers/",
+            *_SCROLLING_OF_CSSOM_VIEW,
+            "visual-viewport/",
+        ),
+    ),
+    Part(
+        "#735",
+        "Rendering steps, observers, paint timing",
+        (
+            "intersection-observer/",
+            "resize-observer/",
+            "paint-timing/",
+            "largest-contentful-paint/",
+            "layout-instability/",
+            "element-timing/",
+            "long-animation-frame/",
+            "css/css-contain/content-visibility/",
+            "css/css-view-transitions/",
+        ),
+    ),
+    Part(
+        "#736",
+        "Animations",
+        ("web-animations/", "css/css-transitions/", "css/css-animations/", "css/css-easing/", "scroll-animations/"),
+    ),
+    Part(
+        "#737",
+        "Focus",
+        (
+            "focus/",
+            "inert/",
+            "html/interaction/",
+            "html/editing/focus/",
+            "html/semantics/popovers/",
+            "css/selectors/focus-visible-",
+        ),
+        # Interest invokers are out of M9.
+        ("html/semantics/popovers/popover-hint-loseinterest-",),
+    ),
+    Part("#738", "Selection", ("selection/", "css/css-highlight-api/")),
+    Part(
+        "#739",
+        "Pointer and mouse input",
+        (
+            "pointerevents/",
+            "uievents/",
+            "event-timing/",
+            "html/user-activation/",
+            "html/editing/dnd/",
+            "html/editing/activation/",
+            "css/selectors/hover-",
+            "css/selectors/active-",
+            "css/selectors/user-action-",
+        ),
+        # Pointer lock is out of M9.
+        ("uievents/keyboard/", "uievents/textInput/", "pointerevents/pointerlock/"),
+    ),
+    # editing/run/ drives execCommand() alone, whose rest stays a Known Gap: it is no part of M9.
+    Part(
+        "#740",
+        "Keyboard input and typing",
+        (
+            "editing/",
+            "input-events/",
+            "contenteditable/",
+            "uievents/keyboard/",
+            "uievents/textInput/",
+            "is-input-pending/",
+            "close-watcher/",
+            "html/editing/editing-0/",
+            "html/editing/the-hidden-attribute/",
+            "css/selectors/user-valid",
+            "css/selectors/user-invalid",
+        ),
+        ("editing/run/", "editing/other/paste_text_with_text_transform.html"),
+    ),
+)
+"""The parts of M9 that web-platform-tests cover, as #720 gave them. The copy takes only the testharness.js tests that
+they hold, with what those need. MathML, canvas, fullscreen, pointer lock, the clipboard, touch events, text fragments,
+the permission element, the tentative interest invokers and menus, animation worklets and the CSS layout API are in
+none of them."""
+
+PARTS = (*_M8_PARTS, *M9_PARTS)
+"""The parts of M8 and M9 that web-platform-tests cover. A test belongs to at most one."""
 
 _TICKET_LIST = (
     "html/syntax/parsing/",
@@ -208,13 +465,13 @@ _TICKET_LIST = (
 
 
 def _directories() -> tuple[str, ...]:
-    named = {prefix for part in PARTS for prefix in part.include if prefix.endswith("/")} | set(_TICKET_LIST)
+    named = {prefix for part in _M8_PARTS for prefix in part.include if prefix.endswith("/")} | set(_TICKET_LIST)
     # A directory inside another that the copy takes whole adds nothing to the copy.
     return tuple(sorted(d for d in named if not any(d != other and d.startswith(other) for other in named)))
 
 
 DIRECTORIES = _directories()
-"""The directories that the copy takes whole, each ending in "/"."""
+"""M8's directories, which the copy takes whole, each ending in "/"."""
 
 _PLACES = tuple(
     sorted(
@@ -226,13 +483,24 @@ _PLACES = tuple(
 
 
 def part_of(test: str) -> Part | None:
-    """The part of M8 that a test, by its path from the root of web-platform-tests, belongs to, if any."""
+    """The part of M8 or M9 that a test, by its path from the root of web-platform-tests, belongs to, if any."""
     return next((part for part in PARTS if part.holds(test)), None)
 
 
+def milestone_of(test: str) -> Milestone | None:
+    """Whose tests a test is, by its path from the root of web-platform-tests: M8's if it is in one of M8's
+    directories, which hold a few of M9's parts' tests too, M9's if a part of M9 holds it, and None if neither, as for a
+    file of a directory that the copy takes only for what a test names."""
+    if test.startswith(DIRECTORIES):
+        return "M8"
+    if any(part.holds(test) for part in M9_PARTS):
+        return "M9"
+    return None
+
+
 def directory_of(test: str) -> str:
-    """Where a test is, as the table of #260 counts it: the longest directory or start of a name that a part or the
-    ticket's list names and that holds the test, such as "dom/nodes/MutationObserver-" or "fetch/".
+    """Where a test is, as the tables of #260 and #720 count it: the longest directory or start of a name that a part
+    or #260's list names and that holds the test, such as "dom/nodes/MutationObserver-" or "fetch/".
 
     Raises:
         ValueError: No such place holds the test.

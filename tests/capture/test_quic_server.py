@@ -2,6 +2,7 @@
 
 import logging
 import ssl
+import time
 
 import pytest
 from aioquic.h3.connection import H3_ALPN, H3Connection
@@ -11,7 +12,7 @@ from aioquic.quic.connection import QuicConnection
 
 from tests.capture import samples
 from tools.capture.certificate import generate_certificate
-from tools.capture.page import respond
+from tools.capture.page import RequestHead, Responder, Response, respond
 from tools.capture.quic_server import LiveQuicConnection, QuicDispatcher
 
 _SERVER = ("127.0.0.1", 8445)
@@ -26,10 +27,10 @@ _MESSAGE = samples.client_hello_message([samples.server_name(), samples.extensio
 class Harness:
     """A client and a dispatcher that exchange datagrams directly."""
 
-    def __init__(self) -> None:
-        self.now = 1000.0
+    def __init__(self, responder: Responder = respond, *, now: float = 1000.0) -> None:
+        self.now = now
         self.recorded: list[LiveQuicConnection] = []
-        self.dispatcher = QuicDispatcher(_CERTIFICATE, respond, self.recorded.append)
+        self.dispatcher = QuicDispatcher(_CERTIFICATE, responder, self.recorded.append)
         configuration = QuicConfiguration(
             is_client=True, alpn_protocols=H3_ALPN, server_name=samples.HOST, verify_mode=ssl.CERT_NONE
         )
@@ -272,3 +273,60 @@ def test_a_client_abandoning_a_request_gets_no_answer() -> None:
 
     assert stream_id not in harness.bodies
     assert [request.target for request in harness.recorded[0].snapshot().requests] == ["/fetch", "/fetch"]
+
+
+_HOLD_SECONDS = 10.0
+
+
+def _holding(request: RequestHead) -> Response:
+    # Longer than an exchange takes by the harness's clock, and within QUIC's idle timeout, so the answer is due only
+    # when a test says.
+    return Response(200, "text/plain", b"held\n", hold=_HOLD_SECONDS) if request.target == "/held" else respond(request)
+
+
+def _holding_harness() -> Harness:
+    """A harness whose clock is the server's, time.monotonic(), by which held answers are due."""
+    return Harness(_holding, now=time.monotonic())
+
+
+def test_a_held_answer_of_a_connection_that_failed_is_dropped_once_it_is_due() -> None:
+    harness = _holding_harness()
+    held_stream = harness.client.get_next_available_stream_id()
+    harness.http.send_headers(
+        held_stream,
+        [(b":method", b"GET"), (b":scheme", b"https"), (b":authority", b"a"), (b":path", b"/held")],
+        end_stream=True,
+    )
+    harness.exchange()
+    harness.client.send_stream_data(harness.client.get_next_available_stream_id(), b"\x01\x03\xff\xff\xff")
+    harness.exchange()
+    (connection,) = harness.recorded
+    due = connection.http.next_due()
+
+    assert connection.snapshot().error is not None
+    assert due is not None
+    harness.dispatcher.handle_timers(due)
+    assert connection.http.next_due() is None
+    assert held_stream not in harness.bodies
+
+
+def test_a_held_answer_of_a_stream_that_the_client_stopped_reading_is_dropped_once_it_is_due() -> None:
+    harness = _holding_harness()
+    held_stream = harness.client.get_next_available_stream_id()
+    harness.http.send_headers(
+        held_stream,
+        [(b":method", b"GET"), (b":scheme", b"https"), (b":authority", b"a"), (b":path", b"/held")],
+        end_stream=True,
+    )
+    harness.exchange()
+    harness.client.stop_stream(held_stream, 0x10C)
+    harness.exchange()
+    (connection,) = harness.recorded
+    due = connection.http.next_due()
+
+    assert due is not None
+    harness.dispatcher.handle_timers(due)
+    harness.exchange()
+    assert connection.snapshot().error is None
+    assert held_stream not in harness.bodies
+    assert harness.get("/fetch") == b"fetched\n"

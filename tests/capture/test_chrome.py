@@ -10,17 +10,21 @@ import os
 import subprocess
 import tempfile
 from pathlib import Path
+from typing import cast
 
 import pytest
 
 from tests.capture.test_script_normal_form import getters_of
 from tools.capture import (
+    CLICK_CASES,
+    CLICK_RUNS,
     DOCUMENT_RUNS,
     HTTP1,
     HTTP2,
     HTTP3,
     RECORDING_RUNS,
     RESUMPTION_RUNS,
+    STYLE_RUNS,
     CaptureServer,
     Recording,
     Run,
@@ -41,6 +45,8 @@ _TLS_RUNS = ("cases/http1", "cases/http2", "cases/http3")
 _CLIENT_HINTS_RUNS = ("cases/client_hints_http1", "cases/client_hints_http2", "cases/client_hints_http3")
 _PROXY_RUNS = ("cases/proxy_http1", "cases/proxy_http2")
 _DOCUMENT_RUNS = tuple(run.name for run in DOCUMENT_RUNS)
+_STYLE_RUNS = tuple(run.name for run in STYLE_RUNS)
+_CLICK_RUNS = tuple(run.name for run in CLICK_RUNS)
 _PROTOCOLS = {
     "http1": "http/1.1",
     "http2": "h2",
@@ -58,6 +64,12 @@ _PROTOCOLS = {
     "documents/http1": "http/1.1",
     "documents/http2": "h2",
     "documents/http3": "h3",
+    "style/http1": "http/1.1",
+    "style/http2": "h2",
+    "style/http3": "h3",
+    "clicks/http1": "http/1.1",
+    "clicks/http2": "h2",
+    "clicks/http3": "h3",
 }
 _NAVIGATE = ("navigate", "document")
 _CORS = ("cors", "empty")
@@ -182,6 +194,37 @@ _DOCUMENT_SITE_MODE_AND_DESTINATION = {
 }
 _CLICKED = {"navigation_form_get", "navigation_form_text", "navigation_form_cross_site"}
 """The navigations of the document runs that a user starts. The page starts the others, with no user activation."""
+_PAINT_WORKLET = ("cors", "paintworklet")
+_CSS_MODULE = ("cors", "style")
+_STYLE_SITE_MODE_AND_DESTINATION = {
+    "style_background_image": ("same-origin", *_NO_CORS_IMAGE),
+    "style_list_style_image": ("same-origin", *_NO_CORS_IMAGE),
+    "style_border_image": ("same-origin", *_NO_CORS_IMAGE),
+    "style_mask_image": ("same-origin", "cors", "image"),
+    "style_cursor_image": ("same-origin", *_NO_CORS_IMAGE),
+    "style_content_image": ("same-origin", *_NO_CORS_IMAGE),
+    "style_image_cross_site": ("cross-site", *_NO_CORS_IMAGE),
+    "style_image_inline": ("same-origin", *_NO_CORS_IMAGE),
+    "style_font": ("same-origin", *_CORS_FONT),
+    "paint_worklet": ("same-origin", *_PAINT_WORKLET),
+    "paint_worklet_import": ("same-origin", *_PAINT_WORKLET),
+    "paint_worklet_cross_site": ("cross-site", *_PAINT_WORKLET),
+    "css_module": ("same-origin", *_CSS_MODULE),
+    "css_module_cross_site": ("cross-site", *_CSS_MODULE),
+    "priority_image_in_viewport": ("same-origin", *_NO_CORS_IMAGE),
+    "priority_image_below": ("same-origin", *_NO_CORS_IMAGE),
+}
+
+# The images of the first style page: those that its sheet names for elements of its own origin, and the others.
+_STYLE_SHEET_IMAGES = (
+    "style_background_image",
+    "style_list_style_image",
+    "style_border_image",
+    "style_mask_image",
+    "style_cursor_image",
+    "style_content_image",
+)
+_STYLE_IMAGES = (*_STYLE_SHEET_IMAGES, "style_image_cross_site", "style_image_inline")
 
 
 @pytest.fixture(scope="module")
@@ -492,6 +535,113 @@ def test_chrome_asks_for_an_icon_as_an_image_of_the_page_if_it_asks(chrome: str,
         )
 
 
+@pytest.mark.parametrize("name", _STYLE_RUNS)
+@pytest.mark.parametrize(("case", "expected"), _STYLE_SITE_MODE_AND_DESTINATION.items())
+def test_each_style_case_is_what_it_says_it_is(
+    chrome: str, name: str, case: str, expected: tuple[str, str, str]
+) -> None:
+    headers = headers_of(recorded(chrome, name), case)
+
+    assert (headers["sec-fetch-site"], headers["sec-fetch-mode"], headers["sec-fetch-dest"]) == expected
+    assert "sec-fetch-user" not in headers
+
+
+@pytest.mark.parametrize("name", _STYLE_RUNS)
+def test_chrome_asks_for_what_style_names_and_shows_but_nothing_hidden_or_unused(chrome: str, name: str) -> None:
+    form = recorded(chrome, name)
+
+    # What the style sheet names comes from the sheet, and what the page's own style names from the page.
+    for case in _STYLE_SHEET_IMAGES:
+        assert headers_of(form, case)["referer"] == "<origin>/case/style-sheet", case
+    assert headers_of(form, "style_image_cross_site")["referer"] == "<origin>/"
+    for case in ("style_image_inline", "style_font", "paint_worklet", "css_module"):
+        assert headers_of(form, case)["referer"] == "<origin>/case/style-start", case
+    for case in ("paint_worklet_cross_site", "css_module_cross_site"):
+        assert "origin" in headers_of(form, case), case
+    assert request_of(form, "style_image_not_rendered") == {"refused": True}
+    assert request_of(form, "style_font_unused") == {"refused": True}
+
+
+@pytest.mark.parametrize("name", _STYLE_RUNS)
+def test_layout_raises_the_priority_of_no_image_that_style_names(chrome: str, name: str) -> None:
+    """They are all far below the viewport. In it, a raise would come before or after their requests start.
+
+    A raise between a request's headers and its HEADERS frame would show in the frame's weight alone.
+    """
+    form = recorded(chrome, name)
+    keys = ("priority", "later_frames", "priority_updates")
+
+    for case in _STYLE_IMAGES:
+        request = request_of(form, case)
+        told = (headers_of(form, case).get("priority"), {key: request[key] for key in keys if key in request})
+        # The lowest of Chrome's priorities that a page's requests have, as each protocol tells it.
+        assert (
+            told
+            == {
+                "http/1.1": (None, {}),
+                "h2": ("i", {"priority": {"exclusive": True, "weight": 147}}),
+                "h3": ("i", {"priority_updates": ["i"]}),
+            }[_PROTOCOLS[name]]
+        ), case
+
+
+@pytest.mark.parametrize("name", _STYLE_RUNS)
+def test_layout_raises_the_priority_of_the_image_it_finds_in_the_viewport_and_of_no_other(
+    chrome: str, name: str
+) -> None:
+    """Blink only ever raises an image's priority. Over HTTP/2 Chrome tells a raise when the stream's parent changes,
+    and over HTTP/3, by QuicHttpStream::SetPriority() of Chrome 157, not at all, which a later Chrome may change."""
+    form = recorded(chrome, name)
+    raised = request_of(form, "priority_image_in_viewport")
+    kept = request_of(form, "priority_image_below")
+
+    assert "later_frames" not in kept
+    if _PROTOCOLS[name] == "h2":
+        start = raised["priority"]
+        assert isinstance(start, dict)
+        (later,) = cast(list[dict[str, Json]], raised["later_frames"])
+        assert later["type"] == "PRIORITY"
+        assert cast(int, later["weight"]) > cast(int, start["weight"])
+        assert raised["priority"] == kept["priority"]
+    elif _PROTOCOLS[name] == "h3":
+        assert "later_frames" not in raised
+        assert raised.get("priority_updates") == kept.get("priority_updates")
+
+
+@pytest.mark.parametrize("name", _CLICK_RUNS)
+@pytest.mark.parametrize("case", ["user_link", "user_form", "user_window_open"])
+def test_the_navigation_that_a_click_starts_is_the_user_s(chrome: str, name: str, case: str) -> None:
+    headers = headers_of(recorded(chrome, name), case)
+
+    assert (headers["sec-fetch-site"], headers["sec-fetch-mode"], headers["sec-fetch-dest"]) == (
+        "same-origin",
+        *_NAVIGATE,
+    )
+    assert headers["sec-fetch-user"] == "?1"
+
+
+@pytest.mark.parametrize("name", _CLICK_RUNS)
+def test_the_clicks_follow_a_link_post_a_form_and_open_a_window(chrome: str, name: str) -> None:
+    form = recorded(chrome, name)
+
+    assert method_and_target(form, "user_link") == ("GET", "/case/user-link")
+    assert method_and_target(form, "user_form") == ("POST", "/case/user-form")
+    assert request_of(form, "user_form")["body"] == "name=mitto&a+b%26c=d+e%26f%2Bg"
+    assert headers_of(form, "user_form")["content-type"] == "application/x-www-form-urlencoded"
+    assert method_and_target(form, "user_window_open") == ("GET", "/case/user-window-open")
+    assert headers_of(form, "user_window_open")["referer"] == "<origin>/case/user-form"
+
+
+@pytest.mark.parametrize("name", _CLICK_RUNS)
+def test_the_clicker_gives_each_click_once(chrome: str, name: str) -> None:
+    """Only a click that reaches the element marks it, and Chrome has handled the click when it answers the release."""
+    recording = go_through(chrome, _RUNS_BY_NAME[name])
+    targets = [request.target for connection in recording.connections for request in connection.requests]
+
+    for case in CLICK_CASES:
+        assert targets.count(case.path) == 1, case.name
+
+
 _SENT_BY_DEFAULT = {"sec-ch-ua", "sec-ch-ua-mobile", "sec-ch-ua-platform"}
 _ASKED_FOR = "sec-ch-ua-arch"
 
@@ -640,7 +790,10 @@ def test_two_records_of_a_script_fingerprint_have_the_same_normal_form(chrome: s
     second = record_script_fingerprint(chrome, run)
 
     assert dumps_record(first) == dumps_record(second)
-    assert [value for _, value in machine_values(first, run.machine_places)] == ["<machine>"] * len(run.machine_places)
+    # Each place of the machine is hidden, once or, as a snapped width is in each style, more than once.
+    hidden = list(machine_values(first, run.machine_places))
+    assert {place for place, _ in hidden} == set(run.machine_places)
+    assert all(value == "<machine>" for _, value in hidden)
     # A start with no debugging port, and with none of those that make a browser under automation. A worker's navigator
     # has no webdriver.
     if run != DEDICATED_WORKER:

@@ -18,8 +18,11 @@ from tools.wpt.differences import (
     flaky_tests,
     loads_differences,
 )
-from tools.wpt.files import CHROME_FILE, DIFFERENCES_FILE, TESTS_FILE, WPT_ROOT
+from tools.wpt.display import Display, DisplayError, dumps_display, loads_display
+from tools.wpt.files import CHROME_FILE, DIFFERENCES_FILE, DISPLAY_FILE, TESTS_FILE, WPT_ROOT
 from tools.wpt.owners import NO_OWNER, move, owner_of
+from tools.wpt.parts import MILESTONES, Milestone, milestone_of
+from tools.wpt.recording import Recording
 from tools.wpt.results import (
     ChromeResult,
     ResultsError,
@@ -63,15 +66,18 @@ def main() -> int:
     )
     record.add_argument("--chrome", type=Path, required=True, help="chrome.exe of the Engine Release")
     record.add_argument(
-        "--user-data-dirs", type=Path, required=True, help="a new directory, for a user data directory per recording"
+        "--user-data-dirs",
+        type=Path,
+        required=True,
+        help="a new directory, for a directory per recording, or that of the same command that ended early, to go on",
     )
     record.add_argument(
         "--windows", type=int, default=8, help="windows, each a Chrome of its own (default: %(default)s)"
     )
     record.add_argument(
-        "--times", type=int, default=2, help="recordings, each from a new directory (default: %(default)s)"
+        "--times", type=int, default=2, help="recordings, each with a seed of its own (default: %(default)s)"
     )
-    record.add_argument("tests", nargs="*", metavar="PREFIX", help="only the tests whose address starts so")
+    _selection_arguments(record)
 
     commands.add_parser("serve", help="serve the tests on their names until interrupted, to open one by hand")
 
@@ -111,7 +117,7 @@ def main() -> int:
                 return _move(args.ticket, args.tests, args.outcome)
             case _:
                 return _print_counts()
-    except (ListedTestsError, ResultsError, DifferencesError, ServerError, ChromeError, OSError) as error:
+    except (ListedTestsError, ResultsError, DifferencesError, DisplayError, ServerError, ChromeError, OSError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
 
@@ -122,6 +128,13 @@ def _exit_on_signal(number: int, frame: object) -> None:
 
 def _run_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--jobs", type=int, default=12, help="Pages at once (default: %(default)s)")
+    _selection_arguments(parser)
+
+
+def _selection_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--milestone", choices=MILESTONES, help="only the tests of M8's directories, or only those of M9's parts"
+    )
     parser.add_argument("tests", nargs="*", metavar="PREFIX", help="only the tests whose address starts so")
 
 
@@ -134,15 +147,20 @@ def _copy(checkout: Path) -> int:
     return 0
 
 
-def _selected(prefixes: Sequence[str]) -> list[ListedTest]:
+def _chosen(test: str, prefixes: Sequence[str], milestone: Milestone | None) -> bool:
+    """Whether a test is one that the command's prefixes and milestone ask for, which is every test without them."""
+    return (not prefixes or test.startswith(tuple(prefixes))) and (milestone is None or milestone_of(test) == milestone)
+
+
+def _selected(prefixes: Sequence[str], milestone: Milestone | None) -> list[ListedTest]:
     tests = loads_tests(TESTS_FILE.read_text(encoding="utf-8"))
-    return [test for test in tests if test.runs and (not prefixes or test.test.startswith(tuple(prefixes)))]
+    return [test for test in tests if test.runs and _chosen(test.test, prefixes, milestone)]
 
 
 def _run(args: argparse.Namespace) -> int:
     chrome = loads_chrome_results(CHROME_FILE.read_text(encoding="utf-8"))
     listed = loads_differences(DIFFERENCES_FILE.read_text(encoding="utf-8"))
-    outcome = check(_selected(args.tests), chrome, listed, args.jobs)
+    outcome = check(_selected(args.tests, args.milestone), chrome, listed, args.jobs)
     if args.results is not None:
         args.results.write_text(dumps_results(outcome.results), encoding="utf-8")
     if outcome.agreed_again:
@@ -163,7 +181,7 @@ def _run(args: argparse.Namespace) -> int:
 def _write_differences(args: argparse.Namespace) -> int:
     chrome = loads_chrome_results(CHROME_FILE.read_text(encoding="utf-8"))
     listed = loads_differences(DIFFERENCES_FILE.read_text(encoding="utf-8")) if DIFFERENCES_FILE.exists() else []
-    tests = _selected(args.tests)
+    tests = _selected(args.tests, args.milestone)
     wanted = {test.test for test in tests}
     if args.sources:
         runs = [
@@ -233,32 +251,66 @@ def _move(ticket: str, prefixes: Sequence[str], outcome: str | None) -> int:
 
 
 def _record(args: argparse.Namespace) -> int:
-    plan = sorted(((test.test, test.timeout) for test in _selected(args.tests)), key=lambda item: -item[1])
+    plan = sorted(
+        ((test.test, test.timeout) for test in _selected(args.tests, args.milestone)), key=lambda item: -item[1]
+    )
+    kept: list[ChromeResult] = []
+    if (args.tests or args.milestone) and CHROME_FILE.exists():
+        kept = [
+            result
+            for results in loads_chrome_results(CHROME_FILE.read_text(encoding="utf-8")).values()
+            for result in results
+            if not _chosen(result.test, args.tests, args.milestone)
+        ]
+    if kept and not DISPLAY_FILE.exists():
+        print(
+            f"error: {CHROME_FILE} keeps results of a display that no {DISPLAY_FILE} names: record every test",
+            file=sys.stderr,
+        )
+        return 1
     recorded: list[ChromeResult] = []
+    first: Recording | None = None
     for number in range(1, args.times + 1):
         directory: Path = args.user_data_dirs / str(number)
-        if directory.exists():
-            print(f"error: {directory} exists; give a new directory", file=sys.stderr)
-            return 1
-        recording = record(args.chrome, directory, plan, args.windows)
+        # chrome.json and display.json describe one build and one display, so each recording must have the first one's.
+        recording = record(args.chrome, directory, plan, args.windows, like=first)
         (args.user_data_dirs / f"results-{number}.json").write_text(dumps_results(recording.results), encoding="utf-8")
         if recording.hidden:
             hidden = args.user_data_dirs / f"hidden-{number}.txt"
             hidden.write_text("".join(f"{test}\n" for test in sorted(recording.hidden)), encoding="utf-8")
             print(f"{len(recording.hidden)} tests reported from a hidden page, which {hidden} names.")
         recorded += [ChromeResult.of(result) for result in recording.results]
-    if args.tests and CHROME_FILE.exists():
-        kept = [
-            result
-            for results in loads_chrome_results(CHROME_FILE.read_text(encoding="utf-8")).values()
-            for result in results
-            if not result.test.startswith(tuple(args.tests))
-        ]
-        recorded = kept + recorded
-    CHROME_FILE.write_text(dumps_chrome_results(recorded), encoding="utf-8")
+        recording.results.clear()  # They are on the disk, and a million subtests take much memory.
+        first = first or recording
+    if first is None:
+        raise ValueError("record at least once")
+    display = first.display
+    if kept and loads_display(DISPLAY_FILE.read_text(encoding="utf-8")) != display:
+        print(
+            f"error: the pages saw {display}, not the display of the results that {CHROME_FILE} keeps, as "
+            f"{DISPLAY_FILE} says: record every test",
+            file=sys.stderr,
+        )
+        return 1
+    recorded = kept + recorded
+    _write_recording(recorded, display)
     flaky = _flaky(recorded)
     print(f"Wrote Chrome's results for {len({r.test for r in recorded})} tests to {CHROME_FILE}, {len(flaky)} flaky.")
+    print(f"Wrote what the pages saw of the display to {DISPLAY_FILE}.")
     return 0
+
+
+def _write_recording(results: Iterable[ChromeResult], display: Display) -> None:
+    """Write chrome.json and display.json, which must describe one display. display.json goes first and comes back last,
+    so that what fails in between leaves none, rather than one of another display: without it, no later recording keeps a
+    line of chrome.json."""
+    written = {CHROME_FILE: dumps_chrome_results(results), DISPLAY_FILE: dumps_display(display)}
+    new = {path: path.with_name(f"{path.name}.new") for path in written}
+    for path, text in written.items():
+        new[path].write_text(text, encoding="utf-8")
+    DISPLAY_FILE.unlink(missing_ok=True)
+    for path in written:
+        new[path].replace(path)
 
 
 def _flaky(recorded: Iterable[ChromeResult]) -> set[str]:

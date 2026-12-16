@@ -75,7 +75,7 @@ Each Chrome Release is recorded at its newest pinnable build, because that is th
    uv run python -m tools.wpt copy $MITTO_WORKSPACE/chromium-BUILD/src
    ```
 
-   It replaces `tests/wpt/wpt` and `tests/wpt/tests.json`. Write the build into [their `ORIGIN.md`](../tests/wpt/ORIGIN.md), with the tools' revision from `third_party/wpt_tools/README.chromium` and upstream's commit, which the message of Chromium's newest commit that imports web-platform-tests names ("Import wpt@"), as Chromium's GitHub mirror lists the commits of `third_party/blink/web_tests/external/wpt` up to the tag. If the tree has moved a directory that [`tools/wpt/parts.py`](../tools/wpt/parts.py) names, follow it there. Read the diff of `tests.json`: each test that is new, gone or renamed, or whose timeout or needs changed, shows there. [Step 4](#4-record-baselines) records Chrome's results for the new copy, and [step 9](#9-the-known-gaps-list) compares a Page with them.
+   It replaces `tests/wpt/wpt` and `tests/wpt/tests.json`, with M8's directories whole and the testharness.js tests of M9's parts with what they need. Write the build into [their `ORIGIN.md`](../tests/wpt/ORIGIN.md), with the tools' revision from `third_party/wpt_tools/README.chromium` and upstream's commit, which the message of Chromium's newest commit that imports web-platform-tests names ("Import wpt@"), as Chromium's GitHub mirror lists the commits of `third_party/blink/web_tests/external/wpt` up to the tag. If the tree has moved a directory that [`tools/wpt/parts.py`](../tools/wpt/parts.py) names, follow it there. Read the diff of `tests.json`: each test that is new, gone or renamed, or whose timeout or needs changed, shows there. [Step 4](#4-record-baselines) records Chrome's results for the new copy, and [step 9](#9-the-known-gaps-list) compares a Page with them.
 
    The build of the Runtime runs [the bindings generator](runtime.md#the-bindings) over the new release's whole Web IDL database. If it stops on a kind of definition, a type or an extended attribute that it does not handle, read how the new release's `bind_gen` handles it and what it changes for a page, and teach the generator, in `extended_attributes.py` or the module that the message names. Then, on the macOS or the Linux machine, show in the run's pull request the interfaces and members that the generator adds or drops between the two Engine Releases, for review. Build its listing again in the old release's Runtime build directory, which step 3 of the run before made, so that the same generator plans both, and compare the two:
 
@@ -134,8 +134,10 @@ Each session records the Script Fingerprint's Baselines too, as [baselines.md](b
 
 Each session also records [what a document requests](capture.md#documents) beside the main Request Kinds, `RELEASE/documents/http1.json`, `http2.json` and `http3.json`, with no step of its own. The wire's Parity Checks replay those cases, so a line that moved shows as a gap, as in the other files. A check skips the cases that only a page makes until a Page makes them ([parity.md](parity.md#what-a-session-cannot-replay-of-a-document)), so read the diff of these files against those of the run before in the run's pull request too: a line that moved there is a change in what Chrome sends for a Request Kind that M8's pages make, and `order` is the order of a document's requests on the wire.
 
+Each session also records [what a page's style asks for](capture.md#style) and [the navigations that a click starts](capture.md#clicks), `RELEASE/style/` and `RELEASE/clicks/`, each with `http1.json`, `http2.json` and `http3.json`, with no step of its own. A check skips each of their cases until the issue that makes a Page make it has landed ([parity.md](parity.md#what-only-a-page-makes-of-style-and-clicks)), so read their diff against the run before in the run's pull request as well: a line that moved there is a change in what an element's style, a paint worklet, a CSS module, layout's priority of an image or a user's click makes Chrome send.
 
-On the same machine, record Chrome's results for web-platform-tests with the Engine Release installed ([wpt.md](wpt.md#chromes-results)), from a copy of the repository that has step 2's copy of the tests: two recordings from new user data directories, which take about 70 minutes. Copy `tests/wpt/chrome.json` back, and check that the build it printed is the Engine Release's. Its diff shows what the new release and the new tests changed in Chrome's results. A test that is flaky now, with a line for each result, is worth a look in the run's pull request: a test whose two recordings disagree is held to either.
+
+On the same machine, record Chrome's results for web-platform-tests with the Engine Release installed ([wpt.md](wpt.md#chromes-results)), from a copy of the repository that has step 2's copy of the tests: two recordings from new user data directories, which take about 100 minutes for M8's tests. Copy `tests/wpt/chrome.json` and `tests/wpt/display.json` back, and check that the build it printed is the Engine Release's, and in the diff of `display.json` that the viewport is still 800 by 600. Its diff shows what the new release and the new tests changed in Chrome's results. A test that is flaky now, with a line for each result, is worth a look in the run's pull request: a test whose two recordings disagree is held to either.
 
 Then check for the Platform Runtime component, which [no Chrome has shown so far](capture.md#what-this-does-not-cover-1). Start Chrome of each Chrome Release from a new user data directory with [the first five flags](baselines.md#what-it-does), leave it for 15 minutes, and open `chrome://components`. Write down whether it lists Platform Runtime, and whether the user data directory has a `PlatformRuntime` directory. If one does, the component reaches Chrome, and by Chrome's source its library can change the lines Chrome adds for [Google's domains](capture.md#what-chrome-adds-for-googles-domains). That is a decision for the milestone's plan.
 
@@ -217,6 +219,28 @@ curl -s https://glam.telemetry.mozilla.org/api/v1/data/ -H 'Content-Type: applic
 ```
 
 Each version has an entry for each kind of aggregation. The one whose `client_agg_type` is `max` counts each client once, by the highest rate it reported, and its `histogram` gives each bucket's share, by the bucket's lower end, such as `56.53` for 60 Hz. If the shares have moved by more than a point, bring the owner new weights for `_REFRESH_RATES` in [`tools/release/machines.py`](../tools/release/machines.py), and say so in the run's pull request.
+
+#### The fonts' numbers
+
+A Page measures text from [numbers of Windows' fonts](persona.md#the-fonts). They change when a Windows update changes a font or DirectWrite, and when a new Chrome measures or falls back in another way, so take them again in each run. On the Windows machine of [step 4](#4-record-baselines), once Windows has its updates, with the Engine Release's Chrome and no other program's font in a family of Windows':
+
+```powershell
+uv run --only-group fonts python -m tools.fonts collect OUT --chrome C:\path\to\chrome.exe --emoji-test C:\path\to\emoji-test.txt --seed
+```
+
+`emoji-test.txt` is Unicode's list of emoji, which the Engine Release's checkout has at `third_party/rust/chromium_crates_io/vendor/unicode-width-v0_2/tests/emoji-test.txt`. ICU's tests have one too, but of Emoji 5.0, and the command takes none older than the one of the numbers before. When a newer one comes, raise `EMOJI_VERSION` in [`tools/fonts/cases.py`](../tools/fonts/cases.py). The command starts Chrome headless, once for each scale and each from a new user data directory, which it leaves in `OUT\profiles`. Give it a new folder as `OUT`: a run that stopped goes on when the command runs again, but numbers from another Windows, Chrome or font file are never mixed. It reads only Windows' fonts and the user's, and lists the faces of any family that a Machine does not claim without reading them. The numbers that reach the repository are only those that the next command takes from `OUT`, so copy `OUT` without `profiles`, and commit none of it.
+
+Then, on a machine with the Engine Release's checkout:
+
+```bash
+cp -R native/fonts/data/windows_11 /absolute/path/to/before
+uv run python -m tools.fonts write /absolute/path/to/OUT native/fonts/data/windows_11 --chromium "$MITTO_WORKSPACE/chromium-$(cat tools/workspace/chromium_tag)/src"
+uv run python -m tools.fonts diff /absolute/path/to/before native/fonts/data/windows_11
+uv run python -m tools.fonts expect /absolute/path/to/OUT native/test/fonts/windows_11.json --chromium "$MITTO_WORKSPACE/chromium-$(cat tools/workspace/chromium_tag)/src"
+uv run pytest tests/fonts
+```
+
+`write` stops, and says why, at a font that `collect` could not read, at numbers that a Page's rules for GDI's widths or a made-up bold would not give, where DirectWrite gives a character a font that a Machine does not claim, and where Chrome took another font than its own lists say. The last means that Blink's rule has changed: follow it in [`tools/fonts/chrome_fallback.py`](../tools/fonts/chrome_fallback.py) and in [`native/fonts/font_fallback_win.cc`](../native/fonts/font_fallback_win.cc), whose upstream files are in [step 2](#2-check-out-the-new-engine-release)'s comparison. `diff` says face by face what changed, and `expect` writes what Chrome made of the fonts, which [`fonts_test`](building.md#the-fonts-test) checks a build of the Runtime against. Put the differences into the run's pull request, with the version of Windows.
 
 ### 8. Drop the oldest Chrome Release
 

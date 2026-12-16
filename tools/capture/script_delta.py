@@ -15,8 +15,8 @@ A delta holds:
                    such as "calls" or an item such as "get top", and "own <order>" is the order of the later case's own
                    keys, where the order is not the first case's with the new keys at its end.
     gone           The path of each object that only the first case has.
-    values         Each value of the probe's third step that differs or is new, whole, and null for one that the later
-                   case lacks.
+    values         Each value of the probe's third and fourth steps that differs or is new, whole, and null for one
+                   that the later case lacks.
     reports        What the later case reported, where it differs, and so for any other key of a record.
 
 A later case lists its objects in its own order, those that the first case has too in the first's, and the new ones
@@ -27,7 +27,7 @@ import json
 from collections.abc import Iterable, Iterator
 from typing import cast
 
-from tools.capture.probe import RecordValue
+from tools.capture.probe import FORMATS, RecordValue
 
 _LISTS = ("own", "get", "calls")
 _ORDER = " <order>"
@@ -123,7 +123,7 @@ def read_script_delta(text: str) -> dict[str, RecordValue]:
         raise ValueError("this is not a delta of a Script Fingerprint")
     delta = cast(dict[str, RecordValue], value)
     if (
-        delta.get(_FORMAT) != 1
+        delta.get(_FORMAT) not in FORMATS
         or not isinstance(delta.get(_DIFFERS_FROM), str)
         or not isinstance(delta.get(_OBJECTS), list)
         or not isinstance(delta.get(_GONE), list)

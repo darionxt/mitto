@@ -81,6 +81,21 @@ The `document_*` cases, what a document's markup asks for, replay through a Page
 
 When a **Session** gains what a case needs, change its replay to pass it on, and write the list again. `cookie` and the hops of a redirect need no change, because they already make the requests that show it. Only `revalidation` and the two `stale_revalidation_*` cases have a cache, since a Session has none by default, and `tests/parity/test_replay.py` checks that every other case sends the same with one.
 
+### What only a Page makes of style and clicks
+
+A page makes each case of [style](capture.md#style) and [clicks](capture.md#clicks) in a way that no caller can say: what an element's style names, which Chrome asks for once it has the element's style, a paint worklet's module and a CSS module, an image whose priority layout raises while its request goes on, and a navigation that a person's click makes the user's. So each replays through a **Page** alone. Its replay is written, and `made_by_a_page` in its `Replay` names the issue that makes a Page do what the replay asks. A check skips the case until that issue clears the mark, and `python -m tools.parity` lists it as skipped, so their Baselines need no known gap before then:
+
+| Cases | What the Page does | Who makes a Page make them |
+| --- | --- | --- |
+| `style_background_image`, `style_list_style_image`, `style_border_image`, `style_mask_image`, `style_cursor_image`, `style_content_image`, `style_image_cross_site`, `style_image_inline`, `style_image_not_rendered` | Opens at `/case/style-start` and stays until the page asks for `/case/style-images-and-fonts-done`. It asks for the image that the style of each element that shows names, with the sheet as `Referer` for what the sheet names, and for none of an element inside one that shows nothing | [#724](https://github.com/darionxt/mitto/issues/724) |
+| `style_font`, `style_font_unused` | In the same Page, until the same path, asks for the face of the page's own `<style>` whose `unicode-range` holds characters of its text, and not for the other face of that family | [#724](https://github.com/darionxt/mitto/issues/724) |
+| `paint_worklet`, `paint_worklet_import`, `paint_worklet_cross_site` | In the same Page, until it asks for `/case/style-paint-worklets-done`, loads the modules of `CSS.paintWorklet.addModule()` | [#724](https://github.com/darionxt/mitto/issues/724) |
+| `css_module`, `css_module_cross_site` | In the same Page, until it asks for `/case/style-css-modules-done`, loads the CSS modules that the page's module script imports | [#723](https://github.com/darionxt/mitto/issues/723) |
+| `priority_image_in_viewport`, `priority_image_below` | Opens at `/case/style-priority` and stays until the run's last path. Its layout finds the image at the top in the viewport while the server holds the answer, and raises that request's priority, but not that of the other, far below | [#735](https://github.com/darionxt/mitto/issues/735) |
+| `user_link`, `user_form`, `user_window_open` | Opens at the page of the click, and clicks its element as [the clicker](capture.md#record-a-client) does, with the user activation that only a click gives: a link, a form's button, and a button whose listener opens a window, where the Page stays until that window asks for the run's last path. `_click_as_user()` in `tools/parity/replay.py` raises until a Page can | [#739](https://github.com/darionxt/mitto/issues/739) |
+
+The first page's three parts each go on by themselves and say when they are done, so a replay waits only for its own part, and an issue can clear its marks whether or not another has cleared its own. The `kind` of each of these replays is the nearest that a caller has, which says only whether the request is a navigation, since a Page makes the request: a paint worklet's module and a CSS module get their Request Kinds from these Baselines, from the issues that make them. Once an issue clears a case's mark, its gaps go to the known-gaps list, as any case's do.
+
 ## Gaps
 
 A gap is one field in which the two normal forms differ. A failure names the Chrome Release, Recording Case, protocol and field, with both values:
@@ -135,9 +150,9 @@ They need a native library with the Page program beside it, as a wheel holds the
 For each Baseline, it:
 
 1. starts a [capture server](capture.md);
-2. creates a new `mitto.Session` with the **Persona** of the Baseline's **Chrome Release** and a **Machine** drawn for it, as the wire's checks do, which accepts the server's private certificate and finds the case pages' names through `_settings`, as Chrome was told to;
+2. creates a new `mitto.Session` with the **Persona** of the Baseline's **Chrome Release** and a **Machine** drawn for it as a caller's is, but on the Windows of the Baselines, [below](#the-windows-of-the-baselines), which accepts the server's private certificate and finds the case pages' names through `_settings`, as Chrome was told to;
 3. opens a Page on the Recording Case's top-level page, such as `/script/page` at the case pages' name, through the private `Session._open_page()`, as a caller's Page loads a page. That page runs in the Page as it ran in Chrome: once it has loaded, it runs the probe in a timer through an indirect eval, or has its frame or worker run it, and posts the record to the server with `fetch()`. So nothing reaches into the Page from outside while the probe walks;
-4. takes the [Normal Form](capture.md#the-normal-form-of-a-script-fingerprint) of the posted record, and compares it with the Baseline;
+4. takes the [Normal Form](capture.md#the-normal-form-of-a-script-fingerprint) of the posted record, and compares it with the Baseline. A Baseline of format 1, recorded before the probe had its fourth step of style and text, is compared with the Normal Form without that step's values, until the Baselines of every Chrome Release in the Supported Window are of format 2 ([#744](https://github.com/darionxt/mitto/issues/744));
 5. holds each value that both hide as `<machine>` to the Page's Machine, as [below](#the-machines-values).
 
 A Page takes about a second for all of this, Chrome's three Releases together about three.
@@ -154,7 +169,8 @@ A gap is one field in which the two Normal Forms differ, named by the path at wh
 | `PATH get NAME` | What a getter gave, such as `history get length` | The value |
 | `PATH calls NAME` | What a check gave on a new plain object, such as `CookieStore.prototype calls set` | The outcome |
 | `PATH own <order>`, `PATH get <order>`, `PATH calls <order>` | The order of the keys both sides have | Each key that moved, with its place among those keys, as a longest run of keys that keep their order leaves them |
-| `values["KEY"]["PART"]` | A value of the probe's third step, compared into its objects, such as `values["new Intl.NumberFormat().resolvedOptions()"]["locale"]` | The value, or the whole entry where one side threw |
+| `values["KEY"]["PART"]` | A value of the probe's third or fourth step, compared into its objects, such as `values["new Intl.NumberFormat().resolvedOptions()"]["locale"]` | The value, or the whole entry where one side threw |
+| `values["START..."]` | A group of the fourth step that a Page does not give yet, such as `values["getComputedStyle(): ..."]`, [below](#a-group-that-a-page-does-not-give-yet) | How many values the Baseline has, and how many of them the Page gives the same, each with a digest of its side's values |
 | `reports` | What the walk made the page report | The reports |
 
 A failure names the Chrome Release, the Recording Case, the kind of gap and the field, with both values:
@@ -165,15 +181,19 @@ Chrome 157, page, behaviour, history get length
   mitto:    0
 ```
 
+### A group that a Page does not give yet
+
+The fourth step records style and text, which a Page gives only as Known Gaps' defaults until M9's tickets give them: an empty style, `false` from `CSS.supports()` and `document.fonts.check()`, and widths of 0. Compared value by value, that would be about 2,400 gaps in each Recording Case of a window. So `GROUPED_UNTIL` in [`script_gaps.py`](../tools/parity/script_gaps.py) names each group by the start of its keys, with the ticket that gives it: `getComputedStyle(): ` [#722](https://github.com/darionxt/mitto/issues/722), `CSS.supports(): ` [#721](https://github.com/darionxt/mitto/issues/721), and `text: ` and `document.fonts.check(): ` [#725](https://github.com/darionxt/mitto/issues/725). A group there is one gap where it differs: how many values the Baseline has, and how many of them the Page gives the same, each side with a digest of its values in the group, the first 12 hexadecimal digits of a SHA-256. So the gap changes with any value that changes on either side: one of the Page's that comes right as another goes wrong, or that goes wrong in another way, and one of a Baseline recorded again. [`tests/test_page_probe.py`](../tests/test_page_probe.py) holds the digest of each group of a Page's values, so that it shows that they are the same on every Host and through both APIs, and a ticket that changes what a Page gives of a group writes its digest there again. The table is a bridge until those tickets: the ticket that gives a group takes its row out, and its values are then compared part by part, as the third step's are.
+
 ### The kind of a gap
 
 Each gap has a kind, which says who closes it. The exit of M7 has Known Gaps for missing behaviour only, and for what a Persona of an older Chrome Release cannot turn off, such as members that its release installed in another order ([persona.md](persona.md#what-an-older-persona-cannot-turn-off)). Any other shape or value is for mitto to match, and the list only holds one until it does:
 
 | Kind | Which gaps |
 | --- | --- |
-| `machine` | A place that the Normal Form hides as `<machine>` where the case's probe runs (`MACHINE_PLACES` in [`script_normal_form.py`](../tools/capture/script_normal_form.py), and in a frame or a worker its own places), in either comparison. A frame's own viewport, such as its `innerWidth`, is behaviour |
+| `machine` | A place that the Normal Form hides as `<machine>` where the case's probe runs (`MACHINE_PLACES` in [`script_normal_form.py`](../tools/capture/script_normal_form.py), and in a frame or a worker its own places), in either comparison, such as a width that Blink snaps to device pixels in a style of the fourth step. A frame's own viewport, such as its `innerWidth`, is behaviour |
 | `persona` | A place that the Persona decides (`PERSONA_PLACES` in [`script_gaps.py`](../tools/parity/script_gaps.py)): `navigator`'s `userAgent`, `appVersion`, `platform`, `language` and `languages`, `navigator.userAgentData`'s `brands`, `mobile` and `platform`, the high entropy values, and what follows the locale in Intl and `toLocaleString()` |
-| `behaviour` | Any other value that a getter or the third step gave, an index of an object that a getter gave or what an array or a plain object that a getter gave holds, an object that the walk reached through a getter, and the reports |
+| `behaviour` | Any other value that a getter or the third or fourth step gave, a group of the fourth step, an index of an object that a getter gave or what an array or a plain object that a getter gave holds, an object that the walk reached through a getter, and the reports |
 | `shape` | Everything else: the own properties of interface objects, prototypes and the platform's objects, their flags, names, lengths and order, prototypes, tags, the outcome of a constructor without `new` and of the checks, and an object that the walk reached through own properties and prototypes alone |
 
 An object, and what it holds as data, takes the kind of the nearest getter on the way that the walk reached it: `navigator.languages own 0` is the Persona's, because the getter `languages` of `navigator` gave the array, and `viewport.segments["0"]` is behaviour, because the getter `segments` gave the array that holds it.
@@ -184,10 +204,15 @@ A value at a place that the Normal Form hides compares as `<machine>` on both si
 
 - At a place that a Page reads from its start message, such as `innerWidth` or the time zone of `Intl.DateTimeFormat`, it must be what Chrome gives for that Machine (`PAGE_READS`), which is what `tests/test_machine.py` holds to [the forms](capture.md#the-form-of-a-hidden-value-of-a-script-fingerprint) of real Chrome's values.
 - At a place whose value has the renderer's noise on it, `rtt` and `downlink` of `navigator.connection`, and at one that a Page works out by Chrome's own code (`WORKED_OUT_IN_A_PAGE`), such as the heap limit or the strings of a date, it must have the form that real Chrome's values have there.
+- At each width that Blink snaps to whole device pixels as it computes style, in each style of the fourth step, such as a `<fieldset>`'s `border-top-width`, which is 2px at a scale of 1 and 1.6px at 1.25, it must be a length in CSS pixels. How a Page snaps it to its Machine's scale is not checked until it lays out.
 
 In a frame or a worker, the check holds only the places of the machine there to the Machine: a frame's `outerWidth` is the Machine's window, and its `innerWidth` its element's, which the Normal Form keeps and compares.
 
-A value that misses is a gap of the kind `machine`, in the field of its place, whose values say only `<machine>: the Machine's` and `<machine>: not the Machine's`, or the form and `<machine>: not of that form`, so that no drawn value reaches the list.
+A value that misses is a gap of the kind `machine`, in the field of its place, whose values say only `<machine>: the Machine's` and `<machine>: not the Machine's`, or the form and `<machine>: not of that form`, so that no drawn value reaches the list. A snapped width is one gap for each property, `values["getComputedStyle(): ..."]["PROPERTY"]`, however many styles miss it.
+
+### The Windows of the Baselines
+
+The Baselines come from Windows 11 ([baselines.md](baselines.md#chrome-157)) with no contrast theme, and so does what the fourth step records of them: the fonts that Windows 11 installs, and each style with no forced colors. A Machine of Windows 10 has other fonts, of which no set is recorded yet, and a contrast theme changes the colors of each style. So a check draws its Machine with `platform_version` "19.0.0" and `contrast_theme` "none", and the rest as a caller's is drawn. The Script Fingerprint thus checks neither Windows 10's fonts nor the contrast themes. `tests/test_machine.py` holds how a Machine of Windows 10 or with a contrast theme is drawn, and `tests/test_page_media.py` what a Page's media queries say of a contrast theme.
 
 ### Their known-gaps list
 
@@ -200,6 +225,68 @@ uv run python -m tools.parity --script
 ```
 
 It needs a native library with the Page program beside it, prints how many gaps there are of each kind and for each Chrome Release, and takes `--baselines DIR` as the wire's command does. Read the diff before you commit it: a fixed gap only removes lines.
+
+## Input
+
+The Parity Checks of input give a **Page** the input that real Chrome got in a [Recording Case of input](capture.md#recording-cases-of-input), and compare what the page saw in each: the Normal Form of the page's record against the Baselines in `tests/baselines/RELEASE/input/`, which [baselines.md](baselines.md#input) records.
+
+### Run them
+
+As the Script Fingerprint's, they need a native library with the Page program beside it, and `uv run pytest tests/parity` runs them, through `mitto.Session` and through a `mitto.AsyncSession` in its place, and skips them without a Page program. CI's native job runs them on every **Host**.
+
+### What a check does
+
+For each Baseline, it:
+
+1. starts a [capture server](capture.md);
+2. creates a new `mitto.Session` with the **Persona** of the Baseline's **Chrome Release** and a **Machine** drawn with the Baseline's scale and viewport, on a display of the table that has them, or else on the smallest of 1920 by 1080, 2560 by 1440, 3840 by 2160 and 5120 by 2880 pixels that holds a window around that viewport at that scale, since a Baseline holds nothing else of the display that recorded it. As for the Script Fingerprint, `_settings` accepts the server's certificate and finds the case pages' names;
+3. opens a Page on the case's page through `Session._open_page()`, and waits until the page says that it is ready;
+4. gives the Page the Baseline's input with `replay()` in [`tools/parity/input.py`](../tools/parity/input.py), as the driver gave it to Chrome;
+5. waits for the page's record, takes its [Normal Form](capture.md#the-normal-form-of-input), and compares it with the Baseline's.
+
+`replay()` is the only function that calls a Page's input, so a change of that API changes only it:
+
+| Input | Call |
+| --- | --- |
+| Each run of moves | `page.mouse.move([(x, y, t), ...])`: the samples in CSS pixels of the viewport, `t` in seconds from the call's start |
+| A press and a release | `page.mouse.down(button=B, after=s)` and `page.mouse.up(button=B, after=s)`, `B` being `"left"`, `"right"` or `"middle"` |
+| Each notch of the wheel | `page.mouse.wheel(0, 100, after=s)` down, `-100` up: the Persona's 100 pixels a notch, at the notch's time |
+| A key going down and up | `page.keyboard.down(key, after=s)` and `page.keyboard.up(key, after=s)`, with US key names such as `"Shift"`, `"h"`, `"Enter"` and `"ArrowLeft"`: a letter's own key, with Shift pressed apart, as the driver pressed them |
+
+`after` is the seconds since the end of the call before: its last sample, or its event.
+
+### Gaps
+
+The events of the two forms line up by their type, target, listener, phase and whether they stand for a stretch, as `difflib` lines up two lists, so that an event that one side lacks is one gap and the others compare attribute by attribute:
+
+| Field | What differs | Its values |
+| --- | --- | --- |
+| `events N TYPE at TARGET on LISTENER` | An event of the Baseline's that the Page did not give, `N` being its place among the Baseline's events, counted from 0 | The event |
+| `events +N.K TYPE at TARGET on LISTENER` | An event that the Page gave and the Baseline does not have, before the Baseline's event `N`, `K` being its place among those there, counted from 0 | The event |
+| `events N TYPE at TARGET on LISTENER: KEY` | An attribute of an event that both gave, such as `buttons`, or the page's state after it | The values. Where one side has the attribute as `null` and the other does not have it, the first is written `"null"` |
+| `samples: number`, `samples N` | How many samples the page saw, and the first that differs | The number, the sample |
+| `samples: before the drag` | The samples that the form of a drag hides, where they are not the Baseline's input | `as sent`, and the first that was not due |
+| `checks: NAME` | One of the form's five checks | `true` or `false` |
+| `end: KEY` | The page's state at the end | The values |
+| `input` | The Page took no input: `taken` in the Baseline, `not taken:` and why: the method that the Page lacks, such as `no page.mouse.move`, or `NotImplementedError`. Anything else that a method raises fails the check | |
+
+A failure names the Chrome Release, the Recording Case and the field, with both values:
+
+```text
+Chrome 157, click, events 14 pointerdown at #button on window: buttons
+  Baseline: 1
+  mitto:    0
+```
+
+### The known-gaps list of input
+
+`tests/baselines/input_known_gaps.json` holds the Known Gaps of input, one per line, with the keys `release`, `case`, `field`, `baseline` and `mitto`, and a run fails on a gap that is not in it and on one in it that is gone, as the wire's does. One list holds for every Host. To write it again from what the Page does now:
+
+```bash
+uv run python -m tools.parity --input
+```
+
+It needs a native library with the Page program beside it, prints how many gaps each Chrome Release and Recording Case has, and takes `--baselines DIR`. The list is empty until Baselines of input are recorded ([#744](https://github.com/darionxt/mitto/issues/744)). Until then, the test runs the check on a sample, and on the Baselines once there are any: the Normal Forms of one recording of Chrome 157 on Windows, in `tests/capture/data/input/157/input/`, with their own list beside them, which `--baselines tests/capture/data/input` writes. Until a Page takes input ([#739](https://github.com/darionxt/mitto/issues/739), [#740](https://github.com/darionxt/mitto/issues/740)), each case has one gap, `input`, `not taken: no page.mouse.move`.
 
 ## What the native core states
 

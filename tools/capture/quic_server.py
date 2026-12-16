@@ -132,17 +132,28 @@ class QuicDispatcher:
         return self._drain(connection, now)
 
     def next_wakeup(self) -> float | None:
-        """Return when handle_timers next has something to do, if ever."""
-        timers = (connection.quic.get_timer() for connection in self._connections)
+        """Return when handle_timers next has something to do, if ever: a timer of QUIC's, or a held answer."""
+        timers = (
+            timer
+            for connection in self._connections
+            for timer in (connection.quic.get_timer(), connection.http.next_due())
+        )
         return min((timer for timer in timers if timer is not None), default=None)
 
     def handle_timers(self, now: float) -> list[Datagram]:
-        """Run the timers that are due and return what to send."""
+        """Run the timers that are due, send the held answers that are, and return what to send."""
         output: list[Datagram] = []
         for connection in list(self._connections):
             timer = connection.quic.get_timer()
+            answer = connection.http.next_due()
+            if answer is not None and answer <= now:
+                # Taken even from a connection that has failed, so that it is not due again at once.
+                held = connection.http.answer_due(now)
+                if connection.error is None:
+                    _send(connection, held)
             if timer is not None and timer <= now:
                 connection.quic.handle_timer(now)
+            if (answer is not None and answer <= now) or (timer is not None and timer <= now):
                 output += self._drain(connection, now)
         return output
 
@@ -206,7 +217,8 @@ class QuicDispatcher:
             if connection.tls_version is None:
                 connection.early_streams.add(event.stream_id)
             _receive_stream_data(connection, event)
-        elif isinstance(event, events.StreamReset):
+        elif isinstance(event, (events.StreamReset, events.StopSendingReceived)):
+            # A stream that the client stops reading takes no more data: aioquic has reset its sending side.
             connection.http.reset(event.stream_id)
         elif isinstance(event, events.ConnectionIdIssued):
             connection.routes.add(event.connection_id)

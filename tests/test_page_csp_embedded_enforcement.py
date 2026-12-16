@@ -118,6 +118,9 @@ def _invalid_csp_frame(host: str, second: str, adauctionheaders: bool = False) -
     The page then navigates the frame by its name, which leaves the element as it is, to a child with `second` in its
     query, and, after the element's adauctionheaders comes if `adauctionheaders`, to a child that does not take the
     required policy: once the second has loaded, or a while after a 204, which commits nothing.
+
+    The script comes before the frame: the parser may yield right after the frame, in Chrome as in a Page, and a frame
+    that needs no server, as one of a javascript: URL, then loads before what follows it is there.
     """
     child = f"http://{{{host}}}/child?"
     third = (
@@ -128,10 +131,7 @@ def _invalid_csp_frame(host: str, second: str, adauctionheaders: bool = False) -
     )
     commits = "status=204" not in second
     return (
-        _frame(host, "name=first&acf=*", fid="f")
-        .replace("<iframe id=f", "<iframe id=f name=fr")
-        .replace("onload=\"log('frame load f ' + where(this))\"", "onload='step(this)'")
-        + "<script>let loads = 0; const step = (f) => { loads++; log('frame load f ' + where(f));"
+        "<script>let loads = 0; const step = (f) => { loads++; log('frame load f ' + where(f));"
         " if (loads === 1) setTimeout(() => { f.setAttribute('csp', \"img-src 'none', x\");"
         " window.open('"
         + child
@@ -142,6 +142,9 @@ def _invalid_csp_frame(host: str, second: str, adauctionheaders: bool = False) -
         + " }, 200);"
         + (" else if (loads === 2) setTimeout(() => { " + third + " }, 200);" if commits else "")
         + " };</script>"
+        + _frame(host, "name=first&acf=*", fid="f")
+        .replace("<iframe id=f", "<iframe id=f name=fr")
+        .replace("onload=\"log('frame load f ' + where(this))\"", "onload='step(this)'")
     )
 
 

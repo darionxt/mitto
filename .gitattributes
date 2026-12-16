@@ -13,3 +13,7 @@ tests/wpt/wpt/** -text
 # The copy of web-platform-tests is upstream's tests, not this project's code: leave it out of the
 # repository's language statistics.
 tests/wpt/wpt/** linguist-vendored
+
+# The numbers that tools/fonts writes of Windows' fonts: a reader of a change wants what `python -m tools.fonts diff`
+# says of it, not its thousands of lines.
+native/fonts/data/** linguist-generated

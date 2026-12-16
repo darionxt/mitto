@@ -17,6 +17,8 @@ from tools.parity.replay import made_by_a_page, needs_cache, proxy_of, replay, r
 BASELINES_DIRECTORY = Path(__file__).parents[2] / "tests" / "baselines"
 
 _RAW_SUFFIX = ".raw.json"
+# The directories of a Chrome Release whose runs record into one of their own.
+_RUN_DIRECTORIES = ("cases", "documents", "style", "clicks")
 _REQUESTS = "requests"
 _REQUEST = "request"
 _ORDER = "order"
@@ -76,16 +78,19 @@ def fingerprint(form: dict[str, Json], case: str, ordered: Container[str] = ()) 
 def load_baselines(directory: Path) -> list[Baseline]:
     """Read the Baselines from directory, in a fixed order.
 
-    Each file named RELEASE/NAME.json, RELEASE/cases/NAME.json or RELEASE/documents/NAME.json holds a normal form, with
-    one Baseline for each Recording Case in it. Other files, such as raw recordings and notes on where a Baseline came
-    from, are left alone.
+    Each file named RELEASE/NAME.json, or NAME.json in RELEASE's cases/, documents/, style/ or clicks/, holds a normal
+    form, with one Baseline for each Recording Case in it. Other files, such as raw recordings and notes on where a
+    Baseline came from, are left alone.
 
     Raises:
         BaselineError: A file is not a normal form, or two files hold the same Baseline.
     """
     baselines: list[Baseline] = []
     seen: dict[tuple[str, str, str], Path] = {}
-    found = (*directory.glob("*/*.json"), *directory.glob("*/cases/*.json"), *directory.glob("*/documents/*.json"))
+    found = (
+        *directory.glob("*/*.json"),
+        *(path for runs in _RUN_DIRECTORIES for path in directory.glob(f"*/{runs}/*.json")),
+    )
     for path in sorted(found):
         if path.name.endswith(_RAW_SUFFIX):
             continue

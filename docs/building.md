@@ -203,6 +203,7 @@ This builds five things:
 
 - `mitto_page`, the Page program, `out/runtime/mitto_page` and `mitto_page.exe` on Windows. The library starts it for each Page, with `--session=` and its end of the channel, and it then serves that Page's Session, as [runtime.md](runtime.md) describes. Given a script instead, it starts V8, runs the script in a new context, then the event loop until no task is ready and no timer, idle callback or scheduler task waits, and prints what the script returns, as `String()` writes it, or for a promise what it was fulfilled with. A script that throws, or whose promise is rejected or never settles, makes it print why to standard error and exit with 1. What a timer or a microtask throws goes to standard error, and the program goes on. `--version` prints V8's version. Each context has a `Window` for its global object and the interfaces that the Runtime implements, such as `Document`, `Element` and `EventTarget`, with Chrome's members and messages, and a `document`: about:blank's, or with `--html=MARKUP` before the script, the one that the HTML parser builds from that markup ([runtime.md](runtime.md#the-document)). With `--worker` before the script instead, the context is a dedicated worker's, with a `DedicatedWorkerGlobalScope` for its global object, the interfaces that Chrome exposes there, and no document. A script of `-` makes it read the script from standard input, for one longer than a command line holds: Windows' takes 32,767 characters. Scripts and markup are UTF-8, also on Windows, where the program reads its command line in UTF-16. `--enable-blink-features=` and `--disable-blink-features=`, before the script, turn runtime-enabled features on and off by name, as in Chrome ([runtime.md](runtime.md#runtime-enabled-features)). A Session's Page takes neither, nor `--html=`: its features come in its start message. `--js-flags=` gives V8 flags after the Engine Release's and the Persona's, as Chrome's option of that name does ([V8's flags](#v8s-flags)).
 - `html_tree_builder_test`, which runs html5lib's tree construction tests against the HTML parser's tree builder in [`native/dom`](../native/dom): see [The tree builder's tests](#the-tree-builders-tests).
+- `fonts_test`, which checks the fonts that [`native/fonts`](../native/fonts) finds and the widths that it gives against what Chrome made of them: see [The fonts' test](#the-fonts-test).
 - The Web IDL database, `out/runtime/gen/mitto/bindings/web_idl_database.pickle`: see [below](#the-web-idl-database).
 - The bindings, which the bindings generator writes from the database into `out/runtime/gen/mitto/bindings`, with a listing of every interface and member it plans, `web_idl_listing.txt`, and the generator's own test, which checks that it refuses an extended attribute it does not know ([runtime.md](runtime.md#the-bindings)). The generator reads the whole database on every build, so a construct it does not handle stops the build with a message that names it.
 - The style generator's listing of Blink's CSS data, `out/runtime/gen/mitto/css/css_properties_listing.txt`, and Chrome's user agent style sheets beside it in `ua/` ([runtime.md](runtime.md#the-style-generator)). A json5 file that declares a parameter the generator does not know stops the build with a message that names it.
@@ -233,6 +234,24 @@ A test passes when it builds the tree it expects. One that builds another tree i
 These tests are html5lib-python 1.1's. The Engine Release's tree holds a newer copy of html5lib's tests in `third_party/blink/web_tests/html5lib/resources`, with what Chrome built for each beside them in `../generated/run-*-data-expected.txt`, which says where it fails. The program runs that copy too, with an empty list of failures, which shows what the tree builder builds where the two copies differ: on 2026-11-15, 1,773 of its 1,778 tests passed, and of the 5 that failed, one builds the tree that Chrome's results there record, and four expect a `selectedcontent` that the select element fills, which the parser does not. Chrome's results there come from its web tests, which turn on Blink's features that are experimental too, such as `InputInSelect`, so a test that Chrome fails there for one of those passes.
 
 The build job of each Host in CI runs it, and the `runtime-asan` and `runtime-ubsan` builds of the [sanitizer workflow](#sanitizer-builds-and-the-fuzz-target) run it too.
+
+### The fonts' test
+
+`fonts_test` checks the Machine's fonts ([runtime.md](runtime.md#fonts-and-text)) against what Chrome on Windows 11 made of them, which [`native/test/fonts/windows_11.json`](../native/test/fonts/windows_11.json) holds: the widths of text in each family at several sizes, weights and styles, the metrics of lines and of the units `ex`, `ch` and `ic`, the face that a family, a weight, a width and a style take, also by the names that fonts have in other languages, the widths of emoji sequences and of characters that no font has, and the face that draws each character of the fonts on a page that has no font for it. Run it from `$MITTO_WORKSPACE/chromium-<tag>/src`:
+
+```bash
+out/runtime/fonts_test mitto/test/fonts/windows_11.json
+```
+
+It prints how many cases of each kind come out as Chrome's, and the first that do not, and fails if one does not. Three families need HarfBuzz, which the Runtime does not hold yet. Their widths are counted by themselves, and the program also fails if all of one's come out as Chrome's, so that it leaves the list then. It needs neither V8 nor a document, and runs in seconds.
+
+[`tools/fonts/expected.py`](../tools/fonts/expected.py) writes the cases from the folder that `python -m tools.fonts collect` filled on a Windows machine, in the [release routine](releasing.md#the-fonts-numbers). The cases in the repository are those at the scale 1. `--scales` writes those of other scales too, of which a change to how text is measured should try all:
+
+```bash
+uv run python -m tools.fonts expect OUT /absolute/path/to/cases.json --chromium "$MITTO_WORKSPACE/chromium-<tag>/src" --scales 1,1.25,1.5,2
+```
+
+CI runs it where it runs the tree builder's tests.
 
 ### V8's settings
 
@@ -313,6 +332,14 @@ They go inside the program rather than beside it as files for two reasons. The P
 The library still holds only the few items of ICU's data that its own code reads ([ICU's data](#icus-data)). The Page program links no part of the library, and the library links no part of V8.
 
 `runtime_args.gn` also gives ICU's build its stub data and the copy of the data file in the build directory, which `args.gn` turns off for the library. V8's `mksnapshot` runs during the build, links ICU and reads ICU's data from the file next to it, as in Chromium's own builds, and the stub gives it the symbol that ICU looks up its data by. The library defines that symbol itself (`//mitto:icu_data`). On macOS and Windows the linker then leaves the stub out of the library, but on Linux Chromium's build links a shared library with `--whole-archive`, so every object of ICU's static library goes into it, the stub's too, and the two clash. That is why a Runtime build directory does not build the library.
+
+### The fonts' numbers
+
+[`native/fonts/data`](../native/fonts/data) holds the numbers that a Page measures text with, as text, one folder for each version of Windows ([persona.md](persona.md#the-fonts)). [`native/fonts/make_font_data.py`](../native/fonts/make_font_data.py) packs a folder into one binary table while the program builds. A program holds it as the Page program holds ICU's data, and reads it where it lies, with nothing to parse or copy at its start. `fonts_test` is the only one yet: the Page program takes it in with the first of M9's changes that asks for a font. Windows 11's table is 6.2 MB, and 1.7 MB compressed, as in a wheel.
+
+A list that two faces share is in the table once, and so is each table of kerning classes. The script's docstring and its `FACE` give the order of the numbers, and `VERSION` changes with that order. `tests/fonts/test_font_data.py` packs the committed numbers, reads the table back and compares it with the text.
+
+`fonts_test` [checks what the Page makes of the table](#the-fonts-test).
 
 ### The Page program stands alone
 
@@ -1066,7 +1093,7 @@ The repositories keep every tag and commit they fetch. Delete `$MITTO_WORKSPACE/
 
 ### The files mitto ports
 
-Some of mitto is ported from Chromium rather than built from it: code that the source export leaves out, such as Blink's and the browser process's, and code whose build target brings in too much, such as the network service's. Each file in `native/` and `src/mitto/` that ports code or copies values names each file they come from, by its path in Chromium's `src`, on a line of its own beside its prose: `// Upstream: services/network/sec_header_helpers.cc` in C++, and `# Upstream: <path>` in Python and GN. Code from a project inside the tree, such as `third_party/rapidhash`, gets the line too. A file that only calls Chromium's code, the way Chrome does, names nothing. A test checks that every file whose comments say it is ported, or a port, has such a line, and that every line that is meant as one is in this form. CI has no checkout, so the test does not check the paths.
+Some of mitto is ported from Chromium rather than built from it: code that the source export leaves out, such as Blink's and the browser process's, and code whose build target brings in too much, such as the network service's. Each file in `native/`, `src/mitto/` and `tools/fonts/` that ports code or copies values names each file they come from, by its path in Chromium's `src`, on a line of its own beside its prose: `// Upstream: services/network/sec_header_helpers.cc` in C++, and `# Upstream: <path>` in Python and GN. Code from a project inside the tree, such as `third_party/rapidhash`, gets the line too. A file that only calls Chromium's code, the way Chrome does, names nothing. A test checks that every file whose comments say it is ported, or a port, has such a line, and that every line that is meant as one is in this form. CI has no checkout, so the test does not check the paths.
 
 ```bash
 export MITTO_WORKSPACE=/absolute/path/to/mitto-workspace

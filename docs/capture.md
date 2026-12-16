@@ -47,7 +47,7 @@ To check that a client records the same twice, record it into two directories an
 
 `--host` sets another name ending in `.localhost`. `--http1-port`, `--http2-port`, `--http3-port`, `--plain-http-port`, `--proxy-port` and `--script-port` set other ports. The normal form does not depend on any of them. `--runs` names the runs to wait for, such as `--runs http1 http2 http3`.
 
-`--click-in USER_DATA_DIRECTORY` does the clicking, in a Chrome with that directory and `--remote-debugging-port=0`. A navigation counts as the user's only with a user gesture, and Chrome sends `Sec-Fetch-User` only then, so a page cannot click for itself. This runs the page's own click on the page's own element through `Runtime.evaluate` with `userGesture`, which goes around the window's input. Every such call gives the page a user activation, whatever it runs, which lasts for seconds (`ThreadDebuggerCommonImpl::beginUserGesture()` in Blink), and a navigation that the page's own script then starts would count as the user's too. So it asks whether there is something to click without a gesture, and gives one only to the click. In headless Chrome 156 on macOS, real mouse events through `Input.dispatchMouseEvent` gave identical normal forms over all three protocols. It never attaches to the page of a Script Fingerprint, which needs no click.
+`--click-in USER_DATA_DIRECTORY` does the clicking, in a Chrome with that directory and `--remote-debugging-port=0`. A navigation counts as the user's only once the user has activated the page, and Chrome sends `Sec-Fetch-User` only then, so a page cannot click for itself. This clicks as a mouse does, through the debugging port's `Input` domain. It finds the middle of the page's element with `Runtime.evaluate`, with no user gesture, after scrolling it into view if it is not, and sends a move onto that point, then a press and a release of the left button, a click of one, with `Input.dispatchMouseEvent`. Chrome takes these as a mouse's: the press begins the page's user activation, and the click follows the link, submits the form or runs the page's listener. Only the click, once it reaches the element, marks it as clicked, so an element whose click Chrome refused, or whose connection broke on the way, is clicked again. Nothing evaluates with `userGesture`, which would give the page a user activation for seconds with no input at all, whatever it runs (`ThreadDebuggerCommonImpl::beginUserGesture()` in Blink), so that a navigation that the page's own script then started would count as the user's too. It never attaches to the page of a Script Fingerprint, which needs no click. Until 2026-12-15 it clicked with `next.click()` in an evaluation with `userGesture`. That day, Chrome for Testing 157.0.8103.79 on macOS went through each run that had a Recording Case then with each way of clicking, and the normal forms of each run were the same.
 
 ## What the server does
 
@@ -61,6 +61,7 @@ To check that a client records the same twice, record it into two directories an
 - Its private certificate is new on every start, so the hash changes too.
 - Its HTTP/2 side does only what the pages need. Responses use no HPACK dynamic table and ignore flow control, because they are far smaller than the windows Chrome opens. A client whose window is smaller than a response is not served correctly. It sends no `WINDOW_UPDATE`, so a client can send it no more than the 64 KiB of the default window.
 - It waits for the end of a request's body before it answers. Over HTTP/1.1 it keeps a body of up to 16 MiB that comes with `Content-Length`. A chunked body has no length to wait for and is not recorded, so a request that has one gets an answer at once and the connection ends with it.
+- It holds the answer to a path that says so for a while, and answers the rest meanwhile: other connections, and the other streams of the same connection over HTTP/2 and HTTP/3. Over HTTP/1.1 the next request on that connection waits for the held answer. A stream that the client resets or stops reading gets no answer, and a client that has stopped sending still gets the answers it asked for before. Only [the images whose priority layout decides](#style) are held, for 1.5 seconds each, and the page that shows them ends the run only once both have loaded.
 - [aioquic](https://github.com/aiortc/aioquic) is its QUIC and TLS stack, and [pylsqpack](https://github.com/aiortc/pylsqpack) its QPACK. Everything recorded comes from the kit's own parsers, which read Initial packets before aioquic does and HTTP/3 streams after it.
 - It speaks QUIC v1 only and answers a client of another version with Version Negotiation. It never sends Retry, so the first Initial packets hold no token.
 - Its HTTP/3 side allows a client's QPACK encoder a dynamic table of 4096 bytes and 16 blocked streams, and its responses use no table. A client's QPACK decoder therefore has nothing to say, so a client that opens its decoder stream lazily, as Chrome does, shows no such stream. A frame over 1 MiB ends the connection.
@@ -95,6 +96,8 @@ Each main Request Kind makes one **Recording Case**, named after it. The other c
 | Cases over plain HTTP | `cases/plain_http.json` | The plain HTTP port | `plain_http_navigation`, `plain_http_fetch`, `plain_http_script`, `plain_http_image` |
 | Cases through a proxy, over HTTP/1.1 and HTTP/2 | `cases/proxy_http1.json`, `cases/proxy_http2.json` | The proxy, to the port of that protocol | `proxy_connect`, `proxy_navigation` |
 | Documents over HTTP/1.1, HTTP/2, HTTP/3 | `documents/http1.json`, `documents/http2.json`, `documents/http3.json` | The port of that protocol | [Those below](#documents) |
+| Style over HTTP/1.1, HTTP/2, HTTP/3 | `style/http1.json`, `style/http2.json`, `style/http3.json` | The port of that protocol | [Those below](#style) |
+| Clicks over HTTP/1.1, HTTP/2, HTTP/3 | `clicks/http1.json`, `clicks/http2.json`, `clicks/http3.json` | The port of that protocol | [Those below](#clicks) |
 | Client hints over HTTP/1.1, HTTP/2, HTTP/3 | `cases/client_hints_http1.json`, `cases/client_hints_http2.json`, `cases/client_hints_http3.json` | The port of that protocol | [Those below](#client-hints) |
 | Client hints over plain HTTP | `cases/client_hints_plain_http.json` | The plain HTTP port | `client_hints_plain_http_fetch`, `client_hints_plain_http_navigation` |
 
@@ -159,6 +162,37 @@ The answer to the preflight allows `Content-Type`. Those to requests with creden
 Chrome 157 keeps a page whose answer says `Cache-Control: no-store` in its back/forward cache, for three minutes, and restores it unless its cookies changed (`kCacheControlNoStoreEnterBackForwardCache`, on by default at the level `kStoreAndRestoreUnlessCookieChange`). It keeps none whose scripts got a `no-store` answer. The page that the traversal goes back to is both, so Chrome asks for it again. A page that comes back from the cache says so, and the case is then missing. Cookies do not go by port, so that page also takes its cookie away again, and the run over the next protocol starts without it.
 
 `order` in [the normal form](#the-normal-form) lists the ten cases of the document's markup in the order Chrome opened their streams, over HTTP/2 and HTTP/3, where one connection carries them. Over HTTP/1.1 Chrome spreads them over connections, so the order in which they arrive is not Chrome's, and the normal form has none.
+
+### Style
+
+The runs at `style/` record what a page's style asks for, which Chrome asks for once it has the style of an element, and the images whose priority Chrome's layout raises or keeps. Only a Page lays a document out, so a Session [replays none of these](parity.md#what-only-a-page-makes-of-style-and-clicks). A recording session takes these runs after the documents. The three runs over TLS go through two pages, from `/case/style-start`, with no click. The first page makes its requests in three parts, each of which goes on by itself and asks for a path of its own once done, so that [a replay](parity.md#what-only-a-page-makes-of-style-and-clicks) waits only for its own part: the images and fonts, once each image's entry of Resource Timing has come and its font has loaded or failed, `/case/style-images-and-fonts-done`; both paint worklet modules, once loaded, `/case/style-paint-worklets-done`; and both CSS modules, `/case/style-css-modules-done`. Once all three are done, it navigates by `location` to `/case/style-priority`.
+
+The elements of the first page stand 10000 pixels down, out of the viewport, and have to stay there. Layout raises the priority of an image whose box it finds in the viewport, however small (`LayoutBox::ComputeResourcePriority()`), and if the request still waits in the renderer then, its first headers have the raised priority. So an image in view would start with one priority or the other from run to run: on 2026-12-15, with the elements at the top of the page, `style_image_inline` over HTTP/2 started at `i` in one session of Chrome 157.0.8103.39 and at `u=1, i` in the next. Only the second page shows a raise:
+
+| Recording Case | What makes it |
+|---|---|
+| `style_background_image`, `style_list_style_image`, `style_border_image`, `style_mask_image`, `style_cursor_image`, `style_content_image` | The images that a style sheet of the page names in `background-image`, `list-style-image`, `border-image-source`, `mask-image`, `cursor` and the `content` of a `::before`, each on an element that Chrome renders. Their `Referer` is the sheet |
+| `style_image_cross_site` | A `background-image` of another site in that sheet |
+| `style_image_inline` | A `background-image` in an element's `style` attribute. Its `Referer` is the page |
+| `style_image_not_rendered` | A `background-image` of an element inside one with `display: none`, which Chrome does not ask for. The page asks for `/case/style-image-not-rendered-not-asked` once it has the other images and its font, and the case is `{"refused": true}` if Chrome did not ask |
+| `style_font` | The font of an `@font-face` rule of the page's own `<style>`, whose `unicode-range` holds the characters of a text that uses its family. Its answer is no font |
+| `style_font_unused` | A second face of that family, whose `unicode-range` holds no character of the page, which Chrome does not ask for. The page says so as for `style_image_not_rendered` |
+| `paint_worklet`, `paint_worklet_import`, `paint_worklet_cross_site` | `CSS.paintWorklet.addModule()` of a module of the page's origin, which imports another, and of one of another site |
+| `css_module`, `css_module_cross_site` | The CSS modules that a module script of the page imports `with {type: "css"}`, of the page's origin and of another site |
+| `priority_image_in_viewport` | An `<img>` at the top of the second page, which says no size, so that it is no small image. The server holds its answer, and Chrome's layout finds it in the viewport while its request goes on, which raises its priority. Over HTTP/2 Chrome sends a raised priority only when the stream comes to depend on another one (`Http2PriorityDependencies::OnStreamUpdate()`), so this image comes second, depending on the one below until the raise moves it ahead. Chrome 157 sends a `PRIORITY` frame that raises its weight from 183 to 220. Over HTTP/3 it sends none at all, because `QuicHttpStream::SetPriority()` only keeps the new priority, so each image's `priority_updates` is its first `u=2, i` |
+| `priority_image_below` | The same image, before the other in the markup, held too, `position: absolute` and 10000 pixels down, out of the viewport. Blink only ever raises an image's priority, so this one keeps its own |
+
+### Clicks
+
+The runs at `clicks/` record the navigations that a person's click starts, which carry `Sec-Fetch-User: ?1` because the click's user activation makes them the user's. A Session [replays none of them](parity.md#what-only-a-page-makes-of-style-and-clicks) until a Page clicks as a user does. A recording session takes these runs after the style runs. The three runs over TLS go through these pages, from `/case/clicks-start`, each of the page's origin, and each page waits for a click on what it shows:
+
+| Recording Case | What makes it |
+|---|---|
+| `user_link` | A click on a link |
+| `user_form` | A click on the button of a form that POSTs urlencoded, with names and values that take escaping |
+| `user_window_open` | A click on a button whose `click` listener calls `window.open()`: the navigation of the window that it opens. That window asks for the run's last path and closes, so that only the window that Chrome started with is left |
+
+[The clicker](#record-a-client) clicks these pages as it clicks those of every other run, as a mouse does, so a navigation that its click starts carries `Sec-Fetch-User`, and one that a page's script starts by itself does not.
 
 ### Client hints
 
@@ -438,9 +472,9 @@ The route has a port of its own, `--script-port`, 8448 by default, over HTTP/1.1
 
 ### The Normal Form of a Script Fingerprint
 
-[`tools/capture/script_normal_form.py`](../tools/capture/script_normal_form.py) writes it. It is the probe's record with what the machine decides hidden as `<machine>`, what changes from run to run as `<run>` and the page's origin behind placeholders, written as `dumps_record()` writes a record, with each own property, getter's value, check and value of the probe's third step on a line of its own, so that two Normal Forms differ by lines. Chrome 157's takes 1.33 MB, within the 1.5 MB that a Baseline of the first Recording Case may take for each **Chrome Release**, which the owner chose on 2026-11-12. Two sessions of `record.ps1` with one Chrome give it byte for byte, and so does one with no debugging port at all ([baselines.md](baselines.md#the-script-fingerprint)).
+[`tools/capture/script_normal_form.py`](../tools/capture/script_normal_form.py) writes it. It is the probe's record with what the machine decides hidden as `<machine>`, what changes from run to run as `<run>` and the page's origin behind placeholders, written as `dumps_record()` writes a record, with each own property, getter's value, check and value of the probe's third and fourth steps on a line of its own, so that two Normal Forms differ by lines. Chrome 157's took 1.33 MB in format 1, before the fourth step, which adds about 96 KB, within the 1.5 MB that a Baseline of the first Recording Case may take for each **Chrome Release**, which the owner chose on 2026-11-12. Two sessions of `record.ps1` with one Chrome give it byte for byte, and so does one with no debugging port at all ([baselines.md](baselines.md#the-script-fingerprint)).
 
-It keeps everything else, because that is what a Page has to match: which interfaces and members there are, their order, attributes, names, `length`s and source text, the prototype chains, what each check throws, `window.chrome` and `console.memory` as they are, the deprecation reports, and every value that the Persona decides, such as `navigator.userAgent`, `platform`, `languages`, the brands and the high entropy values but the platform version, `plugins`, `webdriver`, the permission states of a new user data directory and the permissions policy's lists.
+It keeps everything else, because that is what a Page has to match: which interfaces and members there are, their order, attributes, names, `length`s and source text, the prototype chains, what each check throws, `window.chrome` and `console.memory` as they are, the deprecation reports, and every value that the Persona decides, such as `navigator.userAgent`, `platform`, `languages`, the brands and the high entropy values but the platform version, `plugins`, `webdriver`, the permission states of a new user data directory and the permissions policy's lists. It keeps the style and text of the probe's fourth step too, but the widths that Blink snaps to the scale: the widths of text are in device pixels, at sizes in device pixels, so they follow the fonts and not the scale, and on 2026-12-15 Chrome 157.0.8103.39 on the Windows machine gave one Normal Form headless at each scale from 1 to 2 in steps of 0.25, and one in a window at 1, 1.25 and the display's 2, but for those widths.
 
 | Hidden as `<machine>` | Why |
 | --- | --- |
@@ -453,6 +487,7 @@ It keeps everything else, because that is what a Page has to match: which interf
 | The keywords that match in `matchMedia()` for `orientation`, `pointer`, `any-pointer`, `hover`, `any-hover`, `color-gamut`, `dynamic-range`, `prefers-color-scheme`, `prefers-contrast`, `prefers-reduced-motion`, `prefers-reduced-transparency`, `forced-colors`, `inverted-colors`, `video-dynamic-range` and `display-state`, and the integers that match for `color` | The viewport's shape, the pointing devices, the display and the user's settings. Chrome 157 parses none of `inverted-colors`, `video-dynamic-range` and `display-state`, which then match nothing. Whether a Chrome Release parses one shows in the media text of each feature, which the Normal Form keeps |
 | Whether `width`, `height`, `aspect-ratio`, `device-width`, `device-height` and `device-aspect-ratio` in `matchMedia()` agree with the window and the screen | The window and the screen give whole device-independent pixels, and a media query takes them as they are, which at some scales is not whole |
 | `timeZone` of `Intl.DateTimeFormat`'s resolved options, `getTimezoneOffset()` over the year, and `Date`'s strings of a winter and a summer day | The time zone |
+| In each style that `getComputedStyle()` gave in the fourth step, `border-top-width`, `border-right-width`, `border-bottom-width`, `border-left-width`, the four logical border widths, `outline-width`, `column-rule-width`, `row-rule-width`, `-webkit-border-horizontal-spacing` and `-webkit-border-vertical-spacing` (`SNAPPED_WIDTHS`) | The scale: Blink snaps them to whole device pixels as it computes style, so that a `<fieldset>`'s border of 2px is 1.6px at a scale of 1.25 and the medium width of 3px is 2.4px. Blink snaps `outline-offset` too, which is 0px in each style that the probe reads |
 
 | Hidden as `<run>` | Why |
 | --- | --- |
@@ -464,7 +499,7 @@ The top-level page's origin, name and port go behind `<origin>`, `<authority>` a
 
 A place that a record lacks stays as it is, and so does a getter that threw at a place, since how it failed is the Runtime's and not the machine's. So a Page that lacks a member, or whose member throws, has a Normal Form all the same, which a Parity Check compares, and the failure shows in it.
 
-Where the probe runs decides which places are the machine's (`machine_places` of each run). A frame's viewport is its element's, so in a frame `innerWidth`, `innerHeight`, the sizes of `visualViewport` and `viewport.segments[0]`, the `orientation` that matches and whether `width`, `height` and `aspect-ratio` agree with the window stay in the Normal Form (`FRAME_MACHINE_PLACES`), and the rest of the table above is hidden as in a top-level page. A worker has no window, no screen, no `matchMedia()` and no memory figures: of the table, it has `navigator`'s `hardwareConcurrency` and `deviceMemory`, `navigator.connection`, the platform version and the time zone (`WORKER_MACHINE_PLACES`).
+Where the probe runs decides which places are the machine's (`machine_places` of each run). A frame's viewport is its element's, so in a frame `innerWidth`, `innerHeight`, the sizes of `visualViewport` and `viewport.segments[0]`, the `orientation` that matches and whether `width`, `height` and `aspect-ratio` agree with the window stay in the Normal Form (`FRAME_MACHINE_PLACES`), and the rest of the table above is hidden as in a top-level page, the snapped widths among it. A worker has no window, no screen, no `matchMedia()`, no style and no memory figures: of the table, it has `navigator`'s `hardwareConcurrency` and `deviceMemory`, `navigator.connection`, the platform version and the time zone (`WORKER_MACHINE_PLACES`).
 
 ### What a later case keeps
 
@@ -472,25 +507,106 @@ The Baseline of a case after the first keeps only what differs from the first ca
 
 - `objects`: each object that differs. One that the top-level page lacks, such as the window of a frame's parent of another site, is written whole. One that both have is written with its path and each key whose value differs, and of its lists, `own`, `get` and `calls`, only the items that differ or are new. Its `gone` names what the later case lacks of it, a key such as `calls` or an item such as `get top`, and `own <order>` gives the order of its own keys where that is not the top-level page's with the new keys at the end.
 - `gone`: the path of each object that only the top-level page has.
-- `values`: each value of the probe's third step that differs or is new, whole, and `null` for one that the later case lacks.
+- `values`: each value of the probe's third and fourth steps that differs or is new, whole, and `null` for one that the later case lacks.
 - `reports`, and any other key of a record, where it differs.
 
 Each item is on a line of its own, as in a Normal Form, so that two of them differ by lines. They do not keep the order of the objects, which no comparison reads. In Chrome 157.0.8103.51 headless on the Mac, they took 4 KB for each frame of the page's site, 6 KB for the frame of another site and 93 KB for the worker. The owner chose on 2026-11-13 that each may take 50 KB for a frame and 250 KB for the worker, for each Chrome Release, beside the 1.5 MB of the top-level page's.
 
 ### The form of a hidden value of a Script Fingerprint
 
-`SCRIPT_FORMS` in [`tools/capture/machine_forms.py`](../tools/capture/machine_forms.py) holds the form of each value that the Normal Form hides as `<machine>`, by its place in the record: what Chrome on Windows can give a page there, with the Persona's `en-US` locale, such as a whole number from 1 for a size, a scale that Windows offers for `devicePixelRatio`, `24` or `30` for `colorDepth`, a time zone of [`time_zones.json`](../src/mitto/time_zones.json) for `timeZone`, and `Date`'s strings as `en-US` writes them. [`tests/test_machine.py`](../tests/test_machine.py) holds each value that a page reads of a Machine to these forms, for drawn Machines and for values that no draw gives, and names the places whose value a Page works out by Chrome's own code from its start message, such as `Date`'s strings, which the Parity Checks compare with real Chrome's instead.
+`SCRIPT_FORMS` in [`tools/capture/machine_forms.py`](../tools/capture/machine_forms.py) holds the form of each value that the Normal Form hides as `<machine>`, by its place in the record: what Chrome on Windows can give a page there, with the Persona's `en-US` locale, such as a whole number from 1 for a size, a scale that Windows offers for `devicePixelRatio`, `24` or `30` for `colorDepth`, a time zone of [`time_zones.json`](../src/mitto/time_zones.json) for `timeZone`, `Date`'s strings as `en-US` writes them, and a length in CSS pixels, such as `1.6px`, for a snapped width. [`tests/test_machine.py`](../tests/test_machine.py) holds each value that a page reads of a Machine to these forms, for drawn Machines and for values that no draw gives, and names the places whose value a Page works out by Chrome's own code from its start message, such as `Date`'s strings, which the Parity Checks compare with real Chrome's instead.
 
-The same command as for the wire checks real Chrome's values, in each `script/*.raw.json` under each directory, at the places of the machine where that case's probe ran. It also looks for each value of the machine in the file beside the raw record that a Baseline is made of, the Normal Form of the top-level page and what a later case's differs in, in every place, the hidden ones aside: each text of four characters or more that is no keyword of Chrome's, such as a time zone's name, each number of 100 or more, such as a size or a heap limit, among what the getters and the third step gave, where an interface's constants are not, and each list of three numbers or more, such as the offsets. It prints how many it looked for and where one showed, never which:
+The same command as for the wire checks real Chrome's values, in each `script/*.raw.json` under each directory, at the places of the machine where that case's probe ran. It also looks for each value of the machine in the file beside the raw record that a Baseline is made of, the Normal Form of the top-level page and what a later case's differs in, in every place, the hidden ones aside: each text of four characters or more that is no keyword of Chrome's, such as a time zone's name, each number of 100 or more, such as a size or a heap limit, among what the getters and the third and fourth steps gave, where an interface's constants are not, but the widths of text, which a run can have by chance, and each list of three numbers or more, such as the offsets. It prints how many it looked for and where one showed, never which:
 
 ```text
 recordings/a: pass, 600 values in 13 raw recordings, and 1 raw records of a Script Fingerprint
   ...
-  script/page.raw.json: pass, 73 values
+  script/page.raw.json: pass, 86 values
     pass  globalThis.innerWidth: a whole number of device-independent pixels from 1, 1 values
     ...
     pass  none of 23 values of the machine shows in script/page.json
 ```
+
+## Recording Cases of input
+
+The kit also records what a page sees of real input: the events of the pointer, the mouse, the wheel, the keyboard, focus and editing that a person's mouse and keyboard make in Chrome on Windows, in order, with their attributes and the page's state after each. [baselines.md](baselines.md#input) says how a recording records them on the Windows machine, and [parity.md](parity.md#input) how a Parity Check gives a Page the same input.
+
+### The page and its cases
+
+Every case loads the same page, `/input/CASE` at `capture.test`, on the Script Fingerprint's route: HTTPS over HTTP/1.1, so the page is a secure context, which `pointerrawupdate` needs. [`tools/capture/input_page.py`](../tools/capture/input_page.py) has its markup and its cases. Its elements have fixed places and sizes, in Arial at 20 pixels: a target with a child inside it, a button, a line of text, a draggable box, a drop zone, a text field outside any form and an editing host. The body is 3000 pixels tall, to scroll, and shows no scroll bar, so the viewport's width is the same with or without one.
+
+[`tools/capture/input_listener.js`](../tools/capture/input_listener.js) listens on the window in the capture phase for every event of the pointer, the mouse, clicks, the context menu, the wheel, scrolling, keys, `beforeinput`, `input`, `textInput` and `change`, composition, focus, selection, drag and drop, the clipboard and pointer capture. Each element listens for the same events in the target phase, so the order on the element shows too. An entry holds the event's type, class, target and phase, whether it is trusted, bubbles, can be cancelled and is composed, each attribute of its class, such as a `PointerEvent`'s pointer, buttons, pressure and tilt with its coalesced and predicted points, a `WheelEvent`'s deltas and a `KeyboardEvent`'s `key`, `code`, `keyCode` and `location`, and the page's state right after it: the focus, what is hovered and active, the selection, the field's value and selection, the editing host's markup, the scroll position and the user activation. A read that throws gives the error's name in its place, so a page in which something is missing still posts a record.
+
+The page says that it is ready, with its window, its scale and the place of each element and each word of the text, once it has loaded, drawn twice and its window has kept its size and place for a second, since Chrome may still lay out a bar above the page. Its record starts at the first trusted mouse or keyboard event, keeps what came before apart, and goes to `/input/CASE/record` two seconds after the last event, or after 15 seconds of no input at all. It cancels the context menu and lets the drop zone take a drop, so the desktop shows no menu and a drop ends where it began.
+
+| Case | The input |
+| --- | --- |
+| `move_path` | The mouse comes in from the viewport's right edge into the target's child, rests, goes on into the target, and out to empty space |
+| `click` | A left click on the button, held 90 ms |
+| `click_text` | A left click on a word of the text |
+| `dblclick` | Two left clicks on a word, 120 ms apart, which select it |
+| `right_click` | A right click on the target |
+| `drag` | A press on the draggable box, a slow move to the drop zone, and a release there |
+| `drag_select` | A press at the start of a word, a slow move to the end of a later word, and a release: a selection of the text between |
+| `wheel` | Three notches down 120 ms apart over empty space, one second still, then one notch up |
+| `type_field` | A click into the text field, then `Hi a1.` with Shift for the capital, Backspace, ArrowLeft, Enter and Tab |
+| `type_editing_host` | A click into the editing host, then `ab`, Enter, `c` and Backspace twice |
+
+Each gesture is planned in CSS pixels of the viewport and in seconds, from the places that the ready page gave, the same in every recording ([`tools/capture/input_gestures.py`](../tools/capture/input_gestures.py)): the mouse moves at 125 reports a second, 8 ms apart, on an eased curve, each sample on a whole physical pixel, comes in from outside the window across nothing but its own elements, and rests before it presses. A notch of the wheel is Windows' one of 120, which Chrome scrolls by 100 pixels at three lines a notch.
+
+### The driver
+
+On the Windows machine, [`tools/capture/input_driver.py`](../tools/capture/input_driver.py) gives Chrome the input through `SendInput`, as a mouse and a keyboard do, from a task on the logged-in desktop: a scheduled task can only reach the desktop when it runs as the user who is logged in, interactively, as `record.ps1`'s starts of Chrome do. [`tools/baselines/record-input.ps1`](../tools/baselines/record-input.ps1) starts it so. It runs the capture server in its process, and for each case starts Chrome at the case's page with the flags of a recording session's case pages, `--window-position=40,40` and `--window-size=1100,860`, and no debugging port, waits until the page is ready, brings the window to the front, plays the gesture, waits for the record and closes Chrome through its window.
+
+- It works in physical pixels, aware of each display's scale. A first start at `/input/calibrate`, which is not a case, finds where the viewport lies on the screen from a few moves: the difference of a `pointermove`'s `screenX` and `clientX`. Each case's page must give the window that the calibration's did, and the same one again at the end of its record. A calibration whose window changed is done again.
+- Moves are absolute, so the pointer's speed and acceleration do not change them, each to the middle of its pixel. It checks before the first case that a move lands where it was sent.
+- Each step goes at its planned time, with the system's timer at 1 ms. A step more than 1 ms late, reports of the mouse that are not [the ones that Chrome gives for the moves](#what-chrome-reports-of-the-mouse), any composition event, a key that the page got as another than was sent, as with Caps Lock on, a notch of the wheel that did not come as one `wheel` event, a report of the mouse with other buttons than are down, or a press or a key that the page handled more than 50 ms after it came make it start the case again, up to six times. Chrome sends `selectionchange` in the next frame, so a page that is busy for as long as a press is held sends it after the release instead, as Chrome for Testing did once on a Mac that ran tests beside it. Where `selectionchange` comes is kept exactly: every recording on the Windows machine gave it the same place.
+- It stops if Windows' settings of the mouse and the keyboard are not Windows' own, which the Persona assumes: a double click within 500 ms and 4 by 4 pixels, a drag from 4 pixels, 3 lines a notch, and the keyboard's delay and speed of repeat. It changes none of them.
+- Keys go as scan codes, which the keyboard layout turns into keys. For the two typing cases only, the driver's process loads a US layout, switches Chrome's window to it, and unloads it after the last case, also when the recording stops. The keyboard layout can change again once the click has put the focus in the field, so the driver looks then, before the first key, asks for the US layout once more if another one is there, and starts the case again without a key if that does not help. It does the same if Windows would compose the typing rather than pass it on as keys. It then checks that the session's layouts and the user's settings of them are what they were before, and says so in `result.json`.
+
+It writes `input/CASE.json`, the case's Baseline, `input/CASE.raw.json`, what the page posted with the gesture as sent, `input/CASE.unfit-ATTEMPT.raw.json`, the same of each recording it did not take, and `driver.log`. The raw records and the log hold the machine's own values, such as the window's place on the screen and its keyboard layout, and stay on it.
+
+### What Chrome reports of the mouse
+
+A `pointerrawupdate` comes for each report of the mouse that reaches the page, and those are not quite the moves that were sent. In Chrome 157 on Windows:
+
+- **A small move is dropped.** A move with no button down that stays in the whole CSS pixel of the last such move never reaches the page, in no coalesced list either: `RenderWidgetHostViewAura::OnMouseEvent` in `content/browser/renderer_host/render_widget_host_view_aura.cc` compares the two places in the page's view, rounded down. At a scale of 1 every move of the mouse changes the pixel, so nothing is dropped. At 2, every other move by one pixel of the screen is. A move with a button down is never dropped, and does not count as the last one.
+- **The first report comes twice**, at the same place, as the mouse enters the page. `WindowEventDispatcher::PreDispatchMouseEvent` in `ui/aura/window_event_dispatcher.cc` tells the page's view that the mouse entered beside the move itself, and the page gets both as moves.
+- **After a press or a release, the mouse's place may come once more**, though the mouse has not moved since. Windows sends such moves, as a comment in `ui/views/widget/desktop_aura/desktop_native_widget_aura.cc` says, and what makes it send one is not known. After a press, with the button down, it reaches the page, and brings the place of a move that was dropped just before. After a release it is dropped like any other small move, unless the mouse moved into another pixel while the button was down.
+- **`movementX` and `movementY` count whole pixels.** They are the difference of the report's `screenX` and `screenY` from those of the report before, both rounded down. `pointermove` and `mousemove` count from a press in between, and `pointerrawupdate` does not.
+- **Once a drag starts, no more reports come**, but for the mouse's place after the drop.
+
+Windows merges moves that Chrome has not read yet, which happens when the driver sends one late and the next follows at once. The page then misses a report that it should have had, so the driver takes no such recording.
+
+### The Normal Form of input
+
+[`tools/capture/input_form.py`](../tools/capture/input_form.py) writes it: the listener's record, with what the **Machine** decides hidden as `<machine>` and what changes from run to run as `<run>`, so that two recordings of one Chrome Release give the same form and a Page that gets the same input can give it too. A Baseline file holds the case, the display it was recorded at (the scale and the viewport, which the check's Machine claims), the input as the driver sent it, the events, the samples, five checks and the page's state at the end, with each step, event and sample on a line of its own, so that two Baselines differ by lines.
+
+What changes from run to run is when Chrome's frames fall. Chrome sends `pointermove` and `mousemove` once a frame, with the samples since the last frame as its coalesced points, and so it does a smooth scroll's `scroll` events and a drag's `drag` and `dragover`. So the form writes each stretch of such events once: the last of each type, target and listener in it, in the order they first came, marked `"repeated": "<run>"`. A stretch ends at an event of another kind, and a scroll's at `scrollend`.
+
+What a mouse reported is kept apart, as `samples`: the place and buttons of each coalesced point of the window's `pointerrawupdate` events, one an OS report, which the frames do not decide. `pointerrawupdate` itself goes from the events.
+
+| Hidden as `<machine>` | Why |
+| --- | --- |
+| `screenX` and `screenY` of every event, coalesced and predicted point | Where the window lies on the display. The check `screen_follows_client` holds instead that `screenX - clientX` is one offset across the case, as the window's place gives it. It leaves out a drag's events while the drag goes on, whose two places Chrome may take at different moments |
+| `movementX` and `movementY` | They count whole pixels of the display, so where the window lies decides how they round. The check `movement_follows_screen` holds instead that each `pointerrawupdate` has the difference from the one before |
+
+| Hidden as `<run>` | Why |
+| --- | --- |
+| `timeStamp`, and when the page handled the event, which the form drops | Times. The times that matter, the input's, are in the Baseline's input |
+| How many events a stretch had, as `repeated` | When the frames fell |
+| The places, `client`, `page`, `offset` and `layer`, of a stretch that has not settled: moves that a crossing into an element or a `dragstart` follows, a scroll that `scrollend` does not end, and a drag's `drag` and `dragover`, which keep coming while the mouse rests | Where a frame found the mouse. Moves that any other event follows have caught up with the input, since Chrome sends the moves it holds before that event, so their last place is the mouse's and stays |
+| The samples between a press and the drag that it starts, written as one `<run>` | Chrome starts a drag where a frame finds the mouse far enough from the press, so one sample more or less comes before it. The driver checks instead that they are the moves that were sent, in order, at least one of them, with the press's button down, and so does the Parity Check with a Page's |
+| The places of the pointer's and the mouse's `over`, `out`, `enter` and `leave`, and of `dragenter` and `dragleave` | Where a frame found the mouse as it crossed into an element |
+| The coalesced and predicted points of `pointermove` | How the samples split between frames, and Chrome's guess of the next. The check `moves_carry_samples` holds instead that the moves' coalesced points, all together, are the samples |
+| `scrollY` in the state of a scroll that has not settled, and the vertical part of `page`, `offset` and `layer` and the `scrollY` of other events while a smooth scroll runs, and of each `wheel` event, which may come after the first frame of the scroll that it starts | How far a frame found the scroll. The check `scroll_goes_one_way` holds instead that until each `scrollend` the scroll goes on in one direction, so each place lies between the ones before and after it, and `page_follows_scroll` that `page` is `client` moved by `scrollY` |
+| The selection in the state of moves that have not settled, where they changed it | How far a frame found a drag that selects |
+
+It keeps everything else: the order of every other event and its listener, every attribute and flag, the places of presses, releases, clicks and the wheel's events, which come where the mouse is, the keys, codes, input types and data of typing, and the state after each event, where it changed from the state that the event before showed.
+
+### What this does not cover
+
+A middle click, a key held until it repeats, paste, touch and pen, an input method's composition, input while the page is busy, and the activation, pop-ups and navigations that input starts. A recording that a case's form differs in between two runs fails the check in [baselines.md](baselines.md#input).
 
 ## What Chrome adds for Google's domains
 

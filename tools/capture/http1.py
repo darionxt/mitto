@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass, replace
 
-from tools.capture.page import Responder, Response
+from tools.capture.page import HeldAnswers, Responder, Response
 from tools.capture.wire import ParseError
 
 _MAX_HEAD_SIZE = 1 << 18
@@ -64,6 +64,8 @@ class Http1Connection:
         # The request whose body is on its way, and the size of that body.
         self._waiting: Http1Request | None = None
         self._body_size = 0
+        # An answer that waits for its time, and whether the connection ends with it. Requests after it wait too.
+        self._held = HeldAnswers[tuple[bytes, bool]]()
         self.requests: list[Http1Request] = []
         self.closed = False
 
@@ -79,12 +81,30 @@ class Http1Connection:
         """
         self._buffer += data
         output = bytearray()
-        while not self.closed:
+        while not self.closed and self._held.next_due() is None:
             if self._waiting is None and not self._read_head():
                 break
             if len(self._buffer) < self._body_size:
                 break
             output += self._answer()
+        return bytes(output)
+
+    def next_due(self) -> float | None:
+        """Return when a held answer is due, by the clock of time.monotonic(), or None if none is held."""
+        return self._held.next_due()
+
+    def answer_due(self, now: float) -> bytes:
+        """Return the held answer if it is due at `now`, and the answers to the requests that waited for it.
+
+        Raises:
+            ParseError: A request that waited is malformed. The connection is unusable afterwards.
+        """
+        output = bytearray()
+        for answer, close in self._held.take_due(now):
+            output += answer
+            self.closed = close
+        if output and not self.closed:
+            output += self.receive(b"")
         return bytes(output)
 
     def _read_head(self) -> bool:
@@ -114,10 +134,13 @@ class Http1Connection:
         headers = {name.lower(): value for name, value in request.headers}
         # A chunked body has no length to wait for. Nothing here needs one, so the connection ends with this answer.
         response = self._respond(request)
-        self.closed = (
-            response.close or "transfer-encoding" in headers or headers.get("connection", "").lower() == "close"
-        )
-        return _serialize(response, close=self.closed)
+        close = response.close or "transfer-encoding" in headers or headers.get("connection", "").lower() == "close"
+        answer = _serialize(response, close=close)
+        if response.hold:
+            self._held.hold(response.hold, (answer, close))
+            return b""
+        self.closed = close
+        return answer
 
 
 def _body_size(request: Http1Request) -> int:
