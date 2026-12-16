@@ -176,7 +176,7 @@ Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ Comma
 Get-Content "$env:USERPROFILE\mitto\record-a.log"
 ```
 
-It takes about a minute and a half, and ends with `Done:` or with an error. Windows of Chrome open and close on the desktop meanwhile. If a case page fails, the reason is in `server-errors.log` in the output directory. A line there that ends in `bytes that did not wait for an answer to CONNECT` is no failure: during the starts through the proxy, Chrome's component updater sends its `POST` to `update.googleapis.com` over plain HTTP through the proxy, and the proxy drops it.
+It takes a little under three minutes, and ends with `Done:` or with an error. Windows of Chrome open and close on the desktop meanwhile. If a case page fails, the reason is in `server-errors.log` in the output directory. A line there that ends in `bytes that did not wait for an answer to CONNECT` is no failure: during the starts through the proxy, Chrome's component updater sends its `POST` to `update.googleapis.com` over plain HTTP through the proxy, and the proxy drops it.
 
 ### What it does
 
@@ -214,7 +214,7 @@ With `-NoDebuggingPort`, no recording start has a port, and the script checks th
    grep -n -i -E 'NAME|[a-z]:\\|/users/|[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+:' recordings/a/http?.json recordings/a/cases/{http?,plain_http,proxy_http?,client_hints_*}.json recordings/a/documents/http?.json recordings/a/script/{page,same_origin_frame,srcdoc_frame,cross_site_frame,worker}.json recordings/a/chrome.txt
    ```
 
-3. On the Windows machine, check that each value the normal form hides as `<machine>` has [the form a Session's has](capture.md#the-form-of-a-hidden-value), on the wire and in [the Script Fingerprint](capture.md#the-form-of-a-hidden-value-of-a-script-fingerprint), and that none of this machine's values shows in the Script Fingerprint's Normal Form. Each directory should say `pass`. It prints no value, but the raw recordings it reads hold this machine's own, so they stay on it:
+3. On the Windows machine, check that each value the normal form hides as `<machine>` has [the form a Session's has](capture.md#the-form-of-a-hidden-value), on the wire and in [the Script Fingerprint](capture.md#the-form-of-a-hidden-value-of-a-script-fingerprint), that none of this machine's values shows in the Script Fingerprint's Normal Form, and that the machine has [no fonts but Windows 11's own](runtime.md#the-probe). Each directory should say `pass`. It prints no value, but the raw recordings it reads hold this machine's own, so they stay on it:
 
    ```powershell
    uv run python -m tools.capture.machine_forms recordings\a recordings\b

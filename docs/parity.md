@@ -152,7 +152,7 @@ For each Baseline, it:
 1. starts a [capture server](capture.md);
 2. creates a new `mitto.Session` with the **Persona** of the Baseline's **Chrome Release** and a **Machine** drawn for it as a caller's is, but on the Windows of the Baselines, [below](#the-windows-of-the-baselines), which accepts the server's private certificate and finds the case pages' names through `_settings`, as Chrome was told to;
 3. opens a Page on the Recording Case's top-level page, such as `/script/page` at the case pages' name, through the private `Session._open_page()`, as a caller's Page loads a page. That page runs in the Page as it ran in Chrome: once it has loaded, it runs the probe in a timer through an indirect eval, or has its frame or worker run it, and posts the record to the server with `fetch()`. So nothing reaches into the Page from outside while the probe walks;
-4. takes the [Normal Form](capture.md#the-normal-form-of-a-script-fingerprint) of the posted record, and compares it with the Baseline. A Baseline of format 1, recorded before the probe had its fourth step of style and text, is compared with the Normal Form without that step's values, until the Baselines of every Chrome Release in the Supported Window are of format 2 ([#744](https://github.com/darionxt/mitto/issues/744));
+4. takes the [Normal Form](capture.md#the-normal-form-of-a-script-fingerprint) of the posted record, and compares it with the Baseline;
 5. holds each value that both hide as `<machine>` to the Page's Machine, as [below](#the-machines-values).
 
 A Page takes about a second for all of this, Chrome's three Releases together about three.
@@ -286,7 +286,7 @@ Chrome 157, click, events 14 pointerdown at #button on window: buttons
 uv run python -m tools.parity --input
 ```
 
-It needs a native library with the Page program beside it, prints how many gaps each Chrome Release and Recording Case has, and takes `--baselines DIR`. The list is empty until Baselines of input are recorded ([#744](https://github.com/darionxt/mitto/issues/744)). Until then, the test runs the check on a sample, and on the Baselines once there are any: the Normal Forms of one recording of Chrome 157 on Windows, in `tests/capture/data/input/157/input/`, with their own list beside them, which `--baselines tests/capture/data/input` writes. Until a Page takes input ([#739](https://github.com/darionxt/mitto/issues/739), [#740](https://github.com/darionxt/mitto/issues/740)), each case has one gap, `input`, `not taken: no page.mouse.move`.
+It needs a native library with the Page program beside it, prints how many gaps each Chrome Release and Recording Case has, and takes `--baselines DIR`. Until a Page takes input ([#739](https://github.com/darionxt/mitto/issues/739), [#740](https://github.com/darionxt/mitto/issues/740)), each case has one gap, `input`, `not taken: no page.mouse.move`.
 
 ## What the native core states
 
