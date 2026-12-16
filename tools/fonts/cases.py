@@ -289,10 +289,14 @@ def unique[T](items: Iterable[T]) -> list[T]:
     return out
 
 
+def windows_of(windows: Mapping[str, Any] | None) -> int:
+    """10 or 11, by the `windows` that `collect` read: 11 where it read none."""
+    return 11 if windows is None or int(windows["CurrentBuild"]) >= _FIRST_BUILD_OF_WINDOWS_11 else 10
+
+
 def claimed_families(windows: Mapping[str, Any] | None) -> frozenset[str]:
-    """The families that a Machine claims of the `windows` that `collect` read: Windows 11's where it read none."""
-    is_11 = windows is None or int(windows["CurrentBuild"]) >= _FIRST_BUILD_OF_WINDOWS_11
-    return CLAIMED_FAMILIES["windows_11" if is_11 else "windows_10"]
+    """The families that a Machine claims of the `windows` that `collect` read."""
+    return CLAIMED_FAMILIES[f"windows_{windows_of(windows)}"]
 
 
 def families(installed: Sequence[str]) -> list[str | None]:

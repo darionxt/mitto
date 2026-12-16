@@ -407,6 +407,7 @@ jobs:
         env:
           FONTS_TEST: ${{ matrix.fonts-test }}
         run: |
+          "$RUNNER_TEMP/runtime/$FONTS_TEST" native/test/fonts/windows_10.json
           "$RUNNER_TEMP/runtime/$FONTS_TEST" native/test/fonts/windows_11.json
       # The libraries that the Runtime builds before the Page program calls them.
       - name: Link and call the Runtime's libraries

@@ -39,6 +39,11 @@ def test_the_cases_name_no_font_that_the_machine_does_not_claim(version: str) ->
 
 
 @pytest.mark.parametrize("version", VERSIONS)
+def test_the_cases_say_which_windows_they_are_of(version: str) -> None:
+    assert f"windows_{_read(CASES / f'{version}.json')['windows']}" == version
+
+
+@pytest.mark.parametrize("version", VERSIONS)
 def test_every_family_has_the_same_cases(version: str) -> None:
     widths = _read(CASES / f"{version}.json")["widths"]
     assert widths["texts"] == [TEXTS[text] for text in CHECKED_TEXTS]

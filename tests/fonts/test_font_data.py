@@ -5,7 +5,6 @@ describes.
 """
 
 import bisect
-import json
 import re
 import struct
 from collections.abc import Sequence
@@ -27,10 +26,12 @@ type Pair = tuple[int, int] | None
 
 
 class Reader:
-    def __init__(self, table: bytes) -> None:
+    """Reads the version that stands at `place` among the table's."""
+
+    def __init__(self, table: bytes, place: int = 0) -> None:
         self.table = table
-        magic, version, *self.lists = struct.unpack_from("<17I", table)
-        assert (magic, version) == (make_font_data.MAGIC, make_font_data.VERSION)
+        assert struct.unpack_from("<2I", table) == (make_font_data.MAGIC, make_font_data.VERSION)
+        self.lists = struct.unpack_from(f"<{make_font_data.LISTS}I", table, 4 * (2 + place * make_font_data.LISTS))
 
     def rows(self, place: Sequence[int], width: int, form: str = "I") -> list[tuple[int, ...]]:
         """The entries, of `width` numbers each, of the list whose offset and length `place` is."""
@@ -129,8 +130,13 @@ def _data(version: str) -> make_font_data.Data:
 
 
 @cache
+def _table() -> bytes:
+    return make_font_data.pack([_data(version) for version in VERSIONS])
+
+
+@cache
 def _reader(version: str) -> Reader:
-    return Reader(make_font_data.pack(_data(version)))
+    return Reader(_table(), VERSIONS.index(version))
 
 
 def _glyphs(
@@ -467,18 +473,43 @@ def test_a_fonts_lookups_keep_their_order_and_their_scripts() -> None:
     assert make_font_data.font_substitutions({}) == ({}, [])
 
 
+class Joiner:
+    """Puts ligatures in the place of a text's glyphs, one lookup after the other."""
+
+    def __init__(self, lookups: Sequence[make_font_data.Lookup]) -> None:
+        self._lookups: list[dict[int, list[tuple[list[int], int]]]] = []
+        for lookup in lookups:
+            by_first: dict[int, list[tuple[list[int], int]]] = {}
+            for sequence, _, glyph in lookup.ligatures:
+                by_first.setdefault(sequence[0], []).append((list(sequence), glyph))
+            self._lookups.append(by_first)
+
+    def join(self, text: Sequence[int]) -> list[int]:
+        glyphs = list(text)
+        for by_first in self._lookups:
+            at = 0
+            while at < len(glyphs):
+                for sequence, glyph in by_first.get(glyphs[at], []):
+                    if glyphs[at : at + len(sequence)] == sequence:
+                        glyphs[at : at + len(sequence)] = [glyph]
+                        break
+                at += 1
+        return glyphs
+
+
 @pytest.mark.parametrize("version", VERSIONS)
 def test_the_emoji_face_joins_the_emoji_that_windows_draws_as_one(version: str) -> None:
     data = _data(version)
-    (lookup,) = data.substitutions(data.emoji).lookups
-    first_that_fits = {tuple(sequence): advance for sequence, advance, _ in reversed(lookup.ligatures)}
+    lookups = data.substitutions(data.emoji).lookups
+    joiner = Joiner(lookups)
+    advances = {glyph: advance for lookup in lookups for _, advance, glyph in lookup.ligatures}
 
-    lengths = [len(sequence) for sequence, *_ in lookup.ligatures]
+    lengths = [len(sequence) for sequence, *_ in lookups[0].ligatures]
     assert lengths == sorted(lengths, reverse=True)
     for text, advance in data.emoji_sequences:
         # HarfBuzz passes over the selectors of a presentation.
-        drawn = tuple(c for c in (int(part, 16) for part in text.split()) if c not in (0xFE0E, 0xFE0F))
-        assert first_that_fits[drawn] == advance, text
+        drawn = [c for c in (int(part, 16) for part in text.split()) if c not in (0xFE0E, 0xFE0F)]
+        assert [advances[glyph] for glyph in joiner.join(drawn)] == [advance], text
 
 
 def test_emoji_need_no_ligature_of_the_fonts_own() -> None:
@@ -488,6 +519,26 @@ def test_emoji_need_no_ligature_of_the_fonts_own() -> None:
 
     assert found.scripts == {"DFLT": {"ccmp": [0]}}
     assert found.lookups == [(False, [([0x1F468, 0x200D, 0x1F469], 1400, 0x110001), ([0x1F468], 1300, 0x110000)], ())]
+
+
+def test_an_emoji_that_starts_another_leaves_it_to_a_later_lookup() -> None:
+    """Windows 10's face joins an emoji and its skin tone in one lookup, and the rest of the sequence in the next."""
+    toned = ([0x1F468, 0x1F3FB], 1200, 0x110000)
+    whole = ([0x1F468, 0x200D, 0x1F469], 1300, 0x110001)
+    of_toned = ([0x110000, 0x200D, 0x1F469], 1400, 0x110002)
+    own = make_font_data.Substitutions(
+        {"DFLT": {"ccmp": [0, 1]}},
+        [make_font_data.Lookup(ligatures=[toned]), make_font_data.Lookup(ligatures=[whole, of_toned])],
+    )
+
+    found = make_font_data.with_emoji(own, [("1F468 FE0F", 1100)])
+
+    assert found.scripts == own.scripts
+    assert found.lookups[0].ligatures == [whole, toned, ([0x1F468], 1100, 0x110003)]
+    assert found.lookups[1:] == own.lookups[1:]
+    joiner = Joiner(found.lookups)
+    assert joiner.join([0x1F468, 0x200D, 0x1F469]) == [0x110001]
+    assert joiner.join([0x1F468, 0x1F3FB, 0x200D, 0x1F469]) == [0x110002]
 
 
 def test_chromes_width_of_an_emoji_comes_before_the_fonts_own() -> None:
@@ -579,10 +630,34 @@ def test_a_glyph_that_no_substitution_draws_has_no_number() -> None:
 
 
 def test_the_script_writes_the_table(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    output = tmp_path / "fonts.bin"
-    monkeypatch.setattr("sys.argv", ["make_font_data.py", str(DATA / VERSIONS[0]), str(output)])
+    output, depfile = tmp_path / "fonts.bin", tmp_path / "fonts.bin.d"
+    folders = [str(DATA / version) for version in VERSIONS]
+    monkeypatch.setattr("sys.argv", ["make_font_data.py", "--depfile", str(depfile), str(output), *folders])
 
     assert make_font_data.main() == 0
 
-    assert json.loads((DATA / VERSIONS[0] / "list.json").read_text(encoding="utf-8")).keys() >= {"files"}
-    assert output.read_bytes() == _reader(VERSIONS[0]).table
+    assert output.read_bytes() == _table()
+    for version in VERSIONS:
+        assert (DATA / version / "list.json").as_posix() in depfile.read_text(encoding="utf-8")
+
+
+def test_a_file_that_two_windows_have_gives_the_same_faces_once() -> None:
+    """The data has them for each Windows, as either may get another file, and the table shares what they point to."""
+    first, second = (_data(version) for version in VERSIONS)
+    faces = [
+        dict(zip(data.faces, _reader(version).faces(), strict=True))
+        for version, data in zip(VERSIONS, (first, second), strict=True)
+    ]
+    files = {entry["sha256"]: entry["faces"] for entry in first.list["files"]}
+    shared = [entry for entry in second.list["files"] if entry["sha256"] in files]
+
+    assert shared
+    for entry in shared:
+        assert files[entry["sha256"]] == entry["faces"]
+        for key in (key for key in second.faces if key.partition("-i")[0] in entry["faces"]):
+            assert first.faces[key] == second.faces[key]
+            ours, others = (of_version[key] for of_version in faces)
+            # These say where the face and its instances stand among the version's.
+            places = {"of_face", "variation"}
+            # A face's strikes are Chrome's widths of it, which are measured on each Windows.
+            assert {name for name in ours if ours[name] != others[name]} <= places | {"strikes"}, key
