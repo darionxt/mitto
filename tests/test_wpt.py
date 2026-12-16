@@ -1781,10 +1781,10 @@ def test_an_update_says_which_tests_moved_away_from_chrome_and_how_each_owner_st
         "",
         "Tests that changed: 2. Fewer subtests differ in 1 of them, as many in 0 and more in 1.",
         "",
-        "| Owner | Differences | Subtests that differ |",
-        "| --- | ---: | ---: |",
-        "| #268 Encodings | 0 → 1 | 0 → 1 |",
-        "| #729 Flexbox and grid | 1 → 0 | 30 → 0 |",
+        "| Owner | Differences | Tests | Subtests that differ |",
+        "| --- | ---: | ---: | ---: |",
+        "| #268 Encodings | 0 → 1 | 0 → 1 | 0 → 1 |",
+        "| #729 Flexbox and grid | 1 → 0 | 1 → 0 | 30 → 0 |",
     ]
 
 

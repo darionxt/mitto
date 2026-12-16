@@ -234,6 +234,8 @@ def _write_differences(args: argparse.Namespace) -> int:
     print(
         f"Wrote {len(kept) + len(written)} differences to {DIFFERENCES_FILE}, {len(flaky_tests(written))} flaky tests."
     )
+    if args.line_by_line:
+        print("Write the list again without --line-by-line before you commit it.")
     if unrecorded:
         print(
             f"No result of Chrome for {len(unrecorded)} tests, which the list leaves out: {', '.join(unrecorded[:20])}"

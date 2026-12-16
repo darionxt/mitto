@@ -205,8 +205,13 @@ def change_report(
         if was != now:
             rows.append(
                 f"| {titles.get(owner, owner)} | {was.differences:,} → {now.differences:,} | "
-                f"{was.differing_subtests:,} → {now.differing_subtests:,} |"
+                f"{was.tests:,} → {now.tests:,} | {was.differing_subtests:,} → {now.differing_subtests:,} |"
             )
     if rows:
-        report += ["", "| Owner | Differences | Subtests that differ |", "| --- | ---: | ---: |", *rows]
+        report += [
+            "",
+            "| Owner | Differences | Tests | Subtests that differ |",
+            "| --- | ---: | ---: | ---: |",
+            *rows,
+        ]
     return report

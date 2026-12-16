@@ -101,7 +101,7 @@ A run holds such a test to its one line. When that changes, the run prints the t
 uv run python -m tools.wpt differences PREFIX --line-by-line --from wpt-results/*/wpt-results.json
 ```
 
-`differences` turns a test from one form into the other by itself: once a Page passes something of it and 20 subtests or fewer differ, each has a line, with the owner that the one line had. `--line-by-line` is also how `move` can give the differences of one test to several owners: the next `differences` without it leaves such a test line by line.
+`differences` turns a test from one form into the other by itself: once a Page passes something of it and 20 subtests or fewer differ, each has a line, with the owner that the one line had. `--line-by-line` is also how `move` can give the differences of one test to several owners: the next `differences` without it leaves such a test line by line. Run that one before you commit the list, since `--line-by-line` takes the messages of the first run that it reads, and a Host whose messages differ would not match them. A test that stays line by line is `FLAKY` if its messages differ between Hosts, as any other is.
 
 ### A change of what a Page does
 
