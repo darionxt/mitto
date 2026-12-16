@@ -1,7 +1,13 @@
+// Copyright 2018 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The tests of how a set's declarations and its shorthands are written. Blink
-// tests this in Web Platform Tests alone, so the texts here are those that
-// Chrome for Testing 157 gave for `cssText` and getPropertyValue() of a rule's
-// declarations.
+// tests this in Web Platform Tests, but for a few shorthands of timelines, so
+// the other texts here are those that Chrome for Testing 157 gave for `cssText`
+// and getPropertyValue() of a rule's declarations.
+//
+// Upstream: third_party/blink/renderer/core/css/css_property_value_set_test.cc
 
 #include "mitto/css/style_property_serializer.h"
 
@@ -186,8 +192,6 @@ TEST(StylePropertySerializerTest, Texts) {
   });
 }
 
-// A shorthand whose own value does not parse here yet still has one where its
-// longhands can say it.
 TEST(StylePropertySerializerTest, Backgrounds) {
   ExpectTexts({
       {u"background: none;"},
@@ -386,7 +390,357 @@ TEST(StylePropertySerializerTest, MarkersOfOneUrl) {
                         u"marker-end: url(a.svg)"));
 }
 
-TEST(StylePropertySerializerTest, LonghandsOfUnparsedShorthands) {
+TEST(StylePropertySerializerTest, Animations) {
+  ExpectTexts({
+      {u"animation: 1s", u"animation: 1s ease 0s 1 normal none running none;"},
+      {u"animation: none",
+       u"animation: auto ease 0s 1 normal none running none;"},
+      {u"animation: a 1s, b",
+       u"animation: 1s ease 0s 1 normal none running a, auto ease 0s 1 normal "
+       u"none running b;"},
+      {u"animation: a 1s 2s ease-in infinite alternate both paused",
+       u"animation: 1s ease-in 2s infinite alternate both paused a;"},
+      {u"animation: none; animation-timeline: auto",
+       u"animation: auto ease 0s 1 normal none running none;"},
+      {u"animation: none; animation-timeline: --a",
+       u"animation-duration: auto; animation-timing-function: ease; "
+       u"animation-delay: 0s; animation-iteration-count: 1; "
+       u"animation-direction: normal; animation-fill-mode: none; "
+       u"animation-play-state: running; animation-name: none; animation-range: "
+       u"normal; animation-timeline: --a;"},
+      {u"animation: none; animation-range-start: normal",
+       u"animation: auto ease 0s 1 normal none running none;"},
+      {u"animation: none; animation-range-end: cover",
+       u"animation-duration: auto; animation-timing-function: ease; "
+       u"animation-delay: 0s; animation-iteration-count: 1; "
+       u"animation-direction: normal; animation-fill-mode: none; "
+       u"animation-play-state: running; animation-name: none; "
+       u"animation-timeline: auto; animation-range: normal cover;"},
+      {u"animation: none; animation-range: normal, normal",
+       u"animation-duration: auto; animation-timing-function: ease; "
+       u"animation-delay: 0s; animation-iteration-count: 1; "
+       u"animation-direction: normal; animation-fill-mode: none; "
+       u"animation-play-state: running; animation-name: none; "
+       u"animation-timeline: auto; animation-range: normal, normal;"},
+      {u"animation: a, b; animation-name: c",
+       u"animation: auto ease 0s 1 normal none running c, auto ease 0s 1 "
+       u"normal none running;"},
+      {u"animation: a; animation-duration: 1s, 2s",
+       u"animation: 1s ease 0s 1 normal none running a, 2s;"},
+      {u"animation: none; animation-composition: add",
+       u"animation: auto ease 0s 1 normal none running none; "
+       u"animation-composition: add;"},
+      {u"animation-range-start: cover; animation-range-end: cover 100%",
+       u"animation-range: cover;"},
+      {u"animation-range-start: cover 0%; animation-range-end: cover",
+       u"animation-range: cover;"},
+      {u"animation-range-start: entry 10%; animation-range-end: exit "
+       u"calc(100%)",
+       u"animation-range: entry 10% exit;"},
+      {u"animation-range-start: 10%; animation-range-end: normal",
+       u"animation-range: 10%;"},
+      {u"animation-range-start: 10%; animation-range-end: 100%",
+       u"animation-range: 10%;"},
+      {u"animation-range-start: normal; animation-range-end: 100%",
+       u"animation-range: normal;"},
+      {u"animation-range-start: cover, entry; animation-range-end: cover;"},
+      {u"animation-range-start: cover, entry; animation-range-end: cover 100%, "
+       u"exit 20px",
+       u"animation-range: cover, entry exit 20px;"},
+  });
+}
+
+TEST(StylePropertySerializerTest, Transitions) {
+  ExpectTexts({
+      {u"transition: none;"},
+      {u"transition: all;"},
+      {u"transition: opacity 0s ease 0s", u"transition: opacity;"},
+      {u"transition: opacity 1s 2s;"},
+      {u"transition: 0s 2s", u"transition: 2s;"},
+      {u"transition: all 1s, width", u"transition: 1s, width;"},
+      {u"transition: all, width 1s linear allow-discrete;"},
+      {u"transition: none; transition-duration: 1s, 2s",
+       u"transition: none 1s, 2s;"},
+      {u"transition: opacity; transition-timing-function: cubic-bezier(0.25, "
+       u"0.1, 0.25, 1)",
+       u"transition: opacity cubic-bezier(0.25, 0.1, 0.25, 1);"},
+      {u"transition: opacity 1s; transition-property: opacity, width",
+       u"transition: opacity 1s, width;"},
+      {u"transition: none; transition-behavior: allow-discrete",
+       u"transition: none allow-discrete;"},
+      {u"transition: none; transition-delay: inherit",
+       u"transition-behavior: normal; transition-duration: 0s; "
+       u"transition-timing-function: ease; transition-property: none; "
+       u"transition-delay: inherit;"},
+  });
+}
+
+TEST(StylePropertySerializerTest, Timelines) {
+  ExpectTexts({
+      {u"scroll-timeline: --a;"},
+      {u"scroll-timeline: --a block, --b x", u"scroll-timeline: --a, --b x;"},
+      {u"scroll-timeline-name: --a, --b; scroll-timeline-axis: block",
+       u"scroll-timeline: --a, --b;"},
+      {u"scroll-timeline-name: --a, --b; scroll-timeline-axis: x;"},
+      {u"scroll-timeline-name: none; scroll-timeline-axis: block, block;"},
+      {u"view-timeline: --a x 1px;"},
+      {u"view-timeline: --a auto auto, --b 1px 2px block",
+       u"view-timeline: --a, --b 1px 2px;"},
+      {u"view-timeline-name: --a, --b; view-timeline-axis: block; "
+       u"view-timeline-inset: auto",
+       u"view-timeline: --a, --b;"},
+      {u"view-timeline-name: --a, --b; view-timeline-axis: block; "
+       u"view-timeline-inset: 1px;"},
+      {u"view-timeline-name: --a; view-timeline-axis: block, x; "
+       u"view-timeline-inset: auto;"},
+      {u"timeline-trigger: none;"},
+      {u"timeline-trigger: none, none;"},
+      {u"timeline-trigger: view();"},
+      {u"timeline-trigger: --a view() entry 10% exit;"},
+      {u"timeline-trigger: --a cover 0% cover 100%",
+       u"timeline-trigger: --a cover;"},
+      {u"timeline-trigger: --a cover / entry;"},
+      {u"timeline-trigger: --a auto / normal",
+       u"timeline-trigger: --a / normal;"},
+      {u"timeline-trigger: --a / auto normal",
+       u"timeline-trigger: --a normal;"},
+      {u"timeline-trigger: --a / contain exit 100%",
+       u"timeline-trigger: --a / contain exit;"},
+      {u"timeline-trigger: --a, --b none / 10% 20%;"},
+      {u"timeline-trigger: --a; timeline-trigger-source: none",
+       u"timeline-trigger: --a none;"},
+      {u"timeline-trigger: --a; timeline-trigger-name: --a, --b",
+       u"timeline-trigger-source: auto; timeline-trigger-activation-range: "
+       u"normal; timeline-trigger-active-range: auto; timeline-trigger-name: "
+       u"--a, --b;"},
+      {u"timeline-trigger-activation-range: cover 1% cover 100%, normal",
+       u"timeline-trigger-activation-range: cover 1%, normal;"},
+      {u"timeline-trigger-activation-range: normal 100%",
+       u"timeline-trigger-activation-range: normal;"},
+      {u"timeline-trigger-active-range: auto;"},
+      {u"timeline-trigger-active-range: normal normal;"},
+      {u"timeline-trigger-active-range: auto cover;"},
+      {u"timeline-trigger-active-range: cover cover 100%",
+       u"timeline-trigger-active-range: cover;"},
+      {u"timeline-trigger-active-range: 10% normal, auto normal;"},
+      {u"timeline-trigger-active-range-start: auto, auto; "
+       u"timeline-trigger-active-range-end: auto;"},
+  });
+
+  // What Blink's CSSPropertyValueSetTest asks of lists of other lengths, and of
+  // a longhand whose one value is the initial one.
+  EXPECT_EQ(u"", ValueOf(u"scroll-timeline-name: --a, --b, --c; "
+                         u"scroll-timeline-axis: inline, inline",
+                         u"scroll-timeline"));
+  EXPECT_EQ(u"", ValueOf(u"scroll-timeline-name: --a, --b; "
+                         u"scroll-timeline-axis: inline, inline, inline",
+                         u"scroll-timeline"));
+  EXPECT_EQ(u"", ValueOf(u"view-timeline-name: --a, --b; view-timeline-axis: "
+                         u"inline, inline; view-timeline-inset: auto, auto, "
+                         u"auto",
+                         u"view-timeline"));
+  EXPECT_EQ(u"--a 1px, --b 2px",
+            ValueOf(u"view-timeline-name: --a, --b; view-timeline-axis: block; "
+                    u"view-timeline-inset: 1px, 2px",
+                    u"view-timeline"));
+  EXPECT_EQ(u"--a inline, --b inline",
+            ValueOf(u"view-timeline-name: --a, --b; view-timeline-axis: "
+                    u"inline, inline; view-timeline-inset: auto",
+                    u"view-timeline"));
+}
+
+TEST(StylePropertySerializerTest, Grids) {
+  ExpectTexts({
+      {u"grid-row: 1;"},
+      {u"grid-row: a / auto;"},
+      {u"grid-row: auto / a;"},
+      {u"grid-row: a / a", u"grid-row: a;"},
+      {u"grid-row: 1 / 1;"},
+      {u"grid-row: 1; grid-row-end: initial", u"grid-row: 1 / initial;"},
+      {u"grid-row: a; grid-row-end: inherit",
+       u"grid-row-start: a; grid-row-end: inherit;"},
+      {u"grid-area: auto;"},
+      {u"grid-area: auto / auto / auto / a;"},
+      {u"grid-area: a / auto / a / auto", u"grid-area: a / auto;"},
+      {u"grid-area: a / a / 1 / a", u"grid-area: a / a / 1;"},
+      {u"grid-area: 1 / a;"},
+      {u"grid-area: auto / 2;"},
+      {u"grid-column: span 2 / span 2;"},
+      {u"grid-template: none;"},
+      {u"grid-template: 10px / none;"},
+      {u"grid-template: none / 10px;"},
+      {u"grid-template: 'a' 'b'", u"grid-template: \"a\" \"b\";"},
+      {u"grid-template: [x] 'a' 10px [y] 'b' [z] / auto [w]",
+       u"grid-template: [x] \"a\" 10px [y] \"b\" [z] / auto [w];"},
+      {u"grid-template-areas: 'a'; grid-template-rows: none; "
+       u"grid-template-columns: none",
+       u"grid-template-areas: \"a\"; grid-template-rows: none; "
+       u"grid-template-columns: none;"},
+      {u"grid-template-areas: 'a'; grid-template-rows: 10px 20px; "
+       u"grid-template-columns: none",
+       u"grid-template-areas: \"a\"; grid-template-rows: 10px 20px; "
+       u"grid-template-columns: none;"},
+      {u"grid-template-areas: 'a' 'b'; grid-template-rows: 10px; "
+       u"grid-template-columns: none",
+       u"grid-template-areas: \"a\" \"b\"; grid-template-rows: 10px; "
+       u"grid-template-columns: none;"},
+      {u"grid-template-areas: 'a' 'b'; grid-template-rows: repeat(2, 10px); "
+       u"grid-template-columns: none",
+       u"grid-template-areas: \"a\" \"b\"; grid-template-rows: repeat(2, "
+       u"10px); grid-template-columns: none;"},
+      {u"grid-template-areas: 'a'; grid-template-rows: 10px; "
+       u"grid-template-columns: repeat(2, 10px)",
+       u"grid-template-areas: \"a\"; grid-template-rows: 10px; "
+       u"grid-template-columns: repeat(2, 10px);"},
+      {u"grid-template-areas: 'a .'; grid-template-rows: subgrid; "
+       u"grid-template-columns: 1fr",
+       u"grid-template: \"a .\" subgrid / 1fr;"},
+      {u"grid-template-areas: none; grid-template-rows: subgrid [a]; "
+       u"grid-template-columns: subgrid",
+       u"grid-template: subgrid [a] / subgrid;"},
+      {u"grid: none;"},
+      {u"grid: auto-flow / 10px", u"grid: none / 10px;"},
+      {u"grid: auto-flow dense 1fr / 10px;"},
+      {u"grid: 10px / auto-flow dense 1fr;"},
+      {u"grid: none / auto-flow;"},
+      {u"grid: auto-flow / none", u"grid: none;"},
+      {u"grid: auto-flow auto / 10px", u"grid: none / 10px;"},
+      {u"grid: 'a' / 1fr", u"grid: \"a\" / 1fr;"},
+      {u"grid: 'a' / 1fr; grid-auto-rows: 10px",
+       u"grid-template: \"a\" / 1fr; grid-auto-flow: row; grid-auto-columns: "
+       u"auto; grid-auto-rows: 10px;"},
+      {u"grid: 'a' / 1fr; grid-auto-flow: row",
+       u"grid-template: \"a\" / 1fr; grid-auto-columns: auto; grid-auto-rows: "
+       u"auto; grid-auto-flow: row;"},
+      {u"grid: 10px / 20px; grid-auto-flow: row", u"grid: 10px / 20px;"},
+      {u"grid: 10px / 20px; grid-auto-flow: column",
+       u"grid-template: 10px / 20px; grid-auto-columns: auto; grid-auto-rows: "
+       u"auto; grid-auto-flow: column;"},
+      {u"grid: 10px / 20px; grid-auto-flow: row dense",
+       u"grid-template: 10px / 20px; grid-auto-columns: auto; grid-auto-rows: "
+       u"auto; grid-auto-flow: dense;"},
+      {u"grid: none; grid-auto-flow: row; grid-auto-rows: 1px",
+       u"grid: auto-flow 1px / none;"},
+      {u"grid: none; grid-auto-rows: 1px", u"grid: none;"},
+      {u"grid: none; grid-auto-rows: 1px; grid-auto-columns: 1px",
+       u"grid-template: none; grid-auto-flow: row; grid-auto-rows: 1px; "
+       u"grid-auto-columns: 1px;"},
+      {u"grid: none; grid-auto-flow: column; grid-auto-rows: 1px",
+       u"grid: none / auto-flow;"},
+      {u"grid: none; grid-auto-flow: column; grid-auto-columns: 1px 2px",
+       u"grid: none / auto-flow 1px 2px;"},
+      {u"grid: 10px / none; grid-auto-flow: row; grid-auto-rows: auto",
+       u"grid: 10px / none;"},
+  });
+}
+
+TEST(StylePropertySerializerTest, GapRules) {
+  ExpectTexts({
+      {u"column-rule: 1px solid red;"},
+      {u"column-rule: medium none currentcolor", u"column-rule: medium;"},
+      {u"column-rule: medium;"},
+      {u"column-rule: medium, solid, red;"},
+      {u"column-rule: repeat(2, 1px solid, red), repeat(auto, medium);"},
+      {u"column-rule: repeat(auto, 1px, 2px);"},
+      {u"column-rule: solid; column-rule-width: initial",
+       u"column-rule: solid;"},
+      {u"column-rule: solid; column-rule-width: 1px, 2px",
+       u"column-rule-style: solid; column-rule-color: currentcolor; "
+       u"column-rule-width: 1px, 2px;"},
+      {u"column-rule: solid, red; column-rule-width: repeat(2, 1px)",
+       u"column-rule-style: solid, none; column-rule-color: currentcolor, red; "
+       u"column-rule-width: repeat(2, 1px);"},
+      {u"column-rule-width: repeat(2, 1px); column-rule-style: repeat(2, "
+       u"solid); column-rule-color: repeat(3, red);"},
+      {u"column-rule-width: repeat(2, 1px); column-rule-style: repeat(2, "
+       u"solid, none); column-rule-color: repeat(2, red);"},
+      {u"column-rule-width: repeat(auto, 1px); column-rule-style: repeat(2, "
+       u"solid); column-rule-color: repeat(auto, red);"},
+      {u"column-rule-width: 1px; column-rule-style: solid; column-rule-color: "
+       u"red",
+       u"column-rule: 1px solid red;"},
+      {u"row-rule: 1px;"},
+      {u"rule: 1px solid red;"},
+      {u"rule: 1px; row-rule-width: 2px", u"column-rule: 1px; row-rule: 2px;"},
+      {u"rule: 1px, red;"},
+      {u"rule-width: 1px;"},
+      {u"rule-width: 1px; row-rule-width: thin",
+       u"column-rule-width: 1px; row-rule-width: thin;"},
+      {u"rule-color: red, blue;"},
+      {u"rule-style: none;"},
+      {u"column-rule-inset: 1px;"},
+      {u"column-rule-inset: 1px 2px", u"column-rule-inset: 1px 2px / 1px 2px;"},
+      {u"column-rule-inset: 1px / 2px",
+       u"column-rule-inset: 1px 1px / 2px 2px;"},
+      {u"column-rule-inset-cap: 0px 0px", u"column-rule-inset-cap: 0px;"},
+      {u"column-rule-inset-cap: 1em 1em;"},
+      {u"column-rule-inset-cap: 1px calc(1px);"},
+      {u"column-rule-inset-cap: 300px 300px;"},
+      {u"row-rule-inset-junction: overlap-join overlap-join",
+       u"row-rule-inset-junction: overlap-join;"},
+      {u"row-rule-inset-junction: 10% 10%", u"row-rule-inset-junction: 10%;"},
+      {u"column-rule-inset-start: 1px;"},
+      {u"column-rule-inset-start: 1em;"},
+      {u"column-rule-inset-cap-start: 1em; column-rule-inset-junction-start: "
+       u"1em;"},
+      {u"row-rule-inset-cap-end: 1px; row-rule-inset-junction-end: 2px;"},
+      {u"rule-inset: 1px;"},
+      {u"rule-inset: 1px 2px / 3px", u"rule-inset: 1px 2px / 3px 3px;"},
+      {u"rule-inset: 1px; row-rule-inset-cap-start: 2px",
+       u"column-rule-inset: 1px; row-rule-inset: 2px 1px / 1px 1px;"},
+      {u"rule-inset-cap: 1px;"},
+      {u"rule-inset-cap: 1em 1em;"},
+      {u"rule-inset-cap: 1px 2px; row-rule-inset-cap-end: 1px",
+       u"row-rule-inset-cap: 1px; column-rule-inset-cap: 1px 2px;"},
+      {u"rule-inset-start: 1px;"},
+      {u"rule-inset-end: 1em; column-rule-inset-cap-end: 1px",
+       u"column-rule-inset-junction-end: 1em; row-rule-inset-end: 1em; "
+       u"column-rule-inset-cap-end: 1px;"},
+  });
+}
+
+TEST(StylePropertySerializerTest, LayoutPairs) {
+  ExpectTexts({
+      {u"gap: 1px;"},
+      {u"gap: 1px 2px;"},
+      {u"gap: 1em; row-gap: initial", u"gap: initial 1em;"},
+      {u"place-content: center;"},
+      {u"place-content: start end;"},
+      {u"place-items: normal legacy;"},
+      {u"place-self: auto; justify-self: center", u"place-self: auto center;"},
+      {u"place-content: first baseline", u"place-content: baseline start;"},
+      {u"container: a;"},
+      {u"container: none;"},
+      {u"container: a b / size;"},
+      {u"container: a; container-type: inline-size scroll-state",
+       u"container: a / inline-size scroll-state;"},
+      {u"container-name: none; container-type: normal", u"container: none;"},
+      {u"flex: none", u"flex: 0 0 auto;"},
+      {u"flex: 1", u"flex: 1 1 0%;"},
+      {u"flex: 0 1 auto;"},
+      {u"flex: 1 2 3px;"},
+      {u"flex-grow: 1; flex-shrink: 1; flex-basis: auto", u"flex: 1 1 auto;"},
+      {u"flex-flow: row;"},
+      {u"flex-flow: row nowrap", u"flex-flow: row;"},
+      {u"flex-flow: row wrap", u"flex-flow: wrap;"},
+      {u"flex-flow: column;"},
+      {u"flex-direction: row; flex-wrap: initial;"},
+      {u"position-try: none;"},
+      {u"position-try: normal --a", u"position-try: --a;"},
+      {u"position-try: most-width flip-block, top;"},
+      {u"position-try-order: most-height; position-try-fallbacks: none",
+       u"position-try: most-height none;"},
+      {u"interest-delay: 1s;"},
+      {u"interest-delay: 1s normal;"},
+      {u"interest-delay: 1s; interest-delay-end: 1000ms",
+       u"interest-delay: 1s 1000ms;"},
+      {u"-webkit-column-break-after: always", u"break-after: column;"},
+      {u"columns: 1 2px / 3px", u"columns: 2px 1 / 3px;"},
+  });
+}
+
+// The value that a shorthand has from longhands that were set alone.
+TEST(StylePropertySerializerTest, ShorthandsOfLonghands) {
   ExpectTexts({
       {u"background: initial; background-color: red", u"background: red;"},
       {u"list-style: initial; list-style-position: inside",

@@ -6,9 +6,8 @@
 // found in the LICENSE file of Chromium's source tree.
 //
 // The tests of how a property's name and value are parsed, which are Blink's
-// of CSSPropertyParser, CSSParserFastPaths and the names of properties, for the
-// properties whose values are parsed here already, and of what a declaration
-// takes besides its property's own values.
+// of CSSPropertyParser, CSSParserFastPaths and the names of properties, and of
+// what a declaration takes besides its property's own values.
 //
 // Upstream: third_party/blink/renderer/core/css/parser/css_property_parser_test.cc
 // Upstream: third_party/blink/renderer/core/css/parser/css_parser_fast_paths_test.cc
@@ -16,11 +15,14 @@
 
 #include "mitto/css/css_property_parser.h"
 
+#include <stddef.h>
+
 #include <string>
 #include <string_view>
 
 #include "base/memory/scoped_refptr.h"
 #include "base/strings/strcat.h"
+#include "mitto/css/css_grid_values.h"
 #include "mitto/css/css_identifier_value.h"
 #include "mitto/css/css_parser_context.h"
 #include "mitto/css/css_parser_fast_paths.h"
@@ -272,6 +274,55 @@ TEST(CssPropertyParserTest, MaskLonghands) {
     EXPECT_EQ(test.expected,
               set->GetPropertyValue(CssPropertyName(test.property),
                                     context->features()));
+  }
+}
+
+// A repeat() stands for 10,000,000 tracks at most.
+size_t NumberOfTracks(const CssValueList& list) {
+  size_t number_of_tracks = 0;
+  for (const scoped_refptr<const CssValue>& value : list) {
+    if (IsA<CssGridLineNamesValue>(*value)) {
+      continue;
+    }
+    if (const auto* repeat =
+            DynamicTo<CssGridIntegerRepeatValue>(value.get())) {
+      number_of_tracks +=
+          repeat->GetRepetitionsIfKnown().value() * NumberOfTracks(*repeat);
+      continue;
+    }
+    ++number_of_tracks;
+  }
+  return number_of_tracks;
+}
+
+TEST(CssPropertyParserTest, GridTrackLimits) {
+  const scoped_refptr<const CssParserContext> context = MakeTestParserContext();
+  const struct {
+    std::u16string_view text;
+    size_t number_of_tracks;
+  } kTestCases[] = {
+      {u"repeat(999, 20px)", 999},
+      {u"repeat(1000000, 10%)", 1000000},
+      {u"repeat(1000000, [first] min-content [last])", 1000000},
+      {u"repeat(1000001, auto)", 1000001},
+      {u"repeat(400000, 2em minmax(10px, max-content) 0.5fr)", 1200000},
+      {u"repeat(600000, [first] 3vh 10% 2fr [nav] 10px auto 1fr 6em [last])",
+       4200000},
+      {u"repeat(100000000000000000000, 10% 1fr)", 10000000},
+      {u"repeat(100000000000000000000, 10% 5em 1fr auto auto 15px "
+       u"min-content)",
+       9999997},
+  };
+  for (const auto& test : kTestCases) {
+    SCOPED_TRACE(test.text);
+    for (const CssPropertyId property : {CssPropertyId::kGridTemplateColumns,
+                                         CssPropertyId::kGridTemplateRows}) {
+      const scoped_refptr<const CssValue> value =
+          ParseTestValue(property, test.text, *context);
+      const auto* list = DynamicTo<CssValueList>(value.get());
+      ASSERT_TRUE(list);
+      EXPECT_EQ(test.number_of_tracks, NumberOfTracks(*list));
+    }
   }
 }
 
