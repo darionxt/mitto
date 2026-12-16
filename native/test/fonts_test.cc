@@ -1001,6 +1001,8 @@ bool CheckCopies() {
   const FaceFile file = *table.FileOf(0);
   Results listed("files that change");
   listed.Check("as listed", true, folder.ReadTables(file).has_value());
+  CHECK(base::AppendToFile(path, GetSampleFile().first(1u)));
+  listed.Check("longer", false, folder.ReadTables(file).has_value());
   CHECK(base::WriteFile(path, GetSampleFile().first(100u)));
   listed.Check("shorter", false, folder.ReadTables(file).has_value());
   CHECK(base::DeleteFile(path));

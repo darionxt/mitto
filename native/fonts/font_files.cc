@@ -129,9 +129,12 @@ std::optional<FontTables> FontFolder::ReadTables(const FaceFile& file) const {
   for (auto candidate = first; candidate != last; ++candidate) {
     base::File opened(candidate->second,
                       base::File::FLAG_OPEN | base::File::FLAG_READ);
-    // No more than the list's size, however large the file has become since.
+    // The file may have changed since the folder was listed.
+    if (!opened.IsValid() || opened.GetLength() != int64_t{file.size}) {
+      continue;
+    }
     std::vector<uint8_t> bytes(file.size);
-    if (opened.IsValid() && opened.ReadAndCheck(0, bytes) &&
+    if (opened.ReadAndCheck(0, bytes) &&
         crypto::hash::Sha256(bytes) == file.sha256) {
       return ReadFontTables(bytes, file.index);
     }
