@@ -366,6 +366,7 @@ executable("css_parser_test") {
     "//mitto/test/css/declaration_expectations.cc",
     "//mitto/test/css/declaration_expectations.h",
     "//mitto/test/css/media_query_values_test.cc",
+    "//mitto/test/css/style_property_serializer_test.cc",
     "//mitto/test/css/style_sheet_rules_test.cc",
     "//mitto/test/css/style_sheet_text.cc",
     "//mitto/test/css/style_sheet_text.h",
