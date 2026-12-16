@@ -610,9 +610,21 @@ def test_a_licence_named_in_a_footnote_goes_on_to_the_footnote() -> None:
             "shall not be used to promote the sale, use or other dealings in this",
             "Software without prior written authorization of the copyright holder.",
         ),
+        (
+            "Permission is hereby granted, without written agreement and without",
+            "license or royalty fees, to use this software, provided that the",
+            "following two paragraphs appear in all copies of this software.",
+            "",
+            "IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE TO ANY PARTY, EVEN",
+            "IF THE COPYRIGHT HOLDER HAS BEEN ADVISED OF THE POSSIBILITY OF SUCH",
+            "DAMAGE.",
+            "",
+            "THE COPYRIGHT HOLDER SPECIFICALLY DISCLAIMS ANY WARRANTIES, AND HAS NO",
+            "OBLIGATION TO PROVIDE SUPPORT, UPDATES, ENHANCEMENTS, OR MODIFICATIONS.",
+        ),
     ],
 )
-def test_fdlibm_s_and_ibm_s_licences_end_as_they_do(licence: tuple[str, ...]) -> None:
+def test_fdlibm_s_ibm_s_and_harfbuzz_s_licences_end_as_they_do(licence: tuple[str, ...]) -> None:
     text = "/*\n" + "".join(f" * {line}".rstrip() + "\n" for line in ("Copyright (C) 1993 Someone", "", *licence))
     text += " *\n * The original code has been modified.\n * Copyright 2016 the V8 project authors.\n */\n"
 

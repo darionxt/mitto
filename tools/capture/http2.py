@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 from hpack import Decoder, Encoder, HPACKError
 
-from tools.capture.page import Responder, Response
+from tools.capture.page import HeldAnswers, Responder, Response
 from tools.capture.wire import ParseError, Reader
 
 PREFACE = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"
@@ -213,6 +213,8 @@ class Http2Connection:
         self._block = bytearray()
         self._seen_streams: set[int] = set()
         self._unanswered: dict[int, Http2Request] = {}
+        # The answers that wait for their time, by stream.
+        self._held = HeldAnswers[tuple[int, Response]]()
         self.frames: list[Frame] = []
         self.requests: list[Http2Request] = []
         self.closed = False
@@ -239,6 +241,14 @@ class Http2Connection:
             output += self._handle(frame)
         return bytes(output)
 
+    def next_due(self) -> float | None:
+        """Return when the first held answer is due, by the clock of time.monotonic(), or None if none is held."""
+        return self._held.next_due()
+
+    def answer_due(self, now: float) -> bytes:
+        """Return the held answers that are due at `now`."""
+        return b"".join(self._answer(stream_id, response) for stream_id, response in self._held.take_due(now))
+
     def _handle(self, frame: Frame) -> bytes:
         if self._block_start is not None and frame.type != CONTINUATION:
             raise ParseError(f"frame type {frame.type} inside a header block")
@@ -264,6 +274,7 @@ class Http2Connection:
             if len(frame.payload) != _RST_STREAM_SIZE:
                 raise ParseError(f"RST_STREAM payload of {len(frame.payload)} bytes")
             self._unanswered.pop(frame.stream_id, None)
+            self._held.discard(lambda held: held[0] == frame.stream_id)
         return b""
 
     def _start_block(self, frame: Frame) -> bytes:
@@ -307,6 +318,12 @@ class Http2Connection:
         if request is None:
             return b""
         response = self._respond(request)
+        if response.hold:
+            self._held.hold(response.hold, (stream_id, response))
+            return b""
+        return self._answer(stream_id, response)
+
+    def _answer(self, stream_id: int, response: Response) -> bytes:
         output = self._serialize(stream_id, response)
         if response.close:
             # The last stream the server took, and no error. The client ends the connection when it has read this.

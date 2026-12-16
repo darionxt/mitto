@@ -1,0 +1,19 @@
+{
+  "viewport": [
+    800,
+    600
+  ],
+  "device_pixel_ratio": 2.0,
+  "color_scheme": "dark",
+  "screen": [
+    1920,
+    1080
+  ],
+  "work_area": [
+    0,
+    0,
+    1920,
+    1032
+  ],
+  "windows": "10.0.26300"
+}

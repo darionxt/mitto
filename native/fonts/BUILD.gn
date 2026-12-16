@@ -1,0 +1,80 @@
+# The fonts of the Persona's Windows machine, and text measured as Chrome on
+# Windows measures it: the numbers of each Windows version's fonts, which
+# make_font_data.py packs into a table that the program holds, the fonts that
+# Chrome takes for a style and for a character, and the widths of text in them.
+# docs/runtime.md says how close it comes. Nothing here goes into the library:
+# a Page runs in a process of its own.
+
+import("//mitto/page/embedded_data.gni")
+
+# The numbers of Windows 11's fonts as one table.
+action("windows_11_table") {
+  script = "make_font_data.py"
+  inputs = [ "data/windows_11/list.json" ]
+  outputs = [ "$target_gen_dir/windows_11.bin" ]
+  depfile = "$target_gen_dir/windows_11.bin.d"
+  args = [
+    "--depfile",
+    rebase_path(depfile, root_build_dir),
+    rebase_path("data/windows_11", root_build_dir),
+    rebase_path(outputs[0], root_build_dir),
+  ]
+}
+
+embedded_data("windows_11") {
+  input = "$target_gen_dir/windows_11.bin"
+  symbol = "mitto_fonts_windows_11"
+  deps = [ ":windows_11_table" ]
+}
+
+source_set("fonts") {
+  sources = [
+    "alternate_font_family.h",
+    "font.cc",
+    "font.h",
+    "font_cache.cc",
+    "font_cache.h",
+    "font_description.cc",
+    "font_description.h",
+    "font_face.cc",
+    "font_face.h",
+    "font_fallback_priority.h",
+    "font_fallback_win.cc",
+    "font_fallback_win.h",
+    "font_platform_data.cc",
+    "font_platform_data.h",
+    "font_table.cc",
+    "font_table.h",
+    "generic_font_family_settings.cc",
+    "generic_font_family_settings.h",
+    "han_kerning.cc",
+    "han_kerning.h",
+    "layout_locale.cc",
+    "layout_locale.h",
+    "machine_fonts.cc",
+    "machine_fonts.h",
+    "shape_result.cc",
+    "shape_result.h",
+    "simple_font_data.cc",
+    "simple_font_data.h",
+    "stand_in_shaper.cc",
+    "stand_in_shaper.h",
+  ]
+  deps = [
+    ":windows_11",
+    "//base",
+    "//third_party/icu:icuuc",
+  ]
+}
+
+# Checks the widths, the metrics, and the fonts against Chrome's own, as
+# docs/building.md says.
+executable("fonts_test") {
+  sources = [ "//mitto/test/fonts_test.cc" ]
+  deps = [
+    ":fonts",
+    "//base",
+    "//mitto/page:icu_data",
+    "//third_party/icu:icuuc",
+  ]
+}

@@ -3,7 +3,6 @@
 Tests that take the native_library fixture are skipped when this machine has no native library.
 """
 
-import itertools
 import json
 import os
 import subprocess
@@ -20,12 +19,14 @@ from mitto._native import LIBRARY_ENV_VAR, PrivateSettings
 from mitto._persona import CHROME_157_WINDOWS, WINDOWS_PERSONAS, load_persona
 from tests.parity.conftest import SAMPLE_RELEASE, ChangeBaseline
 from tools.capture import (
+    CLICK_RUNS,
     DOCUMENT_RUNS,
     HTTP1,
     HTTP2,
     HTTP3,
     KIND_PATHS,
     RUNS,
+    STYLE_RUNS,
     CaptureServer,
     RequestKind,
     Run,
@@ -134,12 +135,20 @@ def test_the_known_gaps_list_is_written_the_way_the_command_writes_it() -> None:
     assert dumps_known_gaps(loads_known_gaps(text)) == text
 
 
+# The runs of style and clicks came after the others: a release recorded before them has none of their Baselines, and
+# one recorded since has all of them.
+_LATER_RUNS = (*STYLE_RUNS, *CLICK_RUNS)
+
+
 def test_each_release_has_a_baseline_of_every_recording_case_of_every_run() -> None:
     found = {(baseline.release, baseline.case, baseline.protocol) for baseline in load_baselines(BASELINES_DIRECTORY)}
+    later = {(case.name, protocol_of(run.route)) for run in _LATER_RUNS for case in run.cases}
+    recorded_later = {release for release, case, protocol in found if (case, protocol) in later}
 
     assert found == {
         (release, case.name, protocol_of(run.route))
-        for release, run in itertools.product(WINDOWS_PERSONAS, (*RUNS, *DOCUMENT_RUNS))
+        for release in WINDOWS_PERSONAS
+        for run in (*RUNS, *DOCUMENT_RUNS, *(_LATER_RUNS if release in recorded_later else ()))
         for case in run.cases
     }
 
