@@ -2167,6 +2167,15 @@ std::u16string CssMathFunction::CssText() const {
   return u"calc(" + text + u")";
 }
 
+CssMathFunction CssMathFunction::Negated() const {
+  NodePtr root = CreateArithmeticOperationSimplified(
+      std::make_shared<CssMathNode>(*root_),
+      CreateLiteral(-1, CssUnit::kNumber), CssMathOperator::kMultiply);
+  // Only clamp()'s 'none' gives null, and no function is that alone.
+  CHECK(root);
+  return CssMathFunction(std::move(root), CssValueRange::kAll);
+}
+
 bool CssMathFunction::HasPercentage() const {
   return mitto::HasPercentage(*root_);
 }

@@ -270,6 +270,9 @@ class CssMathFunction {
   std::optional<double> GetValueIfKnown() const;
   double ComputeValueInCanonicalUnit(const CssLengthResolver& resolver) const;
 
+  // The expression times -1, simplified, which may take any value.
+  CssMathFunction Negated() const;
+
  private:
   CssMathFunction(std::shared_ptr<const CssMathNode> root, CssValueRange range);
 

@@ -125,6 +125,7 @@ def write(model: StyleModel) -> dict[str, str]:
             '"mitto/css/css_font_parsing.h"',
             '"mitto/css/css_parsing_utils.h"',
             '"mitto/css/css_property_parsers.h"',
+            '"mitto/css/css_shape_parsing.h"',
             '"mitto/css/css_shorthand_parsing.h"',
             '"mitto/css/css_text_parsing.h"',
         ),

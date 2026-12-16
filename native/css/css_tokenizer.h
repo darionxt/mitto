@@ -53,8 +53,10 @@ class CssTokenizer {
   // token there. Only `next` may have started or ended a block since then.
   CssToken Restore(const CssToken& next, size_t offset);
 
-  // Forgets the start of the block that the tokenizer is in.
-  void PopBlockStack() { block_stack_.pop_back(); }
+  // Forgets the start of the block that the tokenizer is in, if it is in one.
+  // Where a broken shape() took the end of its own block for a command, none
+  // may be left, and Blink stops the renderer.
+  void PopBlockStack();
 
   // Whether `u+` starts a range of characters, as in the unicode-range
   // descriptor alone:
