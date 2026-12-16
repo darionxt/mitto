@@ -447,21 +447,24 @@ if sys.platform == "win32":
 
         def _give_back(self) -> int:
             """Give each visible window the layout that it had before the US one, or that the one in front had if it is
-            new, and return how many did not take it.
+            new, and return how many do not have it at the end.
 
             A window of this process takes the earlier layout for the others, as one took the US layout for them. The
             window that then comes to the front again takes it too, also one that takes none when it is asked, as the
-            taskbar. The others are asked.
+            taskbar. The others are asked. Each is looked at once all have been, since one that is asked for a layout
+            can change what another has.
             """
             with _own_window() as (window, _):
                 _switch(window, self._earlier_layout, 1.0)
                 logging.info("With the earlier layout: %s", self.typing_state(window))
+            earlier = {window: self._earlier_layouts.get(window, self._earlier_layout) for window in _visible_windows()}
+            # One whose thread has gone has no layout.
+            for window, layout in earlier.items():
+                if _layout_of(window) not in (0, layout):
+                    _switch(window, layout, 1.0)
             kept = 0
-            for window in _visible_windows():
-                earlier = self._earlier_layouts.get(window, self._earlier_layout)
-                # One whose thread has gone has no layout.
-                if (layout := _layout_of(window)) in (0, earlier) or _switch(window, earlier, 1.0):
-                    continue
-                kept += 1
-                logging.info("%s has layout %08x, not %08x", _class_of(window), layout, earlier)
+            for window, layout in earlier.items():
+                if (now := _layout_of(window)) not in (0, layout):
+                    kept += 1
+                    logging.info("%s has layout %08x, not %08x", _class_of(window), now, layout)
             return kept

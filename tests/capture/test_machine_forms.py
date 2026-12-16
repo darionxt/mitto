@@ -18,7 +18,7 @@ from tools.capture.machine_forms import (
     other_fonts,
 )
 from tools.capture.normal_form import HINTS_FROM_THE_MACHINE
-from tools.capture.probe import FONTS_CHECK, RecordValue, dumps_record, read_record
+from tools.capture.probe import FONTS_CHECK, TEXT, RecordValue, dumps_record, read_record
 from tools.capture.recording import Recording, raw_form
 from tools.capture.script_delta import dumps_script_delta, script_delta
 from tools.capture.script_normal_form import (
@@ -425,9 +425,18 @@ def font_answers(**has_font: bool) -> dict[Place, RecordValue]:
     }
 
 
+def text_widths(**width: float) -> dict[Place, RecordValue]:
+    """Return the widths of one run in the family of each name, with a space for each underscore of a name."""
+    return {
+        Computed(f'{TEXT}the widths in device pixels in "{name.replace("_", " ")}"'): {"16": [value]}
+        for name, value in width.items()
+    }
+
+
 def test_a_machine_with_only_the_fonts_of_windows_passes(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     fonts = font_answers(Arial=True, Segoe_UI_Variable_Small=True, Helvetica=True, Aptos=False, Meiryo=False)
-    write_script(tmp_path, {**windows_values(), **fonts})
+    widths = text_widths(Arial=143.9375, Helvetica=143.9375)
+    write_script(tmp_path, {**windows_values(), **fonts, **widths})
 
     assert main([str(tmp_path)]) == 0
     assert "    pass  document.fonts.check() found only Windows 11's own fonts" in capsys.readouterr().out
@@ -445,6 +454,17 @@ def test_a_machine_with_other_fonts_fails_and_their_names_are_not_printed(
     assert "    FAIL  document.fonts.check() found 2 fonts that are not Windows 11's own" in printed
     assert "Aptos" not in printed
     assert "Meiryo" not in printed
+
+
+def test_a_font_of_a_name_that_windows_gives_another_family_for_is_not_its_own(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fonts = font_answers(Arial=True, Arial_Narrow=True, Helvetica=True)
+    widths = text_widths(Arial=143.9375, Arial_Narrow=118.0625, Helvetica=143.9375)
+    write_script(tmp_path, {**windows_values(), **fonts, **widths})
+
+    assert main([str(tmp_path)]) == 1
+    assert "    FAIL  document.fonts.check() found 1 fonts that are not Windows" in capsys.readouterr().out
 
 
 def test_a_record_that_says_nothing_of_fonts_is_not_held_to_them(

@@ -27,7 +27,7 @@ from typing import Any
 
 from mitto._machine import windows_time_zones
 from tools.capture.normal_form import HINTS_FROM_THE_MACHINE, MACHINE_PLACEHOLDER
-from tools.capture.probe import FONTS_CHECK, RecordValue, windows_families
+from tools.capture.probe import FONTS_CHECK, TEXT, RecordValue, windows_families
 from tools.capture.script_normal_form import (
     DATE_STRINGS,
     DATE_TIME_FORMAT,
@@ -353,8 +353,14 @@ SCRIPT_FORMS: Mapping[Place, ValueForm] = {
 """The form of each value that the Normal Form of a Script Fingerprint hides as <machine>, by its place in the probe's
 record: what Chrome on Windows can give a page there, with the Persona's en-US locale."""
 
-WINDOWS_OTHER_NAMES = frozenset({"Arial Narrow", "Courier", "Helvetica", "Times"})
-"""The names that the probe asks document.fonts.check() about which Windows 11 gives one of its own families for."""
+WINDOWS_OTHER_NAMES = {
+    "Arial Narrow": "Arial",
+    "Courier": "Courier New",
+    "Helvetica": "Arial",
+    "Times": "Times New Roman",
+}
+"""The names that the probe asks document.fonts.check() about which Windows 11 gives one of its own families for, and
+that family."""
 
 _RAW_RECORDINGS = "*.raw.json"
 
@@ -456,12 +462,19 @@ def other_fonts(record: Mapping[str, Any]) -> list[str] | None:
     own, or None for a record without its answers, such as a worker's.
 
     A program or a language's fonts feature brings them, and then changes the widths of text too (docs/runtime.md, "The
-    probe").
+    probe"). A font can also have one of the names that Windows 11 gives a family of its own for, as Office's Arial
+    Narrow has, and then text in that name is not as wide as in the family.
     """
-    answers = [value["value"] for key, value in record.get("values", {}).items() if key.startswith(FONTS_CHECK)]
+    values = record.get("values", {})
+    answers = [value["value"] for key, value in values.items() if key.startswith(FONTS_CHECK)]
     if not answers:
         return None
-    own = {*windows_families(), *WINDOWS_OTHER_NAMES}
+
+    def widths(family: str) -> object:
+        return values.get(f"{TEXT}the widths in device pixels in {json.dumps(family)}")
+
+    same = {name for name, family in WINDOWS_OTHER_NAMES.items() if widths(name) == widths(family)}
+    own = {*windows_families(), *same}
     return [name for name, (_, has_font) in answers[0].items() if has_font and name not in own]
 
 

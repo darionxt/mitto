@@ -15,6 +15,7 @@ from tools.capture import input_desktop
 
 _US = 0x04090409
 _GERMAN = 0x04070407
+_FRENCH = 0x040C040C
 _FRONT = 7
 _TASKBAR = 8
 _OWN = 9
@@ -270,6 +271,18 @@ def test_a_window_that_keeps_the_us_layout_is_an_error(desktop_on: Callable[[_Wi
         desktop.unload_us_layout()
 
     assert windows.session == [_GERMAN]
+
+
+def test_a_window_that_loses_its_earlier_layout_to_another_one_is_an_error(
+    desktop_on: Callable[[_Windows], Any],
+) -> None:
+    windows = _Windows(_GERMAN, _FRENCH)
+    windows.layouts[_TASKBAR] = _FRENCH
+    desktop = desktop_on(windows)
+    desktop.load_us_layout()
+
+    with pytest.raises(OSError, match=r"^1 of the desktop's windows did not take"):
+        desktop.unload_us_layout()
 
 
 def test_the_windows_get_their_earlier_layout_also_if_the_us_one_stays_loaded(
