@@ -20,6 +20,7 @@ __all__ = [
     "dumps_results",
     "loads_chrome_results",
     "loads_results",
+    "result_from_entry",
     "result_from_record",
 ]
 
@@ -212,6 +213,16 @@ def dumps_results(results: Iterable[RunResult]) -> str:
     return "[\n" + ",\n".join(lines) + "\n]\n" if lines else "[]\n"
 
 
+def result_from_entry(entry: dict[str, Any]) -> RunResult:
+    """Read the result of a run from what asdict() made of it.
+
+    Raises:
+        TypeError: The entry is not such a result.
+    """
+    subtests = cast(list[dict[str, Any]], entry.pop("subtests", []))
+    return RunResult(**entry, subtests=tuple(Subtest(**subtest) for subtest in subtests))
+
+
 def loads_results(text: str) -> list[RunResult]:
     """Read the results of a run.
 
@@ -222,10 +233,6 @@ def loads_results(text: str) -> list[RunResult]:
         entries = json.loads(text)
         if not isinstance(entries, list):
             raise TypeError("it is not a list")
-        results: list[RunResult] = []
-        for entry in cast(list[dict[str, Any]], entries):
-            subtests = tuple(Subtest(**subtest) for subtest in cast(list[dict[str, Any]], entry.pop("subtests", [])))
-            results.append(RunResult(**entry, subtests=subtests))
-        return results
+        return [result_from_entry(entry) for entry in cast(list[dict[str, Any]], entries)]
     except (ValueError, TypeError) as error:
         raise ResultsError(f"not the results of a run: {error}") from error

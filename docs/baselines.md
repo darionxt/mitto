@@ -413,6 +413,12 @@ Before these, on 2026-11-13, two whole sessions with the installed Chrome 157.0.
 
 Only `sec-ch-ua` and `User-Agent`, with [the values above](#what-differs-from-chrome-157), and `module_text`, which Chrome 155 refuses. Each of the three files has 89 cases, all with `User-Agent` and all but seven with `sec-ch-ua`. That is 267 fields of `User-Agent` and 246 of `sec-ch-ua` per Chrome Release, and three fewer of each for Chrome 155, whose `module_text` has neither. The seven without are the preflight and what a worker asks for: the scripts of the classic worker and the module worker, `importScripts()`, the `fetch()` of the classic worker and of the worker from a `blob:` URL, and the classic worker's `EventSource`. Everything else is the same in all three, `order` included.
 
+### Style and clicks
+
+`tests/baselines/RELEASE/style` and `tests/baselines/RELEASE/clicks` hold [the cases of style](capture.md#style) and [those of clicks](capture.md#clicks). No Chrome Release has them yet, and the sessions that first record them write here how they went. A session records them with no step of its own, after the documents: `record.ps1` takes their runs from `runs.json` as it takes the others, and the server's clicker clicks their pages as a mouse does, through the `Input` domain ([capture.md](capture.md#record-a-client)). The window that the last click opens closes itself once it has asked for the run's last path, so the script closes Chrome's one window, as after any run.
+
+[Check and commit](#check-and-commit) takes them as it takes `documents`: compare each file of `style` and `clicks` between the two sessions, search them for anything personal with the others, and copy the normal forms in the session's `style` and `clicks` directories to `tests/baselines/RELEASE/style/` and `tests/baselines/RELEASE/clicks/`. The wire's Parity Checks read them beside `cases` and `documents`, and skip each case until [a Page makes it](parity.md#what-only-a-page-makes-of-style-and-clicks).
+
 ### What differs between Chrome Releases
 
 Only `sec-ch-ua` and `User-Agent`, with [the values above](#what-differs-from-chrome-157).
@@ -527,6 +533,30 @@ So between the Chrome Releases of the Supported Window, an older Persona's `page
   - **The order of members.** `ProgressEvent`, `Lock` and `LockManager` on the global, and in prototypes `onerror` of `Worker`, both readers of `ReadableStream` and members of `ServiceWorkerRegistration`, moved as in a page. Two more moves of the same kind are on interfaces that only a worker has. `mediaCapabilities` and `permissions` of `WorkerNavigator` come first in 157, as those of `Navigator` do. Of `WorkerGlobalScope`, `isSecureContext`, `crossOriginIsolated`, `scheduler` and the operations of the `WindowOrWorkerGlobalScope` mixin but `createImageBitmap` and `fetch`, 12 members, come after `constructor` in 155 and 156 and before it in 157. The getters of the worker's global and of its `navigator` follow. [persona.md](persona.md#what-an-older-persona-cannot-turn-off) lists these two with the page's as Known Gaps of the older Personas.
 
 So in frames and workers too, an older Persona's `page_features` covers every member that differs, and what it cannot give is the order of members. The Parity Checks run the cases of a frame of the page's origin, of a `srcdoc` frame, of a frame of another site and of the worker, where these order moves are the older Personas' Known Gaps ([parity.md](parity.md#the-script-fingerprint)).
+
+## Input
+
+The [Recording Cases of input](capture.md#recording-cases-of-input) need the desktop of the Windows machine, where `SendInput` reaches Chrome as a mouse and a keyboard do, so they are recorded after a recording session, from its user data directory, which holds its seed. From the repository's root on the Windows machine, with the session's two paths, as the user who is logged in at it:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\baselines\record-input.ps1 -Out recordings\a -UserDataDir $env:USERPROFILE\mitto-chrome\a
+```
+
+For an unpacked Chrome, add `-Chrome` with its `chrome.exe`. [`tools/baselines/record-input.ps1`](../tools/baselines/record-input.ps1) starts [the driver](capture.md#the-driver) in a task on that desktop, `mitto-baselines-input` unless `-TaskName` names another, so it works over SSH too, waits for it, removes the task and prints the driver's log. It takes two to four minutes. Nothing may use the desktop meanwhile: the input goes to the window in front. Every start of Chrome has the flags of `record.ps1`'s starts at a case page, `--lang=en-US` and `--variations-override-country=us` among them, and a window of a fixed place and size, `--window-position=40,40 --window-size=1100,860`. The display's scale and the viewport that the window gives go into each Baseline, and a check's Machine claims them.
+
+For the two typing cases, the driver loads a US layout in its own process, and unloads it after the last case. The script stops with an error if it could not unload it, or if the session's layouts or the user's settings of them are not what they were before: then change nothing, and have whoever looks after the machine check them. It also stops if Windows' settings of the mouse and the keyboard are not Windows' own.
+
+Then, as for the wire:
+
+1. Record a second session's input, from the second session's directory, and compare `input/*.json` but the raw records with `git diff --no-index`. They should be identical. If they are not, find the cause, and fix the driver or hide what changes in [the Normal Form](capture.md#the-normal-form-of-input), with its reason.
+2. Search the Baselines for anything personal, as above. They hold no paths, names or addresses, and the screen's places are `<machine>`:
+
+   ```bash
+   grep -n -i -E 'NAME|[a-z]:\\|/users/|[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+:|"screen": \[|composition' $(ls recordings/a/input/*.json | grep -v '\.raw\.json$')
+   ```
+
+3. Copy `input/CASE.json` of each case of the first session, without the raw records, to `tests/baselines/RELEASE/input/`. They take about 280 KB a Chrome Release.
+4. Regenerate the known-gaps list of input on a Mac or Linux **Host**, and read its diff. See [parity.md](parity.md#the-known-gaps-list-of-input).
 
 ## The seed of 2026-11-07
 

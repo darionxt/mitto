@@ -1,6 +1,7 @@
 """The test page and the other paths the capture server answers, one for each main Request Kind."""
 
 import base64
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
@@ -35,6 +36,9 @@ class Response:
         cache_control: The value of Cache-Control.
         headers: More (name, value) pairs to send, in order, with the case HTTP/1.1 uses.
         close: Whether the connection ends with this answer, so that the client's next request needs a new one.
+        hold: How many seconds the server waits, once the whole request has come, before it answers. Other requests
+            go on meanwhile, on the same connection too, but over HTTP/1.1, where the next request on a connection
+            waits for this answer.
     """
 
     status: int
@@ -43,6 +47,33 @@ class Response:
     cache_control: str = "no-store"
     headers: tuple[tuple[str, str], ...] = ()
     close: bool = False
+    hold: float = 0.0
+
+
+class HeldAnswers[T]:
+    """The answers that one connection holds until their time comes, by the clock of time.monotonic()."""
+
+    def __init__(self) -> None:
+        self._held: list[tuple[float, T]] = []
+
+    def hold(self, seconds: float, answer: T) -> None:
+        """Hold an answer for some seconds from now."""
+        self._held.append((time.monotonic() + seconds, answer))
+        self._held.sort(key=lambda held: held[0])
+
+    def next_due(self) -> float | None:
+        """Return when the first answer is due, or None if none is held."""
+        return self._held[0][0] if self._held else None
+
+    def take_due(self, now: float) -> list[T]:
+        """Return the answers that are due at `now`, in the order they came due, and hold them no longer."""
+        due = [answer for when, answer in self._held if when <= now]
+        self._held = [(when, answer) for when, answer in self._held if when > now]
+        return due
+
+    def discard(self, abandoned: Callable[[T], bool]) -> None:
+        """Hold no longer the answers that the client abandoned."""
+        self._held = [(when, answer) for when, answer in self._held if not abandoned(answer)]
 
 
 type Responder = Callable[[RequestHead], Response]

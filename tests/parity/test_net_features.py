@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from mitto._persona import ENGINE_RELEASE_PERSONA, WINDOWS_PERSONAS
-from tools.capture import DOCUMENT_RUNS, RUNS
+from tools.capture import CLICK_RUNS, DOCUMENT_RUNS, RUNS, STYLE_RUNS
 from tools.parity import BASELINES_DIRECTORY
 
 NATIVE = Path(__file__).resolve().parents[2] / "native"
@@ -356,11 +356,13 @@ def test_a_feature_left_alone_is_not_set_too() -> None:
 
 def test_each_run_of_the_wire_lists_what_its_chrome_had_switched() -> None:
     wire_runs = {f"{run.name}.json" for run in (*RUNS, *DOCUMENT_RUNS)}
+    # The runs of style and clicks came after the others, so a release recorded before them lists none of them.
+    later_runs = {f"{run.name}.json" for run in (*STYLE_RUNS, *CLICK_RUNS)}
 
     for release, text in _baseline_texts().items():
         runs = chrome_switches(text)
 
-        assert set(runs) == wire_runs, release
+        assert set(runs) in (wire_runs, wire_runs | later_runs), release
         assert all(runs.values()), release
 
 

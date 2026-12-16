@@ -719,8 +719,10 @@ const CASES = {
     note('closed later', await until(() => w.closed));
   },
   async 'coop noopener-allow-popups'() {
-    // Kept on its first document, then cut as it goes to a page of the same policy.
+    // Kept on its first document, then cut as it goes to a page of the same policy, after its load event, which a
+    // navigation before would replace the entry of.
     const w = await kept(popup(A));
+    await until(() => w.document.readyState === 'complete');
     w.postMessage({kind: 'go', to: popup(A, '&coop=noopener-allow-popups&tell=1')}, '*');
     noteFacts('popup then', (await heard())?.facts ?? {told: 'nothing'});
     note('closed later', await until(() => w.closed));
@@ -874,6 +876,8 @@ const POPUP = async () => {
   if (query.get('set')) sessionStorage.setItem('x', query.get('set'));
   const hops = Number(query.get('hops') || 0);
   if (hops > 0) {
+    // After the load event, which a navigation before would replace the entry of.
+    await new Promise((resolve) => addEventListener('load', resolve));
     await wait(50);
     location.href = `${location.pathname}?c=${encodeURIComponent(C)}&hops=${hops - 1}&from=${location.search.length}`;
     return;

@@ -550,6 +550,40 @@ A Machine that mitto 0.2 saved lacks what only a page reads, and one that a buil
 
 [`tests/test_machine.py`](../tests/test_machine.py) checks that every value of a draw is one Chrome sends or gives a page, that each row keeps to [what goes together](#what-goes-together), and that a Machine of mitto 0.2 loads the same in another process, [`tests/release/test_write_machines.py`](../tests/release/test_write_machines.py) that the script writes the table byte for byte, and [`tests/release/test_refresh_machines.py`](../tests/release/test_refresh_machines.py) that a refresh takes the periods that [the release routine](releasing.md#7-refresh-the-table-of-machines) names, writes the time zones, and changes nothing when a source fails, with answers that the sources gave on 2026-11-08 and 2026-11-12.
 
+### The fonts
+
+What a page measures through text follows the fonts of its machine, so a Machine claims fonts too: those of the families that every installation of Windows 11 has, by [Microsoft's list of them](https://learn.microsoft.com/en-us/typography/fonts/windows_11_font_list), which [`tools/fonts/cases.py`](../tools/fonts/cases.py) names in `CLAIMED_FAMILIES`. It claims no family that Windows only adds later, with a language's fonts feature or the optional Pan-European fonts, and none that another program brings, such as Office's Aptos. Whatever else a Windows machine that the numbers come from has, its other fonts are not read.
+
+Windows' fonts cannot ship with mitto, and no file of one does. A Page measures text from numbers instead, in mitto's own format, which [`tools/fonts`](../tools/fonts) takes from the fonts, GDI and DirectWrite of a Windows machine, and from Chrome on it, in [the release routine](releasing.md#the-fonts-numbers). Only names, versions, hashes and numbers leave that machine: never a font's outlines, its hints or any table's bytes. [`native/fonts`](../native/fonts) finds fonts and measures text with them ([runtime.md](runtime.md#fonts-and-text)). No page asks it yet: M9's next changes have layout, canvas and `document.fonts` do so, and put the numbers into the Page program.
+
+[`native/fonts/data/windows_11`](../native/fonts/data/windows_11) holds them as text, one row of numbers to a line, so that a change to a font reads as one:
+
+| File | What it holds |
+| --- | --- |
+| `list.json` | The version of Windows and of Chrome that the numbers come from, and each font file by its name, size and SHA-256, with its faces |
+| `faces/*.json` | A face, or a variable face at the coordinates of one of its named instances |
+| `strikes.json` | The widths that GDI gives at whole sizes, for the few faces with bitmap strikes that Chrome measures that way, and the characters that a made-up bold leaves as wide as they are |
+| `emoji.json` | The width of each of Unicode's emoji sequences in Segoe UI Emoji that its glyphs alone do not give |
+| `families.json` | The families as DirectWrite groups the faces, with the weight, width and style of each font in them. Beside the faces' own fonts those are the bold and slanted ones that DirectWrite makes up. It has the fonts of Windows' own files alone, and none that an app adds to one of those families |
+| `fallback.json` | The face that draws a character which the page's own font has not, where Chrome asks DirectWrite for one |
+
+A face holds:
+
+- **Its names**: its family, style, full and PostScript names, and its typographic family and style, which are the name IDs 1, 2, 4, 6, 16 and 17, in English. A variable face also holds the names of its named instances and of the axes and values that its `STAT` table describes. CSS finds a font by these names. The script refuses every other name, such as a copyright or a licence, and any name that looks like one. Of its names in other languages a face has the IDs 1, 4, 6 and 16, since CSS finds a family by any of them, and `local()` a font: every one that the font has, all alike and without its language. The script stops unless Chrome found the same font by each of them as by the English one.
+- **Its revision**, from its `head` table.
+- **Its metrics**: the numbers of its `head`, `hhea`, `OS/2` and `post` tables that a line's height, an underline or a font-relative unit come from. Nine old faces have no x-height or cap height in their tables. DirectWrite works those out from the glyphs, so the numbers have them from Chrome's `1ex` and `1cap`, which come out as whole units of the font.
+- **Whether it has bitmap strikes**, since Skia then keeps the bold or slanted font that DirectWrite makes up of it.
+- **Its advances**, in the font's units, by character, which characters are marks, and the advance of the glyph that stands for a character that it lacks. A glyph that no character has, such as a ligature's, is numbered from 0x110000 on.
+- **Its kerning**, as classes of first and second glyphs with a value for each two, by script and in the font's order of lookups.
+- **Its ligatures and single substitutions**, by the glyphs' numbers.
+- **Its advances in vertical text**, and for full-width punctuation where its ink is and how much narrower its half-width form is, as Blink trims it.
+
+[`tools/fonts/write.py`](../tools/fonts/write.py) writes the files, and takes over only what it names, so something new in what a Windows machine gives stays out until a change lets it in. [`native/fonts/make_font_data.py`](../native/fonts/make_font_data.py) packs a folder of them into the table that a Page reads ([building.md](building.md#the-fonts-numbers)).
+
+**Fallback** comes from two places. For most characters Chrome's own lists say which font to take, by the character's emoji kind, its block or its script. [`tools/fonts/chrome_fallback.py`](../tools/fonts/chrome_fallback.py) reads those lists from Chromium's source and follows Blink's rule, and the numbers hold none of it. For the other characters Chrome asks DirectWrite, and `fallback.json` holds what Chrome on Windows 11 then took. The rule was checked against Chrome 157 on Windows 11 at over 18,000 characters, and agreed at each. The script stops when they differ, so that a change in Chrome cannot pass unseen. Both are for a page in English or in no particular language. Han and Hangul are only sampled, but for the compatibility ideographs, such as U+F900, of which the lists leave many to DirectWrite. 87 of those have no answer in the numbers.
+
+**How close the numbers come** was checked against the widths that Chrome 157.0.8103.39 gives a page on Windows 11, at the scales 1, 1.25, 1.5 and 2, for the texts and sizes in `tools/fonts/cases.py` that need no shaping beyond the numbers' own. Of 66,096 runs, 65,552 come out exact. The 544 others are in three families, whose glyphs change with their neighbours by rules that the numbers do not hold: Segoe Script with 408, Gabriola with 68 and Mongolian Baiti with 68. Emoji and text in scripts that need shaping, such as Arabic, Thai and Devanagari, are checked once the Runtime shapes them. Of the text that a family has no glyphs for, and that Chrome takes from another font, only a part is in the count.
+
 ### Where it lives
 
 [ADR-0007](adr/0007-a-machine-of-its-own-per-session.md) gives each Session a machine of its own, apart from its Persona, which stays one for each Chrome Release:
@@ -607,6 +641,7 @@ The **Runtime** reads the same machine, or a page could tell that its scripts an
 | The times of `requestAnimationFrame()`'s callbacks | The refresh rate | Frames a period apart, which Chrome works out from it, [as runtime.md says](runtime.md#animation-frames) |
 | `Date`, and `Intl`'s time zone | The time zone | As the Machine holds it |
 | `Intl`'s locale | The Persona's locale | The first language of the Persona's `Accept-Language` |
+| The size of text, and which fonts there are | [The fonts](#the-fonts) that every Windows 11 has | Nothing yet, until M9 |
 | The GPU through WebGL | Nothing yet, until M10 | |
 
 A Page gets these values, the network's too, in [its start message](runtime.md#the-messages), and its `navigator`, `screen` and window give them ([runtime.md](runtime.md#the-window)). `matchMedia()` reads them too ([runtime.md](runtime.md#media-queries)). [The Normal Form of a Script Fingerprint](capture.md#the-normal-form-of-a-script-fingerprint) hides each value of the machine as `<machine>`, with a check of its form in real Chrome's recordings and in what a Machine gives, as on the wire, and [its Parity Checks](parity.md#the-machines-values) hold each such value of a Page to the Page's Machine.
