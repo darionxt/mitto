@@ -2280,6 +2280,7 @@
 "date_components.h":[["62026297","Copyright (C) 2009 Google Inc. All rights reserved."]],
 "date_time_format.cc":[["c35b3934","Copyright (C) 2012 Google Inc. All rights reserved."]],
 "date_time_format.h":[["c35b3934","Copyright (C) 2012 Google Inc. All rights reserved."]],
+"emoji_segmentation_category.h":[["0a940c1a","Copyright 2019 The Chromium Authors"]],
 "han_kerning_char_type.h":[["0a940c1a","Copyright 2023 The Chromium Authors"]],
 "layout_locale.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
 "layout_locale.h":[["0a940c1a","Copyright 2016 The Chromium Authors"]],

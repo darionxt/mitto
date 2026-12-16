@@ -6,6 +6,8 @@ one it does: a new Engine Release that changes them stops the build until someon
 the Runtime and updates KNOWN_PARAMETERS, and the writers that it concerns.
 """
 
+# Upstream: third_party/blink/renderer/build/scripts/core/css/make_css_value_keywords.py
+
 import dataclasses
 import importlib
 from collections.abc import Iterable, Mapping
