@@ -20,6 +20,7 @@ from style_generator.model import (
     StyleModel,
     ValueKeyword,
     check_names,
+    keyword_mode,
 )
 
 CSS = Path(__file__).resolve().parents[1] / "native" / "css"
@@ -113,7 +114,7 @@ def _model(
         computed_style=SimpleNamespace(_root_group=root),
         value_keywords=(
             ValueKeyword("inherit", None, "kInherit"),
-            ValueKeyword("-internal-auto-base", None, "kInternalAutoBase"),
+            ValueKeyword("-internal-auto-base", "UASheet", "kInternalAutoBase"),
             ValueKeyword("-webkit-text", "QuirksOrUASheet", "kWebkitText"),
         ),
         at_rule_descriptors=at_rule_descriptors,
@@ -156,7 +157,8 @@ def test_a_field_without_flags_of_inheritance_is_listed_with_its_template_alone(
 
 
 def test_the_listing_has_its_sections_in_order() -> None:
-    text = listing.write(_model())["css_properties_listing.txt"]
+    model = _model(at_rule_descriptors=(AtRuleDescriptor("font-stretch", "font-width"), AtRuleDescriptor("src", "")))
+    text = listing.write(model)["css_properties_listing.txt"]
 
     assert text == (
         "# Properties and aliases, in the order of their IDs\n"
@@ -172,20 +174,35 @@ def test_the_listing_has_its_sections_in_order() -> None:
         "/box margin_top: external\n"
         "# Value keywords, in the order of their IDs\n"
         "inherit\n"
-        "-internal-auto-base\n"
+        "-internal-auto-base: UASheet\n"
         "-webkit-text: QuirksOrUASheet\n"
         "# Descriptors of at-rules\n"
+        "font-stretch\n"
+        "font-width: alias of font-stretch\n"
+        "src\n"
         "# Media features\n"
         "width\n"
     )
 
 
-def test_the_names_of_at_rule_descriptors_are_listed() -> None:
-    model = _model(at_rule_descriptors=(AtRuleDescriptor("src", ""), AtRuleDescriptor("font-stretch", "font-width")))
+@pytest.mark.parametrize(
+    ("name", "written", "mode"),
+    [
+        ("inherit", None, None),
+        ("-internal-auto-base", None, "UASheet"),
+        ("-webkit-activelink", "QuirksOrUASheet", "QuirksOrUASheet"),
+    ],
+)
+def test_only_the_user_agent_sheets_may_use_an_internal_keyword(
+    name: str, written: str | None, mode: str | None
+) -> None:
+    assert keyword_mode(name, written) == mode
 
-    text = listing.write(model)["css_properties_listing.txt"]
 
-    assert "# Descriptors of at-rules\nsrc\nfont-stretch: also font-width\n# Media features\n" in text
+@pytest.mark.parametrize(("name", "written"), [("-internal-auto-base", "QuirksOrUASheet"), ("inherit", "UASheet")])
+def test_a_keywords_mode_that_blinks_script_refuses_is_refused(name: str, written: str) -> None:
+    with pytest.raises(UnhandledError, match=name):
+        keyword_mode(name, written)
 
 
 def test_a_descriptor_goes_by_each_of_its_names_and_the_id_of_its_property() -> None:
@@ -379,7 +396,7 @@ def test_the_value_keywords_keep_their_order_and_are_looked_up_by_name() -> None
     files = _keywords(
         ValueKeyword("inherit", None, "kInherit"),
         ValueKeyword("ActiveText", "", "kActivetext"),
-        ValueKeyword("-internal-x", None, "kInternalX"),
+        ValueKeyword("-internal-x", "UASheet", "kInternalX"),
         ValueKeyword("-webkit-text", "QuirksOrUASheet", "kWebkitText"),
     )
 
@@ -404,7 +421,6 @@ def test_the_value_keywords_keep_their_order_and_are_looked_up_by_name() -> None
     ("keywords", "message"),
     [
         ((ValueKeyword("x", "Other", "kX"),), "does not handle the mode Other"),
-        ((ValueKeyword("-internal-x", "QuirksOrUASheet", "kInternalX"),), "an internal keyword has the mode"),
         ((ValueKeyword("a", None, "kA"), ValueKeyword("A", None, "kA2")), "two keywords have this name"),
     ],
 )

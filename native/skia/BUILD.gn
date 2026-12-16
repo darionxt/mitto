@@ -31,7 +31,6 @@ source_set("path") {
     "//third_party/skia/include/core/SkPathBuilder.h",
     "//third_party/skia/include/core/SkPathMeasure.h",
     "//third_party/skia/include/core/SkPathTypes.h",
-    "//third_party/skia/include/core/SkPathUtils.h",
     "//third_party/skia/include/core/SkPoint.h",
     "//third_party/skia/include/core/SkRRect.h",
     "//third_party/skia/include/core/SkRect.h",
@@ -67,7 +66,6 @@ source_set("path") {
     "//third_party/skia/src/core/SkPathPriv.cpp",
     "//third_party/skia/src/core/SkPathRaw.cpp",
     "//third_party/skia/src/core/SkPathRawShapes.cpp",
-    "//third_party/skia/src/core/SkPathUtils.cpp",
     "//third_party/skia/src/core/SkPoint.cpp",
     "//third_party/skia/src/core/SkQuads.cpp",
     "//third_party/skia/src/core/SkRRect.cpp",
@@ -79,6 +77,7 @@ source_set("path") {
     "//third_party/skia/src/core/SkStrokerPriv.cpp",
     "//third_party/skia/src/core/SkTDArray.cpp",
     "//third_party/skia/src/core/SkUtils.cpp",
+    "sk_path_support.cc",
   ]
   public_configs = [ ":path_config" ]
   configs -= [ "//build/config/compiler:chromium_code" ]

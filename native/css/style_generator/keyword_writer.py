@@ -18,25 +18,11 @@ __all__ = ["OUTPUTS", "write"]
 
 OUTPUTS: tuple[str, ...] = ("css_value_id.h", "css_value_id.cc")
 
-_INTERNAL_PREFIX = "-internal-"
-
 # The modes of css_value_keywords.json5, and the test of css_parser_mode.h that each one stands for.
 _MODES = {
     "UASheet": "IsUaSheetBehavior(mode)",
     "QuirksOrUASheet": "IsUaSheetBehavior(mode) || IsQuirksModeBehavior(mode)",
 }
-
-
-def _mode(keyword: ValueKeyword) -> str | None:
-    """The mode of a keyword, where an internal one is the user agent sheets' alone, as Blink's writer has it."""
-    internal = keyword.name.startswith(_INTERNAL_PREFIX)
-    if internal and keyword.mode:
-        raise UnhandledError(f"value keyword {keyword.name}: an internal keyword has the mode {keyword.mode}")
-    if internal:
-        return "UASheet"
-    if keyword.mode == "UASheet" or keyword.mode not in (None, "", *_MODES):
-        raise UnhandledError(f"value keyword {keyword.name}: the generator does not handle the mode {keyword.mode}")
-    return keyword.mode or None
 
 
 def _header(keywords: tuple[ValueKeyword, ...]) -> str:
@@ -65,6 +51,9 @@ def _header(keywords: tuple[ValueKeyword, ...]) -> str:
 
 
 def _source(keywords: tuple[ValueKeyword, ...]) -> str:
+    for keyword in keywords:
+        if keyword.mode and keyword.mode not in _MODES:
+            raise UnhandledError(f"value keyword {keyword.name}: the generator does not handle the mode {keyword.mode}")
     lowered = sorted((keyword.name.lower(), keyword.enum_key) for keyword in keywords)
     for (name, _), (following, _) in pairwise(lowered):
         if name == following:
@@ -106,7 +95,7 @@ def _source(keywords: tuple[ValueKeyword, ...]) -> str:
         "  switch (id) {",
     ]
     for mode, test in _MODES.items():
-        if of_mode := [keyword for keyword in keywords if _mode(keyword) == mode]:
+        if of_mode := [keyword for keyword in keywords if keyword.mode == mode]:
             body += [f"    case CssValueId::{keyword.enum_key}:" for keyword in of_mode]
             body.append(f"      return {test};")
     body += ["    default:", "      return true;", "  }", "}"]
