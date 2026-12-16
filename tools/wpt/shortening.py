@@ -3,8 +3,8 @@
 M9's parts hold thousands of subtests that need style and layout, and a line for each would make the list too big to
 read in a diff or to merge. So a test that a Page passes nothing of, or that differs from Chrome in more than
 MOST_LISTED subtests, has one line: both sides' counts, how many subtests differ, and a digest of which. A test whose
-differences have several owners keeps a line for each, since a line has one owner, and so do M8's tests, whose list was
-this size before M9's.
+differences have several owners keeps a line for each, since a line has one owner, and so do one that ran another number
+of subtests in each recording of Chrome, and M8's tests, whose list was this size before M9's.
 """
 
 import hashlib
@@ -38,6 +38,9 @@ def shortened(chrome: Sequence[ChromeResult], result: RunResult, found: Iterable
     if len(found) < 2 or not result.reported or milestone_of(result.test) != "M9":
         return None
     if len({owner_of(difference) for difference in found}) > 1:
+        return None
+    # A Page may run as many as either recording of Chrome did, so its count could vary while nothing differs.
+    if len({recorded.subtests for recorded in chrome}) > 1:
         return None
     varying = _varying(chrome)
     passing = sum(1 for subtest in result.subtests if subtest.status == PASS and subtest.name not in varying)

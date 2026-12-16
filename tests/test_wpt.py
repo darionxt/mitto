@@ -1612,6 +1612,16 @@ def test_a_subtest_that_varies_in_chrome_changes_nothing_in_the_one_line_of_its_
     assert (line.mitto, line.differing) == ("OK, 0 of 31 subtests pass", 30)
 
 
+def test_a_test_whose_number_of_subtests_varies_in_chrome_keeps_a_line_for_each_difference() -> None:
+    names = [subtest.name for subtest in of_grid(1, 30).subtests]
+    recorded = [ChromeResult.of(RunResult(GRID, "OK", None, passing(*names, *more))) for more in ((), ("one more",))]
+    runs = [[of_grid(1, 30)], [RunResult(GRID, "OK", None, (*passing("one more"), *of_grid(1, 30).subtests))]]
+
+    written, _ = list_differences(runs, {GRID: recorded}, [])
+
+    assert {(d.subtest, d.mitto) for d in written} == {(f"fails {number}", "FAIL: no") for number in range(30)}
+
+
 def test_subtests_that_a_page_did_not_run_count_toward_the_one_line() -> None:
     result, recorded = of_grid(1, 1), grid_in_chrome(1, 40)[GRID]
 

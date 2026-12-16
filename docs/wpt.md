@@ -93,6 +93,7 @@ M9's tests ask for style and layout, so a Page that has neither fails them in bu
 These keep a line for each difference, however many there are:
 
 - a test whose differences have several owners, since a line has one;
+- a test that ran another number of subtests in each of Chrome's two recordings, since a Page may run either;
 - a test of M8's directories, whose list was of a size to read before M9's tests came.
 
 A run holds such a test to its one line. When that changes, the run prints the test's counts and digest in the list and now, and the first 10 differences there are now, since a digest does not say which subtests it stands for. This writes every one of them into the list from the results of that run, to read in the diff and then drop:
