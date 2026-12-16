@@ -641,15 +641,24 @@ def test_the_script_writes_the_table(tmp_path: Path, monkeypatch: pytest.MonkeyP
         assert (DATA / version / "list.json").as_posix() in depfile.read_text(encoding="utf-8")
 
 
-def test_a_face_that_two_windows_have_alike_is_in_the_table_once() -> None:
-    """The data has it for each Windows, as either may get another file, and the table shares what its numbers point to."""
-    data = [_data(version) for version in VERSIONS]
-    faces = [dict(zip(_data(version).faces, _reader(version).faces(), strict=True)) for version in VERSIONS]
-    alike = [key for key, numbers in data[0].faces.items() if numbers == data[1].faces.get(key)]
+def test_what_two_windows_have_alike_is_in_the_table_once() -> None:
+    """Their folders are each whole, as either may get another file."""
+    data, other = _data(VERSIONS[0]), make_font_data.Data(DATA / VERSIONS[0])
+    # Another Windows has the same face at another place.
+    other.faces = {
+        key: numbers
+        for entry in reversed(data.list["files"])
+        for base in entry["faces"]
+        for key, numbers in data.faces.items()
+        if key == base or key.startswith(f"{base}-i")
+    }
+    other.place = {key: place for place, key in enumerate(other.faces)}
 
-    assert alike
-    for key in alike:
-        first, second = (of_version[key] for of_version in faces)
-        # Where the face and its instances stand among the version's, and the widths that were measured on each Windows.
-        own = {"of_face", "variation", "strikes"}
-        assert {name for name in first if first[name] != second[name]} <= own, key
+    table = make_font_data.pack([data, other])
+
+    ours, others = (dict(zip(of.faces, Reader(table, at).faces(), strict=True)) for at, of in enumerate((data, other)))
+    assert ours.keys() == others.keys()
+    assert list(ours) != list(others)
+    for key, found in ours.items():
+        # These say where a face and its instances stand.
+        assert {name for name in found if found[name] != others[key][name]} <= {"of_face", "variation"}, key
