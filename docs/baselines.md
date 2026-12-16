@@ -176,6 +176,8 @@ Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ Comma
 Get-Content "$env:USERPROFILE\mitto\record-a.log"
 ```
 
+Log in seldom while a session records, about every five minutes. Windows' SSH server now and then resets every login for 4 to 15 minutes, above all after many short ones within a few minutes. The recording goes on meanwhile, so wait, and change nothing on the machine.
+
 It takes a little under three minutes, and ends with `Done:` or with an error. Windows of Chrome open and close on the desktop meanwhile. If a case page fails, the reason is in `server-errors.log` in the output directory. A line there that ends in `bytes that did not wait for an answer to CONNECT` is no failure: during the starts through the proxy, Chrome's component updater sends its `POST` to `update.googleapis.com` over plain HTTP through the proxy, and the proxy drops it.
 
 ### What it does
@@ -207,11 +209,11 @@ With `-NoDebuggingPort`, no recording start has a port, and the script checks th
 
 ## Check and commit
 
-1. Record a second session, with new paths, and compare the normal forms where you have Git, such as with `git diff --no-index recordings/a/http1.json recordings/b/http1.json` and the same for each file in `cases` and `documents` and each `.json` in `script` but the raw records. They should be identical. If they are not, find the cause and write it under the Chrome Release below. `chrome.txt` will differ, as Chrome 157 shows below.
+1. Record a second session, with new paths, and compare the normal forms where you have Git, such as with `git diff --no-index recordings/a/http1.json recordings/b/http1.json` and the same for each file in `cases`, `documents`, `style` and `clicks` and each `.json` in `script` but the raw records. They should be identical. If they are not, find the cause and write it under the Chrome Release below. `chrome.txt` will differ, as Chrome 157 shows below.
 2. Check that the files hold nothing personal. A normal form has placeholders for the host and no paths. `chrome.txt` has no paths, and the script leaves the page's command line and profile path out. Search both for the machine's name, the user's name and anything like a path or an address, in place of `NAME` here:
 
    ```bash
-   grep -n -i -E 'NAME|[a-z]:\\|/users/|[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+:' recordings/a/http?.json recordings/a/cases/{http?,plain_http,proxy_http?,client_hints_*}.json recordings/a/documents/http?.json recordings/a/script/{page,same_origin_frame,srcdoc_frame,cross_site_frame,worker}.json recordings/a/chrome.txt
+   grep -n -i -E 'NAME|[a-z]:\\|/users/|[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+:' recordings/a/http?.json recordings/a/cases/{http?,plain_http,proxy_http?,client_hints_*}.json recordings/a/{documents,style,clicks}/http?.json recordings/a/script/{page,same_origin_frame,srcdoc_frame,cross_site_frame,worker}.json recordings/a/chrome.txt
    ```
 
 3. On the Windows machine, check that each value the normal form hides as `<machine>` has [the form a Session's has](capture.md#the-form-of-a-hidden-value), on the wire and in [the Script Fingerprint](capture.md#the-form-of-a-hidden-value-of-a-script-fingerprint), that none of this machine's values shows in the Script Fingerprint's Normal Form, and that the machine has [no fonts but Windows 11's own](runtime.md#the-probe). Each directory should say `pass`. It prints no value, but the raw recordings it reads hold this machine's own, so they stay on it:
@@ -220,7 +222,7 @@ With `-NoDebuggingPort`, no recording start has a port, and the script checks th
    uv run python -m tools.capture.machine_forms recordings\a recordings\b
    ```
 
-4. Copy `http1.json`, `http2.json`, `http3.json` and `chrome.txt` of the first session to `tests/baselines/RELEASE/`, the normal forms in its `cases` directory to `tests/baselines/RELEASE/cases/`, those in its `documents` directory to `tests/baselines/RELEASE/documents/`, and `script/page.json` with the later cases' files, `same_origin_frame.json`, `srcdoc_frame.json`, `cross_site_frame.json` and `worker.json`, to `tests/baselines/RELEASE/script/`. The wire's Parity Checks do not look in the last two. A later case's file keeps what differs from that session's `page.json`, so the two go together. Leave out `runs.json`, the raw recordings and the logs, which are not Baselines.
+4. Copy `http1.json`, `http2.json`, `http3.json` and `chrome.txt` of the first session to `tests/baselines/RELEASE/`, the normal forms in its `cases` directory to `tests/baselines/RELEASE/cases/`, those in its `documents`, `style` and `clicks` directories to the directories of those names in `tests/baselines/RELEASE/`, and `script/page.json` with the later cases' files, `same_origin_frame.json`, `srcdoc_frame.json`, `cross_site_frame.json` and `worker.json`, to `tests/baselines/RELEASE/script/`. The wire's Parity Checks do not look in the last one. A later case's file keeps what differs from that session's `page.json`, so the two go together. Leave out `runs.json`, the raw recordings and the logs, which are not Baselines.
 5. Write the Persona's file again, because `sec-ch-ua-full-version` and `sec-ch-ua-full-version-list` name the build. See [persona.md](persona.md#write-one).
 6. Regenerate the known-gaps list on a Mac or Linux **Host**, and read its diff. See [parity.md](parity.md#the-known-gaps-list).
 
@@ -253,9 +255,11 @@ The field trials of the first five do differ, with no effect on the normal form:
 | `HttpCacheZstdCompression`, `PervasiveSharedDictionaries`, `PrioritizeMainFrameNavigationNetworkResponse`, `PrioritizeResizeTaskRunnerOnStartupStudy`, `PrivateAiCloudflareProxy`, `ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite`, `VariationsFeatureAccessLogging` | User data directories | Permanent consistency: a new directory is a new client |
 | `OptimisticDnsForTcp`, `ReduceMojoURLLoaderFactoryCloning` | Any two starts of Chrome | Session consistency: Chrome draws them at each start, which is why `chrome.txt` has one list per protocol |
 
-One field trial does reach the normal form: `IncreaseAmplificationFactor`, with the feature `TryQuicByDefault`. It takes 3 of the 100 slots of a layer, so about 3% of user data directories have it, and then each start of Chrome draws one of three groups. Those set `google_connection_options` to `["8AFF", "ORIG"]`, `["5AFF", "ORIG"]` or the usual `["ORIG"]`. One directory of the 13 here had it, and its HTTP/3 start drew `8AFF`.
+One field trial does reach the normal form: `IncreaseAmplificationFactor`, with the feature `TryQuicByDefault`. In the seeds of these sessions it took 3 of the 100 slots of a layer, so about 3% of user data directories had it, and then each start of Chrome drew one of three groups. Those set `google_connection_options` to `["8AFF", "ORIG"]`, `["5AFF", "ORIG"]` or the usual `["ORIG"]`. One directory of the 13 here had it, and its HTTP/3 start drew `8AFF`.
 
-A Baseline holds what most installations send. So if a session's HTTP/3 normal form has such an option, and `chrome.txt` shows that group under that file, record another session and leave that one out. The study applies from 146.0.7680.71, so this goes for Chrome 155 and 156 too.
+In the seed of 2026-12-16, whose serial number names `20261216-010032.379000`, it takes 60 of the 100 slots, in all three Chrome Releases. So 60% of new user data directories have it, and each start from one of them draws one of two groups, half and half: `EnabledWithIncreasedAmplificationFactor5_20261215_STABLE_30`, which sends `["5AFF", "ORIG"]`, and `Control_20261215_STABLE_30`, which sends the usual `["ORIG"]`. So 30% of starts send `5AFF`, and 70%, those of the control group among them, send the usual option.
+
+A Baseline holds what most installations send. So if a session's HTTP/3 normal form has such an option, and `chrome.txt` shows that group under that file, record another session and leave that one out. Leave it out too if `chrome.txt` shows either group under any file: its next start can draw the other one. With the seed of 2026-12-16, that makes two or three sessions for each that counts. The study applies from 146.0.7680.71, and in that seed from 150.0.0.0, so this goes for Chrome 155 and 156 too.
 
 Another reaches the wire where no normal form can show it. `IncreaseHttp3Usage`, with the feature `ConfigureQuicHints`, is in every `chrome.txt` here, and it tells Chrome that `google.com` and `www.google.com` speak QUIC before either has sent an Alt-Svc. The capture server is neither of them, so [`native/network_session_configurator.cc`](../native/network_session_configurator.cc) states this by hand.
 
@@ -319,7 +323,7 @@ These apply to the older Chrome Releases and never appeared in the 10 sessions o
 
 `IncreaseHttp3Usage` is the same in all three: the group `EnabledWithConfigureMinimalQuicHints`, with `quic_hints` naming `google.com` and `www.google.com` on port 443, under each protocol in each `chrome.txt`. So [the hints](#chrome-157) that [`native/network_session_configurator.cc`](../native/network_session_configurator.cc) states hold for Chrome 155 and 156 as well.
 
-Five directories are few for a field trial as rare as `IncreaseAmplificationFactor`, so another rare one could still be there. The check on each session's HTTP/3 normal form stays.
+Five directories are few for a field trial as rare as `IncreaseAmplificationFactor` was then, so another rare one could still be there. The check on each session's HTTP/3 normal form stays.
 
 ## The Recording Cases
 
@@ -415,9 +419,9 @@ Only `sec-ch-ua` and `User-Agent`, with [the values above](#what-differs-from-ch
 
 ### Style and clicks
 
-`tests/baselines/RELEASE/style` and `tests/baselines/RELEASE/clicks` hold [the cases of style](capture.md#style) and [those of clicks](capture.md#clicks). No Chrome Release has them yet, and the sessions that first record them write here how they went. A session records them with no step of its own, after the documents: `record.ps1` takes their runs from `runs.json` as it takes the others, and the server's clicker clicks their pages as a mouse does, through the `Input` domain ([capture.md](capture.md#record-a-client)). The window that the last click opens closes itself once it has asked for the run's last path, so the script closes Chrome's one window, as after any run.
+`tests/baselines/RELEASE/style` and `tests/baselines/RELEASE/clicks` hold [the cases of style](capture.md#style) and [those of clicks](capture.md#clicks). A session records them with no step of its own, after the documents: `record.ps1` takes their runs from `runs.json` as it takes the others, and the server's clicker clicks their pages as a mouse does, through the `Input` domain ([capture.md](capture.md#record-a-client)). The window that the last click opens closes itself once it has asked for the run's last path, so the script closes Chrome's one window, as after any run.
 
-[Check and commit](#check-and-commit) takes them as it takes `documents`: compare each file of `style` and `clicks` between the two sessions, search them for anything personal with the others, and copy the normal forms in the session's `style` and `clicks` directories to `tests/baselines/RELEASE/style/` and `tests/baselines/RELEASE/clicks/`. The wire's Parity Checks read them beside `cases` and `documents`, and skip each case until [a Page makes it](parity.md#what-only-a-page-makes-of-style-and-clicks).
+They come from [the sessions of 2026-12-16](#the-sessions-of-2026-12-16): 18 cases of style and three of clicks in each file, the same in both sessions of each Chrome Release, and in all three Chrome Releases but for `User-Agent` and `sec-ch-ua`. The wire's Parity Checks read them beside `cases` and `documents`, and skip each case until [a Page makes it](parity.md#what-only-a-page-makes-of-style-and-clicks).
 
 ### What differs between Chrome Releases
 
@@ -485,9 +489,16 @@ On 2026-12-11, two more whole sessions of each Chrome Release through `record.ps
 - **`chrome.txt`.** It is the first session's for Chrome 155 and 157, and the third's for 156. The first two sessions of Chrome 156 each drew groups that few installations have: `Holdback_20261016` of `BackForwardCacheCCNSIgnoreUnchangedCookies`, 5%, and `Control_20261105` of `NetworkQualityEstimatorAsyncNotifyHeadersReceived`, 10%, in the first, and that `Control_20261105`, `Enabled_20261016` of the first study, 5%, and the field trial that reaches the wire in the second. The third and fourth drew the groups of most installations, and the same 21 normal forms as the first. The network part moved since 2026-11-12, with no normal form affected. Every installation now has `OptimisticDnsForTcp`, with `AdjustIPv6FallbackTime`, `EnableIntermediateDnsResults` and `IPv6FallbackBasedOnRTT`, `AdjustPreconnectRetryInterval`, `PervasiveSharedDictionaries` and `ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite`, and Chrome 155 and 156 `HttpCacheZstdCompression`, whose filter ends before 157.0.8103.39, which has it on by default. `SpeedUpClearSiteDataCacheDeletion`, from 156.0.8078.12, now splits user data directories half and half between `Enabled_20261209`, which turns `LogicalClearHttpCache` on, and `Control_20261209`, which turns it off. The `chrome.txt` of Chrome 156 and 157 drew `Enabled_20261209`, as [`native/feature_list.cc`](../native/feature_list.cc) had it then, and no Parity Check sees that feature, which is about what the HTTP cache does on `Clear-Site-Data`. A Session now leaves it off ([the features of `//net`](#the-features-of-net)).
 - **The Persona data.** `uv run python -m tools.release page-features`, run that day with the same seed, gave Chrome 155 and 156 the lists they had, and Chrome 157 `GlobalPrivacyControlApi` on and `FencedFrames` and `FencedFramesAPIChanges` off, `FencedFrames` through `ResolveInvalidConfigurations()` ([persona.md](persona.md#chrome-155-156-and-157)).
 
+On 2026-12-16, [two more whole sessions of each Chrome Release](#the-sessions-of-2026-12-16) recorded them again, with [the probe's fourth step](runtime.md#the-probe), style and text, so each file is in format 2 now:
+
+- **What was there before.** Without the fourth step's values and the format's number, each of the five files of each Chrome Release came out as the Baseline before.
+- **The fourth step.** It adds 180 values to `page.json`, the same in both sessions of each Chrome Release. The file is 1,422,742 bytes for Chrome 155, 1,423,145 for 156 and 1,427,077 for 157 now. A frame's file keeps its size, as its style and text are the top-level page's, and the worker's, which has neither, names those values as what the page has and it lacks.
+- **The display's scale.** On the same day, Chrome 157.0.8103.39 on the same machine gave one Normal Form of the page, byte for byte, with `--force-device-scale-factor` at 1, 1.25, 1.5, 1.75 and 2, headless and without the seed, the widths in Segoe UI Variable Small among them.
+- **The check of hidden values.** [It](capture.md#the-form-of-a-hidden-value-of-a-script-fingerprint) passed for all six, the check of the machine's fonts included.
+
 ### What differs from Chrome 157 in a page
 
-Chrome 157's Normal Form has 2,144 objects, and those of Chrome 155 and 156 have 2,142 each. They differ in four ways. Everything else is the same in all three: every other value of the probe's third step, the checks and their messages but for their order, the permission states, the permissions policy's lists, `Intl`, the media text of each feature of `matchMedia()`, `window.chrome` and `console.memory`. None of the three has what the seed turns off: Protected Audience, `attributionSrc`, `setAttributionReporting()` and `browsingTopics()`.
+Chrome 157's Normal Form has 2,144 objects, and those of Chrome 155 and 156 have 2,142 each. They differ in five ways. Everything else is the same in all three: every other value of the probe's third and fourth steps, every width of text and what `document.fonts.check()` says among them, the checks and their messages but for their order, the permission states, the permissions policy's lists, `Intl`, the media text of each feature of `matchMedia()`, `window.chrome` and `console.memory`. None of the three has what the seed turns off: Protected Audience, `attributionSrc`, `setAttributionReporting()` and `browsingTopics()`.
 
 - **What the Persona decides.** `navigator.userAgent` and `appVersion` name the Chrome Release as `User-Agent` does. `navigator.userAgentData.brands` and the brands of `getHighEntropyValues()` are those of `sec-ch-ua`. Its `fullVersionList` and `uaFullVersion` are those of `sec-ch-ua-full-version-list` and `sec-ch-ua-full-version` ([the values above](#client-hints)).
 - **What Chrome 157 added behind runtime-enabled features.** 4 interface objects and 65 members that Chrome 156 lacks, and in Chrome 155 also 3 static members of `RTCPeerConnection`. Each is behind a feature that the older Persona's `page_features` turns off ([persona.md](persona.md#chrome-155-156-and-157)):
@@ -502,6 +513,16 @@ Chrome 157's Normal Form has 2,144 objects, and those of Chrome 155 and 156 have
   | `RTCDiagnosticLogging` | `startDiagnosticLogging`, `stopDiagnosticLogging` and `cancelDiagnosticLogging` of `RTCPeerConnection`, which the Normal Form calls `webkitRTCPeerConnection`, the first name the probe reaches it by | 155 |
 
 - **What Chrome 157's launches change.** From the seed of 2026-12-10, every installation of Chrome 157 has `navigator.globalPrivacyControl` and no Fenced Frames, which Chrome 155 and 156 still have: the interface objects `Fence`, `FencedFrameConfig` and `HTMLFencedFrameElement` and `window.fence`. The Persona of Chrome 157 turns on `GlobalPrivacyControlApi` and turns off `FencedFrames`, and those of 155 and 156 keep the Engine Release's `FencedFrames` and leave `GlobalPrivacyControl`, an experiment there, off.
+- **Style.** What `getComputedStyle()` gives and `CSS.supports()` refuses differs in what these features of Blink decide, each of which the older Persona's `page_features` turns on or off:
+
+  | Feature | What a page sees | Differs in |
+  |---|---|---|
+  | `CSSTextDecorationInset` | Chrome 157 has the property `text-decoration-inset` | 155, 156 |
+  | `PositionVisibilitySingularValues` | Chrome 157 computes `position-visibility` as `anchor-visible`, and takes that and `anchor-valid`. The older two compute `anchors-visible` | 155, 156 |
+  | `CSSTextDecorationSkipSpaces` | Chrome 155 has the property `text-decoration-skip-spaces` | 155 |
+  | `CSSScrollSnapTypePair` | `scroll-snap-type` takes `pair` from Chrome 156 on | 155 |
+  | `RadioButtonCircularBorderRadius` | An `<input type=radio>` has a `border-radius` of `50%` from Chrome 156 on | 155 |
+
 - **The order of members.** The moves that [persona.md](persona.md#what-an-older-persona-cannot-turn-off) lists as Known Gaps of the older Personas, and no others. On the global, `ProgressEvent`, `Lock` and `LockManager` moved in 157, and `Clipboard`, `ClipboardItem`, `ServiceWorker` and `ServiceWorkerContainer` in 156. In prototypes, members of `UIEvent`, `AnimationEvent`, `TransitionEvent`, `Worker`, `SharedWorker`, both readers of `ReadableStream`, `Navigator`, `ServiceWorkerRegistration` and five kinds of performance entry moved in 157, and `navigator`'s getters and the checks follow. The probe also walks the prototypes of `Node`'s interfaces, which [#207](https://github.com/darionxt/mitto/issues/207)'s walks left out, and none of them moved between the three.
 
 So between the Chrome Releases of the Supported Window, an older Persona's `page_features` covers every member that differs, and what it cannot give is the order of those members. The [Parity Checks of the Script Fingerprint](parity.md#the-script-fingerprint) show that order as gaps of those Personas, of the kind `shape`.
@@ -518,7 +539,7 @@ So between the Chrome Releases of the Supported Window, an older Persona's `page
   | 156 | 3,965 | 3,868 | 6,073 | 92,485 |
   | 157 | 3,965 | 3,868 | 6,073 | 92,721 |
 
-  Chrome 157's `worker.json` was 92,884 bytes until [the sessions of 2026-12-11](#its-baselines). Its `navigator` gained `globalPrivacyControl` then, and it no longer lists Fenced Frames among what the page has and a worker lacks, as the page lost them.
+  Chrome 157's `worker.json` was 92,884 bytes until [the sessions of 2026-12-11](#its-baselines). Its `navigator` gained `globalPrivacyControl` then, and it no longer lists Fenced Frames among what the page has and a worker lacks, as the page lost them. [The sessions of 2026-12-16](#the-sessions-of-2026-12-16) gave 104,067 bytes for Chrome 155 and 156 and 104,303 for 157, and the frames' files the sizes above.
 
 - **The studies that change what a page sees.** None of the five starts of any session drew a group other than `Default`. In Chrome 157, `FencedFramesDeprecation` and `UniversalOptOutSettings` were `Default`, and in Chrome 155 and 156 neither applies, as [before](#its-baselines). None of the six named a group of `V8Turbolev`, which every session of the seed of 2026-11-12 had as `Default` in all three Chrome Releases: this seed no longer holds it for them, or put none of these directories in it. What a top-level page sees came out the same all the same.
 - **The check of hidden values.** [It](capture.md#the-form-of-a-hidden-value-of-a-script-fingerprint) passed for all six: 73 values in the top-level page, 61 in each frame and 21 in the worker, each in its form, every frame's own size exactly 300 by 150, and none of the values of the machine that it looked for in the five files.
@@ -526,7 +547,7 @@ So between the Chrome Releases of the Supported Window, an older Persona's `page
 ### What differs from Chrome 157 in frames and workers
 
 - **A frame.** Each frame's file is the same in all three Chrome Releases, byte for byte. So a frame's Normal Form differs between them exactly as [the top-level page's](#what-differs-from-chrome-157-in-a-page) does, and being a frame adds nothing that an older Persona has to turn off.
-- **The worker.** Chrome 155's and 156's Normal Forms of the worker are the same, but for what the Persona decides: the four interface objects that moved in 156 are not in a worker. Against Chrome 157's they differ in the four ways a page's does, in what a worker has:
+- **The worker.** Chrome 155's and 156's Normal Forms of the worker are the same, but for what the Persona decides: the four interface objects that moved in 156 are not in a worker. Against Chrome 157's they differ in the ways a page's does but style, which a worker has not, in what a worker has:
   - **What the Persona decides.** `navigator.userAgent` and `appVersion`, `navigator.userAgentData.brands` and what `getHighEntropyValues()` gives, as in a page.
   - **What Chrome 157's launches change.** The worker has `navigator.globalPrivacyControl`, `false`, on `WorkerNavigator.prototype`. Fenced Frames are a window's only, so a worker of any of the three has none of them.
   - **What Chrome 157 added behind runtime-enabled features.** Of `CanvasDrawElement`, the interface object `ElementImage`, 3 members of `OffscreenCanvas.prototype`, `drawElementImage` of `OffscreenCanvasRenderingContext2D`, `texElementSubImage2D` of both WebGL contexts and `drawElementImageToTexture` of `GPUQueue`. Of `WebTransportReliability`, `reliability` of `WebTransport.prototype` and `WebTransport.supportsReliableOnly`, and of `WebTransportHeaders`, `responseHeaders`. These are features of [the page's table](#what-differs-from-chrome-157-in-a-page), which the older Persona's `page_features` already turns off, and a worker has nothing else that differs.
@@ -546,6 +567,8 @@ For an unpacked Chrome, add `-Chrome` with its `chrome.exe`. [`tools/baselines/r
 
 The two typing cases need a US keyboard layout, and `-UsLayout` is what allows it: without it, the driver leaves them out and changes no layout. Decide it each time with whoever looks after the machine. While the typing is recorded, the whole desktop has the US layout, and not only Chrome's window. After the last case, the driver unloads the US one, if it loaded it, and puts the earlier layout back. The script stops with an error if it could not unload it, if a window of the desktop did not get its earlier layout back, or if the session's layouts or the user's settings of them are not what they were before: then change nothing, and have whoever looks after the machine check them. It also stops if Windows' settings of the mouse and the keyboard are not Windows' own.
 
+At times the typing is refused: before the first key, the driver finds that Windows would not pass it on as keys, sends none, and ends with `failed` after its six attempts at each case. The cause is not known yet. Everything is put back as after any run, so move the session's `input` directory away and record the input again, from the same user data directory. Check that the version of the seed in its `Local State` is still the session's. On 2026-12-16 that happened in one of ten recordings with this driver, and the next one from the same directory went through.
+
 Then, as for the wire:
 
 1. Record a second session's input, from the second session's directory, and compare `input/*.json` but the raw records with `git diff --no-index`. They should be identical. If they are not, find the cause, and fix the driver or hide what changes in [the Normal Form](capture.md#the-normal-form-of-input), with its reason.
@@ -557,6 +580,26 @@ Then, as for the wire:
 
 3. Copy `input/CASE.json` of each case of the first session, without the raw records, to `tests/baselines/RELEASE/input/`. They take about 280 KB a Chrome Release.
 4. Regenerate the known-gaps list of input on a Mac or Linux **Host**, and read its diff. See [parity.md](parity.md#the-known-gaps-list-of-input).
+
+### Its Baselines of input
+
+`tests/baselines/RELEASE/input` comes from [the sessions of 2026-12-16](#the-sessions-of-2026-12-16): ten cases for each Chrome Release, the same byte for byte in both sessions, 291,427 bytes for Chrome 155, 291,229 for 156 and 290,902 for 157.
+
+Eight of the ten are the same in all three Chrome Releases. The other two differ so:
+
+- **A right click.** In Chrome 155 and 156 the element that was clicked is still `:active` after `contextmenu` and at the end, and in Chrome 157 nothing is. That is `LongPressReleasesActiveState`, a feature of Blink that the older Personas' `page_features` turn off: with it, what Chrome looks up for the context menu leaves `:active` as it is.
+- **A drag.** In Chrome 155, `dataTransfer.types` has `chromium/x-drag-id` after `text/plain`, from the first `dragenter` to `drop`. No feature decides that, since Chrome 156 moved the drag's ID into a clipboard format of its own, so it is [a Known Gap of that Persona](persona.md#what-an-older-persona-cannot-turn-off).
+
+## The sessions of 2026-12-16
+
+For [#744](https://github.com/darionxt/mitto/issues/744), whole sessions of each Chrome Release through `record.ps1` recorded [style and clicks](#style-and-clicks) and [the Script Fingerprint in format 2](#its-baselines), each followed by [its input](#input) from the same user data directory, with [the same builds](#where-each-chrome-release-comes-from) on the same machine, windowed. All got the seed whose serial number names `20261216-010032.379000`.
+
+- **What was there before.** In both sessions kept of each Chrome Release, the 13 normal forms of the wire and the three of documents came out byte for byte the Baselines already there. `machine_forms` passed for all six.
+- **What both sessions gave.** The two of each Chrome Release gave the same files byte for byte, 37 with those of input.
+- **Sessions left out.** 12 of the 18 sessions. Ten drew [the field trial that reaches the wire](#chrome-157), which takes 60% of new user data directories in this seed: six of Chrome 155, two of 156 and two of 157. One more of Chrome 155 and one of 157 sent the later `PRIORITY` frames on the streams of `document_image_small` and `document_script_deferred` over HTTP/2 that [sessions before them](#documents) sent too.
+- **Chrome 155's input.** The typing of its first session kept was refused at first. Its input is from a later start of the same user data directory, which still had the same seed after it.
+- **`chrome.txt`.** It is the first session's for Chrome 155 and 156, and the second's for 157, whose first drew `Control_20261105` of `NetworkQualityEstimatorAsyncNotifyHeadersReceived`, 10%. Of the features that it lists, `BackForwardCacheCCNSAllowlist` is new: the group of `BackForwardCacheCCNSIgnoreUnchangedCookies` is `Launch_20261211` now, which also turns this feature of Blink off, as it is by default. In `SpeedUpClearSiteDataCacheDeletion`, which still splits installations half and half, Chrome 156 drew `Enabled_20261209` and Chrome 157 `Control_20261209`. And none of the three drew a group of `ReduceMojoURLLoaderFactoryCloning`, which takes 30% of user data directories, so [`tests/parity/test_net_features.py`](../tests/parity/test_net_features.py) names it no longer. A later session that draws one brings it back.
+- **The Persona data.** `uv run python -m tools.release page-features`, run that day with the same seed, gave each Persona the lists it had, so only the seed in `page_features` changed.
 
 ## The seed of 2026-11-07
 
