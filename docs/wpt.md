@@ -12,7 +12,7 @@ Everything is in [`tests/wpt`](../tests/wpt):
 | `tests.json` | Each testharness.js test of the copy, one per line: its address, whether it has the long timeout, and what it needs that a Page cannot give in M8 | The same command |
 | `chrome.json` | Chrome's result for each test that runs, one per line: the harness status, how many subtests ran, and each subtest that does not pass, with its status and message. A flaky test has a line for each of its two results | `uv run python -m tools.wpt record`, on the Windows machine |
 | `display.json` | What the pages of that recording saw of the display: the viewport, `devicePixelRatio`, the colour scheme, the screen and its work area, and the version of Windows | The same command |
-| `differences.json` | Each place where a Page's result differs from Chrome's, one per line | `uv run python -m tools.wpt differences` |
+| `differences.json` | Each place where a Page's result differs from Chrome's, one per line, or [one line for a test of M9](#one-line-for-a-test-of-m9) that fails in bulk | `uv run python -m tools.wpt differences` |
 
 The code is in [`tools/wpt`](../tools/wpt).
 
@@ -22,7 +22,7 @@ The copy holds the directories of #260's table, which cover each part of M8, the
 
 M9's parts are those of #720's table, which [`parts.py`](../tools/wpt/parts.py) names after M8's: places such as `css/css-grid/` or `css/selectors/hover-`, each the ticket of M9 that its tests are for. A test belongs to the first part that holds it, so a test of M8's directories stays in the copy as M8's, though a part of M9 owns its differences, as `css-module/` of the scripts' directory is #723's. Most tests of those places are reftests, so the copy takes only their testharness.js tests, as the manifest lists them, with the `support/`, `resources/` and `helpers/` directories beside them and every file that they name, rather than whole directories. What #720 left out of M9 is in no part: `editing/run/`, MathML, SMIL in `svg/animations/`, canvas, which is M10's, fullscreen, pointer lock, the clipboard, touch events, text fragments, the permission element, the tentative interest invokers and menus, animation worklets, the CSS layout API and printing. `--milestone M8` or `--milestone M9` gives a command only the tests of M8's directories or of M9's parts.
 
-Of the 10,775 tests, the 470 that drive the browser through `testdriver.js` do not run: they need input or other automation, which no recording of Chrome here gives either, and they stay listed in `tests.json` with `testdriver` in what they need. 10,305 tests run.
+Of the 22,006 tests, 10,775 of M8's and 11,231 of M9's, the 2,153 that drive the browser through `testdriver.js` do not run, 470 and 1,683: they need input or other automation, which no recording of Chrome here gives either, and they stay listed in `tests.json` with `testdriver` in what they need. 19,853 tests run, 10,305 and 9,548.
 
 What else a test needs that a Page cannot give in M8 comes from #260's scan of the test and the scripts it includes: layout or style, a second window, a service or shared worker, WebSocket, graphics, media or WebCrypto. Media is a video or audio element in the page's own markup, or a script that makes media, not one that only writes `<video>` as text, as editing's tests do. The scan reads text, so it finds a need a little too often. Such a test runs like any other, and its differences stay in the list until a later milestone gives what it needs.
 
@@ -64,7 +64,7 @@ Before they compare, messages have what differs from run to run replaced by a pl
 
 ## The list of differences
 
-`tests/wpt/differences.json` holds each difference, one per line, with the keys `test`, `subtest`, `chrome` and `mitto`, and `owner` on a line that another ticket owns ([below](#who-owns-a-difference)). `subtest` is `null` for the test as a whole: its harness status, or how many subtests ran, such as `"222 subtests"`. `chrome` and `mitto` are each side's outcome, such as `"PASS"`, `"FAIL: assert_true: expected true got false"` or `"TIMEOUT"`, and `null` for a subtest that one side did not run. A test with no line matches Chrome, and `grep '"test": "dom/nodes/' tests/wpt/differences.json` lists a directory's.
+`tests/wpt/differences.json` holds each difference, one per line, with the keys `test`, `subtest`, `chrome` and `mitto`, and `owner` on a line that another ticket owns ([below](#who-owns-a-difference)). `subtest` is `null` for the test as a whole: its harness status, or how many subtests ran, such as `"222 subtests"`. `chrome` and `mitto` are each side's outcome, such as `"PASS"`, `"FAIL: assert_true: expected true got false"` or `"TIMEOUT"`, and `null` for a subtest that one side did not run. A line of M9's can stand for [a whole test](#one-line-for-a-test-of-m9). A test with no line matches Chrome, and `grep '"test": "dom/nodes/' tests/wpt/differences.json` lists a directory's.
 
 A test whose result in a Page varies between runs or Hosts, such as one that depends on timing, has one line whose `mitto` is `"FLAKY"`, with `subtest` and `chrome` `null`, and none of its differences: a run does not compare it.
 
@@ -87,6 +87,29 @@ uv run python -m tools.wpt differences --from wpt-results/*/wpt-results.json
 
 How many subtests differ counts each subtest whose outcome differs, each that one side ran and the other did not, and all of Chrome's subtests of a test that ran out of time or crashed on one side only. A subtest counts once where the list can tell that its line and the difference in how many ran are the same subtest: one of Chrome's that the Page did not run, or one that only the Page ran in a test where Chrome ran fewer.
 
+### One line for a test of M9
+
+M9's tests ask for style and layout, so a Page that has neither fails them in bulk: with a line for each subtest the list would have about 180,000 lines and 57 MB. So a test of M9 has one line if a Page passes nothing of it, or if more than 20 of its subtests differ:
+
+```json
+{"test": "css/css-grid/parsing/grid-area-valid.html", "subtest": null, "chrome": "OK, 24 of 24 subtests pass", "mitto": "OK, 3 of 24 subtests pass", "differing": 21, "digest": "0123456789abcdef"}
+```
+
+`chrome` and `mitto` are each side's harness status and counts, and `differing` is how many subtests differ, counted as above. `digest` stands for which those are: the start of the SHA-256 of each differing subtest's name with both sides' statuses, and of the harness status and the number of subtests where those differ. It leaves every message out, the harness's too, so a message with a number or an address in it changes nothing, and nor does a subtest that fails as before for another reason.
+
+These keep a line for each difference, however many there are:
+
+- a test whose differences have several owners, since a line has one;
+- a test of M8's directories, whose list was of a size to read before M9's tests came.
+
+A run holds such a test to its one line. When that changes, the run prints the test's counts and digest in the list and now, and the first 10 differences there are now, since a digest does not say which subtests it stands for. This writes every one of them into the list from the results of that run, to read in the diff and then drop:
+
+```bash
+uv run python -m tools.wpt differences PREFIX --line-by-line --from wpt-results/*/wpt-results.json
+```
+
+`differences` turns a test from one form into the other by itself: once a Page passes something of it and 20 subtests or fewer differ, each has a line, with the owner that the one line had. `--line-by-line` is also how `move` can give the differences of one test to several owners: the next `differences` without it leaves such a test line by line.
+
 ## Who owns a difference
 
 Each difference has an owner: the ticket whose missing behaviour causes it, which empties it. That is the ticket of the test's part of M8 or M9, as [`parts.py`](../tools/wpt/parts.py) maps them, unless the line names another, such as `"owner": "#283"` for a test of `encoding/` that needs XHR. A test in no part has no owner until a line names one. A ticket closes once it owns no difference, which one command shows:
@@ -103,7 +126,7 @@ A ticket whose own differences come from what another ticket makes gives them to
 uv run python -m tools.wpt move '#285' encoding/legacy-mb-
 ```
 
-That gives #285 every difference of the tests whose address starts with a prefix. `--outcome TEXT` moves only those whose outcome in a Page contains the text, with or without prefixes. Moving differences back to the ticket of their part takes the owner off their lines. Editing a line by hand does the same as `move`.
+That gives #285 every difference of the tests whose address starts with a prefix. `--outcome TEXT` moves only those whose outcome in a Page contains the text, with or without prefixes. A test with [one line](#one-line-for-a-test-of-m9) moves whole or not at all: its line holds no subtest's outcome, so `--outcome` leaves it and says so, until `--line-by-line` has written it out. Moving differences back to the ticket of their part takes the owner off their lines. Editing a line by hand does the same as `move`.
 
 A difference whose cause is behaviour that the [roadmap](roadmap.md) or #259's Decisions put in a later milestone belongs to that milestone, such as `"owner": "M10"` for structured clones of `ImageData` and `ImageBitmap`, which need canvas, and one whose cause is what the roadmap leaves out, such as media playback, WebSocket, WebRTC, WebGPU's behaviour or service workers, belongs to `"out"`. A line names such an owner only where the roadmap or #259 puts the behaviour there: what an M8 ticket covers belongs to that ticket. `move` takes them as it takes a ticket:
 
