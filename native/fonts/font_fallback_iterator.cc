@@ -53,68 +53,71 @@ void FontFallbackIterator::Reset() {
   first_candidate_ = nullptr;
 }
 
-scoped_refptr<const SimpleFontData> FontFallbackIterator::UniqueOrNext(
-    scoped_refptr<const SimpleFontData> candidate,
-    const HintCharList& hint_list) {
-  if (!candidate) {
-    return Next(hint_list);
-  }
-  const FontKey& key = candidate->platform_data().key();
-  if (!unique_fonts_returned_.emplace(key.face, key.made_up_bold).second) {
-    return Next(hint_list);
-  }
-
-  // Save first candidate to be returned if all other fonts fail, and we need
-  // it to render the .notdef glyph.
-  if (!first_candidate_) {
-    first_candidate_ = candidate;
-  }
-  return candidate;
+bool FontFallbackIterator::IsUnique(const SimpleFontData& candidate) {
+  const FontKey& key = candidate.platform_data().key();
+  return unique_fonts_returned_.emplace(key.face, key.made_up_bold).second;
 }
 
+// Blink calls itself for the next font. A loop takes no stack for each of the
+// families that name a font again.
 scoped_refptr<const SimpleFontData> FontFallbackIterator::Next(
+    const HintCharList& hint_list) {
+  while (fallback_stage_ != kFirstCandidateForNotdefGlyph &&
+         fallback_stage_ != kOutOfLuck) {
+    scoped_refptr<const SimpleFontData> candidate = NextCandidate(hint_list);
+    if (!candidate || !IsUnique(*candidate)) {
+      continue;
+    }
+    // Save first candidate to be returned if all other fonts fail, and we need
+    // it to render the .notdef glyph.
+    if (!first_candidate_) {
+      first_candidate_ = candidate;
+    }
+    return candidate;
+  }
+  if (fallback_stage_ == kOutOfLuck) {
+    return nullptr;
+  }
+  fallback_stage_ = kOutOfLuck;
+  CHECK(first_candidate_);
+  return first_candidate_;
+}
+
+scoped_refptr<const SimpleFontData> FontFallbackIterator::NextCandidate(
     const HintCharList& hint_list) {
   switch (fallback_stage_) {
     case kFontGroupFonts:
       if (current_font_data_index_ < font_->fonts().size()) {
-        return UniqueOrNext(font_->fonts()[current_font_data_index_++],
-                            hint_list);
+        return font_->fonts()[current_font_data_index_++];
       }
       // We are now looking at system fonts, either for prioritized symbol or
       // emoji fonts or by calling system fallback API.
       fallback_stage_ = IsNonTextFallbackPriority(font_fallback_priority_)
                             ? kFallbackPriorityFonts
                             : kSystemFonts;
-      return Next(hint_list);
+      return nullptr;
 
     case kFallbackPriorityFonts:
       // Only try one fallback priority font,
       // then proceed to regular system fallback.
       fallback_stage_ = kSystemFonts;
-      return UniqueOrNext(
-          cache_->FallbackFontForCharacter(
-              font_->description(), static_cast<uint32_t>(hint_list.front()),
-              font_fallback_priority_),
-          hint_list);
+      return cache_->FallbackFontForCharacter(
+          font_->description(), static_cast<uint32_t>(hint_list.front()),
+          font_fallback_priority_);
 
     case kSystemFonts:
       // We've reached pref + system fallback.
       if (auto system_font = UniqueSystemFontForHintList(hint_list)) {
-        return UniqueOrNext(std::move(system_font), hint_list);
+        return system_font;
       }
       // If we don't have options from the system fallback anymore or had
       // previously returned them, we only have the last resort font left.
       fallback_stage_ = kFirstCandidateForNotdefGlyph;
-      return UniqueOrNext(
-          cache_->GetLastResortFallbackFont(font_->description()), hint_list);
+      return cache_->GetLastResortFallbackFont(font_->description());
 
     case kFirstCandidateForNotdefGlyph:
-      fallback_stage_ = kOutOfLuck;
-      CHECK(first_candidate_);
-      return first_candidate_;
-
     case kOutOfLuck:
-      return nullptr;
+      break;
   }
   NOTREACHED();
 }

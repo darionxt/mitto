@@ -27,7 +27,32 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
+// Copyright © 2009  Red Hat, Inc.
+// Copyright © 2009  Keith Stribley
+// Copyright © 2011  Google, Inc.
+//
+//  This is part of HarfBuzz, a text shaping library.
+//
+// Permission is hereby granted, without written agreement and without
+// license or royalty fees, to use, copy, modify, and distribute this
+// software and its documentation for any purpose, provided that the
+// above copyright notice and the following two paragraphs appear in
+// all copies of this software.
+//
+// IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE TO ANY PARTY FOR
+// DIRECT, INDIRECT, SPECIAL, INCIDENTAL, OR CONSEQUENTIAL DAMAGES
+// ARISING OUT OF THE USE OF THIS SOFTWARE AND ITS DOCUMENTATION, EVEN
+// IF THE COPYRIGHT HOLDER HAS BEEN ADVISED OF THE POSSIBILITY OF SUCH
+// DAMAGE.
+//
+// THE COPYRIGHT HOLDER SPECIFICALLY DISCLAIMS ANY WARRANTIES, INCLUDING,
+// BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND
+// FITNESS FOR A PARTICULAR PURPOSE.  THE SOFTWARE PROVIDED HEREUNDER IS
+// ON AN "AS IS" BASIS, AND THE COPYRIGHT HOLDER HAS NO OBLIGATION TO
+// PROVIDE MAINTENANCE, SUPPORT, UPDATES, ENHANCEMENTS, OR MODIFICATIONS.
+//
 // Upstream: third_party/blink/renderer/platform/fonts/shaping/harfbuzz_shaper.cc
+// Upstream: third_party/harfbuzz/src/src/hb-icu.cc
 
 #include "mitto/fonts/harfbuzz_shaper.h"
 
@@ -98,7 +123,8 @@ struct ShapedRange {
   uint32_t end;
 };
 
-// A port of hb_icu_script_to_script
+// hb_icu_script_to_script(), which Chromium's HarfBuzz has in a part of its
+// own.
 hb_script_t ICUScriptToHBScript(UScriptCode script) {
   return script == USCRIPT_INVALID_CODE
              ? HB_SCRIPT_INVALID
@@ -499,6 +525,9 @@ ShapeResult HarfBuzzShaper::Shape(const Font& font,
   CHECK_GE(end, start);
   CHECK_LE(end, text_.size());
   ShapeResult result(start, end - start, direction);
+  if (start == end) {
+    return result;
+  }
   // Run segmentation needs to operate on the entire string, regardless of the
   // shaping window (defined by the start and end parameters). Only shape
   // segments overlapping with it, not only those strictly within.

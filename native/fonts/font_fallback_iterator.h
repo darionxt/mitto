@@ -60,10 +60,11 @@ class FontFallbackIterator {
     kOutOfLuck
   };
 
-  // `candidate`, or the next font if it is null or was given before.
-  scoped_refptr<const SimpleFontData> UniqueOrNext(
-      scoped_refptr<const SimpleFontData> candidate,
+  // The next font of the stage, or of the one after it. Null if there is none.
+  scoped_refptr<const SimpleFontData> NextCandidate(
       const HintCharList& hint_list);
+  // Whether the font was not given before. It counts as given after this.
+  bool IsUnique(const SimpleFontData& candidate);
   scoped_refptr<const SimpleFontData> UniqueSystemFontForHintList(
       const HintCharList& hint_list);
 

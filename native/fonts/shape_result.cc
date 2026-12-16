@@ -179,21 +179,33 @@ bool ShapedRun::CanMerge(const ShapedRun& other) const {
          script == other.script;
 }
 
-std::optional<ShapedRun> ShapedRun::SubRun(uint32_t from, uint32_t to) const {
+std::optional<ShapedRun> ShapedRun::SubRun(uint32_t from,
+                                           uint32_t to,
+                                           TextDirection direction) const {
   DCHECK_GT(to, from);
+  // The glyphs' characters rise from the left to the right, and fall in text
+  // that reads the other way.
+  const bool is_ltr = direction == TextDirection::kLtr;
+  const auto first =
+      std::ranges::partition_point(glyphs, [&](const ShapedGlyph& glyph) {
+        return is_ltr ? glyph.character_index < from
+                      : glyph.character_index >= to;
+      });
+  const auto last = std::ranges::partition_point(
+      first, glyphs.end(), [&](const ShapedGlyph& glyph) {
+        return is_ltr ? glyph.character_index < to
+                      : glyph.character_index >= from;
+      });
+  if (first == last) {
+    return std::nullopt;
+  }
   ShapedRun run{.font = font,
                 .script = script,
                 .start = start + from,
-                .length = std::min(to - from, length)};
-  // The glyphs of a stretch of characters are next to each other.
-  for (ShapedGlyph glyph : glyphs) {
-    if (glyph.character_index >= from && glyph.character_index < to) {
-      glyph.character_index -= from;
-      run.glyphs.push_back(glyph);
-    }
-  }
-  if (run.glyphs.empty()) {
-    return std::nullopt;
+                .length = std::min(to - from, length),
+                .glyphs = {first, last}};
+  for (ShapedGlyph& glyph : run.glyphs) {
+    glyph.character_index -= from;
   }
   run.width = ToFloat(SumAdvances(run.glyphs));
   return run;
@@ -245,16 +257,38 @@ void ShapeResult::InsertRun(ShapedRun run,
   // before the next run with a bigger character start index, and for RTL
   // before the next run with a lower one.
   const uint32_t start = run.start;
-  runs_.insert(std::ranges::find_if(runs_,
-                                    [&](const ShapedRun& other) {
-                                      return IsLtr() ? other.start >= start
-                                                     : other.start <= start;
-                                    }),
+  runs_.insert(std::ranges::partition_point(runs_,
+                                            [&](const ShapedRun& other) {
+                                              return IsLtr()
+                                                         ? other.start < start
+                                                         : other.start > start;
+                                            }),
                std::move(run));
 }
 
+std::pair<size_t, size_t> ShapeResult::RunsOf(uint32_t start_index,
+                                              uint32_t end_index) const {
+  const auto first =
+      std::ranges::partition_point(runs_, [&](const ShapedRun& run) {
+        return IsLtr() ? run.start + run.length <= start_index
+                       : run.start >= end_index;
+      });
+  const auto last = std::ranges::partition_point(
+      first, runs_.end(), [&](const ShapedRun& run) {
+        return IsLtr() ? run.start < end_index
+                       : run.start + run.length > start_index;
+      });
+  return {static_cast<size_t>(first - runs_.begin()),
+          static_cast<size_t>(last - runs_.begin())};
+}
+
 void ShapeResult::AddUnsafeToBreak(base::span<const uint32_t> indices) {
-  for (ShapedRun& run : runs_) {
+  if (indices.empty()) {
+    return;
+  }
+  const auto [first, last] = RunsOf(indices.front(), indices.back() + 1);
+  for (size_t i = first; i < last; ++i) {
+    ShapedRun& run = runs_[i];
     for (ShapedGlyph& glyph : run.glyphs) {
       if (std::ranges::binary_search(indices,
                                      run.start + glyph.character_index)) {
@@ -559,7 +593,8 @@ void ShapeResult::CharacterIndexForXPosition(size_t run_index,
   // At this point, we have [glyph_sequence_start, glyph_sequence_end)
   // representing a sequence of glyphs. We linearly interpolate how much space
   // each character takes, and reduce the sequence to only match the character
-  // size.
+  // size. A step is one code unit, as in Blink, also where the graphemes of the
+  // sequence have more.
   if (break_glyphs && glyph_sequence_end > glyph_sequence_start) {
     const uint32_t graphemes =
         NumGraphemes(run_index, glyph_sequence_start, glyph_sequence_end);
@@ -865,17 +900,18 @@ void ShapeResult::CopyRange(uint32_t start_index,
     index_diff = target.EndIndex() - first;
   }
   target.num_characters_ += last - first;
+  if (first == last) {
+    return;
+  }
 
   const size_t size_before = target.runs_.size();
   bool should_merge = size_before != 0;
-  for (const ShapedRun& run : runs_) {
-    const uint32_t run_end = run.start + run.length;
-    if (start_index >= run_end || end_index <= run.start) {
-      continue;
-    }
-    std::optional<ShapedRun> sub_run =
-        run.SubRun(start_index > run.start ? start_index - run.start : 0,
-                   std::min(end_index, run_end) - run.start);
+  const auto [first_run, last_run] = RunsOf(first, last);
+  for (size_t i = first_run; i < last_run; ++i) {
+    const ShapedRun& run = runs_[i];
+    std::optional<ShapedRun> sub_run = run.SubRun(
+        std::max(first, run.start) - run.start,
+        std::min(last, run.start + run.length) - run.start, direction_);
     const bool may_merge = std::exchange(should_merge, false);
     if (!sub_run) {
       continue;

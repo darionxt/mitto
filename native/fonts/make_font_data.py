@@ -181,12 +181,13 @@ def with_emoji(own: Substitutions, sequences: Iterable[tuple[str, int]]) -> Subs
     rows = [([int(part, 16) for part in text.split()], advance) for text, advance in sequences]
     advances = sorted({advance for _, advance in rows})
     number = 1 + max((glyph for *_, glyph in lookup.ligatures), default=FIRST_DRAWN - 1)
+    # The first of two ligatures of the same characters holds, so Chrome's widths come before the face's own.
     ligatures = [
-        *lookup.ligatures,
         *(
             ([c for c in text if c not in PRESENTATION_SELECTORS], advance, number + advances.index(advance))
             for text, advance in rows
         ),
+        *lookup.ligatures,
     ]
     longest_first = sorted(ligatures, key=lambda ligature: -len(ligature[0]))
     return Substitutions(own.scripts or {"DFLT": {"ccmp": [0]}}, [lookup._replace(ligatures=longest_first)])

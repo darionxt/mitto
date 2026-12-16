@@ -47,6 +47,7 @@
 
 #include <optional>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "base/containers/span.h"
@@ -85,7 +86,9 @@ struct ShapedRun {
   // Whether `other` can be merged at the end of this.
   bool CanMerge(const ShapedRun& other) const;
   // The part from `from` to `to`, or nullopt if no glyph stands for it.
-  std::optional<ShapedRun> SubRun(uint32_t from, uint32_t to) const;
+  std::optional<ShapedRun> SubRun(uint32_t from,
+                                  uint32_t to,
+                                  TextDirection direction) const;
 
   scoped_refptr<const SimpleFontData> font;
   hb_script_t script = HB_SCRIPT_COMMON;
@@ -201,6 +204,11 @@ class ShapeResult {
     bool is_cluster_base = false;
     bool safe_to_break_before = false;
   };
+
+  // The places in `runs_` of the first run that has characters of
+  // [start_index, end_index), and of the first after those.
+  std::pair<size_t, size_t> RunsOf(uint32_t start_index,
+                                   uint32_t end_index) const;
 
   // The number of graphemes of a run up to each of its characters.
   using Graphemes = std::vector<uint32_t>;

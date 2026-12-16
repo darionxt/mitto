@@ -72,7 +72,7 @@ constexpr double kExTolerance = 0.02;
 constexpr std::u16string_view kMeasuredLine = u"Hxg";
 
 // How many cases of a kind differ for reasons that docs/runtime.md gives with
-// the Known Gaps of text.
+// the Known Gaps of text. Those of a text's widths are at each scale.
 constexpr auto kKnownGaps = base::MakeFixedFlatMap<std::string_view, int>({
     // Segoe Script.
     {"widths of text 0", 17},
@@ -108,7 +108,9 @@ constexpr auto kKnownGaps = base::MakeFixedFlatMap<std::string_view, int>({
 
 class Results {
  public:
-  explicit Results(std::string_view kind) : kind_(kind) {}
+  // `where` tells the cases apart from others of their kind.
+  explicit Results(std::string_view kind, std::string_view where = "")
+      : kind_(kind), name_(base::StrCat({kind, where})) {}
 
   // Counts a case, and says what differs if `expected` is not `got`.
   template <typename T>
@@ -118,7 +120,7 @@ class Results {
       return;
     }
     if (++failures_ <= kPrinted || prints_all_) {
-      fprintf(stderr, "%s of %s: expected %s, got %s\n", kind_.c_str(),
+      fprintf(stderr, "%s of %s: expected %s, got %s\n", name_.c_str(),
               std::string(name).c_str(), ToString(expected).c_str(),
               ToString(got).c_str());
     }
@@ -128,10 +130,10 @@ class Results {
   bool Report() const {
     const auto known = kKnownGaps.find(kind_);
     const int expected = known == kKnownGaps.end() ? 0 : known->second;
-    printf("%s: %d of %d as Chrome\n", kind_.c_str(), cases_ - failures_,
+    printf("%s: %d of %d as Chrome\n", name_.c_str(), cases_ - failures_,
            cases_);
     if (failures_ != expected) {
-      fprintf(stderr, "%s: %d differ, and %d are known to\n", kind_.c_str(),
+      fprintf(stderr, "%s: %d differ, and %d are known to\n", name_.c_str(),
               failures_, expected);
     }
     return cases_ && failures_ == expected;
@@ -144,6 +146,7 @@ class Results {
   }
 
   const std::string kind_;
+  const std::string name_;
   const bool prints_all_ =
       base::CommandLine::ForCurrentProcess()->HasSwitch(kPrintAll);
   int cases_ = 0;
@@ -227,11 +230,19 @@ bool CheckWidths(FontCache& cache, const base::DictValue& root) {
   bool passed = true;
   for (size_t i = 0; i < texts.size(); ++i) {
     const std::u16string text = base::UTF8ToUTF16(texts[i].GetString());
-    Results results(base::StrCat({"widths of text ", base::NumberToString(i)}));
+    const std::string kind =
+        base::StrCat({"widths of text ", base::NumberToString(i)});
+    std::map<double, Results> by_scale;
     for (size_t j = 0; j < families.size(); ++j) {
       for (size_t k = 0; k < cases.size(); ++k) {
         const base::ListValue& each = cases[k].GetList();
         const float scale = static_cast<float>(each[0].GetDouble());
+        Results& results =
+            by_scale
+                .try_emplace(each[0].GetDouble(), kind,
+                             base::StrCat({" at the scale ",
+                                           base::NumberToString(scale)}))
+                .first->second;
         const double size = each[2].GetBool()
                                 ? (each[1].GetDouble() + kDeviceSizeMargin) /
                                       each[0].GetDouble()
@@ -248,7 +259,9 @@ bool CheckWidths(FontCache& cache, const base::DictValue& root) {
                           64.0);
       }
     }
-    passed &= results.Report();
+    for (const auto& [scale, results] : by_scale) {
+      passed &= results.Report();
+    }
   }
   return passed;
 }
@@ -626,6 +639,39 @@ bool CheckShapes(FontCache& cache, const base::DictValue& root) {
   return passed;
 }
 
+// Ranges without a character, and a style that names one font many times.
+bool CheckEdges(FontCache& cache) {
+  Results results("edges");
+  const base::Value arial("Arial"), normal("normal");
+  FontDescription description = Describe(arial, 16, kNormalWeightValue, normal);
+  const Font font(cache, description);
+  for (const std::u16string_view text :
+       {std::u16string_view(u"one \u0434\u0432\u0430"),
+        std::u16string_view(u"\u05E9\u05DC\u05D5\u05DD \u0645\u0631")}) {
+    const std::string name = base::UTF16ToUTF8(text);
+    const uint32_t length = base::checked_cast<uint32_t>(text.size());
+    const HarfBuzzShaper shaper(cache, text);
+    const ShapeResult whole = shaper.Shape(font, DirectionOf(text), 0, length);
+    for (uint32_t offset = 0; offset <= length; ++offset) {
+      for (const ShapeResult& empty :
+           {shaper.Shape(font, DirectionOf(text), offset, offset),
+            whole.SubRange(offset, offset)}) {
+        results.Check(name, 0.0, static_cast<double>(empty.NumCharacters()));
+        results.Check(name, true, empty.runs().empty());
+      }
+    }
+  }
+
+  // Arial has no such letter, so every family is asked before the fallback.
+  constexpr std::u16string_view kThai = u"\u0E01";
+  const std::string expected = GlyphsOf(font.Shape(kThai, TextDirection::kLtr));
+  description.families.assign(100'000, description.families.front());
+  results.Check(
+      "a font named often", expected,
+      GlyphsOf(Font(cache, description).Shape(kThai, TextDirection::kLtr)));
+  return results.Report();
+}
+
 // Checks `letter-spacing` and `word-spacing` by CSS's rules, in text whose
 // widths in Chrome are not recorded.
 bool CheckSpacing(FontCache& cache) {
@@ -803,6 +849,7 @@ bool Run(const base::FilePath& path) {
   passed &= CheckJoined(cache, *root->FindDict("joined"));
   passed &= CheckSegments();
   passed &= CheckShapes(cache, *root->FindDict("widths"));
+  passed &= CheckEdges(cache);
   passed &= CheckSpacing(cache);
   passed &= CheckMetrics(cache, *root->FindList("metrics"));
   passed &= CheckFaces(cache, *root->FindDict("faces"));
