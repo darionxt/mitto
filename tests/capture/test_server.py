@@ -848,7 +848,7 @@ def test_command_line_refuses_another_host(tmp_path: Path) -> None:
 
 
 def test_the_page_of_a_script_fingerprint_runs_the_probe_and_takes_its_record() -> None:
-    record = b'{"format": 1, "objects": [], "values": {}, "reports": []}'
+    record = b'{"format": 2, "objects": [], "values": {}, "reports": []}'
     with CaptureServer() as server:
         authority = server.authority(SCRIPT, host=CASE_HOST)
         with connect(server.port(SCRIPT), host=CASE_HOST) as sock:
@@ -886,7 +886,7 @@ def test_command_line_writes_the_record_of_a_script_fingerprint_and_its_normal_f
     ports = free_ports(5)
     http3_port = free_ports(1, socket.SOCK_DGRAM)[0]
     record: dict[str, RecordValue] = {
-        "format": 1,
+        "format": 2,
         "objects": [{"path": "globalThis", "kind": "instance", "get": [["innerWidth", 1371], ["origin", "x"]]}],
         "values": {},
         "reports": [],
@@ -1034,7 +1034,7 @@ def test_each_record_path_of_a_script_fingerprint_says_that_its_run_has_finished
 
 def record_with(inner_width: RecordValue) -> bytes:
     record: dict[str, RecordValue] = {
-        "format": 1,
+        "format": 2,
         "objects": [{"path": "globalThis", "kind": "instance", "get": [["innerWidth", inner_width], ["name", ""]]}],
         "values": {},
         "reports": [],

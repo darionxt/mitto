@@ -1,26 +1,37 @@
+// Copyright 2015 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // Checks the Page's fonts against what Chrome made of them on Windows:
 //
 //   fonts_test native/test/fonts/windows_11.json
 //
 // tools/fonts/expected.py describes the file. The program prints the first
 // cases of each kind that differ, with what it expected and what it got, and
-// how many there are, and exits with an error if there is any. The widths in
-// the families of `kNeedHarfBuzz` may differ, and then at least one has to.
+// how many there are, and exits with an error if they are not as many as
+// `kKnownGaps` says.
+//
+// Upstream: third_party/blink/renderer/platform/fonts/shaping/run_segmenter_test.cc
 
 #include <math.h>
 #include <stdio.h>
 
 #include <algorithm>
+#include <functional>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 #include "base/command_line.h"
 #include "base/containers/fixed_flat_map.h"
 #include "base/files/file_path.h"
 #include "base/files/file_util.h"
 #include "base/json/json_reader.h"
+#include "base/numerics/safe_conversions.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/string_util.h"
@@ -32,7 +43,12 @@
 #include "mitto/fonts/font_cache.h"
 #include "mitto/fonts/font_description.h"
 #include "mitto/fonts/font_table.h"
+#include "mitto/fonts/harfbuzz_shaper.h"
 #include "mitto/fonts/layout_locale.h"
+#include "mitto/fonts/run_segmenter.h"
+#include "mitto/fonts/shape_result.h"
+#include "mitto/fonts/shape_result_spacing.h"
+#include "third_party/icu/source/common/unicode/ubidi.h"
 #include "third_party/icu/source/common/unicode/udata.h"
 
 // ICU's data, as the Page program holds it. See native/page/BUILD.gn.
@@ -43,13 +59,9 @@ extern const char mitto_icu_data[];
 namespace mitto::fonts {
 namespace {
 
-// The families whose letters change by their neighbours in ways that only
-// HarfBuzz follows, which the Runtime does not hold yet.
-constexpr std::string_view kNeedHarfBuzz[] = {"Gabriola", "Mongolian Baiti",
-                                              "Segoe Script"};
-
-// How many cases of a kind are printed.
+// How many cases of a kind are printed, if `--all` does not ask for all.
 constexpr int kPrinted = 10;
+constexpr char kPrintAll[] = "all";
 
 // probe.js's device sizes are this much larger, so that no scale makes them
 // smaller than they say.
@@ -61,29 +73,136 @@ constexpr double kExTolerance = 0.02;
 // What measure.html measures a line with.
 constexpr std::u16string_view kMeasuredLine = u"Hxg";
 
+// How many cases of a kind differ for reasons that docs/runtime.md gives with
+// the Known Gaps of text. Those of a text's widths are at each scale.
+constexpr auto kKnownGaps = base::MakeFixedFlatMap<std::string_view, int>({
+    // Segoe Script.
+    {"widths of text 0", 17},
+    {"widths of text 1", 17},
+    {"widths of text 2", 17},
+    {"widths of text 3", 17},
+    {"widths of text 4", 17},
+    // Segoe Script and Gabriola.
+    {"widths of text 6", 34},
+    // Mongolian Baiti.
+    {"widths of text 7", 17},
+    // Arabic in Calibri and Calibri Light.
+    {"widths of text 9", 26},
+    // Devanagari in every family.
+    {"widths of text 12", 2278},
+    // Devanagari, and what differs above, in each family at one size. At the
+    // larger one "Segoe UI Variable Small" differs too.
+    {"widths with letter-spacing: 1.5px at 16 px", 138},
+    {"widths with letter-spacing: 1.5px at 72 px", 140},
+    {"widths with letter-spacing: -0.7px at 16 px", 138},
+    {"widths with letter-spacing: -0.7px at 72 px", 140},
+    {"widths with word-spacing: 3.3px at 16 px", 146},
+    {"widths with word-spacing: 3.3px at 72 px", 147},
+    {"widths with font-kerning: none at 16 px", 143},
+    {"widths with font-kerning: none at 72 px", 143},
+    {"widths with font-variant-ligatures: none at 16 px", 138},
+    {"widths with font-variant-ligatures: none at 72 px", 140},
+    {"widths with text-rendering: optimizeSpeed at 16 px", 138},
+    {"widths with text-rendering: optimizeSpeed at 72 px", 140},
+    // Letters without a joined form among Unicode's characters, but for 72.
+    {"joined letters of Arial 400", 220},
+    {"joined letters of Arial 700", 215},
+    {"joined letters of Calibri 400", 339},
+    {"joined letters of Calibri 700", 339},
+    {"joined letters of Calibri Light 300", 339},
+    {"joined letters of Microsoft Sans Serif 400", 174},
+    {"joined letters of Segoe UI 400", 181},
+    {"joined letters of Segoe UI 700", 181},
+    {"joined letters of Segoe UI Light 300", 281},
+    {"joined letters of Segoe UI Semilight 350", 223},
+    {"joined letters of Segoe UI Semibold 600", 180},
+    {"joined letters of Tahoma 400", 323},
+    {"joined letters of Tahoma 700", 321},
+    {"joined letters of Times New Roman 400", 223},
+    {"joined letters of Times New Roman 700", 218},
+});
+
+// The kinds of cases that were compared.
+using Kinds = std::set<std::string, std::less<>>;
+
+// The texts of the cases that are named here.
+constexpr size_t kAscii = 6;
+constexpr size_t kJapanese = 7;
+constexpr size_t kArabic = 9;
+constexpr size_t kDevanagari = 12;
+
+// Whether widths of a text in a family are among the known gaps.
+bool MayDiffer(std::string_view family, size_t text) {
+  return text == kDevanagari ||
+         (family == "Segoe Script" && (text < 5 || text == kAscii)) ||
+         (family == "Gabriola" && text == kAscii) ||
+         (family == "Mongolian Baiti" && text == kJapanese) ||
+         ((family == "Calibri" || family == "Calibri Light") &&
+          text == kArabic);
+}
+
+// Whether they are with a property's setting, at a size.
+bool MayDifferWith(std::string_view property,
+                   double size,
+                   std::string_view family,
+                   size_t text) {
+  if (family == "Segoe UI Variable Small" && (text == 2 || text == 3)) {
+    return property != "font-kerning" &&
+           (size == 72 || (property == "word-spacing" && text == 3));
+  }
+  if (text != kDevanagari) {
+    if (family == "Segoe Script" || family == "Gabriola") {
+      // The others turn off the rules that the numbers lack.
+      return MayDiffer(family, text) &&
+             (property == "word-spacing" || property == "font-kerning");
+    }
+    if (text == kArabic && property == "font-kerning") {
+      return false;
+    }
+  }
+  return MayDiffer(family, text);
+}
+
 class Results {
  public:
-  explicit Results(std::string_view kind) : kind_(kind) {}
+  // `where` tells the cases apart from others of their kind.
+  explicit Results(std::string_view kind, std::string_view where = "")
+      : kind_(kind), name_(base::StrCat({kind, where})) {}
 
-  // Counts a case, and says what differs if `expected` is not `got`.
+  // Counts a case, and says what differs if `expected` is not `got`. Only a
+  // case that `may_differ` is one of `kKnownGaps`.
   template <typename T>
-  void Check(std::string_view name, const T& expected, const T& got) {
+  void Check(std::string_view name,
+             const T& expected,
+             const T& got,
+             bool may_differ = false) {
     ++cases_;
     if (expected == got) {
       return;
     }
-    if (++failures_ <= kPrinted) {
-      fprintf(stderr, "%s of %s: expected %s, got %s\n", kind_.c_str(),
+    const bool is_surprise = !may_differ && ++surprises_ <= kPrinted;
+    if (++failures_ <= kPrinted || is_surprise || prints_all_) {
+      fprintf(stderr, "%s of %s: expected %s, got %s\n", name_.c_str(),
               std::string(name).c_str(), ToString(expected).c_str(),
               ToString(got).c_str());
     }
   }
 
-  // Prints the counts. True if no case differed.
+  // Prints the counts. True if as many cases differed as are known to.
   bool Report() const {
-    printf("%s: %d of %d as Chrome\n", kind_.c_str(), cases_ - failures_,
+    const auto known = kKnownGaps.find(kind_);
+    const int expected = known == kKnownGaps.end() ? 0 : known->second;
+    printf("%s: %d of %d as Chrome\n", name_.c_str(), cases_ - failures_,
            cases_);
-    return cases_ && !failures_;
+    if (failures_ != expected) {
+      fprintf(stderr, "%s: %d differ, and %d are known to\n", name_.c_str(),
+              failures_, expected);
+    }
+    if (expected && surprises_) {
+      fprintf(stderr, "%s: %d of them are none of those\n", name_.c_str(),
+              surprises_);
+    }
+    return cases_ && failures_ == expected && surprises_ == 0;
   }
 
  private:
@@ -93,8 +212,13 @@ class Results {
   }
 
   const std::string kind_;
+  const std::string name_;
+  const bool prints_all_ =
+      base::CommandLine::ForCurrentProcess()->HasSwitch(kPrintAll);
   int cases_ = 0;
   int failures_ = 0;
+  // Of the failures, those that are not known.
+  int surprises_ = 0;
 };
 
 // What `font-style` asks for, such as "oblique 20deg".
@@ -149,6 +273,14 @@ FontDescription Describe(const base::Value& family,
   return description;
 }
 
+// The direction that a browser reads `text` in, if all of it reads in one.
+TextDirection DirectionOf(std::u16string_view text) {
+  return ubidi_getBaseDirection(
+             text.data(), base::checked_cast<int32_t>(text.size())) == UBIDI_RTL
+             ? TextDirection::kRtl
+             : TextDirection::kLtr;
+}
+
 std::string NameOf(const base::Value& family) {
   return family.is_none() ? "the default font" : family.GetString();
 }
@@ -158,48 +290,154 @@ std::string PostScriptNameOf(const SimpleFontData& font) {
   return std::string(face.table().Text(face.numbers().postscript));
 }
 
-bool CheckWidths(FontCache& cache, const base::DictValue& root) {
-  Results results("widths");
-  std::map<std::string, Results> inexact;
-  for (const std::string_view family : kNeedHarfBuzz) {
-    inexact.emplace(family, Results(base::StrCat({"widths in ", family})));
-  }
+bool CheckWidths(FontCache& cache,
+                 const base::DictValue& root,
+                 Kinds& compared) {
   const base::ListValue& families = *root.FindList("families");
   const base::ListValue& texts = *root.FindList("texts");
   const base::ListValue& cases = *root.FindList("cases");
   const base::ListValue& widths = *root.FindList("widths");
-  for (size_t i = 0; i < families.size(); ++i) {
-    for (size_t j = 0; j < cases.size(); ++j) {
-      const base::ListValue& each = cases[j].GetList();
-      const float scale = static_cast<float>(each[0].GetDouble());
-      const double size =
-          each[2].GetBool()
-              ? (each[1].GetDouble() + kDeviceSizeMargin) / each[0].GetDouble()
-              : each[1].GetDouble();
-      FontDescription description =
-          Describe(families[i], size, each[3].GetDouble(), each[4]);
-      description.computed_size *= scale;
-      const Font font(cache, description);
-      for (size_t k = 0; k < texts.size(); ++k) {
-        const std::string name = NameOf(families[i]);
-        const auto known = inexact.find(name);
-        (known == inexact.end() ? results : known->second)
-            .Check(base::StrCat({name, ", case ", base::NumberToString(j),
-                                 ", text ", base::NumberToString(k)}),
-                   widths[i].GetList()[k].GetList()[j].GetDouble(),
-                   font.Shape(base::UTF8ToUTF16(texts[k].GetString()))
-                           .SnappedWidth() *
-                       64.0);
+  bool passed = true;
+  for (size_t i = 0; i < texts.size(); ++i) {
+    const std::u16string text = base::UTF8ToUTF16(texts[i].GetString());
+    const std::string kind =
+        base::StrCat({"widths of text ", base::NumberToString(i)});
+    compared.insert(kind);
+    std::map<double, Results> by_scale;
+    for (size_t j = 0; j < families.size(); ++j) {
+      for (size_t k = 0; k < cases.size(); ++k) {
+        const base::ListValue& each = cases[k].GetList();
+        const float scale = static_cast<float>(each[0].GetDouble());
+        Results& results =
+            by_scale
+                .try_emplace(each[0].GetDouble(), kind,
+                             base::StrCat({" at the scale ",
+                                           base::NumberToString(scale)}))
+                .first->second;
+        const double size = each[2].GetBool()
+                                ? (each[1].GetDouble() + kDeviceSizeMargin) /
+                                      each[0].GetDouble()
+                                : each[1].GetDouble();
+        FontDescription description =
+            Describe(families[j], size, each[3].GetDouble(), each[4]);
+        description.computed_size *= scale;
+        results.Check(base::StrCat({NameOf(families[j]), ", case ",
+                                    base::NumberToString(k)}),
+                      widths[j].GetList()[i].GetList()[k].GetDouble(),
+                      Font(cache, description)
+                              .Shape(text, DirectionOf(text))
+                              .SnappedWidth() *
+                          64.0,
+                      MayDiffer(NameOf(families[j]), i));
       }
     }
-  }
-  bool passed = results.Report();
-  for (const auto& [family, its_results] : inexact) {
-    if (its_results.Report()) {
-      fprintf(stderr, "%s needs no HarfBuzz: take it off the list\n",
-              family.c_str());
-      passed = false;
+    for (const auto& [scale, results] : by_scale) {
+      passed &= results.Report();
     }
+  }
+  return passed;
+}
+
+// Gives a style the setting of a property of CSS.
+void SetProperty(std::string_view name,
+                 std::string_view value,
+                 FontDescription& description) {
+  using LigaturesState = FontDescription::LigaturesState;
+  const auto pixels = [value] {
+    double number = 0;
+    CHECK(
+        base::StringToDouble(base::RemoveSuffix(value, "px").value(), &number));
+    return static_cast<float>(number);
+  };
+  if (name == "letter-spacing") {
+    description.letter_spacing = pixels();
+  } else if (name == "word-spacing") {
+    description.word_spacing = pixels();
+  } else if (name == "font-kerning") {
+    CHECK_EQ(value, "none");
+    description.kerning = FontDescription::Kerning::kNone;
+  } else if (name == "font-variant-ligatures") {
+    CHECK_EQ(value, "none");
+    description.common_ligatures = LigaturesState::kDisabled;
+    description.contextual_ligatures = LigaturesState::kDisabled;
+  } else {
+    CHECK_EQ(name, "text-rendering");
+    CHECK_EQ(value, "optimizeSpeed");
+    description.optimizes_speed = true;
+  }
+}
+
+// Text with spacing, and with its kerning or its ligatures off.
+bool CheckSettings(FontCache& cache,
+                   const base::DictValue& root,
+                   Kinds& compared) {
+  const base::ListValue& families = *root.FindList("families");
+  const base::ListValue& texts = *root.FindList("texts");
+  const base::ListValue& widths = *root.FindList("widths");
+  const base::ListValue& cases = *root.FindList("cases");
+  bool passed = true;
+  for (size_t i = 0; i < cases.size(); ++i) {
+    const base::ListValue& each = cases[i].GetList();
+    const std::string& property = each[0].GetString();
+    const std::string& value = each[1].GetString();
+    const double size = each[2].GetDouble();
+    const std::string kind =
+        base::StrCat({"widths with ", property, ": ", value, " at ",
+                      base::NumberToString(size), " px"});
+    compared.insert(kind);
+    Results results(kind);
+    for (size_t j = 0; j < families.size(); ++j) {
+      FontDescription description = Describe(
+          families[j], size, kNormalWeightValue, base::Value("normal"));
+      SetProperty(property, value, description);
+      const Font font(cache, description);
+      for (size_t k = 0; k < texts.size(); ++k) {
+        const std::u16string text = base::UTF8ToUTF16(texts[k].GetString());
+        ShapeResult result = font.Shape(text, DirectionOf(text));
+        // measure.html keeps white space.
+        result.ApplySpacing(
+            ShapeResultSpacing(text, description,
+                               /*allow_word_spacing_anywhere=*/true));
+        results.Check(base::StrCat({NameOf(families[j]), ", text ",
+                                    base::NumberToString(k)}),
+                      widths[j].GetList()[k].GetList()[i].GetDouble(),
+                      result.SnappedWidth() * 64.0,
+                      MayDifferWith(property, size, NameOf(families[j]), k));
+      }
+    }
+    passed &= results.Report();
+  }
+  return passed;
+}
+
+// Arabic's letters as they join, in each face that has them.
+bool CheckJoined(FontCache& cache,
+                 const base::DictValue& root,
+                 Kinds& compared) {
+  const base::ListValue& texts = *root.FindList("texts");
+  bool passed = true;
+  for (const base::Value& face : *root.FindList("faces")) {
+    const base::ListValue& each = face.GetList();
+    const Font font(cache, Describe(each[0], *root.FindDouble("size"),
+                                    each[1].GetDouble(), each[2]));
+    const base::ListValue& widths = each[3].GetList();
+    const std::string kind =
+        base::StrCat({"joined letters of ", NameOf(each[0]), " ",
+                      base::NumberToString(each[1].GetDouble())});
+    compared.insert(kind);
+    Results results(kind);
+    for (size_t i = 0; i < texts.size(); ++i) {
+      if (widths[i].is_none()) {
+        continue;
+      }
+      const std::string& text = texts[i].GetString();
+      results.Check(text, widths[i].GetDouble(),
+                    static_cast<double>(
+                        font.Shape(base::UTF8ToUTF16(text), TextDirection::kRtl)
+                            .SnappedWidth()),
+                    /*may_differ=*/true);
+    }
+    passed &= results.Report();
   }
   return passed;
 }
@@ -384,6 +622,290 @@ bool CheckFallback(FontCache& cache, const base::ListValue& languages) {
   return results.Report();
 }
 
+// Each glyph's number and advance, after its font where that changes.
+std::string GlyphsOf(const ShapeResult& result) {
+  std::string glyphs;
+  const SimpleFontData* font = nullptr;
+  for (const ShapedRun& run : result.runs()) {
+    if (run.font.get() != font) {
+      font = run.font.get();
+      base::StrAppend(&glyphs, {" ", PostScriptNameOf(*font)});
+    }
+    for (const ShapedGlyph& glyph : run.glyphs) {
+      base::StringAppendF(&glyphs, " %u:%d", uint32_t{glyph.glyph},
+                          glyph.advance);
+    }
+  }
+  return glyphs;
+}
+
+// Checks what a line breaker and a caret ask of shaped text, which Chrome's
+// answers are not recorded of, against the text's glyphs: that a part between
+// two safe places to break is the same as that part shaped by itself, and that
+// places and offsets lead to each other.
+bool CheckShapes(FontCache& cache, const base::DictValue& root) {
+  Results cuts("cuts"), joins("joined parts"), ends("widths of all glyphs"),
+      places("places of characters"), carets("carets");
+  const base::ListValue& texts = *root.FindList("texts");
+  for (const base::Value& family : *root.FindList("families")) {
+    const Font font(
+        cache, Describe(family, 16, kNormalWeightValue, base::Value("normal")));
+    for (size_t i = 0; i < texts.size(); ++i) {
+      const std::u16string text = base::UTF8ToUTF16(texts[i].GetString());
+      const uint32_t length = base::checked_cast<uint32_t>(text.size());
+      const TextDirection direction = DirectionOf(text);
+      const HarfBuzzShaper shaper(cache, text);
+      const ShapeResult whole = shaper.Shape(font, direction, 0, length);
+      const auto name = [&](uint32_t offset) {
+        return base::StrCat({NameOf(family), ", text ", base::NumberToString(i),
+                             ", offset ", base::NumberToString(offset)});
+      };
+
+      whole.EnsurePositionData();
+      ends.Check(name(0), static_cast<double>(whole.SnappedWidth()) * 64,
+                 static_cast<double>(whole.CachedWidth(0, length)));
+      ShapeResult joined(0, 0, direction);
+      int32_t last_place = 0;
+      for (uint32_t offset = 0; offset < length;) {
+        const uint32_t end = whole.NextSafeToBreakOffset(offset + 1);
+        // A part by itself may go to other fonts than beside the text whose
+        // first character asked for one, as in Blink.
+        const ShapeResult part = shaper.Shape(font, direction, offset, end);
+        const ShapeResult cut = whole.SubRange(offset, end);
+        if (std::ranges::equal(part.runs(), cut.runs(), {}, &ShapedRun::font,
+                               &ShapedRun::font)) {
+          cuts.Check(name(offset), GlyphsOf(part), GlyphsOf(cut));
+        }
+        for (uint32_t inner = offset; inner < end; ++inner) {
+          cuts.Check(name(inner), static_cast<double>(offset),
+                     static_cast<double>(
+                         whole.CachedPreviousSafeToBreakOffset(inner)));
+        }
+        whole.CopyRange(offset, end, joined);
+
+        // The left edge of a left-to-right part, and the right one of another.
+        const int32_t place = whole.CachedPositionForOffset(offset);
+        places.Check(name(offset), true,
+                     offset == 0 || (whole.IsLtr() ? place >= last_place
+                                                   : place <= last_place));
+        // One way adds floats, and may come out just beside a whole unit.
+        const double position =
+            static_cast<double>(whole.PositionForOffset(offset)) * 64;
+        places.Check(name(offset), true,
+                     place - position > -0.01 && place - position < 1.01);
+        last_place = place;
+        // A part without a width has the place of the one after it.
+        if (whole.CachedWidth(offset, end) > 1) {
+          const float x =
+              (static_cast<float>(place) + (whole.IsLtr() ? 1.0f : -1.0f)) / 64;
+          carets.Check(
+              name(offset), static_cast<double>(offset),
+              static_cast<double>(whole.CaretOffsetForHitTest(x, text)));
+        }
+        offset = end;
+      }
+      // A part of right-to-left text is only joined to the one run before it,
+      // as in Blink.
+      joins.Check(name(0), GlyphsOf(whole), GlyphsOf(joined));
+      joins.Check(name(length), static_cast<double>(length),
+                  static_cast<double>(joined.NumCharacters()));
+      // Joining may merge two runs of one font.
+      joins.Check(name(0), true,
+                  whole.IsRtl() || joined.runs().size() <= whole.runs().size());
+    }
+  }
+  bool passed = cuts.Report();
+  passed &= joins.Report();
+  passed &= ends.Report();
+  passed &= places.Report();
+  passed &= carets.Report();
+  return passed;
+}
+
+// Ranges without a character, and a style that names one font many times.
+bool CheckEdges(FontCache& cache) {
+  Results results("edges");
+  const base::Value arial("Arial"), normal("normal");
+  FontDescription description = Describe(arial, 16, kNormalWeightValue, normal);
+  const Font font(cache, description);
+  for (const std::u16string_view text :
+       {std::u16string_view(u"one \u0434\u0432\u0430"),
+        std::u16string_view(u"\u05E9\u05DC\u05D5\u05DD \u0645\u0631")}) {
+    const std::string name = base::UTF16ToUTF8(text);
+    const uint32_t length = base::checked_cast<uint32_t>(text.size());
+    const HarfBuzzShaper shaper(cache, text);
+    const ShapeResult whole = shaper.Shape(font, DirectionOf(text), 0, length);
+    for (uint32_t offset = 0; offset <= length; ++offset) {
+      for (const ShapeResult& empty :
+           {shaper.Shape(font, DirectionOf(text), offset, offset),
+            whole.SubRange(offset, offset)}) {
+        results.Check(name, 0.0, static_cast<double>(empty.NumCharacters()));
+        results.Check(name, true, empty.runs().empty());
+      }
+    }
+  }
+
+  // Arial has no such letter, so every family is asked before the fallback.
+  constexpr std::u16string_view kThai = u"\u0E01";
+  const std::string expected = GlyphsOf(font.Shape(kThai, TextDirection::kLtr));
+  description.families.assign(100'000, description.families.front());
+  results.Check(
+      "a font named often", expected,
+      GlyphsOf(Font(cache, description).Shape(kThai, TextDirection::kLtr)));
+  return results.Report();
+}
+
+// Checks `letter-spacing` and `word-spacing` by CSS's rules, in text whose
+// widths in Chrome are not recorded.
+bool CheckSpacing(FontCache& cache) {
+  struct Case {
+    std::u16string_view text;
+    // How many characters have each of the spacings after them.
+    int letters;
+    int words;
+  };
+  static constexpr Case kCases[] = {
+      {u"a word", 6, 1},
+      // A text does not start with a word.
+      {u" a word", 7, 1},
+      {u"\u00A0a\tb", 4, 1},
+      {u"e\u0301e", 2, 0},
+      {u"a\u200Bb", 2, 0},
+      // The letters of a cursive script stay joined.
+      {u"\u0645\u0631\u062D\u0628\u0627 \u0628", 1, 1},
+      {u"\u05E9\u05DC\u05D5\u05DD", 4, 0},
+  };
+  Results results("spacing");
+  const base::Value arial("Arial");
+  for (const Case& each : kCases) {
+    FontDescription description =
+        Describe(arial, 16, kNormalWeightValue, base::Value("normal"));
+    // As letter spacing does.
+    description.common_ligatures = FontDescription::LigaturesState::kDisabled;
+    description.contextual_ligatures =
+        FontDescription::LigaturesState::kDisabled;
+    const TextDirection direction = DirectionOf(each.text);
+    const float width =
+        Font(cache, description).Shape(each.text, direction).Width();
+    description.letter_spacing = 1.5f;
+    description.word_spacing = -0.25f;
+    ShapeResult result = Font(cache, description).Shape(each.text, direction);
+    result.ApplySpacing(ShapeResultSpacing(each.text, description));
+    results.Check(
+        base::UTF16ToUTF8(each.text),
+        static_cast<double>(width) + 1.5 * each.letters - 0.25 * each.words,
+        static_cast<double>(result.Width()));
+  }
+  return results.Report();
+}
+
+// Checks the runs that a text is shaped in, with Blink's own cases of
+// horizontal text.
+bool CheckSegments() {
+  struct Run {
+    std::u16string_view text;
+    UScriptCode script;
+    FontFallbackPriority priority;
+  };
+  static constexpr auto kText = FontFallbackPriority::kText;
+  static constexpr auto kEmoji = FontFallbackPriority::kEmojiEmoji;
+  const std::vector<Run> cases[] = {
+      // OneSpace.
+      {{u" ", USCRIPT_COMMON, kText}},
+      // ArabicHangul.
+      {{u"\u0646\u0635", USCRIPT_ARABIC, kText},
+       {u"\uD0A4\uC2A4\uC758", USCRIPT_HANGUL, kText}},
+      // JapaneseHindiEmojiMix.
+      {{u"\u767E\u5BB6\u59D3", USCRIPT_HAN, kText},
+       {u"\u090B\u0937\u093F\u092F\u094B\u0902", USCRIPT_DEVANAGARI, kText},
+       {u"\U0001F331\U0001F332\U0001F333\U0001F334", USCRIPT_DEVANAGARI,
+        kEmoji},
+       {u"\u767E\u5BB6\u59D3", USCRIPT_HAN, kText},
+       {u"\U0001F331\U0001F332", USCRIPT_HAN, kEmoji}},
+      // CombiningCircle.
+      {{u"\u25CC\u0301\u25CC\u0300\u25CC\u0308\u25CC\u0302\u25CC\u0304\u25CC"
+        u"\u030A",
+        USCRIPT_LATIN, kText}},
+      // JapanesePunctuationMixedInsideHorizontal.
+      {{u"\u3044\u308D\u306F\u306B.\u2026\u00A1\u307B\u3078\u3068",
+        USCRIPT_HIRAGANA, kText}},
+      // PunctuationDevanagariCombining.
+      {{u"\u0915+\u0947", USCRIPT_DEVANAGARI, kText}},
+      // EmojiZWJSequences.
+      {{u"\U0001F469\u200D\U0001F469\u200D\U0001F467\u200D\U0001F466\U0001F469"
+        u"\u200D\u2764\uFE0F\u200D\U0001F48B\u200D\U0001F468",
+        USCRIPT_LATIN, kEmoji},
+       {u"abcd", USCRIPT_LATIN, kText},
+       {u"\U0001F469\u200D\U0001F469", USCRIPT_LATIN, kEmoji},
+       {u"\u200D\u200Defg", USCRIPT_LATIN, kText}},
+      // JapaneseCase.
+      {{u"\u3044\u308D\u306F", USCRIPT_HIRAGANA, kText},
+       {u"aaAA", USCRIPT_LATIN, kText},
+       {u"\u3044\u308D\u306F", USCRIPT_HIRAGANA, kText}},
+      // DingbatsMiscSymbolsModifier.
+      {{u"\u26F9\U0001F3FB\u270D\U0001F3FB\u270A\U0001F3FC", USCRIPT_COMMON,
+        kEmoji}},
+      // ArmenianCyrillicCase.
+      {{u"\u0561\u0562\u0563", USCRIPT_ARMENIAN, kText},
+       {u"\u03B1\u03B2\u03B3", USCRIPT_GREEK, kText},
+       {u"\u0531\u0532\u0533", USCRIPT_ARMENIAN, kText}},
+      // EmojiSubdivisionFlags.
+      {{u"\U0001F3F4\U000E0067\U000E0062\U000E0077\U000E006C\U000E0073"
+        u"\U000E007F\U0001F3F4\U000E0067\U000E0062\U000E0073\U000E0063"
+        u"\U000E0074\U000E007F\U0001F3F4\U000E0067\U000E0062\U000E0065"
+        u"\U000E006E\U000E0067\U000E007F",
+        USCRIPT_COMMON, kEmoji}},
+      // NonEmojiPresentationSymbols.
+      {{u"\u2626\u262A\u2638\u271D\u2721\u2627\u2628\u2629\u262B\u262C\u2670"
+        u"\u2671\u271F\u2720",
+        USCRIPT_COMMON, kText}},
+      // CJKBracketsAfterLatinLetter.
+      {{u"A", USCRIPT_LATIN, kText},
+       {u"\u300C\u56FD\u300D", USCRIPT_HAN, kText}},
+      // CJKBracketsAfterLatinParenthesis.
+      {{u"A(", USCRIPT_LATIN, kText},
+       {u"\u300C\u56FD\u300D", USCRIPT_HAN, kText},
+       {u")", USCRIPT_LATIN, kText}},
+      // CJKBracketsWithLatinParenthesisInside.
+      {{u"A", USCRIPT_LATIN, kText},
+       {u"\u300C\u56FD(", USCRIPT_HAN, kText},
+       {u"A", USCRIPT_LATIN, kText},
+       {u")\u300D", USCRIPT_HAN, kText}},
+      // CJKBracketsAfterUnmatchingLatinParenthesis.
+      {{u"A((", USCRIPT_LATIN, kText},
+       {u"\u300C\u56FD\u300D", USCRIPT_HAN, kText},
+       {u")", USCRIPT_LATIN, kText}},
+  };
+  Results results("runs of text");
+  for (const std::vector<Run>& runs : cases) {
+    std::u16string text;
+    std::vector<RunSegmenter::Range> expected;
+    for (const Run& run : runs) {
+      const uint32_t start = base::checked_cast<uint32_t>(text.size());
+      text += run.text;
+      expected.push_back({.start = start,
+                          .end = base::checked_cast<uint32_t>(text.size()),
+                          .script = run.script,
+                          .font_fallback_priority = run.priority});
+    }
+    RunSegmenter segmenter(text);
+    for (const RunSegmenter::Range& wanted : expected) {
+      RunSegmenter::Range got;
+      const std::string name = base::UTF16ToUTF8(text);
+      results.Check(name, true, segmenter.Consume(&got));
+      results.Check(name, static_cast<double>(wanted.end),
+                    static_cast<double>(got.end));
+      results.Check(name, std::string(uscript_getShortName(wanted.script)),
+                    std::string(uscript_getShortName(got.script)));
+      results.Check(name, static_cast<double>(wanted.font_fallback_priority),
+                    static_cast<double>(got.font_fallback_priority));
+    }
+    RunSegmenter::Range got;
+    results.Check(base::UTF16ToUTF8(text), false, segmenter.Consume(&got));
+  }
+  return results.Report();
+}
+
 // Reads the file, or says why it cannot.
 std::optional<base::DictValue> ReadCases(const base::FilePath& path) {
   std::string contents;
@@ -405,7 +927,21 @@ bool Run(const base::FilePath& path) {
     return false;
   }
   FontCache cache(FontTable::Windows11(), {"en-US", "en"});
-  bool passed = CheckWidths(cache, *root->FindDict("widths"));
+  Kinds compared;
+  bool passed = CheckWidths(cache, *root->FindDict("widths"), compared);
+  passed &= CheckSettings(cache, *root->FindDict("settings"), compared);
+  passed &= CheckJoined(cache, *root->FindDict("joined"), compared);
+  for (const auto& [kind, count] : kKnownGaps) {
+    if (!compared.contains(kind)) {
+      fprintf(stderr, "%s: no such case, and %d are known to differ\n",
+              std::string(kind).c_str(), count);
+      passed = false;
+    }
+  }
+  passed &= CheckSegments();
+  passed &= CheckShapes(cache, *root->FindDict("widths"));
+  passed &= CheckEdges(cache);
+  passed &= CheckSpacing(cache);
   passed &= CheckMetrics(cache, *root->FindList("metrics"));
   passed &= CheckFaces(cache, *root->FindDict("faces"));
   passed &= CheckNames(cache, *root->FindDict("names"));
@@ -429,7 +965,7 @@ int main(int argc, char** argv) {
   const base::CommandLine::StringVector arguments =
       base::CommandLine::ForCurrentProcess()->GetArgs();
   if (arguments.size() != 1) {
-    fprintf(stderr, "usage: fonts_test CASES.json\n");
+    fprintf(stderr, "usage: fonts_test [--all] CASES.json\n");
     return 2;
   }
   return mitto::fonts::Run(base::FilePath(arguments[0])) ? 0 : 1;

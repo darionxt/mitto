@@ -40,6 +40,7 @@
 #include <stdint.h>
 
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "mitto/fonts/font_face.h"
@@ -117,12 +118,28 @@ class HanKerning {
 
   bool MayApply() const { return may_apply_; }
 
+  struct Options {
+    // Whether the text starts a line, whose first character has none before it.
+    bool is_line_start = false;
+    // Whether the first and the last character give up half of their width at
+    // the edges of a line.
+    bool apply_start = false;
+    bool apply_end = false;
+  };
+
   // Adds the places of the characters from `start` to `end` that `halt` narrows
   // in `font`. False if the font trims nothing.
   bool AppendIndices(uint32_t start,
                      uint32_t end,
                      const SimpleFontData& font,
+                     Options options,
                      std::vector<uint32_t>& indices);
+
+  // The characters before which a cut would change what was narrowed, of all
+  // the calls since the last one of this.
+  std::vector<uint32_t> TakeUnsafeToBreakBefore() {
+    return std::exchange(unsafe_to_break_before_, {});
+  }
 
   // Keeps what the last font made of its characters, for the other fonts that
   // the rest of the text goes to.
@@ -152,6 +169,7 @@ class HanKerning {
   uint32_t last_end_ = 0;
   FontData last_font_data_;
   std::vector<CharType> char_types_;
+  std::vector<uint32_t> unsafe_to_break_before_;
 };
 
 }  // namespace mitto::fonts

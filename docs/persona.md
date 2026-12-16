@@ -289,6 +289,7 @@ A Page of an older Persona can turn off a feature, but it cannot take away what 
   - `vendor`, `vendorSub` and `productSub` of `Navigator` moved within the members that are always there, as 157 moved them into the `NavigatorID` mixin.
 
   The walks leave out the prototypes of `Node`'s interfaces, and the Baselines of the Script Fingerprint, which have them, show that none of them moved ([baselines.md](baselines.md#what-differs-from-chrome-157-in-a-page)).
+- **A drag's types.** In Chrome 155, `dataTransfer.types` has `chromium/x-drag-id` while something of the page is dragged over it ([baselines.md](baselines.md#its-baselines-of-input)), and no feature brings it back.
 - **Behaviour that no feature holds.** V8's and Blink's code beside the features is the Engine Release's for every Persona, as the network's is ([What no Baseline covers](#what-no-baseline-covers)). So is what the seed switches through a `base::Feature` that no runtime-enabled feature takes, but unload's deprecation, which `deprecated_unload` carries.
 
 ## What no Baseline covers
@@ -573,16 +574,28 @@ A face holds:
 - **Its revision**, from its `head` table.
 - **Its metrics**: the numbers of its `head`, `hhea`, `OS/2` and `post` tables that a line's height, an underline or a font-relative unit come from. Nine old faces have no x-height or cap height in their tables. DirectWrite works those out from the glyphs, so the numbers have them from Chrome's `1ex` and `1cap`, which come out as whole units of the font.
 - **Whether it has bitmap strikes**, since Skia then keeps the bold or slanted font that DirectWrite makes up of it.
-- **Its advances**, in the font's units, by character, which characters are marks, and the advance of the glyph that stands for a character that it lacks. A glyph that no character has, such as a ligature's, is numbered from 0x110000 on.
+- **Its advances**, in the font's units, by character, and the advance of the glyph that stands for a character that it lacks. A glyph that no character has, such as a ligature's, is numbered from 0x110000 on.
 - **Its kerning**, as classes of first and second glyphs with a value for each two, by script and in the font's order of lookups.
 - **Its ligatures and single substitutions**, by the glyphs' numbers.
+- **Which of those a page can turn off**: whether the font has them under `liga`, `clig` or `calt`, the features that `letter-spacing` and `font-variant-ligatures` turn off. All others are held as if they were under `ccmp`, and no other feature is named.
+- **Whether it has glyph classes** in its `GDEF` table, and which characters are marks by them. HarfBuzz goes by Unicode's categories in a font without any.
 - **Its advances in vertical text**, and for full-width punctuation where its ink is and how much narrower its half-width form is, as Blink trims it.
 
 [`tools/fonts/write.py`](../tools/fonts/write.py) writes the files, and takes over only what it names, so something new in what a Windows machine gives stays out until a change lets it in. [`native/fonts/make_font_data.py`](../native/fonts/make_font_data.py) packs a folder of them into the table that a Page reads ([building.md](building.md#the-fonts-numbers)).
 
 **Fallback** comes from two places. For most characters Chrome's own lists say which font to take, by the character's emoji kind, its block or its script. [`tools/fonts/chrome_fallback.py`](../tools/fonts/chrome_fallback.py) reads those lists from Chromium's source and follows Blink's rule, and the numbers hold none of it. For the other characters Chrome asks DirectWrite, and `fallback.json` holds what Chrome on Windows 11 then took. The rule was checked against Chrome 157 on Windows 11 at over 18,000 characters, and agreed at each. The script stops when they differ, so that a change in Chrome cannot pass unseen. Both are for a page in English or in no particular language. Han and Hangul are only sampled, but for the compatibility ideographs, such as U+F900, of which the lists leave many to DirectWrite. 87 of those have no answer in the numbers.
 
-**How close the numbers come** was checked against the widths that Chrome 157.0.8103.39 gives a page on Windows 11, at the scales 1, 1.25, 1.5 and 2, for the texts and sizes in `tools/fonts/cases.py` that need no shaping beyond the numbers' own. Of 66,096 runs, 65,552 come out exact. The 544 others are in three families, whose glyphs change with their neighbours by rules that the numbers do not hold: Segoe Script with 408, Gabriola with 68 and Mongolian Baiti with 68. Emoji and text in scripts that need shaping, such as Arabic, Thai and Devanagari, are checked once the Runtime shapes them. Of the text that a family has no glyphs for, and that Chrome takes from another font, only a part is in the count.
+**How close the numbers come** was checked against the widths that Chrome 157.0.8103.39 gives a page on Windows 11, at the scales 1, 1.25, 1.5 and 2, for the texts and sizes in `tools/fonts/cases.py`. Of 118,456 runs, 108,696 come out exact, the emoji, Hebrew and Thai among them in every family. The 9,760 others change glyphs by rules that the numbers do not hold:
+
+| Text | Family | Runs | Exact |
+| --- | --- | --- | --- |
+| Devanagari | Every one | 9,112 | 0 |
+| Latin letters | Segoe Script | 408 | 0 |
+| Arabic | Calibri and Calibri Light | 136 | 32 |
+| ASCII's characters in a row | Gabriola | 68 | 0 |
+| Japanese | Mongolian Baiti | 68 | 0 |
+
+Han text is not in the count, for every family alike, since which font draws it goes by more than the family.
 
 ### Where it lives
 

@@ -8,7 +8,14 @@ import pytest
 
 pytest.importorskip("fontTools")
 
-from tools.fonts.collect import SECTIONS, Machine, Options, check_inputs, chrome_sections, collect
+from tools.fonts.collect import (
+    SECTIONS,
+    Machine,
+    Options,
+    check_inputs,
+    chrome_sections,
+    collect,
+)
 from tools.fonts.files import unfinished, write_json
 
 

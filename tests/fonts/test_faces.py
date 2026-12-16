@@ -266,6 +266,33 @@ def test_ligatures_keep_every_length_and_the_fonts_order(tmp_path: Path) -> None
     assert ligature["sequences"] == [[[0x66, 0x66, 0x69], 580, 0x56], [[0x66, 0x69], 520, FIRST_DRAWN_GLYPH]]
 
 
+def test_a_lookup_goes_by_the_feature_that_turns_it_off(tmp_path: Path) -> None:
+    features = """
+        languagesystem DFLT dflt;
+        languagesystem latn dflt;
+        lookup FI { sub f i by f_i; } FI;
+        lookup AV { sub A V by f_i; } AV;
+        lookup SWAP { sub A by V; } SWAP;
+        feature liga { lookup FI; } liga;
+        feature clig { lookup AV; } clig;
+        feature calt { lookup SWAP; } calt;
+        feature rlig { script latn; lookup FI; } rlig;
+    """
+    numbers = face_numbers(_font_with(tmp_path, features))
+    assert numbers["ligatures"]["scripts"] == {
+        "DFLT": {"clig": [1], "liga": [0]},
+        "latn": {"ccmp": [0], "clig": [1], "liga": [0]},
+    }
+    assert numbers["swaps"]["scripts"] == {"DFLT": {"calt": [2]}, "latn": {"calt": [2]}}
+
+
+def test_a_font_without_classes_of_glyphs_has_no_list_of_marks(tmp_path: Path) -> None:
+    font = _font_with(tmp_path, "table GDEF { GlyphClassDef [A], , , ; } GDEF;")
+    assert face_numbers(font)["marks"] == []
+    del font["GDEF"]
+    assert face_numbers(font)["marks"] is None
+
+
 def test_kerning_holds_the_glyph_of_a_ligature_and_of_a_swap(tmp_path: Path) -> None:
     features = """
         languagesystem latn dflt;

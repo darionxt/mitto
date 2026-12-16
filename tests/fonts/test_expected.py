@@ -8,7 +8,7 @@ import pytest
 
 from tools.fonts.cases import CLAIMED_FAMILIES, GENERIC_FAMILIES, OTHER_FAMILIES, TEXTS
 from tools.fonts.compact import characters
-from tools.fonts.expected import CHECKED_TEXTS, faces_of, widths_of
+from tools.fonts.expected import CHECKED_TEXTS, faces_of, joined_of, left_out, settings_of, widths_of
 from tools.fonts.write import Gathered
 
 ROOT = Path(__file__).parents[2]
@@ -78,6 +78,11 @@ def test_the_widths_stand_by_family_text_and_case(tmp_path: Path) -> None:
     assert out["widths"] == [[[9 * 64, 12 * 64, 9 * 64]] * len(CHECKED_TEXTS), [[640, 832, 640]] * len(CHECKED_TEXTS)]
 
 
+def test_the_widths_that_are_no_cases_are_counted(tmp_path: Path) -> None:
+    _measured(tmp_path, "1", [*_runs([9.0, 12.0], 0), *_runs([9.0, 12.0], 1)])
+    assert left_out(tmp_path) == 4
+
+
 def test_runs_out_of_order_are_refused(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="one order"):
         widths_of(_measured(tmp_path, "1", [*_runs([9.0, 12.0], 0), *_runs([12.0, 9.0], 1)]), [1])
@@ -120,4 +125,36 @@ def test_the_face_of_a_letter_that_the_family_lacks_is_no_case() -> None:
         "cases": [["", 400, "normal", 100], [" Thin", 400, "normal", 100], ["", 400, "oblique 5deg", 50.0]],
         "families": [family for family, _ in drawn],
         "faces": [[0, 0, 2], [2, None, None], [1, None, None], [None] * 3, [None] * 3],
+    }
+
+
+def test_the_widths_under_settings_stand_by_family_text_and_case() -> None:
+    settings = [["letter-spacing", "1px"], ["font-kerning", "none"]]
+    runs = [
+        [family, text, setting, size, size + setting]
+        for family in range(2)
+        for text in range(len(TEXTS))
+        for setting in range(2)
+        for size in (16, 72)
+    ]
+    measured = {"families": [None, "Arial"], "texts": list(TEXTS), "settings": settings, "runs": runs}
+
+    out = settings_of(measured)
+
+    assert out["texts"] == [TEXTS[text] for text in CHECKED_TEXTS]
+    assert out["cases"] == [[*setting, size] for setting in settings for size in (16, 72)]
+    assert out["widths"] == [[[16 * 64, 72 * 64, 17 * 64, 73 * 64]] * len(CHECKED_TEXTS)] * 2
+
+
+def test_a_face_has_no_width_of_a_letter_that_it_lacks() -> None:
+    font = {"size": 2048, "style": "normal"}
+    faces = {
+        "a-0": {"font": {**font, "family": "A", "weight": 400}, "texts": ["\u0628"], "widths": [700]},
+        "b-0": {"font": {**font, "family": "B", "weight": 700}, "texts": ["\u0628", "\u0750"], "widths": [800, 900]},
+    }
+
+    assert joined_of({"size": 2048, "faces": faces}) == {
+        "size": 2048,
+        "texts": ["\u0628", "\u0750"],
+        "faces": [["A", 400, "normal", [700, None]], ["B", 700, "normal", [800, 900]]],
     }

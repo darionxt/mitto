@@ -116,8 +116,9 @@
   [65081, 12, 2048]
  ],
  "missing": 1600,
+ "marks": [],
  "ligatures": {
-  "scripts": {"phag": [0]},
+  "scripts": {"phag": {"ccmp": [0]}},
   "lookups": {
    "0": {
     "ignore_marks": false,

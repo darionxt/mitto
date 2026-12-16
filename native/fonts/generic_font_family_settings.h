@@ -58,6 +58,10 @@ std::string_view FamilyNameFromSettings(std::u16string_view generic_family,
                                         UScriptCode script,
                                         IsFontPresentFunction is_font_present);
 
+// FontBuilder::StandardFontFamilyName(): the one family of a style that names
+// none, whatever the script.
+std::string_view StandardFontFamilyName();
+
 }  // namespace mitto::fonts
 
 #endif  // MITTO_FONTS_GENERIC_FONT_FAMILY_SETTINGS_H_

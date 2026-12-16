@@ -32,6 +32,7 @@ function styled(element, font) {
   if (font.style) element.style.fontStyle = font.style;
   if (font.stretch) element.style.fontStretch = font.stretch + '%';
   if (font.lang) element.lang = font.lang;
+  for (const [property, value] of Object.entries(font.css || {})) element.style.setProperty(property, value);
   return element;
 }
 

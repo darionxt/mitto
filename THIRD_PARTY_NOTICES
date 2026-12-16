@@ -15144,13 +15144,17 @@ ings in this Software without prior written authorization from him.
 
 ================================================================================
 Files:
+  native/fonts/harfbuzz_shaper.cc
   tools/fonts/faces.py
 
+Copyright © 2009  Red Hat, Inc.
+Copyright © 2009  Keith Stribley
+Copyright © 2011  Google, Inc.
+This is part of HarfBuzz, a text shaping library.
 Copyright © 1998-2004  David Turner and Werner Lemberg
 Copyright © 2006  Behdad Esfahbod
 Copyright © 2007,2008,2009  Red Hat, Inc.
 Copyright © 2012,2013  Google, Inc.
-This is part of HarfBuzz, a text shaping library.
 Copyright © 2009,2010  Red Hat, Inc.
 Copyright © 2010,2011,2012  Google, Inc.
 
@@ -15489,6 +15493,8 @@ Files:
   native/encoding/text_resource_decoder_builder.h
   native/fetch_rules.cc
   native/fetch_rules.h
+  native/fonts/character.cc
+  native/fonts/character.h
   native/fonts/font_cache.cc
   native/fonts/font_fallback_win.cc
   native/fonts/font_fallback_win.h
@@ -15497,10 +15503,14 @@ Files:
   native/fonts/generic_font_family_settings.h
   native/fonts/han_kerning.cc
   native/fonts/han_kerning.h
+  native/fonts/harfbuzz_face.cc
+  native/fonts/harfbuzz_face.h
+  native/fonts/harfbuzz_shaper.cc
+  native/fonts/harfbuzz_shaper.h
   native/fonts/layout_locale.cc
   native/fonts/layout_locale.h
-  native/fonts/stand_in_shaper.cc
-  native/fonts/stand_in_shaper.h
+  native/fonts/shape_result.cc
+  native/fonts/shape_result.h
   native/network_quality.cc
   native/network_quality.h
   native/page/dedicated_worker_messaging_proxy.cc
@@ -17422,6 +17432,7 @@ Files:
   native/encoding/text_resource_decoder.h
   native/fonts/font.h
   native/fonts/font_description.h
+  native/fonts/shape_result.cc
   native/fonts/simple_font_data.h
   native/http_header_map.cc
   native/http_header_map.h
@@ -17733,6 +17744,7 @@ Copyright (C) 2000 Lars Knoll (knoll@kde.org)
 (C) 2000 Antti Koivisto (koivisto@kde.org)
 Copyright (C) 2003, 2006, 2007, 2010, 2011 Apple Inc. All rights reserved.
 Copyright (C) 2006, 2010 Apple Inc. All rights reserved.
+Copyright (C) 2007-2009 Torch Mobile, Inc.
 This file is part of the internal font implementation.
 Copyright (C) 2006, 2008, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2007-2008 Torch Mobile, Inc.
@@ -20298,6 +20310,7 @@ Files of mitto:
   native/encoding/text_resource_decoder.h
   native/fonts/font.h
   native/fonts/font_description.h
+  native/fonts/shape_result.cc
   native/fonts/simple_font_data.h
   native/http_header_map.cc
   native/http_header_map.h

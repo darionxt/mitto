@@ -753,7 +753,7 @@
   ]
  },
  "ligatures": {
-  "scripts": {"brah": [13, 25], "grek": [0], "latn": [0], "syrc": [9]},
+  "scripts": {"brah": {"ccmp": [13, 25]}, "grek": {"ccmp": [0]}, "latn": {"ccmp": [0]}, "syrc": {"ccmp": [9]}},
   "lookups": {
    "0": {
     "ignore_marks": false,

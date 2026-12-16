@@ -160,7 +160,7 @@
  "missing": 1024,
  "marks": [[768, 772], 774, 776, [779, 780], 1114114],
  "ligatures": {
-  "scripts": {"geor": [2], "latn": [1]},
+  "scripts": {"geor": {"ccmp": [2]}, "latn": {"liga": [1]}},
   "lookups": {
    "1": {
     "ignore_marks": false,

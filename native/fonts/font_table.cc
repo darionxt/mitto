@@ -1,7 +1,5 @@
 #include "mitto/fonts/font_table.h"
 
-#include <algorithm>
-
 #include "base/check_op.h"
 #include "base/compiler_specific.h"
 #include "base/no_destructor.h"
@@ -22,10 +20,9 @@ namespace {
 #error "The table's numbers are little-endian."
 #endif
 
-// make_font_data.py's `MAGIC`, `VERSION` and `EVEN`.
+// make_font_data.py's `MAGIC` and `VERSION`.
 constexpr uint32_t kMagic = 0x4D464E54;
-constexpr uint32_t kVersion = 2;
-constexpr uint32_t kEven = 1u << 31;
+constexpr uint32_t kVersion = 3;
 
 struct Head {
   uint32_t magic;
@@ -37,7 +34,6 @@ struct Head {
   TableList family_names;
   TableList font_names;
   TableList fallback;
-  TableList emoji;
   uint32_t emoji_face;
 };
 
@@ -52,15 +48,10 @@ struct FallbackRange {
   uint32_t font;
 };
 
-struct EmojiSequence {
-  TableList characters;
-  int32_t advance;
-};
-
 struct Segment {
   uint32_t first;
-  // The number of characters, with `kEven` if they all have the one value that
-  // `values` is. Otherwise that is the offset of their 16-bit values.
+  // The number of glyphs, with `kEvenSegment` if they all have the one value
+  // that `values` is. Otherwise that is the offset of their 16-bit values.
   uint32_t length;
   uint32_t values;
 };
@@ -83,7 +74,6 @@ FontTable::FontTable(base::span<const uint8_t> bytes) : bytes_(bytes) {
   family_names_ = head.family_names;
   font_names_ = head.font_names;
   fallback_ = head.fallback;
-  emoji_ = head.emoji;
   emoji_face_ = head.emoji_face;
 }
 
@@ -139,30 +129,6 @@ std::optional<uint32_t> FontTable::FindFallbackFont(uint32_t character) const {
   return found->font;
 }
 
-std::optional<int32_t> FontTable::FindEmojiAdvance(
-    base::span<const uint32_t> characters) const {
-  const auto compare = [&](const EmojiSequence& sequence) {
-    const uint32_t shared = std::min(sequence.characters.length,
-                                     static_cast<uint32_t>(characters.size()));
-    for (uint32_t i = 0; i < shared; ++i) {
-      const uint32_t character = At<uint32_t>(sequence.characters, i);
-      if (character != characters[i]) {
-        return character < characters[i] ? -1 : 1;
-      }
-    }
-    return sequence.characters.length == characters.size()
-               ? 0
-               : (sequence.characters.length < characters.size() ? -1 : 1);
-  };
-  const std::optional<EmojiSequence> found = FindLastNotAfter<EmojiSequence>(
-      *this, emoji_,
-      [&](const EmojiSequence& sequence) { return compare(sequence) > 0; });
-  if (!found || compare(*found) != 0) {
-    return std::nullopt;
-  }
-  return found->advance;
-}
-
 std::string_view FontTable::Text(uint32_t offset) const {
   if (offset == 0) {
     return {};
@@ -172,29 +138,33 @@ std::string_view FontTable::Text(uint32_t offset) const {
 }
 
 std::optional<uint32_t> FontTable::FindInSegments(TableList segments,
-                                                  uint32_t character) const {
+                                                  uint32_t glyph) const {
   const std::optional<Segment> found = FindLastNotAfter<Segment>(
-      *this, segments, [character](const Segment& segment) {
-        return segment.first > character;
-      });
+      *this, segments,
+      [glyph](const Segment& segment) { return segment.first > glyph; });
   if (!found) {
     return std::nullopt;
   }
-  const uint32_t place = character - found->first;
-  if (place >= (found->length & ~kEven)) {
-    return std::nullopt;
-  }
-  if (found->length & kEven) {
-    return found->values;
-  }
-  return Read<uint16_t>(found->values + place * uint32_t{sizeof(uint16_t)});
+  return FindInSegment(found->length, found->values, glyph - found->first);
 }
 
-bool FontTable::IsInRanges(TableList ranges, uint32_t character) const {
+std::optional<uint32_t> FontTable::FindInSegment(uint32_t length,
+                                                 uint32_t values,
+                                                 uint32_t place) const {
+  if (place >= (length & ~kEvenSegment)) {
+    return std::nullopt;
+  }
+  if (length & kEvenSegment) {
+    return values;
+  }
+  return Read<uint16_t>(values + place * uint32_t{sizeof(uint16_t)});
+}
+
+bool FontTable::IsInRanges(TableList ranges, uint32_t glyph) const {
   const std::optional<Range> found = FindLastNotAfter<Range>(
       *this, ranges,
-      [character](const Range& range) { return range.first > character; });
-  return found && character <= found->last;
+      [glyph](const Range& range) { return range.first > glyph; });
+  return found && glyph <= found->last;
 }
 
 }  // namespace mitto::fonts

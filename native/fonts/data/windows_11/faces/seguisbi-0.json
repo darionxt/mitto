@@ -937,7 +937,7 @@
   ]
  },
  "ligatures": {
-  "scripts": {"cyrl": [1, 4], "geor": [1, 4, 30], "grek": [1, 4], "latn": [1, 4, 30]},
+  "scripts": {"cyrl": {"ccmp": [1, 4]}, "geor": {"ccmp": [1, 4, 30]}, "grek": {"ccmp": [1, 4]}, "latn": {"ccmp": [1, 4, 30]}},
   "lookups": {
    "1": {
     "ignore_marks": false,

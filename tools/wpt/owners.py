@@ -44,16 +44,20 @@ def _as_listed(difference: Difference, owner: str | None) -> Difference:
 
 def keep_owners(written: Iterable[Difference], listed: Iterable[Difference]) -> list[Difference]:
     """Give each difference of a list that is written again the owner of the same line in the list as it was, else of
-    the line it replaces, for the same subtest, else none of its own, so that it has the ticket of its test's part."""
+    the line it replaces, for the same subtest, else none of its own, so that it has the ticket of its test's part.
+    Every difference of a test that the list shortened has the owner of its one line."""
     exact: dict[Difference, str] = {}
     by_place: dict[tuple[str, str | None], set[str]] = {}
+    shortened: dict[str, str | None] = {}
     for difference in listed:
-        if difference.owner is not None:
+        if difference.digest is not None:
+            shortened[difference.test] = difference.owner
+        elif difference.owner is not None:
             exact[difference] = difference.owner
             by_place.setdefault((difference.test, difference.subtest), set()).add(difference.owner)
     kept: list[Difference] = []
     for difference in written:
-        owner = exact.get(difference)
+        owner = shortened.get(difference.test) or exact.get(difference)
         if owner is None:
             owners = by_place.get((difference.test, difference.subtest), set())
             # A whole test has two places, its harness status and its number of subtests: only one owner is certain.
@@ -66,8 +70,9 @@ def move(
     listed: Sequence[Difference], owner: str, prefixes: Sequence[str] = (), outcome: str | None = None
 ) -> tuple[list[Difference], int]:
     """Give an owner, a ticket, a later milestone or "out", the differences of the tests whose address starts with one
-    of the prefixes, if any, and whose outcome in a Page contains `outcome`, if given. Moving them to the ticket of
-    their test's part takes away the owner that their lines named. Return the list and how many differences moved.
+    of the prefixes, if any, and whose outcome in a Page contains `outcome`, if given, which the one line of a shortened
+    test cannot say. Moving them to the ticket of their test's part takes away the owner that their lines named. Return
+    the list and how many differences moved.
 
     Raises:
         ValueError: The owner is not one such as "#283", "M9" or "out", or neither prefixes nor an outcome say what to
@@ -81,7 +86,7 @@ def move(
     result: list[Difference] = []
     for difference in listed:
         chosen = (not prefixes or difference.test.startswith(tuple(prefixes))) and (
-            outcome is None or outcome in (difference.mitto or "")
+            outcome is None or (difference.digest is None and outcome in (difference.mitto or ""))
         )
         if chosen and owner_of(difference) != owner:
             difference = _as_listed(difference, owner)

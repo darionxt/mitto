@@ -5,7 +5,7 @@ from pathlib import Path
 
 from tools.fonts.compact import dumps
 from tools.fonts.diff import changes
-from tools.fonts.expected import expected
+from tools.fonts.expected import expected, left_out
 from tools.fonts.write import write
 
 
@@ -74,6 +74,7 @@ def main() -> None:
         arguments.out.write_text(
             dumps(expected(arguments.gathered, arguments.chromium, scales)), encoding="utf-8", newline="\n"
         )
+        print(f"{left_out(arguments.gathered, scales)} widths of Han are no cases")
     else:
         for change in changes(arguments.old, arguments.new):
             print(change)

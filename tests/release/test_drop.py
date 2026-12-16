@@ -17,6 +17,7 @@ import pytest
 
 from tests.test_docs import lines_naming_chrome_releases, supported_window
 from tools.parity import Gap, dumps_known_gaps, loads_known_gaps
+from tools.parity.input import InputGap, loads_input_known_gaps
 from tools.parity.script_gaps import GapKind, ScriptGap, loads_script_known_gaps
 from tools.release.drop import DropError, Named, drop_oldest, releases, still_named
 
@@ -30,6 +31,7 @@ PERSONA_MODULE = Path("src/mitto/_persona.py")
 BASELINES = Path("tests/baselines")
 KNOWN_GAPS = BASELINES / "known_gaps.json"
 SCRIPT_KNOWN_GAPS = BASELINES / "script_known_gaps.json"
+INPUT_KNOWN_GAPS = BASELINES / "input_known_gaps.json"
 README = Path("README.md")
 
 type Layout = Callable[[list[str]], str]
@@ -182,6 +184,21 @@ def test_the_script_known_gaps_of_the_oldest_chrome_release_leave_their_list(tre
     assert dropped.script_gaps == 2
     assert loads_script_known_gaps((tree / SCRIPT_KNOWN_GAPS).read_text()) == [gaps[1]]
     assert not (tree / BASELINES / OLDEST / "script").exists()
+
+
+def test_the_known_gaps_of_input_of_the_oldest_chrome_release_leave_their_list(tree: Path) -> None:
+    add_new_engine_release(tree)
+    gaps = [
+        InputGap(OLDEST, "click", "input", "taken", "not taken: no page.mouse.move"),
+        InputGap(NEW, "click", "input", "taken", "not taken: no page.mouse.move"),
+    ]
+    (tree / INPUT_KNOWN_GAPS).write_text(dumps_known_gaps(gaps))
+
+    dropped = drop_oldest(tree)
+
+    assert dropped.input_gaps == 1
+    assert loads_input_known_gaps((tree / INPUT_KNOWN_GAPS).read_text()) == gaps[1:]
+    assert not (tree / BASELINES / OLDEST / "input").exists()
 
 
 def test_a_supported_window_of_three_is_left_as_it_is(tree: Path) -> None:

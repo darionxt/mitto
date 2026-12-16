@@ -16,6 +16,10 @@
 
 namespace mitto::fonts {
 
+// Beside a segment's length: all its glyphs have one value.
+// make_font_data.py's `EVEN`.
+inline constexpr uint32_t kEvenSegment = 1u << 31;
+
 // A list of the table: where its first entry is, and how many it has.
 struct TableList {
   uint32_t offset = 0;
@@ -63,7 +67,14 @@ struct FaceNumbers {
   int32_t underline_thickness;
   // The advance of the glyph that stands for a character that the face lacks.
   int32_t missing;
+  // The number of its glyphs, with that one, and of the characters that have
+  // one. The glyphs after those are drawn only by substitutions.
+  uint32_t glyphs;
+  uint32_t characters;
   TableList advances;
+  // Whether the font says of what kind its glyphs are, and which of them are
+  // marks.
+  uint32_t glyph_classes;
   TableList marks;
   uint32_t kerning;
   uint32_t substitutions;
@@ -71,6 +82,21 @@ struct FaceNumbers {
   uint32_t vertical;
   uint32_t strikes;
   uint32_t variation;
+};
+
+// What `halt` does in a face, and what HanKerning asks of its punctuation.
+struct TrimNumbers {
+  uint32_t is_contextual;
+  TableList ink;
+  // A `TableRange` each, whose value is the change of the glyphs' advances.
+  TableList changes;
+};
+
+// A range of a list, with what its glyphs or characters have in common.
+struct TableRange {
+  uint32_t first;
+  uint32_t last;
+  int32_t value;
 };
 
 // A family, and a font of one as DirectWrite has it.
@@ -118,11 +144,8 @@ class FontTable {
   // have none for.
   std::optional<uint32_t> FindFallbackFont(uint32_t character) const;
 
-  // The face of the emoji, and the advance of the glyph that stands for a
-  // sequence of characters, if their own glyphs do not give it.
+  // The face that draws emoji in colour.
   uint32_t emoji_face() const { return emoji_face_; }
-  std::optional<int32_t> FindEmojiAdvance(
-      base::span<const uint32_t> characters) const;
 
   // The text at an offset, empty at 0.
   std::string_view Text(uint32_t offset) const;
@@ -144,13 +167,19 @@ class FontTable {
     return value;
   }
 
-  // The value of a character in a list of segments, such as the advances, or
-  // nullopt if none holds it.
+  // The value of a glyph in a list of segments, such as the widths of one size,
+  // or nullopt if none holds it.
   std::optional<uint32_t> FindInSegments(TableList segments,
-                                         uint32_t character) const;
+                                         uint32_t glyph) const;
 
-  // Whether a range of a list of them holds a character.
-  bool IsInRanges(TableList ranges, uint32_t character) const;
+  // One of a segment's values, from its length and its offset as
+  // make_font_data.py's `segment` has them, or nullopt if it has fewer.
+  std::optional<uint32_t> FindInSegment(uint32_t length,
+                                        uint32_t values,
+                                        uint32_t place) const;
+
+  // Whether a range of a list of them holds a glyph.
+  bool IsInRanges(TableList ranges, uint32_t glyph) const;
 
  private:
   std::optional<uint32_t> FindName(TableList names,
@@ -164,7 +193,6 @@ class FontTable {
   TableList family_names_;
   TableList font_names_;
   TableList fallback_;
-  TableList emoji_;
   uint32_t emoji_face_ = 0;
 };
 

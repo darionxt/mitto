@@ -31,6 +31,7 @@
 #include "mitto/fonts/simple_font_data.h"
 
 #include <cmath>
+#include <utility>
 
 namespace mitto::fonts {
 
@@ -43,10 +44,13 @@ float RoundToScalar(float value) {
 
 }  // namespace
 
-SimpleFontData::SimpleFontData(const FontTable& table,
+SimpleFontData::SimpleFontData(scoped_refptr<const FontFace> face,
                                const FontKey& key,
                                bool subpixel_ascent_descent)
-    : platform_data_(table, key), han_kerning_data_(platform_data_.face()) {
+    : platform_data_(std::move(face), key),
+      han_kerning_data_(platform_data_.face()),
+      space_glyph_(platform_data_.face().GlyphForCharacter(' ').value_or(
+          kMissingGlyph)) {
   if (platform_data_.size() == 0) {
     return;
   }
@@ -89,14 +93,12 @@ bool SimpleFontData::HasCharacter(uint32_t character) const {
 
 std::optional<float> SimpleFontData::WidthForCharacter(
     uint32_t character) const {
-  const FontFace& face = platform_data_.face();
-  const std::optional<Glyph> glyph = face.GlyphForCharacter(character);
+  const std::optional<Glyph> glyph =
+      platform_data_.face().GlyphForCharacter(character);
   if (!glyph) {
     return std::nullopt;
   }
-  return platform_data_.GetAdvance(
-             {.glyph = *glyph, .advance = face.GetAdvance(*glyph)}) /
-         65536.0f;
+  return platform_data_.GetAdvance(*glyph) / 65536.0f;
 }
 
 }  // namespace mitto::fonts
