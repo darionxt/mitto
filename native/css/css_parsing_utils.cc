@@ -641,6 +641,20 @@ bool IsValidIdentAnimationName(std::u16string_view name,
          !IsDefaultKeyword(name) && !IsCssWideKeyword(name, features);
 }
 
+scoped_refptr<const CssIdentifierValue> ConsumeTimelineRangeName(
+    CssTokenStream& stream,
+    const bindings::RuntimeFeatureSet& features) {
+  if (stream.Peek().Id() == CssValueId::kScroll &&
+      !features.IsEnabled(
+          bindings::RuntimeFeature::kScrollTimelineNamedRangeScroll)) {
+    return nullptr;
+  }
+  return ConsumeIdent<CssValueId::kContain, CssValueId::kCover,
+                      CssValueId::kEntry, CssValueId::kEntryCrossing,
+                      CssValueId::kExit, CssValueId::kExitCrossing,
+                      CssValueId::kScroll>(stream);
+}
+
 scoped_refptr<const CssValue> ConsumeCssWideKeyword(
     CssTokenStream& stream,
     const CssParserContext& context) {

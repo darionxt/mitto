@@ -294,23 +294,6 @@ std::optional<CssPageSelector> ConsumePageSelector(CssTokenStream& stream) {
   return selector;
 }
 
-// The range of a view timeline that is next, or kInvalid.
-CssValueId ConsumeTimelineRangeName(
-    CssTokenStream& stream,
-    const bindings::RuntimeFeatureSet& features) {
-  if (stream.Peek().Id() == CssValueId::kScroll &&
-      !features.IsEnabled(
-          bindings::RuntimeFeature::kScrollTimelineNamedRangeScroll)) {
-    return CssValueId::kInvalid;
-  }
-  const scoped_refptr<const CssIdentifierValue> name =
-      css_parsing_utils::ConsumeIdent<
-          CssValueId::kContain, CssValueId::kCover, CssValueId::kEntry,
-          CssValueId::kEntryCrossing, CssValueId::kExit,
-          CssValueId::kExitCrossing, CssValueId::kScroll>(stream);
-  return name ? name->value_id() : CssValueId::kInvalid;
-}
-
 // The selectors of a keyframe, or an empty list for an error. What follows them
 // may be one too.
 std::vector<CssKeyframeOffset> ConsumeKeyframeKeyList(
@@ -327,10 +310,12 @@ std::vector<CssKeyframeOffset> ConsumeKeyframeKeyList(
     } else {
       const bool has_range = stream.Peek().type == CssTokenType::kIdent;
       if (has_range) {
-        key.range = ConsumeTimelineRangeName(stream, features);
-        if (key.range == CssValueId::kInvalid) {
+        const scoped_refptr<const CssIdentifierValue> range =
+            css_parsing_utils::ConsumeTimelineRangeName(stream, features);
+        if (!range) {
           return {};
         }
+        key.range = range->value_id();
       }
       const CssToken& token = stream.Peek();
       if (token.type != CssTokenType::kPercentage ||

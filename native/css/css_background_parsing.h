@@ -12,7 +12,6 @@
 #define MITTO_CSS_CSS_BACKGROUND_PARSING_H_
 
 #include <optional>
-#include <utility>
 #include <vector>
 
 #include "base/memory/scoped_refptr.h"
@@ -23,7 +22,6 @@
 #include "mitto/css/css_token_stream.h"
 #include "mitto/css/css_value.h"
 #include "mitto/css/css_value_id.h"
-#include "mitto/css/css_value_list.h"
 
 namespace mitto {
 
@@ -31,23 +29,6 @@ class CssParserContext;
 class CssParserLocalContext;
 
 namespace css_parsing_utils {
-
-// What `consume` consumes, once or more with commas between, as a list, or
-// null if any of them is null.
-template <typename Consume>
-scoped_refptr<const CssValue> ConsumeCommaSeparatedList(CssTokenStream& stream,
-                                                        Consume consume) {
-  CssValueList::Values values;
-  do {
-    scoped_refptr<const CssValue> value = consume();
-    if (!value) {
-      return nullptr;
-    }
-    values.push_back(std::move(value));
-  } while (ConsumeCommaIncludingWhitespace(stream));
-  return base::MakeRefCounted<CssValueList>(CssValueList::Separator::kComma,
-                                            std::move(values));
-}
 
 // One layer of each property. All return null for anything else.
 scoped_refptr<const CssValue> ConsumeBackgroundAttachment(
