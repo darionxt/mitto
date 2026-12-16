@@ -4,6 +4,7 @@
 // Copyright 2020 The Chromium Authors
 // Copyright 2021 The Chromium Authors
 // Copyright 2025 The Chromium Authors
+// Copyright 2023 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -16,7 +17,11 @@
 // Upstream: third_party/blink/renderer/core/css/css_revert_value_test.cc
 // Upstream: third_party/blink/renderer/core/css/css_revert_layer_value_test.cc
 // Upstream: third_party/blink/renderer/core/css/css_revert_rule_value_test.cc
+// Upstream: third_party/blink/renderer/core/css/css_primitive_value_test.cc
+// Upstream: third_party/blink/renderer/core/css/white_space_test.cc
 
+#include <cmath>
+#include <limits>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -24,14 +29,19 @@
 #include "base/memory/ref_counted.h"
 #include "base/memory/scoped_refptr.h"
 #include "mitto/css/css_invalid_variable_value.h"
+#include "mitto/css/css_math_expression.h"
 #include "mitto/css/css_parsing_utils.h"
+#include "mitto/css/css_primitive_value.h"
+#include "mitto/css/css_property_id.h"
 #include "mitto/css/css_token.h"
 #include "mitto/css/css_token_stream.h"
 #include "mitto/css/css_uri_value.h"
 #include "mitto/css/css_url_data.h"
 #include "mitto/css/css_value.h"
 #include "mitto/css/css_value_id.h"
+#include "mitto/css/css_value_list.h"
 #include "mitto/css/css_wide_keyword_value.h"
+#include "mitto/css/white_space.h"
 #include "mitto/test/css/css_test_helpers.h"
 #include "mitto/test/unit_test.h"
 #include "url/gurl.h"
@@ -53,6 +63,112 @@ std::u16string ComputedText(std::u16string_view unresolved_url,
              UrlData(unresolved_url, GURL(resolved_url)))
       ->ComputedCssValue(GURL("http://bar.com"), /*encoding=*/"")
       ->CssText();
+}
+
+// `text` as the value of `property`, which takes a number of some kind or a
+// list of them.
+scoped_refptr<const CssPrimitiveValue> ParsePrimitive(
+    CssPropertyId property,
+    std::u16string_view text) {
+  scoped_refptr<const CssValue> value =
+      ParseTestValue(property, text, *MakeTestParserContext());
+  if (const auto* list = DynamicTo<CssValueList>(value.get())) {
+    EXPECT_EQ(1u, list->size());
+    value = base::WrapRefCounted(&list->Item(0));
+  }
+  return base::WrapRefCounted(DynamicTo<CssPrimitiveValue>(value.get()));
+}
+
+double ComputedValue(CssPropertyId property, std::u16string_view text) {
+  const scoped_refptr<const CssPrimitiveValue> value =
+      ParsePrimitive(property, text);
+  EXPECT_TRUE(value);
+  return value ? value->ComputeValueInCanonicalUnit(CssLengthResolver()) : -1;
+}
+
+TEST(CssPrimitiveValueTest, TimeAndResolution) {
+  const struct {
+    CssUnit unit;
+    bool is_time;
+    bool is_resolution;
+  } kTestCases[] = {
+      {CssUnit::kNumber, false, false},
+      {CssUnit::kDegrees, false, false},
+      {CssUnit::kSeconds, true, false},
+      {CssUnit::kMilliseconds, true, false},
+      {CssUnit::kDotsPerPixel, false, true},
+      {CssUnit::kX, false, true},
+      {CssUnit::kDotsPerInch, false, true},
+      {CssUnit::kDotsPerCentimeter, false, true},
+  };
+  for (const auto& test : kTestCases) {
+    const scoped_refptr<const CssNumericLiteralValue> value =
+        CssNumericLiteralValue::Create(5.0, test.unit);
+    SCOPED_TRACE(value->CssText());
+    EXPECT_EQ(test.is_time, value->IsTime());
+    EXPECT_EQ(test.is_resolution, value->IsResolution());
+  }
+  const scoped_refptr<const CssPrimitiveValue> time =
+      ParsePrimitive(CssPropertyId::kAnimationDelay, u"calc(1s + 1000ms)");
+  ASSERT_TRUE(time);
+  EXPECT_TRUE(time->IsTime());
+  const scoped_refptr<const CssPrimitiveValue> length =
+      ParsePrimitive(CssPropertyId::kLeft, u"calc(1px + 1%)");
+  ASSERT_TRUE(length);
+  EXPECT_FALSE(length->IsTime());
+}
+
+TEST(CssPrimitiveValueTest, ClampToNonNegative) {
+  EXPECT_EQ(0.0, ComputedValue(CssPropertyId::kAnimationDuration,
+                               u"calc(4926ms - 5s)"));
+  EXPECT_EQ(0.0, ComputedValue(CssPropertyId::kWidth, u"calc(1px - 2px)"));
+}
+
+// The values that a number of CSS has no text for.
+TEST(CssPrimitiveValueTest, InfinityAndNaN) {
+  constexpr double kMax = std::numeric_limits<double>::max();
+  constexpr double kInfinity = std::numeric_limits<double>::infinity();
+  EXPECT_EQ(0.0, ComputedValue(CssPropertyId::kLeft, u"calc(NaN * 1px + 1px)"));
+
+  const auto literal = [](double value) {
+    return CssNumericLiteralValue::Create(value, CssUnit::kPixels);
+  };
+  EXPECT_EQ(kInfinity, literal(kInfinity)->DoubleValue());
+  EXPECT_EQ(-kInfinity, literal(-kInfinity)->DoubleValue());
+  EXPECT_EQ(kMax, literal(kInfinity)->ClampedDoubleValue());
+  EXPECT_EQ(-kMax, literal(-kInfinity)->ClampedDoubleValue());
+  const double nan = std::numeric_limits<double>::quiet_NaN();
+  EXPECT_TRUE(std::isnan(literal(nan)->DoubleValue()));
+  EXPECT_EQ(0.0, literal(nan)->ClampedDoubleValue());
+}
+
+TEST(CssPrimitiveValueTest, ComputeMethodsWithLengthResolver) {
+  const scoped_refptr<const CssPrimitiveValue> value = ParsePrimitive(
+      CssPropertyId::kOffsetRotate, u"calc(sign(12px - 1em) * 10deg)");
+  ASSERT_TRUE(value);
+  CssLengthResolver resolver;
+  resolver.em = 10;
+  EXPECT_EQ(10.0, value->ComputeValueInCanonicalUnit(resolver));
+  EXPECT_EQ(u"calc(10deg * sign(-1em + 12px))", value->CssText());
+}
+
+TEST(WhiteSpaceTest, KeywordsStandForBothLonghands) {
+  const struct {
+    CssValueId keyword;
+    WhiteSpaceLonghands longhands;
+  } kTestCases[] = {
+      {CssValueId::kNormal, {CssValueId::kCollapse, CssValueId::kWrap}},
+      {CssValueId::kNowrap, {CssValueId::kCollapse, CssValueId::kNowrap}},
+      {CssValueId::kPre, {CssValueId::kPreserve, CssValueId::kNowrap}},
+      {CssValueId::kPreLine, {CssValueId::kPreserveBreaks, CssValueId::kWrap}},
+      {CssValueId::kPreWrap, {CssValueId::kPreserve, CssValueId::kWrap}},
+      {CssValueId::kBreakSpaces, {CssValueId::kBreakSpaces, CssValueId::kWrap}},
+  };
+  for (const auto& test : kTestCases) {
+    SCOPED_TRACE(CssValueName(test.keyword));
+    EXPECT_TRUE(WhiteSpaceLonghandsOf(test.keyword) == test.longhands);
+    EXPECT_TRUE(WhiteSpaceKeywordOf(test.longhands) == test.keyword);
+  }
 }
 
 TEST(CssUriValueTest, DanglingMarkupFlagPreservedInCssUrlData) {

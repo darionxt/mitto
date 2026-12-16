@@ -1,9 +1,20 @@
-// The tests of math functions as the values of media features.
-// media_query_test has Blink's own tests of media queries.
+// Copyright 2021 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// The tests of math functions as the values of media features, and Blink's of
+// a feature and its values without a query around them. media_query_test has
+// Blink's of media queries.
+//
+// Upstream: third_party/blink/renderer/core/css/media_query_exp_test.cc
 
+#include <string>
 #include <string_view>
+#include <utility>
 
 #include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/css/css_primitive_value.h"
+#include "mitto/css/css_token.h"
 #include "mitto/css/media_query.h"
 #include "mitto/css/media_query_evaluator.h"
 #include "mitto/css/media_query_parser.h"
@@ -41,6 +52,140 @@ TEST(MediaQueryValuesTest, RatioOfSiblings) {
     EXPECT_FALSE(Matches(query, MediaQueryFeatures()));
   }
   EXPECT_TRUE(Matches(u"(min-aspect-ratio: 1 / 1)", MediaQueryFeatures()));
+}
+
+// It is a feature of container queries alone. Blink takes it in a media query
+// too, and its evaluator then stops the renderer.
+TEST(MediaQueryValuesTest, FallbackIsUnknown) {
+  for (const std::u16string_view query :
+       {u"(fallback: none)", u"not (fallback: none)",
+        u"(width) and (fallback: none)"}) {
+    SCOPED_TRACE(query);
+    EXPECT_FALSE(Matches(query, MediaQueryFeatures()));
+  }
+  EXPECT_TRUE(Matches(u"(width) or (fallback: none)", MediaQueryFeatures()));
+}
+
+MediaQueryExpValue Value(double value, CssUnit unit = CssUnit::kPixels) {
+  return MediaQueryExpValue(CssNumericLiteralValue::Create(value, unit));
+}
+
+MediaQueryExp Exp(std::u16string_view feature,
+                  MediaQueryExpComparison left,
+                  MediaQueryExpComparison right) {
+  return MediaQueryExp(std::u16string(feature),
+                       MediaQueryExpBounds(std::move(left), std::move(right)));
+}
+
+TEST(MediaQueryExpTest, Serialize) {
+  const MediaQueryExpComparison none;
+  EXPECT_EQ(u"color", Exp(u"color", none, none).Serialize());
+  EXPECT_EQ(
+      u"width: 10px",
+      Exp(u"width", none, MediaQueryExpComparison(Value(10))).Serialize());
+  const struct {
+    MediaQueryOperator op;
+    std::u16string_view right;
+    std::u16string_view left;
+  } kTestCases[] = {
+      {MediaQueryOperator::kEq, u"width = 10px", u"10px = width"},
+      {MediaQueryOperator::kLt, u"width < 10px", u"10px < width"},
+      {MediaQueryOperator::kLe, u"width <= 10px", u"10px <= width"},
+      {MediaQueryOperator::kGt, u"width > 10px", u"10px > width"},
+      {MediaQueryOperator::kGe, u"width >= 10px", u"10px >= width"},
+  };
+  for (const auto& test : kTestCases) {
+    const MediaQueryExpComparison comparison(Value(10), test.op);
+    EXPECT_EQ(test.right, Exp(u"width", none, comparison).Serialize());
+    EXPECT_EQ(test.left, Exp(u"width", comparison, none).Serialize());
+  }
+  EXPECT_EQ(
+      u"20px > width >= 10px",
+      Exp(u"width", MediaQueryExpComparison(Value(20), MediaQueryOperator::kGt),
+          MediaQueryExpComparison(Value(10), MediaQueryOperator::kGe))
+          .Serialize());
+}
+
+TEST(MediaQueryExpTest, SerializeNode) {
+  const MediaQueryExpComparison none;
+  // width < 10px
+  const auto width_feature = [&] {
+    return ConditionalExpNode::Feature(
+        Exp(u"width", none,
+            MediaQueryExpComparison(Value(10), MediaQueryOperator::kLt)));
+  };
+  const auto width = [&] {
+    return ConditionalExpNode::Nested(width_feature());
+  };
+  const auto thing = [&] {
+    return ConditionalExpNode::Nested(ConditionalExpNode::Feature(Exp(
+        u"thing", MediaQueryExpComparison(Value(11), MediaQueryOperator::kGe),
+        none)));
+  };
+  const auto height = [&] {
+    return ConditionalExpNode::Nested(ConditionalExpNode::Feature(
+        Exp(u"height", none,
+            MediaQueryExpComparison(Value(12), MediaQueryOperator::kEq))));
+  };
+  EXPECT_EQ(u"width < 10px", width_feature()->Serialize());
+  EXPECT_EQ(u"(width < 10px)", width()->Serialize());
+  EXPECT_EQ(u"(width < 10px) and (11px >= thing) and (height = 12px)",
+            ConditionalExpNode::And(width(),
+                                    ConditionalExpNode::And(thing(), height()))
+                ->Serialize());
+  EXPECT_EQ(
+      u"(width < 10px) or (11px >= thing) or (height = 12px)",
+      ConditionalExpNode::Or(width(), ConditionalExpNode::Or(thing(), height()))
+          ->Serialize());
+  EXPECT_EQ(u"not (width < 10px)",
+            ConditionalExpNode::Not(width())->Serialize());
+  EXPECT_EQ(u"((width < 10px))",
+            ConditionalExpNode::Nested(width())->Serialize());
+  EXPECT_EQ(u"(((width < 10px)))",
+            ConditionalExpNode::Nested(ConditionalExpNode::Nested(width()))
+                ->Serialize());
+  EXPECT_EQ(
+      u"not ((11px >= thing) and (height = 12px))",
+      ConditionalExpNode::Not(ConditionalExpNode::Nested(
+                                  ConditionalExpNode::And(thing(), height())))
+          ->Serialize());
+  EXPECT_EQ(
+      u"special(width < 10px)",
+      ConditionalExpNode::Function(width_feature(), u"special")->Serialize());
+  EXPECT_EQ(u"special((width < 10px))",
+            ConditionalExpNode::Function(width(), u"special")->Serialize());
+  EXPECT_EQ(u"special((11px >= thing) and (height = 12px))",
+            ConditionalExpNode::Function(
+                ConditionalExpNode::And(thing(), height()), u"special")
+                ->Serialize());
+}
+
+TEST(MediaQueryExpTest, NodesOfNull) {
+  const auto feature = [] {
+    return ConditionalExpNode::Feature(
+        Exp(u"width", MediaQueryExpComparison(), MediaQueryExpComparison()));
+  };
+  EXPECT_FALSE(ConditionalExpNode::Nested(nullptr));
+  EXPECT_FALSE(ConditionalExpNode::Function(nullptr, u"test"));
+  EXPECT_FALSE(ConditionalExpNode::Not(nullptr));
+  EXPECT_FALSE(ConditionalExpNode::And(nullptr, feature()));
+  EXPECT_FALSE(ConditionalExpNode::And(feature(), nullptr));
+  EXPECT_FALSE(ConditionalExpNode::Or(nullptr, feature()));
+  EXPECT_FALSE(ConditionalExpNode::Or(feature(), nullptr));
+}
+
+TEST(MediaQueryExpTest, TypesOfValues) {
+  EXPECT_TRUE(MediaQueryExpValue(u"top").IsId());
+  EXPECT_TRUE(Value(10).IsValue());
+  const auto number = [](double value) {
+    return CssNumericLiteralValue::Create(value, CssUnit::kNumber);
+  };
+  const MediaQueryExpValue ratio(number(3), number(5));
+  EXPECT_TRUE(ratio.IsRatio());
+  EXPECT_TRUE(Value(3, CssUnit::kDotsPerPixel).IsResolution());
+  EXPECT_FALSE(MediaQueryExpValue().IsResolution());
+  EXPECT_FALSE(Value(10).IsResolution());
+  EXPECT_FALSE(ratio.IsResolution());
 }
 
 }  // namespace

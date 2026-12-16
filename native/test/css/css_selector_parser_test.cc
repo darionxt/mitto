@@ -1,4 +1,5 @@
 // Copyright 2015 The Chromium Authors
+// Copyright 2014 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -7,6 +8,7 @@
 // of querySelector() have the others.
 //
 // Upstream: third_party/blink/renderer/core/css/parser/css_selector_parser_test.cc
+// Upstream: third_party/blink/renderer/core/css/css_selector_test.cc
 
 #include "mitto/css/css_selector_parser.h"
 
@@ -97,6 +99,68 @@ TEST(CssSelectorParserTest, SerializedUniversal) {
 }
 
 // A sheet that names a long namespace once can have many selectors in it.
+TEST(CssSelectorTest, Representations) {
+  constexpr SelectorTestCase kCases[] = {
+      {u"summary::-webkit-details-marker"},
+      {u"*"},
+      {u"div"},
+      {u"#id"},
+      {u".class"},
+      {u"[attr]"},
+      {u"div:hover"},
+      {u"div:nth-child(2)"},
+      {u"div:nth-child(2n+1 of .a)"},
+      {u".class#id"},
+      {u"#id.class"},
+      {u"[attr]#id"},
+      {u"div[attr]#id"},
+      {u"div::first-line"},
+      {u".a.b.c"},
+      {u"div:not(.a)"},
+      {u"div:not(:visited)"},
+      {u"[attr=\"value\"]"},
+      {u"[attr~=\"value\"]"},
+      {u"[attr^=\"value\"]"},
+      {u"[attr$=\"value\"]"},
+      {u"[attr*=\"value\"]"},
+      {u"[attr|=\"value\"]"},
+      {u".a .b"},
+      {u".a > .b"},
+      {u".a ~ .b"},
+      {u".a + .b"},
+      {u".a, .b"},
+      {u".a.b .c"},
+      // A name is in lower case even if it was written otherwise.
+      {u":IS(.a)", u":is(.a)"},
+      {u":has(.a:hover)"},
+  };
+  for (const SelectorTestCase& test : kCases) {
+    ExpectSerialized(test, SelectorContext());
+  }
+}
+
+// The default namespace does not go for the nodes of a WebVTT cue.
+TEST(CssSelectorTest, CueDefaultNamespace) {
+  CssNamespaces namespaces;
+  namespaces.Add(std::nullopt, u"http://www.w3.org/1999/xhtml");
+  CssSelectorParserContext context = SelectorContext();
+  context.namespaces = &namespaces;
+  const scoped_refptr<const CssSelectorList> list =
+      ParseCssSelectorList(u"video::cue(b)", context);
+  ASSERT_TRUE(list);
+  const CssSimpleSelector& video =
+      list->complexes[0].compounds[0].simples.front();
+  EXPECT_TRUE(video.name_space == CssSimpleSelector::Namespace::kUri);
+  const CssSimpleSelector& cue =
+      list->complexes[0].compounds.back().simples.back();
+  EXPECT_TRUE(cue.pseudo_type == CssPseudoType::kCue);
+  ASSERT_TRUE(cue.selector_list);
+  const CssSimpleSelector& type =
+      cue.selector_list->complexes[0].compounds[0].simples[0];
+  EXPECT_EQ(u"b", type.name);
+  EXPECT_TRUE(type.name_space == CssSimpleSelector::Namespace::kAny);
+}
+
 TEST(CssSelectorParserTest, SelectorsShareTheirNamespace) {
   CssNamespaces namespaces;
   namespaces.Add(std::nullopt, u"http://default.org");
