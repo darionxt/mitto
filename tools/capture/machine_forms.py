@@ -47,7 +47,7 @@ from tools.capture.script_normal_form import (
     machine_values_shown,
     read_script_raw_record,
 )
-from tools.capture.script_page import SCRIPT_DIRECTORY, SCRIPT_RUNS, TOP_LEVEL_PAGE
+from tools.capture.script_page import DEDICATED_WORKER, SCRIPT_DIRECTORY, SCRIPT_RUNS, TOP_LEVEL_PAGE
 
 
 @dataclass(frozen=True, slots=True)
@@ -463,7 +463,7 @@ def count_script_forms(
 
 def other_fonts(record: Mapping[str, Any]) -> list[str] | None:
     """Return the names of the fonts that document.fonts.check() said the machine has and Windows 11 doesn't have of its
-    own, or None for a record without its answers, such as a worker's or one where it threw.
+    own, or None for a record without its answers, such as a worker's, which has no document, or one where it threw.
 
     A program or a language's fonts feature brings them, and then changes the widths of text too (docs/runtime.md, "The
     probe"). A font can also have one of the names that Windows 11 gives a family of its own for, as Office's Arial
@@ -482,11 +482,6 @@ def other_fonts(record: Mapping[str, Any]) -> list[str] | None:
     return [name for name, (_, has_font) in answers.items() if has_font and name not in own]
 
 
-def _fonts_check_threw(record: Mapping[str, Any]) -> bool:
-    values = record.get("values", {})
-    return any("throws" in value for key, value in values.items() if key.startswith(FONTS_CHECK))
-
-
 @dataclass(frozen=True, slots=True)
 class ScriptRecordCheck:
     """What the check found in one raw record of a Script Fingerprint.
@@ -499,9 +494,9 @@ class ScriptRecordCheck:
         shown: Where in the Normal Form one of them showed.
         own: For each place whose value the case decides, such as a frame's size, how many values it had and how many
             of those were not the case's own.
+        in_window: Whether the probe ran in a window, which asks document.fonts.check(), and not in a worker.
         other_fonts: How many fonts the machine has that Windows 11 doesn't have of its own, or None for a record that
             doesn't say.
-        fonts_check_threw: Whether it doesn't say because document.fonts.check() threw.
     """
 
     raw_name: str
@@ -510,8 +505,8 @@ class ScriptRecordCheck:
     sought: int | None
     shown: list[str]
     own: list[PlaceCount]
+    in_window: bool
     other_fonts: int | None
-    fonts_check_threw: bool
 
     @property
     def values(self) -> int:
@@ -521,7 +516,7 @@ class ScriptRecordCheck:
     def passed(self) -> bool:
         has_misfits = any(count.misfits for count in (*self.counts, *self.own))
         has_form = self.sought is not None and not self.shown
-        has_own_fonts = not self.other_fonts and not self.fonts_check_threw
+        has_own_fonts = self.other_fonts == 0 or not self.in_window
         return self.values > 0 and not has_misfits and has_form and has_own_fonts
 
 
@@ -554,8 +549,8 @@ def check_script_records(directory: Path) -> list[ScriptRecordCheck]:
                 sought,
                 shown,
                 _count_own(raw, run.own_values),
+                run is not DEDICATED_WORKER,
                 None if fonts is None else len(fonts),
-                _fonts_check_threw(raw),
             )
         )
     return checks
@@ -619,11 +614,13 @@ def _check_and_print(directory: Path) -> bool:
             print(f"    FAIL  a value of the machine shows in {check.form_name}, at {', '.join(check.shown)}")
         else:
             print(f"    pass  none of {check.sought} values of the machine shows in {check.form_name}")
-        if check.fonts_check_threw:
-            print("    FAIL  document.fonts.check() threw, so nothing says which fonts the machine has")
+        if not check.in_window:
+            continue
+        if check.other_fonts is None:
+            print("    FAIL  document.fonts.check() gave no answer, so nothing says which fonts the machine has")
         elif check.other_fonts:
             print(f"    FAIL  document.fonts.check() found {check.other_fonts} fonts that are not Windows 11's own")
-        elif check.other_fonts is not None:
+        else:
             print("    pass  document.fonts.check() found only Windows 11's own fonts")
     return passed
 

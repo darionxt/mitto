@@ -377,7 +377,8 @@ if sys.platform == "win32":
 
             Since Windows 8, LoadKeyboardLayout loads a layout for every window, and only for a process whose window has
             the keyboard focus, so this opens one of its own for as long as it takes. The windows say first which
-            layouts to give back, since every one has the US layout once it is loaded.
+            layouts to give back, since every one has the US layout once it is loaded. If this is interrupted after that,
+            it unloads the layout again, as no caller knows that it is there.
 
             Raises:
                 RuntimeError: No window is in front, the one there has a layout that the session does not have, or this
@@ -394,6 +395,13 @@ if sys.platform == "win32":
                 # As after a recording that gave the earlier layout back to the session, but not to this window.
                 raise RuntimeError("the window in front has a layout that the session does not, so none was loaded")
             self._earlier_layouts = {window: _layout_of(window) for window in _visible_windows()}
+            try:
+                self._load_with_the_focus(had)
+            except BaseException:
+                self.unload_us_layout()
+                raise
+
+        def _load_with_the_focus(self, had: bool) -> None:
             with _own_window() as (window, focused):
                 if not focused:
                     raise RuntimeError(

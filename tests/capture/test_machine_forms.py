@@ -43,6 +43,7 @@ from tools.capture.script_normal_form import (
 from tools.capture.script_page import SCRIPT_DIRECTORY, SCRIPT_RUNS, ScriptRun
 
 _PAGE_URL = "https://capture.test:8448/script/page"
+_WINDOWS_FONTS: dict[str, RecordValue] = {"value": {"Arial": [True, True]}}
 _BASELINES = Path(__file__).parents[1] / "baselines"
 
 
@@ -330,12 +331,28 @@ def test_a_value_written_otherwise_does_not_have_the_form_of_its_place(place: Pl
     assert not SCRIPT_FORMS[place].fits(value)
 
 
+def record_in_a_window(
+    values: dict[Place, RecordValue], fonts_check: dict[str, RecordValue] | None = _WINDOWS_FONTS
+) -> dict[str, RecordValue]:
+    """Return a record with these values, and what document.fonts.check() gave unless they say."""
+    record = record_of(values)
+    computed = record["values"]
+    assert isinstance(computed, dict)
+    if fonts_check is not None:
+        computed.setdefault(f"{FONTS_CHECK}of each name", dict(fonts_check))
+    return record
+
+
 def write_script(
-    directory: Path, values: dict[Place, RecordValue], *, form: dict[str, RecordValue] | None = None
+    directory: Path,
+    values: dict[Place, RecordValue],
+    *,
+    form: dict[str, RecordValue] | None = None,
+    fonts_check: dict[str, RecordValue] | None = _WINDOWS_FONTS,
 ) -> None:
     """Write a raw record of a Script Fingerprint with these values, and its Normal Form beside it unless form says
     another, as a recording session does."""
-    record = record_of(values)
+    record = record_in_a_window(values, fonts_check)
     path = directory / SCRIPT_DIRECTORY / "page.raw.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(dumps_script_raw_record(_PAGE_URL, ["127.0.0.1"], record), encoding="utf-8")
@@ -480,22 +497,17 @@ def test_a_name_without_widths_is_not_one_that_windows_gives_another_family_for(
     assert other_fonts({"values": values}) == ["Helvetica"]
 
 
-def test_a_check_of_the_fonts_that_threw_fails_and_the_next_directory_is_checked(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize("answer", [None, {"throws": "TypeError: no"}])
+def test_a_window_whose_fonts_say_nothing_fails_and_the_next_directory_is_checked(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], answer: dict[str, RecordValue] | None
 ) -> None:
-    record = record_of(windows_values())
-    values = record["values"]
-    assert isinstance(values, dict)
-    values[f"{FONTS_CHECK}of each name"] = {"throws": "TypeError: no"}
-    for name in ("a", "b"):
-        write_script(tmp_path / name, windows_values())
-    raw = dumps_script_raw_record(_PAGE_URL, ["127.0.0.1"], record)
-    (tmp_path / "a" / SCRIPT_DIRECTORY / "page.raw.json").write_text(raw, encoding="utf-8")
+    write_script(tmp_path / "a", windows_values(), fonts_check=answer)
+    write_script(tmp_path / "b", windows_values())
 
     assert main([str(tmp_path / "a"), str(tmp_path / "b")]) == 1
 
     printed = capsys.readouterr().out
-    assert "    FAIL  document.fonts.check() threw" in printed
+    assert "    FAIL  document.fonts.check() gave no answer" in printed
     assert f"{tmp_path / 'b'}: pass" in printed
 
 
@@ -509,15 +521,6 @@ def test_the_raw_records_of_input_are_no_raw_recordings_of_the_wire(tmp_path: Pa
     assert recordings == 1
 
 
-def test_a_record_that_says_nothing_of_fonts_is_not_held_to_them(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    write_script(tmp_path, windows_values())
-
-    assert main([str(tmp_path)]) == 0
-    assert "fonts.check" not in capsys.readouterr().out
-
-
 @pytest.mark.parametrize("path", sorted(_BASELINES.glob("*/script/page.json")), ids=lambda path: path.parts[-3])
 def test_each_baseline_comes_from_a_machine_with_only_the_fonts_of_windows(path: Path) -> None:
     assert other_fonts(read_record(path.read_text(encoding="utf-8"))) == []
@@ -526,7 +529,7 @@ def test_each_baseline_comes_from_a_machine_with_only_the_fonts_of_windows(path:
 def write_later_case(directory: Path, name: str, values: dict[Place, RecordValue], places: tuple[Place, ...]) -> None:
     """Write a raw record of a later Recording Case with these values, and beside it what of its Normal Form differs from
     the first case's, which write_script() wrote, as a recording session does."""
-    record = record_of(values)
+    record = record_of(values) if name == "worker" else record_in_a_window(values)
     path = directory / SCRIPT_DIRECTORY / f"{name}.raw.json"
     path.write_text(dumps_script_raw_record(_PAGE_URL, ["127.0.0.1"], record), encoding="utf-8")
     first = json.loads((directory / SCRIPT_DIRECTORY / "page.json").read_text(encoding="utf-8"))
@@ -583,6 +586,7 @@ def test_a_worker_is_held_to_its_own_places_of_the_machine(tmp_path: Path, capsy
     printed = capsys.readouterr().out.split("script/worker.raw.json")[1]
     assert f": pass, {len(worker.machine_places)} values" in printed
     assert "screen.width" not in printed
+    assert "fonts.check" not in printed
 
 
 def test_a_value_of_the_machine_that_shows_in_what_a_later_case_differs_in_fails(

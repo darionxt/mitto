@@ -217,6 +217,18 @@ def test_a_window_that_loses_its_layout_on_a_desktop_that_had_the_us_one_is_an_e
         desktop.unload_us_layout()
 
 
+def test_the_us_layout_goes_again_if_its_loading_is_interrupted(desktop_on: Callable[[_Windows], Any]) -> None:
+    windows = _Windows(_GERMAN)
+    desktop = desktop_on(windows)
+    desktop.typing_state = MagicMock(side_effect=["before", KeyboardInterrupt, "given back"])
+
+    with pytest.raises(KeyboardInterrupt):
+        desktop.load_us_layout()
+
+    assert windows.layouts == {_FRONT: _GERMAN, _TASKBAR: _GERMAN}
+    assert windows.session == [_GERMAN]
+
+
 def test_nothing_is_given_back_if_nothing_was_loaded(desktop_on: Callable[[_Windows], Any]) -> None:
     windows = _Windows(_GERMAN)
     windows.layouts[_FRONT] = _US
