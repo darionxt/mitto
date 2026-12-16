@@ -80,6 +80,7 @@
 #include "mitto/fonts/font_fallback_iterator.h"
 #include "mitto/fonts/font_features.h"
 #include "mitto/fonts/harfbuzz_face.h"
+#include "mitto/fonts/layout_locale.h"
 #include "third_party/icu/source/common/unicode/utf16.h"
 
 namespace mitto::fonts {
@@ -174,6 +175,7 @@ ShapedRange ShapeRange(hb_buffer_t* buffer,
                        uint32_t end,
                        const std::vector<hb_feature_t>& features,
                        const SimpleFontData& font,
+                       hb_language_t language,
                        hb_script_t script,
                        TextDirection direction,
                        VariationSelectorMode variation_selector_mode) {
@@ -182,6 +184,7 @@ ShapedRange ShapeRange(hb_buffer_t* buffer,
   hb_buffer_add_utf16(buffer, reinterpret_cast<const uint16_t*>(text.data()),
                       base::checked_cast<int>(text.size()), start,
                       base::checked_cast<int>(end - start));
+  hb_buffer_set_language(buffer, language);
   hb_buffer_set_script(buffer, script);
   hb_buffer_set_direction(buffer, direction == TextDirection::kLtr
                                       ? HB_DIRECTION_LTR
@@ -424,6 +427,10 @@ void HarfBuzzShaper::ShapeSegment(const Font& font,
                                   const RunSegmenter::Range& segment,
                                   HanKerning::Options options,
                                   ShapeResultBuilder& result) const {
+  const hb_language_t language =
+      font.description()
+          .locale.value_or(LayoutLocale::GetDefault())
+          .HarfBuzzLanguage();
   const hb_script_t script = ICUScriptToHBScript(segment.script);
   const std::vector<hb_feature_t> font_features =
       GetFontFeatures(font.description());
@@ -507,7 +514,7 @@ void HarfBuzzShaper::ShapeSegment(const Font& font,
     }
 
     extractor.Extract(ShapeRange(buffer.get(), text_, shape_start, shape_end,
-                                 features, *current_font, script,
+                                 features, *current_font, language, script,
                                  result.Direction(), variation_selector_mode),
                       current_font, fallback_stage);
 
