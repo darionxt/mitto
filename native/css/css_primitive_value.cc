@@ -57,7 +57,31 @@
 
 namespace mitto {
 
+namespace {
+
+// Whether Blink has the numbers of `value` in a cache.
+bool IsPooledNumber(double value) {
+  constexpr int kMaximumCacheableIntegerValue = 255;
+  return value >= 0 && value <= kMaximumCacheableIntegerValue &&
+         std::trunc(value) == value && !std::signbit(value);
+}
+
+bool IsPooled(const CssValue& value) {
+  if (const auto* literal = DynamicTo<CssNumericLiteralValue>(&value)) {
+    return IsPooledNumber(literal->DoubleValue()) &&
+           (literal->IsNumber() || literal->IsPercentage() ||
+            literal->unit() == CssUnit::kPixels);
+  }
+  return value.type() == CssValue::Type::kIdentifier;
+}
+
+}  // namespace
+
 CssPrimitiveValue::~CssPrimitiveValue() = default;
+
+bool AreOneCssValue(const CssValue* a, const CssValue* b) {
+  return a == b || (a && b && IsPooled(*a) && IsPooled(*b) && *a == *b);
+}
 
 // static
 scoped_refptr<const CssNumericLiteralValue> CssNumericLiteralValue::Create(
@@ -69,12 +93,8 @@ scoped_refptr<const CssNumericLiteralValue> CssNumericLiteralValue::Create(
 
 // static
 CssUnit CssNumericLiteralValue::PooledUnit(double value, CssUnit unit) {
-  constexpr int kMaximumCacheableIntegerValue = 255;
-  return unit == CssUnit::kNumber && value >= 0 &&
-                 value <= kMaximumCacheableIntegerValue &&
-                 std::trunc(value) == value && !std::signbit(value)
-             ? CssUnit::kInteger
-             : unit;
+  return unit == CssUnit::kNumber && IsPooledNumber(value) ? CssUnit::kInteger
+                                                           : unit;
 }
 
 CssNumericLiteralValue::CssNumericLiteralValue(double value, CssUnit unit)

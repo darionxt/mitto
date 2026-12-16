@@ -104,6 +104,12 @@ class CssPrimitiveValue : public CssValue {
   ~CssPrimitiveValue() override;
 };
 
+// Whether Blink has one object for both values, or no value for both, which
+// some of its comparisons go by. Beside an object that is in both places, those
+// are the keywords and the numbers, percentages and pixels that it has in a
+// cache.
+bool AreOneCssValue(const CssValue* a, const CssValue* b);
+
 class CssNumericLiteralValue final : public CssPrimitiveValue {
  public:
   static bool Is(const CssValue& value) {
