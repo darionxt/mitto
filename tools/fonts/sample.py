@@ -3,8 +3,8 @@
 """A font file of our own, for the tests of text that is shaped by a caller's copy of a font.
 
 Windows' fonts can't be in the repository, so this one has what mitto's numbers lack of a font, in small: letters that
-change with their neighbours, joined forms that Unicode has no characters for, a glyph of its own for a variation
-sequence, and a weight axis. Every glyph is empty, and as wide as it takes to tell from a text's width which glyphs
+change with their neighbours, joined forms that Unicode has no characters for, a letter that English has its own glyph
+for, another glyph for a variation sequence, and a weight axis. Every glyph is empty, and as wide as it takes to tell from a text's width which glyphs
 drew it. Beside the file go its numbers in the form of native/fonts/data, taken from it as those are from Windows'
 fonts, and native/test/fonts_test.cc has the widths that come of both.
 
@@ -45,8 +45,10 @@ _GLYPHS = {
     "V": 610,
     "A": 600,
     "e": 450,
+    "d.english": 360,
     "c": 440,
     "b": 510,
+    "d": 520,
     "a": 500,
     "acutecomb": 200,
     "beh": 700,
@@ -60,6 +62,7 @@ _CHARACTERS = {
     0x61: "a",
     0x62: "b",
     0x63: "c",
+    0x64: "d",
     0x65: "e",
     0x301: "acutecomb",
     # A letter that joins on both sides and has no characters for its joined forms.
@@ -74,9 +77,11 @@ _BOLD = {glyph: 50 if glyph == "a.alt" else 100 for glyph in _GLYPHS}
 _RULES = """
 languagesystem DFLT dflt;
 languagesystem latn dflt;
+languagesystem latn ENG;
 languagesystem arab dflt;
-table GDEF { GlyphClassDef [V A e c b a beh intersection space], , [acutecomb], ; } GDEF;
+table GDEF { GlyphClassDef [V A e d c b a beh intersection space], , [acutecomb], ; } GDEF;
 feature calt { lookup before_b { lookupflag IgnoreMarks; sub a' b by a.alt; sub c' b by e; } before_b; } calt;
+feature locl { script latn; language ENG; sub d by d.english; } locl;
 feature init { sub beh by beh.init; } init;
 feature medi { sub beh by beh.medi; } medi;
 feature fina { sub beh by beh.fina; } fina;

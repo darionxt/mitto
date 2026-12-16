@@ -8,6 +8,7 @@
 #include <stdint.h>
 
 #include <array>
+#include <compare>
 #include <map>
 #include <optional>
 #include <vector>
@@ -24,6 +25,8 @@ struct FaceFile {
   uint32_t size = 0;
   // The face's place in the file, of which a collection has several.
   uint32_t index = 0;
+
+  friend auto operator<=>(const FaceFile&, const FaceFile&) = default;
 };
 
 // Tables of a font's, by their tags as HarfBuzz has these.

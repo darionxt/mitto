@@ -136,8 +136,9 @@ hb_face_t* FontFace::GetHarfBuzzFace() const {
 
 const CopiedFace* FontFace::GetCopy() const {
   if (!copy_) {
-    const FontTables* const tables =
-        copies_ ? copies_->GetTables(*table_, index_) : nullptr;
+    const std::optional<FaceFile> file =
+        copies_ ? table_->FileOf(index_) : std::nullopt;
+    const FontTables* const tables = file ? copies_->GetTables(*file) : nullptr;
     copy_ = tables ? CopiedFace::Create(*this, *tables) : nullptr;
   }
   return copy_->get();

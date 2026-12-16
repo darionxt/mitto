@@ -1308,7 +1308,7 @@ A page learns its machine's fonts from how wide text comes out, so a Page has th
 
 **Known Gaps**. The first three, and the one of variation selectors, are gaps of the numbers, which the caller's copy of a font fills. How close text then comes to Chrome's is measured with a font of our own so far, and not yet with Windows'.
 
-- A font's rules that change a glyph by its neighbours, or by the features of one script, are not in the numbers. The counts are of the runs at four scales that [persona.md](persona.md#the-fonts) describes.
+- A font's rules that change a glyph by its neighbours, by the features of one script or by the text's language are not in the numbers. The counts are of the runs at four scales that [persona.md](persona.md#the-fonts) describes.
   - Devanagari and the other scripts of India come out as wide as their letters alone: the Devanagari text about 6 % too wide, in all of its 9,112 runs.
   - Letters that change with their neighbours differ in Segoe Script, in 408 runs, and in Gabriola and Mongolian Baiti, in 68 each.
   - The space between Arabic words in Calibri and Calibri Light is too wide: by 1/29 em in the text of the test, in 104 runs.

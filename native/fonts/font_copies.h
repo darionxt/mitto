@@ -3,8 +3,6 @@
 #ifndef MITTO_FONTS_FONT_COPIES_H_
 #define MITTO_FONTS_FONT_COPIES_H_
 
-#include <stdint.h>
-
 #include <map>
 #include <optional>
 
@@ -13,8 +11,6 @@
 #include "mitto/fonts/font_files.h"
 
 namespace mitto::fonts {
-
-class FontTable;
 
 class FontCopies : public base::RefCounted<FontCopies> {
  public:
@@ -28,10 +24,10 @@ class FontCopies : public base::RefCounted<FontCopies> {
   FontCopies(const FontCopies&) = delete;
   FontCopies& operator=(const FontCopies&) = delete;
 
-  // The tables for a face of `table`, or null. Each is asked for once, and the
-  // named instances of a variable font share their face's. They live as long as
-  // this does.
-  const FontTables* GetTables(const FontTable& table, uint32_t face);
+  // The tables of the face that `file` has, or null. Each is asked for once,
+  // and the named instances of a variable font share their face's. They live as
+  // long as this does.
+  const FontTables* GetTables(const FaceFile& file);
 
  private:
   friend class base::RefCounted<FontCopies>;
@@ -39,7 +35,7 @@ class FontCopies : public base::RefCounted<FontCopies> {
   ~FontCopies();
 
   const ReadTables read_tables_;
-  std::map<uint32_t, std::optional<FontTables>> tables_;
+  std::map<FaceFile, std::optional<FontTables>> tables_;
 };
 
 }  // namespace mitto::fonts

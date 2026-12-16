@@ -39,7 +39,9 @@
 #include "base/files/file_util.h"
 #include "base/files/scoped_temp_dir.h"
 #include "base/functional/bind.h"
+#include "base/functional/function_ref.h"
 #include "base/json/json_reader.h"
+#include "base/memory/raw_ref.h"
 #include "base/numerics/safe_conversions.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
@@ -318,7 +320,21 @@ std::string PostScriptNameOf(const SimpleFontData& font) {
   return std::string(face.table().Text(face.numbers().postscript));
 }
 
-bool CheckWidths(FontCache& cache,
+// The fonts that a text is measured with, and those without the caller's files,
+// which are the same ones if it gave none.
+struct Caches {
+  // Whether a case that is known to differ may do so: not if its width was
+  // Chrome's before the files. `measure` gives the width with a cache.
+  bool MayDiffer(double expected,
+                 base::FunctionRef<double(FontCache&)> measure) const {
+    return with_files == by_numbers || measure(*by_numbers) != expected;
+  }
+
+  const raw_ref<FontCache> with_files;
+  const raw_ref<FontCache> by_numbers;
+};
+
+bool CheckWidths(const Caches& caches,
                  const base::DictValue& root,
                  Kinds& compared) {
   const base::ListValue& families = *root.FindList("families");
@@ -349,14 +365,18 @@ bool CheckWidths(FontCache& cache,
         FontDescription description =
             Describe(families[j], size, each[3].GetDouble(), each[4]);
         description.computed_size *= scale;
+        const double expected = widths[j].GetList()[i].GetList()[k].GetDouble();
+        const auto measure = [&](FontCache& cache) {
+          return Font(cache, description)
+                     .Shape(text, DirectionOf(text))
+                     .SnappedWidth() *
+                 64.0;
+        };
         results.Check(base::StrCat({NameOf(families[j]), ", case ",
                                     base::NumberToString(k)}),
-                      widths[j].GetList()[i].GetList()[k].GetDouble(),
-                      Font(cache, description)
-                              .Shape(text, DirectionOf(text))
-                              .SnappedWidth() *
-                          64.0,
-                      MayDiffer(NameOf(families[j]), i));
+                      expected, measure(*caches.with_files),
+                      MayDiffer(NameOf(families[j]), i) &&
+                          caches.MayDiffer(expected, measure));
       }
     }
     for (const auto& [scale, results] : by_scale) {
@@ -396,7 +416,7 @@ void SetProperty(std::string_view name,
 }
 
 // Text with spacing, and with its kerning or its ligatures off.
-bool CheckSettings(FontCache& cache,
+bool CheckSettings(const Caches& caches,
                    const base::DictValue& root,
                    Kinds& compared) {
   const base::ListValue& families = *root.FindList("families");
@@ -418,19 +438,23 @@ bool CheckSettings(FontCache& cache,
       FontDescription description = Describe(
           families[j], size, kNormalWeightValue, base::Value("normal"));
       SetProperty(property, value, description);
-      const Font font(cache, description);
       for (size_t k = 0; k < texts.size(); ++k) {
         const std::u16string text = base::UTF8ToUTF16(texts[k].GetString());
-        ShapeResult result = font.Shape(text, DirectionOf(text));
-        // measure.html keeps white space.
-        result.ApplySpacing(
-            ShapeResultSpacing(text, description,
-                               /*allow_word_spacing_anywhere=*/true));
+        const double expected = widths[j].GetList()[k].GetList()[i].GetDouble();
+        const auto measure = [&](FontCache& cache) {
+          ShapeResult result =
+              Font(cache, description).Shape(text, DirectionOf(text));
+          // measure.html keeps white space.
+          result.ApplySpacing(
+              ShapeResultSpacing(text, description,
+                                 /*allow_word_spacing_anywhere=*/true));
+          return result.SnappedWidth() * 64.0;
+        };
         results.Check(base::StrCat({NameOf(families[j]), ", text ",
                                     base::NumberToString(k)}),
-                      widths[j].GetList()[k].GetList()[i].GetDouble(),
-                      result.SnappedWidth() * 64.0,
-                      MayDifferWith(property, size, NameOf(families[j]), k));
+                      expected, measure(*caches.with_files),
+                      MayDifferWith(property, size, NameOf(families[j]), k) &&
+                          caches.MayDiffer(expected, measure));
       }
     }
     passed &= results.Report();
@@ -439,15 +463,15 @@ bool CheckSettings(FontCache& cache,
 }
 
 // Arabic's letters as they join, in each face that has them.
-bool CheckJoined(FontCache& cache,
+bool CheckJoined(const Caches& caches,
                  const base::DictValue& root,
                  Kinds& compared) {
   const base::ListValue& texts = *root.FindList("texts");
   bool passed = true;
   for (const base::Value& face : *root.FindList("faces")) {
     const base::ListValue& each = face.GetList();
-    const Font font(cache, Describe(each[0], *root.FindDouble("size"),
-                                    each[1].GetDouble(), each[2]));
+    const FontDescription description = Describe(
+        each[0], *root.FindDouble("size"), each[1].GetDouble(), each[2]);
     const base::ListValue& widths = each[3].GetList();
     const std::string kind =
         base::StrCat({"joined letters of ", NameOf(each[0]), " ",
@@ -459,11 +483,15 @@ bool CheckJoined(FontCache& cache,
         continue;
       }
       const std::string& text = texts[i].GetString();
-      results.Check(text, widths[i].GetDouble(),
-                    static_cast<double>(
-                        font.Shape(base::UTF8ToUTF16(text), TextDirection::kRtl)
-                            .SnappedWidth()),
-                    /*may_differ=*/true);
+      const double expected = widths[i].GetDouble();
+      const auto measure = [&](FontCache& cache) {
+        return static_cast<double>(
+            Font(cache, description)
+                .Shape(base::UTF8ToUTF16(text), TextDirection::kRtl)
+                .SnappedWidth());
+      };
+      results.Check(text, expected, measure(*caches.with_files),
+                    caches.MayDiffer(expected, measure));
     }
     passed &= results.Report();
   }
@@ -835,11 +863,34 @@ base::span<const uint8_t> GetSampleFile() {
                  static_cast<size_t>(mitto_fonts_sample_file_size)));
 }
 
-// The font files of `folder`, as they give the tables of a face.
-scoped_refptr<FontCopies> CopiesIn(const FontFolder& folder) {
-  return base::MakeRefCounted<FontCopies>(
-      base::BindRepeating(&FontFolder::ReadTables, base::Unretained(&folder)));
-}
+// The font files of a folder, as they give the tables of a face.
+class Copies {
+ public:
+  explicit Copies(const base::FilePath& folder)
+      : folder_(folder),
+        fonts_(base::MakeRefCounted<FontCopies>(
+            base::BindRepeating(&Copies::Read, base::Unretained(this)))) {}
+
+  // What a FontCache takes, which asks nothing of it after this is gone.
+  const scoped_refptr<FontCopies>& fonts() const { return fonts_; }
+
+  // The faces that were asked for, and those of them that the folder has.
+  int asked() const { return asked_; }
+  int found() const { return found_; }
+
+ private:
+  std::optional<FontTables> Read(const FaceFile& file) {
+    std::optional<FontTables> tables = folder_.ReadTables(file);
+    ++asked_;
+    found_ += tables ? 1 : 0;
+    return tables;
+  }
+
+  const FontFolder folder_;
+  int asked_ = 0;
+  int found_ = 0;
+  const scoped_refptr<FontCopies> fonts_;
+};
 
 // Checks text that is shaped by the caller's copy of a font, with the test font
 // of our own. One pixel is one of its units at most sizes here, so that a width
@@ -853,6 +904,8 @@ bool CheckCopies() {
     // By the numbers alone, and with the file.
     double by_table;
     double by_copy;
+    // As `lang` gives it, if the text has a language.
+    std::string_view language = {};
   };
   static constexpr std::string_view kStatic = "Mitto Sample Static";
   static constexpr std::string_view kVariable = "Mitto Sample Variable";
@@ -870,6 +923,11 @@ bool CheckCopies() {
       // A letter that joins, without characters for its joined forms.
       {kStatic, 400, 1000, u"\u0750\u0750\u0750", 700 * 3, 310 + 320 + 330},
       {kStatic, 400, 1000, u"\u0750", 700, 700},
+      // A letter that English has a glyph of its own for, as text without a
+      // language has, whose language is Chrome's.
+      {kStatic, 400, 1000, u"d", 520, 360},
+      {kStatic, 400, 1000, u"d", 520, 360, "en-GB"},
+      {kStatic, 400, 1000, u"d", 520, 520, "de"},
       // A sequence that the font has a glyph for, and one that it has not.
       {kStatic, 400, 1000, u"\u2229", 800, 800},
       {kStatic, 400, 1000, u"\u2229\uFE00", 800, 900},
@@ -901,26 +959,19 @@ bool CheckCopies() {
   CHECK(base::WriteFile(with_file.GetPath().AppendASCII("1"), other) &&
         base::WriteFile(with_file.GetPath().AppendASCII("2"), GetSampleFile()));
   CHECK(base::WriteFile(without_file.GetPath().AppendASCII("1"), other));
-  const FontFolder folder(with_file.GetPath());
-  const FontFolder others(without_file.GetPath());
+  const Copies copies(with_file.GetPath()), others(without_file.GetPath());
 
   Results by_table("numbers alone"), by_copy("with a copy of the font"),
       by_other("with a font that is no copy"), asked("faces asked for");
-  int requests = 0;
   FontCache table_cache(table, {"en"});
-  FontCache other_cache(table, {"en"}, CopiesIn(others));
-  FontCache copy_cache(
-      table, {"en"},
-      base::MakeRefCounted<FontCopies>(base::BindRepeating(
-          [](const FontFolder& files, int& count, const FaceFile& file) {
-            ++count;
-            return files.ReadTables(file);
-          },
-          std::cref(folder), std::ref(requests))));
+  FontCache other_cache(table, {"en"}, others.fonts());
+  FontCache copy_cache(table, {"en"}, copies.fonts());
   for (const Case& each : kCases) {
-    const FontDescription description =
-        Describe(base::Value(each.family), each.size, each.weight,
-                 base::Value("normal"));
+    FontDescription description = Describe(base::Value(each.family), each.size,
+                                           each.weight, base::Value("normal"));
+    if (!each.language.empty()) {
+      description.locale = LayoutLocale(each.language);
+    }
     const auto width = [&](FontCache& cache) {
       return static_cast<double>(Font(cache, description)
                                      .Shape(each.text, DirectionOf(each.text))
@@ -929,18 +980,20 @@ bool CheckCopies() {
     const std::string name =
         base::StrCat({each.family, ", ", base::NumberToString(each.weight),
                       ", ", base::NumberToString(each.size), " px, ",
-                      base::UTF16ToUTF8(each.text)});
+                      each.language, " ", base::UTF16ToUTF8(each.text)});
     // Only a text to shape asks for the file.
     Font(copy_cache, description).PrimaryFont();
     if (&each == &kCases[0]) {
-      asked.Check("metrics", 0.0, static_cast<double>(requests));
+      asked.Check("metrics", 0, copies.asked());
     }
     by_table.Check(name, each.by_table, width(table_cache));
     by_copy.Check(name, each.by_copy, width(copy_cache));
     by_other.Check(name, each.by_table, width(other_cache));
   }
   // Two instances of a variable face share its tables.
-  asked.Check("all texts", 3.0, static_cast<double>(requests));
+  asked.Check("all texts", 3, copies.asked());
+  asked.Check("the file's", 3, copies.found());
+  asked.Check("the other file's", 0, others.found());
   bool passed = by_table.Report();
   passed &= by_copy.Report();
   passed &= by_other.Report();
@@ -1109,19 +1162,30 @@ bool Run(const base::FilePath& path) {
   if (!root) {
     return false;
   }
-  std::optional<FontFolder> folder;
-  scoped_refptr<FontCopies> copies;
+  std::optional<Copies> copies;
   const base::CommandLine& command_line =
       *base::CommandLine::ForCurrentProcess();
   if (command_line.HasSwitch(kFonts)) {
-    folder.emplace(command_line.GetSwitchValuePath(kFonts));
-    copies = CopiesIn(*folder);
+    copies.emplace(command_line.GetSwitchValuePath(kFonts));
   }
-  FontCache cache(FontTable::Windows11(), {"en-US", "en"}, copies);
+  const std::vector<std::string> languages = {"en-US", "en"};
+  FontCache cache(FontTable::Windows11(), languages,
+                  copies ? copies->fonts() : nullptr);
+  FontCache by_numbers(FontTable::Windows11(), languages);
+  const Caches caches{.with_files = raw_ref(cache),
+                      .by_numbers = raw_ref(copies ? by_numbers : cache)};
   Kinds compared;
-  bool passed = CheckWidths(cache, *root->FindDict("widths"), compared);
-  passed &= CheckSettings(cache, *root->FindDict("settings"), compared);
-  passed &= CheckJoined(cache, *root->FindDict("joined"), compared);
+  bool passed = CheckWidths(caches, *root->FindDict("widths"), compared);
+  passed &= CheckSettings(caches, *root->FindDict("settings"), compared);
+  passed &= CheckJoined(caches, *root->FindDict("joined"), compared);
+  if (copies) {
+    printf("faces by the folder's files: %d of %d\n", copies->found(),
+           copies->asked());
+    if (copies->found() == 0) {
+      fprintf(stderr, "the folder has no font file that Windows 11 has\n");
+      passed = false;
+    }
+  }
   for (const auto& [kind, count] : kKnownGaps) {
     if (!compared.contains(kind)) {
       fprintf(stderr, "%s: no such case, and %d are known to differ\n",
