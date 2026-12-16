@@ -9,7 +9,8 @@
                         for others
     chrome/*.json       what Chrome measures: faces used, also by whole runs, fallback, emoji sequences, strike sizes,
                         names, also those in other languages, matching, the compatibility ideographs and characters
-                        that no font has at scale 1; metrics and runs at every scale
+                        that no font has, runs under settings of CSS, Arabic's joined letters and the fonts' ligatures
+                        with and without CSS's leave at scale 1; metrics and runs at every scale
 
     inputs.json         what the sections were taken from
 
@@ -37,6 +38,11 @@ _LANGUAGE = "en-US"
 _EMOJI_FAMILY = "Segoe UI Emoji"
 _EMOJI_SIZE = 2048.0
 _ITALIC = 0x1
+# At which a face of 2048 units an em, as most are, is as wide as its units say.
+_UNITS_SIZE = 2048.0
+_BEH = 0x0628
+# How many of a lookup's substitutions are measured.
+_OF_A_LOOKUP = 8
 
 # The name IDs that families and local() go by.
 _FAMILY, _FULL_NAME, _POSTSCRIPT_NAME, _TYPOGRAPHIC_FAMILY = 1, 4, 6, 16
@@ -45,7 +51,8 @@ _FAMILY, _FULL_NAME, _POSTSCRIPT_NAME, _TYPOGRAPHIC_FAMILY = 1, 4, 6, 16
 _CHROME_SECTIONS = frozenset(
     {
         "chrome", "browser", "metrics", "check", "faces-used", "texts-used", "names", "other-names", "matching",
-        "compatibility", "missing", "fallback", "fallback-samples", "strikes", "emoji",
+        "compatibility", "missing", "fallback", "fallback-samples", "strikes", "emoji", "settings", "joined",
+        "ligatures",
     }
 )  # fmt: skip
 SECTIONS = frozenset({"system", "inventory", "gdi", "families"}) | _CHROME_SECTIONS
@@ -480,6 +487,82 @@ def check(page: DevTools, families: Sequence[str | None], scale: float) -> dict[
     }
 
 
+def settings(page: DevTools, families: Sequence[str | None]) -> dict[str, Any]:
+    """Widths of every family and text in the regular face under each of `cases.SETTINGS`."""
+    texts, settings = range(len(cases.TEXTS)), range(len(cases.SETTINGS))
+    keys = [
+        (f, t, s, size) for f in range(len(families)) for t in texts for s in settings for size in cases.SETTING_SIZES
+    ]
+    runs = [
+        (_font(families[f], size, lang="en") | {"css": dict([cases.SETTINGS[s]])}, cases.TEXTS[t])
+        for f, t, s, size in keys
+    ]
+    return {
+        "families": list(families),
+        "texts": list(cases.TEXTS),
+        "settings": [list(setting) for setting in cases.SETTINGS],
+        "runs": [[*key, width] for key, width in zip(keys, chrome.widths_of(page, runs), strict=True)],
+    }
+
+
+def joined(page: DevTools, machine: Machine) -> dict[str, Any]:
+    """Widths of Arabic's letters as they join, in each face that has them."""
+    out: dict[str, Any] = {"size": _UNITS_SIZE, "faces": {}}
+    for key, face in sorted(machine.faces.items()):
+        family = _english(face, _FAMILY)
+        if family is None or "instance" in face or not _covers(face, _BEH):
+            continue
+        os2: dict[str, Any] = face["metrics"]["os2"] or {}
+        style = "italic" if os2.get("selection", 0) & _ITALIC else "normal"
+        font = _font(family, _UNITS_SIZE, os2.get("weight", 400), style, "en")
+        texts = cases.joined_texts(_code_points(face))
+        widths = chrome.widths_of(page, [(font, text) for text in texts])
+        out["faces"][key] = {"font": font, "texts": texts, "widths": widths}
+    return out
+
+
+def typed_substitutions(face: dict[str, Any]) -> list[tuple[str, int, str]]:
+    """What a page can type of each lookup of a face's ligatures and swaps: [which of them, lookup, text] each.
+
+    Those come first whose width tells whether the glyphs were substituted.
+    """
+    advances: dict[int, int] = {}
+    for first, values in face["advances"]:
+        advances |= zip(range(first, first + len(values)), values, strict=True)
+    nothing: dict[str, Any] = {"lookups": {}}
+    of_lookups: dict[tuple[str, int], list[tuple[list[int], int]]] = {}
+    for index, lookup in (face["ligatures"] or nothing)["lookups"].items():
+        of_lookups["ligatures", int(index)] = [(parts, advance) for parts, advance, _ in lookup["sequences"]]
+    for index, lookup in (face["swaps"] or nothing)["lookups"].items():
+        of_lookups["swaps", int(index)] = [([character], advance) for character, advance, _ in lookup]
+    out: list[tuple[str, int, str]] = []
+    for (kind, index), rows in of_lookups.items():
+        telling: dict[bool, list[str]] = {True: [], False: []}
+        for parts, advance in rows:
+            if all(part in advances for part in parts) and (text := cases.typed(parts)) is not None:
+                telling[sum(advances[part] for part in parts) != advance].append(text)
+        texts = cases.unique([*telling[True], *telling[False]])
+        out += [(kind, index, text) for text in texts[:_OF_A_LOOKUP]]
+    return out
+
+
+def ligatures(page: DevTools, machine: Machine) -> dict[str, Any]:
+    """Widths of text that each face's lookups substitute glyphs of, as CSS has it and with its ligatures off, both
+    without kerning."""
+    out: dict[str, Any] = {"size": _UNITS_SIZE, "faces": {}}
+    for key, face in sorted(machine.faces.items()):
+        name = _english(face, _POSTSCRIPT_NAME)
+        if name is None or "instance" in face or not (rows := typed_substitutions(face)):
+            continue
+        settings = ({"font-kerning": "none"}, {"font-kerning": "none", "font-variant-ligatures": "none"})
+        on, off = (
+            page.probe("widthsBy", name, [[{"size": _UNITS_SIZE, "css": css}, text] for *_, text in rows])
+            for css in settings
+        )
+        out["faces"][key] = {"cases": [list(row) for row in rows], "on": on, "off": off}
+    return out
+
+
 def browser(page: DevTools, options: Options, scale: float) -> dict[str, Any]:
     """Which Chrome measured, and how it started.
 
@@ -520,6 +603,9 @@ def chrome_sections(options: Options, machine: Machine, scale: float) -> dict[st
             "fallback": lambda page: fallback(page, machine),
             "fallback-samples": lambda page: fallback_samples(page, machine),
             "strikes": lambda page: strikes(page, machine),
+            "settings": lambda page: settings(page, families),
+            "joined": lambda page: joined(page, machine),
+            "ligatures": lambda page: ligatures(page, machine),
         }
         if options.emoji_test is not None:
             sequences = cases.emoji_sequences(options.emoji_test)

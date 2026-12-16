@@ -5,6 +5,7 @@ with Chrome's, so that the numbers here cover every run it measures. The machine
 """
 
 import re
+import unicodedata
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 
@@ -108,6 +109,17 @@ CSS_SIZES = (9.0, 12.0, 13.0, 13.333333, 16.0, 16.5, 20.0, 24.0, 72.0)
 DEVICE_SIZES = (16.0, 72.0)
 DEVICE_SIZE_MARGIN = 0.004
 
+# What a style can do to the glyphs or to the places between them, and the sizes it is measured at.
+SETTINGS = (
+    ("letter-spacing", "1.5px"),
+    ("letter-spacing", "-0.7px"),
+    ("word-spacing", "3.3px"),
+    ("font-kerning", "none"),
+    ("font-variant-ligatures", "none"),
+    ("text-rendering", "optimizeSpeed"),
+)
+SETTING_SIZES = (16.0, 72.0)
+
 WEIGHTS = (100, 200, 300, 400, 500, 600, 700, 800, 900)
 STYLES = ("normal", "italic")
 
@@ -164,6 +176,50 @@ NO_SUCH_FAMILY = "mitto-no-such-font"
 
 # The version of Unicode's list of emoji that the data was measured with.
 EMOJI_VERSION = (17, 0)
+
+
+# A letter joins this on either side as it joins another letter, and it has no width.
+JOINER = "\u200d"
+# The blocks of Arabic's letters, whose forms are measured one by one, and the letters that make one glyph with a lam.
+ARABIC_LETTERS = (*range(0x0620, 0x0700), *range(0x0750, 0x0780))
+LAM = "\u0644"
+ALEFS = "\u0622\u0623\u0625\u0627"
+# Words, the last of them with marks.
+ARABIC_WORDS = ("السلام عليكم", "لا إله إلا الله", "مَرْحَبًا")
+# The sides on which a presentation form joins a letter, by what Unicode calls its decomposition.
+JOINED_SIDES = {
+    "<isolated>": (False, False),
+    "<final>": (True, False),
+    "<medial>": (True, True),
+    "<initial>": (False, True),
+}
+
+
+def joined_texts(covered: Iterable[int]) -> list[str]:
+    """Each Arabic letter among the characters `covered`, alone and as it joins one before it, after it or both, then
+    lam with each alef, and words."""
+    of_font = set(covered)
+    letters = [chr(c) for c in ARABIC_LETTERS if c in of_font and unicodedata.category(chr(c)) == "Lo"]
+    letters += [LAM + alef for alef in ALEFS if {ord(LAM), ord(alef)} <= of_font]
+    texts = [JOINER * before + letter + JOINER * after for letter in letters for before, after in JOINED_SIDES.values()]
+    return [*texts, *(word for word in ARABIC_WORDS if {ord(c) for c in word} <= of_font)]
+
+
+def typed(characters: Sequence[int]) -> str | None:
+    """The text that a font draws with the glyphs of `characters`, or None if one of them is no character.
+
+    A font's ligatures name an Arabic letter by the form that it takes beside its neighbours, which no one types.
+    """
+    if any(c > 0x10FFFF for c in characters):
+        return None
+    text = ""
+    sides: list[tuple[bool, bool]] = []
+    for character in map(chr, characters):
+        kind, *letters = unicodedata.decomposition(character).split() or [""]
+        is_form = kind in JOINED_SIDES and len(letters) == 1
+        sides.append(JOINED_SIDES[kind] if is_form else (False, False))
+        text += chr(int(letters[0], 16)) if is_form else character
+    return JOINER * sides[0][0] + text + JOINER * sides[-1][1]
 
 
 def is_control(code_point: int) -> bool:
