@@ -20,6 +20,7 @@
 #include <string_view>
 
 #include "base/memory/scoped_refptr.h"
+#include "base/strings/strcat.h"
 #include "mitto/css/css_identifier_value.h"
 #include "mitto/css/css_parser_context.h"
 #include "mitto/css/css_parser_fast_paths.h"
@@ -27,9 +28,11 @@
 #include "mitto/css/css_property.h"
 #include "mitto/css/css_property_id.h"
 #include "mitto/css/css_property_value_set.h"
+#include "mitto/css/css_repeat_style_value.h"
 #include "mitto/css/css_token_stream.h"
 #include "mitto/css/css_value.h"
 #include "mitto/css/css_value_id.h"
+#include "mitto/css/css_value_list.h"
 #include "mitto/css/css_wide_keyword_value.h"
 #include "mitto/test/css/css_test_helpers.h"
 #include "mitto/test/unit_test.h"
@@ -37,6 +40,11 @@
 namespace mitto {
 
 namespace {
+
+std::u16string SetText(std::u16string_view declarations) {
+  return ParseTestDeclarations(declarations)
+      ->AsText(MakeTestParserContext()->features());
+}
 
 // The keyword that `text` is as the value of `property`, or kInvalid.
 CssValueId KeywordValue(CssPropertyId property,
@@ -156,6 +164,115 @@ TEST(CssPropertyParserTest, UaAutoBaseSerialization) {
       set->GetPropertyCssValue(CssPropertyName(CssPropertyId::kColor));
   ASSERT_TRUE(value);
   EXPECT_EQ(u"-internal-auto-base(red, blue)", value->CssText());
+}
+
+// The same text as a layer of `background-repeat` and `mask-repeat`.
+TEST(CssPropertyParserTest, RepeatStyles) {
+  const struct {
+    std::u16string_view text;
+    std::u16string_view expected;
+  } kTestCases[] = {
+      {u"repeat-x", u"repeat-x"},
+      {u"repeat no-repeat", u"repeat-x"},
+      {u"repeat-y", u"repeat-y"},
+      {u"no-repeat repeat", u"repeat-y"},
+      {u"repeat", u"repeat"},
+      {u"repeat repeat", u"repeat"},
+      {u"no-repeat", u"no-repeat"},
+      {u"no-repeat no-repeat", u"no-repeat"},
+      {u"space", u"space"},
+      {u"space space", u"space"},
+      {u"round", u"round"},
+      {u"round round", u"round"},
+      {u"round space", u"round space"},
+  };
+  const scoped_refptr<const CssParserContext> context = MakeTestParserContext();
+  for (const auto& test : kTestCases) {
+    SCOPED_TRACE(test.text);
+    for (const CssPropertyId property :
+         {CssPropertyId::kBackgroundRepeat, CssPropertyId::kMaskRepeat}) {
+      const scoped_refptr<const CssValue> value =
+          ParseTestValue(property, test.text, *context);
+      ASSERT_TRUE(value);
+      const auto& layers = To<CssValueList>(*value);
+      ASSERT_EQ(1u, layers.size());
+      EXPECT_EQ(test.expected,
+                To<CssRepeatStyleValue>(layers.Item(0)).CssText());
+    }
+  }
+}
+
+TEST(CssPropertyParserTest, RepeatStylesViaShorthands) {
+  const struct {
+    std::u16string_view text;
+    std::u16string_view expected;
+  } kTestCases[] = {
+      {u"url(foo) repeat no-repeat", u"repeat-x"},
+      {u"url(foo) round round", u"round"},
+      {u"url(foo) space repeat", u"space repeat"},
+  };
+  for (const auto& test : kTestCases) {
+    SCOPED_TRACE(test.text);
+    for (const std::u16string_view property : {u"background: ", u"mask: "}) {
+      EXPECT_TRUE(
+          SetText(base::StrCat({property, test.text})).contains(test.expected));
+    }
+  }
+}
+
+TEST(CssPropertyParserTest, MaskPositions) {
+  EXPECT_EQ(u"mask-position: center center;",
+            SetText(u"mask-position: center"));
+  EXPECT_EQ(u"mask-position: right top;", SetText(u"mask-position: top right"));
+  EXPECT_EQ(u"mask-position: left -13px bottom 10%;",
+            SetText(u"mask-position: bottom 10% left -13px"));
+}
+
+TEST(CssPropertyParserTest, MaskModes) {
+  for (const std::u16string_view text :
+       {u"alpha", u"luminance", u"match-source",
+        u"alpha, luminance, match-source"}) {
+    const scoped_refptr<const CssValue> value = ParseTestValue(
+        CssPropertyId::kMaskMode, text, *MakeTestParserContext());
+    ASSERT_TRUE(value);
+    EXPECT_EQ(text, value->CssText());
+  }
+}
+
+// What each longhand has from `mask`.
+TEST(CssPropertyParserTest, MaskLonghands) {
+  const scoped_refptr<const CssParserContext> context = MakeTestParserContext();
+  const struct {
+    std::u16string_view mask;
+    CssPropertyId property;
+    std::u16string_view expected;
+  } kTestCases[] = {
+      {u"none", CssPropertyId::kMaskRepeat, u"repeat"},
+      {u"none, none", CssPropertyId::kMaskRepeat, u"repeat, repeat"},
+      {u"repeat-x", CssPropertyId::kMaskRepeat, u"repeat-x"},
+      {u"round space", CssPropertyId::kMaskRepeat, u"round space"},
+      {u"none", CssPropertyId::kMaskClip, u"border-box"},
+      {u"none", CssPropertyId::kMaskComposite, u"add"},
+      {u"none", CssPropertyId::kMaskMode, u"match-source"},
+      {u"none", CssPropertyId::kMaskOrigin, u"border-box"},
+      {u"none", CssPropertyId::kMaskPosition, u"0% 0%"},
+      {u"none, none", CssPropertyId::kMaskPosition, u"0% 0%, 0% 0%"},
+      {u"top right, bottom left", CssPropertyId::kMaskPosition,
+       u"right top, left bottom"},
+      {u"top right, none, bottom left", CssPropertyId::kMaskPosition,
+       u"right top, 0% 0%, left bottom"},
+      {u"none", CssPropertyId::kMaskSize, u"auto"},
+      {u"none repeat-y", CssPropertyId::kMask, u"repeat-y"},
+  };
+  for (const auto& test : kTestCases) {
+    SCOPED_TRACE(test.mask);
+    const scoped_refptr<const CssPropertyValueSet> set =
+        ParseTestDeclarations(base::StrCat({u"mask: ", test.mask}));
+    EXPECT_EQ(9u, set->Properties().size());
+    EXPECT_EQ(test.expected,
+              set->GetPropertyValue(CssPropertyName(test.property),
+                                    context->features()));
+  }
 }
 
 TEST(CssPropertyParserTest, PropertyAndKeywordLookup) {
