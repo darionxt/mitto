@@ -33,6 +33,9 @@ ENGINE_RELEASE = next(release for release, persona in WINDOWS_PERSONAS.items() i
 LEFT_ALONE = {
     "AdjustPreconnectRetryInterval": "chrome/browser/navigation_predictor: the search engine's preconnects",
     "AomVpxUsePresentationThreadType": "media: video decoding threads",
+    "BackForwardCacheCCNSAllowlist": (
+        "third_party/blink/common: the back/forward cache's list of domains, off by default too"
+    ),
     "BackForwardCacheCCNSIgnoreUnchangedCookies": "content: the browser's back/forward cache",
     "CdmProcessPriorityElevation": "media: the content decryption module",
     "CdmThreadPriorityElevation": "media: the content decryption module",
@@ -46,16 +49,15 @@ LEFT_ALONE = {
     "FontDataServiceForCSSLocalFonts": "content: fonts",
     "HistogramDenylist": "components/metrics",
     "HttpsFirstBalancedModeAutoEnable": "chrome/common: HTTPS-First mode's setting",
-    "LogicalClearHttpCache<SpeedUpClearSiteDataCacheDeletion/Enabled_20261209": (
-        "not at 100%: the group turns it on for half the installations of 156.0.8078.12 and later, so a Session keeps "
-        "//net's default"
+    "LogicalClearHttpCache<SpeedUpClearSiteDataCacheDeletion/Control_20261209": (
+        "not at 100%: another group turns it on for half the installations of 156.0.8078.12 and later, so a Session "
+        "keeps //net's default, which is this group's state too"
     ),
     "NtpMostVisitedHighDpiFavicons": "components/search: the New Tab page",
     "OptimizeWebRequestProxyForServiceWorkerAutoPreload": "content: extensions and service workers",
     "PervasiveSharedDictionaries": "services/network: shared dictionaries, which a Session does not have",
     "PrioritizeResizeTaskRunnerOnStartup": "content: the browser's start",
     "PrivateAi": "components/private_ai",
-    "ReduceMojoURLLoaderFactoryCloning": "content: the browser's URL loader factories",
     "SafeBrowsingWaitForDnsForRealTimeLookup": "components/safe_browsing",
     "SearchNavigationPrefetch": "chrome/browser/preloading: the search engine's prefetches",
     "ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite": "content: service workers",

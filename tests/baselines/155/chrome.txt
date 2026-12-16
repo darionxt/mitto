@@ -1,6 +1,6 @@
 Which Chrome recorded the Baselines in this directory. See docs/baselines.md.
 
-Recorded: 2026-12-11
+Recorded: 2026-12-16
 Product: Google Chrome
 Chrome: 155.0.8059.85
 Flags: --user-data-dir=<new directory> --no-first-run --no-default-browser-check --lang=en-US --variations-override-country=us --ignore-certificate-errors-spki-list=<hash>
@@ -22,13 +22,19 @@ Flags of a recording on top of those, without their values but the debugging por
   documents/http1.json: --host-resolver-rules --no-proxy-server --remote-debugging-port=0
   documents/http2.json: --host-resolver-rules --no-proxy-server --remote-debugging-port=0
   documents/http3.json: --host-resolver-rules --no-proxy-server --origin-to-force-quic-on --remote-debugging-port=0
+  style/http1.json: --host-resolver-rules --no-proxy-server --remote-debugging-port=0
+  style/http2.json: --host-resolver-rules --no-proxy-server --remote-debugging-port=0
+  style/http3.json: --host-resolver-rules --no-proxy-server --origin-to-force-quic-on --remote-debugging-port=0
+  clicks/http1.json: --host-resolver-rules --no-proxy-server --remote-debugging-port=0
+  clicks/http2.json: --host-resolver-rules --no-proxy-server --remote-debugging-port=0
+  clicks/http3.json: --host-resolver-rules --no-proxy-server --origin-to-force-quic-on --remote-debugging-port=0
   cases/client_hints_http1.json: --host-resolver-rules --no-proxy-server --remote-debugging-port=0
   cases/client_hints_http2.json: --host-resolver-rules --no-proxy-server --remote-debugging-port=0
   cases/client_hints_http3.json: --host-resolver-rules --no-proxy-server --origin-to-force-quic-on --remote-debugging-port=0
   cases/client_hints_plain_http.json: --host-resolver-rules --no-proxy-server --remote-debugging-port=0
-Variations seed: SMChYyMDI2MTIxMC0xNzAwNDguMDAxMDAwEgsIABADGJsBIAAoAQ==#RdDT0Rpr7mI=
+Variations seed: SMChYyMDI2MTIxNi0wMTAwMzIuMzc5MDAwEgsIABADGJsBIAAoAQ==#A3/iIyufdAs=
 Version: 155.0.8059.85 (Official Build) (64-bit)
-System: Windows 11 Version 26H2 (Build 26300.10248)
+System: Windows 11 Version 26H2 (Build 26300.10251)
 User agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36
 
 script/page.json: the groups of the studies that change what a page sees, in the Chrome that recorded it
@@ -59,7 +65,7 @@ script/worker.json: the groups of the studies that change what a page sees, in t
 http1.json: the network-related part of chrome://version/?show-variations-cmd in the Chrome that recorded it
 --force-fieldtrials:
   AdjustPreconnectRetryInterval/Multiplier1.2WithZeroDelaysLaunch
-  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261016
+  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261211
   CdmServicePriorityElevation/ProcessAndThreadPriorityLaunch
   ContextualTasksDesktop/Launched
   EnforceP2PSocketPortRestrictionsKillSwitch/Disabled_EmergencyKillSwitch
@@ -73,13 +79,13 @@ http1.json: the network-related part of chrome://version/?show-variations-cmd in
   NtpMostVisitedHighDpiFavicons/EnabledLaunch
   OptimisticDnsForTcp/OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1
   PervasiveSharedDictionaries/EnabledLaunch
-  PrioritizeResizeTaskRunnerOnStartupStudy/Default_20261020
+  PrioritizeResizeTaskRunnerOnStartupStudy/Default_159_20261214
   SafeBrowsingWaitForDnsForRealTimeLookup/Default
   ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite/EnabledLaunch
   StructuredHeadersInRust/EnabledLaunch
   VariationsFeatureAccessLogging/EnabledLaunch
   WebRTC-MediaTaskQueuePriorities/Enabled_Launch
-  WinSboxCsrssLockdown/Preperiod_Enabled_20261002
+  WinSboxCsrssLockdown/Default
 --force-fieldtrial-params:
   AdjustPreconnectRetryInterval.Multiplier1%2E2WithZeroDelaysLaunch:kPreconnectBackoffMultiplier/1%2E2/kPreconnectInitialRetryInterval/0ms/kPreconnectNetworkChangeInterval/0ms
   ContextualTasksDesktop.Launched:allow-signed-out/true
@@ -112,6 +118,7 @@ http1.json: the network-related part of chrome://version/?show-variations-cmd in
   WebRTCBoostMediaIOThreads<WebRTC-MediaTaskQueuePriorities
   WebRtcUseMediaThreadTypes<WebRTC-MediaTaskQueuePriorities
 --disable-features:
+  BackForwardCacheCCNSAllowlist<BackForwardCacheCCNSIgnoreUnchangedCookies
   ContextualTasksCookiePrefetch<ContextualTasksDesktop
   EnforceP2PSocketPortRestrictions<EnforceP2PSocketPortRestrictionsKillSwitch
   EnhancedFieldsForSecOps<EnhancedFieldsForSecOpsWin24H2KillSwitch
@@ -124,7 +131,7 @@ On in Chrome's own code, unless overridden:
 http2.json: the network-related part of chrome://version/?show-variations-cmd in the Chrome that recorded it
 --force-fieldtrials:
   AdjustPreconnectRetryInterval/Multiplier1.2WithZeroDelaysLaunch
-  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261016
+  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261211
   CdmServicePriorityElevation/ProcessAndThreadPriorityLaunch
   ContextualTasksDesktop/Launched
   EnforceP2PSocketPortRestrictionsKillSwitch/Disabled_EmergencyKillSwitch
@@ -138,13 +145,13 @@ http2.json: the network-related part of chrome://version/?show-variations-cmd in
   NtpMostVisitedHighDpiFavicons/EnabledLaunch
   OptimisticDnsForTcp/OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1
   PervasiveSharedDictionaries/EnabledLaunch
-  PrioritizeResizeTaskRunnerOnStartupStudy/Default_20261020
+  PrioritizeResizeTaskRunnerOnStartupStudy/Default_159_20261214
   SafeBrowsingWaitForDnsForRealTimeLookup/Default
   ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite/EnabledLaunch
   StructuredHeadersInRust/EnabledLaunch
   VariationsFeatureAccessLogging/EnabledLaunch
   WebRTC-MediaTaskQueuePriorities/Enabled_Launch
-  WinSboxCsrssLockdown/Preperiod_Enabled_20261002
+  WinSboxCsrssLockdown/Default
 --force-fieldtrial-params:
   AdjustPreconnectRetryInterval.Multiplier1%2E2WithZeroDelaysLaunch:kPreconnectBackoffMultiplier/1%2E2/kPreconnectInitialRetryInterval/0ms/kPreconnectNetworkChangeInterval/0ms
   ContextualTasksDesktop.Launched:allow-signed-out/true
@@ -177,6 +184,7 @@ http2.json: the network-related part of chrome://version/?show-variations-cmd in
   WebRTCBoostMediaIOThreads<WebRTC-MediaTaskQueuePriorities
   WebRtcUseMediaThreadTypes<WebRTC-MediaTaskQueuePriorities
 --disable-features:
+  BackForwardCacheCCNSAllowlist<BackForwardCacheCCNSIgnoreUnchangedCookies
   ContextualTasksCookiePrefetch<ContextualTasksDesktop
   EnforceP2PSocketPortRestrictions<EnforceP2PSocketPortRestrictionsKillSwitch
   EnhancedFieldsForSecOps<EnhancedFieldsForSecOpsWin24H2KillSwitch
@@ -189,7 +197,7 @@ On in Chrome's own code, unless overridden:
 http3.json: the network-related part of chrome://version/?show-variations-cmd in the Chrome that recorded it
 --force-fieldtrials:
   AdjustPreconnectRetryInterval/Multiplier1.2WithZeroDelaysLaunch
-  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261016
+  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261211
   CdmServicePriorityElevation/ProcessAndThreadPriorityLaunch
   ContextualTasksDesktop/Launched
   EnforceP2PSocketPortRestrictionsKillSwitch/Disabled_EmergencyKillSwitch
@@ -203,13 +211,13 @@ http3.json: the network-related part of chrome://version/?show-variations-cmd in
   NtpMostVisitedHighDpiFavicons/EnabledLaunch
   OptimisticDnsForTcp/OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1
   PervasiveSharedDictionaries/EnabledLaunch
-  PrioritizeResizeTaskRunnerOnStartupStudy/Default_20261020
+  PrioritizeResizeTaskRunnerOnStartupStudy/Default_159_20261214
   SafeBrowsingWaitForDnsForRealTimeLookup/Default
   ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite/EnabledLaunch
   StructuredHeadersInRust/EnabledLaunch
   VariationsFeatureAccessLogging/EnabledLaunch
   WebRTC-MediaTaskQueuePriorities/Enabled_Launch
-  WinSboxCsrssLockdown/Preperiod_Enabled_20261002
+  WinSboxCsrssLockdown/Default
 --force-fieldtrial-params:
   AdjustPreconnectRetryInterval.Multiplier1%2E2WithZeroDelaysLaunch:kPreconnectBackoffMultiplier/1%2E2/kPreconnectInitialRetryInterval/0ms/kPreconnectNetworkChangeInterval/0ms
   ContextualTasksDesktop.Launched:allow-signed-out/true
@@ -242,6 +250,7 @@ http3.json: the network-related part of chrome://version/?show-variations-cmd in
   WebRTCBoostMediaIOThreads<WebRTC-MediaTaskQueuePriorities
   WebRtcUseMediaThreadTypes<WebRTC-MediaTaskQueuePriorities
 --disable-features:
+  BackForwardCacheCCNSAllowlist<BackForwardCacheCCNSIgnoreUnchangedCookies
   ContextualTasksCookiePrefetch<ContextualTasksDesktop
   EnforceP2PSocketPortRestrictions<EnforceP2PSocketPortRestrictionsKillSwitch
   EnhancedFieldsForSecOps<EnhancedFieldsForSecOpsWin24H2KillSwitch
@@ -254,7 +263,7 @@ On in Chrome's own code, unless overridden:
 cases/http1.json: the network-related part of chrome://version/?show-variations-cmd in the Chrome that recorded it
 --force-fieldtrials:
   AdjustPreconnectRetryInterval/Multiplier1.2WithZeroDelaysLaunch
-  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261016
+  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261211
   CdmServicePriorityElevation/ProcessAndThreadPriorityLaunch
   ContextualTasksDesktop/Launched
   EnforceP2PSocketPortRestrictionsKillSwitch/Disabled_EmergencyKillSwitch
@@ -268,13 +277,13 @@ cases/http1.json: the network-related part of chrome://version/?show-variations-
   NtpMostVisitedHighDpiFavicons/EnabledLaunch
   OptimisticDnsForTcp/OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1
   PervasiveSharedDictionaries/EnabledLaunch
-  PrioritizeResizeTaskRunnerOnStartupStudy/Default_20261020
+  PrioritizeResizeTaskRunnerOnStartupStudy/Default_159_20261214
   SafeBrowsingWaitForDnsForRealTimeLookup/Default
   ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite/EnabledLaunch
   StructuredHeadersInRust/EnabledLaunch
   VariationsFeatureAccessLogging/EnabledLaunch
   WebRTC-MediaTaskQueuePriorities/Enabled_Launch
-  WinSboxCsrssLockdown/Preperiod_Enabled_20261002
+  WinSboxCsrssLockdown/Default
 --force-fieldtrial-params:
   AdjustPreconnectRetryInterval.Multiplier1%2E2WithZeroDelaysLaunch:kPreconnectBackoffMultiplier/1%2E2/kPreconnectInitialRetryInterval/0ms/kPreconnectNetworkChangeInterval/0ms
   ContextualTasksDesktop.Launched:allow-signed-out/true
@@ -307,6 +316,7 @@ cases/http1.json: the network-related part of chrome://version/?show-variations-
   WebRTCBoostMediaIOThreads<WebRTC-MediaTaskQueuePriorities
   WebRtcUseMediaThreadTypes<WebRTC-MediaTaskQueuePriorities
 --disable-features:
+  BackForwardCacheCCNSAllowlist<BackForwardCacheCCNSIgnoreUnchangedCookies
   ContextualTasksCookiePrefetch<ContextualTasksDesktop
   EnforceP2PSocketPortRestrictions<EnforceP2PSocketPortRestrictionsKillSwitch
   EnhancedFieldsForSecOps<EnhancedFieldsForSecOpsWin24H2KillSwitch
@@ -319,7 +329,7 @@ On in Chrome's own code, unless overridden:
 cases/http2.json: the network-related part of chrome://version/?show-variations-cmd in the Chrome that recorded it
 --force-fieldtrials:
   AdjustPreconnectRetryInterval/Multiplier1.2WithZeroDelaysLaunch
-  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261016
+  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261211
   CdmServicePriorityElevation/ProcessAndThreadPriorityLaunch
   ContextualTasksDesktop/Launched
   EnforceP2PSocketPortRestrictionsKillSwitch/Disabled_EmergencyKillSwitch
@@ -333,13 +343,13 @@ cases/http2.json: the network-related part of chrome://version/?show-variations-
   NtpMostVisitedHighDpiFavicons/EnabledLaunch
   OptimisticDnsForTcp/OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1
   PervasiveSharedDictionaries/EnabledLaunch
-  PrioritizeResizeTaskRunnerOnStartupStudy/Default_20261020
+  PrioritizeResizeTaskRunnerOnStartupStudy/Default_159_20261214
   SafeBrowsingWaitForDnsForRealTimeLookup/Default
   ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite/EnabledLaunch
   StructuredHeadersInRust/EnabledLaunch
   VariationsFeatureAccessLogging/EnabledLaunch
   WebRTC-MediaTaskQueuePriorities/Enabled_Launch
-  WinSboxCsrssLockdown/Preperiod_Enabled_20261002
+  WinSboxCsrssLockdown/Default
 --force-fieldtrial-params:
   AdjustPreconnectRetryInterval.Multiplier1%2E2WithZeroDelaysLaunch:kPreconnectBackoffMultiplier/1%2E2/kPreconnectInitialRetryInterval/0ms/kPreconnectNetworkChangeInterval/0ms
   ContextualTasksDesktop.Launched:allow-signed-out/true
@@ -372,6 +382,7 @@ cases/http2.json: the network-related part of chrome://version/?show-variations-
   WebRTCBoostMediaIOThreads<WebRTC-MediaTaskQueuePriorities
   WebRtcUseMediaThreadTypes<WebRTC-MediaTaskQueuePriorities
 --disable-features:
+  BackForwardCacheCCNSAllowlist<BackForwardCacheCCNSIgnoreUnchangedCookies
   ContextualTasksCookiePrefetch<ContextualTasksDesktop
   EnforceP2PSocketPortRestrictions<EnforceP2PSocketPortRestrictionsKillSwitch
   EnhancedFieldsForSecOps<EnhancedFieldsForSecOpsWin24H2KillSwitch
@@ -384,7 +395,7 @@ On in Chrome's own code, unless overridden:
 cases/http3.json: the network-related part of chrome://version/?show-variations-cmd in the Chrome that recorded it
 --force-fieldtrials:
   AdjustPreconnectRetryInterval/Multiplier1.2WithZeroDelaysLaunch
-  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261016
+  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261211
   CdmServicePriorityElevation/ProcessAndThreadPriorityLaunch
   ContextualTasksDesktop/Launched
   EnforceP2PSocketPortRestrictionsKillSwitch/Disabled_EmergencyKillSwitch
@@ -398,13 +409,13 @@ cases/http3.json: the network-related part of chrome://version/?show-variations-
   NtpMostVisitedHighDpiFavicons/EnabledLaunch
   OptimisticDnsForTcp/OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1
   PervasiveSharedDictionaries/EnabledLaunch
-  PrioritizeResizeTaskRunnerOnStartupStudy/Default_20261020
+  PrioritizeResizeTaskRunnerOnStartupStudy/Default_159_20261214
   SafeBrowsingWaitForDnsForRealTimeLookup/Default
   ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite/EnabledLaunch
   StructuredHeadersInRust/EnabledLaunch
   VariationsFeatureAccessLogging/EnabledLaunch
   WebRTC-MediaTaskQueuePriorities/Enabled_Launch
-  WinSboxCsrssLockdown/Preperiod_Enabled_20261002
+  WinSboxCsrssLockdown/Default
 --force-fieldtrial-params:
   AdjustPreconnectRetryInterval.Multiplier1%2E2WithZeroDelaysLaunch:kPreconnectBackoffMultiplier/1%2E2/kPreconnectInitialRetryInterval/0ms/kPreconnectNetworkChangeInterval/0ms
   ContextualTasksDesktop.Launched:allow-signed-out/true
@@ -437,6 +448,7 @@ cases/http3.json: the network-related part of chrome://version/?show-variations-
   WebRTCBoostMediaIOThreads<WebRTC-MediaTaskQueuePriorities
   WebRtcUseMediaThreadTypes<WebRTC-MediaTaskQueuePriorities
 --disable-features:
+  BackForwardCacheCCNSAllowlist<BackForwardCacheCCNSIgnoreUnchangedCookies
   ContextualTasksCookiePrefetch<ContextualTasksDesktop
   EnforceP2PSocketPortRestrictions<EnforceP2PSocketPortRestrictionsKillSwitch
   EnhancedFieldsForSecOps<EnhancedFieldsForSecOpsWin24H2KillSwitch
@@ -449,7 +461,7 @@ On in Chrome's own code, unless overridden:
 cases/plain_http.json: the network-related part of chrome://version/?show-variations-cmd in the Chrome that recorded it
 --force-fieldtrials:
   AdjustPreconnectRetryInterval/Multiplier1.2WithZeroDelaysLaunch
-  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261016
+  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261211
   CdmServicePriorityElevation/ProcessAndThreadPriorityLaunch
   ContextualTasksDesktop/Launched
   EnforceP2PSocketPortRestrictionsKillSwitch/Disabled_EmergencyKillSwitch
@@ -463,13 +475,13 @@ cases/plain_http.json: the network-related part of chrome://version/?show-variat
   NtpMostVisitedHighDpiFavicons/EnabledLaunch
   OptimisticDnsForTcp/OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1
   PervasiveSharedDictionaries/EnabledLaunch
-  PrioritizeResizeTaskRunnerOnStartupStudy/Default_20261020
+  PrioritizeResizeTaskRunnerOnStartupStudy/Default_159_20261214
   SafeBrowsingWaitForDnsForRealTimeLookup/Default
   ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite/EnabledLaunch
   StructuredHeadersInRust/EnabledLaunch
   VariationsFeatureAccessLogging/EnabledLaunch
   WebRTC-MediaTaskQueuePriorities/Enabled_Launch
-  WinSboxCsrssLockdown/Preperiod_Enabled_20261002
+  WinSboxCsrssLockdown/Default
 --force-fieldtrial-params:
   AdjustPreconnectRetryInterval.Multiplier1%2E2WithZeroDelaysLaunch:kPreconnectBackoffMultiplier/1%2E2/kPreconnectInitialRetryInterval/0ms/kPreconnectNetworkChangeInterval/0ms
   ContextualTasksDesktop.Launched:allow-signed-out/true
@@ -502,6 +514,7 @@ cases/plain_http.json: the network-related part of chrome://version/?show-variat
   WebRTCBoostMediaIOThreads<WebRTC-MediaTaskQueuePriorities
   WebRtcUseMediaThreadTypes<WebRTC-MediaTaskQueuePriorities
 --disable-features:
+  BackForwardCacheCCNSAllowlist<BackForwardCacheCCNSIgnoreUnchangedCookies
   ContextualTasksCookiePrefetch<ContextualTasksDesktop
   EnforceP2PSocketPortRestrictions<EnforceP2PSocketPortRestrictionsKillSwitch
   EnhancedFieldsForSecOps<EnhancedFieldsForSecOpsWin24H2KillSwitch
@@ -514,7 +527,7 @@ On in Chrome's own code, unless overridden:
 cases/proxy_http1.json: the network-related part of chrome://version/?show-variations-cmd in the Chrome that recorded it
 --force-fieldtrials:
   AdjustPreconnectRetryInterval/Multiplier1.2WithZeroDelaysLaunch
-  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261016
+  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261211
   CdmServicePriorityElevation/ProcessAndThreadPriorityLaunch
   ContextualTasksDesktop/Launched
   EnforceP2PSocketPortRestrictionsKillSwitch/Disabled_EmergencyKillSwitch
@@ -528,13 +541,13 @@ cases/proxy_http1.json: the network-related part of chrome://version/?show-varia
   NtpMostVisitedHighDpiFavicons/EnabledLaunch
   OptimisticDnsForTcp/OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1
   PervasiveSharedDictionaries/EnabledLaunch
-  PrioritizeResizeTaskRunnerOnStartupStudy/Default_20261020
+  PrioritizeResizeTaskRunnerOnStartupStudy/Default_159_20261214
   SafeBrowsingWaitForDnsForRealTimeLookup/Default
   ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite/EnabledLaunch
   StructuredHeadersInRust/EnabledLaunch
   VariationsFeatureAccessLogging/EnabledLaunch
   WebRTC-MediaTaskQueuePriorities/Enabled_Launch
-  WinSboxCsrssLockdown/Preperiod_Enabled_20261002
+  WinSboxCsrssLockdown/Default
 --force-fieldtrial-params:
   AdjustPreconnectRetryInterval.Multiplier1%2E2WithZeroDelaysLaunch:kPreconnectBackoffMultiplier/1%2E2/kPreconnectInitialRetryInterval/0ms/kPreconnectNetworkChangeInterval/0ms
   ContextualTasksDesktop.Launched:allow-signed-out/true
@@ -567,6 +580,7 @@ cases/proxy_http1.json: the network-related part of chrome://version/?show-varia
   WebRTCBoostMediaIOThreads<WebRTC-MediaTaskQueuePriorities
   WebRtcUseMediaThreadTypes<WebRTC-MediaTaskQueuePriorities
 --disable-features:
+  BackForwardCacheCCNSAllowlist<BackForwardCacheCCNSIgnoreUnchangedCookies
   ContextualTasksCookiePrefetch<ContextualTasksDesktop
   EnforceP2PSocketPortRestrictions<EnforceP2PSocketPortRestrictionsKillSwitch
   EnhancedFieldsForSecOps<EnhancedFieldsForSecOpsWin24H2KillSwitch
@@ -579,7 +593,7 @@ On in Chrome's own code, unless overridden:
 cases/proxy_http2.json: the network-related part of chrome://version/?show-variations-cmd in the Chrome that recorded it
 --force-fieldtrials:
   AdjustPreconnectRetryInterval/Multiplier1.2WithZeroDelaysLaunch
-  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261016
+  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261211
   CdmServicePriorityElevation/ProcessAndThreadPriorityLaunch
   ContextualTasksDesktop/Launched
   EnforceP2PSocketPortRestrictionsKillSwitch/Disabled_EmergencyKillSwitch
@@ -593,13 +607,13 @@ cases/proxy_http2.json: the network-related part of chrome://version/?show-varia
   NtpMostVisitedHighDpiFavicons/EnabledLaunch
   OptimisticDnsForTcp/OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1
   PervasiveSharedDictionaries/EnabledLaunch
-  PrioritizeResizeTaskRunnerOnStartupStudy/Default_20261020
+  PrioritizeResizeTaskRunnerOnStartupStudy/Default_159_20261214
   SafeBrowsingWaitForDnsForRealTimeLookup/Default
   ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite/EnabledLaunch
   StructuredHeadersInRust/EnabledLaunch
   VariationsFeatureAccessLogging/EnabledLaunch
   WebRTC-MediaTaskQueuePriorities/Enabled_Launch
-  WinSboxCsrssLockdown/Preperiod_Enabled_20261002
+  WinSboxCsrssLockdown/Default
 --force-fieldtrial-params:
   AdjustPreconnectRetryInterval.Multiplier1%2E2WithZeroDelaysLaunch:kPreconnectBackoffMultiplier/1%2E2/kPreconnectInitialRetryInterval/0ms/kPreconnectNetworkChangeInterval/0ms
   ContextualTasksDesktop.Launched:allow-signed-out/true
@@ -632,6 +646,7 @@ cases/proxy_http2.json: the network-related part of chrome://version/?show-varia
   WebRTCBoostMediaIOThreads<WebRTC-MediaTaskQueuePriorities
   WebRtcUseMediaThreadTypes<WebRTC-MediaTaskQueuePriorities
 --disable-features:
+  BackForwardCacheCCNSAllowlist<BackForwardCacheCCNSIgnoreUnchangedCookies
   ContextualTasksCookiePrefetch<ContextualTasksDesktop
   EnforceP2PSocketPortRestrictions<EnforceP2PSocketPortRestrictionsKillSwitch
   EnhancedFieldsForSecOps<EnhancedFieldsForSecOpsWin24H2KillSwitch
@@ -644,7 +659,7 @@ On in Chrome's own code, unless overridden:
 documents/http1.json: the network-related part of chrome://version/?show-variations-cmd in the Chrome that recorded it
 --force-fieldtrials:
   AdjustPreconnectRetryInterval/Multiplier1.2WithZeroDelaysLaunch
-  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261016
+  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261211
   CdmServicePriorityElevation/ProcessAndThreadPriorityLaunch
   ContextualTasksDesktop/Launched
   EnforceP2PSocketPortRestrictionsKillSwitch/Disabled_EmergencyKillSwitch
@@ -658,13 +673,13 @@ documents/http1.json: the network-related part of chrome://version/?show-variati
   NtpMostVisitedHighDpiFavicons/EnabledLaunch
   OptimisticDnsForTcp/OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1
   PervasiveSharedDictionaries/EnabledLaunch
-  PrioritizeResizeTaskRunnerOnStartupStudy/Default_20261020
+  PrioritizeResizeTaskRunnerOnStartupStudy/Default_159_20261214
   SafeBrowsingWaitForDnsForRealTimeLookup/Default
   ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite/EnabledLaunch
   StructuredHeadersInRust/EnabledLaunch
   VariationsFeatureAccessLogging/EnabledLaunch
   WebRTC-MediaTaskQueuePriorities/Enabled_Launch
-  WinSboxCsrssLockdown/Preperiod_Enabled_20261002
+  WinSboxCsrssLockdown/Default
 --force-fieldtrial-params:
   AdjustPreconnectRetryInterval.Multiplier1%2E2WithZeroDelaysLaunch:kPreconnectBackoffMultiplier/1%2E2/kPreconnectInitialRetryInterval/0ms/kPreconnectNetworkChangeInterval/0ms
   ContextualTasksDesktop.Launched:allow-signed-out/true
@@ -697,6 +712,7 @@ documents/http1.json: the network-related part of chrome://version/?show-variati
   WebRTCBoostMediaIOThreads<WebRTC-MediaTaskQueuePriorities
   WebRtcUseMediaThreadTypes<WebRTC-MediaTaskQueuePriorities
 --disable-features:
+  BackForwardCacheCCNSAllowlist<BackForwardCacheCCNSIgnoreUnchangedCookies
   ContextualTasksCookiePrefetch<ContextualTasksDesktop
   EnforceP2PSocketPortRestrictions<EnforceP2PSocketPortRestrictionsKillSwitch
   EnhancedFieldsForSecOps<EnhancedFieldsForSecOpsWin24H2KillSwitch
@@ -709,7 +725,7 @@ On in Chrome's own code, unless overridden:
 documents/http2.json: the network-related part of chrome://version/?show-variations-cmd in the Chrome that recorded it
 --force-fieldtrials:
   AdjustPreconnectRetryInterval/Multiplier1.2WithZeroDelaysLaunch
-  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261016
+  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261211
   CdmServicePriorityElevation/ProcessAndThreadPriorityLaunch
   ContextualTasksDesktop/Launched
   EnforceP2PSocketPortRestrictionsKillSwitch/Disabled_EmergencyKillSwitch
@@ -723,13 +739,13 @@ documents/http2.json: the network-related part of chrome://version/?show-variati
   NtpMostVisitedHighDpiFavicons/EnabledLaunch
   OptimisticDnsForTcp/OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1
   PervasiveSharedDictionaries/EnabledLaunch
-  PrioritizeResizeTaskRunnerOnStartupStudy/Default_20261020
+  PrioritizeResizeTaskRunnerOnStartupStudy/Default_159_20261214
   SafeBrowsingWaitForDnsForRealTimeLookup/Default
   ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite/EnabledLaunch
   StructuredHeadersInRust/EnabledLaunch
   VariationsFeatureAccessLogging/EnabledLaunch
   WebRTC-MediaTaskQueuePriorities/Enabled_Launch
-  WinSboxCsrssLockdown/Preperiod_Enabled_20261002
+  WinSboxCsrssLockdown/Default
 --force-fieldtrial-params:
   AdjustPreconnectRetryInterval.Multiplier1%2E2WithZeroDelaysLaunch:kPreconnectBackoffMultiplier/1%2E2/kPreconnectInitialRetryInterval/0ms/kPreconnectNetworkChangeInterval/0ms
   ContextualTasksDesktop.Launched:allow-signed-out/true
@@ -762,6 +778,7 @@ documents/http2.json: the network-related part of chrome://version/?show-variati
   WebRTCBoostMediaIOThreads<WebRTC-MediaTaskQueuePriorities
   WebRtcUseMediaThreadTypes<WebRTC-MediaTaskQueuePriorities
 --disable-features:
+  BackForwardCacheCCNSAllowlist<BackForwardCacheCCNSIgnoreUnchangedCookies
   ContextualTasksCookiePrefetch<ContextualTasksDesktop
   EnforceP2PSocketPortRestrictions<EnforceP2PSocketPortRestrictionsKillSwitch
   EnhancedFieldsForSecOps<EnhancedFieldsForSecOpsWin24H2KillSwitch
@@ -774,7 +791,7 @@ On in Chrome's own code, unless overridden:
 documents/http3.json: the network-related part of chrome://version/?show-variations-cmd in the Chrome that recorded it
 --force-fieldtrials:
   AdjustPreconnectRetryInterval/Multiplier1.2WithZeroDelaysLaunch
-  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261016
+  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261211
   CdmServicePriorityElevation/ProcessAndThreadPriorityLaunch
   ContextualTasksDesktop/Launched
   EnforceP2PSocketPortRestrictionsKillSwitch/Disabled_EmergencyKillSwitch
@@ -788,13 +805,13 @@ documents/http3.json: the network-related part of chrome://version/?show-variati
   NtpMostVisitedHighDpiFavicons/EnabledLaunch
   OptimisticDnsForTcp/OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1
   PervasiveSharedDictionaries/EnabledLaunch
-  PrioritizeResizeTaskRunnerOnStartupStudy/Default_20261020
+  PrioritizeResizeTaskRunnerOnStartupStudy/Default_159_20261214
   SafeBrowsingWaitForDnsForRealTimeLookup/Default
   ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite/EnabledLaunch
   StructuredHeadersInRust/EnabledLaunch
   VariationsFeatureAccessLogging/EnabledLaunch
   WebRTC-MediaTaskQueuePriorities/Enabled_Launch
-  WinSboxCsrssLockdown/Preperiod_Enabled_20261002
+  WinSboxCsrssLockdown/Default
 --force-fieldtrial-params:
   AdjustPreconnectRetryInterval.Multiplier1%2E2WithZeroDelaysLaunch:kPreconnectBackoffMultiplier/1%2E2/kPreconnectInitialRetryInterval/0ms/kPreconnectNetworkChangeInterval/0ms
   ContextualTasksDesktop.Launched:allow-signed-out/true
@@ -827,6 +844,403 @@ documents/http3.json: the network-related part of chrome://version/?show-variati
   WebRTCBoostMediaIOThreads<WebRTC-MediaTaskQueuePriorities
   WebRtcUseMediaThreadTypes<WebRTC-MediaTaskQueuePriorities
 --disable-features:
+  BackForwardCacheCCNSAllowlist<BackForwardCacheCCNSIgnoreUnchangedCookies
+  ContextualTasksCookiePrefetch<ContextualTasksDesktop
+  EnforceP2PSocketPortRestrictions<EnforceP2PSocketPortRestrictionsKillSwitch
+  EnhancedFieldsForSecOps<EnhancedFieldsForSecOpsWin24H2KillSwitch
+  EnhancedSecurityEventFields<EnhancedSecurityEventFieldsWin24H2KillSwitch
+  SearchNavigationPrefetch<KillSwitch_SearchNavigationPrefetch
+On in Chrome's own code, unless overridden:
+  PartitionConnectionsByNetworkIsolationKey: not overridden
+  SplitCacheByNetworkIsolationKey: not overridden
+
+style/http1.json: the network-related part of chrome://version/?show-variations-cmd in the Chrome that recorded it
+--force-fieldtrials:
+  AdjustPreconnectRetryInterval/Multiplier1.2WithZeroDelaysLaunch
+  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261211
+  CdmServicePriorityElevation/ProcessAndThreadPriorityLaunch
+  ContextualTasksDesktop/Launched
+  EnforceP2PSocketPortRestrictionsKillSwitch/Disabled_EmergencyKillSwitch
+  EnhancedFieldsForSecOpsWin24H2KillSwitch/Disabled_EmergencyKillSwitch
+  EnhancedSecurityEventFieldsWin24H2KillSwitch/Disabled_EmergencyKillSwitch
+  HttpCacheZstdCompression/EnabledLaunch
+  HttpsFirstBalancedModeAutoEnableDesktop/EnabledLaunch
+  IgnoreQuicCryptoConfigMemoryPressure/EnabledLaunch
+  IncreaseHttp3Usage/EnabledWithConfigureMinimalQuicHints
+  KillSwitch_SearchNavigationPrefetch/Disabled_EmergencyKillSwitch
+  NtpMostVisitedHighDpiFavicons/EnabledLaunch
+  OptimisticDnsForTcp/OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1
+  PervasiveSharedDictionaries/EnabledLaunch
+  PrioritizeResizeTaskRunnerOnStartupStudy/Default_159_20261214
+  SafeBrowsingWaitForDnsForRealTimeLookup/Default
+  ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite/EnabledLaunch
+  StructuredHeadersInRust/EnabledLaunch
+  VariationsFeatureAccessLogging/EnabledLaunch
+  WebRTC-MediaTaskQueuePriorities/Enabled_Launch
+  WinSboxCsrssLockdown/Default
+--force-fieldtrial-params:
+  AdjustPreconnectRetryInterval.Multiplier1%2E2WithZeroDelaysLaunch:kPreconnectBackoffMultiplier/1%2E2/kPreconnectInitialRetryInterval/0ms/kPreconnectNetworkChangeInterval/0ms
+  ContextualTasksDesktop.Launched:allow-signed-out/true
+  IncreaseHttp3Usage.EnabledWithConfigureMinimalQuicHints:quic_hints/google%2Ecom%2C443%2C443%2Cwww%2Egoogle%2Ecom%2C443%2C443
+  OptimisticDnsForTcp.OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1:IPv6FallbackMax/1500ms/IPv6FallbackMin/50ms/IPv6FallbackRTTMultiplier/1%2E1/fallback_time/100ms/use_stale_connectors/true
+  VariationsFeatureAccessLogging.EnabledLaunch:histogram_denylist/%22%22
+--enable-features:
+  AdjustIPv6FallbackTime<OptimisticDnsForTcp
+  AdjustPreconnectRetryInterval<AdjustPreconnectRetryInterval
+  AomVpxUsePresentationThreadType<WebRTC-MediaTaskQueuePriorities
+  BackForwardCacheCCNSIgnoreUnchangedCookies<BackForwardCacheCCNSIgnoreUnchangedCookies
+  CdmProcessPriorityElevation<CdmServicePriorityElevation
+  CdmThreadPriorityElevation<CdmServicePriorityElevation
+  ConfigureQuicHints<IncreaseHttp3Usage
+  EnableIntermediateDnsResults<OptimisticDnsForTcp
+  HistogramDenylist<VariationsFeatureAccessLogging
+  HttpCacheZstdCompression<HttpCacheZstdCompression
+  HttpCacheZstdDecompression<HttpCacheZstdCompression
+  HttpsFirstBalancedModeAutoEnable<HttpsFirstBalancedModeAutoEnableDesktop
+  IgnoreQuicCryptoConfigMemoryPressure<IgnoreQuicCryptoConfigMemoryPressure
+  IPv6FallbackBasedOnRTT<OptimisticDnsForTcp
+  NtpMostVisitedHighDpiFavicons<NtpMostVisitedHighDpiFavicons
+  OptimisticDnsForTcp<OptimisticDnsForTcp
+  PervasiveSharedDictionaries<PervasiveSharedDictionaries
+  PrioritizeResizeTaskRunnerOnStartup<PrioritizeResizeTaskRunnerOnStartupStudy
+  SafeBrowsingWaitForDnsForRealTimeLookup<SafeBrowsingWaitForDnsForRealTimeLookup
+  ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite<ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite
+  StructuredHeadersInRust<StructuredHeadersInRust
+  UseHighPriorityThreadGroup<WebRTC-MediaTaskQueuePriorities
+  WebRTCBoostMediaIOThreads<WebRTC-MediaTaskQueuePriorities
+  WebRtcUseMediaThreadTypes<WebRTC-MediaTaskQueuePriorities
+--disable-features:
+  BackForwardCacheCCNSAllowlist<BackForwardCacheCCNSIgnoreUnchangedCookies
+  ContextualTasksCookiePrefetch<ContextualTasksDesktop
+  EnforceP2PSocketPortRestrictions<EnforceP2PSocketPortRestrictionsKillSwitch
+  EnhancedFieldsForSecOps<EnhancedFieldsForSecOpsWin24H2KillSwitch
+  EnhancedSecurityEventFields<EnhancedSecurityEventFieldsWin24H2KillSwitch
+  SearchNavigationPrefetch<KillSwitch_SearchNavigationPrefetch
+On in Chrome's own code, unless overridden:
+  PartitionConnectionsByNetworkIsolationKey: not overridden
+  SplitCacheByNetworkIsolationKey: not overridden
+
+style/http2.json: the network-related part of chrome://version/?show-variations-cmd in the Chrome that recorded it
+--force-fieldtrials:
+  AdjustPreconnectRetryInterval/Multiplier1.2WithZeroDelaysLaunch
+  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261211
+  CdmServicePriorityElevation/ProcessAndThreadPriorityLaunch
+  ContextualTasksDesktop/Launched
+  EnforceP2PSocketPortRestrictionsKillSwitch/Disabled_EmergencyKillSwitch
+  EnhancedFieldsForSecOpsWin24H2KillSwitch/Disabled_EmergencyKillSwitch
+  EnhancedSecurityEventFieldsWin24H2KillSwitch/Disabled_EmergencyKillSwitch
+  HttpCacheZstdCompression/EnabledLaunch
+  HttpsFirstBalancedModeAutoEnableDesktop/EnabledLaunch
+  IgnoreQuicCryptoConfigMemoryPressure/EnabledLaunch
+  IncreaseHttp3Usage/EnabledWithConfigureMinimalQuicHints
+  KillSwitch_SearchNavigationPrefetch/Disabled_EmergencyKillSwitch
+  NtpMostVisitedHighDpiFavicons/EnabledLaunch
+  OptimisticDnsForTcp/OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1
+  PervasiveSharedDictionaries/EnabledLaunch
+  PrioritizeResizeTaskRunnerOnStartupStudy/Default_159_20261214
+  SafeBrowsingWaitForDnsForRealTimeLookup/Default
+  ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite/EnabledLaunch
+  StructuredHeadersInRust/EnabledLaunch
+  VariationsFeatureAccessLogging/EnabledLaunch
+  WebRTC-MediaTaskQueuePriorities/Enabled_Launch
+  WinSboxCsrssLockdown/Default
+--force-fieldtrial-params:
+  AdjustPreconnectRetryInterval.Multiplier1%2E2WithZeroDelaysLaunch:kPreconnectBackoffMultiplier/1%2E2/kPreconnectInitialRetryInterval/0ms/kPreconnectNetworkChangeInterval/0ms
+  ContextualTasksDesktop.Launched:allow-signed-out/true
+  IncreaseHttp3Usage.EnabledWithConfigureMinimalQuicHints:quic_hints/google%2Ecom%2C443%2C443%2Cwww%2Egoogle%2Ecom%2C443%2C443
+  OptimisticDnsForTcp.OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1:IPv6FallbackMax/1500ms/IPv6FallbackMin/50ms/IPv6FallbackRTTMultiplier/1%2E1/fallback_time/100ms/use_stale_connectors/true
+  VariationsFeatureAccessLogging.EnabledLaunch:histogram_denylist/%22%22
+--enable-features:
+  AdjustIPv6FallbackTime<OptimisticDnsForTcp
+  AdjustPreconnectRetryInterval<AdjustPreconnectRetryInterval
+  AomVpxUsePresentationThreadType<WebRTC-MediaTaskQueuePriorities
+  BackForwardCacheCCNSIgnoreUnchangedCookies<BackForwardCacheCCNSIgnoreUnchangedCookies
+  CdmProcessPriorityElevation<CdmServicePriorityElevation
+  CdmThreadPriorityElevation<CdmServicePriorityElevation
+  ConfigureQuicHints<IncreaseHttp3Usage
+  EnableIntermediateDnsResults<OptimisticDnsForTcp
+  HistogramDenylist<VariationsFeatureAccessLogging
+  HttpCacheZstdCompression<HttpCacheZstdCompression
+  HttpCacheZstdDecompression<HttpCacheZstdCompression
+  HttpsFirstBalancedModeAutoEnable<HttpsFirstBalancedModeAutoEnableDesktop
+  IgnoreQuicCryptoConfigMemoryPressure<IgnoreQuicCryptoConfigMemoryPressure
+  IPv6FallbackBasedOnRTT<OptimisticDnsForTcp
+  NtpMostVisitedHighDpiFavicons<NtpMostVisitedHighDpiFavicons
+  OptimisticDnsForTcp<OptimisticDnsForTcp
+  PervasiveSharedDictionaries<PervasiveSharedDictionaries
+  PrioritizeResizeTaskRunnerOnStartup<PrioritizeResizeTaskRunnerOnStartupStudy
+  SafeBrowsingWaitForDnsForRealTimeLookup<SafeBrowsingWaitForDnsForRealTimeLookup
+  ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite<ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite
+  StructuredHeadersInRust<StructuredHeadersInRust
+  UseHighPriorityThreadGroup<WebRTC-MediaTaskQueuePriorities
+  WebRTCBoostMediaIOThreads<WebRTC-MediaTaskQueuePriorities
+  WebRtcUseMediaThreadTypes<WebRTC-MediaTaskQueuePriorities
+--disable-features:
+  BackForwardCacheCCNSAllowlist<BackForwardCacheCCNSIgnoreUnchangedCookies
+  ContextualTasksCookiePrefetch<ContextualTasksDesktop
+  EnforceP2PSocketPortRestrictions<EnforceP2PSocketPortRestrictionsKillSwitch
+  EnhancedFieldsForSecOps<EnhancedFieldsForSecOpsWin24H2KillSwitch
+  EnhancedSecurityEventFields<EnhancedSecurityEventFieldsWin24H2KillSwitch
+  SearchNavigationPrefetch<KillSwitch_SearchNavigationPrefetch
+On in Chrome's own code, unless overridden:
+  PartitionConnectionsByNetworkIsolationKey: not overridden
+  SplitCacheByNetworkIsolationKey: not overridden
+
+style/http3.json: the network-related part of chrome://version/?show-variations-cmd in the Chrome that recorded it
+--force-fieldtrials:
+  AdjustPreconnectRetryInterval/Multiplier1.2WithZeroDelaysLaunch
+  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261211
+  CdmServicePriorityElevation/ProcessAndThreadPriorityLaunch
+  ContextualTasksDesktop/Launched
+  EnforceP2PSocketPortRestrictionsKillSwitch/Disabled_EmergencyKillSwitch
+  EnhancedFieldsForSecOpsWin24H2KillSwitch/Disabled_EmergencyKillSwitch
+  EnhancedSecurityEventFieldsWin24H2KillSwitch/Disabled_EmergencyKillSwitch
+  HttpCacheZstdCompression/EnabledLaunch
+  HttpsFirstBalancedModeAutoEnableDesktop/EnabledLaunch
+  IgnoreQuicCryptoConfigMemoryPressure/EnabledLaunch
+  IncreaseHttp3Usage/EnabledWithConfigureMinimalQuicHints
+  KillSwitch_SearchNavigationPrefetch/Disabled_EmergencyKillSwitch
+  NtpMostVisitedHighDpiFavicons/EnabledLaunch
+  OptimisticDnsForTcp/OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1
+  PervasiveSharedDictionaries/EnabledLaunch
+  PrioritizeResizeTaskRunnerOnStartupStudy/Default_159_20261214
+  SafeBrowsingWaitForDnsForRealTimeLookup/Default
+  ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite/EnabledLaunch
+  StructuredHeadersInRust/EnabledLaunch
+  VariationsFeatureAccessLogging/EnabledLaunch
+  WebRTC-MediaTaskQueuePriorities/Enabled_Launch
+  WinSboxCsrssLockdown/Default
+--force-fieldtrial-params:
+  AdjustPreconnectRetryInterval.Multiplier1%2E2WithZeroDelaysLaunch:kPreconnectBackoffMultiplier/1%2E2/kPreconnectInitialRetryInterval/0ms/kPreconnectNetworkChangeInterval/0ms
+  ContextualTasksDesktop.Launched:allow-signed-out/true
+  IncreaseHttp3Usage.EnabledWithConfigureMinimalQuicHints:quic_hints/google%2Ecom%2C443%2C443%2Cwww%2Egoogle%2Ecom%2C443%2C443
+  OptimisticDnsForTcp.OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1:IPv6FallbackMax/1500ms/IPv6FallbackMin/50ms/IPv6FallbackRTTMultiplier/1%2E1/fallback_time/100ms/use_stale_connectors/true
+  VariationsFeatureAccessLogging.EnabledLaunch:histogram_denylist/%22%22
+--enable-features:
+  AdjustIPv6FallbackTime<OptimisticDnsForTcp
+  AdjustPreconnectRetryInterval<AdjustPreconnectRetryInterval
+  AomVpxUsePresentationThreadType<WebRTC-MediaTaskQueuePriorities
+  BackForwardCacheCCNSIgnoreUnchangedCookies<BackForwardCacheCCNSIgnoreUnchangedCookies
+  CdmProcessPriorityElevation<CdmServicePriorityElevation
+  CdmThreadPriorityElevation<CdmServicePriorityElevation
+  ConfigureQuicHints<IncreaseHttp3Usage
+  EnableIntermediateDnsResults<OptimisticDnsForTcp
+  HistogramDenylist<VariationsFeatureAccessLogging
+  HttpCacheZstdCompression<HttpCacheZstdCompression
+  HttpCacheZstdDecompression<HttpCacheZstdCompression
+  HttpsFirstBalancedModeAutoEnable<HttpsFirstBalancedModeAutoEnableDesktop
+  IgnoreQuicCryptoConfigMemoryPressure<IgnoreQuicCryptoConfigMemoryPressure
+  IPv6FallbackBasedOnRTT<OptimisticDnsForTcp
+  NtpMostVisitedHighDpiFavicons<NtpMostVisitedHighDpiFavicons
+  OptimisticDnsForTcp<OptimisticDnsForTcp
+  PervasiveSharedDictionaries<PervasiveSharedDictionaries
+  PrioritizeResizeTaskRunnerOnStartup<PrioritizeResizeTaskRunnerOnStartupStudy
+  SafeBrowsingWaitForDnsForRealTimeLookup<SafeBrowsingWaitForDnsForRealTimeLookup
+  ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite<ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite
+  StructuredHeadersInRust<StructuredHeadersInRust
+  UseHighPriorityThreadGroup<WebRTC-MediaTaskQueuePriorities
+  WebRTCBoostMediaIOThreads<WebRTC-MediaTaskQueuePriorities
+  WebRtcUseMediaThreadTypes<WebRTC-MediaTaskQueuePriorities
+--disable-features:
+  BackForwardCacheCCNSAllowlist<BackForwardCacheCCNSIgnoreUnchangedCookies
+  ContextualTasksCookiePrefetch<ContextualTasksDesktop
+  EnforceP2PSocketPortRestrictions<EnforceP2PSocketPortRestrictionsKillSwitch
+  EnhancedFieldsForSecOps<EnhancedFieldsForSecOpsWin24H2KillSwitch
+  EnhancedSecurityEventFields<EnhancedSecurityEventFieldsWin24H2KillSwitch
+  SearchNavigationPrefetch<KillSwitch_SearchNavigationPrefetch
+On in Chrome's own code, unless overridden:
+  PartitionConnectionsByNetworkIsolationKey: not overridden
+  SplitCacheByNetworkIsolationKey: not overridden
+
+clicks/http1.json: the network-related part of chrome://version/?show-variations-cmd in the Chrome that recorded it
+--force-fieldtrials:
+  AdjustPreconnectRetryInterval/Multiplier1.2WithZeroDelaysLaunch
+  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261211
+  CdmServicePriorityElevation/ProcessAndThreadPriorityLaunch
+  ContextualTasksDesktop/Launched
+  EnforceP2PSocketPortRestrictionsKillSwitch/Disabled_EmergencyKillSwitch
+  EnhancedFieldsForSecOpsWin24H2KillSwitch/Disabled_EmergencyKillSwitch
+  EnhancedSecurityEventFieldsWin24H2KillSwitch/Disabled_EmergencyKillSwitch
+  HttpCacheZstdCompression/EnabledLaunch
+  HttpsFirstBalancedModeAutoEnableDesktop/EnabledLaunch
+  IgnoreQuicCryptoConfigMemoryPressure/EnabledLaunch
+  IncreaseHttp3Usage/EnabledWithConfigureMinimalQuicHints
+  KillSwitch_SearchNavigationPrefetch/Disabled_EmergencyKillSwitch
+  NtpMostVisitedHighDpiFavicons/EnabledLaunch
+  OptimisticDnsForTcp/OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1
+  PervasiveSharedDictionaries/EnabledLaunch
+  PrioritizeResizeTaskRunnerOnStartupStudy/Default_159_20261214
+  SafeBrowsingWaitForDnsForRealTimeLookup/Default
+  ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite/EnabledLaunch
+  StructuredHeadersInRust/EnabledLaunch
+  VariationsFeatureAccessLogging/EnabledLaunch
+  WebRTC-MediaTaskQueuePriorities/Enabled_Launch
+  WinSboxCsrssLockdown/Default
+--force-fieldtrial-params:
+  AdjustPreconnectRetryInterval.Multiplier1%2E2WithZeroDelaysLaunch:kPreconnectBackoffMultiplier/1%2E2/kPreconnectInitialRetryInterval/0ms/kPreconnectNetworkChangeInterval/0ms
+  ContextualTasksDesktop.Launched:allow-signed-out/true
+  IncreaseHttp3Usage.EnabledWithConfigureMinimalQuicHints:quic_hints/google%2Ecom%2C443%2C443%2Cwww%2Egoogle%2Ecom%2C443%2C443
+  OptimisticDnsForTcp.OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1:IPv6FallbackMax/1500ms/IPv6FallbackMin/50ms/IPv6FallbackRTTMultiplier/1%2E1/fallback_time/100ms/use_stale_connectors/true
+  VariationsFeatureAccessLogging.EnabledLaunch:histogram_denylist/%22%22
+--enable-features:
+  AdjustIPv6FallbackTime<OptimisticDnsForTcp
+  AdjustPreconnectRetryInterval<AdjustPreconnectRetryInterval
+  AomVpxUsePresentationThreadType<WebRTC-MediaTaskQueuePriorities
+  BackForwardCacheCCNSIgnoreUnchangedCookies<BackForwardCacheCCNSIgnoreUnchangedCookies
+  CdmProcessPriorityElevation<CdmServicePriorityElevation
+  CdmThreadPriorityElevation<CdmServicePriorityElevation
+  ConfigureQuicHints<IncreaseHttp3Usage
+  EnableIntermediateDnsResults<OptimisticDnsForTcp
+  HistogramDenylist<VariationsFeatureAccessLogging
+  HttpCacheZstdCompression<HttpCacheZstdCompression
+  HttpCacheZstdDecompression<HttpCacheZstdCompression
+  HttpsFirstBalancedModeAutoEnable<HttpsFirstBalancedModeAutoEnableDesktop
+  IgnoreQuicCryptoConfigMemoryPressure<IgnoreQuicCryptoConfigMemoryPressure
+  IPv6FallbackBasedOnRTT<OptimisticDnsForTcp
+  NtpMostVisitedHighDpiFavicons<NtpMostVisitedHighDpiFavicons
+  OptimisticDnsForTcp<OptimisticDnsForTcp
+  PervasiveSharedDictionaries<PervasiveSharedDictionaries
+  PrioritizeResizeTaskRunnerOnStartup<PrioritizeResizeTaskRunnerOnStartupStudy
+  SafeBrowsingWaitForDnsForRealTimeLookup<SafeBrowsingWaitForDnsForRealTimeLookup
+  ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite<ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite
+  StructuredHeadersInRust<StructuredHeadersInRust
+  UseHighPriorityThreadGroup<WebRTC-MediaTaskQueuePriorities
+  WebRTCBoostMediaIOThreads<WebRTC-MediaTaskQueuePriorities
+  WebRtcUseMediaThreadTypes<WebRTC-MediaTaskQueuePriorities
+--disable-features:
+  BackForwardCacheCCNSAllowlist<BackForwardCacheCCNSIgnoreUnchangedCookies
+  ContextualTasksCookiePrefetch<ContextualTasksDesktop
+  EnforceP2PSocketPortRestrictions<EnforceP2PSocketPortRestrictionsKillSwitch
+  EnhancedFieldsForSecOps<EnhancedFieldsForSecOpsWin24H2KillSwitch
+  EnhancedSecurityEventFields<EnhancedSecurityEventFieldsWin24H2KillSwitch
+  SearchNavigationPrefetch<KillSwitch_SearchNavigationPrefetch
+On in Chrome's own code, unless overridden:
+  PartitionConnectionsByNetworkIsolationKey: not overridden
+  SplitCacheByNetworkIsolationKey: not overridden
+
+clicks/http2.json: the network-related part of chrome://version/?show-variations-cmd in the Chrome that recorded it
+--force-fieldtrials:
+  AdjustPreconnectRetryInterval/Multiplier1.2WithZeroDelaysLaunch
+  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261211
+  CdmServicePriorityElevation/ProcessAndThreadPriorityLaunch
+  ContextualTasksDesktop/Launched
+  EnforceP2PSocketPortRestrictionsKillSwitch/Disabled_EmergencyKillSwitch
+  EnhancedFieldsForSecOpsWin24H2KillSwitch/Disabled_EmergencyKillSwitch
+  EnhancedSecurityEventFieldsWin24H2KillSwitch/Disabled_EmergencyKillSwitch
+  HttpCacheZstdCompression/EnabledLaunch
+  HttpsFirstBalancedModeAutoEnableDesktop/EnabledLaunch
+  IgnoreQuicCryptoConfigMemoryPressure/EnabledLaunch
+  IncreaseHttp3Usage/EnabledWithConfigureMinimalQuicHints
+  KillSwitch_SearchNavigationPrefetch/Disabled_EmergencyKillSwitch
+  NtpMostVisitedHighDpiFavicons/EnabledLaunch
+  OptimisticDnsForTcp/OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1
+  PervasiveSharedDictionaries/EnabledLaunch
+  PrioritizeResizeTaskRunnerOnStartupStudy/Default_159_20261214
+  SafeBrowsingWaitForDnsForRealTimeLookup/Default
+  ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite/EnabledLaunch
+  StructuredHeadersInRust/EnabledLaunch
+  VariationsFeatureAccessLogging/EnabledLaunch
+  WebRTC-MediaTaskQueuePriorities/Enabled_Launch
+  WinSboxCsrssLockdown/Default
+--force-fieldtrial-params:
+  AdjustPreconnectRetryInterval.Multiplier1%2E2WithZeroDelaysLaunch:kPreconnectBackoffMultiplier/1%2E2/kPreconnectInitialRetryInterval/0ms/kPreconnectNetworkChangeInterval/0ms
+  ContextualTasksDesktop.Launched:allow-signed-out/true
+  IncreaseHttp3Usage.EnabledWithConfigureMinimalQuicHints:quic_hints/google%2Ecom%2C443%2C443%2Cwww%2Egoogle%2Ecom%2C443%2C443
+  OptimisticDnsForTcp.OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1:IPv6FallbackMax/1500ms/IPv6FallbackMin/50ms/IPv6FallbackRTTMultiplier/1%2E1/fallback_time/100ms/use_stale_connectors/true
+  VariationsFeatureAccessLogging.EnabledLaunch:histogram_denylist/%22%22
+--enable-features:
+  AdjustIPv6FallbackTime<OptimisticDnsForTcp
+  AdjustPreconnectRetryInterval<AdjustPreconnectRetryInterval
+  AomVpxUsePresentationThreadType<WebRTC-MediaTaskQueuePriorities
+  BackForwardCacheCCNSIgnoreUnchangedCookies<BackForwardCacheCCNSIgnoreUnchangedCookies
+  CdmProcessPriorityElevation<CdmServicePriorityElevation
+  CdmThreadPriorityElevation<CdmServicePriorityElevation
+  ConfigureQuicHints<IncreaseHttp3Usage
+  EnableIntermediateDnsResults<OptimisticDnsForTcp
+  HistogramDenylist<VariationsFeatureAccessLogging
+  HttpCacheZstdCompression<HttpCacheZstdCompression
+  HttpCacheZstdDecompression<HttpCacheZstdCompression
+  HttpsFirstBalancedModeAutoEnable<HttpsFirstBalancedModeAutoEnableDesktop
+  IgnoreQuicCryptoConfigMemoryPressure<IgnoreQuicCryptoConfigMemoryPressure
+  IPv6FallbackBasedOnRTT<OptimisticDnsForTcp
+  NtpMostVisitedHighDpiFavicons<NtpMostVisitedHighDpiFavicons
+  OptimisticDnsForTcp<OptimisticDnsForTcp
+  PervasiveSharedDictionaries<PervasiveSharedDictionaries
+  PrioritizeResizeTaskRunnerOnStartup<PrioritizeResizeTaskRunnerOnStartupStudy
+  SafeBrowsingWaitForDnsForRealTimeLookup<SafeBrowsingWaitForDnsForRealTimeLookup
+  ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite<ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite
+  StructuredHeadersInRust<StructuredHeadersInRust
+  UseHighPriorityThreadGroup<WebRTC-MediaTaskQueuePriorities
+  WebRTCBoostMediaIOThreads<WebRTC-MediaTaskQueuePriorities
+  WebRtcUseMediaThreadTypes<WebRTC-MediaTaskQueuePriorities
+--disable-features:
+  BackForwardCacheCCNSAllowlist<BackForwardCacheCCNSIgnoreUnchangedCookies
+  ContextualTasksCookiePrefetch<ContextualTasksDesktop
+  EnforceP2PSocketPortRestrictions<EnforceP2PSocketPortRestrictionsKillSwitch
+  EnhancedFieldsForSecOps<EnhancedFieldsForSecOpsWin24H2KillSwitch
+  EnhancedSecurityEventFields<EnhancedSecurityEventFieldsWin24H2KillSwitch
+  SearchNavigationPrefetch<KillSwitch_SearchNavigationPrefetch
+On in Chrome's own code, unless overridden:
+  PartitionConnectionsByNetworkIsolationKey: not overridden
+  SplitCacheByNetworkIsolationKey: not overridden
+
+clicks/http3.json: the network-related part of chrome://version/?show-variations-cmd in the Chrome that recorded it
+--force-fieldtrials:
+  AdjustPreconnectRetryInterval/Multiplier1.2WithZeroDelaysLaunch
+  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261211
+  CdmServicePriorityElevation/ProcessAndThreadPriorityLaunch
+  ContextualTasksDesktop/Launched
+  EnforceP2PSocketPortRestrictionsKillSwitch/Disabled_EmergencyKillSwitch
+  EnhancedFieldsForSecOpsWin24H2KillSwitch/Disabled_EmergencyKillSwitch
+  EnhancedSecurityEventFieldsWin24H2KillSwitch/Disabled_EmergencyKillSwitch
+  HttpCacheZstdCompression/EnabledLaunch
+  HttpsFirstBalancedModeAutoEnableDesktop/EnabledLaunch
+  IgnoreQuicCryptoConfigMemoryPressure/EnabledLaunch
+  IncreaseHttp3Usage/EnabledWithConfigureMinimalQuicHints
+  KillSwitch_SearchNavigationPrefetch/Disabled_EmergencyKillSwitch
+  NtpMostVisitedHighDpiFavicons/EnabledLaunch
+  OptimisticDnsForTcp/OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1
+  PervasiveSharedDictionaries/EnabledLaunch
+  PrioritizeResizeTaskRunnerOnStartupStudy/Default_159_20261214
+  SafeBrowsingWaitForDnsForRealTimeLookup/Default
+  ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite/EnabledLaunch
+  StructuredHeadersInRust/EnabledLaunch
+  VariationsFeatureAccessLogging/EnabledLaunch
+  WebRTC-MediaTaskQueuePriorities/Enabled_Launch
+  WinSboxCsrssLockdown/Default
+--force-fieldtrial-params:
+  AdjustPreconnectRetryInterval.Multiplier1%2E2WithZeroDelaysLaunch:kPreconnectBackoffMultiplier/1%2E2/kPreconnectInitialRetryInterval/0ms/kPreconnectNetworkChangeInterval/0ms
+  ContextualTasksDesktop.Launched:allow-signed-out/true
+  IncreaseHttp3Usage.EnabledWithConfigureMinimalQuicHints:quic_hints/google%2Ecom%2C443%2C443%2Cwww%2Egoogle%2Ecom%2C443%2C443
+  OptimisticDnsForTcp.OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1:IPv6FallbackMax/1500ms/IPv6FallbackMin/50ms/IPv6FallbackRTTMultiplier/1%2E1/fallback_time/100ms/use_stale_connectors/true
+  VariationsFeatureAccessLogging.EnabledLaunch:histogram_denylist/%22%22
+--enable-features:
+  AdjustIPv6FallbackTime<OptimisticDnsForTcp
+  AdjustPreconnectRetryInterval<AdjustPreconnectRetryInterval
+  AomVpxUsePresentationThreadType<WebRTC-MediaTaskQueuePriorities
+  BackForwardCacheCCNSIgnoreUnchangedCookies<BackForwardCacheCCNSIgnoreUnchangedCookies
+  CdmProcessPriorityElevation<CdmServicePriorityElevation
+  CdmThreadPriorityElevation<CdmServicePriorityElevation
+  ConfigureQuicHints<IncreaseHttp3Usage
+  EnableIntermediateDnsResults<OptimisticDnsForTcp
+  HistogramDenylist<VariationsFeatureAccessLogging
+  HttpCacheZstdCompression<HttpCacheZstdCompression
+  HttpCacheZstdDecompression<HttpCacheZstdCompression
+  HttpsFirstBalancedModeAutoEnable<HttpsFirstBalancedModeAutoEnableDesktop
+  IgnoreQuicCryptoConfigMemoryPressure<IgnoreQuicCryptoConfigMemoryPressure
+  IPv6FallbackBasedOnRTT<OptimisticDnsForTcp
+  NtpMostVisitedHighDpiFavicons<NtpMostVisitedHighDpiFavicons
+  OptimisticDnsForTcp<OptimisticDnsForTcp
+  PervasiveSharedDictionaries<PervasiveSharedDictionaries
+  PrioritizeResizeTaskRunnerOnStartup<PrioritizeResizeTaskRunnerOnStartupStudy
+  SafeBrowsingWaitForDnsForRealTimeLookup<SafeBrowsingWaitForDnsForRealTimeLookup
+  ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite<ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite
+  StructuredHeadersInRust<StructuredHeadersInRust
+  UseHighPriorityThreadGroup<WebRTC-MediaTaskQueuePriorities
+  WebRTCBoostMediaIOThreads<WebRTC-MediaTaskQueuePriorities
+  WebRtcUseMediaThreadTypes<WebRTC-MediaTaskQueuePriorities
+--disable-features:
+  BackForwardCacheCCNSAllowlist<BackForwardCacheCCNSIgnoreUnchangedCookies
   ContextualTasksCookiePrefetch<ContextualTasksDesktop
   EnforceP2PSocketPortRestrictions<EnforceP2PSocketPortRestrictionsKillSwitch
   EnhancedFieldsForSecOps<EnhancedFieldsForSecOpsWin24H2KillSwitch
@@ -839,7 +1253,7 @@ On in Chrome's own code, unless overridden:
 cases/client_hints_http1.json: the network-related part of chrome://version/?show-variations-cmd in the Chrome that recorded it
 --force-fieldtrials:
   AdjustPreconnectRetryInterval/Multiplier1.2WithZeroDelaysLaunch
-  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261016
+  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261211
   CdmServicePriorityElevation/ProcessAndThreadPriorityLaunch
   ContextualTasksDesktop/Launched
   EnforceP2PSocketPortRestrictionsKillSwitch/Disabled_EmergencyKillSwitch
@@ -853,13 +1267,13 @@ cases/client_hints_http1.json: the network-related part of chrome://version/?sho
   NtpMostVisitedHighDpiFavicons/EnabledLaunch
   OptimisticDnsForTcp/OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1
   PervasiveSharedDictionaries/EnabledLaunch
-  PrioritizeResizeTaskRunnerOnStartupStudy/Default_20261020
+  PrioritizeResizeTaskRunnerOnStartupStudy/Default_159_20261214
   SafeBrowsingWaitForDnsForRealTimeLookup/Default
   ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite/EnabledLaunch
   StructuredHeadersInRust/EnabledLaunch
   VariationsFeatureAccessLogging/EnabledLaunch
   WebRTC-MediaTaskQueuePriorities/Enabled_Launch
-  WinSboxCsrssLockdown/Preperiod_Enabled_20261002
+  WinSboxCsrssLockdown/Default
 --force-fieldtrial-params:
   AdjustPreconnectRetryInterval.Multiplier1%2E2WithZeroDelaysLaunch:kPreconnectBackoffMultiplier/1%2E2/kPreconnectInitialRetryInterval/0ms/kPreconnectNetworkChangeInterval/0ms
   ContextualTasksDesktop.Launched:allow-signed-out/true
@@ -892,6 +1306,7 @@ cases/client_hints_http1.json: the network-related part of chrome://version/?sho
   WebRTCBoostMediaIOThreads<WebRTC-MediaTaskQueuePriorities
   WebRtcUseMediaThreadTypes<WebRTC-MediaTaskQueuePriorities
 --disable-features:
+  BackForwardCacheCCNSAllowlist<BackForwardCacheCCNSIgnoreUnchangedCookies
   ContextualTasksCookiePrefetch<ContextualTasksDesktop
   EnforceP2PSocketPortRestrictions<EnforceP2PSocketPortRestrictionsKillSwitch
   EnhancedFieldsForSecOps<EnhancedFieldsForSecOpsWin24H2KillSwitch
@@ -904,7 +1319,7 @@ On in Chrome's own code, unless overridden:
 cases/client_hints_http2.json: the network-related part of chrome://version/?show-variations-cmd in the Chrome that recorded it
 --force-fieldtrials:
   AdjustPreconnectRetryInterval/Multiplier1.2WithZeroDelaysLaunch
-  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261016
+  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261211
   CdmServicePriorityElevation/ProcessAndThreadPriorityLaunch
   ContextualTasksDesktop/Launched
   EnforceP2PSocketPortRestrictionsKillSwitch/Disabled_EmergencyKillSwitch
@@ -918,13 +1333,13 @@ cases/client_hints_http2.json: the network-related part of chrome://version/?sho
   NtpMostVisitedHighDpiFavicons/EnabledLaunch
   OptimisticDnsForTcp/OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1
   PervasiveSharedDictionaries/EnabledLaunch
-  PrioritizeResizeTaskRunnerOnStartupStudy/Default_20261020
+  PrioritizeResizeTaskRunnerOnStartupStudy/Default_159_20261214
   SafeBrowsingWaitForDnsForRealTimeLookup/Default
   ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite/EnabledLaunch
   StructuredHeadersInRust/EnabledLaunch
   VariationsFeatureAccessLogging/EnabledLaunch
   WebRTC-MediaTaskQueuePriorities/Enabled_Launch
-  WinSboxCsrssLockdown/Preperiod_Enabled_20261002
+  WinSboxCsrssLockdown/Default
 --force-fieldtrial-params:
   AdjustPreconnectRetryInterval.Multiplier1%2E2WithZeroDelaysLaunch:kPreconnectBackoffMultiplier/1%2E2/kPreconnectInitialRetryInterval/0ms/kPreconnectNetworkChangeInterval/0ms
   ContextualTasksDesktop.Launched:allow-signed-out/true
@@ -957,6 +1372,7 @@ cases/client_hints_http2.json: the network-related part of chrome://version/?sho
   WebRTCBoostMediaIOThreads<WebRTC-MediaTaskQueuePriorities
   WebRtcUseMediaThreadTypes<WebRTC-MediaTaskQueuePriorities
 --disable-features:
+  BackForwardCacheCCNSAllowlist<BackForwardCacheCCNSIgnoreUnchangedCookies
   ContextualTasksCookiePrefetch<ContextualTasksDesktop
   EnforceP2PSocketPortRestrictions<EnforceP2PSocketPortRestrictionsKillSwitch
   EnhancedFieldsForSecOps<EnhancedFieldsForSecOpsWin24H2KillSwitch
@@ -969,7 +1385,7 @@ On in Chrome's own code, unless overridden:
 cases/client_hints_http3.json: the network-related part of chrome://version/?show-variations-cmd in the Chrome that recorded it
 --force-fieldtrials:
   AdjustPreconnectRetryInterval/Multiplier1.2WithZeroDelaysLaunch
-  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261016
+  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261211
   CdmServicePriorityElevation/ProcessAndThreadPriorityLaunch
   ContextualTasksDesktop/Launched
   EnforceP2PSocketPortRestrictionsKillSwitch/Disabled_EmergencyKillSwitch
@@ -983,13 +1399,13 @@ cases/client_hints_http3.json: the network-related part of chrome://version/?sho
   NtpMostVisitedHighDpiFavicons/EnabledLaunch
   OptimisticDnsForTcp/OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1
   PervasiveSharedDictionaries/EnabledLaunch
-  PrioritizeResizeTaskRunnerOnStartupStudy/Default_20261020
+  PrioritizeResizeTaskRunnerOnStartupStudy/Default_159_20261214
   SafeBrowsingWaitForDnsForRealTimeLookup/Default
   ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite/EnabledLaunch
   StructuredHeadersInRust/EnabledLaunch
   VariationsFeatureAccessLogging/EnabledLaunch
   WebRTC-MediaTaskQueuePriorities/Enabled_Launch
-  WinSboxCsrssLockdown/Preperiod_Enabled_20261002
+  WinSboxCsrssLockdown/Default
 --force-fieldtrial-params:
   AdjustPreconnectRetryInterval.Multiplier1%2E2WithZeroDelaysLaunch:kPreconnectBackoffMultiplier/1%2E2/kPreconnectInitialRetryInterval/0ms/kPreconnectNetworkChangeInterval/0ms
   ContextualTasksDesktop.Launched:allow-signed-out/true
@@ -1022,6 +1438,7 @@ cases/client_hints_http3.json: the network-related part of chrome://version/?sho
   WebRTCBoostMediaIOThreads<WebRTC-MediaTaskQueuePriorities
   WebRtcUseMediaThreadTypes<WebRTC-MediaTaskQueuePriorities
 --disable-features:
+  BackForwardCacheCCNSAllowlist<BackForwardCacheCCNSIgnoreUnchangedCookies
   ContextualTasksCookiePrefetch<ContextualTasksDesktop
   EnforceP2PSocketPortRestrictions<EnforceP2PSocketPortRestrictionsKillSwitch
   EnhancedFieldsForSecOps<EnhancedFieldsForSecOpsWin24H2KillSwitch
@@ -1034,7 +1451,7 @@ On in Chrome's own code, unless overridden:
 cases/client_hints_plain_http.json: the network-related part of chrome://version/?show-variations-cmd in the Chrome that recorded it
 --force-fieldtrials:
   AdjustPreconnectRetryInterval/Multiplier1.2WithZeroDelaysLaunch
-  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261016
+  BackForwardCacheCCNSIgnoreUnchangedCookies/Launch_20261211
   CdmServicePriorityElevation/ProcessAndThreadPriorityLaunch
   ContextualTasksDesktop/Launched
   EnforceP2PSocketPortRestrictionsKillSwitch/Disabled_EmergencyKillSwitch
@@ -1048,13 +1465,13 @@ cases/client_hints_plain_http.json: the network-related part of chrome://version
   NtpMostVisitedHighDpiFavicons/EnabledLaunch
   OptimisticDnsForTcp/OptimisticDns_AdjustIPv6_100ms_IPv6RTT_1_1
   PervasiveSharedDictionaries/EnabledLaunch
-  PrioritizeResizeTaskRunnerOnStartupStudy/Default_20261020
+  PrioritizeResizeTaskRunnerOnStartupStudy/Default_159_20261214
   SafeBrowsingWaitForDnsForRealTimeLookup/Default
   ServiceWorkerRaceNetworkRequestDeprecateTwoPhaseWrite/EnabledLaunch
   StructuredHeadersInRust/EnabledLaunch
   VariationsFeatureAccessLogging/EnabledLaunch
   WebRTC-MediaTaskQueuePriorities/Enabled_Launch
-  WinSboxCsrssLockdown/Preperiod_Enabled_20261002
+  WinSboxCsrssLockdown/Default
 --force-fieldtrial-params:
   AdjustPreconnectRetryInterval.Multiplier1%2E2WithZeroDelaysLaunch:kPreconnectBackoffMultiplier/1%2E2/kPreconnectInitialRetryInterval/0ms/kPreconnectNetworkChangeInterval/0ms
   ContextualTasksDesktop.Launched:allow-signed-out/true
@@ -1087,6 +1504,7 @@ cases/client_hints_plain_http.json: the network-related part of chrome://version
   WebRTCBoostMediaIOThreads<WebRTC-MediaTaskQueuePriorities
   WebRtcUseMediaThreadTypes<WebRTC-MediaTaskQueuePriorities
 --disable-features:
+  BackForwardCacheCCNSAllowlist<BackForwardCacheCCNSIgnoreUnchangedCookies
   ContextualTasksCookiePrefetch<ContextualTasksDesktop
   EnforceP2PSocketPortRestrictions<EnforceP2PSocketPortRestrictionsKillSwitch
   EnhancedFieldsForSecOps<EnhancedFieldsForSecOpsWin24H2KillSwitch
