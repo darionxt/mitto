@@ -118,6 +118,8 @@ A busy machine can make a test late, so a test whose result is not the list's ru
 
 Last, it prints each test that differs in more subtests than before, how many tests changed, and each owner's differences before and after. Read the first part: a diff of the list shows a test that moved away from Chrome as one more line only where it has a line for each difference.
 
+A test can also move away because a Page does more than before. One that asks `CSS.supports()` first goes on into checks that it used to skip. And some tests pass without showing anything: those that use `css/support/interpolation-testcommon.js` compare two computed values, which are both the empty string until a Page computes style, so they leave the list once `CSS.supports()` takes their values. They come back when a Page computes style, and stay until it animates. Their lines are then new ones of their part's ticket, so [`move`](#who-owns-a-difference) them to the ticket for animations, #736.
+
 Two things need more than this command:
 
 - **A test that the list has as `TIMEOUT`** gets 3 seconds, as in any run. If the change should let it finish later than that, `differences` with its address as the prefix gives it its full timeout.
