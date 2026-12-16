@@ -105,15 +105,15 @@ FontPlatformData::FontPlatformData(scoped_refptr<const FontFace> face,
 
 FontPlatformData::~FontPlatformData() = default;
 
-int32_t FontPlatformData::GetAdvance(Glyph glyph) const {
+int32_t FontPlatformData::MeasureAdvance(int32_t units,
+                                         std::optional<Glyph> glyph) const {
   if (measures_with_gdi_) {
-    return GetGdiAdvance(glyph);
+    return MeasureWithGdi(units, glyph);
   }
   const int32_t units_per_em = face_->numbers().units_per_em;
-  int32_t units = face_->GetAdvance(glyph);
   if (key_.made_up_bold && units != 0 && face_->numbers().strikes != 0) {
     const auto strikes = face_->table().Read<Strikes>(face_->numbers().strikes);
-    if (!face_->table().IsInRanges(strikes.blank, glyph)) {
+    if (!glyph || !face_->table().IsInRanges(strikes.blank, *glyph)) {
       units += static_cast<int32_t>(std::lround(units_per_em / 50.0));
     }
   }
@@ -121,18 +121,18 @@ int32_t FontPlatformData::GetAdvance(Glyph glyph) const {
                             static_cast<float>(units_per_em));
 }
 
-int32_t FontPlatformData::GetGdiAdvance(Glyph glyph) const {
-  int32_t units = face_->GetAdvance(glyph);
+int32_t FontPlatformData::MeasureWithGdi(int32_t units,
+                                         std::optional<Glyph> glyph) const {
   if (units == 0) {
     return 0;
   }
   const int32_t units_per_em = face_->numbers().units_per_em;
-  if (face_->IsOfCharacter(glyph)) {
+  if (glyph && face_->IsOfCharacter(*glyph)) {
     // The whole size whose widths DirectWrite gives is the nearest one, though
     // Skia looks for bitmaps at the size rounded down.
     const uint32_t size = static_cast<uint32_t>(gdi_text_size_ + 0.5f);
     const int32_t width =
-        GetGdiWidth(glyph, size) + (key_.made_up_bold ? 1 : 0);
+        GetGdiWidth(*glyph, size) + (key_.made_up_bold ? 1 : 0);
     units = static_cast<int32_t>(
         std::floor(static_cast<double>(width) * units_per_em / size + 0.5));
   }

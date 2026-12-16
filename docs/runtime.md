@@ -1289,7 +1289,7 @@ The same build copies Chrome's user agent style sheets, which `blink_resources.g
 
 ### Fonts and text
 
-A page learns its machine's fonts from how wide text comes out, so a Page has the fonts of its **Machine** and measures text with them as Chrome on Windows does. [`native/fonts`](../native/fonts) holds them for layout, canvas and `document.fonts` to ask, none of which does yet: M9's next changes have them do so. It needs neither V8 nor a document. It reads no font file and draws nothing: what it knows of a font is the numbers that [persona.md](persona.md#the-fonts) describes, as one table ([building.md](building.md#the-fonts-numbers)). The table goes into the Page program with the first change that asks it.
+A page learns its machine's fonts from how wide text comes out, so a Page has the fonts of its **Machine** and measures text with them as Chrome on Windows does. [`native/fonts`](../native/fonts) holds them for layout, canvas and `document.fonts` to ask, none of which does yet: M9's next changes have them do so. It needs neither V8 nor a document. It draws nothing, and what it knows of a font is the numbers that [persona.md](persona.md#the-fonts) describes, as one table ([building.md](building.md#the-fonts-numbers)), and not a font file unless the caller has copies of Windows' own. The table goes into the Page program with the first change that asks it.
 
 - **What asks it.** A style's `font-family`, size, weight, width, slant and language are a [`FontDescription`](../native/fonts/font_description.h). A [`Font`](../native/fonts/font.h) of one gives the fonts of its families, the first of which has the metrics of a line and of `ex`, `ch`, `ic` and `cap`, and shapes text that reads in one direction: `Shape()` gives a [`ShapeResult`](../native/fonts/shape_result.h). A [`HarfBuzzShaper`](../native/fonts/harfbuzz_shaper.h) of a whole paragraph shapes a part of it, as a line breaker asks. A [`FontCache`](../native/fonts/font_cache.h) finds single fonts, such as the one that `local()` names, and says whether the Machine has a family.
 - **Families.** A name finds a family in any language that its font names it in, without regard to case. A generic family stands for the font of Chrome's settings for the script of the text's language. Where the Machine has no family of the name, the name's end may say a weight or a width, as in `Arial Narrow`, and a few names stand for others, such as `Helvetica` for Arial, as in Blink. The other names that Windows' registry has substitutes for, such as `MS Shell Dlg`, find nothing in Chrome, and nothing here.
@@ -1302,12 +1302,13 @@ A page learns its machine's fonts from how wide text comes out, so a Page has th
 
 - **Arabic.** A letter takes its joined form from Unicode's presentation forms where the font has a character for it, and lam with an alef after it the one glyph that Unicode has for the two, since the numbers do not hold the font's own rules for joining.
 - **Ligatures.** `letter-spacing`, `font-variant-ligatures` and `text-rendering: optimizeSpeed` turn off the ligatures that they turn off in Chrome, as the numbers say which of a font's are optional.
+- **The caller's copies.** A caller with copies of Windows' font files of its own can have text shaped by them, with all of a font's rules, of which the numbers hold only some. [`FontCopies`](../native/fonts/font_copies.h), which a `FontCache` takes, gives the tables of a face when the face first shapes text. [`font_files.h`](../native/fonts/font_files.h) reads them from a folder: the tables that say how text is measured, and no outlines, hints or names. A file counts only if its size and its SHA-256 are those of Windows' file, whatever its name, and any other is left out in silence, so that its faces go by the numbers. The copies change nothing but how text is shaped. The font that a text takes, the heights of its line and the width of each character's glyph stay the numbers'. No Page has copies yet: the option that takes the folder comes with the first change that asks these fonts for anything, and stays private until M10.
 
 `fonts_test` checks all of this against what Chrome on Windows 11 made of the same fonts ([building.md](building.md#the-fonts-test)).
 
-**Known Gaps**:
+**Known Gaps**. The first three, and the one of variation selectors, are gaps of the numbers, which the caller's copy of a font fills. How close text then comes to Chrome's is measured with a font of our own so far, and not yet with Windows'.
 
-- A font's rules that change a glyph by its neighbours, or by the features of one script, are not in the numbers. The counts are of the runs at four scales that [persona.md](persona.md#the-fonts) describes.
+- A font's rules that change a glyph by its neighbours, by the features of one script or by the text's language are not in the numbers. The counts are of the runs at four scales that [persona.md](persona.md#the-fonts) describes.
   - Devanagari and the other scripts of India come out as wide as their letters alone: the Devanagari text about 6 % too wide, in all of its 9,112 runs.
   - Letters that change with their neighbours differ in Segoe Script, in 408 runs, and in Gabriola and Mongolian Baiti, in 68 each.
   - The space between Arabic words in Calibri and Calibri Light is too wide: by 1/29 em in the text of the test, in 104 runs.
@@ -1316,7 +1317,8 @@ A page learns its machine's fonts from how wide text comes out, so a Page has th
 - Which font draws Han text goes by more than the family, so the fonts' test leaves out that text, 9,112 runs at the four scales.
 - `font-feature-settings`, and the values of `font-variant` that ask for a font's other glyphs, such as small capitals.
 - What `text-spacing-trim` does at the start and the end of a line, which line layout asks for, and its other values.
-- A font's own glyphs for a character and a variation selector, beside those of emoji: the table does not say which a font has.
+- A font's own glyphs for a character and a variation selector, beside those of emoji: the table does not say which a font has. Where a copy of the caller's has none, Chrome looks in the text's other fonts first, while the copy keeps the character here.
+- With a copy, a glyph that only a rule draws takes its scaled advance at the sizes where the old faces with bitmaps have GDI's widths, which the numbers hold for characters alone. A variable font whose file does not say in `HVAR` how its advances vary is left to the numbers.
 - Vertical text. The numbers are in the table too.
 - The baselines other than the alphabetic one that a font's `BASE` table gives, which a canvas's `textBaseline` takes.
 - DirectWrite's choice of a font can go by the language of the page. The table has its choice for a page in English or that names none.
