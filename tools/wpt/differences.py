@@ -3,8 +3,9 @@ keeps, as the Parity Checks keep their Known Gaps."""
 
 import json
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from itertools import islice
 from typing import Any, cast
 
 from tools.wpt.results import CRASH, PASS, TIMEOUT, ChromeResult, RunResult, Subtest
@@ -17,6 +18,7 @@ __all__ = [
     "DifferencesError",
     "Mismatches",
     "differences_of",
+    "differing_subtests",
     "dumps_differences",
     "flaky",
     "flaky_tests",
@@ -25,6 +27,9 @@ __all__ = [
 ]
 
 _NOTHING = "(nothing)"
+
+_FIRST_SHOWN = 10
+"""How many of the subtests that differ a run prints of a test that the list shortens, when they have changed."""
 
 FLAKY = "FLAKY"
 """What the list says a Page gives for a test whose result varies between runs or Hosts."""
@@ -53,6 +58,9 @@ class Difference:
         mitto: The Page's outcome, in the same form, or None where the Page did not run such a subtest.
         owner: What its missing behaviour belongs to, such as "#283", "M9" or "out", where that is not the ticket of
             the test's part of M8 (tools.wpt.owners). It takes no part in comparing differences.
+        differing: How many subtests differ, on the one line of a test that the list shortens (tools.wpt.shortening),
+            whose `chrome` and `mitto` are counts, such as "OK, 3 of 40 subtests pass". None on any other line.
+        digest: Which subtests differ there, and how, as a digest. None on any other line.
     """
 
     test: str
@@ -60,11 +68,20 @@ class Difference:
     chrome: str | None
     mitto: str | None
     owner: str | None = field(default=None, compare=False)
+    differing: int | None = None
+    digest: str | None = None
 
     def __str__(self) -> str:
         where = self.test if self.subtest is None else f"{self.test}, {self.subtest}"
         text = f"{where}\n  Chrome: {self.chrome or _NOTHING}\n  mitto:  {self.mitto or _NOTHING}"
+        if self.digest is not None:
+            text += f"\n  {self.summary}"
         return text if self.owner is None else f"{text}\n  owner:  {self.owner}"
+
+    @property
+    def summary(self) -> str:
+        """What the line of a shortened test says of its subtests: how many differ, and the digest of which."""
+        return f"{self.differing} subtests differ, with the digest {self.digest}"
 
 
 def differences_of(chrome: Iterable[ChromeResult], result: RunResult) -> list[Difference]:
@@ -141,7 +158,9 @@ def differing_subtests(chrome: Iterable[ChromeResult], found: Iterable[Differenc
     unlisted = sum(1 for difference in named if difference.chrome == PASS and difference.mitto is not None)
     count = len(named)
     for difference in found:
-        if _place(difference)[1]:
+        if difference.differing is not None:
+            count += difference.differing
+        elif _place(difference)[1]:
             in_chrome, in_page = (int(str(side).split()[0]) for side in (difference.chrome, difference.mitto))
             counted = missing if in_chrome > in_page else max(0, unlisted - in_chrome)
             count += max(0, abs(in_chrome - in_page) - counted)
@@ -161,13 +180,15 @@ def dumps_differences(differences: Iterable[Difference]) -> str:
     return "[\n" + ",\n".join(lines) + "\n]\n" if lines else "[]\n"
 
 
-def _entry(difference: Difference) -> dict[str, str | None]:
-    entry = {
+def _entry(difference: Difference) -> dict[str, str | int | None]:
+    entry: dict[str, str | int | None] = {
         "test": difference.test,
         "subtest": difference.subtest,
         "chrome": difference.chrome,
         "mitto": difference.mitto,
     }
+    if difference.digest is not None:
+        entry |= {"differing": difference.differing, "digest": difference.digest}
     # Only a line that another ticket owns says so.
     if difference.owner is not None:
         entry["owner"] = difference.owner
@@ -192,6 +213,8 @@ def loads_differences(text: str) -> list[Difference]:
             raise DifferencesError(
                 f'{difference.test}: owner {difference.owner!r} is not one such as "#283", "M9" or "out"'
             )
+        if (difference.differing is None) != (difference.digest is None):
+            raise DifferencesError(f"{difference.test}: a shortened test's line has both `differing` and `digest`")
     return differences
 
 
@@ -202,23 +225,58 @@ class Mismatches:
     Attributes:
         unlisted: The differences that were found but are not in the list.
         gone: The differences that are in the list but were not found.
+        now: Each difference that was found, one by one, of the tests that a line of either shortens.
     """
 
     unlisted: list[Difference]
     gone: list[Difference]
+    now: Mapping[str, Sequence[Difference]] = field(default_factory=dict[str, Sequence[Difference]])
 
     def __bool__(self) -> bool:
         return bool(self.unlisted or self.gone)
 
     def __str__(self) -> str:
+        shortened = sorted({difference.test for difference in (*self.unlisted, *self.gone) if difference.digest})
+        unlisted = [difference for difference in self.unlisted if difference.test not in shortened]
+        gone = [difference for difference in self.gone if difference.test not in shortened]
         sections: list[str] = []
-        if self.unlisted:
-            sections.append(f"Not in the list of differences ({len(self.unlisted)}):")
-            sections += [str(difference) for difference in self.unlisted]
-        if self.gone:
-            sections.append(f"In the list of differences, but no longer there ({len(self.gone)}):")
-            sections += [str(difference) for difference in self.gone]
+        if unlisted:
+            sections.append(f"Not in the list of differences ({len(unlisted)}):")
+            sections += [str(difference) for difference in unlisted]
+        if gone:
+            sections.append(f"In the list of differences, but no longer there ({len(gone)}):")
+            sections += [str(difference) for difference in gone]
+        if shortened:
+            sections.append(f"Tests with one line in the list, or too many differences for more ({len(shortened)}):")
+            sections += [self._shortened(test) for test in shortened]
         return "\n".join(sections)
+
+    def _shortened(self, test: str) -> str:
+        """What changed in a test that the list shortens, or would: its counts before and after, and the first of the
+        subtests that differ now, since a digest does not say which they are."""
+        before, after = (
+            next((line for line in lines if line.test == test and line.digest is not None), None)
+            for lines in (self.gone, self.unlisted)
+        )
+        now = self.now.get(test, ())
+        text = [test]
+        if before is None:
+            text.append("  In the list: no line")
+        else:
+            text.append(f"  In the list: Chrome {before.chrome}; mitto {before.mitto}; {before.summary}")
+        if after is not None:
+            text.append(f"  Now:         Chrome {after.chrome}; mitto {after.mitto}; {after.summary}")
+        else:
+            text.append(
+                f"  Now:         {len(now)} differences, few enough for a line each" if now else "  Now:         none"
+            )
+        for difference in islice(now, _FIRST_SHOWN):
+            name = "(the test as a whole)" if difference.subtest is None else difference.subtest
+            text.append(f"    {name}\n      Chrome: {difference.chrome or _NOTHING}")
+            text.append(f"      mitto:  {difference.mitto or _NOTHING}")
+        if len(now) > _FIRST_SHOWN:
+            text.append(f"    and {len(now) - _FIRST_SHOWN} more")
+        return "\n".join(text)
 
 
 def flaky(test: str) -> Difference:
@@ -232,17 +290,28 @@ def flaky_tests(listed: Iterable[Difference]) -> set[str]:
     return {difference.test for difference in listed if difference == flaky(difference.test)}
 
 
-def mismatches(found: Iterable[Difference], listed: Iterable[Difference], tests: Mapping[str, object]) -> Mismatches:
+def mismatches(
+    found: Iterable[Difference],
+    listed: Iterable[Difference],
+    tests: Mapping[str, object],
+    one_by_one: Mapping[str, Sequence[Difference]] | None = None,
+) -> Mismatches:
     """Compare the differences a run found with the list, for the tests that the run ran, which `tests` holds, but those
-    that the list marks as flaky. A difference whose outcome has changed counts as both."""
+    that the list marks as flaky. A difference whose outcome has changed counts as both.
+
+    `found` has one line for a test that the list shortens, and `one_by_one` each difference of such a test, for what
+    the result says of it.
+    """
     listed = list(listed)
     marked = flaky_tests(listed)
     found_set = {difference for difference in found if difference.test not in marked}
     listed_set = {difference for difference in listed if difference.test in tests and difference.test not in marked}
-    return Mismatches(
-        unlisted=sorted(found_set - listed_set, key=_order),
-        gone=sorted(listed_set - found_set, key=_order),
-    )
+    unlisted = sorted(found_set - listed_set, key=_order)
+    gone = sorted(listed_set - found_set, key=_order)
+    shortened = {difference.test for difference in (*unlisted, *gone) if difference.digest is not None}
+    one_by_one = one_by_one or {}
+    now = {test: sorted(one_by_one.get(test, ()), key=_order) for test in sorted(shortened)}
+    return Mismatches(unlisted, gone, now)
 
 
 def _order(difference: Difference) -> tuple[str, bool, str, str]:

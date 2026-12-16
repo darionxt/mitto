@@ -60,6 +60,11 @@ def main() -> int:
         metavar="RESULTS",
         help="take the results from these files of earlier runs, such as CI's, rather than running the tests",
     )
+    write.add_argument(
+        "--line-by-line",
+        action="store_true",
+        help="give each difference a line, also in a test that has one line for all, so that several owners can have them",
+    )
 
     record = commands.add_parser(
         "record", help=f"record Chrome's results on the Windows machine, into {CHROME_FILE.name}"
@@ -191,7 +196,9 @@ def _write_differences(args: argparse.Namespace) -> int:
     else:
         runs = [run_tests(tests, args.jobs)]
     ran = {result.test for run in runs for result in run}
-    written, unrecorded = list_differences(runs, chrome, [d for d in listed if d.test in ran])
+    written, unrecorded = list_differences(
+        runs, chrome, [d for d in listed if d.test in ran], line_by_line=args.line_by_line
+    )
     kept = [difference for difference in listed if difference.test not in ran]
     DIFFERENCES_FILE.write_text(dumps_differences([*kept, *written]), encoding="utf-8")
     print(
@@ -242,11 +249,18 @@ def _move(ticket: str, prefixes: Sequence[str], outcome: str | None) -> int:
     listed = loads_differences(DIFFERENCES_FILE.read_text(encoding="utf-8"))
     try:
         written, moved = move(listed, ticket, prefixes, outcome)
+        # One line cannot say which of its subtests has the outcome.
+        shortened = {d.test for d in listed if d.digest is not None and d.test.startswith(tuple(prefixes) or "")}
     except ValueError as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
     DIFFERENCES_FILE.write_text(dumps_differences(written), encoding="utf-8")
     print(f"Gave {ticket} {_counted(moved, 'difference')} in {DIFFERENCES_FILE}.")
+    if outcome is not None and shortened:
+        print(
+            f"Left {_counted(len(shortened), 'test')} as before, whose one line holds no outcome of a subtest. Write "
+            f"them with --line-by-line first."
+        )
     return 0
 
 

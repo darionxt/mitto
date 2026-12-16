@@ -1,6 +1,7 @@
 """A run of web-platform-tests in Pages, held to Chrome's results and the list of differences."""
 
 import time
+from collections import defaultdict
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
@@ -9,9 +10,10 @@ from tools.wpt.owners import keep_owners
 from tools.wpt.pages import run_in_pages
 from tools.wpt.results import TIMEOUT, ChromeResult, RunResult
 from tools.wpt.server import WptServer
+from tools.wpt.shortening import shortened
 from tools.wpt.tests import ListedTest
 
-__all__ = ["SHORT_SECONDS", "Check", "check", "compare", "expected_timeouts", "list_differences", "run_tests"]
+__all__ = ["SHORT_SECONDS", "Check", "check", "expected_timeouts", "list_differences", "run_tests"]
 
 SHORT_SECONDS = 3.0
 """How long a run gives a test that runs out of time in a Page as the list has it, rather than its full timeout. One that
@@ -64,19 +66,31 @@ def run_tests(
     return sorted(results, key=lambda result: result.test)
 
 
-def compare(
-    results: Iterable[RunResult], chrome: Mapping[str, Sequence[ChromeResult]]
-) -> tuple[list[Difference], list[str]]:
-    """Compare results with Chrome's, and return the differences, and the tests that Chrome has no result for."""
-    found: list[Difference] = []
-    unrecorded: list[str] = []
-    for result in results:
-        recorded = chrome.get(result.test)
+def _by_test(differences: Iterable[Difference]) -> Mapping[str, Sequence[Difference]]:
+    by_test: defaultdict[str, list[Difference]] = defaultdict(list)
+    for difference in differences:
+        by_test[difference.test].append(difference)
+    return by_test
+
+
+def _hold_to_the_list(
+    results: Mapping[str, RunResult], chrome: Mapping[str, Sequence[ChromeResult]], listed: Sequence[Difference]
+) -> tuple[list[Difference], Mismatches]:
+    """Compare results with Chrome's and with the list. Return the differences as the list would hold them, with one
+    line for a test that it shortens, and how they differ from it. A test that the list has line by line is compared
+    so, however many of its subtests differ now, since that says best what changed."""
+    in_list = _by_test(listed)
+    lines: list[Difference] = []
+    one_by_one: dict[str, list[Difference]] = {}
+    for test, result in results.items():
+        recorded = chrome.get(test)
         if recorded is None:
-            unrecorded.append(result.test)
-        else:
-            found += differences_of(recorded, result)
-    return found, unrecorded
+            continue
+        found = one_by_one[test] = differences_of(recorded, result)
+        line_by_line = test in in_list and all(line.digest is None for line in in_list[test])
+        line = None if line_by_line else shortened(recorded, result, found)
+        lines += found if line is None else [line]
+    return lines, mismatches(lines, listed, results, one_by_one)
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,7 +99,7 @@ class Check:
 
     Attributes:
         results: Each test's result, the second one's for a test that agreed with the list only when run again.
-        found: The differences from Chrome.
+        found: The differences from Chrome, as the list would hold them.
         changes: How they differ from the list.
         unrecorded: The tests that Chrome has no result for.
         agreed_again: The tests that agreed with the list only when run again.
@@ -116,46 +130,51 @@ def check(
     """
     short = expected_timeouts(chrome, listed)
     results = {result.test: result for result in run_tests(tests, jobs, short=short, runner=runner)}
-    found, _ = compare(results.values(), chrome)
-    changes = mismatches(found, listed, results)
+    _, changes = _hold_to_the_list(results, chrome, listed)
     agreed: list[str] = []
     if changes:
         again = {difference.test for difference in (*changes.unlisted, *changes.gone)}
         second = run_tests([test for test in tests if test.test in again], jobs, short=short, runner=runner)
+        in_list = _by_test(listed)
         for result in second:
-            if not mismatches(compare([result], chrome)[0], listed, {result.test: result}):
+            if not _hold_to_the_list({result.test: result}, chrome, in_list.get(result.test, ()))[1]:
                 results[result.test] = result
                 agreed.append(result.test)
+    found, changes = _hold_to_the_list(results, chrome, listed)
     ordered = sorted(results.values(), key=lambda result: result.test)
-    found, unrecorded = compare(ordered, chrome)
-    return Check(ordered, found, mismatches(found, listed, results), unrecorded, agreed)
+    return Check(ordered, found, changes, [test for test in sorted(results) if test not in chrome], agreed)
 
 
 def list_differences(
-    runs: Iterable[Iterable[RunResult]], chrome: Mapping[str, Sequence[ChromeResult]], listed: Iterable[Difference]
+    runs: Iterable[Iterable[RunResult]],
+    chrome: Mapping[str, Sequence[ChromeResult]],
+    listed: Iterable[Difference],
+    *,
+    line_by_line: bool = False,
 ) -> tuple[list[Difference], list[str]]:
     """Write the list from one or more runs of the same tests, such as one on each Host, and return it with the tests
     that Chrome has no result for.
 
     A test whose runs disagree is flaky: the list marks it, and holds none of its differences. A test that the list
     marks already stays marked, since agreeing runs do not show that it no longer varies. Each line keeps its owner, as
-    keep_owners() gives it.
+    keep_owners() gives it. A test that shortened() gives one line has that one, unless `line_by_line` asks for each
+    difference; of such a test, runs disagree only where that line differs, so a message may vary.
     """
-    listed = list(listed)
+    in_list = _by_test(listed)
     by_test: dict[str, set[frozenset[Difference]]] = {}
     unrecorded: set[str] = set()
-    for run in runs:
-        results = list(run)
-        found, missing = compare(results, chrome)
-        unrecorded.update(missing)
-        ran: dict[str, set[Difference]] = {result.test: set() for result in results}
-        for difference in found:
-            ran[difference.test].add(difference)
-        for test, differences in ran.items():
-            by_test.setdefault(test, set()).add(frozenset(differences))
-    marked = flaky_tests(listed) | {test for test, seen in by_test.items() if len(seen) > 1}
-    written = [flaky(test) for test in sorted(marked)]
+    for result in (result for run in runs for result in run):
+        recorded = chrome.get(result.test)
+        if recorded is None:
+            unrecorded.add(result.test)
+            continue
+        found = keep_owners(differences_of(recorded, result), in_list.get(result.test, ()))
+        line = None if line_by_line else shortened(recorded, result, found)
+        by_test.setdefault(result.test, set()).add(frozenset(found if line is None else [line]))
+    flaky_before = {test for test, lines in in_list.items() if flaky_tests(lines)}
+    marked = flaky_before | {test for test, seen in by_test.items() if len(seen) > 1}
+    written = [line for test in sorted(marked) for line in keep_owners([flaky(test)], in_list.get(test, ()))]
     for test, seen in by_test.items():
-        if test not in marked and test not in unrecorded:
+        if test not in marked:
             written += next(iter(seen))
-    return keep_owners(written, listed), sorted(unrecorded)
+    return written, sorted(unrecorded)
