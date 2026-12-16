@@ -3,15 +3,18 @@
 Everything here was measured beside the numbers in native/fonts/data, and none of it is in them, but for the fallback
 fonts, which this takes from Chrome's lists and the measurements as `write` does, for each character of the fonts.
 
-Every family is measured with each text of `CHECKED_TEXTS`. The others are left out for every family alike: the widths
-of scripts that shape beyond pairs, and Han, whose font goes by more than the family.
+`widths` has each family's texts at every size, weight and style, `settings` those with a setting of CSS, such as
+`letter-spacing`, and `joined` Arabic's letters as they join.
+
+Every family is measured with each text of `CHECKED_TEXTS`. Han alone is left out, for every family alike, since its font
+goes by more than the family. `left_out` counts its runs.
 """
 
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
-from tools.fonts.cases import HAN_LANGUAGES, MISSING_CHARACTERS, MISSING_SIZE, is_control
+from tools.fonts.cases import HAN_LANGUAGES, MISSING_CHARACTERS, MISSING_SIZE, TEXTS, is_control
 from tools.fonts.chrome_fallback import Characters, ChromeFallback, Lists
 from tools.fonts.write import (
     Gathered,
@@ -22,7 +25,8 @@ from tools.fonts.write import (
     regular_faces,
 )
 
-CHECKED_TEXTS = (0, 1, 2, 3, 4, 5, 6, 8, 9)
+HAN_TEXT = 7
+CHECKED_TEXTS = tuple(text for text in range(len(TEXTS)) if text != HAN_TEXT)
 # The weights that metrics are checked at. `faces` has the faces of the others.
 CHECKED_WEIGHTS = (400, 700)
 # One in this many of Unicode's emoji sequences, which are over 5,000.
@@ -43,6 +47,8 @@ def expected(source: Path, chromium: Path, scales: Iterable[float] = (1.0,)) -> 
     gathered = Gathered(source)
     return {
         "widths": widths_of(gathered, scales),
+        "settings": settings_of(gathered.chrome("settings")),
+        "joined": joined_of(gathered.chrome("joined")),
         "metrics": _metrics(gathered.chrome("metrics")),
         "faces": faces_of(gathered.chrome("faces-used"), gathered.chrome("matching"), gathered.faces.values()),
         "names": _names(gathered.chrome("other-names"), gathered.faces),
@@ -74,6 +80,44 @@ def widths_of(gathered: Gathered, scales: Iterable[float]) -> Json:
         cases += here
     families, texts = range(len(out["families"])), range(len(CHECKED_TEXTS))
     return {**out, "cases": cases, "widths": [[widths[family, text] for text in texts] for family in families]}
+
+
+def settings_of(measured: Json) -> Json:
+    """A list of widths, in LayoutUnits, for each family and text, in the order of `cases`: [property of CSS, its value,
+    size] each."""
+    widths: dict[tuple[int, int], dict[tuple[str, str, float], int]] = {}
+    for family, text, setting, size, width in measured["runs"]:
+        name, value = measured["settings"][setting]
+        widths.setdefault((family, text), {})[name, value, size] = round(width * LAYOUT_UNIT)
+    cases = list(widths[0, CHECKED_TEXTS[0]])
+    return {
+        "families": measured["families"],
+        "texts": [measured["texts"][text] for text in CHECKED_TEXTS],
+        "cases": [list(case) for case in cases],
+        "widths": [
+            [[widths[family, text][case] for case in cases] for text in CHECKED_TEXTS]
+            for family in range(len(measured["families"]))
+        ],
+    }
+
+
+def joined_of(measured: Json) -> Json:
+    """Arabic's letters as they join, and for each face that has them its family, weight and style and the widths of the
+    texts in pixels at `size`, or None for a text with a letter that the face lacks."""
+    faces: list[Json] = list(measured["faces"].values())
+    texts = list(dict.fromkeys(text for face in faces for text in face["texts"]))
+    rows: list[list[Any]] = []
+    for face in faces:
+        widths = dict(zip(face["texts"], face["widths"], strict=True))
+        font = face["font"]
+        rows.append([font["family"], font["weight"], font["style"], [widths.get(text) for text in texts]])
+    return {"size": measured["size"], "texts": texts, "faces": rows}
+
+
+def left_out(source: Path, scales: Iterable[float] = (1.0,)) -> int:
+    """How many of the widths that `collect` measured are no cases."""
+    gathered = Gathered(source)
+    return sum(run[5] not in CHECKED_TEXTS for scale in scales for run in gathered.chrome("check", scale)["runs"])
 
 
 def _metrics(measured: Json) -> list[list[Any]]:

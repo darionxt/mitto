@@ -129,6 +129,7 @@
   [64256, [1591, 1531, 1525, 2333, 2324]]
  ],
  "missing": 1024,
+ "marks": [],
  "kerning": {
   "scripts": {"DFLT": [1], "cyrl": [1], "grek": [1], "latn": [1]},
   "lookups": {
@@ -740,7 +741,7 @@
   }
  },
  "ligatures": {
-  "scripts": {"latn": [45]},
+  "scripts": {"latn": {"liga": [45]}},
   "lookups": {
    "45": {
     "ignore_marks": false,
@@ -763,7 +764,7 @@
   }
  },
  "swaps": {
-  "scripts": {"cyrl": [2], "grek": [1]},
+  "scripts": {"cyrl": {"ccmp": [2]}, "grek": {"ccmp": [1]}},
   "lookups": {"1": [[769, 0, 1114120]], "2": [[728, 1024, 1114121], [774, 0, 1114123]]}
  }
 }

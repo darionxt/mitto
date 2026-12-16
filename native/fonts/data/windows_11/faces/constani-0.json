@@ -922,7 +922,7 @@
   }
  },
  "ligatures": {
-  "scripts": {"latn": [26]},
+  "scripts": {"latn": {"liga": [26]}},
   "lookups": {
    "26": {
     "ignore_marks": false,
@@ -945,7 +945,7 @@
   }
  },
  "swaps": {
-  "scripts": {"cyrl": [2], "grek": [1]},
+  "scripts": {"cyrl": {"ccmp": [2]}, "grek": {"ccmp": [1]}},
   "lookups": {"1": [[769, 0, 1114120]], "2": [[728, 840, 1114121], [774, 0, 1114123]]}
  }
 }

@@ -9,17 +9,12 @@
 //   libraries_test
 //
 // It prints each check that fails, and then exits with an error.
-//
-// Upstream: third_party/blink/renderer/platform/text/emoji_segmentation_category.h
 
-#include <hb-fontations.h>
-#include <hb.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 
 #include <array>
-#include <memory>
 #include <string>
 
 #include "third_party/ots/src/include/opentype-sanitiser.h"
@@ -31,13 +26,6 @@
 #include "third_party/woff2/include/woff2/decode.h"
 #include "ui/gfx/geometry/point_f.h"
 #include "ui/gfx/geometry/transform.h"
-
-// The scanner reads a category for each character. Its functions are static.
-using emoji_text_iter_t = const char*;
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wunused-but-set-variable"
-#include "third_party/emoji-segmenter/src/emoji_presentation_scanner.c"
-#pragma clang diagnostic pop
 
 namespace {
 
@@ -83,27 +71,6 @@ void TestTransforms() {
          "a transform's inverse");
 }
 
-// A face that has none of its tables gives each letter the glyph 0. HarfBuzz
-// shapes nothing with the one that hb_face_get_empty() gives.
-void TestHarfBuzz() {
-  hb_face_t* const face = hb_face_create_for_tables(
-      [](hb_face_t*, hb_tag_t, void*) -> hb_blob_t* { return nullptr; },
-      nullptr, nullptr);
-  hb_font_t* const font = hb_font_create(face);
-  hb_fontations_font_set_funcs(font);
-  hb_buffer_t* const buffer = hb_buffer_create();
-  hb_buffer_add_utf8(buffer, "ab", -1, 0, -1);
-  hb_buffer_guess_segment_properties(buffer);
-  Expect(hb_shape_full(font, buffer, nullptr, 0, nullptr),
-         "HarfBuzz's shaping");
-  Expect(hb_buffer_get_content_type(buffer) == HB_BUFFER_CONTENT_TYPE_GLYPHS &&
-             hb_buffer_get_length(buffer) == 2,
-         "HarfBuzz's glyphs of two letters");
-  hb_buffer_destroy(buffer);
-  hb_font_destroy(font);
-  hb_face_destroy(face);
-}
-
 // Neither takes a file that ends after its signature.
 void TestWebFonts() {
   constexpr std::array<uint8_t, 8> kFont = {'w', 'O', 'F', '2', 0, 1, 0, 0};
@@ -115,27 +82,12 @@ void TestWebFonts() {
          "woff2 on half a font");
 }
 
-void TestEmojiScanner() {
-  // A keycap by the grammar's categories: KEYCAP_BASE, VS16 and
-  // COMBINING_ENCLOSING_KEYCAP.
-  constexpr std::array<char, 3> kKeycap = {7, 12, 8};
-  bool is_emoji = false;
-  bool has_vs = false;
-  const char* const begin = kKeycap.data();
-  const char* const end = std::to_address(kKeycap.end());
-  Expect(scan_emoji_presentation(begin, end, &is_emoji, &has_vs) == end,
-         "the end of a keycap");
-  Expect(is_emoji, "a keycap as emoji");
-}
-
 }  // namespace
 
 int main() {
   TestPaths();
   TestTransforms();
-  TestHarfBuzz();
   TestWebFonts();
-  TestEmojiScanner();
   if (g_failures == 0) {
     printf("every library links and answers\n");
   }

@@ -1312,7 +1312,7 @@
   }
  },
  "ligatures": {
-  "scripts": {"cyrl": [4, 87], "grek": [4, 87], "latn": [4, 87]},
+  "scripts": {"cyrl": {"ccmp": [4], "liga": [87]}, "grek": {"ccmp": [4], "liga": [87]}, "latn": {"ccmp": [4], "liga": [87]}},
   "lookups": {
    "4": {
     "ignore_marks": false,
@@ -1644,7 +1644,7 @@
   }
  },
  "swaps": {
-  "scripts": {"cyrl": [2], "grek": [1]},
+  "scripts": {"cyrl": {"ccmp": [2]}, "grek": {"ccmp": [1]}},
   "lookups": {
    "1": [
     [96, 800, 8175],

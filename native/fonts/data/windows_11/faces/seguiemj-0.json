@@ -726,7 +726,7 @@
   ]
  },
  "ligatures": {
-  "scripts": {"DFLT": [17], "latn": [17]},
+  "scripts": {"DFLT": {"ccmp": [17]}, "latn": {"ccmp": [17]}},
   "lookups": {
    "17": {
     "ignore_marks": false,

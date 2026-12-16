@@ -4974,6 +4974,7 @@
   [195060, [2048]]
  ],
  "missing": 2048,
+ "marks": [],
  "kerning": {
   "scripts": {"DFLT": [0], "cyrl": [0], "grek": [0], "hani": [0], "kana": [0], "latn": [0]},
   "lookups": {
@@ -5178,7 +5179,14 @@
   }
  },
  "ligatures": {
-  "scripts": {"DFLT": [4, 8], "cyrl": [4, 8], "grek": [4, 8], "hani": [4, 8], "kana": [4, 8], "latn": [4, 8]},
+  "scripts": {
+   "DFLT": {"ccmp": [4], "liga": [8]},
+   "cyrl": {"ccmp": [4], "liga": [8]},
+   "grek": {"ccmp": [4], "liga": [8]},
+   "hani": {"ccmp": [4], "liga": [8]},
+   "kana": {"ccmp": [4], "liga": [8]},
+   "latn": {"ccmp": [4], "liga": [8]}
+  },
   "lookups": {
    "4": {
     "ignore_marks": false,

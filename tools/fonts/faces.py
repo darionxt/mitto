@@ -52,7 +52,7 @@ default.
 
 import hashlib
 import itertools
-from collections.abc import Iterable, Mapping
+from collections.abc import Container, Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -72,6 +72,10 @@ LIGATURE_FEATURES = ("ccmp", "rlig", "liga", "clig")
 KERNING_FEATURE = "kern"
 # The features whose lookups HarfBuzz applies to horizontal text of every script.
 DEFAULT_SUBSTITUTIONS = ("ccmp", "locl", "rlig", "calt", "clig", "liga", "rclt")
+# The features of those that a page can turn off, by `font-variant-ligatures` or `letter-spacing`. HarfBuzz keeps `clig`
+# on in Khmer. `ccmp` stands for all that stay on.
+_CAN_BE_OFF = ("liga", "clig", "calt")
+_STAYS_ON = "ccmp"
 DEFAULT_POSITIONING = ("abvm", "blwm", "curs", "dist", "kern", "mark", "mkmk")
 
 # The scripts whose lookups HarfBuzz takes for a script that the table has not, in order.
@@ -247,13 +251,14 @@ class Face:
             out += self.characters_of.get(glyph, [])
         return out
 
-    def marks(self) -> list[int]:
-        """The characters whose glyph GDEF calls a mark, whose advance HarfBuzz zeroes."""
-        if "GDEF" not in self.font:
-            return []
-        class_def = self.font["GDEF"].table.GlyphClassDef
+    def marks(self) -> list[int] | None:
+        """The characters whose glyph GDEF calls a mark, whose advance HarfBuzz zeroes.
+
+        None if the face has no classes of glyphs: HarfBuzz then goes by Unicode's categories.
+        """
+        class_def = self.font["GDEF"].table.GlyphClassDef if "GDEF" in self.font else None
         if class_def is None:
-            return []
+            return None
         return sorted(self.characters(g for g, c in class_def.classDefs.items() if c == _MARK_CLASS))
 
     def vertical(self) -> dict[str, Any] | None:
@@ -300,6 +305,29 @@ def _script_lookups(table: Any, features: tuple[str, ...]) -> dict[str, list[int
             {i for f in indices if records[f].FeatureTag in features for i in records[f].Feature.LookupListIndex}
         )
         out[script.ScriptTag] = lookups
+    return out
+
+
+def _script_substitutions(table: Any, features: tuple[str, ...]) -> dict[str, dict[str, list[int]]]:
+    """For each script, the lookups of `features` that a page can turn off by their feature, and the rest."""
+    kinds: dict[str, tuple[str, ...]] = {}
+    for feature in features:
+        kind = feature if feature in _CAN_BE_OFF else _STAYS_ON
+        kinds[kind] = (*kinds.get(kind, ()), feature)
+    out: dict[str, dict[str, list[int]]] = {}
+    for kind, of_kind in kinds.items():
+        for script, lookups in _script_lookups(table, of_kind).items():
+            out.setdefault(script, {})[kind] = lookups
+    return out
+
+
+def _held(scripts: dict[str, dict[str, list[int]]], lookups: Container[str]) -> dict[str, dict[str, list[int]]]:
+    """The scripts and their features with those of their lookups that are among `lookups`."""
+    out: dict[str, dict[str, list[int]]] = {}
+    for script, features in scripts.items():
+        for feature, used in features.items():
+            if held := [index for index in used if str(index) in lookups]:
+                out.setdefault(script, {})[feature] = held
     return out
 
 
@@ -508,7 +536,9 @@ class Kerning:
 
 
 def ligatures(face: Face) -> dict[str, Any] | None:
-    """The default features' ligatures, by script, each as its characters, its glyph's advance and its glyph's number.
+    """The default features' ligatures, by script and `_script_substitutions`' features.
+
+    Each is its characters, its glyph's advance and its glyph's number.
 
     The number is the glyph's first character, or one from `FIRST_DRAWN_GLYPH` up. They keep the font's order, in which the shaper takes the first one that fits: "ffi" stands before "ff".
     """
@@ -516,10 +546,9 @@ def ligatures(face: Face) -> dict[str, Any] | None:
     if "GSUB" not in font:
         return None
     table = font["GSUB"].table
-    scripts = _script_lookups(table, LIGATURE_FEATURES)
-    used = sorted({i for lookups in scripts.values() for i in lookups})
+    scripts = _script_substitutions(table, LIGATURE_FEATURES)
     lookups: dict[str, Any] = {}
-    for index in used:
+    for index in sorted({i for features in scripts.values() for used in features.values() for i in used}):
         lookup = table.LookupList.Lookup[index]
         sequences: list[list[Any]] = []
         for kind, subtable in _subtables(lookup, _EXTENSION_SUBSTITUTION):
@@ -536,13 +565,12 @@ def ligatures(face: Face) -> dict[str, Any] | None:
                 "ignore_marks": bool(lookup.LookupFlag & _IGNORE_MARKS),
                 "sequences": sequences,
             }
-    scripts = {tag: [i for i in lookups_of if str(i) in lookups] for tag, lookups_of in scripts.items()}
-    scripts = {tag: lookups_of for tag, lookups_of in scripts.items() if lookups_of}
-    return {"scripts": scripts, "lookups": lookups} if lookups else None
+    return {"scripts": _held(scripts, lookups), "lookups": lookups} if lookups else None
 
 
 def swaps(face: Face) -> dict[str, Any] | None:
-    """The glyphs that the default features put in one glyph's place whatever is around it, by script.
+    """The glyphs that the default features put in one glyph's place whatever is around it, by script and
+    `_script_substitutions`' features.
 
     Each is the character, the new glyph's advance and the new glyph's number, as in `ligatures`.
     """
@@ -550,9 +578,9 @@ def swaps(face: Face) -> dict[str, Any] | None:
     if "GSUB" not in font or font["GSUB"].table.LookupList is None:
         return None
     table = font["GSUB"].table
-    scripts = _script_lookups(table, DEFAULT_SUBSTITUTIONS)
+    scripts = _script_substitutions(table, DEFAULT_SUBSTITUTIONS)
     lookups: dict[str, list[list[int]]] = {}
-    for index in sorted({i for used in scripts.values() for i in used}):
+    for index in sorted({i for features in scripts.values() for used in features.values() for i in used}):
         found: dict[int, list[int]] = {}
         for kind, subtable in _subtables(table.LookupList.Lookup[index], _EXTENSION_SUBSTITUTION):
             if kind != _SINGLE_SUBSTITUTION:
@@ -563,8 +591,7 @@ def swaps(face: Face) -> dict[str, Any] | None:
                     found.setdefault(character, [character, advance, number])
         if found:
             lookups[str(index)] = [found[character] for character in sorted(found)]
-    held = {tag: [i for i in used if str(i) in lookups] for tag, used in scripts.items()}
-    return {"scripts": {tag: used for tag, used in held.items() if used}, "lookups": lookups} if lookups else None
+    return {"scripts": _held(scripts, lookups), "lookups": lookups} if lookups else None
 
 
 def bitmap_numbers(font: TTFont) -> dict[str, Any]:
@@ -708,7 +735,7 @@ def face_numbers(font: TTFont) -> dict[str, Any]:
         "advances": runs(face.advances()),
         # The first glyph stands for every character that the face has no glyph for.
         "missing": face.glyph_advance[font.getGlyphOrder()[0]],
-        "marks": ranges(face.marks()),
+        "marks": None if (marks := face.marks()) is None else ranges(marks),
         "kerning": Kerning(face).numbers(),
         "ligatures": ligatures(face),
         "swaps": swaps(face),

@@ -980,7 +980,7 @@
   ]
  },
  "ligatures": {
-  "scripts": {"cyrl": [0, 8], "geor": [0, 8, 30], "grek": [0, 8], "latn": [0, 8, 30]},
+  "scripts": {"cyrl": {"ccmp": [0, 8]}, "geor": {"ccmp": [0, 8, 30]}, "grek": {"ccmp": [0, 8]}, "latn": {"ccmp": [0, 8, 30]}},
   "lookups": {
    "0": {
     "ignore_marks": false,
@@ -1168,7 +1168,7 @@
   }
  },
  "swaps": {
-  "scripts": {"geor": [4], "grek": [4], "latn": [4]},
+  "scripts": {"geor": {"ccmp": [4]}, "grek": {"ccmp": [4]}, "latn": {"ccmp": [4]}},
   "lookups": {
    "4": [[1073, 1171, 1114284], [1075, 475, 1114285], [1076, 1089, 1114286], [1087, 1122, 1114287], [1090, 1725, 1114288]]
   }

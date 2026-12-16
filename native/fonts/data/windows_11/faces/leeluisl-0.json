@@ -448,7 +448,13 @@
   }
  },
  "ligatures": {
-  "scripts": {"DFLT": [10, 16], "bugi": [10, 16], "khmr": [10, 16, 38], "lao ": [10, 16], "thai": [10, 16]},
+  "scripts": {
+   "DFLT": {"ccmp": [10, 16]},
+   "bugi": {"ccmp": [10, 16]},
+   "khmr": {"ccmp": [10, 16], "clig": [38]},
+   "lao ": {"ccmp": [10, 16]},
+   "thai": {"ccmp": [10, 16]}
+  },
   "lookups": {
    "10": {"ignore_marks": false, "sequences": [[[3620, 3653], 1797, 1114198], [[3622, 3653], 1847, 1114199]]},
    "16": {"ignore_marks": false, "sequences": [[[6677, 6679, 8205, 6672], 2130, 1114196]]},

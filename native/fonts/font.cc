@@ -30,7 +30,8 @@
 
 #include <utility>
 
-#include "mitto/fonts/stand_in_shaper.h"
+#include "base/numerics/safe_conversions.h"
+#include "mitto/fonts/harfbuzz_shaper.h"
 
 namespace mitto::fonts {
 
@@ -60,8 +61,10 @@ float Font::IdeographicWidth() const {
       PrimaryFont().platform_data().size());
 }
 
-ShapeResult Font::Shape(std::u16string_view text) const {
-  return ShapeWithoutHarfBuzz(*cache_, *this, text);
+ShapeResult Font::Shape(std::u16string_view text,
+                        TextDirection direction) const {
+  return HarfBuzzShaper(*cache_, text)
+      .Shape(*this, direction, 0, base::checked_cast<uint32_t>(text.size()));
 }
 
 }  // namespace mitto::fonts

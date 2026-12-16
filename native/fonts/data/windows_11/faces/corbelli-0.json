@@ -678,7 +678,7 @@
   }
  },
  "ligatures": {
-  "scripts": {"latn": [0]},
+  "scripts": {"latn": {"liga": [0]}},
   "lookups": {
    "0": {
     "ignore_marks": false,

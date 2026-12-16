@@ -1010,7 +1010,7 @@
   }
  },
  "ligatures": {
-  "scripts": {"latn": [1, 4]},
+  "scripts": {"latn": {"ccmp": [1, 4]}},
   "lookups": {
    "1": {
     "ignore_marks": false,

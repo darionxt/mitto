@@ -4853,7 +4853,7 @@
  "missing": 256,
  "marks": [[12441, 12442]],
  "ligatures": {
-  "scripts": {"kana": [1], "latn": [1]},
+  "scripts": {"kana": {"ccmp": [1]}, "latn": {"ccmp": [1]}},
   "lookups": {
    "1": {
     "ignore_marks": false,
