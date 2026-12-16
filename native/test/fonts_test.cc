@@ -820,7 +820,9 @@ bool CheckEdges(FontCache& cache) {
   // Arial has no such letter, so every family is asked before the fallback.
   constexpr std::u16string_view kThai = u"\u0E01";
   const std::string expected = GlyphsOf(font.Shape(kThai, TextDirection::kLtr));
-  description.families.assign(100'000, description.families.front());
+  // Not a reference to the list's own first family, which assign() frees.
+  const FontFamily family = description.families.front();
+  description.families.assign(100'000, family);
   results.Check(
       "a font named often", expected,
       GlyphsOf(Font(cache, description).Shape(kThai, TextDirection::kLtr)));
