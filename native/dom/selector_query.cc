@@ -45,62 +45,10 @@ namespace {
 
 // The runtime-enabled features of the Page that decide what parses.
 CssSelectorFeatures FeaturesOfPage() {
-  using bindings::RuntimeFeature;
-  CssSelectorFeatures result;
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
-  if (!isolate) {
-    return result;
-  }
-  const bindings::RuntimeFeatureSet& features =
-      bindings::PerIsolateData::From(isolate)->features();
-  result.media_element_pseudos =
-      features.IsEnabled(RuntimeFeature::kCSSMediaElementPseudos);
-  result.permission_elements =
-      features.IsEnabled(RuntimeFeature::kGeolocationElement) ||
-      features.IsEnabled(RuntimeFeature::kUserMediaElement) ||
-      features.IsEnabled(RuntimeFeature::kInstallElement);
-  result.pseudo_scroll_markers =
-      features.IsEnabled(RuntimeFeature::kCSSPseudoScrollMarkers);
-  result.scroll_marker_target_before_after =
-      features.IsEnabled(RuntimeFeature::kCSSScrollMarkerTargetBeforeAfter);
-  result.pseudo_scroll_buttons =
-      features.IsEnabled(RuntimeFeature::kCSSPseudoScrollButtons);
-  result.pseudo_column = features.IsEnabled(RuntimeFeature::kCSSPseudoColumn);
-  result.search_text_highlight =
-      features.IsEnabled(RuntimeFeature::kSearchTextHighlightPseudo);
-  result.declarative_web_mcp =
-      features.IsEnabled(RuntimeFeature::kDeclarativeWebMCP) &&
-      features.IsEnabled(RuntimeFeature::kWebMCP);
-  result.unbounded_element =
-      features.IsEnabled(RuntimeFeature::kUnboundedElement);
-  result.pseudo_has_slotted =
-      features.IsEnabled(RuntimeFeature::kCSSPseudoHasSlotted);
-  result.overscroll_areas =
-      features.IsEnabled(RuntimeFeature::kOverscrollAreas);
-  result.customizable_combobox =
-      features.IsEnabled(RuntimeFeature::kCustomizableCombobox);
-  result.filterable_select =
-      features.IsEnabled(RuntimeFeature::kFilterableSelect);
-  result.image_animation =
-      features.IsEnabled(RuntimeFeature::kCSSImageAnimation);
-  result.menu_elements = features.IsEnabled(RuntimeFeature::kMenuElements);
-  result.navigation_source =
-      features.IsEnabled(RuntimeFeature::kNavigationSourcePseudoClass);
-  result.declarative_skeletons =
-      features.IsEnabled(RuntimeFeature::kDeclarativeSkeletons);
-  result.marker_nested =
-      features.IsEnabled(RuntimeFeature::kCSSMarkerNestedPseudoElement);
-  result.lang_extended_ranges =
-      features.IsEnabled(RuntimeFeature::kCSSLangExtendedRanges);
-  result.case_sensitive_selector =
-      features.IsEnabled(RuntimeFeature::kCSSCaseSensitiveSelector);
-  result.highlight_universal =
-      features.IsEnabled(RuntimeFeature::kCSSCustomHighlightUniversalSelector);
-  result.pseudo_elements_hoverable =
-      features.IsEnabled(RuntimeFeature::kPseudoElementsHoverable);
-  result.route_matching = features.IsEnabled(RuntimeFeature::kRouteMatching);
-  result.revert_rule = features.IsEnabled(RuntimeFeature::kCSSRevertRule);
-  return result;
+  return isolate ? CssSelectorFeatures::From(
+                       bindings::PerIsolateData::From(isolate)->features())
+                 : CssSelectorFeatures();
 }
 
 }  // namespace

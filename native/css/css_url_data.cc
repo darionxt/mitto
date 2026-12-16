@@ -1,0 +1,125 @@
+// (C) 1999-2003 Lars Knoll (knoll@kde.org)
+// Copyright (C) 2004, 2005, 2006, 2008 Apple Inc. All rights reserved.
+// Copyright (C) 2004, 2005, 2006, 2008, 2012 Apple Inc. All rights reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+
+#include "mitto/css/css_url_data.h"
+
+#include <utility>
+
+#include "base/strings/utf_string_conversions.h"
+#include "mitto/css/css_serialization.h"
+#include "mitto/encoding/url_with_encoding.h"
+
+namespace mitto {
+
+CssUrlRequestModifiers::CssUrlRequestModifiers() = default;
+CssUrlRequestModifiers::CssUrlRequestModifiers(const CssUrlRequestModifiers&) =
+    default;
+CssUrlRequestModifiers& CssUrlRequestModifiers::operator=(
+    const CssUrlRequestModifiers&) = default;
+CssUrlRequestModifiers::~CssUrlRequestModifiers() = default;
+
+void CssUrlRequestModifiers::AppendCssText(std::u16string& append_to) const {
+  if (cross_origin != CrossOrigin::kNotSet) {
+    append_to += cross_origin == CrossOrigin::kAnonymous
+                     ? u" cross-origin(anonymous)"
+                     : u" cross-origin(use-credentials)";
+  }
+  if (integrity) {
+    append_to += u" integrity(";
+    SerializeString(*integrity, append_to);
+    append_to += u")";
+  }
+  if (referrer_policy) {
+    append_to += u" referrer-policy(";
+    append_to += base::ASCIIToUTF16(CssValueName(*referrer_policy));
+    append_to += u")";
+  }
+}
+
+CssUrlData::CssUrlData(std::u16string unresolved_url,
+                       GURL resolved_url,
+                       bool is_from_origin_clean_style_sheet,
+                       CssUrlRequestModifiers modifiers)
+    : unresolved_url_(std::move(unresolved_url)),
+      resolved_url_(std::move(resolved_url)),
+      is_local_(unresolved_url_.starts_with(u'#')),
+      potentially_dangling_markup_(
+          resolved_url_.parsed_for_possibly_invalid_spec()
+              .potentially_dangling_markup),
+      is_from_origin_clean_style_sheet_(is_from_origin_clean_style_sheet),
+      modifiers_(std::move(modifiers)) {}
+
+CssUrlData::CssUrlData(const CssUrlData&) = default;
+CssUrlData& CssUrlData::operator=(const CssUrlData&) = default;
+CssUrlData::CssUrlData(CssUrlData&&) = default;
+CssUrlData& CssUrlData::operator=(CssUrlData&&) = default;
+CssUrlData::~CssUrlData() = default;
+
+bool CssUrlData::operator==(const CssUrlData& other) const {
+  if (is_local_ != other.is_local_) {
+    return false;
+  }
+  if (is_local_) {
+    return unresolved_url_ == other.unresolved_url_;
+  }
+  if (modifiers_ != other.modifiers_) {
+    return false;
+  }
+  const std::string& url = resolved_url_.possibly_invalid_spec();
+  const std::string& other_url = other.resolved_url_.possibly_invalid_spec();
+  if (url.empty() && other_url.empty()) {
+    return unresolved_url_ == other.unresolved_url_;
+  }
+  return url == other_url;
+}
+
+CssUrlData CssUrlData::MakeResolved(const GURL& base_url,
+                                    std::string_view encoding) const {
+  if (unresolved_url_.empty()) {
+    return *this;
+  }
+  GURL resolved = ResolveCssUrl(base_url, unresolved_url_, encoding);
+  CssUrlData result(unresolved_url_, resolved,
+                    is_from_origin_clean_style_sheet_, modifiers_);
+  if (is_local_) {
+    return result;
+  }
+  result.potentially_dangling_markup_ |= potentially_dangling_markup_;
+  if (!result.potentially_dangling_markup_) {
+    result.unresolved_url_ =
+        base::UTF8ToUTF16(result.resolved_url_.possibly_invalid_spec());
+  }
+  return result;
+}
+
+std::u16string CssUrlData::CssText() const {
+  std::u16string text = u"url(";
+  SerializeString(unresolved_url_, text);
+  modifiers_.AppendCssText(text);
+  text += u")";
+  return text;
+}
+
+GURL ResolveCssUrl(const GURL& base_url,
+                   std::u16string_view url,
+                   std::string_view encoding) {
+  return ResolveUrlKeepingFailure(base_url, url, encoding);
+}
+
+}  // namespace mitto

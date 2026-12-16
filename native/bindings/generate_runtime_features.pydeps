@@ -1,0 +1,11 @@
+# What generate_runtime_features.py imports: itself, the two modules of the
+# bindings generator it uses, and pyjson5. Kept by hand:
+# tests/test_bindings_generator.py checks that it names those modules.
+bindings_generator/__init__.py
+bindings_generator/errors.py
+bindings_generator/runtime_features.py
+generate_runtime_features.py
+../../third_party/pyjson5/src/json5/__init__.py
+../../third_party/pyjson5/src/json5/lib.py
+../../third_party/pyjson5/src/json5/parser.py
+../../third_party/pyjson5/src/json5/version.py
