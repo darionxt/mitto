@@ -579,6 +579,12 @@ scoped_refptr<const CssUriValue> ConsumeUrl(CssTokenStream& stream,
   if (stream.IsAttrTainted(start, stream.LookAheadOffset())) {
     return nullptr;
   }
+  return UriValueOf(std::move(url), std::move(modifiers), context);
+}
+
+scoped_refptr<const CssUriValue> UriValueOf(std::u16string url,
+                                            CssUrlRequestModifiers modifiers,
+                                            const CssParserContext& context) {
   GURL resolved_url = url.empty() ? GURL() : context.CompleteUrl(url);
   return base::MakeRefCounted<CssUriValue>(
       CssUrlData(std::move(url), std::move(resolved_url),

@@ -163,6 +163,15 @@ CssMathFunctionValue::CssMathFunctionValue(CssMathFunction function)
 
 CssMathFunctionValue::~CssMathFunctionValue() = default;
 
+scoped_refptr<const CssPrimitiveValue> CssMathFunctionValue::Negated() const {
+  CssMathFunction negated = function_.Negated();
+  const CssMathNode& root = negated.root();
+  if (root.kind == CssMathNode::Kind::kLiteral) {
+    return CssNumericLiteralValue::Create(root.value, root.unit);
+  }
+  return base::MakeRefCounted<CssMathFunctionValue>(std::move(negated));
+}
+
 bool CssMathFunctionValue::IsNumber() const {
   return Category() == CssCalcCategory::kNumber;
 }

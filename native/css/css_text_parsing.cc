@@ -38,54 +38,6 @@ scoped_refptr<const CssValue> SpaceSeparated(CssValueList::Values values) {
                                             std::move(values));
 }
 
-scoped_refptr<const CssValue> ParseSingleShadow(
-    CssTokenStream& stream,
-    const CssParserContext& context,
-    CssParserLocalContext& local_context,
-    AllowInsetAndSpread inset_and_spread) {
-  const bool allows_inset = inset_and_spread == AllowInsetAndSpread::kAllow;
-  CssShadowValue::Parts parts;
-  // `inset` and the color come before the lengths or after them, in any order.
-  // Returns false for an `inset` that may not be there.
-  const auto consume_color_and_style = [&] {
-    if (!parts.color) {
-      parts.color = ConsumeColor(stream, context, local_context);
-    }
-    if (stream.Peek().Id() != CssValueId::kInset) {
-      return true;
-    }
-    if (!allows_inset || parts.style) {
-      return false;
-    }
-    parts.style = ConsumeIdent(stream);
-    if (!parts.color) {
-      parts.color = ConsumeColor(stream, context, local_context);
-    }
-    return true;
-  };
-  if (stream.AtEnd() || !consume_color_and_style()) {
-    return nullptr;
-  }
-  parts.x = ConsumeLength(stream, context, local_context, CssValueRange::kAll);
-  if (!parts.x) {
-    return nullptr;
-  }
-  parts.y = ConsumeLength(stream, context, local_context, CssValueRange::kAll);
-  if (!parts.y) {
-    return nullptr;
-  }
-  parts.blur = ConsumeLength(stream, context, local_context,
-                             CssValueRange::kNonNegative);
-  if (parts.blur && allows_inset) {
-    parts.spread =
-        ConsumeLength(stream, context, local_context, CssValueRange::kAll);
-  }
-  if (!stream.AtEnd() && !consume_color_and_style()) {
-    return nullptr;
-  }
-  return base::MakeRefCounted<CssShadowValue>(std::move(parts));
-}
-
 // A number of lines of an initial letter. What calc() gives is clamped later.
 scoped_refptr<const CssPrimitiveValue> ConsumeInitialLetterSize(
     CssTokenStream& stream,
@@ -350,6 +302,54 @@ scoped_refptr<const CssValue> ConsumeTextBoxEdge(CssTokenStream& stream) {
   return SpaceSeparated({std::move(over), std::move(under)});
 }
 
+scoped_refptr<const CssValue> ConsumeSingleShadow(
+    CssTokenStream& stream,
+    const CssParserContext& context,
+    CssParserLocalContext& local_context,
+    AllowInsetAndSpread inset_and_spread) {
+  const bool allows_inset = inset_and_spread == AllowInsetAndSpread::kAllow;
+  CssShadowValue::Parts parts;
+  // `inset` and the color come before the lengths or after them, in any order.
+  // Returns false for an `inset` that may not be there.
+  const auto consume_color_and_style = [&] {
+    if (!parts.color) {
+      parts.color = ConsumeColor(stream, context, local_context);
+    }
+    if (stream.Peek().Id() != CssValueId::kInset) {
+      return true;
+    }
+    if (!allows_inset || parts.style) {
+      return false;
+    }
+    parts.style = ConsumeIdent(stream);
+    if (!parts.color) {
+      parts.color = ConsumeColor(stream, context, local_context);
+    }
+    return true;
+  };
+  if (stream.AtEnd() || !consume_color_and_style()) {
+    return nullptr;
+  }
+  parts.x = ConsumeLength(stream, context, local_context, CssValueRange::kAll);
+  if (!parts.x) {
+    return nullptr;
+  }
+  parts.y = ConsumeLength(stream, context, local_context, CssValueRange::kAll);
+  if (!parts.y) {
+    return nullptr;
+  }
+  parts.blur = ConsumeLength(stream, context, local_context,
+                             CssValueRange::kNonNegative);
+  if (parts.blur && allows_inset) {
+    parts.spread =
+        ConsumeLength(stream, context, local_context, CssValueRange::kAll);
+  }
+  if (!stream.AtEnd() && !consume_color_and_style()) {
+    return nullptr;
+  }
+  return base::MakeRefCounted<CssShadowValue>(std::move(parts));
+}
+
 scoped_refptr<const CssValue> ConsumeShadow(
     CssTokenStream& stream,
     const CssParserContext& context,
@@ -361,7 +361,7 @@ scoped_refptr<const CssValue> ConsumeShadow(
   CssValueList::Values shadows;
   do {
     scoped_refptr<const CssValue> shadow =
-        ParseSingleShadow(stream, context, local_context, inset_and_spread);
+        ConsumeSingleShadow(stream, context, local_context, inset_and_spread);
     if (!shadow) {
       return nullptr;
     }

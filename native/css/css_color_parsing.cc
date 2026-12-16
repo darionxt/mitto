@@ -20,7 +20,9 @@
 #include "mitto/css/css_parsing_utils.h"
 #include "mitto/css/css_token.h"
 #include "mitto/css/css_token_stream.h"
+#include "mitto/css/css_uri_value.h"
 #include "mitto/css/css_value_id.h"
+#include "mitto/css/css_value_list.h"
 #include "mitto/css/style_color.h"
 
 namespace mitto::css_parsing_utils {
@@ -172,30 +174,6 @@ scoped_refptr<const CssValue> ConsumeContrastColorFunction(
   return base::MakeRefCounted<CssContrastColorValue>(std::move(color));
 }
 
-// https://www.w3.org/TR/css-color-5/#light-dark
-scoped_refptr<const CssValue> ConsumeLightDarkColor(
-    CssTokenStream& stream,
-    const CssParserContext& context,
-    CssParserLocalContext& local_context) {
-  scoped_refptr<const CssValue> light;
-  scoped_refptr<const CssValue> dark;
-  {
-    CssTokenStream::RestoringBlockGuard guard(stream);
-    stream.ConsumeWhitespace();
-    light = ConsumeColor(stream, context, local_context);
-    if (!light || !ConsumeCommaIncludingWhitespace(stream)) {
-      return nullptr;
-    }
-    dark = ConsumeColor(stream, context, local_context);
-    if (!dark || !guard.Release()) {
-      return nullptr;
-    }
-  }
-  stream.ConsumeWhitespace();
-  return base::MakeRefCounted<CssLightDarkValuePair>(std::move(light),
-                                                     std::move(dark));
-}
-
 scoped_refptr<const CssValue> ConsumeColorKeyword(
     CssTokenStream& stream,
     const CssParserContext& context,
@@ -259,6 +237,31 @@ scoped_refptr<const CssValue> ConsumeQuirkyHexColor(
 
 }  // namespace
 
+scoped_refptr<const CssValue> ConsumeLightDark(
+    CssTokenStream& stream,
+    base::FunctionRef<scoped_refptr<const CssValue>()> consume_value) {
+  if (stream.Peek().FunctionId() != CssValueId::kLightDark) {
+    return nullptr;
+  }
+  scoped_refptr<const CssValue> light;
+  scoped_refptr<const CssValue> dark;
+  {
+    CssTokenStream::RestoringBlockGuard guard(stream);
+    stream.ConsumeWhitespace();
+    light = consume_value();
+    if (!light || !ConsumeCommaIncludingWhitespace(stream)) {
+      return nullptr;
+    }
+    dark = consume_value();
+    if (!dark || !guard.Release()) {
+      return nullptr;
+    }
+  }
+  stream.ConsumeWhitespace();
+  return base::MakeRefCounted<CssLightDarkValuePair>(std::move(light),
+                                                     std::move(dark));
+}
+
 std::optional<ColorInterpolationSpace> ConsumeColorInterpolationSpace(
     CssTokenStream& stream,
     const CssParserContext& context) {
@@ -311,7 +314,11 @@ scoped_refptr<const CssValue> ConsumeColor(CssTokenStream& stream,
                                           allowed_colors);
     case CssValueId::kLightDark:
       return allowed_colors == AllowedColors::kAll
-                 ? ConsumeLightDarkColor(stream, context, local_context)
+                 ? ConsumeLightDark(stream,
+                                    [&] {
+                                      return ConsumeColor(stream, context,
+                                                          local_context);
+                                    })
                  : nullptr;
     case CssValueId::kAlpha:
       if (!context.features().IsEnabled(
@@ -347,6 +354,32 @@ scoped_refptr<const CssValue> ConsumeAutoOrColor(
     return ConsumeIdent(stream);
   }
   return ConsumeColor(stream, context, local_context);
+}
+
+scoped_refptr<const CssValue> ConsumeSVGPaint(
+    CssTokenStream& stream,
+    const CssParserContext& context,
+    CssParserLocalContext& local_context) {
+  if (scoped_refptr<const CssValue> keyword =
+          ConsumeIdent<CssValueId::kNone, CssValueId::kContextFill,
+                       CssValueId::kContextStroke>(stream)) {
+    return keyword;
+  }
+  scoped_refptr<const CssValue> url = ConsumeUrl(stream, context);
+  if (!url) {
+    return ConsumeColor(stream, context, local_context);
+  }
+  scoped_refptr<const CssValue> fallback =
+      ConsumeIdent<CssValueId::kNone>(stream);
+  if (!fallback) {
+    fallback = ConsumeColor(stream, context, local_context);
+  }
+  if (!fallback) {
+    return url;
+  }
+  return base::MakeRefCounted<CssValueList>(
+      CssValueList::Separator::kSpace,
+      CssValueList::Values{std::move(url), std::move(fallback)});
 }
 
 }  // namespace mitto::css_parsing_utils
