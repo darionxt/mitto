@@ -14,7 +14,7 @@ from style_generator.errors import UnhandledError
 from style_generator.model import StyleModel
 from style_generator.shared_parsers import SHARED_LONGHAND_PARSERS, SHARED_SHORTHAND_PARSERS, has_own_parser
 
-__all__ = ["OUTPUTS", "known_gaps", "write"]
+__all__ = ["OUTPUTS", "properties_left_out", "write"]
 
 OUTPUTS: tuple[str, ...] = ("css_property_parsers.h", "css_property_parsing_table.cc")
 
@@ -43,48 +43,35 @@ _INCLUDES = (
 )
 
 
-def known_gaps(properties: Iterable[Any], unparsed: Iterable[str]) -> set[str]:
+def properties_left_out(properties: Iterable[Any], unparsed: Iterable[str]) -> set[str]:
     """The names in `unparsed`, checked against the properties that have code to port.
 
     Raises:
-        UnhandledError: if a name is there twice, or names nothing that Blink has code for.
+        UnhandledError: if a name is there twice, or names nothing that Blink has code for, or a property that is
+            behind no feature, so that Chrome cannot have it off.
     """
     names = list(unparsed)
-    gaps = set(names)
-    if len(gaps) != len(names):
+    left_out = set(names)
+    if len(left_out) != len(names):
         twice = sorted({name for name in names if names.count(name) > 1})
         raise UnhandledError(f"properties.gni names {', '.join(twice)} twice")
-    parsed = {property_.name.original for property_ in properties if has_own_parser(property_)}
-    if unknown := sorted(gaps - parsed):
+    features = {item.name.original: item.runtime_flag for item in properties if has_own_parser(item)}
+    if unknown := sorted(left_out - features.keys()):
         raise UnhandledError(f"properties.gni names {', '.join(unknown)}, for which Blink has no parser of its own")
-    return gaps
-
-
-def _unparsed_lines(properties: Iterable[Any], gaps: set[str]) -> Lines:
-    cases = [f"    case {property_id(item)}:" for item in properties if item.name.original in gaps]
-    if not cases:
-        return ["bool IsPropertyUnparsed(CssPropertyId) {", "  return false;", "}"]
-    return [
-        "bool IsPropertyUnparsed(CssPropertyId property_id) {",
-        "  switch (property_id) {",
-        *cases,
-        "      return true;",
-        "    default:",
-        "      return false;",
-        "  }",
-        "}",
-    ]
+    if always_on := sorted(name for name in left_out if not features[name]):
+        raise UnhandledError(f"properties.gni names {', '.join(always_on)}, which is behind no feature")
+    return left_out
 
 
 def write(model: StyleModel) -> dict[str, str]:
     """The declarations of the parsers, and the switches, by file name."""
     properties = [item for item in model.properties.properties_including_aliases if not item.alias_for]
-    gaps = known_gaps(properties, model.unparsed_properties)
+    left_out = properties_left_out(properties, model.unparsed_properties)
     declarations: Lines = []
     single_values: Lines = []
     shorthands: Lines = []
     for property_ in properties:
-        if not has_own_parser(property_) or property_.name.original in gaps:
+        if not has_own_parser(property_) or property_.name.original in left_out:
             continue
         case = f"    case {property_id(property_)}:"
         function = f"Parse{property_.enum_key[1:]}"
@@ -109,7 +96,7 @@ def write(model: StyleModel) -> dict[str, str]:
         _INCLUDES,
         [
             "// The parser of each property that Blink has one for, in mitto's own code, but for",
-            "// the Known Gaps that properties.gni names.",
+            "// those that properties.gni leaves out.",
             "namespace css_property_parsers {",
             "",
             *declarations,
@@ -150,8 +137,6 @@ def write(model: StyleModel) -> dict[str, str]:
             "      return false;",
             "  }",
             "}",
-            "",
-            *_unparsed_lines(properties, gaps),
         ],
     )
     return {"css_property_parsers.h": header, "css_property_parsing_table.cc": source}

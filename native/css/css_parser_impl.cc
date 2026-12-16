@@ -1032,10 +1032,7 @@ scoped_refptr<const StyleRuleBase> CssParserImpl::ConsumeImportRule(
       if (stream.Peek().type != CssTokenType::kIdent ||
           !ConsumeSupportsDeclaration(stream)) {
         stream.Restore(state);
-        if (!ConsumeDeclarationOfUnparsedProperty(stream)) {
-          stream.Restore(state);
-          result = CssSupportsParser::ConsumeSupportsCondition(stream, *this);
-        }
+        result = CssSupportsParser::ConsumeSupportsCondition(stream, *this);
       }
       prelude.supports_text =
           stream.StringRangeAt(start, stream.Offset() - start);
@@ -1565,29 +1562,6 @@ bool CssParserImpl::ConsumeSupportsDeclaration(CssTokenStream& stream) {
   const bool result = ConsumeDeclaration(stream, CssDeclarationHolder::kStyle);
   parsed_properties_.clear();
   return result;
-}
-
-bool CssParserImpl::ConsumeDeclarationOfUnparsedProperty(
-    CssTokenStream& stream) const {
-  if (stream.Peek().type != CssTokenType::kIdent) {
-    return false;
-  }
-  const CssPropertyId property =
-      UnresolvedCssPropertyId(stream.ConsumeIncludingWhitespace().value,
-                              context_->features(), context_->mode());
-  if (property == CssPropertyId::kInvalid ||
-      !IsPropertyUnparsed(ResolveCssPropertyId(property)) ||
-      stream.Peek().type != CssTokenType::kColon) {
-    return false;
-  }
-  stream.ConsumeIncludingWhitespace();
-  bool important_ignored = false;
-  const scoped_refptr<const CssVariableData> value =
-      CssVariableParser::ConsumeUnparsedDeclaration(
-          stream,
-          {.allow_important_annotation = true, .restricted_value = true},
-          important_ignored, *context_);
-  return value && !value->OriginalText().empty() && stream.AtEnd();
 }
 
 scoped_refptr<const CssPropertyValueSet> CssParserImpl::TakePropertyValueSet(

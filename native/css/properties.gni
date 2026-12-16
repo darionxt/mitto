@@ -1,14 +1,13 @@
-# The properties whose values the Runtime does not parse: each is a Known Gap,
-# whose declaration is dropped as one that Chrome does not know would be, but
-# for a CSS-wide keyword and a value with var() or another reference.
+# The properties that the parser leaves out, as Chrome has the feature off that
+# each of them is behind: to a page, they are names that Chrome does not know.
 #
 # Every other property that Blink has a parser for has one in mitto, under the
 # name that the style generator declares in css_property_parsers.h, or by the
-# helper that Blink's css_properties.json5 names, in css_parsing_utils.h. So to
-# add a property, remove it here and write that function. The generator refuses
-# a name that Blink has no parser for, such as one that a new Engine Release no
-# longer has. Properties that take keywords alone are in
-# css_parser_fast_paths.cc instead.
+# helper that Blink's css_properties.json5 names, in css_parsing_utils.h. So
+# where a new Engine Release turns one of these features on, remove its
+# properties here and write those functions. The generator refuses a name that
+# Blink has no parser for, or that is behind no feature. Properties that take
+# keywords alone are in css_parser_fast_paths.cc instead.
 mitto_css_unparsed_properties = [
   "-alternative-line-clamp-shorthand",
   "-alternative-webkit-line-clamp-longhand",
