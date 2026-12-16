@@ -83,9 +83,10 @@ hb_bool_t GetGlyph(hb_font_t*,
   }
 
   // Only the caller's copy of a font tells which glyphs it has for a variation
-  // sequence. Where it has none for a sequence that is not of emoji, Blink
-  // looks for one in the other fonts first, which may be no copies here, so
-  // that this font keeps the character.
+  // sequence. Blink asks for one in every mode, also when it ignores selectors
+  // because no font had all of a cluster's. Where the copy has none for a
+  // sequence that is not of emoji, Blink looks for one in the other fonts
+  // first, which may be no copies here, so that this font keeps the character.
   if (variation_selector != 0 && face.copy()) {
     if (const std::optional<Glyph> own =
             face.copy()->GlyphForSequence(unicode, variation_selector)) {

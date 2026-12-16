@@ -994,8 +994,21 @@ bool CheckCopies() {
   asked.Check("all texts", 3, copies.asked());
   asked.Check("the file's", 3, copies.found());
   asked.Check("the other file's", 0, others.found());
+
+  // A file that has changed since the folder was listed, or is gone.
+  const base::FilePath path = with_file.GetPath().AppendASCII("2");
+  const FontFolder folder(with_file.GetPath());
+  const FaceFile file = *table.FileOf(0);
+  Results listed("files that change");
+  listed.Check("as listed", true, folder.ReadTables(file).has_value());
+  CHECK(base::WriteFile(path, GetSampleFile().first(100u)));
+  listed.Check("shorter", false, folder.ReadTables(file).has_value());
+  CHECK(base::DeleteFile(path));
+  listed.Check("gone", false, folder.ReadTables(file).has_value());
+
   bool passed = by_table.Report();
   passed &= by_copy.Report();
+  passed &= listed.Report();
   passed &= by_other.Report();
   passed &= asked.Report();
   return passed;

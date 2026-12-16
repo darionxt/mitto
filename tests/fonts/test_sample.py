@@ -31,11 +31,10 @@ def test_the_tool_writes_what_the_repository_has(tmp_path: Path) -> None:
         assert (tmp_path / path).read_bytes().splitlines() == (SAMPLE / path).read_bytes().splitlines(), path
 
 
-def test_a_file_lists_all_its_faces_in_order() -> None:
-    """A face's place in the list is its index in the file, by which a copy of the file gives its tables."""
+def test_a_face_is_found_by_its_index_in_the_file() -> None:
+    """A collection can have a face that the Machine doesn't claim, and the ones after it keep their index."""
     data = make_font_data.Data(SAMPLE)
-    (entry,) = data.list["files"]
-    for faces in (["sample-1", "sample-0", "sample-2"], ["sample-0", "sample-2"]):
-        data.list = {"files": [entry | {"faces": faces}]}
-        with pytest.raises(ValueError, match="not all there in their order"):
-            make_font_data.pack(data)
+
+    faces = make_font_data.faces_of_file(data, ["sample-2", "sample-0"])
+
+    assert faces == [data.place["sample-0"], make_font_data.NONE, data.place["sample-2"]]

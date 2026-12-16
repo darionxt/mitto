@@ -4,6 +4,7 @@
 #include <utility>
 
 #include "base/containers/span_reader.h"
+#include "base/files/file.h"
 #include "base/files/file_enumerator.h"
 #include "base/files/file_util.h"
 #include "crypto/hash.h"
@@ -113,7 +114,7 @@ std::optional<FontTables> ReadFontTables(base::span<const uint8_t> file,
 }
 
 FontFolder::FontFolder(const base::FilePath& folder) {
-  // ReadFileToBytes() refuses a path with "..".
+  // base::File refuses a path with "..".
   base::FileEnumerator files(base::MakeAbsoluteFilePath(folder),
                              /*recursive=*/false, base::FileEnumerator::FILES);
   for (base::FilePath path = files.Next(); !path.empty(); path = files.Next()) {
@@ -126,10 +127,13 @@ FontFolder::~FontFolder() = default;
 std::optional<FontTables> FontFolder::ReadTables(const FaceFile& file) const {
   const auto [first, last] = by_size_.equal_range(file.size);
   for (auto candidate = first; candidate != last; ++candidate) {
-    const std::optional<std::vector<uint8_t>> bytes =
-        base::ReadFileToBytes(candidate->second);
-    if (bytes && crypto::hash::Sha256(*bytes) == file.sha256) {
-      return ReadFontTables(*bytes, file.index);
+    base::File opened(candidate->second,
+                      base::File::FLAG_OPEN | base::File::FLAG_READ);
+    // No more than the list's size, however large the file has become since.
+    std::vector<uint8_t> bytes(file.size);
+    if (opened.IsValid() && opened.ReadAndCheck(0, bytes) &&
+        crypto::hash::Sha256(bytes) == file.sha256) {
+      return ReadFontTables(bytes, file.index);
     }
   }
   return std::nullopt;

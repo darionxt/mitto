@@ -692,6 +692,13 @@ def families(table: Table, data: Data) -> tuple[list[int], dict[str, int]]:
     return [number for entry in lists for number in entry], places
 
 
+def faces_of_file(data: Data, keys: Iterable[str]) -> list[int]:
+    """The place of each face of a file, by the face's index there, which its key ends with. `NONE` for a face that the
+    Machine doesn't claim."""
+    places = {int(key.rpartition("-")[2]): data.place[key] for key in keys}
+    return [places.get(index, NONE) for index in range(max(places) + 1)]
+
+
 def pack(data: Data) -> bytes:
     """The table. Its head is `MAGIC`, `VERSION`, then the lists of faces, font files, families, fonts, families' names,
     fonts' names and fallback ranges, and the emoji face."""
@@ -702,15 +709,8 @@ def pack(data: Data) -> bytes:
     head += table.list_of([numbers[name] for numbers in faces for name in FACE], len(FACE), "i")
     # [offset of the SHA-256, size, offset of the faces' places, their number] each, by the SHA-256. A face's place
     # among a file's is its index in the file.
-    for entry in data.list["files"]:
-        if [key.rpartition("-")[2] for key in entry["faces"]] != [str(index) for index in range(len(entry["faces"]))]:
-            raise ValueError(f"the faces of {entry['file']} are not all there in their order")
     files = [
-        (
-            table.add(bytes.fromhex(entry["sha256"])),
-            entry["size"],
-            *table.list_of([data.place[k] for k in entry["faces"]]),
-        )
+        (table.add(bytes.fromhex(entry["sha256"])), entry["size"], *table.list_of(faces_of_file(data, entry["faces"])))
         for entry in sorted(data.list["files"], key=lambda entry: entry["sha256"])
     ]
     head += table.list_of([number for row in files for number in row], 4)
