@@ -16088,6 +16088,8 @@ Files:
   native/css/css_font_family_value.h
   native/css/css_font_values.cc
   native/css/css_font_values.h
+  native/css/css_image_values.cc
+  native/css/css_image_values.h
   native/css/css_unicode_range_value.cc
   native/css/css_unicode_range_value.h
   native/css/css_value.cc
@@ -16202,7 +16204,8 @@ Copyright (C) 2007, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2007, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2011 Google Inc. All rights reserved.
-Copyright (C) 2008 Apple Inc. All rights reserved.
+Copyright (C) 2008 Apple Inc.  All rights reserved.
+Copyright (C) 2015 Google Inc. All rights reserved.
 Copyright (C) 2011 Andreas Kling (kling@webkit.org)
 Copyright (C) 2006, 2007, 2008, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies)
@@ -16327,6 +16330,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
 Files:
+  native/css/css_image_values.cc
+  native/css/css_image_values.h
   native/dom/navigator_content_utils.cc
   native/dom/navigator_content_utils.h
   native/dom/pending_script.cc
@@ -16336,6 +16341,7 @@ Files:
   native/encoding/url_with_encoding.cc
   native/encoding/url_with_encoding.h
 
+Copyright (C) 2008 Apple Inc.  All rights reserved.
 Copyright (C) 2004, 2007, 2008, 2011, 2012 Apple Inc. All rights reserved.
 Copyright (C) 2012 Research In Motion Limited. All rights reserved.
 Copyright (C) 2008, 2009, 2011 Google Inc. All rights reserved.
@@ -16494,6 +16500,8 @@ Files:
   native/bindings/idl_member_installer.h
   native/bindings/per_isolate_data.cc
   native/bindings/per_isolate_data.h
+  native/css/css_image_values.cc
+  native/css/css_image_values.h
   native/css/css_primitive_value.cc
   native/css/css_primitive_value.h
   native/dom/animation_frame_controller.cc
@@ -16530,6 +16538,7 @@ Files:
 
 Copyright (C) 2009 Google Inc. All rights reserved.
 Copyright (C) 2012 Google Inc. All rights reserved.
+Copyright (C) 2012 Apple Inc. All rights reserved.
 Copyright (C) 2011, 2012 Apple Inc. All rights reserved.
 Copyright (C) 2011 Google Inc. All Rights Reserved.
 Copyright (C) 2010 Apple Inc. All rights reserved.
@@ -17153,6 +17162,8 @@ Files:
   native/bindings/v8_conversions.h
   native/css/css_font_family_value.cc
   native/css/css_font_family_value.h
+  native/css/css_image_values.cc
+  native/css/css_image_values.h
   native/css/css_namespaces.cc
   native/css/css_namespaces.h
   native/css/css_primitive_value.cc
@@ -17513,6 +17524,10 @@ Copyright (C) 2009 Torch Mobile Inc. All rights reserved.
     (http://www.torchmobile.com/)
 Copyright (C) 2012 Adobe Systems Incorporated. All rights reserved.
 Copyright (C) 2012 Intel Corporation. All rights reserved.
+Copyright (C) 2006 Rob Buis <buis@kde.org>
+(C) 2008 Nikolas Zimmermann <zimmermann@kde.org>
+Copyright (C) 2008 Apple Inc. All rights reserved.
+Copyright (C) 2008 Apple Inc. All right reserved.
 (C) 1999-2003 Lars Knoll (knoll@kde.org)
 Copyright (C) 2004, 2006, 2007, 2012 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2006, 2007, 2008, 2009, 2010, 2012 Apple Inc. All rights
@@ -17782,7 +17797,6 @@ Copyright (C) 2004, 2005, 2007, 2008 Nikolas Zimmermann <zimmermann@kde.org>
 Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009 Rob Buis <buis@kde.org>
 Copyright (C) 2004, 2005, 2006, 2007, 2008 Rob Buis <buis@kde.org>
 Copyright (C) 2004, 2005 Nikolas Zimmermann <zimmermann@kde.org>
-Copyright (C) 2008 Apple Inc. All rights reserved.
 Copyright (C) Research In Motion Limited 2012. All rights reserved.
 Copyright (C) 2004, 2005, 2008, 2009 Nikolas Zimmermann <zimmermann@kde.org>
 Copyright (C) 2004, 2005, 2006, 2007, 2008 Nikolas Zimmermann
@@ -20057,6 +20071,8 @@ Files of mitto:
   native/bindings/v8_conversions.h
   native/css/css_font_family_value.cc
   native/css/css_font_family_value.h
+  native/css/css_image_values.cc
+  native/css/css_image_values.h
   native/css/css_namespaces.cc
   native/css/css_namespaces.h
   native/css/css_primitive_value.cc
