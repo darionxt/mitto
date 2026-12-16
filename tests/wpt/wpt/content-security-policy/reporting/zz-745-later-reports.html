@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<img src="../support/pass.png">
+<img src="../support/pass2.png">
+<script>
+promise_test(async t => {
+  const id = document.cookie.match(/zz-745-later-reports=([^;]*)/)[1];
+  await new Promise(resolve => t.step_timeout(resolve, 3000));
+  const reports = await (await fetch(`/reporting/resources/report.py?op=retrieve_report&timeout=1&reportID=${id}`)).json();
+  assert_unreached(reports.map(r => `${r['csp-report']['blocked-uri']} by ${r['csp-report']['violated-directive']} in ${r['csp-report']['document-uri'].split('/').pop()}`).join(' | '));
+}, 'the reports that came');
+</script>

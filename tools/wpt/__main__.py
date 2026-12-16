@@ -8,10 +8,10 @@ import time
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 
-from tools.wpt.check import check, list_differences, run_tests
+from tools.wpt.check import check, list_differences, run_tests, update_list
 from tools.wpt.chrome import ChromeError, record
 from tools.wpt.copying import copy_tests, write_tests
-from tools.wpt.counts import count_by, count_by_owner, owner_table, table
+from tools.wpt.counts import change_report, count_by, count_by_owner, owner_table, table
 from tools.wpt.differences import (
     DifferencesError,
     dumps_differences,
@@ -50,6 +50,14 @@ def main() -> int:
     _run_arguments(run)
     run.add_argument("--results", type=Path, help="also write each test's result to this file")
 
+    _run_arguments(
+        commands.add_parser(
+            "update",
+            help=f"run the tests in Pages as `run` does, and write what a change of mitto changed into "
+            f"{DIFFERENCES_FILE.name}",
+        )
+    )
+
     write = commands.add_parser("differences", help=f"write {DIFFERENCES_FILE.name} again")
     _run_arguments(write)
     write.add_argument(
@@ -59,6 +67,11 @@ def main() -> int:
         nargs="+",
         metavar="RESULTS",
         help="take the results from these files of earlier runs, such as CI's, rather than running the tests",
+    )
+    write.add_argument(
+        "--line-by-line",
+        action="store_true",
+        help="give each difference a line, also in a test that has one line for all, so that several owners can have them",
     )
 
     record = commands.add_parser(
@@ -105,6 +118,8 @@ def main() -> int:
                 return _copy(args.checkout)
             case "run":
                 return _run(args)
+            case "update":
+                return _update(args)
             case "differences":
                 return _write_differences(args)
             case "record":
@@ -178,6 +193,26 @@ def _run(args: argparse.Namespace) -> int:
     return 0 if outcome else 1
 
 
+def _update(args: argparse.Namespace) -> int:
+    chrome = loads_chrome_results(CHROME_FILE.read_text(encoding="utf-8"))
+    listed = loads_differences(DIFFERENCES_FILE.read_text(encoding="utf-8"))
+    update = update_list(_selected(args.tests, args.milestone), chrome, listed, args.jobs)
+    DIFFERENCES_FILE.write_text(dumps_differences(update.written), encoding="utf-8")
+    print("\n".join(change_report(chrome, listed, update.written, update.changed)))
+    print()
+    if update.agreed_again:
+        print(f"{len(update.agreed_again)} tests agreed with the list when run again: {', '.join(update.agreed_again)}")
+    if update.varying:
+        print(
+            f"{len(update.varying)} tests gave another result each time, and their lines stay as they were: "
+            f"{', '.join(update.varying)}"
+        )
+    if update.unrecorded:
+        print(f"No result of Chrome for {len(update.unrecorded)} tests: {', '.join(update.unrecorded[:20])}")
+    print(f"Wrote {len(update.written):,} differences to {DIFFERENCES_FILE}.")
+    return 0 if update else 1
+
+
 def _write_differences(args: argparse.Namespace) -> int:
     chrome = loads_chrome_results(CHROME_FILE.read_text(encoding="utf-8"))
     listed = loads_differences(DIFFERENCES_FILE.read_text(encoding="utf-8")) if DIFFERENCES_FILE.exists() else []
@@ -191,12 +226,16 @@ def _write_differences(args: argparse.Namespace) -> int:
     else:
         runs = [run_tests(tests, args.jobs)]
     ran = {result.test for run in runs for result in run}
-    written, unrecorded = list_differences(runs, chrome, [d for d in listed if d.test in ran])
+    written, unrecorded = list_differences(
+        runs, chrome, [d for d in listed if d.test in ran], line_by_line=args.line_by_line
+    )
     kept = [difference for difference in listed if difference.test not in ran]
     DIFFERENCES_FILE.write_text(dumps_differences([*kept, *written]), encoding="utf-8")
     print(
         f"Wrote {len(kept) + len(written)} differences to {DIFFERENCES_FILE}, {len(flaky_tests(written))} flaky tests."
     )
+    if args.line_by_line:
+        print("Write the list again without --line-by-line before you commit it.")
     if unrecorded:
         print(
             f"No result of Chrome for {len(unrecorded)} tests, which the list leaves out: {', '.join(unrecorded[:20])}"
@@ -242,11 +281,18 @@ def _move(ticket: str, prefixes: Sequence[str], outcome: str | None) -> int:
     listed = loads_differences(DIFFERENCES_FILE.read_text(encoding="utf-8"))
     try:
         written, moved = move(listed, ticket, prefixes, outcome)
+        # One line cannot say which of its subtests has the outcome.
+        shortened = {d.test for d in listed if d.digest is not None and d.test.startswith(tuple(prefixes) or "")}
     except ValueError as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
     DIFFERENCES_FILE.write_text(dumps_differences(written), encoding="utf-8")
     print(f"Gave {ticket} {_counted(moved, 'difference')} in {DIFFERENCES_FILE}.")
+    if outcome is not None and shortened:
+        print(
+            f"Left {_counted(len(shortened), 'test')} as before, whose one line holds no outcome of a subtest. Write "
+            f"them with --line-by-line first."
+        )
     return 0
 
 
