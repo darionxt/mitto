@@ -244,7 +244,7 @@ The build job of each Host in CI runs it, and the `runtime-asan` and `runtime-ub
 out/runtime/fonts_test mitto/test/fonts/windows_11.json
 ```
 
-It prints how many cases of each kind come out as Chrome's, and the first that do not, or all of them with `--all`. `kKnownGaps` in [`fonts_test.cc`](../native/test/fonts_test.cc) has how many of a kind are known not to, for the widths of text at each scale, for the reasons that [runtime.md](runtime.md#fonts-and-text) gives, and the program fails if it finds more or fewer, or a width that differs in another family or text than those. It needs neither V8 nor a document, and runs in seconds.
+It prints how many cases of each kind come out as Chrome's, and the first that do not, or all of them with `--all`. `kKnownGaps` in [`fonts_test.cc`](../native/test/fonts_test.cc) has how many of a kind are known not to, for the widths of text at each scale, for the reasons that [runtime.md](runtime.md#fonts-and-text) gives, and the program fails if it finds more or fewer, or a width that differs in another family, text or setting than those, or if the file lacks such a kind. It needs neither V8 nor a document, and runs in seconds.
 
 [`tools/fonts/expected.py`](../tools/fonts/expected.py) writes the cases from the folder that `python -m tools.fonts collect` filled on a Windows machine, in the [release routine](releasing.md#the-fonts-numbers). The cases in the repository are those at the scale 1. `--scales` writes those of other scales too, of which a change to how text is measured should try all:
 

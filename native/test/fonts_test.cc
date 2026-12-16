@@ -17,8 +17,10 @@
 #include <stdio.h>
 
 #include <algorithm>
+#include <functional>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -120,19 +122,45 @@ constexpr auto kKnownGaps = base::MakeFixedFlatMap<std::string_view, int>({
     {"joined letters of Times New Roman 700", 218},
 });
 
-// Whether the widths of a text in a family are among those.
+// The kinds of cases that were compared.
+using Kinds = std::set<std::string, std::less<>>;
+
+// The texts of the cases that are named here.
+constexpr size_t kAscii = 6;
+constexpr size_t kJapanese = 7;
+constexpr size_t kArabic = 9;
+constexpr size_t kDevanagari = 12;
+
+// Whether widths of a text in a family are among the known gaps.
 bool MayDiffer(std::string_view family, size_t text) {
-  constexpr size_t kAscii = 6, kJapanese = 7, kArabic = 9, kDevanagari = 12;
-  if (family == "Segoe Script") {
-    return text < 5 || text == kAscii || text == kDevanagari;
-  }
-  if (family == "Segoe UI Variable Small") {
-    return text == 2 || text == 3 || text == kDevanagari;
-  }
-  return text == kDevanagari || (family == "Gabriola" && text == kAscii) ||
+  return text == kDevanagari ||
+         (family == "Segoe Script" && (text < 5 || text == kAscii)) ||
+         (family == "Gabriola" && text == kAscii) ||
          (family == "Mongolian Baiti" && text == kJapanese) ||
          ((family == "Calibri" || family == "Calibri Light") &&
           text == kArabic);
+}
+
+// Whether they are with a property's setting, at a size.
+bool MayDifferWith(std::string_view property,
+                   double size,
+                   std::string_view family,
+                   size_t text) {
+  if (family == "Segoe UI Variable Small" && (text == 2 || text == 3)) {
+    return property != "font-kerning" &&
+           (size == 72 || (property == "word-spacing" && text == 3));
+  }
+  if (text != kDevanagari) {
+    if (family == "Segoe Script" || family == "Gabriola") {
+      // The others turn off the rules that the numbers lack.
+      return MayDiffer(family, text) &&
+             (property == "word-spacing" || property == "font-kerning");
+    }
+    if (text == kArabic && property == "font-kerning") {
+      return false;
+    }
+  }
+  return MayDiffer(family, text);
 }
 
 class Results {
@@ -262,7 +290,9 @@ std::string PostScriptNameOf(const SimpleFontData& font) {
   return std::string(face.table().Text(face.numbers().postscript));
 }
 
-bool CheckWidths(FontCache& cache, const base::DictValue& root) {
+bool CheckWidths(FontCache& cache,
+                 const base::DictValue& root,
+                 Kinds& compared) {
   const base::ListValue& families = *root.FindList("families");
   const base::ListValue& texts = *root.FindList("texts");
   const base::ListValue& cases = *root.FindList("cases");
@@ -272,6 +302,7 @@ bool CheckWidths(FontCache& cache, const base::DictValue& root) {
     const std::u16string text = base::UTF8ToUTF16(texts[i].GetString());
     const std::string kind =
         base::StrCat({"widths of text ", base::NumberToString(i)});
+    compared.insert(kind);
     std::map<double, Results> by_scale;
     for (size_t j = 0; j < families.size(); ++j) {
       for (size_t k = 0; k < cases.size(); ++k) {
@@ -337,7 +368,9 @@ void SetProperty(std::string_view name,
 }
 
 // Text with spacing, and with its kerning or its ligatures off.
-bool CheckSettings(FontCache& cache, const base::DictValue& root) {
+bool CheckSettings(FontCache& cache,
+                   const base::DictValue& root,
+                   Kinds& compared) {
   const base::ListValue& families = *root.FindList("families");
   const base::ListValue& texts = *root.FindList("texts");
   const base::ListValue& widths = *root.FindList("widths");
@@ -347,13 +380,15 @@ bool CheckSettings(FontCache& cache, const base::DictValue& root) {
     const base::ListValue& each = cases[i].GetList();
     const std::string& property = each[0].GetString();
     const std::string& value = each[1].GetString();
-    Results results(
+    const double size = each[2].GetDouble();
+    const std::string kind =
         base::StrCat({"widths with ", property, ": ", value, " at ",
-                      base::NumberToString(each[2].GetDouble()), " px"}));
+                      base::NumberToString(size), " px"});
+    compared.insert(kind);
+    Results results(kind);
     for (size_t j = 0; j < families.size(); ++j) {
-      FontDescription description =
-          Describe(families[j], each[2].GetDouble(), kNormalWeightValue,
-                   base::Value("normal"));
+      FontDescription description = Describe(
+          families[j], size, kNormalWeightValue, base::Value("normal"));
       SetProperty(property, value, description);
       const Font font(cache, description);
       for (size_t k = 0; k < texts.size(); ++k) {
@@ -367,7 +402,7 @@ bool CheckSettings(FontCache& cache, const base::DictValue& root) {
                                     base::NumberToString(k)}),
                       widths[j].GetList()[k].GetList()[i].GetDouble(),
                       result.SnappedWidth() * 64.0,
-                      MayDiffer(NameOf(families[j]), k));
+                      MayDifferWith(property, size, NameOf(families[j]), k));
       }
     }
     passed &= results.Report();
@@ -376,7 +411,9 @@ bool CheckSettings(FontCache& cache, const base::DictValue& root) {
 }
 
 // Arabic's letters as they join, in each face that has them.
-bool CheckJoined(FontCache& cache, const base::DictValue& root) {
+bool CheckJoined(FontCache& cache,
+                 const base::DictValue& root,
+                 Kinds& compared) {
   const base::ListValue& texts = *root.FindList("texts");
   bool passed = true;
   for (const base::Value& face : *root.FindList("faces")) {
@@ -384,8 +421,11 @@ bool CheckJoined(FontCache& cache, const base::DictValue& root) {
     const Font font(cache, Describe(each[0], *root.FindDouble("size"),
                                     each[1].GetDouble(), each[2]));
     const base::ListValue& widths = each[3].GetList();
-    Results results(base::StrCat({"joined letters of ", NameOf(each[0]), " ",
-                                  base::NumberToString(each[1].GetDouble())}));
+    const std::string kind =
+        base::StrCat({"joined letters of ", NameOf(each[0]), " ",
+                      base::NumberToString(each[1].GetDouble())});
+    compared.insert(kind);
+    Results results(kind);
     for (size_t i = 0; i < texts.size(); ++i) {
       if (widths[i].is_none()) {
         continue;
@@ -887,9 +927,17 @@ bool Run(const base::FilePath& path) {
     return false;
   }
   FontCache cache(FontTable::Windows11(), {"en-US", "en"});
-  bool passed = CheckWidths(cache, *root->FindDict("widths"));
-  passed &= CheckSettings(cache, *root->FindDict("settings"));
-  passed &= CheckJoined(cache, *root->FindDict("joined"));
+  Kinds compared;
+  bool passed = CheckWidths(cache, *root->FindDict("widths"), compared);
+  passed &= CheckSettings(cache, *root->FindDict("settings"), compared);
+  passed &= CheckJoined(cache, *root->FindDict("joined"), compared);
+  for (const auto& [kind, count] : kKnownGaps) {
+    if (!compared.contains(kind)) {
+      fprintf(stderr, "%s: no such case, and %d are known to differ\n",
+              std::string(kind).c_str(), count);
+      passed = false;
+    }
+  }
   passed &= CheckSegments();
   passed &= CheckShapes(cache, *root->FindDict("widths"));
   passed &= CheckEdges(cache);
