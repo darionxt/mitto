@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any
 
 from mitto._machine import windows_time_zones
+from tools.capture.input_page import INPUT_DIRECTORY
 from tools.capture.normal_form import HINTS_FROM_THE_MACHINE, MACHINE_PLACEHOLDER
 from tools.capture.probe import FONTS_CHECK, TEXT, RecordValue, windows_families
 from tools.capture.script_normal_form import (
@@ -415,7 +416,10 @@ def check_directory(directory: Path) -> tuple[int, list[HintCount]]:
     Returns:
         How many raw recordings there are, and the count of each hint over all of them.
     """
-    paths = [path for path in sorted(directory.rglob(_RAW_RECORDINGS)) if not _is_script_record(directory, path)]
+    others = {SCRIPT_DIRECTORY, INPUT_DIRECTORY}
+    paths = [
+        path for path in sorted(directory.rglob(_RAW_RECORDINGS)) if path.relative_to(directory).parts[0] not in others
+    ]
     values = (value for path in paths for value in hidden_values(json.loads(path.read_text(encoding="utf-8"))))
     return len(paths), count_forms(values)
 
@@ -459,23 +463,28 @@ def count_script_forms(
 
 def other_fonts(record: Mapping[str, Any]) -> list[str] | None:
     """Return the names of the fonts that document.fonts.check() said the machine has and Windows 11 doesn't have of its
-    own, or None for a record without its answers, such as a worker's.
+    own, or None for a record without its answers, such as a worker's or one where it threw.
 
     A program or a language's fonts feature brings them, and then changes the widths of text too (docs/runtime.md, "The
     probe"). A font can also have one of the names that Windows 11 gives a family of its own for, as Office's Arial
     Narrow has, and then text in that name is not as wide as in the family.
     """
     values = record.get("values", {})
-    answers = [value["value"] for key, value in values.items() if key.startswith(FONTS_CHECK)]
-    if not answers:
+    answers = next((value.get("value") for key, value in values.items() if key.startswith(FONTS_CHECK)), None)
+    if answers is None:
         return None
 
     def widths(family: str) -> object:
-        return values.get(f"{TEXT}the widths in device pixels in {json.dumps(family)}")
+        return values.get(f"{TEXT}the widths in device pixels in {json.dumps(family)}", {}).get("value")
 
-    same = {name for name, family in WINDOWS_OTHER_NAMES.items() if widths(name) == widths(family)}
+    same = {name for name, family in WINDOWS_OTHER_NAMES.items() if widths(name) == widths(family) is not None}
     own = {*windows_families(), *same}
-    return [name for name, (_, has_font) in answers[0].items() if has_font and name not in own]
+    return [name for name, (_, has_font) in answers.items() if has_font and name not in own]
+
+
+def _fonts_check_threw(record: Mapping[str, Any]) -> bool:
+    values = record.get("values", {})
+    return any("throws" in value for key, value in values.items() if key.startswith(FONTS_CHECK))
 
 
 @dataclass(frozen=True, slots=True)
@@ -492,6 +501,7 @@ class ScriptRecordCheck:
             of those were not the case's own.
         other_fonts: How many fonts the machine has that Windows 11 doesn't have of its own, or None for a record that
             doesn't say.
+        fonts_check_threw: Whether it doesn't say because document.fonts.check() threw.
     """
 
     raw_name: str
@@ -501,6 +511,7 @@ class ScriptRecordCheck:
     shown: list[str]
     own: list[PlaceCount]
     other_fonts: int | None
+    fonts_check_threw: bool
 
     @property
     def values(self) -> int:
@@ -510,7 +521,8 @@ class ScriptRecordCheck:
     def passed(self) -> bool:
         has_misfits = any(count.misfits for count in (*self.counts, *self.own))
         has_form = self.sought is not None and not self.shown
-        return self.values > 0 and not has_misfits and has_form and not self.other_fonts
+        has_own_fonts = not self.other_fonts and not self.fonts_check_threw
+        return self.values > 0 and not has_misfits and has_form and has_own_fonts
 
 
 def check_script_records(directory: Path) -> list[ScriptRecordCheck]:
@@ -543,6 +555,7 @@ def check_script_records(directory: Path) -> list[ScriptRecordCheck]:
                 shown,
                 _count_own(raw, run.own_values),
                 None if fonts is None else len(fonts),
+                _fonts_check_threw(raw),
             )
         )
     return checks
@@ -606,7 +619,9 @@ def _check_and_print(directory: Path) -> bool:
             print(f"    FAIL  a value of the machine shows in {check.form_name}, at {', '.join(check.shown)}")
         else:
             print(f"    pass  none of {check.sought} values of the machine shows in {check.form_name}")
-        if check.other_fonts:
+        if check.fonts_check_threw:
+            print("    FAIL  document.fonts.check() threw, so nothing says which fonts the machine has")
+        elif check.other_fonts:
             print(f"    FAIL  document.fonts.check() found {check.other_fonts} fonts that are not Windows 11's own")
         elif check.other_fonts is not None:
             print("    pass  document.fonts.check() found only Windows 11's own fonts")

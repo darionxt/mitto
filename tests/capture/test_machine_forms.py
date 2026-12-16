@@ -7,6 +7,7 @@ import pytest
 
 from tests.capture import samples
 from tests.capture.test_script_normal_form import record_of
+from tools.capture.input_page import INPUT_DIRECTORY
 from tools.capture.machine_forms import (
     FORMS,
     SCRIPT_FORMS,
@@ -465,6 +466,47 @@ def test_a_font_of_a_name_that_windows_gives_another_family_for_is_not_its_own(
 
     assert main([str(tmp_path)]) == 1
     assert "    FAIL  document.fonts.check() found 1 fonts that are not Windows" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("outcome", [None, {"throws": "TypeError: no"}])
+def test_a_name_without_widths_is_not_one_that_windows_gives_another_family_for(
+    outcome: dict[str, RecordValue] | None,
+) -> None:
+    answers: dict[str, RecordValue] = {"value": {"Arial": [True, True], "Helvetica": [True, True]}}
+    values: dict[str, RecordValue] = {f"{FONTS_CHECK}of each name": answers}
+    if outcome:
+        values |= {f'{TEXT}the widths in device pixels in "{name}"': outcome for name in ("Arial", "Helvetica")}
+
+    assert other_fonts({"values": values}) == ["Helvetica"]
+
+
+def test_a_check_of_the_fonts_that_threw_fails_and_the_next_directory_is_checked(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    record = record_of(windows_values())
+    values = record["values"]
+    assert isinstance(values, dict)
+    values[f"{FONTS_CHECK}of each name"] = {"throws": "TypeError: no"}
+    for name in ("a", "b"):
+        write_script(tmp_path / name, windows_values())
+    raw = dumps_script_raw_record(_PAGE_URL, ["127.0.0.1"], record)
+    (tmp_path / "a" / SCRIPT_DIRECTORY / "page.raw.json").write_text(raw, encoding="utf-8")
+
+    assert main([str(tmp_path / "a"), str(tmp_path / "b")]) == 1
+
+    printed = capsys.readouterr().out
+    assert "    FAIL  document.fonts.check() threw" in printed
+    assert f"{tmp_path / 'b'}: pass" in printed
+
+
+def test_the_raw_records_of_input_are_no_raw_recordings_of_the_wire(tmp_path: Path) -> None:
+    write_raw(tmp_path / "http1.raw.json", "rtt: 100")
+    (tmp_path / INPUT_DIRECTORY).mkdir()
+    (tmp_path / INPUT_DIRECTORY / "click.raw.json").write_text('{"case": "click"}', encoding="utf-8")
+
+    recordings, _ = check_directory(tmp_path)
+
+    assert recordings == 1
 
 
 def test_a_record_that_says_nothing_of_fonts_is_not_held_to_them(

@@ -31,6 +31,7 @@ class _Windows:
         focus: Whether a window of the driver gets the focus.
         refuses: The windows that keep the layout they have when they are asked to take another.
         stuck: The windows that keep the US layout once they have it, even when the session no longer does.
+        closes: The windows that close when they are asked to take a layout.
         unloads: Whether Windows unloads a layout when it is asked to.
     """
 
@@ -42,6 +43,7 @@ class _Windows:
         self.focus = True
         self.refuses: set[int] = set()
         self.stuck: set[int] = set()
+        self.closes: set[int] = set()
         self.unloads = True
         self.now = 0.0
         self.user32 = MagicMock()
@@ -99,10 +101,11 @@ class _Windows:
         return count
 
     def get_window_thread_process_id(self, window: int, _: object) -> int:
-        return window
+        return window if window in self.layouts else 0
 
     def get_keyboard_layout(self, thread: int) -> int:
-        return self.layouts[thread]
+        # Windows takes 0 for the thread that asks, which is the driver's.
+        return self.layouts[thread] if thread else _US
 
     def get_keyboard_layout_list(self, _: int, handles: Any) -> int:
         handles[: len(self.session)] = self.session
@@ -126,7 +129,9 @@ class _Windows:
         return True
 
     def post_message_w(self, window: int, _: int, __: int, layout: int) -> None:
-        if window not in self.refuses:
+        if window in self.closes:
+            del self.layouts[window]
+        elif window not in self.refuses:
             self._take(layout, window)
 
     def system_parameters_info_w(self, _: int, __: int, value: Any, ___: int) -> bool:
@@ -199,6 +204,32 @@ def test_a_desktop_that_had_the_us_layout_keeps_it(desktop_on: Callable[[_Window
     assert windows.session == [_US, _GERMAN]
 
 
+def test_a_window_that_loses_its_layout_on_a_desktop_that_had_the_us_one_is_an_error(
+    desktop_on: Callable[[_Windows], Any],
+) -> None:
+    windows = _Windows(_US, _GERMAN)
+    windows.layouts = {_FRONT: _US, _TASKBAR: _GERMAN}
+    windows.refuses = {_TASKBAR}
+    desktop = desktop_on(windows)
+    desktop.load_us_layout()
+
+    with pytest.raises(OSError, match=r"^1 of the desktop's windows did not take"):
+        desktop.unload_us_layout()
+
+
+def test_nothing_is_given_back_if_nothing_was_loaded(desktop_on: Callable[[_Windows], Any]) -> None:
+    windows = _Windows(_GERMAN)
+    windows.layouts[_FRONT] = _US
+    desktop = desktop_on(windows)
+    with pytest.raises(RuntimeError):
+        desktop.load_us_layout()
+
+    desktop.unload_us_layout()
+
+    windows.user32.CreateWindowExW.assert_not_called()
+    windows.user32.PostMessageW.assert_not_called()
+
+
 def test_windows_with_a_layout_each_keep_theirs(desktop_on: Callable[[_Windows], Any]) -> None:
     windows = _Windows(_GERMAN)
     windows.each_its_own = True
@@ -258,6 +289,17 @@ def test_a_window_that_takes_no_layout_when_asked_gets_its_earlier_one_with_the_
     desktop.unload_us_layout()
 
     assert windows.layouts == {_FRONT: _GERMAN, _TASKBAR: _GERMAN}
+
+
+def test_a_window_that_closes_meanwhile_has_no_layout_to_take(desktop_on: Callable[[_Windows], Any]) -> None:
+    windows = _Windows(_GERMAN)
+    windows.stuck = windows.closes = {_TASKBAR}
+    desktop = desktop_on(windows)
+
+    desktop.load_us_layout()
+    desktop.unload_us_layout()
+
+    assert windows.layouts == {_FRONT: _GERMAN}
 
 
 @pytest.mark.parametrize("window", [_FRONT, _TASKBAR])

@@ -81,8 +81,8 @@ def _machines(args: argparse.Namespace) -> int:
 def _drop(args: argparse.Namespace) -> int:
     dropped = drop_oldest(args.root)
     print(
-        f"Dropped Chrome {dropped.release}: its Persona, its Baselines, {dropped.gaps} known gaps of the wire"
-        f" and {dropped.script_gaps} of the Script Fingerprint."
+        f"Dropped Chrome {dropped.release}: its Persona, its Baselines, {dropped.gaps} known gaps of the wire,"
+        f" {dropped.script_gaps} of the Script Fingerprint and {dropped.input_gaps} of input."
     )
     print("Wrote the line of README.md that names the Supported Window.")
     if dropped.still_named:
