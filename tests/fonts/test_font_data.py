@@ -497,6 +497,15 @@ def test_chromes_width_of_an_emoji_comes_before_the_fonts_own() -> None:
     assert lookup.ligatures[0] == (sequence, 1400, 0x110001)
 
 
+def test_an_emojis_glyph_is_no_characters() -> None:
+    own = make_font_data.Substitutions(
+        {"DFLT": {"ccmp": [0]}}, [make_font_data.Lookup(ligatures=[([0x1F468, 0x1F469], 1200, 0x1F46B)])]
+    )
+    (lookup,) = make_font_data.with_emoji(own, [("1F468 200D 1F469", 1400)]).lookups
+
+    assert lookup.ligatures[0] == ([0x1F468, 0x200D, 0x1F469], 1400, 0x110000)
+
+
 def test_arabic_takes_its_joined_forms_from_unicode() -> None:
     own = make_font_data.Substitutions(
         {"arab": {"ccmp": [0], "rlig": [0]}, "latn": {"ccmp": [0]}}, [make_font_data.Lookup()]

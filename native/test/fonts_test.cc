@@ -103,8 +103,37 @@ constexpr auto kKnownGaps = base::MakeFixedFlatMap<std::string_view, int>({
     {"widths with text-rendering: optimizeSpeed at 16 px", 138},
     {"widths with text-rendering: optimizeSpeed at 72 px", 140},
     // Letters without a joined form among Unicode's characters, but for 72.
-    {"joined letters", 3757},
+    {"joined letters of Arial 400", 220},
+    {"joined letters of Arial 700", 215},
+    {"joined letters of Calibri 400", 339},
+    {"joined letters of Calibri 700", 339},
+    {"joined letters of Calibri Light 300", 339},
+    {"joined letters of Microsoft Sans Serif 400", 174},
+    {"joined letters of Segoe UI 400", 181},
+    {"joined letters of Segoe UI 700", 181},
+    {"joined letters of Segoe UI Light 300", 281},
+    {"joined letters of Segoe UI Semilight 350", 223},
+    {"joined letters of Segoe UI Semibold 600", 180},
+    {"joined letters of Tahoma 400", 323},
+    {"joined letters of Tahoma 700", 321},
+    {"joined letters of Times New Roman 400", 223},
+    {"joined letters of Times New Roman 700", 218},
 });
+
+// Whether the widths of a text in a family are among those.
+bool MayDiffer(std::string_view family, size_t text) {
+  constexpr size_t kAscii = 6, kJapanese = 7, kArabic = 9, kDevanagari = 12;
+  if (family == "Segoe Script") {
+    return text < 5 || text == kAscii || text == kDevanagari;
+  }
+  if (family == "Segoe UI Variable Small") {
+    return text == 2 || text == 3 || text == kDevanagari;
+  }
+  return text == kDevanagari || (family == "Gabriola" && text == kAscii) ||
+         (family == "Mongolian Baiti" && text == kJapanese) ||
+         ((family == "Calibri" || family == "Calibri Light") &&
+          text == kArabic);
+}
 
 class Results {
  public:
@@ -112,14 +141,19 @@ class Results {
   explicit Results(std::string_view kind, std::string_view where = "")
       : kind_(kind), name_(base::StrCat({kind, where})) {}
 
-  // Counts a case, and says what differs if `expected` is not `got`.
+  // Counts a case, and says what differs if `expected` is not `got`. Only a
+  // case that `may_differ` is one of `kKnownGaps`.
   template <typename T>
-  void Check(std::string_view name, const T& expected, const T& got) {
+  void Check(std::string_view name,
+             const T& expected,
+             const T& got,
+             bool may_differ = false) {
     ++cases_;
     if (expected == got) {
       return;
     }
-    if (++failures_ <= kPrinted || prints_all_) {
+    const bool is_surprise = !may_differ && ++surprises_ <= kPrinted;
+    if (++failures_ <= kPrinted || is_surprise || prints_all_) {
       fprintf(stderr, "%s of %s: expected %s, got %s\n", name_.c_str(),
               std::string(name).c_str(), ToString(expected).c_str(),
               ToString(got).c_str());
@@ -136,7 +170,11 @@ class Results {
       fprintf(stderr, "%s: %d differ, and %d are known to\n", name_.c_str(),
               failures_, expected);
     }
-    return cases_ && failures_ == expected;
+    if (expected && surprises_) {
+      fprintf(stderr, "%s: %d of them are none of those\n", name_.c_str(),
+              surprises_);
+    }
+    return cases_ && failures_ == expected && surprises_ == 0;
   }
 
  private:
@@ -151,6 +189,8 @@ class Results {
       base::CommandLine::ForCurrentProcess()->HasSwitch(kPrintAll);
   int cases_ = 0;
   int failures_ = 0;
+  // Of the failures, those that are not known.
+  int surprises_ = 0;
 };
 
 // What `font-style` asks for, such as "oblique 20deg".
@@ -256,7 +296,8 @@ bool CheckWidths(FontCache& cache, const base::DictValue& root) {
                       Font(cache, description)
                               .Shape(text, DirectionOf(text))
                               .SnappedWidth() *
-                          64.0);
+                          64.0,
+                      MayDiffer(NameOf(families[j]), i));
       }
     }
     for (const auto& [scale, results] : by_scale) {
@@ -325,7 +366,8 @@ bool CheckSettings(FontCache& cache, const base::DictValue& root) {
         results.Check(base::StrCat({NameOf(families[j]), ", text ",
                                     base::NumberToString(k)}),
                       widths[j].GetList()[k].GetList()[i].GetDouble(),
-                      result.SnappedWidth() * 64.0);
+                      result.SnappedWidth() * 64.0,
+                      MayDiffer(NameOf(families[j]), k));
       }
     }
     passed &= results.Report();
@@ -335,28 +377,29 @@ bool CheckSettings(FontCache& cache, const base::DictValue& root) {
 
 // Arabic's letters as they join, in each face that has them.
 bool CheckJoined(FontCache& cache, const base::DictValue& root) {
-  Results results("joined letters");
   const base::ListValue& texts = *root.FindList("texts");
+  bool passed = true;
   for (const base::Value& face : *root.FindList("faces")) {
     const base::ListValue& each = face.GetList();
     const Font font(cache, Describe(each[0], *root.FindDouble("size"),
                                     each[1].GetDouble(), each[2]));
     const base::ListValue& widths = each[3].GetList();
+    Results results(base::StrCat({"joined letters of ", NameOf(each[0]), " ",
+                                  base::NumberToString(each[1].GetDouble())}));
     for (size_t i = 0; i < texts.size(); ++i) {
       if (widths[i].is_none()) {
         continue;
       }
       const std::string& text = texts[i].GetString();
-      results.Check(
-          base::StrCat({NameOf(each[0]), " ",
-                        base::NumberToString(each[1].GetDouble()), ", ", text}),
-          widths[i].GetDouble(),
-          static_cast<double>(
-              font.Shape(base::UTF8ToUTF16(text), TextDirection::kRtl)
-                  .SnappedWidth()));
+      results.Check(text, widths[i].GetDouble(),
+                    static_cast<double>(
+                        font.Shape(base::UTF8ToUTF16(text), TextDirection::kRtl)
+                            .SnappedWidth()),
+                    /*may_differ=*/true);
     }
+    passed &= results.Report();
   }
-  return results.Report();
+  return passed;
 }
 
 // What a line holds above and below its baseline.

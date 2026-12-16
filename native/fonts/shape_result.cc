@@ -300,7 +300,8 @@ uint32_t ShapeResult::PreviousSafeToBreakOffset(const ShapedRun& run,
       return glyph->character_index;
     }
   }
-  // Next safe break is at the start of the run.
+  // Next safe break is at the start of the run, as in Blink, though trimmed
+  // punctuation there may go by the run before it.
   return 0;
 }
 

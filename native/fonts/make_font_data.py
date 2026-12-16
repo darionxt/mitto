@@ -180,7 +180,8 @@ def with_emoji(own: Substitutions, sequences: Iterable[tuple[str, int]]) -> Subs
     (lookup,) = own.lookups or (Lookup(),)
     rows = [([int(part, 16) for part in text.split()], advance) for text, advance in sequences]
     advances = sorted({advance for _, advance in rows})
-    number = 1 + max((glyph for *_, glyph in lookup.ligatures), default=FIRST_DRAWN - 1)
+    # The font's own may all draw a character's glyph.
+    number = 1 + max((FIRST_DRAWN - 1, *(glyph for *_, glyph in lookup.ligatures)))
     # The first of two ligatures of the same characters holds, so Chrome's widths come before the face's own.
     ligatures = [
         *(
