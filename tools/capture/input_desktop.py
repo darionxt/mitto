@@ -164,6 +164,23 @@ if sys.platform == "win32":
         thread = _user32.GetWindowThreadProcessId(window, None)
         return (_user32.GetKeyboardLayout(thread) or 0) & 0xFFFFFFFF
 
+    def _visible_windows() -> list[int]:
+        """The visible top-level windows of the desktop, from the one in front to the one behind all others."""
+        found: list[int] = []
+
+        def callback(window: int, _: int) -> bool:
+            if _user32.IsWindowVisible(window):
+                found.append(window)
+            return True
+
+        _user32.EnumWindows(_WindowsCallback(callback), 0)
+        return found
+
+    def _class_of(window: int) -> str:
+        name = ctypes.create_unicode_buffer(256)
+        _user32.GetClassNameW(window, name, 256)
+        return name.value
+
     def _dispatch() -> None:
         """Handle the messages of this thread's windows, which no loop of its own does."""
         message = wintypes.MSG()
@@ -258,6 +275,7 @@ if sys.platform == "win32":
             self._us_layout = 0
             self._loaded = 0
             self._earlier_layout = 0
+            self._earlier_layouts: dict[int, int] = {}
 
         def __enter__(self) -> Self:
             _user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(_PER_MONITOR_AWARE_V2))
@@ -312,9 +330,7 @@ if sys.platform == "win32":
                 if owner.value == process_id and _user32.IsWindowVisible(window):
                     title = ctypes.create_unicode_buffer(512)
                     _user32.GetWindowTextW(window, title, 512)
-                    name = ctypes.create_unicode_buffer(256)
-                    _user32.GetClassNameW(window, name, 256)
-                    found.append((window, title.value, name.value))
+                    found.append((window, title.value, _class_of(window)))
                 return True
 
             _user32.EnumWindows(_WindowsCallback(callback), 0)
@@ -358,18 +374,24 @@ if sys.platform == "win32":
             """Load the US layout, unless the session has it already, and make it the one that windows take.
 
             Since Windows 8, LoadKeyboardLayout loads a layout for every window, and only for a process whose window has
-            the keyboard focus, so this opens one of its own for as long as it takes. The window in front says first
-            which layout to give back, since every window has the US one once it is loaded.
+            the keyboard focus, so this opens one of its own for as long as it takes. The windows say first which
+            layouts to give back, since every one has the US layout once it is loaded.
 
             Raises:
-                RuntimeError: No window is in front, or this one did not get the focus, so nothing was loaded.
+                RuntimeError: No window is in front, the one there has a layout that the session does not have, or this
+                    process's own did not get the focus, so nothing was loaded.
                 OSError: Windows did not load it.
             """
-            had = _US_LAYOUT in self.layouts()
+            session = self.layouts()
+            had = _US_LAYOUT in session
             front = _front_window()
             if not front:
                 raise RuntimeError("no window in front says which layout to give back, so none was loaded")
             self._earlier_layout = _layout_of(front)
+            if self._earlier_layout not in session:
+                # As after a recording that gave the earlier layout back to the session, but not to this window.
+                raise RuntimeError("the window in front has a layout that the session does not, so none was loaded")
+            self._earlier_layouts = {window: _layout_of(window) for window in _visible_windows()}
             with _own_window() as (window, focused):
                 if not focused:
                     raise RuntimeError(
@@ -402,15 +424,16 @@ if sys.platform == "win32":
             return f"layout {_layout_of(window):08x}, input method {method}"
 
         def unload_us_layout(self) -> None:
-            """Give the windows back their earlier layout, if that was not the US one already, and unload the US layout if
-            this process loaded it.
+            """Give the windows back their earlier layouts, if the one in front had not the US one already, unload the US
+            layout if this process loaded it, and check that every visible window has its earlier layout.
 
             Chrome's window is closed by now. A window of this process takes the earlier layout for the others, as one
-            took the US layout for them. If the user has each window keep a layout of its own, the others never left
-            theirs, and a window in front that has the US layout has it by the user's choice.
+            took the US layout for them, and those that still have another are asked one by one. That comes before the
+            unloading, since a window can keep a layout that the session no longer has. If the user has each window keep
+            a layout of its own, the others never left theirs.
 
             Raises:
-                OSError: Windows did not unload it, or the window in front did not take its earlier layout back.
+                OSError: Windows did not unload it, or a window did not take its earlier layout back.
             """
             shared = not _system_parameter(_SPI_GETTHREADLOCALINPUTSETTINGS)
             switched = shared and self._earlier_layout not in (0, _US_LAYOUT)
@@ -418,12 +441,22 @@ if sys.platform == "win32":
                 with _own_window() as (window, _):
                     _switch(window, self._earlier_layout, 1.0)
                     logging.info("With the earlier layout: %s", self.typing_state(window))
+                self._give_back()
             if self._loaded and not _user32.UnloadKeyboardLayout(self._loaded):
                 raise ctypes.WinError(ctypes.get_last_error())
             self._loaded = self._us_layout = 0
-            if switched:
-                front = _front_window()
-                if not front or (
-                    _layout_of(front) != self._earlier_layout and not _switch(front, self._earlier_layout, 0.5)
-                ):
-                    raise OSError("the window in front did not take its earlier layout back")
+            if switched and (kept := self._give_back()):
+                raise OSError(f"{kept} of the desktop's windows did not take the earlier layout back")
+
+        def _give_back(self) -> int:
+            """Ask each visible window that has another layout than before the US one to take its earlier one, or the
+            one that the window in front had if it is new, and return how many did not."""
+            kept = 0
+            for window in _visible_windows():
+                earlier = self._earlier_layouts.get(window, self._earlier_layout)
+                # One whose thread has gone has no layout.
+                if (layout := _layout_of(window)) in (0, earlier) or _switch(window, earlier, 0.5):
+                    continue
+                kept += 1
+                logging.info("%s has layout %08x, not %08x", _class_of(window), layout, earlier)
+            return kept

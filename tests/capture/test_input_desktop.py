@@ -16,27 +16,30 @@ from tools.capture import input_desktop
 _US = 0x04090409
 _GERMAN = 0x04070407
 _FRONT = 7
+_TASKBAR = 8
 _OWN = 9
 
 
 class _Windows:
-    """A desktop with a window in front that has the German layout, as the module's user32 sees it.
+    """A desktop with a window in front and a taskbar that have the German layout, as the module's user32 sees it.
 
     Attributes:
         session: The layouts that the session has loaded.
         layouts: The layout of each window. One holds for all of them, unless each_its_own.
         front: The window in front, or None.
         focus: Whether a window of the driver gets the focus.
-        keeps: The windows that keep the layout they have when they are asked to take another.
+        refuses: The windows that keep the layout they have when they are asked to take another.
+        stuck: The windows that keep the US layout once they have it, even when the session no longer does.
     """
 
     def __init__(self, *session: int) -> None:
         self.session = list(session)
-        self.layouts = {_FRONT: _GERMAN}
+        self.layouts = {_FRONT: _GERMAN, _TASKBAR: _GERMAN}
         self.each_its_own = False
         self.front: int | None = _FRONT
         self.focus = True
-        self.keeps: set[int] = set()
+        self.refuses: set[int] = set()
+        self.stuck: set[int] = set()
         self.now = 0.0
         self.user32 = MagicMock()
         for function in (
@@ -45,6 +48,7 @@ class _Windows:
             self.set_foreground_window,
             self.create_window_ex_w,
             self.destroy_window,
+            self.enum_windows,
             self.peek_message_w,
             self.send_input,
             self.get_window_thread_process_id,
@@ -60,7 +64,8 @@ class _Windows:
 
     def _take(self, layout: int, window: int) -> None:
         for other in [window] if self.each_its_own else list(self.layouts):
-            self.layouts[other] = layout
+            if other not in self.stuck or self.layouts[other] != _US:
+                self.layouts[other] = layout
 
     def get_foreground_window(self) -> int | None:
         return self.front
@@ -79,6 +84,10 @@ class _Windows:
     def destroy_window(self, window: int) -> None:
         del self.layouts[window]
         self.front = _FRONT
+
+    def enum_windows(self, callback: Callable[[int, int], bool], _: int) -> None:
+        for window in list(self.layouts):
+            callback(window, 0)
 
     def peek_message_w(self, *_: object) -> int:
         return 0
@@ -107,12 +116,12 @@ class _Windows:
         self.session.remove(layout)
         # A window whose layout goes takes another one that the session has, which need not be its earlier one.
         for window, current in self.layouts.items():
-            if current == layout:
+            if current == layout and window not in self.stuck:
                 self.layouts[window] = self.session[0]
         return True
 
     def post_message_w(self, window: int, _: int, __: int, layout: int) -> None:
-        if window not in self.keeps:
+        if window not in self.refuses:
             self._take(layout, window)
 
     def system_parameters_info_w(self, _: int, __: int, value: Any, ___: int) -> bool:
@@ -163,20 +172,20 @@ def test_every_window_has_the_us_layout_while_it_is_loaded_and_the_earlier_one_a
     assert desktop.use_us_layout(_FRONT)
     desktop.unload_us_layout()
 
-    assert windows.layouts == {_FRONT: _GERMAN}
+    assert windows.layouts == {_FRONT: _GERMAN, _TASKBAR: _GERMAN}
     assert windows.session == list(session)
     assert not desktop.use_us_layout(_FRONT)
 
 
 def test_a_desktop_that_had_the_us_layout_keeps_it(desktop_on: Callable[[_Windows], Any]) -> None:
     windows = _Windows(_US, _GERMAN)
-    windows.layouts[_FRONT] = _US
+    windows.layouts = {_FRONT: _US, _TASKBAR: _US}
     desktop = desktop_on(windows)
 
     desktop.load_us_layout()
     desktop.unload_us_layout()
 
-    assert windows.layouts == {_FRONT: _US}
+    assert windows.layouts == {_FRONT: _US, _TASKBAR: _US}
     assert windows.session == [_US, _GERMAN]
 
 
@@ -186,10 +195,10 @@ def test_windows_with_a_layout_each_keep_theirs(desktop_on: Callable[[_Windows],
     desktop = desktop_on(windows)
 
     desktop.load_us_layout()
-    assert windows.layouts == {_FRONT: _GERMAN}
+    assert windows.layouts == {_FRONT: _GERMAN, _TASKBAR: _GERMAN}
     desktop.unload_us_layout()
 
-    assert windows.layouts == {_FRONT: _GERMAN}
+    assert windows.layouts == {_FRONT: _GERMAN, _TASKBAR: _GERMAN}
     assert windows.session == [_GERMAN]
 
 
@@ -201,7 +210,7 @@ def test_nothing_is_loaded_without_the_focus(desktop_on: Callable[[_Windows], An
         desktop_on(windows).load_us_layout()
 
     windows.user32.LoadKeyboardLayoutW.assert_not_called()
-    assert windows.layouts == {_FRONT: _GERMAN}
+    assert windows.layouts == {_FRONT: _GERMAN, _TASKBAR: _GERMAN}
 
 
 def test_nothing_is_loaded_if_no_window_says_which_layout_to_give_back(
@@ -216,11 +225,37 @@ def test_nothing_is_loaded_if_no_window_says_which_layout_to_give_back(
     windows.user32.LoadKeyboardLayoutW.assert_not_called()
 
 
-def test_a_window_in_front_that_keeps_another_layout_is_an_error(desktop_on: Callable[[_Windows], Any]) -> None:
-    windows = _Windows(_US, _GERMAN)
+def test_nothing_is_loaded_if_the_window_in_front_has_a_layout_that_the_session_does_not(
+    desktop_on: Callable[[_Windows], Any],
+) -> None:
+    windows = _Windows(_GERMAN)
+    windows.layouts[_FRONT] = _US
+
+    with pytest.raises(RuntimeError, match="a layout that the session does not"):
+        desktop_on(windows).load_us_layout()
+
+    windows.user32.LoadKeyboardLayoutW.assert_not_called()
+
+
+def test_a_window_that_refuses_gets_its_earlier_layout_with_the_others(desktop_on: Callable[[_Windows], Any]) -> None:
+    windows = _Windows(_GERMAN)
+    windows.refuses = {_TASKBAR}
+    desktop = desktop_on(windows)
+
+    desktop.load_us_layout()
+    desktop.unload_us_layout()
+
+    assert windows.layouts == {_FRONT: _GERMAN, _TASKBAR: _GERMAN}
+
+
+@pytest.mark.parametrize("window", [_FRONT, _TASKBAR])
+def test_a_window_that_keeps_the_us_layout_is_an_error(desktop_on: Callable[[_Windows], Any], window: int) -> None:
+    windows = _Windows(_GERMAN)
+    windows.stuck = {window}
     desktop = desktop_on(windows)
     desktop.load_us_layout()
-    windows.keeps = {_FRONT, _OWN}
 
-    with pytest.raises(OSError, match="did not take its earlier layout back"):
+    with pytest.raises(OSError, match=r"^1 of the desktop's windows did not take"):
         desktop.unload_us_layout()
+
+    assert windows.session == [_GERMAN]
