@@ -19,17 +19,20 @@
 // the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
 // Boston, MA 02110-1301, USA.
 //
+// Copyright 2023 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // Writes declarations as CSSOM does: the block that `cssText` gives, with the
 // shorthands that its longhands make up, and the value of one shorthand:
 // https://drafts.csswg.org/cssom/#serialize-a-css-declaration-block
 //
-// Blink's StylePropertySerializer, as far as the values of the longhands parse
-// here: a shorthand with one that properties.gni names is written where they
-// all have the same CSS-wide keyword or come from one value with references,
-// and, like `background`, where that one may be `initial` beside others.
+// Blink's StylePropertySerializer, without the shorthands whose feature is off
+// in Chrome, which properties.gni names.
 //
 // Upstream: third_party/blink/renderer/core/css/style_property_serializer.h
 // Upstream: third_party/blink/renderer/core/css/style_property_serializer.cc
+// Upstream: third_party/blink/renderer/core/css/cssom_utils.cc
 
 #ifndef MITTO_CSS_STYLE_PROPERTY_SERIALIZER_H_
 #define MITTO_CSS_STYLE_PROPERTY_SERIALIZER_H_
