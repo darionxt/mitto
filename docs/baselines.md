@@ -539,12 +539,12 @@ So in frames and workers too, an older Persona's `page_features` covers every me
 The [Recording Cases of input](capture.md#recording-cases-of-input) need the desktop of the Windows machine, where `SendInput` reaches Chrome as a mouse and a keyboard do, so they are recorded after a recording session, from its user data directory, which holds its seed. From the repository's root on the Windows machine, with the session's two paths, as the user who is logged in at it:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File tools\baselines\record-input.ps1 -Out recordings\a -UserDataDir $env:USERPROFILE\mitto-chrome\a
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\baselines\record-input.ps1 -Out recordings\a -UserDataDir $env:USERPROFILE\mitto-chrome\a -UsLayout
 ```
 
 For an unpacked Chrome, add `-Chrome` with its `chrome.exe`. [`tools/baselines/record-input.ps1`](../tools/baselines/record-input.ps1) starts [the driver](capture.md#the-driver) in a task on that desktop, `mitto-baselines-input` unless `-TaskName` names another, so it works over SSH too, waits for it, removes the task and prints the driver's log. It takes two to four minutes. Nothing may use the desktop meanwhile: the input goes to the window in front. Every start of Chrome has the flags of `record.ps1`'s starts at a case page, `--lang=en-US` and `--variations-override-country=us` among them, and a window of a fixed place and size, `--window-position=40,40 --window-size=1100,860`. The display's scale and the viewport that the window gives go into each Baseline, and a check's Machine claims them.
 
-For the two typing cases, the driver loads a US layout in its own process, and unloads it after the last case. The script stops with an error if it could not unload it, or if the session's layouts or the user's settings of them are not what they were before: then change nothing, and have whoever looks after the machine check them. It also stops if Windows' settings of the mouse and the keyboard are not Windows' own.
+The two typing cases need a US keyboard layout, and `-UsLayout` is what allows it: without it, the driver leaves them out and changes no layout. Decide it each time with whoever looks after the machine. While the typing is recorded, the whole desktop has the US layout, and not only Chrome's window. After the last case, the driver puts the earlier layout back and unloads the US one, if it loaded it. The script stops with an error if it could not unload it, or if the session's layouts or the user's settings of them are not what they were before: then change nothing, and have whoever looks after the machine check them. It also stops if Windows' settings of the mouse and the keyboard are not Windows' own.
 
 Then, as for the wire:
 

@@ -1,5 +1,5 @@
 """Windows' desktop, as the driver of the Recording Cases of input uses it: SendInput, Chrome's windows, and a US keyboard
-layout that the driver's process loads for the typing cases and unloads after them.
+layout that the driver loads for the typing cases, for the whole desktop, and unloads after them.
 
 Only the coordinates of SendInput are on every system; the rest is Windows'. tools/capture/input_driver.py says what the
 driver does with them.
@@ -183,6 +183,13 @@ if sys.platform == "win32":
                 return False
             time.sleep(0.01)
 
+    def _front_window() -> int:
+        """The window in front, or 0 if none comes to the front within two seconds, as after one that closed."""
+        deadline = time.perf_counter() + 2.0
+        while not (window := _user32.GetForegroundWindow()) and time.perf_counter() < deadline:
+            time.sleep(0.01)
+        return window or 0
+
     def _bring_to_front(window: int) -> bool:
         if _user32.GetForegroundWindow() != window:
             # Alt down and up lets this process move the foreground, and goes to the window in front now.
@@ -352,15 +359,17 @@ if sys.platform == "win32":
 
             Since Windows 8, LoadKeyboardLayout loads a layout for every window, and only for a process whose window has
             the keyboard focus, so this opens one of its own for as long as it takes. The window in front says first
-            which layout to give back.
+            which layout to give back, since every window has the US one once it is loaded.
 
             Raises:
-                RuntimeError: The window did not get the focus, so nothing was loaded.
+                RuntimeError: No window is in front, or this one did not get the focus, so nothing was loaded.
                 OSError: Windows did not load it.
             """
             had = _US_LAYOUT in self.layouts()
-            front = _user32.GetForegroundWindow()
-            self._earlier_layout = _layout_of(front) if front else 0
+            front = _front_window()
+            if not front:
+                raise RuntimeError("no window in front says which layout to give back, so none was loaded")
+            self._earlier_layout = _layout_of(front)
             with _own_window() as (window, focused):
                 if not focused:
                     raise RuntimeError(
@@ -401,7 +410,7 @@ if sys.platform == "win32":
             theirs, and a window in front that has the US layout has it by the user's choice.
 
             Raises:
-                OSError: Windows did not unload it, or the window in front kept it.
+                OSError: Windows did not unload it, or the window in front did not take its earlier layout back.
             """
             shared = not _system_parameter(_SPI_GETTHREADLOCALINPUTSETTINGS)
             switched = shared and self._earlier_layout not in (0, _US_LAYOUT)
@@ -409,12 +418,12 @@ if sys.platform == "win32":
                 with _own_window() as (window, _):
                     _switch(window, self._earlier_layout, 1.0)
                     logging.info("With the earlier layout: %s", self.typing_state(window))
-            front = _user32.GetForegroundWindow()
-            if switched and front and _layout_of(front) == _US_LAYOUT:
-                _switch(front, self._earlier_layout, 0.5)
             if self._loaded and not _user32.UnloadKeyboardLayout(self._loaded):
                 raise ctypes.WinError(ctypes.get_last_error())
-            loaded, self._loaded, self._us_layout = self._loaded, 0, 0
-            # Unloading takes it from the window too, so this is a layout that the session had before.
-            if switched and front and not loaded and _layout_of(front) == _US_LAYOUT:
-                raise OSError("the window in front did not take its earlier layout back")
+            self._loaded = self._us_layout = 0
+            if switched:
+                front = _front_window()
+                if not front or (
+                    _layout_of(front) != self._earlier_layout and not _switch(front, self._earlier_layout, 0.5)
+                ):
+                    raise OSError("the window in front did not take its earlier layout back")
