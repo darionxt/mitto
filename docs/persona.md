@@ -584,7 +584,7 @@ A face holds:
 
 **Fallback** comes from two places. For most characters Chrome's own lists say which font to take, by the character's emoji kind, its block or its script. [`tools/fonts/chrome_fallback.py`](../tools/fonts/chrome_fallback.py) reads those lists from Chromium's source and follows Blink's rule, and the numbers hold none of it. For the other characters Chrome asks DirectWrite, and `fallback.json` holds what Chrome on Windows 11 then took. The rule was checked against Chrome 157 on Windows 11 at over 18,000 characters, and agreed at each. The script stops when they differ, so that a change in Chrome cannot pass unseen. Both are for a page in English or in no particular language. Han and Hangul are only sampled, but for the compatibility ideographs, such as U+F900, of which the lists leave many to DirectWrite. 87 of those have no answer in the numbers.
 
-**How close the numbers come** was checked against the widths that Chrome 157.0.8103.39 gives a page on Windows 11, at the scales 1, 1.25, 1.5 and 2, for the texts and sizes in `tools/fonts/cases.py`. Of 111,656 runs, 101,896 come out exact, the emoji, Hebrew and Thai among them in every family. The 9,760 others change glyphs by rules that the numbers do not hold:
+**How close the numbers come** was checked against the widths that Chrome 157.0.8103.39 gives a page on Windows 11, at the scales 1, 1.25, 1.5 and 2, for the texts and sizes in `tools/fonts/cases.py`. Of 118,456 runs, 108,696 come out exact, the emoji, Hebrew and Thai among them in every family. The 9,760 others change glyphs by rules that the numbers do not hold:
 
 | Text | Family | Runs | Exact |
 | --- | --- | --- | --- |
@@ -594,7 +594,7 @@ A face holds:
 | ASCII's characters in a row | Gabriola | 68 | 0 |
 | Japanese | Mongolian Baiti | 68 | 0 |
 
-Of the text that a family has no glyphs for, and that Chrome takes from another font, only a part is in the count.
+Han text is not in the count, for every family alike, since which font draws it goes by more than the family.
 
 ### Where it lives
 
