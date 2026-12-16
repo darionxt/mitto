@@ -20,10 +20,6 @@ PROBE_PATH: Final = Path(__file__).with_name("probe.js")
 FORMAT: Final = 2
 """The format of the records that the probe writes, which added the values of its fourth step, of style and text."""
 
-FORMATS: Final = (1, FORMAT)
-"""The formats of the records that read_record() takes. Format 1, which has no values of the fourth step, goes once the
-Baselines of every Chrome Release in the window are of format 2."""
-
 STYLE: Final = "getComputedStyle(): "
 """The start of the key of each value of the fourth step that getComputedStyle() gave."""
 
@@ -64,7 +60,7 @@ def read_record(text: str) -> dict[str, RecordValue]:
     if not isinstance(value, dict):
         raise ValueError("this is not a record of the probe")
     record = cast(dict[str, RecordValue], value)
-    if record.get("format") not in FORMATS or not isinstance(record.get("objects"), list):
+    if record.get("format") != FORMAT or not isinstance(record.get("objects"), list):
         raise ValueError("this is not a record of the probe")
     return record
 

@@ -382,7 +382,7 @@ def _record_of_the_machine(machine: Machine) -> dict[str, RecordValue]:
     objects: list[RecordValue] = [
         {"path": path, "kind": "instance", "get": list(items)} for path, items in getters.items()
     ]
-    return {"format": 1, "objects": objects, "values": values, "reports": []}
+    return {"format": 2, "objects": objects, "values": values, "reports": []}
 
 
 def _set(record: dict[str, RecordValue], place: Getter, value: RecordValue) -> None:
@@ -457,7 +457,7 @@ def test_a_check_compares_the_normal_form_and_the_values_of_the_machine() -> Non
     page = _record_of_the_machine(machine)
     page["objects"].append({"path": "Thing", "kind": "function"})  # type: ignore[union-attr]
     _set(page, Getter("navigator", "deviceMemory"), 3)
-    baseline = ScriptBaseline("157", "page", {"format": 1, "objects": [], "values": {}, "reports": []})
+    baseline = ScriptBaseline("157", "page", {"format": 2, "objects": [], "values": {}, "reports": []})
 
     gaps = find_script_gaps([baseline], lambda _: ScriptRecording("https://capture.test/script/page", page, machine))
 
@@ -467,27 +467,21 @@ def test_a_check_compares_the_normal_form_and_the_values_of_the_machine() -> Non
     )
 
 
-def test_a_baseline_of_format_1_has_no_gap_for_the_fourth_step_its_machine_or_the_format_and_one_of_format_2_has() -> (
-    None
-):
+def test_a_style_of_the_fourth_step_is_compared_and_held_to_the_machine() -> None:
     machine = Machine.draw(seed=7)
     url = "https://capture.test/script/page"
     page = _record_of_the_machine(machine)
-    page["format"] = 2
     values = page["values"]
     assert isinstance(values, dict)
     # A width of a keyword where Chrome gives one snapped to the scale, which only the fourth step's style holds.
     values[_DIV] = {"value": {"color": "rgb(0, 0, 0)", "border-top-width": "medium"}}
     form: Form = script_normal_form(page, url)
-    format_1 = {**form, "format": 1, "values": {key: value for key, value in form["values"].items() if key != _DIV}}
-    format_2 = copy.deepcopy(form)
-    format_2["values"][_DIV]["value"]["color"] = "rgb(255, 0, 0)"
+    form["values"][_DIV]["value"]["color"] = "rgb(255, 0, 0)"
 
     def recorder(_: ScriptBaseline) -> ScriptRecording:
         return ScriptRecording(url, page, machine)
 
-    assert find_script_gaps([ScriptBaseline("157", "page", format_1)], recorder) == []
-    assert [gap.field for gap in find_script_gaps([ScriptBaseline("157", "page", format_2)], recorder)] == [
+    assert [gap.field for gap in find_script_gaps([ScriptBaseline("157", "page", form)], recorder)] == [
         'values["getComputedStyle(): ..."]',
         'values["getComputedStyle(): ..."]["border-top-width"]',
     ]
@@ -500,8 +494,8 @@ def test_a_frames_own_viewport_is_behaviour_and_the_rest_of_the_machine_is_the_m
     assert place_kind(inner_width) == GapKind.MACHINE
     assert place_kind(inner_width, FRAME_MACHINE_PLACES) == GapKind.BEHAVIOUR
     assert place_kind(outer_width, FRAME_MACHINE_PLACES) == GapKind.MACHINE
-    baseline: Form = {"format": 1, "objects": [{"path": "globalThis", "get": [["innerWidth", 300]]}], "values": {}}
-    frame: Form = {"format": 1, "objects": [{"path": "globalThis", "get": [["innerWidth", 0]]}], "values": {}}
+    baseline: Form = {"format": 2, "objects": [{"path": "globalThis", "get": [["innerWidth", 300]]}], "values": {}}
+    frame: Form = {"format": 2, "objects": [{"path": "globalThis", "get": [["innerWidth", 0]]}], "values": {}}
     assert [d.kind for d in script_differences(baseline, frame, FRAME_MACHINE_PLACES)] == [GapKind.BEHAVIOUR]
 
 
@@ -553,7 +547,7 @@ def test_a_later_case_needs_the_first_beside_it_and_must_differ_from_it(tmp_path
 
 def test_baselines_of_an_unknown_case_or_not_of_the_probe_are_refused(tmp_path: Any) -> None:
     (tmp_path / "157" / "script").mkdir(parents=True)
-    (tmp_path / "157" / "script" / "frame.json").write_text('{"format": 1, "objects": []}')
+    (tmp_path / "157" / "script" / "frame.json").write_text('{"format": 2, "objects": []}')
     with pytest.raises(BaselineError, match="unknown Recording Case"):
         load_script_baselines(tmp_path)
 

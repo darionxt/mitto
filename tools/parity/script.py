@@ -11,9 +11,9 @@ from mitto import Machine, Session
 from mitto._native import PrivateSettings
 from mitto._persona import WINDOWS_PERSONAS
 from tools.capture import CaptureServer
-from tools.capture.probe import FOURTH_STEP, RecordValue, read_record
+from tools.capture.probe import RecordValue, read_record
 from tools.capture.script_delta import differs_from, read_script_delta, with_script_delta
-from tools.capture.script_normal_form import Place, Styled, script_normal_form
+from tools.capture.script_normal_form import script_normal_form
 from tools.capture.script_page import SCRIPT_DIRECTORY, SCRIPT_RUNS, TOP_LEVEL_PAGE, ScriptRun, posted_record
 from tools.parity.check import BaselineError
 from tools.parity.script_gaps import GapKind, ScriptDifference, ScriptGap, field_of, script_differences
@@ -163,26 +163,6 @@ def _draw_machine() -> Machine:
     return Machine.draw(platform_version="19.0.0", contrast_theme="none")
 
 
-def _as_format_1(form: dict[str, RecordValue]) -> dict[str, RecordValue]:
-    """Return a Normal Form as a Baseline of format 1 has it, with no values of the fourth step.
-
-    A bridge for the Baselines recorded before the probe had its fourth step: it goes once those of every Chrome
-    Release in the window are of format 2.
-    """
-    values = form.get("values")
-    if isinstance(values, dict):
-        values = {key: value for key, value in values.items() if not key.startswith(FOURTH_STEP)}
-    return {**form, "format": 1, "values": values}
-
-
-def _format_1_places(places: Iterable[Place]) -> tuple[Place, ...]:
-    """Return the places of the machine that a Baseline of format 1 has, none of which is in a style of the fourth step.
-
-    The other half of the bridge of _as_format_1(), which goes with it.
-    """
-    return tuple(place for place in places if not isinstance(place, Styled))
-
-
 def _record_of(server: CaptureServer, run: ScriptRun) -> dict[str, RecordValue]:
     body = posted_record(server.recording(run.route, host=run.host), run)
     if body is None:
@@ -216,9 +196,6 @@ def find_script_gaps(baselines: Iterable[ScriptBaseline], recorder: ScriptRecord
         places = _RUNS[baseline.case].machine_places
         recording = recorder(baseline)
         form = script_normal_form(recording.record, recording.url, places)
-        if baseline.form.get("format") == 1:
-            form = _as_format_1(form)
-            places = _format_1_places(places)
         found = [
             *script_differences(baseline.form, form, places),
             *(
