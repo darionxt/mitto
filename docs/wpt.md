@@ -66,7 +66,7 @@ Before they compare, messages have what differs from run to run replaced by a pl
 
 `tests/wpt/differences.json` holds each difference, one per line, with the keys `test`, `subtest`, `chrome` and `mitto`, and `owner` on a line that another ticket owns ([below](#who-owns-a-difference)). `subtest` is `null` for the test as a whole: its harness status, or how many subtests ran, such as `"222 subtests"`. `chrome` and `mitto` are each side's outcome, such as `"PASS"`, `"FAIL: assert_true: expected true got false"` or `"TIMEOUT"`, and `null` for a subtest that one side did not run. A line of M9's can stand for [a whole test](#one-line-for-a-test-of-m9). A test with no line matches Chrome, and `grep '"test": "dom/nodes/' tests/wpt/differences.json` lists a directory's.
 
-A test whose result in a Page varies between runs or Hosts, such as one that depends on timing, has one line whose `mitto` is `"FLAKY"`, with `subtest` and `chrome` `null`, and none of its differences: a run does not compare it.
+A test whose result in a Page varies between runs or Hosts, such as one that depends on timing, has one line whose `mitto` is `"FLAKY"`, with `subtest` and `chrome` `null`, and none of its differences: a run does not compare it. One of M9's is `css/mediaqueries/mq-non-matching-lazy-load.tentative.html`, which a Page fails just as Chrome does, but with a time in its message that has fewer than eight decimals in some runs, such as `1002.5`, and then has [no placeholder](#blinks-rule).
 
 A run fails on a difference that is not in the list and on one in the list that is gone. A difference whose outcome has changed counts as both, so the list always says exactly how a Page differs from Chrome. There is one list for every **Host**. Each of M8's tickets empties what it owns, and M8's exit leaves only the differences of tests that need what a later milestone gives.
 
@@ -76,7 +76,7 @@ To write the list again from what the Page does now, with every test at its full
 uv run python -m tools.wpt differences
 ```
 
-It takes about 80 minutes on the Mac with its 12 Pages at once, and prints how many differences each ticket owns, and how many tests and subtests differ in each part of M8 and each directory. `--from FILE ...` writes it from the results of earlier runs instead, such as those that CI's jobs keep on each Host, and marks a test flaky where they disagree. Those runs gave 3 seconds to each test that the list had run out of time, so such a test stays out of time in the list even if it now finishes later than that. A test that the list marks stays marked: delete its line by hand once it no longer varies. A prefix or `--milestone` writes only the part of those tests. `uv run python -m tools.wpt counts` prints the counts of the list as it is. Read the diff before you commit it: fixing something only removes lines, and an added line means the Page moved away from Chrome.
+It takes about 80 minutes for M8's tests and 12 for M9's on the Mac with its 12 Pages at once, and prints how many differences each ticket owns, and how many tests and subtests differ in each part of M8 and each directory. `--from FILE ...` writes it from the results of earlier runs instead, such as those that CI's jobs keep on each Host, and marks a test flaky where they disagree. Those runs gave 3 seconds to each test that the list had run out of time, so such a test stays out of time in the list even if it now finishes later than that. A test that the list marks stays marked: delete its line by hand once it no longer varies. A prefix or `--milestone` writes only the part of those tests. `uv run python -m tools.wpt counts` prints the counts of the list as it is. Read the diff before you commit it: fixing something only removes lines, and an added line means the Page moved away from Chrome.
 
 How many subtests differ counts each subtest whose outcome differs, each that one side ran and the other did not, and all of Chrome's subtests of a test that ran out of time or crashed on one side only. A subtest counts once where the list can tell that its line and the difference in how many ran are the same subtest: one of Chrome's that the Page did not run, or one that only the Page ran in a test where Chrome ran fewer.
 
@@ -111,7 +111,7 @@ A pull request that changes what a Page does changes the list in the same pull r
 uv run python -m tools.wpt update
 ```
 
-It runs the tests as `run` does, in as much time, and writes into the list only what changed, with each line's owner kept, and one line or one for each difference as [M9's tests have them](#one-line-for-a-test-of-m9). Prefixes such as `css/selectors/ css/css-values/` or `--milestone M9` run only those tests and leave every other line alone, which is enough while you work. Run all of them before the pull request is ready, since a change in one place reaches tests in many: `CSS.supports()` decides what tests of every directory do.
+It runs the tests as `run` does and writes into the list only what changed, with each line's owner kept, and one line or one for each difference as [M9's tests have them](#one-line-for-a-test-of-m9). Prefixes such as `css/selectors/ css/css-values/` or `--milestone M9` run only those tests and leave every other line alone, which is enough while you work. All of M9's tests take about 4 and a half minutes on the Mac, with some 460 of them run again. Run all tests, M8's too, before the pull request is ready, since a change in one place reaches tests in many: `CSS.supports()` decides what tests of every directory do.
 
 A busy machine can make a test late, so a test whose result is not the list's runs again, with its full timeout. Its lines change only once two of at most three runs give the same ones. The command names the tests that never did, leaves their lines as they were, and exits with 1.
 
@@ -120,7 +120,7 @@ Last, it prints each test that differs in more subtests than before, how many te
 Two things need more than this command:
 
 - **A test that the list has as `TIMEOUT`** gets 3 seconds, as in any run. If the change should let it finish later than that, `differences` with its address as the prefix gives it its full timeout.
-- **Another Host.** There is one list for all, and CI holds each Host to it. Where a Host's job fails on a test that `update` wrote, write the list from the results that the jobs of that run keep, into a directory to delete afterwards. A test on which they disagree is then `FLAKY`:
+- **Another Host.** There is one list for all, and CI holds each Host to it. On 2026-12-16 the Mac, Linux and Windows gave the same results for M9's tests, two runs on each, but for the one test above, so any Host will do. That was before a Page had layout, and fonts, scale or speed may tell the Hosts apart later. Since a Page claims the same Machine on every Host, look for the cause in mitto first. Where a Host's job fails on a test that `update` wrote, write the list from the results that the jobs of that run keep, into a directory to delete afterwards. A test on which they disagree is then `FLAKY`:
 
   ```bash
   gh run download RUN --pattern 'wpt-results-*' --dir wpt-results
