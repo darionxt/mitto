@@ -155,11 +155,6 @@ class CssParserImpl {
   // Consumes a declaration whose name is next, and returns whether Chrome has
   // the property and it takes the value. Keeps nothing of it.
   bool ConsumeSupportsDeclaration(CssTokenStream& stream);
-  // Consumes a declaration, up to the end, of a property whose values mitto
-  // does not parse yet, and returns whether it is one. Any value counts as one
-  // that Chrome takes, so that the sheet of an @import rule with it is still
-  // fetched.
-  bool ConsumeDeclarationOfUnparsedProperty(CssTokenStream& stream) const;
 
   // What the CSSOM parses: all that `stream` holds as one rule of those that
   // `allowed_rules` names, or as a part of one. Each returns null, nullopt or
