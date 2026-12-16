@@ -20161,8 +20161,8 @@ program is in two parts:
   that tag, which holds the files of Chromium that the build reads, the files of
   Chromium above among them. For the version that this file comes with, these
   are its URL and its SHA-256:
-  https://github.com/darionxt/mitto/releases/download/chromium-157.0.8103.39/mitto-chromium-157.0.8103.39-5.tar.xz
-  c06249f2ceb975db611351f140942ed2804eb93af716e46bf1411727c63fcb0e
+  https://github.com/darionxt/mitto/releases/download/chromium-157.0.8103.39/mitto-chromium-157.0.8103.39-6.tar.xz
+  a62713bcfca74ee99ffa7cda9340e7c5a92ec78bdc7969d505eb67a276445160
 
 The GitHub release of mitto X.Y.Z,
 https://github.com/darionxt/mitto/releases/tag/vX.Y.Z, carries that source
