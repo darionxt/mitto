@@ -72,6 +72,9 @@ struct FaceNumbers {
   uint32_t glyphs;
   uint32_t characters;
   TableList advances;
+  // Whether the font says of what kind its glyphs are, and which of them are
+  // marks.
+  uint32_t glyph_classes;
   TableList marks;
   uint32_t kerning;
   uint32_t substitutions;

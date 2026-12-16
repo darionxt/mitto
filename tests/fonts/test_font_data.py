@@ -287,6 +287,7 @@ def test_the_table_has_the_faces_numbers(version: str) -> None:
             c for first, last in reader.rows((found["marks"], found["marks_length"]), 2) for c in range(first, last + 1)
         ]
         assert marks == [glyphs[c][0] for c in characters(numbers.get("marks", [])) if c in glyphs], key
+        assert bool(found["glyph_classes"]) == ("marks" in numbers), key
 
 
 def _pairs_of(lookup: dict[str, Any], glyphs: dict[int, tuple[int, int]]) -> list[tuple[int, int, Pair]]:
@@ -445,18 +446,21 @@ def test_a_fonts_lookups_keep_their_order_and_their_scripts() -> None:
     ligature, swap = [[102, 105], 500, 0x110000], [65, 300, 0x110001]
     numbers: dict[str, Any] = {
         "ligatures": {
-            "scripts": {"arab": [7], "latn": [7, 12]},
+            "scripts": {"arab": {"ccmp": [7], "liga": [12]}, "latn": {"liga": [7, 12]}},
             "lookups": {
                 "12": {"ignore_marks": True, "sequences": [ligature]},
                 "7": {"ignore_marks": False, "sequences": []},
             },
         },
-        "swaps": {"scripts": {"latn": [9]}, "lookups": {"9": [swap]}},
+        "swaps": {"scripts": {"latn": {"ccmp": [9], "liga": [9]}}, "lookups": {"9": [swap]}},
     }
     found = make_font_data.font_substitutions(numbers)
 
     assert found.lookups == [(False, [], ()), (False, (), [swap]), (True, [ligature], ())]
-    assert found.scripts == {"arab": {"ccmp": [0], "rlig": [0]}, "latn": {"ccmp": [0, 1, 2]}}
+    assert found.scripts == {
+        "arab": {"ccmp": [0], "rlig": [0], "liga": [2]},
+        "latn": {"ccmp": [1], "liga": [0, 1, 2]},
+    }
     assert make_font_data.font_substitutions({}) == ({}, [])
 
 
@@ -500,6 +504,15 @@ def test_arabic_takes_its_joined_forms_from_unicode() -> None:
     # A lam that the letter before it joins has no form here, so its ligature has none either.
     assert features["rlig"] == [0, len(lookups)]
     assert lookups[-1] == (True, [((0xFEDF, 0xFE8E), 600, 0xFEFB)], ())
+
+
+def test_only_arabics_heh_goal_has_a_form_of_its_own_when_it_stands_alone() -> None:
+    """Calibri's heh is wider than Unicode's isolated form of it, and Chrome draws the heh."""
+    advances = {0x0647: 1316, 0x06C1: 926, 0xFBA6: 720, 0xFBA7: 730, 0xFEE9: 710, 0xFEEA: 740}
+    found = make_font_data.with_arabic_forms(make_font_data.Substitutions({}, []), advances)
+
+    (isolated,) = found.scripts["arab"]["isol"]
+    assert found.lookups[isolated].swaps == [(0x06C1, 720, 0xFBA6)]
 
 
 def test_a_face_without_arabics_forms_keeps_its_own_substitutions() -> None:

@@ -145,6 +145,7 @@
   [64257, [1493, 1659]]
  ],
  "missing": 1024,
+ "marks": [],
  "kerning": {
   "scripts": {"cyrl": [3], "grek": [2], "latn": [0, 1]},
   "lookups": {
@@ -598,7 +599,7 @@
   }
  },
  "ligatures": {
-  "scripts": {"latn": [8, 9, 10]},
+  "scripts": {"latn": {"liga": [9, 10], "clig": [8]}},
   "lookups": {
    "8": {"ignore_marks": false, "sequences": [[[111, 102, 116], 2546, 1114120]]},
    "9": {"ignore_marks": false, "sequences": [[[102, 105], 1493, 64257]]},

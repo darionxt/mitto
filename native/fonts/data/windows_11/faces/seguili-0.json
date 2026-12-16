@@ -987,7 +987,12 @@
   ]
  },
  "ligatures": {
-  "scripts": {"cyrl": [22, 25], "geor": [22, 25, 30], "grek": [22, 25], "latn": [22, 25, 30]},
+  "scripts": {
+   "cyrl": {"ccmp": [22, 25]},
+   "geor": {"ccmp": [22, 25, 30]},
+   "grek": {"ccmp": [22, 25]},
+   "latn": {"ccmp": [22, 25, 30]}
+  },
   "lookups": {
    "22": {
     "ignore_marks": false,

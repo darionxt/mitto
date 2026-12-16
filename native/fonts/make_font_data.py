@@ -52,6 +52,9 @@ PRESENTATION_SELECTORS = (0xFE0E, 0xFE0F)
 # kind of decomposition that Unicode gives such a form.
 ARABIC_FORMS = (range(0xFB50, 0xFE00), range(0xFE70, 0xFF00))
 JOINED = {"<isolated>": "isol", "<final>": "fina", "<medial>": "medi", "<initial>": "init"}
+# The one letter that Windows' fonts draw alone in Unicode's isolated form. The others keep their own glyph, though
+# Calibri's heh has another width than its isolated form.
+HEH_GOAL = 0x06C1
 # Arabic writes lam and an alef after it as one glyph in every font: the letters, and the features of the form of lam
 # that each kind of that glyph stands for, as a lam that the letter before it joins is a medial one.
 LAM, ALEFS = 0x0644, (0x0622, 0x0623, 0x0625, 0x0627)
@@ -159,11 +162,16 @@ def font_substitutions(numbers: Json) -> Substitutions:
         lookups.append(Lookup(of_ligatures["ignore_marks"], of_ligatures["sequences"], swaps["lookups"].get(index, ())))
     scripts: dict[str, Json] = {}
     for script in {*ligatures["scripts"], *swaps["scripts"]}:
-        used = {*ligatures["scripts"].get(script, ()), *swaps["scripts"].get(script, ())}
-        places = [indices.index(index) for index in sorted(used)]
-        # HarfBuzz applies a script's lookups by features. Arabic's ligatures are of its joined forms, which HarfBuzz
-        # takes after `ccmp`.
-        scripts[script] = {"ccmp": places, "rlig": places} if script == "arab" else {"ccmp": places}
+        used: dict[str, set[int]] = {}
+        for part in (ligatures, swaps):
+            for feature, of_feature in part["scripts"].get(script, {}).items():
+                used.setdefault(feature, set()).update(of_feature)
+        features = {feature: [indices.index(index) for index in sorted(found)] for feature, found in used.items()}
+        # `ccmp` stands for every feature that a page cannot turn off. Most of Arabic's ligatures are of its joined
+        # forms, which HarfBuzz takes after `ccmp` and before `rlig`.
+        if script == "arab" and "ccmp" in features:
+            features["rlig"] = features["ccmp"]
+        scripts[script] = features
     return Substitutions(scripts, lookups)
 
 
@@ -197,7 +205,8 @@ def with_arabic_forms(own: Substitutions, advances: Mapping[int, int]) -> Substi
         kind, *rest = unicodedata.decomposition(chr(form)).split() or [""]
         letters = [int(letter, 16) for letter in rest]
         if len(letters) == 1 and letters[0] in advances:
-            forms[JOINED[kind]][letters[0]] = form
+            if JOINED[kind] != "isol" or letters[0] == HEH_GOAL:
+                forms[JOINED[kind]][letters[0]] = form
         elif len(letters) == 2 and letters[0] == LAM and letters[1] in ALEFS:
             of_lam.append((LAM_OF[kind], letters[1], form))
     if not any(forms.values()):
@@ -540,7 +549,8 @@ FACE = (
     *("typo_ascent", "typo_descent", "typo_line_gap", "win_ascent", "win_descent"),
     *("x_height", "cap_height", "average_width", "weight", "width", "selection"),
     *("strikeout_size", "strikeout_position", "underline_position", "underline_thickness"),
-    *("missing", "glyphs", "characters", "advances", "advances_length", "marks", "marks_length"),
+    *("missing", "glyphs", "characters", "advances", "advances_length"),
+    *("glyph_classes", "marks", "marks_length"),
     *("kerning", "substitutions", "trim", "vertical", "strikes", "variation"),
 )
 
@@ -578,6 +588,8 @@ def face(table: Table, key: str, numbers: Json, data: "Data") -> dict[str, int]:
     out["missing"] = numbers["missing"]
     out["glyphs"], out["characters"] = glyphs.count, glyphs.characters
     out["advances"], out["advances_length"] = advances(table, glyphs)
+    # Without the classes of its glyphs a font has marks by Unicode's categories.
+    out["glyph_classes"] = int("marks" in numbers)
     out["marks"], out["marks_length"] = ranges(table, glyphs.of(numbers.get("marks", [])))
     out["kerning"] = kerning(table, numbers.get("kerning"), glyphs)
     out["substitutions"] = substitutions(table, drawn, glyphs)

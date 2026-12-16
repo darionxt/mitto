@@ -606,7 +606,7 @@ std::vector<uint8_t> MakeGpos(const FontTable& table, const FaceNumbers& face) {
 
 std::vector<uint8_t> MakeGdef(const FontTable& table, const FaceNumbers& face) {
   // Without the classes of the glyphs HarfBuzz takes those of Unicode.
-  if (face.marks.length == 0) {
+  if (face.glyph_classes == 0) {
     return {};
   }
   struct Range {

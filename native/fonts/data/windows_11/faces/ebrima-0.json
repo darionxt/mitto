@@ -2406,7 +2406,7 @@
   }
  },
  "ligatures": {
-  "scripts": {"DFLT": [17], "nko ": [17], "tfng": [4]},
+  "scripts": {"DFLT": {"ccmp": [17]}, "nko ": {"ccmp": [17]}, "tfng": {"ccmp": [4]}},
   "lookups": {
    "4": {
     "ignore_marks": false,
@@ -2502,7 +2502,7 @@
   }
  },
  "swaps": {
-  "scripts": {"berf": [54], "gara": [20, 53], "vai ": [18]},
+  "scripts": {"berf": {"ccmp": [54]}, "gara": {"ccmp": [20, 53]}, "vai ": {"ccmp": [18]}},
   "lookups": {
    "18": [
     [32, 850, 1114201],

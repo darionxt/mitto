@@ -400,7 +400,7 @@
   }
  },
  "ligatures": {
-  "scripts": {"hani": [0], "kana": [0], "latn": [0]},
+  "scripts": {"hani": {"ccmp": [0]}, "kana": {"ccmp": [0]}, "latn": {"ccmp": [0]}},
   "lookups": {
    "0": {
     "ignore_marks": false,

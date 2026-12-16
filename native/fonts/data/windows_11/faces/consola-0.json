@@ -154,7 +154,7 @@
   [1114253, 1114277]
  ],
  "ligatures": {
-  "scripts": {"cyrl": [4, 8], "grek": [4, 8], "latn": [4, 8]},
+  "scripts": {"cyrl": {"ccmp": [4, 8]}, "grek": {"ccmp": [4, 8]}, "latn": {"ccmp": [4, 8]}},
   "lookups": {
    "4": {
     "ignore_marks": false,
@@ -339,7 +339,7 @@
   }
  },
  "swaps": {
-  "scripts": {"cyrl": [2], "grek": [1]},
+  "scripts": {"cyrl": {"ccmp": [2]}, "grek": {"ccmp": [1]}},
   "lookups": {
    "1": [
     [96, 1126, 8175],

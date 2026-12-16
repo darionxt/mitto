@@ -145,6 +145,7 @@
   [64256, [1505, 1423, 1444, 2124, 2124]]
  ],
  "missing": 2048,
+ "marks": [],
  "kerning": {
   "scripts": {"cyrl": [3], "grek": [3], "latn": [3]},
   "lookups": {

@@ -573,9 +573,11 @@ A face holds:
 - **Its revision**, from its `head` table.
 - **Its metrics**: the numbers of its `head`, `hhea`, `OS/2` and `post` tables that a line's height, an underline or a font-relative unit come from. Nine old faces have no x-height or cap height in their tables. DirectWrite works those out from the glyphs, so the numbers have them from Chrome's `1ex` and `1cap`, which come out as whole units of the font.
 - **Whether it has bitmap strikes**, since Skia then keeps the bold or slanted font that DirectWrite makes up of it.
-- **Its advances**, in the font's units, by character, which characters are marks, and the advance of the glyph that stands for a character that it lacks. A glyph that no character has, such as a ligature's, is numbered from 0x110000 on.
+- **Its advances**, in the font's units, by character, and the advance of the glyph that stands for a character that it lacks. A glyph that no character has, such as a ligature's, is numbered from 0x110000 on.
 - **Its kerning**, as classes of first and second glyphs with a value for each two, by script and in the font's order of lookups.
 - **Its ligatures and single substitutions**, by the glyphs' numbers.
+- **Which of those a page can turn off**: whether the font has them under `liga`, `clig` or `calt`, the features that `letter-spacing` and `font-variant-ligatures` turn off. All others are held as if they were under `ccmp`, and no other feature is named.
+- **Whether it has glyph classes** in its `GDEF` table, and which characters are marks by them. HarfBuzz goes by Unicode's categories in a font without any.
 - **Its advances in vertical text**, and for full-width punctuation where its ink is and how much narrower its half-width form is, as Blink trims it.
 
 [`tools/fonts/write.py`](../tools/fonts/write.py) writes the files, and takes over only what it names, so something new in what a Windows machine gives stays out until a change lets it in. [`native/fonts/make_font_data.py`](../native/fonts/make_font_data.py) packs a folder of them into the table that a Page reads ([building.md](building.md#the-fonts-numbers)).

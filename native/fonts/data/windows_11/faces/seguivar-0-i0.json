@@ -663,7 +663,7 @@
   }
  },
  "ligatures": {
-  "scripts": {"cyrl": [11], "grek": [11], "latn": [11]},
+  "scripts": {"cyrl": {"ccmp": [11]}, "grek": {"ccmp": [11]}, "latn": {"ccmp": [11]}},
   "lookups": {
    "11": {
     "ignore_marks": false,

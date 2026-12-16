@@ -185,7 +185,7 @@
   ]
  },
  "ligatures": {
-  "scripts": {"tibt": [1, 2]},
+  "scripts": {"tibt": {"ccmp": [1, 2]}},
   "lookups": {
    "1": {"ignore_marks": false, "sequences": [[[3962, 3962], 0, 3963], [[3964, 3964], 0, 3965]]},
    "2": {

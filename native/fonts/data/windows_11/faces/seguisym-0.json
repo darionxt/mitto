@@ -964,7 +964,7 @@
   ]
  },
  "ligatures": {
-  "scripts": {"latn": [3, 11, 12]},
+  "scripts": {"latn": {"ccmp": [3, 11, 12]}},
   "lookups": {
    "3": {
     "ignore_marks": false,

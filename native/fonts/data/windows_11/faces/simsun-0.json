@@ -199,6 +199,7 @@
   [65504, 6, 256]
  ],
  "missing": 256,
+ "marks": [],
  "vertical": {
   "ascent": 220,
   "descent": -37,

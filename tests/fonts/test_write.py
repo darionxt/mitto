@@ -75,7 +75,7 @@ FACES = {
     "symbol-0": _numbers("Segoe UI Symbol", "SegoeUISymbol", "ࠀࠁ"),
 }
 FACES["seguiemj-0"]["ligatures"] = {
-    "scripts": {"DFLT": [0]},
+    "scripts": {"DFLT": {"ccmp": [0]}},
     "lookups": {"0": {"ignore_marks": False, "sequences": [[[0x1F468, 0x1F469], 1000, 0x110000]]}},
 }
 # A family that the Machine does not claim, with a name in another language and a character that Chrome's lists decide.
@@ -167,7 +167,7 @@ def test_a_face_keeps_its_numbers_and_its_names_in_us_english() -> None:
     assert found["advances"] == [[0x0E01, [500]], [0x0E02, [500]]]
     assert found["missing"] == 700
     assert found["metrics"] == METRICS
-    assert found.keys() == {"names", "revision", "metrics", "advances", "missing"}
+    assert found.keys() == {"names", "revision", "metrics", "advances", "missing", "marks"}
 
 
 def test_a_face_s_names_in_every_other_language_are_kept_alike() -> None:
@@ -235,8 +235,8 @@ def test_an_instance_has_its_coordinates_for_names() -> None:
 def test_nothing_new_in_a_part_of_a_face_gets_into_the_data() -> None:
     numbers = _numbers("Tahoma", "Tahoma", "A")
     lookup: dict[str, Any] = {"ignore_marks": False, "sequences": [[[65, 66], 500, 0x110000]]}
-    numbers["ligatures"] = {"scripts": {"latn": [0]}, "lookups": {"0": lookup}}
-    numbers["swaps"] = {"scripts": {"latn": [1]}, "lookups": {"1": [[65, 500, 0x110001]]}}
+    numbers["ligatures"] = {"scripts": {"latn": {"liga": [0]}}, "lookups": {"0": lookup}}
+    numbers["swaps"] = {"scripts": {"latn": {"ccmp": [1]}}, "lookups": {"1": [[65, 500, 0x110001]]}}
     axis: dict[str, Any] = {"tag": "wght", "min": 400.0, "default": 400.0, "max": 700.0, "name": "Weight"}
     instance: dict[str, Any] = {"coordinates": {"wght": 700.0}, "subfamily": "Bold", "postscript": None}
     value: dict[str, Any] = {"format": 1, "flags": 0, "name": "Bold", "axis": "wght", "value": 700.0}
@@ -246,10 +246,17 @@ def test_nothing_new_in_a_part_of_a_face_gets_into_the_data() -> None:
     metrics = numbers["metrics"]
     parts: list[dict[str, Any]] = [metrics, metrics["os2"], metrics["post"], lookup, axis, instance, value, stat]
     parts += [numbers["ligatures"], numbers["swaps"], numbers["variation"]]
+    parts += [numbers[name]["scripts"]["latn"] for name in ("ligatures", "swaps")]
     for part in parts:
         part["new"] = "mitto"
 
     assert face(numbers, {}) == expected
+
+
+def test_a_face_says_whether_it_has_classes_of_glyphs() -> None:
+    """Without them HarfBuzz takes Unicode's marks, and with them the font's, though it may have none."""
+    assert face(_numbers("Tahoma", "Tahoma", "A"), {})["marks"] == []
+    assert "marks" not in face(_numbers("Tahoma", "Tahoma", "A") | {"marks": None}, {})
 
 
 def test_heights_that_a_table_lacks_are_those_that_chrome_measures() -> None:
@@ -462,7 +469,7 @@ def test_a_refresh_names_what_changed(gathered: Path, chromium: Path, tmp_path: 
         "symbol.ttf: gone",
         "tahoma.ttf: another file of +5 bytes",
         "symbol-0: gone",
-        "tahoma-0: marks new",
+        "tahoma-0: marks [] -> [3587]",
         "tahoma-0: revision 1.5 -> 2.0",
         "tahoma-0: characters: 1 new, 1 gone, 1 wider or narrower",
         "families.json: changed",

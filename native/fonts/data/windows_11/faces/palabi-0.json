@@ -218,6 +218,7 @@
   [65532, [2048]]
  ],
  "missing": 1534,
+ "marks": [],
  "kerning": {
   "scripts": {"cyrl": null, "grek": null, "latn": [4]},
   "lookups": {
@@ -324,7 +325,7 @@
   ]
  },
  "ligatures": {
-  "scripts": {"latn": [13]},
+  "scripts": {"latn": {"liga": [13]}},
   "lookups": {
    "13": {
     "ignore_marks": false,

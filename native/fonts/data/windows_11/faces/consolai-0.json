@@ -143,7 +143,7 @@
  "missing": 1126,
  "marks": [734, [768, 879], 900, [1155, 1159], [7616, 7626], [7678, 7679], [65056, 65059], 1114112, [1114253, 1114277]],
  "ligatures": {
-  "scripts": {"cyrl": [5, 9], "grek": [5, 9], "latn": [5, 9]},
+  "scripts": {"cyrl": {"ccmp": [5, 9]}, "grek": {"ccmp": [5, 9]}, "latn": {"ccmp": [5, 9]}},
   "lookups": {
    "5": {
     "ignore_marks": false,
@@ -328,7 +328,7 @@
   }
  },
  "swaps": {
-  "scripts": {"cyrl": [3], "grek": [2]},
+  "scripts": {"cyrl": {"ccmp": [3]}, "grek": {"ccmp": [2]}},
   "lookups": {
    "2": [
     [96, 1126, 8175],

@@ -151,6 +151,7 @@
   [64275, [2188, 2220, 2195, 2206, 2766]]
  ],
  "missing": 1024,
+ "marks": [],
  "kerning": {
   "scripts": {"armn": [1], "cyrl": [0], "grek": [0], "latn": [0]},
   "lookups": {
@@ -234,7 +235,7 @@
   }
  },
  "ligatures": {
-  "scripts": {"armn": [22]},
+  "scripts": {"armn": {"liga": [22]}},
   "lookups": {
    "22": {
     "ignore_marks": false,
