@@ -16082,6 +16082,8 @@ Files:
   native/css/css_font_face_src_value.h
   native/css/css_font_family_value.cc
   native/css/css_font_family_value.h
+  native/css/css_font_values.cc
+  native/css/css_font_values.h
   native/css/css_unicode_range_value.cc
   native/css/css_unicode_range_value.h
   native/css/css_value.cc
@@ -16193,6 +16195,7 @@ Copyright (C) 2011 Apple Inc. All rights reserved.
 Copyright (C) 2007, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2007, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2008 Apple Inc. All rights reserved.
+Copyright (C) 2011 Google Inc. All rights reserved.
 Copyright (C) 2008 Apple Inc. All rights reserved.
 Copyright (C) 2011 Andreas Kling (kling@webkit.org)
 Copyright (C) 2006, 2007, 2008, 2010 Apple Inc. All rights reserved.
@@ -16353,6 +16356,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
 Files:
+  native/css/css_font_values.cc
+  native/css/css_font_values.h
   native/css/css_selector.cc
   native/css/css_selector.h
   native/dom/document_kinds.cc
@@ -16423,6 +16428,7 @@ Files:
   native/string_hasher.h
   src/mitto/_machine.py
 
+Copyright (C) 2017 Apple Inc. All rights reserved.
 Copyright (C) 2008, 2012 Apple Inc. All rights reserved.
 Copyright (C) 2009 Google Inc. All rights reserved.
 Copyright (C) 2008 Apple Inc. All rights reserved.
@@ -17150,6 +17156,8 @@ Files:
   native/css/css_selector_parser.h
   native/css/css_serialization.cc
   native/css/css_serialization.h
+  native/css/css_text_values.cc
+  native/css/css_text_values.h
   native/css/css_token.cc
   native/css/css_token.h
   native/css/css_url_data.cc
@@ -17492,6 +17500,8 @@ Copyright (C) 1999-2003 Lars Knoll (knoll@kde.org)
     1999 Waldo Bastian (bastian@kde.org)
 Copyright (C) 2004, 2006, 2007, 2008, 2009, 2010, 2013 Apple Inc. All rights
     reserved.
+Copyright (C) 2004, 2005, 2006, 2009 Apple Computer, Inc.
+Copyright (C) 2004, 2005, 2006, 2008, 2009 Apple Inc. All rights reserved.
 Copyright (C) 1999 Lars Knoll (knoll@kde.org)
 Copyright (C) 2009 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2005, 2006, 2007, 2010 Apple Inc. All rights reserved.
@@ -17545,7 +17555,6 @@ Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
 Copyright (C) 2008 Holger Hans Peter Freyther
 Copyright (C) 2008 Torch Mobile Inc. All rights reserved.
     (http://www.torchmobile.com/)
-Copyright (C) 2004, 2005, 2006, 2008, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2006 Samuel Weinig (sam@webkit.org)
 Copyright (C) 2003-2011, 2013, 2014 Apple Inc. All rights reserved.
 (C) 2007 David Smith (catfish.man@gmail.com)
@@ -20009,6 +20018,8 @@ Files of mitto:
   native/css/css_selector_parser.h
   native/css/css_serialization.cc
   native/css/css_serialization.h
+  native/css/css_text_values.cc
+  native/css/css_text_values.h
   native/css/css_token.cc
   native/css/css_token.h
   native/css/css_url_data.cc

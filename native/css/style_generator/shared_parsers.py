@@ -51,6 +51,7 @@ _LONGHANDS: Mapping[str, tuple[str, ...]] = {
         "scroll-margin-right",
         "scroll-margin-top",
     ),
+    "ConsumeTextDecorationLine": ("-webkit-text-decorations-in-effect", "text-decoration-line"),
     "ConsumeWidthOrHeight": ("min-block-size", "min-inline-size"),
     "ConsumeWidthOrHeightMaybeQuirky": ("height", "min-height", "min-width", "width"),
 }
@@ -58,11 +59,15 @@ _LONGHANDS: Mapping[str, tuple[str, ...]] = {
 # The same of css_shorthand_parsing.h, which take a shorthand's value by those of its longhands.
 _SHORTHANDS: Mapping[str, tuple[str, ...]] = {
     "ConsumeShorthandGreedilyViaLonghands": (
+        "-webkit-text-stroke",
         "border-block-end",
         "border-block-start",
         "border-inline-end",
         "border-inline-start",
         "outline",
+        "text-decoration",
+        "text-emphasis",
+        "text-wrap",
     ),
     "ConsumeShorthandGreedilyWithInitialValues": ("border-bottom", "border-left", "border-right", "border-top"),
     "ConsumeShorthandVia2Longhands": (
