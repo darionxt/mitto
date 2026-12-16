@@ -83,6 +83,7 @@ namespace {
 // More fonts than a page shows at once. What a style still holds lives on when
 // the cache drops it.
 constexpr size_t kMaxFonts = 256;
+constexpr size_t kMaxFaces = 64;
 
 // The font of Windows' menus, for `system-ui`.
 constexpr std::string_view kSystemFontFamily = "segoe ui";
@@ -146,7 +147,10 @@ std::string FoldFamily(std::u16string_view family) {
 
 FontCache::FontCache(const FontTable& table,
                      const std::vector<std::string>& accept_languages)
-    : table_(table), accept_languages_(accept_languages), fonts_(kMaxFonts) {}
+    : table_(table),
+      accept_languages_(accept_languages),
+      fonts_(kMaxFonts),
+      faces_(kMaxFaces) {}
 
 FontCache::~FontCache() = default;
 
@@ -329,13 +333,22 @@ scoped_refptr<const SimpleFontData> FontCache::GetFontDataForKey(
     return found->second;
   }
   auto font = base::MakeRefCounted<SimpleFontData>(
-      *table_, key, description.subpixel_ascent_descent);
+      GetFace(key.face), key, description.subpixel_ascent_descent);
   fonts_.Put(data_key, font);
   return font;
 }
 
+scoped_refptr<const FontFace> FontCache::GetFace(uint32_t face) const {
+  if (const auto found = faces_.Get(face); found != faces_.end()) {
+    return found->second;
+  }
+  auto made = base::MakeRefCounted<FontFace>(*table_, face);
+  faces_.Put(face, made);
+  return made;
+}
+
 bool FontCache::HasCharacter(const FontKey& key, uint32_t character) const {
-  return FontFace(*table_, key.face).GlyphForCharacter(character).has_value();
+  return GetFace(key.face)->GlyphForCharacter(character).has_value();
 }
 
 std::optional<FontKey> FontCache::FallbackOnStandardFontStyle(

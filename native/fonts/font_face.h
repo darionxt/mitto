@@ -1,58 +1,56 @@
 // A face of the Machine in its own units: which characters it has, how wide
-// their glyphs are, and how its kerning and its ligatures change a run of them.
+// their glyphs are, and the tables that HarfBuzz shapes text with.
 
 #ifndef MITTO_FONTS_FONT_FACE_H_
 #define MITTO_FONTS_FONT_FACE_H_
 
+// clang-format off
+#include <hb.h>
+#include <hb-cplusplus.hh>
+// clang-format on
 #include <stdint.h>
 
 #include <optional>
-#include <string_view>
-#include <vector>
 
 #include "base/memory/raw_ref.h"
+#include "base/memory/ref_counted.h"
 #include "mitto/fonts/font_table.h"
 
 namespace mitto::fonts {
 
-// A glyph by the character that it draws, or by a number from 0x110000 on if
-// no character has it, such as a ligature's.
-using Glyph = uint32_t;
+// A glyph by the number that make_font_data.py gives it, and the one that
+// stands for a character that the face has no glyph for.
+using Glyph = uint16_t;
+inline constexpr Glyph kMissingGlyph = 0;
 
-// A glyph of a run, with its advance in the face's units.
-struct RunGlyph {
-  Glyph glyph = 0;
-  int32_t advance = 0;
-  bool is_mark = false;
-  // Whether nothing is drawn of it, as of a joiner, unless a ligature takes it,
-  // and whether ligatures take the glyphs around it as if it were not there.
-  bool is_hidden = false;
-  bool is_optional = false;
-  // Whether it is punctuation that gives up half of its width.
-  bool is_trimmed = false;
-  // The first of the characters that it stands for, and their number, as the
-  // caller counts them.
-  uint32_t cluster = 0;
-  uint32_t cluster_length = 0;
-};
-
-class FontFace {
+class FontFace : public base::RefCounted<FontFace> {
  public:
   // A face of `table`, or a named instance of one, which outlives this.
   FontFace(const FontTable& table, uint32_t face);
+
+  FontFace(const FontFace&) = delete;
+  FontFace& operator=(const FontFace&) = delete;
 
   const FontTable& table() const { return *table_; }
   uint32_t index() const { return index_; }
   const FaceNumbers& numbers() const { return numbers_; }
 
+  // Whether the face draws emoji in colour, which is what Blink asks of its
+  // tables.
+  bool HasColorGlyphs() const { return index_ == table_->emoji_face(); }
+
   // The glyph of a character, or nullopt if the face has none. A symbol font
   // has its characters in the private area too, from U+F000 on.
   std::optional<Glyph> GlyphForCharacter(uint32_t character) const;
 
-  // The advance of a glyph that GlyphForCharacter() gives, 0 for a mark, which
-  // HarfBuzz makes as narrow.
+  // Whether a character has the glyph. It is otherwise one that only a
+  // substitution draws, or the missing one.
+  bool IsOfCharacter(Glyph glyph) const {
+    return glyph != kMissingGlyph && glyph <= numbers_.characters;
+  }
+
+  // The advance that the face has for a glyph. HarfBuzz makes a mark's 0.
   int32_t GetAdvance(Glyph glyph) const;
-  bool IsMark(Glyph glyph) const;
 
   // The `halt` feature, by which full-width punctuation takes half of its
   // width: whether the face has it, and whether it has `chws` too, with which
@@ -65,48 +63,19 @@ class FontFace {
   enum class Ink : uint32_t { kOther, kOpen, kMiddle, kClose };
   Ink GetInk(uint32_t character) const;
 
-  // What `halt` adds to a glyph's advance.
-  int32_t GetHalfWidthChange(Glyph glyph) const;
-
-  // Puts the face's ligatures and single substitutions in the place of the
-  // glyphs that they take, for a script of OpenType's, such as "latn".
-  void Substitute(std::vector<RunGlyph>& run, std::string_view script) const;
-
-  // The changes that the kerning makes to the advances of a run, one after the
-  // other for each glyph that has any: HarfBuzz scales and rounds each.
-  struct Adjustment {
-    uint32_t index;
-    int32_t value;
-  };
-  std::vector<Adjustment> GetKerning(const std::vector<RunGlyph>& run,
-                                     std::string_view script) const;
+  // The face for HarfBuzz, which asks it for the tables of layout_tables.h. It
+  // is made at the first call.
+  hb_face_t* GetHarfBuzzFace() const;
 
  private:
-  struct PairValue {
-    int32_t first;
-    int32_t second;
-    // Whether the next pair starts after the second glyph, not at it.
-    bool skips_second;
-  };
-  struct Script {
-    uint32_t tag;
-    TableList lookups;
-  };
+  friend class base::RefCounted<FontFace>;
 
-  // The lookups of a script, or of what OpenType has for any other.
-  std::optional<TableList> FindScript(TableList scripts,
-                                      std::string_view script) const;
-  std::optional<PairValue> FindPair(uint32_t lookup,
-                                    Glyph first,
-                                    Glyph second) const;
-  void AddKerning(const std::vector<RunGlyph>& run,
-                  uint32_t lookup,
-                  bool ignore_marks,
-                  std::vector<Adjustment>& out) const;
+  ~FontFace();
 
   const raw_ref<const FontTable> table_;
   const uint32_t index_;
   const FaceNumbers numbers_;
+  mutable hb::unique_ptr<hb_face_t> harfbuzz_face_;
 };
 
 }  // namespace mitto::fonts

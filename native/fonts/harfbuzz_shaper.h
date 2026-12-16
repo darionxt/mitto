@@ -1,0 +1,83 @@
+// Copyright (C) 2012 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Upstream: third_party/blink/renderer/platform/fonts/shaping/harfbuzz_shaper.h
+
+#ifndef MITTO_FONTS_HARFBUZZ_SHAPER_H_
+#define MITTO_FONTS_HARFBUZZ_SHAPER_H_
+
+#include <stdint.h>
+
+#include <string_view>
+#include <vector>
+
+#include "base/memory/raw_ref.h"
+#include "mitto/fonts/han_kerning.h"
+#include "mitto/fonts/run_segmenter.h"
+#include "mitto/fonts/shape_result.h"
+
+namespace mitto::fonts {
+
+class Font;
+class FontCache;
+
+// Turns text into glyphs of a style's fonts, as Blink does with HarfBuzz: run
+// by run of one script, each with the first font that has the characters.
+class HarfBuzzShaper {
+ public:
+  // `cache` and `text` outlive the shaper. The text is the whole of a line or
+  // of a paragraph, for the characters around a part choose its glyphs too.
+  HarfBuzzShaper(FontCache& cache, std::u16string_view text);
+
+  HarfBuzzShaper(const HarfBuzzShaper&) = delete;
+  HarfBuzzShaper& operator=(const HarfBuzzShaper&) = delete;
+
+  ~HarfBuzzShaper();
+
+  // Shapes the part of the text from `start` to `end`, all of which reads in
+  // one direction. The options say which of its ends is one of a line.
+  ShapeResult Shape(const Font& font,
+                    TextDirection direction,
+                    uint32_t start,
+                    uint32_t end,
+                    HanKerning::Options options = {}) const;
+
+ private:
+  void ShapeSegment(const Font& font,
+                    const RunSegmenter::Range& segment,
+                    HanKerning::Options options,
+                    ShapeResult& result) const;
+
+  const raw_ref<FontCache> cache_;
+  const std::u16string_view text_;
+  const std::vector<RunSegmenter::Range> segments_;
+};
+
+}  // namespace mitto::fonts
+
+#endif  // MITTO_FONTS_HARFBUZZ_SHAPER_H_

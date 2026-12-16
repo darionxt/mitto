@@ -8,7 +8,7 @@ import pytest
 
 from tools.fonts.cases import CLAIMED_FAMILIES, GENERIC_FAMILIES, OTHER_FAMILIES, TEXTS
 from tools.fonts.compact import characters
-from tools.fonts.expected import CHECKED_TEXTS, faces_of, widths_of
+from tools.fonts.expected import CHECKED_TEXTS, faces_of, left_out, widths_of
 from tools.fonts.write import Gathered
 
 ROOT = Path(__file__).parents[2]
@@ -76,6 +76,11 @@ def test_the_widths_stand_by_family_text_and_case(tmp_path: Path) -> None:
         [1.5, 9.0, False, 400, "normal"],
     ]
     assert out["widths"] == [[[9 * 64, 12 * 64, 9 * 64]] * len(CHECKED_TEXTS), [[640, 832, 640]] * len(CHECKED_TEXTS)]
+
+
+def test_the_widths_that_are_no_cases_are_counted(tmp_path: Path) -> None:
+    _measured(tmp_path, "1", [*_runs([9.0, 12.0], 0), *_runs([9.0, 12.0], 1)])
+    assert left_out(tmp_path) == 4
 
 
 def test_runs_out_of_order_are_refused(tmp_path: Path) -> None:

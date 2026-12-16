@@ -128,6 +128,12 @@ struct FontDescription {
     kFantasy,
   };
 
+  // `font-kerning`.
+  enum class Kerning : uint8_t { kAuto, kNormal, kNone };
+
+  // A kind of ligatures of `font-variant-ligatures`.
+  enum class LigaturesState : uint8_t { kNormal, kDisabled, kEnabled };
+
   // FontDescription::SkiaFontStyle().
   FontStyle GetFontStyle() const;
 
@@ -145,6 +151,14 @@ struct FontDescription {
   // In percent.
   float stretch = kNormalWidthValue;
   float style = kNormalSlopeValue;
+  // In the same pixels as the size.
+  float letter_spacing = 0;
+  float word_spacing = 0;
+  Kerning kerning = Kerning::kAuto;
+  LigaturesState common_ligatures = LigaturesState::kNormal;
+  LigaturesState contextual_ligatures = LigaturesState::kNormal;
+  // Whether `text-rendering` is `optimizeSpeed`, which leaves ligatures out.
+  bool optimizes_speed = false;
   // Of `lang`, if the element has a language.
   std::optional<LayoutLocale> locale;
   // `font-synthesis-weight` and `font-synthesis-style`.

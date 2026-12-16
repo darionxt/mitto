@@ -10,10 +10,8 @@
 
 group("libraries") {
   deps = [
-    ":emoji_scanner",
     "//mitto/skia:geometry_skia",
     "//mitto/skia:path",
-    "//third_party/harfbuzz",
     "//third_party/ots",
     "//third_party/woff2:woff2_dec",
     "//ui/gfx/geometry",

@@ -42,10 +42,14 @@
 #include <stdint.h>
 
 #include <compare>
+#include <memory>
 
+#include "base/memory/scoped_refptr.h"
 #include "mitto/fonts/font_face.h"
 
 namespace mitto::fonts {
+
+class HarfBuzzFace;
 
 // What makes one font another: the parts of Blink's FontPlatformData that its
 // widths and its looks depend on.
@@ -74,32 +78,43 @@ struct PlatformMetrics {
   float max_char_width = 0;
 };
 
+// SkiaScalarToHarfBuzzPosition(): a length in pixels in 1/65536 px.
+int32_t ToHarfBuzzPosition(float value);
+
 class FontPlatformData {
  public:
-  FontPlatformData(const FontTable& table, const FontKey& key);
+  // `face` is the one that `key` names.
+  FontPlatformData(scoped_refptr<const FontFace> face, const FontKey& key);
 
-  const FontFace& face() const { return face_; }
+  FontPlatformData(const FontPlatformData&) = delete;
+  FontPlatformData& operator=(const FontPlatformData&) = delete;
+
+  ~FontPlatformData();
+
+  const FontFace& face() const { return *face_; }
   const FontKey& key() const { return key_; }
   float size() const { return key_.size; }
 
-  // A glyph's advance in 1/65536 px, as HarfBuzz gets it from Skia, and a
-  // change of one in the face's units, as HarfBuzz scales it.
-  int32_t GetAdvance(const RunGlyph& glyph) const;
-  int32_t ScaleAdjustment(int32_t units) const;
+  // A glyph's advance in 1/65536 px, as HarfBuzz gets it from Skia.
+  int32_t GetAdvance(Glyph glyph) const;
 
   PlatformMetrics GetMetrics() const;
 
+  // The font for HarfBuzz, which is made at the first call.
+  HarfBuzzFace& GetHarfBuzzFace() const;
+
  private:
-  int32_t GetGdiAdvance(const RunGlyph& glyph) const;
+  int32_t GetGdiAdvance(Glyph glyph) const;
   // A width of the face in whole pixels at `size`, as GDI gives it.
   int32_t GetGdiWidth(Glyph glyph, uint32_t size) const;
 
-  const FontFace face_;
+  const scoped_refptr<const FontFace> face_;
   const FontKey key_;
   // Whether Skia measures the text in GDI's mode at this size, for which the
   // face then has bitmaps, and the size that it asks DirectWrite for.
   const float gdi_text_size_;
   const bool measures_with_gdi_;
+  mutable std::unique_ptr<HarfBuzzFace> harfbuzz_face_;
 };
 
 }  // namespace mitto::fonts

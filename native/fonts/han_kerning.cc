@@ -172,6 +172,7 @@ HanKerning::CharType HanKerning::GetCharType(uint32_t index,
 bool HanKerning::AppendIndices(uint32_t start,
                                uint32_t end,
                                const SimpleFontData& font,
+                               Options options,
                                std::vector<uint32_t>& indices) {
   DCHECK_GT(end, start);
   if (!MayApplyTo(text_.substr(start, end - start))) {
@@ -190,12 +191,17 @@ bool HanKerning::AppendIndices(uint32_t start,
 
   // Compute for the first character.
   CharType last_type = CharType::kOther;
-  if (start > 0) {
+  if (options.apply_start) {
+    indices.push_back(start);
+    unsafe_to_break_before_.push_back(start);
+    last_type = GetCharType(start, font_data);
+  } else if (start > 0 && !options.is_line_start) {
     is_start_prev_used_ = true;
     last_type = GetCharType(start - 1, font_data, Priority::kCache);
     const CharType type = GetCharType(start, font_data);
     if (ShouldKern(type, last_type)) {
       indices.push_back(start);
+      unsafe_to_break_before_.push_back(start);
     }
     last_type = type;
   } else {
@@ -205,7 +211,9 @@ bool HanKerning::AppendIndices(uint32_t start,
   if (font_data.has_contextual_spacing) {
     // The `chws` feature can handle characters in a run.
     // Compute the end edge if there are following runs.
-    if (end < text_.size()) {
+    if (options.apply_end) {
+      indices.push_back(end - 1);
+    } else if (end < text_.size()) {
       if (end - 1 > start) {
         last_type = ResolveCharType(text_[end - 1], font_data);
       }
@@ -222,14 +230,18 @@ bool HanKerning::AppendIndices(uint32_t start,
     const CharType type = GetCharType(i, font_data);
     if (ShouldKernLast(type, last_type)) {
       indices.push_back(i - 1);
+      unsafe_to_break_before_.push_back(i);
     } else if (ShouldKern(type, last_type)) {
       indices.push_back(i);
+      unsafe_to_break_before_.push_back(i);
     }
     last_type = type;
   }
 
   // Compute for the last character.
-  if (end < text_.size()) {
+  if (options.apply_end) {
+    indices.push_back(end - 1);
+  } else if (end < text_.size()) {
     is_end_next_used_ = true;
     if (ShouldKernLast(GetCharType(end, font_data, Priority::kCache),
                        last_type)) {

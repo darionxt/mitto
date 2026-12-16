@@ -9,6 +9,10 @@ Every number is little-endian, every offset is in bytes from the table's start a
 the table's own head is, stands for nothing. `FACE` and the functions below give the order of the numbers in each
 structure. A list is its offset and then its length, side by side.
 
+A glyph has a number of 16 bits here, as in OpenType, which the fonts' own numbers have nothing to do with: 0 stands for
+a character that the face has no glyph for, each character that it has follows, and then come the glyphs that only a
+substitution draws.
+
 GN runs this script with the build's own Python. See docs/building.md.
 """
 
@@ -20,14 +24,16 @@ from pathlib import Path
 from typing import Any
 
 MAGIC = 0x4D464E54
-VERSION = 2
+VERSION = 3
 
 # A number that STAT does not give, such as the value that a value of an axis is linked to.
 NO_NUMBER = -(2**31)
-# No index, and a script that takes its kerning from the `kern` table.
+# No index.
 NONE = 2**32 - 1
-# The glyph that stands for a character that no font has, as stand_in_shaper.cc numbers it.
-MISSING_GLYPH = 2**32 - 1
+# The glyph that stands for a character that the face has no glyph for.
+MISSING_GLYPH = 0
+# From here on, the text form's numbers stand for glyphs that no character has.
+FIRST_DRAWN = 0x110000
 # Beside a segment's length: each of its characters has the one value that stands where the offset of its values would.
 EVEN = 2**31
 # A pair that a lookup whose pairs skip their second glyph does not have.
@@ -91,42 +97,142 @@ def characters(ranges: Iterable[int | Sequence[int]]) -> Iterable[tuple[int, int
             yield entry[0], entry[1]
 
 
-def ranges(table: Table, entries: Iterable[int | Sequence[int]]) -> tuple[int, int]:
+def folded_ranges(numbers: Iterable[int]) -> list[tuple[int, int]]:
+    """First and last of each run of numbers."""
+    out: list[tuple[int, int]] = []
+    for number in sorted(numbers):
+        if out and out[-1][1] == number - 1:
+            out[-1] = (out[-1][0], number)
+        else:
+            out.append((number, number))
+    return out
+
+
+class Glyphs:
+    """The numbers of a face's glyphs, by the characters and the text form's numbers that stand for them."""
+
+    def __init__(self, numbers: Json) -> None:
+        self.advances: dict[int, int] = {}
+        for first, *rest in numbers["advances"]:
+            values: Sequence[int] = rest[0] if len(rest) == 1 else [rest[1]] * rest[0]
+            self.advances |= zip(range(first, first + len(values)), values, strict=True)
+        self.number = {character: place + 1 for place, character in enumerate(self.advances)}
+        if list(self.number) != sorted(self.number):
+            raise ValueError("a face's characters are not in order")
+        self.characters = len(self.number)
+        # A glyph that only a substitution draws. One that none of them draws, which the kerning or another
+        # substitution may still name, has no number, as no text shows it.
+        nothing: Json = {"lookups": {}}
+        ligatures: Json = numbers.get("ligatures") or nothing
+        swaps: Json = numbers.get("swaps") or nothing
+        rows: list[Sequence[Any]] = [row for lookup in ligatures["lookups"].values() for row in lookup["sequences"]]
+        rows += [row for lookup in swaps["lookups"].values() for row in lookup]
+        drawn: dict[int, int] = {glyph: advance for *_, advance, glyph in rows if glyph not in self.advances}
+        if drawn and min(drawn) < FIRST_DRAWN:
+            raise ValueError("a substitution draws a character that the face does not have")
+        for glyph in sorted(drawn):
+            self.advances[glyph] = drawn[glyph]
+            self.number[glyph] = len(self.number) + 1
+        # The missing glyph has the number 0.
+        self.count = len(self.number) + 1
+        if self.count > 0xFFFF:
+            raise ValueError("a face has more glyphs than 16 bits can number")
+
+    def of(self, entries: Iterable[int | Sequence[int]]) -> list[int]:
+        """The glyphs of the characters of a list of ranges."""
+        return [
+            self.number[character]
+            for first, last in characters(entries)
+            for character in range(first, last + 1)
+            if character in self.number
+        ]
+
+
+def ranges(table: Table, numbers: Iterable[int]) -> tuple[int, int]:
     """[first, last] each."""
-    return table.list_of([number for pair in characters(entries) for number in pair], 2)
+    return table.list_of([number for pair in folded_ranges(numbers) for number in pair], 2)
 
 
-def segments(table: Table, rows: Iterable[Sequence[Any]]) -> tuple[int, int]:
-    """Values by character: [first, length, offset of 16-bit values] each, or [first, length | EVEN, the one value]."""
+def advances(table: Table, glyphs: Glyphs) -> tuple[int, int]:
+    """The glyphs of the characters, with their advances: [first character, length, offset of 16-bit advances, first
+    glyph] each, or [first character, length | EVEN, the one advance, first glyph].
+
+    The glyphs that no character has are the last segment, as if the characters from `FIRST_DRAWN` on had them.
+    """
+    out: list[int] = []
+    for first, last in folded_ranges(glyphs.advances):
+        run = range(first, last + 1) if first < FIRST_DRAWN else range(first, first)
+        for start, values in runs([glyphs.advances[character] for character in run]):
+            out += (first + start, *segment(table, values), glyphs.number[first + start])
+    drawn = [advance for glyph, advance in glyphs.advances.items() if glyph >= FIRST_DRAWN]
+    if drawn:
+        out += (FIRST_DRAWN, *segment(table, drawn), glyphs.characters + 1)
+    return table.list_of(out, 4)
+
+
+# So many equal values in a row are a segment of their own.
+EVEN_RUN = 8
+
+
+def runs(values: Sequence[int]) -> Iterable[tuple[int, Sequence[int]]]:
+    """Cuts a row of values into those with one value each and those between them, with where each starts."""
+    start = 0
+    at = 0
+    while at < len(values):
+        end = at + 1
+        while end < len(values) and values[end] == values[at]:
+            end += 1
+        if end - at >= EVEN_RUN:
+            if start < at:
+                yield start, values[start:at]
+            yield at, values[at:end]
+            start = end
+        at = end
+    if start < len(values):
+        yield start, values[start:]
+
+
+def segment(table: Table, values: Sequence[int]) -> tuple[int, int]:
+    """The length and the offset of the values, or the one value that they all have."""
+    if len(set(values)) == 1:
+        return len(values) | EVEN, values[0]
+    return len(values), table.numbers(values, "H")
+
+
+def segments(table: Table, rows: Iterable[Sequence[Any]], glyphs: Glyphs) -> tuple[int, int]:
+    """Values by glyph: [first, length, offset of 16-bit values] each, or [first, length | EVEN, the one value]."""
     out: list[int] = []
     for first, *rest in rows:
-        if len(rest) == 1:
-            values: list[int] = rest[0]
-            out += (first, len(values), table.numbers(values, "H"))
-        else:
-            length, value = rest
-            out += (first, length | EVEN, value)
+        values: Sequence[int] = rest[0] if len(rest) == 1 else [rest[1]] * rest[0]
+        glyph = glyphs.number[first]
+        if glyphs.number[first + len(values) - 1] != glyph + len(values) - 1:
+            raise ValueError("a run of values has a character that the face does not")
+        out += (glyph, *segment(table, values))
     return table.list_of(out, 3)
 
 
-def classes(table: Table, members: Sequence[Iterable[int | Sequence[int]]]) -> tuple[int, int]:
-    """The class of each character: [first, last, class] each, by character."""
-    rows = sorted((first, last, index) for index, entries in enumerate(members) for first, last in characters(entries))
+def classes(table: Table, members: Sequence[Iterable[int | Sequence[int]]], glyphs: Glyphs) -> tuple[int, int]:
+    """The class of each glyph: [first, last, class] each, by glyph."""
+    rows = sorted(
+        (first, last, index)
+        for index, entries in enumerate(members)
+        for first, last in folded_ranges(glyphs.of(entries))
+    )
     return table.list_of([number for row in rows for number in row], 3)
 
 
-def pairs(table: Table, lookup: Json | None) -> int:
-    """One lookup's pairs: its flag, the first and second characters' classes, its rows, the second glyphs' rows,
-    the classes' numbers and which rows skip at every second character."""
-    if lookup is None:
-        return 0
+def pairs(table: Table, lookup: Json, glyphs: Glyphs) -> int:
+    """One lookup's pairs: its flag, the first and second glyphs' classes, the numbers of these, its rows, the second
+    glyphs' rows, and which rows have a pair with every second glyph, if its pairs skip that glyph."""
     skips: Sequence[bool] = lookup.get("skips", ())
     values = [[NO_PAIR if value is None else value for value in row] for row in lookup["values"]]
     return table.numbers(
         [
             lookup.get("flag", 0),
-            *classes(table, lookup["first"]),
-            *classes(table, lookup["second"]),
+            *classes(table, lookup["first"], glyphs),
+            *classes(table, lookup["second"], glyphs),
+            len(lookup["first"]),
+            len(lookup["second"]),
             *rows_of(table, values),
             *rows_of(table, lookup.get("second_values", [])),
             table.numbers([int(every) for every in skips], "B"),
@@ -157,49 +263,57 @@ def tag(text: str) -> int:
 
 
 def by_script(table: Table, scripts: Json, places: Mapping[str, int]) -> tuple[int, int]:
-    """The lookups of each script: [tag, the offset of their places in the list of lookups, their number] each."""
+    """The features of each script, [tag, offset, number] each, and the lookups of a feature, [tag, the offset of their
+    places in the list of lookups, their number] each."""
     out: list[int] = []
     for script in sorted(scripts, key=tag):
-        lookups = scripts[script]
-        found = (0, NONE) if lookups is None else table.list_of([places[str(index)] for index in lookups])
-        out += (tag(script), *found)
+        features: list[int] = []
+        for feature, lookups in sorted(scripts[script].items()):
+            features += (tag(feature), *table.list_of([places[str(index)] for index in lookups]))
+        out += (tag(script), *table.list_of(features, 3))
     return table.list_of(out, 3)
 
 
-def kerning(table: Table, numbers: Json | None) -> int:
-    """GPOS's lookups by script, the offsets of those lookups, and the offsets of the `kern` table's subtables."""
+def kerning(table: Table, numbers: Json | None, glyphs: Glyphs) -> int:
+    """GPOS's features by script, the offsets of its lookups, and the offsets of the `kern` table's subtables."""
     if numbers is None:
         return 0
     lookups: Json = numbers.get("lookups", {})
     places = {index: place for place, index in enumerate(lookups)}
+    # HarfBuzz reads the `kern` table for a script without the feature.
+    scripts = {
+        script: {} if lookups is None else {"kern": lookups} for script, lookups in numbers.get("scripts", {}).items()
+    }
     return table.numbers(
         [
-            *by_script(table, numbers.get("scripts", {}), places),
-            *table.list_of([pairs(table, lookup) for lookup in lookups.values()]),
-            *table.list_of([pairs(table, lookup) for lookup in numbers.get("table", [])]),
+            *by_script(table, scripts, places),
+            *table.list_of([pairs(table, lookup, glyphs) for lookup in lookups.values()]),
+            *table.list_of([pairs(table, lookup, glyphs) for lookup in numbers.get("table", [])]),
         ],
         "I",
     )
 
 
-def ligature_lookup(table: Table, lookup: Json) -> tuple[int, int, int]:
-    """Whether the lookup ignores marks, and its ligatures by their first character: [character, offset, number] each.
+def ligature_lookup(table: Table, lookup: Json, glyphs: Glyphs) -> tuple[int, int, int]:
+    """Whether the lookup ignores marks, and its ligatures by their first glyph: [glyph, offset, number] each.
 
-    A character's ligatures stay in the font's order, as the first that fits is taken: [the offset of its other
-    characters, their number, the glyph's advance, the glyph's character or its number] each.
+    A glyph's ligatures stay in the font's order, as the first that fits is taken: [the offset of its other glyphs, of
+    16 bits each, their number, the glyph that is drawn] each.
     """
     found: dict[int, list[int]] = {}
-    for (first, *rest), advance, glyph in lookup["sequences"]:
-        found.setdefault(first, []).extend((*table.list_of(rest), advance, glyph))
-    rows = [(first, *table.list_of(found[first], 4)) for first in sorted(found)]
+    for sequence, _advance, glyph in lookup["sequences"]:
+        if all(part in glyphs.number for part in sequence):
+            first, *rest = (glyphs.number[part] for part in sequence)
+            found.setdefault(first, []).extend((*table.list_of(rest, form="H"), glyphs.number[glyph]))
+    rows = [(first, *table.list_of(found[first], 3)) for first in sorted(found)]
     return int(lookup["ignore_marks"]), *table.list_of([number for row in rows for number in row], 3)
 
 
-def substitutions(table: Table, ligatures: Json | None, swaps: Json | None) -> int:
-    """The substitutions by script, in the order in which HarfBuzz applies them, and the lookups themselves.
+def substitutions(table: Table, ligatures: Json | None, swaps: Json | None, glyphs: Glyphs) -> int:
+    """The substitutions by script and feature, and the lookups themselves.
 
-    A lookup is whether it ignores marks, its ligatures as `ligature_lookup` has them, and its swaps, [character,
-    advance, the glyph's character or its number] each.
+    A lookup is whether it ignores marks, its ligatures as `ligature_lookup` has them, and its swaps, [glyph, the glyph
+    that is drawn] each.
     """
     if ligatures is None and swaps is None:
         return 0
@@ -209,23 +323,36 @@ def substitutions(table: Table, ligatures: Json | None, swaps: Json | None) -> i
     lookups: list[int] = []
     for index in indices:
         ligature, swap = ligatures["lookups"].get(str(index)), swaps["lookups"].get(str(index), [])
-        lookups += (0, 0, 0) if ligature is None else ligature_lookup(table, ligature)
-        lookups += table.list_of([number for row in swap for number in row], 3)
+        lookups += (0, 0, 0) if ligature is None else ligature_lookup(table, ligature, glyphs)
+        changes = sorted(
+            (glyphs.number[character], glyphs.number[glyph])
+            for character, _advance, glyph in swap
+            if character in glyphs.number
+        )
+        lookups += table.list_of([number for change in changes for number in change], 2)
     scripts = {
-        script: sorted({*ligatures["scripts"].get(script, ()), *swaps["scripts"].get(script, ())})
+        script: features_of(script, sorted({*ligatures["scripts"].get(script, ()), *swaps["scripts"].get(script, ())}))
         for script in {*ligatures["scripts"], *swaps["scripts"]}
     }
     places = {str(index): place for place, index in enumerate(indices)}
     return table.numbers([*by_script(table, scripts, places), *table.list_of(lookups, 5)], "I")
 
 
-def trim(table: Table, numbers: Json | None) -> int:
-    """Whether the font trims punctuation itself, where the ink of each mark is, and `halt`'s changes of the advances."""
+def features_of(script: str, lookups: Sequence[int]) -> Json:
+    """The features that HarfBuzz applies a script's lookups by, in the order of their numbers."""
+    return {"ccmp": lookups, "rlig": lookups} if script == "arab" else {"ccmp": lookups}
+
+
+def trim(table: Table, numbers: Json | None, glyphs: Glyphs) -> int:
+    """Whether the font trims punctuation itself, where the ink of each character's mark is, and `halt`'s changes of the
+    glyphs' advances, [first, last, change] each."""
     if numbers is None:
         return 0
     ink = [number for character, where in sorted(numbers["ink"]) for number in (character, INK.index(where))]
     changes = sorted(
-        (first, last, change) for change, entries in numbers["half_widths"] for first, last in characters(entries)
+        (first, last, change)
+        for change, entries in numbers["half_widths"]
+        for first, last in folded_ranges(glyphs.of(entries))
     )
     return table.numbers(
         [
@@ -236,20 +363,22 @@ def trim(table: Table, numbers: Json | None) -> int:
     )
 
 
-def vertical(table: Table, numbers: Json | None) -> int:
+def vertical(table: Table, numbers: Json | None, glyphs: Glyphs) -> int:
     if numbers is None:
         return 0
     return table.numbers(
-        [numbers["ascent"], numbers["descent"], numbers["line_gap"], *segments(table, numbers["advances"])]
+        [numbers["ascent"], numbers["descent"], numbers["line_gap"], *segments(table, numbers["advances"], glyphs)]
     )
 
 
-def strikes(table: Table, numbers: Json | None) -> int:
+def strikes(table: Table, numbers: Json | None, glyphs: Glyphs) -> int:
     """The sizes of GDI's widths, the widths by size, [size, offset, number] each, and what a made-up bold leaves."""
     if numbers is None:
         return 0
-    widths = [number for size, rows in numbers["widths"].items() for number in (int(size), *segments(table, rows))]
-    blank = [*numbers["blank"], *([MISSING_GLYPH] if numbers.get("blank_missing") else [])]
+    widths = [
+        number for size, rows in numbers["widths"].items() for number in (int(size), *segments(table, rows, glyphs))
+    ]
+    blank = [*glyphs.of(numbers["blank"]), *([MISSING_GLYPH] if numbers.get("blank_missing") else [])]
     return table.numbers([*table.list_of(numbers["sizes"]), *table.list_of(widths, 3), *ranges(table, blank)], "I")
 
 
@@ -323,7 +452,7 @@ FACE = (
     *("typo_ascent", "typo_descent", "typo_line_gap", "win_ascent", "win_descent"),
     *("x_height", "cap_height", "average_width", "weight", "width", "selection"),
     *("strikeout_size", "strikeout_position", "underline_position", "underline_thickness"),
-    *("missing", "advances", "advances_length", "marks", "marks_length"),
+    *("missing", "glyphs", "characters", "advances", "advances_length", "marks", "marks_length"),
     *("kerning", "substitutions", "trim", "vertical", "strikes", "variation"),
 )
 
@@ -356,14 +485,16 @@ def face(table: Table, key: str, numbers: Json, data: "Data") -> dict[str, int]:
     out |= zip(("win_ascent", "win_descent"), os2["win"], strict=True)
     out |= zip(("strikeout_size", "strikeout_position"), os2["strikeout"], strict=True)
     out |= zip(("underline_position", "underline_thickness"), post["underline"], strict=True)
+    glyphs = Glyphs(numbers)
     out["missing"] = numbers["missing"]
-    out["advances"], out["advances_length"] = segments(table, numbers["advances"])
-    out["marks"], out["marks_length"] = ranges(table, numbers.get("marks", []))
-    out["kerning"] = kerning(table, numbers.get("kerning"))
-    out["substitutions"] = substitutions(table, numbers.get("ligatures"), numbers.get("swaps"))
-    out["trim"] = trim(table, numbers.get("trim"))
-    out["vertical"] = vertical(table, numbers.get("vertical"))
-    out["strikes"] = strikes(table, data.strikes.get(key))
+    out["glyphs"], out["characters"] = glyphs.count, glyphs.characters
+    out["advances"], out["advances_length"] = advances(table, glyphs)
+    out["marks"], out["marks_length"] = ranges(table, glyphs.of(numbers.get("marks", [])))
+    out["kerning"] = kerning(table, numbers.get("kerning"), glyphs)
+    out["substitutions"] = substitutions(table, numbers.get("ligatures"), numbers.get("swaps"), glyphs)
+    out["trim"] = trim(table, numbers.get("trim"), glyphs)
+    out["vertical"] = vertical(table, numbers.get("vertical"), glyphs)
+    out["strikes"] = strikes(table, data.strikes.get(key), glyphs)
     out["variation"] = variation(table, numbers.get("variation"), data.place.get(f"{base}-i0", NONE))
     return out
 
@@ -380,7 +511,7 @@ class Data:
 
         self.list: Json = read("list.json")
         self.strikes: Json = read("strikes.json")
-        self.emoji: Json = read("emoji.json")
+        emoji: Json = read("emoji.json")
         self.families: Sequence[tuple[str, Sequence[Sequence[Any]]]] = read("families.json")["families"]
         self.fallback: Sequence[tuple[int, int, str]] = read("fallback.json")["characters"]
         self.faces: dict[str, Json] = {}
@@ -390,8 +521,28 @@ class Data:
                 variation: Json = self.faces[key].get("variation", {"instances": ()})
                 for number in range(len(variation["instances"])):
                     self.faces[f"{key}-i{number}"] = read(f"faces/{key}-i{number}.json")
+        self.emoji: str = emoji["face"]
+        self.faces[self.emoji] = with_emoji(self.faces[self.emoji], emoji["sequences"])
         # The faces' places in the table: each of a file after the other, and a face's instances right after it.
         self.place = {key: place for place, key in enumerate(self.faces)}
+
+
+def with_emoji(numbers: Json, sequences: Iterable[tuple[str, int]]) -> Json:
+    """The emoji face with a ligature for each of the emoji that the font puts together in steps of its own."""
+    advances = sorted({advance for _, advance in sequences})
+    ligatures: Json = numbers["ligatures"]
+    ((index, lookup),) = ligatures["lookups"].items()
+    number = 1 + max(glyph for *_, glyph in lookup["sequences"])
+    steps = [
+        # HarfBuzz passes over a selector of text or emoji presentation in a ligature.
+        ([c for c in (int(part, 16) for part in text.split()) if c not in (0xFE0E, 0xFE0F)], advance)
+        for text, advance in sequences
+    ]
+    longest_first = sorted(
+        [*lookup["sequences"], *((drawn, advance, number + advances.index(advance)) for drawn, advance in steps)],
+        key=lambda sequence: -len(sequence[0]),
+    )
+    return {**numbers, "ligatures": {**ligatures, "lookups": {index: {**lookup, "sequences": longest_first}}}}
 
 
 def folded(name: str) -> str:
@@ -447,10 +598,10 @@ def families(table: Table, data: Data) -> tuple[list[int], dict[str, int]]:
 
 def pack(data: Data) -> bytes:
     """The table. Its head is `MAGIC`, `VERSION`, then the lists of faces, font files, families, fonts, families' names,
-    fonts' names, fallback ranges and emoji, and the emoji face."""
+    fonts' names and fallback ranges, and the emoji face."""
     table = Table()
     head = [MAGIC, VERSION]
-    table.reserve(len(head) + 8 * 2 + 1)
+    table.reserve(len(head) + 7 * 2 + 1)
     faces = [face(table, key, numbers, data) for key, numbers in data.faces.items()]
     head += table.list_of([numbers[name] for numbers in faces for name in FACE], len(FACE), "i")
     # [offset of the SHA-256, size, offset of the faces' places, their number] each, by the SHA-256.
@@ -467,10 +618,7 @@ def pack(data: Data) -> bytes:
     head += lists
     # [first, last, the font] each.
     head += table.list_of([n for first, last, name in data.fallback for n in (first, last, places[name])], 3)
-    # [offset of the characters, their number, advance] each, by the characters; and the emoji face.
-    sequences = sorted(([int(c, 16) for c in text.split()], advance) for text, advance in data.emoji["sequences"])
-    head += table.list_of([n for text, advance in sequences for n in (*table.list_of(text), advance)], 3)
-    return table.finish([*head, data.place[data.emoji["face"]]])
+    return table.finish([*head, data.place[data.emoji]])
 
 
 def main() -> int:

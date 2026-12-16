@@ -65,7 +65,10 @@ class Font {
   float ZeroWidth() const;
   float IdeographicWidth() const;
 
-  ShapeResult Shape(std::u16string_view text) const;
+  // Shapes a whole text that reads in one direction. A HarfBuzzShaper also
+  // shapes a part of one.
+  ShapeResult Shape(std::u16string_view text,
+                    TextDirection direction = TextDirection::kLtr) const;
 
  private:
   const raw_ref<FontCache> cache_;
