@@ -86,6 +86,8 @@ class CssValue : public base::RefCounted<CssValue> {
     kRatio,
     kSuperellipse,
     kShadow,
+    kScopedKeyword,
+    kContentDistribution,
 
     // <position> is a kValuePair.
     kCircle,
@@ -110,6 +112,16 @@ class CssValue : public base::RefCounted<CssValue> {
     kCursorImage,
     kReflect,
     kRepeatStyle,
+
+    kLinearTimingFunction,
+    kCubicBezierTimingFunction,
+    kStepsTimingFunction,
+    kScroll,
+    kView,
+    kTriggerAttachment,
+
+    kRepeat,
+    kGridTemplateAreas,
 
     kFontFeature,
     kFontVariation,
@@ -143,6 +155,9 @@ class CssValue : public base::RefCounted<CssValue> {
     // CssValueList.
     kValueList,
     kFunction,
+    kGridLineNames,
+    kGridAutoRepeat,
+    kGridIntegerRepeat,
   };
 
   CssValue(const CssValue&) = delete;
