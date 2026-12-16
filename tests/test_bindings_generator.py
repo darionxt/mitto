@@ -46,7 +46,7 @@ from bindings_generator.model import (
     SpecialOperation,
     TypeKind,
 )
-from bindings_generator.runtime_features import read_features
+from bindings_generator.runtime_features import read_features, write_features
 from bindings_generator.table_writer import Construct, KnownGapContext, write_tables
 from bindings_generator.type_tables import TypeTables
 from bindings_generator.web_idl_reader import Definitions, condition_of, group_condition
@@ -381,6 +381,40 @@ def test_the_pydeps_name_every_module_of_the_generator(pydeps: str) -> None:
     modules = {module.resolve() for module in (BINDINGS / "bindings_generator").glob("*.py")}
 
     assert modules | {(BINDINGS / "generate_bindings.py").resolve()} <= named
+
+
+def test_the_pydeps_of_the_features_name_what_their_script_imports() -> None:
+    path = BINDINGS / "generate_runtime_features.pydeps"
+    lines = [line for line in path.read_text(encoding="utf-8").splitlines() if not line.startswith("#")]
+    named = {(path.parent / line).resolve() for line in lines if not line.startswith("../../")}
+    package = BINDINGS / "bindings_generator"
+    imported = {BINDINGS / "generate_runtime_features.py", package / "__init__.py"}
+    for module in (BINDINGS / "generate_runtime_features.py", package / "runtime_features.py", package / "errors.py"):
+        for name in re.findall(r"from bindings_generator\.(\w+) import", module.read_text(encoding="utf-8")):
+            imported.add(package / f"{name}.py")
+
+    assert named == {module.resolve() for module in imported}
+
+
+def test_the_table_of_the_features_links_them_by_their_enumerators() -> None:
+    features = read_features(
+        [
+            {"name": "A", "status": "stable"},
+            {"name": "B", "status": "test", "depends_on": ["A"], "implied_by": ["C"]},
+            {"name": "C", "status": {"Win": "stable", "default": "test"}},
+        ]
+    )
+
+    files = write_features(features)
+
+    assert "enum class RuntimeFeature : uint16_t {\n  kA,\n  kB,\n  kC,\n};" in files["runtime_features.h"]
+    assert "kRuntimeFeatureCount = 3;" in files["runtime_features.h"]
+    source = files["runtime_features.cc"]
+    assert "constexpr RuntimeFeature kDependsOn1[] = {RuntimeFeature::kA};" in source
+    assert "constexpr RuntimeFeature kImpliedBy1[] = {RuntimeFeature::kC};" in source
+    assert '    {"A", true, {}, {}},' in source
+    assert '    {"B", false, kDependsOn1, kImpliedBy1},' in source
+    assert '    {"C", true, {}, {}},' in source
 
 
 def test_interfaces_from_the_context_snapshot_install_their_featured_members_last() -> None:
@@ -1114,7 +1148,6 @@ def test_a_class_of_a_code_like_interface_marks_its_instances_where_its_feature_
 
     source = write_bindings(
         definitions,
-        [],
         [
             ImplementedInterface("Window", "mitto/dom/window.h"),
             ImplementedInterface("TrustedScript", "mitto/dom/trusted_script.h"),
@@ -1536,7 +1569,7 @@ def _bindings_of(
         exposed=tuple(ExposedConstruct(name, "interface", name, ALWAYS) for name in ("Thing", "Window")),
     )
     definitions = Definitions({"Thing": interface, "Window": window}, dictionaries or {}, {}, {}, frozenset())
-    files = write_bindings(definitions, [], [implemented, ImplementedInterface("Window", "mitto/dom/window.h")])
+    files = write_bindings(definitions, [implemented, ImplementedInterface("Window", "mitto/dom/window.h")])
     return files["v8_thing.cc"]
 
 
@@ -1689,7 +1722,6 @@ def test_overloads_of_an_interface_and_a_dictionary_choose_the_interface_for_its
     definitions = Definitions({"Thing": thing, "Vetted": vetted, "Window": window}, dictionaries, {}, {}, frozenset())
     files = write_bindings(
         definitions,
-        [],
         [
             ImplementedInterface("Thing", "mitto/dom/thing.h", implemented=("postMessage",)),
             ImplementedInterface("Vetted", "mitto/dom/vetted.h"),
@@ -1745,7 +1777,6 @@ def test_overloads_of_an_optional_interface_and_a_dictionary_are_not_handled() -
     with pytest.raises(UnhandledError, match="does not handle these overloads"):
         write_bindings(
             definitions,
-            [],
             [
                 ImplementedInterface("Thing", "mitto/dom/thing.h", implemented=("set",)),
                 ImplementedInterface("Vetted", "mitto/dom/vetted.h"),
@@ -1791,7 +1822,6 @@ def test_overloads_by_count_choose_by_type_between_two_that_take_as_many() -> No
     )
     files = write_bindings(
         definitions,
-        [],
         [
             ImplementedInterface("Thing", "mitto/dom/thing.h", implemented=("set",)),
             ImplementedInterface("Vetted", "mitto/dom/vetted.h"),
@@ -1838,7 +1868,6 @@ def test_overloads_of_two_interfaces_choose_by_the_object_and_fail_for_anything_
     )
     files = write_bindings(
         definitions,
-        [],
         [
             ImplementedInterface("Thing", "mitto/dom/thing.h", implemented=("make",)),
             ImplementedInterface("Blob", "mitto/dom/blob.h"),
@@ -1889,7 +1918,6 @@ def test_overloads_of_an_interface_and_a_string_choose_the_interface_for_its_obj
     definitions = Definitions({"Thing": thing, "Blob": blob, "Window": window}, {}, {}, {}, frozenset())
     files = write_bindings(
         definitions,
-        [],
         [
             ImplementedInterface("Thing", "mitto/dom/thing.h", implemented=("add",)),
             ImplementedInterface("Blob", "mitto/dom/blob.h"),
@@ -1994,7 +2022,6 @@ def test_a_union_of_a_class_and_a_string_is_a_value_the_class_makes() -> None:
     definitions = Definitions({"Thing": thing, "Blob": blob, "Window": window}, {}, {}, {}, frozenset())
     files = write_bindings(
         definitions,
-        [],
         [
             ImplementedInterface("Thing", "mitto/dom/thing.h"),
             ImplementedInterface("Blob", "mitto/dom/blob.h"),
@@ -2137,7 +2164,7 @@ def test_a_class_with_a_window_alias_gives_the_window_both_names() -> None:
         ImplementedInterface("Window", "mitto/dom/window.h"),
     ]
 
-    source = write_bindings(definitions, [], implemented)["v8_window.cc"]
+    source = write_bindings(definitions, implemented)["v8_window.cc"]
 
     assert '{"Thing", &V8Thing::kWrapperTypeInfo, ExposedConstructInfo::Kind::kInterfaceObject' in source
     assert '{"OldThing", &V8Thing::kWrapperTypeInfo, ExposedConstructInfo::Kind::kInterfaceObject' in source
@@ -2281,7 +2308,6 @@ def test_a_members_receiver_goes_unchecked_only_where_another_origin_may_reach_i
 
     written = write_bindings(
         definitions,
-        [],
         [
             ImplementedInterface("Location", "mitto/dom/location.h"),
             ImplementedInterface("Window", "mitto/dom/window.h"),
@@ -2367,7 +2393,7 @@ def test_a_window_gives_another_origin_its_cross_origin_members_from_bind_gens_t
         ImplementedInterface("Window", "mitto/dom/window.h", missing=("blur",)),
     ]
 
-    source = write_bindings(definitions, [], implemented)["v8_window.cc"]
+    source = write_bindings(definitions, implemented)["v8_window.cc"]
 
     assert '#include "mitto/bindings/cross_origin_properties.h"' in source
     tables = source[source.index("constexpr CrossOriginAttributeTableEntry") :]
@@ -2428,7 +2454,7 @@ def test_a_location_gives_another_origin_its_href_setter_and_replace() -> None:
     # and the window's SecurityError for the rest.
     definitions, implemented = _with_a_window(_cross_origin_location(_attribute("origin")))
 
-    source = write_bindings(definitions, [], implemented)["v8_location.cc"]
+    source = write_bindings(definitions, implemented)["v8_location.cc"]
 
     tables = source[source.index("constexpr CrossOriginAttributeTableEntry") :]
     tables = tables[: tables.index("void InstallInterfaceTemplate")]
@@ -2490,7 +2516,7 @@ def test_a_cross_origin_operation_with_overloads_left_out_has_its_member() -> No
     definitions = Definitions({"Window": window}, {}, {}, {}, frozenset())
     implemented = ImplementedInterface("Window", "mitto/dom/window.h", implemented=("postMessage/1",))
 
-    source = write_bindings(definitions, [], [implemented])["v8_window.cc"]
+    source = write_bindings(definitions, [implemented])["v8_window.cc"]
 
     row = re.search(r'\{"postMessage", PostMessageOperationCallback, 1, &kKnownGapMembers\[(\d+)\]\}', source)
     assert row is not None
@@ -2509,7 +2535,7 @@ def test_a_window_with_no_cross_origin_member_has_empty_tables() -> None:
     )
     definitions = Definitions({"Window": window}, {}, {}, {}, frozenset())
 
-    source = write_bindings(definitions, [], [ImplementedInterface("Window", "mitto/dom/window.h")])["v8_window.cc"]
+    source = write_bindings(definitions, [ImplementedInterface("Window", "mitto/dom/window.h")])["v8_window.cc"]
 
     assert "kCrossOriginAttributeTable" not in source
     assert (
@@ -2527,7 +2553,7 @@ def test_an_attribute_that_another_origin_may_set_needs_a_setter_of_the_class() 
     with pytest.raises(
         UnhandledError, match=r"^attribute Window\.href: a Known Gap's setter, or none, across origins$"
     ):
-        write_bindings(definitions, [], [ImplementedInterface("Window", "mitto/dom/window.h")])
+        write_bindings(definitions, [ImplementedInterface("Window", "mitto/dom/window.h")])
 
 
 def test_a_cross_origin_member_has_to_be_on_the_instance() -> None:
@@ -2538,7 +2564,7 @@ def test_a_cross_origin_member_has_to_be_on_the_instance() -> None:
     )
 
     with pytest.raises(UnhandledError, match=r"^attribute Location\.ancestor: a \[CrossOrigin\] member that the"):
-        write_bindings(definitions, [], implemented)
+        write_bindings(definitions, implemented)
 
 
 def test_a_put_forwards_setter_sets_the_forwarded_attribute_through_v8() -> None:
@@ -2578,7 +2604,7 @@ def test_an_attribute_setter_of_an_enumeration_ignores_another_string_with_blink
         ImplementedInterface("Thing", "mitto/dom/thing.h"),
         ImplementedInterface("Window", "mitto/dom/window.h"),
     ]
-    source = write_bindings(definitions, [], implemented)["v8_thing.cc"]
+    source = write_bindings(definitions, implemented)["v8_thing.cc"]
 
     setter = source[source.index("void ScrollRestorationAttributeSetCallback") :]
     setter = setter[: setter.index("\n}")]
@@ -2617,7 +2643,7 @@ def test_a_factory_function_with_behaviour_calls_the_class_and_the_window_instal
         ImplementedInterface("Window", "mitto/dom/window.h"),
     ]
 
-    files = write_bindings(definitions, [], implemented)
+    files = write_bindings(definitions, implemented)
 
     assert "static void ImageLegacyFactoryFunctionCallback(" in files["v8_thing.h"]
     source = files["v8_thing.cc"]
@@ -2652,8 +2678,8 @@ def test_a_dedicated_workers_global_object_has_what_workers_expose() -> None:
     window_class = ImplementedInterface("Window", "mitto/dom/window.h")
     worker_class = ImplementedInterface("DedicatedWorkerGlobalScope", "mitto/dom/dedicated_worker_global_scope.h")
 
-    with_workers = write_bindings(definitions, [], [window_class, worker_class])
-    without = write_bindings(definitions, [], [window_class])
+    with_workers = write_bindings(definitions, [window_class, worker_class])
+    without = write_bindings(definitions, [window_class])
 
     def tables(files: dict[str, str]) -> str:
         return "".join(content for name, content in files.items() if name.startswith("interfaces_without_class_"))
@@ -2682,7 +2708,7 @@ def test_a_stringifier_has_the_condition_of_its_declaration() -> None:
     )
     definitions = Definitions({"Thing": thing, "Window": window}, {}, {}, {}, frozenset())
 
-    files = write_bindings(definitions, [], [ImplementedInterface("Window", "mitto/dom/window.h")])
+    files = write_bindings(definitions, [ImplementedInterface("Window", "mitto/dom/window.h")])
 
     tables = "".join(content for name, content in files.items() if name.startswith("interfaces_without_class_"))
     assert "data->is_window()" in tables
@@ -2709,7 +2735,7 @@ def test_a_class_declared_in_a_shared_header_is_included_from_it() -> None:
         ImplementedInterface("Window", "mitto/dom/window.h"),
     ]
 
-    files = write_bindings(definitions, [], implemented)
+    files = write_bindings(definitions, implemented)
 
     assert '#include "mitto/dom/parts.h"' in files["v8_part.cc"]
     assert '#include "mitto/dom/parts.h"' in files["v8_thing.cc"]
@@ -2796,7 +2822,7 @@ def test_the_plugin_elements_abuse_named_properties_as_bind_gen_says() -> None:
         )
         definitions = Definitions({interface_name: interface, "Window": window}, {}, {}, {}, frozenset())
         implemented = ImplementedInterface(interface_name, "mitto/dom/thing.h")
-        files = write_bindings(definitions, [], [implemented, ImplementedInterface("Window", "mitto/dom/window.h")])
+        files = write_bindings(definitions, [implemented, ImplementedInterface("Window", "mitto/dom/window.h")])
         sources[interface_name] = next(
             text for file, text in files.items() if file.endswith(".cc") and file != "v8_window.cc"
         )
@@ -2825,15 +2851,13 @@ def test_an_indexed_getter_takes_the_length_that_its_interface_inherits() -> Non
     thing_class = ImplementedInterface("Thing", "mitto/dom/thing.h", implemented=("item", "indexed getter"))
     window_class = ImplementedInterface("Window", "mitto/dom/window.h")
 
-    files = write_bindings(
-        definitions, [], [ImplementedInterface("Base", "mitto/dom/base.h"), thing_class, window_class]
-    )
+    files = write_bindings(definitions, [ImplementedInterface("Base", "mitto/dom/base.h"), thing_class, window_class])
 
     assert "return HolderOf(isolate, holder)->Length();" in files["v8_thing.cc"]
     # The base's class, whose length is a Known Gap, gives the getter none.
     base_without_length = ImplementedInterface("Base", "mitto/dom/base.h", implemented=())
     with pytest.raises(UnhandledError, match="indexed getter of Thing: the C\\+\\+ writer needs the class's length"):
-        write_bindings(definitions, [], [base_without_length, thing_class, window_class])
+        write_bindings(definitions, [base_without_length, thing_class, window_class])
 
 
 def test_a_getter_that_is_a_known_gap_has_no_interceptor() -> None:
@@ -3106,7 +3130,7 @@ def _namespace_bindings(namespace: Interface, implemented: ImplementedInterface)
         ),
     )
     definitions = Definitions({"Thing": namespace, "Window": window}, {}, {}, {}, frozenset())
-    return write_bindings(definitions, [], [implemented, ImplementedInterface("Window", "mitto/dom/window.h")])
+    return write_bindings(definitions, [implemented, ImplementedInterface("Window", "mitto/dom/window.h")])
 
 
 def test_a_namespace_with_a_class_calls_its_static_methods() -> None:
@@ -3156,7 +3180,7 @@ def test_a_namespace_without_a_class_keeps_its_table() -> None:
     )
     definitions = Definitions({"Thing": namespace, "Window": window}, {}, {}, {}, frozenset())
 
-    files = write_bindings(definitions, [], [ImplementedInterface("Window", "mitto/dom/window.h")])
+    files = write_bindings(definitions, [ImplementedInterface("Window", "mitto/dom/window.h")])
 
     assert "v8_thing.cc" not in files
     assert "WrapperTypeInfo::Kind::kNamespace" in files["interfaces_without_class_0.cc"]
@@ -3167,7 +3191,7 @@ def test_only_an_interface_or_a_namespace_has_a_class() -> None:
     definitions = Definitions({"Thing": callback}, {}, {}, {}, frozenset())
 
     with pytest.raises(UnhandledError, match="Thing is not an interface or a namespace of the database"):
-        write_bindings(definitions, [], [ImplementedInterface("Thing", "mitto/dom/thing.h")])
+        write_bindings(definitions, [ImplementedInterface("Thing", "mitto/dom/thing.h")])
 
 
 def test_a_read_only_maplike_with_behaviour_reads_the_classs_entries() -> None:
@@ -3298,7 +3322,6 @@ def test_a_writable_setlikes_add_calls_the_class_and_gives_the_setlike() -> None
 
     source = write_bindings(
         definitions,
-        [],
         [
             ImplementedInterface("AbstractRange", "mitto/dom/abstract_range.h"),
             ImplementedInterface("Thing", "mitto/dom/thing.h", implemented=("setlike",)),
@@ -3585,7 +3608,7 @@ def test_an_overload_that_x_slash_n_names_calls_the_class_and_the_rest_stay_know
     marks: dict[tuple[str, str, str], str] = {}
 
     source = write_bindings(
-        definitions, [], [implemented, ImplementedInterface("Window", "mitto/dom/window.h")], marks=marks
+        definitions, [implemented, ImplementedInterface("Window", "mitto/dom/window.h")], marks=marks
     )["v8_thing.cc"]
 
     assert "if (info.Length() > 1) {\n    KnownGapOperation(info);\n    return;\n  }" in source

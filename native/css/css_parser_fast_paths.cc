@@ -17,10 +17,14 @@
 
 #include "base/check_op.h"
 #include "base/containers/span.h"
+#include "base/notreached.h"
 #include "base/numerics/angle_conversions.h"
 #include "base/strings/string_util.h"
+#include "mitto/bindings/runtime_feature_set.h"
 
 namespace mitto {
+
+using bindings::RuntimeFeature;
 
 namespace {
 
@@ -682,6 +686,719 @@ bool FastPathParseColor(std::u16string_view string, Color& color) {
     chars.push_back(static_cast<LChar>(c));
   }
   return FastParseColorInternal(color, LSpan(chars));
+}
+
+bool IsHandledByKeywordFastPath(CssPropertyId property_id) {
+  switch (property_id) {
+    case CssPropertyId::kAlignmentBaseline:
+    case CssPropertyId::kAll:
+    case CssPropertyId::kAppearance:
+    case CssPropertyId::kMixBlendMode:
+    case CssPropertyId::kIsolation:
+    case CssPropertyId::kBaselineSource:
+    case CssPropertyId::kBlockEllipsis:
+    case CssPropertyId::kBorderBottomStyle:
+    case CssPropertyId::kBorderCollapse:
+    case CssPropertyId::kBorderLeftStyle:
+    case CssPropertyId::kBorderRightStyle:
+    case CssPropertyId::kBorderTopStyle:
+    case CssPropertyId::kBoxDecorationBreak:
+    case CssPropertyId::kBoxSizing:
+    case CssPropertyId::kBufferedRendering:
+    case CssPropertyId::kCaptionSide:
+    case CssPropertyId::kCaretAnimation:
+    case CssPropertyId::kCaretShape:
+    case CssPropertyId::kClear:
+    case CssPropertyId::kClipRule:
+    case CssPropertyId::kColorInterpolation:
+    case CssPropertyId::kColorInterpolationFilters:
+    case CssPropertyId::kColorRendering:
+    case CssPropertyId::kColumnRuleBreak:
+    case CssPropertyId::kColumnRuleVisibilityItems:
+    case CssPropertyId::kColumnSpan:
+    case CssPropertyId::kContentVisibility:
+    case CssPropertyId::kContinue:
+    case CssPropertyId::kDirection:
+    case CssPropertyId::kDominantBaseline:
+    case CssPropertyId::kEmptyCells:
+    case CssPropertyId::kFillRule:
+    case CssPropertyId::kFloat:
+    case CssPropertyId::kFieldSizing:
+    case CssPropertyId::kFrameSizing:
+    case CssPropertyId::kForcedColorAdjust:
+    case CssPropertyId::kRuleOverlap:
+    case CssPropertyId::kGridLanesPack:
+    case CssPropertyId::kHyphens:
+    case CssPropertyId::kImageAnimation:
+    case CssPropertyId::kImageRendering:
+    case CssPropertyId::kInterpolateSize:
+    case CssPropertyId::kListStylePosition:
+    case CssPropertyId::kMaskType:
+    case CssPropertyId::kMathShift:
+    case CssPropertyId::kMathStyle:
+    case CssPropertyId::kMaxContentSizing:
+    case CssPropertyId::kObjectFit:
+    case CssPropertyId::kOutlineStyle:
+    case CssPropertyId::kOverflowAnchor:
+    case CssPropertyId::kOverflowBlock:
+    case CssPropertyId::kOverflowInline:
+    case CssPropertyId::kOverflowWrap:
+    case CssPropertyId::kOverflowX:
+    case CssPropertyId::kOverflowY:
+    case CssPropertyId::kBreakAfter:
+    case CssPropertyId::kBreakBefore:
+    case CssPropertyId::kBreakInside:
+    case CssPropertyId::kPageMarginSafety:
+    case CssPropertyId::kPageOrientation:
+    case CssPropertyId::kPointerEvents:
+    case CssPropertyId::kPosition:
+    case CssPropertyId::kPositionTryOrder:
+    case CssPropertyId::kReadingFlow:
+    case CssPropertyId::kResize:
+    case CssPropertyId::kRowRuleBreak:
+    case CssPropertyId::kRowRuleVisibilityItems:
+    case CssPropertyId::kScrollAxisLock:
+    case CssPropertyId::kScrollTargetGroup:
+    case CssPropertyId::kScrollBehavior:
+    case CssPropertyId::kOverscrollBehaviorInline:
+    case CssPropertyId::kOverscrollBehaviorBlock:
+    case CssPropertyId::kOverscrollBehaviorX:
+    case CssPropertyId::kOverscrollBehaviorY:
+    case CssPropertyId::kRubyAlign:
+    case CssPropertyId::kShapeRendering:
+    case CssPropertyId::kSpeak:
+    case CssPropertyId::kStrokeLinecap:
+    case CssPropertyId::kStrokeLinejoin:
+    case CssPropertyId::kTableLayout:
+    case CssPropertyId::kTextAlign:
+    case CssPropertyId::kTextAlignLast:
+    case CssPropertyId::kTextAnchor:
+    case CssPropertyId::kTextAutospace:
+    case CssPropertyId::kTextCombineUpright:
+    case CssPropertyId::kTextDecorationStyle:
+    case CssPropertyId::kTextDecorationSkipInk:
+    case CssPropertyId::kTextOrientation:
+    case CssPropertyId::kWebkitTextOrientation:
+    case CssPropertyId::kTextRendering:
+    case CssPropertyId::kTextSpacingTrim:
+    case CssPropertyId::kUnicodeBidi:
+    case CssPropertyId::kVectorEffect:
+    case CssPropertyId::kViewTransitionScope:
+    case CssPropertyId::kVisibility:
+    case CssPropertyId::kAppRegion:
+    case CssPropertyId::kWindowDrag:
+    case CssPropertyId::kBackfaceVisibility:
+    case CssPropertyId::kBorderBlockEndStyle:
+    case CssPropertyId::kBorderBlockStartStyle:
+    case CssPropertyId::kBorderInlineEndStyle:
+    case CssPropertyId::kBorderInlineStartStyle:
+    case CssPropertyId::kWebkitBoxAlign:
+    case CssPropertyId::kWebkitBoxDecorationBreak:
+    case CssPropertyId::kWebkitBoxDirection:
+    case CssPropertyId::kWebkitBoxOrient:
+    case CssPropertyId::kWebkitBoxPack:
+    case CssPropertyId::kColumnFill:
+    case CssPropertyId::kColumnWrap:
+    case CssPropertyId::kFlexDirection:
+    case CssPropertyId::kFontKerning:
+    case CssPropertyId::kFontOpticalSizing:
+    case CssPropertyId::kFontSynthesisWeight:
+    case CssPropertyId::kFontSynthesisStyle:
+    case CssPropertyId::kFontSynthesisSmallCaps:
+    case CssPropertyId::kFontVariantEmoji:
+    case CssPropertyId::kFontVariantPosition:
+    case CssPropertyId::kWebkitFontSmoothing:
+    case CssPropertyId::kLineBreak:
+    case CssPropertyId::kWebkitLineBreak:
+    case CssPropertyId::kPrintColorAdjust:
+    case CssPropertyId::kWebkitRtlOrdering:
+    case CssPropertyId::kWebkitRubyPosition:
+    case CssPropertyId::kWebkitTextCombine:
+    case CssPropertyId::kWebkitTextSecurity:
+    case CssPropertyId::kTextWrapMode:
+    case CssPropertyId::kTextWrapStyle:
+    case CssPropertyId::kTransformBox:
+    case CssPropertyId::kTransformStyle:
+    case CssPropertyId::kWebkitUserDrag:
+    case CssPropertyId::kWebkitUserModify:
+    case CssPropertyId::kUserSelect:
+    case CssPropertyId::kWebkitWritingMode:
+    case CssPropertyId::kWhiteSpaceCollapse:
+    case CssPropertyId::kWordBreak:
+    case CssPropertyId::kWritingMode:
+    case CssPropertyId::kScrollbarWidth:
+    case CssPropertyId::kScrollSnapStop:
+    case CssPropertyId::kOriginTrialTestProperty:
+    case CssPropertyId::kOverlay:
+    case CssPropertyId::kTextBoxTrim:
+    case CssPropertyId::kScrollInitialTarget:
+    case CssPropertyId::kInteractivity:
+    case CssPropertyId::kOverscrollContainerType:
+    case CssPropertyId::kInternalOverscrollContainer:
+    case CssPropertyId::kInternalUnbounded:
+      return true;
+    default:
+      return false;
+  }
+}
+
+bool IsValidKeywordPropertyAndValue(CssPropertyId property_id,
+                                    CssValueId value_id,
+                                    const CssParserContext& context) {
+  if (value_id == CssValueId::kInvalid ||
+      !IsValueAllowedInMode(value_id, context.mode())) {
+    return false;
+  }
+  const bindings::RuntimeFeatureSet& features = context.features();
+  // The ranges go by the order of Blink's css_value_keywords.json5.
+  switch (property_id) {
+    case CssPropertyId::kAlignmentBaseline:
+      return value_id == CssValueId::kAuto ||
+             value_id == CssValueId::kAlphabetic ||
+             value_id == CssValueId::kBaseline ||
+             value_id == CssValueId::kMiddle ||
+             value_id == CssValueId::kHanging ||
+             (value_id >= CssValueId::kBeforeEdge &&
+              value_id <= CssValueId::kMathematical);
+    case CssPropertyId::kAll:
+      return false;  // Only accepts css-wide keywords
+    case CssPropertyId::kBaselineSource:
+      return value_id == CssValueId::kAuto || value_id == CssValueId::kFirst ||
+             value_id == CssValueId::kLast;
+    case CssPropertyId::kBorderCollapse:
+      return value_id == CssValueId::kCollapse ||
+             value_id == CssValueId::kSeparate;
+    case CssPropertyId::kBorderTopStyle:
+    case CssPropertyId::kBorderRightStyle:
+    case CssPropertyId::kBorderBottomStyle:
+    case CssPropertyId::kBorderLeftStyle:
+    case CssPropertyId::kBorderBlockEndStyle:
+    case CssPropertyId::kBorderBlockStartStyle:
+    case CssPropertyId::kBorderInlineEndStyle:
+    case CssPropertyId::kBorderInlineStartStyle:
+      return IsBorderStyleValue(value_id);
+    case CssPropertyId::kBoxSizing:
+      return value_id == CssValueId::kBorderBox ||
+             value_id == CssValueId::kContentBox;
+    case CssPropertyId::kBufferedRendering:
+      return value_id == CssValueId::kAuto ||
+             value_id == CssValueId::kDynamic ||
+             value_id == CssValueId::kStatic;
+    case CssPropertyId::kCaptionSide:
+      return value_id == CssValueId::kTop || value_id == CssValueId::kBottom;
+    case CssPropertyId::kCaretAnimation:
+      return value_id == CssValueId::kAuto || value_id == CssValueId::kManual;
+    case CssPropertyId::kCaretShape:
+      return value_id == CssValueId::kAuto || value_id == CssValueId::kBlock ||
+             value_id == CssValueId::kBar ||
+             value_id == CssValueId::kUnderscore;
+    case CssPropertyId::kClear:
+      return value_id == CssValueId::kNone || value_id == CssValueId::kLeft ||
+             value_id == CssValueId::kRight || value_id == CssValueId::kBoth ||
+             value_id == CssValueId::kInlineStart ||
+             value_id == CssValueId::kInlineEnd;
+    case CssPropertyId::kClipRule:
+    case CssPropertyId::kFillRule:
+      return value_id == CssValueId::kNonzero ||
+             value_id == CssValueId::kEvenodd;
+    case CssPropertyId::kColorInterpolation:
+    case CssPropertyId::kColorInterpolationFilters:
+      return value_id == CssValueId::kAuto || value_id == CssValueId::kSRGB ||
+             value_id == CssValueId::kLinearrgb;
+    case CssPropertyId::kColorRendering:
+      return value_id == CssValueId::kAuto ||
+             value_id == CssValueId::kOptimizespeed ||
+             value_id == CssValueId::kOptimizequality;
+    case CssPropertyId::kColumnRuleBreak:
+    case CssPropertyId::kRowRuleBreak:
+      return value_id == CssValueId::kNone || value_id == CssValueId::kNormal ||
+             value_id == CssValueId::kIntersection;
+    case CssPropertyId::kColumnRuleVisibilityItems:
+    case CssPropertyId::kRowRuleVisibilityItems:
+      return value_id == CssValueId::kNormal || value_id == CssValueId::kAll ||
+             value_id == CssValueId::kAround ||
+             value_id == CssValueId::kBetween;
+    case CssPropertyId::kColumnSpan:
+      return value_id == CssValueId::kAll || value_id == CssValueId::kNone;
+    case CssPropertyId::kContentVisibility:
+      return value_id == CssValueId::kVisible ||
+             value_id == CssValueId::kAuto || value_id == CssValueId::kHidden;
+    case CssPropertyId::kDirection:
+      return value_id == CssValueId::kLtr || value_id == CssValueId::kRtl;
+    case CssPropertyId::kDominantBaseline:
+      return value_id == CssValueId::kAuto ||
+             value_id == CssValueId::kAlphabetic ||
+             value_id == CssValueId::kMiddle ||
+             value_id == CssValueId::kHanging ||
+             (value_id >= CssValueId::kUseScript &&
+              value_id <= CssValueId::kResetSize) ||
+             (value_id >= CssValueId::kCentral &&
+              value_id <= CssValueId::kMathematical);
+    case CssPropertyId::kEmptyCells:
+      return value_id == CssValueId::kShow || value_id == CssValueId::kHide;
+    case CssPropertyId::kFloat:
+      return value_id == CssValueId::kLeft || value_id == CssValueId::kRight ||
+             value_id == CssValueId::kInlineStart ||
+             value_id == CssValueId::kInlineEnd ||
+             value_id == CssValueId::kNone;
+    case CssPropertyId::kForcedColorAdjust:
+      return value_id == CssValueId::kNone || value_id == CssValueId::kAuto ||
+             value_id == CssValueId::kPreserveParentColor;
+    case CssPropertyId::kRuleOverlap:
+      return value_id == CssValueId::kRowOverColumn ||
+             value_id == CssValueId::kColumnOverRow;
+    case CssPropertyId::kGridLanesPack:
+      return value_id == CssValueId::kNormal || value_id == CssValueId::kDense;
+    case CssPropertyId::kImageAnimation:
+      return value_id == CssValueId::kRunning ||
+             value_id == CssValueId::kPaused ||
+             value_id == CssValueId::kNormal ||
+             value_id == CssValueId::kStopped;
+    case CssPropertyId::kImageRendering:
+      return value_id == CssValueId::kAuto ||
+             value_id == CssValueId::kWebkitOptimizeContrast ||
+             value_id == CssValueId::kPixelated ||
+             value_id == CssValueId::kCrispEdges;
+    case CssPropertyId::kInterpolateSize:
+      return value_id == CssValueId::kNumericOnly ||
+             value_id == CssValueId::kAllowKeywords;
+    case CssPropertyId::kIsolation:
+      return value_id == CssValueId::kAuto || value_id == CssValueId::kIsolate;
+    case CssPropertyId::kListStylePosition:
+      return value_id == CssValueId::kInside ||
+             value_id == CssValueId::kOutside;
+    case CssPropertyId::kMaskType:
+      return value_id == CssValueId::kLuminance ||
+             value_id == CssValueId::kAlpha;
+    case CssPropertyId::kMathShift:
+      return value_id == CssValueId::kNormal ||
+             value_id == CssValueId::kCompact;
+    case CssPropertyId::kMathStyle:
+      return value_id == CssValueId::kNormal ||
+             value_id == CssValueId::kCompact;
+    case CssPropertyId::kMaxContentSizing:
+      return value_id == CssValueId::kAuto ||
+             value_id == CssValueId::kShrinkToFit;
+    case CssPropertyId::kObjectFit:
+      return value_id == CssValueId::kFill ||
+             value_id == CssValueId::kContain ||
+             value_id == CssValueId::kCover || value_id == CssValueId::kNone ||
+             value_id == CssValueId::kScaleDown;
+    case CssPropertyId::kOutlineStyle:
+      return value_id == CssValueId::kAuto || value_id == CssValueId::kNone ||
+             (value_id >= CssValueId::kInset &&
+              value_id <= CssValueId::kDouble);
+    case CssPropertyId::kOverflowAnchor:
+      return value_id == CssValueId::kVisible ||
+             value_id == CssValueId::kNone || value_id == CssValueId::kAuto;
+    case CssPropertyId::kOverflowWrap:
+      return value_id == CssValueId::kNormal ||
+             value_id == CssValueId::kBreakWord ||
+             value_id == CssValueId::kAnywhere;
+    case CssPropertyId::kOverflowBlock:
+    case CssPropertyId::kOverflowInline:
+    case CssPropertyId::kOverflowX:
+    case CssPropertyId::kOverflowY:
+      return value_id == CssValueId::kVisible ||
+             value_id == CssValueId::kHidden ||
+             value_id == CssValueId::kScroll || value_id == CssValueId::kAuto ||
+             value_id == CssValueId::kOverlay || value_id == CssValueId::kClip;
+    case CssPropertyId::kBreakAfter:
+    case CssPropertyId::kBreakBefore:
+      return value_id == CssValueId::kAuto || value_id == CssValueId::kAvoid ||
+             value_id == CssValueId::kAvoidPage ||
+             value_id == CssValueId::kPage || value_id == CssValueId::kLeft ||
+             value_id == CssValueId::kRight || value_id == CssValueId::kRecto ||
+             value_id == CssValueId::kVerso ||
+             value_id == CssValueId::kAvoidColumn ||
+             value_id == CssValueId::kColumn;
+    case CssPropertyId::kBreakInside:
+      return value_id == CssValueId::kAuto || value_id == CssValueId::kAvoid ||
+             value_id == CssValueId::kAvoidPage ||
+             value_id == CssValueId::kAvoidColumn;
+    case CssPropertyId::kPageMarginSafety:
+      return value_id == CssValueId::kNone || value_id == CssValueId::kClamp ||
+             value_id == CssValueId::kAdd;
+    case CssPropertyId::kPageOrientation:
+      return value_id == CssValueId::kUpright ||
+             value_id == CssValueId::kRotateLeft ||
+             value_id == CssValueId::kRotateRight;
+    case CssPropertyId::kPointerEvents:
+      return value_id == CssValueId::kVisible ||
+             value_id == CssValueId::kNone || value_id == CssValueId::kAll ||
+             value_id == CssValueId::kAuto ||
+             (value_id >= CssValueId::kVisiblepainted &&
+              value_id <= CssValueId::kBoundingBox);
+    case CssPropertyId::kPosition:
+      return value_id == CssValueId::kStatic ||
+             value_id == CssValueId::kRelative ||
+             value_id == CssValueId::kAbsolute ||
+             value_id == CssValueId::kFixed || value_id == CssValueId::kSticky;
+    case CssPropertyId::kPositionTryOrder:
+      return value_id == CssValueId::kNormal ||
+             value_id == CssValueId::kMostWidth ||
+             value_id == CssValueId::kMostHeight ||
+             value_id == CssValueId::kMostBlockSize ||
+             value_id == CssValueId::kMostInlineSize;
+    case CssPropertyId::kReadingFlow:
+      return value_id == CssValueId::kNormal ||
+             value_id == CssValueId::kFlexVisual ||
+             value_id == CssValueId::kFlexFlow ||
+             value_id == CssValueId::kGridRows ||
+             value_id == CssValueId::kGridColumns ||
+             value_id == CssValueId::kGridOrder ||
+             value_id == CssValueId::kSourceOrder;
+    case CssPropertyId::kResize:
+      return value_id == CssValueId::kNone || value_id == CssValueId::kBoth ||
+             value_id == CssValueId::kHorizontal ||
+             value_id == CssValueId::kVertical ||
+             value_id == CssValueId::kBlock ||
+             value_id == CssValueId::kInline ||
+             value_id == CssValueId::kInternalTextareaAuto ||
+             (features.IsEnabled(RuntimeFeature::kCSSResizeAuto) &&
+              value_id == CssValueId::kAuto);
+    case CssPropertyId::kScrollAxisLock:
+      return value_id == CssValueId::kAuto || value_id == CssValueId::kNone;
+    case CssPropertyId::kScrollTargetGroup:
+      return value_id == CssValueId::kNone || value_id == CssValueId::kAuto;
+    case CssPropertyId::kScrollBehavior:
+      return value_id == CssValueId::kAuto || value_id == CssValueId::kSmooth;
+    case CssPropertyId::kScrollInitialTarget:
+      return value_id == CssValueId::kNearest || value_id == CssValueId::kNone;
+    case CssPropertyId::kShapeRendering:
+      return value_id == CssValueId::kAuto ||
+             value_id == CssValueId::kOptimizespeed ||
+             value_id == CssValueId::kCrispedges ||
+             value_id == CssValueId::kGeometricprecision;
+    case CssPropertyId::kSpeak:
+      return value_id == CssValueId::kNone || value_id == CssValueId::kNormal ||
+             value_id == CssValueId::kSpellOut ||
+             value_id == CssValueId::kDigits ||
+             value_id == CssValueId::kLiteralPunctuation ||
+             value_id == CssValueId::kNoPunctuation;
+    case CssPropertyId::kStrokeLinejoin:
+      return value_id == CssValueId::kMiter || value_id == CssValueId::kRound ||
+             value_id == CssValueId::kBevel;
+    case CssPropertyId::kStrokeLinecap:
+      return value_id == CssValueId::kButt || value_id == CssValueId::kRound ||
+             value_id == CssValueId::kSquare;
+    case CssPropertyId::kTableLayout:
+      return value_id == CssValueId::kAuto || value_id == CssValueId::kFixed;
+    case CssPropertyId::kTextAlign:
+      if (features.IsEnabled(RuntimeFeature::kCSSTextAlignMatchParent)) {
+        return (value_id >= CssValueId::kWebkitAuto &&
+                value_id <= CssValueId::kInternalCenter) ||
+               value_id == CssValueId::kStart || value_id == CssValueId::kEnd;
+      }
+      return (value_id >= CssValueId::kWebkitAuto &&
+              value_id <= CssValueId::kInternalCenter &&
+              value_id != CssValueId::kMatchParent) ||
+             value_id == CssValueId::kStart || value_id == CssValueId::kEnd;
+    case CssPropertyId::kTextAlignLast:
+      if (features.IsEnabled(RuntimeFeature::kCSSTextAlignMatchParent)) {
+        return (value_id >= CssValueId::kLeft &&
+                value_id <= CssValueId::kMatchParent) ||
+               value_id == CssValueId::kStart || value_id == CssValueId::kEnd ||
+               value_id == CssValueId::kAuto;
+      }
+      return (value_id >= CssValueId::kLeft &&
+              value_id <= CssValueId::kJustify) ||
+             value_id == CssValueId::kStart || value_id == CssValueId::kEnd ||
+             value_id == CssValueId::kAuto;
+    case CssPropertyId::kTextAnchor:
+      return value_id == CssValueId::kStart ||
+             value_id == CssValueId::kMiddle || value_id == CssValueId::kEnd;
+    case CssPropertyId::kTextCombineUpright:
+      return value_id == CssValueId::kNone || value_id == CssValueId::kAll;
+    case CssPropertyId::kTextDecorationStyle:
+      return value_id == CssValueId::kSolid ||
+             value_id == CssValueId::kDouble ||
+             value_id == CssValueId::kDotted ||
+             value_id == CssValueId::kDashed || value_id == CssValueId::kWavy;
+    case CssPropertyId::kTextDecorationSkipInk:
+      return value_id == CssValueId::kAuto || value_id == CssValueId::kNone ||
+             (features.IsEnabled(
+                  RuntimeFeature::kCSSTextDecorationSkipInkAll) &&
+              value_id == CssValueId::kAll);
+    case CssPropertyId::kTextOrientation:
+      return value_id == CssValueId::kMixed ||
+             value_id == CssValueId::kUpright ||
+             value_id == CssValueId::kSideways ||
+             value_id == CssValueId::kSidewaysRight;
+    case CssPropertyId::kWebkitTextOrientation:
+      return value_id == CssValueId::kSideways ||
+             value_id == CssValueId::kSidewaysRight ||
+             value_id == CssValueId::kVerticalRight ||
+             value_id == CssValueId::kUpright;
+    case CssPropertyId::kOverlay:
+      return value_id == CssValueId::kNone || value_id == CssValueId::kAuto;
+    case CssPropertyId::kTextRendering:
+      return value_id == CssValueId::kAuto ||
+             value_id == CssValueId::kOptimizespeed ||
+             value_id == CssValueId::kOptimizelegibility ||
+             value_id == CssValueId::kGeometricprecision;
+    case CssPropertyId::kUnicodeBidi:
+      return value_id == CssValueId::kNormal ||
+             value_id == CssValueId::kEmbed ||
+             value_id == CssValueId::kBidiOverride ||
+             value_id == CssValueId::kWebkitIsolate ||
+             value_id == CssValueId::kWebkitIsolateOverride ||
+             value_id == CssValueId::kWebkitPlaintext ||
+             value_id == CssValueId::kIsolate ||
+             value_id == CssValueId::kIsolateOverride ||
+             value_id == CssValueId::kPlaintext;
+    case CssPropertyId::kVectorEffect:
+      return value_id == CssValueId::kNone ||
+             value_id == CssValueId::kNonScalingStroke;
+    case CssPropertyId::kViewTransitionScope:
+      return value_id == CssValueId::kNone || value_id == CssValueId::kAll;
+    case CssPropertyId::kVisibility:
+      return value_id == CssValueId::kVisible ||
+             value_id == CssValueId::kHidden ||
+             value_id == CssValueId::kCollapse;
+    case CssPropertyId::kAppRegion:
+      return (value_id >= CssValueId::kDrag &&
+              value_id <= CssValueId::kNoDrag) ||
+             value_id == CssValueId::kNone;
+    case CssPropertyId::kWindowDrag:
+      return value_id == CssValueId::kNone || value_id == CssValueId::kMove;
+    case CssPropertyId::kAppearance:
+      return (value_id == CssValueId::kCheckbox ||
+              value_id == CssValueId::kRadio ||
+              value_id == CssValueId::kButton ||
+              value_id == CssValueId::kListbox ||
+              value_id == CssValueId::kInternalMediaControl ||
+              value_id == CssValueId::kMenulist ||
+              value_id == CssValueId::kMenulistButton ||
+              value_id == CssValueId::kMeter ||
+              value_id == CssValueId::kProgressBar ||
+              value_id == CssValueId::kSearchfield ||
+              value_id == CssValueId::kTextfield ||
+              value_id == CssValueId::kTextarea ||
+              value_id == CssValueId::kBaseSelect) ||
+             (features.IsEnabled(RuntimeFeature::kAppearanceBase) &&
+              value_id == CssValueId::kBase) ||
+             (features.IsEnabled(
+                  RuntimeFeature::kNonStandardAppearanceValueSliderVertical) &&
+              value_id == CssValueId::kSliderVertical) ||
+             value_id == CssValueId::kNone || value_id == CssValueId::kAuto;
+    case CssPropertyId::kBackfaceVisibility:
+      return value_id == CssValueId::kVisible ||
+             value_id == CssValueId::kHidden;
+    case CssPropertyId::kMixBlendMode:
+      return value_id == CssValueId::kNormal ||
+             value_id == CssValueId::kMultiply ||
+             value_id == CssValueId::kScreen ||
+             value_id == CssValueId::kOverlay ||
+             value_id == CssValueId::kDarken ||
+             value_id == CssValueId::kLighten ||
+             value_id == CssValueId::kColorDodge ||
+             value_id == CssValueId::kColorBurn ||
+             value_id == CssValueId::kHardLight ||
+             value_id == CssValueId::kSoftLight ||
+             value_id == CssValueId::kDifference ||
+             value_id == CssValueId::kExclusion ||
+             value_id == CssValueId::kHue ||
+             value_id == CssValueId::kSaturation ||
+             value_id == CssValueId::kColor ||
+             value_id == CssValueId::kLuminosity ||
+             value_id == CssValueId::kPlusLighter;
+    case CssPropertyId::kWebkitBoxAlign:
+      return value_id == CssValueId::kStretch ||
+             value_id == CssValueId::kStart || value_id == CssValueId::kEnd ||
+             value_id == CssValueId::kCenter ||
+             value_id == CssValueId::kBaseline;
+    case CssPropertyId::kBoxDecorationBreak:
+    case CssPropertyId::kWebkitBoxDecorationBreak:
+      return value_id == CssValueId::kClone || value_id == CssValueId::kSlice;
+    case CssPropertyId::kWebkitBoxDirection:
+      return value_id == CssValueId::kNormal ||
+             value_id == CssValueId::kReverse;
+    case CssPropertyId::kWebkitBoxOrient:
+      return value_id == CssValueId::kHorizontal ||
+             value_id == CssValueId::kVertical ||
+             value_id == CssValueId::kInlineAxis ||
+             value_id == CssValueId::kBlockAxis;
+    case CssPropertyId::kWebkitBoxPack:
+      return value_id == CssValueId::kStart || value_id == CssValueId::kEnd ||
+             value_id == CssValueId::kCenter ||
+             value_id == CssValueId::kJustify;
+    case CssPropertyId::kColumnFill:
+      return value_id == CssValueId::kAuto || value_id == CssValueId::kBalance;
+    case CssPropertyId::kColumnWrap:
+      return value_id == CssValueId::kAuto || value_id == CssValueId::kWrap ||
+             value_id == CssValueId::kNowrap;
+    case CssPropertyId::kFlexDirection:
+      return value_id == CssValueId::kRow ||
+             value_id == CssValueId::kRowReverse ||
+             value_id == CssValueId::kColumn ||
+             value_id == CssValueId::kColumnReverse;
+    case CssPropertyId::kFieldSizing:
+      return value_id == CssValueId::kFixed || value_id == CssValueId::kContent;
+    case CssPropertyId::kFrameSizing:
+      return value_id == CssValueId::kAuto ||
+             value_id == CssValueId::kContentWidth ||
+             value_id == CssValueId::kContentHeight ||
+             value_id == CssValueId::kContentInlineSize ||
+             value_id == CssValueId::kContentBlockSize;
+    case CssPropertyId::kHyphens:
+      return value_id == CssValueId::kAuto || value_id == CssValueId::kNone ||
+             value_id == CssValueId::kManual;
+    case CssPropertyId::kFontKerning:
+      return value_id == CssValueId::kAuto || value_id == CssValueId::kNormal ||
+             value_id == CssValueId::kNone;
+    case CssPropertyId::kFontOpticalSizing:
+      return value_id == CssValueId::kAuto || value_id == CssValueId::kNone;
+    case CssPropertyId::kFontSynthesisWeight:
+      return value_id == CssValueId::kAuto || value_id == CssValueId::kNone;
+    case CssPropertyId::kFontSynthesisStyle:
+      return value_id == CssValueId::kAuto || value_id == CssValueId::kNone;
+    case CssPropertyId::kFontSynthesisSmallCaps:
+      return value_id == CssValueId::kAuto || value_id == CssValueId::kNone;
+    case CssPropertyId::kWebkitFontSmoothing:
+      return value_id == CssValueId::kAuto || value_id == CssValueId::kNone ||
+             value_id == CssValueId::kAntialiased ||
+             value_id == CssValueId::kSubpixelAntialiased;
+    case CssPropertyId::kFontVariantPosition:
+      return value_id == CssValueId::kNormal || value_id == CssValueId::kSub ||
+             value_id == CssValueId::kSuper;
+    case CssPropertyId::kFontVariantEmoji:
+      return value_id == CssValueId::kNormal || value_id == CssValueId::kText ||
+             value_id == CssValueId::kEmoji || value_id == CssValueId::kUnicode;
+    case CssPropertyId::kLineBreak:
+      return value_id == CssValueId::kAuto || value_id == CssValueId::kLoose ||
+             value_id == CssValueId::kNormal ||
+             value_id == CssValueId::kStrict ||
+             value_id == CssValueId::kAnywhere;
+    case CssPropertyId::kWebkitLineBreak:
+      return value_id == CssValueId::kAuto || value_id == CssValueId::kLoose ||
+             value_id == CssValueId::kNormal ||
+             value_id == CssValueId::kStrict ||
+             value_id == CssValueId::kAfterWhiteSpace;
+    case CssPropertyId::kPrintColorAdjust:
+      return value_id == CssValueId::kExact || value_id == CssValueId::kEconomy;
+    case CssPropertyId::kWebkitRtlOrdering:
+      return value_id == CssValueId::kLogical ||
+             value_id == CssValueId::kVisual;
+    case CssPropertyId::kRubyAlign:
+      return value_id == CssValueId::kSpaceAround ||
+             value_id == CssValueId::kStart ||
+             value_id == CssValueId::kCenter ||
+             value_id == CssValueId::kSpaceBetween;
+    case CssPropertyId::kWebkitRubyPosition:
+      return value_id == CssValueId::kBefore || value_id == CssValueId::kAfter;
+    case CssPropertyId::kTextAutospace:
+      return value_id == CssValueId::kNormal ||
+             value_id == CssValueId::kNoAutospace;
+    case CssPropertyId::kTextSpacingTrim:
+      return value_id == CssValueId::kNormal ||
+             value_id == CssValueId::kTrimStart ||
+             value_id == CssValueId::kSpaceAll ||
+             value_id == CssValueId::kSpaceFirst;
+    case CssPropertyId::kWebkitTextCombine:
+      return value_id == CssValueId::kNone ||
+             value_id == CssValueId::kHorizontal;
+    case CssPropertyId::kWebkitTextSecurity:
+      return value_id == CssValueId::kDisc || value_id == CssValueId::kCircle ||
+             value_id == CssValueId::kSquare || value_id == CssValueId::kNone;
+    case CssPropertyId::kTextWrapMode:
+      return value_id == CssValueId::kWrap || value_id == CssValueId::kNowrap;
+    case CssPropertyId::kTextWrapStyle:
+      return value_id == CssValueId::kAuto ||
+             value_id == CssValueId::kBalance ||
+             value_id == CssValueId::kPretty || value_id == CssValueId::kStable;
+    case CssPropertyId::kTransformBox:
+      return value_id == CssValueId::kContentBox ||
+             value_id == CssValueId::kBorderBox ||
+             value_id == CssValueId::kStrokeBox ||
+             value_id == CssValueId::kFillBox ||
+             value_id == CssValueId::kViewBox;
+    case CssPropertyId::kTransformStyle:
+      return value_id == CssValueId::kFlat ||
+             value_id == CssValueId::kPreserve3d;
+    case CssPropertyId::kWebkitUserDrag:
+      return value_id == CssValueId::kAuto || value_id == CssValueId::kNone ||
+             value_id == CssValueId::kElement;
+    case CssPropertyId::kWebkitUserModify:
+      return value_id == CssValueId::kReadOnly ||
+             value_id == CssValueId::kReadWrite ||
+             value_id == CssValueId::kReadWritePlaintextOnly;
+    case CssPropertyId::kUserSelect:
+      if (!features.IsEnabled(RuntimeFeature::kCSSUserSelectContain)) {
+        return value_id == CssValueId::kAuto || value_id == CssValueId::kNone ||
+               value_id == CssValueId::kText || value_id == CssValueId::kAll;
+      }
+      return value_id == CssValueId::kAuto || value_id == CssValueId::kNone ||
+             value_id == CssValueId::kText || value_id == CssValueId::kAll ||
+             value_id == CssValueId::kContain;
+    case CssPropertyId::kWebkitWritingMode:
+      return value_id >= CssValueId::kHorizontalTb &&
+             value_id <= CssValueId::kVerticalLr;
+    case CssPropertyId::kWritingMode:
+      return value_id == CssValueId::kHorizontalTb ||
+             value_id == CssValueId::kVerticalRl ||
+             value_id == CssValueId::kVerticalLr ||
+             value_id == CssValueId::kSidewaysRl ||
+             value_id == CssValueId::kSidewaysLr ||
+             value_id == CssValueId::kLrTb || value_id == CssValueId::kRlTb ||
+             value_id == CssValueId::kTbRl || value_id == CssValueId::kLr ||
+             value_id == CssValueId::kRl || value_id == CssValueId::kTb;
+    case CssPropertyId::kWhiteSpaceCollapse:
+      return value_id == CssValueId::kCollapse ||
+             value_id == CssValueId::kPreserve ||
+             value_id == CssValueId::kPreserveBreaks ||
+             value_id == CssValueId::kBreakSpaces;
+    case CssPropertyId::kWordBreak:
+      return value_id == CssValueId::kNormal ||
+             value_id == CssValueId::kBreakAll ||
+             value_id == CssValueId::kKeepAll ||
+             value_id == CssValueId::kBreakWord ||
+             value_id == CssValueId::kAutoPhrase;
+    case CssPropertyId::kScrollbarWidth:
+      return value_id == CssValueId::kAuto || value_id == CssValueId::kThin ||
+             value_id == CssValueId::kNone;
+    case CssPropertyId::kScrollSnapStop:
+      return value_id == CssValueId::kNormal ||
+             value_id == CssValueId::kAlways ||
+             (value_id == CssValueId::kBefore &&
+              features.IsEnabled(RuntimeFeature::kCSSScrollSnapStopBefore));
+    case CssPropertyId::kOverscrollBehaviorInline:
+    case CssPropertyId::kOverscrollBehaviorBlock:
+    case CssPropertyId::kOverscrollBehaviorX:
+    case CssPropertyId::kOverscrollBehaviorY:
+      return value_id == CssValueId::kAuto ||
+             value_id == CssValueId::kContain ||
+             value_id == CssValueId::kNone || value_id == CssValueId::kChain;
+    case CssPropertyId::kOriginTrialTestProperty:
+      return value_id == CssValueId::kNormal || value_id == CssValueId::kNone;
+    case CssPropertyId::kTextBoxTrim:
+      return value_id == CssValueId::kNone ||
+             value_id == CssValueId::kTrimStart ||
+             value_id == CssValueId::kTrimEnd ||
+             value_id == CssValueId::kTrimBoth;
+    case CssPropertyId::kInteractivity:
+      return value_id == CssValueId::kAuto || value_id == CssValueId::kInert;
+    case CssPropertyId::kContinue:
+      return value_id == CssValueId::kNormal ||
+             value_id == CssValueId::kCollapse ||
+             value_id == CssValueId::kWebkitLegacy;
+    case CssPropertyId::kBlockEllipsis:
+      return value_id == CssValueId::kEllipsis ||
+             value_id == CssValueId::kNoEllipsis;
+    case CssPropertyId::kOverscrollContainerType:
+      return value_id == CssValueId::kNone || value_id == CssValueId::kAuto ||
+             value_id == CssValueId::kPush || value_id == CssValueId::kOverlay;
+    case CssPropertyId::kInternalOverscrollContainer:
+      return value_id == CssValueId::kNone || value_id == CssValueId::kAuto;
+    case CssPropertyId::kInternalUnbounded:
+      return value_id == CssValueId::kNone || value_id == CssValueId::kActive;
+    default:
+      NOTREACHED();
+  }
+}
+
+bool IsBorderStyleValue(CssValueId value_id) {
+  return value_id >= CssValueId::kNone && value_id <= CssValueId::kDouble;
 }
 
 }  // namespace mitto

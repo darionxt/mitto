@@ -36,10 +36,11 @@
 #ifndef MITTO_DOM_SELECTOR_QUERY_H_
 #define MITTO_DOM_SELECTOR_QUERY_H_
 
-#include <memory>
 #include <optional>
 #include <string>
 
+#include "base/memory/scoped_refptr.h"
+#include "mitto/css/css_selector.h"
 #include "mitto/dom/node.h"
 
 namespace mitto {
@@ -48,7 +49,6 @@ namespace bindings {
 class ExceptionState;
 }  // namespace bindings
 
-struct CssSelectorList;
 class Element;
 
 class SelectorQuery {
@@ -75,9 +75,9 @@ class SelectorQuery {
   NodeVector QueryAll(const Node& root) const;
 
  private:
-  explicit SelectorQuery(std::unique_ptr<CssSelectorList> list);
+  explicit SelectorQuery(scoped_refptr<const CssSelectorList> list);
 
-  std::unique_ptr<CssSelectorList> list_;
+  scoped_refptr<const CssSelectorList> list_;
 };
 
 }  // namespace mitto
