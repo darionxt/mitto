@@ -135,26 +135,22 @@ def test_the_known_gaps_list_is_written_the_way_the_command_writes_it() -> None:
     assert dumps_known_gaps(loads_known_gaps(text)) == text
 
 
-# The runs of style and clicks came after the others: a release recorded before them has none of their Baselines, and
-# one recorded since has all of them.
-_LATER_RUNS = (*STYLE_RUNS, *CLICK_RUNS)
+_ALL_RUNS = (*RUNS, *DOCUMENT_RUNS, *STYLE_RUNS, *CLICK_RUNS)
 
 
 def test_each_release_has_a_baseline_of_every_recording_case_of_every_run() -> None:
     found = {(baseline.release, baseline.case, baseline.protocol) for baseline in load_baselines(BASELINES_DIRECTORY)}
-    later = {(case.name, protocol_of(run.route)) for run in _LATER_RUNS for case in run.cases}
-    recorded_later = {release for release, case, protocol in found if (case, protocol) in later}
 
     assert found == {
         (release, case.name, protocol_of(run.route))
         for release in WINDOWS_PERSONAS
-        for run in (*RUNS, *DOCUMENT_RUNS, *(_LATER_RUNS if release in recorded_later else ()))
+        for run in _ALL_RUNS
         for case in run.cases
     }
 
 
 @pytest.mark.parametrize("release", WINDOWS_PERSONAS)
-@pytest.mark.parametrize("run", [*RUNS, *DOCUMENT_RUNS], ids=lambda run: run.name)
+@pytest.mark.parametrize("run", _ALL_RUNS, ids=lambda run: run.name)
 def test_each_release_has_every_recording_case_of_every_run(release: str, run: Run) -> None:
     text = (BASELINES_DIRECTORY / release / f"{run.name}.json").read_text(encoding="utf-8")
 

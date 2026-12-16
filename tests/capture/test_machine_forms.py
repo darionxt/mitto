@@ -7,6 +7,7 @@ import pytest
 
 from tests.capture import samples
 from tests.capture.test_script_normal_form import record_of
+from tools.capture.input_page import INPUT_DIRECTORY
 from tools.capture.machine_forms import (
     FORMS,
     SCRIPT_FORMS,
@@ -15,9 +16,10 @@ from tools.capture.machine_forms import (
     count_forms,
     hidden_values,
     main,
+    other_fonts,
 )
 from tools.capture.normal_form import HINTS_FROM_THE_MACHINE
-from tools.capture.probe import RecordValue, dumps_record
+from tools.capture.probe import FONTS_CHECK, TEXT, RecordValue, dumps_record, read_record
 from tools.capture.recording import Recording, raw_form
 from tools.capture.script_delta import dumps_script_delta, script_delta
 from tools.capture.script_normal_form import (
@@ -41,6 +43,8 @@ from tools.capture.script_normal_form import (
 from tools.capture.script_page import SCRIPT_DIRECTORY, SCRIPT_RUNS, ScriptRun
 
 _PAGE_URL = "https://capture.test:8448/script/page"
+_WINDOWS_FONTS: dict[str, RecordValue] = {"value": {"Arial": [True, True]}}
+_BASELINES = Path(__file__).parents[1] / "baselines"
 
 
 def write_raw(path: Path, *lines: str) -> None:
@@ -327,12 +331,28 @@ def test_a_value_written_otherwise_does_not_have_the_form_of_its_place(place: Pl
     assert not SCRIPT_FORMS[place].fits(value)
 
 
+def record_in_a_window(
+    values: dict[Place, RecordValue], fonts_check: dict[str, RecordValue] | None = _WINDOWS_FONTS
+) -> dict[str, RecordValue]:
+    """Return a record with these values, and what document.fonts.check() gave unless they say."""
+    record = record_of(values)
+    computed = record["values"]
+    assert isinstance(computed, dict)
+    if fonts_check is not None:
+        computed.setdefault(f"{FONTS_CHECK}of each name", dict(fonts_check))
+    return record
+
+
 def write_script(
-    directory: Path, values: dict[Place, RecordValue], *, form: dict[str, RecordValue] | None = None
+    directory: Path,
+    values: dict[Place, RecordValue],
+    *,
+    form: dict[str, RecordValue] | None = None,
+    fonts_check: dict[str, RecordValue] | None = _WINDOWS_FONTS,
 ) -> None:
     """Write a raw record of a Script Fingerprint with these values, and its Normal Form beside it unless form says
     another, as a recording session does."""
-    record = record_of(values)
+    record = record_in_a_window(values, fonts_check)
     path = directory / SCRIPT_DIRECTORY / "page.raw.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(dumps_script_raw_record(_PAGE_URL, ["127.0.0.1"], record), encoding="utf-8")
@@ -414,10 +434,102 @@ def test_a_raw_record_with_no_normal_form_beside_it_fails(tmp_path: Path, capsys
     assert "    FAIL  no script/page.json to look in" in capsys.readouterr().out
 
 
+def font_answers(**has_font: bool) -> dict[Place, RecordValue]:
+    """Return what document.fonts.check() says of each name, alone, to which Chrome always says yes, and with the face,
+    with a space for each underscore of a name."""
+    return {
+        Computed(f"{FONTS_CHECK}of each name", (name.replace("_", " "),)): [True, answer]
+        for name, answer in has_font.items()
+    }
+
+
+def text_widths(**width: float) -> dict[Place, RecordValue]:
+    """Return the widths of one run in the family of each name, with a space for each underscore of a name."""
+    return {
+        Computed(f'{TEXT}the widths in device pixels in "{name.replace("_", " ")}"'): {"16": [value]}
+        for name, value in width.items()
+    }
+
+
+def test_a_machine_with_only_the_fonts_of_windows_passes(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    fonts = font_answers(Arial=True, Segoe_UI_Variable_Small=True, Helvetica=True, Aptos=False, Meiryo=False)
+    widths = text_widths(Arial=143.9375, Helvetica=143.9375)
+    write_script(tmp_path, {**windows_values(), **fonts, **widths})
+
+    assert main([str(tmp_path)]) == 0
+    assert "    pass  document.fonts.check() found only Windows 11's own fonts" in capsys.readouterr().out
+
+
+def test_a_machine_with_other_fonts_fails_and_their_names_are_not_printed(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fonts = font_answers(Arial=True, Aptos=True, Meiryo=True, Roboto=False)
+    write_script(tmp_path, {**windows_values(), **fonts})
+
+    assert main([str(tmp_path)]) == 1
+
+    printed = capsys.readouterr().out
+    assert "    FAIL  document.fonts.check() found 2 fonts that are not Windows 11's own" in printed
+    assert "Aptos" not in printed
+    assert "Meiryo" not in printed
+
+
+def test_a_font_of_a_name_that_windows_gives_another_family_for_is_not_its_own(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fonts = font_answers(Arial=True, Arial_Narrow=True, Helvetica=True)
+    widths = text_widths(Arial=143.9375, Arial_Narrow=118.0625, Helvetica=143.9375)
+    write_script(tmp_path, {**windows_values(), **fonts, **widths})
+
+    assert main([str(tmp_path)]) == 1
+    assert "    FAIL  document.fonts.check() found 1 fonts that are not Windows" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("outcome", [None, {"throws": "TypeError: no"}])
+def test_a_name_without_widths_is_not_one_that_windows_gives_another_family_for(
+    outcome: dict[str, RecordValue] | None,
+) -> None:
+    answers: dict[str, RecordValue] = {"value": {"Arial": [True, True], "Helvetica": [True, True]}}
+    values: dict[str, RecordValue] = {f"{FONTS_CHECK}of each name": answers}
+    if outcome:
+        values |= {f'{TEXT}the widths in device pixels in "{name}"': outcome for name in ("Arial", "Helvetica")}
+
+    assert other_fonts({"values": values}) == ["Helvetica"]
+
+
+@pytest.mark.parametrize("answer", [None, {"throws": "TypeError: no"}])
+def test_a_window_whose_fonts_say_nothing_fails_and_the_next_directory_is_checked(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], answer: dict[str, RecordValue] | None
+) -> None:
+    write_script(tmp_path / "a", windows_values(), fonts_check=answer)
+    write_script(tmp_path / "b", windows_values())
+
+    assert main([str(tmp_path / "a"), str(tmp_path / "b")]) == 1
+
+    printed = capsys.readouterr().out
+    assert "    FAIL  document.fonts.check() gave no answer" in printed
+    assert f"{tmp_path / 'b'}: pass" in printed
+
+
+def test_the_raw_records_of_input_are_no_raw_recordings_of_the_wire(tmp_path: Path) -> None:
+    write_raw(tmp_path / "http1.raw.json", "rtt: 100")
+    (tmp_path / INPUT_DIRECTORY).mkdir()
+    (tmp_path / INPUT_DIRECTORY / "click.raw.json").write_text('{"case": "click"}', encoding="utf-8")
+
+    recordings, _ = check_directory(tmp_path)
+
+    assert recordings == 1
+
+
+@pytest.mark.parametrize("path", sorted(_BASELINES.glob("*/script/page.json")), ids=lambda path: path.parts[-3])
+def test_each_baseline_comes_from_a_machine_with_only_the_fonts_of_windows(path: Path) -> None:
+    assert other_fonts(read_record(path.read_text(encoding="utf-8"))) == []
+
+
 def write_later_case(directory: Path, name: str, values: dict[Place, RecordValue], places: tuple[Place, ...]) -> None:
     """Write a raw record of a later Recording Case with these values, and beside it what of its Normal Form differs from
     the first case's, which write_script() wrote, as a recording session does."""
-    record = record_of(values)
+    record = record_of(values) if name == "worker" else record_in_a_window(values)
     path = directory / SCRIPT_DIRECTORY / f"{name}.raw.json"
     path.write_text(dumps_script_raw_record(_PAGE_URL, ["127.0.0.1"], record), encoding="utf-8")
     first = json.loads((directory / SCRIPT_DIRECTORY / "page.json").read_text(encoding="utf-8"))
@@ -474,6 +586,7 @@ def test_a_worker_is_held_to_its_own_places_of_the_machine(tmp_path: Path, capsy
     printed = capsys.readouterr().out.split("script/worker.raw.json")[1]
     assert f": pass, {len(worker.machine_places)} values" in printed
     assert "screen.width" not in printed
+    assert "fonts.check" not in printed
 
 
 def test_a_value_of_the_machine_that_shows_in_what_a_later_case_differs_in_fails(
