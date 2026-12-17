@@ -256,6 +256,11 @@ struct CssToken {
   mutable std::optional<CssValueId> id_;
 };
 
+// Whether the text of `a` followed by that of `b` would not read as those two
+// tokens without a comment between them, by their types and delimiters alone:
+// https://drafts.csswg.org/css-syntax/#serialization
+bool NeedsInsertedComment(const CssToken& a, const CssToken& b);
+
 }  // namespace mitto
 
 #endif  // MITTO_CSS_CSS_TOKEN_H_

@@ -1,0 +1,171 @@
+// Upstream: third_party/blink/renderer/core/css/resolver/font_builder.cc
+
+#include "mitto/style/font_builder.h"
+
+#include <algorithm>
+#include <utility>
+
+#include "base/memory/ref_counted.h"
+#include "base/strings/utf_string_conversions.h"
+#include "mitto/fonts/font.h"
+#include "mitto/fonts/generic_font_family_settings.h"
+#include "mitto/fonts/simple_font_data.h"
+#include "mitto/style/font_size_functions.h"
+
+namespace mitto {
+
+namespace {
+
+// The keyword's size if nothing else says one.
+void UpdateSpecifiedSize(StyleFontDescription& description,
+                         const StyleFontDescription& parent_description,
+                         bool quirks_mode) {
+  if (description.specified_size == 0 && description.keyword_size != 0) {
+    description.specified_size = FontSizeForKeyword(
+        description.keyword_size, description.IsMonospace(), quirks_mode);
+  }
+
+  // A size follows the family to or from `monospace`, as Chrome has another
+  // default size for that.
+  const bool is_monospace = description.IsMonospace();
+  if (description.is_absolute_size ||
+      is_monospace == parent_description.IsMonospace()) {
+    return;
+  }
+  if (description.keyword_size != 0) {
+    description.specified_size =
+        FontSizeForKeyword(description.keyword_size, is_monospace, quirks_mode);
+    return;
+  }
+  constexpr float kFixedScale =
+      static_cast<float>(kDefaultFixedFontSize) / kDefaultFontSize;
+  if (is_monospace) {
+    description.specified_size *= kFixedScale;
+  } else {
+    description.specified_size /= kFixedScale;
+  }
+}
+
+void UpdateAdjustedSize(StyleFontDescription& description,
+                        fonts::FontCache& cache) {
+  if (!description.size_adjust || description.computed_size == 0) {
+    return;
+  }
+  description.adjusted_size = description.computed_size;
+  const fonts::Font font(cache, description.ToFontDescription());
+  const std::optional<float> aspect =
+      FontAspectValue(font.PrimaryFont(), description.size_adjust->metric);
+  if (!description.size_adjust->value) {
+    description.size_adjust->value = aspect;
+  }
+  if (aspect && description.size_adjust->value) {
+    description.adjusted_size =
+        *description.size_adjust->value / *aspect * description.computed_size;
+  }
+}
+
+}  // namespace
+
+FontBuilder::Family::Family() = default;
+FontBuilder::Family::Family(const Family&) = default;
+FontBuilder::Family& FontBuilder::Family::operator=(const Family&) = default;
+FontBuilder::Family::~Family() = default;
+
+FontBuilder::FontBuilder(ComputedStyleBuilder& builder,
+                         fonts::FontCache& cache,
+                         bool quirks_mode)
+    : builder_(builder), cache_(cache), quirks_mode_(quirks_mode) {}
+
+FontBuilder::~FontBuilder() = default;
+
+// static
+FontBuilder::Family FontBuilder::InitialFamily() {
+  Family family;
+  family.families.push_back(
+      {.name = base::UTF8ToUTF16(fonts::StandardFontFamilyName())});
+  family.generic_family = StyleFontDescription::GenericFamily::kStandard;
+  return family;
+}
+
+// static
+FontBuilder::Size FontBuilder::InitialSize() {
+  return {.keyword = kInitialFontSizeKeyword};
+}
+
+StyleFontDescription& FontBuilder::Description() {
+  if (!description_) {
+    description_.emplace(builder_.GetFontDescription());
+  }
+  return *description_;
+}
+
+void FontBuilder::SetFamily(Family family) {
+  StyleFontDescription& description = Description();
+  description.families = std::move(family.families);
+  description.generic_family = family.generic_family;
+}
+
+void FontBuilder::SetSize(const Size& size) {
+  if (size.value < 0) {
+    return;
+  }
+  StyleFontDescription& description = Description();
+  description.keyword_size = size.keyword;
+  description.specified_size = std::min(kMaximumAllowedFontSize, size.value);
+  description.is_absolute_size = size.is_absolute;
+}
+
+void FontBuilder::CreateFont(const ComputedStyle& parent_style) {
+  const bool changed =
+      zoom_changed_ ||
+      (description_ && *description_ != builder_.GetFontDescription());
+  if (changed) {
+    Finish(std::move(Description()), parent_style.GetFontDescription());
+  }
+  description_.reset();
+  zoom_changed_ = false;
+}
+
+void FontBuilder::CreateInitialFont() {
+  const StyleFontDescription before = builder_.GetFontDescription();
+  description_.emplace();
+  description_->locale = before.locale;
+  SetFamily(InitialFamily());
+  SetSize(InitialSize());
+  Finish(std::move(*description_), before);
+  description_.reset();
+  zoom_changed_ = false;
+}
+
+void FontBuilder::SetLetterSpacing(Length spacing) {
+  StyleFontDescription description = builder_.GetFontDescription();
+  if (description.letter_spacing == spacing) {
+    return;
+  }
+  description.letter_spacing = std::move(spacing);
+  builder_.SetFont(
+      base::MakeRefCounted<const StyleFont>(std::move(description), cache_));
+}
+
+void FontBuilder::SetWordSpacing(Length spacing) {
+  StyleFontDescription description = builder_.GetFontDescription();
+  if (description.word_spacing == spacing) {
+    return;
+  }
+  description.word_spacing = std::move(spacing);
+  builder_.SetFont(
+      base::MakeRefCounted<const StyleFont>(std::move(description), cache_));
+}
+
+void FontBuilder::Finish(StyleFontDescription description,
+                         const StyleFontDescription& parent_description) {
+  UpdateSpecifiedSize(description, parent_description, quirks_mode_);
+  description.computed_size =
+      ComputedFontSize(description.specified_size, builder_.EffectiveZoom(),
+                       description.is_absolute_size);
+  UpdateAdjustedSize(description, cache_);
+  builder_.SetFont(
+      base::MakeRefCounted<const StyleFont>(std::move(description), cache_));
+}
+
+}  // namespace mitto

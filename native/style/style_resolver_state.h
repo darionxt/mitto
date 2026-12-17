@@ -1,0 +1,155 @@
+// What the cascade of one element, or of a pseudo-element of it, works with:
+// the styles around it, the style that it builds, and what that style's
+// lengths and fonts go by so far.
+//
+// Upstream: third_party/blink/renderer/core/css/resolver/style_resolver_state.h
+// Upstream: third_party/blink/renderer/core/css/resolver/style_resolver_state.cc
+// Upstream: third_party/blink/renderer/core/css/resolver/element_resolve_context.h
+
+#ifndef MITTO_STYLE_STYLE_RESOLVER_STATE_H_
+#define MITTO_STYLE_STYLE_RESOLVER_STATE_H_
+
+#include <optional>
+
+#include "base/memory/stack_allocated.h"
+#include "mitto/bindings/runtime_features.h"
+#include "mitto/css/css_property.h"
+#include "mitto/css/css_value.h"
+#include "mitto/fonts/font_cache.h"
+#include "mitto/style/computed_style.h"
+#include "mitto/style/computed_style_constants.h"
+#include "mitto/style/css_to_length_conversion_data.h"
+#include "mitto/style/font_builder.h"
+
+namespace mitto {
+
+class StyleResolverState {
+  STACK_ALLOCATED();
+
+ public:
+  // What only the element itself can tell.
+  class ElementContext : public CssToLengthConversionData::ElementContext {
+   public:
+    // Whether the element can have the look that a style sheet starts from, as
+    // the value of appearance asks for.
+    virtual bool SupportsBaseAppearance(AppearanceValue appearance) const = 0;
+    // Whether the element is the ::file-selector-button of another.
+    virtual bool IsFileSelectorButton() const = 0;
+
+   protected:
+    ~ElementContext() = default;
+  };
+
+  // How wide the scrollbars are that take room from what they are in: 0 for
+  // those that lie over it.
+  struct ScrollbarThickness {
+    int normal = 0;
+    int thin = 0;
+  };
+
+  // All that is pointed to outlives the state.
+  struct Options {
+    STACK_ALLOCATED();
+
+   public:
+    const bindings::RuntimeFeatureSet& features;
+    fonts::FontCache& font_cache;
+    const ElementContext& element;
+    // What a style has before any rule, with the fonts of the document.
+    const ComputedStyle& initial_style;
+    // The initial style where there is no parent.
+    const ComputedStyle& parent_style;
+    // That of the nearest ancestor with a box.
+    const ComputedStyle& layout_parent_style;
+    // Null for the root element itself.
+    const ComputedStyle* root_style = nullptr;
+    CssToLengthConversionData::ViewportSize viewport_size;
+    ScrollbarThickness scrollbar_thickness;
+    PseudoId pseudo_id = kPseudoIdNone;
+    ComputedStyleBuilder::ShadowBoundary shadow_boundary =
+        ComputedStyleBuilder::ShadowBoundary::kNone;
+    bool is_root_element = false;
+    bool quirks_mode = false;
+    // Whether the user prefers dark colors.
+    bool prefers_dark = false;
+  };
+
+  explicit StyleResolverState(const Options& options);
+  StyleResolverState(const StyleResolverState&) = delete;
+  StyleResolverState& operator=(const StyleResolverState&) = delete;
+  ~StyleResolverState();
+
+  const bindings::RuntimeFeatureSet& features() const {
+    return options_.features;
+  }
+  const ElementContext& element() const { return options_.element; }
+  const ComputedStyle& initial_style() const { return options_.initial_style; }
+  const ComputedStyle& parent_style() const { return options_.parent_style; }
+  const ComputedStyle& layout_parent_style() const {
+    return options_.layout_parent_style;
+  }
+  const ComputedStyle* root_style() const { return options_.root_style; }
+  PseudoId pseudo_id() const { return options_.pseudo_id; }
+  bool is_for_pseudo_element() const { return pseudo_id() != kPseudoIdNone; }
+  bool is_for_highlight() const {
+    return IsHighlightPseudoElement(pseudo_id());
+  }
+  // Of the document, which a pseudo-element of it is no root of.
+  bool is_root_element() const { return options_.is_root_element; }
+  bool quirks_mode() const { return options_.quirks_mode; }
+  bool prefers_dark() const { return options_.prefers_dark; }
+
+  // Whether `unset` inherits: a highlight inherits every property.
+  bool IsInheritedForUnset(const CssProperty& property) const {
+    return property.IsInherited() || is_for_highlight();
+  }
+
+  ComputedStyleBuilder& builder() { return builder_; }
+  const ComputedStyleBuilder& builder() const { return builder_; }
+  FontBuilder& font_builder() { return font_builder_; }
+
+  // For every length but those of the font and the zoom itself.
+  const CssToLengthConversionData& LengthConversionData();
+  // For font-size, whose em is the parent's.
+  CssToLengthConversionData FontSizeConversionData();
+  // For a length that counts in CSS pixels, whatever the zoom.
+  CssToLengthConversionData UnzoomedLengthConversionData();
+  // What the conversions so far went by.
+  CssToLengthConversionData::Flags length_conversion_flags() const {
+    return length_conversion_flags_;
+  }
+  void InvalidateLengthConversionData() { conversion_data_.reset(); }
+
+  // These change what other properties go by.
+  void SetZoom(float zoom);
+  void SetWritingMode(WritingMode writing_mode);
+
+  // To call once every property of the font is set, and then line-height.
+  void UpdateFont();
+  void UpdateLineHeight();
+
+  // Narrows the viewport by the scrollbars that the root element's style always
+  // shows.
+  void SubtractScrollbarsFromViewport();
+
+  // The color, image or other value of the two that the element's color scheme
+  // picks, or `value` if that is no light-dark().
+  const CssValue& ResolveLightDarkPair(const CssValue& value) const;
+
+ private:
+  CssToLengthConversionData UnzoomedLengthConversionData(
+      const FontSizeStyle& font);
+
+  const Options options_;
+  CssToLengthConversionData::ViewportSize viewport_size_;
+  ComputedStyleBuilder builder_;
+  FontBuilder font_builder_;
+  CssToLengthConversionData::Flags length_conversion_flags_ = 0;
+  // Whether lh can go by the element's own line-height.
+  bool has_line_height_ = false;
+  std::optional<CssToLengthConversionData> conversion_data_;
+};
+
+}  // namespace mitto
+
+#endif  // MITTO_STYLE_STYLE_RESOLVER_STATE_H_
