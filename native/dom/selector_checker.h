@@ -163,6 +163,9 @@ class SelectorChecker {
     // Whether the selector is in the parentheses of another, where no
     // pseudo-element can match.
     bool is_nested = false;
+    // The pseudo-element of the target, not of `element`, that a pseudo-class
+    // after it is about.
+    PseudoId pseudo_id = kPseudoIdNone;
     // What a rule's style is for and what it says, at the end of its selector,
     // and null everywhere else.
     const StyleTarget* target = nullptr;

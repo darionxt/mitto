@@ -247,8 +247,7 @@ void ElementRuleCollector::DidMatchRule(
   }
 
   // For a pseudo-element of the target, whose own style has the rule.
-  if (!target_.pseudo_elements.empty() ||
-      !PseudoIdFlags::Tracks(match.dynamic_pseudo) || properties.empty()) {
+  if (!PseudoIdFlags::Tracks(match.dynamic_pseudo) || properties.empty()) {
     return;
   }
   switch (match.dynamic_pseudo) {

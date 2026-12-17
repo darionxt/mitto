@@ -137,6 +137,14 @@ TEST(SelectorCheckerTest, PseudoElementsWithArguments) {
   EXPECT_FALSE(applies(u"::scroll-button(right)", inline_start, u""));
   EXPECT_FALSE(applies(u"::scroll-button(up)", inline_start, u""));
   EXPECT_FALSE(applies(u"::scroll-button(block-start)", inline_start, u""));
+
+  // A state after one is its own: #a is the only child, and not disabled.
+  EXPECT_FALSE(applies(u"::view-transition-new(n):only-child",
+                       kPseudoIdViewTransitionNew, u"n"));
+  EXPECT_TRUE(applies(u"::view-transition-new(n):not(:only-child)",
+                      kPseudoIdViewTransitionNew, u"n"));
+  EXPECT_TRUE(applies(u"::scroll-button(*):enabled", inline_start, u""));
+  EXPECT_FALSE(applies(u"::scroll-button(*):disabled", inline_start, u""));
 }
 
 // ::placeholder and its kin are elements in Blink, which have a name there.

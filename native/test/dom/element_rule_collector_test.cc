@@ -262,10 +262,12 @@ TEST(ElementRuleCollectorTest, TreesOfShadowHosts) {
 // What the style of an element keeps of the rules for its pseudo-elements.
 TEST(ElementRuleCollectorTest, PseudoElementStyles) {
   const TestDocument document(u"<!doctype html><div id=a></div>");
-  const auto has = [&](PseudoId pseudo_id, std::u16string_view sheet) {
+  const auto has = [&](PseudoId pseudo_id, std::u16string_view sheet,
+                       std::vector<PseudoId> pseudo_elements = {}) {
     const Sheets rules({sheet}, &*document);
     MatchResult result;
-    const StyleTarget target = {.element = &document.ById(u"a")};
+    const StyleTarget target = {.element = &document.ById(u"a"),
+                                .pseudo_elements = pseudo_elements};
     ElementRuleCollector collector(target, StartingStyle::kIgnored, result);
     result.BeginAddingAuthorRulesForTreeScope(*document);
     collector.CollectMatchingRules(rules.Request());
@@ -279,6 +281,11 @@ TEST(ElementRuleCollectorTest, PseudoElementStyles) {
   // There is no ::before without its content.
   EXPECT_FALSE(has(kPseudoIdBefore, u"div::before { --r: 1 }"));
   EXPECT_TRUE(has(kPseudoIdBefore, u"div::before { content: var(--x) }"));
+  // A pseudo-element can have some too.
+  EXPECT_TRUE(has(kPseudoIdMarker, u"div::before::marker { --r: 1 }",
+                  {kPseudoIdBefore}));
+  EXPECT_FALSE(has(kPseudoIdMarker, u"div::after::marker { --r: 1 }",
+                   {kPseudoIdBefore}));
 }
 
 // Nothing but the pseudo-element reaches into the user agent's shadow tree,

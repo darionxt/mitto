@@ -4,7 +4,6 @@
 
 #include "mitto/style/cascade_layer.h"
 
-#include <functional>
 #include <utility>
 
 #include "base/check.h"
@@ -31,6 +30,31 @@ void AppendSubLayerNames(const CascadeLayer& layer,
     text += name;
     AppendSubLayerNames(*sub_layer, name + ".", text);
   }
+}
+
+// Which layer of the whole each layer of a rule set is.
+using MergedLayers =
+    std::vector<std::pair<const CascadeLayer*, const CascadeLayer*>>;
+
+void MergeLayers(const CascadeLayer& layer,
+                 CascadeLayer& into,
+                 MergedLayers& merged) {
+  merged.emplace_back(&layer, &into);
+  for (const std::unique_ptr<CascadeLayer>& sub_layer :
+       layer.DirectSubLayers()) {
+    MergeLayers(*sub_layer, into.GetOrAddSubLayer({sub_layer->Name()}), merged);
+  }
+}
+
+using LayerOrders = absl::flat_hash_map<const CascadeLayer*, uint16_t>;
+
+// A layer comes after those in it, as what it holds itself does.
+void OrderLayers(const CascadeLayer& layer, LayerOrders& orders) {
+  for (const std::unique_ptr<CascadeLayer>& sub_layer :
+       layer.DirectSubLayers()) {
+    OrderLayers(*sub_layer, orders);
+  }
+  orders.emplace(&layer, static_cast<uint16_t>(orders.size()));
 }
 
 }  // namespace
@@ -65,34 +89,15 @@ std::string CascadeLayer::ToStringForTesting() const {
 }
 
 CascadeLayerMap::CascadeLayerMap(base::span<const RuleSet* const> rule_sets) {
-  // Which layer of the whole each layer of a rule set is.
-  std::vector<std::pair<const CascadeLayer*, const CascadeLayer*>> merged;
-  const std::function<void(CascadeLayer&, const CascadeLayer&)> merge =
-      [&](CascadeLayer& into, const CascadeLayer& layer) {
-        merged.emplace_back(&layer, &into);
-        for (const std::unique_ptr<CascadeLayer>& sub_layer :
-             layer.DirectSubLayers()) {
-          merge(into.GetOrAddSubLayer({sub_layer->Name()}), *sub_layer);
-        }
-      };
+  MergedLayers merged;
   for (const RuleSet* const rule_set : rule_sets) {
     if (const CascadeLayer* const layers = rule_set->CascadeLayers()) {
-      merge(root_, *layers);
+      MergeLayers(*layers, root_, merged);
     }
   }
 
-  // A layer comes after those in it, which is what it holds itself.
-  absl::flat_hash_map<const CascadeLayer*, uint16_t> orders;
-  uint16_t next = 0;
-  const std::function<void(const CascadeLayer&)> order =
-      [&](const CascadeLayer& layer) {
-        for (const std::unique_ptr<CascadeLayer>& sub_layer :
-             layer.DirectSubLayers()) {
-          order(*sub_layer);
-        }
-        orders.emplace(&layer, next++);
-      };
-  order(root_);
+  LayerOrders orders;
+  OrderLayers(root_, orders);
   orders[&root_] = kImplicitOuterLayerOrder;
 
   for (const auto& [layer, into] : merged) {
