@@ -63,40 +63,12 @@
 
 namespace mitto {
 
+class CssLengthResolver;
 class CssParserContext;
 class CssParserLocalContext;
 class CssRandomKey;
 class CssTokenStream;
 struct CssAnchorQuery;
-
-// What relative lengths resolve against, as Blink's CSSLengthResolver gives
-// them, in pixels.
-struct CssLengthResolver {
-  double em = 16;
-  double rem = 16;
-  double ex = 8;
-  double rex = 8;
-  double ch = 8;
-  double rch = 8;
-  double ic = 16;
-  double ric = 16;
-  double cap = 0;
-  double rcap = 0;
-  double lh = 0;
-  double rlh = 0;
-  // The viewport, which the small, large and dynamic viewports and a media
-  // query's container all equal in a desktop window.
-  double viewport_width = 0;
-  double viewport_height = 0;
-  // What sibling-index() and sibling-count() are for the element that the
-  // value is for, if it has one.
-  std::optional<double> sibling_index;
-  std::optional<double> sibling_count;
-
-  // A length in `unit` in pixels, as Blink's ZoomedComputedPixels() gives it
-  // at a zoom of 1.
-  double ComputedPixels(double value, CssUnit unit) const;
-};
 
 // In the order of Blink's CSSMathOperator.
 enum class CssMathOperator {
@@ -180,6 +152,8 @@ struct CssMathNode {
 
   scoped_refptr<const CssAnchorQuery> anchor_query;
   scoped_refptr<const CssRandomKey> random_key;
+  // Whether a random() gives a percentage of a size that only layout knows.
+  bool is_unresolvable_percentage = false;
 
   // Whether the node stands in parentheses of its own, which changes the
   // signs of what a subtraction in front of it subtracts.
@@ -254,6 +228,9 @@ class CssMathFunction {
   CssValueRange range() const { return range_; }
   CssCalcCategory Category() const { return root_->category; }
   bool HasPercentage() const;
+  // Whether a random() gives a percentage of a size that only layout knows,
+  // which the percentage waits for.
+  bool HasUnresolvablePercentages() const;
   // Whether a percentage, an anchor query or a keyword of calc-size() is
   // anywhere in the expression, also where only its sign counts.
   bool InvolvesLayout() const;

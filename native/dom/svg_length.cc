@@ -68,6 +68,7 @@
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/v8_svg_animated_length.h"
 #include "mitto/bindings/v8_svg_length.h"
+#include "mitto/css/css_length_resolver.h"
 #include "mitto/css/css_parser_context.h"
 #include "mitto/css/css_parser_local_context.h"
 #include "mitto/css/css_parser_mode.h"
@@ -160,30 +161,27 @@ bool IsRelativeUnit(CssUnit unit) {
 // What relative units resolve against for an element in a document: the
 // window and the initial font, as a media query's do. An element that is in
 // none has no style, so its fonts are of no size.
-CssLengthResolver ResolverFor(const SVGElement* element) {
-  if (element) {
-    if (Window* const window = element->GetDocument().DefaultView()) {
-      if (element->IsConnected()) {
-        return MediaValuesFor(*window).LengthResolver();
-      }
-      CssLengthResolver resolver{};
-      resolver.em = resolver.rem = resolver.ex = resolver.rex = 0;
-      resolver.ch = resolver.rch = resolver.ic = resolver.ric = 0;
-      const MediaValues values = MediaValuesFor(*window);
-      resolver.viewport_width = values.viewport_width;
-      resolver.viewport_height = values.viewport_height;
-      return resolver;
-    }
+CssFixedLengthResolver::Sizes SizesFor(const SVGElement* element) {
+  Window* const window =
+      element ? element->GetDocument().DefaultView() : nullptr;
+  if (window && element->IsConnected()) {
+    return MediaValuesFor(*window).LengthSizes();
   }
-  CssLengthResolver resolver{};
-  resolver.em = resolver.rem = resolver.ex = resolver.rex = 0;
-  resolver.ch = resolver.rch = resolver.ic = resolver.ric = 0;
-  return resolver;
+  CssFixedLengthResolver::Sizes sizes;
+  sizes.em = sizes.rem = sizes.ex = sizes.rex = 0;
+  sizes.ch = sizes.rch = sizes.ic = sizes.ric = 0;
+  if (window) {
+    const MediaValues values = MediaValuesFor(*window);
+    sizes.viewport_width = values.viewport_width;
+    sizes.viewport_height = values.viewport_height;
+  }
+  return sizes;
 }
 
 // What sibling-index() and sibling-count() are for `element`, as Blink's
 // NthIndexCache counts them.
-void CountSiblings(const SVGElement& element, CssLengthResolver& resolver) {
+void CountSiblings(const SVGElement& element,
+                   CssFixedLengthResolver::Sizes& sizes) {
   int index = 1;
   for (const Element* sibling = element.PreviousElementSibling(); sibling;
        sibling = sibling->PreviousElementSibling()) {
@@ -194,8 +192,8 @@ void CountSiblings(const SVGElement& element, CssLengthResolver& resolver) {
        sibling = sibling->NextElementSibling()) {
     ++count;
   }
-  resolver.sibling_index = index;
-  resolver.sibling_count = count;
+  sizes.sibling_index = index;
+  sizes.sibling_count = count;
 }
 
 float ResolveToUserUnits(const SVGLengthValue& value,
@@ -231,9 +229,9 @@ float ViewportSize(const SVGElement& element, bool width) {
         (width ? svg.Width() : svg.Height())->BaseValue(), &svg,
         width ? SVGLengthMode::kWidth : SVGLengthMode::kHeight);
   }
-  const CssLengthResolver resolver = ResolverFor(&element);
-  return static_cast<float>(width ? resolver.viewport_width
-                                  : resolver.viewport_height);
+  const CssFixedLengthResolver::Sizes sizes = SizesFor(&element);
+  return static_cast<float>(width ? sizes.viewport_width
+                                  : sizes.viewport_height);
 }
 
 float ViewportDimension(const SVGElement& element, SVGLengthMode mode) {
@@ -267,7 +265,7 @@ float ConvertToUserUnits(float value,
                                  100);
   }
   return ClampToCssLengthRange(
-      ResolverFor(context).ComputedPixels(value, unit));
+      CssFixedLengthResolver(SizesFor(context)).ComputedPixels(value, unit));
 }
 
 // ConvertValueFromUserUnits(): user units in `unit`.
@@ -289,7 +287,8 @@ float ConvertFromUserUnits(float value,
     }
     return value * 100 / dimension;
   }
-  const double reference = ResolverFor(context).ComputedPixels(1, unit);
+  const double reference =
+      CssFixedLengthResolver(SizesFor(context)).ComputedPixels(1, unit);
   if (!reference) {
     return 0;
   }
@@ -312,11 +311,12 @@ float ResolveToUserUnits(const SVGLengthValue& value,
   if (!context) {
     return 0;
   }
-  CssLengthResolver resolver = ResolverFor(context);
+  CssFixedLengthResolver::Sizes sizes = SizesFor(context);
   if (value.HasSiblingFunctions()) {
-    CountSiblings(*context, resolver);
+    CountSiblings(*context, sizes);
   }
-  return ClampToCssLengthRange(value.ComputeMath(resolver));
+  return ClampToCssLengthRange(
+      value.ComputeMath(CssFixedLengthResolver(sizes)));
 }
 
 // Blink's EnsureResolvable(): a relative length needs an element in a
