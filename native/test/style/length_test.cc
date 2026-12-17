@@ -16,6 +16,7 @@
 #include <utility>
 
 #include "base/memory/scoped_refptr.h"
+#include "mitto/geometry/layout_unit.h"
 #include "mitto/style/calculation_expression_node.h"
 #include "mitto/style/calculation_value.h"
 #include "mitto/style/length_functions.h"
@@ -703,6 +704,26 @@ TEST(LengthFunctionsTest, TruncateToLayoutUnit) {
   EXPECT_EQ(TruncateToLayoutUnit(16.1f), 16.09375f);
   EXPECT_EQ(TruncateToLayoutUnit(-16.1f), -16.09375f);
   EXPECT_EQ(TruncateToLayoutUnit(0.015f), 0.0f);
+}
+
+TEST(LengthFunctionsTest, LayoutUnitsOfEachLength) {
+  const LayoutUnit size(200);
+  EXPECT_EQ(ValueForLength(Length::Fixed(3.5), size), LayoutUnit(3.5));
+  EXPECT_EQ(ValueForLength(Length::Percent(25), size), LayoutUnit(50));
+  EXPECT_EQ(ValueForLength(Length::Auto(), size), size);
+  EXPECT_EQ(ValueForLength(Length::Stretch(), size), size);
+  EXPECT_EQ(MinimumValueForLength(Length::Auto(), size), LayoutUnit());
+  EXPECT_EQ(MinimumValueForLength(Length::Stretch(), size), LayoutUnit());
+  EXPECT_EQ(MinimumValueForLength(Length::Percent(25), size), LayoutUnit(50));
+  EXPECT_EQ(
+      ValueForLength(CreateLength(Min({Value(twenty_px), Value(ten_percent)})),
+                     LayoutUnit(100)),
+      LayoutUnit(10));
+  // What is less than a 64th of a pixel is cut off, towards zero.
+  EXPECT_EQ(ValueForLength(Length::Fixed(0.999), size),
+            LayoutUnit::FromRawValue(63));
+  EXPECT_EQ(ValueForLength(Length::Fixed(-0.999), size),
+            LayoutUnit::FromRawValue(-63));
 }
 
 TEST(LengthFunctionsTest, PixelsOfEachLength) {
