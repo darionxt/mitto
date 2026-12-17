@@ -30,9 +30,10 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
-// Matches an element against the selectors that the selector parser makes,
-// as Blink's SelectorChecker matches them for querySelector(), matches() and
-// closest(), in its mode for queries.
+// Matches an element against the selectors that the selector parser makes, as
+// Blink's SelectorChecker does: in its mode for queries, for querySelector(),
+// matches() and closest(), and in its mode for style, for the rules that apply
+// to an element or to one of its pseudo-elements.
 //
 // It matches each complex selector from right to left, with Blink's statuses
 // that stop a search early: a compound that fails for an element fails for
@@ -40,8 +41,12 @@
 // ancestor matches past a descendant combinator. The pseudo-classes that
 // read an element's state, such as :checked or :dir(), are answered by
 // pseudo_class_state.h, and those that need style, layout, focus or input,
-// such as :hover, give what Chrome gives a page that has none of them. A
-// pseudo-element matches no element.
+// such as :hover, give what Chrome gives a page that has none of them.
+//
+// A pseudo-element matches no element in a query. For style it either stands
+// for an element in another tree, which the selectors before it reach with a
+// combinator of its own (CssImplicitCombinator), or is at the end of the
+// selector and says which pseudo-element the rule is for.
 //
 // Upstream: third_party/blink/renderer/core/css/selector_checker.cc
 // Upstream: third_party/blink/renderer/core/css/check_pseudo_has_argument_context.cc
@@ -50,16 +55,61 @@
 #ifndef MITTO_DOM_SELECTOR_CHECKER_H_
 #define MITTO_DOM_SELECTOR_CHECKER_H_
 
+#include <stddef.h>
+
+#include <string>
+#include <string_view>
+
+#include "base/containers/span.h"
 #include "base/memory/raw_ptr.h"
+#include "base/memory/stack_allocated.h"
 #include "mitto/css/css_selector.h"
+#include "mitto/style/computed_style_constants.h"
 
 namespace mitto {
 
+class ComputedStyle;
 class Element;
 class Node;
+class PartNames;
+
+// What style is worked out for: an element, or a pseudo-element of it.
+struct StyleTarget {
+  STACK_ALLOCATED();
+
+ public:
+  const Element* element;
+  // If it is not empty, the target is not the element but the one in the user
+  // agent's shadow tree of it that has this ShadowPseudoId(), such as
+  // "-webkit-input-placeholder". A Page has no such trees, so that nothing but
+  // the name is known of one.
+  std::u16string_view shadow_pseudo_id;
+  // The pseudo-elements that lead from there to the one whose style it is:
+  // both of ::before::marker, and none for the element itself.
+  base::span<const PseudoId> pseudo_elements;
+  // The name in the parentheses of ::highlight() or of a view transition's
+  // pseudo-element, and the latter's classes.
+  std::u16string_view pseudo_argument;
+  base::span<const std::u16string> view_transition_classes;
+  // The style of what a ::scroll-button() is one of, by which left and its kin
+  // are the start or the end of an axis.
+  const ComputedStyle* scroll_container_style = nullptr;
+};
 
 class SelectorChecker {
  public:
+  // What a selector that matches says of the pseudo-element that it is for.
+  struct StyleMatch {
+    STACK_ALLOCATED();
+
+   public:
+    // kPseudoIdNone if the rule is for the target, or else the pseudo-element
+    // of the target that it is for.
+    PseudoId dynamic_pseudo = kPseudoIdNone;
+    // The name in ::highlight(), or "" for its "*", if that is the one.
+    const std::u16string* highlight_name = nullptr;
+  };
+
   // `scope` is what :scope and & match: the element, or for a document the
   // document element. It is the node that querySelector() was called on, or
   // the element of matches() and closest(). If it is in a shadow tree, or is
@@ -67,7 +117,18 @@ class SelectorChecker {
   // SelectorQuery gives the checker its tree scope: the host is the top of
   // the tree, and only :host and :host-context() match it.
   explicit SelectorChecker(const Node* scope);
+  // For the rules of a style sheet in the tree of which `tree_root` is the
+  // root, a document or a shadow root, or of the user agent or user for null.
+  // `part_names` are the names that ::part() finds the element by in that tree,
+  // or null for none.
+  static SelectorChecker ForStyle(const Node* tree_root,
+                                  const PartNames* part_names);
 
+  // Whether a rule with `complex` applies to `target`, or to a pseudo-element
+  // of it, which `match` says.
+  bool MatchesForStyle(const CssComplexSelector& complex,
+                       const StyleTarget& target,
+                       StyleMatch& match) const;
   // Whether `element` matches a selector of `list`.
   bool MatchesList(const CssSelectorList& list, const Element& element) const;
   // Whether `element` matches `complex`.
@@ -81,21 +142,50 @@ class SelectorChecker {
     kFailsCompletely,
   };
 
+  enum class Mode { kQuery, kStyle };
+
   struct Context {
-    raw_ptr<const CssComplexSelector> complex;
-    // The compound to match `element` against, counted from the left.
+    STACK_ALLOCATED();
+
+   public:
+    const CssComplexSelector* complex;
+    // The compound to match `element` against, counted from the left, up to
+    // this one of its simple selectors. What matches one element begins with
+    // the last pseudo-element before there that has a combinator of its own.
     size_t index;
-    raw_ptr<const Element> element;
+    size_t end;
+    const Element* element;
     // The anchor of the :has() whose argument this is, or null.
-    raw_ptr<const Element> relative_anchor;
+    const Element* relative_anchor = nullptr;
+    // Whether the selector is in the parentheses of another, where no
+    // pseudo-element can match.
+    bool is_nested = false;
+    // What a rule's style is for and what it says, at the end of its selector,
+    // and null everywhere else.
+    const StyleTarget* target = nullptr;
+    StyleMatch* match = nullptr;
   };
+
+  SelectorChecker(Mode mode, const Node* scope, const PartNames* part_names);
 
   MatchStatus MatchSelector(const Context& context) const;
   MatchStatus MatchForRelation(const Context& context) const;
-  bool MatchesCompound(const CssCompoundSelector& compound,
-                       const Context& context) const;
+  MatchStatus MatchForImplicitCombinator(CssImplicitCombinator combinator,
+                                         const Context& context) const;
+  // At the end of a rule's selector, where pseudo-elements may stand. If
+  // `ends_here`, the selectors to the left do not count.
+  MatchStatus MatchTarget(base::span<const CssSimpleSelector> simples,
+                          const Context& context,
+                          bool& ends_here) const;
+  bool MatchesSimple(const CssSimpleSelector& simple,
+                     const Context& context) const;
   bool CheckOne(const CssSimpleSelector& selector,
                 const Context& context) const;
+  // A pseudo-element with a combinator of its own.
+  bool CheckPseudoElement(const CssSimpleSelector& selector,
+                          const Context& context) const;
+  // A pseudo-class after a pseudo-element of the user agent's shadow tree.
+  bool CheckShadowElementPseudoClass(const CssSimpleSelector& selector) const;
   bool CheckPseudoClass(const CssSimpleSelector& selector,
                         const Context& context) const;
   bool MatchesAnyInList(const CssSelectorList& list,
@@ -103,6 +193,8 @@ class SelectorChecker {
   bool CheckPseudoHas(const CssSimpleSelector& selector,
                       const Element& anchor) const;
   bool CheckPseudoScope(const Element& element) const;
+  // Whether the siblings after `element` are known, as they must be for style.
+  bool AreLaterSiblingsKnown(const Element& element) const;
   // Blink's FeaturelessMatch: how a selector matches the host in the context
   // of its shadow tree, where it is featureless.
   enum class HostMatch { kMatches, kFails, kUnknown };
@@ -131,9 +223,11 @@ class SelectorChecker {
                     bool from_end,
                     const Context& context) const;
 
+  const Mode mode_;
   const raw_ptr<const Node> scope_;
   // The host of the shadow tree whose context selectors match in, or null.
   const raw_ptr<const Element> shadow_host_;
+  const raw_ptr<const PartNames> part_names_;
 };
 
 }  // namespace mitto

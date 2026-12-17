@@ -348,6 +348,7 @@ executable("css_parser_test") {
     "//mitto/test/css/css_property_parser_test.cc",
     "//mitto/test/css/css_property_value_set_test.cc",
     "//mitto/test/css/css_selector_parser_test.cc",
+    "//mitto/test/css/css_selector_test.cc",
     "//mitto/test/css/css_supports_parser_test.cc",
     "//mitto/test/css/css_syntax_string_parser_test.cc",
     "//mitto/test/css/css_test_helpers.cc",

@@ -665,6 +665,8 @@ source_set("dom") {
     "parsed_content_type.h",
     "parsed_specifier.cc",
     "parsed_specifier.h",
+    "part_names.cc",
+    "part_names.h",
     "password_input_type.cc",
     "password_input_type.h",
     "pending_import_map.cc",
@@ -1085,6 +1087,7 @@ source_set("dom") {
     "//mitto:page_channel",
     "//mitto/bindings",
     "//mitto/css:parser",
+    "//mitto/style",
   ]
   deps = [
     ":sanitizer_builtin_tables",
