@@ -2,25 +2,33 @@
 // Copyright 2014 The Chromium Authors
 // Copyright 2016 The Chromium Authors
 // Copyright 2022 The Chromium Authors
+// Copyright 2018 The Chromium Authors
+// Copyright 2019 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
 // The tests of how a property's name and value are parsed, which are Blink's
-// of CSSPropertyParser, CSSParserFastPaths and the names of properties, for the
-// properties whose values are parsed here already, and of what a declaration
-// takes besides its property's own values.
+// of CSSPropertyParser, CSSParserFastPaths and the names of properties, and of
+// what a declaration takes besides its property's own values.
 //
 // Upstream: third_party/blink/renderer/core/css/parser/css_property_parser_test.cc
 // Upstream: third_party/blink/renderer/core/css/parser/css_parser_fast_paths_test.cc
+// Upstream: third_party/blink/renderer/core/css/css_property_name_test.cc
 // Upstream: third_party/blink/renderer/core/css/css_property_names_test.cc
+// Upstream: third_party/blink/renderer/core/css/properties/css_property_test.cc
 
 #include "mitto/css/css_property_parser.h"
 
+#include <stddef.h>
+
+#include <optional>
 #include <string>
 #include <string_view>
 
 #include "base/memory/scoped_refptr.h"
 #include "base/strings/strcat.h"
+#include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/css/css_grid_values.h"
 #include "mitto/css/css_identifier_value.h"
 #include "mitto/css/css_parser_context.h"
 #include "mitto/css/css_parser_fast_paths.h"
@@ -74,6 +82,88 @@ TEST(CssPropertyNamesTest, WebkitMask) {
   EXPECT_EQ(CssPropertyId::kAliasWebkitMask,
             UnresolvedCssPropertyId(u"-webkit-mask",
                                     MakeTestParserContext()->features()));
+}
+
+TEST(CssPropertyNameTest, From) {
+  const bindings::RuntimeFeatureSet features =
+      bindings::RuntimeFeatureSet::Stable();
+  const std::optional<CssPropertyName> standard =
+      CssPropertyName::From(u"font-size", features);
+  ASSERT_TRUE(standard.has_value());
+  EXPECT_TRUE(*standard == CssPropertyName(CssPropertyId::kFontSize));
+  EXPECT_EQ(CssPropertyId::kFontSize, standard->id());
+  EXPECT_FALSE(standard->IsCustomProperty());
+  EXPECT_EQ(u"font-size", standard->ToString());
+
+  const std::optional<CssPropertyName> custom =
+      CssPropertyName::From(u"--x", features);
+  ASSERT_TRUE(custom.has_value());
+  EXPECT_TRUE(*custom == CssPropertyName(u"--x"));
+  EXPECT_EQ(CssPropertyId::kVariable, custom->id());
+  EXPECT_TRUE(custom->IsCustomProperty());
+  EXPECT_EQ(u"--x", custom->ToString());
+
+  EXPECT_FALSE(*custom == CssPropertyName(u"--y"));
+  EXPECT_FALSE(*standard == CssPropertyName(CssPropertyId::kColor));
+  EXPECT_FALSE(CssPropertyName::From(u"notaproperty", features).has_value());
+  EXPECT_FALSE(CssPropertyName::From(u"-not-a-property", features).has_value());
+}
+
+TEST(CssPropertyTest, VisitedProperties) {
+  const auto context = MakeTestParserContext();
+  size_t num_visited = 0;
+  for (const CssProperty& property : CssPropertyTable()) {
+    if (property.id == CssPropertyId::kInvalid ||
+        IsCssPropertyAlias(property.id)) {
+      continue;
+    }
+    SCOPED_TRACE(property.name);
+    const bool is_visited = property.Has(CssProperty::kVisited);
+    EXPECT_FALSE(is_visited && property.IsWebExposed(context->features()));
+    EXPECT_EQ(is_visited, property.unvisited != CssPropertyId::kInvalid);
+    if (property.visited == CssPropertyId::kInvalid) {
+      continue;
+    }
+    ++num_visited;
+    EXPECT_TRUE(CssProperty::Get(property.visited).Has(CssProperty::kVisited));
+    EXPECT_EQ(property.id, CssProperty::Get(property.visited).unvisited);
+
+    // Both take the same values, but for a list of colors, of which the one of
+    // a :visited style takes one.
+    scoped_refptr<const CssValue> value =
+        ParseTestValue(property.id, u"red", *context);
+    if (property.id == CssPropertyId::kColumnRuleColor) {
+      const auto* const list = DynamicTo<CssValueList>(value);
+      ASSERT_TRUE(list);
+      ASSERT_EQ(1u, list->size());
+      value = base::WrapRefCounted(&list->Item(0));
+    }
+    ASSERT_TRUE(value);
+    const scoped_refptr<const CssValue> visited_value =
+        ParseTestValue(property.visited, u"red", *context);
+    ASSERT_TRUE(visited_value);
+    EXPECT_EQ(*value, *visited_value);
+  }
+  EXPECT_TRUE(num_visited > 0);
+}
+
+TEST(CssPropertyTest, InternalFontSizeDeltaNotWebExposed) {
+  EXPECT_FALSE(CssProperty::Get(CssPropertyId::kInternalFontSizeDelta)
+                   .IsWebExposed(MakeTestParserContext()->features()));
+}
+
+TEST(CssPropertyTest, PairsWithIdenticalValues) {
+  const auto context = MakeTestParserContext();
+  const scoped_refptr<const CssValue> border_radius =
+      ParseTestValue(CssPropertyId::kBorderTopLeftRadius, u"1% 1%", *context);
+  const scoped_refptr<const CssValue> perspective_origin =
+      ParseTestValue(CssPropertyId::kPerspectiveOrigin, u"1% 1%", *context);
+  ASSERT_TRUE(border_radius);
+  ASSERT_TRUE(perspective_origin);
+  // A radius drops a value that is the same, and an origin keeps it.
+  EXPECT_EQ(u"1%", border_radius->CssText());
+  EXPECT_EQ(u"1% 1%", perspective_origin->CssText());
+  EXPECT_FALSE(*border_radius == *perspective_origin);
 }
 
 TEST(CssParserFastPathsTest, ParseKeyword) {
@@ -272,6 +362,55 @@ TEST(CssPropertyParserTest, MaskLonghands) {
     EXPECT_EQ(test.expected,
               set->GetPropertyValue(CssPropertyName(test.property),
                                     context->features()));
+  }
+}
+
+// A repeat() stands for 10,000,000 tracks at most.
+size_t NumberOfTracks(const CssValueList& list) {
+  size_t number_of_tracks = 0;
+  for (const scoped_refptr<const CssValue>& value : list) {
+    if (IsA<CssGridLineNamesValue>(*value)) {
+      continue;
+    }
+    if (const auto* repeat =
+            DynamicTo<CssGridIntegerRepeatValue>(value.get())) {
+      number_of_tracks +=
+          repeat->GetRepetitionsIfKnown().value() * NumberOfTracks(*repeat);
+      continue;
+    }
+    ++number_of_tracks;
+  }
+  return number_of_tracks;
+}
+
+TEST(CssPropertyParserTest, GridTrackLimits) {
+  const scoped_refptr<const CssParserContext> context = MakeTestParserContext();
+  const struct {
+    std::u16string_view text;
+    size_t number_of_tracks;
+  } kTestCases[] = {
+      {u"repeat(999, 20px)", 999},
+      {u"repeat(1000000, 10%)", 1000000},
+      {u"repeat(1000000, [first] min-content [last])", 1000000},
+      {u"repeat(1000001, auto)", 1000001},
+      {u"repeat(400000, 2em minmax(10px, max-content) 0.5fr)", 1200000},
+      {u"repeat(600000, [first] 3vh 10% 2fr [nav] 10px auto 1fr 6em [last])",
+       4200000},
+      {u"repeat(100000000000000000000, 10% 1fr)", 10000000},
+      {u"repeat(100000000000000000000, 10% 5em 1fr auto auto 15px "
+       u"min-content)",
+       9999997},
+  };
+  for (const auto& test : kTestCases) {
+    SCOPED_TRACE(test.text);
+    for (const CssPropertyId property : {CssPropertyId::kGridTemplateColumns,
+                                         CssPropertyId::kGridTemplateRows}) {
+      const scoped_refptr<const CssValue> value =
+          ParseTestValue(property, test.text, *context);
+      const auto* list = DynamicTo<CssValueList>(value.get());
+      ASSERT_TRUE(list);
+      EXPECT_EQ(test.number_of_tracks, NumberOfTracks(*list));
+    }
   }
 }
 

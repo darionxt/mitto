@@ -69,7 +69,13 @@ _SHORTHANDS: Mapping[str, tuple[str, ...]] = {
         "text-emphasis",
         "text-wrap",
     ),
-    "ConsumeShorthandGreedilyWithInitialValues": ("border-bottom", "border-left", "border-right", "border-top"),
+    "ConsumeShorthandGreedilyWithInitialValues": (
+        "border-bottom",
+        "border-left",
+        "border-right",
+        "border-top",
+        "flex-flow",
+    ),
     "ConsumeShorthandVia2Longhands": (
         "border-block-color",
         "border-block-style",
@@ -88,6 +94,7 @@ _SHORTHANDS: Mapping[str, tuple[str, ...]] = {
         "corner-top-shape",
         "inset-block",
         "inset-inline",
+        "interest-delay",
         "margin-block",
         "margin-inline",
         "overflow",

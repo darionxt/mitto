@@ -13,6 +13,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "base/memory/scoped_refptr.h"
@@ -34,6 +35,7 @@
 #include "mitto/css/css_url_data.h"
 #include "mitto/css/css_value.h"
 #include "mitto/css/css_value_id.h"
+#include "mitto/css/css_value_list.h"
 
 namespace mitto::css_parsing_utils {
 
@@ -224,6 +226,29 @@ std::optional<std::u16string> ConcatenateFamilyName(
 // Whether an ident may name an animation, as a <keyframes-name>.
 bool IsValidIdentAnimationName(std::u16string_view name,
                                const bindings::RuntimeFeatureSet& features);
+
+// The name of a range of a timeline, or null:
+// https://drafts.csswg.org/scroll-animations-1/#view-timelines-ranges
+scoped_refptr<const CssIdentifierValue> ConsumeTimelineRangeName(
+    CssTokenStream& stream,
+    const bindings::RuntimeFeatureSet& features);
+
+// What `consume` consumes, once or more with commas between, as a list, or
+// null if any of them is null.
+template <typename Consume>
+scoped_refptr<const CssValue> ConsumeCommaSeparatedList(CssTokenStream& stream,
+                                                        Consume consume) {
+  CssValueList::Values values;
+  do {
+    scoped_refptr<const CssValue> value = consume();
+    if (!value) {
+      return nullptr;
+    }
+    values.push_back(std::move(value));
+  } while (ConsumeCommaIncludingWhitespace(stream));
+  return base::MakeRefCounted<CssValueList>(CssValueList::Separator::kComma,
+                                            std::move(values));
+}
 
 // Consumes whitespace and then `!important` with the whitespace after it, if
 // that is next and allowed, and returns whether it was.

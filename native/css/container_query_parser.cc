@@ -16,6 +16,7 @@
 #include "base/memory/scoped_refptr.h"
 #include "mitto/css/conditional_parser.h"
 #include "mitto/css/css_custom_ident_value.h"
+#include "mitto/css/css_layout_parsing.h"
 #include "mitto/css/css_parser_local_context.h"
 #include "mitto/css/css_parsing_utils.h"
 #include "mitto/css/css_token.h"
@@ -198,27 +199,15 @@ class ContainerConditionParser final : public ConditionalParser {
   const MediaQueryFeatures features_;
 };
 
-// A container's name, which no word of a condition is.
-std::u16string ConsumeContainerName(CssTokenStream& stream,
-                                    const CssParserContext& context) {
-  const CssToken& token = stream.Peek();
-  if (token.type != CssTokenType::kIdent || token.Id() == CssValueId::kNone ||
-      css_parsing_utils::AtIdent(token, "not") ||
-      css_parsing_utils::AtIdent(token, "and") ||
-      css_parsing_utils::AtIdent(token, "or")) {
-    return std::u16string();
-  }
-  CssParserLocalContext local_context =
-      CssParserLocalContext::WithoutProperty();
-  const scoped_refptr<const CssCustomIdentValue> name =
-      css_parsing_utils::ConsumeCustomIdent(stream, context, local_context);
-  return name ? name->Value() : std::u16string();
-}
-
 std::unique_ptr<ContainerQuery> ConsumeContainerQuery(
     CssTokenStream& stream,
     const CssParserContext& context) {
-  std::u16string name = ConsumeContainerName(stream, context);
+  CssParserLocalContext local_context =
+      CssParserLocalContext::WithoutProperty();
+  const scoped_refptr<const CssCustomIdentValue> name_value =
+      css_parsing_utils::ConsumeSingleContainerName(stream, context,
+                                                    local_context);
+  std::u16string name = name_value ? name_value->Value() : std::u16string();
   stream.ConsumeWhitespace();
   std::unique_ptr<ConditionalExpNode> condition =
       ContainerConditionParser(context).ConsumeCondition(stream);

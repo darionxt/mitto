@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, Final, cast
 
-from tools.capture.probe import FONTS_CHECK, STYLE, SUPPORTS, TEXT, RecordValue
+from tools.capture.probe import FONTS_CHECK, STYLE, TEXT, RecordValue
 from tools.capture.script_normal_form import HIGH_ENTROPY_VALUES, MACHINE_PLACES, Computed, Getter, Place, Styled
 from tools.parity.gaps import KnownGapsError
 
@@ -85,7 +85,6 @@ the platform version among the high entropy values or the time zone among Intl's
 
 GROUPED_UNTIL: Final[Mapping[str, str]] = {
     STYLE: "#722",
-    SUPPORTS: "#721",
     TEXT: "#725",
     FONTS_CHECK: "#725",
 }
@@ -96,7 +95,7 @@ A group here differs as a whole, in one gap: how many values the Baseline has, w
 them the Page gives the same, with a digest of the Page's values in the group (group_digest()). So the gap changes with
 any value that changes on either side: one of the Page's that comes right as another goes wrong, or that goes wrong in
 another way, and one of a Baseline recorded again. While
-a Page gives a Known Gap's default for most of a group, its values would make thousands of gaps in each Recording Case.
+a Page gives a Known Gap's default for most of a group, nearly each of its values would be a gap in each Recording Case.
 The ticket that gives a group takes its row out, and its values are then compared part by part, as the third step's
 are."""
 
