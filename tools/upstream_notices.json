@@ -985,7 +985,8 @@
 "style_sheet_contents.h":[["874c456c","(C) 1999-2003 Lars Knoll (knoll@kde.org)","Copyright (C) 2004, 2006, 2007, 2008, 2009, 2010, 2012 Apple Inc. All rights","reserved."]],
 "ua_counter_style_map.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "valid_property_filter.h":[["0a940c1a","Copyright 2025 The Chromium Authors"]],
-"white_space.h":[["0a940c1a","Copyright 2023 The Chromium Authors"]]
+"white_space.h":[["0a940c1a","Copyright 2023 The Chromium Authors"]],
+"zoom_adjusted_pixel_value.h":[["0a940c1a","Copyright 2017 The Chromium Authors"]]
 },
 "third_party/blink/renderer/core/css/parser":{
 "allowed_rules.h":[["0a940c1a","Copyright 2025 The Chromium Authors"]],
@@ -1044,6 +1045,7 @@
 "sizes_math_function_parser.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]]
 },
 "third_party/blink/renderer/core/css/properties":{
+"computed_style_utils.cc":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
 "css_bitset.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "css_color_function_parser.cc":[["0a940c1a","Copyright 2023 The Chromium Authors"]],
 "css_color_function_parser_test.cc":[["0a940c1a","Copyright 2024 The Chromium Authors"]],

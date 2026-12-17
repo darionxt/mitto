@@ -68,8 +68,10 @@ class ComputedStyleGetters : public ComputedStyleBase {
 
   // Position.
 
-  // The computed value, as a table's columns do not stick.
+  // What the box takes, as a table's columns do not stick.
   EPosition GetPosition() const;
+  // The computed value, with the sticky of such a column.
+  EPosition ComputedPosition() const { return PositionInternal(); }
   bool HasOutOfFlowPosition() const {
     const EPosition position = GetPosition();
     return position == EPosition::kAbsolute || position == EPosition::kFixed;

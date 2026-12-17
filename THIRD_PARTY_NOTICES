@@ -15539,6 +15539,8 @@ Files:
   native/style/computed_style_constants.h
   native/style/css_length_conversion.cc
   native/style/css_length_conversion.h
+  native/style/css_length_value.cc
+  native/style/css_length_value.h
   native/style/css_to_length_conversion_data.cc
   native/style/css_to_length_conversion_data.h
   native/style/length_functions.cc
@@ -16236,6 +16238,8 @@ Files:
   native/page/resource_timing.h
   native/page_host.cc
   native/style/computed_style_constants.h
+  native/style/css_length_value.cc
+  native/style/css_length_value.h
   native/style/system_fonts.cc
   native/style/system_fonts.h
 
@@ -17586,6 +17590,8 @@ Files:
   native/style/computed_style_getters.h
   native/style/css_length_conversion.cc
   native/style/css_length_conversion.h
+  native/style/css_length_value.cc
+  native/style/css_length_value.h
   native/style/css_pseudo_id.cc
   native/style/css_pseudo_id.h
   native/style/default_style_sheets.cc
@@ -21148,6 +21154,8 @@ Files of mitto:
   native/style/computed_style_getters.h
   native/style/css_length_conversion.cc
   native/style/css_length_conversion.h
+  native/style/css_length_value.cc
+  native/style/css_length_value.h
   native/style/css_pseudo_id.cc
   native/style/css_pseudo_id.h
   native/style/default_style_sheets.cc

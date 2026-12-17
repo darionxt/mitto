@@ -49,6 +49,8 @@ def test_properties_of_one_enum_share_a_function() -> None:
 
     assert header.count("FromKeyword<EClear>") == 1
     assert source.count("return EClear::") == 3
+    assert header.count("CssValueId ToKeyword(EClear value);") == 1
+    assert source.count("case EClear::") == 3
 
 
 def test_a_property_of_another_template_has_no_keywords() -> None:
@@ -72,6 +74,30 @@ def test_a_keyword_that_blink_maps_by_hand_gives_what_blink_does(type_name: str,
 
     function = source.split(f"{type_name} FromKeyword<{type_name}>")[1].split("NOTREACHED")[0]
     assert f"case CssValueId::{keyword}: return {type_name}::{enumerator};" in function
+
+
+def test_an_enumerator_gives_the_keyword_of_its_name() -> None:
+    _, source = _write(_property("EClear", "none inline-start"))
+
+    assert (
+        "CssValueId ToKeyword(EClear value) { switch (value) { "
+        "case EClear::kNone: return CssValueId::kNone; "
+        "case EClear::kInlineStart: return CssValueId::kInlineStart; "
+        "default: NOTREACHED(); } }"
+    ) in source
+
+
+def test_an_enumerator_never_gives_a_keyword_that_stands_for_another() -> None:
+    _, source = _write()
+
+    function = source.split("ToKeyword(EDisplay value)")[1].split("NOTREACHED")[0]
+    assert "case EDisplay::kFlex: return CssValueId::kFlex;" in function
+    assert "kWebkitFlex" not in function
+
+
+def test_two_keywords_for_one_enumerator_are_refused() -> None:
+    with pytest.raises(UnhandledError, match="both compute to EClear::kInlineStart; add the one"):
+        _write(_property("EClear", "inline-start Inline-start"))
 
 
 def test_an_enum_that_blink_comes_to_list_is_refused() -> None:
