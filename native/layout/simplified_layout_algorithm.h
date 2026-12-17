@@ -31,8 +31,6 @@ struct PhysicalFragmentLink;
 //    block) has its constraints changed.
 //  - A child requires "simplified" layout, i.e. an indirect-descendant
 //    OOF-positioned child has its constraints changed.
-//  - The block-size of the fragment has changed, and we know that it won't
-//    affect any inflow children (no %-block-size descendants).
 //
 // This algorithm effectively performs a (convoluted) "copy" of the previous
 // layout result. It will:
