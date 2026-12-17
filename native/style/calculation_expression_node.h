@@ -109,9 +109,6 @@ struct EvaluationInput {
   ColorChannelKeywordMap color_channels;
 };
 
-// The size that stands for an indefinite one, whose percentages have no value.
-inline constexpr float kIndefiniteSize = -1;
-
 class CalculationExpressionNode
     : public base::RefCounted<CalculationExpressionNode> {
  public:

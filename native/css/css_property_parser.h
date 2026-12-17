@@ -47,14 +47,20 @@ namespace mitto {
 enum class CssDeclarationHolder {
   // A style rule or a style attribute.
   kStyle,
+  kScope,
   kKeyframe,
   kPositionTry,
   // These two take no custom property.
   kPage,
   kPageMargin,
-  // These take descriptors, and no property.
+  // These take descriptors, and no property. @function also takes custom
+  // properties.
   kFontFace,
   kProperty,
+  kCounterStyle,
+  kFontPaletteValues,
+  kViewTransition,
+  kFunction,
 };
 
 class CssPropertyParser {

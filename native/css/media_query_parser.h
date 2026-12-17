@@ -40,6 +40,7 @@
 // unknown when evaluated and written back as it was given. Which media
 // features parse follows the runtime-enabled features the parser is given.
 //
+// Upstream: third_party/blink/renderer/core/css/parser/media_query_parser.h
 // Upstream: third_party/blink/renderer/core/css/parser/media_query_parser.cc
 // Upstream: third_party/blink/renderer/core/css/parser/conditional_parser.cc
 // Upstream: third_party/blink/renderer/core/css/media_query_exp.cc
@@ -70,12 +71,49 @@ struct MediaQueryFeatures {
   bool device_posture = true;
   bool additional_windowing_controls = false;
   bool scrolled_container_queries = true;
+  bool style_range_queries = true;
   // All of them, for the values.
   bindings::RuntimeFeatureSet runtime_features =
       bindings::RuntimeFeatureSet::Stable();
 
   static MediaQueryFeatures From(const bindings::RuntimeFeatureSet& features);
 };
+
+// The features that parentheses or a function of a condition may test, such as
+// the media features or those of scroll-state(). As Blink's
+// MediaQueryParser::FeatureSet. A name is in lower case unless
+// IsCaseSensitive().
+class MediaFeatureSet {
+ public:
+  virtual bool IsAllowed(std::u16string_view feature) const = 0;
+  virtual bool IsAllowedWithoutValue(std::u16string_view feature) const = 0;
+  virtual bool IsCaseSensitive(std::u16string_view feature) const = 0;
+  // Whether the feature may be in a range, such as 1px < width.
+  virtual bool IsRangeTypeFeature(std::u16string_view feature) const = 0;
+  // Whether a range is one of style(), such as --a < 1px * 2, instead.
+  virtual bool SupportsStyleRange() const = 0;
+  // Whether the features are an element's, so that a value may count its
+  // siblings.
+  virtual bool SupportsElementDependent() const = 0;
+
+ protected:
+  ~MediaFeatureSet() = default;
+};
+
+// Consumes a <media-feature> of `feature_set` without its parentheses, up to
+// the end of the stream or of the block that it is in. Returns null for what is
+// none, and then leaves the stream anywhere in the block.
+// https://drafts.csswg.org/mediaqueries-4/#typedef-media-feature
+std::unique_ptr<ConditionalExpNode> ConsumeMediaFeature(
+    CssTokenStream& stream,
+    const MediaFeatureSet& feature_set,
+    const MediaQueryFeatures& features);
+
+// Consumes what media() in if() holds, a <media-condition> or a
+// <media-feature>, or returns null and leaves the stream anywhere in the block.
+std::unique_ptr<ConditionalExpNode> ConsumeMediaConditionOrFeature(
+    CssTokenStream& stream,
+    const MediaQueryFeatures& features);
 
 // Parses a media query list. An empty or blank one gives an empty list,
 // which matches.
