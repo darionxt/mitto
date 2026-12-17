@@ -797,7 +797,6 @@ HTMLAllCollection* Document::All() {
 // Blink's Document::cookie() and setCookie(), for a document that cookies are
 // enabled for, and whose origin can have cookies exactly when the Page
 // program has given it a jar.
-// Upstream: third_party/blink/renderer/core/css/layout_upgrade.cc
 // Upstream: third_party/blink/renderer/core/dom/document.cc
 std::u16string Document::Cookie(
     bindings::ExceptionState& exception_state) const {
@@ -2074,6 +2073,8 @@ Element* Document::ViewportDefiningElement() const {
   return body;
 }
 
+// The styles in a container whose size counts are right only after a layout.
+// Upstream: third_party/blink/renderer/core/css/layout_upgrade.cc
 void Document::UpdateStyleAndLayoutTreeForElement(Element& element) {
   if (!IsCurrentDocumentOfItsWindow() || !element.IsConnected()) {
     return;
