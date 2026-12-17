@@ -252,6 +252,36 @@ TEST(BlinkColor, HueInterpolation) {
   }
 }
 
+// The hue of an oklab color in oklch may be negative, which changes the way
+// around the circle. The expected hues are Chrome 157's.
+TEST(BlinkColor, HueInterpolationFromOklab) {
+  struct HueTest {
+    float hue;
+    HueMethod method;
+    float expected;
+  };
+  const HueTest hue_tests[] = {
+      {350.0f, HueMethod::kIncreasing, 152.5f},
+      {350.0f, HueMethod::kDecreasing, 332.5f},
+      {200.0f, HueMethod::kLonger, 77.5f},
+      {200.0f, HueMethod::kShorter, 257.5f},
+  };
+  const Color oklab = MakeColor(ColorSpace::kOklab, 0.5f, 0.1f, -0.1f);
+  const float chroma = std::hypot(0.1f, 0.1f);
+  for (const HueTest& test : hue_tests) {
+    EXPECT_COLOR_NEAR(
+        Color::InterpolateColors(
+            ColorSpace::kOklch, test.method, oklab,
+            MakeColor(ColorSpace::kOklch, 0.5f, chroma, test.hue), 0.5f),
+        MakeColor(ColorSpace::kOklch, 0.5f, chroma, test.expected), 0.01f);
+  }
+  EXPECT_COLOR_NEAR(
+      Color::InterpolateColors(
+          ColorSpace::kOklch, HueMethod::kIncreasing,
+          MakeColor(ColorSpace::kOklch, 0.5f, chroma, 350.0f), oklab, 0.5f),
+      MakeColor(ColorSpace::kOklch, 0.5f, chroma, 332.5f), 0.01f);
+}
+
 TEST(BlinkColor, ConvertToColorSpace) {
   struct ColorConversionTest {
     Color input_color;
