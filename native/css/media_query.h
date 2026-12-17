@@ -68,6 +68,7 @@
 #include <utility>
 #include <vector>
 
+#include "base/memory/ref_counted.h"
 #include "base/memory/scoped_refptr.h"
 #include "mitto/css/css_length_resolver.h"
 #include "mitto/css/css_primitive_value.h"
@@ -217,7 +218,7 @@ class ConditionalExpNode {
       std::unique_ptr<ConditionalExpNode> right);
 };
 
-class MediaQuery {
+class MediaQuery : public base::RefCounted<MediaQuery> {
  public:
   enum class RestrictorType {
     kOnly,
@@ -226,14 +227,13 @@ class MediaQuery {
   };
 
   // not all, which a query that does not parse becomes.
-  static std::unique_ptr<MediaQuery> CreateNotAll();
+  static scoped_refptr<const MediaQuery> CreateNotAll();
 
   MediaQuery(RestrictorType restrictor,
              std::u16string media_type,
              std::unique_ptr<ConditionalExpNode> exp_node);
   MediaQuery(const MediaQuery&) = delete;
   MediaQuery& operator=(const MediaQuery&) = delete;
-  ~MediaQuery();
 
   RestrictorType Restrictor() const { return restrictor_; }
   // In lower case.
@@ -243,6 +243,9 @@ class MediaQuery {
   std::u16string CssText() const;
 
  private:
+  friend class base::RefCounted<MediaQuery>;
+  ~MediaQuery();
+
   RestrictorType restrictor_;
   std::u16string media_type_;
   std::unique_ptr<ConditionalExpNode> exp_node_;
@@ -251,19 +254,19 @@ class MediaQuery {
 class MediaQuerySet {
  public:
   MediaQuerySet();
-  explicit MediaQuerySet(std::vector<std::unique_ptr<MediaQuery>> queries);
+  explicit MediaQuerySet(std::vector<scoped_refptr<const MediaQuery>> queries);
   MediaQuerySet(const MediaQuerySet&) = delete;
   MediaQuerySet& operator=(const MediaQuerySet&) = delete;
   ~MediaQuerySet();
 
-  const std::vector<std::unique_ptr<MediaQuery>>& Queries() const {
+  const std::vector<scoped_refptr<const MediaQuery>>& Queries() const {
     return queries_;
   }
   // https://drafts.csswg.org/cssom/#serialize-a-media-query-list
   std::u16string MediaText() const;
 
  private:
-  std::vector<std::unique_ptr<MediaQuery>> queries_;
+  std::vector<scoped_refptr<const MediaQuery>> queries_;
 };
 
 }  // namespace mitto

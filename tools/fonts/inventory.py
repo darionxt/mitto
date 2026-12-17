@@ -12,7 +12,7 @@ import json
 import os
 import sys
 from collections import Counter
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator, Mapping, Set
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -22,7 +22,6 @@ from fontTools.ttLib import TTFont
 from fontTools.varLib import instancer
 from fontTools.varLib.varStore import NO_VARIATION_INDEX
 
-from tools.fonts.cases import CLAIMED_FAMILIES
 from tools.fonts.faces import NameGuard, face_numbers, open_faces, sha256_of
 from tools.fonts.files import write_json
 
@@ -73,9 +72,9 @@ def font_files(folders: list[Path]) -> Iterator[Path]:
                 yield path
 
 
-def claimed(face: Mapping[str, Any]) -> bool:
-    """Whether the Machine claims the face of an inventory's entry, by its family or its typographic family."""
-    return not CLAIMED_FAMILIES.isdisjoint((face["family"], face["typographic_family"]))
+def is_claimed(face: Mapping[str, Any], claimed: Set[str]) -> bool:
+    """Whether the families `claimed` have the face of an inventory's entry, by its family or its typographic family."""
+    return not claimed.isdisjoint((face["family"], face["typographic_family"]))
 
 
 def face_key(path: Path, index: int) -> str:
@@ -153,9 +152,9 @@ class UserFontError(ValueError):
     """A font of the user's own is in a family that the Machine claims."""
 
 
-def read_file(path: Path, faces_folder: Path) -> tuple[dict[str, Any], list[_Instance]]:
-    """Writes the numbers of each face of a font file into `faces_folder`, and gives the file's entry and the named
-    instances to make.
+def read_file(path: Path, faces_folder: Path, claimed: Set[str]) -> tuple[dict[str, Any], list[_Instance]]:
+    """Writes the numbers of each face of a font file in the families `claimed` into `faces_folder`, and gives the
+    file's entry and the named instances to make.
 
     Raises UserFontError before it writes anything of a claimed face in the user's own font folder.
     """
@@ -182,7 +181,7 @@ def read_file(path: Path, faces_folder: Path) -> tuple[dict[str, Any], list[_Ins
             names = NameGuard(font)
             face["family"] = names.english(1)
             face["typographic_family"] = names.english(16)
-            if not claimed(face):
+            if not is_claimed(face, claimed):
                 face["claimed"] = False
                 face["names"] = names.all()
                 continue
@@ -215,8 +214,9 @@ def read_file(path: Path, faces_folder: Path) -> tuple[dict[str, Any], list[_Ins
     return entry, jobs
 
 
-def inventory(folders: list[Path], out: Path, *, workers: int) -> list[dict[str, Any]]:
-    """Every file of `folders`, its faces' numbers and its named instances' written into `out`/faces.
+def inventory(folders: list[Path], out: Path, claimed: Set[str], *, workers: int) -> list[dict[str, Any]]:
+    """Every file of `folders`, the numbers of its faces in the families `claimed` and of their named instances written
+    into `out`/faces.
 
     The instancer takes seconds for an instance of a face with much kerning, so `workers` processes make them. A face
     goes by its file's name, so two font files of one name, such as a user's own copy of a font of Windows, are refused.
@@ -232,7 +232,7 @@ def inventory(folders: list[Path], out: Path, *, workers: int) -> list[dict[str,
     entries: list[dict[str, Any]] = []
     jobs: list[_Instance] = []
     for path in paths:
-        entry, more = read_file(path, faces_folder)
+        entry, more = read_file(path, faces_folder, claimed)
         entries.append(entry)
         jobs += more
     with ProcessPoolExecutor(max_workers=workers) as pool:

@@ -5,10 +5,9 @@ describes.
 """
 
 import bisect
-import json
 import re
 import struct
-from collections.abc import Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -24,13 +23,17 @@ DATA = Path(__file__).parents[2] / "native/fonts/data"
 VERSIONS = sorted(path.name for path in DATA.iterdir())
 
 type Pair = tuple[int, int] | None
+# The glyphs that become one, and that one.
+type Ligature = tuple[list[int], int]
 
 
 class Reader:
-    def __init__(self, table: bytes) -> None:
+    """Reads the version that stands at `place` among the table's."""
+
+    def __init__(self, table: bytes, place: int = 0) -> None:
         self.table = table
-        magic, version, *self.lists = struct.unpack_from("<17I", table)
-        assert (magic, version) == (make_font_data.MAGIC, make_font_data.VERSION)
+        assert struct.unpack_from("<2I", table) == (make_font_data.MAGIC, make_font_data.VERSION)
+        self.lists = struct.unpack_from(f"<{make_font_data.LISTS}I", table, 4 * (2 + place * make_font_data.LISTS))
 
     def rows(self, place: Sequence[int], width: int, form: str = "I") -> list[tuple[int, ...]]:
         """The entries, of `width` numbers each, of the list whose offset and length `place` is."""
@@ -67,6 +70,15 @@ class Reader:
             else:
                 out |= {first + i: advance for i, advance in enumerate(self.numbers(value, count, "H"))}
         return out
+
+    def ligatures(self, place: Sequence[int]) -> dict[int, list[Ligature]]:
+        """A lookup's ligatures by their first glyph."""
+        return {
+            first: [
+                ([first, *self.numbers(rest, count, "H")], glyph) for rest, count, glyph in self.rows((at, length), 3)
+            ]
+            for first, at, length in self.rows(place, 3)
+        }
 
     def by_script(self, place: Sequence[int]) -> dict[str, dict[str, list[int]]]:
         """The places of the lookups of each feature of each script."""
@@ -129,8 +141,13 @@ def _data(version: str) -> make_font_data.Data:
 
 
 @cache
+def _table() -> bytes:
+    return make_font_data.pack([_data(version) for version in VERSIONS])
+
+
+@cache
 def _reader(version: str) -> Reader:
-    return Reader(make_font_data.pack(_data(version)))
+    return Reader(_table(), VERSIONS.index(version))
 
 
 def _glyphs(
@@ -144,8 +161,8 @@ def _glyphs(
     return {character: glyph for character, glyph in glyphs.items() if character < first} | numbered
 
 
-def _claims(names: dict[str, str]) -> bool:
-    return not CLAIMED_FAMILIES.isdisjoint((names["family"], names.get("typographic_family")))
+def _claims(version: str, names: dict[str, str]) -> bool:
+    return not CLAIMED_FAMILIES[version].isdisjoint((names["family"], names.get("typographic_family")))
 
 
 @pytest.mark.parametrize("version", VERSIONS)
@@ -153,7 +170,7 @@ def test_the_data_is_of_the_families_that_the_machine_claims(version: str) -> No
     data = _data(version)
     faces = {key: numbers["names"] for key, numbers in data.faces.items() if "names" in numbers}
 
-    assert [key for key, names in faces.items() if not _claims(names)] == []
+    assert [key for key, names in faces.items() if not _claims(version, names)] == []
     postscripts = {names["postscript"] for names in faces.values()}
     assert {postscript for _, _, postscript in data.fallback} <= postscripts
     assert data.strikes.keys() <= faces.keys()
@@ -367,9 +384,9 @@ def test_the_table_has_the_faces_substitutions(version: str) -> None:
         for lookup, (ignores, at, length, swaps, swaps_length) in zip(expected.lookups, rows, strict=True):
             assert bool(ignores) == lookup.ignores_marks, key
             assert [
-                ([number_of[part] for part in (first, *reader.numbers(rest, rest_length, "H"))], number_of[glyph])
-                for first, place, count in reader.rows((at, length), 3)
-                for rest, rest_length, glyph in reader.rows((place, count), 3)
+                ([number_of[part] for part in sequence], number_of[glyph])
+                for of_first in reader.ligatures((at, length)).values()
+                for sequence, glyph in of_first
             ] == [
                 (list(sequence), glyph)
                 for sequence, _, glyph in sorted(lookup.ligatures, key=lambda row: row[0][0])
@@ -467,18 +484,35 @@ def test_a_fonts_lookups_keep_their_order_and_their_scripts() -> None:
     assert make_font_data.font_substitutions({}) == ({}, [])
 
 
-@pytest.mark.parametrize("version", VERSIONS)
-def test_the_emoji_face_joins_the_emoji_that_windows_draws_as_one(version: str) -> None:
-    data = _data(version)
-    (lookup,) = data.substitutions(data.emoji).lookups
-    first_that_fits = {tuple(sequence): advance for sequence, advance, _ in reversed(lookup.ligatures)}
+def _join(lookups: Iterable[Mapping[int, Sequence[Ligature]]], text: Iterable[int]) -> list[int]:
+    """The glyphs that ligatures leave of a text's, one lookup after the other, each with its ligatures by their first
+    glyph."""
+    glyphs = list(text)
+    for by_first in lookups:
+        at = 0
+        while at < len(glyphs):
+            for sequence, glyph in by_first.get(glyphs[at], []):
+                if glyphs[at : at + len(sequence)] == sequence:
+                    glyphs[at : at + len(sequence)] = [glyph]
+                    break
+            at += 1
+    return glyphs
 
-    lengths = [len(sequence) for sequence, *_ in lookup.ligatures]
-    assert lengths == sorted(lengths, reverse=True)
+
+@pytest.mark.parametrize("version", VERSIONS)
+def test_the_table_joins_the_emoji_that_windows_draws_as_one(version: str) -> None:
+    data, reader = _data(version), _reader(version)
+    found = reader.faces()[data.place[data.emoji]]
+    glyphs = reader.glyphs(found)
+    advances = dict(glyphs.values())
+    _, places = reader.rows((found["substitutions"], 2), 2)
+    lookups = [reader.ligatures((at, length)) for _, at, length, *_ in reader.rows(places, 5)]
+
+    assert data.emoji_sequences
     for text, advance in data.emoji_sequences:
         # HarfBuzz passes over the selectors of a presentation.
-        drawn = tuple(c for c in (int(part, 16) for part in text.split()) if c not in (0xFE0E, 0xFE0F))
-        assert first_that_fits[drawn] == advance, text
+        drawn = [c for c in (int(part, 16) for part in text.split()) if c not in (0xFE0E, 0xFE0F)]
+        assert [advances[glyph] for glyph in _join(lookups, [glyphs[c][0] for c in drawn])] == [advance], text
 
 
 def test_emoji_need_no_ligature_of_the_fonts_own() -> None:
@@ -488,6 +522,23 @@ def test_emoji_need_no_ligature_of_the_fonts_own() -> None:
 
     assert found.scripts == {"DFLT": {"ccmp": [0]}}
     assert found.lookups == [(False, [([0x1F468, 0x200D, 0x1F469], 1400, 0x110001), ([0x1F468], 1300, 0x110000)], ())]
+
+
+def test_an_emoji_that_starts_another_leaves_it_to_a_later_lookup() -> None:
+    """Windows 10's face joins an emoji and its skin tone in one lookup, and the rest of the sequence in the next."""
+    toned = ([0x1F468, 0x1F3FB], 1200, 0x110000)
+    whole = ([0x1F468, 0x200D, 0x1F469], 1300, 0x110001)
+    of_toned = ([0x110000, 0x200D, 0x1F469], 1400, 0x110002)
+    own = make_font_data.Substitutions(
+        {"DFLT": {"ccmp": [0, 1]}},
+        [make_font_data.Lookup(ligatures=[toned]), make_font_data.Lookup(ligatures=[whole, of_toned])],
+    )
+
+    found = make_font_data.with_emoji(own, [("1F468 FE0F", 1100)])
+
+    assert found.scripts == own.scripts
+    assert found.lookups[0].ligatures == [whole, toned, ([0x1F468], 1100, 0x110003)]
+    assert found.lookups[1:] == own.lookups[1:]
 
 
 def test_chromes_width_of_an_emoji_comes_before_the_fonts_own() -> None:
@@ -579,10 +630,35 @@ def test_a_glyph_that_no_substitution_draws_has_no_number() -> None:
 
 
 def test_the_script_writes_the_table(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    output = tmp_path / "fonts.bin"
-    monkeypatch.setattr("sys.argv", ["make_font_data.py", str(DATA / VERSIONS[0]), str(output)])
+    output, depfile = tmp_path / "fonts.bin", tmp_path / "fonts.bin.d"
+    folders = [str(DATA / version) for version in VERSIONS]
+    monkeypatch.setattr("sys.argv", ["make_font_data.py", "--depfile", str(depfile), str(output), *folders])
 
     assert make_font_data.main() == 0
 
-    assert json.loads((DATA / VERSIONS[0] / "list.json").read_text(encoding="utf-8")).keys() >= {"files"}
-    assert output.read_bytes() == _reader(VERSIONS[0]).table
+    assert output.read_bytes() == _table()
+    for version in VERSIONS:
+        assert (DATA / version / "list.json").as_posix() in depfile.read_text(encoding="utf-8")
+
+
+def test_what_two_windows_have_alike_is_in_the_table_once() -> None:
+    """Their folders are each whole, as either may get another file."""
+    data, other = _data(VERSIONS[0]), make_font_data.Data(DATA / VERSIONS[0])
+    # Another Windows has the same face at another place.
+    other.faces = {
+        key: numbers
+        for entry in reversed(data.list["files"])
+        for base in entry["faces"]
+        for key, numbers in data.faces.items()
+        if key == base or key.startswith(f"{base}-i")
+    }
+    other.place = {key: place for place, key in enumerate(other.faces)}
+
+    table = make_font_data.pack([data, other])
+
+    ours, others = (dict(zip(of.faces, Reader(table, at).faces(), strict=True)) for at, of in enumerate((data, other)))
+    assert ours.keys() == others.keys()
+    assert list(ours) != list(others)
+    for key, found in ours.items():
+        # These say where a face and its instances stand.
+        assert {name for name in found if found[name] != others[key][name]} <= {"of_face", "variation"}, key

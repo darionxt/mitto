@@ -22,6 +22,7 @@
 #include "mitto/dom/style_sheet_contents.h"
 
 #include <memory>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -35,9 +36,11 @@
 #include "mitto/css/css_parser_mode.h"
 #include "mitto/css/css_url_data.h"
 #include "mitto/css/css_value_id.h"
+#include "mitto/css/style_sheet_changes.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/fetcher.h"
 #include "mitto/dom/html_parser_idioms.h"
+#include "mitto/dom/inline_style_sheet_cache.h"
 #include "mitto/dom/resource_fetcher.h"
 #include "mitto/dom/subresource_integrity.h"
 #include "mitto/dom/window.h"
@@ -147,7 +150,8 @@ StyleSheetContents::StyleSheetContents(Document& document,
       referrer_(std::move(referrer)),
       charset_(std::move(charset)),
       owner_(owner),
-      owner_rule_(owner_rule) {}
+      owner_rule_(owner_rule),
+      rules_(std::make_unique<StyleSheetRules>()) {}
 
 StyleSheetContents::~StyleSheetContents() = default;
 
@@ -156,6 +160,7 @@ void StyleSheetContents::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(owner_);
   visitor->Trace(owner_rule_);
   visitor->Trace(imports_);
+  visitor->Trace(inline_sheet_);
 }
 
 StyleSheetContents* StyleSheetContents::ParentStyleSheet() const {
@@ -163,24 +168,37 @@ StyleSheetContents* StyleSheetContents::ParentStyleSheet() const {
   return rule ? rule->ParentStyleSheet() : nullptr;
 }
 
+Document* StyleSheetContents::OwnerDocument() const {
+  const StyleSheetContents* root = this;
+  while (const StyleSheetContents* const parent = root->ParentStyleSheet()) {
+    root = parent;
+  }
+  return root->owner_ ? document_.Get() : nullptr;
+}
+
 void StyleSheetContents::ParseAuthorStyleSheet(std::u16string_view text) {
   Document* const document = document_.Get();
   if (!document) {
     return;
   }
+  // StyleRuleImport::NotifyFinished(): an imported sheet whose rule is in no
+  // sheet any more parses in StrictCSSParserContext().
+  const bool is_detached = owner_rule_ && !ParentStyleSheet();
   const Window* const window = document->DefaultView();
   CssParserContext::Options options;
   options.features =
       bindings::PerIsolateData::From(v8::Isolate::GetCurrent())->features();
-  options.mode = document->InQuirksMode() ? CssParserMode::kHtmlQuirksMode
-                                          : CssParserMode::kHtmlStandardMode;
-  options.base_url = base_url_.is_valid() ? base_url_ : document->BaseUrl();
+  options.mode = document->InQuirksMode() && !is_detached
+                     ? CssParserMode::kHtmlQuirksMode
+                     : CssParserMode::kHtmlStandardMode;
+  options.base_url = base_url_;
   options.encoding = charset_;
   options.origin_clean = origin_clean_;
-  options.is_html_document = document->IsHTMLDocument();
-  options.is_secure_context = window && window->IsSecureContext();
-  rules_ = ParseStyleSheet(
-      text, base::MakeRefCounted<CssParserContext>(std::move(options)));
+  options.is_html_document = document->IsHTMLDocument() && !is_detached;
+  options.is_secure_context =
+      window && window->IsSecureContext() && !is_detached;
+  parser_context_ = base::MakeRefCounted<CssParserContext>(std::move(options));
+  rules_ = ParseStyleSheet(text, parser_context_);
   for (const scoped_refptr<const StyleRuleImport>& rule :
        rules_->import_rules) {
     imports_.push_back(
@@ -191,6 +209,48 @@ void StyleSheetContents::ParseAuthorStyleSheet(std::u16string_view text) {
   for (StyleSheetImport* import : imports_.ToVector()) {
     import->RequestStyleSheet();
   }
+}
+
+void StyleSheetContents::WillChangeRules() {
+  if (is_referenced_from_resource_ ||
+      (inline_sheet_ && inline_sheet_->is_used_again())) {
+    is_copy_ = true;
+    render_blocking_ = false;
+  } else if (inline_sheet_) {
+    inline_sheet_->set_is_changed();
+  }
+  is_referenced_from_resource_ = false;
+  inline_sheet_ = nullptr;
+}
+
+bool StyleSheetContents::InsertRule(size_t index,
+                                    scoped_refptr<const StyleRuleBase> rule) {
+  if (!mitto::InsertRule(*rules_, index, std::move(rule))) {
+    return false;
+  }
+  if (const std::optional<size_t> position = ImportIndexAt(*rules_, index)) {
+    auto* const import = bindings::MakeGarbageCollected<StyleSheetImport>(
+        *this, rules_->import_rules[*position]);
+    imports_.insert(*position, import);
+    import->RequestStyleSheet();
+  }
+  return true;
+}
+
+bool StyleSheetContents::DeleteRule(size_t index) {
+  if (const std::optional<size_t> position = ImportIndexAt(*rules_, index)) {
+    // As in Chrome, one that still loads never ends for the sheet's owner,
+    // whose scripts wait on.
+    imports_[*position]->ClearParentStyleSheet();
+    imports_.erase(*position);
+  }
+  return mitto::DeleteRule(*rules_, index);
+}
+
+void StyleSheetContents::ReplaceRule(
+    const StyleRuleBase& old_rule,
+    scoped_refptr<const StyleRuleBase> new_rule) {
+  mitto::ReplaceRule(*rules_, old_rule, std::move(new_rule));
 }
 
 bool StyleSheetContents::IsLoading() const {
@@ -210,18 +270,30 @@ void StyleSheetContents::CheckLoaded() {
     parent->CheckLoaded();
     return;
   }
-  if (StyleSheetOwner* const owner = owner_.Get()) {
-    owner->SheetLoaded(did_load_error_occur_);
+  StyleSheetOwner* const owner = owner_.Get();
+  if (owner && !load_completed_) {
+    load_completed_ = owner->SheetLoaded(did_load_error_occur_);
+  }
+}
+
+void StyleSheetContents::ImportStartedLoading() {
+  StyleSheetOwner* const owner = owner_.Get();
+  if (owner && load_completed_ && !is_copy_) {
+    load_completed_ = false;
+    owner->SetToPendingState();
   }
 }
 
 StyleSheetImport::StyleSheetImport(StyleSheetContents& parent,
                                    scoped_refptr<const StyleRuleImport> rule)
-    : parent_(&parent), rule_(std::move(rule)) {}
+    : document_(parent.GetDocument()),
+      parent_(&parent),
+      rule_(std::move(rule)) {}
 
 StyleSheetImport::~StyleSheetImport() = default;
 
 void StyleSheetImport::Trace(cppgc::Visitor* visitor) const {
+  visitor->Trace(document_);
   visitor->Trace(parent_);
   visitor->Trace(resource_);
   visitor->Trace(style_sheet_);
@@ -233,24 +305,20 @@ bool StyleSheetImport::IsLoading() const {
 
 void StyleSheetImport::RequestStyleSheet() {
   StyleSheetContents* const parent = parent_.Get();
-  Document* const document = parent ? parent->GetDocument() : nullptr;
+  Document* const document = parent ? parent->OwnerDocument() : nullptr;
   if (!document) {
     return;
   }
   const std::u16string_view href = StripHTMLSpaces(rule_->Href());
   const GURL url = parent->BaseUrl().is_valid()
-                       ? parent->BaseUrl().Resolve(href)
-                       : document->CompleteUrl(href);
+                       ? ResolveUrlKeepingFailure(parent->BaseUrl(), href)
+                       : document->CompleteUrlKeepingFailure(href);
   if (!url.is_valid()) {
     // Blink's KURL keeps the text of a URL that does not resolve, and the
     // fetcher blocks it. Empty text, as of a relative URL against a base of
     // about:blank, matches the null URL of an inline sheet above it, which
     // the check for a cycle takes as one, so that it imports nothing.
-    const std::string text =
-        parent->BaseUrl().is_valid()
-            ? UnresolvedUrlSpec(parent->BaseUrl(), href, std::string_view())
-            : document->UnresolvedUrlSpec(href);
-    if (text.empty()) {
+    if (url.is_empty()) {
       for (const StyleSheetContents* sheet = parent; sheet;
            sheet = sheet->ParentStyleSheet()) {
         if (sheet->OriginalUrl().is_empty()) {
@@ -258,18 +326,16 @@ void StyleSheetImport::RequestStyleSheet() {
         }
       }
     }
-    FailBlockedRequest();
+    FailBlockedRequest(url);
     return;
   }
   // A sheet that imports itself, or one above it, imports nothing. An inline
-  // sheet's base URL is the document's, as Blink's parser context gives it,
-  // so that @import "" imports nothing either.
+  // sheet's base URL is what the document's was when the sheet was made, as
+  // Blink's parser context gives it, so that @import "" imports nothing either.
   const StyleSheetContents* root = parent;
   for (const StyleSheetContents* sheet = parent; sheet;
        sheet = sheet->ParentStyleSheet()) {
-    const GURL& base =
-        sheet->BaseUrl().is_valid() ? sheet->BaseUrl() : document->BaseUrl();
-    if (EqualIgnoringFragment(url, base) ||
+    if (EqualIgnoringFragment(url, sheet->BaseUrl()) ||
         EqualIgnoringFragment(url, sheet->OriginalUrl())) {
       return;
     }
@@ -299,17 +365,27 @@ void StyleSheetImport::RequestStyleSheet() {
   Resource* const resource = document->Fetcher().RequestResource(params);
   if (!resource) {
     // A document of no window, whose null fetch context Blink gives it.
-    FailBlockedRequest();
+    FailBlockedRequest(url);
     return;
   }
   resource_ = resource;
   loading_ = true;
   resource->AddClient(this);
+  if (loading_) {
+    parent->ImportStartedLoading();
+  }
 }
 
-void StyleSheetImport::FailBlockedRequest() {
-  // StyleSheetContents::NotifyLoadedSheet() of a resource with an error.
+void StyleSheetImport::FailBlockedRequest(const GURL& url) {
   if (StyleSheetContents* const parent = parent_.Get()) {
+    if (Document* const document = parent->GetDocument()) {
+      style_sheet_ = bindings::MakeGarbageCollected<StyleSheetContents>(
+          *document, GURL(), url, StyleSheetReferrer(), parent->Charset(),
+          /*owner=*/nullptr, this);
+      style_sheet_->SetOriginClean(false);
+      style_sheet_->ParseAuthorStyleSheet(std::u16string_view());
+    }
+    // StyleSheetContents::NotifyLoadedSheet() of a resource with an error.
     parent->SetLoadErrorOccurred();
     parent->CheckLoaded();
   }
@@ -322,7 +398,7 @@ void StyleSheetImport::NotifyFinished(Resource& resource) {
   resource.RemoveClient(this);
   resource_ = nullptr;
   StyleSheetContents* const parent = parent_.Get();
-  Document* const document = parent ? parent->GetDocument() : nullptr;
+  Document* const document = document_.Get();
   // A resource with integrity metadata, such as a link preload of a style
   // gives it, that did not pass fails the import as a load error, for each
   // element that takes it from then on, and sends its integrity report, as
@@ -335,27 +411,29 @@ void StyleSheetImport::NotifyFinished(Resource& resource) {
       !resource.Integrity().empty() && !resource.PassedIntegrityChecks();
   if (integrity_failed) {
     resource.SetFailedByImport();
-    Window* const window = document ? document->DefaultView() : nullptr;
+    Window* const window =
+        parent && document ? document->DefaultView() : nullptr;
     if (window && window->HasContext() && &window->GetDocument() == document) {
       for (const std::string& message : resource.IntegrityReport()) {
         window->AddConsoleMessage(ConsoleLevel::kError, message);
       }
     }
   }
-  if (document && !resource.ErrorOccurred() && !integrity_failed) {
+  if (document && !integrity_failed) {
     // The imported sheet's imports resolve against its response's URL and go
     // with it as referrer, under the policy that its response names. A sheet
-    // of the wrong type is empty.
+    // that failed to load, or of the wrong type, is empty. A rule that has gone
+    // from its sheet has one too, which imports nothing.
     const GURL response_url(resource.Response().url);
     StyleSheetReferrer referrer;
     referrer.referrer = response_url.spec();
     referrer.policy = StyleSheetReferrerPolicy(resource);
-    DecodedStyleSheet decoded =
-        DecodeStyleSheet(resource, IsLaxMimeTypeCheck(*document, resource));
+    DecodedStyleSheet decoded = DecodeStyleSheet(
+        resource, parent && IsLaxMimeTypeCheck(*document, resource));
     style_sheet_ = bindings::MakeGarbageCollected<StyleSheetContents>(
         *document, response_url, resource.Url(), std::move(referrer),
         std::move(decoded.encoding), nullptr, this);
-    style_sheet_->SetOriginClean(!resource.Response().opaque);
+    style_sheet_->SetOriginClean(resource.IsCorsSameOrigin());
     style_sheet_->ParseAuthorStyleSheet(decoded.text);
   }
   loading_ = false;

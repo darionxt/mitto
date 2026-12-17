@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Packs the fonts' numbers of one Windows version into the table that the Page program holds.
+"""Packs the fonts' numbers of Windows versions into the table that the Page program holds.
 
 native/fonts/data/<version> has the numbers as text, which tools/fonts writes and docs/persona.md describes. This
 script makes one binary table of them, which a Page reads where it lies, with nothing to parse or to copy: every list
-that a Page looks something up in is sorted, and a list that two faces share is in the table once.
+that a Page looks something up in is sorted, and a list that two faces share, of whichever versions, is in the table
+once.
 
 Every number is little-endian, every offset is in bytes from the table's start and a multiple of 4, and offset 0, where
 the table's own head is, stands for nothing. `FACE` and the functions below give the order of the numbers in each
@@ -25,7 +26,9 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 MAGIC = 0x4D464E54
-VERSION = 3
+VERSION = 4
+# The numbers in the head for each version: seven lists and the emoji face.
+LISTS = 7 * 2 + 1
 
 # A number that STAT does not give, such as the value that a value of an axis is linked to.
 NO_NUMBER = -(2**31)
@@ -176,22 +179,34 @@ def font_substitutions(numbers: Json) -> Substitutions:
 
 
 def with_emoji(own: Substitutions, sequences: Iterable[tuple[str, int]]) -> Substitutions:
-    """The emoji face's, with a ligature for each of the emoji `sequences`, whose widths Chrome gave."""
-    (lookup,) = own.lookups or (Lookup(),)
-    rows = [([int(part, 16) for part in text.split()], advance) for text, advance in sequences]
+    """The emoji face's, with a ligature for each of the emoji `sequences`, whose widths Chrome gave.
+
+    Windows 10's face joins an emoji with its skin tone in one lookup, and goes on from that glyph in the next.
+    """
+    first, *later = own.lookups or (Lookup(),)
+    rows = [
+        ([c for part in text.split() if (c := int(part, 16)) not in PRESENTATION_SELECTORS], advance)
+        for text, advance in sequences
+    ]
     advances = sorted({advance for _, advance in rows})
     # The font's own may all draw a character's glyph.
-    number = 1 + max((FIRST_DRAWN - 1, *(glyph for *_, glyph in lookup.ligatures)))
+    number = 1 + max((FIRST_DRAWN - 1, *(glyph for lookup in own.lookups for *_, glyph in lookup.ligatures)))
+    # A sequence would be taken before a later lookup's ligature that only starts like it.
+    starts = {tuple(text) for text, _ in rows}
+    longer = [
+        ligature
+        for lookup in later
+        for ligature in lookup.ligatures
+        if any(tuple(ligature[0][:length]) in starts for length in range(1, len(ligature[0])))
+    ]
     # The first of two ligatures of the same characters holds, so Chrome's widths come before the face's own.
     ligatures = [
-        *(
-            ([c for c in text if c not in PRESENTATION_SELECTORS], advance, number + advances.index(advance))
-            for text, advance in rows
-        ),
-        *lookup.ligatures,
+        *((text, advance, number + advances.index(advance)) for text, advance in rows),
+        *first.ligatures,
+        *longer,
     ]
     longest_first = sorted(ligatures, key=lambda ligature: -len(ligature[0]))
-    return Substitutions(own.scripts or {"DFLT": {"ccmp": [0]}}, [lookup._replace(ligatures=longest_first)])
+    return Substitutions(own.scripts or {"DFLT": {"ccmp": [0]}}, [first._replace(ligatures=longest_first), *later])
 
 
 def with_arabic_forms(own: Substitutions, advances: Mapping[int, int]) -> Substitutions:
@@ -699,14 +714,11 @@ def faces_of_file(data: Data, keys: Iterable[str]) -> list[int]:
     return [places.get(index, NONE) for index in range(max(places) + 1)]
 
 
-def pack(data: Data) -> bytes:
-    """The table. Its head is `MAGIC`, `VERSION`, then the lists of faces, font files, families, fonts, families' names,
-    fonts' names and fallback ranges, and the emoji face."""
-    table = Table()
-    head = [MAGIC, VERSION]
-    table.reserve(len(head) + 7 * 2 + 1)
+def lists_of(table: Table, data: Data) -> list[int]:
+    """A version's part of the table's head: the lists of faces, font files, families, fonts, families' names, fonts'
+    names and fallback ranges, and the emoji face."""
     faces = [face(table, key, numbers, data) for key, numbers in data.faces.items()]
-    head += table.list_of([numbers[name] for numbers in faces for name in FACE], len(FACE), "i")
+    head = [*table.list_of([numbers[name] for numbers in faces for name in FACE], len(FACE), "i")]
     # [offset of the SHA-256, size, offset of the faces' places, their number] each, by the SHA-256. A face's place
     # among a file's is its index in the file.
     files = [
@@ -718,19 +730,26 @@ def pack(data: Data) -> bytes:
     head += lists
     # [first, last, the font] each.
     head += table.list_of([n for first, last, name in data.fallback for n in (first, last, places[name])], 3)
-    return table.finish([*head, data.place[data.emoji]])
+    return [*head, data.place[data.emoji]]
+
+
+def pack(versions: Sequence[Data]) -> bytes:
+    """The table. Its head is `MAGIC`, `VERSION`, then `lists_of` each version, one after the other."""
+    table = Table()
+    table.reserve(2 + len(versions) * LISTS)
+    return table.finish([MAGIC, VERSION, *(number for data in versions for number in lists_of(table, data))])
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("data", type=Path, help="the folder of a Windows version's numbers")
     parser.add_argument("output", type=Path, help="the binary table to write")
+    parser.add_argument("data", type=Path, nargs="+", help="the folder of a Windows version's numbers")
     parser.add_argument("--depfile", type=Path, help="a file for the files that were read, which GN needs")
     arguments = parser.parse_args()
-    data = Data(arguments.data)
-    arguments.output.write_bytes(pack(data))
+    versions = [Data(folder) for folder in arguments.data]
+    arguments.output.write_bytes(pack(versions))
     if arguments.depfile is not None:
-        read = " ".join(path.as_posix() for path in data.files_read)
+        read = " ".join(path.as_posix() for data in versions for path in data.files_read)
         arguments.depfile.write_text(f"{arguments.output.as_posix()}: {read}\n", encoding="utf-8")
     return 0
 
