@@ -429,8 +429,7 @@ ExpressionNode ToExpression(const Node& node,
       return OperationToExpression(node, resolver);
     case Node::Kind::kAnchorQuery:
       CHECK(node.anchor_query->fallback);
-      resolver.ReferenceAnchor(
-          /*is_default=*/!node.anchor_query->anchor_specifier);
+      node.anchor_query->Reference(resolver);
       return ConvertToLength(*node.anchor_query->fallback, resolver)
           .AsCalculationValue()
           ->GetOrCreateExpression();
@@ -476,15 +475,18 @@ scoped_refptr<const CalculationValue> ToCalculationValue(
   return base::MakeRefCounted<CalculationValue>(*sum, range);
 }
 
-bool HasInvalidAnchorFunctions(const Node& node) {
+bool HasInvalidAnchorFunctions(const Node& node,
+                               const CssLengthResolver& resolver) {
   if (node.kind == Node::Kind::kAnchorQuery) {
-    return !node.anchor_query->fallback ||
-           HasInvalidAnchorFunctions(*node.anchor_query->fallback);
+    const CssAnchorQuery& query = *node.anchor_query;
+    query.Reference(resolver);
+    return !query.fallback ||
+           HasInvalidAnchorFunctions(*query.fallback, resolver);
   }
-  return std::ranges::any_of(node.operands,
-                             [](const std::shared_ptr<Node>& operand) {
-                               return HasInvalidAnchorFunctions(*operand);
-                             });
+  return std::ranges::any_of(
+      node.operands, [&](const std::shared_ptr<Node>& operand) {
+        return HasInvalidAnchorFunctions(*operand, resolver);
+      });
 }
 
 // The nearest integer if the value is within a hundredth of it, as the
@@ -500,9 +502,10 @@ T RoundForImpreciseConversion(double value) {
 
 }  // namespace
 
-bool HasInvalidAnchorFunctions(const CssPrimitiveValue& value) {
+bool HasInvalidAnchorFunctions(const CssPrimitiveValue& value,
+                               const CssLengthResolver& resolver) {
   const auto* math = DynamicTo<CssMathFunctionValue>(&value);
-  return math && HasInvalidAnchorFunctions(math->function().root());
+  return math && HasInvalidAnchorFunctions(math->function().root(), resolver);
 }
 
 Length ConvertToLength(const CssPrimitiveValue& value,

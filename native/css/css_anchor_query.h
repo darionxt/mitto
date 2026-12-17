@@ -44,6 +44,8 @@
 
 namespace mitto {
 
+class CssLengthResolver;
+
 // https://drafts.csswg.org/css-anchor-position-1/#anchor-pos
 // https://drafts.csswg.org/css-anchor-position-1/#anchor-size-fn
 struct CssAnchorQuery : public base::RefCounted<CssAnchorQuery> {
@@ -63,6 +65,9 @@ struct CssAnchorQuery : public base::RefCounted<CssAnchorQuery> {
 
   CssCalcCategory Category() const;
   std::u16string CssText() const;
+  // Tells `resolver` what the query asks for, also where its fallback gives
+  // the length.
+  void Reference(const CssLengthResolver& resolver) const;
 
   const Type type;
   // The anchor's name, or null for the default anchor.

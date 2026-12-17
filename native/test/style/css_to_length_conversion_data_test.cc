@@ -413,6 +413,10 @@ TEST(CssToLengthConversionDataTest, FlagsOfAnchorFunctions) {
       {u"anchor(--a left, anchor(left, 10px))", kNamed | kDefault},
       {u"calc(anchor(left, 10px) + 1px)", kDefault},
       {u"calc(2 * sign(anchor(left, 10px)) * 1px)", kDefault},
+      {u"anchor(calc(10% * sibling-index()), 10px)",
+       kDefault | Data::kSiblingRelative},
+      {u"anchor(calc(10% * sibling-index()), 10%)",
+       kDefault | Data::kSiblingRelative},
   };
   Styles styles;
   for (const auto& each : kCases) {
@@ -450,6 +454,7 @@ TEST(CssToLengthConversionDataTest, AnchorFunctionPercentageFallback) {
 }
 
 TEST(CssToLengthConversionDataTest, InvalidAnchorFunctions) {
+  Styles styles;
   constexpr struct {
     std::u16string_view text;
     bool is_invalid;
@@ -468,8 +473,13 @@ TEST(CssToLengthConversionDataTest, InvalidAnchorFunctions) {
     const scoped_refptr<const CssValue> value = ParseTestValue(
         CssPropertyId::kRight, each.text, *MakeTestParserContext());
     ASSERT_TRUE(value);
-    EXPECT_EQ(HasInvalidAnchorFunctions(To<CssPrimitiveValue>(*value)),
+    Data::Flags flags = 0;
+    EXPECT_EQ(HasInvalidAnchorFunctions(To<CssPrimitiveValue>(*value),
+                                        styles.ConversionData({}, flags)),
               each.is_invalid);
+    // Also the style without the value goes by the anchor.
+    EXPECT_EQ((flags & Data::kAnchorRelative) != 0,
+              each.text.contains(u"anchor("));
   }
 }
 

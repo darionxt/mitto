@@ -432,6 +432,21 @@ TEST(CssLengthConversionTest, AnchorFallbackWithPercentage) {
   EXPECT_EQ(anchor->ComputeValueInCanonicalUnit(resolver), 51.0);
 }
 
+// The fallback is a value of its own, so it turns a NaN into 0 first.
+TEST(CssLengthConversionTest, AnchorFallbackIsClamped) {
+  const TestResolver resolver;
+  const auto compute = [&](std::u16string_view text) {
+    return Math(text, CssPropertyId::kLeft,
+                {.allow_percent = true,
+                 .anchor_queries = CssAnchorQueryTypes::kAll})
+        ->ComputeValueInCanonicalUnit(resolver);
+  };
+  EXPECT_EQ(compute(u"calc(anchor(left, calc(NaN * 1px)) + 10px)"), 10.0);
+  // Infinity times 0 would be no number.
+  EXPECT_EQ(compute(u"calc(anchor(left, calc(infinity * 1px)) * 0 + 10px)"),
+            10.0);
+}
+
 TEST(CssLengthConversionTest, ComputeValueInCanonicalUnit) {
   const TestResolver resolver;
   EXPECT_EQ(Math(u"calc(20px - 2em)")->ComputeValueInCanonicalUnit(resolver),

@@ -98,7 +98,8 @@ class CssToLengthConversionData final : public CssLengthResolver {
   // its line-height inherits, and the root's.
   struct FontSizes {
     // The units of the root are the element's where there is no root style, as
-    // on the root itself.
+    // on the root itself. Units of glyphs need fonts with a cache, which
+    // StyleFont::Initial() is without.
     FontSizes(const FontSizeStyle& style, const ComputedStyle* root_style);
     FontSizes(const FontSizeStyle& style, const FontSizeStyle& root_style);
     FontSizes(const FontSizes&);

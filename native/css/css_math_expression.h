@@ -253,11 +253,11 @@ class CssMathFunction {
   std::optional<double> GetValueIfKnown() const;
   // Before layout, when a percentage next to a length counts as a number.
   double ComputeValueInCanonicalUnit(const CssLengthResolver& resolver) const;
+  // `value` as the function gives it, in its range and 0 for a NaN.
+  double ClampToPermittedRange(double value) const;
 
  private:
   CssMathFunction(std::shared_ptr<const CssMathNode> root, CssValueRange range);
-
-  double ClampToPermittedRange(double value) const;
 
   std::shared_ptr<const CssMathNode> root_;
   CssValueRange range_;
