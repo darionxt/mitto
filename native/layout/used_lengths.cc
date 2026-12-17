@@ -79,19 +79,25 @@ bool IsPadding(CssPropertyId property) {
          property == CssPropertyId::kPaddingLeft;
 }
 
-// Whether the box is a float or a positioned box among the items of lines,
-// which nothing lays out until lines exist. A fragment that it has is from an
-// earlier layout.
+// Whether the box or one around it is a float or a positioned box among the
+// items of lines, which nothing lays out until lines exist. A fragment that it
+// has is from an earlier layout.
 bool BelongsToLines(const LayoutObject& object) {
-  if (!object.IsFloatingOrOutOfFlowPositioned()) {
-    return false;
+  for (const LayoutObject* box = &object; box; box = box->Parent()) {
+    if (!box->IsFloatingOrOutOfFlowPositioned()) {
+      continue;
+    }
+    LayoutObject* parent = box->Parent();
+    while (parent && parent->IsLayoutInline()) {
+      parent = parent->Parent();
+    }
+    auto* const block = DynamicTo<LayoutBlockFlow>(parent);
+    if (block && block->ChildrenInline() &&
+        !InlineNode(block).IsBlockLevel()) {
+      return true;
+    }
   }
-  LayoutObject* parent = object.Parent();
-  while (parent && parent->IsLayoutInline()) {
-    parent = parent->Parent();
-  }
-  auto* const block = DynamicTo<LayoutBlockFlow>(parent);
-  return block && block->ChildrenInline() && !InlineNode(block).IsBlockLevel();
+  return false;
 }
 
 // The room in the box beside its border, padding and scrollbars.

@@ -794,9 +794,12 @@ TEST(BoxTreeTest, PositionedBoxes) {
 TEST(BoxTreeTest, PositionedBoxAmongLines) {
   const BoxedDocument document(
       u"<!DOCTYPE html><body style='margin: 0'><div id=p>"
-      u"<div id=a style='position: absolute; width: 20px; height: 10%'></div>"
-      u"</div>");
+      u"<div id=a style='position: absolute; width: 20px; height: 10%'>"
+      u"<div id=c style='width: 50%'></div></div></div>");
   EXPECT_EQ(document.Place(u"a"), "20x60@0,0");
+  EXPECT_EQ(BoxUsedLengths(*document.ById(u"c").GetLayoutObject())
+                .LengthOf(CssPropertyId::kWidth),
+            10);
   const LayoutObject& box = *document.ById(u"a").GetLayoutObject();
   EXPECT_EQ(BoxUsedLengths(box).LengthOf(CssPropertyId::kWidth), 20);
   EXPECT_FALSE(BoxUsedLengths(box).IsKnownGap(CssPropertyId::kHeight));
@@ -811,6 +814,27 @@ TEST(BoxTreeTest, PositionedBoxAmongLines) {
             std::nullopt);
   EXPECT_TRUE(BoxUsedLengths(moved).IsKnownGap(CssPropertyId::kWidth));
   EXPECT_TRUE(BoxUsedLengths(moved).IsKnownGap(CssPropertyId::kHeight));
+  // And so does what is in it.
+  const BoxUsedLengths inner(*document.ById(u"c").GetLayoutObject());
+  EXPECT_EQ(inner.LengthOf(CssPropertyId::kWidth), std::nullopt);
+  EXPECT_TRUE(inner.IsKnownGap(CssPropertyId::kWidth));
+}
+
+// Chrome's sizes, which the steps of Blink give, odd as two of them are.
+TEST(BoxTreeTest, PositionedSizesAsChrome) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><body style='margin: 0'>"
+      u"<div style='position: relative; width: 200px; height: 100px'>"
+      // Stretched, as far as the ratio lets the limit of the height go.
+      u"<div id=a style='position: absolute; inset: 0; justify-self: stretch;"
+      u"height: 40px; max-height: 50px; aspect-ratio: 1'></div>"
+      // The padding counts with 10px when the content is measured and with
+      // 20px when it is laid out.
+      u"<div id=b style='position: absolute; writing-mode: vertical-rl;"
+      u"height: max-content; padding-top: 10%'>"
+      u"<div style='width: 10px; height: 30px'></div></div></div>");
+  EXPECT_EQ(document.Place(u"a"), "50x40@0,0");
+  EXPECT_EQ(document.Place(u"b"), "10x40@0,0");
 }
 
 TEST(BoxTreeTest, PlacesWithoutInsetsByAlignment) {
