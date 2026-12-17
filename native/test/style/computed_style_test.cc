@@ -140,6 +140,15 @@ TEST(ComputedStyleTest, FlagsOfChildrenAreNotPassedOn) {
   EXPECT_FALSE(ComputedStyleBuilder(*style, *style)
                    .BuildStyle()
                    ->ChildHasExplicitInheritance());
+
+  // So does a flag of a group that the child shares with another style.
+  const StylePtr highlighted = Build([](ComputedStyleBuilder& builder) {
+    builder.SetHasNonUaHighlightPseudoStyles(true);
+  });
+  const StylePtr child =
+      ComputedStyleBuilder(*highlighted, *highlighted).BuildStyle();
+  EXPECT_FALSE(child->HasNonUaHighlightPseudoStyles());
+  EXPECT_TRUE(highlighted->HasNonUaHighlightPseudoStyles());
 }
 
 TEST(ComputedStyleTest, InheritanceOfUserModifyAndUserSelect) {

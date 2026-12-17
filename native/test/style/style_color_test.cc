@@ -248,12 +248,11 @@ TEST(StyleColorTest, UnresolvedAlphaColor_Resolve) {
         .Resolve(Color::kBlack);
   };
 
-  const Color half = resolve(red, Number(0.5));
-  EXPECT_EQ(half.Alpha(), 0.5f);
-  // The components are kept, which are from 0 to 255 in a legacy color.
-  EXPECT_EQ(half.Param0(), red.Param0());
-  EXPECT_EQ(half.Param1(), red.Param1());
-  EXPECT_EQ(half.Param2(), red.Param2());
+  // What a function makes of a legacy color is an sRGB color, whose components
+  // are from 0 to 1.
+  const Color half_red =
+      Color::FromColorSpace(ColorSpace::kSRGB, 1.0f, 0, 0, 0.5f);
+  EXPECT_EQ(resolve(red, Number(0.5)), half_red);
   EXPECT_EQ(resolve(red, Percent(50)).Alpha(), 0.5f);
 
   const Color none = resolve(red, Channel());
@@ -278,10 +277,8 @@ TEST(StyleColorTest, UnresolvedAlphaColor_Resolve) {
   EXPECT_EQ(resolve(red, Number(2)).Alpha(), 1.0f);
   EXPECT_EQ(resolve(red, Number(-0.5)).Alpha(), 0.0f);
 
-  const Color current =
-      StyleColor::AlphaColor(CurrentColor(), Number(0.5)).Resolve(red);
-  EXPECT_EQ(current.Alpha(), 0.5f);
-  EXPECT_EQ(current.Param0(), red.Param0());
+  EXPECT_EQ(StyleColor::AlphaColor(CurrentColor(), Number(0.5)).Resolve(red),
+            half_red);
 }
 
 }  // namespace mitto

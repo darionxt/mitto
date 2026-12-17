@@ -612,6 +612,15 @@ def _base_header(root: _Group) -> str:
         "",
         *protected,
         "",
+        "  // A group to write to, which nothing else holds.",
+        "  template <typename Group>",
+        "  static Group* Own(scoped_refptr<Group>& group) {",
+        "    if (!group->HasOneRef()) {",
+        "      group = base::MakeRefCounted<Group>(*group);",
+        "    }",
+        "    return group.get();",
+        "  }",
+        "",
         " private:",
         "  friend class ComputedStyleBuilderBase;",
         "",
@@ -643,16 +652,30 @@ def _base_header(root: _Group) -> str:
 def _source_of_new_style(field: _Field) -> str:
     """Where a style with a parent takes a field from that it holds itself."""
     if field.blink.reset_on_new_style:
-        # The children of the initial style can have raised a mutable flag of it. A field of a group has its initial
-        # value there, as none of those is mutable.
         return field.stored(field.default)
     return f"{'parent' if field.blink.is_inherited else 'initial'}.{field.blink.name}"
+
+
+def _resets_in_groups(root: _Group) -> Lines:
+    """The fields that a style with a parent does not take over with the group that holds them."""
+    return [
+        line
+        for group in root.subgroups
+        for field in sorted(group.all_fields(), key=lambda field: field.blink.name)
+        if field.blink.reset_on_new_style
+        for line in (
+            f"  if (!({_is_equal(field, field.path, field.stored(field.default))})) {{",
+            f"    {_owned(field.path)} = {field.stored(field.default)};",
+            "  }",
+        )
+    ]
 
 
 def _base_source(root: _Group) -> str:
     body: Lines = []
     for group in root.all_subgroups():
         body += _group_definition(group)
+    resets = _resets_in_groups(root)
     initial = [
         *((group.member, f"base::MakeRefCounted<{group.type_name}>()") for group in root.subgroups),
         *((field.blink.name, field.stored(field.default)) for field in root.fields),
@@ -672,7 +695,7 @@ def _base_source(root: _Group) -> str:
         "ComputedStyleBase::ComputedStyleBase(const ComputedStyleBase& initial,",
         "                                     const ComputedStyleBase& parent)",
         *_initializers(inherited),
-        "{}",
+        *(["{", *resets, "}"] if resets else ["{}"]),
         "",
         "ComputedStyleBase::ComputedStyleBase(const ComputedStyleBase&) = default;",
         "",
@@ -700,7 +723,12 @@ def _setters(field: _Field) -> tuple[Lines, Lines]:
         return [], []
     place = _owned(field.path)
     if field.is_flag:
-        return [f"  void {field.blink.setter_method_name}() {{ {place} = true; }}"], []
+        setter = [f"  void {field.blink.setter_method_name}() {{"]
+        if "->" in field.path:
+            setter += [f"    if (!{field.path}) {{", f"      {place} = true;", "    }"]
+        else:
+            setter.append(f"    {place} = true;")
+        return [*setter, "  }"], []
     is_custom = field.is_custom("setter")
     name = field.blink.internal_setter_method_name if is_custom else field.blink.setter_method_name
     is_scalar = field.bits or field.type.is_scalar
@@ -749,16 +777,6 @@ def _builder_header(root: _Group) -> str:
         "      : ComputedStyleGetters(style) {}",
         "",
         *protected,
-        "",
-        " private:",
-        "  // A group to write to, which nothing else holds.",
-        "  template <typename Group>",
-        "  static Group* Own(scoped_refptr<Group>& group) {",
-        "    if (!group->HasOneRef()) {",
-        "      group = base::MakeRefCounted<Group>(*group);",
-        "    }",
-        "    return group.get();",
-        "  }",
         "};",
     ]
     return frame_header(

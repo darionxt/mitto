@@ -116,6 +116,20 @@ def test_a_child_starts_anew_with_a_field_that_a_new_style_resets() -> None:
     assert "child_inherits_(static_cast<unsigned>(false)), display_(initial.display_) {}" in constructor
 
 
+def test_a_child_resets_such_a_field_of_a_group_that_it_takes_over() -> None:
+    _, _, source, _ = _files(
+        [field("display")],
+        [group("misc", [field("order"), field("highlights", "bool", "false", size=1, reset_on_new_style=True)])],
+    )
+
+    constructor = source.partition("const ComputedStyleBase& parent) ")[2]
+    assert "misc_data_(initial.misc_data_)" in constructor
+    assert (
+        "{ if (!(misc_data_->highlights_ == static_cast<unsigned>(false))) "
+        "{ Own(misc_data_)->highlights_ = static_cast<unsigned>(false); } }"
+    ) in constructor
+
+
 def test_a_setter_copies_the_groups_that_others_hold_and_only_for_another_value() -> None:
     _, _, _, builder = _files(
         [field("display")], [group("box", [field("order")], [group("rare", [field("gap", "Length", "Length()")])])]
