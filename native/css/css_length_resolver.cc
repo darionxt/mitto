@@ -33,6 +33,8 @@ std::optional<double> CssLengthResolver::RandomBaseValue(
   return std::nullopt;
 }
 
+void CssLengthResolver::ReferenceAnchor(bool is_default) const {}
+
 // As Blink's ZoomedComputedPixels().
 double CssLengthResolver::ComputedPixels(double value, CssUnit unit) const {
   // Divided by 100 first, as Blink does, whose last digits differ otherwise.

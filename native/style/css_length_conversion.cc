@@ -429,6 +429,8 @@ ExpressionNode ToExpression(const Node& node,
       return OperationToExpression(node, resolver);
     case Node::Kind::kAnchorQuery:
       CHECK(node.anchor_query->fallback);
+      resolver.ReferenceAnchor(
+          /*is_default=*/!node.anchor_query->anchor_specifier);
       return ConvertToLength(*node.anchor_query->fallback, resolver)
           .AsCalculationValue()
           ->GetOrCreateExpression();
@@ -490,7 +492,7 @@ bool HasInvalidAnchorFunctions(const Node& node) {
 template <std::integral T>
 T RoundForImpreciseConversion(double value) {
   value += value < 0 ? -0.01 : 0.01;
-  return value > std::numeric_limits<T>::max() ||
+  return std::isnan(value) || value > std::numeric_limits<T>::max() ||
                  value < std::numeric_limits<T>::min()
              ? 0
              : static_cast<T>(value);
