@@ -71,21 +71,17 @@ Choice ChoiceOf(const CssPropertyRef& property,
     return Choice::kValue;
   }
   const bool is_inherited = property.IsInherited() || state.is_for_highlight();
-  const bool has_parent = &state.parent_style() != &state.initial_style();
   switch (keyword->value_id()) {
     case CssValueId::kInitial:
       return Choice::kInitial;
     case CssValueId::kInherit:
-      if (!has_parent) {
-        return Choice::kInitial;
-      }
       if (!is_inherited) {
         state.builder().SetHasExplicitInheritance();
         state.parent_style().SetChildHasExplicitInheritance();
       }
       return Choice::kInherited;
     case CssValueId::kUnset:
-      return has_parent && is_inherited ? Choice::kInherited : Choice::kInitial;
+      return is_inherited ? Choice::kInherited : Choice::kInitial;
     default:
       NOTREACHED() << "The cascade has replaced every other keyword.";
   }

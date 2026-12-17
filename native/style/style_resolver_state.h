@@ -76,9 +76,10 @@ class StyleResolverState {
     const bindings::RuntimeFeatureSet& features;
     fonts::FontCache& font_cache;
     const ElementContext& element;
-    // What a style has before any rule, with the fonts of the document.
+    // What the properties that do not inherit have before any rule.
     const ComputedStyle& initial_style;
-    // The initial style where there is no parent.
+    // Where there is no parent, what the document gives its root element, with
+    // the fonts, the zoom and the color scheme that it has before any rule.
     const ComputedStyle& parent_style;
     // That of the nearest ancestor with a box.
     const ComputedStyle& layout_parent_style;
