@@ -94,6 +94,35 @@ enum class ValidPropertyFilter : uint8_t {
   kPageContext,
 };
 
+// An @scope rule, with the one around it, or null.
+struct StyleScope {
+  StyleScope(scoped_refptr<const StyleRuleScope> rule,
+             const StyleScope* parent);
+  ~StyleScope();
+
+  const scoped_refptr<const StyleRuleScope> rule;
+  const raw_ptr<const StyleScope> parent;
+};
+
+// An @container rule, with the one around it, or null.
+struct StyleContainer {
+  StyleContainer(scoped_refptr<const StyleRuleContainer> rule,
+                 const StyleContainer* parent);
+  ~StyleContainer();
+
+  const scoped_refptr<const StyleRuleContainer> rule;
+  const raw_ptr<const StyleContainer> parent;
+};
+
+// Where a rule of a rule set is, whose members the rule set owns.
+struct RulePlace {
+  // Each is null for none.
+  raw_ptr<CascadeLayer> layer = nullptr;
+  raw_ptr<const StyleScope> scope = nullptr;
+  raw_ptr<const StyleContainer> container = nullptr;
+  bool is_starting_style = false;
+};
+
 // A rule with one of the selectors of its list.
 class RuleData {
  public:
@@ -102,13 +131,11 @@ class RuleData {
   static constexpr size_t kMaxSelectorStart = (size_t{1} << 13) - 1;
   static constexpr size_t kMaxRules = size_t{1} << 18;
 
-  // `position` is its place among the rules of the set, and `layer` the layer
-  // that it is in, or null.
+  // `position` is its number among the rules of the set.
   RuleData(scoped_refptr<const StyleRule> rule,
            size_t selector_index,
            uint32_t position,
-           const CascadeLayer* layer,
-           bool is_starting_style);
+           const RulePlace& place);
   RuleData(const RuleData&);
   RuleData& operator=(const RuleData&);
   RuleData(RuleData&&);
@@ -121,19 +148,21 @@ class RuleData {
   }
   uint32_t Position() const { return position_; }
   uint32_t Specificity() const { return specificity_; }
-  const CascadeLayer* Layer() const { return layer_; }
+  // The innermost of each that it is in, or null.
+  const CascadeLayer* Layer() const { return place_.layer; }
+  const StyleScope* Scope() const { return place_.scope; }
+  const StyleContainer* Container() const { return place_.container; }
   ValidPropertyFilter PropertyFilter() const { return property_filter_; }
   // Whether it is in @starting-style.
-  bool IsStartingStyle() const { return is_starting_style_; }
+  bool IsStartingStyle() const { return place_.is_starting_style; }
 
  private:
   scoped_refptr<const StyleRule> rule_;
-  raw_ptr<const CascadeLayer> layer_;
+  RulePlace place_;
   uint32_t selector_index_;
   uint32_t position_;
   uint32_t specificity_;
   ValidPropertyFilter property_filter_;
-  bool is_starting_style_;
 };
 
 // A sheet with the sheets that its @import rules have brought.
@@ -247,12 +276,6 @@ class RuleSet : public base::RefCounted<RuleSet> {
     bool matches;
   };
 
-  // Where the rules to add are.
-  struct Scope {
-    raw_ptr<CascadeLayer> layer = nullptr;
-    bool is_starting_style = false;
-  };
-
   ~RuleSet();
 
   void AddRulesFromSheet(const StyleSheetWithImports& sheet,
@@ -260,10 +283,10 @@ class RuleSet : public base::RefCounted<RuleSet> {
                          CascadeLayer* layer);
   void AddChildRules(const StyleRuleList& rules,
                      const MediaQueryEvaluator& evaluator,
-                     const Scope& scope);
+                     const RulePlace& place);
   void AddStyleRule(scoped_refptr<const StyleRule> rule,
                     const MediaQueryEvaluator& evaluator,
-                    const Scope& scope);
+                    const RulePlace& place);
   void AddToBestBucket(RuleData data);
   CascadeLayer& GetOrAddSubLayer(CascadeLayer* layer, const CssLayerName& name);
   // MatchMediaForAddRules(): whether `queries`, which `rule` holds, match.
@@ -273,6 +296,8 @@ class RuleSet : public base::RefCounted<RuleSet> {
 
   // The rules below refer to them.
   std::unique_ptr<CascadeLayer> layers_;
+  std::vector<std::unique_ptr<const StyleScope>> scopes_;
+  std::vector<std::unique_ptr<const StyleContainer>> containers_;
 
   RuleMap id_rules_;
   RuleMap class_rules_;

@@ -1,0 +1,102 @@
+// Upstream: third_party/blink/renderer/core/css/selector_checker.cc
+
+#include "mitto/dom/style_scope_activations.h"
+
+#include <ranges>
+
+#include "mitto/css/css_selector.h"
+#include "mitto/css/style_rule.h"
+#include "mitto/dom/element.h"
+#include "mitto/dom/node.h"
+#include "mitto/style/rule_set.h"
+
+namespace mitto {
+
+namespace {
+
+// ActivationCeiling(): the highest element that can match in the scope, which
+// is the host for the root of a shadow tree.
+const Element* ActivationCeiling(const StyleScopeActivation& activation) {
+  if (!activation.root) {
+    return nullptr;
+  }
+  return activation.root->IsElementNode()
+             ? static_cast<const Element*>(activation.root.get())
+             : activation.root->OwnerShadowHost();
+}
+
+}  // namespace
+
+StyleScopeActivations::StyleScopeActivations(const SelectorChecker& checker,
+                                             const Node* tree_root,
+                                             const StyleTarget& target)
+    : checker_(checker), tree_root_(tree_root), target_(target) {}
+
+StyleScopeActivations::~StyleScopeActivations() = default;
+
+base::span<const StyleScopeActivation> StyleScopeActivations::Of(
+    const StyleScope& scope,
+    const Element* implicit_root) {
+  const std::pair key(&scope, implicit_root);
+  auto found = cache_.find(key);
+  if (found == cache_.end()) {
+    found = cache_.emplace(key, Calculate(scope, implicit_root)).first;
+  }
+  return found->second;
+}
+
+// CalculateActivations().
+StyleScopeActivations::Activations StyleScopeActivations::Calculate(
+    const StyleScope& scope,
+    const Element* implicit_root) {
+  const StyleScopeActivation tree{.root = tree_root_, .proximity = 0};
+  const base::span<const StyleScopeActivation> outer =
+      scope.parent ? Of(*scope.parent, implicit_root)
+                   : base::span_from_ref(tree);
+  if (outer.empty()) {
+    return {};
+  }
+
+  // The target and what is around it, up to the top of the outer scope.
+  std::vector<const Element*> chain;
+  const Element* const ceiling = ActivationCeiling(outer.front());
+  for (const Element* element = target_.element; element;
+       element = element == target_.element && target_.shadow_host
+                     ? target_.shadow_host
+                     : element->ParentOrShadowHostElement()) {
+    chain.push_back(element);
+    if (element == ceiling) {
+      break;
+    }
+  }
+
+  const CssSelectorList* const start = scope.rule->Start();
+  const CssSelectorList* const limit = scope.rule->Limit();
+  const auto is_limit = [&](const Element& element, const Node* root) {
+    return limit && checker_.WithScope(root).MatchesList(*limit, element);
+  };
+  Activations activations;
+  for (const Element* const element : std::views::reverse(chain)) {
+    // Those of the parent are there still, unless this element ends them.
+    std::erase_if(activations, [&](const StyleScopeActivation& activation) {
+      return is_limit(*element, activation.root);
+    });
+    for (StyleScopeActivation& activation : activations) {
+      ++activation.proximity;
+    }
+    const bool is_root =
+        start ? std::ranges::any_of(outer,
+                                    [&](const StyleScopeActivation& around) {
+                                      return checker_.WithScope(around.root)
+                                          .MatchesList(*start, *element);
+                                    })
+              : element == implicit_root;
+    // A root can end its own scope, as in @scope (.a) to (.a).
+    if (is_root && !is_limit(*element, element)) {
+      activations.push_back({.root = element, .proximity = 0});
+    }
+  }
+  return activations;
+}
+
+}  // namespace mitto

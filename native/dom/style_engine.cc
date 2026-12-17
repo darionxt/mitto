@@ -470,13 +470,14 @@ void StyleEngine::UpdateInitialStyles() {
   initial_element_style_ = builder.BuildStyle();
 }
 
-const ComputedStyle& StyleEngine::RecalcStyle(Element& element) {
+StyleParents StyleEngine::FindStyleParents(Element& element,
+                                           bool& is_in_display_none) {
   Element* const parent = element.FlatTreeParentElement();
   const ComputedStyle* parent_style =
       parent ? parent->ComputedStyleOf(version_) : initial_element_style_.get();
   const ComputedStyle* layout_parent_style =
       &StyleWithBox(parent, *parent_style);
-  bool is_in_display_none = parent && parent_style->IsEnsuredInDisplayNone();
+  is_in_display_none = parent && parent_style->IsEnsuredInDisplayNone();
   if (const PseudoId part =
           parent ? UserAgentPartAround(*parent, element) : kPseudoIdNone;
       part != kPseudoIdNone) {
@@ -487,14 +488,27 @@ const ComputedStyle& StyleEngine::RecalcStyle(Element& element) {
     is_in_display_none |= parent_style->IsEnsuredInDisplayNone();
   }
   Element* const root = document_->DocumentElement();
-  const StyleParents parents{
-      .parent = *parent_style,
-      .layout_parent = *layout_parent_style,
-      .root = &element == root ? nullptr : root->ComputedStyleOf(version_)};
+  return {.parent = *parent_style,
+          .layout_parent = *layout_parent_style,
+          .root = &element == root ? nullptr : root->ComputedStyleOf(version_)};
+}
+
+const ComputedStyle& StyleEngine::RecalcStyle(Element& element) {
+  bool is_in_display_none;
+  const StyleParents parents = FindStyleParents(element, is_in_display_none);
   element.SetComputedStyle(ResolveStyle(element, /*part=*/nullptr, parents,
                                         is_in_display_none, *this),
                            version_);
   return *element.ComputedStyleOf(version_);
+}
+
+KleeneValue StyleEngine::EvaluateContainerStyleFeature(
+    Element& container,
+    const MediaQueryExp& feature) {
+  bool is_in_display_none;
+  return mitto::EvaluateContainerStyleFeature(
+      container, FindStyleParents(container, is_in_display_none), feature,
+      *this);
 }
 
 const ComputedStyle& StyleEngine::EnsureUserAgentPartStyle(Element& host,

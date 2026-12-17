@@ -79,6 +79,7 @@ class Document;
 class Element;
 class Node;
 struct PageStart;
+struct StyleParents;
 
 // The base values of random(), by the names of their keys.
 using RandomBaseValues = std::map<std::u16string, double>;
@@ -134,6 +135,10 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   const CssToLengthConversionData::ViewportSize& ViewportSize() const {
     return viewport_size_;
   }
+  // What the container answers to a feature in style(). Its own style must be
+  // up to date.
+  KleeneValue EvaluateContainerStyleFeature(Element& container,
+                                            const MediaQueryExp& feature);
   bool PrefersDark() const;
   SystemTheme GetSystemTheme() const { return system_theme_; }
   ColorSchemeFlags PageColorSchemes() const { return page_color_schemes_; }
@@ -160,6 +165,9 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // Document::ColorSchemeMetaChanged().
   ColorSchemeFlags FindPageColorSchemes() const;
   void UpdateInitialStyles();
+  // The styles that the element's goes by, which must be up to date, and
+  // whether its parent is in an element without a box for it.
+  StyleParents FindStyleParents(Element& element, bool& is_in_display_none);
   // Element::RecalcOwnStyle(), whose parent must be up to date.
   const ComputedStyle& RecalcStyle(Element& element);
   // The style of the nearest of `ancestor`, the parts that its ancestors have

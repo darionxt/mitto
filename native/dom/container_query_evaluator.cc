@@ -1,0 +1,202 @@
+// Upstream: third_party/blink/renderer/core/css/container_query_evaluator.cc
+// Upstream: third_party/blink/renderer/core/css/container_selector.cc
+// Upstream: third_party/blink/renderer/core/css/media_query_evaluator.cc
+
+#include "mitto/dom/container_query_evaluator.h"
+
+#include <algorithm>
+#include <string_view>
+
+#include "base/strings/strcat.h"
+#include "mitto/css/container_query.h"
+#include "mitto/css/css_variable_parser.h"
+#include "mitto/css/style_rule.h"
+#include "mitto/dom/element.h"
+#include "mitto/dom/style_engine.h"
+#include "mitto/dom/user_agent_part.h"
+#include "mitto/style/computed_style.h"
+#include "mitto/style/rule_set.h"
+
+namespace mitto {
+
+namespace {
+
+// A feature that style() tests.
+bool IsStyleFeature(const MediaQueryExp& feature) {
+  return feature.reference ||
+         CssVariableParser::IsValidVariableName(feature.feature);
+}
+
+// What scroll-state() tests.
+bool IsScrollStateFeature(std::u16string_view name) {
+  return name == u"stuck" || name == u"snapped" || name == u"scrollable" ||
+         name == u"scrolled";
+}
+
+// What anchored() tests.
+bool IsAnchoredFeature(std::u16string_view name) {
+  return name == u"fallback";
+}
+
+// ContainerSelector: what a query asks of the element that it is about.
+class ContainerSelector {
+  STACK_ALLOCATED();
+
+ public:
+  explicit ContainerSelector(const ContainerQuery& query)
+      : name_(query.Name()) {
+    if (query.Condition()) {
+      FeatureCollector collector(*this);
+      query.Condition()->Evaluate(collector);
+    }
+  }
+
+  bool Matches(const ComputedStyle& style) const {
+    if (!name_.empty() &&
+        !std::ranges::contains(style.ContainerName(), name_)) {
+      return false;
+    }
+    unsigned type = type_;
+    const bool is_horizontal = style.IsHorizontalWritingMode();
+    if (is_horizontal ? has_width_ : has_height_) {
+      type |= kContainerTypeInlineSize;
+    }
+    if (is_horizontal ? has_height_ : has_width_) {
+      type |= kContainerTypeBlockSize;
+    }
+    return (style.ContainerType() & type) == type;
+  }
+
+ private:
+  class FeatureCollector final : public ConditionalExpNodeVisitor {
+    STACK_ALLOCATED();
+
+   public:
+    explicit FeatureCollector(ContainerSelector& selector)
+        : selector_(selector) {}
+
+    KleeneValue EvaluateFeature(const MediaQueryExp& feature) override {
+      if (!IsStyleFeature(feature)) {
+        selector_.AddFeature(feature.feature);
+      }
+      return KleeneValue::kUnknown;
+    }
+
+   private:
+    ContainerSelector& selector_;
+  };
+
+  void AddFeature(std::u16string_view name) {
+    const auto is_size = [&](std::u16string_view size) {
+      return name == size || name == base::StrCat({u"min-", size}) ||
+             name == base::StrCat({u"max-", size});
+    };
+    if (IsScrollStateFeature(name)) {
+      type_ |= kContainerTypeScrollState;
+    } else if (IsAnchoredFeature(name)) {
+      type_ |= kContainerTypeAnchored;
+    } else if (is_size(u"inline-size")) {
+      type_ |= kContainerTypeInlineSize;
+    } else if (is_size(u"block-size")) {
+      type_ |= kContainerTypeBlockSize;
+    } else if (is_size(u"width")) {
+      has_width_ = true;
+    } else if (is_size(u"height")) {
+      has_height_ = true;
+    } else if (is_size(u"aspect-ratio") || name == u"orientation") {
+      has_width_ = true;
+      has_height_ = true;
+    }
+  }
+
+  const std::u16string& name_;
+  // Those of EContainerType that it needs in any writing mode.
+  unsigned type_ = kContainerTypeNormal;
+  bool has_width_ = false;
+  bool has_height_ = false;
+};
+
+}  // namespace
+
+ContainerQueryEvaluator::ContainerQueryEvaluator(Element& element,
+                                                 const UserAgentPart* part,
+                                                 PseudoId pseudo_id,
+                                                 StyleEngine& engine)
+    : start_(part                         ? &part->host
+             : pseudo_id != kPseudoIdNone ? &element
+                                          : element.FlatTreeParentElement()),
+      engine_(engine) {}
+
+ContainerQueryEvaluator::~ContainerQueryEvaluator() = default;
+
+bool ContainerQueryEvaluator::Matches(const StyleContainer& container) {
+  const auto found = cache_.find(&container);
+  if (found != cache_.end()) {
+    return found->second;
+  }
+  const bool matches = (!container.parent || Matches(*container.parent)) &&
+                       Matches(container.rule->ContainerQueries());
+  cache_.emplace(&container, matches);
+  return matches;
+}
+
+bool ContainerQueryEvaluator::Matches(const ContainerQuerySet& queries) {
+  return std::ranges::any_of(
+      queries.Queries(), [this](const std::unique_ptr<ContainerQuery>& query) {
+        return Matches(*query);
+      });
+}
+
+bool ContainerQueryEvaluator::Matches(const ContainerQuery& query) {
+  const ConditionalExpNode* const condition = query.Condition();
+  if (condition && condition->ContainsUnknown()) {
+    return false;
+  }
+  const ContainerSelector selector(query);
+  Element* container = start_;
+  while (container &&
+         !selector.Matches(*container->ComputedStyleOf(engine_.Version()))) {
+    container = container->FlatTreeParentElement();
+  }
+  if (!container || !condition) {
+    return !!container;
+  }
+
+  class Visitor final : public ConditionalExpNodeVisitor {
+    STACK_ALLOCATED();
+
+   public:
+    Visitor(ContainerQueryEvaluator& evaluator, Element& container)
+        : evaluator_(evaluator), container_(container) {}
+
+    KleeneValue EvaluateFeature(const MediaQueryExp& feature) override {
+      return evaluator_.EvaluateFeature(feature, container_);
+    }
+
+   private:
+    ContainerQueryEvaluator& evaluator_;
+    Element& container_;
+  };
+  Visitor visitor(*this, *container);
+  return condition->Evaluate(visitor) == KleeneValue::kTrue;
+}
+
+KleeneValue ContainerQueryEvaluator::EvaluateFeature(
+    const MediaQueryExp& feature,
+    Element& container) {
+  if (IsStyleFeature(feature)) {
+    return engine_.EvaluateContainerStyleFeature(container, feature);
+  }
+  if (IsScrollStateFeature(feature.feature) ||
+      IsAnchoredFeature(feature.feature)) {
+    // Nothing is stuck, snapped or scrolled, and no anchored element is at a
+    // fallback, before there is a layout.
+    const MediaQueryExpValue& value = feature.bounds.right.value;
+    return value.IsId() && value.Id() == u"none" ? KleeneValue::kTrue
+                                                 : KleeneValue::kFalse;
+  }
+  // A container has no size before its layout.
+  return KleeneValue::kUnknown;
+}
+
+}  // namespace mitto

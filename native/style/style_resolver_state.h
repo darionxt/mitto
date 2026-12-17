@@ -114,6 +114,9 @@ class StyleResolverState {
     // The element's own, if this is for a highlight of it. The other two are
     // then the style of the same highlight in the element's parent.
     const ComputedStyle* originating_style = nullptr;
+    // What the element has already, to work out another value by it: as
+    // CreateNewClonedStyle(). Null to make a new style.
+    const ComputedStyle* base_style = nullptr;
     // Null for the root element itself.
     const ComputedStyle* root_style = nullptr;
     CssToLengthConversionData::ViewportSize viewport_size;

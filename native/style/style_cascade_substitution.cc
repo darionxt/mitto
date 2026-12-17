@@ -118,6 +118,17 @@ bool HaveSameText(const CssVariableData& a, const CssVariableData& b) {
   return a.OriginalText() == b.OriginalText();
 }
 
+bool HasRandomFunctions(const CssVariableData& data) {
+  return data.features().Has(CssVariableData::Feature::kRandomFunctions);
+}
+
+// https://drafts.csswg.org/css-cascade-5/#cascade-dependent-keyword
+bool IsCascadeDependentKeyword(const CssWideKeywordValue& keyword) {
+  return keyword.value_id() == CssValueId::kRevert ||
+         keyword.value_id() == CssValueId::kRevertLayer ||
+         keyword.value_id() == CssValueId::kRevertRule;
+}
+
 KleeneValue ToKleeneValue(bool value) {
   return value ? KleeneValue::kTrue : KleeneValue::kFalse;
 }
@@ -398,6 +409,91 @@ scoped_refptr<const CssVariableData> StyleCascade::ResolveLikeVar(
       .value_or(nullptr);
 }
 
+KleeneValue StyleCascade::EvaluateContainerStyleFeature(
+    const MediaQueryExp& feature,
+    const Node* tree,
+    const CssParserContext& context,
+    StyleResolverState& state) {
+  const MatchResult no_declarations;
+  StyleCascade cascade(no_declarations, state);
+  CascadeResolver resolver;
+  const Scope scope{.tree = tree, .context = context};
+  const MediaQueryExpBounds& bounds = feature.bounds;
+  if (bounds.IsRange()) {
+    CssParserLocalContext local_context =
+        CssParserLocalContext::WithoutProperty();
+    bool is_attr_tainted = false;
+    const auto resolve = [&](const CssValue& value, Value& number) {
+      const auto& unparsed = To<CssUnparsedDeclarationValue>(value);
+      if (HasRandomFunctions(unparsed.VariableData())) {
+        return KleeneValue::kUnknown;
+      }
+      number = cascade.ResolveAsNumber(unparsed, scope, resolver, local_context,
+                                       is_attr_tainted);
+      return ToKleeneValue(!!number);
+    };
+    Value reference;
+    KleeneValue result = resolve(*feature.reference, reference);
+    if (result != KleeneValue::kTrue) {
+      return result;
+    }
+    for (const bool is_left : {true, false}) {
+      const MediaQueryExpComparison& comparison =
+          is_left ? bounds.left : bounds.right;
+      if (!comparison.IsValid()) {
+        continue;
+      }
+      Value bound;
+      const KleeneValue resolved =
+          resolve(comparison.value.GetCssValue(), bound);
+      if (resolved != KleeneValue::kTrue) {
+        return resolved;
+      }
+      if (MediaQueryEvaluator::EvalStyleRange(*reference, *bound, comparison.op,
+                                              /*is_reversed=*/is_left) !=
+          KleeneValue::kTrue) {
+        result = KleeneValue::kFalse;
+      }
+    }
+    return result;
+  }
+
+  const std::u16string& name = feature.feature;
+  const CssVariableData* const computed = state.builder().GetVariableData(name);
+  if (!bounds.right.IsValid()) {
+    return ToKleeneValue(!!computed);
+  }
+  const CssValue& query = bounds.right.value.GetCssValue();
+  scoped_refptr<const CssVariableData> queried;
+  if (const auto* const keyword = DynamicTo<CssWideKeywordValue>(&query)) {
+    if (IsCascadeDependentKeyword(*keyword)) {
+      return KleeneValue::kFalse;
+    }
+    queried = cascade.KeywordVariableData(name, *keyword, context,
+                                          /*function=*/nullptr, resolver);
+  } else {
+    const CssVariableData& data =
+        To<CssUnparsedDeclarationValue>(query).VariableData();
+    if (HasRandomFunctions(data)) {
+      return KleeneValue::kUnknown;
+    }
+    // With an invalid reference it asks for a property without a value.
+    queried = data.NeedsVariableResolution()
+                  ? cascade.ResolveVariableData(data, scope, resolver)
+                  : base::WrapRefCounted(&data);
+    if (queried && HasRandomFunctions(*queried)) {
+      return KleeneValue::kUnknown;
+    }
+  }
+  if (!computed || !queried) {
+    return ToKleeneValue(computed == queried);
+  }
+  if (HasRandomFunctions(*computed)) {
+    return KleeneValue::kUnknown;
+  }
+  return ToKleeneValue(HaveSameText(*computed, *queried));
+}
+
 StyleCascade::Value StyleCascade::ResolveAsNumber(
     const CssUnparsedDeclarationValue& value,
     const Scope& scope,
@@ -492,9 +588,7 @@ KleeneValue StyleCascade::EvaluateStyleFeature(const MediaQueryExp& feature,
   const CssValue& query = bounds.right.value.GetCssValue();
   scoped_refptr<const CssVariableData> queried;
   if (const auto* const keyword = DynamicTo<CssWideKeywordValue>(&query)) {
-    // https://drafts.csswg.org/css-cascade-5/#cascade-dependent-keyword
-    if (keyword->value_id() == CssValueId::kRevert ||
-        keyword->value_id() == CssValueId::kRevertLayer) {
+    if (IsCascadeDependentKeyword(*keyword)) {
       return KleeneValue::kFalse;
     }
     queried = KeywordVariableData(name, *keyword, scope.context, scope.function,

@@ -82,6 +82,8 @@ class ScopedStyleResolver final
   const cppgc::Member<Node> tree_root_;
   const cppgc::Member<StyleSheetList> sheets_;
   std::vector<scoped_refptr<const RuleSet>> rule_sets_;
+  // For each of them, ImplicitScopeTrigger() of its sheet.
+  std::vector<cppgc::Member<const Element>> implicit_scope_roots_;
   // None until the first request.
   std::optional<CascadeLayerMap> layers_;
   absl::flat_hash_map<std::u16string, RuleSet::Layered<StyleRuleFunction>>

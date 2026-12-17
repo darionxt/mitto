@@ -65,6 +65,16 @@ class StyleCascade {
   // it was made.
   void Apply();
 
+  // MediaQueryEvaluator::EvalStyleFeature(): whether the custom property of a
+  // container has the value that style() in @container asks for. `state` is
+  // made from the container's style, `tree` is the root of its tree, and
+  // `context` is of its document.
+  static KleeneValue EvaluateContainerStyleFeature(
+      const MediaQueryExp& feature,
+      const Node* tree,
+      const CssParserContext& context,
+      StyleResolverState& state);
+
  private:
   using Value = scoped_refptr<const CssValue>;
 
