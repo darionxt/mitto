@@ -19,6 +19,8 @@ from tests.page_server import TIMEOUT_SECONDS
 
 _TESTS = Path(__file__).resolve().parent
 _PROGRAM_ENV_VAR = "MITTO_PAGE_PROGRAM"
+# That of the window in which Chrome ran the script.
+_VIEWPORT = "756x413"
 _CASES: dict[str, Any] = json.loads((_TESTS / "data" / "layout_cases.json").read_text(encoding="utf-8"))["cases"]
 
 
@@ -29,7 +31,7 @@ def cases() -> dict[str, Any]:
     if not program:
         pytest.skip(f"no Page program; set {_PROGRAM_ENV_VAR} to run this test")
     result = subprocess.run(
-        [program, "--html=<!DOCTYPE html><body>", "-"],
+        [program, "--html=<!DOCTYPE html><body>", f"--viewport={_VIEWPORT}", "-"],
         input=(_TESTS / "layout_cases.js").read_text(encoding="utf-8"),
         capture_output=True,
         encoding="utf-8",
