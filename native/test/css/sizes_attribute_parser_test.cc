@@ -21,6 +21,7 @@
 
 #include "base/memory/scoped_refptr.h"
 #include "base/strings/strcat.h"
+#include "mitto/css/css_length_resolver.h"
 #include "mitto/css/css_parser_context.h"
 #include "mitto/css/css_primitive_value.h"
 #include "mitto/css/css_property_id.h"
@@ -291,7 +292,7 @@ TEST(SizesMathFunctionParserTest, Basic) {
           test.function == u"calc(-500px/10)" ? -50 : test.size;
       const double length =
           To<CssPrimitiveValue>(*value).ComputeValueInCanonicalUnit(
-              values.LengthResolver());
+              CssFixedLengthResolver(values.LengthSizes()));
       EXPECT_TRUE(fabs(length - expected) <= fabs(expected) * 1e-6);
     }
   }

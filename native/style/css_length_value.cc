@@ -322,9 +322,10 @@ scoped_refptr<const CssValue> CssValueOfLength(const Length& length,
       return ValueOfCalculation(length.GetCalculationValue(), zoom);
     case Length::kFlex:
       return CssNumericLiteralValue::Create(length.Flex(), CssUnit::kFlex);
+    case Length::kOverlapJoin:
+      return Keyword(CssValueId::kOverlapJoin);
     // Of no property alone.
     case Length::kMinIntrinsic:
-    case Length::kOverlapJoin:
       NOTREACHED();
   }
 }

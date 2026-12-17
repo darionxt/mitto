@@ -29,6 +29,7 @@
 #include "base/memory/ref_counted.h"
 #include "base/memory/scoped_refptr.h"
 #include "mitto/css/css_invalid_variable_value.h"
+#include "mitto/css/css_length_resolver.h"
 #include "mitto/css/css_math_expression.h"
 #include "mitto/css/css_parsing_utils.h"
 #include "mitto/css/css_primitive_value.h"
@@ -83,7 +84,9 @@ double ComputedValue(CssPropertyId property, std::u16string_view text) {
   const scoped_refptr<const CssPrimitiveValue> value =
       ParsePrimitive(property, text);
   EXPECT_TRUE(value);
-  return value ? value->ComputeValueInCanonicalUnit(CssLengthResolver()) : -1;
+  return value ? value->ComputeValueInCanonicalUnit(
+                     CssFixedLengthResolver(CssFixedLengthResolver::Sizes()))
+               : -1;
 }
 
 TEST(CssPrimitiveValueTest, TimeAndResolution) {
@@ -146,9 +149,10 @@ TEST(CssPrimitiveValueTest, ComputeMethodsWithLengthResolver) {
   const scoped_refptr<const CssPrimitiveValue> value = ParsePrimitive(
       CssPropertyId::kOffsetRotate, u"calc(sign(12px - 1em) * 10deg)");
   ASSERT_TRUE(value);
-  CssLengthResolver resolver;
-  resolver.em = 10;
-  EXPECT_EQ(10.0, value->ComputeValueInCanonicalUnit(resolver));
+  CssFixedLengthResolver::Sizes sizes;
+  sizes.em = 10;
+  EXPECT_EQ(10.0,
+            value->ComputeValueInCanonicalUnit(CssFixedLengthResolver(sizes)));
   EXPECT_EQ(u"calc(10deg * sign(-1em + 12px))", value->CssText());
 }
 

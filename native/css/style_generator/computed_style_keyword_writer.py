@@ -57,10 +57,12 @@ OTHER_ENUMS: Mapping[str, str] = {
         "none auto checkbox radio button listbox -internal-media-control menulist menulist-button meter progress-bar "
         "slider-vertical searchfield textfield textarea base-select base"
     ),
+    "Containment": "none strict content size layout style paint inline-size",
     "ContentDistributionType": "space-between space-around space-evenly stretch",
     "ContentPosition": (
         "normal baseline last-baseline center start end flow-start flow-end flex-start flex-end left right"
     ),
+    "EContainerType": "normal inline-size size scroll-state anchored",
     "EContinue": "normal collapse -webkit-legacy",
     "EDisplay": (
         "none inline block flow-root list-item inline-block table inline-table table-row-group table-header-group "
@@ -79,7 +81,9 @@ OTHER_ENUMS: Mapping[str, str] = {
     "LineJoin": "miter round bevel",
     "OverflowAlignment": "unsafe safe",
     "PageOrientation": "upright rotate-left rotate-right",
+    "PositionVisibility": "always anchor-valid anchor-visible no-overflow",
     "ScrollBehavior": "auto smooth",
+    "ScrollbarGutter": "auto stable both-edges",
     "SnapAlignment": "none start end center",
     "SnapAxis": "both x y block inline",
     "SnapStrictness": "proximity mandatory",
@@ -93,6 +97,7 @@ OTHER_ENUMS: Mapping[str, str] = {
     "TextJustify": "none auto inter-word inter-character",
     "TextUnderlinePosition": "auto from-font under left right",
     "TimelineAxis": "block inline x y",
+    "TouchAction": "none auto pan-left pan-right pan-x pan-up pan-down pan-y manipulation pinch-zoom",
     "TryTactic": "flip-block flip-inline flip-start flip-x flip-y",
     "WhiteSpaceCollapse": "collapse preserve preserve-breaks break-spaces",
     "WindRule": "nonzero evenodd",
@@ -104,6 +109,23 @@ _RENAMED: Mapping[str, Mapping[str, str]] = {
         "textarea": "kTextArea",
         "textfield": "kTextField",
     },
+    "Containment": {
+        "content": "kContainsContent",
+        "inline-size": "kContainsInlineSize",
+        "layout": "kContainsLayout",
+        "none": "kContainsNone",
+        "paint": "kContainsPaint",
+        "size": "kContainsSize",
+        "strict": "kContainsStrict",
+        "style": "kContainsStyle",
+    },
+    "EContainerType": {
+        "anchored": "kContainerTypeAnchored",
+        "inline-size": "kContainerTypeInlineSize",
+        "normal": "kContainerTypeNormal",
+        "scroll-state": "kContainerTypeScrollState",
+        "size": "kContainerTypeSize",
+    },
     "EMarginTrim": {
         "none": "kMarginTrimNone",
         "block": "kMarginTrimBlock",
@@ -113,6 +135,11 @@ _RENAMED: Mapping[str, Mapping[str, str]] = {
     "EVerticalAlign": {"-webkit-baseline-middle": "kBaselineMiddle"},
     "LineCap": {"butt": "kButtCap", "round": "kRoundCap", "square": "kSquareCap"},
     "LineJoin": {"bevel": "kBevelJoin", "miter": "kMiterJoin", "round": "kRoundJoin"},
+    "ScrollbarGutter": {
+        "auto": "kScrollbarGutterAuto",
+        "both-edges": "kScrollbarGutterBothEdges",
+        "stable": "kScrollbarGutterStable",
+    },
     "StyleFontDescription::TextRendering": {
         "geometricprecision": "kGeometricPrecision",
         "optimizelegibility": "kOptimizeLegibility",
@@ -137,6 +164,7 @@ ALIASES: Mapping[str, Mapping[str, str]] = {
     # What -webkit-text-combine takes.
     "ETextCombine": {"horizontal": "kAll"},
     "ETextOrientation": {"sideways-right": "kSideways", "vertical-right": "kMixed"},
+    "PositionVisibility": {"anchors-visible": "kAnchorVisible"},
     "TextJustify": {"distribute": "kInterCharacter"},
     "UnicodeBidi": {
         "-webkit-isolate": "kIsolate",

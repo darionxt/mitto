@@ -84,8 +84,7 @@ def test_the_case_with_a_frame_gives_what_chrome_gives() -> None:
         ("width: 50%", "", "width", "50%", True),
         ("width: 50%; display: none", "", "width", "50%", False),
         ("", "::before", "width", "auto", False),
-        # A value that no style has yet.
-        ("", "", "grid-template-columns", "", True),
+        ("grid-template-columns: 1fr 2fr", "", "grid-template-columns", "1fr 2fr", True),
     ],
 )
 def test_a_value_that_is_not_chromes_is_a_known_gap(
@@ -129,7 +128,7 @@ def test_what_chrome_reads_off_a_pseudo_elements_box_is_a_known_gap(
           if (element.showModal) {{
             element.showModal();
           }}
-          return getComputedStyle(element, pseudoElement).width;
+          return JSON.stringify(getComputedStyle(element, pseudoElement).width);
         }})({arguments})"""
     )
     assert ("Window.prototype.getComputedStyle" in known_gaps) == is_gap

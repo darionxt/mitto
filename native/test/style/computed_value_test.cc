@@ -1221,6 +1221,7 @@ TEST(ComputedValueTest, EveryParsedPropertyHasValue) {
       // As in Blink.
       CssPropertyId::kPageMarginSafety,
       CssPropertyId::kPageOrientation,
+      CssPropertyId::kSize,
       CssPropertyId::kWebkitPerspectiveOriginX,
       CssPropertyId::kWebkitPerspectiveOriginY,
       CssPropertyId::kWebkitTransformOriginX,

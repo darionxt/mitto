@@ -33,6 +33,8 @@ CONVERSIONS: Mapping[str, str] = {
     "-webkit-border-horizontal-spacing": "PixelValue",
     "-webkit-border-vertical-spacing": "PixelValue",
     "-webkit-text-stroke-width": "PixelValue",
+    "column-height": "PixelValue",
+    "column-width": "PixelValue",
     "contain": "ContainmentValue",
     "container-name": "SpaceSeparatedNames",
     "container-type": "ContainerTypeValue",

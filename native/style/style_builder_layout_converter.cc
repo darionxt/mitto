@@ -465,6 +465,13 @@ scoped_refptr<const CssValue> ConvertAnimationItem(
       return string && string->Value().empty() ? Keyword(CssValueId::kNone)
                                                : base::WrapRefCounted(&value);
     }
+    // The parser names the property all, where the initial value is the
+    // keyword.
+    case Part::kProperty:
+      return IsKeyword(value, CssValueId::kAll)
+                 ? base::MakeRefCounted<CssCustomIdentValue>(
+                       CssPropertyId::kAll)
+                 : base::WrapRefCounted(&value);
     case Part::kTimeline:
     case Part::kTimelineTriggerSource:
       return ConvertTimeline(state, value);
@@ -481,7 +488,6 @@ scoped_refptr<const CssValue> ConvertAnimationItem(
     case Part::kDirection:
     case Part::kFillMode:
     case Part::kPlayState:
-    case Part::kProperty:
     case Part::kTimelineTriggerName:
     case Part::kTriggerAttachments:
       return base::WrapRefCounted(&value);
