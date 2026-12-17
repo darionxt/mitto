@@ -21,12 +21,13 @@ def test_every_ported_file_names_its_upstream_in_the_fixed_form() -> None:
     assert upstream.form_problems(upstream.port_files()) == []
 
 
-def test_the_ports_in_native_and_in_the_package_are_read() -> None:
+def test_the_ports_in_native_the_package_and_the_tools_are_read() -> None:
     named = upstream.upstream_paths(upstream.port_files())
 
     assert named["services/network/sec_header_helpers.cc"] == [PurePosixPath("native/sec_header_helpers.cc")]
     assert PurePosixPath("src/mitto/_machine.py") in named["net/nqe/network_quality_estimator_params.cc"]
     assert PurePosixPath("native/string_hasher.h") in named["third_party/rapidhash/rapidhash.h"]
+    assert PurePosixPath("tools/release/variations_seed.py") in named["components/variations/study_filtering.cc"]
 
 
 def write(directory: Path, name: str, text: str) -> Path:

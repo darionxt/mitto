@@ -442,6 +442,41 @@ def test_copyright_lines_without_a_licence_are_an_error() -> None:
         upstream_notices.notices_in("// Copyright 2020 Someone\n//\n// A description.\n", ".h")
 
 
+def test_icu_s_notice_stands_between_two_copyrights_under_one_licence() -> None:
+    text = (
+        "// © 2016 and later: Unicode, Inc. and others.\n"
+        "// License & terms of use: http://www.unicode.org/copyright.html\n"
+        "/*\n"
+        "********************************************************************************\n"
+        "*   Copyright (C) 2005-2015, International Business Machines\n"
+        "*   Corporation and others.  All Rights Reserved.\n"
+        "********************************************************************************\n"
+        "*\n"
+        "* File WINTZ.CPP\n"
+        "*/\n\nint a;\n"
+    )
+    terms = ("License & terms of use: http://www.unicode.org/copyright.html",)
+    ibm = ("Copyright (C) 2005-2015, International Business Machines", "Corporation and others.  All Rights Reserved.")
+
+    notices = upstream_notices.notices_in(text, ".cpp")
+    written = upstream_notices.with_notices('"""A port."""\n', ".py", notices)
+
+    assert notices == (Notice(("© 2016 and later: Unicode, Inc. and others.",), terms), Notice(ibm, terms))
+    assert written == (
+        "# © 2016 and later: Unicode, Inc. and others.\n"
+        "# Copyright (C) 2005-2015, International Business Machines\n"
+        "# Corporation and others.  All Rights Reserved.\n"
+        "#\n"
+        "# License & terms of use: http://www.unicode.org/copyright.html\n"
+        '\n"""A port."""\n'
+    )
+
+
+def test_copyright_lines_after_another_licence_than_icu_s_need_their_own() -> None:
+    with pytest.raises(NoticeError, match="line 5: copyright lines without a licence"):
+        upstream_notices.notices_in(CHROMIUM_FILE.partition("\n\n")[0] + "\n\n// Copyright 2020 Someone\n", ".h")
+
+
 def test_a_file_of_another_kind_holds_no_notice() -> None:
     assert upstream_notices.notices_in("# Copyright 2020 The Chromium Authors\n", ".json5x") == ()
 
@@ -867,6 +902,7 @@ def test_the_record_holds_the_licences_that_notices_name() -> None:
                 "third_party/blink/renderer/core/LICENSE-LGPL-2.1",
             ),
         ),
+        (("License & terms of use: http://www.unicode.org/copyright.html",), ("third_party/icu/LICENSE",)),
     ],
 )
 def test_a_notice_names_the_licences_it_does_not_hold(text: tuple[str, ...], files: tuple[str, ...]) -> None:
@@ -876,6 +912,8 @@ def test_a_notice_names_the_licences_it_does_not_hold(text: tuple[str, ...], fil
 def test_a_licence_version_that_the_script_cannot_find_is_an_error() -> None:
     with pytest.raises(NoticeError, match="names the GNU General Public License version 4"):
         upstream_notices.named_licence_files(("under the GNU General Public License, version 4.",))
+    with pytest.raises(NoticeError, match=r"names the terms of use at https://example\.com/terms, whose text"):
+        upstream_notices.named_licence_files(("License & terms of use: https://example.com/terms",))
 
 
 def test_chromium_s_licence_is_chromium_s_notice_pointing_to_its_licence_file() -> None:

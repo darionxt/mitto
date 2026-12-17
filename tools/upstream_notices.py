@@ -114,9 +114,14 @@ _LICENCE_START = re.compile(
     r"^(?:use of this source code is governed|redistribution and use|this (?:library|program|file) is free software|"
     r"permission is hereby granted|permission to use, copy|licensed under|the contents of this file are subject|"
     r"alternatively,|this software is provided|this code is licensed|as a special exception|"
-    r"this special exception was added|the copyright holder specifically disclaims|except as contained in this notice|\[\d+\] https?://)",
+    r"this special exception was added|the copyright holder specifically disclaims|except as contained in this notice|\[\d+\] https?://|"
+    r"license & terms of use: https?://)",
     re.IGNORECASE,
 )
+
+# ICU's licence in its files, a line that says where its terms are. It stands between two copyright lines, Unicode's and
+# that of the code's earlier holder, such as IBM's, whose licence the same file holds.
+_TERMS_OF_USE = re.compile(r"^license & terms of use: (https?://\S+)$", re.IGNORECASE)
 
 # Chromium's notice in one line with the copyright, as a few files have it.
 _LICENCE_IN_LINE = re.compile(r" (?=Use of this source code is governed)")
@@ -129,7 +134,7 @@ _LICENCE_END = re.compile(
     r"without this special exception|under (?:the terms of )?any (?:one )?of the [LMG]+PL, the [LMG]+PL,? or the [LMG]+PL|"
     r"limitations under the license|fitness for any particular purpose|version [\d.]+ of bison|"
     r"enhancements, or modifications|without prior written authorization (?:from \w+|of the copyright holder)|provided that this notice is preserved|"
-    r"^\[\d+\] https?://\S+)\.?$",
+    r"^\[\d+\] https?://\S+|^license & terms of use: https?://\S+)\.?$",
     re.IGNORECASE,
 )
 
@@ -157,6 +162,9 @@ LICENCE_FILES = {
     ("GNU Library General Public License", "2"): "third_party/blink/renderer/core/LICENSE-LGPL-2",
     ("Mozilla Public License", "1.1"): "net/third_party/mozilla_security_manager/LICENSE",
 }
+
+# Where Chromium's source holds the full text of each licence that notices name by the URL of its terms.
+TERMS_FILES = {"http://www.unicode.org/copyright.html": "third_party/icu/LICENSE"}
 
 # A licence that a notice names by its version, within the sentence that names it.
 _LICENCE_VERSION = re.compile(
@@ -365,7 +373,8 @@ def _found_in(
     A notice takes up the comment of its first copyright line, from the start of that comment or the end of the notice
     before it. The lines up to the start of a licence's text are its copyright lines. Its text ends at a line that ends
     a known licence, or where its block comment does if none does. Mozilla's licence block is a notice from its first
-    line to its last. Another notice may follow, from a copyright line or a title above one. What comes after them,
+    line to its last. Another notice may follow, from a copyright line or a title above one. After ICU's notice, that may
+    be a paragraph of copyright lines with no licence of their own, which are under ICU's too. What comes after them,
     such as a description of the file, is not a notice, unless `anywhere` says to look on. `starts` says by its index
     which line of `lines` starts a notice, if not every copyright line and licence block does.
 
@@ -391,14 +400,23 @@ def _found_in(
         stop = last + 1 if lines[index].enclosed else len(lines)
         text_start = next((at for at in range(index, stop) if _LICENCE_START.match(lines[at].content)), None)
         if text_start is None:
-            raise NoticeError(f"line {lines[index].number + 1}: copyright lines without a licence that follows them")
-        if _BLOCK_BEGIN.match(lines[index].content):
+            if not found or not _TERMS_OF_USE.match(found[-1].notice.text[0]):
+                raise NoticeError(
+                    f"line {lines[index].number + 1}: copyright lines without a licence that follows them"
+                )
+            # The last line of the copyright lines' paragraph.
+            end = next(at for at in range(index, last + 1) if at == last or not lines[at + 1].content)
+            text = found[-1].notice.text
+            text_start = end + 1
+        elif _BLOCK_BEGIN.match(lines[index].content):
             end = next((at for at in range(text_start, stop) if _BLOCK_END.match(lines[at].content)), None)
             if end is None:
                 raise NoticeError(f"line {lines[index].number + 1}: a licence block that does not end")
+            text = _paragraphs(lines[text_start : end + 1])
         else:
             end = _text_end(lines, text_start, stop)
-        notice = Notice(_paragraphs(lines[start:text_start]), _paragraphs(lines[text_start : end + 1]))
+            text = _paragraphs(lines[text_start : end + 1])
+        notice = Notice(_paragraphs(lines[start:text_start]), text)
         if lines[index].enclosed:
             tail = any(lines[at].content for at in range(end + 1, last + 1))
             found.append(_Found(notice, lines[start].number, lines[last].number, tail))
@@ -707,14 +725,19 @@ def read_upstream(src: Path, paths: Iterable[str]) -> Record:
 
 def named_licence_files(text: Sequence[str]) -> tuple[str, ...]:
     """Returns the files of Chromium's source, by path, that hold the licences that a notice's text names but does not
-    hold: the LICENSE file that it says its licence is in, other than Chromium's own, and the full text of each version
-    of the GPL, the LGPL or the MPL that it names.
+    hold: the LICENSE file that it says its licence is in, other than Chromium's own, the one that holds the terms of
+    use that it names by their URL, and the full text of each version of the GPL, the LGPL or the MPL that it names.
 
     Raises:
-        NoticeError: If it names a version of one of those licences whose text the script does not know where to find.
+        NoticeError: If it names a version of one of those licences, or terms of use, whose text the script does not
+            know where to find.
     """
     words = _normal(" ".join(text))
     files = [match[1] for match in _NAMED_FILE.finditer(words)]
+    if match := _TERMS_OF_USE.match(words):
+        if match[1] not in TERMS_FILES:
+            raise NoticeError(f"a notice names the terms of use at {match[1]}, whose text the script cannot find")
+        files.append(TERMS_FILES[match[1]])
     for match in _LICENCE_VERSION.finditer(words):
         version = match[2].removesuffix(".0")
         if (match[1], version) not in LICENCE_FILES:
