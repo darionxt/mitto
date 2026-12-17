@@ -15,7 +15,7 @@ from style_generator.cpp import Lines, frame_header, frame_source
 from style_generator.errors import UnhandledError
 from style_generator.model import StyleModel
 
-__all__ = ["OUTPUTS", "write"]
+__all__ = ["ALIASES", "OTHER_ENUMS", "OUTPUTS", "write"]
 
 OUTPUTS: tuple[str, ...] = ("computed_style_keywords.h", "computed_style_keywords.cc")
 
@@ -23,7 +23,7 @@ _KEYWORD_TEMPLATES = frozenset({"keyword", "keyword_custom", "multi_keyword", "b
 
 # The enums whose keywords Blink's data does not list, as Blink maps them by hand. A keyword has the enumerator of its
 # own name, but for those that RENAMED names.
-_OTHER_ENUMS: Mapping[str, str] = {
+OTHER_ENUMS: Mapping[str, str] = {
     "AppearanceValue": (
         "none auto checkbox radio button listbox -internal-media-control menulist menulist-button meter progress-bar "
         "slider-vertical searchfield textfield textarea base-select base"
@@ -78,7 +78,7 @@ _RENAMED: Mapping[str, Mapping[str, str]] = {
 }
 
 # The keywords that compute to what another one does, also where the enum has an enumerator of their own.
-_ALIASES: Mapping[str, Mapping[str, str]] = {
+ALIASES: Mapping[str, Mapping[str, str]] = {
     # outline-style alone takes auto.
     "EBorderStyle": {"auto": "kDotted"},
     "EBoxOrient": {"block-axis": "kVertical", "inline-axis": "kHorizontal"},
@@ -119,11 +119,11 @@ def _mappings(model: StyleModel) -> dict[str, dict[str, str]]:
             mappings.setdefault(str(property_.type_name), {}).update(
                 {keyword: enumerator(property_.type_name, keyword) for keyword in property_.keywords}
             )
-    for type_name, keywords in _OTHER_ENUMS.items():
+    for type_name, keywords in OTHER_ENUMS.items():
         if type_name in mappings:
             raise UnhandledError(f"Blink's data lists the keywords of {type_name} too")
         mappings[type_name] = {keyword: enumerator(type_name, keyword) for keyword in keywords.split()}
-    for type_name, aliases in _ALIASES.items():
+    for type_name, aliases in ALIASES.items():
         if type_name not in mappings:
             raise UnhandledError(f"no property has the type {type_name}, which has aliases")
         mappings[type_name] |= aliases

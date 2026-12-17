@@ -103,10 +103,7 @@ def _font_application(name: str, property_: Any) -> _Application:
         )
     member, converter = _FONT_MEMBERS[name]
     place = f"state.font_builder().Description().{member}"
-    if converter:
-        converted = f"style_builder_converter::{converter}(value)"
-    else:
-        converted = _converter(property_)
+    converted = f"style_builder_converter::{converter}(value)" if converter else _converter(property_)
     return _Application(
         initial=[f"{place} = StyleFontDescription().{member};"],
         inherit=[f"{place} = parent.GetFontDescription().{member};"],
