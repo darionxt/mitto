@@ -1,0 +1,1 @@
+- A Page, whose API stays private, gives `::before` and `::after` their boxes, with the texts and quotation marks of their `content`, so that they take room as in Chrome, and `getComputedStyle()` gives their used sizes ([runtime.md](docs/runtime.md#layout)).
