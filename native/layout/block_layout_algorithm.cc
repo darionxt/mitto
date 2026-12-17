@@ -94,15 +94,23 @@ const LayoutResult* BlockLayoutAlgorithm::Layout() {
                                .BlockSize();
   }
 
-  const LayoutUnit intrinsic_block_size = ClampIntrinsicBlockSize(
-      GetConstraintSpace(), Node(), GetBreakToken(), BorderScrollbarPadding(),
-      offset.block_offset + BorderScrollbarPadding().block_end,
-      Node().IsBody() && !Node().CreatesNewFormattingContext()
-          ? std::optional<LayoutUnit>(LayoutUnit())
-          : std::nullopt);
+  LayoutUnit intrinsic_block_size =
+      offset.block_offset + BorderScrollbarPadding().block_end;
+  if (!Node().IsTable()) {
+    intrinsic_block_size = ClampIntrinsicBlockSize(
+        GetConstraintSpace(), Node(), GetBreakToken(), BorderScrollbarPadding(),
+        intrinsic_block_size,
+        Node().IsBody() && !Node().CreatesNewFormattingContext()
+            ? std::optional<LayoutUnit>(LayoutUnit())
+            : std::nullopt);
+  }
   container_builder_.SetIntrinsicBlockSize(intrinsic_block_size);
+  // The padding of table rows and sections takes no space.
+  const BoxStrut border_padding = Node().IsTableRow() || Node().IsTableSection()
+                                      ? BoxStrut()
+                                      : BorderPadding();
   container_builder_.SetFragmentsTotalBlockSize(ComputeBlockSizeForFragment(
-      GetConstraintSpace(), Node(), BorderPadding(), intrinsic_block_size,
+      GetConstraintSpace(), Node(), border_padding, intrinsic_block_size,
       container_builder_.InitialBorderBoxSize().inline_size));
   container_builder_.HandleOofsAndSpecialDescendants();
   return container_builder_.ToBoxFragment();

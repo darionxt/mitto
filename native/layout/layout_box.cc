@@ -146,8 +146,13 @@ OverflowClipAxes LayoutBox::GetOverflowClipAxes() const {
 }
 
 bool LayoutBox::ChildLayoutBlockedByDisplayLock() const {
-  return Style().ContentVisibility() == EContentVisibility::kHidden &&
-         IsEligibleForSizeContainment();
+  // DisplayLockContext::ShouldForceUnlock(): a cell of a table counts, though
+  // its size cannot be contained.
+  const ComputedStyle& style = Style();
+  return style.ContentVisibility() == EContentVisibility::kHidden &&
+         (!style.IsDisplayTableType() ||
+          style.Display() == EDisplay::kTableCell) &&
+         style.Display() != EDisplay::kRubyText;
 }
 
 LayoutUnit LayoutBox::OverrideIntrinsicContentInlineSize() const {
