@@ -14,7 +14,7 @@ from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
-from tools.fonts.cases import HAN_LANGUAGES, MISSING_CHARACTERS, MISSING_SIZE, TEXTS, is_control
+from tools.fonts.cases import HAN_LANGUAGES, MISSING_CHARACTERS, MISSING_SIZE, TEXTS, is_control, windows_of
 from tools.fonts.chrome_fallback import Characters, ChromeFallback, Lists
 from tools.fonts.write import (
     Gathered,
@@ -46,6 +46,7 @@ def expected(source: Path, chromium: Path, scales: Iterable[float] = (1.0,)) -> 
     """The cases of the folder `source` that `collect` wrote: widths at the device scale factors `scales`."""
     gathered = Gathered(source)
     return {
+        "windows": windows_of(gathered.windows),
         "widths": widths_of(gathered, scales),
         "settings": settings_of(gathered.chrome("settings")),
         "joined": joined_of(gathered.chrome("joined")),

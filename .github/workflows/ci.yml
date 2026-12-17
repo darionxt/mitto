@@ -143,6 +143,11 @@ jobs:
           }
 
           [ "$(git rev-parse HEAD^2)" = "$HEAD_SHA" ] || everything "this run does not merge $HEAD_SHA."
+          # GitHub can start a run on a merge commit from before main moved. By its files alone, such a merge looks as
+          # if main had stood still, so no run's results count for it.
+          main="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" || everything "the commit that main is at cannot be read."
+          base="$(git rev-parse HEAD^1)"
+          [ "$base" = "$main" ] || everything "this run merges into $base, but main is at $main. Its jobs test that merge, so merge main into the branch to test with main as it is."
           case "$ACTION" in
             synchronize)
               # What the push itself changes, from the head before it to the head after it.
@@ -157,8 +162,9 @@ jobs:
               take_wheels "$run"
               passed_on_one_commit "$run" ""
 
-              # They passed on a merge of that head, and what merges now differs from it by the list alone, so main has
-              # not moved either, and the workflow that ran then is this one.
+              # They passed on a merge of that head, and this run's merge, into main as it is now, differs from it by
+              # the list alone. So nothing that main has merged since changes another file, and the workflow that ran
+              # then is this one.
               fetch "$tested" || everything "$tested, which run $run passed on, is not there to compare with."
               [ "$(git rev-parse "$tested^2")" = "$BEFORE" ] || everything "run $run passed on $tested, which does not merge $BEFORE."
               changes_only_the_list "$tested" "$GITHUB_SHA" || everything "more than $list differs from what run $run passed on."
@@ -166,8 +172,8 @@ jobs:
               taken="Only $list differs from what run $run passed on, so this run tests its wheels"
               ;;
             ready_for_review)
-              # The merge holds the head's files and no others, so main has not moved since the head last merged it,
-              # and every file under test is the head's, the workflows included.
+              # The merge, into main as it is now, holds the head's files and no others. So main has nothing that the
+              # head lacks, and every file under test is the head's, the workflows included.
               [ "$(git rev-parse "$GITHUB_SHA^{tree}")" = "$(git rev-parse "$HEAD_SHA^{tree}")" ] || everything "the merge with main differs from $HEAD_SHA: main has moved since the head last merged it."
 
               # The newest full run by hand of this branch on that head. It ran the head's own workflows: a run by hand
@@ -415,6 +421,7 @@ jobs:
         env:
           FONTS_TEST: ${{ matrix.fonts-test }}
         run: |
+          "$RUNNER_TEMP/runtime/$FONTS_TEST" native/test/fonts/windows_10.json
           "$RUNNER_TEMP/runtime/$FONTS_TEST" native/test/fonts/windows_11.json
       # The libraries that the Runtime builds before the Page program calls them.
       - name: Link and call the Runtime's libraries
