@@ -10,15 +10,20 @@
 
 #include "mitto/layout/block_node.h"
 
+#include "mitto/bindings/script_wrappable.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/physical_offset.h"
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/constraint_space.h"
 #include "mitto/layout/constraint_space_builder.h"
+#include "mitto/layout/inline/inline_node.h"
+#include "mitto/layout/layout_block_flow.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_input_node.h"
+#include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_result.h"
+#include "mitto/layout/layout_text.h"
 #include "mitto/layout/length_utils.h"
 #include "mitto/layout/min_max_sizes.h"
 #include "mitto/layout/physical_box_fragment.h"
@@ -286,6 +291,59 @@ TEST(BlockNodeTest, HiddenContentIsNotLaidOut) {
   EXPECT_TRUE(container->StitchedSize() == PhysicalSize(300, 0));
   EXPECT_FALSE(child->GetSingleCachedLayoutResult());
   EXPECT_TRUE(child->NeedsLayout());
+}
+
+// Blink locks the display of a cell too, whose size no containment reaches.
+TEST(BlockNodeTest, HiddenContentOfTableCellIsNotLaidOut) {
+  BoxTreeForTest tree;
+  const auto hide = [](ComputedStyleBuilder& builder) {
+    builder.SetContentVisibility(EContentVisibility::kHidden);
+  };
+  LayoutObject* const cell = tree.Add(&tree.View(), EDisplay::kTableCell, hide);
+  tree.Add(cell, EDisplay::kBlock);
+  EXPECT_FALSE(NodeOf(cell).FirstChild());
+
+  LayoutObject* const table = tree.Add(&tree.View(), EDisplay::kTable, hide);
+  tree.Add(table, EDisplay::kTableRow);
+  EXPECT_TRUE(NodeOf(table).FirstChild());
+}
+
+TEST(BlockNodeTest, PaddingOfTableRowTakesNoSpace) {
+  BoxTreeForTest tree;
+  LayoutObject* const table = tree.Add(&tree.View(), EDisplay::kTable);
+  auto* const row = To<LayoutBox>(
+      tree.Add(table, EDisplay::kTableRow, [](ComputedStyleBuilder& builder) {
+        builder.SetPaddingTop(Length::Fixed(10));
+      }));
+  NodeOf(table).Layout(Space());
+  EXPECT_EQ(row->StitchedSize().height, LayoutUnit());
+}
+
+TEST(BlockNodeTest, TextMarksItsBlockEachTime) {
+  BoxTreeForTest tree;
+  LayoutObject* const container = tree.Add(&tree.View(), EDisplay::kBlock);
+  LayoutObject* const inline_box = tree.Add(container, EDisplay::kInline);
+  auto* const text = To<LayoutText>(tree.AddText(inline_box, u"text"));
+  for (const char16_t* const data : {u"other text", u" "}) {
+    NodeOf(container).Layout(Space());
+    EXPECT_FALSE(container->NeedsLayout());
+    text->SetText(data);
+    EXPECT_TRUE(container->NeedsLayout());
+  }
+}
+
+TEST(BlockNodeTest, BreakIsNoWhiteSpace) {
+  BoxTreeForTest tree;
+  auto* const container =
+      To<LayoutBlockFlow>(tree.Add(&tree.View(), EDisplay::kBlock));
+  tree.AddText(container, u" ");
+  EXPECT_TRUE(InlineNode(container).IsBlockLevel());
+
+  auto* const line_break =
+      bindings::MakeGarbageCollected<LayoutBR>(&tree.CreateElement(u"br"));
+  line_break->SetStyle(BoxTreeForTest::Style(EDisplay::kInline));
+  container->AddChild(line_break);
+  EXPECT_FALSE(InlineNode(container).IsBlockLevel());
 }
 
 }  // namespace

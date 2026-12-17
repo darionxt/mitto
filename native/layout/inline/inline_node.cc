@@ -105,14 +105,28 @@ bool InlineNode::IsBlockLevel() const {
     if (child->IsFloatingOrOutOfFlowPositioned()) {
       continue;
     }
+    // A break makes a line, whatever white space does.
     const LayoutText* text = DynamicTo<LayoutText>(child);
-    if (!text || !CollapsesToNothing(*text)) {
+    if (!text || text->IsBR() || !CollapsesToNothing(*text)) {
       return false;
     }
   }
   return true;
 }
 
-void InlineNode::PrepareLayoutIfNeeded() const {}
+void InlineNode::PrepareLayoutIfNeeded() const {
+  // CollectInlines() takes the texts and the inline boxes as they are, so that
+  // their marks go. One that stays would keep the next from the block.
+  const LayoutBlockFlow* const block = GetLayoutBlockFlow();
+  LayoutObject* child = block->FirstChild();
+  while (child) {
+    if (child->IsText() || child->IsLayoutInline()) {
+      child->ClearNeedsLayout();
+      child = child->NextInPreOrder(block);
+    } else {
+      child = child->NextInPreOrderAfterChildren(block);
+    }
+  }
+}
 
 }  // namespace mitto
