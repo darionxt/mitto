@@ -464,6 +464,42 @@ TEST(BoxTreeTest, WritingModeOfBody) {
   EXPECT_TRUE(document.View().Style().IsHorizontalWritingMode());
 }
 
+TEST(BoxTreeTest, WritingModeOfBodyInContainer) {
+  const BoxedDocument document(
+      u"<html id=html><body id=body style='writing-mode: vertical-rl'>");
+  const auto is_vertical = [&document] {
+    document.Update();
+    return !document.ById(u"html")
+                .GetLayoutObject()
+                ->Style()
+                .IsHorizontalWritingMode();
+  };
+  EXPECT_TRUE(is_vertical());
+  // A root or a body that becomes a container leaves the root the writing mode
+  // until it gets another style.
+  for (const std::u16string_view id : {u"html", u"body"}) {
+    document.SetStyle(id, id == u"html" ? u"container-type: size"
+                                        : u"container-type: size; "
+                                          u"writing-mode: vertical-rl");
+    EXPECT_TRUE(is_vertical());
+    document.SetClass(u"body", u"d");
+    EXPECT_TRUE(is_vertical());
+    document.SetStyle(u"html", id == u"html"
+                                   ? u"container-type: size; color: red"
+                                   : u"color: red");
+    EXPECT_FALSE(is_vertical());
+    document.SetStyle(u"html", u"");
+    document.SetStyle(u"body", u"writing-mode: vertical-rl");
+    EXPECT_TRUE(is_vertical());
+  }
+  // One that is a container as the body changes has never had it.
+  document.SetStyle(u"body", u"");
+  EXPECT_FALSE(is_vertical());
+  document.SetStyle(u"html", u"container-type: size");
+  document.SetStyle(u"body", u"writing-mode: vertical-rl");
+  EXPECT_FALSE(is_vertical());
+}
+
 // Layout.
 
 TEST(BoxTreeTest, LaysOutBlocks) {

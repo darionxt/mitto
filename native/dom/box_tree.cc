@@ -220,6 +220,7 @@ void BoxTree::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(document_);
   visitor->Trace(style_engine_);
   visitor->Trace(view_);
+  visitor->Trace(body_of_root_);
 }
 
 void BoxTree::Update() {
@@ -247,6 +248,7 @@ void BoxTree::Update() {
     PropagateWritingModeAndDirectionToRoot();
     Rebuild();
   }
+  body_of_root_ = document_->FirstBodyElement();
   PropagateStyleToViewport();
 }
 
@@ -441,9 +443,17 @@ void BoxTree::UpdateStyleOfBox(Element& element,
                                const ComputedStyle& old_style,
                                const ComputedStyle& style) {
   LayoutObject& box = *element.GetLayoutObject();
-  scoped_refptr<const ComputedStyle> layout_style =
-      &element == document_->DocumentElement() ? LayoutStyleForRoot(style)
-                                               : base::WrapRefCounted(&style);
+  scoped_refptr<const ComputedStyle> layout_style;
+  if (&element == document_->DocumentElement()) {
+    if (old_style == style && body_of_root_ == document_->FirstBodyElement()) {
+      // Blink does not come here, so what the body or the root has got since
+      // does not count.
+      return;
+    }
+    layout_style = LayoutStyleForRoot(style);
+  } else {
+    layout_style = base::WrapRefCounted(&style);
+  }
   // Some style changes (when transitioning from in-flow to out-of-flow, and
   // vice versa) require substantial changes to the layout-tree.
   // To keep things "relatively" simple, we remove the object, set the new
@@ -460,8 +470,9 @@ void BoxTree::UpdateStyleOfBox(Element& element,
 }
 
 bool BoxTree::ShouldStopBodyPropagation(const Element& element) const {
-  return !element.GetLayoutObject() ||
-         element.BoxStyle()->ShouldApplyAnyContainment();
+  // The style of the box, which may still be the one before this update.
+  const LayoutObject* const box = element.GetLayoutObject();
+  return !box || box->Style().ShouldApplyAnyContainment();
 }
 
 scoped_refptr<const ComputedStyle> BoxTree::LayoutStyleForRoot(
@@ -496,7 +507,7 @@ void BoxTree::PropagateWritingModeAndDirectionToRoot() {
   // The style of the element itself stays as it is, which getComputedStyle()
   // gives.
   const scoped_refptr<const ComputedStyle> style =
-      LayoutStyleForRoot(*root.BoxStyle());
+      LayoutStyleForRoot(box->Style());
   const bool is_orthogonal = box->Style().IsHorizontalWritingMode() !=
                              style->IsHorizontalWritingMode();
   box->SetStyle(style);

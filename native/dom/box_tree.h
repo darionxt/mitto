@@ -188,6 +188,8 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   const cppgc::Member<Document> document_;
   const cppgc::Member<StyleEngine> style_engine_;
   const cppgc::Member<LayoutView> view_;
+  // The body that the last update saw.
+  cppgc::WeakMember<const Element> body_of_root_;
   // The StyleEngine::Version() that the boxes are of.
   uint64_t version_ = 0;
 };
