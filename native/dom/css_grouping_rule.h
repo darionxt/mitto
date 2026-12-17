@@ -118,7 +118,8 @@ namespace bindings {
 class ExceptionState;
 }  // namespace bindings
 
-// What a rule with `parent` around it nests in: its closest style rule, if any.
+// What a rule with `parent` around it nests in: its closest style rule or
+// @scope, if any.
 CssNestingContext NestingContextIn(const CSSRule* parent);
 
 // A rule that holds others in an order that a page changes, which CSSStyleRule

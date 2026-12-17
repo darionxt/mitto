@@ -12,7 +12,9 @@
 namespace mitto {
 
 CssParserContext::Options::Options()
-    : features(bindings::RuntimeFeatureSet::Stable()) {}
+    : Options(bindings::RuntimeFeatureSet::Stable()) {}
+CssParserContext::Options::Options(const bindings::RuntimeFeatureSet& features)
+    : features(features) {}
 CssParserContext::Options::Options(const Options&) = default;
 CssParserContext::Options& CssParserContext::Options::operator=(
     const Options&) = default;

@@ -51,6 +51,9 @@ namespace mitto {
 // deprecated ones included, or a keyword of Chrome's own style sheets.
 bool IsColorKeyword(CssValueId id);
 
+// StyleColor::IsSystemColor() and IsSystemColorIncludingDeprecated().
+bool IsSystemColor(CssValueId id);
+
 // The value of the system color that `keyword` names, in any case, one of
 // those that StyleColor::IsSystemColorIncludingDeprecated() takes, as
 // LayoutTheme::DefaultSystemColor() gives it; nullopt for any other string.
