@@ -23,6 +23,7 @@ OUTPUTS: tuple[str, ...] = ("computed_value_functions.h", "computed_value_table.
 # The function of native/style/computed_value_conversion.h that makes a value of what a property's getter gives, for the
 # properties where the type of that does not say it. Any other property takes the ValueOf() of its type.
 CONVERSIONS: Mapping[str, str] = {
+    "-webkit-border-horizontal-spacing": "PixelValue",
     "-webkit-border-vertical-spacing": "PixelValue",
     "-webkit-text-stroke-width": "PixelValue",
     "font-optical-sizing": "AutoOrNone",
@@ -79,9 +80,7 @@ BY_HAND: frozenset[str] = frozenset(
 )
 
 # The properties that Blink has no computed value for.
-WITHOUT_VALUE: frozenset[str] = frozenset(
-    {"-internal-empty-line-height", "-webkit-border-horizontal-spacing", "page-margin-safety", "page-orientation"}
-)
+WITHOUT_VALUE: frozenset[str] = frozenset({"-internal-empty-line-height", "page-margin-safety", "page-orientation"})
 
 _PARAMETERS = "const ComputedStyle& style, CssValuePhase phase"
 

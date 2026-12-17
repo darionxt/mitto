@@ -213,6 +213,8 @@ NodePtr MathNodeOf(const PixelsAndPercent& value) {
                          CssUnit::kPixels)});
 }
 
+// Null for an expression that Blink cannot make a value of either: the angle in
+// sin(30deg * sign(50% - 1px)) has become pixels, which sin() does not take.
 NodePtr MathNodeOf(const CalculationExpressionNode& node) {
   switch (node.kind()) {
     case CalculationExpressionNode::Kind::kNumber:
@@ -236,19 +238,20 @@ NodePtr MathNodeOf(const CalculationExpressionNode& node) {
   std::vector<NodePtr> operands;
   for (const auto& operand :
        base::span(operation.operands()).subspan(is_random ? 1u : 0u)) {
-    operands.push_back(MathNodeOf(*operand));
+    NodePtr operand_node = MathNodeOf(*operand);
+    if (!operand_node) {
+      return nullptr;
+    }
+    operands.push_back(std::move(operand_node));
   }
-  const NodePtr result =
-      is_random
-          ? CreateMathRandom(
-                DynamicTo<CalculationNumberNode>(*operation.operands().front())
-                    ->value(),
-                std::move(operands))
-          : CreateMathOperation(MathOperatorOf(operation.op()),
-                                std::move(operands));
-  // An expression that parsed stays one, whatever its lengths compute to.
-  CHECK(result);
-  return result;
+  if (is_random) {
+    return CreateMathRandom(
+        DynamicTo<CalculationNumberNode>(*operation.operands().front())
+            ->value(),
+        std::move(operands));
+  }
+  return CreateMathOperation(MathOperatorOf(operation.op()),
+                             std::move(operands));
 }
 
 CssValueRange RangeOf(Length::ValueRange range) {
@@ -276,10 +279,15 @@ scoped_refptr<const CssValue> ValueOfCalculation(const CalculationValue& value,
     }
   }
   const scoped_refptr<const CalculationValue> unzoomed = value.Zoom(1.0 / zoom);
-  return base::MakeRefCounted<CssMathFunctionValue>(CssMathFunction(
-      unzoomed->IsExpression() ? MathNodeOf(*unzoomed->GetOrCreateExpression())
-                               : MathNodeOf(unzoomed->GetPixelsAndPercent()),
-      RangeOf(value.range())));
+  NodePtr node = unzoomed->IsExpression()
+                     ? MathNodeOf(*unzoomed->GetOrCreateExpression())
+                     : MathNodeOf(unzoomed->GetPixelsAndPercent());
+  if (!node) {
+    // Chrome's page crashes here, so that no value is the right one.
+    return CssNumericLiteralValue::Create(0, CssUnit::kPixels);
+  }
+  return base::MakeRefCounted<CssMathFunctionValue>(
+      CssMathFunction(std::move(node), RangeOf(value.range())));
 }
 
 }  // namespace

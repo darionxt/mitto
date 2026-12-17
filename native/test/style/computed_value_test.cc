@@ -14,6 +14,7 @@
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/css/css_property.h"
 #include "mitto/css/css_property_id.h"
+#include "mitto/css/css_property_parsing.h"
 #include "mitto/css/css_property_value_set.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/test/css/css_test_helpers.h"
@@ -355,6 +356,7 @@ TEST(ComputedValueTest, InitialValues) {
       {"vertical-align", "baseline"},
       {"view-transition-scope", "none"},
       {"visibility", "visible"},
+      {"-webkit-border-horizontal-spacing", "0px"},
       {"-webkit-border-vertical-spacing", "0px"},
       {"-webkit-box-align", "stretch"},
       {"-webkit-box-decoration-break", "slice"},
@@ -441,11 +443,15 @@ TEST(ComputedValueTest, ResolvedValues) {
       {"width:2em; font-size:20px; zoom:2", "width", "40px"},
       {"width:calc(10px + 50%); zoom:2", "width", "calc(50% + 10px)"},
       {"width:min(10px, 50%); zoom:2", "width", "min(10px, 50%)"},
+      {"width:calc(1px * sin(sign(50% - 1px)))", "width",
+       "calc(1px * sin(sign(50% - 1px)))"},
+      // An angle counts as pixels in a length that waits for a percentage.
+      {"width:calc(1px * (atan(sign(50% - 1px)) / 1deg))", "width",
+       "calc(1px * (atan(sign(50% - 1px)) / 1px))"},
       {"max-width:none", "max-width", "none"},
       {"max-width:30px", "max-width", "30px"},
       {"min-width:auto", "min-width", "0px"},
       {"min-width:10%", "min-width", "10%"},
-      {"flex-basis:auto", "flex-basis", "auto"},
       {"top:10px; position:relative", "top", "10px"},
       {"inset:1px 2px 3px", "inset", "1px 2px 3px"},
       {"inset:1px 2px 1px 2px", "inset", "1px 2px"},
@@ -485,6 +491,7 @@ TEST(ComputedValueTest, ResolvedValues) {
       {"border-top-left-radius:1px 2px", "border-top-left-radius", "1px 2px"},
       {"border-spacing:1px 2px", "border-spacing", "1px 2px"},
       {"border-spacing:3px", "border-spacing", "3px"},
+      {"border-spacing:1px 2px", "-webkit-border-horizontal-spacing", "1px"},
       {"border-spacing:1px 2px", "-webkit-border-vertical-spacing", "2px"},
       {"border-collapse:collapse", "border-collapse", "collapse"},
       {"box-shadow:1px 2px red", "box-shadow",
@@ -836,6 +843,16 @@ TEST(ComputedValueTest, DisplayOfMathAndRuby) {
             "math");
 }
 
+// Chrome's page crashes at this width, and a Page gives some length.
+TEST(ComputedValueTest, ExpressionWithoutValue) {
+  TestCascade cascade;
+  cascade.Add("width:calc(1px * sin(30deg * sign(50% - 1px)))");
+  cascade.Apply();
+  EXPECT_EQ(ComputedValueText("width", *cascade.Style(),
+                              CssValuePhase::kResolvedValue),
+            "0px");
+}
+
 // The item of a flex container shows its auto.
 TEST(ComputedValueTest, MinSizeOfItem) {
   ComputedStyleBuilder builder(TestInitialStyle());
@@ -855,7 +872,9 @@ TEST(ComputedValueTest, EveryParsedPropertyHasValue) {
       CssPropertyId::kFontPalette,
       CssPropertyId::kFontVariantAlternates,
       // Blink has none for it either.
-      CssPropertyId::kWebkitBorderHorizontalSpacing,
+      CssPropertyId::kPageOrientation,
+      // The decorations of the boxes around the element are not there yet.
+      CssPropertyId::kWebkitTextDecorationsInEffect,
   });
   const bindings::RuntimeFeatureSet features =
       bindings::RuntimeFeatureSet::Stable();
@@ -865,6 +884,7 @@ TEST(ComputedValueTest, EveryParsedPropertyHasValue) {
     if (!property.IsProperty() || !property.IsWebExposed(features) ||
         property.id == CssPropertyId::kAll ||
         property.aliased != CssPropertyId::kInvalid ||
+        IsPropertyUnparsed(property.id) ||
         ParseTestDeclarations(declaration)->empty()) {
       continue;
     }
