@@ -24,6 +24,16 @@ CssParserLocalContext CssParserLocalContext::WithoutProperty() {
   return CssParserLocalContext();
 }
 
+bool CssParserLocalContext::PercentagesDependOnUsedValue() const {
+  if (!unresolved_property_name_ ||
+      unresolved_property_name_->id() == CssPropertyId::kInvalid ||
+      unresolved_property_name_->IsCustomProperty()) {
+    return false;
+  }
+  return CssProperty::Get(ResolveCssPropertyId(unresolved_property_name_->id()))
+      .Has(CssProperty::kPercentagesDependOnUsedValue);
+}
+
 std::u16string CssParserLocalContext::PropertyName() const {
   if (!unresolved_property_name_ ||
       unresolved_property_name_->id() == CssPropertyId::kInvalid) {

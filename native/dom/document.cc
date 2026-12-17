@@ -145,6 +145,7 @@
 #include "mitto/dom/script_forbidden_scope.h"
 #include "mitto/dom/selection.h"
 #include "mitto/dom/shadow_root.h"
+#include "mitto/dom/style_sheet_list.h"
 #include "mitto/dom/svg_element.h"
 #include "mitto/dom/svg_element_factory.h"
 #include "mitto/dom/svg_elements.h"
@@ -373,6 +374,7 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(anchors_);
   visitor->Trace(applets_);
   visitor->Trace(all_);
+  visitor->Trace(style_sheets_);
   visitor->Trace(feature_policy_);
   visitor->Trace(content_security_policy_);
   visitor->Trace(script_runner_);
@@ -1875,6 +1877,39 @@ void RevealAutoExpandableAncestors(Node& target) {
 
 }  // namespace
 
+StyleSheetList* Document::StyleSheets() {
+  if (!style_sheets_) {
+    style_sheets_ = bindings::MakeGarbageCollected<StyleSheetList>(*this);
+  }
+  return style_sheets_.Get();
+}
+
+// static
+StyleSheetList* Document::ExistingStyleSheetsOf(Node& tree_root) {
+  return tree_root.IsDocumentNode()
+             ? static_cast<Document&>(tree_root).style_sheets_.Get()
+             : static_cast<ShadowRoot&>(tree_root).ExistingStyleSheets();
+}
+
+void Document::DidChangeStyleSheets(Node& tree_root) {
+  if (StyleSheetList* const list = ExistingStyleSheetsOf(tree_root)) {
+    list->DidChangeStyleSheets();
+  }
+}
+
+void Document::DidChangeStyleSheetCandidates(Node& tree_root) {
+  if (StyleSheetList* const list = ExistingStyleSheetsOf(tree_root)) {
+    list->DidChangeCandidates();
+  }
+}
+
+void Document::SetPreferredStyleSheetSetNameIfNotSet(std::u16string_view name) {
+  if (preferred_style_sheet_set_name_.empty() && !name.empty()) {
+    preferred_style_sheet_set_name_ = name;
+    DidChangeStyleSheets(*this);
+  }
+}
+
 void Document::ProcessUrlFragment(const GURL& url) {
   // With no fragment there is nothing to indicate, but a target that a
   // fragment indicated before goes.
@@ -2222,6 +2257,10 @@ GURL Document::CompleteUrl(std::u16string_view url) const {
   // A document with no base URL resolves only an absolute URL, whose query is
   // still in the document's encoding.
   return ResolveUrlWithEncoding(base_url_, url, encoding_);
+}
+
+GURL Document::CompleteUrlKeepingFailure(std::u16string_view url) const {
+  return ResolveUrlKeepingFailure(base_url_, url, encoding_);
 }
 
 std::string Document::UnresolvedUrlSpec(std::u16string_view url) const {

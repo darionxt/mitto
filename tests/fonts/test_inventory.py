@@ -12,8 +12,11 @@ from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.ttLib import TTFont
 from fontTools.varLib import instancer
 
+from tools.fonts.cases import CLAIMED_FAMILIES
 from tools.fonts.faces import face_numbers
 from tools.fonts.inventory import drop_unknown_variations, inventory
+
+CLAIMED = CLAIMED_FAMILIES["windows_11"]
 
 
 def _kerned_font(path: Path, family: str = "Mitto Test") -> TTFont:
@@ -64,7 +67,7 @@ def test_two_font_files_of_one_name_are_refused(tmp_path: Path) -> None:
         _kerned_font(folder / name, "Segoe UI")
 
     with pytest.raises(ValueError, match="more than one font file has the name segoeui"):
-        inventory([windows, user], tmp_path / "out", workers=1)
+        inventory([windows, user], tmp_path / "out", CLAIMED, workers=1)
 
 
 def test_a_font_of_the_users_own_in_a_claimed_family_is_refused(
@@ -74,11 +77,11 @@ def test_a_font_of_the_users_own_in_a_claimed_family_is_refused(
     user.mkdir()
     _kerned_font(user / "other.ttf", "Mitto Test")
     monkeypatch.setattr("tools.fonts.inventory.user_font_folder", lambda: user)
-    assert [entry["file"] for entry in inventory([user], tmp_path / "out", workers=1)] == ["other.ttf"]
+    assert [entry["file"] for entry in inventory([user], tmp_path / "out", CLAIMED, workers=1)] == ["other.ttf"]
     _kerned_font(user / "mine.ttf", "Segoe UI")
 
     with pytest.raises(ValueError, match=r"mine\.ttf is the user's own font"):
-        inventory([user], tmp_path / "more", workers=1)
+        inventory([user], tmp_path / "more", CLAIMED, workers=1)
     assert list((tmp_path / "more" / "faces").iterdir()) == []
 
 
@@ -87,7 +90,21 @@ def test_a_face_the_machine_does_not_claim_is_listed_and_not_read(tmp_path: Path
     fonts.mkdir()
     _kerned_font(fonts / "claimed.ttf", "Segoe UI")
     _kerned_font(fonts / "other.ttf", "Mitto Test")
-    claimed, other = inventory([fonts], out, workers=1)
+    claimed, other = inventory([fonts], out, CLAIMED, workers=1)
     assert "claimed" not in claimed["faces"][0]
     assert other["faces"][0]["claimed"] is False
     assert [path.name for path in (out / "faces").iterdir()] == ["claimed-0.json"]
+
+
+def test_each_windows_has_its_own_families_read(tmp_path: Path) -> None:
+    fonts = tmp_path / "fonts"
+    fonts.mkdir()
+    _kerned_font(fonts / "cascadia.ttf", "Cascadia Code")
+    _kerned_font(fonts / "sitka.ttf", "Sitka Small")
+    _kerned_font(fonts / "simsunextg.ttf", "SimSun-ExtG")
+    read = {}
+    for version, claimed in CLAIMED_FAMILIES.items():
+        inventory([fonts], tmp_path / version, claimed, workers=1)
+        read[version] = {path.stem for path in (tmp_path / version / "faces").iterdir()}
+
+    assert read == {"windows_10": {"simsunextg-0", "sitka-0"}, "windows_11": {"cascadia-0", "simsunextg-0"}}

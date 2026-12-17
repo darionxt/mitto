@@ -116,8 +116,10 @@ class FontPlatformData {
  private:
   int32_t MeasureAdvance(int32_t units, std::optional<Glyph> glyph) const;
   int32_t MeasureWithGdi(int32_t units, std::optional<Glyph> glyph) const;
-  // A width of the face in whole pixels at `size`, as GDI gives it.
-  int32_t GetGdiWidth(Glyph glyph, uint32_t size) const;
+  // The whole pixels that GDI gives a glyph of `units` at `size`.
+  int32_t GetGdiWidth(int32_t units,
+                      std::optional<Glyph> glyph,
+                      uint32_t size) const;
 
   const scoped_refptr<const FontFace> face_;
   const FontKey key_;

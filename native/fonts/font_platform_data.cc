@@ -127,37 +127,38 @@ int32_t FontPlatformData::MeasureWithGdi(int32_t units,
     return 0;
   }
   const int32_t units_per_em = face_->numbers().units_per_em;
-  if (glyph && face_->IsOfCharacter(*glyph)) {
-    // The whole size whose widths DirectWrite gives is the nearest one, though
-    // Skia looks for bitmaps at the size rounded down.
-    const uint32_t size = static_cast<uint32_t>(gdi_text_size_ + 0.5f);
-    const int32_t width =
-        GetGdiWidth(*glyph, size) + (key_.made_up_bold ? 1 : 0);
-    units = static_cast<int32_t>(
-        std::floor(static_cast<double>(width) * units_per_em / size + 0.5));
-  }
+  // The whole size whose widths DirectWrite gives is the nearest one, though
+  // Skia looks for bitmaps at the size rounded down.
+  const uint32_t size = static_cast<uint32_t>(gdi_text_size_ + 0.5f);
+  // A bold that DirectWrite makes up is a pixel wider at these sizes, whatever
+  // the glyph draws and whether or not a character has it.
+  const int32_t width =
+      GetGdiWidth(units, glyph, size) + (key_.made_up_bold ? 1 : 0);
+  units = static_cast<int32_t>(
+      std::floor(static_cast<double>(width) * units_per_em / size + 0.5));
   return ToHarfBuzzPosition(static_cast<float>(std::floor(
       static_cast<double>(gdi_text_size_) * units / units_per_em + 0.5)));
 }
 
-int32_t FontPlatformData::GetGdiWidth(Glyph glyph, uint32_t size) const {
+int32_t FontPlatformData::GetGdiWidth(int32_t units,
+                                      std::optional<Glyph> glyph,
+                                      uint32_t size) const {
   const FontTable& table = face_->table();
   const auto strikes = table.Read<Strikes>(face_->numbers().strikes);
   for (uint32_t i = 0; i < strikes.widths.length; ++i) {
     const auto widths = table.At<WidthsOfSize>(strikes.widths, i);
-    if (widths.size != size) {
+    if (!glyph || widths.size != size) {
       continue;
     }
     if (const std::optional<uint32_t> width =
-            table.FindInSegments(widths.segments, glyph)) {
+            table.FindInSegments(widths.segments, *glyph)) {
       return static_cast<int32_t>(*width);
     }
   }
   // The table holds only the widths that are not the rounded advances.
   const int64_t units_per_em = face_->numbers().units_per_em;
-  return static_cast<int32_t>(
-      (2 * int64_t{face_->GetAdvance(glyph)} * size + units_per_em) /
-      (2 * units_per_em));
+  return static_cast<int32_t>((2 * int64_t{units} * size + units_per_em) /
+                              (2 * units_per_em));
 }
 
 HarfBuzzFace& FontPlatformData::GetHarfBuzzFace() const {
