@@ -81,6 +81,18 @@ class CssValue : public base::RefCounted<CssValue> {
     kFontFaceSrc,
     kUnicodeRange,
     kValuePair,
+    kQuad,
+    kBorderImageSlice,
+    kRatio,
+    kSuperellipse,
+
+    kColor,
+    kUnresolvedColor,
+    kRelativeColor,
+    kAlphaColor,
+    kColorMix,
+    kContrastColor,
+    kLightDarkPair,
 
     // inherit, initial, unset, revert, revert-layer and revert-rule.
     kCssWideKeyword,
@@ -106,6 +118,9 @@ class CssValue : public base::RefCounted<CssValue> {
 
   // As CSSOM serializes it.
   virtual std::u16string CssText() const = 0;
+  // Whether the value is the same whatever the element:
+  // https://drafts.css-houdini.org/css-properties-values-api-1/#computationally-independent
+  virtual bool IsComputationallyIndependent() const;
 
   bool operator==(const CssValue& other) const;
 

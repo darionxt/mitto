@@ -12,6 +12,7 @@ from typing import Any
 from style_generator.cpp import Lines, frame_header, frame_source, property_id
 from style_generator.errors import UnhandledError
 from style_generator.model import StyleModel
+from style_generator.shared_parsers import SHARED_LONGHAND_PARSERS, SHARED_SHORTHAND_PARSERS, has_own_parser
 
 __all__ = ["OUTPUTS", "known_gaps", "write"]
 
@@ -42,19 +43,6 @@ _INCLUDES = (
 )
 
 
-# A longhand that Blink has a parser for which it never calls, as its keyword fast path comes first.
-_FAST_PATH_ONLY = frozenset({"appearance"})
-
-
-def _has_own_parser(property_: Any) -> bool:
-    """Whether Blink has code for the property's values that it calls, rather than a keyword fast path alone."""
-    if property_.name.original in _FAST_PATH_ONLY:
-        return False
-    return bool(property_.parse_helper) or bool(
-        {"ParseSingleValue", "ParseShorthand"} & set(property_.property_methods)
-    )
-
-
 def known_gaps(properties: Iterable[Any], unparsed: Iterable[str]) -> set[str]:
     """The names in `unparsed`, checked against the properties that have code to port.
 
@@ -66,7 +54,7 @@ def known_gaps(properties: Iterable[Any], unparsed: Iterable[str]) -> set[str]:
     if len(gaps) != len(names):
         twice = sorted({name for name in names if names.count(name) > 1})
         raise UnhandledError(f"properties.gni names {', '.join(twice)} twice")
-    parsed = {property_.name.original for property_ in properties if _has_own_parser(property_)}
+    parsed = {property_.name.original for property_ in properties if has_own_parser(property_)}
     if unknown := sorted(gaps - parsed):
         raise UnhandledError(f"properties.gni names {', '.join(unknown)}, for which Blink has no parser of its own")
     return gaps
@@ -96,17 +84,22 @@ def write(model: StyleModel) -> dict[str, str]:
     single_values: Lines = []
     shorthands: Lines = []
     for property_ in properties:
-        if not _has_own_parser(property_) or property_.name.original in gaps:
+        if not has_own_parser(property_) or property_.name.original in gaps:
             continue
         case = f"    case {property_id(property_)}:"
         function = f"Parse{property_.enum_key[1:]}"
+        name = property_.name.original
         if property_.longhands:
+            if helper := SHARED_SHORTHAND_PARSERS.get(name):
+                arguments = f"{property_id(property_)}, important, context, stream, properties"
+                shorthands += [case, f"      return css_parsing_utils::{helper}({arguments});"]
+                continue
             declarations.append(f"{_SHORTHAND.format(name=function)};")
-            call = f"css_property_parsers::{function}(important, stream, context, local_context, properties)"
-            shorthands += [case, f"      return {call};"]
+            arguments = "important, stream, context, local_context, properties"
+            shorthands += [case, f"      return css_property_parsers::{function}({arguments});"]
             continue
-        if property_.parse_helper:
-            function = f"css_parsing_utils::{property_.parse_helper}"
+        if helper := property_.parse_helper or SHARED_LONGHAND_PARSERS.get(name):
+            function = f"css_parsing_utils::{helper}"
         else:
             declarations.append(f"{_SINGLE_VALUE.format(name=function)};")
             function = f"css_property_parsers::{function}"
@@ -126,7 +119,13 @@ def write(model: StyleModel) -> dict[str, str]:
     )
     source = frame_source(
         "mitto/css/css_property_parsing.h",
-        ('"mitto/css/css_parsing_utils.h"', '"mitto/css/css_property_parsers.h"'),
+        (
+            '"mitto/css/css_box_parsing.h"',
+            '"mitto/css/css_color_parsing.h"',
+            '"mitto/css/css_parsing_utils.h"',
+            '"mitto/css/css_property_parsers.h"',
+            '"mitto/css/css_shorthand_parsing.h"',
+        ),
         [
             f"{_SINGLE_VALUE.format(name='ParseSingleValue').replace('(', '(CssPropertyId property_id,', 1)} {{",
             "  switch (property_id) {",

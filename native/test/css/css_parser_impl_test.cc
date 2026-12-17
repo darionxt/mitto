@@ -177,13 +177,12 @@ TEST(CssParserImplTest, ImportRulesWithSupports) {
     const char16_t* sheet;
     bool is_supported;
   };
-  // Blink's "display: block" needs the parser of display.
   for (const Case& test : std::to_array<Case>(
-           {{u"@import url(foo.css) layer(bar.baz) supports(float: left);",
+           {{u"@import url(foo.css) layer(bar.baz) supports(display: block);",
              true},
-            {u"@import url(foo.css) supports(float: left);", true},
-            {u"@import url(foo.css)   supports((float: left) and (clear: "
-             u"both));",
+            {u"@import url(foo.css) supports(display: block);", true},
+            {u"@import url(foo.css)   supports((display: block) and "
+             u"(color: green));",
              true},
             {u"@import url(foo.css) supports((foo: bar) and (clear: both));",
              false}})) {

@@ -31,9 +31,12 @@
 #include "mitto/dom/color_input_type.h"
 
 #include "base/strings/string_util.h"
+#include "mitto/bindings/per_isolate_data.h"
+#include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/css/color.h"
 #include "mitto/css/css_parser.h"
 #include "mitto/dom/html_input_element.h"
+#include "v8/include/v8-isolate.h"
 
 namespace mitto {
 
@@ -41,6 +44,15 @@ namespace {
 
 constexpr char16_t kBlackColorValue[] = u"#000000";
 constexpr char16_t kFallbackColorValue[] = u"#000000";
+
+// The Page's features, or those of stable on an isolate without the bindings'
+// data, such as the tree builder's tests make.
+bindings::RuntimeFeatureSet PageFeatures() {
+  v8::Isolate* const isolate = v8::Isolate::TryGetCurrent();
+  const bindings::RuntimeFeatureSet* const features =
+      isolate ? bindings::PerIsolateData::FeaturesOf(isolate) : nullptr;
+  return features ? *features : bindings::RuntimeFeatureSet::Stable();
+}
 
 }  // namespace
 
@@ -64,7 +76,8 @@ std::u16string ColorInputType::SanitizeValue(
   Color color;
   // Handle most color formats (hex, rgb, hsl, etc.) and System Colors (e.g.
   // "ActiveBorder").
-  if (ParseColor(color, proposed) || ParseSystemColor(color, proposed)) {
+  if (ParseColor(color, proposed, PageFeatures()) ||
+      ParseSystemColor(color, proposed)) {
     // If the input color has transparency, we drop the alpha channel (make
     // it opaque). Convert to sRGB and serialize as #rrggbb.
     return base::ToLowerASCII(

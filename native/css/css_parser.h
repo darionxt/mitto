@@ -22,6 +22,7 @@
 #include <string_view>
 
 #include "base/memory/scoped_refptr.h"
+#include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/css/color.h"
 #include "mitto/css/css_parser_context.h"
 #include "mitto/css/css_property_id.h"
@@ -63,8 +64,11 @@ bool ParseCssSupportsCondition(std::u16string_view condition,
 // or a value of the color property that parses to an absolute color, which
 // it gives in `color`. A keyword such as currentcolor, transparent or a
 // system color, a color that Blink resolves only with a style, such as
-// color-mix() or a relative color, and anything else, are not.
-bool ParseColor(Color& color, std::u16string_view string);
+// color-mix() or a relative color, and anything else, are not. `features` are
+// the Page's, as some functions of a color are there only with theirs.
+bool ParseColor(Color& color,
+                std::u16string_view string,
+                const bindings::RuntimeFeatureSet& features);
 
 // CSSParser::ParseSystemColor() in the light color scheme with no color
 // provider: whether `string` is a system color keyword, whose color it

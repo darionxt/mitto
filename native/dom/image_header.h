@@ -108,6 +108,8 @@
 #include <optional>
 #include <string_view>
 
+#include "mitto/bindings/runtime_feature_set.h"
+
 namespace mitto {
 
 // Blink's NaturalSizingInfo: natural dimensions that an SVG image may lack,
@@ -142,9 +144,12 @@ struct ImageHeader {
 // MIME type essence `mime_type`: an SVG image for image/svg+xml, and a
 // bitmap that a decoder of Chrome's takes otherwise. Nullopt for an image
 // that Blink would fail with a decode error: no decoder for its bytes, no
-// size, or an SVG image without an svg root element.
-std::optional<ImageHeader> ReadImageHeader(std::string_view body,
-                                           std::string_view mime_type);
+// size, or an SVG image without an svg root element. `features` are the
+// Page's, for the lengths of an SVG image's root element.
+std::optional<ImageHeader> ReadImageHeader(
+    std::string_view body,
+    std::string_view mime_type,
+    const bindings::RuntimeFeatureSet& features);
 
 // What BitmapImage::SetData() finds of a bitmap's body that still loads, of
 // which `body` is what has come.

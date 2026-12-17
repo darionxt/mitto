@@ -179,6 +179,7 @@ std::tuple<float, float, float> LabToXYZD50(float l, float a, float b);
 std::tuple<float, float, float> OklabToXYZD50(float l, float a, float b);
 std::tuple<float, float, float> LchToLab(float l, float c, float h);
 std::tuple<float, float, float> SRGBLegacyToSRGB(float r, float g, float b);
+std::tuple<float, float, float> SRGBToSRGBLegacy(float r, float g, float b);
 std::tuple<float, float, float> XYZD50ToSRGB(float x, float y, float z);
 std::tuple<float, float, float> SRGBToXYZD50(float r, float g, float b);
 std::tuple<float, float, float> HSLToSRGB(float h, float s, float l);

@@ -391,7 +391,10 @@ def test_the_table_has_the_rest(version: str) -> None:
     fonts = reader.rows(reader.lists[6:8], 6)
 
     by_hash = {
-        reader.table[at : at + 32].hex(): (size, [keys[place] for place in reader.numbers(places, count)])
+        reader.table[at : at + 32].hex(): (
+            size,
+            [keys[place] for place in reader.numbers(places, count) if place != make_font_data.NONE],
+        )
         for at, size, places, count in reader.rows(files, 4)
     }
     assert list(by_hash) == sorted(by_hash)

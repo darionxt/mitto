@@ -48,9 +48,7 @@ SimpleFontData::SimpleFontData(scoped_refptr<const FontFace> face,
                                const FontKey& key,
                                bool subpixel_ascent_descent)
     : platform_data_(std::move(face), key),
-      han_kerning_data_(platform_data_.face()),
-      space_glyph_(platform_data_.face().GlyphForCharacter(' ').value_or(
-          kMissingGlyph)) {
+      han_kerning_data_(platform_data_.face()) {
   if (platform_data_.size() == 0) {
     return;
   }

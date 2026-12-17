@@ -47,6 +47,8 @@ def main() -> None:
     compare = commands.add_parser("diff", help="say what differs between the data in OLD and in NEW")
     compare.add_argument("old", type=Path, metavar="OLD")
     compare.add_argument("new", type=Path, metavar="NEW")
+    sample = commands.add_parser("sample", help="write the test font of our own and its numbers into OUT")
+    sample.add_argument("out", type=Path, metavar="OUT", help="native/test/sample_font")
     arguments = parser.parse_args()
     if arguments.command == "collect":
         # Only here: it needs fontTools, which the other commands do without.
@@ -75,6 +77,11 @@ def main() -> None:
             dumps(expected(arguments.gathered, arguments.chromium, scales)), encoding="utf-8", newline="\n"
         )
         print(f"{left_out(arguments.gathered, scales)} widths of Han are no cases")
+    elif arguments.command == "sample":
+        # As above.
+        from tools.fonts.sample import write_sample
+
+        write_sample(arguments.out)
     else:
         for change in changes(arguments.old, arguments.new):
             print(change)

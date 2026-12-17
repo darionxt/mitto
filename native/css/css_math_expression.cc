@@ -26,6 +26,17 @@
 // THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright 2019 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
+//
+// Upstream: third_party/blink/renderer/core/css/css_math_expression_node.cc
+// Upstream: third_party/blink/renderer/core/css/css_math_function_value.cc
+// Upstream: third_party/blink/renderer/core/css/css_math_operator.cc
+// Upstream: third_party/blink/renderer/core/css/css_math_operator.h
+// Upstream: third_party/blink/renderer/core/css/css_to_length_conversion_data.cc
 
 #include "mitto/css/css_math_expression.h"
 
@@ -37,10 +48,18 @@
 #include <set>
 #include <utility>
 
-#include "base/check.h"
 #include "base/check_op.h"
+#include "base/notreached.h"
+#include "base/numerics/angle_conversions.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
+#include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/css/css_anchor_query.h"
+#include "mitto/css/css_math_functions.h"
+#include "mitto/css/css_parser_context.h"
+#include "mitto/css/css_parser_local_context.h"
+#include "mitto/css/css_parsing_utils.h"
+#include "mitto/css/css_random_key.h"
 #include "mitto/css/css_serialization.h"
 #include "mitto/css/css_token_stream.h"
 
@@ -54,10 +73,6 @@ using Operands = std::vector<NodePtr>;
 
 // How deep an expression may nest, as in Blink.
 constexpr int kMaxExpressionDepth = 100;
-
-bool EqualsIgnoringAsciiCase(std::u16string_view a, std::string_view b) {
-  return base::EqualsCaseInsensitiveASCII(a, base::ASCIIToUTF16(b));
-}
 
 bool IsNumericLiteral(const Node& node) {
   return node.kind == Node::Kind::kLiteral;
@@ -81,14 +96,99 @@ bool IsMultiplyOrDivide(const Node& node) {
                                node.op == CssMathOperator::kDivide);
 }
 
-bool IsComparison(const Node& node) {
-  return IsOperation(node) && (node.op == CssMathOperator::kMin ||
-                               node.op == CssMathOperator::kMax ||
-                               node.op == CssMathOperator::kClamp);
+bool IsArithmetic(const Node& node) {
+  return IsAddOrSubtract(node) || IsMultiplyOrDivide(node) || IsInvert(node);
+}
+
+bool IsCalcSize(const Node& node) {
+  return IsOperation(node) && node.op == CssMathOperator::kCalcSize;
+}
+
+// Whether the node is written as a function of its own, with no calc() around
+// it. Blink wraps the ones that its IsMathFunction() leaves out, such as
+// sqrt() and sin().
+bool IsMathFunction(const Node& node) {
+  switch (node.kind) {
+    case Node::Kind::kLiteral:
+    case Node::Kind::kKeyword:
+      return false;
+    case Node::Kind::kAnchorQuery:
+    case Node::Kind::kSiblingFunction:
+    case Node::Kind::kRandom:
+      return true;
+    case Node::Kind::kOperation:
+      break;
+  }
+  switch (node.op) {
+    case CssMathOperator::kMin:
+    case CssMathOperator::kMax:
+    case CssMathOperator::kClamp:
+    case CssMathOperator::kRoundNearest:
+    case CssMathOperator::kRoundUp:
+    case CssMathOperator::kRoundDown:
+    case CssMathOperator::kRoundToZero:
+    case CssMathOperator::kMod:
+    case CssMathOperator::kRem:
+    case CssMathOperator::kHypot:
+    case CssMathOperator::kAbs:
+    case CssMathOperator::kSign:
+    case CssMathOperator::kProgress:
+    case CssMathOperator::kCalcSize:
+      return true;
+    case CssMathOperator::kAdd:
+    case CssMathOperator::kSubtract:
+    case CssMathOperator::kMultiply:
+    case CssMathOperator::kDivide:
+    case CssMathOperator::kLog:
+    case CssMathOperator::kExp:
+    case CssMathOperator::kSqrt:
+    case CssMathOperator::kPow:
+    case CssMathOperator::kSin:
+    case CssMathOperator::kCos:
+    case CssMathOperator::kTan:
+    case CssMathOperator::kAsin:
+    case CssMathOperator::kAcos:
+    case CssMathOperator::kAtan:
+    case CssMathOperator::kAtan2:
+    case CssMathOperator::kInvert:
+      return false;
+  }
+}
+
+bool IsKeyword(const Node& node, Node::KeywordContext context) {
+  return node.kind == Node::Kind::kKeyword && node.keyword_context == context;
 }
 
 bool IsNone(const Node& node) {
-  return node.kind == Node::Kind::kNone;
+  return IsKeyword(node, Node::KeywordContext::kClamp);
+}
+
+bool HasPercentage(const Node& node) {
+  if (node.category == CssCalcCategory::kPercent) {
+    return true;
+  }
+  if (node.category != CssCalcCategory::kLengthFunction || !IsOperation(node) ||
+      node.op == CssMathOperator::kProgress) {
+    return false;
+  }
+  if (node.op == CssMathOperator::kCalcSize) {
+    return HasPercentage(*node.operands[0]);
+  }
+  return std::ranges::any_of(node.operands, [](const NodePtr& operand) {
+    return HasPercentage(*operand);
+  });
+}
+
+bool InvolvesLayout(const Node& node) {
+  if (node.category == CssCalcCategory::kPercent ||
+      node.category == CssCalcCategory::kLengthFunction) {
+    return true;
+  }
+  // As Blink, which looks into the operands of operations alone.
+  return IsOperation(node) &&
+         std::ranges::any_of(node.operands, [](const NodePtr& operand) {
+           return InvolvesLayout(*operand);
+         });
 }
 
 bool AllOperandsAreNumeric(const Node& node) {
@@ -105,20 +205,34 @@ bool NodesEqual(const Node& a, const Node& b) {
   switch (a.kind) {
     case Node::Kind::kLiteral:
       return a.unit == b.unit && a.value == b.value;
-    case Node::Kind::kNone:
-      return true;
+    case Node::Kind::kKeyword:
+      return a.keyword == b.keyword;
+    case Node::Kind::kAnchorQuery:
+      return *a.anchor_query == *b.anchor_query;
+    case Node::Kind::kSiblingFunction:
+      return a.keyword == b.keyword;
+    case Node::Kind::kRandom:
+      if (!(*a.random_key == *b.random_key)) {
+        return false;
+      }
+      break;
     case Node::Kind::kOperation:
-      return a.op == b.op &&
-             std::ranges::equal(
-                 a.operands, b.operands,
-                 [](const NodePtr& first, const NodePtr& second) {
-                   return NodesEqual(*first, *second);
-                 });
+      if (a.op != b.op) {
+        return false;
+      }
+      break;
   }
+  return std::ranges::equal(a.operands, b.operands,
+                            [](const NodePtr& first, const NodePtr& second) {
+                              return NodesEqual(*first, *second);
+                            });
 }
 
+// A copy that stands in no parentheses, as Blink's Copy() makes one.
 NodePtr Copy(const Node& node) {
-  return std::make_shared<Node>(node);
+  auto copy = std::make_shared<Node>(node);
+  copy->is_nested_calc = false;
+  return copy;
 }
 
 // As Blink's
@@ -128,7 +242,7 @@ NodePtr CreateLiteral(double value, CssUnit unit) {
   node->kind = Node::Kind::kLiteral;
   node->category = CssCalcCategoryOf(unit);
   node->value = value;
-  node->unit = unit;
+  node->unit = CssNumericLiteralValue::PooledUnit(value, unit);
   // "If root is a dimension that is not expressed in its canonical unit, and
   // there is enough information available to convert it to the canonical
   // unit, do so." Numbers stay as they are.
@@ -143,32 +257,53 @@ NodePtr CreateLiteral(double value, CssUnit unit) {
   return node;
 }
 
-NodePtr CreateNone() {
+// As Blink's DetermineKeywordCategory().
+NodePtr CreateKeyword(CssValueId keyword, Node::KeywordContext context) {
   auto node = std::make_shared<Node>();
-  node->kind = Node::Kind::kNone;
-  node->category = CssCalcCategory::kOther;
+  node->kind = Node::Kind::kKeyword;
+  node->keyword = keyword;
+  node->keyword_context = context;
+  switch (context) {
+    case Node::KeywordContext::kClamp:
+      // Any one but kOther, as clamp() does away with the keyword.
+      node->category = CssCalcCategory::kIdent;
+      break;
+    case Node::KeywordContext::kCalcSize:
+      node->category = CssCalcCategory::kLengthFunction;
+      break;
+    case Node::KeywordContext::kColorChannel:
+      node->category = CssCalcCategory::kNumber;
+      break;
+  }
   return node;
 }
 
 NodePtr CreateOperation(CssMathOperator op,
                         Operands operands,
-                        CssCalcCategory category) {
+                        CssCalcCategory category,
+                        CssMathType type = CssMathType()) {
   auto node = std::make_shared<Node>();
   node->kind = Node::Kind::kOperation;
   node->op = op;
   node->operands = std::move(operands);
   node->category = category;
+  node->type = std::move(type);
+  node->has_nested_intermediate_result = node->type.IsIntermediateResult();
+  if (IsArithmetic(*node)) {
+    node->has_nested_intermediate_result |=
+        node->operands.front()->has_nested_intermediate_result ||
+        node->operands.back()->has_nested_intermediate_result;
+  }
   return node;
 }
 
-// As Blink's CSSMathExpressionOperation::EvaluateOperator().
-double EvaluateOperator(const std::vector<double>& operands,
-                        CssMathOperator op) {
-  for (double operand : operands) {
-    if (std::isnan(operand)) {
-      return operand;
-    }
-  }
+CssMathType TypeOf(const Node& node) {
+  return IsArithmetic(node) ? node.type : CssMathType(node.category);
+}
+
+// What `op` gives, where a NaN has no special case: pow(NaN, 0) is 1 and
+// hypot(infinity, NaN) is infinity, as in C. The parser folds its functions so.
+double ApplyOperator(const std::vector<double>& operands, CssMathOperator op) {
   switch (op) {
     case CssMathOperator::kAdd:
       return operands[0] + operands[1];
@@ -209,21 +344,125 @@ double EvaluateOperator(const std::vector<double>& operands,
       const double val = operands[1];
       const double max = operands[2];
       // clamp(MIN, VAL, MAX) is max(MIN, min(VAL, MAX)).
-      return EvaluateOperator(
-          {min, EvaluateOperator({val, max}, CssMathOperator::kMin)},
+      return ApplyOperator(
+          {min, ApplyOperator({val, max}, CssMathOperator::kMin)},
           CssMathOperator::kMax);
     }
+    case CssMathOperator::kRoundNearest:
+      return CssRound(CssRounding::kNearest, operands[0], operands[1]);
+    case CssMathOperator::kRoundUp:
+      return CssRound(CssRounding::kUp, operands[0], operands[1]);
+    case CssMathOperator::kRoundDown:
+      return CssRound(CssRounding::kDown, operands[0], operands[1]);
+    case CssMathOperator::kRoundToZero:
+      return CssRound(CssRounding::kToZero, operands[0], operands[1]);
+    case CssMathOperator::kMod:
+      return CssMod(operands[0], operands[1]);
+    case CssMathOperator::kRem:
+      return CssRem(operands[0], operands[1]);
+    case CssMathOperator::kHypot: {
+      double value = 0;
+      for (double operand : operands) {
+        value = std::hypot(value, operand);
+      }
+      return value;
+    }
+    case CssMathOperator::kAbs:
+      return std::abs(operands[0]);
+    case CssMathOperator::kSign:
+      return CssSign(operands[0]);
+    case CssMathOperator::kLog:
+      return operands.size() == 2
+                 ? std::log2(operands[0]) / std::log2(operands[1])
+                 : std::log(operands[0]);
+    case CssMathOperator::kExp:
+      return std::exp(operands[0]);
+    case CssMathOperator::kSqrt:
+      return std::sqrt(operands[0]);
+    case CssMathOperator::kPow:
+      return std::pow(operands[0], operands[1]);
+    case CssMathOperator::kProgress: {
+      const double progress =
+          (operands[0] - operands[1]) / (operands[2] - operands[1]);
+      return std::isnan(progress) ? progress : std::clamp(progress, 0.0, 1.0);
+    }
+    case CssMathOperator::kCalcSize:
+      // What layout makes of the basis is nothing to know here.
+      return operands[1];
+    case CssMathOperator::kSin:
+      return CssSin(operands[0]);
+    case CssMathOperator::kCos:
+      return CssCos(operands[0]);
+    case CssMathOperator::kTan:
+      return CssTan(operands[0]);
+    case CssMathOperator::kAsin:
+      return CssAsin(operands[0]);
+    case CssMathOperator::kAcos:
+      return CssAcos(operands[0]);
+    case CssMathOperator::kAtan:
+      return CssAtan(operands[0]);
+    case CssMathOperator::kAtan2:
+      return CssAtan2(operands[0], operands[1]);
   }
-  return 0;
 }
 
-// The value of a node that needs nothing resolved, in its canonical unit.
+// As Blink's CSSMathExpressionOperation::EvaluateOperator(): a NaN makes any
+// other calculation NaN.
+double EvaluateOperator(const std::vector<double>& operands,
+                        CssMathOperator op) {
+  for (double operand : operands) {
+    if (std::isnan(operand)) {
+      return operand;
+    }
+  }
+  return ApplyOperator(operands, op);
+}
+
+// Whether the operator takes an angle, of which a plain number is in radians.
+bool TakesAngle(CssMathOperator op) {
+  return op == CssMathOperator::kSin || op == CssMathOperator::kCos ||
+         op == CssMathOperator::kTan;
+}
+
+std::optional<double> ValueInCanonicalUnit(const Node& node,
+                                           const CssLengthResolver* resolver);
+
+// The base value of a random() that the author fixed, from 0 up to 1.
+std::optional<double> FixedRandomBaseValue(const CssRandomKey& key,
+                                           const CssLengthResolver* resolver) {
+  if (!key.fixed()) {
+    return std::nullopt;
+  }
+  const std::optional<double> fixed =
+      resolver ? key.fixed()->ComputeValueInCanonicalUnit(*resolver)
+               : key.fixed()->GetValueIfKnown();
+  if (!fixed) {
+    return std::nullopt;
+  }
+  const double value = std::clamp(*fixed, 0.0, 1.0);
+  return value == 1.0 ? std::nextafter(1.0f, 0.0f) : value;
+}
+
+// The value of a node in its canonical unit, or nullopt if it needs an
+// element, layout, or a resolver that is not there. As Blink's
+// ComputeValueInCanonicalUnit().
 std::optional<double> ValueInCanonicalUnit(const Node& node,
                                            const CssLengthResolver* resolver) {
   switch (node.kind) {
-    case Node::Kind::kNone:
+    case Node::Kind::kKeyword:
+    case Node::Kind::kAnchorQuery:
       return std::nullopt;
+    case Node::Kind::kSiblingFunction:
+      if (!resolver) {
+        return std::nullopt;
+      }
+      return node.keyword == CssValueId::kSiblingIndex
+                 ? resolver->sibling_index
+                 : resolver->sibling_count;
     case Node::Kind::kLiteral:
+      if (!HasCanonicalUnit(node.category)) {
+        return std::nullopt;
+      }
       if (IsRelativeLengthUnit(node.unit)) {
         if (!resolver) {
           return std::nullopt;
@@ -231,26 +470,44 @@ std::optional<double> ValueInCanonicalUnit(const Node& node,
         return resolver->ComputedPixels(node.value, node.unit);
       }
       return node.value * ConversionToCanonicalUnits(node.unit);
-    case Node::Kind::kOperation: {
-      std::vector<double> values;
-      values.reserve(node.operands.size());
-      for (const NodePtr& operand : node.operands) {
-        const std::optional<double> value =
-            ValueInCanonicalUnit(*operand, resolver);
-        if (!value) {
-          return std::nullopt;
-        }
-        values.push_back(*value);
-      }
-      return EvaluateOperator(values, node.op);
-    }
+    case Node::Kind::kOperation:
+    case Node::Kind::kRandom:
+      break;
   }
-  return std::nullopt;
+  if (node.category != CssCalcCategory::kIntermediate &&
+      !HasCanonicalUnit(node.category)) {
+    return std::nullopt;
+  }
+  std::vector<double> values;
+  values.reserve(node.operands.size());
+  for (const NodePtr& operand : node.operands) {
+    const std::optional<double> value =
+        ValueInCanonicalUnit(*operand, resolver);
+    if (!value) {
+      return std::nullopt;
+    }
+    // Without a resolver, Blink takes a number in radians for degrees here.
+    values.push_back(resolver && IsOperation(node) && TakesAngle(node.op) &&
+                             operand->category == CssCalcCategory::kNumber
+                         ? base::RadToDeg(*value)
+                         : *value);
+  }
+  if (node.kind == Node::Kind::kRandom) {
+    const std::optional<double> base_value =
+        FixedRandomBaseValue(*node.random_key, resolver);
+    if (!base_value) {
+      return std::nullopt;
+    }
+    return CssRandomValue(
+        *base_value, values[0], values[1],
+        values.size() == 3 ? std::optional(values[2]) : std::nullopt);
+  }
+  return EvaluateOperator(values, node.op);
 }
 
 // As Blink's CanEagerlySimplify().
 bool CanEagerlySimplify(const Node& operand) {
-  if (!IsNumericLiteral(operand)) {
+  if (InvolvesLayout(operand) || IsOperation(operand)) {
     return false;
   }
   switch (operand.category) {
@@ -259,40 +516,153 @@ bool CanEagerlySimplify(const Node& operand) {
     case CssCalcCategory::kTime:
     case CssCalcCategory::kFrequency:
     case CssCalcCategory::kResolution:
-      return true;
+    // Where Blink goes by the unit of a length, which a random() has too.
     case CssCalcCategory::kLength:
-      return !IsRelativeLengthUnit(operand.unit);
+      return ValueInCanonicalUnit(operand, nullptr).has_value();
+    case CssCalcCategory::kPercent:
+    case CssCalcCategory::kLengthFunction:
+    case CssCalcCategory::kIntermediate:
+    case CssCalcCategory::kPercentAngle:
+    case CssCalcCategory::kIdent:
     case CssCalcCategory::kOther:
       return false;
   }
-  return false;
 }
 
-// What an arithmetic operation gives, or kOther where Blink's typed
-// arithmetic would take it and this does not.
-CssCalcCategory ArithmeticCategory(const Node& left,
-                                   const Node& right,
-                                   CssMathOperator op) {
+bool CanEagerlySimplify(const Operands& operands) {
+  return std::ranges::all_of(operands, [](const NodePtr& operand) {
+    return CanEagerlySimplify(*operand);
+  });
+}
+
+std::vector<double> KnownValues(const Operands& operands) {
+  std::vector<double> values;
+  values.reserve(operands.size());
+  for (const NodePtr& operand : operands) {
+    values.push_back(ValueInCanonicalUnit(*operand, nullptr).value());
+  }
+  return values;
+}
+
+// The unit that every one of the operands resolves to, or kUnknown. A small
+// whole number is an integer to Blink, so from 1 to 4.5 there is none.
+CssUnit ResolvedUnit(const Node& node);
+CssUnit CommonResolvedUnit(const Operands& operands) {
+  const CssUnit first = ResolvedUnit(*operands.front());
+  return std::all_of(operands.begin() + 1, operands.end(),
+                     [&](const NodePtr& operand) {
+                       return ResolvedUnit(*operand) == first;
+                     })
+             ? first
+             : CssUnit::kUnknown;
+}
+
+// The unit that a node's value is in where no part of it needs converting, or
+// kUnknown. As Blink's ResolvedUnitType(), for what can have a value without
+// an element.
+CssUnit ResolvedUnit(const Node& node) {
+  switch (node.kind) {
+    case Node::Kind::kLiteral:
+      return node.unit;
+    case Node::Kind::kRandom:
+      return CommonResolvedUnit(node.operands);
+    case Node::Kind::kOperation:
+      break;
+    default:
+      return node.category == CssCalcCategory::kNumber ? CssUnit::kNumber
+                                                       : CssUnit::kUnknown;
+  }
+  if (node.category == CssCalcCategory::kNumber) {
+    return CssUnit::kNumber;
+  }
+  if (!HasCanonicalUnit(node.category)) {
+    return CssUnit::kUnknown;
+  }
+  switch (node.op) {
+    case CssMathOperator::kMultiply:
+      for (const size_t number : {0u, 1u}) {
+        if (node.operands[number]->category == CssCalcCategory::kNumber) {
+          return ResolvedUnit(*node.operands[1 - number]);
+        }
+      }
+      return CssUnit::kUnknown;
+    case CssMathOperator::kAsin:
+    case CssMathOperator::kAcos:
+    case CssMathOperator::kAtan:
+    case CssMathOperator::kAtan2:
+      return CssUnit::kDegrees;
+    default:
+      return CommonResolvedUnit(node.operands);
+  }
+}
+
+// The canonical unit of the first operand's value, or kUnknown.
+CssUnit CanonicalUnitOf(const Operands& operands) {
+  const CssUnit unit = ResolvedUnit(*operands.front());
+  return unit == CssUnit::kUnknown ? unit
+                                   : CanonicalUnitFor(CssUnitCategoryOf(unit));
+}
+
+// The result of a function whose operands are known, or null without a unit,
+// which Blink takes for no value either, or ends on.
+NodePtr CreateLiteralIfUnitIsKnown(double value, CssUnit unit) {
+  return unit == CssUnit::kUnknown ? nullptr : CreateLiteral(value, unit);
+}
+
+// The unit that a literal goes together with others by in a sum or a product.
+// As Blink's ResolvedUnitTypeForSimplification().
+CssUnit UnitForSimplification(const Node& literal) {
+  return literal.unit == CssUnit::kInteger ? CssUnit::kNumber : literal.unit;
+}
+
+// The type of an arithmetic operation, as Blink's DetermineType().
+CssMathType DetermineType(const Node& left,
+                          const Node& right,
+                          CssMathOperator op) {
+  if (IsCalcSize(left) || IsCalcSize(right)) {
+    return CssMathType::Invalid();
+  }
   switch (op) {
     case CssMathOperator::kAdd:
     case CssMathOperator::kSubtract:
-      return left.category == right.category ? left.category
-                                             : CssCalcCategory::kOther;
+      return TypeOf(left) + TypeOf(right);
     case CssMathOperator::kMultiply:
-      if (left.category == CssCalcCategory::kNumber) {
-        return right.category;
-      }
-      if (right.category == CssCalcCategory::kNumber) {
-        return left.category;
-      }
-      return CssCalcCategory::kOther;
+      return TypeOf(left) * TypeOf(right);
     case CssMathOperator::kDivide:
-      return right.category == CssCalcCategory::kNumber
-                 ? left.category
-                 : CssCalcCategory::kOther;
+      return TypeOf(left) / TypeOf(right);
     default:
-      return CssCalcCategory::kOther;
+      NOTREACHED();
   }
+}
+
+// The category of a function whose arguments have a consistent type, such as
+// min(), hypot() or round(), or kOther where theirs do not go together. As
+// Blink's DetermineComparisonCategory().
+// https://drafts.csswg.org/css-values-4/#determine-the-type-of-a-calculation
+CssCalcCategory DetermineComparisonCategory(const Operands& operands) {
+  if (std::ranges::any_of(operands, [](const NodePtr& operand) {
+        return IsCalcSize(*operand);
+      })) {
+    return CssCalcCategory::kOther;
+  }
+  if (operands.size() == 1) {
+    return operands.front()->category;
+  }
+  for (const NodePtr& operand : operands) {
+    if (operand->category == CssCalcCategory::kOther ||
+        operand->category == CssCalcCategory::kIdent ||
+        operand->category == CssCalcCategory::kIntermediate) {
+      return CssCalcCategory::kOther;
+    }
+  }
+  CssMathType type = TypeOf(*operands.front());
+  for (size_t i = 1; i < operands.size(); ++i) {
+    type = type + TypeOf(*operands[i]);
+    if (!type.IsValid()) {
+      return CssCalcCategory::kOther;
+    }
+  }
+  return type.Category();
 }
 
 // As Blink's CSSMathExpressionOperation::CreateInvertFunction().
@@ -306,6 +676,11 @@ NodePtr CreateInvertFunction(const NodePtr& operand) {
   if (IsInvert(*operand)) {
     return Copy(*operand->operands[0]);
   }
+  // Such as 1 / 1px.
+  if (operand->category != CssCalcCategory::kNumber) {
+    return CreateOperation(CssMathOperator::kInvert, {operand},
+                           CssCalcCategory::kIntermediate, -TypeOf(*operand));
+  }
   return CreateOperation(CssMathOperator::kInvert, {operand},
                          CssCalcCategory::kNumber);
 }
@@ -314,7 +689,11 @@ NodePtr CreateInvertFunction(const NodePtr& operand) {
 NodePtr CreateArithmeticOperation(const NodePtr& left,
                                   const NodePtr& right,
                                   CssMathOperator op) {
-  const CssCalcCategory category = ArithmeticCategory(*left, *right, op);
+  CssMathType type = DetermineType(*left, *right, op);
+  if (!type.IsValid()) {
+    return nullptr;
+  }
+  const CssCalcCategory category = type.Category();
   if (category == CssCalcCategory::kOther) {
     return nullptr;
   }
@@ -328,7 +707,7 @@ NodePtr CreateArithmeticOperation(const NodePtr& left,
     op = CssMathOperator::kMultiply;
     right_side = std::move(inverted);
   }
-  return CreateOperation(op, {left, right_side}, category);
+  return CreateOperation(op, {left, right_side}, category, std::move(type));
 }
 
 NodePtr CreateArithmeticOperationSimplified(const NodePtr& left,
@@ -340,6 +719,10 @@ NodePtr MaybeDistributeArithmeticOperation(const NodePtr& left,
                                            const NodePtr& right,
                                            CssMathOperator op) {
   if (op != CssMathOperator::kMultiply && op != CssMathOperator::kDivide) {
+    return nullptr;
+  }
+  if (left->category == CssCalcCategory::kIntermediate ||
+      right->category == CssCalcCategory::kIntermediate) {
     return nullptr;
   }
   // Case (Op1 + Op2) * Num.
@@ -392,7 +775,7 @@ bool CanArithmeticOperationBeSimplified(const Node& left,
       right.category != CssCalcCategory::kNumber) {
     return false;
   }
-  return true;
+  return !DetermineType(left, right, op).IsIntermediateResult();
 }
 
 // As Blink's CSSMathExpressionOperation::CreateArithmeticOperationSimplified().
@@ -495,9 +878,12 @@ void TraverseNumericChildrenFromNode(const NodePtr& root,
     bool is_in_nesting;
   };
   std::vector<Pending> operation_nodes;
+  // Not into 1rem * 1px / 1px and the like, whose parts have no unit to sort
+  // them by.
   const auto should_traverse = [](const Node& node, CssMathOperator op) {
-    return op == CssMathOperator::kMultiply ? IsMultiplyOrDivide(node)
-                                            : IsAddOrSubtract(node);
+    return !node.has_nested_intermediate_result &&
+           (op == CssMathOperator::kMultiply ? IsMultiplyOrDivide(node)
+                                             : IsAddOrSubtract(node));
   };
   const auto push = [&](const NodePtr& node, CssMathOperator op,
                         bool is_in_nesting) {
@@ -534,7 +920,7 @@ NodePtr MaybeSimplifySumOrProductNode(const NodePtr& root) {
         if (IsNumericLiteral(*node)) {
           const double value =
               op == CssMathOperator::kSubtract ? -node->value : node->value;
-          auto it = numeric_children.find(node->unit);
+          auto it = numeric_children.find(UnitForSimplification(*node));
           if (it != numeric_children.end()) {
             if (op == CssMathOperator::kMultiply) {
               it->second *= value;
@@ -542,7 +928,7 @@ NodePtr MaybeSimplifySumOrProductNode(const NodePtr& root) {
               it->second += value;
             }
           } else {
-            numeric_children.emplace(node->unit, value);
+            numeric_children.emplace(UnitForSimplification(*node), value);
           }
         }
         all_children.push_back({op, node});
@@ -560,14 +946,14 @@ NodePtr MaybeSimplifySumOrProductNode(const NodePtr& root) {
   NodePtr final_node;
   for (const NodeWithOperator& child : all_children) {
     if (is_multiply && IsNumericLiteral(*child.node) &&
-        child.node->unit == CssUnit::kNumber) {
+        child.node->category == CssCalcCategory::kNumber) {
       continue;
     }
     CssMathOperator op = child.op;
     NodePtr node = child.node;
     // As Blink's MaybeReplaceNodeWithCombined().
     if (IsNumericLiteral(*node)) {
-      auto it = numeric_children.find(node->unit);
+      auto it = numeric_children.find(UnitForSimplification(*node));
       if (it != numeric_children.end()) {
         double value = it->second;
         if (is_multiply) {
@@ -578,9 +964,9 @@ NodePtr MaybeSimplifySumOrProductNode(const NodePtr& root) {
                                    : CssMathOperator::kAdd;
           value = std::abs(value);
         }
-        node = CreateLiteral(value, node->unit);
+        node = CreateLiteral(value, UnitForSimplification(*node));
       }
-      if (!used_units.insert(node->unit).second) {
+      if (!used_units.insert(UnitForSimplification(*node)).second) {
         continue;
       }
     }
@@ -613,6 +999,7 @@ NodePtr MaybeSimplifySumOrProductNode(const NodePtr& root) {
 // As Blink's CSSMathExpressionOperation::CreateComparisonFunction().
 NodePtr CreateComparisonFunction(Operands operands, CssMathOperator op) {
   if (op == CssMathOperator::kClamp) {
+    // As Blink's MaybeSimplifyComparisonFunction().
     const NodePtr& min = operands[0];
     const NodePtr& val = operands[1];
     const NodePtr& max = operands[2];
@@ -632,34 +1019,203 @@ NodePtr CreateComparisonFunction(Operands operands, CssMathOperator op) {
     }
   }
 
-  const CssCalcCategory category = operands.front()->category;
-  for (const NodePtr& operand : operands) {
-    if (operand->category == CssCalcCategory::kOther ||
-        operand->category != category) {
-      return nullptr;
-    }
+  const CssCalcCategory category = DetermineComparisonCategory(operands);
+  if (category == CssCalcCategory::kOther) {
+    return nullptr;
   }
-
-  if (std::all_of(operands.begin(), operands.end(), [](const NodePtr& node) {
-        return CanEagerlySimplify(*node);
-      })) {
-    std::vector<double> values;
-    values.reserve(operands.size());
-    for (const NodePtr& operand : operands) {
-      values.push_back(*ValueInCanonicalUnit(*operand, nullptr));
-    }
-    return CreateLiteral(
-        EvaluateOperator(values, op),
-        CanonicalUnitFor(CssUnitCategoryOf(operands.front()->unit)) ==
-                CssUnit::kUnknown
-            ? CssUnit::kNumber
-            : CanonicalUnitFor(CssUnitCategoryOf(operands.front()->unit)));
+  if (CanEagerlySimplify(operands)) {
+    return CreateLiteralIfUnitIsKnown(
+        EvaluateOperator(KnownValues(operands), op), CanonicalUnitOf(operands));
   }
-
   if (operands.size() == 1) {
     return Copy(*operands.front());
   }
   return CreateOperation(op, std::move(operands), category);
+}
+
+// As Blink's CSSMathExpressionOperation::CreateTrigonometricFunction().
+NodePtr CreateTrigonometricFunction(Operands operands, CssMathOperator op) {
+  const bool gives_number = TakesAngle(op);
+  const CssCalcCategory first = operands.front()->category;
+  if (operands.size() == 1) {
+    if (first != CssCalcCategory::kNumber &&
+        !(gives_number && first == CssCalcCategory::kAngle)) {
+      return nullptr;
+    }
+  } else if (first != operands.back()->category) {
+    return nullptr;
+  }
+  if (!CanEagerlySimplify(operands)) {
+    return CreateOperation(
+        op, std::move(operands),
+        gives_number ? CssCalcCategory::kNumber : CssCalcCategory::kAngle);
+  }
+  std::vector<double> values = KnownValues(operands);
+  if (gives_number && first == CssCalcCategory::kNumber) {
+    values[0] = base::RadToDeg(values[0]);
+  }
+  return CreateLiteral(ApplyOperator(values, op),
+                       gives_number ? CssUnit::kNumber : CssUnit::kDegrees);
+}
+
+// round(), mod() and rem(), as Blink's
+// CSSMathExpressionOperation::CreateSteppedValueFunction().
+NodePtr CreateSteppedValueFunction(Operands operands, CssMathOperator op) {
+  const CssCalcCategory category = DetermineComparisonCategory(operands);
+  if (category == CssCalcCategory::kOther) {
+    return nullptr;
+  }
+  if (!CanEagerlySimplify(operands)) {
+    return CreateOperation(op, std::move(operands), category);
+  }
+  return CreateLiteralIfUnitIsKnown(ApplyOperator(KnownValues(operands), op),
+                                    CanonicalUnitOf(operands));
+}
+
+// pow(), sqrt(), hypot(), log() and exp(), as Blink's
+// CSSMathExpressionOperation::CreateExponentialFunction().
+NodePtr CreateExponentialFunction(Operands operands, CssMathOperator op) {
+  const CssCalcCategory first = operands.front()->category;
+  if (IsCalcSize(*operands.front()) ||
+      first == CssCalcCategory::kIntermediate) {
+    return nullptr;
+  }
+  const bool is_known = CanEagerlySimplify(operands);
+  CssCalcCategory category = CssCalcCategory::kNumber;
+  switch (op) {
+    case CssMathOperator::kPow:
+      if (DetermineComparisonCategory(operands) != CssCalcCategory::kNumber) {
+        return nullptr;
+      }
+      break;
+    case CssMathOperator::kSqrt:
+      // Blink lets a length through that is not known yet, such as that of
+      // sqrt(1em), and takes the result for a length.
+      if (is_known && first != CssCalcCategory::kNumber) {
+        return nullptr;
+      }
+      category = first;
+      break;
+    case CssMathOperator::kHypot:
+      category = DetermineComparisonCategory(operands);
+      if (category == CssCalcCategory::kOther) {
+        return nullptr;
+      }
+      break;
+    case CssMathOperator::kLog:
+      if (first != CssCalcCategory::kNumber ||
+          operands.back()->category != CssCalcCategory::kNumber) {
+        return nullptr;
+      }
+      break;
+    case CssMathOperator::kExp:
+      // Here too, only a value that is known has its type looked at.
+      if (is_known && first != CssCalcCategory::kNumber) {
+        return nullptr;
+      }
+      break;
+    default:
+      NOTREACHED();
+  }
+  if (!is_known) {
+    return CreateOperation(op, std::move(operands), category);
+  }
+  return CreateLiteralIfUnitIsKnown(ApplyOperator(KnownValues(operands), op),
+                                    op == CssMathOperator::kHypot
+                                        ? CanonicalUnitOf(operands)
+                                        : CssUnit::kNumber);
+}
+
+// abs() and sign(), as Blink's
+// CSSMathExpressionOperation::CreateSignRelatedFunction().
+NodePtr CreateSignRelatedFunction(Operands operands, CssMathOperator op) {
+  const Node& operand = *operands.front();
+  const bool is_abs = op == CssMathOperator::kAbs;
+  // The type and not the category, which a quotient's is that of no value for
+  // even where it is a length's, so sign(1 / (2 / 1px)) parses. Blink also
+  // makes an abs() of one, which has no type then: alone it is no value, and
+  // here it is none in a sum either (docs/runtime.md, Known Gaps).
+  if (IsCalcSize(operand) || TypeOf(operand).IsIntermediateResult() ||
+      (is_abs && operand.category == CssCalcCategory::kIntermediate)) {
+    return nullptr;
+  }
+  if (CanEagerlySimplify(operand)) {
+    // As in Blink, which writes abs(random(fixed 0.5, 1, 4)) as calc(2), for
+    // it stays an integer.
+    return CreateLiteralIfUnitIsKnown(
+        ApplyOperator(KnownValues(operands), op),
+        is_abs ? ResolvedUnit(operand) : CssUnit::kNumber);
+  }
+  const CssCalcCategory category =
+      is_abs ? operand.category : CssCalcCategory::kNumber;
+  return CreateOperation(op, std::move(operands), category);
+}
+
+// As Blink's CSSMathExpressionOperation::CreateCalcSizeOperation() and
+// DetermineCalcSizeCategory().
+NodePtr CreateCalcSizeOperation(NodePtr basis, NodePtr calculation) {
+  const auto is_length = [](const Node& node) {
+    return node.category == CssCalcCategory::kLength ||
+           node.category == CssCalcCategory::kPercent ||
+           node.category == CssCalcCategory::kLengthFunction;
+  };
+  if (!(is_length(*basis) || IsCalcSize(*basis)) || !is_length(*calculation) ||
+      IsCalcSize(*calculation)) {
+    return nullptr;
+  }
+  return CreateOperation(CssMathOperator::kCalcSize,
+                         {std::move(basis), std::move(calculation)},
+                         CssCalcCategory::kLengthFunction);
+}
+
+// progress(), with Blink's CheckProgressFunctionTypes() and
+// CanEagerlySimplifyProgressArgs().
+NodePtr CreateProgressFunction(Operands operands) {
+  const CssCalcCategory category = operands[0]->category;
+  if (IsCalcSize(*operands[0]) || category == CssCalcCategory::kIntermediate ||
+      category != operands[1]->category || category != operands[2]->category) {
+    return nullptr;
+  }
+  if (std::ranges::all_of(operands, [](const NodePtr& operand) {
+        return IsNumericLiteral(*operand);
+      })) {
+    std::vector<double> values;
+    if (std::ranges::all_of(operands, [](const NodePtr& operand) {
+          return ValueInCanonicalUnit(*operand, nullptr).has_value();
+        })) {
+      values = KnownValues(operands);
+    } else if (operands[0]->unit == operands[1]->unit &&
+               operands[0]->unit == operands[2]->unit) {
+      // The unit does not count, as in progress(1em, 0em, 2em).
+      for (const NodePtr& operand : operands) {
+        values.push_back(operand->value);
+      }
+    }
+    if (!values.empty()) {
+      double progress = (values[0] - values[1]) / (values[2] - values[1]);
+      if (!std::isnan(progress)) {
+        progress = std::clamp(progress, 0.0, 1.0);
+      }
+      return CreateLiteral(progress, CssUnit::kNumber);
+    }
+  }
+  return CreateOperation(CssMathOperator::kProgress, std::move(operands),
+                         CssCalcCategory::kNumber);
+}
+
+// As Blink's CSSMathExpressionRandomFunction::Create().
+NodePtr CreateRandomFunction(scoped_refptr<const CssRandomKey> key,
+                             Operands operands) {
+  const CssCalcCategory category = DetermineComparisonCategory(operands);
+  if (category == CssCalcCategory::kOther) {
+    return nullptr;
+  }
+  auto node = std::make_shared<Node>();
+  node->kind = Node::Kind::kRandom;
+  node->category = category;
+  node->operands = std::move(operands);
+  node->random_key = std::move(key);
+  return node;
 }
 
 std::optional<CssMathOperator> ArithmeticOperatorOf(const CssToken& token) {
@@ -680,103 +1236,400 @@ std::optional<CssMathOperator> ArithmeticOperatorOf(const CssToken& token) {
   }
 }
 
+// The operator of a function whose arguments are all expressions, with how many
+// it takes.
+struct FunctionSyntax {
+  CssMathOperator op;
+  size_t min_arguments;
+  size_t max_arguments;
+};
+
+std::optional<FunctionSyntax> FunctionSyntaxOf(CssValueId function_id) {
+  constexpr size_t kAny = std::numeric_limits<size_t>::max();
+  switch (function_id) {
+    case CssValueId::kMin:
+      return FunctionSyntax(CssMathOperator::kMin, 1, kAny);
+    case CssValueId::kMax:
+      return FunctionSyntax(CssMathOperator::kMax, 1, kAny);
+    case CssValueId::kClamp:
+      return FunctionSyntax(CssMathOperator::kClamp, 3, 3);
+    case CssValueId::kMod:
+      return FunctionSyntax(CssMathOperator::kMod, 2, 2);
+    case CssValueId::kRem:
+      return FunctionSyntax(CssMathOperator::kRem, 2, 2);
+    case CssValueId::kHypot:
+      return FunctionSyntax(CssMathOperator::kHypot, 1, kMaxExpressionDepth);
+    case CssValueId::kAbs:
+      return FunctionSyntax(CssMathOperator::kAbs, 1, 1);
+    case CssValueId::kSign:
+      return FunctionSyntax(CssMathOperator::kSign, 1, 1);
+    case CssValueId::kLog:
+      return FunctionSyntax(CssMathOperator::kLog, 1, 2);
+    case CssValueId::kExp:
+      return FunctionSyntax(CssMathOperator::kExp, 1, 1);
+    case CssValueId::kSqrt:
+      return FunctionSyntax(CssMathOperator::kSqrt, 1, 1);
+    case CssValueId::kPow:
+      return FunctionSyntax(CssMathOperator::kPow, 2, 2);
+    case CssValueId::kSin:
+      return FunctionSyntax(CssMathOperator::kSin, 1, 1);
+    case CssValueId::kCos:
+      return FunctionSyntax(CssMathOperator::kCos, 1, 1);
+    case CssValueId::kTan:
+      return FunctionSyntax(CssMathOperator::kTan, 1, 1);
+    case CssValueId::kAsin:
+      return FunctionSyntax(CssMathOperator::kAsin, 1, 1);
+    case CssValueId::kAcos:
+      return FunctionSyntax(CssMathOperator::kAcos, 1, 1);
+    case CssValueId::kAtan:
+      return FunctionSyntax(CssMathOperator::kAtan, 1, 1);
+    case CssValueId::kAtan2:
+      return FunctionSyntax(CssMathOperator::kAtan2, 2, 2);
+    default:
+      return std::nullopt;
+  }
+}
+
 // Blink's CSSMathExpressionNodeParser.
-// Upstream: third_party/blink/renderer/core/css/css_math_expression_node.cc
 class Parser {
+  STACK_ALLOCATED();
+
  public:
   struct State {
     int depth = 0;
+    bool allow_size_keyword = false;
     bool allow_clamp_none = false;
   };
 
-  // `name` is the function's name, which the stream is inside.
-  NodePtr ParseMathFunction(std::u16string_view name,
+  Parser(const CssParserContext& context,
+         CssParserLocalContext& local_context,
+         const CssMathOptions& options)
+      : context_(context), local_context_(local_context), options_(options) {}
+
+  // `function_id` is the function that the stream is inside.
+  NodePtr ParseMathFunction(CssValueId function_id,
                             CssTokenStream& stream,
                             State state) {
     state.allow_clamp_none = false;
-    size_t min_argument_count = 1;
-    size_t max_argument_count = std::numeric_limits<size_t>::max();
-    CssMathOperator op;
-    bool is_calc = false;
-    if (EqualsIgnoringAsciiCase(name, "calc") ||
-        EqualsIgnoringAsciiCase(name, "-webkit-calc")) {
-      max_argument_count = 1;
-      is_calc = true;
-      op = CssMathOperator::kAdd;
-    } else if (EqualsIgnoringAsciiCase(name, "min")) {
-      op = CssMathOperator::kMin;
-    } else if (EqualsIgnoringAsciiCase(name, "max")) {
-      op = CssMathOperator::kMax;
-    } else if (EqualsIgnoringAsciiCase(name, "clamp")) {
-      min_argument_count = 3;
-      max_argument_count = 3;
-      state.allow_clamp_none = true;
-      op = CssMathOperator::kClamp;
-    } else {
-      // Blink's other math functions are Known Gaps.
-      return nullptr;
-    }
-
-    Operands nodes;
-    while (!stream.AtEnd() && nodes.size() < max_argument_count) {
-      if (!nodes.empty()) {
-        if (stream.Peek().type != CssTokenType::kComma) {
+    switch (function_id) {
+      case CssValueId::kCalc:
+      case CssValueId::kWebkitCalc: {
+        Operands nodes = ParseArguments(stream, state, 1, 1);
+        if (nodes.empty() || IsCalcSize(*nodes.front())) {
           return nullptr;
         }
-        stream.ConsumeIncludingWhitespace();
+        return nodes.front();
+      }
+      case CssValueId::kAnchor:
+        return ParseAnchorQuery(CssAnchorQuery::Type::kAnchor, stream);
+      case CssValueId::kAnchorSize:
+        return ParseAnchorQuery(CssAnchorQuery::Type::kAnchorSize, stream);
+      case CssValueId::kProgress: {
+        if (!context_.features().IsEnabled(
+                bindings::RuntimeFeature::kCSSProgressNotation)) {
+          return nullptr;
+        }
+        Operands nodes = ParseArguments(stream, state, 3, 3);
+        return nodes.empty() ? nullptr
+                             : CreateProgressFunction(std::move(nodes));
+      }
+      case CssValueId::kCalcSize:
+        return ParseCalcSize(stream, state);
+      case CssValueId::kSiblingCount:
+      case CssValueId::kSiblingIndex:
+        return ParseSiblingFunction(function_id, stream);
+      case CssValueId::kRound:
+        return ParseRound(stream, state);
+      case CssValueId::kRandom:
+        return ParseRandom(stream, state);
+      case CssValueId::kClamp:
+        state.allow_clamp_none = true;
+        break;
+      default:
+        break;
+    }
+    const std::optional<FunctionSyntax> syntax = FunctionSyntaxOf(function_id);
+    if (!syntax) {
+      return nullptr;
+    }
+    Operands nodes = ParseArguments(stream, state, syntax->min_arguments,
+                                    syntax->max_arguments);
+    if (nodes.empty()) {
+      return nullptr;
+    }
+    switch (syntax->op) {
+      case CssMathOperator::kMin:
+      case CssMathOperator::kMax:
+      case CssMathOperator::kClamp:
+        return CreateComparisonFunction(std::move(nodes), syntax->op);
+      case CssMathOperator::kMod:
+      case CssMathOperator::kRem:
+        return CreateSteppedValueFunction(std::move(nodes), syntax->op);
+      case CssMathOperator::kAbs:
+      case CssMathOperator::kSign:
+        return CreateSignRelatedFunction(std::move(nodes), syntax->op);
+      case CssMathOperator::kHypot:
+      case CssMathOperator::kLog:
+      case CssMathOperator::kExp:
+      case CssMathOperator::kSqrt:
+      case CssMathOperator::kPow:
+        return CreateExponentialFunction(std::move(nodes), syntax->op);
+      default:
+        return CreateTrigonometricFunction(std::move(nodes), syntax->op);
+    }
+  }
+
+ private:
+  // The comma-separated expressions up to the function's end, or none if they
+  // are too few, too many or invalid.
+  Operands ParseArguments(CssTokenStream& stream,
+                          State state,
+                          size_t min_count,
+                          size_t max_count) {
+    Operands nodes;
+    while (!stream.AtEnd() && nodes.size() < max_count) {
+      if (!nodes.empty() &&
+          !css_parsing_utils::ConsumeCommaIncludingWhitespace(stream)) {
+        return {};
       }
       stream.ConsumeWhitespace();
       NodePtr node = ParseValueExpression(stream, state);
       if (!node) {
-        return nullptr;
+        return {};
       }
       nodes.push_back(std::move(node));
     }
-    if (!stream.AtEnd() || nodes.size() < min_argument_count) {
-      return nullptr;
+    if (!stream.AtEnd() || nodes.size() < min_count) {
+      return {};
     }
-    if (is_calc) {
-      return nodes.front();
-    }
-    return CreateComparisonFunction(std::move(nodes), op);
+    return nodes;
   }
 
- private:
+  NodePtr ParseAnchorQuery(CssAnchorQuery::Type type, CssTokenStream& stream) {
+    const bool is_anchor = type == CssAnchorQuery::Type::kAnchor;
+    if (options_.anchor_queries == CssAnchorQueryTypes::kNone ||
+        (is_anchor && options_.anchor_queries != CssAnchorQueryTypes::kAll)) {
+      return nullptr;
+    }
+    // Without a specifier, the query is for the default anchor. It can come
+    // before the side or size or after it.
+    scoped_refptr<const CssValue> anchor_specifier =
+        css_parsing_utils::ConsumeDashedIdent(stream, context_, local_context_);
+    stream.ConsumeWhitespace();
+    scoped_refptr<const CssValue> value;
+    if (is_anchor) {
+      value = css_parsing_utils::ConsumeIdent<
+          CssValueId::kInside, CssValueId::kOutside, CssValueId::kTop,
+          CssValueId::kLeft, CssValueId::kRight, CssValueId::kBottom,
+          CssValueId::kStart, CssValueId::kEnd, CssValueId::kSelfStart,
+          CssValueId::kSelfEnd, CssValueId::kCenter>(stream);
+      if (!value) {
+        value = css_parsing_utils::ConsumePercent(
+            stream, context_, local_context_, CssValueRange::kAll);
+      }
+      if (!value) {
+        return nullptr;
+      }
+    } else {
+      value = css_parsing_utils::ConsumeIdent<
+          CssValueId::kWidth, CssValueId::kHeight, CssValueId::kBlock,
+          CssValueId::kInline, CssValueId::kSelfBlock, CssValueId::kSelfInline>(
+          stream);
+    }
+    stream.ConsumeWhitespace();
+    if (!anchor_specifier) {
+      anchor_specifier = css_parsing_utils::ConsumeDashedIdent(stream, context_,
+                                                               local_context_);
+    }
+
+    const bool expect_comma = anchor_specifier || value;
+    scoped_refptr<const CssPrimitiveValue> fallback;
+    if (!expect_comma ||
+        css_parsing_utils::ConsumeCommaIncludingWhitespace(stream)) {
+      fallback = css_parsing_utils::ConsumeLengthOrPercent(
+          stream, context_, local_context_, CssValueRange::kAll,
+          css_parsing_utils::UnitlessQuirk::kForbid, options_.anchor_queries);
+      if (expect_comma && !fallback) {
+        return nullptr;
+      }
+    }
+    stream.ConsumeWhitespace();
+    if (!stream.AtEnd()) {
+      return nullptr;
+    }
+    auto query = base::MakeRefCounted<CssAnchorQuery>(
+        type, std::move(anchor_specifier), std::move(value),
+        std::move(fallback));
+    auto node = std::make_shared<Node>();
+    node->kind = Node::Kind::kAnchorQuery;
+    node->category = query->Category();
+    node->anchor_query = std::move(query);
+    return node;
+  }
+
+  // Whether `id` can be what calc-size() starts from.
+  bool IsCalcSizeBasis(CssValueId id) const {
+    const bool allows_content =
+        options_.calc_size == CssCalcSizeKeywords::kWithAutoAndContent;
+    switch (id) {
+      case CssValueId::kAny:
+        return true;
+      case CssValueId::kAuto:
+        return allows_content ||
+               options_.calc_size == CssCalcSizeKeywords::kWithAuto;
+      case CssValueId::kContent:
+        return allows_content;
+      case CssValueId::kMinContent:
+      case CssValueId::kMaxContent:
+      case CssValueId::kFitContent:
+      case CssValueId::kStretch:
+        return true;
+      default:
+        // flex-basis, which takes `content`, does not take the prefixed ones.
+        return !allows_content && css_parsing_utils::IsWidthOrHeightKeyword(id);
+    }
+  }
+
+  NodePtr ParseCalcSize(CssTokenStream& stream, State state) {
+    if (options_.calc_size == CssCalcSizeKeywords::kNoCalcSize) {
+      return nullptr;
+    }
+    stream.ConsumeWhitespace();
+    const CssValueId id = stream.Peek().Id();
+    NodePtr basis;
+    if (IsCalcSizeBasis(id)) {
+      stream.ConsumeIncludingWhitespace();
+      basis = CreateKeyword(id, Node::KeywordContext::kCalcSize);
+    } else {
+      basis = ParseValueExpression(stream, state);
+    }
+    if (!basis || !css_parsing_utils::ConsumeCommaIncludingWhitespace(stream)) {
+      return nullptr;
+    }
+    state.allow_size_keyword = id != CssValueId::kAny;
+    NodePtr calculation = ParseValueExpression(stream, state);
+    if (!calculation) {
+      return nullptr;
+    }
+    return CreateCalcSizeOperation(std::move(basis), std::move(calculation));
+  }
+
+  NodePtr ParseSiblingFunction(CssValueId function_id, CssTokenStream& stream) {
+    if (!context_.InElementContext() || !stream.AtEnd()) {
+      return nullptr;
+    }
+    auto node = std::make_shared<Node>();
+    node->kind = Node::Kind::kSiblingFunction;
+    node->keyword = function_id;
+    return node;
+  }
+
+  NodePtr ParseRound(CssTokenStream& stream, State state) {
+    CssMathOperator op = CssMathOperator::kRoundNearest;
+    bool has_strategy = true;
+    switch (stream.Peek().Id()) {
+      case CssValueId::kNearest:
+        break;
+      case CssValueId::kUp:
+        op = CssMathOperator::kRoundUp;
+        break;
+      case CssValueId::kDown:
+        op = CssMathOperator::kRoundDown;
+        break;
+      case CssValueId::kToZero:
+        op = CssMathOperator::kRoundToZero;
+        break;
+      default:
+        has_strategy = false;
+        break;
+    }
+    if (has_strategy) {
+      stream.ConsumeIncludingWhitespace();
+      if (!css_parsing_utils::ConsumeCommaIncludingWhitespace(stream)) {
+        return nullptr;
+      }
+    }
+    Operands nodes = ParseArguments(stream, state, 1, 2);
+    if (nodes.empty()) {
+      return nullptr;
+    }
+    if (nodes.size() == 1) {
+      // Only a number has a step to go by, which is 1.
+      if (nodes.front()->category != CssCalcCategory::kNumber) {
+        return nullptr;
+      }
+      nodes.push_back(CreateLiteral(1, CssUnit::kNumber));
+    }
+    return CreateSteppedValueFunction(std::move(nodes), op);
+  }
+
+  NodePtr ParseRandom(CssTokenStream& stream, State state) {
+    if (!context_.features().IsEnabled(
+            bindings::RuntimeFeature::kCSSRandomFunction)) {
+      return nullptr;
+    }
+    scoped_refptr<const CssRandomKey> key =
+        CssRandomKey::Consume(stream, context_, local_context_);
+    if (!key) {
+      key = CssRandomKey::Auto(local_context_);
+    } else if (!css_parsing_utils::ConsumeCommaIncludingWhitespace(stream)) {
+      return nullptr;
+    }
+    Operands nodes = ParseArguments(stream, state, 2, 3);
+    if (nodes.empty() || !context_.InElementContext()) {
+      return nullptr;
+    }
+    local_context_.IncrementRandomValueCount();
+    return CreateRandomFunction(std::move(key), std::move(nodes));
+  }
+
   NodePtr ParseValue(CssTokenStream& stream,
                      State state,
                      bool& whitespace_after_token) {
     const CssToken token = stream.Consume();
     whitespace_after_token = stream.Peek().type == CssTokenType::kWhitespace;
     stream.ConsumeWhitespace();
-    if (token.type == CssTokenType::kIdent) {
-      if (EqualsIgnoringAsciiCase(token.value, "infinity")) {
+    const CssValueId id = token.Id();
+    switch (id) {
+      case CssValueId::kInfinity:
         return CreateLiteral(std::numeric_limits<double>::infinity(),
                              CssUnit::kNumber);
-      }
-      if (EqualsIgnoringAsciiCase(token.value, "-infinity")) {
+      case CssValueId::kNegativeInfinity:
         return CreateLiteral(-std::numeric_limits<double>::infinity(),
                              CssUnit::kNumber);
-      }
-      if (EqualsIgnoringAsciiCase(token.value, "nan")) {
+      case CssValueId::kNan:
         return CreateLiteral(std::numeric_limits<double>::quiet_NaN(),
                              CssUnit::kNumber);
-      }
-      if (EqualsIgnoringAsciiCase(token.value, "pi")) {
+      case CssValueId::kPi:
         return CreateLiteral(std::numbers::pi, CssUnit::kNumber);
-      }
-      if (EqualsIgnoringAsciiCase(token.value, "e")) {
+      case CssValueId::kE:
         return CreateLiteral(std::numbers::e, CssUnit::kNumber);
-      }
-      if (state.allow_clamp_none &&
-          EqualsIgnoringAsciiCase(token.value, "none")) {
-        return CreateNone();
-      }
-      return nullptr;
+      case CssValueId::kSize:
+        if (state.allow_size_keyword) {
+          return CreateKeyword(id, Node::KeywordContext::kCalcSize);
+        }
+        break;
+      case CssValueId::kNone:
+        if (state.allow_clamp_none) {
+          return CreateKeyword(id, Node::KeywordContext::kClamp);
+        }
+        break;
+      default:
+        break;
     }
-    // Percentages are not allowed where a media query takes a math
-    // function, as Blink's parsing flags have it there.
     if (token.type != CssTokenType::kNumber &&
-        token.type != CssTokenType::kDimension) {
+        token.type != CssTokenType::kDimension &&
+        !(token.type == CssTokenType::kPercentage && options_.allow_percent)) {
+      // A channel of a relative color, such as the r of
+      // color(from red srgb calc(r * 2) 0 0).
+      if (options_.color_channels) {
+        if (const auto it = options_.color_channels->find(id);
+            it != options_.color_channels->end()) {
+          return it->second
+                     ? CreateLiteral(*it->second, CssUnit::kNumber)
+                     : CreateKeyword(id, Node::KeywordContext::kColorChannel);
+        }
+      }
       return nullptr;
     }
     if (CssCalcCategoryOf(token.unit) == CssCalcCategory::kOther) {
@@ -793,29 +1646,24 @@ class Parser {
     }
     const CssToken& next = stream.Peek();
     if (next.type == CssTokenType::kLeftParenthesis ||
-        (next.type == CssTokenType::kFunction &&
-         EqualsIgnoringAsciiCase(next.value, "calc"))) {
+        next.type == CssTokenType::kFunction) {
+      // The guard moves the stream on, and with it what `next` refers to.
+      const bool is_function = next.type == CssTokenType::kFunction;
+      const CssValueId function_id = next.FunctionId();
       NodePtr result;
       {
         CssTokenStream::BlockGuard guard(stream);
         stream.ConsumeWhitespace();
-        result = ParseValueExpression(stream, state);
-        if (!result || !stream.AtEnd() || IsNone(*result)) {
-          return nullptr;
+        if (is_function && function_id != CssValueId::kCalc) {
+          result = ParseMathFunction(function_id, stream, state);
+        } else {
+          result = ParseValueExpression(stream, state);
+          // clamp() takes none by itself, not in parentheses.
+          if (!result || !stream.AtEnd() || IsNone(*result)) {
+            return nullptr;
+          }
+          result->is_nested_calc = true;
         }
-        result->is_nested_calc = true;
-      }
-      whitespace_after_token = stream.Peek().type == CssTokenType::kWhitespace;
-      stream.ConsumeWhitespace();
-      return result;
-    }
-    if (next.type == CssTokenType::kFunction) {
-      const std::u16string name = next.value;
-      NodePtr result;
-      {
-        CssTokenStream::BlockGuard guard(stream);
-        stream.ConsumeWhitespace();
-        result = ParseMathFunction(name, stream, state);
       }
       whitespace_after_token = stream.Peek().type == CssTokenType::kWhitespace;
       stream.ConsumeWhitespace();
@@ -861,7 +1709,8 @@ class Parser {
         result_depth = state.depth + 1;
       }
     }
-    if (IsMultiplyOrDivide(*result)) {
+    if (IsMultiplyOrDivide(*result) &&
+        !result->has_nested_intermediate_result) {
       result = MaybeSimplifySumOrProductNode(result);
     }
     return result;
@@ -911,7 +1760,7 @@ class Parser {
         result_depth = state.depth + 1;
       }
     }
-    if (IsAddOrSubtract(*result)) {
+    if (IsAddOrSubtract(*result) && !result->has_nested_intermediate_result) {
       result = MaybeSimplifySumOrProductNode(result);
     }
     return result;
@@ -923,6 +1772,10 @@ class Parser {
     }
     return ParseAdditiveValueExpression(stream, state);
   }
+
+  const CssParserContext& context_;
+  CssParserLocalContext& local_context_;
+  const CssMathOptions& options_;
 };
 
 std::u16string NodeCssText(const Node& node);
@@ -937,7 +1790,7 @@ std::vector<NodeWithOperator> CollectSumOrProductInOrder(const NodePtr& root) {
                              : CssMathOperator::kMultiply,
       [&](const NodePtr& node, CssMathOperator op) {
         if (IsNumericLiteral(*node)) {
-          numeric_children[node->unit].push_back({op, node});
+          numeric_children[UnitForSimplification(*node)].push_back({op, node});
           return;
         }
         complex_children.push_back({op, node});
@@ -982,10 +1835,58 @@ std::u16string_view OperatorName(CssMathOperator op) {
       return u"max";
     case CssMathOperator::kClamp:
       return u"clamp";
+    case CssMathOperator::kRoundNearest:
+    case CssMathOperator::kRoundUp:
+    case CssMathOperator::kRoundDown:
+    case CssMathOperator::kRoundToZero:
+      return u"round";
+    case CssMathOperator::kMod:
+      return u"mod";
+    case CssMathOperator::kRem:
+      return u"rem";
+    case CssMathOperator::kHypot:
+      return u"hypot";
+    case CssMathOperator::kAbs:
+      return u"abs";
+    case CssMathOperator::kSign:
+      return u"sign";
+    case CssMathOperator::kLog:
+      return u"log";
+    case CssMathOperator::kExp:
+      return u"exp";
+    case CssMathOperator::kSqrt:
+      return u"sqrt";
+    case CssMathOperator::kProgress:
+      return u"progress";
+    case CssMathOperator::kCalcSize:
+      return u"calc-size";
+    case CssMathOperator::kPow:
+      return u"pow";
+    case CssMathOperator::kSin:
+      return u"sin";
+    case CssMathOperator::kCos:
+      return u"cos";
+    case CssMathOperator::kTan:
+      return u"tan";
+    case CssMathOperator::kAsin:
+      return u"asin";
+    case CssMathOperator::kAcos:
+      return u"acos";
+    case CssMathOperator::kAtan:
+      return u"atan";
+    case CssMathOperator::kAtan2:
+      return u"atan2";
     case CssMathOperator::kInvert:
-      return u"";
+      NOTREACHED();
   }
-  return u"";
+}
+
+// Whether round() needs its step written, which is 1 for a number without.
+bool HasRoundingStep(const Operands& operands) {
+  return operands[0]->category != CssCalcCategory::kNumber ||
+         !IsNumericLiteral(*operands[1]) ||
+         operands[1]->category != CssCalcCategory::kNumber ||
+         operands[1]->value != 1;
 }
 
 // "If a result of this serialization starts with a "(" (open parenthesis)
@@ -1003,10 +1904,25 @@ void SerializeTopLevelNode(const Node& node, std::u16string& result) {
 // As Blink's CSSMathExpressionOperation::CustomCSSText().
 std::u16string NodeCssText(const Node& node) {
   switch (node.kind) {
-    case Node::Kind::kNone:
-      return u"none";
     case Node::Kind::kLiteral:
       return NumericLiteralCssText(node.value, node.unit);
+    case Node::Kind::kKeyword:
+      return base::ASCIIToUTF16(CssValueName(node.keyword));
+    case Node::Kind::kAnchorQuery:
+      return node.anchor_query->CssText();
+    case Node::Kind::kSiblingFunction:
+      return node.keyword == CssValueId::kSiblingIndex ? u"sibling-index()"
+                                                       : u"sibling-count()";
+    case Node::Kind::kRandom: {
+      // Its operands keep their parentheses, as Blink has it.
+      std::u16string result = u"random(" + node.random_key->CssText();
+      for (const NodePtr& operand : node.operands) {
+        result += u", ";
+        result += NodeCssText(*operand);
+      }
+      result += u')';
+      return result;
+    }
     case Node::Kind::kOperation:
       break;
   }
@@ -1045,30 +1961,74 @@ std::u16string NodeCssText(const Node& node) {
       result += u')';
       return result;
     }
-    case CssMathOperator::kMin:
-    case CssMathOperator::kMax:
-    case CssMathOperator::kClamp: {
-      std::u16string result(OperatorName(node.op));
-      result += u'(';
-      SerializeTopLevelNode(*node.operands.front(), result);
-      for (size_t i = 1; i < node.operands.size(); ++i) {
-        result += u", ";
-        SerializeTopLevelNode(*node.operands[i], result);
-      }
-      result += u')';
-      return result;
-    }
     case CssMathOperator::kInvert:
       return u"(1 / " + NodeCssText(*node.operands.front()) + u")";
     case CssMathOperator::kDivide:
+      NOTREACHED();
+    default:
       break;
   }
-  return u"";
+  std::u16string result(OperatorName(node.op));
+  result += u'(';
+  size_t operand_count = node.operands.size();
+  switch (node.op) {
+    case CssMathOperator::kRoundUp:
+      result += u"up, ";
+      break;
+    case CssMathOperator::kRoundDown:
+      result += u"down, ";
+      break;
+    case CssMathOperator::kRoundToZero:
+      result += u"to-zero, ";
+      break;
+    default:
+      break;
+  }
+  if (OperatorName(node.op) == u"round" && !HasRoundingStep(node.operands)) {
+    operand_count = 1;
+  }
+  SerializeTopLevelNode(*node.operands.front(), result);
+  for (size_t i = 1; i < operand_count; ++i) {
+    result += u", ";
+    SerializeTopLevelNode(*node.operands[i], result);
+  }
+  result += u')';
+  return result;
+}
+
+// Whether the node gives the same value for each element, as Blink's
+// IsComputationallyIndependent().
+bool IsComputationallyIndependentNode(const Node& node) {
+  switch (node.kind) {
+    case Node::Kind::kLiteral:
+      return IsComputationallyIndependentUnit(node.unit);
+    case Node::Kind::kKeyword:
+      return true;
+    case Node::Kind::kAnchorQuery:
+    case Node::Kind::kSiblingFunction:
+      return false;
+    case Node::Kind::kRandom:
+      if (!node.random_key->fixed()) {
+        return false;
+      }
+      break;
+    case Node::Kind::kOperation:
+      break;
+  }
+  return std::ranges::all_of(node.operands, [](const NodePtr& operand) {
+    return IsComputationallyIndependentNode(*operand);
+  });
+}
+
+bool AnyNode(const Node& node, bool (*predicate)(const Node&)) {
+  return predicate(node) ||
+         std::ranges::any_of(node.operands, [&](const NodePtr& operand) {
+           return AnyNode(*operand, predicate);
+         });
 }
 
 }  // namespace
 
-// Upstream: third_party/blink/renderer/core/css/css_to_length_conversion_data.cc
 double CssLengthResolver::ComputedPixels(double value, CssUnit unit) const {
   switch (unit) {
     case CssUnit::kEms:
@@ -1135,54 +2095,48 @@ double CssLengthResolver::ComputedPixels(double value, CssUnit unit) const {
   }
 }
 
-// As Blink's UnitCategory().
-CssCalcCategory CssCalcCategoryOf(CssUnit unit) {
-  if (IsLengthUnit(unit)) {
-    return unit == CssUnit::kQuirkyEms ? CssCalcCategory::kOther
-                                       : CssCalcCategory::kLength;
-  }
-  switch (CssUnitCategoryOf(unit)) {
-    case CssUnitCategory::kNumber:
-      return CssCalcCategory::kNumber;
-    case CssUnitCategory::kAngle:
-      return CssCalcCategory::kAngle;
-    case CssUnitCategory::kTime:
-      return CssCalcCategory::kTime;
-    case CssUnitCategory::kFrequency:
-      return CssCalcCategory::kFrequency;
-    case CssUnitCategory::kResolution:
-      return CssCalcCategory::kResolution;
-    default:
-      return CssCalcCategory::kOther;
-  }
-}
-
 CssMathNode::CssMathNode() = default;
 CssMathNode::CssMathNode(const CssMathNode&) = default;
 CssMathNode& CssMathNode::operator=(const CssMathNode&) = default;
 CssMathNode::~CssMathNode() = default;
 
 // As Blink's MathFunctionParser.
-std::optional<CssMathFunction> CssMathFunction::Consume(CssTokenStream& stream,
-                                                        CssValueRange range) {
-  const CssToken& token = stream.Peek();
-  if (token.type != CssTokenType::kFunction) {
+std::optional<CssMathFunction> CssMathFunction::Consume(
+    CssTokenStream& stream,
+    const CssParserContext& context,
+    CssParserLocalContext& local_context,
+    CssValueRange range,
+    const CssMathOptions& options) {
+  const CssValueId function_id = stream.Peek().FunctionId();
+  if (function_id == CssValueId::kInvalid) {
     return std::nullopt;
   }
-  const CssTokenStream::State savepoint = stream.Save();
-  const std::u16string name = token.value;
   NodePtr root;
   {
-    CssTokenStream::BlockGuard guard(stream);
+    // Going back at once, and not past the block first, keeps a nested
+    // color-mix() that does not parse from being read again at each level.
+    CssTokenStream::RestoringBlockGuard guard(stream);
     stream.ConsumeWhitespace();
-    root = Parser().ParseMathFunction(name, stream, Parser::State());
-  }
-  if (!root || root->kind == Node::Kind::kNone) {
-    stream.Restore(savepoint);
-    return std::nullopt;
+    root = Parser(context, local_context, options)
+               .ParseMathFunction(function_id, stream, Parser::State());
+    if (!root) {
+      return std::nullopt;
+    }
+    // Blink passes over what calc-size() leaves, as in
+    // calc-size(auto, size, 3).
+    stream.SkipUntilPeekedTypeIs<>();
+    CHECK(guard.Release());
   }
   stream.ConsumeWhitespace();
   return CssMathFunction(std::move(root), range);
+}
+
+// static
+std::optional<CssMathFunction> CssMathFunction::Consume(CssTokenStream& stream,
+                                                        CssValueRange range) {
+  CssParserLocalContext local_context =
+      CssParserLocalContext::WithoutProperty();
+  return Consume(stream, *DefaultCssParserContext(), local_context, range);
 }
 
 CssMathFunction::CssMathFunction(std::shared_ptr<const CssMathNode> root,
@@ -1200,7 +2154,7 @@ bool CssMathFunction::operator==(const CssMathFunction& other) const {
 // As Blink's CSSMathFunctionValue::CustomCSSText().
 std::u16string CssMathFunction::CssText() const {
   const std::u16string text = NodeCssText(*root_);
-  if (IsComparison(*root_)) {
+  if (IsMathFunction(*root_)) {
     return text;
   }
   if (text.starts_with(u'(')) {
@@ -1209,7 +2163,49 @@ std::u16string CssMathFunction::CssText() const {
   return u"calc(" + text + u")";
 }
 
+bool CssMathFunction::HasPercentage() const {
+  return mitto::HasPercentage(*root_);
+}
+
+bool CssMathFunction::InvolvesLayout() const {
+  return mitto::InvolvesLayout(*root_);
+}
+
+bool CssMathFunction::IsComputationallyIndependent() const {
+  return IsComputationallyIndependentNode(*root_);
+}
+
+bool CssMathFunction::IsElementDependent() const {
+  return AnyNode(*root_, [](const Node& node) {
+    return node.kind == Node::Kind::kSiblingFunction ||
+           node.kind == Node::Kind::kRandom;
+  });
+}
+
+bool CssMathFunction::HasSiblingFunctions() const {
+  return AnyNode(*root_, [](const Node& node) {
+    if (node.kind != Node::Kind::kRandom) {
+      return node.kind == Node::Kind::kSiblingFunction;
+    }
+    // The number that `fixed` gives is none of the node's operands.
+    const auto* const fixed =
+        DynamicTo<CssMathFunctionValue>(node.random_key->fixed());
+    return fixed && fixed->function().HasSiblingFunctions();
+  });
+}
+
+bool CssMathFunction::HasRandomFunctions() const {
+  return AnyNode(*root_, [](const Node& node) {
+    return node.kind == Node::Kind::kRandom;
+  });
+}
+
 std::optional<double> CssMathFunction::GetValueIfKnown() const {
+  // Blink never takes a random() for known by itself, only within a sum or
+  // another function.
+  if (root_->kind == Node::Kind::kRandom) {
+    return std::nullopt;
+  }
   const std::optional<double> value = ValueInCanonicalUnit(*root_, nullptr);
   if (!value) {
     return std::nullopt;

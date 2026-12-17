@@ -67,6 +67,7 @@
 
 #include <algorithm>
 #include <array>
+#include <utility>
 
 #include "base/check.h"
 #include "base/strings/string_util.h"
@@ -146,9 +147,11 @@ std::string FoldFamily(std::u16string_view family) {
 }  // namespace
 
 FontCache::FontCache(const FontTable& table,
-                     const std::vector<std::string>& accept_languages)
+                     const std::vector<std::string>& accept_languages,
+                     scoped_refptr<FontCopies> copies)
     : table_(table),
       accept_languages_(accept_languages),
+      copies_(std::move(copies)),
       fonts_(kMaxFonts),
       faces_(kMaxFaces) {}
 
@@ -342,7 +345,7 @@ scoped_refptr<const FontFace> FontCache::GetFace(uint32_t face) const {
   if (const auto found = faces_.Get(face); found != faces_.end()) {
     return found->second;
   }
-  auto made = base::MakeRefCounted<FontFace>(*table_, face);
+  auto made = base::MakeRefCounted<FontFace>(*table_, face, copies_);
   faces_.Put(face, made);
   return made;
 }

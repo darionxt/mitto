@@ -31,7 +31,8 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
 // What a page's language says about its fonts: the script whose font settings
-// it takes, and which of the four kinds of Han fonts its ideographs take.
+// it takes, which of the four kinds of Han fonts its ideographs take, and whose
+// rules of a font shape its text.
 //
 // Upstream: third_party/blink/renderer/platform/text/layout_locale.h
 // Upstream: third_party/blink/renderer/platform/text/locale_to_script_mapping.h
@@ -39,11 +40,16 @@
 #ifndef MITTO_FONTS_LAYOUT_LOCALE_H_
 #define MITTO_FONTS_LAYOUT_LOCALE_H_
 
+// clang-format off
+#include <hb.h>
+// clang-format on
+
 #include <optional>
 #include <string>
 #include <string_view>
 
 #include "base/containers/span.h"
+#include "base/memory/raw_ptr.h"
 #include "third_party/icu/source/common/unicode/uscript.h"
 
 namespace mitto::fonts {
@@ -52,6 +58,14 @@ class LayoutLocale {
  public:
   // `locale` is a language tag, as `lang` and Accept-Language give it.
   explicit LayoutLocale(std::string_view locale);
+
+  // That of text without a language: the one of Chrome itself, which is English
+  // for every Persona.
+  static const LayoutLocale& GetDefault();
+
+  // The language whose rules HarfBuzz takes from a font, or null for none.
+  // HarfBuzz keeps it for good.
+  hb_language_t HarfBuzzLanguage() const { return harfbuzz_language_; }
 
   // The script for the font settings, USCRIPT_COMMON for a language that Blink
   // does not know.
@@ -63,6 +77,7 @@ class LayoutLocale {
   bool HasScriptForHan() const { return script_for_han_.has_value(); }
 
  private:
+  raw_ptr<const hb_language_impl_t> harfbuzz_language_;
   UScriptCode script_for_font_;
   std::optional<UScriptCode> script_for_han_;
 };
