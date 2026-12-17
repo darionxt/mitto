@@ -251,6 +251,7 @@ class CssMathFunction {
   // The value in its category's canonical unit, if it needs nothing to
   // resolve relative lengths against.
   std::optional<double> GetValueIfKnown() const;
+  // Before layout, when a percentage next to a length counts as a number.
   double ComputeValueInCanonicalUnit(const CssLengthResolver& resolver) const;
 
  private:

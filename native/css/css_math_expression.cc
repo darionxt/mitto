@@ -429,11 +429,22 @@ bool TakesAngle(CssMathOperator op) {
          op == CssMathOperator::kTan;
 }
 
+// What a percentage of a length or an angle counts as before layout.
+enum class MixedPercentages {
+  // Nothing has a value that mixes one with lengths, as in Blink's
+  // ComputeValueInCanonicalUnit().
+  kNeedLayout,
+  // 10% + 10px are 20, as in Blink's ComputeDouble(), which a percentage or a
+  // number gets to see through a function such as sign().
+  kAsNumbers,
+};
+
 // The value of a node in its canonical unit, or nullopt if it needs an
-// element, layout, or a resolver that is not there. As Blink's
-// ComputeValueInCanonicalUnit().
-std::optional<double> ValueInCanonicalUnit(const Node& node,
-                                           const CssLengthResolver* resolver) {
+// element, layout, or a resolver that is not there.
+std::optional<double> ValueInCanonicalUnit(
+    const Node& node,
+    const CssLengthResolver* resolver,
+    MixedPercentages percentages = MixedPercentages::kNeedLayout) {
   switch (node.kind) {
     case Node::Kind::kKeyword:
       return std::nullopt;
@@ -466,7 +477,8 @@ std::optional<double> ValueInCanonicalUnit(const Node& node,
     case Node::Kind::kRandom:
       break;
   }
-  if (node.category != CssCalcCategory::kIntermediate &&
+  if (percentages == MixedPercentages::kNeedLayout &&
+      node.category != CssCalcCategory::kIntermediate &&
       !HasCanonicalUnit(node.category)) {
     return std::nullopt;
   }
@@ -474,7 +486,7 @@ std::optional<double> ValueInCanonicalUnit(const Node& node,
   values.reserve(node.operands.size());
   for (const NodePtr& operand : node.operands) {
     const std::optional<double> value =
-        ValueInCanonicalUnit(*operand, resolver);
+        ValueInCanonicalUnit(*operand, resolver, percentages);
     if (!value) {
       return std::nullopt;
     }
@@ -2160,7 +2172,8 @@ std::optional<double> CssMathFunction::GetValueIfKnown() const {
 double CssMathFunction::ComputeValueInCanonicalUnit(
     const CssLengthResolver& resolver) const {
   return ClampToPermittedRange(
-      ValueInCanonicalUnit(*root_, &resolver).value_or(0));
+      ValueInCanonicalUnit(*root_, &resolver, MixedPercentages::kAsNumbers)
+          .value_or(0));
 }
 
 // As Blink's CSSMathFunctionValue::ClampToPermittedRange().
