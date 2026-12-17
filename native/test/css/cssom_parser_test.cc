@@ -1,0 +1,135 @@
+// Tests of what the CSSOM parses, with what Chrome 157 gives for the same text
+// in insertRule(), selectorText, keyText and appendRule().
+
+#include "mitto/css/cssom_parser.h"
+
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "mitto/css/css_namespaces.h"
+#include "mitto/test/css/css_test_helpers.h"
+#include "mitto/test/css/style_sheet_text.h"
+#include "mitto/test/unit_test.h"
+
+namespace mitto {
+
+namespace {
+
+std::u16string TextOrNone(const scoped_refptr<const StyleRuleBase>& rule) {
+  return rule ? StyleRuleText(*rule) : u"(none)";
+}
+
+CssNestingContext NestedIn(std::u16string_view selectors) {
+  return CssNestingContext(
+      CssNestingType::kNesting,
+      ParseCssRuleSelectors(selectors, *MakeTestParserContext(),
+                            /*namespaces=*/nullptr, CssNestingContext()));
+}
+
+std::u16string ParseRuleText(std::u16string_view text,
+                             const CssNestingContext& nesting = {}) {
+  return TextOrNone(ParseCssRule(text, MakeTestParserContext(),
+                                 /*namespaces=*/nullptr, nesting));
+}
+
+TEST(CssomParserTest, OneRule) {
+  EXPECT_EQ(u"a { float: left; }", ParseRuleText(u" a { float: left } "));
+  EXPECT_EQ(u"@media print { a { } }",
+            ParseRuleText(u"@media print { a { } }"));
+  EXPECT_EQ(u"a { }", ParseRuleText(u"a {"));
+  EXPECT_EQ(u"(none)", ParseRuleText(u""));
+  EXPECT_EQ(u"(none)", ParseRuleText(u"  "));
+  EXPECT_EQ(u"(none)", ParseRuleText(u"a { } b { }"));
+  EXPECT_EQ(u"(none)", ParseRuleText(u"a { };"));
+  EXPECT_EQ(u"(none)", ParseRuleText(u"a"));
+  EXPECT_EQ(u"(none)", ParseRuleText(u"a:nope { }"));
+  EXPECT_EQ(u"(none)", ParseRuleText(u"float: left"));
+  EXPECT_EQ(u"(none)", ParseRuleText(u"@charset \"utf-8\";"));
+  EXPECT_EQ(u"(none)", ParseRuleText(u"@top-left { }"));
+  EXPECT_EQ(u"(none)", ParseRuleText(u"@nope { }"));
+  EXPECT_EQ(u"(none)", ParseRuleText(u"<!-- a { } -->"));
+}
+
+TEST(CssomParserTest, NestedRule) {
+  const CssNestingContext nesting = NestedIn(u"a");
+  EXPECT_EQ(u"& b { }", ParseRuleText(u"b { }", nesting));
+  EXPECT_EQ(u"& > b { }", ParseRuleText(u"> b { }", nesting));
+  EXPECT_EQ(u"@media print { { float: left; } }",
+            ParseRuleText(u"@media print { float: left }", nesting));
+  // What nests in no rule parses all the same, and is for the caller to refuse.
+  EXPECT_EQ(u"@page { }", ParseRuleText(u"@page { }", nesting));
+}
+
+TEST(CssomParserTest, DeclarationsWhereRulesNest) {
+  const CssNestingContext nesting = NestedIn(u"a");
+  EXPECT_EQ(u"{ float: left; }", ParseRuleText(u"float: left", nesting));
+  EXPECT_EQ(u"{ float: left; clear: both; }",
+            ParseRuleText(u" float: left; nope: x; clear: both; ", nesting));
+  EXPECT_EQ(u"(none)", ParseRuleText(u"", nesting));
+  EXPECT_EQ(u"(none)", ParseRuleText(u"nope: x", nesting));
+  // Declarations and a rule are two rules.
+  EXPECT_EQ(u"(none)", ParseRuleText(u"float: left; b { }", nesting));
+}
+
+TEST(CssomParserTest, Namespaces) {
+  CssNamespaces namespaces;
+  namespaces.Add(u"x", u"urn:x");
+  EXPECT_EQ(u"x|a { }",
+            TextOrNone(ParseCssRule(u"x|a { }", MakeTestParserContext(),
+                                    &namespaces, CssNestingContext())));
+  EXPECT_EQ(u"(none)", ParseRuleText(u"x|a { }"));
+}
+
+TEST(CssomParserTest, PageMarginRule) {
+  const auto parse = [](std::u16string_view text) {
+    return TextOrNone(ParseCssPageMarginRule(text, MakeTestParserContext()));
+  };
+  EXPECT_EQ(u"@top-left { }", parse(u"@top-left { }"));
+  EXPECT_EQ(u"(none)", parse(u"a { }"));
+  EXPECT_EQ(u"(none)", parse(u"@media print { }"));
+}
+
+TEST(CssomParserTest, KeyframeRule) {
+  const auto keys = [](std::u16string_view text) -> size_t {
+    const scoped_refptr<const StyleRuleKeyframe> rule =
+        ParseCssKeyframeRule(text, MakeTestParserContext());
+    return rule ? rule->Keys().size() : 0;
+  };
+  EXPECT_EQ(1u, keys(u"from { float: left }"));
+  EXPECT_EQ(3u, keys(u"0%, 50%, to { }"));
+  EXPECT_EQ(0u, keys(u"101% { }"));
+  EXPECT_EQ(0u, keys(u"from { } to { }"));
+  EXPECT_EQ(0u, keys(u"@media print { }"));
+}
+
+TEST(CssomParserTest, KeyframeKeyList) {
+  const auto parse = [](std::u16string_view text) {
+    return ParseCssKeyframeKeyList(text, MakeTestParserContext());
+  };
+  const std::vector<CssKeyframeOffset> expected = {{.fraction = 0},
+                                                   {.fraction = 0.5}};
+  EXPECT_TRUE(parse(u" from , 50% ") == expected);
+  EXPECT_TRUE(parse(u"").empty());
+  EXPECT_TRUE(parse(u"50").empty());
+  EXPECT_TRUE(parse(u"50% 60%").empty());
+  EXPECT_TRUE(parse(u"50%,").empty());
+}
+
+TEST(CssomParserTest, PageSelector) {
+  const std::optional<CssPageSelector> named = ParseCssPageSelector(u"a:FIRST");
+  ASSERT_TRUE(named.has_value());
+  EXPECT_EQ(u"a", named->page_type.value_or(u""));
+  EXPECT_EQ(CssPseudoType::kFirstPage, named->pseudo_type);
+  const std::optional<CssPageSelector> any = ParseCssPageSelector(u" ");
+  ASSERT_TRUE(any.has_value());
+  EXPECT_FALSE(any->page_type.has_value());
+  EXPECT_FALSE(ParseCssPageSelector(u"a b").has_value());
+  EXPECT_FALSE(ParseCssPageSelector(u":nope").has_value());
+  EXPECT_FALSE(ParseCssPageSelector(u"a, b").has_value());
+}
+
+}  // namespace
+
+}  // namespace mitto

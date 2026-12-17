@@ -85,6 +85,7 @@ class IdTargetObserver;
 class IdTargetObserverRegistry;
 class Selection;
 class SlotNameMap;
+class StyleSheetList;
 struct HtmlSettingOptions;
 class TrustedHTMLParserOptions;
 class WritableStream;
@@ -190,6 +191,10 @@ class ShadowRoot final : public DocumentFragment {
   // document's selection in this shadow tree, while the document's window's
   // frame shows it, and null otherwise, as Blink's TreeScope::GetSelection().
   Selection* GetSelection();
+  // DocumentOrShadowRoot's styleSheets.
+  StyleSheetList* StyleSheets();
+  // The same, or null until something has asked for it.
+  StyleSheetList* ExistingStyleSheets() const { return style_sheets_.Get(); }
   // The registry of its custom elements: the one it was given, its document's
   // window's, or null while it waits for a scoped one, as Blink's
   // TreeScope::customElementRegistry().
@@ -294,6 +299,7 @@ class ShadowRoot final : public DocumentFragment {
   cppgc::Member<SlotNameMap> slot_name_map_;
   cppgc::Member<FirstSlotCache> first_slot_cache_;
   cppgc::Member<Selection> selection_;
+  cppgc::Member<StyleSheetList> style_sheets_;
   // Those of AddDetachedAttr(), untraced, so held weakly.
   absl::flat_hash_set<Attr*> detached_attrs_;
 };
