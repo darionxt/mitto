@@ -36,6 +36,7 @@
 #include <string_view>
 
 #include "base/memory/scoped_refptr.h"
+#include "base/memory/stack_allocated.h"
 #include "mitto/css/media_query.h"
 #include "mitto/css/style_rule.h"
 #include "mitto/dom/css_rule_list.h"
@@ -100,6 +101,22 @@ class CSSStyleSheet final : public StyleSheet,
                   std::optional<uint32_t> index,
                   bindings::ExceptionState& exception_state);
   void RemoveRule(uint32_t index, bindings::ExceptionState& exception_state);
+
+  // While a rule of `sheet` changes, or a rule that is in none. As in Blink, a
+  // setter that opens one before it reads its text makes a change of text that
+  // does not parse, too.
+  class RuleMutationScope {
+    STACK_ALLOCATED();
+
+   public:
+    explicit RuleMutationScope(CSSStyleSheet* sheet);
+    RuleMutationScope(const RuleMutationScope&) = delete;
+    RuleMutationScope& operator=(const RuleMutationScope&) = delete;
+    ~RuleMutationScope();
+
+   private:
+    CSSStyleSheet* const sheet_;
+  };
 
   StyleSheetContents& Contents() const { return *contents_; }
   // The title of the element that owns it.

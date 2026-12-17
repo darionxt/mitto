@@ -43,6 +43,7 @@
 #include "mitto/css/css_value_id.h"
 #include "mitto/css/cssom_parser.h"
 #include "mitto/css/style_rule_changes.h"
+#include "mitto/dom/css_style_sheet.h"
 
 namespace mitto {
 
@@ -70,6 +71,7 @@ std::u16string CSSKeyframeRule::KeyText() const {
 
 void CSSKeyframeRule::SetKeyText(const std::u16string& text,
                                  bindings::ExceptionState& exception_state) {
+  const CSSStyleSheet::RuleMutationScope scope(ParentStyleSheet());
   std::vector<CssKeyframeOffset> keys =
       ParseCssKeyframeKeyList(text, ParserContext());
   if (keys.empty()) {

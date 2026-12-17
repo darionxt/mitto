@@ -119,6 +119,9 @@ class StyleSheetContents final
   // The fetch of the import at `index` of Rules().import_rules.
   StyleSheetImport& ImportAt(size_t index) const { return *imports_[index]; }
 
+  // CSSStyleSheet::WillMutateRules(), before each change of its rules, which
+  // CSSStyleSheet::RuleMutationScope calls.
+  void WillChangeRules();
   // What the CSSOM changes, as native/css/style_sheet_changes.h has it. An
   // import that comes is fetched, and one that goes is none of this sheet's.
   bool InsertRule(size_t index, scoped_refptr<const StyleRuleBase> rule);
@@ -157,9 +160,6 @@ class StyleSheetContents final
   }
 
  private:
-  // CSSStyleSheet::WillMutateRules(), before each change of its rules.
-  void WillChangeRules();
-
   cppgc::WeakMember<Document> document_;
   const GURL base_url_;
   const GURL original_url_;

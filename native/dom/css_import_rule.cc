@@ -67,7 +67,7 @@ std::u16string CSSImportRule::Href() const {
 
 MediaList* CSSImportRule::Media() {
   if (!media_) {
-    media_ = bindings::MakeGarbageCollected<MediaList>(*this);
+    media_ = bindings::MakeGarbageCollected<MediaList>(*this, this);
   }
   return media_.Get();
 }

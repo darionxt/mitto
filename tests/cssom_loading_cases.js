@@ -28,12 +28,30 @@
     }
     return link;
   };
-  // The type of the next load or error event at the element, which comes at once from this server.
+  const wait = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
+  // The type of the next load or error event at the element.
   const ended = (element) =>
     new Promise((resolve) => {
       element.onload = element.onerror = (event) => resolve(event.type);
-      setTimeout(resolve, 1000, "no event");
+      setTimeout(resolve, 10000, "no event in ten seconds");
     });
+  // What `end` gives, or "no event" if the sheet of the @import rule has been there for a while.
+  const endedBy = async (end, rule) => {
+    const none = async () => {
+      while (!rule.styleSheet) {
+        await wait(5);
+      }
+      await wait(100);
+      return "no event";
+    };
+    return await Promise.race([end, none()]);
+  };
+  // The event at the element of a sheet that an @import rule comes to.
+  const insertImport = async (element, text = "@import 'cors.css';") => {
+    const end = ended(element);
+    element.sheet.insertRule(text);
+    return await endedBy(end, element.sheet.cssRules[0]);
+  };
   const add = async (element) => {
     const end = ended(element);
     document.head.append(element);
@@ -134,7 +152,8 @@
       const index = sheet.insertRule("@import 'cors.css' screen;");
       const [rule] = sheet.cssRules;
       const loading = [index, rule.styleSheet, document.styleSheets.length, element.sheet === sheet];
-      record.push([loading, await end, describeImport(rule), document.styleSheets.length, texts(sheet)]);
+      const event = await endedBy(end, rule);
+      record.push([loading, event, describeImport(rule), document.styleSheets.length, texts(sheet)]);
       element.remove();
     }
     return record;
@@ -145,9 +164,7 @@
     for (const href of names.map((name) => `${name}.css`)) {
       const link = makeLink(href);
       await add(link);
-      const end = ended(link);
-      link.sheet.insertRule("@import 'cors.css';");
-      record.push([href, await end, texts(link.sheet)]);
+      record.push([href, await insertImport(link), texts(link.sheet)]);
       link.remove();
     }
     return record;
@@ -159,17 +176,16 @@
     const { styleSheet } = link.sheet.cssRules[0];
     const end = ended(link);
     styleSheet.insertRule("@import 'cors.css';");
-    record.push(document.styleSheets.length, await end, document.styleSheets.length);
-    record.push(describe(styleSheet.cssRules[0].styleSheet));
+    const [rule] = styleSheet.cssRules;
+    record.push(document.styleSheets.length, await endedBy(end, rule), document.styleSheets.length);
+    record.push(describe(rule.styleSheet));
     document.head.append(document.createElement("style"));
     return [...record, document.styleSheets.length];
   });
   await run("an import that a script inserts into one of two equal inline sheets", async () => {
     const record = [];
-    const insert = async (style, rule = "@import 'cors.css';") => {
-      const end = ended(style);
-      style.sheet.insertRule(rule);
-      record.push([await end, texts(style.sheet)]);
+    const insert = async (style, text) => {
+      record.push([await insertImport(style, text), texts(style.sheet)]);
     };
     const make = async (text) => {
       const style = document.createElement("style");
@@ -202,6 +218,98 @@
     base.href = "sub/";
     document.head.append(base);
     await insert(await make("x6 { }"));
+    return record;
+  });
+  await run("sheets that no response came for", async () => {
+    const record = [];
+    const hrefs = ["missing.css", "no-response.css", `${other}/missing.css`, `${other}/no-response.css`, `${other}/plain.css`];
+    for (const href of [...hrefs, "http://127.0.0.1:1/unsafe-port.css", "blob:a", "unknown:a"]) {
+      for (const attributes of [{}, { crossorigin: "" }]) {
+        const link = makeLink(href, attributes);
+        record.push([url(href), attributes, await add(link), describe(link.sheet)?.rules]);
+      }
+      const style = document.createElement("style");
+      style.textContent = `@import "${href}";`;
+      const end = await add(style);
+      record.push([url(href), "import", end, describe(style.sheet.cssRules[0].styleSheet)?.rules]);
+    }
+    for (const href of ["http://[/", "http://a b/c d?é", "//a:99999/é#b", "http:///", "https://a%/%zz"]) {
+      const style = document.createElement("style");
+      style.textContent = `@import "${href}";`;
+      record.push([href, await add(style), describe(style.sheet.cssRules[0].styleSheet)]);
+    }
+    return record;
+  });
+  await run("an import that a script inserts into one of two links of a URL", async () => {
+    const record = [];
+    const pairs = [[{}, {}], [{}, { crossorigin: "" }], [{ crossorigin: "" }, {}], [{}, { crossorigin: "use-credentials" }]];
+    for (const [i, pair] of pairs.entries()) {
+      const links = pair.map((attributes) => makeLink(`plain.css?pair=${i}`, attributes));
+      record.push(await Promise.all(links.map(add)));
+      for (const link of links) {
+        record.push(await insertImport(link));
+      }
+      links.forEach((link) => link.remove());
+    }
+    return record;
+  });
+  await run("an import that a script inserts into the sheet of a link of no server's URL", async () => {
+    const at = (path) => `@import '${new URL(path, location)}';`;
+    const blob = () => URL.createObjectURL(new Blob(["a { }"], { type: "text/css" }));
+    const record = [];
+    const data = makeLink("data:text/css,a { }");
+    record.push(["data", await add(data), await insertImport(data, at("cors.css"))]);
+    for (const revoked of ["never", "loading", "loaded"]) {
+      const href = blob();
+      const link = makeLink(href);
+      const end = add(link);
+      if (revoked === "loading") {
+        URL.revokeObjectURL(href);
+      }
+      const loaded = await end;
+      if (revoked === "loaded") {
+        URL.revokeObjectURL(href);
+      }
+      record.push([revoked, loaded, await insertImport(link, at("cors.css"))]);
+    }
+    return record;
+  });
+  await run("a change that fails, then an import in a sheet of the same text as another", async () => {
+    const changes = {
+      nothing: () => {},
+      selectorText: ([, , rule]) => (rule.selectorText = "!"),
+      "an inner selectorText": ([, , { cssRules: [rule] }]) => (rule.selectorText = "!"),
+      "a page's selectorText": ([, , , rule]) => (rule.selectorText = "!"),
+      keyText: ([, , , , { cssRules: [rule] }]) => (rule.keyText = "!"),
+      "appendRule()": ([, , , , rule]) => rule.appendRule("!"),
+      "a keyframes rule's deleteRule()": ([, , , , rule]) => rule.deleteRule("50%"),
+      "a medium that is there": ([, { media }]) => media.appendMedium("print"),
+      "a medium that is not": ([, { media }]) => media.deleteMedium("screen"),
+      "an inner insertRule()": ([, rule]) => rule.insertRule("!"),
+      "an inner insertRule() of a rule that may not stand there": ([, rule]) => rule.insertRule("@import 'a';"),
+      "an inner deleteRule()": ([, rule]) => rule.deleteRule(9),
+      "insertRule()": (rules, sheet) => sheet.insertRule("!"),
+      "insertRule() at no place": (rules, sheet) => sheet.insertRule("a { }", 9),
+      "insertRule() of a rule that may not stand there": (rules, sheet) => sheet.insertRule("@import 'a';", 5),
+      "insertRule() of a namespace": (rules, sheet) => sheet.insertRule("@namespace a 'a';"),
+      "deleteRule()": (rules, sheet) => sheet.deleteRule(9),
+      "reading the rules": (rules) => rules.map((rule) => rule.cssText),
+    };
+    const record = [];
+    for (const [i, [name, change]] of Object.entries(changes).entries()) {
+      const styles = [];
+      for (let j = 0; j < 2; j++) {
+        const style = document.createElement("style");
+        style.textContent = `y${i} { } @media print { a { } } a { b { } } @page { } @keyframes a { from { } }`;
+        await add(style);
+        styles.push(style);
+        if (j === 0) {
+          attempt(() => change([...style.sheet.cssRules], style.sheet));
+        }
+      }
+      record.push([name, await insertImport(styles[0])]);
+      styles.forEach((style) => style.remove());
+    }
     return record;
   });
   await run("whether an import that a script inserts blocks rendering", async () => {
@@ -257,7 +365,8 @@
       const frame = document.createElement("iframe");
       frame.src = href;
       window.ran = false;
-      const end = ended(frame);
+      // The second never ends, and its last script never runs.
+      const end = href === "import.html" ? ended(frame) : wait(1000);
       document.head.append(frame);
       record.push([href, await end, window.ran, frame.contentDocument.readyState]);
       frame.remove();

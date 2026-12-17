@@ -32,6 +32,8 @@
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/v8_media_list.h"
 #include "mitto/css/media_query_parser.h"
+#include "mitto/dom/css_rule.h"
+#include "mitto/dom/css_style_sheet.h"
 #include "v8/include/v8-isolate.h"
 
 namespace mitto {
@@ -55,7 +57,8 @@ auto IsSameAs(const MediaQuery& query) {
 
 }  // namespace
 
-MediaList::MediaList(Owner& owner) : owner_(&owner) {}
+MediaList::MediaList(Owner& owner, CSSRule* rule)
+    : owner_(&owner), rule_(rule) {}
 
 MediaList::~MediaList() = default;
 
@@ -66,6 +69,7 @@ const bindings::WrapperTypeInfo* MediaList::GetWrapperTypeInfo() const {
 void MediaList::Trace(cppgc::Visitor* visitor) const {
   bindings::ScriptWrappable::Trace(visitor);
   visitor->Trace(owner_);
+  visitor->Trace(rule_);
 }
 
 std::u16string MediaList::MediaText() const {
@@ -87,6 +91,8 @@ std::optional<std::u16string> MediaList::Item(uint32_t index) const {
 }
 
 void MediaList::AppendMedium(const std::u16string& medium) {
+  const CSSStyleSheet::RuleMutationScope scope(rule_ ? rule_->ParentStyleSheet()
+                                                     : nullptr);
   scoped_refptr<const MediaQuery> added = ParseOneQuery(medium);
   std::vector<scoped_refptr<const MediaQuery>> queries =
       owner_->MediaQueries().Queries();
@@ -99,6 +105,8 @@ void MediaList::AppendMedium(const std::u16string& medium) {
 
 void MediaList::DeleteMedium(const std::u16string& medium,
                              bindings::ExceptionState& exception_state) {
+  const CSSStyleSheet::RuleMutationScope scope(rule_ ? rule_->ParentStyleSheet()
+                                                     : nullptr);
   const scoped_refptr<const MediaQuery> deleted = ParseOneQuery(medium);
   if (!deleted) {
     return;

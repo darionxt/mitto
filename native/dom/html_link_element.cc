@@ -794,15 +794,17 @@ void HTMLLinkElement::StyleSheetFinished(Resource& resource) {
       ParseMediaText(base::ToLowerASCII(AttributeOrEmpty(*this, u"media"))));
   SetSheetTitle(std::u16string(AttributeOrEmpty(*this, u"title")));
   contents->SetRenderBlocking(render_blocking_);
-  contents->SetOriginClean(!resource.Response().opaque);
+  contents->SetOriginClean(resource.IsCorsSameOrigin());
   contents->ParseAuthorStyleSheet(decoded.text);
   loading_ = false;
   if (resource.ErrorOccurred()) {
     contents->SetLoadErrorOccurred();
   }
   contents->CheckLoaded();
-  // StyleSheetContents::IsCacheableForResource().
-  if (contents->Rules().starts_with_rule &&
+  // StyleSheetContents::IsCacheableForResource() and
+  // CSSStyleSheetResource::SaveParsedStyleSheet().
+  if (document.Fetcher().IsInMemoryCache(resource) &&
+      contents->Rules().starts_with_rule &&
       contents->Rules().import_rules.empty() && !resource.ErrorOccurred()) {
     contents->SetReferencedFromResource();
   }

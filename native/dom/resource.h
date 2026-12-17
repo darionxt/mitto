@@ -173,6 +173,12 @@ class Resource : public cppgc::GarbageCollected<Resource> {
   }
   // Whether it failed on its way, as a CORS check does, not in its body.
   bool LoadFailed() const { return status_ == ResourceStatus::kLoadError; }
+  // ResourceResponse::IsCorsSameOrigin(): whether a response came that the
+  // document may read. Resource::FinishAsError() makes the type of one that
+  // never came an error.
+  bool IsCorsSameOrigin() const {
+    return !response_.opaque && !(LoadFailed() && response_.status == 0);
+  }
   // The net error it failed with, 0 for none.
   int NetError() const { return net_error_; }
   // Whether its body, once it has all come, matched every digest that its

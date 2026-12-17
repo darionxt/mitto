@@ -92,8 +92,9 @@ std::u16string CSSStyleSheet::Type() const {
 
 std::optional<std::u16string> CSSStyleSheet::Href() const {
   const GURL& url = contents_->OriginalUrl();
-  return url.is_empty() ? std::nullopt
-                        : std::optional(base::UTF8ToUTF16(url.spec()));
+  return url.is_empty()
+             ? std::nullopt
+             : std::optional(base::UTF8ToUTF16(url.possibly_invalid_spec()));
 }
 
 Node* CSSStyleSheet::OwnerNode() const {
@@ -114,7 +115,7 @@ MediaList* CSSStyleSheet::Media() {
     return owner_rule_->Media();
   }
   if (!media_) {
-    media_ = bindings::MakeGarbageCollected<MediaList>(*this);
+    media_ = bindings::MakeGarbageCollected<MediaList>(*this, /*rule=*/nullptr);
   }
   return media_.Get();
 }
@@ -146,6 +147,19 @@ CSSRuleList* CSSStyleSheet::CssRules(
   return css_rules_.Get();
 }
 
+CSSStyleSheet::RuleMutationScope::RuleMutationScope(CSSStyleSheet* sheet)
+    : sheet_(sheet) {
+  if (sheet_) {
+    sheet_->contents_->WillChangeRules();
+  }
+}
+
+CSSStyleSheet::RuleMutationScope::~RuleMutationScope() {
+  if (sheet_) {
+    sheet_->DidChange();
+  }
+}
+
 uint32_t CSSStyleSheet::InsertRule(const std::u16string& text,
                                    uint32_t index,
                                    bindings::ExceptionState& exception_state) {
@@ -171,6 +185,7 @@ uint32_t CSSStyleSheet::InsertRule(const std::u16string& text,
                                      base::UTF16ToUTF8(text), "'."}));
     return 0;
   }
+  const RuleMutationScope scope(this);
   const bool is_namespace = StyleRuleNamespace::Is(*rule);
   if (!contents_->InsertRule(index, std::move(rule))) {
     if (is_namespace) {
@@ -185,7 +200,6 @@ uint32_t CSSStyleSheet::InsertRule(const std::u16string& text,
   if (css_rules_) {
     css_rules_->DidInsert(index);
   }
-  DidChange();
   return index;
 }
 
@@ -207,6 +221,7 @@ void CSSStyleSheet::DeleteRule(uint32_t index,
                             base::NumberToString(count - 1), ")."}));
     return;
   }
+  const RuleMutationScope scope(this);
   if (!contents_->DeleteRule(index)) {
     exception_state.ThrowDOMException("InvalidStateError",
                                       "Failed to delete rule");
@@ -215,7 +230,6 @@ void CSSStyleSheet::DeleteRule(uint32_t index,
   if (css_rules_) {
     css_rules_->DidDelete(index);
   }
-  DidChange();
 }
 
 CSSRuleList* CSSStyleSheet::Rules(bindings::ExceptionState& exception_state) {
@@ -269,8 +283,8 @@ bool CSSStyleSheet::CanBeActivated(std::u16string_view preferred_name) const {
 void CSSStyleSheet::ReplaceChildRule(
     const StyleRuleBase& old_rule,
     scoped_refptr<const StyleRuleBase> new_rule) {
+  const RuleMutationScope scope(this);
   contents_->ReplaceRule(old_rule, std::move(new_rule));
-  DidChange();
 }
 
 const MediaQuerySet& CSSStyleSheet::MediaQueries() const {

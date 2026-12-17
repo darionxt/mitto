@@ -45,6 +45,8 @@ namespace bindings {
 class ExceptionState;
 }  // namespace bindings
 
+class CSSRule;
+
 // https://drafts.csswg.org/cssom/#the-medialist-interface
 class MediaList final : public bindings::ScriptWrappable {
  public:
@@ -56,7 +58,8 @@ class MediaList final : public bindings::ScriptWrappable {
         std::unique_ptr<const MediaQuerySet> queries) = 0;
   };
 
-  explicit MediaList(Owner& owner);
+  // `rule` is the rule that `owner` is, or null for a sheet.
+  MediaList(Owner& owner, CSSRule* rule);
   ~MediaList() override;
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
@@ -73,6 +76,7 @@ class MediaList final : public bindings::ScriptWrappable {
 
  private:
   const cppgc::Member<Owner> owner_;
+  const cppgc::Member<CSSRule> rule_;
 };
 
 // The media queries that `text` is, with the features of the current isolate's

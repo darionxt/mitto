@@ -65,6 +65,7 @@ def loading_cases() -> dict[str, Any]:
             for path, (content_type, body, headers) in _LOADING["routes"].items():
                 each.route(path, body.encode(), content_type, list(headers.items()))
             each.routes["/redirect.css"] = Route(b"", 302, [("Location", "sub/redirected.css")])
+            each.routes["/no-response.css"] = Route(no_response=True)
         script = (_TESTS / "cssom_loading_cases.js").read_text(encoding="utf-8")
         url = server.page("/", "<!doctype html><meta charset=utf-8><body>")
         with session._open_page(url, timeout=TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]

@@ -225,7 +225,6 @@ void StyleSheetContents::WillChangeRules() {
 
 bool StyleSheetContents::InsertRule(size_t index,
                                     scoped_refptr<const StyleRuleBase> rule) {
-  WillChangeRules();
   if (!mitto::InsertRule(*rules_, index, std::move(rule))) {
     return false;
   }
@@ -239,7 +238,6 @@ bool StyleSheetContents::InsertRule(size_t index,
 }
 
 bool StyleSheetContents::DeleteRule(size_t index) {
-  WillChangeRules();
   if (const std::optional<size_t> position = ImportIndexAt(*rules_, index)) {
     // As in Chrome, one that still loads never ends for the sheet's owner,
     // whose scripts wait on.
@@ -252,7 +250,6 @@ bool StyleSheetContents::DeleteRule(size_t index) {
 void StyleSheetContents::ReplaceRule(
     const StyleRuleBase& old_rule,
     scoped_refptr<const StyleRuleBase> new_rule) {
-  WillChangeRules();
   mitto::ReplaceRule(*rules_, old_rule, std::move(new_rule));
 }
 
@@ -333,7 +330,7 @@ void StyleSheetImport::RequestStyleSheet() {
         }
       }
     }
-    FailBlockedRequest(url);
+    FailBlockedRequest(GURL(text));
     return;
   }
   // A sheet that imports itself, or one above it, imports nothing. An inline
@@ -389,6 +386,7 @@ void StyleSheetImport::FailBlockedRequest(const GURL& url) {
       style_sheet_ = bindings::MakeGarbageCollected<StyleSheetContents>(
           *document, GURL(), url, StyleSheetReferrer(), parent->Charset(),
           /*owner=*/nullptr, this);
+      style_sheet_->SetOriginClean(false);
       style_sheet_->ParseAuthorStyleSheet(std::u16string_view());
     }
     // StyleSheetContents::NotifyLoadedSheet() of a resource with an error.
@@ -439,7 +437,7 @@ void StyleSheetImport::NotifyFinished(Resource& resource) {
     style_sheet_ = bindings::MakeGarbageCollected<StyleSheetContents>(
         *document, response_url, resource.Url(), std::move(referrer),
         std::move(decoded.encoding), nullptr, this);
-    style_sheet_->SetOriginClean(!resource.Response().opaque);
+    style_sheet_->SetOriginClean(resource.IsCorsSameOrigin());
     style_sheet_->ParseAuthorStyleSheet(decoded.text);
   }
   loading_ = false;

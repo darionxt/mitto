@@ -50,7 +50,8 @@ std::u16string CSSStyleRule::SelectorText() const {
 }
 
 void CSSStyleRule::SetSelectorText(const std::u16string& text) {
-  const CSSStyleSheet* const sheet = ParentStyleSheet();
+  CSSStyleSheet* const sheet = ParentStyleSheet();
+  const CSSStyleSheet::RuleMutationScope scope(sheet);
   const CssNamespaces* const namespaces =
       sheet ? &sheet->Contents().Rules().namespaces : nullptr;
   scoped_refptr<const CssSelectorList> selectors = ParseCssRuleSelectors(

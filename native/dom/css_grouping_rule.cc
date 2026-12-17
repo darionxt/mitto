@@ -333,7 +333,7 @@ void CSSMediaRule::Trace(cppgc::Visitor* visitor) const {
 
 MediaList* CSSMediaRule::Media() {
   if (!media_) {
-    media_ = bindings::MakeGarbageCollected<MediaList>(*this);
+    media_ = bindings::MakeGarbageCollected<MediaList>(*this, this);
   }
   return media_.Get();
 }
