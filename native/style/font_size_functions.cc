@@ -59,6 +59,7 @@
 #include "mitto/style/font_size_functions.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 
@@ -88,9 +89,10 @@ std::optional<uint8_t> FontSizeKeyword(CssValueId id) {
 
 float FontSizeForKeyword(uint8_t keyword, bool is_monospace, bool quirks_mode) {
   // The rows of Blink's tables for the two sizes that Chrome's settings have.
-  static constexpr int kSizes[] = {9, 10, 13, 16, 18, 24, 32, 48};
-  static constexpr int kFixedSizes[] = {9, 10, 12, 13, 16, 20, 26, 39};
-  static constexpr int kQuirksFixedSizes[] = {9, 9, 10, 13, 16, 20, 26, 40};
+  static constexpr std::array kSizes = {9, 10, 13, 16, 18, 24, 32, 48};
+  static constexpr std::array kFixedSizes = {9, 10, 12, 13, 16, 20, 26, 39};
+  static constexpr std::array kQuirksFixedSizes = {9,  9,  10, 13,
+                                                   16, 20, 26, 40};
   CHECK_GE(keyword, 1);
   CHECK_LE(keyword, 8);
   const auto& sizes = !is_monospace ? kSizes
