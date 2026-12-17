@@ -675,9 +675,10 @@ void BoxTree::Rebuild() {
 int BoxTree::UpdateQuotes(Element& element, int depth) {
   int next_depth = depth;
   if (element.GetPseudoId() != kPseudoIdNone) {
+    // An anonymous block is around them where the box is a flexbox, say.
     const LayoutObject* const box = element.GetLayoutObject();
-    for (LayoutObject* child = box ? box->SlowFirstChild() : nullptr; child;
-         child = child->NextSibling()) {
+    for (LayoutObject* child = box ? box->NextInPreOrder(box) : nullptr; child;
+         child = child->NextInPreOrder(box)) {
       if (auto* const quote = DynamicTo<LayoutQuote>(child)) {
         quote->SetDepth(next_depth);
         next_depth = quote->GetNextDepth();

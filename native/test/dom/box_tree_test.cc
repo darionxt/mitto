@@ -511,6 +511,16 @@ TEST(BoxTreeTest, QuotesOfLanguage) {
             "p(q(::before(*('\u201c')) '4' ::after(*('\u201d'))))");
 }
 
+TEST(BoxTreeTest, QuotesInFlexbox) {
+  // A quote that shows nothing counts for those after it.
+  const BoxedDocument document(
+      u"<style>p::before { content: no-open-quote; display: flex }</style>"
+      u"<body><p id=a></p><q>1</q>");
+  EXPECT_EQ(document.Boxes(),
+            "p#a(::before(*(*('')))) "
+            "*(q(::before(*('\u2018')) '1' ::after(*('\u2019'))))");
+}
+
 TEST(BoxTreeTest, QuotesInStyleContainment) {
   const BoxedDocument document(
       u"<style>p::before { content: open-quote }"
