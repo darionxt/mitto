@@ -112,8 +112,13 @@ source_set("style") {
     "system_colors.h",
     "system_fonts.cc",
     "system_fonts.h",
+    "variable_names.cc",
+    "variable_names.h",
   ]
-  deps = [ ":default_style_sheet_texts" ]
+  deps = [
+    ":default_style_sheet_texts",
+    "//mitto:string_hasher",
+  ]
   public_deps = [
     "//base",
     "//mitto/css:parser",

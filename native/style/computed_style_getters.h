@@ -34,7 +34,9 @@
 #define MITTO_STYLE_COMPUTED_STYLE_GETTERS_H_
 
 #include <optional>
+#include <string>
 #include <string_view>
+#include <vector>
 
 #include "mitto/css/color.h"
 #include "mitto/css/computed_style_base.h"
@@ -174,6 +176,9 @@ class ComputedStyleGetters : public ComputedStyleBase {
   // property that nothing set or that is invalid at computed-value time.
   const CssVariableData* GetVariableData(std::u16string_view name) const;
   const CssValue* GetVariableValue(std::u16string_view name) const;
+  // The names of those that are set, invalid ones too, in the order of Blink's
+  // hash table of them, which a page sees.
+  std::vector<std::u16string> GetVariableNames() const;
 
  protected:
   using ComputedStyleBase::ComputedStyleBase;

@@ -26,6 +26,10 @@
 
 #include "mitto/style/computed_style_getters.h"
 
+#include <set>
+
+#include "mitto/style/variable_names.h"
+
 namespace mitto {
 
 namespace {
@@ -237,6 +241,13 @@ const CssVariableData* ComputedStyleGetters::GetVariableData(
     return *data;
   }
   return NonInheritedVariables().GetData(name).value_or(nullptr);
+}
+
+std::vector<std::u16string> ComputedStyleGetters::GetVariableNames() const {
+  std::set<std::u16string> names;
+  InheritedVariables().CollectNames(names);
+  NonInheritedVariables().CollectNames(names);
+  return InHashTableOrder(names);
 }
 
 const CssValue* ComputedStyleGetters::GetVariableValue(

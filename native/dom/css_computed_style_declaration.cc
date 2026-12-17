@@ -26,6 +26,8 @@
 
 #include <optional>
 
+#include "base/memory/ref_counted.h"
+#include "base/memory/scoped_refptr.h"
 #include "base/no_destructor.h"
 #include "base/numerics/safe_conversions.h"
 #include "base/strings/strcat.h"
@@ -33,9 +35,17 @@
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/css/css_property.h"
+#include "mitto/css/css_selector.h"
+#include "mitto/css/css_unparsed_declaration_value.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/pseudo_class_state.h"
 #include "mitto/dom/window.h"
+#include "mitto/style/computed_style.h"
+#include "mitto/style/computed_value.h"
+#include "mitto/style/computed_value_conversion.h"
+#include "mitto/style/css_pseudo_id.h"
 #include "v8/include/v8-isolate.h"
 
 namespace mitto {
@@ -60,6 +70,13 @@ const std::vector<CssPropertyId>& ComputableProperties() {
     return exposed;
   }());
   return *properties;
+}
+
+// Element::IsInTopLayer(), of an element with a box: a Page shows none in full
+// screen.
+bool IsInTopLayer(const Element& element) {
+  return pseudo_class_state::IsModal(element) ||
+         pseudo_class_state::IsPopoverOpen(element);
 }
 
 void ThrowReadOnly(std::string_view property_name,
@@ -151,10 +168,46 @@ std::u16string CSSComputedStyleDeclaration::RemoveProperty(
 
 scoped_refptr<const CssValue> CSSComputedStyleDeclaration::GetPropertyCssValue(
     const CssPropertyName& name) const {
-  // Without the cascade no property has a value.
-  bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
-      ->ReportKnownGapOfBehaviour("Window.prototype.getComputedStyle");
-  return nullptr;
+  const ComputedStyle* const style = Style();
+  if (!style) {
+    return nullptr;
+  }
+  if (name.IsCustomProperty()) {
+    // CustomProperty::CSSValueFromComputedStyleInternal().
+    if (const CssValue* const value =
+            style->GetVariableValue(name.custom_property_name())) {
+      return value;
+    }
+    const CssVariableData* const data =
+        style->GetVariableData(name.custom_property_name());
+    return data ? base::MakeRefCounted<CssUnparsedDeclarationValue>(
+                      base::WrapRefCounted(data), /*context=*/nullptr)
+                : nullptr;
+  }
+
+  const bool has_box = pseudo_element_.type == CssPseudoType::kUnknown &&
+                       !style->IsEnsuredInDisplayNone() &&
+                       style->Display() != EDisplay::kNone &&
+                       style->Display() != EDisplay::kContents;
+  scoped_refptr<const CssValue> value =
+      name.id() == CssPropertyId::kOverlay && has_box && IsInTopLayer(*element_)
+          ? computed_value_conversion::ValueOf(style->Overlay(), *style)
+          : ComputedValue(name.id(), *style, CssValuePhase::kResolvedValue);
+  // A value that no style has yet, or that Chrome reads off the box.
+  if (!value || (has_box && CssProperty::Get(name.id()).Has(
+                                CssProperty::kLayoutDependent))) {
+    bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
+        ->ReportKnownGapOfBehaviour("Window.prototype.getComputedStyle");
+  }
+  return value;
+}
+
+const ComputedStyle* CSSComputedStyleDeclaration::Style() const {
+  return pseudo_element_.is_valid
+             ? element_->EnsureComputedStyle(
+                   PseudoIdOfSelector(pseudo_element_.type),
+                   pseudo_element_.argument)
+             : nullptr;
 }
 
 std::u16string CSSComputedStyleDeclaration::ValueOf(
@@ -173,9 +226,15 @@ void CSSComputedStyleDeclaration::SetValue(
   ThrowReadOnly(CssProperty::Get(unresolved_property).name, exception_state);
 }
 
-std::vector<std::u16string> CSSComputedStyleDeclaration::CustomPropertyNames()
-    const {
-  return {};
+const std::vector<std::u16string>&
+CSSComputedStyleDeclaration::CustomPropertyNames() const {
+  const ComputedStyle* const style = Style();
+  if (style != named_style_.get()) {
+    named_style_ = style;
+    custom_property_names_ =
+        style ? style->GetVariableNames() : std::vector<std::u16string>();
+  }
+  return custom_property_names_;
 }
 
 }  // namespace mitto

@@ -2537,6 +2537,16 @@ const ComputedStyle* Element::EnsureComputedStyle() {
   return GetComputedStyleOrEnsured();
 }
 
+const ComputedStyle* Element::EnsureComputedStyle(
+    PseudoId pseudo_id,
+    std::u16string_view argument) {
+  const ComputedStyle* const style = EnsureComputedStyle();
+  return style && pseudo_id != kPseudoIdNone
+             ? GetDocument().GetStyleEngine()->EnsurePseudoElementStyle(
+                   *this, pseudo_id, argument)
+             : style;
+}
+
 void Element::SetComputedStyle(scoped_refptr<const ComputedStyle> style,
                                uint64_t version) {
   computed_style_ = std::move(style);

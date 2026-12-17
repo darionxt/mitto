@@ -492,6 +492,11 @@ class Element : public Node {
   // whether there is a box or not. Null out of the flat tree of a document that
   // its window shows.
   const ComputedStyle* EnsureComputedStyle();
+  // The same for a pseudo-element of it, as
+  // StyleEngine::EnsurePseudoElementStyle() has it, or for the element itself
+  // with kPseudoIdNone.
+  const ComputedStyle* EnsureComputedStyle(PseudoId pseudo_id,
+                                           std::u16string_view argument);
   // For StyleEngine: the style of one version of the document, or null.
   const ComputedStyle* ComputedStyleOf(uint64_t version) const {
     return computed_style_version_ == version ? computed_style_.get() : nullptr;
