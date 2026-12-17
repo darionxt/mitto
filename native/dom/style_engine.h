@@ -121,6 +121,8 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   MatchRequest RulesOf(Node& tree_root) const;
   // What the properties that do not inherit have before any rule.
   const ComputedStyle& InitialStyle() const { return *initial_style_; }
+  // Of the document's root element: the scale of the display.
+  float InitialZoom() const { return zoom_; }
   const CssToLengthConversionData::ViewportSize& ViewportSize() const {
     return viewport_size_;
   }

@@ -56,6 +56,10 @@ struct StyleParents {
   const ComputedStyle* originating = nullptr;
 };
 
+// StyleResolver::SetZoomedInitialLineWidths(): the initial widths of borders
+// and outlines where lengths have that zoom.
+void SetZoomedInitialLineWidths(float zoom, ComputedStyleBuilder& builder);
+
 // StyleResolver::ResolveStyle(). `part` says what `element` stands for, and is
 // null where it is itself. `is_in_display_none` is whether the element is in an
 // element with no box for it, and its style is only there to be read.
