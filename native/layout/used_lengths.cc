@@ -77,19 +77,6 @@ bool IsPadding(CssPropertyId property) {
          property == CssPropertyId::kPaddingLeft;
 }
 
-// Whether a later part of layout places and sizes the box. A size that it has
-// is from the time when it was in the flow. The view is positioned as Blink's
-// is, but lays itself out.
-bool IsInPositionedBox(const LayoutObject& layout_object) {
-  for (const LayoutObject* box = &layout_object; box && !box->IsLayoutView();
-       box = box->Parent()) {
-    if (box->IsOutOfFlowPositioned()) {
-      return true;
-    }
-  }
-  return false;
-}
-
 // The room in the box beside its border, padding and scrollbars.
 PhysicalSize ContentSize(const LayoutBox& box) {
   PhysicalRect rect = box.PhysicalPaddingBoxRect();
@@ -269,8 +256,7 @@ bool BoxUsedLengths::IsKnownGap(CssPropertyId property_id) const {
       length && length->IsFixed()) {
     return false;
   }
-  if (layout_object_.View()->HasStandInLayout() ||
-      IsInPositionedBox(layout_object_)) {
+  if (layout_object_.View()->HasStandInLayout()) {
     return true;
   }
   if (IsPadding(property_id)) {
@@ -314,7 +300,7 @@ std::optional<float> BoxUsedLengths::LengthOf(CssPropertyId longhand) const {
     default:
       break;
   }
-  if (!box->PhysicalFragmentCount() || IsInPositionedBox(*box)) {
+  if (!box->PhysicalFragmentCount()) {
     return std::nullopt;
   }
   switch (longhand) {
