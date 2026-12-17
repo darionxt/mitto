@@ -17,6 +17,9 @@
 
 namespace mitto::text {
 
+// Where a word may take a hyphen, for `hyphens: auto`. A dictionary of one
+// language derives from this and finds the places. There is none yet, so a line
+// breaker gets no Hyphenation and breaks at soft hyphens only.
 class Hyphenation {
  public:
   // `locale` is the language tag of the words.
