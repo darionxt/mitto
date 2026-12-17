@@ -81,6 +81,7 @@ executable("style_test") {
   deps = [
     ":style",
     "//base",
+    "//mitto:icu_data",
     "//mitto/css:parser",
     "//mitto/fonts",
     "//mitto/fonts:sample",

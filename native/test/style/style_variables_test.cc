@@ -294,6 +294,44 @@ TEST(StyleVariablesTest, LongChain) {
   EXPECT_TRUE(at_once == chain.back());
 }
 
+// As for the children of one element, which may set what it has or more.
+TEST(StyleVariablesTest, Siblings) {
+  StyleVariables parent;
+  for (int i = 0; i < 10; ++i) {
+    parent.SetData(PropertyName(i), CreateVariableData(PropertyText(i)));
+  }
+  const auto child = [&](std::u16string_view name, std::u16string_view text) {
+    StyleVariables variables = parent;
+    variables.SetData(name, CreateVariableData(text));
+    return variables;
+  };
+  const StyleVariables same = child(u"--prop-1", u"value1");
+  const StyleVariables other = child(u"--prop-1", u"other");
+  const StyleVariables more = child(u"--more", u"value");
+  EXPECT_TRUE(same == parent);
+  EXPECT_TRUE(parent == same);
+  EXPECT_TRUE(other == child(u"--prop-1", u"other"));
+  EXPECT_TRUE(more == child(u"--more", u"value"));
+  EXPECT_FALSE(other == parent);
+  EXPECT_FALSE(parent == other);
+  EXPECT_FALSE(other == same);
+  EXPECT_FALSE(more == parent);
+  EXPECT_FALSE(parent == more);
+  EXPECT_FALSE(more == other);
+
+  // The values are set apart from the data.
+  StyleVariables with_value = parent;
+  with_value.SetValue(u"--prop-1", CreateCustomIdent(u"value1"));
+  EXPECT_FALSE(with_value == parent);
+  EXPECT_FALSE(parent == with_value);
+
+  // A grandchild that sets back what its parent changed.
+  StyleVariables grandchild = other;
+  grandchild.SetData(u"--prop-1", CreateVariableData(u"value1"));
+  EXPECT_TRUE(grandchild == parent);
+  EXPECT_FALSE(grandchild == other);
+}
+
 // A property that is invalid at computed-value time differs from an unset one.
 TEST(StyleVariablesTest, InvalidIsNotUnset) {
   StyleVariables vars1;

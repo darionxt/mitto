@@ -742,6 +742,10 @@
 "runtime_enabled_features.cc.tmpl":[],
 "runtime_enabled_features.h.tmpl":[]
 },
+"third_party/blink/renderer/build/scripts/templates/fields":{
+"field.tmpl":[],
+"group.tmpl":[]
+},
 "third_party/blink/renderer/core":{
 "BUILD.gn":[["0a940c1a","Copyright 2014 The Chromium Authors"]]
 },

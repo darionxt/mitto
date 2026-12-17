@@ -132,6 +132,16 @@ TEST(ComputedStyleTest, Inheritance) {
   EXPECT_EQ(parent->GetVariableData(u"--b")->OriginalText(), u"own");
 }
 
+// What the children of one style raise in it, no other style takes from it.
+TEST(ComputedStyleTest, FlagsOfChildrenAreNotPassedOn) {
+  const StylePtr style = Build([](ComputedStyleBuilder& builder) {});
+  style->SetChildHasExplicitInheritance();
+  EXPECT_TRUE(style->ChildHasExplicitInheritance());
+  EXPECT_FALSE(ComputedStyleBuilder(*style, *style)
+                   .BuildStyle()
+                   ->ChildHasExplicitInheritance());
+}
+
 TEST(ComputedStyleTest, InheritanceOfUserModifyAndUserSelect) {
   const StylePtr parent = Build([](ComputedStyleBuilder& builder) {
     builder.SetUserModify(EUserModify::kReadWrite);
