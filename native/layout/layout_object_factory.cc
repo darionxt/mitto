@@ -49,6 +49,11 @@
 // Copyright (C) 2004, 2005, 2006, 2007, 2008, 2010 Rob Buis <buis@kde.org>
 // Copyright (C) 2007 Apple Inc. All rights reserved.
 // Copyright (C) 2014 Google, Inc.
+// Copyright (C) 2000 Lars Knoll (knoll@kde.org)
+//           (C) 2000 Antti Koivisto (koivisto@kde.org)
+// Copyright (C) 2003, 2005, 2006, 2007, 2008, 2010 Apple Inc. All rights
+// reserved.
+// Copyright (C) 2006 Graham Dennis (graham.dennis@gmail.com)
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -218,8 +223,6 @@ bool CanExecuteScripts(const Element& element) {
   return !element.GetDocument().IsSandboxed(SandboxFlags::kScripts);
 }
 
-// LayoutObject::CreateObject(). Where a later part of layout has the box of a
-// display type, this gives the nearest one that is here.
 // ShouldUseContentDataForElement(): whether `content` makes an image of the
 // element.
 bool IsReplacedByContent(const Element& element, const ComputedStyle& style) {
@@ -229,6 +232,8 @@ bool IsReplacedByContent(const Element& element, const ComputedStyle& style) {
          std::holds_alternative<ContentData::Image>(content->GetItems()[0]);
 }
 
+// LayoutObject::CreateObject(). Where a later part of layout has the box of a
+// display type, this gives the nearest one that is here.
 LayoutObject* CreateForDisplay(Element& element, const ComputedStyle& style) {
   if (!HasNoBox(style) && IsReplacedByContent(element, style)) {
     return MakeGarbageCollected<LayoutReplaced>(&element);
