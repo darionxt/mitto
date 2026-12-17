@@ -22,14 +22,22 @@
 // Copyright 2014 The Chromium Authors
 // Copyright 2015 The Chromium Authors
 // Copyright 2024 The Chromium Authors
+// Copyright 2020 The Chromium Authors
+// Copyright 2022 The Chromium Authors
+// Copyright 2025 The Chromium Authors
+// Copyright 2023 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 
 #include "mitto/css/style_rule.h"
 
+#include <stddef.h>
+
+#include <string_view>
 #include <utility>
 
 #include "base/check.h"
+#include "base/no_destructor.h"
 
 namespace mitto {
 
@@ -134,9 +142,97 @@ StyleRuleProperty::StyleRuleProperty(
 }
 StyleRuleProperty::~StyleRuleProperty() = default;
 
-StyleRuleUnparsed::StyleRuleUnparsed(CssAtRuleId id)
-    : StyleRuleBase(Type::kUnparsed), id_(id) {}
-StyleRuleUnparsed::~StyleRuleUnparsed() = default;
+StyleRuleCounterStyle::StyleRuleCounterStyle(
+    std::u16string name,
+    scoped_refptr<const CssPropertyValueSet> descriptors)
+    : StyleRuleBase(Type::kCounterStyle),
+      name_(std::move(name)),
+      descriptors_(std::move(descriptors)) {
+  CHECK(descriptors_);
+}
+StyleRuleCounterStyle::~StyleRuleCounterStyle() = default;
+
+CssFontFeatureAlias::CssFontFeatureAlias(std::u16string name,
+                                         std::vector<uint32_t> indexes)
+    : name(std::move(name)), indexes(std::move(indexes)) {}
+CssFontFeatureAlias::CssFontFeatureAlias(const CssFontFeatureAlias&) = default;
+CssFontFeatureAlias& CssFontFeatureAlias::operator=(
+    const CssFontFeatureAlias&) = default;
+CssFontFeatureAlias::CssFontFeatureAlias(CssFontFeatureAlias&&) = default;
+CssFontFeatureAlias& CssFontFeatureAlias::operator=(CssFontFeatureAlias&&) =
+    default;
+CssFontFeatureAlias::~CssFontFeatureAlias() = default;
+
+StyleRuleFontFeature::StyleRuleFontFeature(CssFontFeatureType feature_type,
+                                           CssFontFeatureAliases aliases)
+    : StyleRuleBase(Type::kFontFeature),
+      feature_type_(feature_type),
+      aliases_(std::move(aliases)) {}
+StyleRuleFontFeature::~StyleRuleFontFeature() = default;
+
+StyleRuleFontFeatureValues::StyleRuleFontFeatureValues(
+    std::vector<std::u16string> families,
+    const std::vector<scoped_refptr<const StyleRuleFontFeature>>& features)
+    : StyleRuleBase(Type::kFontFeatureValues), families_(std::move(families)) {
+  // Where in the aliases of its type each name is.
+  std::map<std::pair<CssFontFeatureType, std::u16string_view>, size_t> places;
+  for (const scoped_refptr<const StyleRuleFontFeature>& feature : features) {
+    CssFontFeatureAliases& aliases = aliases_[feature->FeatureType()];
+    for (const CssFontFeatureAlias& alias : feature->Aliases()) {
+      const auto [place, is_new] = places.try_emplace(
+          {feature->FeatureType(), alias.name}, aliases.size());
+      if (is_new) {
+        aliases.push_back(alias);
+      } else {
+        aliases[place->second] = alias;
+      }
+    }
+  }
+}
+StyleRuleFontFeatureValues::~StyleRuleFontFeatureValues() = default;
+
+const CssFontFeatureAliases& StyleRuleFontFeatureValues::Aliases(
+    CssFontFeatureType type) const {
+  static const base::NoDestructor<CssFontFeatureAliases> kNone;
+  const auto aliases = aliases_.find(type);
+  return aliases == aliases_.end() ? *kNone : aliases->second;
+}
+
+StyleRuleFontPaletteValues::StyleRuleFontPaletteValues(
+    std::u16string name,
+    scoped_refptr<const CssPropertyValueSet> descriptors)
+    : StyleRuleBase(Type::kFontPaletteValues),
+      name_(std::move(name)),
+      descriptors_(std::move(descriptors)) {
+  CHECK(descriptors_);
+}
+StyleRuleFontPaletteValues::~StyleRuleFontPaletteValues() = default;
+
+StyleRuleViewTransition::StyleRuleViewTransition(
+    scoped_refptr<const CssPropertyValueSet> descriptors)
+    : StyleRuleBase(Type::kViewTransition),
+      descriptors_(std::move(descriptors)) {
+  CHECK(descriptors_);
+}
+StyleRuleViewTransition::~StyleRuleViewTransition() = default;
+
+StyleRulePositionTry::StyleRulePositionTry(
+    std::u16string name,
+    scoped_refptr<const CssPropertyValueSet> properties)
+    : StyleRuleBase(Type::kPositionTry),
+      name_(std::move(name)),
+      properties_(std::move(properties)) {
+  CHECK(properties_);
+}
+StyleRulePositionTry::~StyleRulePositionTry() = default;
+
+StyleRuleFunctionDeclarations::StyleRuleFunctionDeclarations(
+    scoped_refptr<const CssPropertyValueSet> descriptors)
+    : StyleRuleBase(Type::kFunctionDeclarations),
+      descriptors_(std::move(descriptors)) {
+  CHECK(descriptors_);
+}
+StyleRuleFunctionDeclarations::~StyleRuleFunctionDeclarations() = default;
 
 StyleRuleGroup::StyleRuleGroup(Type type, StyleRuleList child_rules)
     : StyleRuleBase(type), child_rules_(std::move(child_rules)) {}
@@ -179,5 +275,49 @@ StyleRulePage::StyleRulePage(
   CHECK(properties_);
 }
 StyleRulePage::~StyleRulePage() = default;
+
+StyleRuleContainer::StyleRuleContainer(
+    scoped_refptr<const ContainerQuerySet> queries,
+    StyleRuleList child_rules)
+    : StyleRuleGroup(Type::kContainer, std::move(child_rules)),
+      queries_(std::move(queries)) {
+  CHECK(queries_);
+}
+StyleRuleContainer::~StyleRuleContainer() = default;
+
+StyleRuleScope::StyleRuleScope(scoped_refptr<const CssSelectorList> start,
+                               scoped_refptr<const CssSelectorList> limit,
+                               StyleRuleList child_rules)
+    : StyleRuleGroup(Type::kScope, std::move(child_rules)),
+      start_(std::move(start)),
+      limit_(std::move(limit)) {}
+StyleRuleScope::~StyleRuleScope() = default;
+
+CssFunctionParameter::CssFunctionParameter(
+    std::u16string name,
+    CssSyntaxDefinition type,
+    scoped_refptr<const CssVariableData> default_value)
+    : name(std::move(name)),
+      type(std::move(type)),
+      default_value(std::move(default_value)) {}
+CssFunctionParameter::CssFunctionParameter(const CssFunctionParameter&) =
+    default;
+CssFunctionParameter& CssFunctionParameter::operator=(
+    const CssFunctionParameter&) = default;
+CssFunctionParameter::CssFunctionParameter(CssFunctionParameter&&) = default;
+CssFunctionParameter& CssFunctionParameter::operator=(CssFunctionParameter&&) =
+    default;
+CssFunctionParameter::~CssFunctionParameter() = default;
+
+StyleRuleFunction::StyleRuleFunction(
+    std::u16string name,
+    std::vector<CssFunctionParameter> parameters,
+    CssSyntaxDefinition return_type,
+    StyleRuleList child_rules)
+    : StyleRuleGroup(Type::kFunction, std::move(child_rules)),
+      name_(std::move(name)),
+      parameters_(std::move(parameters)),
+      return_type_(std::move(return_type)) {}
+StyleRuleFunction::~StyleRuleFunction() = default;
 
 }  // namespace mitto

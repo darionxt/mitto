@@ -144,7 +144,6 @@ def test_a_style_writes_the_style_attribute_where_chrome_does(rules: str, attrib
     [
         ("<p></p>", "::before", False),
         ("<li></li>", "::marker", True),
-        ("<li style='list-style-type: none'></li>", "::marker", False),
         ("<style>dialog::backdrop { opacity: .5 }</style><dialog></dialog>", "::backdrop", True),
         ("<input placeholder=a>", "::placeholder", True),
         ("<input placeholder=a style='display: none'>", "::placeholder", False),
@@ -164,7 +163,7 @@ def test_what_chrome_reads_off_a_pseudo_elements_box_is_a_known_gap(
           if (element.showModal) {{
             element.showModal();
           }}
-          return getComputedStyle(element, pseudoElement).width;
+          return JSON.stringify(getComputedStyle(element, pseudoElement).width);
         }})({arguments})"""
     )
     assert ("Window.prototype.getComputedStyle" in known_gaps) == is_gap

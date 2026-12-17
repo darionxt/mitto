@@ -114,6 +114,9 @@ source_set("style") {
     "system_fonts.h",
     "variable_names.cc",
     "variable_names.h",
+    "writing_direction_mode.cc",
+    "writing_direction_mode.h",
+    "writing_mode_utils.h",
   ]
   deps = [
     ":default_style_sheet_texts",
@@ -123,6 +126,7 @@ source_set("style") {
     "//base",
     "//mitto/css:parser",
     "//mitto/fonts",
+    "//mitto/geometry",
     "//third_party/abseil-cpp:absl",
     "//ui/gfx/geometry",
   ]
@@ -206,6 +210,7 @@ executable("style_test") {
     "//mitto/test/style/variable_names_test.cc",
     "//mitto/test/style/test_cascade.cc",
     "//mitto/test/style/test_cascade.h",
+    "//mitto/test/style/writing_mode_test.cc",
     "//mitto/test/unit_test.h",
     "//mitto/test/unit_test_main.cc",
   ]
@@ -216,6 +221,7 @@ executable("style_test") {
     "//mitto/css:parser",
     "//mitto/fonts",
     "//mitto/fonts:sample",
+    "//mitto/geometry",
     "//ui/gfx/geometry",
     "//url",
   ]

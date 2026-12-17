@@ -179,6 +179,28 @@ class NestedNode final : public ConditionalExpNode {
   const std::unique_ptr<ConditionalExpNode> operand_;
 };
 
+// A function, such as style(), whose name is part of its text.
+class FunctionNode final : public ConditionalExpNode {
+ public:
+  FunctionNode(std::unique_ptr<ConditionalExpNode> operand, std::u16string name)
+      : operand_(std::move(operand)), name_(std::move(name)) {}
+
+  KleeneValue Evaluate(ConditionalExpNodeVisitor& visitor) const override {
+    return operand_->Evaluate(visitor);
+  }
+  void SerializeTo(std::u16string& builder) const override {
+    builder += name_;
+    builder += u"(";
+    operand_->SerializeTo(builder);
+    builder += u")";
+  }
+  bool ContainsUnknown() const override { return operand_->ContainsUnknown(); }
+
+ private:
+  const std::unique_ptr<ConditionalExpNode> operand_;
+  const std::u16string name_;
+};
+
 class AndNode final : public ConditionalExpNode {
  public:
   AndNode(std::unique_ptr<ConditionalExpNode> left,
@@ -251,6 +273,16 @@ MediaQueryExpValue::MediaQueryExpValue(
 MediaQueryExpValue::MediaQueryExpValue(std::u16string id)
     : type_(Type::kId), id_(std::move(id)) {}
 
+// static
+MediaQueryExpValue MediaQueryExpValue::FromCssValue(
+    scoped_refptr<const CssValue> value) {
+  CHECK(value);
+  MediaQueryExpValue result;
+  result.type_ = Type::kCssValue;
+  result.css_value_ = std::move(value);
+  return result;
+}
+
 MediaQueryExpValue::MediaQueryExpValue(const MediaQueryExpValue&) = default;
 MediaQueryExpValue& MediaQueryExpValue::operator=(const MediaQueryExpValue&) =
     default;
@@ -262,6 +294,11 @@ bool MediaQueryExpValue::IsDotsPerCentimeter() const {
   }
   const auto* literal = DynamicTo<CssNumericLiteralValue>(value_.get());
   return literal && literal->unit() == CssUnit::kDotsPerCentimeter;
+}
+
+const CssValue& MediaQueryExpValue::GetCssValue() const {
+  DCHECK(IsCssValue());
+  return *css_value_;
 }
 
 double MediaQueryExpValue::Value(const CssLengthResolver& resolver) const {
@@ -290,6 +327,8 @@ std::u16string MediaQueryExpValue::CssText() const {
       return value_->CssText() + u" / " + denominator_->CssText();
     case Type::kId:
       return id_;
+    case Type::kCssValue:
+      return css_value_->CssText();
   }
   return u"";
 }
@@ -318,16 +357,27 @@ MediaQueryExpBounds::~MediaQueryExpBounds() = default;
 MediaQueryExp::MediaQueryExp() = default;
 MediaQueryExp::MediaQueryExp(std::u16string feature, MediaQueryExpBounds bounds)
     : feature(std::move(feature)), bounds(std::move(bounds)) {}
+MediaQueryExp::MediaQueryExp(
+    scoped_refptr<const CssUnparsedDeclarationValue> reference,
+    MediaQueryExpBounds bounds)
+    : reference(std::move(reference)), bounds(std::move(bounds)) {}
 MediaQueryExp::MediaQueryExp(const MediaQueryExp&) = default;
 MediaQueryExp& MediaQueryExp::operator=(const MediaQueryExp&) = default;
 MediaQueryExp::~MediaQueryExp() = default;
 
 // As Blink's MediaQueryExp::Serialize().
 std::u16string MediaQueryExp::Serialize() const {
+  const auto append_feature = [this](std::u16string& builder) {
+    if (reference) {
+      builder += reference->CssText();
+    } else {
+      SerializeIdentifier(feature, builder);
+    }
+  };
   std::u16string result;
   if (!bounds.IsRange()) {
     // <mf-boolean>, such as (color), or <mf-plain>, such as (width: 100px).
-    SerializeIdentifier(feature, result);
+    append_feature(result);
     if (bounds.right.IsValid()) {
       result += u": ";
       result += bounds.right.value.CssText();
@@ -340,7 +390,7 @@ std::u16string MediaQueryExp::Serialize() const {
     result += OperatorText(bounds.left.op);
     result += u" ";
   }
-  SerializeIdentifier(feature, result);
+  append_feature(result);
   if (bounds.right.IsValid()) {
     result += u" ";
     result += OperatorText(bounds.right.op);
@@ -348,6 +398,11 @@ std::u16string MediaQueryExp::Serialize() const {
     result += bounds.right.value.CssText();
   }
   return result;
+}
+
+KleeneValue ConditionalExpNodeVisitor::EvaluateMediaQuerySet(
+    const MediaQuerySet& query_set) {
+  return KleeneValue::kUnknown;
 }
 
 std::u16string ConditionalExpNode::Serialize() const {
@@ -380,6 +435,15 @@ std::unique_ptr<ConditionalExpNode> ConditionalExpNode::Nested(
     return nullptr;
   }
   return std::make_unique<NestedNode>(std::move(operand));
+}
+
+std::unique_ptr<ConditionalExpNode> ConditionalExpNode::Function(
+    std::unique_ptr<ConditionalExpNode> operand,
+    std::u16string name) {
+  if (!operand) {
+    return nullptr;
+  }
+  return std::make_unique<FunctionNode>(std::move(operand), std::move(name));
 }
 
 std::unique_ptr<ConditionalExpNode> ConditionalExpNode::And(

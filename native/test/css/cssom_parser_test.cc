@@ -66,6 +66,17 @@ TEST(CssomParserTest, NestedRule) {
   EXPECT_EQ(u"@page { }", ParseRuleText(u"@page { }", nesting));
 }
 
+TEST(CssomParserTest, RuleInScope) {
+  const CssNestingContext nesting(CssNestingType::kScope, /*parent=*/nullptr);
+  EXPECT_EQ(u"b { }", ParseRuleText(u"b { }", nesting));
+  EXPECT_EQ(u"> b { }", ParseRuleText(u"> b { }", nesting));
+  EXPECT_EQ(u"& b { }", ParseRuleText(u"& b { }", nesting));
+  EXPECT_EQ(u"@media print { > b { } }",
+            ParseRuleText(u"@media print { > b { } float: left }", nesting));
+  EXPECT_EQ(u"{ float: left; }", ParseRuleText(u"float: left", nesting));
+  EXPECT_EQ(u"(none)", ParseRuleText(u"float: left; b { }", nesting));
+}
+
 TEST(CssomParserTest, DeclarationsWhereRulesNest) {
   const CssNestingContext nesting = NestedIn(u"a");
   EXPECT_EQ(u"{ float: left; }", ParseRuleText(u"float: left", nesting));
