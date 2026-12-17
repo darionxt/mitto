@@ -1133,6 +1133,37 @@ executable("html_tree_builder_test") {
   }
 }
 
+# Runs Blink's own unit tests of what applies to an element, on V8's C++ heap,
+# with a small stand-in for GoogleTest.
+executable("dom_test") {
+  sources = [
+    "//mitto/test/css/css_test_helpers.cc",
+    "//mitto/test/css/css_test_helpers.h",
+    "//mitto/test/dom/dom_test_helpers.cc",
+    "//mitto/test/dom/dom_test_helpers.h",
+    "//mitto/test/dom/element_rule_collector_test.cc",
+    "//mitto/test/dom/selector_checker_test.cc",
+    "//mitto/test/unit_test.h",
+    "//mitto/test/unit_test_main.cc",
+  ]
+  deps = [
+    ":dom",
+    "//base",
+    "//mitto/css:parser",
+    "//mitto/page:icu_data",
+    "//mitto/page:v8_snapshot",
+    "//mitto/style",
+    "//third_party/icu",
+    "//url",
+    "//v8",
+  ]
+
+  # As html_tree_builder_test, above.
+  if (is_win) {
+    configs -= [ "//build/config/compiler:cet_shadow_stack" ]
+  }
+}
+
 # Only the runtime-fuzz build loads this, so that no other build of the Runtime
 # reads //testing.
 if (use_libfuzzer) {

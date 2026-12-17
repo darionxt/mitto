@@ -45,7 +45,7 @@
 #include "mitto/css/media_query_evaluator.h"
 #include "mitto/css/media_values.h"
 #include "mitto/css/style_sheet_rules.h"
-#include "mitto/style/sheets/sheets.h"
+#include "mitto/style/default_style_sheet_texts.h"
 
 namespace mitto {
 
@@ -58,27 +58,26 @@ std::string TextOf(DefaultStyleSheet sheet,
   switch (sheet) {
     case DefaultStyleSheet::kHtml:
       return features.IsEnabled(RuntimeFeature::kInputMultipleFieldsUI)
-                 ? base::StrCat(
-                       {sheets::kHtmlSheet, sheets::kInputMultipleFieldsSheet})
-                 : sheets::kHtmlSheet;
+                 ? base::StrCat({kHtmlSheet, kInputMultipleFieldsSheet})
+                 : kHtmlSheet;
     case DefaultStyleSheet::kQuirks:
-      return sheets::kQuirksSheet;
+      return kQuirksSheet;
     case DefaultStyleSheet::kSvg:
-      return sheets::kSvgSheet;
+      return kSvgSheet;
     case DefaultStyleSheet::kMathMl:
-      return sheets::kMathMlSheet;
+      return kMathmlSheet;
     case DefaultStyleSheet::kCapabilityElement:
-      return sheets::kCapabilityElementSheet;
+      return kCapabilityElementSheet;
     case DefaultStyleSheet::kJsonDocument:
-      return sheets::kJsonDocumentSheet;
+      return kJsonDocumentSheet;
     case DefaultStyleSheet::kMarker:
-      return sheets::kMarkerSheet;
+      return kMarkerSheet;
     case DefaultStyleSheet::kScrollButton:
-      return sheets::kScrollButtonSheet;
+      return kScrollButtonSheet;
     case DefaultStyleSheet::kScrollMarker:
-      return sheets::kScrollMarkerSheet;
+      return kScrollMarkerSheet;
     case DefaultStyleSheet::kViewTransition:
-      return sheets::kViewTransitionSheet;
+      return kTransitionSheet;
   }
 }
 

@@ -44,14 +44,6 @@ source_set("style") {
     "rule_set.h",
     "shadow_list.cc",
     "shadow_list.h",
-    "sheets/capability_element_sheet.cc",
-    "sheets/html_sheets.cc",
-    "sheets/json_document_sheet.cc",
-    "sheets/mathml_sheet.cc",
-    "sheets/pseudo_element_sheets.cc",
-    "sheets/quirks_sheet.cc",
-    "sheets/sheets.h",
-    "sheets/svg_sheet.cc",
     "style_box_types.cc",
     "style_box_types.h",
     "style_color.cc",
@@ -65,6 +57,7 @@ source_set("style") {
     "style_variables.cc",
     "style_variables.h",
   ]
+  deps = [ ":default_style_sheet_texts" ]
   public_deps = [
     "//base",
     "//mitto/css:parser",
@@ -72,6 +65,52 @@ source_set("style") {
     "//third_party/abseil-cpp:absl",
     "//ui/gfx/geometry",
   ]
+}
+
+# The style sheets that Windows Chrome brings, as Blink has them.
+_core = "//third_party/blink/renderer/core"
+_default_style_sheets = [
+  "$_core/css/json-document.css",
+  "$_core/css/marker.css",
+  "$_core/css/mathml.css",
+  "$_core/css/scroll_button.css",
+  "$_core/css/scroll_marker.css",
+  "$_core/css/svg.css",
+  "$_core/css/transition.css",
+  "$_core/html/resources/capability_element.css",
+  "$_core/html/resources/html.css",
+  "$_core/html/resources/input_multiple_fields.css",
+  "$_core/html/resources/quirks.css",
+]
+
+action("embed_default_style_sheets") {
+  _icons = [
+    "$_core/html/resources/images/calendar_icon.svg",
+    "$_core/html/resources/images/calendar_icon_white.svg",
+    "$_core/html/resources/images/password_reveal_off.svg",
+    "$_core/html/resources/images/password_reveal_on.svg",
+    "$_core/html/resources/images/time_icon.svg",
+    "$_core/html/resources/images/time_icon_white.svg",
+  ]
+  script = "embed_style_sheets.py"
+  inputs = _default_style_sheets + _icons
+  outputs = [ "$target_gen_dir/default_style_sheet_texts.cc" ]
+  args = [
+           "--header=mitto/style/default_style_sheet_texts.h",
+           "--output",
+           rebase_path(outputs[0], root_build_dir),
+           "--icons",
+         ] + rebase_path(_icons, root_build_dir) + [ "--" ] +
+         rebase_path(_default_style_sheets, root_build_dir)
+}
+
+source_set("default_style_sheet_texts") {
+  # The sheets themselves, which compile to nothing, are here for
+  # tools/workspace/notices.py: it reads what a binary links for the notices of
+  # other holders, which some of them have.
+  sources = get_target_outputs(":embed_default_style_sheets") +
+            [ "default_style_sheet_texts.h" ] + _default_style_sheets
+  deps = [ ":embed_default_style_sheets" ]
 }
 
 # Runs Blink's own unit tests of computed style, as far as it needs no document,
