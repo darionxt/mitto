@@ -6,6 +6,7 @@ what it records and what it leaves out, and script_normal_form.py writes its Nor
 """
 
 import json
+import re
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Final, cast
@@ -18,10 +19,6 @@ PROBE_PATH: Final = Path(__file__).with_name("probe.js")
 
 FORMAT: Final = 2
 """The format of the records that the probe writes, which added the values of its fourth step, of style and text."""
-
-FORMATS: Final = (1, FORMAT)
-"""The formats of the records that read_record() takes. Format 1, which has no values of the fourth step, goes once the
-Baselines of every Chrome Release in the window are of format 2."""
 
 STYLE: Final = "getComputedStyle(): "
 """The start of the key of each value of the fourth step that getComputedStyle() gave."""
@@ -45,6 +42,14 @@ def probe_script() -> str:
     return PROBE_PATH.read_text(encoding="utf-8")
 
 
+def windows_families() -> list[str]:
+    """Return the families of Windows 11's own fonts that the probe asks document.fonts.check() about, its
+    WINDOWS_FAMILIES."""
+    found = re.search(r"const WINDOWS_FAMILIES = \[(.*?)\];", probe_script(), re.DOTALL)
+    assert found is not None
+    return re.findall(r'"([^"]+)"', found[1])
+
+
 def read_record(text: str) -> dict[str, RecordValue]:
     """Read what the probe gave, and check that it is a whole record.
 
@@ -55,7 +60,7 @@ def read_record(text: str) -> dict[str, RecordValue]:
     if not isinstance(value, dict):
         raise ValueError("this is not a record of the probe")
     record = cast(dict[str, RecordValue], value)
-    if record.get("format") not in FORMATS or not isinstance(record.get("objects"), list):
+    if record.get("format") != FORMAT or not isinstance(record.get("objects"), list):
         raise ValueError("this is not a record of the probe")
     return record
 
