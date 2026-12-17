@@ -8,7 +8,9 @@
 #include "mitto/layout/constraint_space_builder.h"
 #include "mitto/layout/geometry/fragment_geometry.h"
 #include "mitto/layout/layout_box.h"
+#include "mitto/layout/layout_input_node.h"
 #include "mitto/layout/layout_utils.h"
+#include "mitto/layout/min_max_sizes.h"
 #include "mitto/style/writing_direction_mode.h"
 #include "mitto/test/layout/box_tree_for_test.h"
 #include "mitto/test/layout/geometry_for_test.h"
@@ -136,6 +138,40 @@ TEST(SimplifiedLayoutAlgorithmTest, VerticalRightToLeft) {
   EXPECT_FALSE(box->NeedsLayout());
   EXPECT_EQ(Place(box), "200x50@0,0");
   EXPECT_EQ(Place(child), "10x50@190,0");
+}
+
+TEST(SimplifiedLayoutAlgorithmTest, PositionedBoxInAMeasuringLayout) {
+  // A layout that only measures does not move the box for later ones.
+  BoxTreeForTest tree;
+  LayoutBox* const box = tree.AddBox(
+      &tree.View(),
+      "writing-mode: vertical-rl; height: 100%; position: relative");
+  tree.AddBox(box,
+              "writing-mode: vertical-rl; width: 10px; margin-right: 10%");
+  LayoutBox* const positioned =
+      tree.AddBox(box, "writing-mode: vertical-rl; position: absolute");
+  const auto space = [](int block_size) {
+    ConstraintSpaceBuilder builder(
+        WritingMode::kHorizontalTb,
+        {WritingMode::kVerticalRl, TextDirection::kLtr}, /*is_new_fc=*/true);
+    const LogicalSize size(100, block_size);
+    builder.SetAvailableSize(size);
+    builder.SetPercentageResolutionSize(size);
+    return builder.ToConstraintSpace();
+  };
+  const BlockNode node(box);
+  node.Layout(space(100));
+  EXPECT_EQ(Place(box), "20x100@0,0");
+  EXPECT_EQ(positioned->GetStaticPosition().offset.block_offset,
+            LayoutUnit(20));
+
+  const MinMaxSizes sizes =
+      node.ComputeMinMaxSizes(WritingMode::kHorizontalTb, SizeType::kContent,
+                              space(200), MinMaxSizesInput::Unconstrained())
+          .sizes;
+  EXPECT_EQ(sizes.max_size, LayoutUnit(30));
+  EXPECT_EQ(positioned->GetStaticPosition().offset.block_offset,
+            LayoutUnit(20));
 }
 
 }  // namespace
