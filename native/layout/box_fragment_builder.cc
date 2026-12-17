@@ -8,6 +8,7 @@
 
 #include "base/types/pass_key.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/layout/disable_layout_side_effects_scope.h"
 #include "mitto/layout/layout_result.h"
 #include "mitto/layout/length_utils.h"
 #include "mitto/layout/logical_fragment.h"
@@ -272,6 +273,10 @@ void BoxFragmentBuilder::MoveChildrenInDirection(LayoutUnit offset,
 void BoxFragmentBuilder::HandleOofsAndSpecialDescendants() {
   has_final_size_ = true;
 
+  // A layout that only measures leaves them as the last real one set them.
+  if (DisableLayoutSideEffectsScope::IsDisabled()) {
+    return;
+  }
   // Simplified layout starts from these.
   for (const LogicalOofPositionedNode& candidate : oof_positioned_candidates_) {
     LayoutBox* const box = candidate.Node().GetLayoutBox();
