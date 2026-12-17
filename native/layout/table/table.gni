@@ -12,4 +12,7 @@ mitto_layout_table_sources = [
   "//mitto/layout/table/layout_table_row.h",
   "//mitto/layout/table/layout_table_section.cc",
   "//mitto/layout/table/layout_table_section.h",
+  "//mitto/layout/table/table_layout_algorithm.h",
+  "//mitto/layout/table/table_row_layout_algorithm.h",
+  "//mitto/layout/table/table_section_layout_algorithm.h",
 ]

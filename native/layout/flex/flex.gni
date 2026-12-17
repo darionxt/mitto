@@ -1,5 +1,6 @@
 # The boxes of flex containers, which //mitto/dom holds.
 mitto_layout_flex_sources = [
+  "//mitto/layout/flex/flex_layout_algorithm.h",
   "//mitto/layout/flex/layout_flexible_box.cc",
   "//mitto/layout/flex/layout_flexible_box.h",
 ]

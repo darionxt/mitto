@@ -28,6 +28,9 @@ class LayoutTableRow final : public LayoutBlock {
       const LayoutObject* parent) const override;
   bool CanMergeWith(const LayoutBoxModelObject& other) const override;
 
+ protected:
+  bool RespectsCSSOverflow() const override;
+
  private:
   void AddChildBeforeDescendant(LayoutObject* new_child,
                                 LayoutObject* before_descendant);

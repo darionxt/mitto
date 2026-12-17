@@ -57,10 +57,11 @@ struct PhysicalStaticPosition {
   enum PhysicalAlignmentDirection : uint8_t { kHorizontal, kVertical };
 
   PhysicalOffset offset;
-  HorizontalEdge horizontal_edge;
-  VerticalEdge vertical_edge;
-  PhysicalAlignmentDirection align_self_direction;
+  HorizontalEdge horizontal_edge = kLeft;
+  VerticalEdge vertical_edge = kTop;
+  PhysicalAlignmentDirection align_self_direction = kVertical;
 
+  PhysicalStaticPosition() = default;
   PhysicalStaticPosition(PhysicalOffset offset,
                          HorizontalEdge horizontal_edge,
                          VerticalEdge vertical_edge,

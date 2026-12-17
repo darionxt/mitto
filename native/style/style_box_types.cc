@@ -11,6 +11,10 @@
 
 namespace mitto {
 
+StyleAspectRatio::StyleAspectRatio(EAspectRatioType type,
+                                   const gfx::SizeF& ratio)
+    : type_(type), ratio_(ratio), layout_ratio_(LayoutRatioFromSizeF(ratio)) {}
+
 StyleIntrinsicLength::StyleIntrinsicLength() = default;
 
 StyleIntrinsicLength::StyleIntrinsicLength(bool has_auto,
