@@ -7,14 +7,16 @@ import os
 import shutil
 import subprocess
 import sys
+from collections.abc import Mapping
 from pathlib import Path, PurePosixPath
 
 import pytest
 
-from tools.workspace import upstream
+from tools.workspace import update_export, upstream
 
 GIT = shutil.which("git")
-needs_git = pytest.mark.skipif(GIT is None, reason="needs git")
+# tools/workspace/compare, which the script runs, is a bash script.
+needs_git = pytest.mark.skipif(GIT is None or sys.platform == "win32", reason="needs git, on macOS or Linux")
 
 
 def test_every_ported_file_names_its_upstream_in_the_fixed_form() -> None:
@@ -141,82 +143,181 @@ def test_each_upstream_path_lists_the_files_that_port_it() -> None:
     }
 
 
-def git(repository: Path, *args: str) -> None:
+def git(repository: Path, *args: str) -> str:
     assert GIT is not None
-    subprocess.run(
+    return subprocess.run(
         [GIT, "-C", str(repository), "-c", "user.name=A", "-c", "user.email=a@example.com", *args],
         check=True,
         capture_output=True,
-    )
+        encoding="utf-8",
+    ).stdout.strip()
+
+
+def commit(repository: Path, files: Mapping[str, str | None], tag: str | None = None) -> str:
+    """Commits these contents of files, or without one for None, and returns the commit."""
+    for name, text in files.items():
+        (repository / name).parent.mkdir(parents=True, exist_ok=True)
+        if text is None:
+            (repository / name).unlink()
+        else:
+            write(repository, name, text)
+    git(repository, "add", "--all")
+    git(repository, "commit", "--quiet", "-m", "change")
+    if tag:
+        git(repository, "tag", tag)
+    return git(repository, "rev-parse", "HEAD")
+
+
+def new_repository(directory: Path) -> Path:
+    directory.mkdir(parents=True)
+    git(directory, "init", "--quiet")
+    git(directory, "config", "core.autocrlf", "false")
+    git(directory, "config", "uploadpack.allowAnySHA1InWant", "true")
+    return directory
+
+
+def deps(**pinned: str) -> str:
+    """A DEPS file that pins these repositories, as url@revision, in third_party."""
+    entries = {f"src/third_party/{name}": url for name, url in pinned.items()}
+    return f"vars = {{}}\ndeps = {entries}\n"
+
+
+OLD = "1.0.0.1"
+NEW = "1.0.0.2"
 
 
 @pytest.fixture
-def two_tags(tmp_path: Path) -> Path:
-    """A repository with the tags 1.0.0.1 and 1.0.0.2, in which a/b.cc changes, c.h goes and d.h stays."""
-    repository = tmp_path / "compare" / "src"
-    (repository / "a").mkdir(parents=True)
-    git(repository, "init", "--quiet")
-    write(repository / "a", "b.cc", "int a = 1;\n")
-    write(repository, "c.h", "#define C\n")
-    write(repository, "d.h", "#define D\n")
-    git(repository, "add", ".")
-    git(repository, "commit", "--quiet", "-m", "one")
-    git(repository, "tag", "1.0.0.1")
-    write(repository / "a", "b.cc", "int a = 2;\n")
-    (repository / "c.h").unlink()
-    git(repository, "add", "--all")
-    git(repository, "commit", "--quiet", "-m", "two")
-    git(repository, "tag", "1.0.0.2")
-    return repository
+def workspace(tmp_path: Path) -> Path:
+    """A workspace that holds chromium/src at two tags, in which a/b.cc changes, c.h goes and d.h stays, and lacks the
+    repository of a dependency, third_party/icu, which moves between them: e.cpp changes and f.cpp goes."""
+    icu = new_repository(tmp_path / "upstream-icu")
+    old_icu = commit(icu, {"source/e.cpp": "int e = 1;\n", "source/f.cpp": "int f;\n"})
+    new_icu = commit(icu, {"source/e.cpp": "int e = 2;\n", "source/f.cpp": None})
+    directory = tmp_path / "workspace"
+    src = new_repository(directory / "compare" / "src")
+    url = icu.as_uri()
+    old = {"a/b.cc": "int a = 1;\n", "c.h": "#define C\n", "d.h": "#define D\n", "DEPS": deps(icu=f"{url}@{old_icu}")}
+    commit(src, old, OLD)
+    commit(src, {"a/b.cc": "int a = 2;\n", "c.h": None, "DEPS": deps(icu=f"{url}@{new_icu}")}, NEW)
+    return directory
 
 
 @needs_git
-def test_a_path_that_is_no_file_at_a_tag_is_missing(two_tags: Path) -> None:
-    paths = ["a/b.cc", "c.h", "a", "a/*", "e.h"]
+def test_a_path_is_in_chromium_s_repository_or_in_that_of_the_dependency_around_it(workspace: Path) -> None:
+    paths = ["a/b.cc", "third_party/icu/source/e.cpp", "third_party/icu.gni"]
 
-    assert upstream.missing_paths(two_tags, "1.0.0.1", paths) == ["a", "a/*", "e.h"]
-    assert upstream.missing_paths(two_tags, "1.0.0.2", paths) == ["c.h", "a", "a/*", "e.h"]
+    trees = upstream.trees_of(workspace, NEW, paths)
+
+    src = upstream.Tree("", workspace / "compare" / "src", f"refs/tags/{NEW}")
+    new_icu = git(workspace.parent / "upstream-icu", "rev-parse", "HEAD")
+    icu = upstream.Tree("third_party/icu", workspace / "compare" / "deps" / "third_party_icu", new_icu)
+    assert trees == {"a/b.cc": src, "third_party/icu/source/e.cpp": icu, "third_party/icu.gni": src}
 
 
 @needs_git
-def test_the_diff_of_each_upstream_file_is_printed(two_tags: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    named = {"a/b.cc": [PurePosixPath("native/b.cc")], "d.h": [PurePosixPath("native/d.h"), PurePosixPath("x.py")]}
+def test_only_the_dependencies_that_hold_a_path_are_fetched(workspace: Path) -> None:
+    upstream.trees_of(workspace, OLD, ["a/b.cc"])
 
-    upstream.print_diffs(two_tags, "1.0.0.1", "1.0.0.2", named)
+    assert not (workspace / "compare" / "deps").exists()
+
+
+@needs_git
+def test_a_path_that_is_no_file_at_a_tag_is_missing(workspace: Path) -> None:
+    paths = ["a/b.cc", "c.h", "a", "a/*", "e.h", "third_party/icu/source/e.cpp", "third_party/icu/source/f.cpp"]
+    never = ["a", "a/*", "e.h"]
+
+    assert upstream.missing_paths(upstream.trees_of(workspace, OLD, paths)) == never
+    assert upstream.missing_paths(upstream.trees_of(workspace, NEW, paths)) == [
+        "c.h",
+        *never,
+        "third_party/icu/source/f.cpp",
+    ]
+
+
+@needs_git
+def test_the_diff_of_each_upstream_file_is_printed(workspace: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    named = {
+        "a/b.cc": [PurePosixPath("native/b.cc")],
+        "d.h": [PurePosixPath("native/d.h"), PurePosixPath("x.py")],
+        "third_party/icu/source/e.cpp": [PurePosixPath("native/e.cc")],
+    }
+    old, new = (upstream.trees_of(workspace, tag, named) for tag in (OLD, NEW))
+
+    assert upstream.print_diffs(OLD, NEW, named, old, new) == []
 
     output = capsys.readouterr().out
     assert output.startswith("== a/b.cc, ported in native/b.cc\ndiff --git a/a/b.cc b/a/b.cc\n")
     assert "-int a = 1;\n+int a = 2;\n" in output
     assert "== d.h, ported in native/d.h, x.py\n no changes\n" in output
-    assert output.endswith("2 upstream files from 1.0.0.1 to 1.0.0.2: 1 changed, 1 not.\n")
+    assert "diff --git a/third_party/icu/source/e.cpp b/third_party/icu/source/e.cpp\n" in output
+    assert "-int e = 1;\n+int e = 2;\n" in output
+    assert output.endswith(f"3 upstream files from {OLD} to {NEW}: 2 changed, 1 not.\n")
 
 
 @needs_git
-@pytest.mark.skipif(sys.platform == "win32", reason="tools/workspace/compare is a bash script")
-def test_the_script_fails_on_a_path_missing_at_either_tag(
-    two_tags: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+def test_a_file_that_moved_to_another_repository_has_no_diff(
+    workspace: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # Stands in for compare, which would fetch the tags from Chromium.
-    compare = write(tmp_path, "compare-stub", '#!/bin/sh\necho compared "$1" "$2"\n')
+    named = {"a/b.cc": [PurePosixPath("native/b.cc")]}
+    old = upstream.trees_of(workspace, OLD, named)
+    new = {"a/b.cc": upstream.Tree("a", workspace / "compare" / "deps" / "a", "abc")}
+
+    assert upstream.print_diffs(OLD, NEW, named, old, new) == ["a/b.cc"]
+
+    assert " moved from the repository of src/ to that of a/\n" in capsys.readouterr().out
+
+
+@needs_git
+def test_a_dependency_that_deps_pins_at_another_repository_is_refused(workspace: Path) -> None:
+    paths = ["third_party/icu/source/e.cpp"]
+    upstream.trees_of(workspace, OLD, paths)
+    commit(workspace / "compare" / "src", {"DEPS": deps(icu="https://example.com/icu.git@abc")}, "1.0.0.3")
+
+    with pytest.raises(update_export.UpdateError, match=r"DEPS pins https://example\.com/icu\.git at third_party/icu"):
+        upstream.trees_of(workspace, "1.0.0.3", paths)
+
+
+@needs_git
+def test_the_script_fails_on_a_path_missing_at_either_tag(
+    workspace: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+) -> None:
+    compare = write(tmp_path, "compare-stub", '#!/bin/sh\necho compared "$@"\n')
     compare.chmod(0o755)
     monkeypatch.setattr(upstream, "COMPARE", compare)
-    monkeypatch.setenv("MITTO_WORKSPACE", str(tmp_path))
+    monkeypatch.setenv("MITTO_WORKSPACE", str(workspace))
     files = [
         upstream.PortFile(PurePosixPath("native/b.cc"), True, ("a/b.cc",), ()),
         upstream.PortFile(PurePosixPath("native/c.h"), True, ("c.h",), ()),
+        upstream.PortFile(PurePosixPath("native/e.h"), True, ("third_party/icu/source/e.cpp",), ()),
     ]
     monkeypatch.setattr(upstream, "port_files", lambda: files)
 
-    assert upstream.main(["1.0.0.1", "1.0.0.2"]) == 1
+    assert upstream.main([OLD, NEW]) == 1
 
     output = capfd.readouterr()
-    assert output.out.startswith("compared 1.0.0.1 1.0.0.2\n== a/b.cc, ported in native/b.cc\n")
-    assert "2 upstream files from 1.0.0.1 to 1.0.0.2: 2 changed, 0 not.\n" in output.out
-    assert output.err == "upstream: error: 1.0.0.2 has no file c.h, which native/c.h names\n"
+    assert output.out.startswith(f"compared {OLD} {NEW} a/b.cc c.h\n== a/b.cc, ported in native/b.cc\n")
+    assert f"3 upstream files from {OLD} to {NEW}: 3 changed, 0 not.\n" in output.out
+    assert output.err.endswith(f"upstream: error: {NEW} has no file c.h, which native/c.h names\n")
+    assert output.err.count("upstream: error: ") == 1
 
 
 @needs_git
-@pytest.mark.skipif(sys.platform == "win32", reason="tools/workspace/compare is a bash script")
+def test_the_script_says_why_it_cannot_read_a_build(
+    workspace: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    files: list[upstream.PortFile] = []
+    monkeypatch.setattr(upstream, "port_files", lambda: files)
+    monkeypatch.delenv("MITTO_WORKSPACE", raising=False)
+    assert upstream.main([OLD, NEW]) == 1
+    assert "upstream: error: set MITTO_WORKSPACE to an absolute path" in capsys.readouterr().err
+
+    monkeypatch.setenv("MITTO_WORKSPACE", str(workspace))
+    git(workspace / "compare" / "src", "config", "remote.origin.url", workspace.as_uri())
+    assert upstream.main([OLD, "9.0.0.9"]) == 1
+    assert "upstream: error: Command " in capsys.readouterr().err
+
+
+@needs_git
 def test_the_script_compares_nothing_while_a_port_names_no_upstream(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

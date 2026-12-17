@@ -4,10 +4,12 @@
 
 Some of mitto is ported from Chromium rather than built from it. A file in native/, src/mitto/, tools/fonts/ or
 tools/release/ that ports code names each file it comes from on a line of its own, beside its prose: `// Upstream: <path from src>` in C++
-and `# Upstream: <path from src>` in Python and GN. This collects those paths, runs tools/workspace/compare on them, and
-then prints the diff of each one between the two tags, so that a run of the release routine sees every change that a
-port may have to follow. It fails if a path is missing at either tag, and before it compares anything if a file that
-says it is ported names no upstream file, or if a line meant as an Upstream line is not in that form.
+and `# Upstream: <path from src>` in Python and GN. This collects those paths, runs tools/workspace/compare on those of
+chromium/src, and then prints the diff of each one between the two tags, so that a run of the release routine sees every
+change that a port may have to follow. A file of a project that DEPS pins at a path of the tree, such as V8, Skia or ICU,
+comes from that project's repository at the two revisions. It fails if a path is missing at either tag, and before it
+compares anything if a file that says it is ported names no upstream file, or if a line meant as an Upstream line is not
+in that form.
 
 Progress and warnings go to stderr, and the comparison and the diffs to stdout. See docs/releasing.md.
 """
@@ -21,15 +23,19 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
+from tools.workspace import bootstrap, export, update_export
+
 __all__ = [
     "PORT_DIRECTORIES",
     "REPO",
     "PortFile",
+    "Tree",
     "form_problems",
     "missing_paths",
     "port_files",
     "print_diffs",
     "read_port_file",
+    "trees_of",
     "upstream_paths",
 ]
 
@@ -70,6 +76,25 @@ class PortFile:
     says_ported: bool
     upstream: tuple[str, ...]
     malformed: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class Tree:
+    """A git repository whose files lie in a directory of Chromium's src, as a commit of it has them.
+
+    Attributes:
+        directory: The directory from src: "" for chromium/src itself, or where DEPS pins a dependency, such as v8.
+        repository: The local repository, which holds the commit.
+        revision: The commit, or a name of it.
+    """
+
+    directory: str
+    repository: Path
+    revision: str
+
+    @property
+    def prefix(self) -> str:
+        return f"{self.directory}/" if self.directory else ""
 
 
 def _is_path_from_src(path: str) -> bool:
@@ -156,31 +181,84 @@ def _git(repository: Path, *args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def missing_paths(repository: Path, tag: str, paths: Sequence[str]) -> list[str]:
-    """Return those of `paths` that are not a file at `tag` in `repository`, in order."""
-    listed = _git(repository, "ls-tree", "-r", "-z", "--name-only", tag, "--", *paths).stdout
-    files = set(listed.split("\0"))
-    return [path for path in paths if path not in files]
+def trees_of(workspace: Path, tag: str, paths: Iterable[str]) -> dict[str, Tree]:
+    """Return the tree that holds each of `paths` at the Chromium version `tag`, fetching what `workspace` lacks of it.
+
+    The repositories are those that tools/workspace/compare and tools/workspace/update_export.py keep under compare/. Only
+    dependencies that one of the paths lies in are fetched.
+
+    Raises:
+        UpdateError: If DEPS pins another repository at a dependency's path than the one that `workspace` holds for it.
+    """
+    compare = workspace / "compare"
+    src = update_export.repository_at(compare / "src", update_export.CHROMIUM_SRC_URL)
+    own = Tree("", src, update_export.fetch_tag(src, tag))
+    deps = export.evaluate_deps(_git(src, "show", f"{own.revision}:DEPS").stdout)
+    dependencies = update_export.git_dependencies(deps)
+    trees = {"": own}
+    found: dict[str, Tree] = {}
+    for path in paths:
+        directory = update_export.owner_of(path, dependencies)
+        if directory not in trees:
+            trees[directory] = _dependency_tree(compare / "deps", directory, dependencies[directory])
+        found[path] = trees[directory]
+    return found
 
 
-def print_diffs(repository: Path, old_tag: str, new_tag: str, named: Mapping[str, Sequence[PurePosixPath]]) -> None:
-    """Print the diff of each upstream path in `named` from `old_tag` to `new_tag`, with the files that port it."""
+def _dependency_tree(repositories: Path, directory: str, pinned: update_export.GitDependency) -> Tree:
+    repository = update_export.repository_at(repositories / directory.replace("/", "_"), pinned.url)
+    origin = _git(repository, "config", "remote.origin.url").stdout.strip()
+    if origin != pinned.url:
+        raise update_export.UpdateError(f"DEPS pins {pinned.url} at {directory}, but {repository} is of {origin}")
+    if not update_export.has_commit(repository, pinned.revision):
+        print(f"upstream: fetching {directory} {pinned.revision[:12]}", file=sys.stderr, flush=True)
+    return Tree(directory, repository, update_export.fetch_revision(repository, pinned.revision))
+
+
+def missing_paths(trees: Mapping[str, Tree]) -> list[str]:
+    """Return those of the paths of `trees` that are not a file in their tree, in order."""
+    files: dict[Tree, set[str]] = {}
+    for tree in dict.fromkeys(trees.values()):
+        paths = [path.removeprefix(tree.prefix) for path, holder in trees.items() if holder == tree]
+        listed = _git(tree.repository, "ls-tree", "-r", "-z", "--name-only", tree.revision, "--", *paths).stdout
+        files[tree] = set(listed.split("\0"))
+    return [path for path, tree in trees.items() if path.removeprefix(tree.prefix) not in files[tree]]
+
+
+def print_diffs(
+    old_tag: str,
+    new_tag: str,
+    named: Mapping[str, Sequence[PurePosixPath]],
+    old: Mapping[str, Tree],
+    new: Mapping[str, Tree],
+) -> list[str]:
+    """Print the diff of each upstream path in `named` from `old_tag` to `new_tag`, with the files that port it.
+
+    Returns:
+        The paths that another repository holds at the new tag than at the old one, which git cannot compare.
+    """
     changed = 0
+    moved: list[str] = []
     for path, ports in named.items():
         print(f"== {path}, ported in {', '.join(str(port) for port in ports)}")
-        diff = _git(repository, "diff", "--no-color", "--no-ext-diff", old_tag, new_tag, "--", path).stdout
+        before, after = old[path], new[path]
+        if before.repository != after.repository:
+            moved.append(path)
+            print(f" moved from the repository of {before.prefix or 'src/'} to that of {after.prefix or 'src/'}\n")
+            continue
+        # A dependency's files keep their paths from src, as the Upstream lines have them.
+        prefixes = [f"--src-prefix=a/{before.prefix}", f"--dst-prefix=b/{after.prefix}"]
+        revisions = [before.revision, after.revision, "--", path.removeprefix(before.prefix)]
+        diff = _git(before.repository, "diff", "--no-color", "--no-ext-diff", *prefixes, *revisions).stdout
         if diff:
             changed += 1
             print(diff, end="")
         else:
             print(" no changes")
         print()
-    print(f"{len(named)} upstream files from {old_tag} to {new_tag}: {changed} changed, {len(named) - changed} not.")
-
-
-def _compare_repository() -> Path:
-    # Where tools/workspace/compare keeps its shallow repository of chromium/src, once it has checked MITTO_WORKSPACE.
-    return Path(os.environ["MITTO_WORKSPACE"]).resolve() / "compare" / "src"
+    unchanged = len(named) - changed - len(moved)
+    print(f"{len(named)} upstream files from {old_tag} to {new_tag}: {changed} changed, {unchanged} not.")
+    return moved
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -188,6 +266,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("old_tag", help="the Chromium version that the ports follow now, such as 156.0.8078.80")
     parser.add_argument("new_tag", help="the Chromium version to compare it with, such as 157.0.8103.39")
     arguments = parser.parse_args(argv)
+    old_tag: str = arguments.old_tag
+    new_tag: str = arguments.new_tag
 
     files = port_files()
     if problems := form_problems(files):
@@ -195,23 +275,34 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"upstream: error: {problem}", file=sys.stderr)
         return 1
     named = upstream_paths(files)
-    paths = list(named)
 
-    # compare fetches both tags, and checks MITTO_WORKSPACE.
+    try:
+        workspace = bootstrap.workspace_root(os.environ.get("MITTO_WORKSPACE"))
+        old, new = (trees_of(workspace, tag, named) for tag in (old_tag, new_tag))
+    except (bootstrap.SetupError, export.ExportError, update_export.UpdateError) as error:
+        print(f"upstream: error: {error}", file=sys.stderr)
+        return 1
+    except subprocess.CalledProcessError as error:
+        print(f"upstream: error: {error}\n{error.stderr or ''}".rstrip(), file=sys.stderr)
+        return 1
+
+    # compare reads chromium/src alone, and BoringSSL's and QUICHE's repositories whole.
+    own = [path for path in named if not (old[path].directory and new[path].directory)]
     sys.stdout.flush()
-    compared = subprocess.run([str(COMPARE), arguments.old_tag, arguments.new_tag, *paths], check=False)
+    compared = subprocess.run([str(COMPARE), old_tag, new_tag, *own], check=False)
     if compared.returncode != 0:
         return compared.returncode
 
-    repository = _compare_repository()
-    missing = {tag: missing_paths(repository, tag, paths) for tag in (arguments.old_tag, arguments.new_tag)}
-    print_diffs(repository, arguments.old_tag, arguments.new_tag, named)
+    moved = print_diffs(old_tag, new_tag, named, old, new)
     sys.stdout.flush()
+    for path in moved:
+        print(f"upstream: error: {path} is in another repository at {new_tag}; compare it by hand", file=sys.stderr)
+    missing = {tag: missing_paths(trees) for tag, trees in ((old_tag, old), (new_tag, new))}
     for tag, tag_missing in missing.items():
         for path in tag_missing:
             ports = ", ".join(str(port) for port in named[path])
             print(f"upstream: error: {tag} has no file {path}, which {ports} names", file=sys.stderr)
-    return 1 if any(missing.values()) else 0
+    return 1 if moved or any(missing.values()) else 0
 
 
 if __name__ == "__main__":
