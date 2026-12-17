@@ -403,6 +403,57 @@ void CssParserImpl::ConsumeRuleList(
   }
 }
 
+// As Blink's CSSParserImpl::ParseRule().
+scoped_refptr<const StyleRuleBase> CssParserImpl::ConsumeOnlyRule(
+    CssTokenStream& stream,
+    AllowedRules allowed_rules,
+    const Nesting& nesting) {
+  stream.ConsumeWhitespace();
+  if (stream.AtEnd()) {
+    return nullptr;
+  }
+  scoped_refptr<const StyleRuleBase> rule;
+  if (stream.Peek().type == CssTokenType::kAtKeyword) {
+    const CssAtRuleId id = CssAtRuleIdFromName(
+        stream.ConsumeIncludingWhitespace().value, context_->features());
+    rule = ConsumeAtRule(stream, id, allowed_rules, nesting);
+  } else if (allowed_rules.Has(CssQualifiedRuleType::kStyle)) {
+    bool invalid_rule_error_ignored = false;
+    rule = ConsumeStyleRule(stream, nesting, /*nested=*/false,
+                            invalid_rule_error_ignored);
+  } else if (allowed_rules.Has(CssQualifiedRuleType::kKeyframe)) {
+    rule = ConsumeKeyframeRule(stream);
+  }
+  stream.ConsumeWhitespace();
+  return stream.AtEnd() ? rule : nullptr;
+}
+
+scoped_refptr<const StyleRuleBase> CssParserImpl::ConsumeOnlyNestedDeclarations(
+    CssTokenStream& stream,
+    const Nesting& nesting) {
+  StyleRuleList rules;
+  ConsumeBlockContents(stream, CssDeclarationHolder::kStyle, nesting,
+                       /*wraps_leading_declarations=*/true, &rules);
+  return rules.size() == 1 ? std::move(rules.front()) : nullptr;
+}
+
+std::vector<CssKeyframeOffset> CssParserImpl::ConsumeOnlyKeyframeKeyList(
+    CssTokenStream& stream) {
+  std::vector<CssKeyframeOffset> keys =
+      ConsumeKeyframeKeyList(stream, context_->features());
+  if (!stream.AtEnd()) {
+    keys.clear();
+  }
+  return keys;
+}
+
+// static
+std::optional<CssPageSelector> CssParserImpl::ConsumeOnlyPageSelector(
+    CssTokenStream& stream) {
+  std::optional<CssPageSelector> selector = ConsumePageSelector(stream);
+  return stream.AtEnd() ? selector : std::nullopt;
+}
+
 void CssParserImpl::ConsumeDeclarationList(CssTokenStream& stream,
                                            CssDeclarationHolder holder) {
   ConsumeBlockContents(stream, holder, Nesting(),

@@ -95,6 +95,13 @@ class CssParserImpl {
       CssAtRuleId::kApplyMixin,
   };
 
+  // What a rule stands in: the kind of rule, and the selectors of the closest
+  // style rule around it, if any.
+  struct Nesting {
+    CssNestingType type = CssNestingType::kNone;
+    scoped_refptr<const CssSelectorList> parent;
+  };
+
   // `namespaces`, which the selectors resolve their prefixes with, must outlive
   // the parser, and may grow while it parses.
   explicit CssParserImpl(scoped_refptr<const CssParserContext> context,
@@ -137,6 +144,24 @@ class CssParserImpl {
   // fetched.
   bool ConsumeDeclarationOfUnparsedProperty(CssTokenStream& stream) const;
 
+  // What the CSSOM parses: all that `stream` holds as one rule of those that
+  // `allowed_rules` names, or as a part of one. Each returns null, nullopt or
+  // an empty list if that is not what it holds.
+  //
+  // `nesting` is what the rule is to stand in.
+  scoped_refptr<const StyleRuleBase> ConsumeOnlyRule(CssTokenStream& stream,
+                                                     AllowedRules allowed_rules,
+                                                     const Nesting& nesting);
+  // Declarations without a rule around them, as the rule that they make in
+  // another: https://drafts.csswg.org/cssom/#insert-a-css-rule
+  scoped_refptr<const StyleRuleBase> ConsumeOnlyNestedDeclarations(
+      CssTokenStream& stream,
+      const Nesting& nesting);
+  std::vector<CssKeyframeOffset> ConsumeOnlyKeyframeKeyList(
+      CssTokenStream& stream);
+  static std::optional<CssPageSelector> ConsumeOnlyPageSelector(
+      CssTokenStream& stream);
+
   // What the functions above parsed, in order.
   std::vector<CssPropertyValue>& ParsedProperties() {
     return parsed_properties_;
@@ -148,13 +173,6 @@ class CssParserImpl {
   }
 
  private:
-  // What a rule stands in: the kind of rule, and the selectors of the closest
-  // style rule around it, if any.
-  struct Nesting {
-    CssNestingType type = CssNestingType::kNone;
-    scoped_refptr<const CssSelectorList> parent;
-  };
-
   // Consumes the declarations and rules of a block, up to the stream's end:
   // https://drafts.csswg.org/css-syntax/#consume-block-contents
   //
