@@ -51,6 +51,7 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_frame_owner_element.h"
 #include "mitto/dom/html_names.h"
+#include "mitto/dom/layout_theme.h"
 #include "mitto/dom/pseudo_class_state.h"
 #include "mitto/dom/user_agent_part.h"
 #include "mitto/style/computed_style.h"
@@ -528,6 +529,25 @@ void AdjustForEditing(ComputedStyleBuilder& builder) {
   }
 }
 
+// Whether the box and what is in it have the look that only CSS gives a
+// control. What has a look of its own and does not choose that one is out of
+// it.
+void AdjustForBaseAppearance(const StyleResolverState::ElementContext& element,
+                             ComputedStyleBuilder& builder) {
+  const AppearanceValue appearance = builder.Appearance();
+  const bool is_base = appearance == AppearanceValue::kBaseSelect ||
+                       appearance == AppearanceValue::kBase;
+  if (is_base && element.SupportsBaseAppearance(appearance)) {
+    builder.SetInBaseAppearance(true);
+  }
+  if (builder.InBaseAppearance() && !is_base &&
+      (element.SupportsBaseAppearance(AppearanceValue::kBase) ||
+       element.SupportsBaseAppearance(AppearanceValue::kBaseSelect)) &&
+      !element.IsFileSelectorButton()) {
+    builder.SetInBaseAppearance(false);
+  }
+}
+
 StyleIntrinsicLength WithAuto(const StyleIntrinsicLength& length) {
   return StyleIntrinsicLength(/*has_auto=*/true, length.GetLength());
 }
@@ -645,6 +665,15 @@ void AdjustComputedStyle(const Element& element,
     AdjustOverflow(builder);
   }
 
+  // StopPropagateTextDecorations(). A highlight has those that it inherits.
+  const bool stops_decorations =
+      builder.IsAtomicInlineDisplayType() || builder.IsFloating() ||
+      builder.HasOutOfFlowPosition() || (is_svg && IsOutermostSvg(element)) ||
+      builder.Display() == EDisplay::kRubyText || state.is_for_highlight();
+  builder.SetBaseTextDecorationData(
+      stops_decorations ? TextDecorationLine::kNone
+                        : layout_parent_style.AppliedTextDecorationData());
+
   if (state.is_for_highlight() && builder.ColorIsCurrentColor()) {
     // What the text would have without any highlight.
     builder.SetColor(state.originating_style()->Color());
@@ -671,6 +700,16 @@ void AdjustComputedStyle(const Element& element,
     builder.SetContainIntrinsicWidth(WithAuto(builder.ContainIntrinsicWidth()));
     builder.SetContainIntrinsicHeight(
         WithAuto(builder.ContainIntrinsicHeight()));
+  }
+
+  // RunUncacheableStyleAdjustment().
+  if (is_element && builder.Appearance() != AppearanceValue::kNone) {
+    AdjustForTheme(element, state.element(), builder);
+  } else {
+    builder.SetEffectiveAppearance(AppearanceValue::kNone);
+  }
+  if (is_element) {
+    AdjustForBaseAppearance(state.element(), builder);
   }
 }
 

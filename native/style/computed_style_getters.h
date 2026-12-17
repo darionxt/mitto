@@ -134,6 +134,18 @@ class ComputedStyleGetters : public ComputedStyleBase {
   // and for a sesame in vertical text.
   TextEmphasisMark GetTextEmphasisMark() const;
 
+  // The decorating lines of the text in the box, of its own and of the boxes
+  // around it, which BaseTextDecorationData() has.
+  // https://drafts.csswg.org/css-text-decor-3/#decorating-box
+  TextDecorationLine TextDecorationsInEffect() const {
+    return GetTextDecorationLine() | BaseTextDecorationData();
+  }
+  // Those that go on to the boxes in this one.
+  TextDecorationLine AppliedTextDecorationData() const {
+    return Display() == EDisplay::kContents ? BaseTextDecorationData()
+                                            : TextDecorationsInEffect();
+  }
+
   GridAutoFlow GetGridAutoFlow() const { return GridAutoFlowInternal(); }
 
   // Whether some rule gives the pseudo-element a style, for those that

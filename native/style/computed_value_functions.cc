@@ -373,6 +373,12 @@ scoped_refptr<const CssValue> ValueOfWebkitTextCombine(
              : ValueOf(style.TextCombine(), style);
 }
 
+scoped_refptr<const CssValue> ValueOfWebkitTextDecorationsInEffect(
+    const ComputedStyle& style,
+    CssValuePhase phase) {
+  return ValueOf(style.TextDecorationsInEffect(), style);
+}
+
 scoped_refptr<const CssValue> ValueOfWebkitTextOrientation(
     const ComputedStyle& style,
     CssValuePhase phase) {

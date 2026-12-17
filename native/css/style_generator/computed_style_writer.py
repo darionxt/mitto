@@ -87,6 +87,8 @@ TYPES: Mapping[str, FieldType] = {
     "uint16_t": FieldType("uint16_t", None, is_scalar=True),
     "unsigned": FieldType("unsigned", None, is_scalar=True),
     "unsigned short": FieldType("uint16_t", None, is_scalar=True),
+    # What values show of the decorations that a box gets from those around it: their lines.
+    "AppliedTextDecorationVector": FieldType("TextDecorationLine", is_scalar=True),
     # A name or a string that a style may lack.
     "AtomicString": FieldType("std::optional<std::u16string>", None),
     "Vector<AtomicString>": FieldType("std::vector<std::u16string>", None),
@@ -211,7 +213,6 @@ WITHOUT_PORT: frozenset[str] = frozenset(
         "std::optional<PhysicalOffset>",
         "std::optional<blink::PositionAreaOffsets>",
         # Generated content, counters, highlights, animations, and what Blink keeps in a style for its own bookkeeping.
-        "AppliedTextDecorationVector",
         "CSSAnimationData",
         "CSSTransitionData",
         "ContentData",
@@ -346,9 +347,11 @@ class _Group:
             yield subgroup
 
 
-def _default(field: Any) -> str:
+def _default(field: Any, type_: FieldType) -> str:
     """A field's initial value, which Blink's data writes as C++."""
     written = str(field.default_value)
+    if written == "nullptr" and type_.is_scalar:
+        return f"{type_.name}::kNone"
     if written in _DEFAULTS:
         return _DEFAULTS[written]
     return written.replace("CSSValueID::", "CssValueId::").replace("mojom::blink::", "")
@@ -367,7 +370,7 @@ def _type(field: Any, enums: Collection[str]) -> tuple[FieldType, bool] | None:
     if name in WITHOUT_PORT:
         return None
     if name in TYPES:
-        return TYPES[name], bool(wrapper)
+        return TYPES[name], bool(wrapper) and not TYPES[name].is_scalar
     if name in enums:
         return FieldType(name, "mitto/css/computed_style_base_constants.h", is_scalar=True), False
     raise UnhandledError(
@@ -399,7 +402,7 @@ def _field(field: Any, path: str, enums: Collection[str]) -> _Field | None:
     if field.reset_on_new_style and field.is_inherited:
         raise UnhandledError(f"field {field.property_name}: a new style resets it and inherits it")
     type_, is_shared = found
-    return _Field(field, type_, _default(field), f"{path}{field.name}", is_shared)
+    return _Field(field, type_, _default(field, type_), f"{path}{field.name}", is_shared)
 
 
 def _group(group: Any, path: str, enums: Collection[str]) -> _Group | None:
@@ -782,10 +785,7 @@ def _builder_header(root: _Group) -> str:
         "  // What a highlight, such as ::selection, takes from its element's style, where",
         "  // it takes all else from the same highlight of the element's parent.",
         "  void CopyHighlightPropertiesFrom(const ComputedStyleGetters& style) {",
-        *(
-            f"    {_setter_name(field)}(style.{field.blink.getter_method_name}());"
-            for field in of_originating_element
-        ),
+        *(f"    {_setter_name(field)}(style.{field.blink.getter_method_name}());" for field in of_originating_element),
         "  }",
         "",
         " protected:",

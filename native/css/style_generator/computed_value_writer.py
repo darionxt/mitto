@@ -45,6 +45,7 @@ BY_HAND: frozenset[str] = frozenset(
         "-webkit-line-clamp",
         "-webkit-ruby-position",
         "-webkit-text-combine",
+        "-webkit-text-decorations-in-effect",
         "-webkit-text-orientation",
         "app-region",
         "baseline-shift",
@@ -119,6 +120,8 @@ def _has_value(property_: Any) -> bool:
     """
     if property_.name.original in WITHOUT_VALUE:
         return False
+    if property_.name.original in BY_HAND:
+        return True
     if surrogate_for := property_.surrogate_for:
         return not property_.logical_property_group and is_applied(surrogate_for)
     return is_applied(property_)
