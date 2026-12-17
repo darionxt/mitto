@@ -46,6 +46,7 @@
 #ifndef MITTO_CSS_CSS_SELECTOR_PARSER_H_
 #define MITTO_CSS_CSS_SELECTOR_PARSER_H_
 
+#include <string>
 #include <string_view>
 
 #include "base/memory/raw_ptr.h"
@@ -150,6 +151,26 @@ scoped_refptr<CssSelectorList> ConsumeCssScopeBoundary(
 // https://drafts.csswg.org/css-conditional-4/#dfn-support-selector
 bool SupportsComplexSelector(CssTokenStream& stream,
                              const CssSelectorParserContext& context);
+
+// What the second argument of getComputedStyle() names.
+struct CssPseudoElementArgument {
+  // False for a text that is no pseudo-element that a page can ask for, which
+  // has no style.
+  bool is_valid = true;
+  // kUnknown for the element itself.
+  CssPseudoType type = CssPseudoType::kUnknown;
+  // The name in the parentheses of ::highlight(), ::scroll-button() and the
+  // view transition pseudo-elements.
+  std::u16string argument;
+};
+
+// CSSSelectorParser::ParsePseudoElement(). As Chrome does, it takes those of
+// CSS 2, such as ::before, with any number of colons, and one that starts with
+// -webkit- as the element itself.
+// https://drafts.csswg.org/cssom/#dom-window-getcomputedstyle
+CssPseudoElementArgument ParseCssPseudoElement(
+    std::u16string_view text,
+    const bindings::RuntimeFeatureSet& features);
 
 }  // namespace mitto
 

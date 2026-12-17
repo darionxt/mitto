@@ -426,9 +426,10 @@ bool HTMLPlugInElement::NamedPropertyQuery(const std::u16string& name) {
   return false;
 }
 
-void HTMLPlugInElement::AnonymousNamedSetter(const std::u16string& name,
+bool HTMLPlugInElement::AnonymousNamedSetter(const std::u16string& name,
                                              v8::Local<v8::Value> value) {
   UpdateForJSBindings();
+  return false;
 }
 
 bool HTMLPlugInElement::UsesFallbackContent() const {

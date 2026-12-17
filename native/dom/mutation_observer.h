@@ -294,6 +294,8 @@ class MutationObserverInterestGroup final
   // Queues `record` for each observer: the record itself for one that wants
   // the old value, and a record with a null old value, shared, for the rest.
   void EnqueueMutationRecord(MutationRecord* record);
+  // Whether an observer wants the old value.
+  bool IsOldValueRequested() const;
 
  private:
   static MutationObserverInterestGroup* CreateIfNeeded(

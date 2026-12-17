@@ -55,6 +55,7 @@
 
 #include "base/check.h"
 #include "base/no_destructor.h"
+#include "base/notreached.h"
 #include "mitto/css/css_nesting_type.h"
 #include "mitto/css/css_property_value_set.h"
 
@@ -178,6 +179,62 @@ scoped_refptr<const StyleRuleBase> WithChildRules(const StyleRuleBase& rule,
     default:
       CHECK(!StyleRuleGroup::Is(rule));
       return base::WrapRefCounted(&rule);
+  }
+}
+
+const CssPropertyValueSet& DeclarationsOf(const StyleRuleBase& rule) {
+  switch (rule.type()) {
+    case StyleRuleBase::Type::kStyle:
+      return To<StyleRule>(rule).Properties();
+    case StyleRuleBase::Type::kNestedDeclarations:
+      return To<StyleRuleNestedDeclarations>(rule)
+          .InnerStyleRule()
+          .Properties();
+    case StyleRuleBase::Type::kFontFace:
+      return To<StyleRuleFontFace>(rule).Descriptors();
+    case StyleRuleBase::Type::kKeyframe:
+      return To<StyleRuleKeyframe>(rule).Properties();
+    case StyleRuleBase::Type::kPage:
+      return To<StyleRulePage>(rule).Properties();
+    case StyleRuleBase::Type::kPageMargin:
+      return To<StyleRulePageMargin>(rule).Properties();
+    default:
+      NOTREACHED();
+  }
+}
+
+scoped_refptr<const StyleRuleBase> WithDeclarations(
+    const StyleRuleBase& rule,
+    scoped_refptr<const CssPropertyValueSet> declarations) {
+  switch (rule.type()) {
+    case StyleRuleBase::Type::kStyle: {
+      const auto& style_rule = To<StyleRule>(rule);
+      return base::MakeRefCounted<StyleRule>(style_rule.Selectors(),
+                                             std::move(declarations),
+                                             style_rule.ChildRules());
+    }
+    case StyleRuleBase::Type::kNestedDeclarations: {
+      const auto& nested = To<StyleRuleNestedDeclarations>(rule);
+      return base::MakeRefCounted<StyleRuleNestedDeclarations>(
+          nested.NestingType(),
+          base::MakeRefCounted<StyleRule>(nested.InnerStyleRule().Selectors(),
+                                          std::move(declarations)));
+    }
+    case StyleRuleBase::Type::kFontFace:
+      return base::MakeRefCounted<StyleRuleFontFace>(std::move(declarations));
+    case StyleRuleBase::Type::kKeyframe:
+      return base::MakeRefCounted<StyleRuleKeyframe>(
+          To<StyleRuleKeyframe>(rule).Keys(), std::move(declarations));
+    case StyleRuleBase::Type::kPage: {
+      const auto& page = To<StyleRulePage>(rule);
+      return base::MakeRefCounted<StyleRulePage>(
+          page.Selector(), std::move(declarations), page.ChildRules());
+    }
+    case StyleRuleBase::Type::kPageMargin:
+      return base::MakeRefCounted<StyleRulePageMargin>(
+          To<StyleRulePageMargin>(rule).Id(), std::move(declarations));
+    default:
+      NOTREACHED();
   }
 }
 

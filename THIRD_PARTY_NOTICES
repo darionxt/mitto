@@ -15321,6 +15321,8 @@ Files:
   native/dom/child_list_mutation_scope.h
   native/dom/color_input_type.cc
   native/dom/color_input_type.h
+  native/dom/css_style_declaration.cc
+  native/dom/css_style_declaration.h
   native/dom/data_object.cc
   native/dom/data_object.h
   native/dom/data_object_item.cc
@@ -15539,6 +15541,7 @@ Copyright (C) 2013 Intel Corporation. All rights reserved.
 Copyright (C) 2011 Apple Inc. All rights reserved.
 Copyright (C) 2005, 2006, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2011 Google Inc. All rights reserved.
+Copyright (C) 2007-2011 Google Inc. All rights reserved.
 Copyright (c) 2008, 2009, 2012 Google Inc. All rights reserved.
 Copyright (c) 2008, 2009, Google Inc. All rights reserved.
 Copyright (C) 2009 Google Inc. All rights reserved.
@@ -16146,6 +16149,7 @@ Files:
   native/dom/platform_locale.h
   native/dom/progress_event.cc
   native/dom/progress_event.h
+  native/dom/property_set_css_style_declaration.h
   native/dom/range.cc
   native/dom/range.h
   native/dom/resolved_url.cc
@@ -16250,6 +16254,7 @@ Copyright (C) 2003, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights
     reserved.
 Copyright (C) 2009, 2011 Google Inc. All Rights Reserved.
+Copyright (C) 2012 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2011, 2012 Apple Inc.
     All rights reserved.
 Copyright (C) 2009 Torch Mobile, Inc.
@@ -16984,6 +16989,8 @@ the terms of any one of the MPL, the GPL or the LGPL.
 
 ================================================================================
 Files:
+  native/dom/css_computed_style_declaration.cc
+  native/dom/css_computed_style_declaration.h
   native/dom/dom_parser.cc
   native/dom/dom_parser.h
   native/dom/mime_type.cc
@@ -17001,6 +17008,13 @@ Files:
 Licence texts:
   //third_party/blink/renderer/core/LICENSE-LGPL-2
 
+Copyright (C) 2004 Zack Rusin <zack@kde.org>
+Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012 Apple Inc.
+    All rights reserved.
+Copyright (C) 2007 Alexey Proskuryakov <ap@webkit.org>
+Copyright (C) 2007 Nicholas Shanks <webkit@nickshanks.com>
+Copyright (C) 2011 Sencha, Inc. All rights reserved.
+Copyright (C) 2004, 2005, 2006, 2008, 2012 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2006, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2006 Apple Computer, Inc.
 Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
@@ -17028,8 +17042,8 @@ Lesser General Public License for more details.
 
 You should have received a copy of the GNU Lesser General Public
 License along with this library; if not, write to the Free Software
-Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston,
-MA 02110-1301 USA
+Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA
+02110-1301  USA
 
 ================================================================================
 Files:
@@ -17226,6 +17240,7 @@ Files:
   native/dom/css_rule.h
   native/dom/css_rule_list.cc
   native/dom/css_rule_list.h
+  native/dom/css_style_declaration.h
   native/dom/css_style_rule.cc
   native/dom/css_style_rule.h
   native/dom/css_style_sheet.cc
@@ -17399,6 +17414,8 @@ Files:
   native/dom/preloaded_fetch.h
   native/dom/processing_instruction.cc
   native/dom/processing_instruction.h
+  native/dom/property_set_css_style_declaration.cc
+  native/dom/property_set_css_style_declaration.h
   native/dom/pseudo_class_state.cc
   native/dom/pseudo_class_state.h
   native/dom/qualified_name.cc
@@ -20114,6 +20131,8 @@ Files of mitto:
   native/dom/comment.h
   native/dom/css_at_rules.cc
   native/dom/css_at_rules.h
+  native/dom/css_computed_style_declaration.cc
+  native/dom/css_computed_style_declaration.h
   native/dom/css_grouping_rule.cc
   native/dom/css_grouping_rule.h
   native/dom/css_import_rule.cc
@@ -20124,6 +20143,7 @@ Files of mitto:
   native/dom/css_rule.h
   native/dom/css_rule_list.cc
   native/dom/css_rule_list.h
+  native/dom/css_style_declaration.h
   native/dom/css_style_rule.cc
   native/dom/css_style_rule.h
   native/dom/css_style_sheet.cc
@@ -20312,6 +20332,8 @@ Files of mitto:
   native/dom/preloaded_fetch.h
   native/dom/processing_instruction.cc
   native/dom/processing_instruction.h
+  native/dom/property_set_css_style_declaration.cc
+  native/dom/property_set_css_style_declaration.h
   native/dom/pseudo_class_state.cc
   native/dom/pseudo_class_state.h
   native/dom/qualified_name.cc

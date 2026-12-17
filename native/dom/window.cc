@@ -82,6 +82,7 @@
 #include "mitto/dom/cookie_store.h"
 #include "mitto/dom/crash_report_context.h"
 #include "mitto/dom/crypto.h"
+#include "mitto/dom/css_computed_style_declaration.h"
 #include "mitto/dom/custom_element_registry.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/document_load_timing.h"
@@ -913,6 +914,14 @@ mitto::Screen* Window::Screen() {
 // As Blink's LocalDOMWindow::matchMedia().
 MediaQueryList* Window::MatchMedia(const std::u16string& query) {
   return MediaQueryList::Create(this, query);
+}
+
+CSSStyleDeclaration* Window::GetComputedStyle(
+    Element* element,
+    const std::optional<std::optional<std::u16string>>& pseudo_element) {
+  return bindings::MakeGarbageCollected<CSSComputedStyleDeclaration>(
+      *element,
+      pseudo_element.value_or(std::nullopt).value_or(std::u16string()));
 }
 
 CacheStorageHost* Window::GetCacheStorageHost() const {

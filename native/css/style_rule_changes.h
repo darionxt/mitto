@@ -68,6 +68,7 @@
 #include <vector>
 
 #include "base/memory/scoped_refptr.h"
+#include "mitto/css/css_property_value_set.h"
 #include "mitto/css/css_selector.h"
 #include "mitto/css/media_query.h"
 #include "mitto/css/style_rule.h"
@@ -81,6 +82,15 @@ const StyleRuleList& ChildRulesOf(const StyleRuleBase& rule);
 // type that holds none.
 scoped_refptr<const StyleRuleBase> WithChildRules(const StyleRuleBase& rule,
                                                   StyleRuleList child_rules);
+
+// What a rule's `style` shows: the declarations in the block of `rule`, which
+// must be of a type that has some, or the descriptors of an @font-face rule.
+const CssPropertyValueSet& DeclarationsOf(const StyleRuleBase& rule);
+
+// `rule` with `declarations` in place of those.
+scoped_refptr<const StyleRuleBase> WithDeclarations(
+    const StyleRuleBase& rule,
+    scoped_refptr<const CssPropertyValueSet> declarations);
 
 // `rule` with other selectors, which the & in the rules nested in it then mean:
 // https://drafts.csswg.org/css-nesting/#nest-selector

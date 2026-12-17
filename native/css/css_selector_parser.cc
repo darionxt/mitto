@@ -1054,6 +1054,17 @@ class Parser {
            !ContainsUnknownWebkitPseudoElement(*complex);
   }
 
+  // What is left of `stream` as one pseudo-element, or nothing.
+  std::optional<CssSimpleSelector> ConsumeOnlyPseudoElement(
+      CssTokenStream& stream) {
+    CssSimpleSelector selector(Match::kPseudoClass);
+    if (!ConsumePseudo(stream, selector) || !stream.AtEnd() ||
+        selector.match != Match::kPseudoElement) {
+      return std::nullopt;
+    }
+    return selector;
+  }
+
  private:
   // Blink's DisallowPseudoElementsScope.
   class DisallowPseudoElementsScope {
@@ -2299,6 +2310,84 @@ scoped_refptr<CssSelectorList> ConsumeCssScopeBoundary(
 bool SupportsComplexSelector(CssTokenStream& stream,
                              const CssSelectorParserContext& context) {
   return Parser(context, /*parent=*/nullptr).SupportsComplexSelector(stream);
+}
+
+CssPseudoElementArgument ParseCssPseudoElement(
+    std::u16string_view text,
+    const bindings::RuntimeFeatureSet& features) {
+  const CssPseudoElementArgument invalid = {.is_valid = false};
+  CssSelectorParserContext context;
+  context.features = CssSelectorFeatures::From(features);
+  {
+    CssTokenStream stream(text);
+    int colons = 0;
+    while (colons < 2 && stream.Peek().type == CssTokenType::kColon) {
+      stream.Consume();
+      ++colons;
+    }
+    if (stream.Peek().type == CssTokenType::kIdent) {
+      const std::u16string name = base::ToLowerASCII(stream.Consume().value);
+      if (!base::IsStringASCII(name) ||
+          stream.Peek().type != CssTokenType::kEndOfFile) {
+        return invalid;
+      }
+      const Pseudo type =
+          ParsePseudoType(name, /*has_arguments=*/false, context.features);
+      switch (type) {
+        case Pseudo::kBefore:
+        case Pseudo::kAfter:
+        case Pseudo::kFirstLetter:
+        case Pseudo::kFirstLine:
+          return {.type = type};
+        case Pseudo::kWebKitCustomElement:
+        case Pseudo::kBlinkInternalElement:
+          if (colons == 2) {
+            return {};
+          }
+          break;
+        default:
+          break;
+      }
+    }
+    if (colons != 2) {
+      return colons == 1 ? invalid : CssPseudoElementArgument();
+    }
+  }
+  CssTokenStream stream(text);
+  std::optional<CssSimpleSelector> selector =
+      Parser(context, /*parent=*/nullptr).ConsumeOnlyPseudoElement(stream);
+  if (!selector) {
+    return invalid;
+  }
+  switch (selector->pseudo_type) {
+    // CSSSelector::GetPseudoId() has none for these.
+    case Pseudo::kCue:
+    case Pseudo::kPart:
+    case Pseudo::kSlotted:
+    case Pseudo::kWebKitCustomElement:
+    case Pseudo::kBlinkInternalElement:
+    // PseudoElement::IsWebExposed().
+    case Pseudo::kOverscrollAreaParent:
+      return invalid;
+    case Pseudo::kScrollButton:
+    case Pseudo::kHighlight:
+      return {.type = selector->pseudo_type,
+              .argument = std::move(selector->arguments.front())};
+    case Pseudo::kViewTransitionGroup:
+    case Pseudo::kViewTransitionGroupChildren:
+    case Pseudo::kViewTransitionImagePair:
+    case Pseudo::kViewTransitionOld:
+    case Pseudo::kViewTransitionNew:
+      // One name, and not "*".
+      if (selector->arguments.size() != 1 ||
+          selector->arguments.front().empty()) {
+        return invalid;
+      }
+      return {.type = selector->pseudo_type,
+              .argument = std::move(selector->arguments.front())};
+    default:
+      return {.type = selector->pseudo_type};
+  }
 }
 
 // static

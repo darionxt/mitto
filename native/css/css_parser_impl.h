@@ -173,6 +173,9 @@ class CssParserImpl {
   scoped_refptr<const CssPropertyValueSet> TakePropertyValueSet() {
     return TakePropertyValueSet(context_->mode());
   }
+  // The same as a list, for a set that script changes. TakePropertyValueSet()
+  // leaves the order of two declarations as it is, and this does not.
+  std::vector<CssPropertyValue> TakeFilteredProperties();
 
  private:
   // Consumes the declarations and rules of a block, up to the stream's end:
