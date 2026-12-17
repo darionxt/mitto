@@ -526,7 +526,7 @@ class Element : public Node {
   // version.
   void ClearComputedStyle();
   // The same for its pseudo-elements.
-  void ClearPseudoElementStyles() { pseudo_element_styles_.reset(); }
+  void ClearPseudoElementStyles();
   // By the pseudo-element and the name in its parentheses.
   using PseudoElementStyles = std::map<std::pair<PseudoId, std::u16string>,
                                        scoped_refptr<const ComputedStyle>>;

@@ -33,6 +33,12 @@
 // Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
 // reserved.
 // Copyright (C) 2011 Adobe Systems Incorporated. All rights reserved.
+// Copyright (C) 2000 Lars Knoll (knoll@kde.org)
+//           (C) 2000 Antti Koivisto (koivisto@kde.org)
+//           (C) 2000 Dirk Mueller (mueller@kde.org)
+// Copyright (C) 2003, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
+// rights reserved.
+// Copyright (C) 2006 Graham Dennis (graham.dennis@gmail.com)
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -79,17 +85,20 @@
 //
 // Copyright 2025 The Chromium Authors
 // Copyright 2023 The Chromium Authors
+// Copyright 2020 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
-// Upstream: third_party/blink/renderer/core/css/resolver/style_resolver.cc
+// Upstream: third_party/blink/renderer/core/css/container_query_evaluator.cc
 // Upstream: third_party/blink/renderer/core/css/ordered_scope_tree.h
+// Upstream: third_party/blink/renderer/core/css/resolver/style_resolver.cc
 // Upstream: third_party/blink/renderer/core/css/style_containment_scope.cc
 // Upstream: third_party/blink/renderer/core/css/style_engine.cc
 // Upstream: third_party/blink/renderer/core/dom/element.cc
 // Upstream: third_party/blink/renderer/core/dom/text.cc
 // Upstream: third_party/blink/renderer/core/html/html_html_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_slot_element.cc
+// Upstream: third_party/blink/renderer/core/layout/adjust_for_absolute_zoom.h
 // Upstream: third_party/blink/renderer/core/layout/layout_view.cc
 // Upstream: third_party/blink/renderer/core/style/computed_style.cc
 

@@ -58,6 +58,10 @@
 // ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
 // THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright 2022 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
 
 #include "mitto/dom/document.h"
 
@@ -793,6 +797,7 @@ HTMLAllCollection* Document::All() {
 // Blink's Document::cookie() and setCookie(), for a document that cookies are
 // enabled for, and whose origin can have cookies exactly when the Page
 // program has given it a jar.
+// Upstream: third_party/blink/renderer/core/css/layout_upgrade.cc
 // Upstream: third_party/blink/renderer/core/dom/document.cc
 std::u16string Document::Cookie(
     bindings::ExceptionState& exception_state) const {

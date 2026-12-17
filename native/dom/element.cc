@@ -2618,6 +2618,10 @@ void Element::ClearComputedStyle() {
   SetComputedStyle(nullptr, /*version=*/0);
 }
 
+void Element::ClearPseudoElementStyles() {
+  pseudo_element_styles_.reset();
+}
+
 ContainerSize& Element::EnsureContainerSize() {
   if (!container_size_) {
     container_size_ = std::make_unique<ContainerSize>();

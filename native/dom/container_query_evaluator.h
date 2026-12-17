@@ -1,8 +1,10 @@
 // Copyright 2020 The Chromium Authors
+// Copyright 2021 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
 // Upstream: third_party/blink/renderer/core/css/container_query_evaluator.h
+// Upstream: third_party/blink/renderer/core/css/css_container_values.h
 
 #ifndef MITTO_DOM_CONTAINER_QUERY_EVALUATOR_H_
 #define MITTO_DOM_CONTAINER_QUERY_EVALUATOR_H_
