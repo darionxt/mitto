@@ -633,6 +633,7 @@ if (mitto_enable_runtime) {
       "bindings:web_idl_database",
       "css:style_tables",
       "css:ua_style_sheets",
+      "dom:dom_test",
       "dom:html_tree_builder_test",
       "fonts:fonts_test",
       "libraries",

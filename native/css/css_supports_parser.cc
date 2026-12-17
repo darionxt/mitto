@@ -4,7 +4,10 @@
 
 #include "mitto/css/css_supports_parser.h"
 
+#include <string>
+
 #include "base/memory/scoped_refptr.h"
+#include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/css/css_at_rule_id.h"
 #include "mitto/css/css_identifier_value.h"
@@ -123,7 +126,8 @@ Result CssSupportsParser::ConsumeSupportsInParens(CssTokenStream& stream) {
 bool CssSupportsParser::ConsumeSupportsFeature(CssTokenStream& stream) {
   return ConsumeSupportsSelectorFn(stream) || ConsumeFontTechFn(stream) ||
          ConsumeFontFormatFn(stream) || ConsumeAtRuleFn(stream) ||
-         ConsumeNamedFeatureFn(stream) || ConsumeSupportsDecl(stream);
+         ConsumeNamedFeatureFn(stream) || ConsumeBlinkFeatureFn(stream) ||
+         ConsumeSupportsDecl(stream);
 }
 
 bool CssSupportsParser::ConsumeSupportsSelectorFn(CssTokenStream& stream) {
@@ -198,6 +202,22 @@ bool CssSupportsParser::ConsumeNamedFeatureFn(CssTokenStream& stream) {
   const scoped_refptr<const CssIdentifierValue> value =
       css_parsing_utils::ConsumeIdent(stream);
   return value && IsSupportedNamedFeature(value->value_id(), features) &&
+         Release(stream, guard);
+}
+
+bool CssSupportsParser::ConsumeBlinkFeatureFn(CssTokenStream& stream) {
+  if (!IsUaSheetBehavior(parser_->context().mode()) ||
+      stream.Peek().FunctionId() != CssValueId::kBlinkFeature) {
+    return false;
+  }
+  CssTokenStream::RestoringBlockGuard guard(stream);
+  stream.ConsumeWhitespace();
+  if (stream.Peek().type != CssTokenType::kIdent) {
+    return false;
+  }
+  const std::string name =
+      base::UTF16ToUTF8(stream.ConsumeIncludingWhitespace().value);
+  return parser_->context().features().IsEnabled(name) &&
          Release(stream, guard);
 }
 

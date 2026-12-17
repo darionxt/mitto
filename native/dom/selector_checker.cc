@@ -27,6 +27,7 @@
 //
 // Copyright 2021 The Chromium Authors
 // Copyright 2015 The Chromium Authors
+// Copyright 2024 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 
@@ -37,6 +38,7 @@
 #include <string>
 #include <string_view>
 
+#include "base/check.h"
 #include "base/notreached.h"
 #include "base/strings/string_util.h"
 #include "mitto/dom/character_data.h"
@@ -45,11 +47,17 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/element_internals.h"
 #include "mitto/dom/html_element.h"
+#include "mitto/dom/html_input_element.h"
+#include "mitto/dom/html_select_element.h"
 #include "mitto/dom/html_slot_element.h"
 #include "mitto/dom/node.h"
+#include "mitto/dom/part_names.h"
 #include "mitto/dom/pseudo_class_state.h"
 #include "mitto/dom/qualified_name.h"
 #include "mitto/dom/shadow_root.h"
+#include "mitto/dom/slot_assignment.h"
+#include "mitto/style/computed_style.h"
+#include "mitto/style/css_pseudo_id.h"
 
 namespace mitto {
 
@@ -332,10 +340,121 @@ bool MatchesDir(const Element& element, const CssSimpleSelector& selector) {
   return false;
 }
 
+// What the direction in ::scroll-button(), or its "*", stands for in the
+// writing mode of `style`, the scroll container's:
+// ScrollButtonPseudoElement::PseudoIdFromScrollButtonArgument().
+PseudoId PseudoIdOfScrollButton(std::u16string_view direction,
+                                const ComputedStyle* style) {
+  static constexpr struct {
+    std::u16string_view name;
+    PseudoId pseudo_id;
+  } kLogical[] = {
+      {u"block-start", kPseudoIdScrollButtonBlockStart},
+      {u"block-end", kPseudoIdScrollButtonBlockEnd},
+      {u"inline-start", kPseudoIdScrollButtonInlineStart},
+      {u"inline-end", kPseudoIdScrollButtonInlineEnd},
+  };
+  for (const auto& [name, pseudo_id] : kLogical) {
+    if (base::EqualsCaseInsensitiveASCII(direction, name)) {
+      return pseudo_id;
+    }
+  }
+  if (direction == u"*") {
+    return kPseudoIdScrollButton;
+  }
+  const WritingMode writing_mode =
+      style ? style->GetWritingMode() : WritingMode::kHorizontalTb;
+  const bool is_ltr = !style || IsLtr(style->Direction());
+  const bool is_horizontal =
+      base::EqualsCaseInsensitiveASCII(direction, u"left") ||
+      base::EqualsCaseInsensitiveASCII(direction, u"right");
+  // Whether it is to the left or up.
+  const bool is_before = base::EqualsCaseInsensitiveASCII(direction, u"left") ||
+                         base::EqualsCaseInsensitiveASCII(direction, u"up");
+  if (is_horizontal != IsHorizontalWritingMode(writing_mode)) {
+    return is_before != IsFlippedBlocksWritingMode(writing_mode)
+               ? kPseudoIdScrollButtonBlockStart
+               : kPseudoIdScrollButtonBlockEnd;
+  }
+  // Lines go up in sideways-lr where they go down in the others.
+  const bool starts_before =
+      is_ltr != (writing_mode == WritingMode::kSidewaysLr);
+  return is_before == starts_before ? kPseudoIdScrollButtonInlineStart
+                                    : kPseudoIdScrollButtonInlineEnd;
+}
+
+// Whether `selector` names `pseudo_id`, a pseudo-element of `target`.
+bool NamesPseudoElement(const CssSimpleSelector& selector,
+                        PseudoId pseudo_id,
+                        const StyleTarget& target) {
+  const PseudoId named = PseudoIdOfSelector(selector.pseudo_type);
+  switch (pseudo_id) {
+    case kPseudoIdScrollButtonBlockStart:
+    case kPseudoIdScrollButtonBlockEnd:
+    case kPseudoIdScrollButtonInlineStart:
+    case kPseudoIdScrollButtonInlineEnd: {
+      if (named != kPseudoIdScrollButton) {
+        return false;
+      }
+      const PseudoId button = PseudoIdOfScrollButton(
+          selector.arguments.front(), target.scroll_container_style);
+      return button == kPseudoIdScrollButton || button == pseudo_id;
+    }
+    case kPseudoIdScrollMarkerGroupBefore:
+    case kPseudoIdScrollMarkerGroupAfter:
+      return named == kPseudoIdScrollMarkerGroup;
+    default:
+      break;
+  }
+  if (named != pseudo_id) {
+    return false;
+  }
+  if (!PseudoElementHasArguments(pseudo_id)) {
+    return true;
+  }
+  const std::u16string& name = selector.arguments.front();
+  return (name.empty() || name == target.pseudo_argument) &&
+         std::ranges::all_of(base::span(selector.arguments).subspan(1u),
+                             [&target](const std::u16string& class_name) {
+                               return std::ranges::contains(
+                                   target.view_transition_classes, class_name);
+                             });
+}
+
+// The pseudo-elements that an element does not learn of from its own rules:
+// the parts of a scrollbar, and those of a view transition, which no Page has.
+bool MatchesOnlyIfAskedFor(PseudoId pseudo_id) {
+  switch (pseudo_id) {
+    case kPseudoIdScrollbarButton:
+    case kPseudoIdScrollbarCorner:
+    case kPseudoIdScrollbarThumb:
+    case kPseudoIdScrollbarTrack:
+    case kPseudoIdScrollbarTrackPiece:
+    case kPseudoIdOverscrollAreaParent:
+      return true;
+    default:
+      return IsTransitionPseudoElement(pseudo_id);
+  }
+}
+
 }  // namespace
 
 SelectorChecker::SelectorChecker(const Node* scope)
-    : scope_(scope), shadow_host_(scope ? scope->OwnerShadowHost() : nullptr) {}
+    : SelectorChecker(Mode::kQuery, scope, nullptr) {}
+
+SelectorChecker::SelectorChecker(Mode mode,
+                                 const Node* scope,
+                                 const PartNames* part_names)
+    : mode_(mode),
+      scope_(scope),
+      shadow_host_(scope ? scope->OwnerShadowHost() : nullptr),
+      part_names_(part_names) {}
+
+// static
+SelectorChecker SelectorChecker::ForStyle(const Node* tree_root,
+                                          const PartNames* part_names) {
+  return SelectorChecker(Mode::kStyle, tree_root, part_names);
+}
 
 const Element* SelectorChecker::ParentForMatching(
     const Element& element) const {
@@ -366,28 +485,82 @@ bool SelectorChecker::Matches(const CssComplexSelector& complex,
   if (complex.compounds.empty()) {
     return false;
   }
-  return MatchSelector({&complex, complex.compounds.size() - 1, &element,
-                        nullptr}) == MatchStatus::kMatches;
+  return MatchSelector({.complex = &complex,
+                        .index = complex.compounds.size() - 1,
+                        .end = complex.compounds.back().simples.size(),
+                        .element = &element}) == MatchStatus::kMatches;
+}
+
+bool SelectorChecker::MatchesForStyle(const CssComplexSelector& complex,
+                                      const StyleTarget& target,
+                                      StyleMatch& match) const {
+  DCHECK(mode_ == Mode::kStyle);
+  match = StyleMatch();
+  if (complex.compounds.empty()) {
+    return false;
+  }
+  return MatchSelector({.complex = &complex,
+                        .index = complex.compounds.size() - 1,
+                        .end = complex.compounds.back().simples.size(),
+                        .element = target.element,
+                        .target = &target,
+                        .match = &match}) == MatchStatus::kMatches;
 }
 
 SelectorChecker::MatchStatus SelectorChecker::MatchSelector(
     const Context& context) const {
   const CssCompoundSelector& compound =
       context.complex->compounds[context.index];
-  if (!MatchesCompound(compound, context)) {
+  const size_t start = compound.StartOfElement(context.end);
+  const base::span<const CssSimpleSelector> simples =
+      base::span(compound.simples).subspan(start, context.end - start);
+  const CssImplicitCombinator combinator =
+      simples.empty() ? CssImplicitCombinator::kNone
+                      : simples.front().ImplicitCombinator();
+
+  if (context.target) {
+    bool ends_here = false;
+    const MatchStatus status = MatchTarget(simples, context, ends_here);
+    if (status != MatchStatus::kMatches || ends_here) {
+      return status;
+    }
+  } else if (simples.empty()) {
+    // The "*" that stands before a pseudo-element with a combinator.
+    if (context.element == shadow_host_) {
+      return MatchStatus::kFailsLocally;
+    }
+  } else if (!std::ranges::all_of(
+                 simples, [this, &context](const CssSimpleSelector& simple) {
+                   return MatchesSimple(simple, context);
+                 })) {
     return MatchStatus::kFailsLocally;
+  }
+
+  Context next = context;
+  next.target = nullptr;
+  next.match = nullptr;
+  if (combinator != CssImplicitCombinator::kNone) {
+    if (combinator == CssImplicitCombinator::kUaShadow) {
+      // Only the target is in such a tree.
+      next.element = context.target->shadow_host;
+    }
+    next.end = start;
+    return MatchForImplicitCombinator(combinator, next);
   }
   if (context.index == 0) {
     return MatchStatus::kMatches;
   }
-  return MatchForRelation(context);
+  next.index = context.index - 1;
+  next.end = context.complex->compounds[next.index].simples.size();
+  return MatchForRelation(next);
 }
 
+// Matches `context.element`, which the compound after the context's matches,
+// for the relation between the two.
 SelectorChecker::MatchStatus SelectorChecker::MatchForRelation(
     const Context& context) const {
   Context next = context;
-  next.index = context.index - 1;
-  switch (context.complex->compounds[context.index].relation) {
+  switch (context.complex->compounds[context.index + 1].relation) {
     case CssRelation::kDescendant:
     case CssRelation::kRelativeDescendant:
       for (next.element = ParentForMatching(*context.element); next.element;
@@ -436,17 +609,138 @@ SelectorChecker::MatchStatus SelectorChecker::MatchForRelation(
   NOTREACHED();
 }
 
-bool SelectorChecker::MatchesCompound(const CssCompoundSelector& compound,
-                                      const Context& context) const {
+SelectorChecker::MatchStatus SelectorChecker::MatchForImplicitCombinator(
+    CssImplicitCombinator combinator,
+    const Context& context) const {
+  const auto root_of = [](const Element& element) -> const Node* {
+    const ShadowRoot* const root = element.ContainingShadowRoot();
+    return root ? static_cast<const Node*>(root) : &element.GetDocument();
+  };
+  Context next = context;
+  switch (combinator) {
+    case CssImplicitCombinator::kUaShadow: {
+      // The host of the user agent's shadow tree is in the rules' tree, unless
+      // it is a part or is assigned there.
+      const bool reaches_other_tree = std::ranges::any_of(
+          base::span(context.complex->compounds[context.index].simples)
+              .first(context.end),
+          [](const CssSimpleSelector& simple) {
+            return simple.ImplicitCombinator() != CssImplicitCombinator::kNone;
+          });
+      if (scope_ && !reaches_other_tree && root_of(*next.element) != scope_) {
+        return MatchStatus::kFailsCompletely;
+      }
+      return MatchSelector(next);
+    }
+    case CssImplicitCombinator::kShadowSlot: {
+      const auto is_active_slot = [](const Element& element) {
+        return element.HasHTMLTagName(u"slot") &&
+               static_cast<const HTMLSlotElement&>(element)
+                   .SupportsAssignment();
+      };
+      if (is_active_slot(*context.element)) {
+        return MatchStatus::kFailsCompletely;
+      }
+      // FindSlotElementInScope().
+      const HTMLSlotElement* slot = slot_assignment::FindSlot(*context.element);
+      while (slot && scope_ && root_of(*slot) != scope_) {
+        slot = slot_assignment::FindSlot(*slot);
+      }
+      if (!slot) {
+        return MatchStatus::kFailsCompletely;
+      }
+      next.element = slot;
+      return MatchSelector(next);
+    }
+    case CssImplicitCombinator::kShadowPart: {
+      // Up to the host that is in the rules' tree, or to the host of that tree
+      // if :host is what shows its part.
+      const base::span<const CssSimpleSelector> before =
+          base::span(context.complex->compounds[context.index].simples)
+              .first(context.end);
+      const Node* root = scope_;
+      if (root && shadow_host_ && !before.empty() &&
+          before.front().IsDeeplyHostPseudoClass() &&
+          root_of(*context.element) == root) {
+        root = root_of(*shadow_host_);
+      }
+      do {
+        next.element = next.element->OwnerShadowHost();
+        if (!next.element) {
+          return MatchStatus::kFailsCompletely;
+        }
+      } while (root_of(*next.element) != root);
+      return MatchSelector(next);
+    }
+    case CssImplicitCombinator::kNone:
+      break;
+  }
+  NOTREACHED();
+}
+
+SelectorChecker::MatchStatus SelectorChecker::MatchTarget(
+    base::span<const CssSimpleSelector> simples,
+    const Context& context,
+    bool& ends_here) const {
+  const StyleTarget& target = *context.target;
+  // How many of the target's pseudo-elements the selector has named.
+  size_t named = 0;
+  Context simple_context = context;
+  for (size_t i = 0; i < simples.size(); ++i) {
+    const CssSimpleSelector& simple = simples[i];
+    if (simple.match != Match::kPseudoElement) {
+      if (!MatchesSimple(simple, simple_context)) {
+        return MatchStatus::kFailsLocally;
+      }
+      continue;
+    }
+    if (simple.ImplicitCombinator() != CssImplicitCombinator::kNone) {
+      if (!CheckPseudoElement(simple, context)) {
+        return MatchStatus::kFailsLocally;
+      }
+      continue;
+    }
+    if (named < target.pseudo_elements.size()) {
+      if (!NamesPseudoElement(simple, target.pseudo_elements[named], target)) {
+        return MatchStatus::kFailsCompletely;
+      }
+      simple_context.pseudo_id = target.pseudo_elements[named];
+      ++named;
+      continue;
+    }
+
+    // One of the target, which a rule can name only one of beyond it.
+    const PseudoId pseudo_id = PseudoIdOfSelector(simple.pseudo_type);
+    if (context.match->dynamic_pseudo != kPseudoIdNone ||
+        MatchesOnlyIfAskedFor(pseudo_id)) {
+      return MatchStatus::kFailsCompletely;
+    }
+    context.match->dynamic_pseudo = pseudo_id;
+    if (pseudo_id == kPseudoIdHighlight) {
+      context.match->highlight_name = &simple.arguments.front();
+    }
+    if (i + 1 < simples.size() && target.pseudo_elements.empty()) {
+      // Blink looks no further than at the first pseudo-element of an element:
+      // all that it keeps of the rule is that there may be style for it. A
+      // selector after ::-webkit-scrollbar is about a part of it.
+      ends_here = true;
+      return pseudo_id == kPseudoIdScrollbar ? MatchStatus::kFailsCompletely
+                                             : MatchStatus::kMatches;
+    }
+  }
+  return named == target.pseudo_elements.size() ? MatchStatus::kMatches
+                                                : MatchStatus::kFailsCompletely;
+}
+
+bool SelectorChecker::MatchesSimple(const CssSimpleSelector& simple,
+                                    const Context& context) const {
   // The host is featureless in the context of its shadow tree: a compound
   // matches it only as Blink's MatchesShadowHostInComplexSelector() says.
-  if (shadow_host_ && context.element == shadow_host_) {
-    return MatchHostCompound(compound, context) == HostMatch::kMatches;
+  if (context.element == shadow_host_ && shadow_host_ &&
+      simple.match != Match::kPseudoElement) {
+    return MatchHostSimple(simple, context) == HostMatch::kMatches;
   }
-  return std::all_of(compound.simples.begin(), compound.simples.end(),
-                     [this, &context](const CssSimpleSelector& simple) {
-                       return CheckOne(simple, context);
-                     });
+  return CheckOne(simple, context);
 }
 
 SelectorChecker::HostMatch SelectorChecker::MatchHostCompound(
@@ -514,10 +808,14 @@ SelectorChecker::HostMatch SelectorChecker::MatchHostSimple(
           return HostMatch::kUnknown;
       }
       NOTREACHED();
+    case Pseudo::kParent:
+      if (simple.selector_list) {
+        return MatchHostInList(*simple.selector_list, context);
+      }
+      [[fallthrough]];
     case Pseudo::kHost:
     case Pseudo::kHostContext:
     case Pseudo::kScope:
-    case Pseudo::kParent:
     case Pseudo::kHas:
     // The anchor of a :has() argument, which the host is for :host:has().
     case Pseudo::kRelativeAnchor:
@@ -561,7 +859,8 @@ bool SelectorChecker::CheckOne(const CssSimpleSelector& selector,
     case Match::kPseudoElement:
       // Blink's SelectorQuery leaves out a selector with a pseudo-element,
       // and no element of the tree is one.
-      return false;
+      return mode_ == Mode::kStyle && !context.is_nested &&
+             CheckPseudoElement(selector, context);
   }
   NOTREACHED();
 }
@@ -572,12 +871,41 @@ bool SelectorChecker::MatchesAnyInList(const CssSelectorList& list,
     if (complex.compounds.empty()) {
       continue;
     }
-    if (MatchSelector({&complex, complex.compounds.size() - 1, context.element,
-                       context.relative_anchor}) == MatchStatus::kMatches) {
+    if (MatchSelector({.complex = &complex,
+                       .index = complex.compounds.size() - 1,
+                       .end = complex.compounds.back().simples.size(),
+                       .element = context.element,
+                       .relative_anchor = context.relative_anchor,
+                       .is_nested = true,
+                       .pseudo_id = context.pseudo_id}) ==
+        MatchStatus::kMatches) {
       return true;
     }
   }
   return false;
+}
+
+bool SelectorChecker::CheckPseudoElement(const CssSimpleSelector& selector,
+                                         const Context& context) const {
+  switch (selector.pseudo_type) {
+    case Pseudo::kPart:
+      return part_names_ &&
+             std::ranges::all_of(selector.arguments,
+                                 [this](const std::u16string& name) {
+                                   return part_names_->Contains(name);
+                                 });
+    case Pseudo::kSlotted:
+      // Its argument is about the element in no tree's context.
+      return SelectorChecker(mode_, nullptr, nullptr)
+          .MatchesList(*selector.selector_list, *context.element);
+    default: {
+      // ::cue is for the text of a video's tracks, which a Page does not show.
+      const std::u16string_view shadow_pseudo_id =
+          ShadowPseudoIdOfSelector(selector);
+      return context.target && !shadow_pseudo_id.empty() &&
+             context.target->shadow_pseudo_id == shadow_pseudo_id;
+    }
+  }
 }
 
 bool SelectorChecker::CheckPseudoHost(const CssSimpleSelector& selector,
@@ -595,7 +923,8 @@ bool SelectorChecker::CheckPseudoHost(const CssSimpleSelector& selector,
   const Node* const scope =
       containing_root ? static_cast<const Node*>(containing_root)
                       : static_cast<const Node*>(&element.GetDocument());
-  return SelectorChecker(scope).MatchesList(*selector.selector_list, element);
+  return SelectorChecker(mode_, scope, nullptr)
+      .MatchesList(*selector.selector_list, element);
 }
 
 bool SelectorChecker::CheckPseudoHostContext(const CssSimpleSelector& selector,
@@ -605,7 +934,7 @@ bool SelectorChecker::CheckPseudoHostContext(const CssSimpleSelector& selector,
   if (!shadow_host_ || &element != shadow_host_ || !selector.selector_list) {
     return false;
   }
-  const SelectorChecker checker(nullptr);
+  const SelectorChecker checker(mode_, nullptr, nullptr);
   for (const Element* ancestor = &element; ancestor;
        ancestor = ancestor->FlatTreeParentElement()) {
     if (checker.MatchesList(*selector.selector_list, *ancestor)) {
@@ -625,6 +954,12 @@ bool SelectorChecker::CheckPseudoScope(const Element& element) const {
   return &element == element.GetDocument().DocumentElement();
 }
 
+bool SelectorChecker::AreLaterSiblingsKnown(const Element& element) const {
+  const Element* const parent = element.ParentElement();
+  return mode_ == Mode::kQuery || !parent ||
+         parent->IsFinishedParsingChildren();
+}
+
 // Blink's CheckPseudoHas(): whether an element that a relative selector of
 // the list matches lies where its first relation says from `anchor`: below
 // it for a descendant or child relation, and among its later siblings, or
@@ -639,8 +974,12 @@ bool SelectorChecker::CheckPseudoHas(const CssSimpleSelector& selector,
     const bool below = first == CssRelation::kRelativeDescendant ||
                        first == CssRelation::kRelativeChild;
     const auto matches = [&](const Element& candidate) {
-      return MatchSelector({&complex, complex.compounds.size() - 1, &candidate,
-                            &anchor}) == MatchStatus::kMatches;
+      return MatchSelector({.complex = &complex,
+                            .index = complex.compounds.size() - 1,
+                            .end = complex.compounds.back().simples.size(),
+                            .element = &candidate,
+                            .relative_anchor = &anchor,
+                            .is_nested = true}) == MatchStatus::kMatches;
     };
     const auto any_in_subtree = [&](const Node& root, bool with_root) {
       if (with_root && root.IsElementNode() &&
@@ -732,30 +1071,44 @@ bool SelectorChecker::CheckPseudoClass(const CssSimpleSelector& selector,
       return CheckPseudoHas(selector, element);
     case Pseudo::kRelativeAnchor:
       return context.relative_anchor == &element;
-    case Pseudo::kScope:
     case Pseudo::kParent:
+      return selector.selector_list
+                 ? MatchesAnyInList(*selector.selector_list, context)
+                 : CheckPseudoScope(element);
+    case Pseudo::kScope:
       return CheckPseudoScope(element);
     case Pseudo::kEmpty:
       return IsEmpty(element);
     case Pseudo::kFirstChild:
       return !element.PreviousElementSibling();
     case Pseudo::kLastChild:
-      return !element.NextElementSibling();
+      return AreLaterSiblingsKnown(element) && !element.NextElementSibling();
     case Pseudo::kOnlyChild:
-      return !element.PreviousElementSibling() && !element.NextElementSibling();
+      if (IsTransitionPseudoElement(context.pseudo_id)) {
+        // Whether the transition has the other image too: a Page has none.
+        return false;
+      }
+      return AreLaterSiblingsKnown(element) &&
+             !element.PreviousElementSibling() && !element.NextElementSibling();
     case Pseudo::kFirstOfType:
       return NthIndex(element, nullptr, /*of_type=*/true, /*from_end=*/false,
                       context) == 1;
     case Pseudo::kLastOfType:
-      return NthIndex(element, nullptr, /*of_type=*/true, /*from_end=*/true,
+      return AreLaterSiblingsKnown(element) &&
+             NthIndex(element, nullptr, /*of_type=*/true, /*from_end=*/true,
                       context) == 1;
     case Pseudo::kOnlyOfType:
-      return NthIndex(element, nullptr, /*of_type=*/true, /*from_end=*/false,
+      return AreLaterSiblingsKnown(element) &&
+             NthIndex(element, nullptr, /*of_type=*/true, /*from_end=*/false,
                       context) == 1 &&
              NthIndex(element, nullptr, /*of_type=*/true, /*from_end=*/true,
                       context) == 1;
     case Pseudo::kNthChild:
     case Pseudo::kNthLastChild: {
+      const bool from_end = selector.pseudo_type == Pseudo::kNthLastChild;
+      if (from_end && !AreLaterSiblingsKnown(element)) {
+        return false;
+      }
       const CssSelectorList* filter = selector.selector_list.get();
       // With "of", the element itself must match the list.
       if (filter && !MatchesAnyInList(*filter, context)) {
@@ -763,15 +1116,16 @@ bool SelectorChecker::CheckPseudoClass(const CssSimpleSelector& selector,
       }
       return MatchNth(
           selector.nth_a, selector.nth_b,
-          NthIndex(element, filter, /*of_type=*/false,
-                   selector.pseudo_type == Pseudo::kNthLastChild, context));
+          NthIndex(element, filter, /*of_type=*/false, from_end, context));
     }
     case Pseudo::kNthOfType:
-    case Pseudo::kNthLastOfType:
-      return MatchNth(
-          selector.nth_a, selector.nth_b,
-          NthIndex(element, nullptr, /*of_type=*/true,
-                   selector.pseudo_type == Pseudo::kNthLastOfType, context));
+    case Pseudo::kNthLastOfType: {
+      const bool from_end = selector.pseudo_type == Pseudo::kNthLastOfType;
+      return (!from_end || AreLaterSiblingsKnown(element)) &&
+             MatchNth(selector.nth_a, selector.nth_b,
+                      NthIndex(element, nullptr, /*of_type=*/true, from_end,
+                               context));
+    }
     case Pseudo::kRoot:
       return &element == element.GetDocument().DocumentElement();
     case Pseudo::kAnyLink:
@@ -782,9 +1136,14 @@ bool SelectorChecker::CheckPseudoClass(const CssSimpleSelector& selector,
       // A Page keeps no history of visited links.
       return false;
     case Pseudo::kEnabled:
-      return state::MatchesEnabled(element);
+      // Of the pseudo-elements, the parser takes this only after
+      // ::scroll-button(), which is enabled until layout finds nothing that
+      // way.
+      return context.pseudo_id != kPseudoIdNone ||
+             state::MatchesEnabled(element);
     case Pseudo::kDisabled:
-      return state::MatchesDisabled(element);
+      return context.pseudo_id == kPseudoIdNone &&
+             state::MatchesDisabled(element);
     case Pseudo::kChecked:
       return state::IsChecked(element);
     case Pseudo::kDefault:
@@ -854,6 +1213,29 @@ bool SelectorChecker::CheckPseudoClass(const CssSimpleSelector& selector,
     case Pseudo::kTarget:
       // The element that the fragment of its document's URL indicates.
       return &element == element.GetDocument().CssTarget();
+    // What only the user agent's style sheets ask.
+    case Pseudo::kIsHtml:
+      return element.GetDocument().IsHTMLDocument();
+    case Pseudo::kHasDatalist:
+      return element.HasHTMLTagName(u"input") &&
+             static_cast<const HTMLInputElement&>(element).DataList();
+    case Pseudo::kListBox:
+      return element.HasHTMLTagName(u"select") &&
+             !static_cast<const HTMLSelectElement&>(element).UsesMenuList();
+    case Pseudo::kSelectHasSlottedButton: {
+      if (!element.HasHTMLTagName(u"select") ||
+          !static_cast<const HTMLSelectElement&>(element).UsesMenuList()) {
+        return false;
+      }
+      const Element* const child = element.FirstElementChild();
+      return child && child->HasHTMLTagName(u"button");
+    }
+    // An element leaves the top layer as soon as it closes: it stays there only
+    // while a transition of overlay runs.
+    case Pseudo::kDialogInTopLayer:
+      return state::IsModal(element);
+    case Pseudo::kPopoverInTopLayer:
+      return state::IsPopoverOpen(element);
     default:
       // What needs input, focus, style, layout, media, a fullscreen element,
       // a view transition or autofill, none of which a Page has: :hover,
