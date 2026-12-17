@@ -53,6 +53,7 @@
 #include <limits>
 #include <utility>
 
+#include "mitto/css/css_length_resolver.h"
 #include "mitto/css/css_serialization.h"
 
 namespace mitto {

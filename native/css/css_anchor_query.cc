@@ -30,6 +30,8 @@
 
 #include <utility>
 
+#include "mitto/css/css_length_resolver.h"
+
 namespace mitto {
 
 CssAnchorQuery::CssAnchorQuery(Type type,
@@ -78,6 +80,15 @@ std::u16string CssAnchorQuery::CssText() const {
   }
   result += u')';
   return result;
+}
+
+void CssAnchorQuery::Reference(const CssLengthResolver& resolver) const {
+  resolver.ReferenceAnchor(/*is_default=*/!anchor_specifier);
+  // How far along the anchor the side is can depend on the element too.
+  if (const auto* const percentage =
+          DynamicTo<CssPrimitiveValue>(value.get())) {
+    percentage->ComputeValueInCanonicalUnit(resolver);
+  }
 }
 
 }  // namespace mitto

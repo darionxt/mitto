@@ -16,7 +16,7 @@
 
 #include <string>
 
-#include "mitto/css/css_math_expression.h"
+#include "mitto/css/css_length_resolver.h"
 
 namespace mitto {
 
@@ -134,7 +134,8 @@ struct MediaValues {
   MediaDevicePosture device_posture = MediaDevicePosture::kContinuous;
   MediaScripting scripting = MediaScripting::kNone;
 
-  CssLengthResolver LengthResolver() const;
+  // What a media query's lengths resolve against.
+  CssFixedLengthResolver::Sizes LengthSizes() const;
 };
 
 }  // namespace mitto
