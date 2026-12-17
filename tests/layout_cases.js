@@ -219,6 +219,20 @@
     record.push(read());
     return record;
   });
+  // padding-inline and padding-block give used values without asking for a layout.
+  run("the shorthands of two paddings", ({ root, element }) => {
+    root.innerHTML = `<div id=in style="padding: 5px 10%"></div>`;
+    const style = getComputedStyle(element("in"));
+    const read = () => [style.paddingInline, style.paddingBlock];
+    const record = [read(), style.paddingLeft, read()];
+    root.style.width = "300px";
+    record.push(read(), style.padding, read());
+    element("in").style.cssText = "padding: 1px 2px; padding-left: 10%; writing-mode: vertical-rl";
+    record.push(read());
+    element("in").style.display = "none";
+    record.push(read());
+    return record;
+  });
   run("the root element and the body", () => {
     const html = document.documentElement;
     const body = document.body;

@@ -229,10 +229,27 @@ std::optional<float> BoxUsedLengths::LengthOf(CssPropertyId longhand) const {
     return PositionOffset(longhand);
   }
   const auto* const box = DynamicTo<LayoutBox>(layout_object_);
-  if (!box || !box->PhysicalFragmentCount()) {
+  if (!box) {
     return std::nullopt;
   }
   const ComputedStyle& style = box->Style();
+  // The padding goes by the containing block alone, whose size is 0 before its
+  // first layout.
+  switch (longhand) {
+    case CssPropertyId::kPaddingTop:
+      return UnlessFixed(style.PaddingTop(), ComputedPadding(*box).top);
+    case CssPropertyId::kPaddingRight:
+      return UnlessFixed(style.PaddingRight(), ComputedPadding(*box).right);
+    case CssPropertyId::kPaddingBottom:
+      return UnlessFixed(style.PaddingBottom(), ComputedPadding(*box).bottom);
+    case CssPropertyId::kPaddingLeft:
+      return UnlessFixed(style.PaddingLeft(), ComputedPadding(*box).left);
+    default:
+      break;
+  }
+  if (!box->PhysicalFragmentCount()) {
+    return std::nullopt;
+  }
   switch (longhand) {
     case CssPropertyId::kWidth:
       return UsedBoxSize(*box).width.ToFloat();
@@ -246,14 +263,6 @@ std::optional<float> BoxUsedLengths::LengthOf(CssPropertyId longhand) const {
       return UnlessFixed(style.MarginBottom(), Margins(*box).bottom);
     case CssPropertyId::kMarginLeft:
       return UnlessFixed(style.MarginLeft(), Margins(*box).left);
-    case CssPropertyId::kPaddingTop:
-      return UnlessFixed(style.PaddingTop(), ComputedPadding(*box).top);
-    case CssPropertyId::kPaddingRight:
-      return UnlessFixed(style.PaddingRight(), ComputedPadding(*box).right);
-    case CssPropertyId::kPaddingBottom:
-      return UnlessFixed(style.PaddingBottom(), ComputedPadding(*box).bottom);
-    case CssPropertyId::kPaddingLeft:
-      return UnlessFixed(style.PaddingLeft(), ComputedPadding(*box).left);
     default:
       return std::nullopt;
   }

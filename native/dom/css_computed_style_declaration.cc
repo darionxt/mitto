@@ -270,16 +270,21 @@ scoped_refptr<const CssValue> CSSComputedStyleDeclaration::GetPropertyCssValue(
 const LayoutObject* CSSComputedStyleDeclaration::UpdateLayoutFor(
     const CssPropertyName& name) const {
   // UpdateStyleAndLayoutIfNeeded(). A pseudo-element has no box of its own yet.
+  // These two give their longhands' used values without asking for a layout, so
+  // they go by the last one.
+  const bool goes_by_last_layout = name.id() == CssPropertyId::kPaddingBlock ||
+                                   name.id() == CssPropertyId::kPaddingInline;
   if (name.IsCustomProperty() || !element_->IsConnected() ||
       !pseudo_element_.is_valid ||
       PseudoIdOfSelector(pseudo_element_.type) != kPseudoIdNone ||
-      !CssProperty::Get(name.id()).Has(CssProperty::kLayoutDependent)) {
+      !(goes_by_last_layout ||
+        CssProperty::Get(name.id()).Has(CssProperty::kLayoutDependent))) {
     return nullptr;
   }
   Document& document = element_->GetDocument();
   document.UpdateStyleAndLayoutTree();
-  if (!element_->GetLayoutObject()) {
-    return nullptr;
+  if (!element_->GetLayoutObject() || goes_by_last_layout) {
+    return element_->GetLayoutObject();
   }
   document.UpdateStyleAndLayout();
   return element_->GetLayoutObject();
