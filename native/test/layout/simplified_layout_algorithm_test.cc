@@ -10,6 +10,7 @@
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_input_node.h"
 #include "mitto/layout/layout_utils.h"
+#include "mitto/layout/length_utils.h"
 #include "mitto/layout/min_max_sizes.h"
 #include "mitto/style/writing_direction_mode.h"
 #include "mitto/test/layout/box_tree_for_test.h"
