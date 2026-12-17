@@ -1930,6 +1930,12 @@ StyleEngine& Document::EnsureStyleEngine(const PageStart& start,
 
 void Document::UpdateStyleAndLayoutTree() {
   if (!IsCurrentDocumentOfItsWindow()) {
+    // Shutdown() drops them once the window has another document, which shows
+    // only here.
+    if (box_tree_) {
+      box_tree_->Detach();
+      box_tree_ = nullptr;
+    }
     return;
   }
   if (!box_tree_) {

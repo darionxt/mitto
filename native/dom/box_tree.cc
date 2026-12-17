@@ -266,6 +266,13 @@ void BoxTree::Layout(const PhysicalSize& size) {
   BlockNode(view_).Layout(builder.ToConstraintSpace());
 }
 
+void BoxTree::Detach() {
+  if (Element* const root = document_->DocumentElement()) {
+    DetachLayoutTree(*root);
+  }
+  document_->BoxState().box = nullptr;
+}
+
 void BoxTree::DidUpdateStyle(Element& element,
                              const ComputedStyle& style,
                              std::vector<Node*>& children) {

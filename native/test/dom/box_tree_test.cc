@@ -100,6 +100,7 @@ class BoxedDocument {
 
   // An update alone.
   void Update() const { tree_->Update(); }
+  void Detach() const { tree_->Detach(); }
 
   // The box of an element after layout, such as "30x40@8,0".
   std::string Place(std::u16string_view id) const {
@@ -234,6 +235,16 @@ TEST(BoxTreeTest, RemovedBeforeAnUpdate) {
 }
 
 // White space.
+
+TEST(BoxTreeTest, Detach) {
+  const BoxedDocument document(u"<body><p id=a>x<b>y</b></p>");
+  EXPECT_EQ(document.Boxes(), "p#a('x' b('y'))");
+  document.Detach();
+  EXPECT_FALSE((*document).DocumentElement()->GetLayoutObject());
+  EXPECT_FALSE((*document).GetLayoutObject());
+  EXPECT_FALSE(document.ById(u"a").GetLayoutObject());
+  EXPECT_FALSE(document.ById(u"a").BoxStyle());
+}
 
 TEST(BoxTreeTest, WhitespaceBetweenBlocks) {
   const BoxedDocument document(

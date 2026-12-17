@@ -141,6 +141,9 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   // LocalFrameView::UpdateLayout(), after Update(). The viewport has `size`, in
   // layout's pixels.
   void Layout(const PhysicalSize& size);
+  // Document::DetachLayoutTree(): takes the boxes off the nodes, after which
+  // the document needs another tree.
+  void Detach();
 
   // For StyleEngine::UpdateStyles(). `element` has `style` now, and `children`
   // in the flat tree, out of which this takes those that are not to get a
