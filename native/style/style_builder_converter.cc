@@ -91,27 +91,6 @@ std::optional<Length> ConvertLengthOrNone(StyleResolverState& state,
   return ConvertLength(state, value);
 }
 
-ShadowData ConvertShadow(StyleResolverState& state,
-                         const CssShadowValue& shadow) {
-  const CssToLengthConversionData& conversion = state.LengthConversionData();
-  ShadowData result;
-  result.offset = {ComputeLength<float>(shadow.X(), conversion),
-                   ComputeLength<float>(shadow.Y(), conversion)};
-  if (shadow.Blur()) {
-    result.blur = ComputeLength<float>(*shadow.Blur(), conversion);
-  }
-  if (shadow.Spread()) {
-    result.spread = ComputeLength<float>(*shadow.Spread(), conversion);
-  }
-  if (shadow.Style() && shadow.Style()->value_id() == CssValueId::kInset) {
-    result.style = ShadowStyle::kInset;
-  }
-  if (shadow.ShadowColor()) {
-    result.color = ConvertStyleColor(state, *shadow.ShadowColor());
-  }
-  return result;
-}
-
 // What a font's MATH table says of the size of scripts, if it has the table.
 // Cambria Math is the one font of Windows that does.
 struct MathScriptScale {
@@ -354,6 +333,30 @@ Length ConvertLineHeight(StyleResolverState& state, const CssValue& value) {
       FloatValueForLength(calculated, TruncateToLayoutUnit(font_size))));
 }
 
+Length ConvertPositionLength(StyleResolverState& state, const CssValue& value) {
+  if (const auto* const pair = DynamicTo<CssValuePair>(&value)) {
+    const Length offset = ConvertLength(state, pair->Second());
+    const CssValueId side = KeywordOf(pair->First());
+    return side == CssValueId::kLeft || side == CssValueId::kTop
+               ? offset
+               : offset.SubtractFromOneHundredPercent();
+  }
+  switch (KeywordOf(value)) {
+    case CssValueId::kInvalid:
+      return ConvertLength(state, value);
+    case CssValueId::kLeft:
+    case CssValueId::kTop:
+      return Length::Percent(0);
+    case CssValueId::kCenter:
+      return Length::Percent(50);
+    case CssValueId::kRight:
+    case CssValueId::kBottom:
+      return Length::Percent(100);
+    default:
+      NOTREACHED();
+  }
+}
+
 Length ConvertQuirkyLength(StyleResolverState& state, const CssValue& value) {
   Length length = ConvertLengthOrAuto(state, value);
   const auto* const literal = DynamicTo<CssNumericLiteralValue>(&value);
@@ -549,6 +552,27 @@ scoped_refptr<const StyleScrollbarColor> ConvertScrollbarColor(
   return base::MakeRefCounted<StyleScrollbarColor>(
       ConvertStyleColor(state, list.First()),
       ConvertStyleColor(state, list.Last()));
+}
+
+ShadowData ConvertShadow(StyleResolverState& state,
+                         const CssShadowValue& shadow) {
+  const CssToLengthConversionData& conversion = state.LengthConversionData();
+  ShadowData result;
+  result.offset = {ComputeLength<float>(shadow.X(), conversion),
+                   ComputeLength<float>(shadow.Y(), conversion)};
+  if (shadow.Blur()) {
+    result.blur = ComputeLength<float>(*shadow.Blur(), conversion);
+  }
+  if (shadow.Spread()) {
+    result.spread = ComputeLength<float>(*shadow.Spread(), conversion);
+  }
+  if (shadow.Style() && shadow.Style()->value_id() == CssValueId::kInset) {
+    result.style = ShadowStyle::kInset;
+  }
+  if (shadow.ShadowColor()) {
+    result.color = ConvertStyleColor(state, *shadow.ShadowColor());
+  }
+  return result;
 }
 
 scoped_refptr<const ShadowList> ConvertShadowList(StyleResolverState& state,

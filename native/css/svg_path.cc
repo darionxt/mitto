@@ -269,6 +269,21 @@ void AppendSegment(const SvgPathSegment& segment, std::u16string& result) {
   }
 }
 
+// The segments before the first error.
+SvgPath ParsePath(std::u16string_view data, bool& has_error) {
+  SvgPath path;
+  SvgPathReader reader(data);
+  while (reader.HasMoreData()) {
+    const std::optional<SvgPathSegment> segment = reader.ReadSegment();
+    if (!segment) {
+      has_error = true;
+      break;
+    }
+    path.push_back(*segment);
+  }
+  return path;
+}
+
 }  // namespace
 
 void SkipSvgSpaces(std::u16string_view& value) {
@@ -380,16 +395,17 @@ bool ParseSvgNumber(std::u16string_view& value, float& number, int mode) {
 }
 
 std::optional<SvgPath> ParseSvgPath(std::u16string_view data) {
-  SvgPath path;
-  SvgPathReader reader(data);
-  while (reader.HasMoreData()) {
-    const std::optional<SvgPathSegment> segment = reader.ReadSegment();
-    if (!segment) {
-      return std::nullopt;
-    }
-    path.push_back(*segment);
+  bool has_error = false;
+  SvgPath path = ParsePath(data, has_error);
+  if (has_error) {
+    return std::nullopt;
   }
   return path;
+}
+
+SvgPath ParseSvgPathUntilError(std::u16string_view data) {
+  bool has_error = false;
+  return ParsePath(data, has_error);
 }
 
 std::u16string SvgPathText(const SvgPath& path) {

@@ -120,6 +120,27 @@ class ComputedStyleGetters : public ComputedStyleBase {
     return (EffectiveContainment() & kContainsSize) == kContainsSize;
   }
 
+  // Painting.
+
+  // The layers of background and of mask. Both have one at least.
+  const FillLayers& BackgroundLayers() const { return BackgroundInternal(); }
+  const FillLayers& MaskLayers() const { return MaskInternal(); }
+  const NinePieceImage& MaskBoxImage() const { return MaskBoxImageInternal(); }
+  // Null for none.
+  const StyleImage* BorderImageSource() const {
+    return BorderImage().GetImage();
+  }
+  const StyleImage* MaskBoxImageSource() const {
+    return MaskBoxImage().GetImage();
+  }
+  const CssValue* ClipPath() const { return ClipPathInternal(); }
+  // Null for normal.
+  const ContentData* Content() const { return ContentInternal(); }
+  // The images that come before Cursor(), or null.
+  const CursorList* Cursors() const { return CursorDataInternal(); }
+  const ShapeValue* ShapeOutside() const { return ShapeOutsideInternal(); }
+  bool HasPerspective() const { return Perspective() >= 0; }
+
   // Text.
   bool IsHorizontalWritingMode() const {
     return mitto::IsHorizontalWritingMode(GetWritingMode());

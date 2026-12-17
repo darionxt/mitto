@@ -180,14 +180,18 @@
 #include <array>
 #include <initializer_list>
 #include <limits>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
+#include <vector>
 
 #include "base/containers/fixed_flat_map.h"
 #include "base/containers/fixed_flat_set.h"
 #include "base/memory/ref_counted.h"
 #include "base/memory/stack_allocated.h"
 #include "base/no_destructor.h"
+#include "base/notreached.h"
 #include "base/numerics/clamped_math.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
@@ -198,6 +202,7 @@
 #include "mitto/css/css_box_values.h"
 #include "mitto/css/css_color_values.h"
 #include "mitto/css/css_custom_ident_value.h"
+#include "mitto/css/css_function_value.h"
 #include "mitto/css/css_identifier_value.h"
 #include "mitto/css/css_math_expression.h"
 #include "mitto/css/css_math_type.h"
@@ -210,9 +215,13 @@
 #include "mitto/css/css_property_parsing.h"
 #include "mitto/css/css_property_value_set.h"
 #include "mitto/css/css_serialization.h"
+#include "mitto/css/css_shape_values.h"
 #include "mitto/css/css_token_stream.h"
+#include "mitto/css/css_uri_value.h"
+#include "mitto/css/css_url_data.h"
 #include "mitto/css/css_value_list.h"
 #include "mitto/css/css_wide_keyword_value.h"
+#include "mitto/css/svg_path.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_elements.h"
@@ -221,8 +230,10 @@
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/html_preload_scanner.h"
+#include "mitto/dom/svg_animated_values.h"
 #include "mitto/dom/svg_element.h"
 #include "mitto/dom/svg_length.h"
+#include "mitto/dom/svg_transforms.h"
 
 namespace mitto {
 
@@ -343,6 +354,18 @@ class Hints {
     if (const std::optional<Color> color = ParseColorWithLegacyRules(value)) {
       Add(property, base::MakeRefCounted<CssColor>(*color));
     }
+  }
+  // HTMLElement::AddHTMLBackgroundImageToStyle().
+  void AddBackgroundImage(std::u16string_view value) {
+    const std::u16string_view url = StripHTMLSpaces(value);
+    if (url.empty()) {
+      return;
+    }
+    Add(CssPropertyId::kBackgroundImage,
+        base::MakeRefCounted<CssUriValue>(CssUrlData(
+            std::u16string(url), element_.GetDocument().CompleteUrl(url),
+            /*is_from_origin_clean_style_sheet=*/true,
+            CssUrlRequestModifiers())));
   }
   void AddBorderColors(std::u16string_view value) {
     for (const CssPropertyId property : kBorderColors) {
@@ -594,6 +617,8 @@ void AddBodyHint(Hints& hints,
   } else if (name == u"marginheight" || name == u"topmargin") {
     hints.AddPixelLength(CssPropertyId::kMarginBottom, value);
     hints.AddPixelLength(CssPropertyId::kMarginTop, value);
+  } else if (name == u"background") {
+    hints.AddBackgroundImage(value);
   } else if (name == u"bgcolor") {
     hints.AddColor(CssPropertyId::kBackgroundColor, value);
   } else if (name == u"text") {
@@ -1035,6 +1060,8 @@ void AddTableHint(Hints& hints,
     hints.AddBorderColors(value);
   } else if (name == u"bgcolor") {
     hints.AddColor(CssPropertyId::kBackgroundColor, value);
+  } else if (name == u"background") {
+    hints.AddBackgroundImage(value);
   } else if (name == u"valign") {
     hints.AddText(CssPropertyId::kVerticalAlign, value);
   } else if (name == u"cellspacing") {
@@ -1088,6 +1115,8 @@ void AddTablePartHint(Hints& hints,
                       std::u16string_view value) {
   if (name == u"bgcolor") {
     hints.AddColor(CssPropertyId::kBackgroundColor, value);
+  } else if (name == u"background") {
+    hints.AddBackgroundImage(value);
   } else if (name == u"valign") {
     hints.AddText(CssPropertyId::kVerticalAlign, value);
   } else if (name == u"align") {
@@ -1386,6 +1415,108 @@ void AddSvgLength(Hints& hints,
                                                : length->Unit());
 }
 
+// The elements of SVGTransformableElement.
+bool IsSvgTransformable(std::u16string_view tag_name) {
+  static constexpr auto kTagNames =
+      base::MakeFixedFlatSet<std::u16string_view>({
+          u"a",       u"circle",        u"clipPath", u"defs",
+          u"ellipse", u"foreignObject", u"g",        u"image",
+          u"line",    u"path",          u"polygon",  u"polyline",
+          u"rect",    u"svg",           u"switch",   u"symbol",
+          u"text",    u"textPath",      u"tspan",    u"use",
+      });
+  return kTagNames.contains(tag_name);
+}
+
+// Whether the attribute is a list of transforms, which `transform` stands for.
+bool IsSvgTransformList(std::u16string_view tag_name,
+                        std::u16string_view attribute) {
+  if (attribute == u"transform") {
+    return IsSvgTransformable(tag_name);
+  }
+  if (attribute == u"gradientTransform") {
+    return tag_name == u"linearGradient" || tag_name == u"radialGradient";
+  }
+  return attribute == u"patternTransform" && tag_name == u"pattern";
+}
+
+// CreateTransformCSSValue().
+scoped_refptr<const CssValue> TransformFunction(
+    const SVGTransformValue& transform) {
+  const auto function =
+      [](CssValueId name, std::initializer_list<double> numbers, CssUnit unit) {
+        CssValueList::Values values;
+        for (const double number : numbers) {
+          values.push_back(CssNumericLiteralValue::Create(number, unit));
+        }
+        return base::MakeRefCounted<CssFunctionValue>(
+            name, CssValueList::Separator::kComma, std::move(values));
+      };
+  const SVGAffineTransform& matrix = transform.matrix;
+  switch (transform.type) {
+    case SVGTransformValue::kRotate: {
+      CssValueList::Values values{
+          CssNumericLiteralValue::Create(transform.angle, CssUnit::kDegrees)};
+      if (const std::array<float, 2> center = transform.Center();
+          center[0] != 0 || center[1] != 0) {
+        for (const float coordinate : center) {
+          values.push_back(
+              CssNumericLiteralValue::Create(coordinate, CssUnit::kUserUnits));
+        }
+      }
+      return base::MakeRefCounted<CssFunctionValue>(
+          CssValueId::kRotate, CssValueList::Separator::kComma,
+          std::move(values));
+    }
+    case SVGTransformValue::kSkewX:
+      return function(CssValueId::kSkewX, {transform.angle}, CssUnit::kDegrees);
+    case SVGTransformValue::kSkewY:
+      return function(CssValueId::kSkewY, {transform.angle}, CssUnit::kDegrees);
+    case SVGTransformValue::kMatrix:
+      return function(CssValueId::kMatrix,
+                      {matrix.A(), matrix.B(), matrix.C(), matrix.D(),
+                       matrix.E(), matrix.F()},
+                      CssUnit::kNumber);
+    case SVGTransformValue::kScale:
+      return function(CssValueId::kScale, {matrix.A(), matrix.D()},
+                      CssUnit::kNumber);
+    case SVGTransformValue::kTranslate:
+      return function(CssValueId::kTranslate, {matrix.E(), matrix.F()},
+                      CssUnit::kUserUnits);
+    case SVGTransformValue::kUnknown:
+      NOTREACHED();
+  }
+}
+
+// SVGTransformList::CssValue(). One with an error is empty.
+void AddSvgTransform(Hints& hints, std::u16string_view value) {
+  const std::optional<std::vector<SVGTransformArguments>> transforms =
+      ParseSVGTransforms(value);
+  if (!transforms || transforms->empty()) {
+    hints.Add(CssPropertyId::kTransform, CssValueId::kNone);
+    return;
+  }
+  CssValueList::Values functions;
+  for (const SVGTransformArguments& arguments : *transforms) {
+    functions.push_back(
+        TransformFunction(SVGTransformValue::FromArguments(arguments)));
+  }
+  hints.Add(CssPropertyId::kTransform,
+            base::MakeRefCounted<CssValueList>(CssValueList::Separator::kSpace,
+                                               std::move(functions)));
+}
+
+// SVGAnimatedPath::CssValue().
+void AddSvgPath(Hints& hints, std::u16string_view value) {
+  SvgPath path = ParseSvgPathUntilError(value);
+  if (path.empty()) {
+    hints.Add(CssPropertyId::kD, CssValueId::kNone);
+    return;
+  }
+  hints.Add(CssPropertyId::kD,
+            base::MakeRefCounted<CssPathValue>(std::move(path)));
+}
+
 // SVGElement's and those of the classes of it.
 void AddSvgHint(Hints& hints,
                 std::u16string_view name,
@@ -1402,6 +1533,14 @@ void AddSvgHint(Hints& hints,
     return;
   }
   const std::u16string& tag_name = hints.element().TagQName().local_name;
+  if (IsSvgTransformList(tag_name, name)) {
+    AddSvgTransform(hints, value);
+    return;
+  }
+  if (name == u"d" && tag_name == u"path") {
+    AddSvgPath(hints, value);
+    return;
+  }
   const auto hint = std::ranges::find_if(
       kSvgLengthHints, [&](const SvgLengthHint& candidate) {
         return candidate.tag_name == tag_name && candidate.attribute == name;

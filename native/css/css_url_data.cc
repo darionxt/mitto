@@ -108,6 +108,16 @@ CssUrlData CssUrlData::MakeResolved(const GURL& base_url,
   return result;
 }
 
+CssUrlData CssUrlData::MakeComputed() const {
+  const std::string& resolved_url = resolved_url_.possibly_invalid_spec();
+  CssUrlData result = *this;
+  if (!unresolved_url_.empty() && !is_local_ && !resolved_url.empty() &&
+      !potentially_dangling_markup_) {
+    result.unresolved_url_ = base::UTF8ToUTF16(resolved_url);
+  }
+  return result;
+}
+
 std::u16string CssUrlData::CssText() const {
   std::u16string text = u"url(";
   SerializeString(unresolved_url_, text);

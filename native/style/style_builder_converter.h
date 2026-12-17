@@ -63,6 +63,12 @@
 #include "mitto/style/style_resolver_state.h"
 #include "mitto/style/style_text_types.h"
 
+namespace mitto {
+
+class CssShadowValue;
+
+}  // namespace mitto
+
 namespace mitto::style_builder_converter {
 
 // Keywords.
@@ -137,6 +143,8 @@ TabSize ConvertLengthOrTabSpaces(StyleResolverState& state,
 Length ConvertLengthMaxSizing(StyleResolverState& state, const CssValue& value);
 Length ConvertLengthSizing(StyleResolverState& state, const CssValue& value);
 Length ConvertLineHeight(StyleResolverState& state, const CssValue& value);
+// Of one axis of a position: an offset, a side, or an offset from a side.
+Length ConvertPositionLength(StyleResolverState& state, const CssValue& value);
 // An auto, or a length that says if quirks mode may leave it out.
 Length ConvertQuirkyLength(StyleResolverState& state, const CssValue& value);
 Length ConvertSpacing(StyleResolverState& state, const CssValue& value);
@@ -181,6 +189,8 @@ StyleCaretColor ConvertStyleCaretColor(StyleResolverState& state,
 scoped_refptr<const StyleScrollbarColor> ConvertScrollbarColor(
     StyleResolverState& state,
     const CssValue& value);
+ShadowData ConvertShadow(StyleResolverState& state,
+                         const CssShadowValue& shadow);
 // Null for none.
 scoped_refptr<const ShadowList> ConvertShadowList(StyleResolverState& state,
                                                   const CssValue& value);

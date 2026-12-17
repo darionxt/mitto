@@ -580,6 +580,9 @@ void AdjustForForcedColorsMode(const StyleResolverState& state,
       builder.ShouldForceColor(accent_color.ToStyleColor())) {
     builder.ResetAccentColor();
   }
+  if (!builder.BackgroundLayers().HasUrlImage()) {
+    builder.ClearBackgroundImages();
+  }
 
   // As the theme has them, which the initial values know nothing of.
   const auto resolved = [&state](const StyleColor& color) {
@@ -733,6 +736,9 @@ void AdjustComputedStyle(const Element& element,
     // What the text would have without any highlight.
     builder.SetColor(state.originating_style()->Color());
   }
+
+  builder.AdjustBackgroundLayers();
+  builder.AdjustMaskLayers();
 
   AdjustForForcedColorsMode(state, builder);
 

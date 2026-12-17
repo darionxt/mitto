@@ -18,7 +18,7 @@ from style_generator.cpp import Lines, frame_header, frame_source, property_id
 from style_generator.errors import UnhandledError
 from style_generator.model import StyleModel
 
-__all__ = ["FONT_MEMBERS", "NOT_APPLIED", "OUTPUTS", "is_applied", "write"]
+__all__ = ["FONT_MEMBERS", "NOT_APPLIED", "OUTPUTS", "PARTS", "is_applied", "write"]
 
 OUTPUTS: tuple[str, ...] = ("style_builder_functions.h", "style_builder_table.cc")
 
@@ -28,9 +28,16 @@ OUTPUTS: tuple[str, ...] = ("style_builder_functions.h", "style_builder_table.cc
 NOT_APPLIED: frozenset[str] = frozenset({"font-palette", "font-variant-alternates"})
 
 # Blink's templates for values that native/style has no type of.
-_TEMPLATES_WITHOUT_PORT = frozenset(
-    {"animation", "background_layer", "border_image", "counter", "mask_box", "mask_layer", "transition"}
-)
+_TEMPLATES_WITHOUT_PORT = frozenset({"animation", "counter", "transition"})
+
+# The getter of what each template sets one part of, its class, the enum of its parts and the template's argument that
+# names the part.
+PARTS: Mapping[str, tuple[str, str, str, str]] = {
+    "background_layer": ("BackgroundLayers", "FillLayers", "FillLayer::Property", "fill_type"),
+    "border_image": ("BorderImage", "NinePieceImage", "NinePieceImage::Part", "modifier_type"),
+    "mask_box": ("MaskBoxImage", "NinePieceImage", "NinePieceImage::Part", "modifier_type"),
+    "mask_layer": ("MaskLayers", "FillLayers", "FillLayer::Property", "fill_type"),
+}
 
 # The member of StyleFontDescription that each property of the font sets, with the converter of its keywords where
 # Blink has none but for the enum.
@@ -111,7 +118,29 @@ def _font_application(name: str, property_: Any) -> _Application:
     )
 
 
+def _part_application(property_: Any) -> _Application:
+    getter, class_, enum, argument = PARTS[property_.style_builder_template]
+    part = f"{enum}::k{property_.style_builder_template_args[argument]}"
+
+    def change(call: str) -> Lines:
+        return [
+            "{",
+            f"  {class_} whole = builder.{getter}();",
+            f"  whole.{call};",
+            f"  builder.Set{getter}(std::move(whole));",
+            "}",
+        ]
+
+    return _Application(
+        initial=change(f"SetInitial({part})"),
+        inherit=change(f"Inherit({part}, parent.{getter}())"),
+        value=change(f"SetValue({part}, state, value)"),
+    )
+
+
 def _application(name: str, property_: Any) -> _Application:
+    if property_.style_builder_template in PARTS:
+        return _part_application(property_)
     method = property_.name_for_methods
     setter = property_.setter
     inherited = f"builder.{setter}(parent.{property_.getter}());"
@@ -233,7 +262,10 @@ def write(model: StyleModel) -> dict[str, str]:
             '"mitto/css/css_identifier_value.h"',
             '"mitto/css/style_builder_functions.h"',
             '"mitto/style/computed_style.h"',
+            '"mitto/style/fill_layers.h"',
+            '"mitto/style/nine_piece_image.h"',
             '"mitto/style/style_builder_converter.h"',
+            '"mitto/style/style_builder_paint_converter.h"',
             '"mitto/style/style_font.h"',
             '"mitto/style/style_resolver_state.h"',
         ),

@@ -107,6 +107,9 @@ using SvgPath = std::vector<SvgPathSegment>;
 // Nullopt for path data with an error anywhere. It is empty where `data` is, or
 // has spaces alone.
 std::optional<SvgPath> ParseSvgPath(std::u16string_view data);
+// What comes before the first error, which is all that the d attribute of an
+// SVG path keeps of its data.
+SvgPath ParseSvgPathUntilError(std::u16string_view data);
 
 // The path's data as Blink writes it, such as "M 1 2 L 3 4 Z".
 std::u16string SvgPathText(const SvgPath& path);
