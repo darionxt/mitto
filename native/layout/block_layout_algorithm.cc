@@ -829,10 +829,13 @@ const LayoutResult* BlockLayoutAlgorithm::FinishLayout(
   }
 
   LayoutUnit unconstrained_intrinsic_block_size = intrinsic_block_size_;
-  intrinsic_block_size_ = ClampIntrinsicBlockSize(
-      constraint_space, Node(), GetBreakToken(), BorderScrollbarPadding(),
-      intrinsic_block_size_,
-      CalculateQuirkyBodyMarginBlockSum(end_margin_strut));
+  // Tables come here only until they have their own algorithm.
+  if (!Node().IsTable()) {
+    intrinsic_block_size_ = ClampIntrinsicBlockSize(
+        constraint_space, Node(), GetBreakToken(), BorderScrollbarPadding(),
+        intrinsic_block_size_,
+        CalculateQuirkyBodyMarginBlockSum(end_margin_strut));
+  }
 
   // Recompute the block-axis size now that we know our content size.
   border_box_size.block_size = ComputeBlockSizeForFragment(
