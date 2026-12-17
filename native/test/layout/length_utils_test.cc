@@ -102,7 +102,10 @@ BlockNode Node(BoxTreeForTest& tree, StyleFunction set) {
 
 Length Calc(float pixels, float percent) {
   return Length(base::MakeRefCounted<CalculationValue>(
-      PixelsAndPercent{.pixels = pixels, .percent = percent},
+      PixelsAndPercent{.pixels = pixels,
+                       .percent = percent,
+                       .has_explicit_pixels = true,
+                       .has_explicit_percent = true},
       Length::ValueRange::kAll));
 }
 

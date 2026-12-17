@@ -18,6 +18,9 @@ namespace mitto {
 
 namespace {
 
+// Objects from this number on count when they go. Those of other tests go at
+// any time.
+constexpr int kFirstCounted = 1000;
 int g_destroyed_objects = 0;
 
 class Object final : public cppgc::GarbageCollected<Object> {
@@ -25,7 +28,11 @@ class Object final : public cppgc::GarbageCollected<Object> {
   explicit Object(int number) : number_(number) {}
   Object(const Object&) = delete;
   Object& operator=(const Object&) = delete;
-  ~Object() { ++g_destroyed_objects; }
+  ~Object() {
+    if (number_ >= kFirstCounted) {
+      ++g_destroyed_objects;
+    }
+  }
 
   void Trace(cppgc::Visitor*) const {}
 
@@ -112,13 +119,12 @@ TEST(HeapValueVectorTest, KeepsItsObjectsAlive) {
   const cppgc::Persistent<Holder> holder =
       bindings::MakeGarbageCollected<Holder>();
   for (int number = 0; number < 100; ++number) {
-    holder->items.push_back(NewItem(number));
+    holder->items.push_back(NewItem(kFirstCounted + number));
   }
-  g_destroyed_objects = 0;
   v8::Isolate::GetCurrent()->LowMemoryNotification();
   EXPECT_EQ(g_destroyed_objects, 0);
   EXPECT_EQ(holder->items.size(), 100u);
-  EXPECT_EQ(holder->items[99].object->number(), 99);
+  EXPECT_EQ(holder->items[99].object->number(), kFirstCounted + 99);
 }
 
 }  // namespace
