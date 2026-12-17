@@ -1441,7 +1441,7 @@ Known Gaps of the box tree and its layout:
 - An image that failed to load keeps the box of an image, where Chrome shows its `alt` text.
 - The frames of a `frameset` have no boxes, and neither have the elements in a `canvas` whose `content` is `drawable`.
 - Every box is laid out by the stand-in for a block's algorithm, which knows neither margins, floats, positioned boxes nor columns.
-- A block that holds lines is as high as one empty line, as no text is shaped or broken into lines.
+- Lines have no height, as no text is shaped or broken into lines.
 - A replaced box has no size of its own, as if it had no content.
 - `content-visibility: auto` is as `visible`. `hidden` keeps the children of a box from being laid out, and gives it size containment.
 - A transform, a filter, a backdrop filter and `will-change` do not make a box the container of the fixed boxes in it, as computed style does not have them. `perspective`, `transform-style: preserve-3d` and containment do.
