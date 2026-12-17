@@ -587,7 +587,12 @@ def collect(options: Options) -> None:
         chrome.write_section(
             out,
             "inventory",
-            lambda: inventory(options.folders, out, workers=options.workers),
+            lambda: inventory(
+                options.folders,
+                out,
+                cases.claimed_families(system_numbers().get("windows")),
+                workers=options.workers,
+            ),
         )
     measures_gdi = sys.platform == "win32" and _wanted(options, "gdi")
     measures_chrome = options.chrome is not None and (not options.sections or options.sections & _CHROME_SECTIONS)

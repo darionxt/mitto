@@ -2,11 +2,12 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
-// Checks the Page's fonts against what Chrome made of them on Windows:
+// Checks the Page's fonts against what Chrome made of them on Windows 10 and on
+// Windows 11, each of which has a file of cases:
 //
 //   fonts_test native/test/fonts/windows_11.json
 //
-// tools/fonts/expected.py describes the file. The program prints the first
+// tools/fonts/expected.py describes the files. The program prints the first
 // cases of each kind that differ, with what it expected and what it got, and
 // how many there are, and exits with an error if they are not as many as
 // `kKnownGaps` says.
@@ -98,53 +99,66 @@ constexpr double kExTolerance = 0.02;
 // What measure.html measures a line with.
 constexpr std::u16string_view kMeasuredLine = u"Hxg";
 
+// The Windows whose cases are checked, as the file says.
+WindowsVersion g_windows = WindowsVersion::k11;
+
+// How many cases differ on each Windows.
+struct Gaps {
+  int Count() const {
+    return g_windows == WindowsVersion::k10 ? windows_10 : windows_11;
+  }
+
+  int windows_10 = 0;
+  int windows_11 = 0;
+};
+
 // How many cases of a kind differ for reasons that docs/runtime.md gives with
 // the Known Gaps of text. Those of a text's widths are at each scale.
-constexpr auto kKnownGaps = base::MakeFixedFlatMap<std::string_view, int>({
+constexpr auto kKnownGaps = base::MakeFixedFlatMap<std::string_view, Gaps>({
     // Segoe Script.
-    {"widths of text 0", 17},
-    {"widths of text 1", 17},
-    {"widths of text 2", 17},
-    {"widths of text 3", 17},
-    {"widths of text 4", 17},
+    {"widths of text 0", {17, 17}},
+    {"widths of text 1", {17, 17}},
+    {"widths of text 2", {17, 17}},
+    {"widths of text 3", {17, 17}},
+    {"widths of text 4", {17, 17}},
     // Segoe Script and Gabriola.
-    {"widths of text 6", 34},
-    // Mongolian Baiti.
-    {"widths of text 7", 17},
+    {"widths of text 6", {34, 34}},
+    // Mongolian Baiti of Windows 11.
+    {"widths of text 7", {0, 17}},
     // Arabic in Calibri and Calibri Light.
-    {"widths of text 9", 26},
+    {"widths of text 9", {26, 26}},
     // Devanagari in every family.
-    {"widths of text 12", 2278},
+    {"widths of text 12", {2312, 2278}},
     // Devanagari, and what differs above, in each family at one size. At the
-    // larger one "Segoe UI Variable Small" differs too.
-    {"widths with letter-spacing: 1.5px at 16 px", 138},
-    {"widths with letter-spacing: 1.5px at 72 px", 140},
-    {"widths with letter-spacing: -0.7px at 16 px", 138},
-    {"widths with letter-spacing: -0.7px at 72 px", 140},
-    {"widths with word-spacing: 3.3px at 16 px", 146},
-    {"widths with word-spacing: 3.3px at 72 px", 147},
-    {"widths with font-kerning: none at 16 px", 143},
-    {"widths with font-kerning: none at 72 px", 143},
-    {"widths with font-variant-ligatures: none at 16 px", 138},
-    {"widths with font-variant-ligatures: none at 72 px", 140},
-    {"widths with text-rendering: optimizeSpeed at 16 px", 138},
-    {"widths with text-rendering: optimizeSpeed at 72 px", 140},
+    // larger one Windows 11's "Segoe UI Variable Small" differs too.
+    {"widths with letter-spacing: 1.5px at 16 px", {138, 138}},
+    {"widths with letter-spacing: 1.5px at 72 px", {138, 140}},
+    {"widths with letter-spacing: -0.7px at 16 px", {138, 138}},
+    {"widths with letter-spacing: -0.7px at 72 px", {138, 140}},
+    {"widths with word-spacing: 3.3px at 16 px", {145, 146}},
+    {"widths with word-spacing: 3.3px at 72 px", {145, 147}},
+    {"widths with font-kerning: none at 16 px", {143, 143}},
+    {"widths with font-kerning: none at 72 px", {143, 143}},
+    {"widths with font-variant-ligatures: none at 16 px", {138, 138}},
+    {"widths with font-variant-ligatures: none at 72 px", {138, 140}},
+    {"widths with text-rendering: optimizeSpeed at 16 px", {138, 138}},
+    {"widths with text-rendering: optimizeSpeed at 72 px", {138, 140}},
     // Letters without a joined form among Unicode's characters, but for 72.
-    {"joined letters of Arial 400", 220},
-    {"joined letters of Arial 700", 215},
-    {"joined letters of Calibri 400", 339},
-    {"joined letters of Calibri 700", 339},
-    {"joined letters of Calibri Light 300", 339},
-    {"joined letters of Microsoft Sans Serif 400", 174},
-    {"joined letters of Segoe UI 400", 181},
-    {"joined letters of Segoe UI 700", 181},
-    {"joined letters of Segoe UI Light 300", 281},
-    {"joined letters of Segoe UI Semilight 350", 223},
-    {"joined letters of Segoe UI Semibold 600", 180},
-    {"joined letters of Tahoma 400", 323},
-    {"joined letters of Tahoma 700", 321},
-    {"joined letters of Times New Roman 400", 223},
-    {"joined letters of Times New Roman 700", 218},
+    {"joined letters of Arial 400", {220, 220}},
+    {"joined letters of Arial 700", {215, 215}},
+    {"joined letters of Calibri 400", {339, 339}},
+    {"joined letters of Calibri 700", {339, 339}},
+    {"joined letters of Calibri Light 300", {339, 339}},
+    {"joined letters of Microsoft Sans Serif 400", {174, 174}},
+    {"joined letters of Segoe UI 400", {181, 181}},
+    {"joined letters of Segoe UI 700", {181, 181}},
+    {"joined letters of Segoe UI Light 300", {281, 281}},
+    {"joined letters of Segoe UI Semilight 350", {223, 223}},
+    {"joined letters of Segoe UI Semibold 600", {180, 180}},
+    {"joined letters of Tahoma 400", {323, 323}},
+    {"joined letters of Tahoma 700", {321, 321}},
+    {"joined letters of Times New Roman 400", {223, 223}},
+    {"joined letters of Times New Roman 700", {218, 218}},
 });
 
 // The kinds of cases that were compared.
@@ -161,7 +175,8 @@ bool MayDiffer(std::string_view family, size_t text) {
   return text == kDevanagari ||
          (family == "Segoe Script" && (text < 5 || text == kAscii)) ||
          (family == "Gabriola" && text == kAscii) ||
-         (family == "Mongolian Baiti" && text == kJapanese) ||
+         (family == "Mongolian Baiti" && text == kJapanese &&
+          g_windows == WindowsVersion::k11) ||
          ((family == "Calibri" || family == "Calibri Light") &&
           text == kArabic);
 }
@@ -171,7 +186,8 @@ bool MayDifferWith(std::string_view property,
                    double size,
                    std::string_view family,
                    size_t text) {
-  if (family == "Segoe UI Variable Small" && (text == 2 || text == 3)) {
+  if (g_windows == WindowsVersion::k11 && family == "Segoe UI Variable Small" &&
+      (text == 2 || text == 3)) {
     return property != "font-kerning" &&
            (size == 72 || (property == "word-spacing" && text == 3));
   }
@@ -217,7 +233,7 @@ class Results {
   // more than that with the font files.
   bool Report() const {
     const auto known = kKnownGaps.find(kind_);
-    const int expected = known == kKnownGaps.end() ? 0 : known->second;
+    const int expected = known == kKnownGaps.end() ? 0 : known->second.Count();
     printf("%s: %d of %d as Chrome\n", name_.c_str(), cases_ - failures_,
            cases_);
     const bool is_expected =
@@ -1018,6 +1034,20 @@ bool CheckCopies() {
   return passed;
 }
 
+// Checks which Windows sends a version as sec-ch-ua-platform-version.
+bool CheckPlatformVersions() {
+  Results results("platform versions");
+  for (const std::string_view version : {"1.0.0", "8.0.0", "10.0.0"}) {
+    results.Check(version, true,
+                  WindowsVersionOf(version) == WindowsVersion::k10);
+  }
+  for (const std::string_view version : {"14.0.0", "15.0.0", "19.0.0"}) {
+    results.Check(version, true,
+                  WindowsVersionOf(version) == WindowsVersion::k11);
+  }
+  return results.Report();
+}
+
 // Files that end too early or whose head is wrong give no tables, or only such
 // as lie in them.
 bool CheckDamagedFiles() {
@@ -1179,6 +1209,12 @@ bool Run(const base::FilePath& path) {
   if (!root) {
     return false;
   }
+  const std::optional<int> windows = root->FindInt("windows");
+  if (windows != 10 && windows != 11) {
+    fprintf(stderr, "the file says neither Windows 10 nor 11\n");
+    return false;
+  }
+  g_windows = windows == 10 ? WindowsVersion::k10 : WindowsVersion::k11;
   std::optional<Copies> copies;
   const base::CommandLine& command_line =
       *base::CommandLine::ForCurrentProcess();
@@ -1186,9 +1222,9 @@ bool Run(const base::FilePath& path) {
     copies.emplace(command_line.GetSwitchValuePath(kFonts));
   }
   const std::vector<std::string> languages = {"en-US", "en"};
-  FontCache cache(FontTable::Windows11(), languages,
-                  copies ? copies->fonts() : nullptr);
-  FontCache by_numbers(FontTable::Windows11(), languages);
+  const FontTable& table = FontTable::Of(g_windows);
+  FontCache cache(table, languages, copies ? copies->fonts() : nullptr);
+  FontCache by_numbers(table, languages);
   const Caches caches{.with_files = raw_ref(cache),
                       .by_numbers = raw_ref(copies ? by_numbers : cache)};
   Kinds compared;
@@ -1199,17 +1235,18 @@ bool Run(const base::FilePath& path) {
     printf("faces by the folder's files: %d of %d\n", copies->found(),
            copies->asked());
     if (copies->found() == 0) {
-      fprintf(stderr, "the folder has no font file that Windows 11 has\n");
+      fprintf(stderr, "the folder has no font file that this Windows has\n");
       passed = false;
     }
   }
-  for (const auto& [kind, count] : kKnownGaps) {
-    if (!compared.contains(kind)) {
+  for (const auto& [kind, gaps] : kKnownGaps) {
+    if (gaps.Count() && !compared.contains(kind)) {
       fprintf(stderr, "%s: no such case, and %d are known to differ\n",
-              std::string(kind).c_str(), count);
+              std::string(kind).c_str(), gaps.Count());
       passed = false;
     }
   }
+  passed &= CheckPlatformVersions();
   passed &= CheckCopies();
   passed &= CheckDamagedFiles();
   passed &= CheckSegments();

@@ -82,3 +82,16 @@ def test_a_letter_is_measured_as_it_joins_on_each_side() -> None:
         for letter in (alef, lam, lam + alef)
         for form in (letter, joiner + letter, joiner + letter + joiner, letter + joiner)
     ]
+
+
+@pytest.mark.parametrize(
+    ("windows", "version"),
+    [({"CurrentBuild": "19045"}, "windows_10"), ({"CurrentBuild": "22000"}, "windows_11"), (None, "windows_11")],
+)
+def test_a_machine_claims_the_families_of_its_windows(windows: dict[str, str] | None, version: str) -> None:
+    assert cases.claimed_families(windows) == cases.CLAIMED_FAMILIES[version]
+
+
+def test_no_optional_family_is_claimed() -> None:
+    for claimed in cases.CLAIMED_FAMILIES.values():
+        assert claimed.isdisjoint(cases.FEATURE_FAMILIES)
