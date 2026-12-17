@@ -21,7 +21,6 @@ from style_generator.model import StyleModel
 __all__ = [
     "ANIMATION_DATA",
     "FONT_MEMBERS",
-    "NOT_APPLIED",
     "OUTPUTS",
     "PARTS",
     "animation_part",
@@ -31,11 +30,6 @@ __all__ = [
 ]
 
 OUTPUTS: tuple[str, ...] = ("style_builder_functions.h", "style_builder_table.cc")
-
-# The properties that the Runtime parses and that change no style yet, for want of their converter. To apply one, write
-# the converter, or the functions that style_builder_functions.h then declares, and remove it here. One whose value has
-# no type in native/style at all is not here: computed_style_writer's WITHOUT_PORT says so.
-NOT_APPLIED: frozenset[str] = frozenset()
 
 # The getter of what each template sets one part of, its class, the enum of its parts and the template's argument that
 # names the part.
@@ -226,7 +220,7 @@ def is_applied(property_: Any) -> bool:
     template = property_.style_builder_template
     if not property_.style_builder_declare or property_.surrogate_for or property_.visited_property_for:
         return False
-    if template == "empty" or name in NOT_APPLIED:
+    if template == "empty":
         return False
     if name in LEFT_OUT and name not in _BY_FONT_BUILDER:
         return False
@@ -235,14 +229,6 @@ def is_applied(property_: Any) -> bool:
     if type_name.startswith(wrapper):
         type_name = type_name.removeprefix(wrapper).removesuffix(">")
     return type_name not in WITHOUT_PORT
-
-
-def _check_not_applied(properties: list[Any], unparsed: set[str]) -> None:
-    known = {property_.name.original for property_ in properties if property_.style_builder_declare}
-    if unknown := sorted(NOT_APPLIED - known):
-        raise UnhandledError(f"NOT_APPLIED names {', '.join(unknown)}, which Blink has no style builder for")
-    if needless := sorted(NOT_APPLIED & unparsed):
-        raise UnhandledError(f"NOT_APPLIED names {', '.join(needless)}, whose values the Runtime does not parse")
 
 
 def _switch(name: str, parameters: str, unused: str, cases: Lines) -> Lines:
@@ -262,7 +248,6 @@ def write(model: StyleModel) -> dict[str, str]:
     """The declarations of the functions written by hand, and the switches, by file name."""
     longhands: list[Any] = model.properties.longhands
     unparsed = set(model.unparsed_properties)
-    _check_not_applied(longhands, unparsed)
     declarations: Lines = []
     cases: dict[str, Lines] = {kind: [] for kind in _KINDS}
     for property_ in longhands:

@@ -100,7 +100,6 @@ def test_a_legacy_name_shows_the_property_it_stands_for() -> None:
     [
         ("inline-size", {"surrogate_for": _property("width"), "logical_property_group": {"name": "size"}}),
         ("other", {"visited_property_for": "color"}),
-        ("other", {"style_builder_template": "background_layer"}),
         ("page-orientation", {}),
     ],
 )
@@ -108,6 +107,27 @@ def test_a_property_without_a_value_of_its_own_has_no_case(name: str, changes: d
     _, source = _write(_property(name, **changes))
 
     assert "case " not in source
+
+
+@pytest.mark.parametrize(
+    ("name", "changes", "value"),
+    [
+        (
+            "background-size",
+            {"style_builder_template": "background_layer", "style_builder_template_args": {"fill_type": "Size"}},
+            "LayersValue(style.BackgroundLayers(), FillLayer::Property::kSize, style)",
+        ),
+        (
+            "border-image-slice",
+            {"style_builder_template": "border_image", "style_builder_template_args": {"modifier_type": "Slice"}},
+            "style.BorderImage().PartValue(NinePieceImage::Part::kSlice, style)",
+        ),
+    ],
+)
+def test_a_property_of_a_part_shows_that_part(name: str, changes: dict[str, Any], value: str) -> None:
+    _, source = _write(_property(name, **changes))
+
+    assert f"return {value};" in source
 
 
 def test_a_property_that_the_runtime_does_not_parse_has_no_case() -> None:

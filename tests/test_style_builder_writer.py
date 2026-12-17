@@ -8,7 +8,6 @@ import pytest
 from style_generator import style_builder_writer
 from style_generator.errors import UnhandledError
 from style_generator.model import StyleModel
-from style_generator.style_builder_writer import NOT_APPLIED
 
 
 def _property(name: str, **changes: Any) -> SimpleNamespace:
@@ -35,9 +34,7 @@ def _property(name: str, **changes: Any) -> SimpleNamespace:
 
 def _write(*properties: SimpleNamespace, unparsed: Sequence[str] = ()) -> tuple[str, dict[str, str]]:
     """The functions that are declared, and the switches by name, with their white space made one space."""
-    # The generator refuses the name of a property that Blink dropped.
-    everything = [*properties, *(_property(name) for name in sorted(NOT_APPLIED))]
-    model = SimpleNamespace(properties=SimpleNamespace(longhands=everything), unparsed_properties=tuple(unparsed))
+    model = SimpleNamespace(properties=SimpleNamespace(longhands=properties), unparsed_properties=tuple(unparsed))
     files = style_builder_writer.write(cast(StyleModel, model))
     header, source = (" ".join(files[name].split()) for name in style_builder_writer.OUTPUTS)
     _, initial, inherit, value = source.split("void Apply")
@@ -119,13 +116,37 @@ def test_the_family_and_the_size_of_a_font_are_set_by_hand() -> None:
 
 
 @pytest.mark.parametrize(
+    ("template", "argument", "getter", "part"),
+    [
+        ("mask_layer", "fill_type", "MaskLayers", "FillLayer::Property::kOrigin"),
+        ("mask_box", "modifier_type", "MaskBoxImage", "NinePieceImage::Part::kOrigin"),
+    ],
+)
+def test_a_property_of_a_part_sets_that_part(template: str, argument: str, getter: str, part: str) -> None:
+    changes = {"style_builder_template": template, "style_builder_template_args": {argument: "Origin"}}
+    _, switches = _write(_property("other", **changes))
+
+    assert f"whole.SetInitial({part}); builder.Set{getter}(std::move(whole));" in switches["initial"]
+    assert f"whole.Inherit({part}, parent.{getter}());" in switches["inherit"]
+    assert f"whole.SetValue({part}, state, value);" in switches["value"]
+
+
+def test_a_property_of_counters_sets_their_list() -> None:
+    changes = {"style_builder_template": "counter", "style_builder_template_args": {"action": "Reset"}}
+    _, switches = _write(_property("counter-reset", **changes))
+
+    assert "builder.ResetCounterResetList();" in switches["initial"]
+    assert "builder.SetCounterResetList(parent.CounterResetList());" in switches["inherit"]
+    assert "builder.SetCounterResetList(style_builder_converter::ConvertCounters(state, value));" in switches["value"]
+
+
+@pytest.mark.parametrize(
     "changes",
     [
         {"surrogate_for": "width"},
         {"visited_property_for": "color"},
         {"style_builder_declare": False},
         {"style_builder_template": "empty"},
-        {"style_builder_template": "background_layer"},
         {"type_name": "StyleImage", "wrapper_pointer_name": "Member"},
     ],
 )
@@ -151,12 +172,3 @@ def test_a_property_that_the_runtime_does_not_parse_has_no_case() -> None:
 def test_what_the_generator_cannot_write_is_refused(property_: SimpleNamespace, message: str) -> None:
     with pytest.raises(UnhandledError, match=message):
         _write(property_)
-
-
-def test_a_property_to_leave_out_must_be_one_that_is_parsed() -> None:
-    with pytest.raises(UnhandledError, match="NOT_APPLIED names font-palette, whose values the Runtime does not"):
-        _write(unparsed=["font-palette"])
-
-    model = SimpleNamespace(properties=SimpleNamespace(longhands=[]), unparsed_properties=())
-    with pytest.raises(UnhandledError, match="which Blink has no style builder for"):
-        style_builder_writer.write(cast(StyleModel, model))
