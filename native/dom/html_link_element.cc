@@ -330,7 +330,7 @@ Node::InsertionNotificationRequest HTMLLinkElement::InsertedInto(
   if (!insertion_point.IsConnected()) {
     return InsertionNotificationRequest::kInsertionDone;
   }
-  GetDocument().DidChangeStyleSheets(TreeRoot());
+  GetDocument().DidChangeStyleSheetCandidates(TreeRoot());
   // A link in a shadow tree that would not load, such as one of rel=expect or
   // one whose URL may be dangling markup, goes no further, with Chrome's
   // warning in the console of its document's window.
@@ -351,7 +351,7 @@ Node::InsertionNotificationRequest HTMLLinkElement::InsertedInto(
 void HTMLLinkElement::RemovedFrom(Node& insertion_point) {
   HTMLElement::RemovedFrom(insertion_point);
   if (insertion_point.IsConnected()) {
-    GetDocument().DidChangeStyleSheets(
+    GetDocument().DidChangeStyleSheetCandidates(
         IsInShadowTree() ? TreeRoot() : insertion_point.TreeRoot());
   }
   if (insertion_point.IsConnected() &&

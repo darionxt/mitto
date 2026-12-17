@@ -207,6 +207,33 @@
     sheet.insertRule("@import 'sub/plain.css';");
     return [deleted, await end, describe(sheet.cssRules[0].styleSheet)];
   });
+  await run("the sheet of an import that went while it loaded", async () => {
+    const gone = async (document, href) => {
+      const { sheet } = document.querySelector("style");
+      sheet.insertRule(`@import '${href}';`);
+      const [rule] = sheet.cssRules;
+      sheet.deleteRule(0);
+      for (let i = 0; i < 100 && !rule.styleSheet; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      const { styleSheet } = rule;
+      return [
+        describeImport(rule), styleSheet && styleSheet.ownerRule === rule,
+        styleSheet && attempt(() => String(styleSheet.cssRules[0].styleSheet)),
+      ];
+    };
+    await add(document.createElement("style"));
+    const record = [await gone(document, "redirect.css"), await gone(document, "missing.css")];
+    const frame = document.createElement("iframe");
+    frame.src = "quirks.html";
+    await add(frame);
+    const inner = frame.contentDocument;
+    record.push(inner.compatMode, await gone(inner, "text.css"));
+    const { sheet } = inner.querySelector("style");
+    sheet.insertRule("@import 'text.css?kept';");
+    await ended(inner.querySelector("style"));
+    return [...record, describe(sheet.cssRules[0].styleSheet)];
+  });
   await run("the place of an import", async () => {
     const style = document.createElement("style");
     style.textContent = "@layer a; b { }";

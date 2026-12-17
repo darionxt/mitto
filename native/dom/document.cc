@@ -1888,6 +1888,11 @@ void Document::DidChangeStyleSheets(Node& tree_root) {
   ++style_sheets_version_;
 }
 
+void Document::DidChangeStyleSheetCandidates(Node& tree_root) {
+  ++style_sheet_candidates_version_;
+  DidChangeStyleSheets(tree_root);
+}
+
 void Document::SetPreferredStyleSheetSetNameIfNotSet(std::u16string_view name) {
   if (preferred_style_sheet_set_name_.empty() && !name.empty()) {
     preferred_style_sheet_set_name_ = name;

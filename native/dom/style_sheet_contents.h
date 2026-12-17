@@ -204,6 +204,8 @@ class StyleSheetImport final : public cppgc::GarbageCollected<StyleSheetImport>,
   // synchronous cache hit. The sheet that comes of it is empty.
   void FailBlockedRequest(const GURL& url);
 
+  cppgc::WeakMember<Document> document_;
+  // Null once the rule has gone from the sheet.
   cppgc::WeakMember<StyleSheetContents> parent_;
   const scoped_refptr<const StyleRuleImport> rule_;
   cppgc::Member<Resource> resource_;

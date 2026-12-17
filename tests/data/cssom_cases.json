@@ -4,6 +4,7 @@
   "the sheets of the document": [true, 2, "<first's>", "<second's>", "<undefined>", "<first's>", null, "<first's>", "<undefined>", true, true, false, ["0", "1"], ["0", "1"], ["<first's>", "<second's>"], "threw TypeError: Failed to execute 'item' on 'StyleSheetList': 1 argument required, but only 0 present.", "[object StyleSheetList]"],
   "a name gives only a style element's sheet": ["<undefined>", "<undefined>", "<undefined>", 2, false, "<undefined>"],
   "the sheets follow the tree": [["<a's>", "<b's>"], ["<b's>", "<a's second>"], ["<a's second>"], null, null, false],
+  "the order of a document's sheets as elements move": ["a b c", "c a b", "b c a", "b c a", "b c a", "a b c", "b c a", "b c", "c", "a b c", "a b", "", "a b c", 0, "d e", "e d"],
   "the sheets of a shadow root": [[0, null], [1, "<the sheet>", "<the sheet>", null, 0], 0, null, true],
   "the sheets of a document of no window": [[1, 1, 1], null, ["b { }"], true],
   "the members of a sheet": ["[object CSSStyleSheet]", "text/css", null, "<the element>", null, null, "t", "<its media>", "screen, print", false, "<its rules>", "<its rules>", true],

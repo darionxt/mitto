@@ -179,17 +179,22 @@ void StyleSheetContents::ParseAuthorStyleSheet(std::u16string_view text) {
   if (!document) {
     return;
   }
+  // StyleRuleImport::NotifyFinished(): an imported sheet whose rule is in no
+  // sheet any more parses in StrictCSSParserContext().
+  const bool is_detached = owner_rule_ && !ParentStyleSheet();
   const Window* const window = document->DefaultView();
   CssParserContext::Options options;
   options.features =
       bindings::PerIsolateData::From(v8::Isolate::GetCurrent())->features();
-  options.mode = document->InQuirksMode() ? CssParserMode::kHtmlQuirksMode
-                                          : CssParserMode::kHtmlStandardMode;
+  options.mode = document->InQuirksMode() && !is_detached
+                     ? CssParserMode::kHtmlQuirksMode
+                     : CssParserMode::kHtmlStandardMode;
   options.base_url = base_url_;
   options.encoding = charset_;
   options.origin_clean = origin_clean_;
-  options.is_html_document = document->IsHTMLDocument();
-  options.is_secure_context = window && window->IsSecureContext();
+  options.is_html_document = document->IsHTMLDocument() && !is_detached;
+  options.is_secure_context =
+      window && window->IsSecureContext() && !is_detached;
   parser_context_ = base::MakeRefCounted<CssParserContext>(std::move(options));
   rules_ = ParseStyleSheet(text, parser_context_);
   for (const scoped_refptr<const StyleRuleImport>& rule :
@@ -267,11 +272,14 @@ void StyleSheetContents::ImportStartedLoading() {
 
 StyleSheetImport::StyleSheetImport(StyleSheetContents& parent,
                                    scoped_refptr<const StyleRuleImport> rule)
-    : parent_(&parent), rule_(std::move(rule)) {}
+    : document_(parent.GetDocument()),
+      parent_(&parent),
+      rule_(std::move(rule)) {}
 
 StyleSheetImport::~StyleSheetImport() = default;
 
 void StyleSheetImport::Trace(cppgc::Visitor* visitor) const {
+  visitor->Trace(document_);
   visitor->Trace(parent_);
   visitor->Trace(resource_);
   visitor->Trace(style_sheet_);
@@ -379,7 +387,7 @@ void StyleSheetImport::NotifyFinished(Resource& resource) {
   resource.RemoveClient(this);
   resource_ = nullptr;
   StyleSheetContents* const parent = parent_.Get();
-  Document* const document = parent ? parent->GetDocument() : nullptr;
+  Document* const document = document_.Get();
   // A resource with integrity metadata, such as a link preload of a style
   // gives it, that did not pass fails the import as a load error, for each
   // element that takes it from then on, and sends its integrity report, as
@@ -392,7 +400,8 @@ void StyleSheetImport::NotifyFinished(Resource& resource) {
       !resource.Integrity().empty() && !resource.PassedIntegrityChecks();
   if (integrity_failed) {
     resource.SetFailedByImport();
-    Window* const window = document ? document->DefaultView() : nullptr;
+    Window* const window =
+        parent && document ? document->DefaultView() : nullptr;
     if (window && window->HasContext() && &window->GetDocument() == document) {
       for (const std::string& message : resource.IntegrityReport()) {
         window->AddConsoleMessage(ConsoleLevel::kError, message);
@@ -402,13 +411,14 @@ void StyleSheetImport::NotifyFinished(Resource& resource) {
   if (document && !integrity_failed) {
     // The imported sheet's imports resolve against its response's URL and go
     // with it as referrer, under the policy that its response names. A sheet
-    // that failed to load, or of the wrong type, is empty.
+    // that failed to load, or of the wrong type, is empty. A rule that has gone
+    // from its sheet has one too, which imports nothing.
     const GURL response_url(resource.Response().url);
     StyleSheetReferrer referrer;
     referrer.referrer = response_url.spec();
     referrer.policy = StyleSheetReferrerPolicy(resource);
-    DecodedStyleSheet decoded =
-        DecodeStyleSheet(resource, IsLaxMimeTypeCheck(*document, resource));
+    DecodedStyleSheet decoded = DecodeStyleSheet(
+        resource, parent && IsLaxMimeTypeCheck(*document, resource));
     style_sheet_ = bindings::MakeGarbageCollected<StyleSheetContents>(
         *document, response_url, resource.Url(), std::move(referrer),
         std::move(decoded.encoding), nullptr, this);

@@ -84,6 +84,34 @@
     b.remove();
     return [before, moved, [...document.styleSheets], b.sheet, sheet.ownerNode, sheet === a.sheet];
   });
+  run("the order of a document's sheets as elements move", () => {
+    const [a, b, c] = ["a", "b", "c"].map((title) => addStyle("a { }", { title }));
+    const order = () => Array.from(document.styleSheets, (sheet) => sheet.title).join(" ");
+    const record = [order()];
+    const step = (f) => {
+      f();
+      record.push(order());
+    };
+    const box = document.createElement("div");
+    const host = document.createElement("div");
+    const root = host.attachShadow({ mode: "open" });
+    step(() => document.head.insertBefore(c, a));
+    step(() => document.head.moveBefore(b, c));
+    step(() => c.sheet.insertRule("b { }"));
+    step(() => document.head.prepend(box));
+    step(() => box.append(a));
+    step(() => document.head.append(box));
+    step(() => box.remove());
+    step(() => box.append(b));
+    step(() => document.head.prepend(box, host));
+    step(() => root.append(c));
+    record.push(Array.from(root.styleSheets, (sheet) => sheet.title).join(" "));
+    step(() => host.before(c));
+    record.push(root.styleSheets.length);
+    step(() => (document.head.innerHTML = "<style title=d></style><p><style title=e></style></p>"));
+    step(() => document.head.replaceChildren(...[...document.head.childNodes].reverse()));
+    return record;
+  });
   run("the sheets of a shadow root", () => {
     const host = document.createElement("div");
     const root = host.attachShadow({ mode: "open" });

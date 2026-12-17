@@ -78,6 +78,8 @@ const bindings::WrapperTypeInfo* StyleSheetList::GetWrapperTypeInfo() const {
 void StyleSheetList::Trace(cppgc::Visitor* visitor) const {
   ScriptWrappable::Trace(visitor);
   visitor->Trace(tree_root_);
+  candidates_.Trace(visitor);
+  visitor->Trace(candidates_document_);
   sheets_.Trace(visitor);
   visitor->Trace(document_);
 }
@@ -107,7 +109,7 @@ bool StyleSheetList::NamedPropertyQuery(const std::u16string& name) const {
   return AnonymousNamedGetter(name) != nullptr;
 }
 
-std::vector<CSSStyleSheet*> StyleSheetList::ActiveStyleSheets() const {
+std::vector<CSSStyleSheet*> StyleSheetList::ActiveStyleSheets() {
   const std::u16string_view preferred_name =
       tree_root_->IsDocumentNode()
           ? tree_root_->GetDocument().PreferredStyleSheetSetName()
@@ -119,21 +121,41 @@ std::vector<CSSStyleSheet*> StyleSheetList::ActiveStyleSheets() const {
   return sheets;
 }
 
-std::vector<CSSStyleSheet*> StyleSheetList::CollectStyleSheets() const {
-  std::vector<CSSStyleSheet*> sheets;
+void StyleSheetList::UpdateCandidates() {
   Node* const root = tree_root_.Get();
-  if (!root->IsConnected()) {
-    return sheets;
+  Document& document = root->GetDocument();
+  if (candidates_document_ == &document &&
+      candidates_version_ == document.StyleSheetCandidatesVersion()) {
+    return;
   }
+  candidates_document_ = &document;
+  candidates_version_ = document.StyleSheetCandidatesVersion();
+  candidates_.clear();
   for (Node* node = root; node; node = node->NextInTree(root)) {
     if (!node->IsElementNode()) {
       continue;
     }
     auto* const element = static_cast<Element*>(node);
+    if (element->HasHTMLTagName(u"style") || element->HasHTMLTagName(u"link")) {
+      candidates_.push_back(element);
+    }
+  }
+}
+
+std::vector<CSSStyleSheet*> StyleSheetList::CollectStyleSheets() {
+  std::vector<CSSStyleSheet*> sheets;
+  if (!tree_root_->IsConnected()) {
+    return sheets;
+  }
+  UpdateCandidates();
+  for (Element* const element : candidates_.ToVector()) {
     CSSStyleSheet* sheet = nullptr;
+    if (!element) {
+      continue;
+    }
     if (element->HasHTMLTagName(u"style")) {
       sheet = static_cast<HTMLStyleElement*>(element)->Sheet();
-    } else if (element->HasHTMLTagName(u"link")) {
+    } else {
       auto* const link = static_cast<HTMLLinkElement*>(element);
       sheet = link->IsEnabledAndLoading() ? nullptr : link->Sheet();
     }

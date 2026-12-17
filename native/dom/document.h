@@ -1268,6 +1268,15 @@ class Document : public Node {
   void DidChangeStyleSheets(Node& tree_root);
   // A number that changes with each such change.
   uint64_t StyleSheetsVersion() const { return style_sheets_version_; }
+  // StyleEngine::AddStyleSheetCandidateNode() and
+  // RemoveStyleSheetCandidateNode(): an element that can have a style sheet
+  // came to the tree of `tree_root`, or left it, which is a change of its
+  // sheets too.
+  void DidChangeStyleSheetCandidates(Node& tree_root);
+  // A number that changes with each such element.
+  uint64_t StyleSheetCandidatesVersion() const {
+    return style_sheet_candidates_version_;
+  }
   // The name of the preferred set of style sheets, whose titled sheets apply
   // where those of other titles do not: the first that a sheet's title or the
   // default-style meta gives, and "" before that.
@@ -1468,6 +1477,7 @@ class Document : public Node {
   std::unique_ptr<HttpRefreshScheduler> http_refresh_scheduler_;
   std::optional<std::u16string> content_language_;
   uint64_t style_sheets_version_ = 0;
+  uint64_t style_sheet_candidates_version_ = 0;
   std::u16string preferred_style_sheet_set_name_;
   base::TimeTicks unload_event_start_;
   base::TimeTicks unload_event_end_;

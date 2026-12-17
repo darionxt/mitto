@@ -114,7 +114,7 @@ Node::InsertionNotificationRequest HTMLStyleElement::InsertedInto(
     Node& insertion_point) {
   HTMLElement::InsertedInto(insertion_point);
   if (IsConnected()) {
-    GetDocument().DidChangeStyleSheets(TreeRoot());
+    GetDocument().DidChangeStyleSheetCandidates(TreeRoot());
     // StyleElement::ProcessStyleSheet(): one the parser makes waits for the
     // end of its text.
     if (has_finished_parsing_children_) {
@@ -127,7 +127,7 @@ Node::InsertionNotificationRequest HTMLStyleElement::InsertedInto(
 void HTMLStyleElement::RemovedFrom(Node& insertion_point) {
   HTMLElement::RemovedFrom(insertion_point);
   if (insertion_point.IsConnected()) {
-    GetDocument().DidChangeStyleSheets(
+    GetDocument().DidChangeStyleSheetCandidates(
         IsInShadowTree() ? TreeRoot() : insertion_point.TreeRoot());
     if (sheet_) {
       ClearSheet();
