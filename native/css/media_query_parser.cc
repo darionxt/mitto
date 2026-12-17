@@ -33,7 +33,6 @@
 
 #include "mitto/css/media_query_parser.h"
 
-#include <array>
 #include <cstdlib>
 #include <optional>
 #include <string>
@@ -46,10 +45,14 @@
 #include "base/memory/ref_counted.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
+#include "mitto/css/conditional_parser.h"
+#include "mitto/css/css_anchor_parsing.h"
 #include "mitto/css/css_parser_context.h"
 #include "mitto/css/css_parser_local_context.h"
 #include "mitto/css/css_parsing_utils.h"
 #include "mitto/css/css_token_stream.h"
+#include "mitto/css/css_unparsed_declaration_value.h"
+#include "mitto/css/css_variable_parser.h"
 
 namespace mitto {
 
@@ -84,12 +87,8 @@ bool IsOneOf(std::u16string_view name,
   return false;
 }
 
-bool IsValidVariableName(std::u16string_view name) {
-  return name.size() >= 3 && name[0] == '-' && name[1] == '-';
-}
-
-// The keywords that each media feature takes.
-// As Blink's FeatureWithValidIdent().
+// The keywords that each media feature and each feature of a container query
+// takes, as Blink's FeatureWithValidIdent().
 bool FeatureWithValidIdent(std::u16string_view feature,
                            std::u16string_view ident,
                            const MediaQueryFeatures& features) {
@@ -164,7 +163,21 @@ bool FeatureWithValidIdent(std::u16string_view feature,
   if (feature == u"scripting") {
     return IsOneOf(ident, {"enabled", "initial-only", "none"});
   }
-  return false;
+  if (feature == u"stuck") {
+    return IsOneOf(ident,
+                   {"none", "top", "left", "bottom", "right", "block-start",
+                    "block-end", "inline-start", "inline-end"});
+  }
+  if (feature == u"snapped") {
+    return IsOneOf(ident, {"none", "block", "inline", "x", "y", "both"});
+  }
+  if (feature == u"scrollable" ||
+      (features.scrolled_container_queries && feature == u"scrolled")) {
+    return IsOneOf(ident, {"none", "top", "left", "bottom", "right",
+                           "block-start", "block-end", "inline-start",
+                           "inline-end", "block", "inline", "x", "y"});
+  }
+  return feature == u"fallback" && ident == u"none";
 }
 
 bool FeatureExpectingInteger(std::u16string_view feature,
@@ -227,22 +240,49 @@ bool FeatureWithZeroOrOne(std::u16string_view feature,
   return feature == u"grid";
 }
 
+// Blink parses these values in standards mode, whatever the document's.
+scoped_refptr<const CssParserContext> CreateContext(
+    const MediaQueryFeatures& features) {
+  return base::MakeRefCounted<CssParserContext>(
+      CssParserContext::Options(features.runtime_features));
+}
+
 // As Blink's MediaQueryExpValue::Consume().
 std::optional<MediaQueryExpValue> ConsumeExpValue(
     std::u16string_view feature,
     CssTokenStream& stream,
-    const MediaQueryFeatures& features) {
+    const MediaQueryFeatures& features,
+    bool supports_element_dependent) {
+  const scoped_refptr<const CssParserContext> parser_context =
+      CreateContext(features);
+  const CssParserContext& context = *parser_context;
+  if (CssVariableParser::IsValidVariableName(feature)) {
+    // It looks like a declaration, and may have an `!important` that means
+    // nothing.
+    scoped_refptr<const CssValue> value =
+        CssVariableParser::ParseDeclarationIncludingCssWide(stream, context);
+    if (!value) {
+      return std::nullopt;
+    }
+    while (!stream.AtEnd()) {
+      stream.Consume();
+    }
+    return MediaQueryExpValue::FromCssValue(std::move(value));
+  }
+
+  CssParserLocalContext local_context =
+      CssParserLocalContext::WithoutProperty();
+  if (feature == u"fallback") {
+    if (scoped_refptr<const CssValue> value =
+            css_parsing_utils::ConsumeAnchoredFallbackQueryValue(
+                stream, context, local_context)) {
+      return MediaQueryExpValue::FromCssValue(std::move(value));
+    }
+  }
   // Every feature tries an integer first, as Blink does, and an integer takes
   // a math function of a number too, which then rounds: Chrome 157 matches
   // (-webkit-device-pixel-ratio: calc(1.4)) at a ratio of 1, and not
   // (-webkit-device-pixel-ratio: 1.4).
-  CssParserContext::Options options;
-  options.features = features.runtime_features;
-  const auto parser_context =
-      base::MakeRefCounted<CssParserContext>(std::move(options));
-  const CssParserContext& context = *parser_context;
-  CssParserLocalContext local_context =
-      CssParserLocalContext::WithoutProperty();
   scoped_refptr<const CssPrimitiveValue> value =
       css_parsing_utils::ConsumeInteger(stream, context, local_context);
   if (!value && !FeatureExpectingInteger(feature, features)) {
@@ -271,8 +311,10 @@ std::optional<MediaQueryExpValue> ConsumeExpValue(
     return MediaQueryExpValue(std::move(ident));
   }
 
-  // Only a container query has an element to count the siblings of.
-  if (value->IsElementDependent()) {
+  // Only a container query has an element to count the siblings of, and
+  // random() works in none of them but style().
+  if (value->HasRandomFunctions() ||
+      (!supports_element_dependent && value->IsElementDependent())) {
     return std::nullopt;
   }
 
@@ -292,9 +334,10 @@ std::optional<MediaQueryExpValue> ConsumeExpValue(
     scoped_refptr<const CssPrimitiveValue> denominator =
         css_parsing_utils::ConsumeNumber(stream, context, local_context,
                                          CssValueRange::kNonNegative);
-    // Blink lets one through that has siblings to count, and Chrome 157 ends
-    // the page's process as it compares them.
-    if (!denominator || denominator->IsElementDependent()) {
+    // Blink lets one through in a media query that has siblings to count, and
+    // Chrome 157 ends the page's process as it compares them.
+    if (!denominator ||
+        (!supports_element_dependent && denominator->IsElementDependent())) {
       return std::nullopt;
     }
     if (value->GetValueIfKnown() == 0.0 &&
@@ -328,93 +371,74 @@ bool IsGtGe(MediaQueryOperator op) {
   return op == MediaQueryOperator::kGt || op == MediaQueryOperator::kGe;
 }
 
-class Parser {
- public:
-  explicit Parser(const MediaQueryFeatures& features) : features_(features) {}
-
-  std::unique_ptr<MediaQuerySet> ParseImpl(CssTokenStream& stream) {
-    stream.ConsumeWhitespace();
-    // An empty input gives an empty set rather than "not all".
+void SkipUntilComparisonOrColon(CssTokenStream& stream) {
+  while (!stream.AtEnd()) {
+    stream.SkipUntilPeekedTypeIs<CssTokenType::kDelimiter,
+                                 CssTokenType::kColon>();
     if (stream.AtEnd()) {
-      return std::make_unique<MediaQuerySet>();
+      return;
     }
-    std::vector<scoped_refptr<const MediaQuery>> queries;
-    do {
-      scoped_refptr<const MediaQuery> query = ConsumeQuery(stream);
-      const bool ok = query && (stream.AtEnd() ||
-                                stream.Peek().type == CssTokenType::kComma);
-      queries.push_back(ok ? std::move(query) : MediaQuery::CreateNotAll());
-    } while (!stream.AtEnd() && ConsumeUntilCommaInclusive(stream));
-    return std::make_unique<MediaQuerySet>(std::move(queries));
-  }
-
-  // MediaQueryParser::ConsumeSingleCondition(): one <media-condition>, as a
-  // query of type all, or "not all" if none parses. It leaves the stream
-  // where the condition ends.
-  std::unique_ptr<MediaQuerySet> ParseConditionImpl(CssTokenStream& stream) {
-    stream.ConsumeWhitespace();
-    if (stream.AtEnd()) {
-      return std::make_unique<MediaQuerySet>();
-    }
-    std::vector<scoped_refptr<const MediaQuery>> queries;
-    if (NodePtr node = ConsumeCondition(stream)) {
-      queries.push_back(base::MakeRefCounted<MediaQuery>(
-          MediaQuery::RestrictorType::kNone, u"all", std::move(node)));
+    const CssToken& token = stream.Peek();
+    if (token.type == CssTokenType::kDelimiter) {
+      if (IsComparisonDelimiter(token.delimiter)) {
+        return;
+      }
+      stream.Consume();
     } else {
-      queries.push_back(MediaQuery::CreateNotAll());
+      return;
     }
-    return std::make_unique<MediaQuerySet>(std::move(queries));
   }
+}
 
- private:
-  enum class ParseMode {
-    kNormal,
-    kWithoutOr,
-  };
+bool IsRestrictorOrLogicalOperator(const CssToken& token) {
+  return EqualsIgnoringAsciiCase(token.value, "not") ||
+         EqualsIgnoringAsciiCase(token.value, "and") ||
+         EqualsIgnoringAsciiCase(token.value, "or") ||
+         EqualsIgnoringAsciiCase(token.value, "only") ||
+         EqualsIgnoringAsciiCase(token.value, "layer");
+}
 
-  static bool ConsumeUntilCommaInclusive(CssTokenStream& stream) {
-    stream.SkipUntilPeekedTypeIs<CssTokenType::kComma>();
-    if (stream.Peek().type == CssTokenType::kComma) {
+// https://drafts.csswg.org/mediaqueries-4/#typedef-mf-comparison
+MediaQueryOperator ConsumeComparison(CssTokenStream& stream) {
+  const CssToken& first = stream.Peek();
+  if (first.type != CssTokenType::kDelimiter ||
+      !IsComparisonDelimiter(first.delimiter)) {
+    return MediaQueryOperator::kNone;
+  }
+  switch (first.delimiter) {
+    case '=':
       stream.ConsumeIncludingWhitespace();
-      return true;
-    }
-    return false;
-  }
-
-  static void SkipUntilComparisonOrColon(CssTokenStream& stream) {
-    while (!stream.AtEnd()) {
-      stream.SkipUntilPeekedTypeIs<CssTokenType::kDelimiter,
-                                   CssTokenType::kColon>();
-      if (stream.AtEnd()) {
-        return;
+      return MediaQueryOperator::kEq;
+    case '<':
+      stream.Consume();
+      if (ConsumeIfDelimiter(stream, '=')) {
+        return MediaQueryOperator::kLe;
       }
-      const CssToken& token = stream.Peek();
-      if (token.type == CssTokenType::kDelimiter) {
-        if (IsComparisonDelimiter(token.delimiter)) {
-          return;
-        }
-        stream.Consume();
-      } else {
-        return;
+      stream.ConsumeWhitespace();
+      return MediaQueryOperator::kLt;
+    case '>':
+      stream.Consume();
+      if (ConsumeIfDelimiter(stream, '=')) {
+        return MediaQueryOperator::kGe;
       }
-    }
+      stream.ConsumeWhitespace();
+      return MediaQueryOperator::kGt;
   }
+  return MediaQueryOperator::kNone;
+}
 
-  static bool IsRestrictorOrLogicalOperator(const CssToken& token) {
-    return EqualsIgnoringAsciiCase(token.value, "not") ||
-           EqualsIgnoringAsciiCase(token.value, "and") ||
-           EqualsIgnoringAsciiCase(token.value, "or") ||
-           EqualsIgnoringAsciiCase(token.value, "only") ||
-           EqualsIgnoringAsciiCase(token.value, "layer");
-  }
+// The media features, as Blink's MediaQueryParser::MediaQueryFeatureSet.
+class MediaQueryFeatureSet final : public MediaFeatureSet {
+ public:
+  explicit MediaQueryFeatureSet(const MediaQueryFeatures& features)
+      : features_(features) {}
 
-  // As Blink's MediaQueryParser::MediaQueryFeatureSet::IsAllowed().
-  bool IsAllowed(std::u16string_view feature) const {
+  bool IsAllowed(std::u16string_view feature) const override {
     if (IsOneOf(feature, {"inline-size", "min-inline-size", "max-inline-size",
                           "block-size", "min-block-size", "max-block-size",
                           "stuck", "snapped", "scrollable"}) ||
         (feature == u"scrolled" && features_->scrolled_container_queries) ||
-        IsValidVariableName(feature)) {
+        CssVariableParser::IsValidVariableName(feature)) {
       return false;
     }
     // Blink parses (fallback: none) for a media query, and its evaluator
@@ -423,8 +447,7 @@ class Parser {
     return feature != u"fallback";
   }
 
-  // As Blink's MediaQueryParser::MediaQueryFeatureSet::IsAllowedWithoutValue().
-  bool IsAllowedWithoutValue(std::u16string_view feature) const {
+  bool IsAllowedWithoutValue(std::u16string_view feature) const override {
     return IsOneOf(feature, {"monochrome",
                              "color",
                              "color-index",
@@ -471,14 +494,168 @@ class Parser {
             features_->additional_windowing_controls);
   }
 
-  // As Blink's MediaQueryParser::MediaQueryFeatureSet::IsRangeTypeFeature().
-  static bool IsRangeTypeFeature(std::u16string_view feature) {
+  bool IsRangeTypeFeature(std::u16string_view feature) const override {
     return IsOneOf(
         feature,
         {"height", "width", "device-height", "device-width", "aspect-ratio",
          "device-aspect-ratio", "resolution", "color", "color-index",
          "monochrome", "-webkit-device-pixel-ratio",
          "horizontal-viewport-segments", "vertical-viewport-segments"});
+  }
+
+  bool IsCaseSensitive(std::u16string_view feature) const override {
+    return false;
+  }
+  bool SupportsStyleRange() const override { return false; }
+  bool SupportsElementDependent() const override { return false; }
+
+ private:
+  const raw_ref<const MediaQueryFeatures> features_;
+};
+
+// https://drafts.csswg.org/mediaqueries-4/#typedef-mf-name, consumed only if
+// `feature_set` has it.
+std::optional<std::u16string> ConsumeAllowedName(
+    CssTokenStream& stream,
+    const MediaFeatureSet& feature_set) {
+  if (stream.Peek().type != CssTokenType::kIdent) {
+    return std::nullopt;
+  }
+  const std::u16string_view written = stream.Peek().value;
+  std::u16string name = feature_set.IsCaseSensitive(written)
+                            ? std::u16string(written)
+                            : ToAsciiLower(written);
+  if (!feature_set.IsAllowed(name)) {
+    return std::nullopt;
+  }
+  stream.ConsumeIncludingWhitespace();
+  return name;
+}
+
+std::optional<std::u16string> ConsumeRangeContextFeatureName(
+    CssTokenStream& stream,
+    const MediaFeatureSet& feature_set) {
+  std::optional<std::u16string> name = ConsumeAllowedName(stream, feature_set);
+  return name && feature_set.IsRangeTypeFeature(*name) ? std::move(name)
+                                                       : std::nullopt;
+}
+
+// A value of a range in style(), up to a comparison or the end.
+scoped_refptr<const CssUnparsedDeclarationValue> ConsumeUnparsed(
+    CssTokenStream& stream,
+    const CssParserContext& context) {
+  const size_t start = stream.Offset();
+  while (!stream.AtEnd()) {
+    stream.SkipUntilPeekedTypeIs<CssTokenType::kDelimiter>();
+    if (stream.AtEnd() || IsComparisonDelimiter(stream.Peek().delimiter)) {
+      break;
+    }
+    stream.Consume();
+  }
+  const std::u16string_view text =
+      stream.StringRangeAt(start, stream.Offset() - start);
+  return text.empty() ? nullptr
+                      : CssVariableParser::ParseDeclarationValue(
+                            text, /*is_animation_tainted=*/false, context);
+}
+
+// https://drafts.csswg.org/css-conditional-5/#typedef-style-range, which is
+//   <unparsed> <mf-comparison> <unparsed>
+// | <unparsed> <mf-lt> <unparsed> <mf-lt> <unparsed>
+// | <unparsed> <mf-gt> <unparsed> <mf-gt> <unparsed>
+// where <unparsed> is a <declaration-value> without a "<", ">" or "=" outside
+// any block.
+NodePtr ConsumeStyleFeatureRange(CssTokenStream& stream,
+                                 const MediaQueryFeatures& features) {
+  const scoped_refptr<const CssParserContext> context = CreateContext(features);
+  scoped_refptr<const CssUnparsedDeclarationValue> value1 =
+      ConsumeUnparsed(stream, *context);
+  if (!value1 || stream.AtEnd()) {
+    return nullptr;
+  }
+  const MediaQueryOperator op1 = ConsumeComparison(stream);
+  if (op1 == MediaQueryOperator::kNone) {
+    return nullptr;
+  }
+  scoped_refptr<const CssUnparsedDeclarationValue> reference =
+      ConsumeUnparsed(stream, *context);
+  if (!reference) {
+    return nullptr;
+  }
+  MediaQueryExpComparison left(
+      MediaQueryExpValue::FromCssValue(std::move(value1)), op1);
+  if (stream.AtEnd()) {
+    return ConditionalExpNode::Feature(MediaQueryExp(
+        std::move(reference),
+        MediaQueryExpBounds(std::move(left), MediaQueryExpComparison())));
+  }
+  const MediaQueryOperator op2 = ConsumeComparison(stream);
+  // Blink compares the two as numbers, so that Chrome 157 also takes
+  // style(1px = --a < 2px) and style(1px <= --a > 2px).
+  if (op2 == MediaQueryOperator::kNone ||
+      std::abs(static_cast<int>(op2) - static_cast<int>(op1)) > 1) {
+    return nullptr;
+  }
+  scoped_refptr<const CssUnparsedDeclarationValue> value2 =
+      ConsumeUnparsed(stream, *context);
+  if (!value2 || !stream.AtEnd()) {
+    return nullptr;
+  }
+  return ConditionalExpNode::Feature(MediaQueryExp(
+      std::move(reference),
+      MediaQueryExpBounds(
+          std::move(left),
+          MediaQueryExpComparison(
+              MediaQueryExpValue::FromCssValue(std::move(value2)), op2))));
+}
+
+class MediaQueryParser final : public ConditionalParser {
+ public:
+  explicit MediaQueryParser(const MediaQueryFeatures& features)
+      : features_(features) {}
+
+  std::unique_ptr<MediaQuerySet> ParseImpl(CssTokenStream& stream) {
+    stream.ConsumeWhitespace();
+    // An empty input gives an empty set rather than "not all".
+    if (stream.AtEnd()) {
+      return std::make_unique<MediaQuerySet>();
+    }
+    std::vector<scoped_refptr<const MediaQuery>> queries;
+    do {
+      scoped_refptr<const MediaQuery> query = ConsumeQuery(stream);
+      const bool ok = query && (stream.AtEnd() ||
+                                stream.Peek().type == CssTokenType::kComma);
+      queries.push_back(ok ? std::move(query) : MediaQuery::CreateNotAll());
+    } while (!stream.AtEnd() && ConsumeUntilCommaInclusive(stream));
+    return std::make_unique<MediaQuerySet>(std::move(queries));
+  }
+
+  // MediaQueryParser::ConsumeSingleCondition(): one <media-condition>, as a
+  // query of type all, or "not all" if none parses. It leaves the stream
+  // where the condition ends.
+  std::unique_ptr<MediaQuerySet> ParseConditionImpl(CssTokenStream& stream) {
+    stream.ConsumeWhitespace();
+    if (stream.AtEnd()) {
+      return std::make_unique<MediaQuerySet>();
+    }
+    std::vector<scoped_refptr<const MediaQuery>> queries;
+    if (NodePtr node = ConsumeCondition(stream)) {
+      queries.push_back(base::MakeRefCounted<MediaQuery>(
+          MediaQuery::RestrictorType::kNone, u"all", std::move(node)));
+    } else {
+      queries.push_back(MediaQuery::CreateNotAll());
+    }
+    return std::make_unique<MediaQuerySet>(std::move(queries));
+  }
+
+ private:
+  static bool ConsumeUntilCommaInclusive(CssTokenStream& stream) {
+    stream.SkipUntilPeekedTypeIs<CssTokenType::kComma>();
+    if (stream.Peek().type == CssTokenType::kComma) {
+      stream.ConsumeIncludingWhitespace();
+      return true;
+    }
+    return false;
   }
 
   // [ not | only ]
@@ -503,252 +680,19 @@ class Parser {
     return stream.ConsumeIncludingWhitespace().value;
   }
 
-  // https://drafts.csswg.org/mediaqueries-4/#typedef-mf-comparison
-  static MediaQueryOperator ConsumeComparison(CssTokenStream& stream) {
-    const CssToken& first = stream.Peek();
-    if (first.type != CssTokenType::kDelimiter ||
-        !IsComparisonDelimiter(first.delimiter)) {
-      return MediaQueryOperator::kNone;
-    }
-    switch (first.delimiter) {
-      case '=':
-        stream.ConsumeIncludingWhitespace();
-        return MediaQueryOperator::kEq;
-      case '<':
-        stream.Consume();
-        if (ConsumeIfDelimiter(stream, '=')) {
-          return MediaQueryOperator::kLe;
-        }
-        stream.ConsumeWhitespace();
-        return MediaQueryOperator::kLt;
-      case '>':
-        stream.Consume();
-        if (ConsumeIfDelimiter(stream, '=')) {
-          return MediaQueryOperator::kGe;
-        }
-        stream.ConsumeWhitespace();
-        return MediaQueryOperator::kGt;
-    }
-    return MediaQueryOperator::kNone;
-  }
-
-  // https://drafts.csswg.org/mediaqueries-4/#typedef-mf-name, consumed only
-  // if a media query takes it.
-  std::optional<std::u16string> ConsumeAllowedName(CssTokenStream& stream) {
-    if (stream.Peek().type != CssTokenType::kIdent) {
-      return std::nullopt;
-    }
-    std::u16string name = ToAsciiLower(stream.Peek().value);
-    if (!IsAllowed(name)) {
-      return std::nullopt;
-    }
-    stream.ConsumeIncludingWhitespace();
-    return name;
-  }
-
-  std::optional<std::u16string> ConsumeRangeContextFeatureName(
-      CssTokenStream& stream) {
-    std::optional<std::u16string> name = ConsumeAllowedName(stream);
-    if (name && IsRangeTypeFeature(*name)) {
-      return name;
-    }
-    return std::nullopt;
-  }
-
-  // https://drafts.csswg.org/mediaqueries-4/#typedef-media-feature
-  // Not inlined, nor are ConsumeLeaf() and ConsumeGeneralEnclosed(), so that
-  // their locals stay out of the frames of ConsumeCondition() and
-  // ConsumeInner(), which recurse once for each parenthesis of a condition, as
-  // Blink's do: Chrome takes some 20,000 of them.
-  NOINLINE NodePtr ConsumeFeature(CssTokenStream& stream) {
-    const CssTokenStream::State start = stream.Save();
-    {
-      const std::optional<std::u16string> feature_name =
-          ConsumeAllowedName(stream);
-
-      // <mf-boolean> = <mf-name>
-      if (feature_name && stream.AtEnd() &&
-          IsAllowedWithoutValue(*feature_name)) {
-        return ConditionalExpNode::Feature(
-            MediaQueryExp(*feature_name, MediaQueryExpBounds()));
-      }
-
-      // <mf-plain> = <mf-name> : <mf-value>
-      if (feature_name && stream.Peek().type == CssTokenType::kColon) {
-        stream.ConsumeIncludingWhitespace();
-        // An empty <mf-value> is legal here; it fails to convert below.
-        std::optional<MediaQueryExpValue> value =
-            ConsumeExpValue(*feature_name, stream, *features_);
-        if (value && stream.AtEnd()) {
-          return ConditionalExpNode::Feature(MediaQueryExp(
-              *feature_name,
-              MediaQueryExpBounds(MediaQueryExpComparison(std::move(*value)))));
-        }
-      }
-      stream.Restore(start);
-    }
-
-    // <mf-range> = <mf-name> <mf-comparison> <mf-value>
-    //            | <mf-value> <mf-comparison> <mf-name>
-    //            | <mf-value> <mf-lt> <mf-name> <mf-lt> <mf-value>
-    //            | <mf-value> <mf-gt> <mf-name> <mf-gt> <mf-value>
-    {
-      // <mf-name> <mf-comparison> <mf-value>, such as width <= 10px.
-      const std::optional<std::u16string> feature_name =
-          ConsumeRangeContextFeatureName(stream);
-      if (feature_name && !stream.AtEnd()) {
-        const MediaQueryOperator op = ConsumeComparison(stream);
-        if (op != MediaQueryOperator::kNone) {
-          std::optional<MediaQueryExpValue> value =
-              ConsumeExpValue(*feature_name, stream, *features_);
-          if (value && stream.AtEnd()) {
-            return ConditionalExpNode::Feature(MediaQueryExp(
-                *feature_name,
-                MediaQueryExpBounds(
-                    MediaQueryExpComparison(),
-                    MediaQueryExpComparison(std::move(*value), op))));
-          }
-        }
-      }
-      stream.Restore(start);
-    }
-
-    // The <mf-value> comes first, so skip it to find the <mf-name>, and
-    // then go back to read it as that feature's:
-    //
-    //  <value1> <op1> <feature_name> <op2> <value2>
-    SkipUntilComparisonOrColon(stream);
-    if (stream.AtEnd()) {
-      return nullptr;
-    }
-    const size_t offset_after_value1 = stream.LookAheadOffset();
-
-    const MediaQueryOperator op1 = ConsumeComparison(stream);
-    if (op1 == MediaQueryOperator::kNone) {
-      return nullptr;
-    }
-    const std::optional<std::u16string> feature_name =
-        ConsumeRangeContextFeatureName(stream);
-    if (!feature_name) {
-      return nullptr;
-    }
-    stream.ConsumeWhitespace();
-    const CssTokenStream::State after_feature_name = stream.Save();
-
-    stream.Restore(start);
-    std::optional<MediaQueryExpValue> value1 =
-        ConsumeExpValue(*feature_name, stream, *features_);
-    if (!value1) {
-      return nullptr;
-    }
-    if (stream.LookAheadOffset() != offset_after_value1) {
-      // There was junk between <value1> and <op1>.
-      return nullptr;
-    }
-    stream.Restore(after_feature_name);
-
-    if (stream.AtEnd()) {
-      // <mf-value> <mf-comparison> <mf-name>
-      return ConditionalExpNode::Feature(MediaQueryExp(
-          *feature_name,
-          MediaQueryExpBounds(MediaQueryExpComparison(std::move(*value1), op1),
-                              MediaQueryExpComparison())));
-    }
-
-    const MediaQueryOperator op2 = ConsumeComparison(stream);
-    if (op2 == MediaQueryOperator::kNone) {
-      return nullptr;
-    }
-    // Mixing [lt, le] and [gt, ge] is not allowed by the grammar.
-    if (!(IsLtLe(op1) && IsLtLe(op2)) && !(IsGtGe(op1) && IsGtGe(op2))) {
-      return nullptr;
-    }
-    std::optional<MediaQueryExpValue> value2 =
-        ConsumeExpValue(*feature_name, stream, *features_);
-    if (!value2) {
-      return nullptr;
-    }
-    return ConditionalExpNode::Feature(MediaQueryExp(
-        *feature_name,
-        MediaQueryExpBounds(MediaQueryExpComparison(std::move(*value1), op1),
-                            MediaQueryExpComparison(std::move(*value2), op2))));
-  }
-
   // ( <media-feature> )
-  NOINLINE NodePtr ConsumeLeaf(CssTokenStream& stream) {
+  NodePtr ConsumeLeaf(CssTokenStream& stream) override {
     stream.ConsumeWhitespace();
-    if (NodePtr feature = ConsumeFeature(stream)) {
+    NodePtr feature = ConsumeMediaFeature(
+        stream, MediaQueryFeatureSet(*features_), *features_);
+    if (feature) {
       stream.ConsumeWhitespace();
-      return feature;
     }
-    return nullptr;
+    return feature;
   }
 
-  // As Blink's ConditionalParser::ConsumeCondition().
-  NodePtr ConsumeCondition(CssTokenStream& stream,
-                           ParseMode parse_mode = ParseMode::kNormal) {
-    if (ConsumeIfIdent(stream, "not")) {
-      return ConditionalExpNode::Not(ConsumeInner(stream));
-    }
-    NodePtr result = ConsumeInner(stream);
-    if (AtIdent(stream.Peek(), "and")) {
-      while (result && ConsumeIfIdent(stream, "and")) {
-        result =
-            ConditionalExpNode::And(std::move(result), ConsumeInner(stream));
-      }
-    } else if (result && AtIdent(stream.Peek(), "or") &&
-               parse_mode != ParseMode::kWithoutOr) {
-      while (result && ConsumeIfIdent(stream, "or")) {
-        result =
-            ConditionalExpNode::Or(std::move(result), ConsumeInner(stream));
-      }
-    }
-    return result;
-  }
-
-  // As Blink's ConditionalParser::ConsumeInner().
-  NodePtr ConsumeInner(CssTokenStream& stream) {
-    if (stream.Peek().type == CssTokenType::kLeftParenthesis) {
-      CssTokenStream::RestoringBlockGuard guard(stream);
-      stream.ConsumeWhitespace();
-      const CssTokenStream::State savepoint = stream.Save();
-      NodePtr node = ConsumeLeaf(stream);
-      if (!node) {
-        stream.Restore(savepoint);
-        node = ConsumeCondition(stream);
-      }
-      if (node && guard.Release()) {
-        stream.ConsumeWhitespace();
-        return ConditionalExpNode::Nested(std::move(node));
-      }
-    }
-    // A media query takes no function, so one is <general-enclosed>.
-    return ConsumeGeneralEnclosed(stream);
-  }
-
-  // As Blink's ConditionalParser::ConsumeGeneralEnclosed().
-  NOINLINE NodePtr ConsumeGeneralEnclosed(CssTokenStream& stream) {
-    if (stream.Peek().type != CssTokenType::kLeftParenthesis &&
-        stream.Peek().type != CssTokenType::kFunction) {
-      return nullptr;
-    }
-    const size_t start_offset = stream.Offset();
-    {
-      CssTokenStream::BlockGuard guard(stream);
-      stream.ConsumeWhitespace();
-      // <any-value> is optional in <general-enclosed>, so an empty block is
-      // fine.
-      ConsumeAnyValue(stream);
-      if (!stream.AtEnd()) {
-        return nullptr;
-      }
-    }
-    const size_t end_offset = stream.Offset();
-    std::u16string general_enclosed(
-        stream.StringRangeAt(start_offset, end_offset - start_offset));
-    stream.ConsumeWhitespace();
-    return ConditionalExpNode::Unknown(std::move(general_enclosed));
-  }
+  // A media query takes no function, so one is <general-enclosed>.
+  NodePtr ConsumeFunction(CssTokenStream& stream) override { return nullptr; }
 
   // https://drafts.csswg.org/mediaqueries-4/#typedef-media-query
   scoped_refptr<const MediaQuery> ConsumeQuery(CssTokenStream& stream) {
@@ -781,43 +725,209 @@ class Parser {
   const raw_ref<const MediaQueryFeatures> features_;
 };
 
+// The test of a feature against a value on either side of it, or on both, such
+// as left <= name < right. Both operators are kNone for `name: right`. It is
+// kept out of the functions that parse a value, which a value of style() can
+// nest deeply, for the sake of their stack frames.
+NOINLINE std::unique_ptr<ConditionalExpNode> MakeFeature(
+    const std::u16string& name,
+    std::optional<MediaQueryExpValue> left,
+    MediaQueryOperator left_op,
+    std::optional<MediaQueryExpValue> right,
+    MediaQueryOperator right_op) {
+  const auto compare = [](std::optional<MediaQueryExpValue>& value,
+                          MediaQueryOperator op) {
+    return value ? MediaQueryExpComparison(std::move(*value), op)
+                 : MediaQueryExpComparison();
+  };
+  return ConditionalExpNode::Feature(MediaQueryExp(
+      name,
+      MediaQueryExpBounds(compare(left, left_op), compare(right, right_op))));
+}
+
+// <mf-boolean> | <mf-plain>, up to the end of the block.
+NOINLINE std::unique_ptr<ConditionalExpNode> ConsumeBooleanOrPlainFeature(
+    CssTokenStream& stream,
+    const MediaFeatureSet& feature_set,
+    const MediaQueryFeatures& features) {
+  const std::optional<std::u16string> feature_name =
+      ConsumeAllowedName(stream, feature_set);
+  if (!feature_name) {
+    return nullptr;
+  }
+
+  // <mf-boolean> = <mf-name>
+  if (stream.AtEnd() && feature_set.IsAllowedWithoutValue(*feature_name)) {
+    return MakeFeature(*feature_name, std::nullopt, MediaQueryOperator::kNone,
+                       std::nullopt, MediaQueryOperator::kNone);
+  }
+
+  // <mf-plain> = <mf-name> : <mf-value>
+  if (stream.Peek().type != CssTokenType::kColon) {
+    return nullptr;
+  }
+  stream.ConsumeIncludingWhitespace();
+  // An empty <mf-value> is legal here; it fails to convert below.
+  std::optional<MediaQueryExpValue> value = ConsumeExpValue(
+      *feature_name, stream, features, feature_set.SupportsElementDependent());
+  return value && stream.AtEnd()
+             ? MakeFeature(*feature_name, std::nullopt,
+                           MediaQueryOperator::kNone, std::move(value),
+                           MediaQueryOperator::kNone)
+             : nullptr;
+}
+
+// <mf-range>, up to the end of the block.
+NOINLINE std::unique_ptr<ConditionalExpNode> ConsumeFeatureRange(
+    CssTokenStream& stream,
+    const MediaFeatureSet& feature_set,
+    const MediaQueryFeatures& features) {
+  const CssTokenStream::State start = stream.Save();
+
+  // <mf-range> = <mf-name> <mf-comparison> <mf-value>
+  //            | <mf-value> <mf-comparison> <mf-name>
+  //            | <mf-value> <mf-lt> <mf-name> <mf-lt> <mf-value>
+  //            | <mf-value> <mf-gt> <mf-name> <mf-gt> <mf-value>
+  {
+    // <mf-name> <mf-comparison> <mf-value>, such as width <= 10px.
+    const std::optional<std::u16string> feature_name =
+        ConsumeRangeContextFeatureName(stream, feature_set);
+    if (feature_name && !stream.AtEnd()) {
+      const MediaQueryOperator op = ConsumeComparison(stream);
+      if (op != MediaQueryOperator::kNone) {
+        std::optional<MediaQueryExpValue> value =
+            ConsumeExpValue(*feature_name, stream, features,
+                            feature_set.SupportsElementDependent());
+        if (value && stream.AtEnd()) {
+          return MakeFeature(*feature_name, std::nullopt,
+                             MediaQueryOperator::kNone, std::move(value), op);
+        }
+      }
+    }
+    stream.Restore(start);
+  }
+
+  // The <mf-value> comes first, so skip it to find the <mf-name>, and
+  // then go back to read it as that feature's:
+  //
+  //  <value1> <op1> <feature_name> <op2> <value2>
+  SkipUntilComparisonOrColon(stream);
+  if (stream.AtEnd()) {
+    return nullptr;
+  }
+  const size_t offset_after_value1 = stream.LookAheadOffset();
+
+  const MediaQueryOperator op1 = ConsumeComparison(stream);
+  if (op1 == MediaQueryOperator::kNone) {
+    return nullptr;
+  }
+  const std::optional<std::u16string> feature_name =
+      ConsumeRangeContextFeatureName(stream, feature_set);
+  if (!feature_name) {
+    return nullptr;
+  }
+  stream.ConsumeWhitespace();
+  const CssTokenStream::State after_feature_name = stream.Save();
+
+  stream.Restore(start);
+  std::optional<MediaQueryExpValue> value1 = ConsumeExpValue(
+      *feature_name, stream, features, feature_set.SupportsElementDependent());
+  if (!value1) {
+    return nullptr;
+  }
+  if (stream.LookAheadOffset() != offset_after_value1) {
+    // There was junk between <value1> and <op1>.
+    return nullptr;
+  }
+  stream.Restore(after_feature_name);
+
+  if (stream.AtEnd()) {
+    // <mf-value> <mf-comparison> <mf-name>
+    return MakeFeature(*feature_name, std::move(value1), op1, std::nullopt,
+                       MediaQueryOperator::kNone);
+  }
+
+  const MediaQueryOperator op2 = ConsumeComparison(stream);
+  if (op2 == MediaQueryOperator::kNone) {
+    return nullptr;
+  }
+  // Mixing [lt, le] and [gt, ge] is not allowed by the grammar.
+  if (!(IsLtLe(op1) && IsLtLe(op2)) && !(IsGtGe(op1) && IsGtGe(op2))) {
+    return nullptr;
+  }
+  std::optional<MediaQueryExpValue> value2 = ConsumeExpValue(
+      *feature_name, stream, features, feature_set.SupportsElementDependent());
+  if (!value2) {
+    return nullptr;
+  }
+  return MakeFeature(*feature_name, std::move(value1), op1, std::move(value2),
+                     op2);
+}
+
 }  // namespace
 
 // static
 MediaQueryFeatures MediaQueryFeatures::From(
     const bindings::RuntimeFeatureSet& features) {
   using bindings::RuntimeFeature;
-  MediaQueryFeatures result;
-  result.forced_colors = features.IsEnabled(RuntimeFeature::kForcedColors);
-  result.inverted_colors = features.IsEnabled(RuntimeFeature::kInvertedColors);
-  result.prefers_reduced_data =
-      features.IsEnabled(RuntimeFeature::kPrefersReducedData);
-  result.video_dynamic_range =
-      features.IsEnabled(RuntimeFeature::kCSSVideoDynamicRangeMediaQueries);
-  result.navigation_controls =
-      features.IsEnabled(RuntimeFeature::kMediaQueryNavigationControls);
-  result.viewport_segments =
-      features.IsEnabled(RuntimeFeature::kViewportSegments);
-  result.device_posture = features.IsEnabled(RuntimeFeature::kDevicePosture);
-  result.additional_windowing_controls = features.IsEnabled(
-      RuntimeFeature::kDesktopPWAsAdditionalWindowingControls);
-  result.scrolled_container_queries =
-      features.IsEnabled(RuntimeFeature::kCSSScrolledContainerQueries);
-  result.runtime_features = features;
-  return result;
+  return {
+      .forced_colors = features.IsEnabled(RuntimeFeature::kForcedColors),
+      .inverted_colors = features.IsEnabled(RuntimeFeature::kInvertedColors),
+      .prefers_reduced_data =
+          features.IsEnabled(RuntimeFeature::kPrefersReducedData),
+      .video_dynamic_range =
+          features.IsEnabled(RuntimeFeature::kCSSVideoDynamicRangeMediaQueries),
+      .navigation_controls =
+          features.IsEnabled(RuntimeFeature::kMediaQueryNavigationControls),
+      .viewport_segments =
+          features.IsEnabled(RuntimeFeature::kViewportSegments),
+      .device_posture = features.IsEnabled(RuntimeFeature::kDevicePosture),
+      .additional_windowing_controls = features.IsEnabled(
+          RuntimeFeature::kDesktopPWAsAdditionalWindowingControls),
+      .scrolled_container_queries =
+          features.IsEnabled(RuntimeFeature::kCSSScrolledContainerQueries),
+      .style_range_queries =
+          features.IsEnabled(RuntimeFeature::kCSSContainerStyleQueriesRange),
+      .runtime_features = features,
+  };
+}
+
+std::unique_ptr<ConditionalExpNode> ConsumeMediaFeature(
+    CssTokenStream& stream,
+    const MediaFeatureSet& feature_set,
+    const MediaQueryFeatures& features) {
+  const CssTokenStream::State start = stream.Save();
+  if (std::unique_ptr<ConditionalExpNode> feature =
+          ConsumeBooleanOrPlainFeature(stream, feature_set, features)) {
+    return feature;
+  }
+  stream.Restore(start);
+  // The other ranges are no part of the features that take these.
+  return feature_set.SupportsStyleRange() && features.style_range_queries
+             ? ConsumeStyleFeatureRange(stream, features)
+             : ConsumeFeatureRange(stream, feature_set, features);
+}
+
+std::unique_ptr<ConditionalExpNode> ConsumeMediaConditionOrFeature(
+    CssTokenStream& stream,
+    const MediaQueryFeatures& features) {
+  if (NodePtr condition = MediaQueryParser(features).ConsumeCondition(stream)) {
+    return condition;
+  }
+  return ConsumeMediaFeature(stream, MediaQueryFeatureSet(features), features);
 }
 
 std::unique_ptr<MediaQuerySet> ParseMediaQuerySet(
     std::u16string_view input,
     const MediaQueryFeatures& features) {
   CssTokenStream stream(input);
-  return Parser(features).ParseImpl(stream);
+  return MediaQueryParser(features).ParseImpl(stream);
 }
 
 std::unique_ptr<MediaQuerySet> ParseMediaCondition(
     CssTokenStream& stream,
     const MediaQueryFeatures& features) {
-  return Parser(features).ParseConditionImpl(stream);
+  return MediaQueryParser(features).ParseConditionImpl(stream);
 }
 
 }  // namespace mitto

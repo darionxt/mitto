@@ -413,6 +413,76 @@
       (rule) => rule.deleteRule(0),
       (rule) => rule.deleteRule(7),
     ]));
+  // The kinds of rule, at any depth, with the selectors of those that have any. It stands in for the text of the rules
+  // whose interfaces have members that are Known Gaps.
+  const tree = (owner) =>
+    Array.from(owner.cssRules, (rule) => {
+      const name = [rule.constructor.name, rule.selectorText].filter((part) => part !== undefined).join(" ");
+      return rule.cssRules === undefined ? name : [name, tree(rule)];
+    });
+  const treeSteps = (owner, calls) => calls.map((call) => [attempt(() => call(owner)), tree(owner)]);
+  run("the kinds of rule", () => {
+    const sheet = sheetOf(
+      "@counter-style a { } @font-feature-values a { @swash { b: 1; } } @font-palette-values --a { } " +
+      "@position-try --a { } @view-transition { } @function --a() { --b: 1; @media print { result: 1 } result: 2 } " +
+      "@container a (width > 1px) { b { } c { @container (width > 1px) { d { } top: 1px } } } " +
+      "@scope (a) to (b) { > c { } d { e { } } & f { } top: 1px; @layer g { h { } } }");
+    return [tree(sheet), Array.from(sheet.cssRules, (rule) => rule.type)];
+  });
+  run("insertRule() of a container rule", () =>
+    treeSteps(sheetOf("@container (width > 1px) { a { } }").cssRules[0], [
+      (rule) => rule.insertRule("b { }", 1),
+      (rule) => rule.insertRule("> c { }", 0),
+      (rule) => rule.insertRule("top: 1px", 0),
+      (rule) => rule.insertRule("@layer d { }", 0),
+      (rule) => rule.insertRule("@import 'e';", 0),
+      (rule) => rule.insertRule("@container foo bar { }", 0),
+      (rule) => rule.cssRules[0].insertRule("@container e { f { } }"),
+      (rule) => { rule.cssRules[1].selectorText = "g, h"; },
+      (rule) => rule.deleteRule(0),
+      (rule) => rule.deleteRule(9),
+    ]));
+  run("insertRule() of a scope rule", () =>
+    treeSteps(sheetOf("@scope (a) { }").cssRules[0], [
+      (rule) => rule.insertRule("b { }"),
+      (rule) => rule.insertRule("> c { }"),
+      (rule) => rule.insertRule("& d { }"),
+      (rule) => rule.insertRule(":scope e { }"),
+      (rule) => rule.insertRule("top: 1px"),
+      (rule) => rule.insertRule("top: 1px; f { }"),
+      (rule) => rule.insertRule("@layer f { }"),
+      (rule) => rule.insertRule("@keyframes f { }"),
+      (rule) => rule.insertRule("@scope (> g) to (& h) { > i { } }"),
+      (rule) => rule.insertRule("@media print { > j { } top: 1px }"),
+      (rule) => rule.insertRule("@namespace k 'k';"),
+      (rule) => { rule.cssRules[0].cssRules[0].selectorText = "+ k"; },
+      (rule) => rule.deleteRule(0),
+    ]));
+  run("insertRule() of a scope rule in a style rule", () => {
+    const [style] = sheetOf("a { @scope (& b) { c { } } }").cssRules;
+    return treeSteps(style.cssRules[0], [
+      (rule) => rule.insertRule("> d { }"),
+      (rule) => rule.insertRule("top: 1px"),
+      (rule) => rule.insertRule("@container e { > f { } }"),
+      (rule) => rule.insertRule("@layer e { }"),
+      (rule) => rule.insertRule("@layer e;"),
+      (rule) => rule.insertRule("@font-face { }"),
+      (rule) => rule.cssRules[0].insertRule("@layer e { }"),
+      (rule) => { rule.cssRules[0].cssRules[0].selectorText = "& g"; },
+      () => { style.selectorText = "h"; },
+      () => style.insertRule("@scope { i { } }"),
+    ]).concat([tree(style)]);
+  });
+  run("insertRule() of a function rule", () =>
+    treeSteps(sheetOf("@function --a() { result: 1 }").cssRules[0], [
+      (rule) => rule.insertRule("@media print { b { } result: 1 }"),
+      (rule) => rule.insertRule("b { }"),
+      (rule) => rule.insertRule("result: 1"),
+      (rule) => rule.insertRule("--b: 1"),
+      (rule) => rule.insertRule("@function --b() { }"),
+      (rule) => rule.insertRule("@layer b { }"),
+      (rule) => rule.deleteRule(0),
+    ]));
   run("a rule that goes with its group", () => {
     const sheet = sheetOf("@media print { a { } }");
     const [group] = sheet.cssRules;
