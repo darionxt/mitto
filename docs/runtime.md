@@ -1356,6 +1356,8 @@ Chrome's `::placeholder`, `::file-selector-button` and their kin are elements in
 - **The adjuster** ([`style_adjuster.h`](../native/dom/style_adjuster.h)) then changes what Chrome holds elements to whatever the rules say: `display` becomes a block's for the root, a float, an element out of flow and the children of a flex or grid box, `display: contents` is `none` on an element that it does not fit, such as an `<img>`, and so on.
 - **Elements without a box.** One in `display: none` has a style all the same, marked as such, as `getComputedStyle()` gives it.
 
+**What a page sees of a style**: [`computed_value.h`](../native/style/computed_value.h) gives the CSS value that a property has in one, with the rules of CSSOM for each phase, the resolved value of `getComputedStyle()` and the computed one of `computedStyleMap()`. A longhand's value follows from the type of its field, so [the generator](#the-style-generator) writes a switch over the properties that the Runtime parses, and [`computed_value_conversion.h`](../native/style/computed_value_conversion.h) has the value of each type. [`computed_value_functions.cc`](../native/style/computed_value_functions.cc) has the values that Blink makes of more than one field, such as `display`, and `computed_value.cc` those of shorthands. A property for a side in the flow's directions, such as `margin-inline-start`, has the value of the side that it is in the style's writing mode. A value that Chrome reads off the box, such as a width, is here what an element without one has, as no layout makes boxes yet.
+
 Known Gaps of the cascade:
 
 - `attr()`, `if()`, `inherit()` and the functions of `@function`: a value with one is invalid at computed-value time.
@@ -1368,7 +1370,7 @@ Known Gaps of the cascade:
 - Animations and transitions change no style, and `position-try-fallbacks` turns no declaration around.
 - A length that a child inherits, such as a `line-height`, keeps the parent's size on the screen, where Chrome scales it to the child's `zoom`.
 - The system colors of other versions of Windows 11 than 26H2, and of Windows 10 than 22H2, count as theirs, though they may differ.
-- `font-palette` and `font-variant-alternates`, whose values parse, and the properties whose fields a style does not hold.
+- `font-palette`, `font-variant-alternates` and the properties whose fields a style does not hold, such as `counter-reset`: their values parse, change no style and have no computed value.
 
 `style_test` runs the cases of Blink's tests of these files that need no document, and `dom_test` those that do ([building.md](building.md#the-tests-of-computed-style)).
 
@@ -1404,8 +1406,9 @@ Each writer is a module with `OUTPUTS`, the files that it writes, and `write()`,
 | [`shorthand_writer.py`](../native/css/style_generator/shorthand_writer.py) | `style_property_shorthand_table.cc`, the longhands of each shorthand for each set of the features that they are behind, and the shorthands of each longhand in CSSOM's preferred order |
 | [`parse_writer.py`](../native/css/style_generator/parse_writer.py) | `css_property_parsers.h`, the declaration of each property's parser, and `css_property_parsing_table.cc`, the switch that calls them. [`properties.gni`](../native/css/properties.gni) names the properties whose parser is a Known Gap, which `IsPropertyUnparsed()` tells the parser: a property that is in neither place does not link, and the generator refuses a name there that Blink has no parser for |
 | [`computed_style_writer.py`](../native/css/style_generator/computed_style_writer.py) | [`ComputedStyle`](#computed-style)'s storage: `computed_style_base_constants.h`, the enums of its keywords; `computed_style_base.h` and `computed_style_base.cc`, the groups of its fields, its getters and its comparisons; and `computed_style_builder_base.h`, the setters. `TYPES` in it has what a field of each of Blink's types is in the Runtime, and `WITHOUT_PORT` the types whose fields are left out: the generator refuses a type that is in neither, and one that no field has any more |
-| [`computed_style_keyword_writer.py`](../native/css/style_generator/computed_style_keyword_writer.py) | `computed_style_keywords.h` and `computed_style_keywords.cc`, the value that each keyword of a property has in a style. `OTHER_ENUMS` in it has the keywords of the enums that Blink maps by hand |
+| [`computed_style_keyword_writer.py`](../native/css/style_generator/computed_style_keyword_writer.py) | `computed_style_keywords.h` and `computed_style_keywords.cc`, the value that each keyword of a property has in a style, and the keyword of each value. `OTHER_ENUMS` in it has the keywords of the enums that Blink maps by hand, and `ALIASES` those that compute to what another keyword says |
 | [`style_builder_writer.py`](../native/css/style_generator/style_builder_writer.py) | `style_builder_functions.h`, the declarations of what Blink writes by hand for a property, and `style_builder_table.cc`, the switches that give each property its initial value, its parent's or a declaration's. `NOT_APPLIED` in it names the properties that parse and change no style yet |
+| [`computed_value_writer.py`](../native/css/style_generator/computed_value_writer.py) | `computed_value_table.cc`, the switch that makes a CSS value of a property's field, and `computed_value_functions.h`, the declarations of the values that are written by hand, which `BY_HAND` in it names. The build fails for a field whose type has no conversion |
 
 The generator takes about 10 seconds.
 
