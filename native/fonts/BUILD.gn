@@ -7,24 +7,45 @@
 
 import("//mitto/page/embedded_data.gni")
 
-# The numbers of Windows 11's fonts as one table.
-action("windows_11_table") {
-  script = "make_font_data.py"
-  inputs = [ "data/windows_11/list.json" ]
-  outputs = [ "$target_gen_dir/windows_11.bin" ]
-  depfile = "$target_gen_dir/windows_11.bin.d"
-  args = [
-    "--depfile",
-    rebase_path(depfile, root_build_dir),
-    rebase_path("data/windows_11", root_build_dir),
-    rebase_path(outputs[0], root_build_dir),
-  ]
+# Packs the numbers in the folder `data` into one table, under the symbol
+# `symbol`.
+template("font_data") {
+  _table = "$target_gen_dir/${target_name}.bin"
+
+  action("${target_name}_table") {
+    script = "make_font_data.py"
+    inputs = [ "${invoker.data}/list.json" ]
+    outputs = [ _table ]
+    depfile = "${_table}.d"
+    args = [
+      "--depfile",
+      rebase_path(depfile, root_build_dir),
+      rebase_path(invoker.data, root_build_dir),
+      rebase_path(_table, root_build_dir),
+    ]
+  }
+
+  embedded_data(target_name) {
+    input = _table
+    symbol = invoker.symbol
+    deps = [ ":${target_name}_table" ]
+  }
 }
 
-embedded_data("windows_11") {
-  input = "$target_gen_dir/windows_11.bin"
+# The numbers of Windows 11's fonts.
+font_data("windows_11") {
+  data = "data/windows_11"
   symbol = "mitto_fonts_windows_11"
-  deps = [ ":windows_11_table" ]
+}
+
+# Reads the tables of font files, which the library will do for a Page.
+source_set("font_files") {
+  sources = [
+    "font_files.cc",
+    "font_files.h",
+  ]
+  public_deps = [ "//base" ]
+  deps = [ "//crypto" ]
 }
 
 source_set("fonts") {
@@ -32,10 +53,14 @@ source_set("fonts") {
     "alternate_font_family.h",
     "character.cc",
     "character.h",
+    "copied_face.cc",
+    "copied_face.h",
     "font.cc",
     "font.h",
     "font_cache.cc",
     "font_cache.h",
+    "font_copies.cc",
+    "font_copies.h",
     "font_description.cc",
     "font_description.h",
     "font_face.cc",
@@ -78,7 +103,10 @@ source_set("fonts") {
     "symbols_iterator.cc",
     "symbols_iterator.h",
   ]
-  public_deps = [ "//third_party/harfbuzz" ]
+  public_deps = [
+    ":font_files",
+    "//third_party/harfbuzz",
+  ]
   deps = [
     ":windows_11",
     "//base",
@@ -87,12 +115,25 @@ source_set("fonts") {
   ]
 }
 
+# The numbers of the test font of our own.
+font_data("sample") {
+  data = "//mitto/test/sample_font"
+  symbol = "mitto_fonts_sample"
+}
+
+embedded_data("sample_file") {
+  input = "//mitto/test/sample_font/sample.ttc"
+  symbol = "mitto_fonts_sample_file"
+}
+
 # Checks the widths, the metrics, and the fonts against Chrome's own, as
 # docs/building.md says.
 executable("fonts_test") {
   sources = [ "//mitto/test/fonts_test.cc" ]
   deps = [
     ":fonts",
+    ":sample",
+    ":sample_file",
     "//base",
     "//mitto/page:icu_data",
     "//third_party/icu:icuuc",

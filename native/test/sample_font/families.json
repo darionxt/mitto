@@ -1,0 +1,19 @@
+{
+ "families": [
+  ["Mitto Sample Static", [["sample-0", 400, 5, 0, 0], ["sample-0", 700, 5, 0, 1]]],
+  [
+   "Mitto Sample Variable",
+   [
+    ["sample-1-i0", 400, 5, 0, 0, "MittoSampleVariable-Regular", "Mitto Sample Variable 400"],
+    ["sample-1-i1", 700, 5, 0, 0, "MittoSampleVariable-Bold", "Mitto Sample Variable 700"]
+   ]
+  ],
+  [
+   "Mitto Sample Plain",
+   [
+    ["sample-2-i0", 400, 5, 0, 0, "MittoSamplePlain-Regular", "Mitto Sample Plain 400"],
+    ["sample-2-i1", 700, 5, 0, 0, "MittoSamplePlain-Bold", "Mitto Sample Plain 700"]
+   ]
+  ]
+ ]
+}

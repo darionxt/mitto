@@ -262,6 +262,18 @@ It prints how many cases of each kind come out as Chrome's, and the first that d
 uv run python -m tools.fonts expect OUT /absolute/path/to/cases.json --chromium "$MITTO_WORKSPACE/chromium-<tag>/src" --scales 1,1.25,1.5,2
 ```
 
+`--fonts=FOLDER` shapes the text by the font files of a folder, as for a caller who has [copies of Windows' own](runtime.md#fonts-and-text), such as a Windows machine's `C:\Windows\Fonts`. Then the program fails if more cases differ than are known to without the files, if one does that is exact without them, or if the folder has none of the files:
+
+```bash
+out/runtime/fonts_test --fonts=/absolute/path/to/fonts mitto/test/fonts/windows_11.json
+```
+
+Windows' fonts can't be in the repository, so each run also shapes text by a small font of our own, [`native/test/sample_font/sample.ttc`](../native/test/sample_font), which the program holds with its numbers: letters that change with their neighbours, joined forms that Unicode has no characters for, a letter that English has its own glyph for, a glyph for a variation sequence, and a weight axis. It checks the widths with the file, without it and with another file of the same size, and reads the file cut short and with changed bytes. [`tools/fonts/sample.py`](../tools/fonts/sample.py) makes the font and takes its numbers from it, and `tests/fonts/test_sample.py` checks that both are what it writes, where fontTools is installed:
+
+```bash
+uv run --group fonts python -m tools.fonts sample native/test/sample_font
+```
+
 CI runs it where it runs the tree builder's tests.
 
 ### V8's settings

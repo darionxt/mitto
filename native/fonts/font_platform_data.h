@@ -43,6 +43,7 @@
 
 #include <compare>
 #include <memory>
+#include <optional>
 
 #include "base/memory/scoped_refptr.h"
 #include "mitto/fonts/font_face.h"
@@ -96,7 +97,16 @@ class FontPlatformData {
   float size() const { return key_.size; }
 
   // A glyph's advance in 1/65536 px, as HarfBuzz gets it from Skia.
-  int32_t GetAdvance(Glyph glyph) const;
+  int32_t GetAdvance(Glyph glyph) const {
+    return MeasureAdvance(face_->GetAdvance(glyph), glyph);
+  }
+
+  // The same for a glyph that the table does not have and that is `units` wide.
+  // GDI may give it another width at a size with bitmaps, as it may any glyph
+  // that only a substitution draws.
+  int32_t GetDrawnAdvance(int32_t units) const {
+    return MeasureAdvance(units, std::nullopt);
+  }
 
   PlatformMetrics GetMetrics() const;
 
@@ -104,7 +114,8 @@ class FontPlatformData {
   HarfBuzzFace& GetHarfBuzzFace() const;
 
  private:
-  int32_t GetGdiAdvance(Glyph glyph) const;
+  int32_t MeasureAdvance(int32_t units, std::optional<Glyph> glyph) const;
+  int32_t MeasureWithGdi(int32_t units, std::optional<Glyph> glyph) const;
   // A width of the face in whole pixels at `size`, as GDI gives it.
   int32_t GetGdiWidth(Glyph glyph, uint32_t size) const;
 

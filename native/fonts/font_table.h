@@ -13,6 +13,7 @@
 #include "base/check_op.h"
 #include "base/containers/span.h"
 #include "base/memory/raw_span.h"
+#include "mitto/fonts/font_files.h"
 
 namespace mitto::fonts {
 
@@ -134,6 +135,9 @@ class FontTable {
   FaceNumbers Face(uint32_t face) const;
   FamilyNumbers Family(uint32_t family) const;
   FontNumbers Font(uint32_t font) const;
+
+  // The file of a face, where a named instance has its face's.
+  std::optional<FaceFile> FileOf(uint32_t face) const;
 
   // The family of a name, and the font that has it as its PostScript name or as
   // its full name, which `name` gives in UTF-8 with its case folded.

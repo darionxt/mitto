@@ -44,6 +44,7 @@
 #include "base/containers/lru_cache.h"
 #include "base/memory/raw_ref.h"
 #include "base/memory/scoped_refptr.h"
+#include "mitto/fonts/font_copies.h"
 #include "mitto/fonts/font_description.h"
 #include "mitto/fonts/font_face.h"
 #include "mitto/fonts/font_fallback_priority.h"
@@ -56,9 +57,11 @@ namespace mitto::fonts {
 class FontCache {
  public:
   // `table` outlives the cache. The languages are those of Accept-Language, in
-  // its order, which tell the script of ideographs where the page does not.
+  // its order, which tell the script of ideographs where the page does not. The
+  // caller's copies of the font files, if it has any, shape the text.
   FontCache(const FontTable& table,
-            const std::vector<std::string>& accept_languages);
+            const std::vector<std::string>& accept_languages,
+            scoped_refptr<FontCopies> copies = nullptr);
   ~FontCache();
 
   FontCache(const FontCache&) = delete;
@@ -126,6 +129,7 @@ class FontCache {
 
   const raw_ref<const FontTable> table_;
   const std::vector<std::string> accept_languages_;
+  const scoped_refptr<FontCopies> copies_;
   base::LRUCache<FontDataKey, scoped_refptr<const SimpleFontData>> fonts_;
   // The faces, which the fonts of several sizes share.
   mutable base::LRUCache<uint32_t, scoped_refptr<const FontFace>> faces_;

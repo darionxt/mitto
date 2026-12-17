@@ -72,8 +72,6 @@ class SimpleFontData : public base::RefCounted<SimpleFontData> {
   // `ch` and `ic` take of "0" and of U+6C34.
   std::optional<float> WidthForCharacter(uint32_t character) const;
 
-  // The glyph of a space, or the missing one.
-  Glyph space_glyph() const { return space_glyph_; }
   float space_width() const { return space_width_; }
   // What a text field's `size` counts.
   float avg_char_width() const { return avg_char_width_; }
@@ -90,7 +88,6 @@ class SimpleFontData : public base::RefCounted<SimpleFontData> {
   const FontPlatformData platform_data_;
   const HanKerning::FontData han_kerning_data_;
   FontMetrics metrics_;
-  Glyph space_glyph_ = kMissingGlyph;
   float space_width_ = 0;
   float avg_char_width_ = 0;
   float max_char_width_ = 0;

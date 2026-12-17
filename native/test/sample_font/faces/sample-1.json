@@ -1,0 +1,43 @@
+{
+ "names": {
+  "family": "Mitto Sample Variable",
+  "style": "Regular",
+  "full": "Mitto Sample Variable",
+  "postscript": "MittoSampleVariable"
+ },
+ "revision": 1.0,
+ "variation": {
+  "axes": [{"tag": "wght", "min": 400.0, "default": 400.0, "max": 700.0, "name": null}],
+  "instances": [
+   {"coordinates": {"wght": 400.0}, "subfamily": "Regular", "postscript": "MittoSampleVariable-Regular"},
+   {"coordinates": {"wght": 700.0}, "subfamily": "Bold", "postscript": "MittoSampleVariable-Bold"}
+  ],
+  "stat": null
+ },
+ "metrics": {
+  "units_per_em": 1000,
+  "box": [0, 0, 0, 0],
+  "mac_style": 0,
+  "hhea": [800, -200, 0],
+  "os2": {
+   "version": 3,
+   "weight": 400,
+   "width": 5,
+   "selection": 0,
+   "typo": [800, -200, 0],
+   "win": [800, 200],
+   "x_height": 500,
+   "cap_height": 700,
+   "average_width": 478,
+   "strikeout": [0, 0]
+  },
+  "post": {"underline": [0, 0], "fixed_pitch": false}
+ },
+ "advances": [[32, [250]], [65, [600]], [86, [610]], [97, [500, 510, 440, 520, 450]], [769, [200]], [1872, [700]], [8745, [800]]],
+ "missing": 500,
+ "marks": [769],
+ "kerning": {
+  "scripts": {"DFLT": [0], "arab": [0], "latn": [0]},
+  "lookups": {"0": {"flag": 0, "first": [[65]], "second": [[86]], "values": [[-80]]}}
+ }
+}
