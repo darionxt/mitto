@@ -17833,6 +17833,8 @@ Files:
   native/layout/layout_text.h
   native/layout/layout_view.cc
   native/layout/layout_view.h
+  native/layout/sticky_position.cc
+  native/layout/sticky_position.h
   native/layout/used_lengths.cc
   native/layout/used_lengths.h
   native/page/favicon_loader.cc
@@ -21562,6 +21564,8 @@ Files of mitto:
   native/layout/layout_view.h
   native/layout/scrollbars.cc
   native/layout/scrollbars.h
+  native/layout/sticky_position.cc
+  native/layout/sticky_position.h
   native/layout/used_lengths.cc
   native/layout/used_lengths.h
   native/page/favicon_loader.cc
