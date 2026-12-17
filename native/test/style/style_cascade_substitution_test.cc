@@ -149,7 +149,9 @@ TEST(StyleCascadeSubstitutionTest, If) {
       {"--a: if(else: x; style(--b): y)", "--a", "x"},
       {"--a: if(style(--b): y;)", "--a", kNoValue},
       {"--b: 1; --a: [if(style(--b): y;)] z", "--a", "[y] z"},
-      {"--b: 1; --a: if(style(--b): ; else: n)", "--a", kNoValue},
+      {"--b: 1; --a: if(style(--b): ; else: n)", "--a", ""},
+      {"--b: 1; --c: if(style(--b): ; else: n); --a: [var(--c, n)]", "--a",
+       "[]"},
       {"width: if(style(--b): 1px; else: 20px)", "width", "20px"},
       {"--b: 1; margin: if(style(--b): 1px 2px; else: 20px)", "margin",
        "1px 2px"},
@@ -286,15 +288,15 @@ TEST(StyleCascadeSubstitutionTest, RandomKeysInFunctions) {
     std::string_view keys;
   } kCases[] = {
       {"@function --f() returns <number> { result: random(0, 1) }",
-       "opacity: --f()", "ua---f1;result-0"},
+       "opacity: --f()", "ua---f1;result-1"},
       {"@function --f() returns <number> { result: random(0, 1) }",
-       "opacity: calc(--f() + --f())", "ua---f1;result-0 ua---f2;result-1"},
+       "opacity: calc(--f() + --f())", "ua---f1;result-1 ua---f2;result-1"},
       {"@function --f() { result: random(0, 1) }", "opacity: --f()",
-       "ua-opacity-0"},
+       "ua-opacity-1"},
       {"@function --f(--x <number>) { result: var(--x) }",
-       "opacity: --f(random(0, 1))", "ua---x-0"},
+       "opacity: --f(random(0, 1))", "ua---x-1"},
       {"@function --f() { --x: random(0, 1); result: var(--x) }",
-       "opacity: --f()", "ua-opacity-0"},
+       "opacity: --f()", "ua-opacity-1"},
   };
   for (const auto& [functions, declarations, keys] : kCases) {
     SCOPED_TRACE(functions);
