@@ -198,9 +198,8 @@ void CreateLayoutObjectFor(Element& element,
                            AttachContext& context) {
   DCHECK(!element.GetLayoutObject());
   const bool is_in_top_layer = traversal::IsRenderedInTopLayer(element, style);
-  LayoutObject& parent = is_in_top_layer
-                             ? *element.GetDocument().GetLayoutView()
-                             : *context.parent;
+  LayoutObject& parent =
+      is_in_top_layer ? *context.parent->View() : *context.parent;
   if (!parent.CanHaveChildren() || (element.GetPseudoId() != kPseudoIdNone &&
                                     !CanHaveGeneratedChildren(parent))) {
     return;

@@ -742,13 +742,17 @@ class TopLayerDocument : public BoxedDocument {
     EXPECT_EQ(boxes, InView());
     return boxes;
   }
+  // What showModal() and close() do to the boxes. They themselves need a window
+  // with a context.
   void ShowModal(std::u16string_view id) const {
-    bindings::ExceptionState exception_state(v8::Isolate::GetCurrent());
-    static_cast<HTMLDialogElement&>(ById(id)).ShowModal(exception_state);
-    EXPECT_FALSE(exception_state.HadException());
+    auto& dialog = static_cast<HTMLDialogElement&>(ById(id));
+    dialog.SetAttributeWithoutValidation(u"open", std::u16string());
+    dialog.SetIsModal(true);
   }
   void Close(std::u16string_view id) const {
-    static_cast<HTMLDialogElement&>(ById(id)).Close(std::nullopt);
+    auto& dialog = static_cast<HTMLDialogElement&>(ById(id));
+    dialog.RemoveAttribute(u"open");
+    dialog.SetIsModal(false);
   }
 
  private:
