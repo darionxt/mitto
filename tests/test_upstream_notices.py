@@ -509,8 +509,20 @@ def test_a_licence_after_another_goes_on_to_the_end_of_its_comment() -> None:
     (notice,) = upstream_notices.notices_in(f"/* Copyright 2020 Someone\n * {terms}\n *\n * {apache}\n */\n", ".h")
 
     assert notice.text == (terms, "", apache)
-    with pytest.raises(NoticeError, match="line 4: a licence whose text does not end"):
-        upstream_notices.notices_in(f"// Copyright 2020 Someone\n// {terms}\n//\n// {apache}\n", ".h")
+    for following in ("", f"\n{CHROMIUM_FILE}"):
+        with pytest.raises(NoticeError, match="line 4: a licence whose text does not end"):
+            upstream_notices.notices_in(f"// Copyright 2020 Someone\n// {terms}\n//\n// {apache}\n{following}", ".h")
+
+
+def test_a_licence_in_a_comment_of_its_own_is_not_the_one_before_it() -> None:
+    apache = "Licensed under the Apache License, Version 2.0"
+    chromium_s = CHROMIUM_FILE.partition("\n\n")[0]
+    comments = f"{chromium_s}\n/* {apache} */\n"
+
+    first = upstream_notices.notices_in(chromium_s, ".h")
+
+    assert upstream_notices.notices_in(comments, ".h") == first
+    assert upstream_notices.other_notices(comments, ".h", OWN) == (*first, Notice((), (apache,)))
 
 
 def test_a_file_of_another_kind_holds_no_notice() -> None:
@@ -981,8 +993,9 @@ def test_a_style_sheet_s_comment_may_have_its_notice_in_one_line() -> None:
 
     for licence in bsd:
         for holder in ("Copyright 2025 Example.", "Copyright 2025 The Chromium Authors"):
-            found = upstream_notices.other_notices(f"a{{}}/*! {holder} {licence} */b{{}}", ".css", OWN)
-            assert found == (Notice((holder,), (licence,)),)
+            notices = (Notice((holder,), (licence,)),)
+            assert upstream_notices.other_notices(f"a{{}}/*! {holder} {licence} */b{{}}", ".css", OWN) == notices
+            assert upstream_notices.notices_in(f"/*! {holder} {licence} */b{{}}", ".css") == notices
 
 
 def test_an_empty_comment_ends_on_its_line() -> None:

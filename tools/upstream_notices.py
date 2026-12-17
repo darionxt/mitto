@@ -288,6 +288,8 @@ def _comment_lines(text: str, suffix: str) -> list[_CommentLine]:
             _CommentLine(number, raw.rstrip(), number if raw.strip() else -1, enclosed=False)
             for number, raw in enumerate(text.splitlines())
         ]
+    if suffix == ".css":
+        return _sheet_comments(text)[0]
     marker = _marker(suffix)
     if marker is None:
         return []
@@ -325,10 +327,9 @@ def _comment_lines(text: str, suffix: str) -> list[_CommentLine]:
 
 
 def _block_start(line: str) -> tuple[str, bool]:
-    """Returns the text of the line that starts a block comment, and whether the comment ends on it. A style sheet's
-    minifier keeps a comment that starts with "/*!"."""
+    """Returns the text of the line that starts a block comment, and whether the comment ends on it."""
     body, end, _ = line.removeprefix("/*").partition("*/")
-    return _unstarred(body.lstrip("*!").removeprefix(" ")), bool(end)
+    return _unstarred(body.lstrip("*").removeprefix(" ")), bool(end)
 
 
 def _code_after(line: str) -> bool:
@@ -486,11 +487,18 @@ def _text_end(lines: Sequence[_CommentLine], text_start: int, stop: int) -> int:
         first, last = paragraph
         if _LICENCE_START.match(lines[first].content):
             later = _licence_end(lines, first, stop)
-            if later is None and any(_COPYRIGHT.match(lines[at].content) for at in range(first, stop)):
-                break
-            if later is None and not lines[first].enclosed:
-                raise NoticeError(f"line {lines[first].number + 1}: a licence whose text does not end as known ones do")
-            end = stop - 1 if later is None else later
+            if later is None:
+                if lines[first].block != lines[end].block:
+                    break
+                after = next((at for at in range(first, stop) if lines[at].block != lines[first].block), stop)
+                if any(_COPYRIGHT.match(lines[at].content) for at in range(first, after)):
+                    break
+                if not lines[first].enclosed:
+                    raise NoticeError(
+                        f"line {lines[first].number + 1}: a licence whose text does not end as known ones do"
+                    )
+                later = after - 1
+            end = later
         elif lines[first].block == lines[end].block and _BASED_ON.match(
             " ".join(line.content for line in lines[first : last + 1])
         ):
@@ -585,8 +593,9 @@ _SHEET_COMMENT = re.compile(
 
 
 def _sheet_comments(text: str) -> list[list[_CommentLine]]:
-    """Returns the runs of comments of a style sheet, each run up to the next text between two comments. A comment may
-    stand anywhere in a line, as a sheet with its spaces taken out has few lines."""
+    """Returns the runs of comments of a style sheet, each run up to the next text between two comments, the first up to
+    the sheet's first text. A comment may stand anywhere in a line, as a sheet with its spaces taken out has few lines,
+    and its minifier keeps one that starts with "/*!"."""
     runs: list[list[_CommentLine]] = [[]]
     end = 0
     first = 0
@@ -604,7 +613,7 @@ def _sheet_comments(text: str) -> list[list[_CommentLine]]:
             body = re.sub(r"^\s*\*" if offset else "^[*!]+", "", raw).removeprefix(" ")
             parts = _LICENCE_WITHIN_SHEET.split(_unstarred(body))
             runs[-1].extend(_CommentLine(first + offset, part, block, enclosed=True) for part in parts)
-    return [run for run in runs if run]
+    return runs
 
 
 def _source_comments(text: str) -> list[list[_CommentLine]]:
