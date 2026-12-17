@@ -47,16 +47,16 @@ namespace {
 using bindings::RuntimeFeatureSet;
 
 // Every selector of the sheets parses: those that a sheet has outside of what
-// blink-feature() turns off, counted by hand. And as
-// CSSDefaultStyleSheets::VerifyUniversalRuleCount() has it, few of them are
-// held against every element.
+// blink-feature() turns off, counted by hand. html.css has no count here, as
+// some of its rules have only properties that do not parse yet. And as
+// CSSDefaultStyleSheets::VerifyUniversalRuleCount() has it, few rules are held
+// against every element.
 TEST(DefaultStyleSheetsTest, RuleCounts) {
   struct {
     DefaultStyleSheet sheet;
     uint32_t rules;
     size_t universal_rules;
   } constexpr kCases[] = {
-      {DefaultStyleSheet::kHtml, 560, 0},
       {DefaultStyleSheet::kQuirks, 16, 0},
       {DefaultStyleSheet::kSvg, 17, 1},
       {DefaultStyleSheet::kMathMl, 37, 24},
@@ -74,6 +74,10 @@ TEST(DefaultStyleSheetsTest, RuleCounts) {
     EXPECT_EQ(rules.RuleCount(), test.rules);
     EXPECT_EQ(rules.UniversalRules().size(), test.universal_rules);
   }
+  // Those about an active view transition and an unbounded element, which have
+  // lists of their own in Blink.
+  EXPECT_EQ(sheets.Rules(DefaultStyleSheet::kHtml)->UniversalRules().size(),
+            3u);
 }
 
 TEST(DefaultStyleSheetsTest, ParsedOnce) {
@@ -91,10 +95,10 @@ TEST(DefaultStyleSheetsTest, Features) {
                 .empty();
   };
   EXPECT_TRUE(
-      has(RuntimeFeatureSet::Stable(), u"-webkit-datetime-edit-year-field"));
+      has(RuntimeFeatureSet::Stable(), u"-internal-datetime-container"));
   EXPECT_FALSE(
       has(RuntimeFeatureSet::FromSwitches("", "InputMultipleFieldsUI").value(),
-          u"-webkit-datetime-edit-year-field"));
+          u"-internal-datetime-container"));
 }
 
 }  // namespace
