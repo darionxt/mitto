@@ -147,7 +147,7 @@ def test_a_property_of_counters_sets_their_list() -> None:
         {"visited_property_for": "color"},
         {"style_builder_declare": False},
         {"style_builder_template": "empty"},
-        {"type_name": "StyleImage", "wrapper_pointer_name": "Member"},
+        {"type_name": "PaintImages", "wrapper_pointer_name": "Member"},
     ],
 )
 def test_a_property_that_changes_no_style_has_no_case(changes: dict[str, Any]) -> None:
