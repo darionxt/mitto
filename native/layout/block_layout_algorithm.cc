@@ -38,7 +38,7 @@ MinMaxSizesResult BlockLayoutAlgorithm::ComputeMinMaxSizes(
       continue;
     }
     MinMaxConstraintSpaceBuilder builder(GetConstraintSpace(), Style(), child,
-                                         /*is_new_fc=*/true);
+                                         child.CreatesNewFormattingContext());
     builder.SetAvailableBlockSize(ChildAvailableSize().block_size);
     const ConstraintSpace space = builder.ToConstraintSpace();
     const MinMaxSizesResult child_result =
@@ -71,7 +71,7 @@ const LayoutResult* BlockLayoutAlgorithm::Layout() {
     }
     ConstraintSpaceBuilder builder(GetConstraintSpace(),
                                    child.Style().GetWritingDirection(),
-                                   /*is_new_fc=*/true);
+                                   child.CreatesNewFormattingContext());
     SetOrthogonalFallbackInlineSizeIfNeeded(Style(), child, &builder);
     builder.SetAvailableSize(ChildAvailableSize());
     builder.SetPercentageResolutionSize(percentage_size);
