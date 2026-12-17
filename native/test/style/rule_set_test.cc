@@ -430,7 +430,7 @@ TEST(RuleSetCascadeLayerTest, LayerStatementsBeforeAndAfterImport) {
 TEST(RuleSetCascadeLayerTest, ImportsWithoutSheet) {
   const std::unique_ptr<StyleSheetRules> sheet = Parse(
       u"@import 'a' layer(a); @import 'b' layer(b) print; "
-      u"@import 'c' layer(c) supports(color: nothing); @import 'd' layer;"
+      u"@import 'c' layer(c) supports(not (color: red)); @import 'd' layer;"
       u"@import 'e'; @layer f;");
   const std::unique_ptr<StyleSheetRules> imported = Parse(u"#id { }");
   StyleSheetWithImports with_imports(sheet.get());
