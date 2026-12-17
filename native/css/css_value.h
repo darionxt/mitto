@@ -85,6 +85,17 @@ class CssValue : public base::RefCounted<CssValue> {
     kBorderImageSlice,
     kRatio,
     kSuperellipse,
+    kShadow,
+
+    kFontFeature,
+    kFontVariation,
+    kFontStyleRange,
+    kAlternate,
+    kPaletteMix,
+    kPendingSystemFont,
+    kCounter,
+    kSymbols,
+    kDynamicRangeLimitMix,
 
     kColor,
     kUnresolvedColor,

@@ -30,9 +30,6 @@
 // which MutableCopy() gives: whoever holds the set that others share takes a
 // copy for its first change, and puts it in the set's place.
 //
-// Known Gap: it does not write a shorthand back from its longhands, or the
-// whole block as text, which Blink's StylePropertySerializer does.
-//
 // Upstream: third_party/blink/renderer/core/css/css_property_value_set.h
 // Upstream: third_party/blink/renderer/core/css/css_property_value_set.cc
 
@@ -86,6 +83,14 @@ class CssPropertyValueSet : public base::RefCounted<CssPropertyValueSet> {
 
   // The value of a declaration for `name` itself, or null.
   const CssValue* GetPropertyCssValue(const CssPropertyName& name) const;
+  // The text of the value that the property has, as `getPropertyValue()` gives
+  // it: that of a shorthand is what its longhands make up, or "" if it cannot
+  // say what they are set to.
+  std::u16string GetPropertyValue(
+      const CssPropertyName& name,
+      const bindings::RuntimeFeatureSet& features) const;
+  // Every declaration, with the shorthands that its longhands make up.
+  std::u16string AsText(const bindings::RuntimeFeatureSet& features) const;
   // The shorthand whose value set the property, or kInvalid.
   CssPropertyId GetPropertyShorthand(CssPropertyId id) const;
 
