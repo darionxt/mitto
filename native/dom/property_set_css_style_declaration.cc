@@ -218,10 +218,11 @@ void StyleRuleCSSStyleDeclaration::Change(
       parent_rule_->ParentStyleSheet());
   const scoped_refptr<MutableCssPropertyValueSet> declarations =
       PropertySet().MutableCopy();
-  if (change(*declarations) > SetResult::kUnchanged) {
-    parent_rule_->ReplaceRule(
-        WithDeclarations(parent_rule_->Rule(), declarations));
-  }
+  // Whatever comes of it, as Blink's DidMutate() tells the sheet of each write,
+  // and `all` can take other declarations away where its own stays the same.
+  change(*declarations);
+  parent_rule_->ReplaceRule(
+      WithDeclarations(parent_rule_->Rule(), declarations));
 }
 
 scoped_refptr<const CssParserContext>

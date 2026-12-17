@@ -86,6 +86,7 @@ def test_the_case_with_a_frame_gives_what_chrome_gives() -> None:
         ("width: 50%; display: none", "", "width", "50%", False),
         ("", "::before", "width", "auto", False),
         ("grid-template-columns: 1fr 2fr", "", "grid-template-columns", "1fr 2fr", True),
+        ("padding-inline: 10%", "", "padding-inline", "10%", True),
     ],
 )
 def test_a_value_that_is_not_chromes_is_a_known_gap(
@@ -102,6 +103,42 @@ def test_a_value_that_is_not_chromes_is_a_known_gap(
     assert ("Window.prototype.getComputedStyle" in known_gaps) == is_gap
 
 
+# Chrome 157's order of the attributes, where a style of the element comes
+# between the write of its inline style and that of its ID.
+@pytest.mark.parametrize(
+    ("rules", "attribute", "names"),
+    [
+        ("", None, "id style"),
+        ("", "align", "align style id"),
+        ("", "title", "title id style"),
+        ("[title] { top: 0 }", None, "id style"),
+        ("[style] { top: 0 }", None, "style id"),
+        ("p[style] { top: 0 }", None, "style id"),
+        ("p[style][title] { top: 0 }", "title", "title style id"),
+        ("p[title][style] { top: 0 }", "title", "title style id"),
+        (".a[style] { top: 0 }", None, "id style"),
+        (":is([style], .b) { top: 0 }", None, "style id"),
+    ],
+)
+def test_a_style_writes_the_style_attribute_where_chrome_does(rules: str, attribute: str | None, names: str) -> None:
+    arguments = ", ".join(json.dumps(argument) for argument in (rules, attribute))
+    result, _ = _evaluate(
+        f"""((rules, attribute) => {{
+          document.head.innerHTML = `<style>${{rules}}</style>`;
+          const p = document.createElement('p');
+          document.body.append(p);
+          p.style.color = 'red';
+          if (attribute) {{
+            p.setAttribute(attribute, 'center');
+          }}
+          getComputedStyle(p).color;
+          p.id = 'a';
+          return JSON.stringify(p.getAttributeNames().join(' '));
+        }})({arguments})"""
+    )
+    assert result == names
+
+
 @pytest.mark.parametrize(
     ("markup", "pseudo_element", "is_gap"),
     [
@@ -110,6 +147,10 @@ def test_a_value_that_is_not_chromes_is_a_known_gap(
         # Nothing shows what an image's rules put before or after it.
         ("<style>img::before { content: 'a' }</style><img>", "::before", False),
         ("<li></li>", "::marker", True),
+        ("<li style='list-style-type: none'></li>", "::marker", False),
+        ("<li style='list-style: none url(a)'></li>", "::marker", True),
+        ("<style>li::marker { content: 'a' }</style><li style='list-style-type: none'></li>", "::marker", True),
+        ("<style>li::marker { content: none }</style><li></li>", "::marker", False),
         ("<style>dialog::backdrop { opacity: .5 }</style><dialog></dialog>", "::backdrop", True),
         ("<input placeholder=a>", "::placeholder", True),
         ("<input placeholder=a style='display: none'>", "::placeholder", False),

@@ -412,6 +412,7 @@ void Element::AppendAttributeInternal(const QualifiedName& name,
     UpdateName(nullptr, &value);
   }
   IncrementDomTreeVersion();
+  has_shareable_data_ = false;
   attributes_.push_back({name, value});
   // The hook reads a copy of the attribute as it is stored, as Blink's
   // AttributeModificationParams hold the caller's values, since what a hook
@@ -460,6 +461,7 @@ void Element::SetAttributeValueInternal(size_t index,
   IncrementDomTreeVersion();
   const std::u16string old_value =
       std::exchange(attributes_[index].value, value);
+  has_shareable_data_ &= old_value == value;
   if (in_document_tree && IsIdAttribute(attributes_[index].name)) {
     UpdateId(&old_value, &attributes_[index].value);
   } else if (IsIdAttribute(attributes_[index].name) && IsInShadowTree()) {
@@ -504,6 +506,7 @@ void Element::RemoveAttributeInternal(size_t index, bool record) {
     attr->DetachFromElementWithValue(attributes_[index].value);
     attr_nodes_.EraseIf([attr](Attr* node) { return node == attr; });
   }
+  has_shareable_data_ = false;
   const Attribute removed = std::move(attributes_[index]);
   attributes_.erase(attributes_.begin() + index);
   if (in_document_tree && IsIdAttribute(removed.name)) {
@@ -2436,6 +2439,7 @@ Node* Element::CloneWithoutChildren(Document& document) const {
       document.CreateElement(tag_name_.namespace_uri, tag_name_.prefix,
                              tag_name_.local_name, is_value_, registry);
   copy->attributes_ = attributes();
+  copy->has_new_attributes_ = has_new_attributes_;
   if (is_value_ && tag_name_.namespace_uri != html_names::kXhtmlNamespace) {
     copy->SetIsValue(*is_value_);
   }
@@ -2479,8 +2483,11 @@ void Element::StyleAttributeChanged(const QualifiedName& name,
                                     const std::u16string* old_value,
                                     const std::u16string* value) {
   // Element::AttributeChanged(): a value that stays the same changes nothing.
-  if (name.namespace_uri || name.local_name != u"style" || !IsStyledElement() ||
-      (old_value && value && *old_value == *value)) {
+  if (old_value && value && *old_value == *value) {
+    return;
+  }
+  if (name.namespace_uri || name.local_name != u"style" || !IsStyledElement()) {
+    has_new_attributes_ = true;
     return;
   }
   if (!value) {
@@ -2591,6 +2598,29 @@ CssParserMode Element::InlineStyleMode() const {
 }
 
 void Element::CloneInlineStyleFrom(const Element& other) {
+  // Classes and IDs are case-insensitive in quirks mode alone, so an element
+  // with some does not share its data with a copy in a document of another
+  // mode.
+  const std::u16string* const classes = other.FindAttribute(u"class");
+  if ((other.FindAttribute(u"id") || (classes && !classes->empty())) &&
+      GetDocument().InQuirksMode() != other.GetDocument().InQuirksMode()) {
+    // The copy's style parses anew, in the mode of the copy's document, unless
+    // script changed the element, whose declarations are then copied with the
+    // mode that they have.
+    if (other.inline_style_ && !other.has_shareable_data_) {
+      const scoped_refptr<MutableCssPropertyValueSet> style =
+          other.inline_style_->MutableCopy();
+      mutable_inline_style_ = style.get();
+      inline_style_ = style;
+    }
+    if (const std::u16string* const value = FindAttribute(u"style");
+        value && IsStyledElement()) {
+      SetInlineStyleFromString(*value);
+    }
+    has_shareable_data_ = false;
+    return;
+  }
+  has_shareable_data_ = other.has_shareable_data_ = true;
   // No policy checks a copy. So one of an element whose style a policy refused
   // has the style, and since Chrome's copies share their data, so does the
   // element from then on.
@@ -2612,6 +2642,7 @@ void Element::ClearInlineStyle() {
 
 const CssPropertyValueSet& Element::InlineStyleForScript() {
   if (!mutable_inline_style_) {
+    has_shareable_data_ = false;
     const scoped_refptr<MutableCssPropertyValueSet> style =
         inline_style_ ? inline_style_->MutableCopy()
                       : base::MakeRefCounted<MutableCssPropertyValueSet>(

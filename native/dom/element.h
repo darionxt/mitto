@@ -203,6 +203,8 @@ class Element : public Node {
   // keeps its nonce from counting, as Blink's HasDuplicateAttribute().
   bool HasDuplicateAttribute() const { return has_duplicate_attribute_; }
   void SetHasDuplicateAttribute() { has_duplicate_attribute_ = true; }
+  // For the parser, once it has set the attributes of an element that had none.
+  void SetHasShareableData() { has_shareable_data_ = true; }
   Attr* GetAttributeNode(const std::u16string& name);
   Attr* GetAttributeNodeNS(const std::optional<std::u16string>& namespace_uri,
                            const std::u16string& local_name);
@@ -470,6 +472,16 @@ class Element : public Node {
   // The DOM standard: an HTML element of an HTML document matches attribute
   // names in lower case.
   std::u16string AttributeNameForLookup(const std::u16string& name) const;
+  // What gives the element's presentational hints calls this, where `has_hints`
+  // is whether any attribute gave one. As Blink's
+  // UpdatePresentationAttributeStyle(), it brings the style attribute up to
+  // date if attributes with hints are new.
+  void DidReadPresentationalHints(bool has_hints) const {
+    if (has_hints && has_new_attributes_) {
+      SynchronizeStyleAttribute();
+    }
+    has_new_attributes_ = false;
+  }
   // The value of the attribute of no namespace whose local name is `name`, or
   // null, as Blink's FastGetAttribute() reads an HTML attribute.
   const std::u16string* FindAttribute(std::u16string_view name) const;
@@ -921,6 +933,13 @@ class Element : public Node {
   mutable raw_ptr<MutableCssPropertyValueSet> mutable_inline_style_ = nullptr;
   // Whether the style attribute has yet to take the text of `inline_style_`.
   mutable bool style_attribute_is_dirty_ = false;
+  // Whether an attribute but the style one changed since the presentational
+  // hints were read.
+  mutable bool has_new_attributes_ = false;
+  // Whether the attributes and the inline style are as the parser gave them, or
+  // as they were when a copy came of them, like those of Blink's
+  // ShareableElementData. Mutable, as a copy makes them so.
+  mutable bool has_shareable_data_ = false;
   std::optional<std::u16string> is_value_;
   CustomElementState custom_element_state_ = CustomElementState::kUncustomized;
   cppgc::Member<CustomElementDefinition> custom_element_definition_;

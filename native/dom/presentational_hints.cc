@@ -1742,7 +1742,7 @@ scoped_refptr<const CssPropertyValueSet> PresentationAttributeStyle(
       element.HasHTMLTagName(u"img")
           ? static_cast<const HTMLImageElement&>(element).Source()
           : nullptr;
-  if (!element.HasAttributes() && !image_source) {
+  if (element.AttributesWithoutUpdate().empty() && !image_source) {
     return nullptr;
   }
   const QualifiedName& tag = element.TagQName();
@@ -1760,7 +1760,8 @@ scoped_refptr<const CssPropertyValueSet> PresentationAttributeStyle(
   }
 
   Hints hints(element, mode);
-  for (const Element::Attribute& attribute : element.attributes()) {
+  for (const Element::Attribute& attribute :
+       element.AttributesWithoutUpdate()) {
     if (!attribute.name.namespace_uri) {
       add_hint(hints, attribute.name.local_name, attribute.value);
       continue;
@@ -1781,7 +1782,9 @@ scoped_refptr<const CssPropertyValueSet> PresentationAttributeStyle(
   if (image_source) {
     AddSourceSize(hints, *image_source);
   }
-  return hints.Take();
+  scoped_refptr<const CssPropertyValueSet> style = hints.Take();
+  element.DidReadPresentationalHints(/*has_hints=*/style != nullptr);
+  return style;
 }
 
 scoped_refptr<const CssPropertyValueSet> AdditionalPresentationAttributeStyle(
