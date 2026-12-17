@@ -102,6 +102,7 @@ source_set("fonts") {
     "simple_font_data.h",
     "symbols_iterator.cc",
     "symbols_iterator.h",
+    "text_direction.h",
   ]
   public_deps = [
     ":font_files",

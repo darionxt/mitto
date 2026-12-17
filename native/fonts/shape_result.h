@@ -54,12 +54,11 @@
 #include "base/memory/scoped_refptr.h"
 #include "mitto/fonts/font_face.h"
 #include "mitto/fonts/simple_font_data.h"
+#include "mitto/fonts/text_direction.h"
 
 namespace mitto::fonts {
 
 class ShapeResultSpacing;
-
-enum class TextDirection : uint8_t { kLtr, kRtl };
 
 enum class AdjustMidCluster {
   // Adjust the middle of a grapheme cluster to the logical end boundary.

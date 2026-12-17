@@ -6,7 +6,14 @@ import sys
 from pathlib import Path
 from typing import Protocol
 
-from style_generator import keyword_writer, listing, parse_writer, property_writer, shorthand_writer
+from style_generator import (
+    computed_style_writer,
+    keyword_writer,
+    listing,
+    parse_writer,
+    property_writer,
+    shorthand_writer,
+)
 from style_generator.errors import UnhandledError
 from style_generator.model import DataFiles, StyleModel, read_model
 
@@ -22,7 +29,14 @@ class Writer(Protocol):
 
 
 # Each writer of the generator, in no particular order: their files must not overlap.
-WRITERS: tuple[Writer, ...] = (listing, property_writer, keyword_writer, shorthand_writer, parse_writer)
+WRITERS: tuple[Writer, ...] = (
+    listing,
+    property_writer,
+    keyword_writer,
+    shorthand_writer,
+    parse_writer,
+    computed_style_writer,
+)
 
 
 class _Parser(argparse.ArgumentParser):

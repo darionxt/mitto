@@ -12,6 +12,7 @@
 #ifndef MITTO_CSS_CSS_MATH_FUNCTIONS_H_
 #define MITTO_CSS_CSS_MATH_FUNCTIONS_H_
 
+#include <concepts>
 #include <optional>
 
 namespace mitto {
@@ -23,21 +24,35 @@ enum class CssRounding {
   kToZero,
 };
 
+// Each of these calculates in doubles, as the value of a math function does, or
+// in floats, as a calculated length does.
+
 // `a` rounded to a multiple of `b`:
 // https://drafts.csswg.org/css-values/#round-func
-double CssRound(CssRounding rounding, double a, double b);
-double CssMod(double a, double b);
-double CssRem(double a, double b);
-double CssSign(double value);
+template <std::floating_point T>
+T CssRound(CssRounding rounding, T a, T b);
+template <std::floating_point T>
+T CssMod(T a, T b);
+template <std::floating_point T>
+T CssRem(T a, T b);
+template <std::floating_point T>
+T CssSign(T value);
 
 // Of and in degrees, exact where 0, 45 and 90 degrees are.
-double CssSin(double degrees);
-double CssCos(double degrees);
-double CssTan(double degrees);
-double CssAsin(double value);
-double CssAcos(double value);
-double CssAtan(double value);
-double CssAtan2(double y, double x);
+template <std::floating_point T>
+T CssSin(T degrees);
+template <std::floating_point T>
+T CssCos(T degrees);
+template <std::floating_point T>
+T CssTan(T degrees);
+template <std::floating_point T>
+T CssAsin(T value);
+template <std::floating_point T>
+T CssAcos(T value);
+template <std::floating_point T>
+T CssAtan(T value);
+template <std::floating_point T>
+T CssAtan2(T y, T x);
 
 // https://drafts.csswg.org/css-values-5/#random-evaluation
 double CssRandomValue(double base_value,

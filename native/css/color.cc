@@ -42,6 +42,7 @@
 namespace mitto {
 
 const Color Color::kBlack = Color(0xFF000000);
+const Color Color::kWhite = Color(0xFFFFFFFF);
 const Color Color::kTransparent = Color(0x00000000);
 
 namespace {
@@ -49,6 +50,31 @@ namespace {
 const int kCStartAlpha = 153;     // 60%
 const int kCEndAlpha = 204;       // 80%;
 const int kCAlphaIncrement = 17;  // Increments in between.
+
+// The chroma of lch and oklch under which a color counts as achromatic.
+constexpr float kAchromaticChromaThreshold = 0.02;
+
+float AngleToUnitCircleDegrees(float angle) {
+  return fmod(fmod(angle, 360.f) + 360.f, 360.f);
+}
+
+float Blend(float from, float to, double progress) {
+  return static_cast<float>(from + (to - from) * progress);
+}
+
+// `value`, or what stands for it in a computed value if it is not finite.
+float ResolveNonFiniteChannel(float value,
+                              float negative_infinity_substitution,
+                              float positive_infinity_substitution) {
+  if (isfinite(value)) {
+    return value;
+  }
+  if (isnan(value)) {
+    return 0.0f;
+  }
+  return value < 0 ? negative_infinity_substitution
+                   : positive_infinity_substitution;
+}
 
 int BlendComponent(int c, int a) {
   // We use white.
@@ -300,6 +326,287 @@ Color Color::FromHSLA(std::optional<float> h,
   return FromColorSpace(ColorSpace::kHSL, h, s, l, a);
 }
 
+// static
+Color Color::FromColorMix(Color::ColorSpace interpolation_space,
+                          std::optional<HueInterpolationMethod> hue_method,
+                          Color color1,
+                          Color color2,
+                          float percentage,
+                          float alpha_multiplier) {
+  DCHECK(alpha_multiplier >= 0.0f && alpha_multiplier <= 1.0f);
+  Color result = InterpolateColors(interpolation_space, hue_method, color1,
+                                   color2, percentage);
+
+  result.alpha_ *= alpha_multiplier;
+  return result;
+}
+
+// static
+float Color::HueInterpolation(float value1,
+                              float value2,
+                              float percentage,
+                              Color::HueInterpolationMethod hue_method) {
+  DCHECK(value1 >= 0.0f && value1 < 360.0f) << value1;
+  DCHECK(value2 >= 0.0f && value2 < 360.0f) << value2;
+  // Adapt values of angles if needed, depending on the hue_method.
+  switch (hue_method) {
+    case HueInterpolationMethod::kShorter: {
+      float diff = value2 - value1;
+      if (diff > 180.0f) {
+        value1 += 360.0f;
+      } else if (diff < -180.0f) {
+        value2 += 360.0f;
+      }
+      DCHECK(value2 - value1 >= -180.0f && value2 - value1 <= 180.0f);
+    } break;
+    case HueInterpolationMethod::kLonger: {
+      float diff = value2 - value1;
+      if (diff > 0.0f && diff < 180.0f) {
+        value1 += 360.0f;
+      } else if (diff > -180.0f && diff <= 0.0f) {
+        value2 += 360.0f;
+      }
+      DCHECK((value2 - value1 >= -360.0f && value2 - value1 <= -180.0f) ||
+             (value2 - value1 >= 180.0f && value2 - value1 <= 360.0f))
+          << value2 - value1;
+    } break;
+    case HueInterpolationMethod::kIncreasing:
+      if (value2 < value1)
+        value2 += 360.0f;
+      DCHECK(value2 - value1 >= 0.0f && value2 - value1 < 360.0f);
+      break;
+    case HueInterpolationMethod::kDecreasing:
+      if (value1 < value2)
+        value1 += 360.0f;
+      DCHECK(-360.0f < value2 - value1 && value2 - value1 <= 0.f);
+      break;
+  }
+  return AngleToUnitCircleDegrees(Blend(value1, value2, percentage));
+}
+
+std::array<bool, 3> Color::GetAnalogousMissingComponents(
+    Color::ColorSpace interpolation_space) const {
+  DCHECK_NE(color_space_, interpolation_space);
+
+  auto is_rgb_or_xyz = [](ColorSpace color_space) {
+    return color_space == ColorSpace::kSRGB ||
+           color_space == ColorSpace::kSRGBLinear ||
+           color_space == ColorSpace::kDisplayP3 ||
+           color_space == ColorSpace::kDisplayP3Linear ||
+           color_space == ColorSpace::kA98RGB ||
+           color_space == ColorSpace::kProPhotoRGB ||
+           color_space == ColorSpace::kRec2020 ||
+           color_space == ColorSpace::kRec2100Linear ||
+           color_space == ColorSpace::kXYZD50 ||
+           color_space == ColorSpace::kXYZD65 ||
+           color_space == ColorSpace::kSRGBLegacy;
+  };
+  auto is_lab = [](ColorSpace color_space) {
+    return color_space == ColorSpace::kLab || color_space == ColorSpace::kOklab;
+  };
+  auto is_lch = [](ColorSpace color_space) {
+    return color_space == ColorSpace::kLch || color_space == ColorSpace::kOklch;
+  };
+
+  const bool param0_is_none = Param0IsNone();
+  const bool param1_is_none = Param1IsNone();
+  const bool param2_is_none = Param2IsNone();
+
+  // If all color components are missing in the source space, they should be
+  // missing in the destination space as well.
+  if (param0_is_none && param1_is_none && param2_is_none) {
+    return {param0_is_none, param1_is_none, param2_is_none};
+  }
+
+  switch (color_space_) {
+    case ColorSpace::kSRGB:
+    case ColorSpace::kSRGBLinear:
+    case ColorSpace::kDisplayP3:
+    case ColorSpace::kDisplayP3Linear:
+    case ColorSpace::kA98RGB:
+    case ColorSpace::kProPhotoRGB:
+    case ColorSpace::kRec2020:
+    case ColorSpace::kRec2100Linear:
+    case ColorSpace::kXYZD50:
+    case ColorSpace::kXYZD65:
+    case ColorSpace::kSRGBLegacy:
+      // Between RGB/XYZ spaces all components are analogous and in the same
+      // order.
+      if (is_rgb_or_xyz(interpolation_space)) {
+        return {param0_is_none, param1_is_none, param2_is_none};
+      }
+      break;
+    case ColorSpace::kLab:
+    case ColorSpace::kOklab:
+      // *Lab -> *Lab
+      if (is_lab(interpolation_space)) {
+        return {param0_is_none, param1_is_none, param2_is_none};
+      }
+      // Lightness carries forward to *lch (component 0).
+      if (is_lch(interpolation_space)) {
+        // The analogous set is a and b.
+        const bool analogous_set_missing = param1_is_none && param2_is_none;
+        return {param0_is_none, analogous_set_missing, analogous_set_missing};
+      }
+      // Lightness carries forward to hsl (component 2).
+      if (interpolation_space == ColorSpace::kHSL) {
+        // The analogous set is a and b.
+        const bool analogous_set_missing = param1_is_none && param2_is_none;
+        return {analogous_set_missing, analogous_set_missing, param0_is_none};
+      }
+      break;
+    case ColorSpace::kLch:
+    case ColorSpace::kOklch:
+      // *Lch -> *Lch
+      if (is_lch(interpolation_space)) {
+        return {param0_is_none, param1_is_none, param2_is_none};
+      }
+      // All components carry forward to hsl, swapping component 0 with
+      // component 2.
+      if (interpolation_space == ColorSpace::kHSL) {
+        return {param2_is_none, param1_is_none, param0_is_none};
+      }
+      // Hue carry forward to hwb, swapping component 0 with component 2.
+      if (interpolation_space == ColorSpace::kHWB) {
+        // The analogous set is L and C.
+        const bool analogous_set_missing = param0_is_none && param1_is_none;
+        return {param2_is_none, analogous_set_missing, analogous_set_missing};
+      }
+      // Lightness carries forward to *Lab (component 0).
+      if (is_lab(interpolation_space)) {
+        // The analogous set is C and H.
+        const bool analogous_set_missing = param1_is_none && param2_is_none;
+        return {param0_is_none, analogous_set_missing, analogous_set_missing};
+      }
+      break;
+    case ColorSpace::kHSL:
+      // All components carry forward to *Lch, swapping component 0 with
+      // component 2.
+      if (is_lch(interpolation_space)) {
+        return {param2_is_none, param1_is_none, param0_is_none};
+      }
+      // Lightness carries forward to *Lab (component 0).
+      if (is_lab(interpolation_space)) {
+        // The analogous set is H and S.
+        const bool analogous_set_missing = param0_is_none && param1_is_none;
+        return {param2_is_none, analogous_set_missing, analogous_set_missing};
+      }
+      // Hue carries forward to hwb (component 0).
+      if (interpolation_space == ColorSpace::kHWB) {
+        // The analogous set is S and L.
+        const bool analogous_set_missing = param1_is_none && param2_is_none;
+        return {param0_is_none, analogous_set_missing, analogous_set_missing};
+      }
+      break;
+    case ColorSpace::kHWB:
+      // Hue carries forward to hsl (component 0).
+      if (interpolation_space == ColorSpace::kHSL) {
+        // The analogous set is W and B.
+        const bool analogous_set_missing = param1_is_none && param2_is_none;
+        return {param0_is_none, analogous_set_missing, analogous_set_missing};
+      }
+      // Hue carries forward to *Lch (component 2).
+      if (is_lch(interpolation_space)) {
+        // The analogous set is W and B.
+        const bool analogous_set_missing = param1_is_none && param2_is_none;
+        return {analogous_set_missing, analogous_set_missing, param0_is_none};
+      }
+      break;
+    case ColorSpace::kNone:
+      break;
+  }
+  // There are no analogous components.
+  return {};
+}
+
+void Color::CarryForwardAnalogousMissingComponents(
+    const std::array<bool, 3>& missing_components) {
+  if (missing_components[0]) {
+    param0_ = 0;
+    param0_is_none_ = true;
+  }
+  if (missing_components[1]) {
+    param1_ = 0;
+    param1_is_none_ = true;
+  }
+  if (missing_components[2]) {
+    param2_ = 0;
+    param2_is_none_ = true;
+  }
+}
+
+// static
+void Color::SubstituteMissingParameters(Color& color1, Color& color2) {
+  auto substitute = [&](float Color::* value, bool Color::* is_none) {
+    if (color1.*is_none == color2.*is_none) {
+      return;
+    }
+    Color& missing = color1.*is_none ? color1 : color2;
+    const Color& other = color1.*is_none ? color2 : color1;
+    missing.*value = other.*value;
+    missing.*is_none = false;
+  };
+  DCHECK(color1.color_space_ == color2.color_space_);
+  substitute(&Color::param0_, &Color::param0_is_none_);
+  substitute(&Color::param1_, &Color::param1_is_none_);
+  substitute(&Color::param2_, &Color::param2_is_none_);
+  substitute(&Color::alpha_, &Color::alpha_is_none_);
+}
+
+// static
+Color Color::InterpolateColors(Color::ColorSpace interpolation_space,
+                               std::optional<HueInterpolationMethod> hue_method,
+                               Color color1,
+                               Color color2,
+                               float percentage) {
+  color1.ConvertToColorSpaceForInterpolation(interpolation_space);
+  color2.ConvertToColorSpaceForInterpolation(interpolation_space);
+
+  SubstituteMissingParameters(color1, color2);
+
+  float alpha1 = color1.PremultiplyColor();
+  float alpha2 = color2.PremultiplyColor();
+
+  if (!hue_method.has_value()) {
+    // https://www.w3.org/TR/css-color-4/#hue-interpolation
+    // Unless otherwise specified, if no specific hue interpolation algorithm
+    // is selected by the host syntax, the default is shorter.
+    hue_method = HueInterpolationMethod::kShorter;
+  }
+
+  std::optional<float> param0 =
+      (color1.param0_is_none_ && color2.param0_is_none_)
+          ? std::optional<float>(std::nullopt)
+      : (interpolation_space == ColorSpace::kHSL ||
+         interpolation_space == ColorSpace::kHWB)
+          ? HueInterpolation(color1.param0_, color2.param0_, percentage,
+                             hue_method.value())
+          : Blend(color1.param0_, color2.param0_, percentage);
+
+  std::optional<float> param1 =
+      (color1.param1_is_none_ && color2.param1_is_none_)
+          ? std::optional<float>(std::nullopt)
+          : Blend(color1.param1_, color2.param1_, percentage);
+
+  std::optional<float> param2 =
+      (color1.param2_is_none_ && color2.param2_is_none_)
+          ? std::optional<float>(std::nullopt)
+      : (IsChromaSecondComponent(interpolation_space))
+          ? HueInterpolation(color1.param2_, color2.param2_, percentage,
+                             hue_method.value())
+          : Blend(color1.param2_, color2.param2_, percentage);
+
+  std::optional<float> alpha = (color1.alpha_is_none_ && color2.alpha_is_none_)
+                                   ? std::optional<float>(std::nullopt)
+                                   : Blend(alpha1, alpha2, percentage);
+
+  Color result =
+      FromColorSpace(interpolation_space, param0, param1, param2, alpha);
+
+  result.UnpremultiplyColor();
+
+  return result;
+}
 std::tuple<float, float, float> Color::ToSRGB() const {
   switch (color_space_) {
     case ColorSpace::kSRGB:
@@ -391,10 +698,244 @@ std::tuple<float, float, float> Color::ToXYZD50() const {
   }
 }
 
+// https://www.w3.org/TR/css-color-4/#missing:
+// "[Except for interpolations] a missing component behaves as a zero value, in
+// the appropriate unit for that component: 0, 0%, or 0deg. This includes
+// rendering the color directly, converting it to another color space,
+// performing computations on the color component values, etc."
+// So we simply turn "none"s into zeros here. Note that this does not happen for
+// interpolations.
+void Color::ResolveMissingComponents() {
+  if (param0_is_none_) {
+    param0_ = 0;
+    param0_is_none_ = false;
+  }
+  if (param1_is_none_) {
+    param1_ = 0;
+    param1_is_none_ = false;
+  }
+  if (param2_is_none_) {
+    param2_ = 0;
+    param2_is_none_ = false;
+  }
+}
+
+void Color::ConvertToColorSpace(ColorSpace destination_color_space,
+                                bool resolve_missing_components) {
+  if (color_space_ == destination_color_space) {
+    return;
+  }
+
+  if (resolve_missing_components) {
+    ResolveMissingComponents();
+  }
+
+  switch (destination_color_space) {
+    case ColorSpace::kXYZD65:
+    case ColorSpace::kXYZD50:
+    case ColorSpace::kSRGBLinear:
+    case ColorSpace::kDisplayP3:
+    case ColorSpace::kDisplayP3Linear:
+    case ColorSpace::kA98RGB:
+    case ColorSpace::kProPhotoRGB:
+    case ColorSpace::kRec2020:
+    case ColorSpace::kRec2100Linear: {
+      skcms::Matrix3x3 m;
+      skcms::TransferFunction t;
+      GetSkColorSpaceParams(destination_color_space, m, t);
+      auto [x, y, z] = ToXYZD50();
+      skcms::Vector3 c({x, y, z});
+      c = skcms::Matrix3x3ApplyInverse(m, c);
+      c = skcms::TransferFunctionApplyInverse(t, c);
+      param0_ = c.vals[0];
+      param1_ = c.vals[1];
+      param2_ = c.vals[2];
+      break;
+    }
+    case ColorSpace::kLab:
+      if (color_space_ == ColorSpace::kLch) {
+        std::tie(param0_, param1_, param2_) =
+            gfx::LchToLab(param0_, param1_, param2_);
+      } else {
+        auto [x, y, z] = ToXYZD50();
+        std::tie(param0_, param1_, param2_) = gfx::XYZD50ToLab(x, y, z);
+      }
+      break;
+    case ColorSpace::kOklab:
+    // As per CSS Color 4 Spec, "If the host syntax does not define what color
+    // space interpolation should take place in, it defaults to OKLab".
+    // (https://www.w3.org/TR/css-color-4/#interpolation-space)
+    case ColorSpace::kNone:
+      if (color_space_ == ColorSpace::kOklch) {
+        std::tie(param0_, param1_, param2_) =
+            gfx::LchToLab(param0_, param1_, param2_);
+      } else if (color_space_ != ColorSpace::kOklab) {
+        auto [x, y, z] = ToXYZD50();
+        std::tie(param0_, param1_, param2_) = gfx::XYZD50ToOklab(x, y, z);
+      }
+      break;
+    case ColorSpace::kLch:
+      // Conversion to lch is done through lab.
+      // https://www.w3.org/TR/css-color-4/#lab-to-lch
+      if (color_space_ == ColorSpace::kLab) {
+        std::tie(param0_, param1_, param2_) =
+            gfx::LabToLch(param0_, param1_, param2_);
+      } else {
+        auto [x, y, z] = ToXYZD50();
+        auto [l, a, b] = gfx::XYZD50ToLab(x, y, z);
+        std::tie(param0_, param1_, param2_) = gfx::LabToLch(l, a, b);
+      }
+      param2_ = AngleToUnitCircleDegrees(param2_);
+
+      // Hue component is powerless for achromatic colors.
+      if (param1_ <= kAchromaticChromaThreshold) {
+        param2_is_none_ = true;
+      }
+      break;
+    case ColorSpace::kOklch:
+      if (color_space_ == ColorSpace::kOklab) {
+        std::tie(param0_, param1_, param2_) =
+            gfx::LabToLch(param0_, param1_, param2_);
+      } else {
+        auto [x, y, z] = ToXYZD50();
+        auto [l, a, b] = gfx::XYZD50ToOklab(x, y, z);
+        std::tie(param0_, param1_, param2_) = gfx::LabToLch(l, a, b);
+        param2_ = AngleToUnitCircleDegrees(param2_);
+      }
+
+      // Hue component is powerless for achromatic colors.
+      if (param1_ <= kAchromaticChromaThreshold) {
+        param2_is_none_ = true;
+      }
+      break;
+    case ColorSpace::kSRGB:
+      std::tie(param0_, param1_, param2_) = ToSRGB();
+      break;
+    case ColorSpace::kSRGBLegacy:
+      std::tie(param0_, param1_, param2_) = ToSRGB();
+      std::tie(param0_, param1_, param2_) =
+          gfx::SRGBToSRGBLegacy(param0_, param1_, param2_);
+      break;
+    case ColorSpace::kHSL:
+      std::tie(param0_, param1_, param2_) = ToSRGB();
+      std::tie(param0_, param1_, param2_) =
+          gfx::SRGBToHSL(param0_, param1_, param2_);
+
+      // Hue component is powerless for achromatic (s==0) colors.
+      if (param1_ == 0) {
+        param0_is_none_ = true;
+      }
+      break;
+    case ColorSpace::kHWB:
+      std::tie(param0_, param1_, param2_) = ToSRGB();
+      std::tie(param0_, param1_, param2_) =
+          gfx::SRGBToHWB(param0_, param1_, param2_);
+
+      // Hue component is powerless for achromatic colors.
+      if (param1_ + param2_ >= 1) {
+        param0_is_none_ = true;
+      }
+      break;
+  }
+
+  if (destination_color_space == ColorSpace::kNone) {
+    color_space_ = ColorSpace::kOklab;
+  } else {
+    color_space_ = destination_color_space;
+  }
+}
+
+void Color::ConvertToColorSpaceForInterpolation(
+    ColorSpace destination_color_space) {
+  if (color_space_ == destination_color_space) {
+    return;
+  }
+
+  // https://www.w3.org/TR/css-color-4/#missing:
+  // When interpolating colors, missing components do not behave as zero values
+  // for color space conversions.
+  // https://www.w3.org/TR/css-color-4/#interpolation:
+  // 1. Checking the two colors for analogous components which will be
+  // carried forward.
+  auto analogous = GetAnalogousMissingComponents(destination_color_space);
+  // 2. Converting them to a given color space which will be referred to as
+  // the interpolation color space below.
+  ConvertToColorSpace(destination_color_space);
+  // 3. (If required) Re-inserting carried-forward values in the converted
+  // colors.
+  CarryForwardAnalogousMissingComponents(analogous);
+}
+
 Color::SkColor4f Color::ToSkColor4f() const {
   // Chrome's kBakedGamutMapping is off by default.
   auto [r, g, b] = ToSRGB();
   return SkColor4f{r, g, b, alpha_};
+}
+
+float Color::PremultiplyColor() {
+  // By the spec (https://www.w3.org/TR/css-color-4/#interpolation) Hue values
+  // are not premultiplied, and if alpha is none, the color premultiplied value
+  // is the same as unpremultiplied.
+  if (alpha_is_none_)
+    return alpha_;
+  float alpha = alpha_;
+  if (color_space_ != ColorSpace::kHSL && color_space_ != ColorSpace::kHWB)
+    param0_ = param0_ * alpha_;
+  param1_ = param1_ * alpha_;
+  if (!IsChromaSecondComponent(color_space_)) {
+    param2_ = param2_ * alpha_;
+  }
+  alpha_ = 1.0f;
+  return alpha;
+}
+
+void Color::UnpremultiplyColor() {
+  // By the spec (https://www.w3.org/TR/css-color-4/#interpolation) Hue values
+  // are not premultiplied, and if alpha is none, the color premultiplied value
+  // is the same as unpremultiplied.
+  if (alpha_is_none_ || alpha_ == 0.0f)
+    return;
+
+  if (color_space_ != ColorSpace::kHSL && color_space_ != ColorSpace::kHWB)
+    param0_ = param0_ / alpha_;
+  param1_ = param1_ / alpha_;
+  if (!IsChromaSecondComponent(color_space_)) {
+    param2_ = param2_ / alpha_;
+  }
+}
+
+void Color::ResolveNonFiniteValues() {
+  // calc(NaN) and calc(Infinity) need to be serialized for colors at parse
+  // time, but eventually their true values need to be computed. calc(NaN) will
+  // always become zero and +/-infinity become the upper/lower bound of the
+  // channel, respectively, if it exists.
+  // Crucially, this function does not clamp channels that are finite, this is
+  // to allow for things like blending out-of-gamut colors.
+  // See: https://github.com/w3c/csswg-drafts/issues/8629
+
+  // Lightness is clamped to [0, 100].
+  if (IsLightnessFirstComponent(color_space_)) {
+    param0_ = ResolveNonFiniteChannel(param0_, 0.0f, 100.0f);
+  }
+
+  // Chroma cannot be negative.
+  if (IsChromaSecondComponent(color_space_) && isinf(param1_) &&
+      param1_ < 0.0f) {
+    param1_ = 0.0f;
+  }
+
+  // Legacy sRGB does not respresent out-of-gamut colors.
+  if (color_space_ == ColorSpace::kSRGBLegacy) {
+    param0_ = ResolveNonFiniteChannel(param0_, 0.0f, 1.0f);
+    param1_ = ResolveNonFiniteChannel(param1_, 0.0f, 1.0f);
+    param2_ = ResolveNonFiniteChannel(param2_, 0.0f, 1.0f);
+  }
+
+  // Parsed values are `calc(NaN)` but computed values are 0 for NaN.
+  param0_ = isnan(param0_) ? 0.0f : param0_;
+  param1_ = isnan(param1_) ? 0.0f : param1_;
+  param2_ = isnan(param2_) ? 0.0f : param2_;
+  alpha_ = ResolveNonFiniteChannel(alpha_, 0.0f, 1.0f);
 }
 
 int Color::Red() const {

@@ -1,0 +1,256 @@
+// Copyright (C) 1999 Antti Koivisto (koivisto@kde.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
+// reserved.
+// Copyright (C) 2011 Adobe Systems Incorporated. All rights reserved.
+// Copyright (C) 2000 Lars Knoll (knoll@kde.org)
+//           (C) 2000 Antti Koivisto (koivisto@kde.org)
+//           (C) 2000 Dirk Mueller (mueller@kde.org)
+// Copyright (C) 2003, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
+// rights reserved.
+// Copyright (C) 2006 Graham Dennis (graham.dennis@gmail.com)
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+
+#include "mitto/style/computed_style.h"
+
+#include <algorithm>
+#include <limits>
+#include <utility>
+
+#include "base/no_destructor.h"
+
+namespace mitto {
+
+// static
+const ComputedStyle& ComputedStyle::Initial() {
+  static const base::NoDestructor<scoped_refptr<const ComputedStyle>> initial(
+      base::WrapRefCounted(new ComputedStyle()));
+  return **initial;
+}
+
+ComputedStyle::ComputedStyle() = default;
+
+ComputedStyle::ComputedStyle(const ComputedStyleGetters& builder)
+    : ComputedStyleGetters(builder) {}
+
+ComputedStyle::~ComputedStyle() = default;
+
+bool ComputedStyle::operator==(const ComputedStyle& other) const {
+  return InheritedEqual(other) && InheritedVariablesEqual(other) &&
+         NonInheritedEqual(other);
+}
+
+ComputedStyleBuilder::ComputedStyleBuilder(const ComputedStyle& style)
+    : ComputedStyleBuilderBase(style) {}
+
+ComputedStyleBuilder::ComputedStyleBuilder(const ComputedStyle& initial_style,
+                                           const ComputedStyle& parent_style,
+                                           ShadowBoundary shadow_boundary)
+    : ComputedStyleBuilderBase(initial_style, parent_style) {
+  if (shadow_boundary == ShadowBoundary::kCrossed) {
+    SetUserModify(initial_style.UserModify());
+  }
+  if (parent_style.UserSelect() == EUserSelect::kContain) {
+    SetUserSelect(EUserSelect::kAuto);
+  }
+}
+
+ComputedStyleBuilder::~ComputedStyleBuilder() = default;
+
+scoped_refptr<const ComputedStyle> ComputedStyleBuilder::BuildStyle() const {
+  return base::WrapRefCounted(new ComputedStyle(*this));
+}
+
+void ComputedStyleBuilder::SetBoxOrdinalGroup(unsigned ordinal_group) {
+  SetBoxOrdinalGroupInternal(
+      std::min(std::numeric_limits<unsigned>::max() - 1, ordinal_group));
+}
+
+void ComputedStyleBuilder::SetClip(LengthBox clip) {
+  SetHasAutoClipInternal(false);
+  SetClipInternal(std::move(clip));
+}
+
+void ComputedStyleBuilder::SetHasAutoClip() {
+  ResetHasAutoClip();
+  ResetClip();
+}
+
+void ComputedStyleBuilder::SetColumnCount(uint16_t count) {
+  SetHasAutoColumnCountInternal(false);
+  SetColumnCountInternal(std::max<uint16_t>(count, 1));
+}
+
+void ComputedStyleBuilder::SetHasAutoColumnCount() {
+  ResetHasAutoColumnCount();
+  ResetColumnCount();
+}
+
+void ComputedStyleBuilder::SetColumnWidth(float width) {
+  SetHasAutoColumnWidthInternal(false);
+  SetColumnWidthInternal(width);
+}
+
+void ComputedStyleBuilder::SetHasAutoColumnWidth() {
+  ResetHasAutoColumnWidth();
+  ResetColumnWidth();
+}
+
+void ComputedStyleBuilder::SetColumnHeight(float height) {
+  SetHasAutoColumnHeightInternal(false);
+  SetColumnHeightInternal(height);
+}
+
+void ComputedStyleBuilder::SetHasAutoColumnHeight() {
+  ResetHasAutoColumnHeight();
+  ResetColumnHeight();
+}
+
+void ComputedStyleBuilder::SetMarginTop(Length margin) {
+  if (!margin.IsZero()) {
+    SetMayHaveMargin();
+  }
+  SetMarginTopInternal(std::move(margin));
+}
+
+void ComputedStyleBuilder::SetMarginRight(Length margin) {
+  if (!margin.IsZero()) {
+    SetMayHaveMargin();
+  }
+  SetMarginRightInternal(std::move(margin));
+}
+
+void ComputedStyleBuilder::SetMarginBottom(Length margin) {
+  if (!margin.IsZero()) {
+    SetMayHaveMargin();
+  }
+  SetMarginBottomInternal(std::move(margin));
+}
+
+void ComputedStyleBuilder::SetMarginLeft(Length margin) {
+  if (!margin.IsZero()) {
+    SetMayHaveMargin();
+  }
+  SetMarginLeftInternal(std::move(margin));
+}
+
+void ComputedStyleBuilder::SetPageMarginSafety(EPageMarginSafety safety) {
+  if (safety != EPageMarginSafety::kNone) {
+    SetMayHaveMargin();
+  }
+  SetPageMarginSafetyInternal(safety);
+}
+
+void ComputedStyleBuilder::SetPaddingTop(Length padding) {
+  if (!padding.IsZero()) {
+    SetMayHavePadding();
+  }
+  SetPaddingTopInternal(std::move(padding));
+}
+
+void ComputedStyleBuilder::SetPaddingRight(Length padding) {
+  if (!padding.IsZero()) {
+    SetMayHavePadding();
+  }
+  SetPaddingRightInternal(std::move(padding));
+}
+
+void ComputedStyleBuilder::SetPaddingBottom(Length padding) {
+  if (!padding.IsZero()) {
+    SetMayHavePadding();
+  }
+  SetPaddingBottomInternal(std::move(padding));
+}
+
+void ComputedStyleBuilder::SetPaddingLeft(Length padding) {
+  if (!padding.IsZero()) {
+    SetMayHavePadding();
+  }
+  SetPaddingLeftInternal(std::move(padding));
+}
+
+void ComputedStyleBuilder::SetOpacity(float opacity) {
+  SetOpacityInternal(std::clamp(opacity, 0.0f, 1.0f));
+}
+
+void ComputedStyleBuilder::SetShapeImageThreshold(float threshold) {
+  SetShapeImageThresholdInternal(std::clamp(threshold, 0.0f, 1.0f));
+}
+
+void ComputedStyleBuilder::SetOrphans(int16_t orphans) {
+  SetOrphansInternal(std::max<int16_t>(orphans, 1));
+}
+
+void ComputedStyleBuilder::SetWidows(int16_t widows) {
+  SetWidowsInternal(std::max<int16_t>(widows, 1));
+}
+
+void ComputedStyleBuilder::SetTabSize(TabSize tab_size) {
+  tab_size.value = std::max(tab_size.value, 0.0f);
+  SetTabSizeInternal(tab_size);
+}
+
+void ComputedStyleBuilder::SetVerticalAlign(EVerticalAlign vertical_align) {
+  SetVerticalAlignInternal(static_cast<unsigned>(vertical_align));
+}
+
+void ComputedStyleBuilder::SetVerticalAlignLength(Length length) {
+  SetVerticalAlign(EVerticalAlign::kLength);
+  SetVerticalAlignLengthInternal(std::move(length));
+}
+
+void ComputedStyleBuilder::SetZIndex(int z_index) {
+  SetHasAutoZIndexInternal(false);
+  SetZIndexInternal(z_index);
+}
+
+void ComputedStyleBuilder::SetHasAutoZIndex() {
+  ResetHasAutoZIndex();
+  ResetZIndex();
+}
+
+bool ComputedStyleBuilder::SetEffectiveZoom(float zoom) {
+  // Keeps what is calculated with the zoom from overflowing.
+  zoom = std::clamp(zoom, 1e-6f, 1e6f);
+  if (EffectiveZoom() == zoom) {
+    return false;
+  }
+  SetEffectiveZoomInternal(zoom);
+  return true;
+}
+
+void ComputedStyleBuilder::SetVariableData(
+    std::u16string_view name,
+    scoped_refptr<const CssVariableData> data,
+    bool is_inherited_property) {
+  if (is_inherited_property) {
+    MutableInheritedVariablesInternal().SetData(name, std::move(data));
+  } else {
+    MutableNonInheritedVariablesInternal().SetData(name, std::move(data));
+  }
+}
+
+void ComputedStyleBuilder::SetVariableValue(std::u16string_view name,
+                                            scoped_refptr<const CssValue> value,
+                                            bool is_inherited_property) {
+  if (is_inherited_property) {
+    MutableInheritedVariablesInternal().SetValue(name, std::move(value));
+  } else {
+    MutableNonInheritedVariablesInternal().SetValue(name, std::move(value));
+  }
+}
+
+}  // namespace mitto

@@ -1,0 +1,245 @@
+// Copyright (C) 2000 Lars Knoll (knoll@kde.org)
+//           (C) 2000 Antti Koivisto (koivisto@kde.org)
+//           (C) 2000 Dirk Mueller (mueller@kde.org)
+// Copyright (C) 2003, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
+// rights reserved.
+// Copyright (C) 2006 Graham Dennis (graham.dennis@gmail.com)
+// Copyright (C) 1999 Antti Koivisto (koivisto@kde.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
+// reserved.
+// Copyright (C) 2011 Adobe Systems Incorporated. All rights reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+
+#include "mitto/style/computed_style_getters.h"
+
+namespace mitto {
+
+namespace {
+
+int BorderWidth(EBorderStyle style, int width) {
+  return style == EBorderStyle::kNone || style == EBorderStyle::kHidden ? 0
+                                                                        : width;
+}
+
+}  // namespace
+
+ComputedStyleGetters::ComputedStyleGetters(const ComputedStyleGetters&) =
+    default;
+
+ComputedStyleGetters::~ComputedStyleGetters() = default;
+
+bool ComputedStyleGetters::IsDisplayBlockContainer() const {
+  switch (Display()) {
+    case EDisplay::kBlock:
+    case EDisplay::kListItem:
+    case EDisplay::kInlineBlock:
+    case EDisplay::kFlowRoot:
+    case EDisplay::kFlowRootListItem:
+    case EDisplay::kInlineFlowRootListItem:
+    case EDisplay::kTableCell:
+    case EDisplay::kTableCaption:
+      return true;
+    default:
+      return false;
+  }
+}
+
+bool ComputedStyleGetters::IsAtomicInlineDisplayType() const {
+  switch (Display()) {
+    case EDisplay::kInlineBlock:
+    case EDisplay::kInlineFlex:
+    case EDisplay::kInlineFlowRootListItem:
+    case EDisplay::kInlineGrid:
+    case EDisplay::kInlineLayoutCustom:
+    case EDisplay::kInlineGridLanes:
+    case EDisplay::kInlineTable:
+    case EDisplay::kMath:
+    case EDisplay::kWebkitInlineBox:
+      return true;
+    default:
+      return false;
+  }
+}
+
+bool ComputedStyleGetters::IsNonAtomicInlineDisplayType() const {
+  return Display() == EDisplay::kInline ||
+         Display() == EDisplay::kInlineListItem || Display() == EDisplay::kRuby;
+}
+
+bool ComputedStyleGetters::IsDisplayListItem() const {
+  return Display() == EDisplay::kListItem ||
+         Display() == EDisplay::kInlineListItem ||
+         Display() == EDisplay::kFlowRootListItem ||
+         Display() == EDisplay::kInlineFlowRootListItem;
+}
+
+bool ComputedStyleGetters::IsDisplayTable() const {
+  return Display() == EDisplay::kTable || Display() == EDisplay::kInlineTable;
+}
+
+bool ComputedStyleGetters::IsDisplayTableType() const {
+  switch (Display()) {
+    case EDisplay::kTable:
+    case EDisplay::kInlineTable:
+    case EDisplay::kTableRowGroup:
+    case EDisplay::kTableHeaderGroup:
+    case EDisplay::kTableFooterGroup:
+    case EDisplay::kTableRow:
+    case EDisplay::kTableColumnGroup:
+    case EDisplay::kTableColumn:
+    case EDisplay::kTableCell:
+    case EDisplay::kTableCaption:
+      return true;
+    default:
+      return false;
+  }
+}
+
+bool ComputedStyleGetters::IsDisplayFlex() const {
+  return Display() == EDisplay::kFlex || Display() == EDisplay::kInlineFlex;
+}
+
+bool ComputedStyleGetters::IsDisplayWebkitBox() const {
+  return Display() == EDisplay::kWebkitBox ||
+         Display() == EDisplay::kWebkitInlineBox;
+}
+
+bool ComputedStyleGetters::IsDisplayGrid() const {
+  return Display() == EDisplay::kGrid || Display() == EDisplay::kInlineGrid;
+}
+
+bool ComputedStyleGetters::IsDisplayGridLanes() const {
+  return Display() == EDisplay::kGridLanes ||
+         Display() == EDisplay::kInlineGridLanes;
+}
+
+bool ComputedStyleGetters::IsDisplayMath() const {
+  return Display() == EDisplay::kMath || Display() == EDisplay::kBlockMath;
+}
+
+bool ComputedStyleGetters::IsDisplayLayoutCustom() const {
+  return Display() == EDisplay::kLayoutCustom ||
+         Display() == EDisplay::kInlineLayoutCustom;
+}
+
+bool ComputedStyleGetters::BlockifiesChildren() const {
+  return IsDisplayFlex() || IsDisplayGrid() || IsDisplayGridLanes() ||
+         IsDisplayMath() || IsDisplayLayoutCustom() ||
+         (Display() == EDisplay::kContents && IsInBlockifyingDisplay()) ||
+         ForcesBlockifiesChildren();
+}
+
+bool ComputedStyleGetters::InlinifiesChildren() const {
+  switch (Display()) {
+    case EDisplay::kRuby:
+    case EDisplay::kBlockRuby:
+    case EDisplay::kRubyText:
+      return true;
+    case EDisplay::kContents:
+    case EDisplay::kInline:
+    case EDisplay::kInlineListItem:
+      return IsInInlinifyingDisplay();
+    default:
+      return false;
+  }
+}
+
+EPosition ComputedStyleGetters::GetPosition() const {
+  if (PositionInternal() == EPosition::kSticky &&
+      (Display() == EDisplay::kTableColumnGroup ||
+       Display() == EDisplay::kTableColumn)) {
+    return EPosition::kStatic;
+  }
+  return PositionInternal();
+}
+
+int ComputedStyleGetters::BorderTopWidth() const {
+  return BorderWidth(BorderTopStyle(), SpecifiedBorderTopWidth());
+}
+
+int ComputedStyleGetters::BorderRightWidth() const {
+  return BorderWidth(BorderRightStyle(), SpecifiedBorderRightWidth());
+}
+
+int ComputedStyleGetters::BorderBottomWidth() const {
+  return BorderWidth(BorderBottomStyle(), SpecifiedBorderBottomWidth());
+}
+
+int ComputedStyleGetters::BorderLeftWidth() const {
+  return BorderWidth(BorderLeftStyle(), SpecifiedBorderLeftWidth());
+}
+
+unsigned ComputedStyleGetters::EffectiveContainment() const {
+  unsigned effective = Contain();
+  if (ContainerType() & kContainerTypeInlineSize) {
+    effective |= kContainsStyle | kContainsInlineSize;
+  }
+  if (ContainerType() & kContainerTypeBlockSize) {
+    effective |= kContainsStyle | kContainsBlockSize;
+  }
+  if (ContainerType() & kContainerTypeAnchored) {
+    effective |= kContainsStyle;
+  }
+  if (ContentVisibility() != EContentVisibility::kVisible) {
+    effective |= kContainsStyle | kContainsLayout | kContainsPaint;
+  }
+  if (SkipsContents() || HasSizeContainmentForViewTransitionScope()) {
+    effective |= kContainsSize;
+  }
+  const bool is_overscroll_container =
+      InternalOverscrollContainer() != EInternalOverscrollContainer::kNone &&
+      OverscrollContainerType() != EOverscrollContainerType::kNone;
+  if (is_overscroll_container || HasLayoutContainmentForViewTransitionScope()) {
+    effective |= kContainsLayout;
+  }
+  return effective;
+}
+
+TextEmphasisMark ComputedStyleGetters::GetTextEmphasisMark() const {
+  if (TextEmphasisMarkInternal() != TextEmphasisMark::kAuto) {
+    return TextEmphasisMarkInternal();
+  }
+  const bool is_upright = GetWritingMode() == WritingMode::kVerticalRl ||
+                          GetWritingMode() == WritingMode::kVerticalLr;
+  return is_upright ? TextEmphasisMark::kSesame : TextEmphasisMark::kDot;
+}
+
+mitto::Color ComputedStyleGetters::GetCurrentColor() const {
+  return Color().GetColor();
+}
+
+mitto::Color ComputedStyleGetters::GetInternalVisitedCurrentColor() const {
+  return InternalVisitedColor().GetColor();
+}
+
+const CssVariableData* ComputedStyleGetters::GetVariableData(
+    std::u16string_view name) const {
+  if (auto data = InheritedVariables().GetData(name)) {
+    return *data;
+  }
+  return NonInheritedVariables().GetData(name).value_or(nullptr);
+}
+
+const CssValue* ComputedStyleGetters::GetVariableValue(
+    std::u16string_view name) const {
+  if (auto value = InheritedVariables().GetValue(name)) {
+    return *value;
+  }
+  return NonInheritedVariables().GetValue(name).value_or(nullptr);
+}
+
+}  // namespace mitto

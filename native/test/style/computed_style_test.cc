@@ -1,0 +1,420 @@
+// Copyright 2014 The Chromium Authors
+// Copyright 2025 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// The tests of ComputedStyle and its builder, which are Blink's where they need
+// no document, with more for the setters that do more than to set a field.
+//
+// Upstream: third_party/blink/renderer/core/style/computed_style_test.cc
+// Upstream: third_party/blink/renderer/core/style/computed_style_constants_test.cc
+
+#include "mitto/style/computed_style.h"
+
+#include <stdint.h>
+
+#include <initializer_list>
+#include <limits>
+#include <set>
+#include <string>
+#include <string_view>
+
+#include "base/memory/scoped_refptr.h"
+#include "mitto/css/color.h"
+#include "mitto/css/css_primitive_value.h"
+#include "mitto/css/css_token.h"
+#include "mitto/css/css_variable_data.h"
+#include "mitto/style/computed_style_constants.h"
+#include "mitto/style/length.h"
+#include "mitto/style/style_color.h"
+#include "mitto/test/unit_test.h"
+
+namespace mitto {
+
+namespace {
+
+using StylePtr = scoped_refptr<const ComputedStyle>;
+
+// Builds a style from the initial one, which `set` changes.
+template <typename Set>
+StylePtr Build(Set set) {
+  ComputedStyleBuilder builder(ComputedStyle::Initial());
+  set(builder);
+  return builder.BuildStyle();
+}
+
+// The style of a child of `parent` that no rule matches.
+StylePtr BuildChild(const ComputedStyle& parent) {
+  return ComputedStyleBuilder(ComputedStyle::Initial(), parent).BuildStyle();
+}
+
+scoped_refptr<const CssVariableData> CreateVariableData(
+    std::u16string_view text) {
+  return CssVariableData::Create(text, false, false, false);
+}
+
+PseudoIdFlags FlagsOf(std::initializer_list<PseudoId> pseudo_ids) {
+  PseudoIdFlags flags;
+  for (const PseudoId pseudo_id : pseudo_ids) {
+    flags.Set(pseudo_id);
+  }
+  return flags;
+}
+
+void ExpectFlags(const PseudoIdFlags& flags, const std::set<int>& expected) {
+  for (int i = kFirstPublicPseudoId; i <= kLastTrackedPublicPseudoId; ++i) {
+    EXPECT_EQ(expected.contains(i), flags.Has(static_cast<PseudoId>(i)));
+  }
+}
+
+}  // namespace
+
+TEST(ComputedStyleTest, InitialValues) {
+  const ComputedStyle& initial = ComputedStyle::Initial();
+  EXPECT_EQ(initial.Display(), EDisplay::kInline);
+  EXPECT_EQ(initial.GetPosition(), EPosition::kStatic);
+  EXPECT_TRUE(initial.Width().IsAuto());
+  EXPECT_TRUE(initial.MaxWidth().IsNone());
+  EXPECT_TRUE(initial.MarginTop() == Length::Fixed(0));
+  EXPECT_FALSE(initial.MayHaveMargin());
+  EXPECT_EQ(initial.SpecifiedBorderTopWidth(), 3);
+  EXPECT_EQ(initial.BorderTopWidth(), 0);
+  EXPECT_TRUE(initial.HasAutoZIndex());
+  EXPECT_TRUE(initial.HasAutoColumnCount());
+  EXPECT_EQ(initial.Opacity(), 1.0f);
+  EXPECT_EQ(initial.EffectiveZoom(), 1.0f);
+  EXPECT_EQ(initial.Orphans(), 2);
+  EXPECT_TRUE(initial.Color() == StyleColor(Color::kBlack));
+  EXPECT_TRUE(initial.BorderTopColor().IsCurrentColor());
+  EXPECT_EQ(initial.VerticalAlign(), EVerticalAlign::kBaseline);
+  EXPECT_TRUE(initial.GetFontDescription() ==
+              StyleFont::Initial()->GetFontDescription());
+}
+
+TEST(ComputedStyleTest, Equality) {
+  EXPECT_TRUE(ComputedStyle::Initial() == *Build([](ComputedStyleBuilder&) {}));
+
+  const auto wide = [](ComputedStyleBuilder& builder) {
+    builder.SetWidth(Length::Fixed(10));
+  };
+  EXPECT_TRUE(*Build(wide) == *Build(wide));
+  EXPECT_FALSE(*Build(wide) == ComputedStyle::Initial());
+
+  // An inherited field, one of the style itself and a custom property.
+  EXPECT_FALSE(*Build([](ComputedStyleBuilder& builder) {
+    builder.SetTextIndent(Length::Fixed(10));
+  }) == ComputedStyle::Initial());
+  EXPECT_FALSE(*Build([](ComputedStyleBuilder& builder) {
+    builder.SetDisplay(EDisplay::kBlock);
+  }) == ComputedStyle::Initial());
+  EXPECT_FALSE(*Build([](ComputedStyleBuilder& builder) {
+    builder.SetVariableData(u"--x", CreateVariableData(u"a"), true);
+  }) == ComputedStyle::Initial());
+}
+
+TEST(ComputedStyleTest, Inheritance) {
+  const StylePtr parent = Build([](ComputedStyleBuilder& builder) {
+    builder.SetWidth(Length::Fixed(10));
+    builder.SetDisplay(EDisplay::kFlex);
+    builder.SetVisibility(EVisibility::kHidden);
+    builder.SetTextIndent(Length::Fixed(20));
+    builder.SetVariableData(u"--a", CreateVariableData(u"inherited"), true);
+    builder.SetVariableData(u"--b", CreateVariableData(u"own"), false);
+  });
+  const StylePtr child = BuildChild(*parent);
+  EXPECT_TRUE(child->Width().IsAuto());
+  EXPECT_EQ(child->Display(), EDisplay::kInline);
+  EXPECT_EQ(child->Visibility(), EVisibility::kHidden);
+  EXPECT_TRUE(child->TextIndent() == Length::Fixed(20));
+  ASSERT_TRUE(child->GetVariableData(u"--a"));
+  EXPECT_EQ(child->GetVariableData(u"--a")->OriginalText(), u"inherited");
+  EXPECT_FALSE(child->GetVariableData(u"--b"));
+  EXPECT_EQ(parent->GetVariableData(u"--b")->OriginalText(), u"own");
+}
+
+TEST(ComputedStyleTest, InheritanceOfUserModifyAndUserSelect) {
+  const StylePtr parent = Build([](ComputedStyleBuilder& builder) {
+    builder.SetUserModify(EUserModify::kReadWrite);
+    builder.SetUserSelect(EUserSelect::kContain);
+  });
+  EXPECT_EQ(BuildChild(*parent)->UserModify(), EUserModify::kReadWrite);
+  EXPECT_EQ(BuildChild(*parent)->UserSelect(), EUserSelect::kAuto);
+
+  const StylePtr in_shadow_tree =
+      ComputedStyleBuilder(ComputedStyle::Initial(), *parent,
+                           ComputedStyleBuilder::ShadowBoundary::kCrossed)
+          .BuildStyle();
+  EXPECT_EQ(in_shadow_tree->UserModify(), EUserModify::kReadOnly);
+}
+
+// A style and what is built from it share their fields until one changes.
+TEST(ComputedStyleTest, CopyOnWrite) {
+  ComputedStyleBuilder builder(ComputedStyle::Initial());
+  builder.SetWidth(Length::Fixed(1));
+  const StylePtr first = builder.BuildStyle();
+  builder.SetWidth(Length::Fixed(2));
+  builder.SetTextIndent(Length::Fixed(3));
+  const StylePtr second = builder.BuildStyle();
+
+  EXPECT_TRUE(first->Width() == Length::Fixed(1));
+  EXPECT_TRUE(first->TextIndent() == Length::Fixed(0));
+  EXPECT_TRUE(second->Width() == Length::Fixed(2));
+  EXPECT_TRUE(second->TextIndent() == Length::Fixed(3));
+  EXPECT_TRUE(ComputedStyle::Initial().Width().IsAuto());
+}
+
+TEST(ComputedStyleTest, BasicBuilder) {
+  const ComputedStyle& original = ComputedStyle::Initial();
+  const Length left = Length::Fixed(1);
+  const Length right = Length::Fixed(2);
+
+  ComputedStyleBuilder builder(original);
+  builder.SetScrollPaddingLeft(left);
+  builder.SetScrollPaddingRight(right);
+  const StylePtr style = builder.BuildStyle();
+
+  EXPECT_FALSE(left == original.ScrollPaddingLeft());
+  EXPECT_FALSE(right == original.ScrollPaddingRight());
+  EXPECT_TRUE(left == style->ScrollPaddingLeft());
+  EXPECT_TRUE(right == style->ScrollPaddingRight());
+}
+
+TEST(ComputedStyleTest, BuilderClampsValues) {
+  ComputedStyleBuilder builder(ComputedStyle::Initial());
+  builder.SetOpacity(2);
+  EXPECT_EQ(builder.Opacity(), 1.0f);
+  builder.SetOpacity(-1);
+  EXPECT_EQ(builder.Opacity(), 0.0f);
+  builder.SetShapeImageThreshold(1.5);
+  EXPECT_EQ(builder.ShapeImageThreshold(), 1.0f);
+  builder.SetOrphans(0);
+  EXPECT_EQ(builder.Orphans(), 1);
+  builder.SetWidows(-3);
+  EXPECT_EQ(builder.Widows(), 1);
+  builder.SetColumnCount(0);
+  EXPECT_EQ(builder.ColumnCount(), 1);
+  EXPECT_FALSE(builder.HasAutoColumnCount());
+  builder.SetBoxOrdinalGroup(std::numeric_limits<unsigned>::max());
+  EXPECT_EQ(builder.BoxOrdinalGroup(),
+            std::numeric_limits<unsigned>::max() - 1);
+  EXPECT_TRUE(builder.SetEffectiveZoom(1e9f));
+  EXPECT_EQ(builder.EffectiveZoom(), 1e6f);
+  EXPECT_FALSE(builder.SetEffectiveZoom(2e9f));
+}
+
+TEST(ComputedStyleTest, BuilderSetsAuto) {
+  ComputedStyleBuilder builder(ComputedStyle::Initial());
+  builder.SetZIndex(5);
+  EXPECT_FALSE(builder.HasAutoZIndex());
+  EXPECT_EQ(builder.ZIndex(), 5);
+  builder.SetHasAutoZIndex();
+  EXPECT_TRUE(builder.HasAutoZIndex());
+  EXPECT_EQ(builder.ZIndex(), 0);
+
+  builder.SetClip(LengthBox(Length::Fixed(1), Length::Auto(), Length::Auto(),
+                            Length::Auto()));
+  EXPECT_FALSE(builder.HasAutoClip());
+  builder.SetHasAutoClip();
+  EXPECT_TRUE(builder.HasAutoClip());
+
+  builder.SetColumnWidth(7);
+  EXPECT_FALSE(builder.HasAutoColumnWidth());
+  builder.SetHasAutoColumnWidth();
+  EXPECT_TRUE(builder.HasAutoColumnWidth());
+  // All that was set is back to its initial value.
+  EXPECT_TRUE(*builder.BuildStyle() == ComputedStyle::Initial());
+}
+
+TEST(ComputedStyleTest, MayHaveMarginAndPadding) {
+  ComputedStyleBuilder builder(ComputedStyle::Initial());
+  builder.SetMarginLeft(Length::Fixed(0));
+  EXPECT_FALSE(builder.MayHaveMargin());
+  builder.SetMarginLeft(Length::Auto());
+  EXPECT_TRUE(builder.MayHaveMargin());
+  builder.SetPaddingTop(Length::Percent(0));
+  EXPECT_FALSE(builder.MayHavePadding());
+  builder.SetPaddingTop(Length::Percent(10));
+  EXPECT_TRUE(builder.MayHavePadding());
+}
+
+TEST(ComputedStyleTest, VerticalAlign) {
+  ComputedStyleBuilder builder(ComputedStyle::Initial());
+  builder.SetVerticalAlign(EVerticalAlign::kMiddle);
+  EXPECT_EQ(builder.VerticalAlign(), EVerticalAlign::kMiddle);
+  builder.SetVerticalAlignLength(Length::Fixed(4));
+  EXPECT_EQ(builder.VerticalAlign(), EVerticalAlign::kLength);
+  EXPECT_TRUE(builder.GetVerticalAlignLength() == Length::Fixed(4));
+}
+
+TEST(ComputedStyleTest, CurrentColor) {
+  const StylePtr style = Build([](ComputedStyleBuilder& builder) {
+    builder.SetColor(StyleColor(Color(1, 2, 3)));
+  });
+  EXPECT_TRUE(style->GetCurrentColor() == Color(1, 2, 3));
+  EXPECT_TRUE(style->ResolvedColor(style->BorderTopColor()) == Color(1, 2, 3));
+  EXPECT_TRUE(style->ResolvedColor(StyleColor(Color(4, 5, 6))) ==
+              Color(4, 5, 6));
+}
+
+TEST(ComputedStyleTest, TrackedPseudoStyle) {
+  for (int i = kFirstPublicPseudoId; i <= kLastTrackedPublicPseudoId; ++i) {
+    const auto pseudo_id = static_cast<PseudoId>(i);
+    const StylePtr style = Build([pseudo_id](ComputedStyleBuilder& builder) {
+      builder.SetPseudoElementStyles(FlagsOf({pseudo_id}).bits());
+    });
+    EXPECT_TRUE(style->HasPseudoElementStyle(pseudo_id));
+    EXPECT_FALSE(ComputedStyle::Initial().HasPseudoElementStyle(pseudo_id));
+  }
+}
+
+TEST(ComputedStyleTest, BorderWidth) {
+  ComputedStyleBuilder builder(ComputedStyle::Initial());
+  builder.SetBorderBottomWidth(5);
+  EXPECT_EQ(builder.BuildStyle()->BorderBottomWidth(), 0);
+  builder.SetBorderBottomStyle(EBorderStyle::kSolid);
+  EXPECT_EQ(builder.BuildStyle()->BorderBottomWidth(), 5);
+}
+
+TEST(ComputedStyleTest, BorderStyle) {
+  ComputedStyleBuilder builder(ComputedStyle::Initial());
+  builder.SetBorderTopWidth(1);
+  builder.SetBorderRightWidth(1);
+  builder.SetBorderBottomWidth(1);
+  builder.SetBorderLeftWidth(1);
+  EXPECT_FALSE(builder.HasBorder());
+
+  for (const EBorderStyle none : {EBorderStyle::kHidden, EBorderStyle::kNone}) {
+    builder.SetBorderTopStyle(EBorderStyle::kSolid);
+    builder.SetBorderRightStyle(EBorderStyle::kSolid);
+    builder.SetBorderBottomStyle(EBorderStyle::kSolid);
+    builder.SetBorderLeftStyle(EBorderStyle::kSolid);
+    EXPECT_EQ(builder.BorderTopWidth(), 1);
+    EXPECT_EQ(builder.BorderRightWidth(), 1);
+    EXPECT_EQ(builder.BorderBottomWidth(), 1);
+    EXPECT_EQ(builder.BorderLeftWidth(), 1);
+
+    builder.SetBorderTopStyle(none);
+    EXPECT_EQ(builder.BorderTopWidth(), 0);
+    EXPECT_TRUE(builder.HasBorder());
+    builder.SetBorderRightStyle(none);
+    EXPECT_EQ(builder.BorderRightWidth(), 0);
+    EXPECT_TRUE(builder.HasBorder());
+    builder.SetBorderBottomStyle(none);
+    EXPECT_EQ(builder.BorderBottomWidth(), 0);
+    EXPECT_TRUE(builder.HasBorder());
+    builder.SetBorderLeftStyle(none);
+    EXPECT_EQ(builder.BorderLeftWidth(), 0);
+    EXPECT_FALSE(builder.HasBorder());
+  }
+}
+
+TEST(ComputedStyleTest, CustomPropertiesEqual_Values) {
+  const auto with = [](double pixels) {
+    return Build([pixels](ComputedStyleBuilder& builder) {
+      builder.SetVariableValue(
+          u"--x", CssNumericLiteralValue::Create(pixels, CssUnit::kPixels),
+          false);
+    });
+  };
+  EXPECT_TRUE(*with(1) == *with(1));
+  EXPECT_FALSE(*with(1) == *with(2));
+  EXPECT_EQ(with(1)->GetVariableValue(u"--x")->CssText(), u"1px");
+}
+
+TEST(ComputedStyleTest, CustomPropertiesEqual_Data) {
+  const auto with = [](std::u16string_view text) {
+    return Build([text](ComputedStyleBuilder& builder) {
+      builder.SetVariableData(u"--x", CreateVariableData(text), false);
+    });
+  };
+  EXPECT_TRUE(*with(u"foo") == *with(u"foo"));
+  EXPECT_FALSE(*with(u"foo") == *with(u"bar"));
+}
+
+TEST(ComputedStyleTest, SvgStyleShouldCompareValue) {
+  // A style that sets a field of SVG's to the value it has is no other style.
+  const ComputedStyle& initial = ComputedStyle::Initial();
+  EXPECT_TRUE(*Build([&initial](ComputedStyleBuilder& builder) {
+    builder.SetStrokeOpacity(initial.StrokeOpacity());
+    builder.SetStrokeMiterLimit(initial.StrokeMiterLimit());
+    builder.SetStrokeDashOffset(initial.StrokeDashOffset());
+    builder.SetFloodColor(initial.FloodColor());
+    builder.SetFloodOpacity(initial.FloodOpacity());
+    builder.SetLightingColor(initial.LightingColor());
+    builder.SetBaselineShift(initial.BaselineShift());
+  }) == initial);
+}
+
+TEST(ComputedStyleTest, SingleAxisScrollContainers) {
+  const auto overflow = [](EOverflow x, EOverflow y) {
+    return Build([x, y](ComputedStyleBuilder& builder) {
+      builder.SetOverflowX(x);
+      builder.SetOverflowY(y);
+    });
+  };
+  EXPECT_TRUE(
+      overflow(EOverflow::kClip, EOverflow::kScroll)->IsScrollContainer());
+  EXPECT_TRUE(
+      overflow(EOverflow::kHidden, EOverflow::kClip)->IsScrollContainer());
+  EXPECT_FALSE(
+      overflow(EOverflow::kClip, EOverflow::kVisible)->IsScrollContainer());
+  EXPECT_TRUE(ComputedStyle::Initial().IsOverflowVisibleAlongBothAxes());
+}
+
+TEST(ComputedStyleTest, ViewTransitionScopeUsedContainment) {
+  const ComputedStyle& initial = ComputedStyle::Initial();
+  EXPECT_EQ(initial.Contain(), unsigned{kContainsNone});
+  EXPECT_FALSE(initial.ContainsLayout());
+  EXPECT_FALSE(initial.ContainsSize());
+  EXPECT_FALSE(initial.ContainsInlineSize());
+  EXPECT_FALSE(initial.ContainsBlockSize());
+
+  const StylePtr layout = Build([](ComputedStyleBuilder& builder) {
+    builder.SetHasLayoutContainmentForViewTransitionScope(true);
+  });
+  // The computed value stays.
+  EXPECT_EQ(layout->Contain(), unsigned{kContainsNone});
+  EXPECT_TRUE(layout->ContainsLayout());
+  EXPECT_FALSE(layout->ContainsSize());
+
+  const StylePtr size = Build([](ComputedStyleBuilder& builder) {
+    builder.SetHasSizeContainmentForViewTransitionScope(true);
+  });
+  EXPECT_EQ(size->Contain(), unsigned{kContainsNone});
+  EXPECT_FALSE(size->ContainsLayout());
+  EXPECT_TRUE(size->ContainsSize());
+  EXPECT_TRUE(size->ContainsInlineSize());
+  EXPECT_TRUE(size->ContainsBlockSize());
+}
+
+TEST(PseudoIdFlagsTest, DefaultConstructor) {
+  const PseudoIdFlags flags;
+  EXPECT_FALSE(flags.HasAny());
+}
+
+TEST(PseudoIdFlagsTest, Or) {
+  PseudoIdFlags flags = FlagsOf({kPseudoIdBefore, kPseudoIdSelection});
+  flags |= FlagsOf({kPseudoIdAfter, kPseudoIdSelection});
+  ExpectFlags(flags, {kPseudoIdBefore, kPseudoIdAfter, kPseudoIdSelection});
+}
+
+TEST(PseudoIdFlagsTest, Set) {
+  PseudoIdFlags flags;
+  flags.Set(kPseudoIdBefore);
+  flags.Set(kPseudoIdAfter);
+  flags.Set(kPseudoIdSelection);
+  EXPECT_TRUE(flags.HasAny());
+  ExpectFlags(flags, {kPseudoIdBefore, kPseudoIdAfter, kPseudoIdSelection});
+}
+
+TEST(PseudoIdFlagsTest, Equality) {
+  const PseudoIdFlags before = FlagsOf({kPseudoIdBefore});
+  const PseudoIdFlags after = FlagsOf({kPseudoIdAfter});
+  const PseudoIdFlags both = FlagsOf({kPseudoIdBefore, kPseudoIdAfter});
+  EXPECT_TRUE(before == FlagsOf({kPseudoIdBefore}));
+  EXPECT_FALSE(before == after);
+  EXPECT_FALSE(before == both);
+  EXPECT_FALSE(after == both);
+}
+
+}  // namespace mitto
