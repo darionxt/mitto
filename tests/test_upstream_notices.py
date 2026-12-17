@@ -488,6 +488,31 @@ def test_copyright_lines_need_a_licence_unless_they_are_the_second_under_icu_s()
         upstream_notices.notices_in(icu.replace("// Copyright", "// SPDX-License-Identifier: MIT\n// Copyright"), ".h")
 
 
+def test_a_later_comment_s_licence_is_not_that_of_the_copyright_lines_under_icu_s() -> None:
+    icu = (
+        "// © 2016 and later: Unicode, Inc. and others.\n"
+        "// License & terms of use: http://www.unicode.org/copyright.html\n\n"
+        "// Copyright (C) 2005-2015, International Business Machines\n\n"
+    )
+    terms = ("License & terms of use: http://www.unicode.org/copyright.html",)
+
+    _, ibm, last = upstream_notices.notices_in(icu + CHROMIUM_FILE, ".h")
+
+    assert ibm == Notice(("Copyright (C) 2005-2015, International Business Machines",), terms)
+    assert last.lines == ("Copyright 2014 The Chromium Authors",)
+
+
+def test_a_licence_after_another_goes_on_to_the_end_of_its_comment() -> None:
+    terms = "License & terms of use: http://www.unicode.org/copyright.html"
+    apache = "Licensed under the Apache License, Version 2.0"
+
+    (notice,) = upstream_notices.notices_in(f"/* Copyright 2020 Someone\n * {terms}\n *\n * {apache}\n */\n", ".h")
+
+    assert notice.text == (terms, "", apache)
+    with pytest.raises(NoticeError, match="line 4: a licence whose text does not end"):
+        upstream_notices.notices_in(f"// Copyright 2020 Someone\n// {terms}\n//\n// {apache}\n", ".h")
+
+
 def test_a_file_of_another_kind_holds_no_notice() -> None:
     assert upstream_notices.notices_in("# Copyright 2020 The Chromium Authors\n", ".json5x") == ()
 
@@ -946,6 +971,24 @@ def test_a_style_sheet_s_comment_may_start_after_a_rule_or_another_comment() -> 
     assert upstream_notices.other_notices("/* a */" + BSD_FILE, ".css", OWN) == (BSD,)
     assert upstream_notices.other_notices("/**/a{}" + BSD_FILE, ".css", OWN) == (BSD,)
     assert upstream_notices.other_notices(sheet, ".css", OWN) == ()
+
+
+def test_a_style_sheet_s_comment_may_have_its_notice_in_one_line() -> None:
+    bsd = (
+        "Use of this source code is governed by a BSD-style license that can be found in the LICENSE file.",
+        "Licensed under the Apache License, Version 2.0",
+    )
+
+    for licence in bsd:
+        for holder in ("Copyright 2025 Example.", "Copyright 2025 The Chromium Authors"):
+            found = upstream_notices.other_notices(f"a{{}}/*! {holder} {licence} */b{{}}", ".css", OWN)
+            assert found == (Notice((holder,), (licence,)),)
+
+
+def test_an_empty_comment_ends_on_its_line() -> None:
+    for empty in ("/**/", "/*!*/", "/***/"):
+        assert upstream_notices.notices_in(f"{empty}\n{BSD_FILE}", ".css") == (BSD,)
+        assert upstream_notices.other_notices(f"{empty}\n{BSD_FILE}", ".cc", OWN) == (BSD,)
 
 
 def test_a_line_of_the_terms_of_use_alone_is_a_notice() -> None:

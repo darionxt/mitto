@@ -314,20 +314,26 @@ def _comment_lines(text: str, suffix: str) -> list[_CommentLine]:
             lines.extend(_CommentLine(number, part, block, enclosed=False) for part in _split_in_line(body))
         elif marker == "//" and line.startswith("/*"):
             block += 1
-            # A style sheet's minifier keeps a comment that starts with "/*!".
-            body = re.sub(r"^[*!]+ ?", "", line.removeprefix("/*"))
-            in_block = "*/" not in body
-            lines.append(_CommentLine(number, _unstarred(body.split("*/")[0]), block, enclosed=True))
-            if _code_after(body):
+            body, ended = _block_start(line)
+            in_block = not ended
+            lines.append(_CommentLine(number, body, block, enclosed=True))
+            if _code_after(line):
                 break
         else:
             break
     return lines
 
 
+def _block_start(line: str) -> tuple[str, bool]:
+    """Returns the text of the line that starts a block comment, and whether the comment ends on it. A style sheet's
+    minifier keeps a comment that starts with "/*!"."""
+    body, end, _ = line.removeprefix("/*").partition("*/")
+    return _unstarred(body.lstrip("*!").removeprefix(" ")), bool(end)
+
+
 def _code_after(line: str) -> bool:
-    """Says whether code follows the end of a block comment on a line."""
-    return "*/" in line and bool(line.split("*/", 1)[1].strip())
+    """Says whether code follows the end of a block comment on a line, which may start on it too."""
+    return bool(line.removeprefix("/*").partition("*/")[2].strip())
 
 
 def _xml_comment_lines(text: str) -> list[_CommentLine]:
@@ -379,8 +385,8 @@ def _found_in(
     a known licence, or where its block comment does if none does. Mozilla's licence block is a notice from its first
     line to its last. Another notice may follow, from a copyright line or a title above one. After ICU's notice at the
     top of a file, that may be one paragraph of copyright lines with no licence of their own, which are under ICU's too.
-    What comes after them, such as a description of the file, is not a notice, unless `anywhere` says to look on. `starts` says by its index
-    which line of `lines` starts a notice, if not every copyright line and licence block does.
+    What comes after them, such as a description of the file, is not a notice, unless `anywhere` says to look on.
+    `starts` says by its index which line of `lines` starts a notice, if not every copyright line and licence block does.
 
     Raises:
         NoticeError: If copyright lines are not followed by the text of a licence that ends as known licences end.
@@ -402,10 +408,14 @@ def _found_in(
         while last + 1 < len(lines) and lines[last + 1].block == block:
             last += 1
         stop = last + 1 if lines[index].enclosed else len(lines)
+        after_terms = len(found) == 1 and bool(_TERMS_OF_USE.fullmatch(found[0].notice.text[0]))
+        if after_terms:
+            # The licence after the copyright lines of a later comment is theirs.
+            stop = next((at for at in range(last + 1, stop) if _COPYRIGHT.match(lines[at].content)), stop)
         text_start = next((at for at in range(index, stop) if _LICENCE_START.match(lines[at].content)), None)
         if text_start is None:
             named = any(_LICENCE_WORDS.search(lines[at].content) for at in range(start, last + 1))
-            if named or len(found) != 1 or not _TERMS_OF_USE.fullmatch(found[0].notice.text[0]):
+            if named or not after_terms:
                 raise NoticeError(
                     f"line {lines[index].number + 1}: copyright lines without a licence that follows them"
                 )
@@ -474,8 +484,13 @@ def _text_end(lines: Sequence[_CommentLine], text_start: int, stop: int) -> int:
         raise NoticeError(f"line {lines[text_start].number + 1}: a licence whose text does not end as known ones do")
     while (paragraph := _next_paragraph(lines, end)) is not None and paragraph[1] < stop:
         first, last = paragraph
-        if _LICENCE_START.match(lines[first].content) and (later := _licence_end(lines, first, stop)) is not None:
-            end = later
+        if _LICENCE_START.match(lines[first].content):
+            later = _licence_end(lines, first, stop)
+            if later is None and any(_COPYRIGHT.match(lines[at].content) for at in range(first, stop)):
+                break
+            if later is None and not lines[first].enclosed:
+                raise NoticeError(f"line {lines[first].number + 1}: a licence whose text does not end as known ones do")
+            end = stop - 1 if later is None else later
         elif lines[first].block == lines[end].block and _BASED_ON.match(
             " ".join(line.content for line in lines[first : last + 1])
         ):
@@ -547,15 +562,19 @@ _OTHER_START = re.compile(r"^(?:Copyright\b|Portions (?:are )?Copyright\b|\([Cc]
 # A line that starts the text of a licence, which is a notice of its own where no copyright line is in its paragraph,
 # as a notice may only point at another project's files. A few of V8's files put their copyright line within the lines
 # of their licence, which is not such a notice.
-_LICENCE_ALONE = re.compile(
-    r"^(?:use of this source code is governed|redistribution and use|this (?:library|program|file) is free software|"
+_ALONE = (
+    r"(?:use of this source code is governed|redistribution and use|this (?:library|program|file) is free software|"
     r"permission is hereby granted|permission to use, copy|licensed under|the contents of this file are subject|"
-    r"this code is licensed|license & terms of use: https?://)",
-    re.IGNORECASE,
+    r"this code is licensed|license & terms of use: https?://)"
 )
+_LICENCE_ALONE = re.compile(rf"^{_ALONE}", re.IGNORECASE)
 
 # Where the text of Chromium's licence starts within a line of a comment, after a sentence.
 _LICENCE_WITHIN = re.compile(r"(?<=\.) +(?=Use of this source code is governed)")
+
+# Where the text of any of those licences starts within a line of a style sheet's comment, which may have the whole
+# notice in one line. Its first word is capitalised, as it starts a sentence.
+_LICENCE_WITHIN_SHEET = re.compile(rf"(?<=\S) +(?=(?-i:[A-Z]))(?={_ALONE})", re.IGNORECASE)
 
 
 # What holds no comment in a style sheet, a string or an unquoted URL, and a comment.
@@ -583,7 +602,8 @@ def _sheet_comments(text: str) -> list[list[_CommentLine]]:
         runs[-1].append(_CommentLine(first, "", -1, enclosed=False))
         for offset, raw in enumerate(match["comment"].split("\n")):
             body = re.sub(r"^\s*\*" if offset else "^[*!]+", "", raw).removeprefix(" ")
-            runs[-1].append(_CommentLine(first + offset, _unstarred(body), block, enclosed=True))
+            parts = _LICENCE_WITHIN_SHEET.split(_unstarred(body))
+            runs[-1].extend(_CommentLine(first + offset, part, block, enclosed=True) for part in parts)
     return [run for run in runs if run]
 
 
@@ -612,10 +632,10 @@ def _source_comments(text: str) -> list[list[_CommentLine]]:
             runs[-1].extend(_CommentLine(number, part, block, enclosed=False) for part in _LICENCE_WITHIN.split(body))
         elif line.startswith("/*"):
             block += 1
-            body = line.removeprefix("/*").lstrip("*").removeprefix(" ")
-            in_block = "*/" not in body
-            runs[-1].append(_CommentLine(number, _unstarred(body.split("*/")[0]), block, enclosed=True))
-            if _code_after(body):
+            body, ended = _block_start(line)
+            in_block = not ended
+            runs[-1].append(_CommentLine(number, body, block, enclosed=True))
+            if _code_after(line):
                 runs.append([])
         elif runs[-1]:
             runs.append([])
