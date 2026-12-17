@@ -40,7 +40,9 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_html_style_element.h"
 #include "mitto/dom/content_security_policy.h"
+#include "mitto/dom/css_style_sheet.h"
 #include "mitto/dom/event.h"
+#include "mitto/dom/media_list.h"
 #include "mitto/dom/media_query_list.h"
 #include "mitto/dom/qualified_name.h"
 #include "mitto/dom/window.h"
@@ -79,6 +81,16 @@ void HTMLStyleElement::Trace(cppgc::Visitor* visitor) const {
   HTMLElement::Trace(visitor);
 }
 
+bool HTMLStyleElement::Disabled() const {
+  return sheet_ && sheet_->Disabled();
+}
+
+void HTMLStyleElement::SetDisabled(bool disabled) {
+  if (sheet_) {
+    sheet_->SetDisabled(disabled);
+  }
+}
+
 void HTMLStyleElement::SetCreatedByParser() {
   created_by_parser_ = true;
   has_finished_parsing_children_ = false;
@@ -101,18 +113,25 @@ void HTMLStyleElement::FinishParsingChildren() {
 Node::InsertionNotificationRequest HTMLStyleElement::InsertedInto(
     Node& insertion_point) {
   HTMLElement::InsertedInto(insertion_point);
-  // StyleElement::ProcessStyleSheet(): one the parser makes waits for the
-  // end of its text.
-  if (IsConnected() && has_finished_parsing_children_) {
-    ProcessAndNotify();
+  if (IsConnected()) {
+    GetDocument().DidChangeStyleSheets(TreeRoot());
+    // StyleElement::ProcessStyleSheet(): one the parser makes waits for the
+    // end of its text.
+    if (has_finished_parsing_children_) {
+      ProcessAndNotify();
+    }
   }
   return InsertionNotificationRequest::kInsertionDone;
 }
 
 void HTMLStyleElement::RemovedFrom(Node& insertion_point) {
   HTMLElement::RemovedFrom(insertion_point);
-  if (insertion_point.IsConnected() && sheet_) {
-    ClearSheet();
+  if (insertion_point.IsConnected()) {
+    GetDocument().DidChangeStyleSheets(
+        IsInShadowTree() ? TreeRoot() : insertion_point.TreeRoot());
+    if (sheet_) {
+      ClearSheet();
+    }
   }
 }
 
@@ -132,7 +151,18 @@ void HTMLStyleElement::AttributeChanged(const QualifiedName& name,
   if (name.namespace_uri) {
     return;
   }
-  if (name.local_name == u"type") {
+  if (name.local_name == u"title") {
+    if (sheet_ && IsInDocumentTree()) {
+      sheet_->SetTitle(new_value ? *new_value : std::u16string());
+    }
+  } else if (name.local_name == u"media") {
+    // StyleElement::MediaAttributeChanged(), which fetches nothing.
+    if (sheet_ && IsConnected() &&
+        GetDocument().IsCurrentDocumentOfItsWindow()) {
+      sheet_->SetMediaQueries(
+          ParseMediaText(new_value ? *new_value : std::u16string()));
+    }
+  } else if (name.local_name == u"type") {
     // StyleElement::ChildrenChanged().
     if (has_finished_parsing_children_) {
       Process();
@@ -147,7 +177,6 @@ void HTMLStyleElement::AttributeChanged(const QualifiedName& name,
       pending_sheet_type_ = Document::PendingSheetType::kNonBlocking;
     }
   }
-  // A change of media changes which rules apply, and fetches nothing.
 }
 
 void HTMLStyleElement::ProcessAndNotify() {
@@ -228,30 +257,40 @@ HTMLStyleElement::ProcessingResult HTMLStyleElement::Process() {
   if (sheet_type != Document::PendingSheetType::kNonBlocking) {
     document.AddPendingBlockingSheet(*this, sheet_type);
   }
-  sheet_ = bindings::MakeGarbageCollected<StyleSheetContents>(
+  auto* const contents = bindings::MakeGarbageCollected<StyleSheetContents>(
       document, GURL(), GURL(), StyleSheetReferrer(), document.Encoding(), this,
       nullptr);
-  sheet_->SetRenderBlocking(render_blocking);
-  sheet_->ParseAuthorStyleSheet(text);
+  sheet_ = bindings::MakeGarbageCollected<CSSStyleSheet>(*contents, *this);
+  contents->SetRenderBlocking(render_blocking);
+  contents->ParseAuthorStyleSheet(text);
+  const std::u16string* const title = FindAttribute(u"title");
+  if (title && !title->empty() && !IsInShadowTree()) {
+    sheet_->SetTitle(*title);
+    document.SetPreferredStyleSheetSetNameIfNotSet(*title);
+  }
+  if (media) {
+    sheet_->SetMediaQueries(ParseMediaText(*media));
+  }
   loading_ = false;
-  sheet_->CheckLoaded();
+  contents->CheckLoaded();
   return ProcessingResult::kSuccessful;
 }
 
 void HTMLStyleElement::ClearSheet() {
-  if (sheet_->IsLoading()) {
+  if (sheet_->Contents().IsLoading()) {
     if (pending_sheet_type_ != Document::PendingSheetType::kNonBlocking &&
         pending_sheet_type_ != Document::PendingSheetType::kNone) {
       GetDocument().RemovePendingBlockingSheet(*this, pending_sheet_type_);
     }
     pending_sheet_type_ = Document::PendingSheetType::kNone;
   }
-  sheet_->ClearOwner();
+  CSSStyleSheet* const sheet = sheet_.Get();
   sheet_ = nullptr;
+  sheet->ClearOwnerNode();
 }
 
 bool HTMLStyleElement::IsLoading() const {
-  return loading_ || (sheet_ && sheet_->IsLoading());
+  return loading_ || (sheet_ && sheet_->Contents().IsLoading());
 }
 
 bool HTMLStyleElement::IsPotentiallyRenderBlocking() const {
@@ -267,17 +306,24 @@ bool HTMLStyleElement::IsPotentiallyRenderBlocking() const {
   return created_by_parser_;
 }
 
-void HTMLStyleElement::SheetLoaded(bool error) {
+bool HTMLStyleElement::SheetLoaded(bool error) {
   // StyleElement::SheetLoaded(), then the element's events.
   if (IsLoading()) {
-    return;
+    return false;
   }
   if (pending_sheet_type_ != Document::PendingSheetType::kNonBlocking &&
       pending_sheet_type_ != Document::PendingSheetType::kNone) {
     GetDocument().RemovePendingBlockingSheet(*this, pending_sheet_type_);
   }
   pending_sheet_type_ = Document::PendingSheetType::kNone;
+  GetDocument().DidChangeStyleSheets(TreeRoot());
   ScheduleEvent(/*loaded=*/!error);
+  return true;
+}
+
+void HTMLStyleElement::SetToPendingState() {
+  pending_sheet_type_ = Document::PendingSheetType::kBlocking;
+  GetDocument().AddPendingBlockingSheet(*this, pending_sheet_type_);
 }
 
 void HTMLStyleElement::ScheduleEvent(bool loaded) {

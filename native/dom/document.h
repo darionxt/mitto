@@ -149,6 +149,7 @@ class Range;
 class RenderBlockingResourceManager;
 class SVGSVGElement;
 class Selection;
+class StyleSheetList;
 class Text;
 class TransformSource;
 class TreeWalker;
@@ -433,6 +434,7 @@ class Document : public Node {
   HTMLCollection* Anchors();
   HTMLCollection* Applets();
   HTMLAllCollection* All();
+  StyleSheetList* StyleSheets();
   // A document that is not its window's current one, as one that a frame's
   // next document replaced or whose frame went, has no browsing context, so
   // its cookie reads empty and sets nothing, as in Chrome.
@@ -1257,6 +1259,24 @@ class Document : public Node {
     content_language_ = std::move(language);
   }
 
+  // Document::IsActive(): a window whose context still runs shows it.
+  bool IsCurrentDocumentOfItsWindow() const;
+
+  // StyleEngine::SetNeedsActiveStyleUpdate(): the style sheets of the tree of
+  // `tree_root`, the document or one of its shadow roots, are others, or one of
+  // them has other rules, media or titles, or is disabled or no longer is.
+  void DidChangeStyleSheets(Node& tree_root);
+  // A number that changes with each such change.
+  uint64_t StyleSheetsVersion() const { return style_sheets_version_; }
+  // The name of the preferred set of style sheets, whose titled sheets apply
+  // where those of other titles do not: the first that a sheet's title or the
+  // default-style meta gives, and "" before that.
+  // https://drafts.csswg.org/cssom/#preferred-css-style-sheet-set-name
+  const std::u16string& PreferredStyleSheetSetName() const {
+    return preferred_style_sheet_set_name_;
+  }
+  void SetPreferredStyleSheetSetNameIfNotSet(std::u16string_view name);
+
   // The live ranges and node iterators of the document, which the DOM tells
   // as its trees change, made when one is first attached.
   AttachedTraversals& Traversals();
@@ -1352,7 +1372,6 @@ class Document : public Node {
   friend class IgnoreOpensDuringUnloadCountIncrementer;
   friend class ThrowOnDynamicMarkupInsertionCountIncrementer;
 
-  bool IsCurrentDocumentOfItsWindow() const;
   void ThrowCookiesDenied(bindings::ExceptionState& exception_state) const;
   // The document-open steps, from an `entered_window` that may be null, and
   // what they do once the checks have passed, as Blink splits them.
@@ -1448,6 +1467,8 @@ class Document : public Node {
   bool opened_ = false;
   std::unique_ptr<HttpRefreshScheduler> http_refresh_scheduler_;
   std::optional<std::u16string> content_language_;
+  uint64_t style_sheets_version_ = 0;
+  std::u16string preferred_style_sheet_set_name_;
   base::TimeTicks unload_event_start_;
   base::TimeTicks unload_event_end_;
   // The Page program's, which outlives every document.
@@ -1470,6 +1491,7 @@ class Document : public Node {
   cppgc::Member<HTMLCollection> anchors_;
   cppgc::Member<HTMLCollection> applets_;
   cppgc::Member<HTMLAllCollection> all_;
+  cppgc::Member<StyleSheetList> style_sheets_;
   cppgc::Member<IdTargetObserverRegistry> id_target_observer_registry_;
   cppgc::Member<PermissionsPolicy> feature_policy_;
   std::unique_ptr<PermissionsPolicyState> permissions_policy_state_;

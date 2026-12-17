@@ -32,11 +32,14 @@
 #ifndef MITTO_DOM_STYLE_SHEET_CONTENTS_H_
 #define MITTO_DOM_STYLE_SHEET_CONTENTS_H_
 
+#include <stddef.h>
+
 #include <memory>
 #include <string>
 #include <string_view>
 
 #include "base/memory/scoped_refptr.h"
+#include "mitto/css/css_parser_context.h"
 #include "mitto/css/style_rule.h"
 #include "mitto/css/style_sheet_rules.h"
 #include "mitto/dom/fetcher.h"
@@ -56,8 +59,12 @@ class StyleSheetImport;
 class StyleSheetOwner : public cppgc::GarbageCollectedMixin {
  public:
   // Node::NotifyLoadedSheetAndAllCriticalSubresources(): the sheet and its
-  // imports have all loaded, `error` if an import of the sheet failed.
-  virtual void SheetLoaded(bool error) = 0;
+  // imports have all loaded, `error` if an import of the sheet failed. Returns
+  // false if the owner still makes the sheet, and hears of it again.
+  virtual bool SheetLoaded(bool error) = 0;
+  // Node::SetToPendingState(): an import that a script inserted loads, in a
+  // sheet that had loaded, and SheetLoaded() comes again.
+  virtual void SetToPendingState() = 0;
 };
 
 // CSSParserContext's referrer, which the sheet's imports go with.
@@ -96,10 +103,26 @@ class StyleSheetContents final
   const GURL& OriginalUrl() const { return original_url_; }
   StyleSheetContents* ParentStyleSheet() const;
   Document* GetDocument() const { return document_.Get(); }
+  // SingleOwnerDocument(): the document of the top-level sheet's owner, or null
+  // once that has let go of it, from when no import of it is fetched.
+  Document* OwnerDocument() const;
   const StyleSheetReferrer& Referrer() const { return referrer_; }
   const std::string& Charset() const { return charset_; }
-  // Null until its text is parsed, and for a sheet whose document has gone.
-  const StyleSheetRules* Rules() const { return rules_.get(); }
+  // None until its text is parsed.
+  const StyleSheetRules& Rules() const { return *rules_; }
+  // What its text was parsed in, and text for another rule of it is.
+  const scoped_refptr<const CssParserContext>& ParserContext() const {
+    return parser_context_;
+  }
+  // The fetch of the import at `index` of Rules().import_rules.
+  StyleSheetImport& ImportAt(size_t index) const { return *imports_[index]; }
+
+  // What the CSSOM changes, as native/css/style_sheet_changes.h has it. An
+  // import that comes is fetched, and one that goes is none of this sheet's.
+  bool InsertRule(size_t index, scoped_refptr<const StyleRuleBase> rule);
+  bool DeleteRule(size_t index);
+  void ReplaceRule(const StyleRuleBase& old_rule,
+                   scoped_refptr<const StyleRuleBase> new_rule);
 
   // ParseAuthorStyleSheet(): reads the sheet's text and fetches its imports.
   void ParseAuthorStyleSheet(std::u16string_view text);
@@ -107,6 +130,14 @@ class StyleSheetContents final
   bool IsLoading() const;
   // CheckLoaded(): tells its parent, or its owner, once nothing loads.
   void CheckLoaded();
+  // StyleSheetContents::SetReferencedFromResource(): the resource that it came
+  // from keeps it for the next link that loads the same, as it has no imports
+  // and did not fail. Blink's CSSStyleSheet changes a copy of such a sheet, and
+  // tells the owner nothing of the imports that come to the copy.
+  void SetReferencedFromResource() { is_referenced_from_resource_ = true; }
+  // An import of it loads: its owner hears of that if it took the sheet for
+  // one that had loaded, as StyleRuleImport::RequestStyleSheet() tells it.
+  void ImportStartedLoading();
   // NotifyLoadedSheet(): an import of it failed, which its owner hears of.
   void SetLoadErrorOccurred() { did_load_error_occur_ = true; }
   // Lets go of its owner, which hears of nothing more.
@@ -130,8 +161,14 @@ class StyleSheetContents final
   const std::string charset_;
   cppgc::WeakMember<StyleSheetOwner> owner_;
   cppgc::WeakMember<StyleSheetImport> owner_rule_;
-  std::unique_ptr<const StyleSheetRules> rules_;
+  scoped_refptr<const CssParserContext> parser_context_;
+  // Never null.
+  std::unique_ptr<StyleSheetRules> rules_;
+  // One for each of `rules_->import_rules`.
   HeapVector<StyleSheetImport> imports_;
+  // Whether its owner has heard that it has loaded.
+  bool load_completed_ = false;
+  bool is_referenced_from_resource_ = false;
   bool did_load_error_occur_ = false;
   bool render_blocking_ = false;
   bool origin_clean_ = true;
@@ -149,6 +186,9 @@ class StyleSheetImport final : public cppgc::GarbageCollected<StyleSheetImport>,
   void Trace(cppgc::Visitor* visitor) const override;
 
   StyleSheetContents* ParentStyleSheet() const { return parent_.Get(); }
+  void ClearParentStyleSheet() { parent_ = nullptr; }
+  // The sheet that came, or null. One that failed to load is empty.
+  StyleSheetContents* StyleSheet() const { return style_sheet_.Get(); }
   // RequestStyleSheet().
   void RequestStyleSheet();
   bool IsLoading() const;
@@ -160,8 +200,8 @@ class StyleSheetImport final : public cppgc::GarbageCollected<StyleSheetImport>,
   // ResourceForBlockedRequest(): a request that the fetcher cannot start, of
   // a document of no window or of a URL that does not resolve, fails at once,
   // as a style sheet that Blink blocks tells its client, its type taking a
-  // synchronous cache hit.
-  void FailBlockedRequest();
+  // synchronous cache hit. The sheet that comes of it is empty.
+  void FailBlockedRequest(const GURL& url);
 
   cppgc::WeakMember<StyleSheetContents> parent_;
   const scoped_refptr<const StyleRuleImport> rule_;

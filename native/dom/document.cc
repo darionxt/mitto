@@ -145,6 +145,7 @@
 #include "mitto/dom/script_forbidden_scope.h"
 #include "mitto/dom/selection.h"
 #include "mitto/dom/shadow_root.h"
+#include "mitto/dom/style_sheet_list.h"
 #include "mitto/dom/svg_element.h"
 #include "mitto/dom/svg_element_factory.h"
 #include "mitto/dom/svg_elements.h"
@@ -373,6 +374,7 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(anchors_);
   visitor->Trace(applets_);
   visitor->Trace(all_);
+  visitor->Trace(style_sheets_);
   visitor->Trace(feature_policy_);
   visitor->Trace(content_security_policy_);
   visitor->Trace(script_runner_);
@@ -1874,6 +1876,24 @@ void RevealAutoExpandableAncestors(Node& target) {
 }
 
 }  // namespace
+
+StyleSheetList* Document::StyleSheets() {
+  if (!style_sheets_) {
+    style_sheets_ = bindings::MakeGarbageCollected<StyleSheetList>(*this);
+  }
+  return style_sheets_.Get();
+}
+
+void Document::DidChangeStyleSheets(Node& tree_root) {
+  ++style_sheets_version_;
+}
+
+void Document::SetPreferredStyleSheetSetNameIfNotSet(std::u16string_view name) {
+  if (preferred_style_sheet_set_name_.empty() && !name.empty()) {
+    preferred_style_sheet_set_name_ = name;
+    DidChangeStyleSheets(*this);
+  }
+}
 
 void Document::ProcessUrlFragment(const GURL& url) {
   // With no fragment there is nothing to indicate, but a target that a

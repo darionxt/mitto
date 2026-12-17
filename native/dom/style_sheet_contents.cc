@@ -22,6 +22,7 @@
 #include "mitto/dom/style_sheet_contents.h"
 
 #include <memory>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -35,6 +36,7 @@
 #include "mitto/css/css_parser_mode.h"
 #include "mitto/css/css_url_data.h"
 #include "mitto/css/css_value_id.h"
+#include "mitto/css/style_sheet_changes.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/fetcher.h"
 #include "mitto/dom/html_parser_idioms.h"
@@ -147,7 +149,8 @@ StyleSheetContents::StyleSheetContents(Document& document,
       referrer_(std::move(referrer)),
       charset_(std::move(charset)),
       owner_(owner),
-      owner_rule_(owner_rule) {}
+      owner_rule_(owner_rule),
+      rules_(std::make_unique<StyleSheetRules>()) {}
 
 StyleSheetContents::~StyleSheetContents() = default;
 
@@ -161,6 +164,14 @@ void StyleSheetContents::Trace(cppgc::Visitor* visitor) const {
 StyleSheetContents* StyleSheetContents::ParentStyleSheet() const {
   const StyleSheetImport* const rule = owner_rule_.Get();
   return rule ? rule->ParentStyleSheet() : nullptr;
+}
+
+Document* StyleSheetContents::OwnerDocument() const {
+  const StyleSheetContents* root = this;
+  while (const StyleSheetContents* const parent = root->ParentStyleSheet()) {
+    root = parent;
+  }
+  return root->owner_ ? document_.Get() : nullptr;
 }
 
 void StyleSheetContents::ParseAuthorStyleSheet(std::u16string_view text) {
@@ -179,8 +190,8 @@ void StyleSheetContents::ParseAuthorStyleSheet(std::u16string_view text) {
   options.origin_clean = origin_clean_;
   options.is_html_document = document->IsHTMLDocument();
   options.is_secure_context = window && window->IsSecureContext();
-  rules_ = ParseStyleSheet(
-      text, base::MakeRefCounted<CssParserContext>(std::move(options)));
+  parser_context_ = base::MakeRefCounted<CssParserContext>(std::move(options));
+  rules_ = ParseStyleSheet(text, parser_context_);
   for (const scoped_refptr<const StyleRuleImport>& rule :
        rules_->import_rules) {
     imports_.push_back(
@@ -191,6 +202,34 @@ void StyleSheetContents::ParseAuthorStyleSheet(std::u16string_view text) {
   for (StyleSheetImport* import : imports_.ToVector()) {
     import->RequestStyleSheet();
   }
+}
+
+bool StyleSheetContents::InsertRule(size_t index,
+                                    scoped_refptr<const StyleRuleBase> rule) {
+  if (!mitto::InsertRule(*rules_, index, std::move(rule))) {
+    return false;
+  }
+  if (const std::optional<size_t> position = ImportIndexAt(*rules_, index)) {
+    auto* const import = bindings::MakeGarbageCollected<StyleSheetImport>(
+        *this, rules_->import_rules[*position]);
+    imports_.insert(*position, import);
+    import->RequestStyleSheet();
+  }
+  return true;
+}
+
+bool StyleSheetContents::DeleteRule(size_t index) {
+  if (const std::optional<size_t> position = ImportIndexAt(*rules_, index)) {
+    imports_[*position]->ClearParentStyleSheet();
+    imports_.erase(*position);
+  }
+  return mitto::DeleteRule(*rules_, index);
+}
+
+void StyleSheetContents::ReplaceRule(
+    const StyleRuleBase& old_rule,
+    scoped_refptr<const StyleRuleBase> new_rule) {
+  mitto::ReplaceRule(*rules_, old_rule, std::move(new_rule));
 }
 
 bool StyleSheetContents::IsLoading() const {
@@ -210,8 +249,17 @@ void StyleSheetContents::CheckLoaded() {
     parent->CheckLoaded();
     return;
   }
-  if (StyleSheetOwner* const owner = owner_.Get()) {
-    owner->SheetLoaded(did_load_error_occur_);
+  StyleSheetOwner* const owner = owner_.Get();
+  if (owner && !load_completed_) {
+    load_completed_ = owner->SheetLoaded(did_load_error_occur_);
+  }
+}
+
+void StyleSheetContents::ImportStartedLoading() {
+  StyleSheetOwner* const owner = owner_.Get();
+  if (owner && load_completed_ && !is_referenced_from_resource_) {
+    load_completed_ = false;
+    owner->SetToPendingState();
   }
 }
 
@@ -233,7 +281,7 @@ bool StyleSheetImport::IsLoading() const {
 
 void StyleSheetImport::RequestStyleSheet() {
   StyleSheetContents* const parent = parent_.Get();
-  Document* const document = parent ? parent->GetDocument() : nullptr;
+  Document* const document = parent ? parent->OwnerDocument() : nullptr;
   if (!document) {
     return;
   }
@@ -258,7 +306,7 @@ void StyleSheetImport::RequestStyleSheet() {
         }
       }
     }
-    FailBlockedRequest();
+    FailBlockedRequest(url);
     return;
   }
   // A sheet that imports itself, or one above it, imports nothing. An inline
@@ -299,17 +347,26 @@ void StyleSheetImport::RequestStyleSheet() {
   Resource* const resource = document->Fetcher().RequestResource(params);
   if (!resource) {
     // A document of no window, whose null fetch context Blink gives it.
-    FailBlockedRequest();
+    FailBlockedRequest(url);
     return;
   }
   resource_ = resource;
   loading_ = true;
   resource->AddClient(this);
+  if (loading_) {
+    parent->ImportStartedLoading();
+  }
 }
 
-void StyleSheetImport::FailBlockedRequest() {
-  // StyleSheetContents::NotifyLoadedSheet() of a resource with an error.
+void StyleSheetImport::FailBlockedRequest(const GURL& url) {
   if (StyleSheetContents* const parent = parent_.Get()) {
+    if (Document* const document = parent->GetDocument()) {
+      style_sheet_ = bindings::MakeGarbageCollected<StyleSheetContents>(
+          *document, GURL(), url, StyleSheetReferrer(), parent->Charset(),
+          /*owner=*/nullptr, this);
+      style_sheet_->ParseAuthorStyleSheet(std::u16string_view());
+    }
+    // StyleSheetContents::NotifyLoadedSheet() of a resource with an error.
     parent->SetLoadErrorOccurred();
     parent->CheckLoaded();
   }
@@ -342,10 +399,10 @@ void StyleSheetImport::NotifyFinished(Resource& resource) {
       }
     }
   }
-  if (document && !resource.ErrorOccurred() && !integrity_failed) {
+  if (document && !integrity_failed) {
     // The imported sheet's imports resolve against its response's URL and go
     // with it as referrer, under the policy that its response names. A sheet
-    // of the wrong type is empty.
+    // that failed to load, or of the wrong type, is empty.
     const GURL response_url(resource.Response().url);
     StyleSheetReferrer referrer;
     referrer.referrer = response_url.spec();
