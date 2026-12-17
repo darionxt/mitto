@@ -50,15 +50,9 @@
 #include "mitto/style/length_functions.h"
 
 #include "base/notreached.h"
-#include "base/numerics/safe_conversions.h"
 #include "mitto/css/css_value_clamping.h"
 
 namespace mitto {
-
-float TruncateToLayoutUnit(float pixels) {
-  constexpr float kDenominator = 64;
-  return base::saturated_cast<int>(pixels * kDenominator) / kDenominator;
-}
 
 float FloatValueForLength(const Length& length,
                           float maximum_value,
@@ -84,6 +78,41 @@ float FloatValueForLength(const Length& length,
       NOTREACHED();
   }
   NOTREACHED();
+}
+
+LayoutUnit MinimumValueForLength(const Length& length,
+                                 LayoutUnit maximum_value,
+                                 const EvaluationInput& input) {
+  switch (length.GetType()) {
+    case Length::kFixed:
+      return LayoutUnit(length.Pixels());
+    case Length::kPercent:
+      return LayoutUnit(maximum_value * length.Percent() / 100.0f);
+    case Length::kCalculated:
+      return LayoutUnit(length.NonNanCalculatedValue(maximum_value, input));
+    case Length::kStretch:
+    case Length::kAuto:
+      return LayoutUnit();
+    case Length::kMinContent:
+    case Length::kMaxContent:
+    case Length::kMinIntrinsic:
+    case Length::kFitContent:
+    case Length::kContent:
+    case Length::kFlex:
+    case Length::kNone:
+    case Length::kOverlapJoin:
+      NOTREACHED();
+  }
+  NOTREACHED();
+}
+
+LayoutUnit ValueForLength(const Length& length,
+                          LayoutUnit maximum_value,
+                          const EvaluationInput& input) {
+  if (length.IsAuto() || length.IsStretch()) {
+    return maximum_value;
+  }
+  return MinimumValueForLength(length, maximum_value, input);
 }
 
 gfx::SizeF SizeForLengthSize(const LengthSize& length_size,
