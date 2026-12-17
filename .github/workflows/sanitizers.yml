@@ -345,6 +345,7 @@ jobs:
       - name: Check the fonts against Chrome's
         if: env.TESTS == 'page'
         run: |
+          "$RUNNER_TEMP/native-core/fonts_test" native/test/fonts/windows_10.json
           "$RUNNER_TEMP/native-core/fonts_test" native/test/fonts/windows_11.json
         env:
           ASAN_OPTIONS: detect_leaks=1:external_symbolizer_path=${{ runner.temp }}/native-core/llvm-symbolizer

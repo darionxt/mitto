@@ -149,13 +149,10 @@ def _variable_font(style: str, *, has_advances: bool) -> TTFont:
 
 
 def _face(numbers: Mapping[str, Any], name: str) -> dict[str, Any]:
-    """A face's numbers as the data has them. `face` takes only a family that the Machine claims, so it gets one."""
+    """A face's numbers as the data has them, under the family name `name`."""
     postscript = name.replace(" ", "")
-    claimed = {"1": [[1033, _LAST_FAMILY]], "2": [[1033, "Regular"]], "4": [[1033, name]], "6": [[1033, postscript]]}
-    out = face({**numbers, "names": claimed}, {})
-    if "names" in out:
-        out["names"] |= {"family": name}
-    return out
+    names = {"1": [[1033, name]], "2": [[1033, "Regular"]], "4": [[1033, name]], "6": [[1033, postscript]]}
+    return face({**numbers, "names": names}, {}, {name})
 
 
 def write_sample(out: Path) -> None:
