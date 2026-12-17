@@ -217,6 +217,8 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   uint64_t version_ = 0;
   // Whether some `content` had a quote at the last update.
   bool has_quotes_ = false;
+  // Whether some box has been sticky.
+  bool has_sticky_boxes_ = false;
 };
 
 }  // namespace mitto

@@ -168,6 +168,8 @@ class ComputedStyleGetters : public ComputedStyleBase {
   EOverflow OverflowBlockDirection() const {
     return IsHorizontalWritingMode() ? OverflowY() : OverflowX();
   }
+  bool IsOverflowValueScrollableX() const { return IsScrollable(OverflowX()); }
+  bool IsOverflowValueScrollableY() const { return IsScrollable(OverflowY()); }
   bool IsOverflowValueScrollableInline() const {
     return IsScrollable(OverflowInlineDirection());
   }

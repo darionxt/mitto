@@ -49,8 +49,13 @@ LayoutBoxModelObject::LayoutBoxModelObject(Node* node) : LayoutObject(node) {
 
 void LayoutBoxModelObject::StyleDidChange(const ComputedStyle* old_style,
                                           const ComputedStyle& new_style) {
+  const bool could_contain_fixed = CanContainFixedPositionObjects();
+  const bool could_contain_absolute = CanContainAbsolutePositionObjects();
   LayoutObject::StyleDidChange(old_style, new_style);
   UpdateFromStyle();
+  if (old_style && Parent()) {
+    UpdatePositionedObjects(could_contain_fixed, could_contain_absolute);
+  }
 
   // The place that a positioned box would have had in the flow depends on
   // whether it would have been inline there.
@@ -59,6 +64,30 @@ void LayoutBoxModelObject::StyleDidChange(const ComputedStyle* old_style,
       new_style.IsOriginalDisplayInlineType() !=
           old_style->IsOriginalDisplayInlineType()) {
     Parent()->SetNeedsLayout();
+  }
+}
+
+void LayoutBoxModelObject::UpdatePositionedObjects(
+    bool could_contain_fixed,
+    bool could_contain_absolute) {
+  const bool can_contain_fixed = CanContainFixedPositionObjects();
+  const bool can_contain_absolute = CanContainAbsolutePositionObjects();
+  LayoutBox* const container = InclusiveContainingBlock();
+  if ((could_contain_fixed && !can_contain_fixed) ||
+      (could_contain_absolute && !can_contain_absolute)) {
+    container->RemovePositionedObjects(/*stay_within=*/nullptr);
+  }
+  if (!could_contain_absolute && can_contain_absolute) {
+    if (LayoutBox* const containing_block =
+            container->ContainingBlockForAbsolutePosition()) {
+      containing_block->RemovePositionedObjects(this);
+    }
+  }
+  if (!could_contain_fixed && can_contain_fixed) {
+    if (LayoutBox* const containing_block =
+            container->ContainingBlockForFixedPosition()) {
+      containing_block->RemovePositionedObjects(this);
+    }
   }
 }
 

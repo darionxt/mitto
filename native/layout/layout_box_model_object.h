@@ -77,6 +77,12 @@ class LayoutBoxModelObject : public LayoutObject {
   // An anonymous box as `box_to_split`, which holds what follows the split.
   virtual LayoutBox* CreateAnonymousBoxToSplit(
       const LayoutBox* box_to_split) const;
+
+ private:
+  // Marks the positioned boxes inside that another box holds now, after a
+  // change of the style, with what this one could hold before.
+  void UpdatePositionedObjects(bool could_contain_fixed,
+                               bool could_contain_absolute);
 };
 
 template <>

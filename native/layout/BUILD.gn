@@ -50,6 +50,7 @@ source_set("geometry") {
 # heap.
 executable("layout_test") {
   sources = [
+    "//mitto/test/layout/absolute_utils_test.cc",
     "//mitto/test/layout/anonymous_boxes_test.cc",
     "//mitto/test/layout/block_child_iterator_test.cc",
     "//mitto/test/layout/block_layout_algorithm_test.cc",
@@ -67,11 +68,13 @@ executable("layout_test") {
     "//mitto/test/layout/layout_unit_test.cc",
     "//mitto/test/layout/length_utils_test.cc",
     "//mitto/test/layout/min_max_sizes_test.cc",
+    "//mitto/test/layout/out_of_flow_layout_part_test.cc",
     "//mitto/test/layout/rect_test.cc",
     "//mitto/test/layout/relative_utils_test.cc",
     "//mitto/test/layout/scrollable_overflow_calculator_test.cc",
     "//mitto/test/layout/scrollbars_test.cc",
     "//mitto/test/layout/simplified_layout_algorithm_test.cc",
+    "//mitto/test/layout/sticky_position_test.cc",
     "//mitto/test/layout/writing_mode_converter_test.cc",
     "//mitto/test/unit_test.h",
     "//mitto/test/unit_test_main.cc",

@@ -46,12 +46,15 @@
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/casting.h"
+#include "mitto/layout/geometry/axis.h"
 #include "mitto/layout/geometry/box_strut.h"
 #include "mitto/layout/geometry/physical_rect.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_object.h"
+#include "mitto/layout/layout_result.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/physical_box_fragment.h"
+#include "mitto/layout/sticky_position.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/length.h"
@@ -184,6 +187,38 @@ const Length* PhysicalLength(const ComputedStyle& style,
   }
 }
 
+// The inset that the offset `property` says.
+LayoutUnit SideOf(const PhysicalBoxStrut& insets, CssPropertyId property) {
+  switch (property) {
+    case CssPropertyId::kTop:
+      return insets.top;
+    case CssPropertyId::kRight:
+      return insets.right;
+    case CssPropertyId::kBottom:
+      return insets.bottom;
+    case CssPropertyId::kLeft:
+      return insets.left;
+    default:
+      NOTREACHED();
+  }
+}
+
+std::optional<LayoutUnit> InsetOf(const StickyPosition& position,
+                                  CssPropertyId property) {
+  switch (property) {
+    case CssPropertyId::kTop:
+      return position.AxisData(PhysicalAxis::kVertical).min_inset;
+    case CssPropertyId::kRight:
+      return position.AxisData(PhysicalAxis::kHorizontal).max_inset;
+    case CssPropertyId::kBottom:
+      return position.AxisData(PhysicalAxis::kVertical).max_inset;
+    case CssPropertyId::kLeft:
+      return position.AxisData(PhysicalAxis::kHorizontal).min_inset;
+    default:
+      NOTREACHED();
+  }
+}
+
 // A fixed length is the same as computed and as used.
 std::optional<float> UnlessFixed(const Length& length, LayoutUnit used) {
   if (length.IsFixed()) {
@@ -248,7 +283,8 @@ bool BoxUsedLengths::IsKnownGap(CssPropertyId property_id) const {
     return true;
   }
   if (IsPositionOffset(property_id)) {
-    return !layout_object_.IsRelPositioned();
+    // An inline box has a place only in lines.
+    return layout_object_.IsStickyPositioned() && !box;
   }
   return property_id != CssPropertyId::kWidth &&
          property_id != CssPropertyId::kHeight &&
@@ -301,11 +337,31 @@ std::optional<float> BoxUsedLengths::LengthOf(CssPropertyId longhand) const {
 
 std::optional<float> BoxUsedLengths::PositionOffset(
     CssPropertyId property) const {
+  const ComputedStyle& style = layout_object_.Style();
+  const Length* const offset = PhysicalLength(style, property);
+  if (layout_object_.IsOutOfFlowPositioned()) {
+    const auto& box = To<LayoutBox>(layout_object_);
+    if (!box.PhysicalFragmentCount()) {
+      return std::nullopt;
+    }
+    const PhysicalBoxStrut insets =
+        box.GetLayoutResult(0)
+            ->OutOfFlowInsetsForGetComputedStyle()
+            .ConvertToPhysical(
+                box.ContainingBlock()->Style().GetWritingDirection());
+    return UnlessFixed(*offset, SideOf(insets, property));
+  }
+  if (layout_object_.IsStickyPositioned()) {
+    const auto* const box = DynamicTo<LayoutBox>(layout_object_);
+    const StickyPosition* const position =
+        box ? box->GetStickyPosition() : nullptr;
+    const std::optional<LayoutUnit> inset =
+        position ? InsetOf(*position, property) : std::nullopt;
+    return inset ? UnlessFixed(*offset, *inset) : std::nullopt;
+  }
   if (!layout_object_.IsRelPositioned()) {
     return std::nullopt;
   }
-  const ComputedStyle& style = layout_object_.Style();
-  const Length* const offset = PhysicalLength(style, property);
   const Length* opposite = nullptr;
   bool is_horizontal = false;
   switch (property) {

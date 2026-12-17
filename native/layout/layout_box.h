@@ -74,6 +74,7 @@ class ConstraintSpace;
 class LayoutResult;
 class MeasureCache;
 class PhysicalBoxFragment;
+class StickyPosition;
 enum class LayoutCacheStatus;
 struct FragmentGeometry;
 
@@ -153,6 +154,14 @@ class LayoutBox : public LayoutBoxModelObject {
     static_position_ = static_position;
   }
 
+  // Where a sticky box is kept, or null for one that `position: sticky` does
+  // not hold anywhere. UpdateStickyPosition() finds it after a layout, when
+  // the containers of the box have theirs.
+  const StickyPosition* GetStickyPosition() const {
+    return sticky_position_.get();
+  }
+  void UpdateStickyPosition();
+
   PhysicalBoxStrut BorderOutsets() const;
   // The padding box, less the scrollbars, as the last layout left it.
   PhysicalRect PhysicalPaddingBoxRect() const;
@@ -162,6 +171,11 @@ class LayoutBox : public LayoutBoxModelObject {
     return scrollable_overflow_ ? *scrollable_overflow_
                                 : PhysicalPaddingBoxRect();
   }
+
+  // Marks the positioned boxes that the last layout placed in this one, or of
+  // those only the ones inside `stay_within`, for one that places them
+  // elsewhere.
+  void RemovePositionedObjects(const LayoutObject* stay_within);
 
   // The scrollbars.
 
@@ -266,6 +280,7 @@ class LayoutBox : public LayoutBoxModelObject {
 
   PhysicalOffset location_;
   LogicalStaticPosition static_position_;
+  std::unique_ptr<StickyPosition> sticky_position_;
   mutable PhysicalSize size_;
   mutable bool has_valid_size_ = false;
 

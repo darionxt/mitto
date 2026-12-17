@@ -54,6 +54,9 @@ class BoxTreeForTest {
   // Gives a box a new style for its old one.
   static void SetStyle(LayoutBox* box, std::string_view declarations);
 
+  // Lays out the view, which is a viewport of 800px by 600px.
+  void LayOutView();
+
   LayoutObject* Text(const std::u16string& data = u"text");
   LayoutObject* AddText(LayoutObject* parent,
                         const std::u16string& data = u"text");

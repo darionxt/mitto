@@ -120,8 +120,10 @@
 #include "mitto/dom/window.h"
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/block_node.h"
+#include "mitto/layout/casting.h"
 #include "mitto/layout/constraint_space_builder.h"
 #include "mitto/layout/geometry/logical_size.h"
+#include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_quote.h"
 #include "mitto/layout/layout_view.h"
@@ -293,6 +295,17 @@ void BoxTree::Layout(const PhysicalSize& size) {
   builder.SetIsFixedInlineSize(true);
   builder.SetIsFixedBlockSize(true);
   BlockNode(view_).Layout(builder.ToConstraintSpace());
+
+  // LocalFrameView::ExecutePendingStickyUpdates(). A container comes before
+  // what is in it.
+  if (has_sticky_boxes_) {
+    for (LayoutObject* object = view_; object;
+         object = object->NextInPreOrder()) {
+      if (auto* const box = DynamicTo<LayoutBox>(object)) {
+        box->UpdateStickyPosition();
+      }
+    }
+  }
 }
 
 void BoxTree::Detach() {
@@ -350,6 +363,8 @@ bool BoxTree::UpdateOwnStyle(Element& element, const ComputedStyle& style) {
       element.BoxState().needs_reattach ||
       NeedsReattachLayoutTree(element, old_style.get(), style);
   element.SetBoxStyle(base::WrapRefCounted(&style));
+  has_sticky_boxes_ =
+      has_sticky_boxes_ || style.GetPosition() == EPosition::kSticky;
   if (reattach) {
     SetNeedsReattachLayoutTree(element);
   } else if (element.GetLayoutObject()) {

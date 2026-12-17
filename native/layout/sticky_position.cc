@@ -1,0 +1,239 @@
+// Copyright 2016 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+//           (C) 2005 Allan Sandfeld Jensen (kde@carewolf.com)
+//           (C) 2005, 2006 Samuel Weinig (sam.weinig@gmail.com)
+// Copyright (C) 2005, 2006, 2007, 2008, 2009 Apple Inc. All rights reserved.
+// Copyright (C) 2010 Google Inc. All rights reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+
+#include "mitto/layout/sticky_position.h"
+
+#include <algorithm>
+
+#include "base/check.h"
+#include "mitto/geometry/physical_size.h"
+#include "mitto/layout/casting.h"
+#include "mitto/layout/geometry/box_strut.h"
+#include "mitto/layout/geometry/physical_rect.h"
+#include "mitto/layout/layout_box.h"
+#include "mitto/layout/physical_box_fragment.h"
+#include "mitto/style/computed_style.h"
+#include "mitto/style/length.h"
+#include "mitto/style/length_functions.h"
+#include "mitto/style/writing_direction_mode.h"
+
+namespace mitto {
+
+namespace {
+
+// BoxEdge.
+struct Range {
+  LayoutUnit End() const { return offset + size; }
+
+  LayoutUnit offset;
+  LayoutUnit size;
+};
+
+Range RangeOf(const PhysicalRect& rect, PhysicalAxis axis) {
+  return axis == PhysicalAxis::kHorizontal ? Range{rect.X(), rect.Width()}
+                                           : Range{rect.Y(), rect.Height()};
+}
+
+// PaintLayerScrollableArea::ScrollableAxes().
+bool ScrollsAlong(const LayoutBox& box, PhysicalAxis axis) {
+  if (!box.IsScrollContainer()) {
+    return false;
+  }
+  // The LayoutView (viewport) always scrolls both axes.
+  if (box.IsLayoutView()) {
+    return true;
+  }
+  const ComputedStyle& style = box.Style();
+  return axis == PhysicalAxis::kHorizontal ? style.IsOverflowValueScrollableX()
+                                           : style.IsOverflowValueScrollableY();
+}
+
+// Null where none is, as `overflow: clip` on the root element makes it.
+const LayoutBox* ScrollContainerOf(const LayoutBox& box, PhysicalAxis axis) {
+  const LayoutBox* container = box.ContainingBlock();
+  while (container && !ScrollsAlong(*container, axis)) {
+    container = container->ContainingBlock();
+  }
+  return container;
+}
+
+// LayoutBoxModelObject::StickyContainer(), without the anonymous ones.
+const LayoutBox& StickyContainerOf(const LayoutBox& box) {
+  const LayoutBox* container = box.ContainingBlock();
+  while (container->IsAnonymous()) {
+    container = container->ContainingBlock();
+  }
+  return *container;
+}
+
+// LayoutObject::LocalToAncestorRect(), without transforms, scroll offsets and
+// sticky offsets.
+PhysicalOffset OffsetIn(const LayoutBox& ancestor, const LayoutBox& box) {
+  PhysicalOffset offset;
+  for (const LayoutBox* current = &box; current && current != &ancestor;
+       current = current->LocationContainer()) {
+    offset += current->PhysicalLocation();
+  }
+  return offset;
+}
+
+PhysicalBoxStrut PaddingOutsets(const LayoutBox& box) {
+  return box.PhysicalFragmentCount() ? box.GetPhysicalFragment(0)->Padding()
+                                     : PhysicalBoxStrut();
+}
+
+// The area in `scroll_container` that `box` may move in, whose containing
+// block is `sticky_container`.
+PhysicalRect ContainingBlockRect(const LayoutBox& box,
+                                 const LayoutBox& sticky_container,
+                                 const LayoutBox& scroll_container) {
+  const PhysicalBoxStrut padding = PaddingOutsets(sticky_container);
+  PhysicalRect rect;
+  if (&sticky_container == &scroll_container) {
+    rect = sticky_container.ScrollableOverflowRect();
+  } else {
+    rect = sticky_container.PhysicalPaddingBoxRect();
+    rect.Move(OffsetIn(scroll_container, sticky_container));
+  }
+  // This is removing the padding of the containing block's overflow rect to
+  // get the flow box rectangle and removing the margin of the sticky element
+  // to ensure that space between the sticky element and its containing flow
+  // box. It is an open issue whether the margin should collapse. See
+  // https://www.w3.org/TR/css-position-3/#sticky-pos
+  rect.Contract(padding);
+
+  PhysicalRect content = sticky_container.PhysicalPaddingBoxRect();
+  content.Contract(padding);
+  const LayoutUnit max_width =
+      sticky_container.Style().IsHorizontalWritingMode() ? content.Width()
+                                                         : content.Height();
+  const ComputedStyle& style = box.Style();
+  rect.ContractEdges(MinimumValueForLength(style.MarginTop(), max_width),
+                     MinimumValueForLength(style.MarginRight(), max_width),
+                     MinimumValueForLength(style.MarginBottom(), max_width),
+                     MinimumValueForLength(style.MarginLeft(), max_width));
+  return rect;
+}
+
+// LayoutObject::FindFirstStickyContainer(), from the containing block of the
+// box on, and how far that one moves what is in it.
+LayoutUnit AncestorOffset(const LayoutBox& sticky_container,
+                          const LayoutBox& scroll_container,
+                          PhysicalAxis axis) {
+  for (const LayoutBox* ancestor = &sticky_container;
+       ancestor && ancestor != &scroll_container;
+       ancestor = ancestor->ContainingBlock()) {
+    if (const StickyPosition* const position = ancestor->GetStickyPosition()) {
+      return position->AxisData(axis).total_offset;
+    }
+  }
+  return LayoutUnit();
+}
+
+// LayoutBoxModelObject::ComputeStickyPositionConstraints() and
+// PerAxisData::ComputeOffset(), for one axis.
+StickyPosition::Axis ComputeAxis(const LayoutBox& box,
+                                 PhysicalAxis axis,
+                                 const Length& min_length,
+                                 const Length& max_length) {
+  StickyPosition::Axis result;
+  if (min_length.IsAuto() && max_length.IsAuto()) {
+    return result;
+  }
+  const LayoutBox* const scroll_container = ScrollContainerOf(box, axis);
+  if (!scroll_container) {
+    return result;
+  }
+  const LayoutBox& sticky_container = StickyContainerOf(box);
+
+  // LayoutBox::ComputeStickyConstrainingRect().
+  PhysicalRect constraining_rect = scroll_container->PhysicalPaddingBoxRect();
+  constraining_rect.Contract(PaddingOutsets(*scroll_container));
+  const Range constraining = RangeOf(constraining_rect, axis);
+  Range containing_block = RangeOf(
+      ContainingBlockRect(box, sticky_container, *scroll_container), axis);
+  Range sticky_box = RangeOf(
+      PhysicalRect(OffsetIn(*scroll_container, box), box.StitchedSize()), axis);
+
+  if (!min_length.IsAuto()) {
+    result.min_inset = MinimumValueForLength(min_length, constraining.size);
+  }
+  if (!max_length.IsAuto()) {
+    result.max_inset = MinimumValueForLength(max_length, constraining.size);
+  }
+  std::optional<LayoutUnit> min_inset = result.min_inset;
+  std::optional<LayoutUnit> max_inset = result.max_inset;
+  // Reduce the end inset if there is not enough space to honor both insets.
+  if (min_inset && max_inset) {
+    const LayoutUnit free_space =
+        constraining.size - sticky_box.size - *min_inset - *max_inset;
+    if (free_space < LayoutUnit()) {
+      const WritingDirectionMode writing_direction =
+          sticky_container.Style().GetWritingDirection();
+      const bool is_flipped = axis == PhysicalAxis::kHorizontal
+                                  ? writing_direction.IsFlippedX()
+                                  : writing_direction.IsFlippedY();
+      (is_flipped ? *min_inset : *max_inset) += free_space;
+    }
+  }
+
+  // A sticky box around the containing block moves both.
+  const LayoutUnit ancestor_offset =
+      AncestorOffset(sticky_container, *scroll_container, axis);
+  sticky_box.offset += ancestor_offset;
+  containing_block.offset += ancestor_offset;
+
+  // We now attempt to shift sticky_box to obey the specified sticky
+  // constraints, whilst always staying within our containing block. As per the
+  // spec, 'left' overrides 'right' and 'top' overrides 'bottom'.
+  if (max_inset) {
+    const LayoutUnit limit = constraining.End() - *max_inset;
+    const LayoutUnit delta = (limit - sticky_box.End()).ClampPositiveToZero();
+    const LayoutUnit available_space =
+        (containing_block.offset - sticky_box.offset).ClampPositiveToZero();
+    result.offset += std::max(delta, available_space);
+  }
+  if (min_inset) {
+    const LayoutUnit limit = constraining.offset + *min_inset;
+    const LayoutUnit delta = (limit - sticky_box.offset).ClampNegativeToZero();
+    const LayoutUnit available_space =
+        (containing_block.End() - sticky_box.End()).ClampNegativeToZero();
+    result.offset += std::min(delta, available_space);
+  }
+  result.total_offset = ancestor_offset + result.offset;
+  return result;
+}
+
+}  // namespace
+
+StickyPosition::StickyPosition(const LayoutBox& box) {
+  DCHECK(box.IsStickyPositioned());
+  const ComputedStyle& style = box.Style();
+  x_ = ComputeAxis(box, PhysicalAxis::kHorizontal, style.Left(), style.Right());
+  y_ = ComputeAxis(box, PhysicalAxis::kVertical, style.Top(), style.Bottom());
+}
+
+}  // namespace mitto

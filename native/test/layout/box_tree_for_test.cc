@@ -217,6 +217,10 @@ void SetKeyword(ComputedStyleBuilder& builder,
     builder.SetBorderBottomStyle(EBorderStyle::kSolid);
     builder.SetBorderLeftWidth(width(widths.left));
     builder.SetBorderLeftStyle(EBorderStyle::kSolid);
+  } else if (property == "box-sizing") {
+    builder.SetBoxSizing(ToKeyword<EBoxSizing>(
+        value, {{"border-box", EBoxSizing::kBorderBox},
+                {"content-box", EBoxSizing::kContentBox}}));
   } else if (property == "clear") {
     builder.SetClear(ToKeyword<EClear>(value, {{"both", EClear::kBoth},
                                                {"left", EClear::kLeft},
@@ -258,7 +262,9 @@ void SetKeyword(ComputedStyleBuilder& builder,
     builder.SetPosition(
         ToKeyword<EPosition>(value, {{"absolute", EPosition::kAbsolute},
                                      {"fixed", EPosition::kFixed},
-                                     {"relative", EPosition::kRelative}}));
+                                     {"relative", EPosition::kRelative},
+                                     {"static", EPosition::kStatic},
+                                     {"sticky", EPosition::kSticky}}));
   } else if (property == "scrollbar-gutter") {
     builder.SetScrollbarGutter(ToKeyword<unsigned>(
         value,
@@ -409,6 +415,18 @@ LayoutBox* BoxTreeForTest::AddBox(LayoutObject* parent,
 // static
 void BoxTreeForTest::SetStyle(LayoutBox* box, std::string_view declarations) {
   box->SetStyle(StyleWith(declarations));
+}
+
+void BoxTreeForTest::LayOutView() {
+  const PhysicalSize size(800, 600);
+  view_->SetInitialContainingBlockSize(size);
+  ConstraintSpaceBuilder builder(WritingMode::kHorizontalTb,
+                                 view_->Style().GetWritingDirection(),
+                                 /*is_new_fc=*/true);
+  builder.SetAvailableSize(ToLogicalSize(size, WritingMode::kHorizontalTb));
+  builder.SetIsFixedInlineSize(true);
+  builder.SetIsFixedBlockSize(true);
+  BlockNode(view_).Layout(builder.ToConstraintSpace());
 }
 
 LayoutObject* BoxTreeForTest::Text(const std::u16string& data) {
