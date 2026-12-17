@@ -250,6 +250,14 @@ void LayoutBlockFlow::RemoveChild(LayoutObject* old_child) {
 }
 
 bool LayoutBlockFlow::CreatesNewFormattingContext() const {
+  // https://drafts.csswg.org/css-align/#distribution-block
+  // All values other than normal force the block container to establish an
+  // independent formatting context.
+  const StyleContentAlignmentData& align_content = Style().AlignContent();
+  if (align_content.GetComputedPosition() != ContentPosition::kNormal ||
+      align_content.Distribution() != ContentDistributionType::kDefault) {
+    return true;
+  }
   // The specs require this object to establish a new formatting context.
   return IsInline() || IsFloatingOrOutOfFlowPositioned() ||
          IsScrollContainer() || IsFlexItem() || IsDocumentElement() ||

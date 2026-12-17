@@ -51,6 +51,7 @@ source_set("geometry") {
 executable("layout_test") {
   sources = [
     "//mitto/test/layout/anonymous_boxes_test.cc",
+    "//mitto/test/layout/block_layout_algorithm_test.cc",
     "//mitto/test/layout/block_node_test.cc",
     "//mitto/test/layout/box_sides_test.cc",
     "//mitto/test/layout/box_tree_for_test.cc",

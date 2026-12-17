@@ -33,8 +33,9 @@
 #include <cmath>
 #include <utility>
 
-namespace mitto::fonts {
+#include "base/notreached.h"
 
+namespace mitto::fonts {
 namespace {
 
 // SkScalarRoundToScalar().
@@ -42,7 +43,37 @@ float RoundToScalar(float value) {
   return std::floor(value + 0.5f);
 }
 
+// FontMetrics::IntAscentInternal(), with no baselines from the font's tables.
+int AscentFrom(FontBaseline baseline, int ascent, int height, float x_height) {
+  switch (baseline) {
+    case kAlphabeticBaseline:
+      return ascent;
+    case kCentralBaseline:
+      return height - height / 2;
+    case kTextUnderBaseline:
+    case kIdeographicUnderBaseline:
+      return height;
+    case kXMiddleBaseline:
+      return ascent - static_cast<int>(x_height / 2);
+    case kMathBaseline:
+      return ascent / 2;
+    case kHangingBaseline:
+      return ascent * 2 / 10;
+    case kTextOverBaseline:
+      return 0;
+  }
+  NOTREACHED();
+}
+
 }  // namespace
+
+FontHeight FontMetrics::GetFontHeight(FontBaseline baseline) const {
+  const int int_ascent = static_cast<int>(lroundf(ascent));
+  const int height = int_ascent + static_cast<int>(lroundf(descent));
+  const int from_baseline = AscentFrom(baseline, int_ascent, height, x_height);
+  return FontHeight(LayoutUnit(from_baseline),
+                    LayoutUnit(height - from_baseline));
+}
 
 SimpleFontData::SimpleFontData(scoped_refptr<const FontFace> face,
                                const FontKey& key,

@@ -40,6 +40,7 @@ source_set("style") {
     "quotes_data.h",
     "shadow_list.cc",
     "shadow_list.h",
+    "style_alignment_data.h",
     "style_box_types.cc",
     "style_box_types.h",
     "style_color.cc",

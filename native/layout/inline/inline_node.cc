@@ -70,6 +70,10 @@ const LayoutResult* InlineNode::Layout(
     builder.SetLineBoxBfcBlockOffset(*forced_bfc_block_offset);
   }
   builder.SetExclusionSpace(space.GetExclusionSpace());
+  if (!builder.BfcBlockOffset()) {
+    builder.SetAdjoiningObjectTypes(space.GetAdjoiningObjectTypes());
+  }
+  builder.SetLinesUntilClamp(space.LinesUntilClamp());
   builder.SetEndMarginStrut(space.GetMarginStrut());
   return builder.ToLineBoxFragment();
 }

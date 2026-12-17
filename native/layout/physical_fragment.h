@@ -120,6 +120,9 @@ class PhysicalFragment : public cppgc::GarbageCollected<PhysicalFragment> {
   bool IsOutOfFlowPositioned() const {
     return IsBox() && GetBoxType() == BoxType::kOutOfFlowPositioned;
   }
+  bool IsFixedPositioned() const {
+    return IsCSSBox() && layout_object_->IsFixedPositioned();
+  }
   bool IsFloatingOrOutOfFlowPositioned() const {
     return IsFloating() || IsOutOfFlowPositioned();
   }
@@ -212,6 +215,12 @@ class PhysicalFragment : public cppgc::GarbageCollected<PhysicalFragment> {
     }
     const auto* const box = DynamicTo<LayoutBox>(layout_object_.Get());
     return box ? box->GetOverflowClipAxes() : kNoOverflowClip;
+  }
+
+  // Whether `overflow-clip-margin` moves the edge that it clips at.
+  bool ShouldApplyOverflowClipMargin() const {
+    const auto* const box = DynamicTo<LayoutBox>(GetLayoutObject());
+    return box && box->ShouldApplyOverflowClipMargin();
   }
 
   bool HasNonVisibleBlockOverflow() const {

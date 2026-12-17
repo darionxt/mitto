@@ -86,6 +86,7 @@ class LayoutInputNode {
     return IsFloating() || IsOutOfFlowPositioned();
   }
   bool IsReplaced() const { return box_->IsLayoutReplaced(); }
+  bool IsSemiReplaced() const { return box_->IsSemiReplaced(); }
   bool IsAbsoluteContainer() const {
     return box_->CanContainAbsolutePositionObjects();
   }
@@ -104,6 +105,8 @@ class LayoutInputNode {
   bool IsTableSection() const { return IsBlock() && box_->IsTableSection(); }
   bool IsTableRow() const { return IsBlock() && box_->IsTableRow(); }
   bool IsTableCell() const { return IsBlock() && box_->IsTableCell(); }
+
+  bool IsButtonOrInputButton() const { return box_->IsButtonOrInputButton(); }
 
   bool IsAnonymous() const { return box_->IsAnonymous(); }
   bool IsAnonymousBlockFlow() const { return box_->IsAnonymousBlockFlow(); }
