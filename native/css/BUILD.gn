@@ -76,6 +76,10 @@ action_with_pydeps("style_tables") {
   # With a listing of what the generator read, which the release routine
   # compares between two Engine Releases.
   outputs = [
+    "$target_gen_dir/computed_style_base.cc",
+    "$target_gen_dir/computed_style_base.h",
+    "$target_gen_dir/computed_style_base_constants.h",
+    "$target_gen_dir/computed_style_builder_base.h",
     "$target_gen_dir/css_properties_listing.txt",
     "$target_gen_dir/css_property_id.h",
     "$target_gen_dir/css_property_parsers.h",
@@ -152,7 +156,12 @@ copy("ua_style_sheet_images") {
 }
 
 source_set("parser") {
-  sources = filter_exclude(get_target_outputs(":style_tables"), [ "*.txt" ])
+  # //mitto/style has ComputedStyle's storage.
+  sources = filter_exclude(get_target_outputs(":style_tables"),
+                           [
+                             "*.txt",
+                             "*/computed_style_*",
+                           ])
   sources += [
     "allowed_rules.h",
     "color.cc",
@@ -282,6 +291,7 @@ source_set("parser") {
     "css_url_data.h",
     "css_value.cc",
     "css_value.h",
+    "css_value_clamping.h",
     "css_value_list.cc",
     "css_value_list.h",
     "css_value_pair.cc",
@@ -351,6 +361,7 @@ executable("media_query_test") {
 executable("css_parser_test") {
   sources = [
     "//mitto/test/css/allowed_rules_test.cc",
+    "//mitto/test/css/color_test.cc",
     "//mitto/test/css/css_box_properties_test.cc",
     "//mitto/test/css/css_color_parsing_test.cc",
     "//mitto/test/css/css_font_properties_test.cc",

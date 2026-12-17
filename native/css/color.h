@@ -25,12 +25,9 @@
 // A CSS color, as Blink's Color holds it: a color space, three parameters
 // and an alpha, any of which may be missing (none). It gives its sRGB value
 // as Blink's toSkColor4f() and Rgb() do, through the conversions of
-// color_conversions.h, and writes itself as CSS and as a canvas does. Named
-// colors are color_data.cc's.
-//
-// The rest of Blink's Color, its conversion between other color spaces and the
-// interpolation that color-mix() needs, comes with the style that first reads
-// it (roadmap, M9).
+// color_conversions.h, converts itself to another color space, mixes with
+// another color as color-mix() does, and writes itself as CSS and as a canvas
+// does. Named colors are color_data.cc's.
 //
 // Upstream: third_party/blink/renderer/platform/graphics/color.cc
 // Upstream: third_party/blink/renderer/platform/graphics/color.h
@@ -40,6 +37,7 @@
 
 #include <stdint.h>
 
+#include <array>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -159,6 +157,36 @@ class Color {
                         std::optional<float> l,
                         std::optional<float> a);
 
+  // https://drafts.csswg.org/css-color-4/#interpolation: the color at
+  // `percentage`, from 0 to 1, of the way from `color1` to `color2`.
+  // `hue_method` is the shorter one where it is nullopt.
+  static Color InterpolateColors(
+      ColorSpace interpolation_space,
+      std::optional<HueInterpolationMethod> hue_method,
+      Color color1,
+      Color color2,
+      float percentage);
+  // The same with the alpha multiplied.
+  static Color FromColorMix(ColorSpace interpolation_space,
+                            std::optional<HueInterpolationMethod> hue_method,
+                            Color color1,
+                            Color color2,
+                            float percentage,
+                            float alpha_multiplier);
+
+  // Converts the color, whose missing components count as 0 unless
+  // `resolve_missing_components` is false. A hue that the color has no chroma
+  // for comes out missing.
+  void ConvertToColorSpace(ColorSpace destination_color_space,
+                           bool resolve_missing_components = true);
+  // The same, but components that are missing stay so where the new space has
+  // analogous ones.
+  // https://drafts.csswg.org/css-color-4/#interpolation-missing
+  void ConvertToColorSpaceForInterpolation(ColorSpace destination_color_space);
+  // Gives a computed value's numbers for the NaN and the infinities that a
+  // parsed color keeps.
+  void ResolveNonFiniteValues();
+
   SkColor4f ToSkColor4f() const;
 
   // "#rrggbb" of an opaque color of a legacy color space, and any other color
@@ -173,10 +201,18 @@ class Color {
   bool operator==(const Color& other) const = default;
 
   bool IsOpaque() const { return Alpha() >= 1.0f; }
+  bool IsLegacy() const {
+    return IsLegacyColorSpace(color_space_) && !HasNoneParams();
+  }
   bool HasNoneParams() const {
     return param0_is_none_ || param1_is_none_ || param2_is_none_ ||
            alpha_is_none_;
   }
+
+  bool Param0IsNone() const { return param0_is_none_; }
+  bool Param1IsNone() const { return param1_is_none_; }
+  bool Param2IsNone() const { return param2_is_none_; }
+  bool AlphaIsNone() const { return alpha_is_none_; }
 
   float Param0() const { return param0_; }
   float Param1() const { return param1_; }
@@ -206,6 +242,7 @@ class Color {
                             Color& color);
 
   static const Color kBlack;
+  static const Color kWhite;
   static const Color kTransparent;
 
  private:
@@ -218,6 +255,24 @@ class Color {
   static constexpr int ClampInt255(int x) {
     return x < 0 ? 0 : (x > 255 ? 255 : x);
   }
+
+  static float HueInterpolation(float value1,
+                                float value2,
+                                float percentage,
+                                HueInterpolationMethod hue_method);
+  // Gives a component that one of the two colors is missing the other's value.
+  static void SubstituteMissingParameters(Color& color1, Color& color2);
+
+  // The components of `interpolation_space` that are to be missing because
+  // this color's analogous ones are.
+  std::array<bool, 3> GetAnalogousMissingComponents(
+      ColorSpace interpolation_space) const;
+  void CarryForwardAnalogousMissingComponents(
+      const std::array<bool, 3>& missing_components);
+  void ResolveMissingComponents();
+  // Multiplies the components by the alpha, which it returns and makes 1.
+  float PremultiplyColor();
+  void UnpremultiplyColor();
 
   std::tuple<float, float, float> ToSRGB() const;
   std::tuple<float, float, float> ToXYZD50() const;

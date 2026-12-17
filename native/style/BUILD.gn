@@ -1,0 +1,78 @@
+# An element's computed style, which the cascade builds and which layout, paint
+# and getComputedStyle() read, with the types of its fields: lengths, the
+# calculations that wait for what a percentage is of, colors that wait for
+# currentcolor, and custom properties. Nothing here knows the DOM or V8.
+# docs/runtime.md says how it works.
+
+source_set("style") {
+  # ComputedStyle's storage, which the style generator writes with the tables
+  # that the parser of CSS compiles.
+  _gen_dir = get_label_info("//mitto/css:style_tables", "target_gen_dir")
+  sources = [
+    "$_gen_dir/computed_style_base.cc",
+    "$_gen_dir/computed_style_base.h",
+    "$_gen_dir/computed_style_base_constants.h",
+    "$_gen_dir/computed_style_builder_base.h",
+    "calculation_expression_node.cc",
+    "calculation_expression_node.h",
+    "calculation_value.cc",
+    "calculation_value.h",
+    "computed_style.cc",
+    "computed_style.h",
+    "computed_style_constants.h",
+    "computed_style_getters.cc",
+    "computed_style_getters.h",
+    "length.cc",
+    "length.h",
+    "length_functions.cc",
+    "length_functions.h",
+    "length_types.cc",
+    "length_types.h",
+    "list_style_type_data.cc",
+    "list_style_type_data.h",
+    "quotes_data.cc",
+    "quotes_data.h",
+    "shadow_list.cc",
+    "shadow_list.h",
+    "style_box_types.cc",
+    "style_box_types.h",
+    "style_color.cc",
+    "style_color.h",
+    "style_color_types.cc",
+    "style_color_types.h",
+    "style_font.cc",
+    "style_font.h",
+    "style_text_types.cc",
+    "style_text_types.h",
+    "style_variables.cc",
+    "style_variables.h",
+  ]
+  public_deps = [
+    "//base",
+    "//mitto/css:parser",
+    "//mitto/fonts",
+    "//ui/gfx/geometry",
+  ]
+}
+
+# Runs Blink's own unit tests of computed style, as far as it needs no document,
+# with a small stand-in for GoogleTest.
+executable("style_test") {
+  sources = [
+    "//mitto/test/style/calculation_expression_node_test.cc",
+    "//mitto/test/style/computed_style_test.cc",
+    "//mitto/test/style/length_test.cc",
+    "//mitto/test/style/style_color_test.cc",
+    "//mitto/test/style/style_font_test.cc",
+    "//mitto/test/style/style_variables_test.cc",
+    "//mitto/test/unit_test.h",
+    "//mitto/test/unit_test_main.cc",
+  ]
+  deps = [
+    ":style",
+    "//base",
+    "//mitto:icu_data",
+    "//mitto/css:parser",
+    "//ui/gfx/geometry",
+  ]
+}

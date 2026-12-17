@@ -637,6 +637,7 @@ if (mitto_enable_runtime) {
       "fonts:fonts_test",
       "libraries",
       "page:mitto_page",
+      "style:style_test",
     ]
     if (use_libfuzzer) {
       deps += [ "dom:runtime_fuzzers" ]

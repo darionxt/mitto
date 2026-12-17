@@ -24,6 +24,8 @@ from style_generator.model import (
 )
 from style_generator.shared_parsers import SHARED_LONGHAND_PARSERS, SHARED_SHORTHAND_PARSERS, check_shared_parsers
 
+from tests.computed_style_model import computed_style
+
 CSS = Path(__file__).resolve().parents[1] / "native" / "css"
 
 
@@ -252,7 +254,7 @@ def _writer(outputs: tuple[str, ...], written: dict[str, str]) -> Any:
 
 
 def _read_model(_files: DataFiles, unparsed_properties: tuple[str, ...] = ()) -> StyleModel:
-    return _model(unparsed_properties=unparsed_properties)
+    return replace(_model(unparsed_properties=unparsed_properties), computed_style=computed_style())
 
 
 def _outputs() -> list[str]:

@@ -109,16 +109,17 @@ source_set("fonts") {
     "simple_font_data.h",
     "symbols_iterator.cc",
     "symbols_iterator.h",
+    "text_direction.h",
   ]
   public_deps = [
     ":font_files",
     "//third_party/harfbuzz",
+    "//third_party/icu:icuuc",
   ]
   deps = [
     ":windows",
     "//base",
     "//mitto/libraries:emoji_scanner",
-    "//third_party/icu:icuuc",
   ]
 }
 
