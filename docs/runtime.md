@@ -1313,6 +1313,21 @@ Known Gaps:
 
 `css_parser_test` has the cases of Blink's tests of its rule and selector parsers, and a table of sheets with the rules that Chrome 157's CSSOM gave for them ([building.md](building.md#the-css-parsers-tests)).
 
+### Computed style
+
+[`native/style`](../native/style) has the computed style of an element or a pseudo-element, [`ComputedStyle`](../native/style/computed_style.h): the value that each property computes to, which layout, paint and `getComputedStyle()` read. The cascade will build one for each element. Nothing there knows the DOM or V8, so `//mitto/style` builds and is tested without them.
+
+- **Storage**: a style holds its fields in groups, as Blink's `ComputedStyle` does, from Blink's data of which field is in which group: [the style generator](#the-style-generator) writes the classes. Styles share a group until one of them changes a field of it, so a child that sets nothing that its own children inherit holds its parent's inherited groups, and comparing two styles that share most of them is fast. A style never changes once it is built, and it is counted by its references.
+- **The builder**, `ComputedStyleBuilder`, starts from a style, or from the inherited values of a parent's and the others of the initial style, and copies a group when it first changes one of its fields. It clamps values where Blink's does, such as `opacity` to 0 to 1.
+- **Lengths** ([`length.h`](../native/style/length.h)) are numbers of CSS pixels, percentages, the sizing keywords, or a calculation that waits for what its percentages are of ([`calculation_value.h`](../native/style/calculation_value.h)), which keeps the tree of its math functions where pixels and a percentage can't say it ([`calculation_expression_node.h`](../native/style/calculation_expression_node.h)). [`length_functions.h`](../native/style/length_functions.h) gives a length's pixels for a size.
+- **Colors** ([`style_color.h`](../native/style/style_color.h)) are a color, a system color, which keeps its keyword, `currentcolor`, or a `color-mix()`, a relative color, `alpha()` or `contrast-color()` that waits for what `currentcolor` is. `Resolve()` gives the color, with the arithmetic of [`color.h`](../native/css/color.h).
+- **Custom properties** ([`style_variables.h`](../native/style/style_variables.h)) are the tokens of each name, and its value where the property is registered. Where Blink keeps them in a trie by the address of the name, a style here puts its own in a layer over its parent's, and gets a copy of all of them once it would be the ninth.
+- **The font** ([`style_font.h`](../native/style/style_font.h)) is the [font of `native/fonts`](#fonts-and-text) that the font properties compute to, which also holds `letter-spacing` and `word-spacing`.
+
+Of the 544 fields that Blink's `ComputedStyle` has at Chromium 157.0.8103.39, besides the flags by which it tells an inherited value from one that is set, a style holds 436. The others have types that the Runtime has no port of, such as those of `transform`, `background` and `grid-template-areas`, or are the colors of forced colors mode, and [`computed_style_writer.py`](../native/css/style_generator/computed_style_writer.py) names them. A field's type is ported with the property that needs it.
+
+`style_test` runs the cases of Blink's tests of these files that need no document ([building.md](building.md#the-tests-of-computed-style)).
+
 ### The style generator
 
 Style's tables come from the Engine Release's CSS data, as the bindings come from its Web IDL: a generator of mitto's own, [`native/css/generate_style.py`](../native/css/generate_style.py) and the package next to it, [`style_generator`](../native/css/style_generator), which GN runs on every build of the Runtime. It reads Blink's json5 files with Blink's own model of them, `CSSProperties` from `third_party/blink/renderer/build/scripts/core/css/css_properties.py` and the layout of `ComputedStyle`'s fields from `make_computed_style_base.py`, as Blink's generators do, so the properties, their IDs and their order are Chrome's. It refuses a file that declares a parameter that it does not know, or no longer declares one that it knows, with a message that names it: a new Engine Release that changes them stops the build until someone decides what the change means for the Runtime.
@@ -1326,8 +1341,9 @@ Each writer is a module with `OUTPUTS`, the files that it writes, and `write()`,
 | [`keyword_writer.py`](../native/css/style_generator/keyword_writer.py) | `css_value_id.h` and `css_value_id.cc`, the value keywords, their names and the modes that each is allowed in |
 | [`shorthand_writer.py`](../native/css/style_generator/shorthand_writer.py) | `style_property_shorthand_table.cc`, the longhands of each shorthand for each set of the features that they are behind, and the shorthands of each longhand in CSSOM's preferred order |
 | [`parse_writer.py`](../native/css/style_generator/parse_writer.py) | `css_property_parsers.h`, the declaration of each property's parser, and `css_property_parsing_table.cc`, the switch that calls them. [`properties.gni`](../native/css/properties.gni) names the properties whose parser is a Known Gap, which `IsPropertyUnparsed()` tells the parser: a property that is in neither place does not link, and the generator refuses a name there that Blink has no parser for |
+| [`computed_style_writer.py`](../native/css/style_generator/computed_style_writer.py) | [`ComputedStyle`](#computed-style)'s storage: `computed_style_base_constants.h`, the enums of its keywords; `computed_style_base.h` and `computed_style_base.cc`, the groups of its fields, its getters and its comparisons; and `computed_style_builder_base.h`, the setters. `TYPES` in it has what a field of each of Blink's types is in the Runtime, and `WITHOUT_PORT` the types whose fields are left out: the generator refuses a type that is in neither, and one that no field has any more |
 
-The generator takes about 9 seconds.
+The generator takes about 10 seconds.
 
 The same build copies Chrome's user agent style sheets, which `blink_resources.grd` names, into `out/runtime/gen/mitto/css/ua`, with the icons that two of them inline.
 
@@ -1581,6 +1597,7 @@ A Page that has been closed raises a `ValueError`, as a closed Session does. A P
 | `css_parser_test` | The cases of Blink's tests of its CSS tokenizer, token stream, values, property sets, variables, `@supports` conditions, declarations, rules, selectors and syntax strings, and the rules that Chrome 157 gave for a table of sheets, against `native/css`, with a set of features as a Page has them | The native job on every Host, and the sanitizer workflow's `asan` and `ubsan` jobs |
 | `media_query_test` | The cases of Blink's media query tests that need no layout, against the parser and the evaluator in `native/css` | The native job on every Host, and the sanitizer workflow's `asan` and `ubsan` jobs |
 | `fonts_test` | The Machine's fonts against what Chrome on Windows 11 made of them: widths, metrics, the faces that styles take, emoji sequences and fallback | The native job on every Host, and the sanitizer workflow's `runtime-asan` and `runtime-ubsan` jobs |
+| `style_test` | The cases of Blink's tests of lengths, calculations, colors, custom properties, `ComputedStyle` and its builder that need no document, against `native/style` | The native job on every Host, and the sanitizer workflow's `runtime-asan` and `runtime-ubsan` jobs |
 | `page_messages_fuzzer` | How the library reads what a Page sends, and the Page what a Session sends | The sanitizer workflow's fuzz job |
 | `sri_message_signatures_fuzzer` | How the library reads a response's `Signature`, `Signature-Input` and `Unencoded-Digest` lines, and checks its signatures | The sanitizer workflow's fuzz job |
 | `media_query_fuzzer` | The CSS tokenizer, and the media query parser and evaluator, on any input: the tokens cover the input in order, and what the parser writes back of what it wrote back of a list whose blocks all end is the same again | The same |
