@@ -120,6 +120,22 @@ TEST(StickyPositionTest, OneInsideAnother) {
             LayoutUnit(25));
 }
 
+TEST(StickyPositionTest, PastOneOfTheOtherAxis) {
+  Scroller scroller;
+  LayoutBox* const outer =
+      scroller.Add("position: sticky; left: 10px; width: 80px; height: 50px");
+  LayoutBox* const middle =
+      scroller.AddTo(outer, "position: sticky; top: 5px; height: 40px");
+  LayoutBox* const inner = scroller.AddTo(
+      middle, "position: sticky; left: 25px; width: 20px; height: 20px");
+  scroller.Add("height: 300px");
+  scroller.LayOut();
+  EXPECT_EQ(OffsetOf(outer), PhysicalOffset(10, 0));
+  EXPECT_EQ(OffsetOf(middle), PhysicalOffset(0, 5));
+  // The outer one has moved it by 10px already.
+  EXPECT_EQ(OffsetOf(inner), PhysicalOffset(15, 0));
+}
+
 TEST(StickyPositionTest, NearestContainerOfEachAxis) {
   Scroller scroller;
   scroller.Add("height: 200px");

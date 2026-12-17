@@ -787,6 +787,19 @@ TEST(BoxTreeTest, PositionedBoxes) {
   EXPECT_EQ(document.Place(u"r"), "50x100@0,0");
 }
 
+TEST(BoxTreeTest, PlacesWithoutInsetsByAlignment) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><style>#a { position: absolute; width: 50px;"
+      u"height: 20px }</style><body style='margin: 0'>"
+      u"<div style='position: relative; width: 200px; height: 100px'>"
+      u"<div id=a></div></div>");
+  EXPECT_EQ(document.Place(u"a"), "50x20@0,0");
+  document.SetStyle(u"a", u"justify-self: end");
+  EXPECT_EQ(document.Place(u"a"), "50x20@150,0");
+  document.SetStyle(u"a", u"justify-self: center");
+  EXPECT_EQ(document.Place(u"a"), "50x20@75,0");
+}
+
 TEST(BoxTreeTest, ModalDialogs) {
   const TopLayerDocument document(
       u"<!DOCTYPE html><body><div id=p>1<dialog id=a>2</dialog></div>"

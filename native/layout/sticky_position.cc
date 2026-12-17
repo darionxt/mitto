@@ -160,14 +160,19 @@ StickyPosition::Axis ComputeAxis(const LayoutBox& box,
                                  const Length& min_length,
                                  const Length& max_length) {
   StickyPosition::Axis result;
-  if (min_length.IsAuto() && max_length.IsAuto()) {
-    return result;
-  }
   const LayoutBox* const scroll_container = ScrollContainerOf(box, axis);
   if (!scroll_container) {
     return result;
   }
   const LayoutBox& sticky_container = StickyContainerOf(box);
+  // A sticky box around the containing block moves both, and what is in this
+  // one too, even if it has no insets of its own along the axis.
+  const LayoutUnit ancestor_offset =
+      AncestorOffset(sticky_container, *scroll_container, axis);
+  if (min_length.IsAuto() && max_length.IsAuto()) {
+    result.total_offset = ancestor_offset;
+    return result;
+  }
 
   // LayoutBox::ComputeStickyConstrainingRect().
   PhysicalRect constraining_rect = scroll_container->PhysicalPaddingBoxRect();
@@ -200,9 +205,6 @@ StickyPosition::Axis ComputeAxis(const LayoutBox& box,
     }
   }
 
-  // A sticky box around the containing block moves both.
-  const LayoutUnit ancestor_offset =
-      AncestorOffset(sticky_container, *scroll_container, axis);
   sticky_box.offset += ancestor_offset;
   containing_block.offset += ancestor_offset;
 

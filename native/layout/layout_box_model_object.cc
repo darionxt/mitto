@@ -58,11 +58,14 @@ void LayoutBoxModelObject::StyleDidChange(const ComputedStyle* old_style,
   }
 
   // The place that a positioned box would have had in the flow depends on
-  // whether it would have been inline there.
+  // whether it would have been inline there, and on how it aligns itself, as
+  // LayoutBox::UpdateGridPositionAfterStyleChange() has it for any parent.
   if (old_style && IsOutOfFlowPositioned() && Parent() &&
-      new_style.GetPosition() == old_style->GetPosition() &&
-      new_style.IsOriginalDisplayInlineType() !=
-          old_style->IsOriginalDisplayInlineType()) {
+      ((new_style.GetPosition() == old_style->GetPosition() &&
+        new_style.IsOriginalDisplayInlineType() !=
+            old_style->IsOriginalDisplayInlineType()) ||
+       new_style.AlignSelf() != old_style->AlignSelf() ||
+       new_style.JustifySelf() != old_style->JustifySelf())) {
     Parent()->SetNeedsLayout();
   }
 }
