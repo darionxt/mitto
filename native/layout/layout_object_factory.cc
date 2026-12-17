@@ -134,6 +134,7 @@
 #include "base/containers/fixed_flat_map.h"
 #include "base/notreached.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/bindings/v8_html_fenced_frame_element.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_frame_owner_element.h"
@@ -394,7 +395,13 @@ LayoutObject* CreateLayoutObject(Element& element, const ComputedStyle& style) {
 
     case Tag::kImg:
     case Tag::kVideo:
+      return MakeGarbageCollected<LayoutReplaced>(&element);
     case Tag::kFencedFrame:
+      // A browser without them has no element of that name.
+      if (element.GetWrapperTypeInfo() !=
+          &bindings::V8HTMLFencedFrameElement::kWrapperTypeInfo) {
+        return CreateForDisplay(element, style);
+      }
       return MakeGarbageCollected<LayoutReplaced>(&element);
     case Tag::kAudio:
       // It is its controls alone.
