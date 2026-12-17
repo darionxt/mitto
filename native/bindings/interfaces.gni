@@ -234,6 +234,7 @@ mitto_bindings_interfaces = [
     implemented = [
       "escape",
       "highlights",
+      "registerProperty",
       "supports",
     ]
   },
