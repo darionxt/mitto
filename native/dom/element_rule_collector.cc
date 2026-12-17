@@ -194,12 +194,20 @@ void ElementRuleCollector::CollectMatchingRules(const MatchRequest& request,
   // The names in a selector are in lower case for an HTML document.
   const bool is_foreign_in_html =
       !element.IsHTMLElement() && element.GetDocument().IsHTMLDocument();
-  for (const Element::Attribute& attribute : element.attributes()) {
-    const std::u16string& name = attribute.name.local_name;
-    const std::u16string lower_name =
-        is_foreign_in_html && !attribute.name.namespace_uri
-            ? base::ToLowerASCII(name)
-            : name;
+  // MatchRequest::NeedStyleSynchronized(): the style attribute takes the text
+  // of the inline style only where a rule may ask for it.
+  if (std::ranges::any_of(request.rule_sets,
+                          [](const scoped_refptr<const RuleSet>& rule_set) {
+                            return !rule_set->AttributeRules(u"style").empty();
+                          })) {
+    element.SynchronizeAttribute(u"style");
+  }
+  // By index, as a selector may still write the style attribute.
+  for (size_t i = 0; i < element.AttributesWithoutUpdate().size(); ++i) {
+    const QualifiedName& name = element.AttributesWithoutUpdate()[i].name;
+    const std::u16string lower_name = is_foreign_in_html && !name.namespace_uri
+                                          ? base::ToLowerASCII(name.local_name)
+                                          : name.local_name;
     collect([&lower_name](const RuleSet& rule_set) {
       return rule_set.AttributeRules(lower_name);
     });
