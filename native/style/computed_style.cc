@@ -28,11 +28,26 @@
 
 #include <algorithm>
 #include <limits>
+#include <optional>
 #include <utility>
 
+#include "base/memory/values_equivalent.h"
 #include "base/no_destructor.h"
 
 namespace mitto {
+
+namespace {
+
+// Whether a custom property that has `found` has nothing to take from `value`.
+// Many pages set the same ones for every element, whose styles then go on to
+// share them.
+template <typename T>
+bool IsAlready(const std::optional<const T*>& found,
+               const scoped_refptr<const T>& value) {
+  return found && base::ValuesEquivalent(*found, value.get());
+}
+
+}  // namespace
 
 // static
 const ComputedStyle& ComputedStyle::Initial() {
@@ -237,8 +252,10 @@ void ComputedStyleBuilder::SetVariableData(
     scoped_refptr<const CssVariableData> data,
     bool is_inherited_property) {
   if (is_inherited_property) {
-    MutableInheritedVariablesInternal().SetData(name, std::move(data));
-  } else {
+    if (!IsAlready(InheritedVariables().GetData(name), data)) {
+      MutableInheritedVariablesInternal().SetData(name, std::move(data));
+    }
+  } else if (!IsAlready(NonInheritedVariables().GetData(name), data)) {
     MutableNonInheritedVariablesInternal().SetData(name, std::move(data));
   }
 }
@@ -247,8 +264,10 @@ void ComputedStyleBuilder::SetVariableValue(std::u16string_view name,
                                             scoped_refptr<const CssValue> value,
                                             bool is_inherited_property) {
   if (is_inherited_property) {
-    MutableInheritedVariablesInternal().SetValue(name, std::move(value));
-  } else {
+    if (!IsAlready(InheritedVariables().GetValue(name), value)) {
+      MutableInheritedVariablesInternal().SetValue(name, std::move(value));
+    }
+  } else if (!IsAlready(NonInheritedVariables().GetValue(name), value)) {
     MutableNonInheritedVariablesInternal().SetValue(name, std::move(value));
   }
 }

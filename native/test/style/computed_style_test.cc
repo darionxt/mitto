@@ -132,6 +132,32 @@ TEST(ComputedStyleTest, Inheritance) {
   EXPECT_EQ(parent->GetVariableData(u"--b")->OriginalText(), u"own");
 }
 
+// A child that sets what it has inherited goes on to share it.
+TEST(ComputedStyleTest, UnchangedVariablesAreShared) {
+  const StylePtr parent = Build([](ComputedStyleBuilder& builder) {
+    builder.SetVariableData(u"--a", CreateVariableData(u"a"), true);
+    builder.SetVariableData(u"--b", nullptr, true);
+  });
+  const auto child_with = [&](std::u16string_view name,
+                              scoped_refptr<const CssVariableData> data) {
+    ComputedStyleBuilder builder(ComputedStyle::Initial(), *parent);
+    builder.SetVariableData(name, std::move(data), true);
+    return builder.BuildStyle();
+  };
+  const auto shares = [&](const StylePtr& child) {
+    return &child->InheritedVariables() == &parent->InheritedVariables();
+  };
+  EXPECT_TRUE(shares(child_with(u"--a", CreateVariableData(u"a"))));
+  EXPECT_TRUE(shares(child_with(u"--b", nullptr)));
+  EXPECT_FALSE(shares(child_with(u"--a", CreateVariableData(u"b"))));
+  EXPECT_FALSE(shares(child_with(u"--a", nullptr)));
+
+  // A property that is invalid differs from one that is not set.
+  const StylePtr invalid = child_with(u"--c", nullptr);
+  EXPECT_FALSE(shares(invalid));
+  EXPECT_TRUE(invalid->InheritedVariables().GetData(u"--c").has_value());
+}
+
 // What the children of one style raise in it, no other style takes from it.
 TEST(ComputedStyleTest, FlagsOfChildrenAreNotPassedOn) {
   const StylePtr style = Build([](ComputedStyleBuilder& builder) {});
