@@ -192,7 +192,11 @@ MutableCssPropertyValueSet::SetLonghandProperty(CssPropertyValue property) {
   if (id == CssPropertyId::kVariable) {
     index = FindPropertyIndex(property.name());
   } else {
-    DCHECK(id == CssPropertyId::kAll || !CssProperty::Get(id).IsShorthand());
+    // The font-variant of @font-face is one descriptor, whose name is also a
+    // shorthand's.
+    DCHECK(id == CssPropertyId::kAll ||
+           mode() == CssParserMode::kCssFontFaceRuleMode ||
+           !CssProperty::Get(id).IsShorthand());
     if (id == CssPropertyId::kAll) {
       RemovePropertiesAffectedByAll();
     }

@@ -449,8 +449,12 @@ void XmlDomBuilder::StartElement(
   }
   // The attributes go on after a constructor, which may have set some, one
   // by one, so that observed ones queue attributeChangedCallback.
+  const bool has_own_attributes = element->HasAttributes();
   for (const Element::Attribute& attribute : prefixed_attributes) {
     element->SetAttributeWithoutValidation(attribute.name, attribute.value);
+  }
+  if (!has_own_attributes) {
+    element->SetHasShareableData();
   }
   if (parser_input) {
     parser_input->ParserDidSetAttributes();
