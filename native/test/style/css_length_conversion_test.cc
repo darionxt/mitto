@@ -344,10 +344,9 @@ TEST(CssLengthConversionTest, InfinityAndNaN) {
 
   using PercentageBase = CssMathFunctionValue::PercentageBase;
   const auto sum_of = [&](std::u16string_view text, PercentageBase base) {
-    return ConvertToLength(
-               *base::MakeRefCounted<CssMathFunctionValue>(
-                   Math(text)->function(), base),
-               resolver)
+    return ConvertToLength(*base::MakeRefCounted<CssMathFunctionValue>(
+                               Math(text)->function(), base),
+                           resolver)
         .GetPixelsAndPercent();
   };
   PixelsAndPercent sum =
