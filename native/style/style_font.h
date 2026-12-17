@@ -78,6 +78,29 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
+// Copyright (C) 2017 Apple Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+// 1. Redistributions of source code must retain the above copyright
+//    notice, this list of conditions and the following disclaimer.
+// 2. Redistributions in binary form must reproduce the above copyright
+//    notice, this list of conditions and the following disclaimer in the
+//    documentation and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE INC. AND ITS CONTRIBUTORS ``AS IS''
+// AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO,
+// THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+// PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL APPLE INC. OR ITS CONTRIBUTORS
+// BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+// CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+// SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+// INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+// CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+// ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
+// THE POSSIBILITY OF SUCH DAMAGE.
+//
 // The font of a style: what the font properties compute to, of which
 // fonts::FontDescription has the part that text is shaped by, and the fonts
 // that it names.
@@ -85,6 +108,7 @@
 // Upstream: third_party/blink/renderer/platform/fonts/font_description.h
 // Upstream: third_party/blink/renderer/platform/fonts/font_description.cc
 // Upstream: third_party/blink/renderer/platform/fonts/font_optical_sizing.h
+// Upstream: third_party/blink/renderer/platform/fonts/font_selection_types.h
 // Upstream: third_party/blink/renderer/platform/fonts/font_size_adjust.h
 // Upstream: third_party/blink/renderer/platform/fonts/font_smoothing_mode.h
 // Upstream: third_party/blink/renderer/platform/fonts/font_variant_east_asian.h
@@ -107,6 +131,7 @@
 #include "base/memory/raw_ptr.h"
 #include "base/memory/ref_counted.h"
 #include "base/memory/scoped_refptr.h"
+#include "base/numerics/safe_conversions.h"
 #include "mitto/fonts/font_description.h"
 #include "mitto/style/length.h"
 
@@ -116,6 +141,20 @@ class FontCache;
 }  // namespace mitto::fonts
 
 namespace mitto {
+
+// A weight, a stretch in percent or a slope in degrees, which counts in
+// quarters. Any rest is cut off.
+class FontSelectionValue {
+ public:
+  explicit constexpr FontSelectionValue(float value)
+      : quarters_(base::saturated_cast<int16_t>(value * 4)) {}
+
+  constexpr bool operator==(const FontSelectionValue&) const = default;
+  constexpr float value() const { return quarters_ / 4.0f; }
+
+ private:
+  int16_t quarters_;
+};
 
 struct StyleFontDescription {
   using GenericFamily = fonts::FontDescription::GenericFamily;
@@ -261,9 +300,9 @@ struct StyleFontDescription {
   // Whether the size is no multiple of the parent's.
   bool is_absolute_size = false;
 
-  float weight = fonts::kNormalWeightValue;
-  float stretch = fonts::kNormalWidthValue;
-  float style = fonts::kNormalSlopeValue;
+  FontSelectionValue weight{fonts::kNormalWeightValue};
+  FontSelectionValue stretch{fonts::kNormalWidthValue};
+  FontSelectionValue style{fonts::kNormalSlopeValue};
   StyleSyntax style_syntax = StyleSyntax::kImplicitAngle;
 
   Length letter_spacing = Length::Fixed(0);

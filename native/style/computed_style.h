@@ -61,6 +61,13 @@ class ComputedStyle final : public ComputedStyleGetters,
 
   bool operator==(const ComputedStyle& other) const;
 
+  // A child takes the value of a property that is not inherited. The initial
+  // style, which all share, is never told.
+  void SetChildHasExplicitInheritance() const {
+    DCHECK(this != &Initial());
+    ComputedStyleGetters::SetChildHasExplicitInheritance();
+  }
+
  private:
   friend class base::RefCounted<ComputedStyle>;
   friend class ComputedStyleBuilder;
