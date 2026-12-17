@@ -203,6 +203,8 @@ class Element : public Node {
   // keeps its nonce from counting, as Blink's HasDuplicateAttribute().
   bool HasDuplicateAttribute() const { return has_duplicate_attribute_; }
   void SetHasDuplicateAttribute() { has_duplicate_attribute_ = true; }
+  // For the parser, once it has set the attributes of an element that had none.
+  void SetHasShareableData() { has_shareable_data_ = true; }
   Attr* GetAttributeNode(const std::u16string& name);
   Attr* GetAttributeNodeNS(const std::optional<std::u16string>& namespace_uri,
                            const std::u16string& local_name);
@@ -921,6 +923,10 @@ class Element : public Node {
   mutable raw_ptr<MutableCssPropertyValueSet> mutable_inline_style_ = nullptr;
   // Whether the style attribute has yet to take the text of `inline_style_`.
   mutable bool style_attribute_is_dirty_ = false;
+  // Whether the attributes and the inline style are as the parser gave them, or
+  // as they were when a copy came of them, like those of Blink's
+  // ShareableElementData. Mutable, as a copy makes them so.
+  mutable bool has_shareable_data_ = false;
   std::optional<std::u16string> is_value_;
   CustomElementState custom_element_state_ = CustomElementState::kUncustomized;
   cppgc::Member<CustomElementDefinition> custom_element_definition_;
