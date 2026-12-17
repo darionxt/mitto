@@ -1,0 +1,147 @@
+// What the styles of a document's elements go by besides the elements: its
+// style sheets, its media, its fonts and the style that it has before any
+// rule. It also says when they are out of date.
+//
+// A change of the tree, an attribute, a state or a sheet only raises a number.
+// The next read of a style brings the styles of the element and its ancestors
+// up to date, and no others, unlike Blink, which marks what each change can
+// reach and updates it all before a frame. So a page that reads no style costs
+// nothing here, and a change between two reads costs the ancestors' styles.
+//
+// Upstream: third_party/blink/renderer/core/css/style_engine.h
+// Upstream: third_party/blink/renderer/core/css/resolver/style_resolver.h
+
+#ifndef MITTO_DOM_STYLE_ENGINE_H_
+#define MITTO_DOM_STYLE_ENGINE_H_
+
+#include <stdint.h>
+
+#include <map>
+#include <optional>
+#include <string>
+
+#include "base/memory/raw_ref.h"
+#include "base/memory/scoped_refptr.h"
+#include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/css/media_query_evaluator.h"
+#include "mitto/css/media_values.h"
+#include "mitto/dom/element_rule_collector.h"
+#include "mitto/style/color_scheme_flags.h"
+#include "mitto/style/computed_style.h"
+#include "mitto/style/css_to_length_conversion_data.h"
+#include "mitto/style/default_style_sheets.h"
+#include "mitto/style/system_colors.h"
+#include "v8/include/cppgc/garbage-collected.h"
+#include "v8/include/cppgc/member.h"
+#include "v8/include/cppgc/visitor.h"
+
+namespace mitto {
+
+namespace fonts {
+class FontCache;
+}
+
+class Color;
+class CssRandomKey;
+class Document;
+class Element;
+class Node;
+struct PageStart;
+
+// The base values of random(), by the names of their keys.
+using RandomBaseValues = std::map<std::u16string, double>;
+
+class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
+ public:
+  // `start` is the Page's, and `media` what media queries of the document see.
+  StyleEngine(Document& document,
+              const PageStart& start,
+              const MediaValues& media);
+  StyleEngine(const StyleEngine&) = delete;
+  StyleEngine& operator=(const StyleEngine&) = delete;
+  ~StyleEngine();
+
+  void Trace(cppgc::Visitor* visitor) const;
+
+  // Element::EnsureComputedStyle(): the element's style as it is now, with a
+  // box or without, or null where no flat tree of the document has it.
+  const ComputedStyle* EnsureComputedStyle(Element& element);
+  // Document::UpdateStyleAndLayoutTree(): the styles of all elements that have
+  // a box, or could have one.
+  void UpdateStyles();
+  // The number of the state that the last update saw. Each state of each
+  // document has its own.
+  uint64_t Version() const { return version_; }
+
+  // What ResolveStyle() asks for.
+  Document& GetDocument() const { return *document_; }
+  const bindings::RuntimeFeatureSet& features() const { return features_; }
+  fonts::FontCache& GetFontCache() const { return *font_cache_; }
+  DefaultStyleSheets& GetDefaultStyleSheets() const;
+  // The rules that the sheets of the tree of `tree_root`, the document or one
+  // of its shadow roots, have. It holds until the next call for the same tree.
+  MatchRequest RulesOf(Node& tree_root) const;
+  // What the properties that do not inherit have before any rule.
+  const ComputedStyle& InitialStyle() const { return *initial_style_; }
+  const CssToLengthConversionData::ViewportSize& ViewportSize() const {
+    return viewport_size_;
+  }
+  bool PrefersDark() const;
+  ColorSchemeFlags PageColorSchemes() const { return page_color_schemes_; }
+  const TextLinkColors& GetTextLinkColors() const { return text_link_colors_; }
+  void SetTextColor(const Color& color) { text_link_colors_.text = color; }
+  // StyleEngine::GetCachedRandomBaseValue(): the same for the same key, and for
+  // the same element if the key is of one.
+  double RandomBaseValue(const CssRandomKey& key, Element& element);
+
+ private:
+  // What the two initial styles are made from.
+  struct InitialStyleInputs {
+    bool operator==(const InitialStyleInputs& other) const = default;
+
+    std::optional<std::u16string> content_language;
+    ColorSchemeFlags page_color_schemes = ColorSchemeFlags::kNormal;
+    bool design_mode = false;
+    bool quirks_mode = false;
+  };
+
+  // Looks whether anything that styles go by has changed.
+  void UpdateVersion();
+  // Document::ColorSchemeMetaChanged().
+  ColorSchemeFlags FindPageColorSchemes() const;
+  void UpdateInitialStyles();
+  // Element::RecalcOwnStyle(), whose parent must be up to date.
+  const ComputedStyle& RecalcStyle(Element& element);
+
+  const cppgc::Member<Document> document_;
+  const bindings::RuntimeFeatureSet features_;
+  const raw_ref<fonts::FontCache> font_cache_;
+  const CssToLengthConversionData::ViewportSize viewport_size_;
+  // The scale of the display.
+  const float zoom_;
+  MediaValues media_values_;
+  const MediaQueryEvaluator evaluator_;
+
+  uint64_t version_ = 0;
+  // What `version_` was raised for.
+  uint64_t dom_tree_version_ = 0;
+  uint64_t flat_tree_version_ = 0;
+  uint64_t style_version_ = 0;
+  // Raised when `media_values_` change.
+  uint64_t media_version_ = 1;
+
+  // None before the first update.
+  std::optional<InitialStyleInputs> initial_style_inputs_;
+  scoped_refptr<const ComputedStyle> initial_style_;
+  // What the root element inherits: InitialStyleForElement().
+  scoped_refptr<const ComputedStyle> initial_element_style_;
+  ColorSchemeFlags page_color_schemes_ = ColorSchemeFlags::kNormal;
+  TextLinkColors text_link_colors_;
+
+  // Those that all elements share.
+  RandomBaseValues random_base_values_;
+};
+
+}  // namespace mitto
+
+#endif  // MITTO_DOM_STYLE_ENGINE_H_

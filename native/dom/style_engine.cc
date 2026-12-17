@@ -1,0 +1,335 @@
+// Copyright (C) 2011 Google Inc. All rights reserved.
+//
+// Upstream: third_party/blink/renderer/core/css/style_engine.cc
+// Upstream: third_party/blink/renderer/core/css/resolver/style_resolver.cc
+// Upstream: third_party/blink/renderer/core/dom/element.cc
+
+#include "mitto/dom/style_engine.h"
+
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include "base/containers/adapters.h"
+#include "base/no_destructor.h"
+#include "base/rand_util.h"
+#include "base/strings/string_split.h"
+#include "base/strings/string_util.h"
+#include "mitto/bindings/per_isolate_data.h"
+#include "mitto/css/css_parser_context.h"
+#include "mitto/css/css_parser_mode.h"
+#include "mitto/css/css_property_id.h"
+#include "mitto/css/css_property_parser.h"
+#include "mitto/css/css_random_key.h"
+#include "mitto/css/css_tokenizer.h"
+#include "mitto/css/css_value.h"
+#include "mitto/css/css_value_list.h"
+#include "mitto/dom/document.h"
+#include "mitto/dom/dom_tree_version.h"
+#include "mitto/dom/element.h"
+#include "mitto/dom/html_parser_idioms.h"
+#include "mitto/dom/html_slot_element.h"
+#include "mitto/dom/node.h"
+#include "mitto/dom/scoped_style_resolver.h"
+#include "mitto/dom/shadow_root.h"
+#include "mitto/dom/style_resolver.h"
+#include "mitto/dom/style_version.h"
+#include "mitto/fonts/font_cache.h"
+#include "mitto/fonts/font_table.h"
+#include "mitto/page_messages.h"
+#include "mitto/style/computed_style_constants.h"
+#include "mitto/style/font_builder.h"
+#include "mitto/style/style_builder_converter.h"
+#include "mitto/style/style_color.h"
+#include "mitto/style/style_font.h"
+#include "v8/include/v8-isolate.h"
+
+namespace mitto {
+
+namespace {
+
+// `medium`, which borders and outlines have before any rule.
+constexpr float kInitialLineWidth = 3;
+
+// Of every document of the process, whose versions start after one another, so
+// that a style of one document is never taken for another's.
+constinit uint64_t g_last_version = 0;
+
+// FontCache::AcceptLanguagesChanged(): what Chrome's setting lists, or the
+// browser's own language for none.
+std::vector<std::string> AcceptLanguages(const PageStart& start) {
+  std::vector<std::string> languages =
+      base::SplitString(start.navigator.languages, ",", base::TRIM_WHITESPACE,
+                        base::SPLIT_WANT_NONEMPTY);
+  if (languages.empty()) {
+    languages.push_back(start.locale);
+  }
+  return languages;
+}
+
+// The fonts of the Page's Machine, which all documents share.
+fonts::FontCache& FontCacheOf(const PageStart& start) {
+  static base::NoDestructor<fonts::FontCache> cache(
+      fonts::FontTable::Of(fonts::WindowsVersionOf(
+          start.navigator.user_agent_data.platform_version)),
+      AcceptLanguages(start));
+  return *cache;
+}
+
+// Appends the elements among FlatTreeTraversal's children of `element`.
+void AppendFlatTreeChildren(const Element& element,
+                            std::vector<Element*>& children) {
+  if (element.HasHTMLTagName(u"slot")) {
+    const auto& slot = static_cast<const HTMLSlotElement&>(element);
+    if (slot.SupportsAssignment()) {
+      const std::vector<Node*> nodes = slot.AssignedNodes();
+      if (!nodes.empty()) {
+        for (Node* const node : nodes) {
+          if (node->IsElementNode()) {
+            children.push_back(static_cast<Element*>(node));
+          }
+        }
+        return;
+      }
+    }
+  }
+  const Node* const shadow_root = element.GetShadowRoot();
+  const Node& parent = shadow_root ? *shadow_root : element;
+  for (Node* child = parent.FirstChild(); child; child = child->NextSibling()) {
+    if (child->IsElementNode()) {
+      children.push_back(static_cast<Element*>(child));
+    }
+  }
+}
+
+// RandomCacheKey::RandomNameForCaching().
+std::u16string NameOf(const CssRandomKey& key) {
+  if (key.ident().empty() || key.ua_ident().empty()) {
+    return key.ident() + key.ua_ident();
+  }
+  return key.ident() + u" " + key.ua_ident();
+}
+
+}  // namespace
+
+StyleEngine::StyleEngine(Document& document,
+                         const PageStart& start,
+                         const MediaValues& media)
+    : document_(&document),
+      features_(bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
+                    ->features()),
+      font_cache_(FontCacheOf(start)),
+      viewport_size_(start.viewport_width, start.viewport_height),
+      zoom_(static_cast<float>(start.scale)),
+      media_values_(media),
+      evaluator_(media_values_) {}
+
+StyleEngine::~StyleEngine() = default;
+
+void StyleEngine::Trace(cppgc::Visitor* visitor) const {
+  visitor->Trace(document_);
+}
+
+const ComputedStyle* StyleEngine::EnsureComputedStyle(Element& element) {
+  UpdateVersion();
+  // The element and those around it, whose styles come before its own. The
+  // document keeps them.
+  std::vector<Element*> outdated;
+  for (Element* ancestor = &element; !ancestor->ComputedStyleOf(version_);) {
+    outdated.push_back(ancestor);
+    Element* const parent = ancestor->FlatTreeParentElement();
+    if (!parent) {
+      if (ancestor != document_->DocumentElement()) {
+        return nullptr;
+      }
+      break;
+    }
+    ancestor = parent;
+  }
+  for (Element* const ancestor : base::Reversed(outdated)) {
+    RecalcStyle(*ancestor);
+  }
+  return element.ComputedStyleOf(version_);
+}
+
+void StyleEngine::UpdateStyles() {
+  UpdateVersion();
+  std::vector<Element*> pending;
+  if (Element* const root = document_->DocumentElement()) {
+    pending.push_back(root);
+  }
+  std::vector<Element*> children;
+  while (!pending.empty()) {
+    Element* const element = pending.back();
+    pending.pop_back();
+    const ComputedStyle* style = element->ComputedStyleOf(version_);
+    if (!style) {
+      style = &RecalcStyle(*element);
+    }
+    if (style->IsEnsuredInDisplayNone()) {
+      continue;
+    }
+    children.clear();
+    AppendFlatTreeChildren(*element, children);
+    pending.insert(pending.end(), children.rbegin(), children.rend());
+  }
+}
+
+DefaultStyleSheets& StyleEngine::GetDefaultStyleSheets() const {
+  static base::NoDestructor<DefaultStyleSheets> sheets(features_);
+  return *sheets;
+}
+
+MatchRequest StyleEngine::RulesOf(Node& tree_root) const {
+  ScopedStyleResolver& resolver =
+      tree_root.IsDocumentNode()
+          ? static_cast<Document&>(tree_root).EnsureScopedStyleResolver()
+          : static_cast<ShadowRoot&>(tree_root).EnsureScopedStyleResolver();
+  return resolver.Request(evaluator_, media_version_);
+}
+
+bool StyleEngine::PrefersDark() const {
+  return media_values_.preferred_color_scheme == MediaColorScheme::kDark;
+}
+
+double StyleEngine::RandomBaseValue(const CssRandomKey& key, Element& element) {
+  RandomBaseValues& values = key.IsElementScoped()
+                                 ? element.EnsureRandomBaseValues()
+                                 : random_base_values_;
+  const auto [value, is_new] = values.try_emplace(NameOf(key), 0);
+  if (is_new) {
+    value->second = base::RandDouble();
+  }
+  return value->second;
+}
+
+void StyleEngine::UpdateVersion() {
+  const uint64_t dom_tree_version = DomTreeVersion();
+  const uint64_t flat_tree_version = document_->FlatTreeVersion();
+  const uint64_t style_version = StyleVersion();
+  if (version_ != 0 && dom_tree_version_ == dom_tree_version &&
+      flat_tree_version_ == flat_tree_version &&
+      style_version_ == style_version) {
+    return;
+  }
+  dom_tree_version_ = dom_tree_version;
+  flat_tree_version_ = flat_tree_version;
+  style_version_ = style_version;
+  version_ = ++g_last_version;
+
+  const bool strict_mode = !document_->InQuirksMode();
+  if (media_values_.strict_mode != strict_mode) {
+    media_values_.strict_mode = strict_mode;
+    ++media_version_;
+  }
+  page_color_schemes_ = FindPageColorSchemes();
+  UpdateInitialStyles();
+}
+
+ColorSchemeFlags StyleEngine::FindPageColorSchemes() const {
+  if (!document_->MayHaveColorSchemeMeta()) {
+    return ColorSchemeFlags::kNormal;
+  }
+  const scoped_refptr<const CssParserContext> context =
+      document_->MakeCssParserContext(CssParserMode::kHtmlStandardMode);
+  for (Node* node = document_->DocumentElement(); node;
+       node = node->NextInTree(document_.Get())) {
+    if (!node->IsElementNode()) {
+      continue;
+    }
+    const auto& element = static_cast<const Element&>(*node);
+    const std::u16string* const name = element.HasHTMLTagName(u"meta")
+                                           ? element.FindAttribute(u"name")
+                                           : nullptr;
+    const std::u16string* const content = element.FindAttribute(u"content");
+    if (!name || !content ||
+        !base::EqualsCaseInsensitiveASCII(*name, u"color-scheme")) {
+      continue;
+    }
+    CssTokenStream stream(StripHTMLSpaces(*content));
+    const scoped_refptr<const CssValue> value =
+        CssPropertyParser::ParseSingleValue(CssPropertyId::kColorScheme, stream,
+                                            *context);
+    if (!value) {
+      continue;
+    }
+    const auto* const schemes = DynamicTo<CssValueList>(value.get());
+    std::vector<std::u16string> names;
+    return schemes
+               ? style_builder_converter::ExtractColorSchemes(*schemes, names)
+               : ColorSchemeFlags::kNormal;
+  }
+  return ColorSchemeFlags::kNormal;
+}
+
+void StyleEngine::UpdateInitialStyles() {
+  InitialStyleInputs inputs{.content_language = document_->ContentLanguage(),
+                            .page_color_schemes = page_color_schemes_,
+                            .design_mode = document_->InDesignMode(),
+                            .quirks_mode = document_->InQuirksMode()};
+  if (initial_style_inputs_ == inputs) {
+    return;
+  }
+  initial_style_inputs_ = std::move(inputs);
+
+  // StyleResolver::CreateInitialStyle().
+  if (!initial_style_) {
+    const int line_width =
+        style_builder_converter::ClampLineWidth(kInitialLineWidth * zoom_);
+    ComputedStyleBuilder builder(ComputedStyle::Initial());
+    builder.SetBorderTopWidth(line_width);
+    builder.SetBorderRightWidth(line_width);
+    builder.SetBorderBottomWidth(line_width);
+    builder.SetBorderLeftWidth(line_width);
+    builder.SetOutlineWidth(line_width);
+    initial_style_ = builder.BuildStyle();
+  }
+
+  // StyleResolver::InitialStyleBuilderForElement(), without the order of text
+  // in visual order, which a Page knows nothing of, and forced colors.
+  ComputedStyleBuilder builder(*initial_style_);
+  builder.SetZoom(zoom_);
+  builder.SetEffectiveZoom(zoom_);
+  // SetUsedColorScheme().
+  builder.SetDarkColorScheme(
+      HasAnyFlag(page_color_schemes_, ColorSchemeFlags::kDark) &&
+      (PrefersDark() ||
+       !HasAnyFlag(page_color_schemes_, ColorSchemeFlags::kLight)));
+  StyleFontDescription description = builder.GetFontDescription();
+  description.locale = initial_style_inputs_->content_language;
+  builder.SetFont(
+      base::MakeRefCounted<StyleFont>(std::move(description), GetFontCache()));
+  builder.SetUserModify(initial_style_inputs_->design_mode
+                            ? EUserModify::kReadWrite
+                            : EUserModify::kReadOnly);
+  FontBuilder(builder, GetFontCache(), initial_style_inputs_->quirks_mode)
+      .CreateInitialFont();
+  initial_element_style_ = builder.BuildStyle();
+}
+
+const ComputedStyle& StyleEngine::RecalcStyle(Element& element) {
+  Element* const parent = element.FlatTreeParentElement();
+  const ComputedStyle* const parent_style =
+      parent ? parent->ComputedStyleOf(version_) : initial_element_style_.get();
+  // LayoutTreeBuilderTraversal::LayoutParentElement().
+  const ComputedStyle* layout_parent_style = parent_style;
+  for (Element* ancestor = parent;
+       ancestor && layout_parent_style->Display() == EDisplay::kContents;) {
+    ancestor = ancestor->FlatTreeParentElement();
+    if (ancestor) {
+      layout_parent_style = ancestor->ComputedStyleOf(version_);
+    }
+  }
+  Element* const root = document_->DocumentElement();
+  const StyleParents parents{
+      .parent = *parent_style,
+      .layout_parent = *layout_parent_style,
+      .root = &element == root ? nullptr : root->ComputedStyleOf(version_)};
+  element.SetComputedStyle(
+      ResolveStyle(element, parents,
+                   parent && parent_style->IsEnsuredInDisplayNone(), *this),
+      version_);
+  return *element.ComputedStyleOf(version_);
+}
+
+}  // namespace mitto

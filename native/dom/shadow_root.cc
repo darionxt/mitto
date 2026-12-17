@@ -62,6 +62,7 @@
 #include "mitto/dom/html_stream.h"
 #include "mitto/dom/id_target_observer.h"
 #include "mitto/dom/markup_serializer.h"
+#include "mitto/dom/scoped_style_resolver.h"
 #include "mitto/dom/selection.h"
 #include "mitto/dom/slot_assignment.h"
 #include "mitto/dom/style_sheet_list.h"
@@ -94,6 +95,7 @@ void ShadowRoot::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(first_slot_cache_);
   visitor->Trace(selection_);
   visitor->Trace(style_sheets_);
+  visitor->Trace(scoped_style_resolver_);
   visitor->Trace(reference_target_id_observer_);
   visitor->Trace(id_target_observer_registry_);
   visitor->RegisterWeakCallbackMethod<ShadowRoot,
@@ -438,6 +440,15 @@ StyleSheetList* ShadowRoot::StyleSheets() {
     style_sheets_ = bindings::MakeGarbageCollected<StyleSheetList>(*this);
   }
   return style_sheets_.Get();
+}
+
+ScopedStyleResolver& ShadowRoot::EnsureScopedStyleResolver() {
+  if (!scoped_style_resolver_) {
+    scoped_style_resolver_ =
+        bindings::MakeGarbageCollected<ScopedStyleResolver>(*this,
+                                                            *StyleSheets());
+  }
+  return *scoped_style_resolver_;
 }
 
 Selection* ShadowRoot::GetSelection() {

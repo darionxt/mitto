@@ -390,18 +390,22 @@ StyleAspectRatio ConvertAspectRatio(StyleResolverState& state,
           static_cast<float>(ComputeNumber(ratio->Second(), conversion))));
 }
 
-int ConvertBorderWidth(StyleResolverState& state, const CssValue& value) {
-  const CssValueId keyword = KeywordOf(value);
-  const double width = keyword == CssValueId::kInvalid
-                           ? ConvertComputedLength<float>(state, value)
-                           : state.LengthConversionData().ComputedPixels(
-                                 LineWidthOf(keyword), CssUnit::kPixels);
+int ClampLineWidth(double width) {
   // A line that is there has at least a pixel of the device.
   if (width > 0 && width < 1) {
     return 1;
   }
   return std::clamp(base::saturated_cast<int>(std::floor(width)), 0,
                     kMaxLineWidth);
+}
+
+int ConvertBorderWidth(StyleResolverState& state, const CssValue& value) {
+  const CssValueId keyword = KeywordOf(value);
+  const double width = keyword == CssValueId::kInvalid
+                           ? ConvertComputedLength<float>(state, value)
+                           : state.LengthConversionData().ComputedPixels(
+                                 LineWidthOf(keyword), CssUnit::kPixels);
+  return ClampLineWidth(width);
 }
 
 LengthBox ConvertClip(StyleResolverState& state, const CssValue& value) {

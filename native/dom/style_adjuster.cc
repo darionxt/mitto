@@ -223,7 +223,7 @@ bool NeedsBoxWithoutDisplay(const Element& element) {
 bool ShouldBeInlinified(const Element& element) {
   const Element* parent = element.FlatTreeParentElement();
   while (parent) {
-    const ComputedStyle* const style = parent->GetComputedStyle();
+    const ComputedStyle* const style = parent->GetComputedStyleOrEnsured();
     if (!style || style->Display() != EDisplay::kContents) {
       break;
     }

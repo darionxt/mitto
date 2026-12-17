@@ -5,6 +5,8 @@
 #include "mitto/dom/element.h"
 
 #include <algorithm>
+#include <map>
+#include <memory>
 #include <utility>
 
 #include "base/auto_reset.h"
@@ -19,6 +21,11 @@
 #include "mitto/bindings/runtime_features.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_element.h"
+#include "mitto/css/css_parser.h"
+#include "mitto/css/css_parser_context.h"
+#include "mitto/css/css_parser_mode.h"
+#include "mitto/css/css_property_value_set.h"
+#include "mitto/css/css_selector.h"
 #include "mitto/dom/attr.h"
 #include "mitto/dom/child_list_mutation_scope.h"
 #include "mitto/dom/content_security_policy.h"
@@ -49,9 +56,12 @@
 #include "mitto/dom/selector_query.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/slot_assignment.h"
+#include "mitto/dom/style_engine.h"
+#include "mitto/dom/style_version.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/trusted_types_util.h"
 #include "mitto/dom/window.h"
+#include "mitto/style/computed_style.h"
 #include "url/gurl.h"
 #include "v8/include/v8-context.h"
 
@@ -277,8 +287,17 @@ void Element::SetIsValue(const std::u16string& is_value) {
   is_value_ = is_value;
   if (custom_element_state_ == CustomElementState::kUncustomized &&
       IsHTMLElement()) {
-    custom_element_state_ = CustomElementState::kUndefined;
+    SetCustomElementState(CustomElementState::kUndefined);
   }
+}
+
+void Element::PseudoStateChanged(CssPseudoType type) {
+  IncrementStyleVersion();
+}
+
+void Element::SetCustomElementState(CustomElementState state) {
+  custom_element_state_ = state;
+  PseudoStateChanged(CssPseudoType::kDefined);
 }
 
 CustomElementDefinition* Element::GetCustomElementDefinition() const {
@@ -287,7 +306,7 @@ CustomElementDefinition* Element::GetCustomElementDefinition() const {
 
 void Element::SetCustomElementDefinition(CustomElementDefinition* definition) {
   custom_element_definition_ = definition;
-  custom_element_state_ = CustomElementState::kCustom;
+  SetCustomElementState(CustomElementState::kCustom);
 }
 
 CustomElementReactionQueue* Element::GetReactionQueue() const {
@@ -401,7 +420,7 @@ void Element::AppendAttributeInternal(const QualifiedName& name,
   if (IsIdAttribute(added.name)) {
     IdChangedForRenderBlocking(&added.value);
   }
-  StyleAttributeChanged(added.name, nullptr, added.value);
+  StyleAttributeChanged(added.name, nullptr, &added.value);
   if (record) {
     GetDocument().IncDOMTreeVersion();
   }
@@ -451,7 +470,7 @@ void Element::SetAttributeValueInternal(size_t index,
   if (IsIdAttribute(changed.name)) {
     IdChangedForRenderBlocking(&changed.value);
   }
-  StyleAttributeChanged(changed.name, &old_value, changed.value);
+  StyleAttributeChanged(changed.name, &old_value, &changed.value);
   if (record) {
     GetDocument().IncDOMTreeVersion();
   }
@@ -494,6 +513,7 @@ void Element::RemoveAttributeInternal(size_t index, bool record) {
   if (IsIdAttribute(removed.name)) {
     IdChangedForRenderBlocking(nullptr);
   }
+  StyleAttributeChanged(removed.name, &removed.value, nullptr);
   if (record) {
     GetDocument().IncDOMTreeVersion();
   }
@@ -2394,6 +2414,10 @@ Node* Element::CloneWithoutChildren(Document& document) const {
       document.CreateElement(tag_name_.namespace_uri, tag_name_.prefix,
                              tag_name_.local_name, is_value_, registry);
   copy->attributes_ = attributes_;
+  // As in Blink, a copy takes a style attribute that the policy refused.
+  if (copy->IsStyledElement() && FindAttribute(u"style")) {
+    copy->inline_style_state_ = InlineStyleState::kUnparsed;
+  }
   if (is_value_ && tag_name_.namespace_uri != html_names::kXhtmlNamespace) {
     copy->SetIsValue(*is_value_);
   }
@@ -2438,31 +2462,46 @@ void Element::SetInlineStyleProperties(const std::u16string& style) {
   SetAttributeWithoutValidation(u"style", style);
 }
 
+bool Element::IsStyledElement() const {
+  return tag_name_.namespace_uri == html_names::kXhtmlNamespace ||
+         tag_name_.namespace_uri == html_names::kSvgNamespace ||
+         tag_name_.namespace_uri == html_names::kMathMlNamespace;
+}
+
 void Element::StyleAttributeChanged(const QualifiedName& name,
                                     const std::u16string* old_value,
-                                    const std::u16string& value) {
+                                    const std::u16string* value) {
   // Element::AttributeChanged(): the style attribute of a styled element,
-  // unless its value stays the same, or it synchronizes properties that
-  // were set.
-  if (g_setting_inline_style_properties || name.namespace_uri ||
-      name.local_name != u"style" ||
-      (tag_name_.namespace_uri != html_names::kXhtmlNamespace &&
-       tag_name_.namespace_uri != html_names::kSvgNamespace &&
-       tag_name_.namespace_uri != html_names::kMathMlNamespace) ||
-      (old_value && *old_value == value)) {
+  // unless its value stays the same.
+  if (name.namespace_uri || name.local_name != u"style" || !IsStyledElement() ||
+      (old_value && value && *old_value == *value)) {
     return;
   }
-  // IsStyleAttributeChangeAllowed(). CSP is bypassed for an element in a
-  // user agent shadow tree, of which a Page has none. Without policies, which
-  // allow everything, nothing more is asked, so the parser's style attributes
-  // cost nothing.
+  if (!value) {
+    inline_style_state_ = InlineStyleState::kNone;
+    inline_style_ = nullptr;
+  } else if (g_setting_inline_style_properties ||
+             IsStyleAttributeChangeAllowed(*value)) {
+    inline_style_state_ = InlineStyleState::kUnparsed;
+    inline_style_ = nullptr;
+  } else if (inline_style_state_ == InlineStyleState::kUnparsed) {
+    // It keeps what the attribute said before.
+    inline_style_ = ParseInlineStyle(*old_value);
+    inline_style_state_ = InlineStyleState::kParsed;
+  }
+}
+
+bool Element::IsStyleAttributeChangeAllowed(const std::u16string& value) {
+  // CSP is bypassed for an element in a user agent shadow tree, of which a Page
+  // has none. Without policies, which allow everything, nothing more is asked,
+  // so the parser's style attributes cost nothing.
   Window* const context = GetDocument().ExecutionContextWindow();
   if (!context) {
-    return;
+    return true;
   }
   ContentSecurityPolicy* const csp = context->GetContentSecurityPolicy();
   if (csp->GetParsedPolicies().empty()) {
-    return;
+    return true;
   }
   // The parser's place while it parses and no write() runs, and none
   // otherwise.
@@ -2474,8 +2513,56 @@ void Element::StyleAttributeChanged(const QualifiedName& name,
                 .line = position->line + 1,
                 .column = position->column + 1};
   }
-  csp->AllowInline(ContentSecurityPolicy::InlineType::kStyleAttribute, this,
-                   value, std::u16string_view(), location);
+  return csp->AllowInline(ContentSecurityPolicy::InlineType::kStyleAttribute,
+                          this, value, std::u16string_view(), location);
+}
+
+scoped_refptr<const CssPropertyValueSet> Element::ParseInlineStyle(
+    const std::u16string& text) const {
+  // CSSParserImpl::ParseInlineStyleDeclaration().
+  const Document& document = GetDocument();
+  return ParseInlineStyleDeclaration(
+      text,
+      *document.MakeCssParserContext(IsHTMLElement() && !document.InQuirksMode()
+                                         ? CssParserMode::kHtmlStandardMode
+                                         : CssParserMode::kHtmlQuirksMode));
+}
+
+scoped_refptr<const CssPropertyValueSet> Element::InlineStyle() const {
+  if (inline_style_state_ == InlineStyleState::kUnparsed) {
+    inline_style_ = ParseInlineStyle(*FindAttribute(u"style"));
+    inline_style_state_ = InlineStyleState::kParsed;
+  }
+  return inline_style_;
+}
+
+const ComputedStyle* Element::GetComputedStyle() const {
+  const ComputedStyle* const style = GetComputedStyleOrEnsured();
+  return style && !style->IsEnsuredInDisplayNone() ? style : nullptr;
+}
+
+const ComputedStyle* Element::GetComputedStyleOrEnsured() const {
+  const StyleEngine* const engine = GetDocument().GetStyleEngine();
+  return engine ? ComputedStyleOf(engine->Version()) : nullptr;
+}
+
+const ComputedStyle* Element::EnsureComputedStyle() {
+  Document& document = GetDocument();
+  document.UpdateStyleAndLayoutTreeForElement(*this);
+  return GetComputedStyleOrEnsured();
+}
+
+void Element::SetComputedStyle(scoped_refptr<const ComputedStyle> style,
+                               uint64_t version) {
+  computed_style_ = std::move(style);
+  computed_style_version_ = version;
+}
+
+std::map<std::u16string, double>& Element::EnsureRandomBaseValues() {
+  if (!random_base_values_) {
+    random_base_values_ = std::make_unique<std::map<std::u16string, double>>();
+  }
+  return *random_base_values_;
 }
 
 void Element::HideNonce() {

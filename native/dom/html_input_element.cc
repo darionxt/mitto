@@ -81,6 +81,7 @@
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/bindings/runtime_features.h"
 #include "mitto/bindings/v8_html_input_element.h"
+#include "mitto/css/css_selector.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/email_input_type.h"
 #include "mitto/dom/event.h"
@@ -517,6 +518,7 @@ void HTMLInputElement::SetNonAttributeValue(
   DCHECK_EQ(GetInputType().GetValueMode(), InputType::ValueMode::kValue);
   non_attribute_value_ = sanitized_value;
   has_dirty_value_ = true;
+  PseudoStateChanged(CssPseudoType::kPlaceholderShown);
 }
 
 void HTMLInputElement::SetNonDirtyValue(const std::u16string& value) {
@@ -531,6 +533,7 @@ void HTMLInputElement::SetValueFromRenderer(const std::u16string& value) {
   DCHECK(value == SanitizeValue(value) || SanitizeValue(value).empty());
   non_attribute_value_ = value;
   has_dirty_value_ = true;
+  PseudoStateChanged(CssPseudoType::kPlaceholderShown);
   // The input event that the control fires on its own, a text field's
   // default event handler, is not for a change that no one typed.
 }
@@ -724,11 +727,22 @@ bool HTMLInputElement::Checked() const {
   return is_checked_;
 }
 
+void HTMLInputElement::SetIndeterminate(bool indeterminate) {
+  if (is_indeterminate_ == indeterminate) {
+    return;
+  }
+  is_indeterminate_ = indeterminate;
+  PseudoStateChanged(CssPseudoType::kIndeterminate);
+}
+
 void HTMLInputElement::SetChecked(bool checked) {
   // Blink's HTMLInputElement::SetChecked(): dirty, also when it stays.
   const bool was_checked = Checked();
   dirty_checkedness_ = true;
   is_checked_ = checked;
+  if (was_checked != checked) {
+    PseudoStateChanged(CssPseudoType::kChecked);
+  }
   if (radio_button_group_form_ && was_checked != checked) {
     radio_button_group_form_->RadioButtonChanged();
   }
@@ -1165,7 +1179,7 @@ EventDispatchHandlingState* HTMLInputElement::LegacyPreActivationBehavior(
       state->checked = Checked();
       state->indeterminate = is_indeterminate_;
       SetChecked(!state->checked);
-      is_indeterminate_ = false;
+      SetIndeterminate(false);
       return state;
     }
     case CheckableType::kRadio: {
@@ -1265,7 +1279,7 @@ void HTMLInputElement::RunActivationBehaviorBeforeDOMActivate(
   switch (GetCheckableType()) {
     case CheckableType::kCheckbox:
       if (canceled) {
-        is_indeterminate_ = state.indeterminate;
+        SetIndeterminate(state.indeterminate);
         SetChecked(state.checked);
       } else {
         DispatchInputAndChangeEventIfNeeded();
