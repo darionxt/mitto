@@ -174,9 +174,8 @@ void StyleCascade::ApplyViewportUnitAffecting(CascadeResolver& resolver) {
 }
 
 void StyleCascade::ApplyHighPriority(CascadeResolver& resolver) {
-  map_.Longhands().ForEachOfHighPriority([&](CssPropertyId id) {
-    LookupAndApply(CssPropertyRef(id), resolver);
-  });
+  map_.Longhands().ForEachOfHighPriority(
+      [&](CssPropertyId id) { LookupAndApply(CssPropertyRef(id), resolver); });
 }
 
 void StyleCascade::ApplyWideOverlapping(CascadeResolver& resolver) {
@@ -213,9 +212,8 @@ void StyleCascade::ApplyWideOverlapping(CascadeResolver& resolver) {
 }
 
 void StyleCascade::ApplyOthers(CascadeResolver& resolver) {
-  map_.Longhands().ForEachOther([&](CssPropertyId id) {
-    LookupAndApply(CssPropertyRef(id), resolver);
-  });
+  map_.Longhands().ForEachOther(
+      [&](CssPropertyId id) { LookupAndApply(CssPropertyRef(id), resolver); });
   map_.ForEachCustomProperty([&](const CssPropertyRef& property) {
     LookupAndApply(property, resolver);
   });
@@ -230,10 +228,9 @@ void StyleCascade::LookupAndApply(const CssPropertyRef& property,
   }
   priority->SetIsApplied(true);
   CascadeOrigin origin = priority->Origin();
-  const Value value =
-      Resolve(property,
-              origin == CascadeOrigin::kNone ? *Unset() : ValueAt(*priority),
-              *priority, origin, resolver);
+  const Value value = Resolve(
+      property, origin == CascadeOrigin::kNone ? *Unset() : ValueAt(*priority),
+      *priority, origin, resolver);
   ApplyProperty(property, *value, state_);
 }
 
@@ -302,8 +299,8 @@ StyleCascade::Value StyleCascade::ResolveCustomProperty(
   }
   CssTokenSequence sequence(data);
   CssTokenStream stream(data.OriginalText());
-  const bool is_valid = ResolveTokensInto(stream, resolver,
-                                          CssTokenType::kEndOfFile, sequence);
+  const bool is_valid =
+      ResolveTokensInto(stream, resolver, CssTokenType::kEndOfFile, sequence);
   if (resolver.InCycle()) {
     return base::MakeRefCounted<CssInvalidVariableValue>(
         CssInvalidVariableValue::Reason::kCyclic);
@@ -318,8 +315,7 @@ StyleCascade::Value StyleCascade::ResolveCustomProperty(
   resolved.ConsumeWhitespace();
   bool important = false;
   if (Value keyword = CssPropertyParser::ConsumeCssWideKeyword(
-          resolved, context, /*allow_important_annotation=*/false,
-          important)) {
+          resolved, context, /*allow_important_annotation=*/false, important)) {
     return keyword;
   }
   return base::MakeRefCounted<CssUnparsedDeclarationValue>(
@@ -334,8 +330,7 @@ StyleCascade::Value StyleCascade::ResolveVariableReference(
   state_.builder().SetHasVariableReference();
   CssTokenSequence sequence;
   CssTokenStream stream(value.VariableData().OriginalText());
-  if (ResolveTokensInto(stream, resolver, CssTokenType::kEndOfFile,
-                        sequence)) {
+  if (ResolveTokensInto(stream, resolver, CssTokenType::kEndOfFile, sequence)) {
     CssTokenStream resolved(sequence.Text(), &sequence.AttrTaintRanges());
     if (Value parsed = CssPropertyParser::ParseSingleValue(
             property.id(), resolved, ParserContextOf(value))) {
@@ -379,11 +374,12 @@ StyleCascade::Value StyleCascade::ResolvePendingSubstitution(
   return Unset();
 }
 
-StyleCascade::Value StyleCascade::ResolveRevertTo(const CascadePriority* to,
-                                                  const CssPropertyRef& property,
-                                                  CascadePriority priority,
-                                                  CascadeOrigin& origin,
-                                                  CascadeResolver& resolver) {
+StyleCascade::Value StyleCascade::ResolveRevertTo(
+    const CascadePriority* to,
+    const CssPropertyRef& property,
+    CascadePriority priority,
+    CascadeOrigin& origin,
+    CascadeResolver& resolver) {
   if (!to || !to->HasOrigin() || *to >= priority) {
     origin = CascadeOrigin::kNone;
     return Unset();
