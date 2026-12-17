@@ -397,6 +397,24 @@ TEST(BoxTreeTest, HiddenContent) {
   EXPECT_EQ(document.Boxes(), "div#a('x' b('y')) *(i#i('z'))");
 }
 
+TEST(BoxTreeTest, HiddenContentOfTables) {
+  const BoxedDocument document(
+      u"<body><div id=t style=\"display: table\">"
+      u"<div id=c style=\"display: table-caption\">1</div>"
+      u"<div id=r style=\"display: table-row\">"
+      u"<div id=d style=\"display: table-cell\">2</div></div></div>");
+  const std::string boxes = document.Boxes();
+  for (const std::u16string_view id : {u"t", u"c", u"r"}) {
+    const std::u16string style = *document.ById(id).FindAttribute(u"style");
+    document.SetStyle(id,
+                      base::StrCat({style, u"; content-visibility: hidden"}));
+    EXPECT_EQ(document.Boxes(), boxes);
+    document.SetStyle(id, style);
+  }
+  document.SetStyle(u"d", u"display: table-cell; content-visibility: hidden");
+  EXPECT_EQ(document.Boxes(), "div#t(div#c('1') *(div#r(div#d)))");
+}
+
 TEST(BoxTreeTest, HiddenShadowTree) {
   const BoxedDocument document(
       u"<body><div id=host><template shadowrootmode=open>"

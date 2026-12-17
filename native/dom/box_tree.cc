@@ -180,13 +180,15 @@ bool NeedsReinsertLayoutTree(const ComputedStyle& old_style,
 }
 
 // Whether `content-visibility: hidden` in `style` keeps the children of the
-// element from being laid out, which it does where the size can be contained.
+// element from being laid out. Of the parts of a table, it does in a cell
+// alone.
 bool HidesContent(const ComputedStyle& style) {
   return style.ContentVisibility() == EContentVisibility::kHidden &&
          style.Display() != EDisplay::kContents &&
          !style.IsNonAtomicInlineDisplayType() &&
          (!style.IsDisplayTableType() ||
-          style.Display() == EDisplay::kTableCaption);
+          style.Display() == EDisplay::kTableCell) &&
+         style.Display() != EDisplay::kRubyText;
 }
 
 Text* AsText(Node& node) {
