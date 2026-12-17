@@ -896,6 +896,12 @@ void HTMLInputElement::RequestAttach() {
   document.GetPluginUpdates().ScheduleImageInputAttach(*this);
 }
 
+void HTMLInputElement::DidAttachBoxes() {
+  if (IsImageButton()) {
+    RequestAttach();
+  }
+}
+
 void HTMLInputElement::AttachLayoutTree() {
   if (IsConnected() && HTMLPlugInElement::IsInLaidOutFlatTree(*this)) {
     GetInputType().OnAttach();

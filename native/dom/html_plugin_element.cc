@@ -60,6 +60,8 @@
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
 #include "mitto/mime_types.h"
+#include "mitto/style/computed_style.h"
+#include "mitto/style/computed_style_constants.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_map.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
 #include "url/gurl.h"
@@ -331,6 +333,17 @@ void HTMLPlugInElement::RemovedFrom(Node& insertion_point) {
   HTMLFrameOwnerElement::RemovedFrom(insertion_point);
 }
 
+void HTMLPlugInElement::DidAttachBoxes() {
+  // With the others of the document, in this update or the next.
+  if (PluginUpdates* const updates = PluginUpdatesOf(*this)) {
+    updates->ScheduleAttach(*this);
+  }
+}
+
+void HTMLPlugInElement::DidDetachBoxes() {
+  DetachLayoutTree();
+}
+
 void HTMLPlugInElement::AttachLayoutTree() {
   const bool had_layout_object = has_layout_object_;
   if (has_layout_object_) {
@@ -449,7 +462,11 @@ bool HTMLPlugInElement::IsInLaidOutFlatTree(const Element& element) {
   for (const Node* ancestor = element.FlatTreeParent(); ancestor;
        ancestor = ancestor->FlatTreeParent()) {
     if (ancestor->IsDocumentNode()) {
-      return true;
+      // One without a style is in `display: none`, or in content that
+      // `content-visibility` hides.
+      const ComputedStyle* const style = element.BoxStyle();
+      return style && style->Display() != EDisplay::kNone &&
+             style->Display() != EDisplay::kContents;
     }
     if (ancestor->IsElementNode() &&
         !LaysOutChildren(*static_cast<const Element*>(ancestor))) {
@@ -650,17 +667,17 @@ void PluginUpdates::UnblockLoadEventAfterLayoutTreeUpdate() {
 
 void PluginUpdates::ScheduleAttach(HTMLPlugInElement& element) {
   awaiting_attach_.push_back(&element);
-  RequestLayoutUpdate();
+  document_->RequestLayoutInFrame(LayoutReason::kPluginElements);
 }
 
 void PluginUpdates::ScheduleImageInputAttach(HTMLInputElement& element) {
   awaiting_image_input_attach_.push_back(&element);
-  RequestLayoutUpdate();
+  document_->RequestLayoutInFrame(LayoutReason::kPluginElements);
 }
 
 void PluginUpdates::ScheduleLayout(HTMLPlugInElement& element) {
   awaiting_layout_.push_back(&element);
-  RequestLayoutUpdate();
+  document_->RequestLayoutInFrame(LayoutReason::kPluginElements);
 }
 
 void PluginUpdates::AddPartToUpdate(HTMLPlugInElement& element) {
@@ -672,22 +689,6 @@ void PluginUpdates::AddPartToUpdate(HTMLPlugInElement& element) {
   part_update_set_.push_back(&element);
 }
 
-void PluginUpdates::RequestLayoutUpdate() {
-  Window* const window = document_->DefaultView();
-  if (layout_update_requested_ || !window) {
-    return;
-  }
-  layout_update_requested_ = true;
-  window->RequestPostLifecycleSteps(base::BindOnce(
-      [](const cppgc::WeakPersistent<PluginUpdates>& updates) {
-        if (updates) {
-          updates->layout_update_requested_ = false;
-          updates->UpdateLayout();
-        }
-      },
-      cppgc::WeakPersistent<PluginUpdates>(this)));
-}
-
 void PluginUpdates::ScheduleSubtreeAttach(Node& root) {
   // Once for each root until the update, however often it changes.
   for (const Node* const waiting : awaiting_subtree_attach_.ToVector()) {
@@ -696,7 +697,7 @@ void PluginUpdates::ScheduleSubtreeAttach(Node& root) {
     }
   }
   awaiting_subtree_attach_.push_back(&root);
-  RequestLayoutUpdate();
+  document_->RequestLayoutInFrame(LayoutReason::kPluginElements);
 }
 
 void PluginUpdates::CollectSubtreeAttaches() {
@@ -741,6 +742,7 @@ void PluginUpdates::CollectSubtreeAttaches() {
 }
 
 void PluginUpdates::UpdateLayoutTree() {
+  document_->UpdateStyleAndLayoutTree();
   CollectSubtreeAttaches();
   // The elements attach in flat tree order, each once. An object that turns
   // to its fallback content as it attaches, as one whose image fails at once

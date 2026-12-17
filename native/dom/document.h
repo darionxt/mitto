@@ -91,6 +91,7 @@
 #include <utility>
 #include <vector>
 
+#include "base/containers/enum_set.h"
 #include "base/functional/callback.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/raw_ref.h"
@@ -171,6 +172,18 @@ class WindowTasks;
 struct MediaValues;
 struct PageStart;
 struct StreamingSanitizer;
+
+// Why a frame updates the boxes of a document that no script has read since.
+// Blink does it in every frame, to paint them. Here only a document with one of
+// these does, so that a page pays for nothing that it cannot see. Where a
+// reason takes layout too, NeedsLayoutFor() in document.cc says so.
+enum class LayoutReason {
+  // An object or embed element or an image button, which loads what it names
+  // once it has a box.
+  kPluginElements,
+  kMinValue = kPluginElements,
+  kMaxValue = kPluginElements,
+};
 
 class Document : public Node {
  public:
@@ -467,6 +480,9 @@ class Document : public Node {
   // Document::UpdateStyleAndLayout(): the same, and lays out the boxes that
   // need it, so that their geometry can be read.
   void UpdateStyleAndLayout();
+  // Has the next frame update the boxes for `reason`, after its animation frame
+  // callbacks, as Blink's frame runs style and layout after them.
+  void RequestLayoutInFrame(LayoutReason reason);
   // The box of the viewport, or null before the first of these updates.
   LayoutView* GetLayoutView() const;
   // The element whose `overflow` is the viewport's, by the styles that the
@@ -1416,6 +1432,11 @@ class Document : public Node {
   virtual Document* CloneDocumentWithoutChildren() const;
 
  private:
+  using LayoutReasons = base::
+      EnumSet<LayoutReason, LayoutReason::kMinValue, LayoutReason::kMaxValue>;
+
+  // What RequestLayoutInFrame() asked for.
+  void UpdateLayoutInFrame();
   // The list of `tree_root`, the document or one of its shadow roots, or null
   // until something has asked for it.
   static StyleSheetList* ExistingStyleSheetsOf(Node& tree_root);
@@ -1570,6 +1591,8 @@ class Document : public Node {
   cppgc::Member<FrameSelection> frame_selection_;
   cppgc::Member<Selection> selection_;
   cppgc::Member<PluginUpdates> plugin_updates_;
+  // Those that the next frame updates the boxes for.
+  LayoutReasons layout_reasons_;
   cppgc::Member<RenderBlockingResourceManager>
       render_blocking_resource_manager_;
   cppgc::Member<Document> template_document_;

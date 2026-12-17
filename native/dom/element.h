@@ -532,6 +532,12 @@ class Element : public Node {
   // nowhere.
   const ComputedStyle* BoxStyle() const { return box_style_.get(); }
   void SetBoxStyle(scoped_refptr<const ComputedStyle> style);
+  // What an element that loads something for its box does at
+  // Element::AttachLayoutTree(), which made the element's boxes, and at
+  // Element::DetachLayoutTree(), after which it has none. Neither may change
+  // the tree or run a script.
+  virtual void DidAttachBoxes() {}
+  virtual void DidDetachBoxes() {}
 
   // The inline style of an element of HTML, SVG or MathML.
   //

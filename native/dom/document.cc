@@ -1946,6 +1946,48 @@ void Document::UpdateStyleAndLayout() {
   }
 }
 
+namespace {
+
+// Whether `reason` takes the geometry of the boxes, and not the boxes alone.
+bool NeedsLayoutFor(LayoutReason reason) {
+  switch (reason) {
+    case LayoutReason::kPluginElements:
+      return false;
+  }
+  NOTREACHED();
+}
+
+}  // namespace
+
+void Document::RequestLayoutInFrame(LayoutReason reason) {
+  if (!window_ || layout_reasons_.Has(reason)) {
+    return;
+  }
+  const bool is_requested = !layout_reasons_.empty();
+  layout_reasons_.Put(reason);
+  if (!is_requested) {
+    window_->RequestPostLifecycleSteps(base::BindOnce(
+        [](const cppgc::WeakPersistent<Document>& document) {
+          if (document) {
+            document->UpdateLayoutInFrame();
+          }
+        },
+        cppgc::WeakPersistent<Document>(this)));
+  }
+}
+
+void Document::UpdateLayoutInFrame() {
+  const LayoutReasons reasons = std::exchange(layout_reasons_, {});
+  if (std::ranges::any_of(reasons, NeedsLayoutFor)) {
+    UpdateStyleAndLayout();
+  } else {
+    UpdateStyleAndLayoutTree();
+  }
+  if (reasons.Has(LayoutReason::kPluginElements)) {
+    GetPluginUpdates().UpdateLayout();
+  }
+}
+
 LayoutView* Document::GetLayoutView() const {
   return box_tree_ ? &box_tree_->View() : nullptr;
 }

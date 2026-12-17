@@ -98,8 +98,8 @@ class HTMLPlugInElement : public HTMLFrameOwnerElement {
 
   // Whether `element` has a place that layout gives a layout object: in its
   // document's flat tree, which a host's child that no slot takes is not, and
-  // under no ancestor whose layout lays none of its children out. Its style
-  // is a Known Gap until a Page has styles.
+  // under no ancestor whose layout lays none of its children out. Its styles
+  // are up to date.
   static bool IsInLaidOutFlatTree(const Element& element);
 
   // HTMLObjectElement::UseFallbackContent(): whether it shows its fallback
@@ -121,6 +121,8 @@ class HTMLPlugInElement : public HTMLFrameOwnerElement {
   void DidNotifySubtreeInsertionsToDocument() override;
   void RemovedFrom(Node& insertion_point) override;
   void DidMoveToNewDocument(Document& old_document) override;
+  void DidAttachBoxes() override;
+  void DidDetachBoxes() override;
 
  protected:
   friend class PluginUpdates;
@@ -191,8 +193,7 @@ class HTMLPlugInElement : public HTMLFrameOwnerElement {
   // whose layout lays none of its children out, such as an object that shows
   // what it loaded rather than its fallback content, a frame, an image or a
   // video, and, for an embed, none without src or type
-  // (HTMLEmbedElement::LayoutObjectIsNeeded()). Its style, display:none among
-  // it, is a Known Gap until a Page has styles.
+  // (HTMLEmbedElement::LayoutObjectIsNeeded()). Its styles are up to date.
   virtual bool LayoutObjectIsNeeded() const;
 
  private:
@@ -300,10 +301,6 @@ class PluginUpdates final : public cppgc::GarbageCollected<PluginUpdates> {
   void Trace(cppgc::Visitor* visitor) const;
 
  private:
-  // The layout that the next rendering opportunity's post-lifecycle steps
-  // run, after its animation frame callbacks, as Blink's frame runs style
-  // and layout after them.
-  void RequestLayoutUpdate();
   // Document::UnblockLoadEventAfterLayoutTreeUpdate().
   void UnblockLoadEventAfterLayoutTreeUpdate();
   // Adds the elements of the roots that wait to those that wait to attach.
@@ -326,7 +323,6 @@ class PluginUpdates final : public cppgc::GarbageCollected<PluginUpdates> {
   WeakHeapVector<HTMLPlugInElement> awaiting_layout_;
   WeakHeapVector<HTMLPlugInElement> part_update_set_;
   bool delay_load_event_until_layout_tree_update_ = false;
-  bool layout_update_requested_ = false;
   // The tasks that wait, by number, 0 for none.
   uint64_t plugin_loading_task_ = 0;
   uint64_t update_plugins_task_ = 0;

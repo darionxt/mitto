@@ -380,9 +380,9 @@ class HTMLInputElement final : public TextControlElement {
   // new content, comes at its document's next layout tree update, once for
   // all asked since, as for the plugin elements (PluginUpdates), and loads
   // if the input is still connected then, in a laid out place of the flat
-  // tree (InputType::OnAttach()). One that a later slot assignment brings
-  // into the flat tree waits for its next attachment, a Known Gap.
+  // tree (InputType::OnAttach()).
   void RequestAttach();
+  void DidAttachBoxes() override;
 
  protected:
   // Node: a copy keeps the checkedness, whether it is dirty, and the

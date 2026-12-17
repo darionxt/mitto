@@ -246,6 +246,7 @@ void AttachElement(Element& element, AttachContext& context) {
   } else {
     context.previous_in_flow = children_context.previous_in_flow;
   }
+  element.DidAttachBoxes();
 }
 
 void DestroyBoxOf(Node& node) {
@@ -288,6 +289,7 @@ void Detach(Node& node, LayoutObject*& parent) {
       static_cast<HTMLSlotElement&>(element).BoxChildren().clear();
     }
     element.SetBoxStyle(nullptr);
+    element.DidDetachBoxes();
   }
   if (const LayoutObject* const layout_object = node.GetLayoutObject()) {
     parent = layout_object->Parent();
