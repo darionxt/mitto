@@ -438,7 +438,8 @@ TEST(StyleBuilderConverterTest, Text) {
   EXPECT_TRUE(style->GetTextEmphasisPosition() ==
               TextEmphasisPosition::kUnderLeft);
   EXPECT_TRUE(style->GetTextEmphasisFill() == TextEmphasisFill::kOpen);
-  EXPECT_TRUE(style->GetTextEmphasisMark() == TextEmphasisMark::kAuto);
+  // The shape that horizontal text has.
+  EXPECT_TRUE(style->GetTextEmphasisMark() == TextEmphasisMark::kDot);
   ASSERT_TRUE(style->Quotes());
   EXPECT_EQ(style->Quotes()->Pairs().size(), 2u);
   EXPECT_TRUE(style->TextOverflow().GetType() ==
@@ -489,10 +490,12 @@ TEST(StyleBuilderConverterTest, TextAlign) {
     const char* child;
     ETextAlign expected;
   } kCases[] = {
-      {"text-align:start", "text-align:match-parent", ETextAlign::kLeft},
-      {"direction:rtl", "text-align:match-parent", ETextAlign::kRight},
-      {"text-align:end", "text-align:match-parent", ETextAlign::kRight},
-      {"text-align:center", "text-align:match-parent", ETextAlign::kCenter},
+      {"text-align:start", "text-align:-webkit-match-parent",
+       ETextAlign::kLeft},
+      {"direction:rtl", "text-align:-webkit-match-parent", ETextAlign::kRight},
+      {"text-align:end", "text-align:-webkit-match-parent", ETextAlign::kRight},
+      {"text-align:center", "text-align:-webkit-match-parent",
+       ETextAlign::kCenter},
       {"text-align:justify", "text-align:center", ETextAlign::kCenter},
   };
   for (const auto& test : kCases) {
@@ -505,7 +508,7 @@ TEST(StyleBuilderConverterTest, TextAlign) {
     EXPECT_TRUE(cascade.Style()->GetTextAlign() == test.expected);
   }
   // The root has no parent to match.
-  EXPECT_TRUE(TestStyle("text-align:match-parent")->GetTextAlign() ==
+  EXPECT_TRUE(TestStyle("text-align:-webkit-match-parent")->GetTextAlign() ==
               ETextAlign::kStart);
 }
 
