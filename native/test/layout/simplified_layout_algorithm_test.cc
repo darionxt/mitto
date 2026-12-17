@@ -40,62 +40,98 @@ bool TakesSimplifiedLayout(LayoutBox* box, const ConstraintSpace& space) {
   return status == LayoutCacheStatus::kNeedsSimplifiedLayout;
 }
 
-TEST(SimplifiedLayoutAlgorithmTest, HeightThatChangesAlone) {
+// Marks a positioned box as a change of its style does.
+void ChangePositionedBox(LayoutBox* box) {
+  // No layout has reached it, so it has its first mark still, which would keep
+  // another one from going up to its container.
+  box->ClearNeedsLayout();
+  box->SetNeedsLayout();
+}
+
+TEST(SimplifiedLayoutAlgorithmTest, PositionedBoxThatChanges) {
   BoxTreeForTest tree;
   LayoutBox* const box =
-      tree.AddBox(&tree.View(), "height: 100%; position: relative");
+      tree.AddBox(&tree.View(), "height: 100px; position: relative");
   LayoutBox* const first = tree.AddBox(box, "height: 10px");
-  LayoutBox* const abs =
+  LayoutBox* const positioned =
       tree.AddBox(box, "position: absolute; height: 5px; width: 5px");
   LayoutBox* const last = tree.AddBox(box, "margin-top: 3px; height: 20px");
   const BlockNode node(box);
   node.Layout(Space(100));
-  EXPECT_EQ(Place(box), "100x100@0,0");
+  const LayoutResult* const result = box->GetSingleCachedLayoutResult();
   const LayoutResult* const last_result = last->GetSingleCachedLayoutResult();
+  EXPECT_FALSE(box->NeedsLayout());
 
-  EXPECT_TRUE(TakesSimplifiedLayout(box, Space(200)));
-  node.Layout(Space(200));
-  EXPECT_EQ(Place(box), "100x200@0,0");
+  ChangePositionedBox(positioned);
+  EXPECT_TRUE(box->NeedsSimplifiedLayoutOnly());
+  EXPECT_TRUE(TakesSimplifiedLayout(box, Space(100)));
+  node.Layout(Space(100));
+  EXPECT_FALSE(box->NeedsLayout());
+  EXPECT_NE(box->GetSingleCachedLayoutResult(), result);
+  EXPECT_EQ(Place(box), "100x100@0,0");
   EXPECT_EQ(Place(first), "100x10@0,0");
   EXPECT_EQ(Place(last), "100x20@0,13");
-  EXPECT_EQ(abs->GetStaticPosition().offset.block_offset, LayoutUnit(10));
+  EXPECT_EQ(positioned->GetStaticPosition().offset.block_offset,
+            LayoutUnit(10));
   // The boxes in the flow are not laid out again.
   EXPECT_EQ(last->GetSingleCachedLayoutResult(), last_result);
 }
 
-TEST(SimplifiedLayoutAlgorithmTest, ContentThatGoesByTheHeight) {
+TEST(SimplifiedLayoutAlgorithmTest, PositionedBoxFurtherDown) {
   BoxTreeForTest tree;
-  LayoutBox* const box = tree.AddBox(&tree.View(), "height: 100%");
-  LayoutBox* const child = tree.AddBox(box, "height: 50%");
+  LayoutBox* const box = tree.AddBox(&tree.View(), "height: 100px");
+  LayoutBox* const first = tree.AddBox(box, "height: 10px");
+  LayoutBox* const container =
+      tree.AddBox(box, "position: relative; height: 20px");
+  LayoutBox* const positioned = tree.AddBox(container, "position: absolute");
   const BlockNode node(box);
   node.Layout(Space(100));
+  const LayoutResult* const first_result = first->GetSingleCachedLayoutResult();
+  const LayoutResult* const result = container->GetSingleCachedLayoutResult();
+
+  ChangePositionedBox(positioned);
+  EXPECT_TRUE(TakesSimplifiedLayout(box, Space(100)));
+  node.Layout(Space(100));
+  EXPECT_EQ(first->GetSingleCachedLayoutResult(), first_result);
+  EXPECT_NE(container->GetSingleCachedLayoutResult(), result);
+  EXPECT_FALSE(container->NeedsLayout());
+  EXPECT_EQ(Place(container), "100x20@0,10");
+}
+
+TEST(SimplifiedLayoutAlgorithmTest, HeightThatChanges) {
+  // That takes a full layout, whether a child goes by the height or not.
+  BoxTreeForTest tree;
+  LayoutBox* const box = tree.AddBox(&tree.View(), "height: 100%");
+  LayoutBox* const fixed = tree.AddBox(box, "height: 10px");
+  LayoutBox* const half = tree.AddBox(box, "height: 50%");
+  const BlockNode node(box);
+  node.Layout(Space(100));
+  EXPECT_EQ(Place(half), "100x50@0,10");
   EXPECT_FALSE(TakesSimplifiedLayout(box, Space(200)));
   node.Layout(Space(200));
-  EXPECT_EQ(Place(child), "100x100@0,0");
+  EXPECT_EQ(Place(box), "100x200@0,0");
+  EXPECT_EQ(Place(fixed), "100x10@0,0");
+  EXPECT_EQ(Place(half), "100x100@0,10");
 }
 
 TEST(SimplifiedLayoutAlgorithmTest, VerticalRightToLeft) {
-  // The places of the children are from the left, and the box grows there.
+  // The places of the children are from the left, and the first is on the
+  // right.
   BoxTreeForTest tree;
   LayoutBox* const box =
-      tree.AddBox(&tree.View(), "writing-mode: vertical-rl; width: 100%");
+      tree.AddBox(&tree.View(),
+                  "writing-mode: vertical-rl; width: 200px; height: 50px; "
+                  "position: relative");
   LayoutBox* const child =
       tree.AddBox(box, "writing-mode: vertical-rl; width: 10px");
-  const auto space = [](int width) {
-    const WritingDirectionMode writing_direction(WritingMode::kVerticalRl,
-                                                 TextDirection::kLtr);
-    ConstraintSpaceBuilder builder(writing_direction.GetWritingMode(),
-                                   writing_direction, /*is_new_fc=*/true);
-    const LogicalSize size(50, width);
-    builder.SetAvailableSize(size);
-    builder.SetPercentageResolutionSize(size);
-    builder.SetInlineAutoBehavior(AutoSizeBehavior::kStretchImplicit);
-    return builder.ToConstraintSpace();
-  };
-  const BlockNode node(box);
-  node.Layout(space(100));
-  EXPECT_EQ(Place(child), "10x50@90,0");
-  node.Layout(space(200));
+  LayoutBox* const positioned = tree.AddBox(
+      box, "writing-mode: vertical-rl; position: absolute; width: 5px");
+  LayOutRoot(box);
+  EXPECT_EQ(Place(child), "10x50@190,0");
+  ChangePositionedBox(positioned);
+  EXPECT_TRUE(box->NeedsSimplifiedLayoutOnly());
+  LayOutRoot(box);
+  EXPECT_FALSE(box->NeedsLayout());
   EXPECT_EQ(Place(box), "200x50@0,0");
   EXPECT_EQ(Place(child), "10x50@190,0");
 }
