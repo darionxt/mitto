@@ -790,7 +790,7 @@ TEST(BoxTreeTest, PositionedBoxes) {
 }
 
 // One that comes among the items of lines, which nothing lays out yet, keeps
-// no size of its earlier layout.
+// no size of its earlier layout, and reads as a box without layout does.
 TEST(BoxTreeTest, PositionedBoxAmongLines) {
   const BoxedDocument document(
       u"<!DOCTYPE html><body style='margin: 0'><div id=p>"
@@ -809,7 +809,7 @@ TEST(BoxTreeTest, PositionedBoxAmongLines) {
   const LayoutObject& moved = *document.ById(u"a").GetLayoutObject();
   EXPECT_EQ(BoxUsedLengths(moved).LengthOf(CssPropertyId::kWidth),
             std::nullopt);
-  EXPECT_FALSE(BoxUsedLengths(moved).IsKnownGap(CssPropertyId::kWidth));
+  EXPECT_TRUE(BoxUsedLengths(moved).IsKnownGap(CssPropertyId::kWidth));
   EXPECT_TRUE(BoxUsedLengths(moved).IsKnownGap(CssPropertyId::kHeight));
 }
 
