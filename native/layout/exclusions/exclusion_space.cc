@@ -643,7 +643,8 @@ void ExclusionSpaceInternal::DerivedGeometry::Add(
                                    ? LayoutUnit::Max()
                                    : shelf_copy->line_right;
 
-        shelves_.insert(shelves_.begin() + i + 1, std::move(new_shelf));
+        // `i` may have wrapped, so the sum comes first.
+        shelves_.insert(shelves_.begin() + (i + 1), std::move(new_shelf));
       }
 
       // It's safe to early exit out of this loop now. This exclusion won't

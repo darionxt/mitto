@@ -1,6 +1,5 @@
 # Layout's fixed-point numbers, with the offsets, sizes and directions that
-# style
-# and layout both measure in.
+# style and layout both measure in.
 
 source_set("geometry") {
   sources = [
