@@ -5,6 +5,7 @@
 #include <utility>
 #include <vector>
 
+#include "base/strings/strcat.h"
 #include "mitto/style/match_result.h"
 #include "mitto/test/style/test_cascade.h"
 #include "mitto/test/unit_test.h"
@@ -164,6 +165,20 @@ TEST(StyleCascadeSubstitutionTest, If) {
     cascade.Apply();
     EXPECT_EQ(cascade.ComputedValue(property), value);
   }
+}
+
+TEST(StyleCascadeSubstitutionTest, FunctionWithLongResult) {
+  // Each color that a list computes to is longer than its name.
+  std::string colors;
+  for (int i = 0; i < 160'000; ++i) {
+    colors += "red ";
+  }
+  const std::string functions = base::StrCat(
+      {"@function --f() returns <color>+ { result: ", colors, "}"});
+  TestCascade cascade({.functions = functions});
+  cascade.Add("--a: --f(); --b: var(--a, fallback)");
+  cascade.Apply();
+  EXPECT_EQ(cascade.ComputedValue("--b"), "fallback");
 }
 
 TEST(StyleCascadeSubstitutionTest, Function) {

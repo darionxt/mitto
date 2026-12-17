@@ -29,9 +29,11 @@
 
 #include "mitto/dom/style_scope_activations.h"
 
+#include <algorithm>
 #include <ranges>
 
 #include "base/numerics/safe_conversions.h"
+#include "mitto/css/css_nesting_type.h"
 #include "mitto/css/css_selector.h"
 #include "mitto/css/style_rule.h"
 #include "mitto/dom/element.h"
@@ -51,6 +53,22 @@ const Element* ActivationCeiling(const StyleScopeActivation& activation) {
   return activation.root->IsElementNode()
              ? static_cast<const Element*>(activation.root.get())
              : activation.root->OwnerShadowHost();
+}
+
+// Whether an element may match with one root and not with another.
+bool RefersToScope(const CssSelectorList& list) {
+  return std::ranges::any_of(
+      list.complexes, [](const CssComplexSelector& complex) {
+        return std::ranges::any_of(
+            complex.compounds, [](const CssCompoundSelector& compound) {
+              return std::ranges::any_of(
+                  compound.simples, [](const CssSimpleSelector& simple) {
+                    return simple.NestingType() != CssNestingType::kNone ||
+                           (simple.selector_list &&
+                            RefersToScope(*simple.selector_list));
+                  });
+            });
+      });
 }
 
 }  // namespace
@@ -100,6 +118,8 @@ StyleScopeActivations::Activations StyleScopeActivations::Calculate(
 
   const CssSelectorList* const start = scope.rule->Start();
   const CssSelectorList* const limit = scope.rule->Limit();
+  const bool limit_has_scope = limit && RefersToScope(*limit);
+  const bool start_has_scope = start && RefersToScope(*start);
   const auto is_limit = [&](const Element& element, const Node* root) {
     return limit && checker_.WithScope(root).MatchesList(*limit, element);
   };
@@ -108,13 +128,16 @@ StyleScopeActivations::Activations StyleScopeActivations::Calculate(
   for (const Element* const element : std::views::reverse(chain)) {
     --distance;
     // Those of the parent are there still, unless this element ends them.
-    if (limit) {
+    if (limit_has_scope) {
       std::erase_if(activations, [&](const StyleScopeActivation& activation) {
         return is_limit(*element, activation.root);
       });
+    } else if (is_limit(*element, /*root=*/nullptr)) {
+      activations.clear();
+      continue;
     }
     const bool is_root =
-        start ? std::ranges::any_of(outer,
+        start ? std::ranges::any_of(start_has_scope ? outer : outer.first(1u),
                                     [&](const StyleScopeActivation& around) {
                                       return checker_.WithScope(around.root)
                                           .MatchesList(*start, *element);

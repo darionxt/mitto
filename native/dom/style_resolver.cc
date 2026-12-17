@@ -870,8 +870,12 @@ KleeneValue EvaluateContainerStyleFeature(Element& container,
       container, /*part=*/nullptr, context, kPseudoIdNone, parents, engine);
   options.base_style = container.ComputedStyleOf(engine.Version());
   StyleResolverState state(options);
+  // Blink looks for the functions of a range in the document's sheets.
+  const Node* const tree = feature.bounds.IsRange()
+                               ? static_cast<Node*>(&engine.GetDocument())
+                               : &container.TreeRoot();
   return StyleCascade::EvaluateContainerStyleFeature(
-      feature, &container.TreeRoot(),
+      feature, tree,
       *engine.GetDocument().MakeCssParserContext(
           CssParserMode::kHtmlStandardMode),
       state);
