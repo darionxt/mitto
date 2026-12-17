@@ -1965,6 +1965,11 @@ bool NeedsLayoutFor(LayoutReason reason) {
 
 }  // namespace
 
+void Document::IncFlatTreeVersion() {
+  ++flat_tree_version_;
+  RunStyleChangeCallbacks();
+}
+
 void Document::RequestLayoutInFrame(LayoutReason reason) {
   if (!window_ || layout_reasons_.Has(reason)) {
     return;

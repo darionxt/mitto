@@ -672,7 +672,9 @@ class Document : public Node {
   // to what a slot takes, which the plugin elements that a layout pass
   // attaches compare, as a script that one's attach runs may move another.
   uint64_t FlatTreeVersion() const { return flat_tree_version_; }
-  void IncFlatTreeVersion() { ++flat_tree_version_; }
+  // Runs what waits for the next change, as a slot that takes another node
+  // changes no tree.
+  void IncFlatTreeVersion();
   // Whether an XML declaration said standalone, as Blink's StandaloneStatus.
   enum class StandaloneStatus {
     kStandaloneUnspecified,

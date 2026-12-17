@@ -475,8 +475,18 @@ bool HTMLPlugInElement::IsInLaidOutFlatTree(const Element& element) {
       return style && style->Display() != EDisplay::kNone &&
              style->Display() != EDisplay::kContents;
     }
-    if (ancestor->IsElementNode() &&
-        !LaysOutChildren(*static_cast<const Element*>(ancestor))) {
+    if (!ancestor->IsElementNode()) {
+      continue;
+    }
+    const auto& ancestor_element = static_cast<const Element&>(*ancestor);
+    if (!LaysOutChildren(ancestor_element)) {
+      return false;
+    }
+    // LayoutTableColumn::IsChildAllowed(): a column has no children, and a
+    // group of them only columns, which no element in the flat tree below is.
+    if (const ComputedStyle* const style = ancestor_element.BoxStyle();
+        style && (style->Display() == EDisplay::kTableColumn ||
+                  style->Display() == EDisplay::kTableColumnGroup)) {
       return false;
     }
   }

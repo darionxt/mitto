@@ -75,9 +75,11 @@ bool IsPadding(CssPropertyId property) {
 }
 
 // Whether a later part of layout places and sizes the box. A size that it has
-// is from the time when it was in the flow.
+// is from the time when it was in the flow. The view is positioned as Blink's
+// is, but lays itself out.
 bool IsInPositionedBox(const LayoutObject& layout_object) {
-  for (const LayoutObject* box = &layout_object; box; box = box->Parent()) {
+  for (const LayoutObject* box = &layout_object; box && !box->IsLayoutView();
+       box = box->Parent()) {
     if (box->IsOutOfFlowPositioned()) {
       return true;
     }
