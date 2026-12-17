@@ -1068,7 +1068,8 @@ bool CheckCopies() {
   asked.Check("the file's", 3, copies.found());
   asked.Check("the other file's", 0, others.found());
 
-  // The numbers leave out the sequence's own glyph.
+  // The numbers leave out the sequence's own glyph. In the file, it has a
+  // number that a character has in the table, and "a" has one beyond those.
   const FontDescription description = Describe(
       base::Value(kStatic), 1000, kNormalWeightValue, base::Value("normal"));
   const auto is_drawn_by_rule = [&](FontCache& cache,
@@ -1080,7 +1081,7 @@ bool CheckCopies() {
                  is_drawn_by_rule(table_cache, u"\u2229\uFE00"));
   by_copy.Check("a sequence's glyph", true,
                 is_drawn_by_rule(copy_cache, u"\u2229\uFE00"));
-  by_copy.Check("a letter's glyph", false, is_drawn_by_rule(copy_cache, u"b"));
+  by_copy.Check("a letter's glyph", false, is_drawn_by_rule(copy_cache, u"a"));
 
   // A file that has changed since the folder was listed, or is gone.
   const base::FilePath path = with_file.GetPath().AppendASCII("2");
