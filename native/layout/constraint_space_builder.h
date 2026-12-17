@@ -108,8 +108,8 @@ class ConstraintSpaceBuilder final {
   // |available_size| is logical for the writing-mode of the container.
   void SetAvailableSize(LogicalSize available_size) {
 #if DCHECK_IS_ON()
-    is_available_size_set_ = true;
-    DCHECK(!is_percentage_resolution_size_set_);
+    checks_.is_available_size_set = true;
+    DCHECK(!checks_.is_percentage_resolution_size_set);
 #endif
 
     if (is_in_parallel_flow_) [[likely]] {
@@ -126,7 +126,7 @@ class ConstraintSpaceBuilder final {
   // Set percentage resolution size.
   void SetPercentageResolutionSize(LogicalSize percentage_size) {
 #if DCHECK_IS_ON()
-    is_percentage_resolution_size_set_ = true;
+    checks_.is_percentage_resolution_size_set = true;
 #endif
     if (is_in_parallel_flow_) [[likely]] {
       space_.percentage_size_ = percentage_size;
@@ -146,7 +146,7 @@ class ConstraintSpaceBuilder final {
   void SetReplacedChildPercentageResolutionSize(
       LogicalSize replaced_child_percentage_resolution_size) {
 #if DCHECK_IS_ON()
-    DCHECK(is_percentage_resolution_size_set_);
+    DCHECK(checks_.is_percentage_resolution_size_set);
     DCHECK(is_in_parallel_flow_);
 #endif
 
@@ -171,8 +171,8 @@ class ConstraintSpaceBuilder final {
 
   void SetFragmentainerBlockSize(LayoutUnit size) {
 #if DCHECK_IS_ON()
-    DCHECK(!is_fragmentainer_block_size_set_);
-    is_fragmentainer_block_size_set_ = true;
+    DCHECK(!checks_.is_fragmentainer_block_size_set);
+    checks_.is_fragmentainer_block_size_set = true;
 #endif
     if (size != kIndefiniteSize)
       EnsureRareData()->fragmentainer_block_size = size;
@@ -182,7 +182,7 @@ class ConstraintSpaceBuilder final {
   // converted to the destination writing mode, if necessary).
   void SetFragmentainerBlockSizeFromAvailableSize() {
 #if DCHECK_IS_ON()
-    DCHECK(is_available_size_set_);
+    DCHECK(checks_.is_available_size_set);
 #endif
     SetFragmentainerBlockSize(space_.AvailableSize().block_size);
   }
@@ -200,7 +200,7 @@ class ConstraintSpaceBuilder final {
       return;
     }
 #if DCHECK_IS_ON()
-    DCHECK(is_fragmentainer_block_size_set_);
+    DCHECK(checks_.is_fragmentainer_block_size_set);
 #endif
     rare_data_->fragmentainer_block_size -= space;
     rare_data_->fragmentainer_block_size =
@@ -209,8 +209,8 @@ class ConstraintSpaceBuilder final {
 
   void SetFragmentainerOffset(LayoutUnit offset) {
 #if DCHECK_IS_ON()
-    DCHECK(!is_fragmentainer_offset_set_);
-    is_fragmentainer_offset_set_ = true;
+    DCHECK(!checks_.is_fragmentainer_offset_set);
+    checks_.is_fragmentainer_offset_set = true;
 #endif
     if (offset != LayoutUnit())
       EnsureRareData()->fragmentainer_offset = offset;
@@ -290,8 +290,8 @@ class ConstraintSpaceBuilder final {
 
   void SetFragmentationType(FragmentationType fragmentation_type) {
 #if DCHECK_IS_ON()
-    DCHECK(!is_block_direction_fragmentation_type_set_);
-    is_block_direction_fragmentation_type_set_ = true;
+    DCHECK(!checks_.is_block_direction_fragmentation_type_set);
+    checks_.is_block_direction_fragmentation_type_set = true;
 #endif
     if (fragmentation_type != FragmentationType::kFragmentNone) {
       EnsureRareData()->block_direction_fragmentation_type = fragmentation_type;
@@ -418,8 +418,8 @@ class ConstraintSpaceBuilder final {
 
   void SetMarginStrut(const MarginStrut& margin_strut) {
 #if DCHECK_IS_ON()
-    DCHECK(!is_margin_strut_set_);
-    is_margin_strut_set_ = true;
+    DCHECK(!checks_.is_margin_strut_set);
+    checks_.is_margin_strut_set = true;
 #endif
     if (!is_new_fc_ && margin_strut != MarginStrut()) {
       EnsureBlockData().margin_strut = margin_strut;
@@ -434,8 +434,8 @@ class ConstraintSpaceBuilder final {
 
   void SetOptimisticBfcBlockOffset(LayoutUnit optimistic_bfc_block_offset) {
 #if DCHECK_IS_ON()
-    DCHECK(!is_optimistic_bfc_block_offset_set_);
-    is_optimistic_bfc_block_offset_set_ = true;
+    DCHECK(!checks_.is_optimistic_bfc_block_offset_set);
+    checks_.is_optimistic_bfc_block_offset_set = true;
 #endif
     if (!is_new_fc_) [[likely]] {
       EnsureBlockData().optimistic_bfc_block_offset =
@@ -445,8 +445,8 @@ class ConstraintSpaceBuilder final {
 
   void SetForcedBfcBlockOffset(LayoutUnit forced_bfc_block_offset) {
 #if DCHECK_IS_ON()
-    DCHECK(!is_forced_bfc_block_offset_set_);
-    is_forced_bfc_block_offset_set_ = true;
+    DCHECK(!checks_.is_forced_bfc_block_offset_set);
+    checks_.is_forced_bfc_block_offset_set = true;
 #endif
     DCHECK(!is_new_fc_);
     EnsureBlockData().forced_bfc_block_offset = forced_bfc_block_offset;
@@ -458,8 +458,8 @@ class ConstraintSpaceBuilder final {
 
   void SetClearanceOffset(LayoutUnit clearance_offset) {
 #if DCHECK_IS_ON()
-    DCHECK(!is_clearance_offset_set_);
-    is_clearance_offset_set_ = true;
+    DCHECK(!checks_.is_clearance_offset_set);
+    checks_.is_clearance_offset_set = true;
 #endif
     if (!is_new_fc_ && clearance_offset != LayoutUnit::Min())
       EnsureBlockData().clearance_offset = clearance_offset;
@@ -469,8 +469,8 @@ class ConstraintSpaceBuilder final {
                            WritingDirectionMode cell_writing_direction,
                            WritingDirectionMode table_writing_direction) {
 #if DCHECK_IS_ON()
-    DCHECK(!is_table_cell_borders_set_);
-    is_table_cell_borders_set_ = true;
+    DCHECK(!checks_.is_table_cell_borders_set);
+    checks_.is_table_cell_borders_set = true;
 #endif
     if (table_cell_borders != BoxStrut()) {
       EnsureTableCellData().table_cell_borders =
@@ -482,8 +482,8 @@ class ConstraintSpaceBuilder final {
   void SetTableCellAlignmentBaseline(
       const std::optional<LayoutUnit>& table_cell_alignment_baseline) {
 #if DCHECK_IS_ON()
-    DCHECK(!is_table_cell_alignment_baseline_set_);
-    is_table_cell_alignment_baseline_set_ = true;
+    DCHECK(!checks_.is_table_cell_alignment_baseline_set);
+    checks_.is_table_cell_alignment_baseline_set = true;
 #endif
     if (is_in_parallel_flow_ && table_cell_alignment_baseline) {
       EnsureTableCellData().table_cell_alignment_baseline =
@@ -493,16 +493,16 @@ class ConstraintSpaceBuilder final {
 
   void SetTableCellColumnIndex(size_t column_index) {
 #if DCHECK_IS_ON()
-    DCHECK(!is_table_cell_column_index_set_);
-    is_table_cell_column_index_set_ = true;
+    DCHECK(!checks_.is_table_cell_column_index_set);
+    checks_.is_table_cell_column_index_set = true;
 #endif
     EnsureTableCellData().table_cell_column_index = column_index;
   }
 
   void SetIsTableCellWithCollapsedBorders(bool has_collapsed_borders) {
 #if DCHECK_IS_ON()
-    DCHECK(!is_table_cell_with_collapsed_borders_set_);
-    is_table_cell_with_collapsed_borders_set_ = true;
+    DCHECK(!checks_.is_table_cell_with_collapsed_borders_set);
+    checks_.is_table_cell_with_collapsed_borders_set = true;
 #endif
     if (has_collapsed_borders) {
       EnsureTableCellData().has_collapsed_borders = has_collapsed_borders;
@@ -569,9 +569,9 @@ class ConstraintSpaceBuilder final {
   // Creates a new constraint space.
   ConstraintSpace ToConstraintSpace() {
 #if DCHECK_IS_ON()
-    DCHECK(!to_constraint_space_called_)
+    DCHECK(!checks_.to_constraint_space_called)
         << "ToConstraintSpace should only be called once.";
-    to_constraint_space_called_ = true;
+    checks_.to_constraint_space_called = true;
 #endif
 
     DCHECK(!is_new_fc_ || !space_.bitfields_.adjoining_object_types);
@@ -634,21 +634,24 @@ class ConstraintSpaceBuilder final {
   bool force_orthogonal_writing_mode_root_;
 
 #if DCHECK_IS_ON()
-  bool is_available_size_set_ = false;
-  bool is_percentage_resolution_size_set_ = false;
-  bool is_fragmentainer_block_size_set_ = false;
-  bool is_fragmentainer_offset_set_ = false;
-  bool is_block_direction_fragmentation_type_set_ = false;
-  bool is_margin_strut_set_ = false;
-  bool is_optimistic_bfc_block_offset_set_ = false;
-  bool is_forced_bfc_block_offset_set_ = false;
-  bool is_clearance_offset_set_ = false;
-  bool is_table_cell_borders_set_ = false;
-  bool is_table_cell_alignment_baseline_set_ = false;
-  bool is_table_cell_column_index_set_ = false;
-  bool is_table_cell_with_collapsed_borders_set_ = false;
-
-  bool to_constraint_space_called_ = false;
+  // In a struct of their own, as a class of so many members could have no
+  // inline constructor.
+  struct Checks {
+    bool is_available_size_set = false;
+    bool is_percentage_resolution_size_set = false;
+    bool is_fragmentainer_block_size_set = false;
+    bool is_fragmentainer_offset_set = false;
+    bool is_block_direction_fragmentation_type_set = false;
+    bool is_margin_strut_set = false;
+    bool is_optimistic_bfc_block_offset_set = false;
+    bool is_forced_bfc_block_offset_set = false;
+    bool is_clearance_offset_set = false;
+    bool is_table_cell_borders_set = false;
+    bool is_table_cell_alignment_baseline_set = false;
+    bool is_table_cell_column_index_set = false;
+    bool is_table_cell_with_collapsed_borders_set = false;
+    bool to_constraint_space_called = false;
+  } checks_;
 #endif
 };
 
