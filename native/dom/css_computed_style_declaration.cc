@@ -185,21 +185,30 @@ scoped_refptr<const CssValue> CSSComputedStyleDeclaration::GetPropertyCssValue(
                 : nullptr;
   }
 
-  const bool has_box = pseudo_element_.type == CssPseudoType::kUnknown &&
-                       !style->IsEnsuredInDisplayNone() &&
+  const bool is_element = pseudo_element_.type == CssPseudoType::kUnknown;
+  const bool has_box = !style->IsEnsuredInDisplayNone() &&
                        style->Display() != EDisplay::kNone &&
-                       style->Display() != EDisplay::kContents;
+                       style->Display() != EDisplay::kContents &&
+                       (is_element || HasPseudoElement());
   scoped_refptr<const CssValue> value =
-      name.id() == CssPropertyId::kOverlay && has_box && IsInTopLayer(*element_)
+      name.id() == CssPropertyId::kOverlay && is_element && has_box &&
+              IsInTopLayer(*element_)
           ? computed_value_conversion::ValueOf(style->Overlay(), *style)
           : ComputedValue(name.id(), *style, CssValuePhase::kResolvedValue);
   // A value that no style has yet, or that Chrome reads off the box.
-  if (!value || (has_box && CssProperty::Get(name.id()).Has(
-                                CssProperty::kLayoutDependent))) {
+  if ((!value && !HoldsValueOf(name.id())) ||
+      (has_box &&
+       CssProperty::Get(name.id()).Has(CssProperty::kLayoutDependent))) {
     bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
         ->ReportKnownGapOfBehaviour("Window.prototype.getComputedStyle");
   }
   return value;
+}
+
+bool CSSComputedStyleDeclaration::HasPseudoElement() const {
+  const ComputedStyle* const style = element_->GetComputedStyle();
+  return style && style->Display() != EDisplay::kNone &&
+         style->HasPseudoElementStyle(PseudoIdOfSelector(pseudo_element_.type));
 }
 
 const ComputedStyle* CSSComputedStyleDeclaration::Style() const {

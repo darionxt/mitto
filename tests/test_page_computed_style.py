@@ -57,12 +57,46 @@ def test_the_cases_are_those_of_the_recording(cases: dict[str, Any]) -> None:
     assert list(cases) == list(_CASES)
 
 
-def test_the_case_with_a_frame_gives_what_chrome_gives() -> None:
+def _evaluate(script: str) -> tuple[Any, tuple[str, ...]]:
+    """Return what `script` gives in a Session's Page as JSON, and the known gaps that the Page reports."""
     library_path = _native.find_library()
     if library_path is None or not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
         pytest.skip("no Page program beside the library")
     with RecordingServer() as server, mitto.Session() as session:
         url = server.page("/", "<!doctype html><meta charset=utf-8><body>")
         with session._open_page(url, timeout=TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
-            record: dict[str, Any] = json.loads(page.evaluate(_SCRIPT, timeout=TIMEOUT_SECONDS))
+            result = json.loads(page.evaluate(script, timeout=TIMEOUT_SECONDS))
+            return result, tuple(page.known_gaps)
+
+
+def test_the_case_with_a_frame_gives_what_chrome_gives() -> None:
+    record, _ = _evaluate(_SCRIPT)
     assert record[_FRAME_CASE] == _CASES[_FRAME_CASE]
+
+
+@pytest.mark.parametrize(
+    ("style", "pseudo_element", "name", "value", "is_gap"),
+    [
+        # A shorthand that cannot say what its longhands are has no value in Chrome either.
+        ("border: 1px solid red; border-left-color: blue", "", "border", "", False),
+        ("", "", "all", "", False),
+        # Chrome reads these off the element's box, if it has one.
+        ("width: 50%", "", "width", "50%", True),
+        ("width: 50%; display: none", "", "width", "50%", False),
+        ("", "::before", "width", "auto", False),
+        # A value that no style has yet.
+        ("", "", "counter-reset", "", True),
+    ],
+)
+def test_a_value_that_is_not_chromes_is_a_known_gap(
+    style: str, pseudo_element: str, name: str, value: str, is_gap: bool
+) -> None:
+    arguments = ", ".join(json.dumps(argument) for argument in (style, pseudo_element, name))
+    result, known_gaps = _evaluate(
+        f"""((style, pseudoElement, name) => {{
+          document.body.style.cssText = style;
+          return JSON.stringify(getComputedStyle(document.body, pseudoElement).getPropertyValue(name));
+        }})({arguments})"""
+    )
+    assert result == value
+    assert ("Window.prototype.getComputedStyle" in known_gaps) == is_gap
