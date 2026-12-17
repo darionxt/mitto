@@ -237,6 +237,18 @@
       (s) => { s.cssText = "font-family: d; ascent-override: 90%; color: red"; },
     ]), rule.cssText, style.parentRule === rule];
   });
+  run("a descriptor with a shorthand's name", () => {
+    const rule = ruleOf("@font-face { font-family: a; font-variant: small-caps }");
+    const { style } = rule;
+    return [[...style], style.fontVariant, style.fontVariantCaps, ...steps(style, [
+      (s) => { s.cssText = "font-family: b; font-variant: normal"; },
+      (s) => s.setProperty("font-variant", "small-caps"),
+      (s) => { s.fontVariant = "small-caps, normal"; },
+      (s) => s.getPropertyValue("font-variant"),
+      (s) => s.removeProperty("font-variant"),
+      (s) => { s.fontVariant = "nonsense"; },
+    ]), rule.cssText];
+  });
   run("the style of a keyframe", () => {
     const rules = ruleOf("@keyframes k { from { color: red; --x: 1 } 50% { top: 1px } }");
     const rule = rules.cssRules[0];
