@@ -31,11 +31,7 @@
 #include "mitto/dom/css_style_declaration.h"
 
 #include <algorithm>
-#include <utility>
 
-#include "base/functional/function_ref.h"
-#include "base/memory/ref_counted.h"
-#include "base/memory/scoped_refptr.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_state.h"
@@ -43,10 +39,7 @@
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/bindings/v8_conversions.h"
 #include "mitto/bindings/v8_css_style_declaration.h"
-#include "mitto/css/css_parser_context.h"
-#include "mitto/css/css_property_value_set.h"
 #include "mitto/dom/css_rule.h"
-#include "mitto/dom/property_set_css_style_declaration.h"
 #include "v8/include/v8-isolate.h"
 #include "v8/include/v8-primitive.h"
 #include "v8/include/v8-value.h"
@@ -98,40 +91,7 @@ CssPropertyId PropertyOfMember(std::u16string_view name) {
                                               : property;
 }
 
-// The declarations of a Known Gap.
-class DeclarationsOfNoRule : public PropertySetCSSStyleDeclaration {
- public:
-  DeclarationsOfNoRule() = default;
-  ~DeclarationsOfNoRule() override = default;
-
- private:
-  // PropertySetCSSStyleDeclaration:
-  const CssPropertyValueSet& PropertySet() const override {
-    return *declarations_;
-  }
-  void Change(base::FunctionRef<SetResult(MutableCssPropertyValueSet&)> change)
-      override {
-    change(*declarations_);
-  }
-  scoped_refptr<const CssParserContext> ParserContext() const override {
-    CssParserContext::Options options;
-    options.features = Features();
-    return base::MakeRefCounted<CssParserContext>(std::move(options));
-  }
-
-  const scoped_refptr<MutableCssPropertyValueSet> declarations_ =
-      base::MakeRefCounted<MutableCssPropertyValueSet>(
-          CssParserMode::kHtmlStandardMode);
-};
-
 }  // namespace
-
-// static
-bindings::ScriptWrappable* CSSStyleDeclaration::CreateForKnownGap(
-    const bindings::WrapperTypeInfo& info) {
-  return bindings::MakeForKnownGap<DeclarationsOfNoRule>(
-      info, bindings::V8CSSStyleDeclaration::kWrapperTypeInfo);
-}
 
 CSSStyleDeclaration::CSSStyleDeclaration() = default;
 

@@ -9,6 +9,12 @@
 // reserved.
 // Copyright (C) 2008 David Smith (catfish.man@gmail.com)
 // Copyright (C) 2010 Google Inc. All rights reserved.
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+// Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights
+// reserved.
+// Copyright (C) 2006 Andrew Wellington (proton@wiretapped.net)
+// Copyright (C) 2010 Daniel Bates (dbates@intudata.com)
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -50,6 +56,7 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
 // Copyright 2022 The Chromium Authors
+// Copyright 2020 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -64,6 +71,8 @@
 // Upstream: third_party/blink/renderer/core/css/css_selector.cc
 // Upstream: third_party/blink/renderer/core/css/css_selector_list.cc
 // Upstream: third_party/blink/renderer/core/css/style_scope.cc
+// Upstream: third_party/blink/renderer/core/css/style_rule_counter_style.cc
+// Upstream: third_party/blink/renderer/core/css/counter_style.cc
 
 #ifndef MITTO_CSS_STYLE_RULE_CHANGES_H_
 #define MITTO_CSS_STYLE_RULE_CHANGES_H_
@@ -73,8 +82,10 @@
 #include <vector>
 
 #include "base/memory/scoped_refptr.h"
+#include "mitto/css/css_property_id.h"
 #include "mitto/css/css_property_value_set.h"
 #include "mitto/css/css_selector.h"
+#include "mitto/css/css_value.h"
 #include "mitto/css/media_query.h"
 #include "mitto/css/style_rule.h"
 
@@ -122,6 +133,25 @@ scoped_refptr<const StyleRuleKeyframes> WithName(const StyleRuleKeyframes& rule,
 scoped_refptr<const StyleRuleKeyframes> WithKeyframes(
     const StyleRuleKeyframes& rule,
     std::vector<scoped_refptr<const StyleRuleKeyframe>> keyframes);
+
+scoped_refptr<const StyleRuleCounterStyle> WithName(
+    const StyleRuleCounterStyle& rule,
+    std::u16string name);
+// `rule` with `value`, which is never null, for the descriptor `id`, or null
+// if the value is what it has, or one that it cannot take: another algorithm,
+// or symbols that its algorithm does not work with.
+scoped_refptr<const StyleRuleCounterStyle> WithDescriptor(
+    const StyleRuleCounterStyle& rule,
+    CssPropertyId id,
+    scoped_refptr<const CssValue> value);
+
+scoped_refptr<const StyleRuleFontFeatureValues> WithFamilies(
+    const StyleRuleFontFeatureValues& rule,
+    std::vector<std::u16string> families);
+scoped_refptr<const StyleRuleFontFeatureValues> WithAliases(
+    const StyleRuleFontFeatureValues& rule,
+    CssFontFeatureType type,
+    CssFontFeatureAliases aliases);
 
 }  // namespace mitto
 
