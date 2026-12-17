@@ -119,11 +119,17 @@ fonts::FontCache& FontCacheOf(const PageStart& start) {
   return *cache;
 }
 
-SystemTheme SystemThemeOf(const PageStart& start) {
-  return ContrastThemeNamed(start.contrast_theme)
-      .value_or(WindowsVersionOf(start) == fonts::WindowsVersion::k10
-                    ? SystemTheme::kWindows10
-                    : SystemTheme::kWindows11);
+// Chrome knows nothing of a contrast theme where the feature is off.
+SystemTheme SystemThemeOf(const PageStart& start,
+                          const bindings::RuntimeFeatureSet& features) {
+  const std::optional<SystemTheme> contrast_theme =
+      features.IsEnabled(bindings::RuntimeFeature::kForcedColors)
+          ? ContrastThemeNamed(start.contrast_theme)
+          : std::nullopt;
+  return contrast_theme.value_or(WindowsVersionOf(start) ==
+                                         fonts::WindowsVersion::k10
+                                     ? SystemTheme::kWindows10
+                                     : SystemTheme::kWindows11);
 }
 
 // Appends the elements among FlatTreeTraversal's children of `element`.
@@ -189,7 +195,7 @@ StyleEngine::StyleEngine(Document& document,
       font_cache_(FontCacheOf(start)),
       viewport_size_(start.viewport_width, start.viewport_height),
       zoom_(static_cast<float>(start.scale)),
-      system_theme_(SystemThemeOf(start)),
+      system_theme_(SystemThemeOf(start, features_)),
       media_values_(media),
       evaluator_(media_values_) {}
 
