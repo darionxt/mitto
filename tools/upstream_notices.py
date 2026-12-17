@@ -119,6 +119,9 @@ _LICENCE_START = re.compile(
     re.IGNORECASE,
 )
 
+# Words that name a licence, which copyright lines with none do not have.
+_LICENCE_WORDS = re.compile(r"\blicen[cs]e|\bSPDX-", re.IGNORECASE)
+
 # ICU's licence in its files, a line that says where its terms are. It stands between two copyright lines, Unicode's and
 # that of the code's earlier holder, such as IBM's, whose licence the same file holds.
 _TERMS_OF_USE = re.compile(r"\blicense & terms of use: (https?://\S+)", re.IGNORECASE)
@@ -401,7 +404,8 @@ def _found_in(
         stop = last + 1 if lines[index].enclosed else len(lines)
         text_start = next((at for at in range(index, stop) if _LICENCE_START.match(lines[at].content)), None)
         if text_start is None:
-            if len(found) != 1 or not _TERMS_OF_USE.fullmatch(found[0].notice.text[0]):
+            named = any(_LICENCE_WORDS.search(lines[at].content) for at in range(index, last + 1))
+            if named or len(found) != 1 or not _TERMS_OF_USE.fullmatch(found[0].notice.text[0]):
                 raise NoticeError(
                     f"line {lines[index].number + 1}: copyright lines without a licence that follows them"
                 )
@@ -546,12 +550,38 @@ _OTHER_START = re.compile(r"^(?:Copyright\b|Portions (?:are )?Copyright\b|\([Cc]
 _LICENCE_ALONE = re.compile(
     r"^(?:use of this source code is governed|redistribution and use|this (?:library|program|file) is free software|"
     r"permission is hereby granted|permission to use, copy|licensed under|the contents of this file are subject|"
-    r"this code is licensed)",
+    r"this code is licensed|license & terms of use: https?://)",
     re.IGNORECASE,
 )
 
 # Where the text of Chromium's licence starts within a line of a comment, after a sentence.
 _LICENCE_WITHIN = re.compile(r"(?<=\.) +(?=Use of this source code is governed)")
+
+
+# What holds no comment in a style sheet, a string or an unquoted URL, and a comment.
+_SHEET_COMMENT = re.compile(
+    r""""(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|\burl\([^)"']*\)|/\*[*!]*(?P<comment>.*?)(?:\*/|\Z)""",
+    re.DOTALL | re.IGNORECASE,
+)
+
+
+def _sheet_comments(text: str) -> list[list[_CommentLine]]:
+    """Returns the runs of comments of a style sheet, each run up to the next text between two comments. A comment may
+    stand anywhere in a line, as a sheet with its spaces taken out has few lines."""
+    runs: list[list[_CommentLine]] = [[]]
+    end = 0
+    for block, match in enumerate(_SHEET_COMMENT.finditer(text)):
+        if match["comment"] is None or text[end : match.start()].strip():
+            runs.append([])
+        if match["comment"] is None:
+            continue
+        end = match.end()
+        first = text.count("\n", 0, match.start("comment"))
+        runs[-1].append(_CommentLine(first, "", -1, enclosed=False))
+        for offset, raw in enumerate(match["comment"].split("\n")):
+            body = re.sub(r"^\s*\*", "", raw).removeprefix(" ") if offset else raw.removeprefix(" ")
+            runs[-1].append(_CommentLine(first + offset, _unstarred(body), block, enclosed=True))
+    return [run for run in runs if run]
 
 
 def _source_comments(text: str) -> list[list[_CommentLine]]:
@@ -579,8 +609,7 @@ def _source_comments(text: str) -> list[list[_CommentLine]]:
             runs[-1].extend(_CommentLine(number, part, block, enclosed=False) for part in _LICENCE_WITHIN.split(body))
         elif line.startswith("/*"):
             block += 1
-            # A style sheet's minifier keeps a comment that starts with "/*!".
-            body = re.sub(r"^[*!]+ ?", "", line.removeprefix("/*"))
+            body = line.removeprefix("/*").lstrip("*").removeprefix(" ")
             in_block = "*/" not in body
             runs[-1].append(_CommentLine(number, _unstarred(body.split("*/")[0]), block, enclosed=True))
             if _code_after(body):
@@ -590,10 +619,10 @@ def _source_comments(text: str) -> list[list[_CommentLine]]:
     return [run for run in runs if run]
 
 
-def other_notices(text: str, own: re.Pattern[str]) -> tuple[Notice, ...]:
-    """Returns the notices anywhere in the comments of a C-like source file: those of other holders than the ones that
-    `own` finds in a copyright line, and those of its own holders, so that the caller can tell which licence those are
-    under.
+def other_notices(text: str, suffix: str, own: re.Pattern[str]) -> tuple[Notice, ...]:
+    """Returns the notices anywhere in the comments of a style sheet or a C-like source file, by its suffix: those of
+    other holders than the ones that `own` finds in a copyright line, and those of its own holders, so that the caller
+    can tell which licence those are under.
 
     A file of Chromium's or V8's own code may keep the notice of code that came from elsewhere beside its own, or further
     down, above the code it covers. Each run of comments up to a line of code is read on its own, as the notices that
@@ -607,7 +636,7 @@ def other_notices(text: str, own: re.Pattern[str]) -> tuple[Notice, ...]:
             ones do.
     """
     found: list[Notice] = []
-    for run in _source_comments(text):
+    for run in _sheet_comments(text) if suffix == ".css" else _source_comments(text):
 
         def starts(at: int, run: Sequence[_CommentLine] = run) -> bool:
             content = run[at].content

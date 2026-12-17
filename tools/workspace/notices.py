@@ -632,7 +632,8 @@ def _other_notices(src: Path, path: str, own: re.Pattern[str]) -> tuple[upstream
         NoticesError: If the file cannot be read, or it is of a kind whose comments the script does not read and one of
             its lines names another holder's copyright.
     """
-    readable = PurePosixPath(path).suffix in _SOURCE_SUFFIXES
+    suffix = PurePosixPath(path).suffix
+    readable = suffix in _SOURCE_SUFFIXES
     try:
         text = (src / path).read_text(encoding="utf-8", errors="strict" if readable else "replace")
     except (OSError, UnicodeDecodeError) as error:
@@ -646,7 +647,7 @@ def _other_notices(src: Path, path: str, own: re.Pattern[str]) -> tuple[upstream
                 )
         return ()
     try:
-        return upstream_notices.other_notices(text, own)
+        return upstream_notices.other_notices(text, suffix, own)
     except upstream_notices.NoticeError as error:
         raise NoticesError(f"//{path}: its notices cannot be read: {error}") from None
 
