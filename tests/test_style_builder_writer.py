@@ -136,15 +136,13 @@ def test_a_property_of_animations_sets_its_part_of_their_data() -> None:
     _, switches = _write(_property("animation-duration", **changes))
 
     part = "StyleAnimationData::Part::kDuration"
-    for kind, value in {
-        "initial": "nullptr",
-        "inherit": f"base::WrapRefCounted(StyleAnimationData::ValueOf(parent.Animations(), {part}))",
-        "value": f"style_builder_converter::ConvertAnimationPart(state, {part}, value)",
-    }.items():
-        assert (
-            f"builder.SetAnimations(StyleAnimationData::With(builder.Animations(), {part}, {value}));"
-            in (switches[kind])
-        )
+    for kind, how, value in (
+        ("initial", "With", "nullptr"),
+        ("inherit", "WithInherited", "parent.Animations()"),
+        ("value", "With", f"style_builder_converter::ConvertAnimationPart(state, {part}, value)"),
+    ):
+        change = f"StyleAnimationData::{how}(builder.Animations(), {part}, {value})"
+        assert f"builder.SetAnimations({change});" in switches[kind]
 
 
 def test_a_property_of_counters_sets_their_list() -> None:

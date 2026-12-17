@@ -806,9 +806,11 @@ scoped_refptr<const ComputedStyle> ResolveStyle(Element& element,
 bool TakesBoxOfPseudoElement(const Element& element,
                              const ComputedStyle& style,
                              PseudoId pseudo_id) {
-  // The box of a ::backdrop is in the top layer. Those of a control's parts,
-  // which are elements in Chrome, are within the control's own.
-  if (pseudo_id == kPseudoIdBackdrop || HasUserAgentPart(element, pseudo_id)) {
+  // The box of a ::backdrop is in the top layer, and that of a
+  // ::scroll-marker in the scroller's group. Those of a control's parts, which
+  // are elements in Chrome, are within the control's own.
+  if (pseudo_id == kPseudoIdBackdrop || pseudo_id == kPseudoIdScrollMarker ||
+      HasUserAgentPart(element, pseudo_id)) {
     return true;
   }
   const std::u16string& name = element.LocalName();

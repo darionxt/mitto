@@ -256,6 +256,14 @@
       "animation-timeline": "animation-timeline animation-duration" }[name];
     inherited(name, names, [value]);
   }
+  // A part that the parent never set still gives the child animation data.
+  for (const [own, part] of [["animation-name: foo", "animation-delay"], ["timeline-trigger-name: --a", "timeline-trigger-source"],
+    ["", "animation-delay"]]) {
+    parent.style.cssText = own;
+    p.style.cssText = `${part}: inherit`;
+    cases[`${part} of a parent with "${own}"`] = read(`${part} timeline-trigger animation`);
+  }
+  parent.style.cssText = p.style.cssText = "";
   each("interest-delay", "interest-delay-start interest-delay-end interest-delay", ["normal", "1s", "1s 200ms", "normal 1s",
     "calc(1s + 1ms)"]);
   each("will-change", "will-change", ["auto", "contents", "scroll-position", "transform", "opacity, TOP", "contents, foo, --x",
@@ -279,6 +287,26 @@
   cases["columns of SVG text"] = "columns column-count column-width column-rule column-gap row-rule column-span".split(" ")
     .map((name) => getComputedStyle(text).getPropertyValue(name));
   svg.remove();
+
+  // A marker's box is in its scroller's group, whatever the element can hold, from the next layout on.
+  const sheet = document.createElement("style");
+  sheet.textContent = "#s { overflow: auto; scroll-marker-group: after } #s *::scroll-marker, #s *::before "
+    + "{ content: 'x'; display: inline-block; transform: translateX(10px) }";
+  document.head.append(sheet);
+  const scroller = document.createElement("div");
+  scroller.id = "s";
+  document.body.append(scroller);
+  for (const name of ["p", "img", "br", "input", "canvas", "textarea", "select"]) {
+    const element = document.createElement(name);
+    scroller.append(element);
+    document.body.offsetWidth;
+    cases[`transform of a marker of ${name}`] = ["::scroll-marker", "::before"]
+      .map((pseudo) => getComputedStyle(element, pseudo).transform);
+    element.style.display = "none";
+    cases[`transform of a marker of ${name} without a box`] = getComputedStyle(element, "::scroll-marker").transform;
+  }
+  scroller.remove();
+  sheet.remove();
 
   // What none of them sets.
   cases.initial = read("align-content align-items align-self justify-content justify-items justify-self flex-wrap row-gap "

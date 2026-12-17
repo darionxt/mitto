@@ -157,12 +157,12 @@ def _animation_application(property_: Any) -> _Application:
     getter = ANIMATION_DATA[property_.style_builder_template]
     part = animation_part(property_)
 
-    def change(value: str) -> Lines:
-        return [f"builder.Set{getter}(StyleAnimationData::With(builder.{getter}(), {part}, {value}));"]
+    def change(value: str, how: str = "With") -> Lines:
+        return [f"builder.Set{getter}(StyleAnimationData::{how}(builder.{getter}(), {part}, {value}));"]
 
     return _Application(
         initial=change("nullptr"),
-        inherit=change(f"base::WrapRefCounted(StyleAnimationData::ValueOf(parent.{getter}(), {part}))"),
+        inherit=change(f"parent.{getter}()", "WithInherited"),
         value=change(f"style_builder_converter::ConvertAnimationPart(state, {part}, value)"),
     )
 
