@@ -73,6 +73,14 @@ class HeapVector {
     ++size_;
   }
 
+  void erase(size_t index) {
+    CHECK_LT(index, size_);
+    for (size_t i = index + 1; i < size_; ++i) {
+      buffer_->set(i - 1, buffer_->at(i));
+    }
+    pop_back();
+  }
+
   // Removes those for which `remove` is true, keeping the order of the rest.
   template <typename Predicate>
   void EraseIf(Predicate remove) {
