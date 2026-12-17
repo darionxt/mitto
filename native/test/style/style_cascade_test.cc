@@ -416,12 +416,12 @@ TEST(StyleCascadeTest, CycleReferencedFromShorthand) {
   TestCascade cascade;
   cascade.Add("--a", "var(--b)");
   cascade.Add("--b", "var(--a)");
-  cascade.Add("background", "var(--a,green)");
+  cascade.Add("margin", "var(--a,3px)");
   cascade.Apply();
 
   EXPECT_EQ(cascade.ComputedValue("--a"), kNoValue);
   EXPECT_EQ(cascade.ComputedValue("--b"), kNoValue);
-  EXPECT_EQ(cascade.ComputedValue("background-color"), "rgb(0, 128, 0)");
+  EXPECT_EQ(cascade.ComputedValue("margin-left"), "3px");
 }
 
 TEST(StyleCascadeTest, EmUnit) {
@@ -1245,6 +1245,7 @@ TEST(StyleCascadeTest, KeywordsOfStandardProperties) {
   TestCascade parent;
   parent.Add("color:red; width:5px");
   parent.Apply();
+  const scoped_refptr<const ComputedStyle> parent_style = parent.Style();
 
   static constexpr struct {
     std::string_view keyword;
@@ -1260,7 +1261,7 @@ TEST(StyleCascadeTest, KeywordsOfStandardProperties) {
   };
   for (const auto& test : kCases) {
     SCOPED_TRACE(std::string(test.keyword));
-    TestCascade cascade({.parent_style = parent.Style().get()});
+    TestCascade cascade({.parent_style = parent_style.get()});
     cascade.Add("color:blue; width:2px", CascadeOrigin::kUserAgent);
     cascade.Add("color:green; width:3px", {.layer_order = 1});
     cascade.Add("color:yellow; width:4px", {.layer_order = 2});
@@ -1273,7 +1274,7 @@ TEST(StyleCascadeTest, KeywordsOfStandardProperties) {
     EXPECT_EQ(cascade.Style()->HasExplicitInheritance(),
               test.keyword == "inherit");
   }
-  EXPECT_TRUE(parent.Style()->ChildHasExplicitInheritance());
+  EXPECT_TRUE(parent_style->ChildHasExplicitInheritance());
 }
 
 TEST(StyleCascadeTest, LayersAreReversedByImportance) {
@@ -1324,18 +1325,19 @@ TEST(StyleCascadeTest, VerticalAlignAndBaselineSource) {
 
 TEST(StyleCascadeTest, RubyPositionSurrogateCanCascadeAsOriginal) {
   static constexpr struct {
+    std::string_view name;
     std::string_view specified;
     RubyPosition expected;
   } kCases[] = {
-      {"before", RubyPosition::kOver},
-      {"after", RubyPosition::kUnder},
-      {"over", RubyPosition::kOver},
-      {"under", RubyPosition::kUnder},
+      {"-webkit-ruby-position", "before", RubyPosition::kOver},
+      {"-webkit-ruby-position", "after", RubyPosition::kUnder},
+      {"ruby-position", "over", RubyPosition::kOver},
+      {"ruby-position", "under", RubyPosition::kUnder},
   };
   for (const auto& test : kCases) {
     SCOPED_TRACE(std::string(test.specified));
     TestCascade cascade;
-    cascade.Add("-webkit-ruby-position", test.specified);
+    cascade.Add(test.name, test.specified);
     cascade.Apply();
     EXPECT_TRUE(cascade.Style()->GetRubyPosition() == test.expected);
   }
