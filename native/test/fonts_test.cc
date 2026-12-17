@@ -51,12 +51,16 @@
 #include "base/strings/utf_string_conversion_utils.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/values.h"
+#include "mitto/fonts/copied_face.h"
 #include "mitto/fonts/font.h"
 #include "mitto/fonts/font_cache.h"
 #include "mitto/fonts/font_copies.h"
 #include "mitto/fonts/font_description.h"
+#include "mitto/fonts/font_face.h"
 #include "mitto/fonts/font_files.h"
+#include "mitto/fonts/font_platform_data.h"
 #include "mitto/fonts/font_table.h"
+#include "mitto/fonts/harfbuzz_face.h"
 #include "mitto/fonts/harfbuzz_shaper.h"
 #include "mitto/fonts/layout_locale.h"
 #include "mitto/fonts/run_segmenter.h"
@@ -829,6 +833,59 @@ bool CheckEdges(FontCache& cache) {
   return results.Report();
 }
 
+// What a single glyph that draws a whole text is.
+constexpr char kOfCharacter[] = "a character's glyph";
+constexpr char kOfRuleAlone[] = "a glyph that no character has";
+
+// One of those, or what else draws the text.
+std::string DrawnBy(const ShapeResult& result) {
+  if (result.runs().size() != 1 || result.runs()[0].glyphs.size() != 1) {
+    return "not one glyph";
+  }
+  const ShapedRun& run = result.runs()[0];
+  const Glyph glyph = run.glyphs[0].glyph;
+  if (glyph == kMissingGlyph) {
+    return "the missing glyph";
+  }
+  const FontPlatformData& platform_data = run.font->platform_data();
+  // With a copy of the font, the glyphs have the file's numbers.
+  const CopiedFace* const copy = platform_data.GetHarfBuzzFace().copy();
+  const bool is_of_character = copy ? copy->GlyphInTable(glyph).has_value()
+                                    : platform_data.face().IsOfCharacter(glyph);
+  return is_of_character ? kOfCharacter : kOfRuleAlone;
+}
+
+// Checks how much wider a bold that DirectWrite makes up draws a letter, and a
+// ligature whose glyph no character has: a pixel at a size of GDI's widths, as
+// tools/fonts/write.py finds it for every character, and else a fiftieth of an
+// em in the font's units.
+bool CheckMadeUpBold(FontCache& cache) {
+  struct Case {
+    double size;
+    double weight;
+    double width;
+  };
+  static constexpr Case kCases[] = {
+      {16, 400, 16}, {16, 700, 17}, {128, 400, 128}, {128, 700, 130.5}};
+  Results results("made-up bold");
+  const base::Value gothic("MS Gothic"), normal("normal");
+  for (const std::u16string_view text : {u"\u304B", u"\u304B\u309A"}) {
+    for (const Case& each : kCases) {
+      const ShapeResult shaped =
+          Font(cache, Describe(gothic, each.size, each.weight, normal))
+              .Shape(text, TextDirection::kLtr);
+      const std::string name = base::StrCat(
+          {base::UTF16ToUTF8(text), ", ", base::NumberToString(each.size),
+           " px, ", base::NumberToString(each.weight)});
+      results.Check(name,
+                    std::string(text.size() > 1 ? kOfRuleAlone : kOfCharacter),
+                    DrawnBy(shaped));
+      results.Check(name, each.width, static_cast<double>(shaped.Width()));
+    }
+  }
+  return results.Report();
+}
+
 // Checks `letter-spacing` and `word-spacing` by CSS's rules, in text whose
 // widths in Chrome are not recorded.
 bool CheckSpacing(FontCache& cache) {
@@ -957,6 +1014,11 @@ bool CheckCopies() {
       // the nearest whole pixels.
       {kStatic, 400, 12, u"aba", 9 + 6 + 9, 4 + 6 + 9},
       {kStatic, 400, 12, u"cb", 5 + 6, 11 + 6},
+      // There a bold that DirectWrite makes up is a pixel wider, also in the
+      // letter that no character has.
+      {kStatic, 700, 12, u"aba", 10 + 7 + 10, 5 + 7 + 10},
+      // Between two whole sizes, the widths are those of the nearest one.
+      {kStatic, 400, 12.5, u"\u2229\uFE00", 10, 12},
       // The advances and the kerning go by the weight.
       {kVariable, 400, 1000, u"ab", 500 + 510, 300 + 510},
       {kVariable, 700, 1000, u"ab", 600 + 610, 350 + 610},
@@ -1012,6 +1074,22 @@ bool CheckCopies() {
   asked.Check("all texts", 3, copies.asked());
   asked.Check("the file's", 3, copies.found());
   asked.Check("the other file's", 0, others.found());
+
+  // In the file, the sequence's own glyph has a number that a character has in
+  // the table, and "a" has one beyond those. The numbers are asked for a letter
+  // alone, since they have no glyph for the sequence, and HarfBuzz then draws
+  // its selector as a second, invisible one.
+  const FontDescription description = Describe(
+      base::Value(kStatic), 1000, kNormalWeightValue, base::Value("normal"));
+  const auto drawn_by = [&](FontCache& cache, std::u16string_view text) {
+    return DrawnBy(Font(cache, description).Shape(text, DirectionOf(text)));
+  };
+  by_table.Check("a letter", std::string(kOfCharacter),
+                 drawn_by(table_cache, u"a"));
+  by_copy.Check("a sequence", std::string(kOfRuleAlone),
+                drawn_by(copy_cache, u"\u2229\uFE00"));
+  by_copy.Check("a letter", std::string(kOfCharacter),
+                drawn_by(copy_cache, u"a"));
 
   // A file that has changed since the folder was listed, or is gone.
   const base::FilePath path = with_file.GetPath().AppendASCII("2");
@@ -1252,6 +1330,7 @@ bool Run(const base::FilePath& path) {
   passed &= CheckSegments();
   passed &= CheckShapes(cache, *root->FindDict("widths"));
   passed &= CheckEdges(cache);
+  passed &= CheckMadeUpBold(cache);
   passed &= CheckSpacing(cache);
   passed &= CheckMetrics(cache, *root->FindList("metrics"));
   passed &= CheckFaces(cache, *root->FindDict("faces"));
