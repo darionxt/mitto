@@ -55,6 +55,7 @@ struct ColorContext {
   const TextLinkColors& text_link_colors;
   // The color scheme of the style.
   bool is_dark = false;
+  ContrastTheme contrast_theme = ContrastTheme::kNone;
 };
 
 // The computed value of `value`, which parsed as a <color>.

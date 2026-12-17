@@ -86,7 +86,8 @@ StyleColor ResolveKeyword(CssValueId keyword, const ColorContext& context) {
   if (const NamedColor* named_color = FindColor(CssValueName(keyword))) {
     return StyleColor(Color::FromRGBA32(named_color->argb_value));
   }
-  const Color color = SystemColor(keyword, context.is_dark);
+  const Color color =
+      SystemColor(keyword, context.is_dark, context.contrast_theme);
   return IsSystemColorIncludingDeprecated(keyword) ? StyleColor(color, keyword)
                                                    : StyleColor(color);
 }

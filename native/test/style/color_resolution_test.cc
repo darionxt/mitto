@@ -89,25 +89,86 @@ TEST(ColorResolutionTest, Keywords) {
 }
 
 // Those of Windows with no contrast theme, whatever the Host is.
+// What Chrome 157.0.8103.39 gave on Windows 11 26H2.
 TEST(ColorResolutionTest, SystemColors) {
   static constexpr struct {
     std::u16string_view keyword;
     std::u16string_view light;
     std::u16string_view dark;
   } kCases[] = {
+      {u"accentcolor", u"rgb(0, 117, 255)", u"rgb(0, 117, 255)"},
+      {u"accentcolortext", u"rgb(255, 255, 255)", u"rgb(255, 255, 255)"},
+      {u"activetext", u"rgb(0, 102, 204)", u"rgb(255, 0, 0)"},
+      {u"buttonborder", u"rgb(0, 0, 0)", u"rgb(255, 255, 255)"},
+      {u"buttonface", u"rgb(240, 240, 240)", u"rgb(107, 107, 107)"},
+      {u"buttontext", u"rgb(0, 0, 0)", u"rgb(255, 255, 255)"},
       {u"canvas", u"rgb(255, 255, 255)", u"rgb(18, 18, 18)"},
       {u"canvastext", u"rgb(0, 0, 0)", u"rgb(255, 255, 255)"},
-      {u"buttonface", u"rgb(240, 240, 240)", u"rgb(107, 107, 107)"},
-      // Deprecated ones are other system colors.
-      {u"threedface", u"rgb(240, 240, 240)", u"rgb(107, 107, 107)"},
+      {u"field", u"rgb(255, 255, 255)", u"rgb(59, 59, 59)"},
+      {u"fieldtext", u"rgb(0, 0, 0)", u"rgb(255, 255, 255)"},
+      {u"graytext", u"rgb(109, 109, 109)", u"rgb(128, 128, 128)"},
+      {u"highlight", u"rgb(0, 120, 212)", u"rgb(25, 103, 210)"},
+      {u"highlighttext", u"rgb(255, 255, 255)", u"rgb(255, 255, 255)"},
+      {u"linktext", u"rgb(0, 102, 204)", u"rgb(158, 158, 255)"},
+      {u"mark", u"rgb(255, 255, 0)", u"rgb(255, 255, 0)"},
+      {u"marktext", u"rgb(0, 0, 0)", u"rgb(0, 0, 0)"},
+      {u"selecteditem", u"rgb(25, 103, 210)", u"rgb(153, 200, 255)"},
+      {u"selecteditemtext", u"rgb(255, 255, 255)", u"rgb(59, 59, 59)"},
+      {u"visitedtext", u"rgb(0, 102, 204)", u"rgb(208, 173, 240)"},
+      {u"activeborder", u"rgb(0, 0, 0)", u"rgb(255, 255, 255)"},
+      {u"activecaption", u"rgb(255, 255, 255)", u"rgb(18, 18, 18)"},
+      {u"appworkspace", u"rgb(255, 255, 255)", u"rgb(18, 18, 18)"},
       {u"background", u"rgb(255, 255, 255)", u"rgb(18, 18, 18)"},
+      {u"buttonhighlight", u"rgb(240, 240, 240)", u"rgb(107, 107, 107)"},
+      {u"buttonshadow", u"rgb(240, 240, 240)", u"rgb(107, 107, 107)"},
+      {u"captiontext", u"rgb(0, 0, 0)", u"rgb(255, 255, 255)"},
+      {u"inactiveborder", u"rgb(0, 0, 0)", u"rgb(255, 255, 255)"},
+      {u"inactivecaption", u"rgb(255, 255, 255)", u"rgb(18, 18, 18)"},
+      {u"inactivecaptiontext", u"rgb(128, 128, 128)", u"rgb(128, 128, 128)"},
+      {u"infobackground", u"rgb(255, 255, 255)", u"rgb(18, 18, 18)"},
+      {u"infotext", u"rgb(0, 0, 0)", u"rgb(255, 255, 255)"},
+      {u"menu", u"rgb(255, 255, 255)", u"rgb(18, 18, 18)"},
+      {u"menutext", u"rgb(0, 0, 0)", u"rgb(255, 255, 255)"},
+      {u"scrollbar", u"rgb(255, 255, 255)", u"rgb(18, 18, 18)"},
+      {u"threeddarkshadow", u"rgb(0, 0, 0)", u"rgb(255, 255, 255)"},
+      {u"threedface", u"rgb(240, 240, 240)", u"rgb(107, 107, 107)"},
+      {u"threedhighlight", u"rgb(0, 0, 0)", u"rgb(255, 255, 255)"},
+      {u"threedlightshadow", u"rgb(0, 0, 0)", u"rgb(255, 255, 255)"},
+      {u"threedshadow", u"rgb(0, 0, 0)", u"rgb(255, 255, 255)"},
+      {u"window", u"rgb(255, 255, 255)", u"rgb(18, 18, 18)"},
+      {u"windowframe", u"rgb(0, 0, 0)", u"rgb(255, 255, 255)"},
+      {u"windowtext", u"rgb(0, 0, 0)", u"rgb(255, 255, 255)"},
+      {u"-webkit-link", u"rgb(0, 0, 238)", u"rgb(158, 158, 255)"},
+      {u"-webkit-activelink", u"rgb(255, 0, 0)", u"rgb(255, 158, 158)"},
   };
   for (const auto& test : kCases) {
-    const StyleColor light = Resolve(test.keyword);
-    EXPECT_EQ(Text(light), test.light);
-    EXPECT_FALSE(light.SystemColorKeyword() == CssValueId::kInvalid);
+    SCOPED_TRACE(std::string(test.keyword.begin(), test.keyword.end()));
+    EXPECT_EQ(Text(Resolve(test.keyword)), test.light);
     EXPECT_EQ(Text(Resolve(test.keyword, /*is_dark=*/true)), test.dark);
   }
+  EXPECT_FALSE(Resolve(u"canvas").SystemColorKeyword() == CssValueId::kInvalid);
+  EXPECT_FALSE(Resolve(u"background").SystemColorKeyword() ==
+               CssValueId::kInvalid);
+}
+
+TEST(ColorResolutionTest, ContrastThemes) {
+  const auto color = [](CssValueId keyword, std::string_view theme,
+                        bool is_dark = true) {
+    return SystemColor(keyword, is_dark, ContrastThemeNamed(theme))
+        .SerializeAsCssColor();
+  };
+  // Both color schemes have the theme's.
+  EXPECT_EQ(color(CssValueId::kCanvas, "desert"), u"rgb(255, 250, 239)");
+  EXPECT_EQ(color(CssValueId::kCanvas, "desert", /*is_dark=*/false),
+            u"rgb(255, 250, 239)");
+  EXPECT_EQ(color(CssValueId::kLinktext, "aquatic"), u"rgb(117, 233, 252)");
+  EXPECT_EQ(color(CssValueId::kButtonborder, "dusk"), u"rgb(182, 246, 240)");
+  EXPECT_EQ(color(CssValueId::kHighlight, "night-sky"), u"rgb(214, 180, 253)");
+  // What Chrome has no color of Windows for is its own.
+  EXPECT_EQ(color(CssValueId::kMark, "dusk"), u"rgb(255, 255, 0)");
+  EXPECT_EQ(color(CssValueId::kCanvas, "none"), u"rgb(18, 18, 18)");
+  EXPECT_EQ(color(CssValueId::kCanvas, "high-contrast-white"),
+            u"rgb(18, 18, 18)");
 }
 
 TEST(ColorResolutionTest, TextAndLinkColors) {

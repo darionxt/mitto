@@ -504,7 +504,8 @@ StyleColor ConvertStyleColor(StyleResolverState& state, const CssValue& value) {
   return ResolveColorValue(value,
                            {.length_resolver = state.LengthConversionData(),
                             .text_link_colors = state.text_link_colors(),
-                            .is_dark = state.builder().DarkColorScheme()});
+                            .is_dark = state.builder().DarkColorScheme(),
+                            .contrast_theme = state.contrast_theme()});
 }
 
 StyleAutoColor ConvertStyleAutoColor(StyleResolverState& state,
