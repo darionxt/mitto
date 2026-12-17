@@ -29,6 +29,8 @@ source_set("dom") {
     "abort_signal.h",
     "abstract_range.cc",
     "abstract_range.h",
+    "adopted_style_sheet_list.cc",
+    "adopted_style_sheet_list.h",
     "agent_cluster_key.cc",
     "agent_cluster_key.h",
     "animation_frame_controller.cc",

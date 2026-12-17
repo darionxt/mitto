@@ -90,6 +90,7 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_document.h"
 #include "mitto/bindings/v8_window.h"
+#include "mitto/dom/adopted_style_sheet_list.h"
 #include "mitto/dom/attached_traversals.h"
 #include "mitto/dom/attr.h"
 #include "mitto/dom/before_unload_event.h"
@@ -376,6 +377,7 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(applets_);
   visitor->Trace(all_);
   visitor->Trace(style_sheets_);
+  visitor->Trace(adopted_style_sheets_);
   visitor->Trace(feature_policy_);
   visitor->Trace(content_security_policy_);
   visitor->Trace(script_runner_);
@@ -1883,6 +1885,30 @@ StyleSheetList* Document::StyleSheets() {
     style_sheets_ = bindings::MakeGarbageCollected<StyleSheetList>(*this);
   }
   return style_sheets_.Get();
+}
+
+bindings::ObservableArray* Document::AdoptedStyleSheets() {
+  if (!adopted_style_sheets_) {
+    adopted_style_sheets_ =
+        bindings::MakeGarbageCollected<AdoptedStyleSheetList>(*this);
+  }
+  return adopted_style_sheets_.Get();
+}
+
+void Document::SetAdoptedStyleSheets(
+    const std::vector<CSSStyleSheet*>& sheets,
+    bindings::ExceptionState& exception_state) {
+  AdoptedStyleSheets();
+  adopted_style_sheets_->Assign(sheets, exception_state);
+}
+
+// static
+std::vector<CSSStyleSheet*> Document::AdoptedStyleSheetsOf(Node& tree_root) {
+  const AdoptedStyleSheetList* const sheets =
+      tree_root.IsDocumentNode()
+          ? static_cast<Document&>(tree_root).adopted_style_sheets_.Get()
+          : static_cast<ShadowRoot&>(tree_root).ExistingAdoptedStyleSheets();
+  return sheets ? sheets->Sheets() : std::vector<CSSStyleSheet*>();
 }
 
 // static
