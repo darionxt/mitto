@@ -161,6 +161,7 @@
 #include "mitto/style/default_style_sheets.h"
 #include "mitto/style/match_result.h"
 #include "mitto/style/rule_set.h"
+#include "mitto/style/style_builder_converter.h"
 #include "mitto/style/style_cascade.h"
 #include "mitto/style/style_font.h"
 #include "mitto/style/style_resolver_state.h"
@@ -768,6 +769,17 @@ StyleResolverState::Options StateOptions(const Element& element,
 
 }  // namespace
 
+void SetZoomedInitialLineWidths(float zoom, ComputedStyleBuilder& builder) {
+  // `medium`.
+  const int line_width = style_builder_converter::ClampLineWidth(3 * zoom);
+  builder.SetBorderTopWidth(line_width);
+  builder.SetBorderRightWidth(line_width);
+  builder.SetBorderBottomWidth(line_width);
+  builder.SetBorderLeftWidth(line_width);
+  builder.SetOutlineWidth(line_width);
+  builder.SetInitialGapRuleWidth(line_width);
+}
+
 scoped_refptr<const ComputedStyle> ResolveStyle(Element& element,
                                                 const UserAgentPart* part,
                                                 const StyleParents& parents,
@@ -782,18 +794,22 @@ scoped_refptr<const ComputedStyle> ResolveStyle(Element& element,
   StyleResolverState state(
       StateOptions(element, part, context, kPseudoIdNone, parents, engine));
   ComputedStyleBuilder& builder = state.builder();
+  // The cascade sees to the zoom of the element's own.
+  if (parents.parent.EffectiveZoom() != engine.InitialZoom()) {
+    SetZoomedInitialLineWidths(parents.parent.EffectiveZoom(), builder);
+  }
   const bool is_link = pseudo_class_state::IsLink(element);
   if (is_link) {
     builder.SetIsLink();
   }
+  // A Page keeps no history of visited links.
+  builder.SetInsideLink(is_link ? EInsideLink::kInsideUnvisitedLink
+                                : parents.parent.InsideLink());
   StyleCascade(match_result, state).Apply();
   builder.SetIsOriginalDisplayInlineType(builder.IsDisplayInlineType());
   AdjustComputedStyle(element, part, state);
 
   builder.SetPseudoElementStyles(match_result.PseudoElementStyles().bits());
-  // A Page keeps no history of visited links.
-  builder.SetInsideLink(is_link ? EInsideLink::kInsideUnvisitedLink
-                                : parents.parent.InsideLink());
   if (is_in_display_none || !HasBoxOrContents(element, builder.Display())) {
     builder.SetIsEnsuredInDisplayNone();
   }
@@ -867,16 +883,20 @@ scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
     StyleResolverState state(StateOptions(element, /*part=*/nullptr, context,
                                           pseudo_id, parents, engine));
     ComputedStyleBuilder& builder = state.builder();
-    StyleCascade(match_result, state).Apply();
-    builder.SetIsOriginalDisplayInlineType(builder.IsDisplayInlineType());
-    AdjustComputedStyle(element, /*part=*/nullptr, state);
-
+    if (!state.is_for_highlight() &&
+        parents.parent.EffectiveZoom() != engine.InitialZoom()) {
+      SetZoomedInitialLineWidths(parents.parent.EffectiveZoom(), builder);
+    }
     // A highlight is in the link that its element is, or in none.
     builder.SetInsideLink(!state.is_for_highlight()
                               ? parents.parent.InsideLink()
                           : pseudo_class_state::IsLink(element)
                               ? EInsideLink::kInsideUnvisitedLink
                               : EInsideLink::kNotInsideLink);
+    StyleCascade(match_result, state).Apply();
+    builder.SetIsOriginalDisplayInlineType(builder.IsDisplayInlineType());
+    AdjustComputedStyle(element, /*part=*/nullptr, state);
+
     if (pseudo_id == kPseudoIdBefore || pseudo_id == kPseudoIdAfter) {
       AdjustLocaleOfQuoteMark(element, pseudo_id, parents.parent, engine,
                               builder);

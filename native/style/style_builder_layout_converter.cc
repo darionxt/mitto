@@ -682,6 +682,12 @@ Length ConvertGapDecorationInsetLength(StyleResolverState& state,
 GapDataList<StyleColor> ConvertGapDecorationColorDataList(
     StyleResolverState& state,
     const CssValue& value) {
+  // A link has no more than one, so that none tells whether it was visited.
+  const auto* const list = DynamicTo<CssValueList>(&value);
+  if (list && (list->size() != 1 || CssRepeatValue::Is(**list->begin())) &&
+      state.builder().InsideLink() != EInsideLink::kNotInsideLink) {
+    return GapDataList<StyleColor>(StyleColor());
+  }
   return ConvertGapDataList<StyleColor>(state, value);
 }
 

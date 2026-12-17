@@ -278,6 +278,30 @@
     + "animation-timeline column-rule rule-inset flex-basis");
   p.style.cssText = "";
 
+  const widths = "column-rule-width row-rule-width column-rule border-top-width outline-width";
+  for (const [around, own] of [["zoom: 2", ""], ["zoom: 2", "rule-style: solid; border-style: solid; outline-style: solid"],
+    ["zoom: 2", "rule-width: initial"], ["zoom: 3", "zoom: 0.5; rule-style: solid"]]) {
+    parent.style.cssText = around;
+    p.style.cssText = own;
+    cases[`line widths with "${own}" in ${around}`] = read(widths);
+  }
+  parent.style.cssText = p.style.cssText = "";
+
+  // A link's rules have one color.
+  for (const [what, html] of [["a link", "<a id=e href='x:y'>"], ["an element in a link", "<a href='x:y'><b id=e>"],
+    ["an anchor without a link", "<a id=e>"], ["an SVG link", "<svg><a id=e href='x:y'>"]]) {
+    for (const css of ["rule: 1px solid red, 2px dotted blue", "rule-color: red", "column-rule-color: repeat(2, red); row-rule-color: blue"]) {
+      parent.innerHTML = html;
+      const e = parent.querySelector("#e");
+      e.style.cssText = css;
+      cases[`${what} with ${css}`] = ["column-rule-color", "row-rule-color", "rule-color", "column-rule", "rule"]
+        .map((name) => getComputedStyle(e).getPropertyValue(name));
+    }
+  }
+  parent.innerHTML = "<a href='x:y' style='rule-color: red, blue'><b style='rule-color: inherit'></b></a>";
+  cases["colors inherited from a link"] = getComputedStyle(parent.querySelector("b")).ruleColor;
+  parent.replaceChildren(p);
+
   // SVG's text has no columns.
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
