@@ -1315,6 +1315,24 @@ Known Gaps:
 
 `css_parser_test` has the cases of Blink's tests of its rule and selector parsers, and a table of sheets with the rules that Chrome 157's CSSOM gave for them ([building.md](building.md#the-css-parsers-tests)).
 
+### The CSSOM
+
+A page reads and changes style sheets as Blink's CSSOM has them: `document.styleSheets` and a shadow root's, the `sheet` of a `link` and of an HTML `style` element, `cssRules`, `insertRule()`, `deleteRule()` and their older names `rules`, `addRule()` and `removeRule()`.
+
+- **An object stands for a rule.** A `CSSRule` ([`css_rule.h`](../native/dom/css_rule.h)) holds a reference to its rule, which never changes. A setter such as `selectorText`'s makes a new rule ([`style_rule_changes.h`](../native/css/style_rule_changes.h)), and each rule around it, up to the sheet, is made again with it ([`style_sheet_changes.h`](../native/css/style_sheet_changes.h)), so that whoever reads the sheet's rules at the time keeps what it had. The page keeps the same objects: a `CSSRuleList` gives the same one for a rule each time, and a rule that goes keeps its object, without a parent.
+- **Where a rule may stand** is what the parser holds a sheet to: `@import` after `@layer` statements alone, `@namespace` before every other rule and only while there is none, each with Blink's error and message. What `insertRule()` takes in a group or a style rule is what may nest there, declarations without a rule among them.
+- **A change of a sheet that loads.** An `@import` rule that a page inserts is fetched as one in the sheet's text is, and the element fires `load` or `error` again, but for a sheet that Blink shares: it keeps a link's, if that has no import and loaded, for the next link of the same URL, and gives `style` elements of the same text one sheet. A page changes a copy of such a sheet, which tells the element nothing and does not block rendering. A sheet whose text starts with no rule is never shared, nor is one that starts with `@charset`, which Blink takes for none. One that goes while its sheet loads never ends for the element: as in Chrome, scripts that the parser finds after it wait on. Its rule, if the page kept it, still has the sheet that comes, which is read as in a document in no-quirks mode and imports nothing. A sheet that its element let go of fetches nothing.
+- **A sheet of another origin** that its response does not share throws Blink's `SecurityError` for its rules, and keeps its `href`, `title`, `media` and `disabled`. So does one whose fetch gave no response, or failed a CORS check.
+- **`styleSheets`** ([`style_sheet_list.h`](../native/dom/style_sheet_list.h)) has the sheets of the tree in order, without those of links that still load, and is collected again after a change. A name gives the sheet of the HTML `style` element of that ID. The list of a document that no window shows stays what its first reading gave, as Blink's does. The same list gives the sheets that apply, for the cascade: those that are not disabled and whose title is none or the preferred set's, which the first titled sheet or a `default-style` `meta` names.
+
+Known Gaps:
+
+- The text of declarations: `cssText` of a rule that has some gives `""`, and `style` and `styleMap` of a rule their defaults.
+- The own members of the rules whose blocks the parser does not read, as [above](#style-sheets-and-rules): `CSSContainerRule`, `CSSCounterStyleRule`, `CSSFontFeatureValuesRule`, `CSSFontPaletteValuesRule`, `CSSFunctionRule`, `CSSPositionTryRule`, `CSSScopeRule` and `CSSViewTransitionRule`. Each rule is there, as an object of its interface.
+- `new CSSStyleSheet()`, `replace()`, `replaceSync()` and `adoptedStyleSheets`, the sheets of SVG `style` elements and of `xml-stylesheet` processing instructions of CSS, and the Typed OM.
+
+`css_parser_test` has the cases of the changes of rules and sheets, and [`tests/test_page_cssom.py`](../tests/test_page_cssom.py) what Chrome 157 gave for the two scripts that it runs in a Page.
+
 ### Computed style
 
 [`native/style`](../native/style) has the computed style of an element or a pseudo-element, [`ComputedStyle`](../native/style/computed_style.h): the value that each property computes to, which layout, paint and `getComputedStyle()` read. [The cascade](#the-cascade) builds one for each element. Nothing there knows the DOM or V8, so `//mitto/style` builds and is tested without them.
@@ -1371,24 +1389,6 @@ Known Gaps of the cascade:
 - `font-palette` and `font-variant-alternates`, whose values parse, and the properties whose fields a style does not hold.
 
 `style_test` runs the cases of Blink's tests of these files that need no document, and `dom_test` those that do ([building.md](building.md#the-tests-of-computed-style)).
-
-### The CSSOM
-
-A page reads and changes style sheets as Blink's CSSOM has them: `document.styleSheets` and a shadow root's, the `sheet` of a `link` and of an HTML `style` element, `cssRules`, `insertRule()`, `deleteRule()` and their older names `rules`, `addRule()` and `removeRule()`.
-
-- **An object stands for a rule.** A `CSSRule` ([`css_rule.h`](../native/dom/css_rule.h)) holds a reference to its rule, which never changes. A setter such as `selectorText`'s makes a new rule ([`style_rule_changes.h`](../native/css/style_rule_changes.h)), and each rule around it, up to the sheet, is made again with it ([`style_sheet_changes.h`](../native/css/style_sheet_changes.h)), so that whoever reads the sheet's rules at the time keeps what it had. The page keeps the same objects: a `CSSRuleList` gives the same one for a rule each time, and a rule that goes keeps its object, without a parent.
-- **Where a rule may stand** is what the parser holds a sheet to: `@import` after `@layer` statements alone, `@namespace` before every other rule and only while there is none, each with Blink's error and message. What `insertRule()` takes in a group or a style rule is what may nest there, declarations without a rule among them.
-- **A change of a sheet that loads.** An `@import` rule that a page inserts is fetched as one in the sheet's text is, and the element fires `load` or `error` again, but for a sheet that Blink shares: it keeps a link's, if that has no import and loaded, for the next link of the same URL, and gives `style` elements of the same text one sheet. A page changes a copy of such a sheet, which tells the element nothing and does not block rendering. A sheet whose text starts with no rule is never shared, nor is one that starts with `@charset`, which Blink takes for none. One that goes while its sheet loads never ends for the element: as in Chrome, scripts that the parser finds after it wait on. Its rule, if the page kept it, still has the sheet that comes, which is read as in a document in no-quirks mode and imports nothing. A sheet that its element let go of fetches nothing.
-- **A sheet of another origin** that its response does not share throws Blink's `SecurityError` for its rules, and keeps its `href`, `title`, `media` and `disabled`. So does one whose fetch gave no response, or failed a CORS check.
-- **`styleSheets`** ([`style_sheet_list.h`](../native/dom/style_sheet_list.h)) has the sheets of the tree in order, without those of links that still load, and is collected again after a change. A name gives the sheet of the HTML `style` element of that ID. The list of a document that no window shows stays what its first reading gave, as Blink's does. The same list gives the sheets that apply, for the cascade: those that are not disabled and whose title is none or the preferred set's, which the first titled sheet or a `default-style` `meta` names.
-
-Known Gaps:
-
-- The text of declarations: `cssText` of a rule that has some gives `""`, and `style` and `styleMap` of a rule their defaults.
-- The own members of the rules whose blocks the parser does not read, as [above](#style-sheets-and-rules): `CSSContainerRule`, `CSSCounterStyleRule`, `CSSFontFeatureValuesRule`, `CSSFontPaletteValuesRule`, `CSSFunctionRule`, `CSSPositionTryRule`, `CSSScopeRule` and `CSSViewTransitionRule`. Each rule is there, as an object of its interface.
-- `new CSSStyleSheet()`, `replace()`, `replaceSync()` and `adoptedStyleSheets`, the sheets of SVG `style` elements and of `xml-stylesheet` processing instructions of CSS, and the Typed OM.
-
-`css_parser_test` has the cases of the changes of rules and sheets, and [`tests/test_page_cssom.py`](../tests/test_page_cssom.py) what Chrome 157 gave for the two scripts that it runs in a Page.
 
 ### The style generator
 
