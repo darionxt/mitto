@@ -307,22 +307,36 @@ void SetDeclaration(ComputedStyleBuilder& builder,
 scoped_refptr<const ComputedStyle> StyleWith(std::string_view declarations) {
   return BoxTreeForTest::Style(
       EDisplay::kBlock, [&](ComputedStyleBuilder& builder) {
+        bool is_inline = false;
+        bool is_blockified = false;
         for (const std::string_view declaration : Split(declarations, ";")) {
           const std::vector<std::string_view> parts = Split(declaration, ":");
           CHECK_EQ(parts.size(), 2u) << declaration;
           SetDeclaration(builder, parts[0], parts[1]);
+          is_inline |= parts[0] == "display" && parts[1] == "inline";
+          is_blockified |= parts[0] == "float" || parts[1] == "absolute" ||
+                           parts[1] == "fixed";
+        }
+        builder.SetIsOriginalDisplayInlineType(is_inline);
+        if (is_inline && is_blockified) {
+          builder.SetDisplay(EDisplay::kBlock);
         }
       });
 }
 
+// The container is a horizontal one.
 void LayOut(LayoutBox* box, const LogicalSize& size, bool is_new_fc) {
-  const WritingDirectionMode writing_direction(WritingMode::kHorizontalTb,
-                                               TextDirection::kLtr);
-  ConstraintSpaceBuilder builder(writing_direction.GetWritingMode(),
-                                 writing_direction, is_new_fc);
+  const WritingDirectionMode writing_direction =
+      box->Style().GetWritingDirection();
+  ConstraintSpaceBuilder builder(WritingMode::kHorizontalTb, writing_direction,
+                                 is_new_fc);
   builder.SetAvailableSize(size);
   builder.SetPercentageResolutionSize(size);
-  builder.SetInlineAutoBehavior(AutoSizeBehavior::kStretchImplicit);
+  if (writing_direction.IsHorizontal()) {
+    builder.SetInlineAutoBehavior(AutoSizeBehavior::kStretchImplicit);
+  } else {
+    builder.SetOrthogonalFallbackInlineSize(LayoutUnit(600));
+  }
   BlockNode(box).Layout(builder.ToConstraintSpace());
 }
 
@@ -438,7 +452,7 @@ void ClearMarks(LayoutObject& object) {
 
 void LayOut(LayoutBox* box, int inline_size) {
   LayOut(box, LogicalSize(LayoutUnit(inline_size), kIndefiniteSize),
-         /*is_new_fc=*/false);
+         BlockNode(box).CreatesNewFormattingContext());
 }
 
 void LayOutRoot(LayoutBox* box) {
