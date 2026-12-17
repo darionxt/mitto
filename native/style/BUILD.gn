@@ -63,6 +63,7 @@ executable("style_test") {
     "//mitto/test/style/computed_style_test.cc",
     "//mitto/test/style/length_test.cc",
     "//mitto/test/style/style_color_test.cc",
+    "//mitto/test/style/style_font_test.cc",
     "//mitto/test/style/style_variables_test.cc",
     "//mitto/test/unit_test.h",
     "//mitto/test/unit_test_main.cc",

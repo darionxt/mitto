@@ -732,7 +732,8 @@
 "third_party/blink/renderer/build/scripts/core/style/templates":{
 "computed_style_base.cc.tmpl":[],
 "computed_style_base.h.tmpl":[],
-"computed_style_base_constants.h.tmpl":[]
+"computed_style_base_constants.h.tmpl":[],
+"computed_style_initial_values.h.tmpl":[["0a940c1a","Copyright 2017 The Chromium Authors"]]
 },
 "third_party/blink/renderer/build/scripts/templates":{
 "event_factory.cc.tmpl":[],
@@ -1515,6 +1516,7 @@
 "layout_embedded_object.cc":[["874c456c","Copyright (C) 1999 Lars Knoll (knoll@kde.org)","          (C) 2000 Simon Hausmann <hausmann@kde.org>","          (C) 2000 Stefan Schimanski (1Stein@gmx.de)","Copyright (C) 2004, 2005, 2006, 2008, 2009, 2010 Apple Inc.","              All rights reserved."]],
 "layout_replaced.cc":[["874c456c","Copyright (C) 1999 Lars Knoll (knoll@kde.org)","Copyright (C) 2000 Dirk Mueller (mueller@kde.org)","Copyright (C) 2004, 2006, 2007 Apple Inc. All rights reserved.","Copyright (C) Research In Motion Limited 2011-2012. All rights reserved."]],
 "layout_theme.cc":[["874c456c","This file is part of the theme implementation for form controls in WebCore.","","Copyright (C) 2005, 2006, 2007, 2008, 2009, 2010, 2012 Apple Computer, Inc."]],
+"layout_theme.h":[["874c456c","This file is part of the theme implementation for form controls in WebCore.","","Copyright (C) 2005, 2006, 2007, 2008, 2009, 2010, 2012 Apple Computer, Inc."]],
 "natural_sizing_info.cc":[["490846d7","Copyright (C) 2006 Eric Seidel <eric@webkit.org>","Copyright (C) 2008, 2009 Apple Inc. All rights reserved.","Copyright (C) Research In Motion Limited 2011. All rights reserved."]]
 },
 "third_party/blink/renderer/core/layout/svg":{
@@ -2309,6 +2311,7 @@
 "font_fallback_win.h":[["62026297","Copyright (c) 2006, 2007, 2008, Google Inc. All rights reserved."]]
 },
 "third_party/blink/renderer/platform/geometry":{
+"blend.h":[["0a940c1a","Copyright 2018 The Chromium Authors"]],
 "calculation_expression_node.cc":[["0a940c1a","Copyright 2019 The Chromium Authors"]],
 "calculation_expression_node.h":[["0a940c1a","Copyright 2019 The Chromium Authors"]],
 "calculation_expression_node_test.cc":[["0a940c1a","Copyright 2022 The Chromium Authors"]],
@@ -2316,6 +2319,7 @@
 "calculation_value.h":[["62026297","Copyright (C) 2011 Google Inc. All rights reserved."]],
 "color_channel_keyword.h":[["0a940c1a","Copyright 2024 The Chromium Authors"]],
 "evaluation_input.h":[["0a940c1a","Copyright 2024 The Chromium Authors"]],
+"layout_unit.h":[["62026297","Copyright (c) 2012, Google Inc. All rights reserved."]],
 "length.cc":[["874c456c","Copyright (C) 1999 Lars Knoll (knoll@kde.org)","          (C) 1999 Antti Koivisto (koivisto@kde.org)","          (C) 2001 Dirk Mueller ( mueller@kde.org )","Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights","reserved.","Copyright (C) 2006 Andrew Wellington (proton@wiretapped.net)"]],
 "length.h":[["874c456c","Copyright (C) 1999 Lars Knoll (knoll@kde.org)","Copyright (C) 2006, 2008 Apple Inc. All rights reserved.","Copyright (C) 2011 Rik Cabanier (cabanier@adobe.com)","Copyright (C) 2011 Adobe Systems Incorporated. All rights reserved."]],
 "length_box.h":[["874c456c","Copyright (C) 1999 Lars Knoll (knoll@kde.org)","Copyright (C) 2006, 2008 Apple Inc. All rights reserved.","Copyright (c) 2012, Google Inc. All rights reserved."]],
@@ -2478,6 +2482,7 @@
 "hash_map.h":[["874c456c","Copyright (C) 2005, 2006, 2007, 2008, 2011 Apple Inc. All rights reserved."]],
 "hash_table.h":[["874c456c","Copyright (C) 2005, 2006, 2007, 2008, 2011, 2012 Apple Inc. All rights","reserved.","Copyright (C) 2008 David Levin <levin@chromium.org>"]],
 "hash_traits.h":[["874c456c","Copyright (C) 2005, 2006, 2007, 2008, 2011, 2012 Apple Inc. All rights","reserved."]],
+"math_extras.h":[["69563e15","Copyright (C) 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights reserved."]],
 "uuid.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
 "vector.h":[["874c456c","Copyright (C) 2005, 2006, 2007, 2008 Apple Inc. All rights reserved."]]
 },

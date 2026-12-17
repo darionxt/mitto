@@ -1,6 +1,26 @@
 # Copyright 2016 The Chromium Authors
+# Copyright 2017 The Chromium Authors
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file of Chromium's source tree.
+#
+# This file is part of the theme implementation for form controls in WebCore.
+#
+# Copyright (C) 2005, 2006, 2007, 2008, 2009, 2010, 2012 Apple Computer, Inc.
+#
+# This library is free software; you can redistribute it and/or
+# modify it under the terms of the GNU Library General Public
+# License as published by the Free Software Foundation; either
+# version 2 of the License, or (at your option) any later version.
+#
+# This library is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+# Library General Public License for more details.
+#
+# You should have received a copy of the GNU Library General Public License
+# along with this library; see the file COPYING.LIB.  If not, write to
+# the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+# Boston, MA 02110-1301, USA.
 
 """ComputedStyle's storage: the enums of its keywords, a class that holds every field and reads it, and one that also
 sets them, as Blink lays the fields out in groups that styles share until one of them changes."""
@@ -9,6 +29,8 @@ sets them, as Blink lays the fields out in groups that styles share until one of
 # Upstream: third_party/blink/renderer/build/scripts/core/style/templates/computed_style_base_constants.h.tmpl
 # Upstream: third_party/blink/renderer/build/scripts/core/style/templates/computed_style_base.h.tmpl
 # Upstream: third_party/blink/renderer/build/scripts/core/style/templates/computed_style_base.cc.tmpl
+# Upstream: third_party/blink/renderer/build/scripts/core/style/templates/computed_style_initial_values.h.tmpl
+# Upstream: third_party/blink/renderer/core/layout/layout_theme.h
 
 import dataclasses
 from collections.abc import Callable, Collection, Iterator, Mapping

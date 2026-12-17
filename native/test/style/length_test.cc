@@ -685,6 +685,26 @@ TEST(LengthFunctionsTest, OutOfRangePercentage) {
   EXPECT_TRUE(std::isfinite(FloatValueForLength(max, 800)));
 }
 
+TEST(LengthFunctionsTest, OutOfRangeValuesStayFinite) {
+  constexpr float kMax = std::numeric_limits<float>::max();
+  EXPECT_EQ(Length::Fixed(1e300).Pixels(), kMax);
+  EXPECT_EQ(Length::Fixed(-1e300).Pixels(), -kMax);
+  const Length calculated(base::MakeRefCounted<CalculationValue>(
+      PixelsAndPercent{.pixels = kMax,
+                       .percent = 100,
+                       .has_explicit_pixels = true,
+                       .has_explicit_percent = true},
+      Length::ValueRange::kAll));
+  EXPECT_EQ(FloatValueForLength(calculated, kMax), kMax);
+}
+
+TEST(LengthFunctionsTest, TruncateToLayoutUnit) {
+  EXPECT_EQ(TruncateToLayoutUnit(16), 16.0f);
+  EXPECT_EQ(TruncateToLayoutUnit(16.1f), 16.09375f);
+  EXPECT_EQ(TruncateToLayoutUnit(-16.1f), -16.09375f);
+  EXPECT_EQ(TruncateToLayoutUnit(0.015f), 0.0f);
+}
+
 TEST(LengthFunctionsTest, PixelsOfEachLength) {
   EXPECT_EQ(FloatValueForLength(Length::Fixed(3), 200), 3.0f);
   EXPECT_EQ(FloatValueForLength(Length::Percent(25), 200), 50.0f);

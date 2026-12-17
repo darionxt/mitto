@@ -31,7 +31,7 @@
 #include "base/check_op.h"
 #include "base/memory/values_equivalent.h"
 #include "base/notreached.h"
-#include "base/numerics/safe_conversions.h"
+#include "mitto/css/css_value_clamping.h"
 #include "mitto/style/calculation_value.h"
 
 namespace mitto {
@@ -65,7 +65,7 @@ Length::Length(Type type) : type_(type) {
 }
 
 Length::Length(double value, Type type)
-    : value_(base::saturated_cast<float>(value)), type_(type) {
+    : value_(ClampToFloat(value)), type_(type) {
   DCHECK_NE(type, kCalculated);
 }
 

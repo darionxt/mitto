@@ -36,7 +36,7 @@
 #include <utility>
 
 #include "base/memory/values_equivalent.h"
-#include "base/numerics/safe_conversions.h"
+#include "mitto/css/css_value_clamping.h"
 
 namespace mitto {
 
@@ -80,7 +80,7 @@ float CalculationValue::Evaluate(float max_value,
       (range_ == Length::ValueRange::kNonNegative && value < 0)) {
     value = 0;
   }
-  return base::saturated_cast<float>(value);
+  return ClampToFloat(value);
 }
 
 scoped_refptr<const CalculationExpressionNode>
