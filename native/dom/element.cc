@@ -2438,6 +2438,7 @@ Node* Element::CloneWithoutChildren(Document& document) const {
       document.CreateElement(tag_name_.namespace_uri, tag_name_.prefix,
                              tag_name_.local_name, is_value_, registry);
   copy->attributes_ = attributes();
+  copy->has_new_attributes_ = has_new_attributes_;
   if (is_value_ && tag_name_.namespace_uri != html_names::kXhtmlNamespace) {
     copy->SetIsValue(*is_value_);
   }
@@ -2481,8 +2482,11 @@ void Element::StyleAttributeChanged(const QualifiedName& name,
                                     const std::u16string* old_value,
                                     const std::u16string* value) {
   // Element::AttributeChanged(): a value that stays the same changes nothing.
-  if (name.namespace_uri || name.local_name != u"style" || !IsStyledElement() ||
-      (old_value && value && *old_value == *value)) {
+  if (old_value && value && *old_value == *value) {
+    return;
+  }
+  if (name.namespace_uri || name.local_name != u"style" || !IsStyledElement()) {
+    has_new_attributes_ = true;
     return;
   }
   if (!value) {
