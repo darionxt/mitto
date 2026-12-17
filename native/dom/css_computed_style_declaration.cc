@@ -44,8 +44,10 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/pseudo_class_state.h"
 #include "mitto/dom/style_resolver.h"
+#include "mitto/dom/user_agent_part.h"
 #include "mitto/dom/window.h"
 #include "mitto/style/computed_style.h"
+#include "mitto/style/computed_style_constants.h"
 #include "mitto/style/computed_value.h"
 #include "mitto/style/computed_value_conversion.h"
 #include "mitto/style/css_pseudo_id.h"
@@ -164,8 +166,17 @@ std::u16string CSSComputedStyleDeclaration::RemoveProperty(
 
 scoped_refptr<const CssValue> CSSComputedStyleDeclaration::GetPropertyCssValue(
     const CssPropertyName& name) const {
+  const auto report_known_gap = [] {
+    bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
+        ->ReportKnownGapOfBehaviour("Window.prototype.getComputedStyle");
+  };
+  const PseudoId pseudo_id = PseudoIdOfSelector(pseudo_element_.type);
   const ComputedStyle* const style = Style();
   if (!style) {
+    if (pseudo_id == kPseudoIdScrollMarker && element_->GetComputedStyle()) {
+      // In Chrome, a scroller with scroll-marker-group may have one.
+      report_known_gap();
+    }
     return nullptr;
   }
   if (name.IsCustomProperty()) {
@@ -181,11 +192,14 @@ scoped_refptr<const CssValue> CSSComputedStyleDeclaration::GetPropertyCssValue(
                 : nullptr;
   }
 
-  const bool is_element = pseudo_element_.type == CssPseudoType::kUnknown;
+  // The parts of a form control that have a pseudo-element are elements in
+  // Chrome, whose boxes are within the control's own.
+  const bool is_element = pseudo_id == kPseudoIdNone;
   const bool has_box = !style->IsEnsuredInDisplayNone() &&
                        style->Display() != EDisplay::kNone &&
                        style->Display() != EDisplay::kContents &&
-                       (is_element || TakesGeneratedBoxes(*element_));
+                       (is_element || HasUserAgentPart(*element_, pseudo_id) ||
+                        TakesGeneratedBoxes(*element_));
   if (name.id() == CssPropertyId::kTransform && !has_box) {
     return base::MakeRefCounted<CssIdentifierValue>(CssValueId::kNone);
   }
@@ -198,8 +212,7 @@ scoped_refptr<const CssValue> CSSComputedStyleDeclaration::GetPropertyCssValue(
   if ((!value && !HoldsValueOf(name.id())) ||
       (has_box &&
        CssProperty::Get(name.id()).Has(CssProperty::kLayoutDependent))) {
-    bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
-        ->ReportKnownGapOfBehaviour("Window.prototype.getComputedStyle");
+    report_known_gap();
   }
   return value;
 }
