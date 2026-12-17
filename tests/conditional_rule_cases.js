@@ -297,6 +297,22 @@
      b { --r: if(style(--a = 1): one) }`,
     `<p id=p1></p><p id=p2 style="--a: 1"></p><p id=p3 style="--a: 2"></p><i id=i></i><b id=b style="--a: 1"></b>
      <b id=c></b>`);
+  runWith("if() with a bound that is no number",
+    `p { --r: if(style(--none < 2 < --r): yes; else: no) } i { --r: if(style(3 < 2 < --r): yes; else: no) }
+     b { --r: if(style(--none = --r): yes; else: no) }`,
+    `<p id=p></p><i id=i></i><b id=b></b>`);
+  runWith("if() with a CSS-wide keyword",
+    `p { --r: if(style(--none: revert-rule): yes; else: no) } i { --r: if(style(--none: revert-layer): yes; else: no) }
+     b { --r: if(style(--none: initial): yes; else: no) } u { --r: if(style(--a: revert-rule): yes; else: no) }`,
+    `<p id=p></p><i id=i></i><b id=b></b><u id=u style="--a: 1"></u>`);
+  run("a function in a query of a container in a shadow tree", () => {
+    addSheet(`@function --f() { result: 1 }`);
+    document.body.innerHTML = `<div id=host></div>`;
+    return valuesIn(shadowOf(document.getElementById("host"),
+      `@function --f() { result: 9 } @container style(--n > --f()) { p { --r: more } }
+       @container style(--n: --f()) { i { --r: same } }`,
+      [1, 5, 9].map((n) => `<div style="--n: ${n}"><p id=p${n}></p><i id=i${n}></i></div>`).join("")));
+  });
 
   return JSON.stringify(cases);
 })();

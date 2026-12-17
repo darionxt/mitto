@@ -2,8 +2,8 @@
 
 Windows tells Chrome of a contrast theme, and Chrome then shows every page in the theme's colors. tests/data holds what
 Chrome gave for the cases in tests/forced_colors_cases.js, with colors of its own in place of a theme's, which it has
-for tests: --force-high-contrast. So a color counts as the same here if it is one that a page chose, or if the same
-system color stands behind both.
+for tests: --force-high-contrast. So a color counts as the same here if the same system color stands behind both, or if
+it is one that a page chose.
 """
 
 import json
@@ -22,8 +22,11 @@ _SCRIPT = (_TESTS / "forced_colors_cases.js").read_text(encoding="utf-8")
 _CASES: dict[str, Any] = json.loads((_TESTS / "data" / "forced_colors_cases.json").read_text(encoding="utf-8"))["cases"]
 _SYSTEM_COLORS = "system colors"
 _COLOR = re.compile(r"rgba?\(([0-9]+, [0-9]+, [0-9]+)(?:, ([0-9.]+))?\)")
+# The colors of Chrome's recording that are a system color there and also one that a case names: red, and the black of
+# text that no rule colors.
+_CHOSEN = frozenset({"255, 0, 0", "0, 0, 0"})
 # One theme with a light background and one with a dark one.
-_THEMES = ("high-contrast-white", "desert")
+_THEMES = ("high-contrast-white", "dusk")
 
 
 def _keywords(color: re.Match[str], palette: dict[str, str]) -> set[tuple[str, str | None]]:
@@ -37,10 +40,17 @@ def _keywords(color: re.Match[str], palette: dict[str, str]) -> set[tuple[str, s
     return keywords
 
 
+def _is_same_color(our: re.Match[str], chrome: re.Match[str], palette: dict[str, str]) -> bool:
+    keywords = _keywords(chrome, _CASES[_SYSTEM_COLORS])
+    if our[0] == chrome[0] and (not keywords or chrome[1] in _CHOSEN):
+        return True
+    return bool(keywords & _keywords(our, palette))
+
+
 def _is_same(ours: object, chromes: object, palette: dict[str, str]) -> bool:
     our_text, chrome_text = json.dumps(ours), json.dumps(chromes)
     return _COLOR.sub("", our_text) == _COLOR.sub("", chrome_text) and all(
-        our[0] == chrome[0] or _keywords(our, palette) & _keywords(chrome, _CASES[_SYSTEM_COLORS])
+        _is_same_color(our, chrome, palette)
         for our, chrome in zip(_COLOR.finditer(our_text), _COLOR.finditer(chrome_text), strict=True)
     )
 
