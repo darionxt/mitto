@@ -777,6 +777,7 @@
 "css_border_image_slice_value.h":[["69563e15","Copyright (C) 2011 Apple Inc. All rights reserved."]],
 "css_color.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
 "css_color.h":[["0a940c1a","Copyright 2015 The Chromium Authors"]],
+"css_color_channel_keywords.cc":[["0a940c1a","Copyright 2024 The Chromium Authors"]],
 "css_color_mix_value.cc":[["0a940c1a","Copyright 2022 The Chromium Authors"]],
 "css_color_mix_value.h":[["0a940c1a","Copyright 2022 The Chromium Authors"]],
 "css_contrast_color_value.cc":[["0a940c1a","Copyright 2026 The Chromium Authors"]],

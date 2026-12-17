@@ -294,6 +294,42 @@ TEST(StyleVariablesTest, LongChain) {
   EXPECT_TRUE(at_once == chain.back());
 }
 
+// The children of an element that is deep in a chain.
+TEST(StyleVariablesTest, SiblingsInLongChain) {
+  for (int depth = 1; depth <= 20; ++depth) {
+    SCOPED_TRACE(base::NumberToString(depth));
+    StyleVariables parent;
+    StyleVariables before;
+    for (int i = 0; i < depth; ++i) {
+      before = parent;
+      parent.SetData(PropertyName(i), CreateVariableData(PropertyText(i)));
+    }
+    StyleVariables one = parent;
+    one.SetData(u"--child", CreateVariableData(u"one"));
+    StyleVariables two = parent;
+    two.SetData(u"--child", CreateVariableData(u"two"));
+
+    EXPECT_FALSE(one == two);
+    EXPECT_FALSE(one == parent);
+    two.SetData(u"--child", CreateVariableData(u"one"));
+    EXPECT_TRUE(one == two);
+    for (int i = 0; i < depth; ++i) {
+      ASSERT_TRUE(one.GetData(PropertyName(i)).has_value());
+      EXPECT_EQ(*one.GetData(PropertyName(i)),
+                *parent.GetData(PropertyName(i)));
+    }
+    EXPECT_FALSE(before.GetData(u"--child").has_value());
+
+    // What the parent gets later is for its later children alone.
+    parent.SetData(u"--late", CreateVariableData(u"late"));
+    StyleVariables late = parent;
+    late.SetData(u"--child", CreateVariableData(u"one"));
+    EXPECT_TRUE(late.GetData(u"--late").has_value());
+    EXPECT_FALSE(one.GetData(u"--late").has_value());
+    EXPECT_FALSE(late == one);
+  }
+}
+
 // As for the children of one element, which may set what it has or more.
 TEST(StyleVariablesTest, Siblings) {
   StyleVariables parent;

@@ -28,12 +28,14 @@
 //
 // Copyright 2015 The Chromium Authors
 // Copyright 2012 The Chromium Authors
+// Copyright 2024 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
 // A computed color: a color, the keyword of a system color with its color,
 // currentcolor, or a color function that waits for the value of currentcolor.
 //
+// Upstream: third_party/blink/renderer/core/css/css_color_channel_keywords.cc
 // Upstream: third_party/blink/renderer/core/css/style_color.h
 // Upstream: third_party/blink/renderer/core/css/style_color.cc
 // Upstream: ui/gfx/color_utils.cc

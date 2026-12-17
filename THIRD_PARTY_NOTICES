@@ -16549,6 +16549,8 @@ Files:
   native/fonts/font_description.h
   native/page/page_isolate.cc
   native/page/page_isolate.h
+  native/style/style_font.cc
+  native/style/style_font.h
 
 Copyright (C) 2009 Google Inc. All rights reserved.
 Copyright (C) 2012 Google Inc. All rights reserved.

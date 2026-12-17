@@ -32,11 +32,30 @@
 #include "mitto/style/style_font.h"
 
 #include "base/memory/ref_counted.h"
+#include "mitto/fonts/font_description.h"
 #include "mitto/style/calculation_value.h"
 #include "mitto/style/length.h"
 #include "mitto/test/unit_test.h"
 
 namespace mitto {
+
+TEST(FontSelectionValueTest, Quarters) {
+  EXPECT_EQ(FontSelectionValue(87.6f).value(), 87.5f);
+  EXPECT_EQ(FontSelectionValue(0.1f).value(), 0.0f);
+  // It would be a quarter as a float.
+  EXPECT_EQ(FontSelectionValue(0.249999999).value(), 0.0f);
+  EXPECT_EQ(FontSelectionValue(-0.3f).value(), -0.25f);
+  EXPECT_EQ(FontSelectionValue(1e6f).value(), 8191.75f);
+  EXPECT_TRUE(FontSelectionValue(400.2f) == FontSelectionValue(400));
+
+  // So these are no slope and a condensed font.
+  StyleFontDescription description;
+  description.style = FontSelectionValue(0.1f);
+  description.stretch = FontSelectionValue(87.6f);
+  const fonts::FontStyle style = description.ToFontDescription().GetFontStyle();
+  EXPECT_EQ(style.style, 0);
+  EXPECT_EQ(style.stretch, 4);
+}
 
 TEST(StyleFontDescriptionTest, Spacing) {
   StyleFontDescription description;
