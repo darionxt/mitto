@@ -60,6 +60,7 @@
 #include "mitto/css/css_parser_context.h"
 #include "mitto/css/css_parser_local_context.h"
 #include "mitto/css/css_parsing_utils.h"
+#include "mitto/css/css_primitive_value.h"
 #include "mitto/css/css_random_key.h"
 #include "mitto/css/css_serialization.h"
 #include "mitto/css/css_token_stream.h"
@@ -448,13 +449,23 @@ std::optional<double> ValueInCanonicalUnit(
   switch (node.kind) {
     case Node::Kind::kKeyword:
       return std::nullopt;
-    case Node::Kind::kAnchorQuery:
+    case Node::Kind::kAnchorQuery: {
       // Only layout knows where an anchor is, so the fallback counts.
-      return resolver && node.anchor_query->fallback
-                 ? std::optional(
-                       node.anchor_query->fallback->ComputeValueInCanonicalUnit(
-                           *resolver))
-                 : std::nullopt;
+      if (!resolver) {
+        return std::nullopt;
+      }
+      const CssAnchorQuery& query = *node.anchor_query;
+      resolver->ReferenceAnchor(/*is_default=*/!query.anchor_specifier);
+      if (!query.fallback) {
+        return std::nullopt;
+      }
+      const auto* const math =
+          DynamicTo<CssMathFunctionValue>(query.fallback.get());
+      return math ? ValueInCanonicalUnit(math->function().root(), resolver,
+                                         percentages)
+                  : std::optional(
+                        query.fallback->ComputeValueInCanonicalUnit(*resolver));
+    }
     case Node::Kind::kSiblingFunction:
       if (!resolver) {
         return std::nullopt;

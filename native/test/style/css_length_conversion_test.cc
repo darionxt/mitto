@@ -413,6 +413,23 @@ TEST(CssLengthConversionTest, IntegersAtTheEndOfTheRange) {
             254);
   EXPECT_EQ(ComputeLength<uint8_t>(*Literal(255, CssUnit::kPixels), resolver),
             0);
+  const auto not_a_number =
+      Literal(std::numeric_limits<double>::quiet_NaN(), CssUnit::kPixels);
+  EXPECT_EQ(ComputeLength<int>(*not_a_number, resolver), 0);
+  EXPECT_EQ(ComputeLength<uint8_t>(*not_a_number, resolver), 0);
+}
+
+// A value that waits for layout has none yet, in a fallback too.
+TEST(CssLengthConversionTest, AnchorFallbackWithPercentage) {
+  const TestResolver resolver;
+  const auto anchor = Math(
+      u"anchor(left, calc(50% + 1px))", CssPropertyId::kLeft,
+      {.allow_percent = true, .anchor_queries = CssAnchorQueryTypes::kAll});
+  EXPECT_FALSE(
+      ComputeValueInCanonicalUnit(
+          To<CssMathFunctionValue>(*anchor).function().root(), resolver)
+          .has_value());
+  EXPECT_EQ(anchor->ComputeValueInCanonicalUnit(resolver), 51.0);
 }
 
 TEST(CssLengthConversionTest, ComputeValueInCanonicalUnit) {

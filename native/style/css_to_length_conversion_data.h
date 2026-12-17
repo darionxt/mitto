@@ -181,6 +181,7 @@ class CssToLengthConversionData final : public CssLengthResolver {
   std::optional<double> SiblingIndex() const override;
   std::optional<double> SiblingCount() const override;
   std::optional<double> RandomBaseValue(const CssRandomKey& key) const override;
+  void ReferenceAnchor(bool is_default) const override;
 
  private:
   double FontRelativeSize(CssUnit unit) const override;

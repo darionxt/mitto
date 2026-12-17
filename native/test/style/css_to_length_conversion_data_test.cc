@@ -398,6 +398,32 @@ TEST(CssToLengthConversionDataTest, AnchorWithinOtherFunction) {
             10.0f);
 }
 
+TEST(CssToLengthConversionDataTest, FlagsOfAnchorFunctions) {
+  constexpr Data::Flags kNamed =
+      Data::kAnchorRelative | Data::kTreeScopedReference;
+  constexpr Data::Flags kDefault =
+      Data::kAnchorRelative | Data::kDefaultAnchorRelative;
+  constexpr struct {
+    std::u16string_view text;
+    Data::Flags flags;
+  } kCases[] = {
+      {u"anchor(left, 10px)", kDefault},
+      {u"anchor(--a left, 10px)", kNamed},
+      {u"anchor(--a left, 1em)", kNamed | Data::kEm},
+      {u"anchor(--a left, anchor(left, 10px))", kNamed | kDefault},
+      {u"calc(anchor(left, 10px) + 1px)", kDefault},
+      {u"calc(2 * sign(anchor(left, 10px)) * 1px)", kDefault},
+  };
+  Styles styles;
+  for (const auto& each : kCases) {
+    SCOPED_TRACE(each.text);
+    Data::Flags flags = 0;
+    ConvertLength(styles.ConversionData({}, flags), each.text,
+                  CssPropertyId::kRight);
+    EXPECT_EQ(flags, each.flags);
+  }
+}
+
 TEST(CssToLengthConversionDataTest, AnchorFunctionPercentageFallback) {
   Styles styles;
   Data::Flags flags = 0;

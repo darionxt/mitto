@@ -166,6 +166,11 @@ std::optional<double> CssToLengthConversionData::RandomBaseValue(
                   : std::nullopt;
 }
 
+void CssToLengthConversionData::ReferenceAnchor(bool is_default) const {
+  SetFlag(kAnchorRelative);
+  SetFlag(is_default ? kDefaultAnchorRelative : kTreeScopedReference);
+}
+
 // A unit of the root's glyphs also counts as one of the element's, as a web
 // font of the root can load without another style of the root.
 double CssToLengthConversionData::FontRelativeSize(CssUnit unit) const {
