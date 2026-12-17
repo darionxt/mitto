@@ -51,6 +51,7 @@ source_set("geometry") {
 executable("layout_test") {
   sources = [
     "//mitto/test/layout/anonymous_boxes_test.cc",
+    "//mitto/test/layout/block_child_iterator_test.cc",
     "//mitto/test/layout/block_layout_algorithm_test.cc",
     "//mitto/test/layout/block_node_test.cc",
     "//mitto/test/layout/box_sides_test.cc",
@@ -68,6 +69,9 @@ executable("layout_test") {
     "//mitto/test/layout/min_max_sizes_test.cc",
     "//mitto/test/layout/rect_test.cc",
     "//mitto/test/layout/relative_utils_test.cc",
+    "//mitto/test/layout/scrollable_overflow_calculator_test.cc",
+    "//mitto/test/layout/scrollbars_test.cc",
+    "//mitto/test/layout/simplified_layout_algorithm_test.cc",
     "//mitto/test/layout/writing_mode_converter_test.cc",
     "//mitto/test/unit_test.h",
     "//mitto/test/unit_test_main.cc",

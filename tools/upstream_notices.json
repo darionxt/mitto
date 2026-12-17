@@ -1610,6 +1610,7 @@
 "block_break_token.h":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
 "block_child_iterator.cc":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
 "block_child_iterator.h":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
+"block_child_iterator_test.cc":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
 "block_layout_algorithm.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
 "block_layout_algorithm.h":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
 "block_layout_algorithm_test.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
