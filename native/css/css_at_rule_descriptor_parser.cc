@@ -14,8 +14,12 @@
 #include "base/strings/string_util.h"
 #include "mitto/css/css_font_face_src_value.h"
 #include "mitto/css/css_font_family_value.h"
+#include "mitto/css/css_font_parsing.h"
 #include "mitto/css/css_identifier_value.h"
+#include "mitto/css/css_parser_local_context.h"
+#include "mitto/css/css_parser_mode.h"
 #include "mitto/css/css_parsing_utils.h"
+#include "mitto/css/css_primitive_value.h"
 #include "mitto/css/css_string_value.h"
 #include "mitto/css/css_syntax_definition.h"
 #include "mitto/css/css_token.h"
@@ -200,12 +204,30 @@ scoped_refptr<const CssValue> ConsumeFontFaceSrc(
   return CommaSeparated(std::move(values));
 }
 
+// https://drafts.csswg.org/css-fonts/#font-metrics-override-desc
+scoped_refptr<const CssValue> ConsumeFontMetricOverride(
+    CssTokenStream& stream,
+    const CssParserContext& context,
+    CssParserLocalContext& local_context) {
+  if (scoped_refptr<const CssValue> normal =
+          ConsumeIdent<CssValueId::kNormal>(stream)) {
+    return normal;
+  }
+  return css_parsing_utils::ConsumePercent(stream, context, local_context,
+                                           CssValueRange::kNonNegative);
+}
+
 }  // namespace
 
 scoped_refptr<const CssValue> ParseFontFaceDescriptor(
     CssPropertyId id,
     CssTokenStream& stream,
-    const CssParserContext& context) {
+    const CssParserContext& rule_context) {
+  const scoped_refptr<const CssParserContext> font_face_context =
+      rule_context.WithMode(CssParserMode::kCssFontFaceRuleMode);
+  const CssParserContext& context = *font_face_context;
+  CssParserLocalContext local_context =
+      CssParserLocalContext::WithoutProperty();
   scoped_refptr<const CssValue> value;
   stream.ConsumeWhitespace();
   switch (id) {
@@ -230,8 +252,40 @@ scoped_refptr<const CssValue> ParseFontFaceDescriptor(
           ConsumeIdent<CssValueId::kAuto, CssValueId::kBlock, CssValueId::kSwap,
                        CssValueId::kFallback, CssValueId::kOptional>(stream);
       break;
+    case CssPropertyId::kFontStretch:
+      value =
+          css_parsing_utils::ConsumeFontStretch(stream, context, local_context);
+      break;
+    case CssPropertyId::kFontStyle:
+      value =
+          css_parsing_utils::ConsumeFontStyle(stream, context, local_context);
+      break;
     case CssPropertyId::kFontVariant:
       value = ConsumeFontVariantList(stream);
+      break;
+    case CssPropertyId::kFontWeight:
+      value =
+          css_parsing_utils::ConsumeFontWeight(stream, context, local_context);
+      break;
+    case CssPropertyId::kFontFeatureSettings:
+      value = css_parsing_utils::ConsumeFontFeatureSettings(stream, context,
+                                                            local_context);
+      break;
+    case CssPropertyId::kFontVariationSettings:
+      if (context.features().IsEnabled(
+              bindings::RuntimeFeature::kFontVariationSettingsDescriptor)) {
+        value = css_parsing_utils::ConsumeFontVariationSettings(stream, context,
+                                                                local_context);
+      }
+      break;
+    case CssPropertyId::kAscentOverride:
+    case CssPropertyId::kDescentOverride:
+    case CssPropertyId::kLineGapOverride:
+      value = ConsumeFontMetricOverride(stream, context, local_context);
+      break;
+    case CssPropertyId::kSizeAdjust:
+      value = css_parsing_utils::ConsumePercent(stream, context, local_context,
+                                                CssValueRange::kNonNegative);
       break;
     default:
       break;

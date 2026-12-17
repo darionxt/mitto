@@ -65,6 +65,9 @@ bool IsValidKeywordPropertyAndValue(CssPropertyId property_id,
 // A border's or outline's style, but for an outline's `auto`.
 bool IsBorderStyleValue(CssValueId value_id);
 
+// One of the system's fonts that `font` takes.
+bool IsValidSystemFont(CssValueId value_id);
+
 }  // namespace mitto
 
 #endif  // MITTO_CSS_CSS_PARSER_FAST_PATHS_H_

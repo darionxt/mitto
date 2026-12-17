@@ -20,37 +20,12 @@
 #include "mitto/css/css_value.h"
 #include "mitto/css/css_value_list.h"
 #include "mitto/test/css/css_test_helpers.h"
+#include "mitto/test/css/declaration_expectations.h"
 #include "mitto/test/unit_test.h"
 
 namespace mitto {
 
 namespace {
-
-struct Declaration {
-  std::u16string_view text;
-  // What the style attribute keeps of it, or the same text if it is empty.
-  std::u16string_view expected = {};
-};
-
-template <size_t N>
-void ExpectDeclarations(const Declaration (&declarations)[N],
-                        CssParserMode mode = CssParserMode::kHtmlStandardMode) {
-  for (const Declaration& declaration : declarations) {
-    SCOPED_TRACE(declaration.text);
-    EXPECT_EQ(
-        declaration.expected.empty() ? declaration.text : declaration.expected,
-        DeclarationsText(*ParseTestDeclarations(declaration.text, mode)));
-  }
-}
-
-template <size_t N>
-void ExpectRefused(const std::u16string_view (&declarations)[N],
-                   CssParserMode mode = CssParserMode::kHtmlStandardMode) {
-  for (const std::u16string_view declaration : declarations) {
-    SCOPED_TRACE(declaration);
-    EXPECT_EQ(u"", DeclarationsText(*ParseTestDeclarations(declaration, mode)));
-  }
-}
 
 TEST(CssRatioValueTest, TextAndEquality) {
   const auto context = MakeTestParserContext();

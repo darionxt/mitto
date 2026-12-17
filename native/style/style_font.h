@@ -146,7 +146,7 @@ namespace mitto {
 // quarters. Any rest is cut off.
 class FontSelectionValue {
  public:
-  explicit constexpr FontSelectionValue(float value)
+  explicit constexpr FontSelectionValue(double value)
       : quarters_(base::saturated_cast<int16_t>(value * 4)) {}
 
   constexpr bool operator==(const FontSelectionValue&) const = default;

@@ -42,6 +42,8 @@ namespace mitto {
 TEST(FontSelectionValueTest, Quarters) {
   EXPECT_EQ(FontSelectionValue(87.6f).value(), 87.5f);
   EXPECT_EQ(FontSelectionValue(0.1f).value(), 0.0f);
+  // It would be a quarter as a float.
+  EXPECT_EQ(FontSelectionValue(0.249999999).value(), 0.0f);
   EXPECT_EQ(FontSelectionValue(-0.3f).value(), -0.25f);
   EXPECT_EQ(FontSelectionValue(1e6f).value(), 8191.75f);
   EXPECT_TRUE(FontSelectionValue(400.2f) == FontSelectionValue(400));

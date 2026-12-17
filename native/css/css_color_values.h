@@ -161,9 +161,18 @@ class CssColorMixValue final : public CssValue {
     scoped_refptr<const CssPrimitiveValue> percentage;
   };
 
+  // Both percentages, or null for one that is left out.
+  using Percentages = std::array<scoped_refptr<const CssPrimitiveValue>, 2>;
+
   static bool Is(const CssValue& value) {
     return value.type() == Type::kColorMix;
   }
+
+  // The ones that are written: both of 50% are left out, and a literal one
+  // without the other gets what is missing to 100%.
+  static Percentages PercentagesForSerialization(
+      const scoped_refptr<const CssPrimitiveValue>& first,
+      const scoped_refptr<const CssPrimitiveValue>& second);
 
   CssColorMixValue(Part first,
                    Part second,
