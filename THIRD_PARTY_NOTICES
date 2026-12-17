@@ -15207,6 +15207,8 @@ Files:
   native/dom/security_policy_violation_event.cc
   native/dom/shadow_root.cc
   native/dom/shadow_root.h
+  native/dom/style_sheet_list.cc
+  native/dom/style_sheet_list.h
 
 Copyright (C) 2013 Google Inc. All rights reserved.
 Copyright (C) 2012 Google Inc. All rights reserved.
@@ -15913,6 +15915,8 @@ THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 Files:
   native/dom/css.cc
   native/dom/css.h
+  native/dom/css_grouping_rule.cc
+  native/dom/css_grouping_rule.h
 
 Copyright (C) 2012 Motorola Mobility Inc. All rights reserved.
 
@@ -16092,6 +16096,8 @@ Files:
   native/dom/animation_frame_controller.h
   native/dom/create_window.cc
   native/dom/create_window.h
+  native/dom/css_keyframes_rule.cc
+  native/dom/css_keyframes_rule.h
   native/dom/custom_event.cc
   native/dom/custom_event.h
   native/dom/data_transfer.cc
@@ -16200,6 +16206,7 @@ Copyright (C) 2008 Apple Inc. All rights reserved.
 Copyright (C) 2011 Andreas Kling (kling@webkit.org)
 Copyright (C) 2006, 2007, 2008, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies)
+Copyright (C) 2007, 2008, 2012 Apple Inc. All rights reserved.
 Copyright (C) 2006, 2007, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2006, 2007 Apple Inc.  All rights reserved.
 Copyright (C) 2008, 2009 Google Inc.
@@ -16360,6 +16367,8 @@ Files:
   native/css/css_font_values.h
   native/css/css_selector.cc
   native/css/css_selector.h
+  native/css/style_rule_changes.cc
+  native/css/style_rule_changes.h
   native/dom/document_kinds.cc
   native/dom/document_kinds.h
   native/dom/document_parser.cc
@@ -16829,9 +16838,12 @@ THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ================================================================================
 Files:
   native/css/css_parser_mode.h
+  native/dom/css_grouping_rule.cc
+  native/dom/css_grouping_rule.h
 
 Copyright (C) 2012 Adobe Systems Incorporated. All rights reserved.
 Copyright (C) 2012 Apple Inc. All rights reserved.
+Copyright (C) 2011 Adobe Systems Incorporated. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions
@@ -17182,6 +17194,10 @@ Files:
   native/css/style_property_shorthand.h
   native/css/style_rule.cc
   native/css/style_rule.h
+  native/css/style_rule_changes.cc
+  native/css/style_rule_changes.h
+  native/css/style_sheet_changes.cc
+  native/css/style_sheet_changes.h
   native/css/style_sheet_rules.cc
   native/css/style_sheet_rules.h
   native/dom/attached_traversals.cc
@@ -17198,6 +17214,22 @@ Files:
   native/dom/character_data.h
   native/dom/comment.cc
   native/dom/comment.h
+  native/dom/css_at_rules.cc
+  native/dom/css_at_rules.h
+  native/dom/css_grouping_rule.cc
+  native/dom/css_grouping_rule.h
+  native/dom/css_import_rule.cc
+  native/dom/css_import_rule.h
+  native/dom/css_page_rule.cc
+  native/dom/css_page_rule.h
+  native/dom/css_rule.cc
+  native/dom/css_rule.h
+  native/dom/css_rule_list.cc
+  native/dom/css_rule_list.h
+  native/dom/css_style_rule.cc
+  native/dom/css_style_rule.h
+  native/dom/css_style_sheet.cc
+  native/dom/css_style_sheet.h
   native/dom/data_transfer.h
   native/dom/document.cc
   native/dom/document.h
@@ -17329,6 +17361,8 @@ Files:
   native/dom/image_input_type.h
   native/dom/image_loader.cc
   native/dom/image_loader.h
+  native/dom/inline_style_sheet_cache.cc
+  native/dom/inline_style_sheet_cache.h
   native/dom/input_type.cc
   native/dom/input_type.h
   native/dom/labels_node_list.cc
@@ -17339,6 +17373,8 @@ Files:
   native/dom/listed_element.h
   native/dom/local_scheme_fetch.cc
   native/dom/local_scheme_fetch.h
+  native/dom/media_list.cc
+  native/dom/media_list.h
   native/dom/media_query_list.h
   native/dom/mutation_observer.cc
   native/dom/mutation_observer.h
@@ -17391,8 +17427,11 @@ Files:
   native/dom/storage_area_map.h
   native/dom/string_hash_table_order.cc
   native/dom/string_hash_table_order.h
+  native/dom/style_sheet.h
   native/dom/style_sheet_contents.cc
   native/dom/style_sheet_contents.h
+  native/dom/style_sheet_list.cc
+  native/dom/style_sheet_list.h
   native/dom/svg_animated_values.cc
   native/dom/svg_animated_values.h
   native/dom/svg_element.cc
@@ -17546,6 +17585,14 @@ Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2013 Apple Inc. All
     rights reserved.
 Copyright (C) 2003, 2004, 2005, 2006, 2008, 2009 Apple Inc. All rights
     reserved.
+Copyright (C) 2006 Samuel Weinig (sam@webkit.org)
+Copyright (C) 2002, 2005, 2006, 2012 Apple Computer, Inc.
+Copyright (C) 2002, 2005, 2006, 2008, 2009, 2010, 2012 Apple Inc. All rights
+    reserved.
+Copyright (C) 2002, 2005, 2006, 2007, 2012 Apple Inc. All rights reserved.
+Copyright (C) 2002, 2006, 2007, 2012 Apple Inc. All rights reserved.
+Copyright (C) 2011 Andreas Kling (kling@webkit.org)
+Copyright (C) 2002, 2006, 2012 Apple Computer, Inc.
 Copyright (C) 2003, 2004, 2005, 2006, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2011 Google Inc. All rights reserved.
 Copyright (C) 2004, 2005, 2006, 2009 Apple Inc. All rights reserved.
@@ -17557,7 +17604,6 @@ Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
 Copyright (C) 2008 Holger Hans Peter Freyther
 Copyright (C) 2008 Torch Mobile Inc. All rights reserved.
     (http://www.torchmobile.com/)
-Copyright (C) 2006 Samuel Weinig (sam@webkit.org)
 Copyright (C) 2003-2011, 2013, 2014 Apple Inc. All rights reserved.
 (C) 2007 David Smith (catfish.man@gmail.com)
 (C) 2007 Eric Seidel (eric@webkit.org)
@@ -17678,6 +17724,8 @@ Copyright (C) 2009, 2010, 2011, 2012 Google Inc. All rights reserved.
 Copyright (C) 2004, 2007, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2010 Nokia Inc. All rights reserved.
 Copyright (C) 2005, 2006, 2007 Apple Inc. All rights reserved.
+Copyright (C) 2004, 2006, 2008, 2009, 2010, 2012 Apple Inc. All rights
+    reserved.
 Copyright (C) 2003, 2004, 2005, 2006, 2008, 2010, 2013 Apple Inc. All rights
     reserved.
 Copyright (C) 2004-2011, 2014 Apple Inc. All rights reserved.
@@ -17709,8 +17757,7 @@ Copyright (C) 2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013 Apple Inc.
 Copyright (C) 2007, 2008 Eric Seidel <eric@webkit.org>
 Copyright (c) 2011, Code Aurora Forum. All rights reserved.
 Copyright (C) 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights reserved.
-Copyright (C) 2002, 2005, 2006, 2008, 2009, 2010, 2012 Apple Inc. All rights
-    reserved.
+Copyright (C) 2004, 2006, 2008, 2012 Apple Inc. All rights reserved.
 Copyright (C) 2002, 2003 The Karbon Developers
 Copyright (C) 2006 Alexander Kellett <lypanov@kde.org>
 Copyright (C) 2006, 2007 Rob Buis <buis@kde.org>
@@ -17741,7 +17788,6 @@ Copyright (C) 2009, 2010, 2011 Google Inc. All rights reserved.
 Copyright (C) 2009 Jakub Wieczorek <faw217@gmail.com>
 Copyright (C) 2025 The Chromium Authors
 This file is part of the XSL implementation.
-Copyright (C) 2004, 2006, 2008, 2012 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2007, 2008 Apple, Inc. All rights reserved.
 Copyright (C) 2004, 2005, 2006, 2007, 2008 Apple, Inc. All rights reserved.
 Copyright (C) 2005, 2006 Alexey Proskuryakov <ap@webkit.org>
@@ -20046,6 +20092,10 @@ Files of mitto:
   native/css/style_property_shorthand.h
   native/css/style_rule.cc
   native/css/style_rule.h
+  native/css/style_rule_changes.cc
+  native/css/style_rule_changes.h
+  native/css/style_sheet_changes.cc
+  native/css/style_sheet_changes.h
   native/css/style_sheet_rules.cc
   native/css/style_sheet_rules.h
   native/dom/attached_traversals.cc
@@ -20062,6 +20112,22 @@ Files of mitto:
   native/dom/character_data.h
   native/dom/comment.cc
   native/dom/comment.h
+  native/dom/css_at_rules.cc
+  native/dom/css_at_rules.h
+  native/dom/css_grouping_rule.cc
+  native/dom/css_grouping_rule.h
+  native/dom/css_import_rule.cc
+  native/dom/css_import_rule.h
+  native/dom/css_page_rule.cc
+  native/dom/css_page_rule.h
+  native/dom/css_rule.cc
+  native/dom/css_rule.h
+  native/dom/css_rule_list.cc
+  native/dom/css_rule_list.h
+  native/dom/css_style_rule.cc
+  native/dom/css_style_rule.h
+  native/dom/css_style_sheet.cc
+  native/dom/css_style_sheet.h
   native/dom/data_transfer.h
   native/dom/date_components.cc
   native/dom/document.cc
@@ -20197,6 +20263,8 @@ Files of mitto:
   native/dom/image_input_type.h
   native/dom/image_loader.cc
   native/dom/image_loader.h
+  native/dom/inline_style_sheet_cache.cc
+  native/dom/inline_style_sheet_cache.h
   native/dom/input_type.cc
   native/dom/input_type.h
   native/dom/labels_node_list.cc
@@ -20207,6 +20275,8 @@ Files of mitto:
   native/dom/listed_element.h
   native/dom/local_scheme_fetch.cc
   native/dom/local_scheme_fetch.h
+  native/dom/media_list.cc
+  native/dom/media_list.h
   native/dom/media_query_list.h
   native/dom/mime_type.cc
   native/dom/mime_type.h
@@ -20270,8 +20340,11 @@ Files of mitto:
   native/dom/storage_area_map.h
   native/dom/string_hash_table_order.cc
   native/dom/string_hash_table_order.h
+  native/dom/style_sheet.h
   native/dom/style_sheet_contents.cc
   native/dom/style_sheet_contents.h
+  native/dom/style_sheet_list.cc
+  native/dom/style_sheet_list.h
   native/dom/svg_animated_values.cc
   native/dom/svg_animated_values.h
   native/dom/svg_element.cc

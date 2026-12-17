@@ -30,9 +30,9 @@
 // the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
 // Boston, MA 02110-1301, USA.
 //
-// The style element. The Runtime has no style yet (roadmap, M9): what it
-// keeps of the element's sheet is its @import rules, which it fetches as
-// Blink's StyleElement does, holding back scripts, rendering or the parser as
+// The style element. The Runtime has no style yet (roadmap, M9): its sheet is
+// what a page reads and changes, and what its @import rules fetch, as Blink's
+// StyleElement fetches them, holding back scripts, rendering or the parser as
 // the element's place says, and it fires load or error at the element once
 // they have all ended. The Content-Security-Policies of its execution context
 // check its text first, and one that they refuse makes no sheet and fires
@@ -57,6 +57,7 @@
 
 namespace mitto {
 
+class CSSStyleSheet;
 class ContentSecurityPolicy;
 
 class HTMLStyleElement final : public HTMLElement, public StyleSheetOwner {
@@ -69,6 +70,11 @@ class HTMLStyleElement final : public HTMLElement, public StyleSheetOwner {
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
   void Trace(cppgc::Visitor* visitor) const override;
 
+  // The members of the interface. Its sheet is disabled, not the element, which
+  // has no such attribute, so without one there is nothing to disable.
+  bool Disabled() const;
+  void SetDisabled(bool disabled);
+  CSSStyleSheet* Sheet() const { return sheet_.Get(); }
   DOMTokenList* Blocking() {
     return EnsureTokenList(u"blocking",
                            DOMTokenList::SupportedTokens::kBlocking);
@@ -96,7 +102,8 @@ class HTMLStyleElement final : public HTMLElement, public StyleSheetOwner {
                         const std::u16string* old_value,
                         const std::u16string* new_value) override;
   // StyleSheetOwner:
-  void SheetLoaded(bool error) override;
+  bool SheetLoaded(bool error) override;
+  void SetToPendingState() override;
 
  private:
   // What StyleElement::Process() gives: whether the policies refused the
@@ -123,7 +130,7 @@ class HTMLStyleElement final : public HTMLElement, public StyleSheetOwner {
   // element from a task, which holds the load event back.
   void ScheduleEvent(bool loaded);
 
-  cppgc::Member<StyleSheetContents> sheet_;
+  cppgc::Member<CSSStyleSheet> sheet_;
   Document::PendingSheetType pending_sheet_type_ =
       Document::PendingSheetType::kNone;
   bool created_by_parser_ = false;

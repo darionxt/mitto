@@ -6,6 +6,11 @@
 // Copyright (C) 2009 Rob Buis (rwlbuis@gmail.com)
 // Copyright (C) 2011 Google Inc. All rights reserved.
 // Copyright (C) 2003, 2008, 2010 Apple Inc. All rights reserved.
+// Copyright (C) 1998 Lars Knoll (knoll@mpi-hd.mpg.de)
+// Copyright (C) 2001 Dirk Mueller (mueller@kde.org)
+// Copyright (C) 2002 Waldo Bastian (bastian@kde.org)
+// Copyright (C) 2006 Samuel Weinig (sam.weinig@gmail.com)
+// Copyright (C) 2004, 2005, 2006 Apple Computer, Inc.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -73,12 +78,15 @@
 #include "mitto/css/media_query_parser.h"
 #include "mitto/css/media_values.h"
 #include "mitto/css/sizes_attribute_parser.h"
+#include "mitto/css/style_sheet_rules.h"
+#include "mitto/dom/css_style_sheet.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/fetcher.h"
 #include "mitto/dom/frame_navigation.h"
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/html_srcset_parser.h"
+#include "mitto/dom/media_list.h"
 #include "mitto/dom/media_query_list.h"
 #include "mitto/dom/qualified_name.h"
 #include "mitto/dom/render_blocking_resource_manager.h"
@@ -282,6 +290,10 @@ void HTMLLinkElement::AttributeChanged(const QualifiedName& name,
   // The attributes that HTMLLinkElement::ParseAttribute() processes the link
   // anew for, unless the value stays the same, as
   // HTMLLinkElementAttributeValueChanges, stable, has it.
+  if (name.local_name == u"title") {
+    SetSheetTitle(new_value ? *new_value : std::u16string());
+    return;
+  }
   if (name.local_name == u"disabled") {
     SetDisabledState(new_value != nullptr);
     return;
@@ -323,6 +335,7 @@ Node::InsertionNotificationRequest HTMLLinkElement::InsertedInto(
   if (!insertion_point.IsConnected()) {
     return InsertionNotificationRequest::kInsertionDone;
   }
+  GetDocument().DidChangeStyleSheetCandidates(TreeRoot());
   // A link in a shadow tree that would not load, such as one of rel=expect or
   // one whose URL may be dangling markup, goes no further, with Chrome's
   // warning in the console of its document's window.
@@ -342,6 +355,10 @@ Node::InsertionNotificationRequest HTMLLinkElement::InsertedInto(
 
 void HTMLLinkElement::RemovedFrom(Node& insertion_point) {
   HTMLElement::RemovedFrom(insertion_point);
+  if (insertion_point.IsConnected()) {
+    GetDocument().DidChangeStyleSheetCandidates(
+        IsInShadowTree() ? TreeRoot() : insertion_point.TreeRoot());
+  }
   if (insertion_point.IsConnected() &&
       !GetDocument().StatePreservingAtomicMoveInProgress()) {
     Abort();
@@ -385,8 +402,12 @@ void HTMLLinkElement::Abort() {
 void HTMLLinkElement::Process(bool media_change) {
   // LinkStyle::Process(): a link that moves keeps what it loads, and a sheet
   // that has come takes the new media without a fetch.
-  if (GetDocument().StatePreservingAtomicMoveInProgress() ||
-      (sheet_ && media_change)) {
+  if (GetDocument().StatePreservingAtomicMoveInProgress()) {
+    return;
+  }
+  if (sheet_ && media_change) {
+    sheet_->SetMediaQueries(
+        ParseMediaText(base::ToLowerASCII(AttributeOrEmpty(*this, u"media"))));
     return;
   }
   // LinkStyle::Process(): an icon link of a URL, of any icon type, goes no
@@ -453,6 +474,25 @@ void HTMLLinkElement::Process(bool media_change) {
   }
 }
 
+void HTMLLinkElement::SetSheetTitle(const std::u16string& title) {
+  if (!IsInDocumentTree() ||
+      !LinkRelAttribute(AttributeOrEmpty(*this, u"rel")).is_style_sheet) {
+    return;
+  }
+  if (sheet_) {
+    sheet_->SetTitle(title);
+  }
+  if (title.empty() || disabled_state_ != DisabledState::kUnset ||
+      IsAlternate()) {
+    return;
+  }
+  const std::u16string_view href =
+      StripHTMLSpaces(AttributeOrEmpty(*this, u"href"));
+  if (!href.empty() && GetDocument().CompleteUrl(href).is_valid()) {
+    GetDocument().SetPreferredStyleSheetSetNameIfNotSet(title);
+  }
+}
+
 void HTMLLinkElement::SetDisabledState(bool disabled) {
   const DisabledState old_state = disabled_state_;
   disabled_state_ =
@@ -487,12 +527,13 @@ void HTMLLinkElement::SetDisabledState(bool disabled) {
 }
 
 bool HTMLLinkElement::StyleSheetIsLoading() const {
-  return loading_ || (sheet_ && sheet_->IsLoading());
+  return loading_ || (sheet_ && sheet_->Contents().IsLoading());
 }
 
 void HTMLLinkElement::ClearSheet() {
-  sheet_->ClearOwner();
+  CSSStyleSheet* const sheet = sheet_.Get();
   sheet_ = nullptr;
+  sheet->ClearOwnerNode();
 }
 
 bool HTMLLinkElement::IsAlternate() const {
@@ -524,6 +565,11 @@ bool HTMLLinkElement::LoadStylesheetIfNeeded() {
   }
   if (!ShouldLoadLink()) {
     return true;
+  }
+  if (const std::u16string_view title = AttributeOrEmpty(*this, u"title");
+      !title.empty() && !IsAlternate() && !IsEnabledViaScript() &&
+      IsInDocumentTree()) {
+    document.SetPreferredStyleSheetSetNameIfNotSet(title);
   }
   const std::u16string* media = FindAttribute(u"media");
   const bool media_matches = !media || MediaAttributeMatches(document, *media);
@@ -745,27 +791,43 @@ void HTMLLinkElement::StyleSheetFinished(Resource& resource) {
   }
   DecodedStyleSheet decoded =
       DecodeStyleSheet(resource, IsLaxMimeTypeCheck(document, resource));
-  sheet_ = bindings::MakeGarbageCollected<StyleSheetContents>(
+  auto* const contents = bindings::MakeGarbageCollected<StyleSheetContents>(
       document, GURL(resource.Response().url), resource.Url(),
       std::move(referrer), std::move(decoded.encoding), this, nullptr);
-  sheet_->SetRenderBlocking(render_blocking_);
-  sheet_->SetOriginClean(!resource.Response().opaque);
-  sheet_->ParseAuthorStyleSheet(decoded.text);
+  sheet_ = bindings::MakeGarbageCollected<CSSStyleSheet>(*contents, *this);
+  sheet_->SetMediaQueries(
+      ParseMediaText(base::ToLowerASCII(AttributeOrEmpty(*this, u"media"))));
+  SetSheetTitle(std::u16string(AttributeOrEmpty(*this, u"title")));
+  contents->SetRenderBlocking(render_blocking_);
+  contents->SetOriginClean(resource.IsCorsSameOrigin());
+  contents->ParseAuthorStyleSheet(decoded.text);
   loading_ = false;
   if (resource.ErrorOccurred()) {
-    sheet_->SetLoadErrorOccurred();
+    contents->SetLoadErrorOccurred();
   }
-  sheet_->CheckLoaded();
+  contents->CheckLoaded();
+  // StyleSheetContents::IsCacheableForResource() and
+  // CSSStyleSheetResource::SaveParsedStyleSheet().
+  if (document.Fetcher().IsInMemoryCache(resource) &&
+      contents->Rules().starts_with_rule &&
+      contents->Rules().import_rules.empty() && !resource.ErrorOccurred()) {
+    contents->SetReferencedFromResource();
+  }
 }
 
-void HTMLLinkElement::SheetLoaded(bool error) {
+bool HTMLLinkElement::SheetLoaded(bool error) {
   // LinkStyle::SheetLoaded(), then
   // NotifyLoadedSheetAndAllCriticalSubresources().
   if (StyleSheetIsLoading()) {
-    return;
+    return false;
   }
   RemovePendingSheet();
   ScheduleEvent(/*loaded=*/!error);
+  return true;
+}
+
+void HTMLLinkElement::SetToPendingState() {
+  AddPendingSheet(Document::PendingSheetType::kBlocking);
 }
 
 void HTMLLinkElement::AddPendingSheet(Document::PendingSheetType type) {
@@ -781,6 +843,9 @@ void HTMLLinkElement::AddPendingSheet(Document::PendingSheetType type) {
 void HTMLLinkElement::RemovePendingSheet() {
   const Document::PendingSheetType type = pending_sheet_type_;
   pending_sheet_type_ = Document::PendingSheetType::kNone;
+  if (IsConnected() && type != Document::PendingSheetType::kNone) {
+    GetDocument().DidChangeStyleSheets(TreeRoot());
+  }
   if (type == Document::PendingSheetType::kDynamicRenderBlocking ||
       type == Document::PendingSheetType::kBlocking) {
     GetDocument().RemovePendingBlockingSheet(*this, type);

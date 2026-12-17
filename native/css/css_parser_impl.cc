@@ -11,6 +11,7 @@
 #include <bitset>
 #include <iterator>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <utility>
@@ -370,12 +371,13 @@ const CssSelectorParserContext& CssParserImpl::SelectorContext() {
   return *selector_context_;
 }
 
-void CssParserImpl::ConsumeRuleList(
+bool CssParserImpl::ConsumeRuleList(
     CssTokenStream& stream,
     AllowedRules allowed_rules,
     base::FunctionRef<void(scoped_refptr<const StyleRuleBase>)> callback) {
   const bool at_top_level = allowed_rules.Has(CssAtRuleId::kImport);
   bool seen_import_or_namespace_rule = false;
+  std::optional<bool> first_rule_parsed;
   while (!stream.AtEnd()) {
     scoped_refptr<const StyleRuleBase> rule;
     switch (stream.Peek().type) {
@@ -399,12 +401,67 @@ void CssParserImpl::ConsumeRuleList(
         rule = ConsumeQualifiedRule(stream, allowed_rules);
         break;
     }
+    if (!first_rule_parsed) {
+      first_rule_parsed = rule != nullptr;
+    }
     if (rule) {
       allowed_rules = AllowedRulesAfter(allowed_rules, *rule,
                                         seen_import_or_namespace_rule);
       callback(std::move(rule));
     }
   }
+  return first_rule_parsed.value_or(false);
+}
+
+// As Blink's CSSParserImpl::ParseRule().
+scoped_refptr<const StyleRuleBase> CssParserImpl::ConsumeOnlyRule(
+    CssTokenStream& stream,
+    AllowedRules allowed_rules,
+    const Nesting& nesting) {
+  stream.ConsumeWhitespace();
+  if (stream.AtEnd()) {
+    return nullptr;
+  }
+  scoped_refptr<const StyleRuleBase> rule;
+  if (stream.Peek().type == CssTokenType::kAtKeyword) {
+    const CssAtRuleId id = CssAtRuleIdFromName(
+        stream.ConsumeIncludingWhitespace().value, context_->features());
+    rule = ConsumeAtRule(stream, id, allowed_rules, nesting);
+  } else if (allowed_rules.Has(CssQualifiedRuleType::kStyle)) {
+    bool invalid_rule_error_ignored = false;
+    rule = ConsumeStyleRule(stream, nesting, /*nested=*/false,
+                            invalid_rule_error_ignored);
+  } else if (allowed_rules.Has(CssQualifiedRuleType::kKeyframe)) {
+    rule = ConsumeKeyframeRule(stream);
+  }
+  stream.ConsumeWhitespace();
+  return stream.AtEnd() ? rule : nullptr;
+}
+
+scoped_refptr<const StyleRuleBase> CssParserImpl::ConsumeOnlyNestedDeclarations(
+    CssTokenStream& stream,
+    const Nesting& nesting) {
+  StyleRuleList rules;
+  ConsumeBlockContents(stream, CssDeclarationHolder::kStyle, nesting,
+                       /*wraps_leading_declarations=*/true, &rules);
+  return rules.size() == 1 ? std::move(rules.front()) : nullptr;
+}
+
+std::vector<CssKeyframeOffset> CssParserImpl::ConsumeOnlyKeyframeKeyList(
+    CssTokenStream& stream) {
+  std::vector<CssKeyframeOffset> keys =
+      ConsumeKeyframeKeyList(stream, context_->features());
+  if (!stream.AtEnd()) {
+    keys.clear();
+  }
+  return keys;
+}
+
+// static
+std::optional<CssPageSelector> CssParserImpl::ConsumeOnlyPageSelector(
+    CssTokenStream& stream) {
+  std::optional<CssPageSelector> selector = ConsumePageSelector(stream);
+  return stream.AtEnd() ? selector : std::nullopt;
 }
 
 void CssParserImpl::ConsumeDeclarationList(CssTokenStream& stream,

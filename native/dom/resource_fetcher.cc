@@ -514,6 +514,10 @@ Resource* ResourceFetcher::CachedResource(const GURL& url,
   return nullptr;
 }
 
+bool ResourceFetcher::IsInMemoryCache(const Resource& resource) const {
+  return CachedResource(resource.Url(), resource.GetType()) == &resource;
+}
+
 // static
 bool ResourceFetcher::IsRevokedBlob(const Resource& resource) {
   // A blob: URL that a context revoked, which Blink's revokeObjectURL()
