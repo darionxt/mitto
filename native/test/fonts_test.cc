@@ -829,6 +829,15 @@ bool CheckEdges(FontCache& cache) {
   return results.Report();
 }
 
+// Whether one glyph draws a whole text, and no character has it.
+bool IsDrawnByRuleAlone(const ShapeResult& result) {
+  if (result.runs().size() != 1 || result.runs()[0].glyphs.size() != 1) {
+    return false;
+  }
+  const ShapedRun& run = result.runs()[0];
+  return !run.font->platform_data().face().IsOfCharacter(run.glyphs[0].glyph);
+}
+
 // Checks how much wider a bold that DirectWrite makes up draws a letter, and a
 // ligature whose glyph no character has: a pixel at a size of GDI's widths, as
 // tools/fonts/write.py finds it for every character, and else a fiftieth of an
@@ -836,24 +845,23 @@ bool CheckEdges(FontCache& cache) {
 bool CheckMadeUpBold(FontCache& cache) {
   struct Case {
     double size;
-    double bold_width;
+    double weight;
+    double width;
   };
+  static constexpr Case kCases[] = {
+      {16, 400, 16}, {16, 700, 17}, {128, 400, 128}, {128, 700, 130.5}};
   Results results("made-up bold");
   const base::Value gothic("MS Gothic"), normal("normal");
   for (const std::u16string_view text : {u"\u304B", u"\u304B\u309A"}) {
-    for (const Case& each : {Case{16, 17}, Case{128, 130.5}}) {
-      const auto width = [&](double weight) {
-        return static_cast<double>(
-            Font(cache, Describe(gothic, each.size, weight, normal))
-                .Shape(text, TextDirection::kLtr)
-                .Width());
-      };
-      const std::string name =
-          base::StrCat({base::UTF16ToUTF8(text), " at ",
-                        base::NumberToString(each.size), " px"});
-      results.Check(name, each.size, width(kNormalWeightValue));
-      results.Check(base::StrCat({name, ", bold"}), each.bold_width,
-                    width(700));
+    for (const Case& each : kCases) {
+      const ShapeResult shaped =
+          Font(cache, Describe(gothic, each.size, each.weight, normal))
+              .Shape(text, TextDirection::kLtr);
+      const std::string name = base::StrCat(
+          {base::UTF16ToUTF8(text), ", ", base::NumberToString(each.size),
+           " px, ", base::NumberToString(each.weight)});
+      results.Check(name, text.size() > 1, IsDrawnByRuleAlone(shaped));
+      results.Check(name, each.width, static_cast<double>(shaped.Width()));
     }
   }
   return results.Report();
