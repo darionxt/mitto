@@ -122,6 +122,11 @@ def test_a_property_without_a_value_of_its_own_has_no_case(name: str, changes: d
             {"style_builder_template": "border_image", "style_builder_template_args": {"modifier_type": "Slice"}},
             "style.BorderImage().PartValue(NinePieceImage::Part::kSlice, style)",
         ),
+        (
+            "transition-duration",
+            {"style_builder_template": "transition", "style_builder_template_args": {"attribute": "Duration"}},
+            "AnimationPartValue(style.Transitions(), StyleAnimationData::Part::kTransitionDuration)",
+        ),
     ],
 )
 def test_a_property_of_a_part_shows_that_part(name: str, changes: dict[str, Any], value: str) -> None:
