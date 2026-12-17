@@ -76,6 +76,7 @@
 // Upstream: third_party/blink/renderer/core/css/css_math_function_value.cc
 // Upstream: third_party/blink/renderer/core/css/css_primitive_value.cc
 // Upstream: third_party/blink/renderer/core/css/css_value.cc
+// Upstream: third_party/blink/renderer/core/css/style_color.cc
 
 #include "mitto/style/css_length_value.h"
 
@@ -229,9 +230,10 @@ NodePtr MathNodeOf(const CalculationExpressionNode& node) {
           DynamicTo<CalculationPixelsAndPercentNode>(node)->value());
     case CalculationExpressionNode::Kind::kOperation:
       break;
-    // Only colors have them.
     case CalculationExpressionNode::Kind::kColorChannelKeyword:
-      NOTREACHED();
+      return CreateMathKeyword(
+          CssValueIdOf(DynamicTo<CalculationColorChannelNode>(node)->channel()),
+          CssMathNode::KeywordContext::kColorChannel);
   }
   const auto& operation = *DynamicTo<CalculationOperationNode>(node);
   const bool is_random = operation.op() == CalculationOperator::kRandom;
@@ -324,6 +326,27 @@ scoped_refptr<const CssValue> CssValueOfLength(const Length& length,
     case Length::kOverlapJoin:
       NOTREACHED();
   }
+}
+
+scoped_refptr<const CssValue> CssValueOfColorChannel(
+    const CalculationValue* channel) {
+  if (!channel) {
+    return Keyword(CssValueId::kNone);
+  }
+  if (!channel->IsExpression()) {
+    const PixelsAndPercent sum = channel->GetPixelsAndPercent();
+    return sum.has_explicit_percent
+               ? CssNumericLiteralValue::Create(sum.percent,
+                                                CssUnit::kPercentage)
+               : CssNumericLiteralValue::Create(sum.pixels, CssUnit::kNumber);
+  }
+  const scoped_refptr<const CalculationExpressionNode> expression =
+      channel->GetOrCreateExpression();
+  if (const auto* const keyword =
+          DynamicTo<CalculationColorChannelNode>(*expression)) {
+    return Keyword(CssValueIdOf(keyword->channel()));
+  }
+  return ValueOfCalculation(*channel, /*zoom=*/1);
 }
 
 }  // namespace mitto

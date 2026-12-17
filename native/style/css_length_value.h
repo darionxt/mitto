@@ -72,12 +72,14 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
-// The CSS value that a style's length is, which CSSOM shows.
+// The CSS values that a style's lengths and the channels of its colors are,
+// which CSSOM shows.
 //
 // Upstream: third_party/blink/renderer/core/css/css_math_expression_node.cc
 // Upstream: third_party/blink/renderer/core/css/css_math_function_value.cc
 // Upstream: third_party/blink/renderer/core/css/css_primitive_value.cc
 // Upstream: third_party/blink/renderer/core/css/css_value.cc
+// Upstream: third_party/blink/renderer/core/css/style_color.cc
 
 #ifndef MITTO_STYLE_CSS_LENGTH_VALUE_H_
 #define MITTO_STYLE_CSS_LENGTH_VALUE_H_
@@ -87,11 +89,17 @@
 
 namespace mitto {
 
+class CalculationValue;
 class Length;
 
 // A keyword, pixels without `zoom`, a percentage or a math function of them.
 scoped_refptr<const CssValue> CssValueOfLength(const Length& length,
                                                float zoom);
+
+// A number, a percentage, the name of a channel of the origin color, none for
+// null, or a math function of them.
+scoped_refptr<const CssValue> CssValueOfColorChannel(
+    const CalculationValue* channel);
 
 }  // namespace mitto
 

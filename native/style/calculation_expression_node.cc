@@ -162,6 +162,37 @@ ColorChannelKeyword ConvertColorChannelKeyword(CssValueId keyword) {
   }
 }
 
+CssValueId CssValueIdOf(ColorChannelKeyword keyword) {
+  switch (keyword) {
+    case ColorChannelKeyword::kA:
+      return CssValueId::kA;
+    case ColorChannelKeyword::kAlpha:
+      return CssValueId::kAlpha;
+    case ColorChannelKeyword::kB:
+      return CssValueId::kB;
+    case ColorChannelKeyword::kC:
+      return CssValueId::kC;
+    case ColorChannelKeyword::kG:
+      return CssValueId::kG;
+    case ColorChannelKeyword::kH:
+      return CssValueId::kH;
+    case ColorChannelKeyword::kL:
+      return CssValueId::kL;
+    case ColorChannelKeyword::kR:
+      return CssValueId::kR;
+    case ColorChannelKeyword::kS:
+      return CssValueId::kS;
+    case ColorChannelKeyword::kW:
+      return CssValueId::kW;
+    case ColorChannelKeyword::kX:
+      return CssValueId::kX;
+    case ColorChannelKeyword::kY:
+      return CssValueId::kY;
+    case ColorChannelKeyword::kZ:
+      return CssValueId::kZ;
+  }
+}
+
 CalculationExpressionNode::CalculationExpressionNode(Kind kind) : kind_(kind) {}
 
 CalculationExpressionNode::~CalculationExpressionNode() = default;
