@@ -53,6 +53,10 @@ bool IsCssWideKeyword(std::u16string_view keyword,
                       const bindings::RuntimeFeatureSet& features);
 // `default`, which no custom ident may be either.
 bool IsDefaultKeyword(std::u16string_view keyword);
+// Whether the token may be a <custom-ident> where `none` may not be one, such
+// as the name of a counter style.
+bool IsCustomIdentNotNone(const CssToken& token,
+                          const bindings::RuntimeFeatureSet& features);
 
 // Whether the token starts a call of an author's function, such as `--f(`.
 bool IsDashedFunctionName(const CssToken& token);

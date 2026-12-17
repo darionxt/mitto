@@ -199,6 +199,10 @@ bool AllOperandsAreNumeric(const Node& node) {
 
 // As the operator==() of Blink's nodes.
 bool NodesEqual(const Node& a, const Node& b) {
+  // Two values of one shorthand are the same node, even one that is NaN.
+  if (&a == &b) {
+    return true;
+  }
   if (a.kind != b.kind) {
     return false;
   }

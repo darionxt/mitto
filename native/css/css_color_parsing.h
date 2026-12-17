@@ -12,7 +12,10 @@
 #ifndef MITTO_CSS_CSS_COLOR_PARSING_H_
 #define MITTO_CSS_CSS_COLOR_PARSING_H_
 
+#include <optional>
+
 #include "base/memory/scoped_refptr.h"
+#include "mitto/css/color.h"
 #include "mitto/css/css_value.h"
 
 namespace mitto {
@@ -44,6 +47,19 @@ scoped_refptr<const CssValue> ConsumeAutoOrColor(
     CssTokenStream& stream,
     const CssParserContext& context,
     CssParserLocalContext& local_context);
+
+struct ColorInterpolationSpace {
+  // https://drafts.csswg.org/css-color-5/#color-mix-space
+  Color::ColorSpace color_space = Color::ColorSpace::kOklab;
+  Color::HueInterpolationMethod hue_interpolation =
+      Color::HueInterpolationMethod::kShorter;
+};
+
+// Consumes what follows the `in` of color-mix() and palette-mix(): a color
+// space, with a way around its hue, if it has one.
+std::optional<ColorInterpolationSpace> ConsumeColorInterpolationSpace(
+    CssTokenStream& stream,
+    const CssParserContext& context);
 
 }  // namespace css_parsing_utils
 
