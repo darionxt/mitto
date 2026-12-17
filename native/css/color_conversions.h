@@ -174,16 +174,22 @@ inline constexpr Primaries kProPhotoRGB = {
 namespace gfx {
 
 std::tuple<float, float, float> LabToXYZD50(float l, float a, float b);
+std::tuple<float, float, float> XYZD50ToLab(float x, float y, float z);
 // Oklab to XYZ D50, without the gamut mapping that Chrome's
 // kBakedGamutMapping, off by default, adds.
 std::tuple<float, float, float> OklabToXYZD50(float l, float a, float b);
+std::tuple<float, float, float> XYZD50ToOklab(float x, float y, float z);
 std::tuple<float, float, float> LchToLab(float l, float c, float h);
+// The hue is in degrees, from -180 to 180.
+std::tuple<float, float, float> LabToLch(float l, float a, float b);
 std::tuple<float, float, float> SRGBLegacyToSRGB(float r, float g, float b);
 std::tuple<float, float, float> SRGBToSRGBLegacy(float r, float g, float b);
 std::tuple<float, float, float> XYZD50ToSRGB(float x, float y, float z);
 std::tuple<float, float, float> SRGBToXYZD50(float r, float g, float b);
 std::tuple<float, float, float> HSLToSRGB(float h, float s, float l);
+std::tuple<float, float, float> SRGBToHSL(float r, float g, float b);
 std::tuple<float, float, float> HWBToSRGB(float h, float w, float b);
+std::tuple<float, float, float> SRGBToHWB(float r, float g, float b);
 
 }  // namespace gfx
 

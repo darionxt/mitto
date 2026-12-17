@@ -176,6 +176,129 @@
     }
   }
 
+  // Fonts, text, lists and color schemes.
+  for (const [property, values] of [
+    ["font", [
+      "12px serif", "italic small-caps bold condensed 12px/30px Georgia, serif", "12px/1.5 'Fira Sans', sans-serif",
+      "caption", "menu", "status-bar", "oblique 10deg 12px a", "normal normal normal normal 12px a", "12px", "serif",
+      "12px/ serif", "bold bold 12px a", "all-small-caps 12px a", "50% 12px a", "12px a, inherit", "caption 12px",
+      "inherit", "12px a !important",
+    ]],
+    ["font-family", [
+      "serif", "a b", "'a b'", "'a', \"b c\", system-ui", "-webkit-body", "-webkit-standard", "BlinkMacSystemFont",
+      "inherit a", "a inherit", "default", "a,", "1a", "a, initial", "'serif'", "math", "ui-serif", "serif a",
+    ]],
+    ["font-size", [
+      "12px", "0", "medium", "larger", "math", "-webkit-xxx-large", "calc(1em + 10%)", "-1px", "12", "auto",
+    ]],
+    ["font-size-adjust", ["none", "0.5", "from-font", "ex-height 0.5", "cap-height from-font", "-1", "ex-height"]],
+    ["font-weight", ["400", "1", "1000", "bold", "lighter", "calc(100 * 4)", "0", "1001", "400 700", "var(--a)"]],
+    ["line-height", ["normal", "1.5", "150%", "0", "-1", "auto"]],
+    ["font-style", [
+      "normal", "italic", "oblique", "oblique 14deg", "oblique 10deg", "oblique 0deg", "oblique calc(10deg + 4deg)",
+      "oblique -90deg", "oblique 91deg", "italic 10deg", "oblique 10deg 20deg",
+    ]],
+    ["font-stretch", ["50%", "condensed", "ultra-expanded", "-1%", "50% 100%", "1"]],
+    ["font-feature-settings", [
+      "normal", "'liga'", "'liga' 1", "'liga' off, 'dlig' 2", "'lig'", "liga", "'liga' -1", "'liga' 1.5", "'lig\\e9 '",
+      "'liga' calc(1 + 1)",
+    ]],
+    ["font-variation-settings", ["normal", "'wght' 400", "'wght' 400.5, 'wdth' -1", "'wght'", "'wgh' 1", "'wght' on"]],
+    ["font-language-override", ["normal", "'TRK'", "TRK", "'ENGLISH'", "'TR\\a '", "'TR\\c '", "'\\d '", "' '"]],
+    ["font-palette", [
+      "normal", "light", "--a", "palette-mix(in lch, normal, dark)", "palette-mix(in lch shorter hue, --a 30%, --b)",
+      "palette-mix(in srgb, --a 0%, --b 0%)", "a", "palette-mix(normal, dark)",
+    ]],
+    ["font-variant", [
+      "normal", "none", "small-caps", "common-ligatures small-caps oldstyle-nums jis78 sub",
+      "small-caps all-small-caps", "normal small-caps", "none small-caps", "emoji", "historical-forms text",
+    ]],
+    ["font-variant-ligatures", [
+      "normal", "none", "no-contextual common-ligatures", "common-ligatures no-common-ligatures", "none contextual",
+    ]],
+    ["font-variant-numeric", [
+      "ordinal slashed-zero lining-nums", "tabular-nums diagonal-fractions", "lining-nums oldstyle-nums",
+    ]],
+    ["font-variant-east-asian", ["ruby jis04 full-width", "jis78 jis83"]],
+    ["font-variant-caps", ["titling-caps", "small"]],
+    ["font-variant-alternates", [
+      "normal", "historical-forms", "swash(a) historical-forms stylistic(b)", "styleset(a, b) annotation(c)",
+      "swash(a, b)", "styleset(a) styleset(b)", "swash(inherit)",
+    ]],
+    ["font-synthesis", ["none", "weight", "small-caps style weight", "weight weight", "none weight"]],
+    ["text-decoration", [
+      "underline", "underline overline wavy red 2px", "none", "red", "blink dotted", "spelling-error",
+      "underline underline", "underline none", "underline solid wavy", "2px 3px", "underline !important",
+    ]],
+    ["text-decoration-line", ["line-through underline", "grammar-error", "grammar-error underline"]],
+    ["text-decoration-thickness", ["from-font", "10%", "-1px", "thin"]],
+    ["text-decoration-inset", ["auto", "1px", "1px -2px", "10%", "1px 1px"]],
+    ["text-underline-offset", ["auto", "-1px", "10%"]],
+    ["text-underline-position", ["auto", "under left", "right from-font", "left right", "auto under"]],
+    ["text-emphasis", ["none", "filled", "open dot red", "blue 'x'", "dot sesame"]],
+    ["text-emphasis-style", ["filled circle", "triangle open", "'ab'", "none open"]],
+    ["text-emphasis-position", ["over", "under left", "right over", "left", "auto", "over under"]],
+    ["text-shadow", [
+      "none", "1px 2px", "red 1px 2px 3px", "1px 2px 3px red, 4px 5px", "1px 2px 3px 4px", "1px 2px -3px",
+      "inset 1px 2px", "1px", "none, 1px 2px",
+    ]],
+    ["box-shadow", [
+      "none", "1px 2px 3px 4px red inset", "inset 1px 2px", "red 1px 2px, inset 1px 2px 3px -4px", "1px 2px -3px",
+      "inset 1px 2px inset", "1px 2px red 3px",
+    ]],
+    ["letter-spacing", ["normal", "-1px", "10%", "1"]],
+    ["word-spacing", ["0", "10%", "auto"]],
+    ["text-indent", ["1em", "10% hanging each-line", "each-line", "hanging 1px", "1px hanging hanging"]],
+    ["initial-letter", ["normal", "2", "2 1", "2.5 drop", "0.5", "raise", "2 0"]],
+    ["hyphenate-limit-chars", ["auto", "5", "10 auto 4", "0", "1 2 3 4"]],
+    ["hyphenate-character", ["auto", "'-'", "-"]],
+    ["text-size-adjust", ["auto", "50%", "none", "-1%", "1px"]],
+    ["white-space", [
+      "normal", "pre", "pre-wrap", "break-spaces", "-webkit-nowrap", "preserve nowrap", "collapse", "nowrap collapse",
+      "wrap wrap", "pre nowrap",
+    ]],
+    ["text-wrap", ["wrap", "balance", "nowrap pretty", "stable", "wrap nowrap", "wrap balance"]],
+    ["vertical-align", ["baseline", "top", "10%", "-1px", "top 1px", "middle", "super"]],
+    ["text-overflow", ["clip", "ellipsis", "clip ellipsis", "'x'"]],
+    ["text-transform", [
+      "none", "uppercase", "full-width capitalize", "uppercase lowercase", "math-auto",
+      "full-size-kana full-width uppercase",
+    ]],
+    ["text-box", ["normal", "trim-both cap alphabetic", "trim-start", "cap alphabetic", "trim-both trim-start"]],
+    ["text-box-edge", ["auto", "text", "cap", "ex text", "alphabetic"]],
+    ["ruby-position", ["over", "under", "inter-character", "alternate", "alternate over"]],
+    ["baseline-shift", ["sub", "10%", "1px"]],
+    ["list-style-type", [
+      "disc", "none", "'x'", "lower-roman", "a", "--a", "symbols(cyclic 'a' 'b')", "symbols('a')",
+      "symbols(alphabetic 'a')", "symbols(cyclic)", "inherit a",
+    ]],
+    ["counter-reset", ["none", "a", "a 1 b -2", "reversed(a)", "reversed(a) 3", "a 1.5", "none a", "a calc(1 + 1)"]],
+    ["counter-increment", ["a", "a 2 b", "reversed(a)"]],
+    ["counter-set", ["a 3", "3"]],
+    ["quotes", ["auto", "none", "'a' 'b'", "'a' 'b' 'c' 'd'", "'a'", "'a' 'b' 'c'", "match-parent"]],
+    ["color-scheme", [
+      "normal", "light", "dark light", "only light", "light only", "only", "a", "normal light", "light a dark",
+      "dark dark", "none", "default",
+    ]],
+    ["dynamic-range-limit", [
+      "standard", "no-limit", "high", "dynamic-range-limit-mix(standard 10%, no-limit 80%)",
+      "dynamic-range-limit-mix(standard, no-limit 80%)", "dynamic-range-limit-mix(standard 10%)",
+      "dynamic-range-limit-mix(standard 0%, no-limit 0%)", "dynamic-range-limit-mix(standard 100.000001%)",
+      "dynamic-range-limit-mix(standard 100.1%)", "dynamic-range-limit-mix(standard 1e-46%)",
+      "dynamic-range-limit-mix(dynamic-range-limit-mix(standard 10%, constrained 20%) 30%, no-limit 80%)",
+    ]],
+    ["math-depth", ["auto-add", "add(1)", "-1", "add(1.5)", "1.5"]],
+    ["-webkit-line-clamp", ["none", "2", "0"]],
+    ["-webkit-text-stroke", ["1px red", "thin", "-1px"]],
+    ["-internal-font-size-delta", ["1px"]],
+    ["-webkit-locale", ["auto"]],
+    ["-internal-empty-line-height", ["fabricated"]],
+  ]) {
+    for (const value of values) {
+      declaration(property, value);
+    }
+  }
+
   // A condition.
   for (const text of [
     "", " ", "(", ")", "()", "float", "float: left", "float:left", " float : left ", "float: left;", "float: no",

@@ -214,6 +214,7 @@ This builds:
 - `mitto_page`, the Page program, `out/runtime/mitto_page` and `mitto_page.exe` on Windows. The library starts it for each Page, with `--session=` and its end of the channel, and it then serves that Page's Session, as [runtime.md](runtime.md) describes. Given a script instead, it starts V8, runs the script in a new context, then the event loop until no task is ready and no timer, idle callback or scheduler task waits, and prints what the script returns, as `String()` writes it, or for a promise what it was fulfilled with. A script that throws, or whose promise is rejected or never settles, makes it print why to standard error and exit with 1. What a timer or a microtask throws goes to standard error, and the program goes on. `--version` prints V8's version. Each context has a `Window` for its global object and the interfaces that the Runtime implements, such as `Document`, `Element` and `EventTarget`, with Chrome's members and messages, and a `document`: about:blank's, or with `--html=MARKUP` before the script, the one that the HTML parser builds from that markup ([runtime.md](runtime.md#the-document)). With `--worker` before the script instead, the context is a dedicated worker's, with a `DedicatedWorkerGlobalScope` for its global object, the interfaces that Chrome exposes there, and no document. A script of `-` makes it read the script from standard input, for one longer than a command line holds: Windows' takes 32,767 characters. Scripts and markup are UTF-8, also on Windows, where the program reads its command line in UTF-16. `--enable-blink-features=` and `--disable-blink-features=`, before the script, turn runtime-enabled features on and off by name, as in Chrome ([runtime.md](runtime.md#runtime-enabled-features)). A Session's Page takes neither, nor `--html=`: its features come in its start message. `--js-flags=` gives V8 flags after the Engine Release's and the Persona's, as Chrome's option of that name does ([V8's flags](#v8s-flags)).
 - `html_tree_builder_test`, which runs html5lib's tree construction tests against the HTML parser's tree builder in [`native/dom`](../native/dom): see [The tree builder's tests](#the-tree-builders-tests).
 - `fonts_test`, which checks the fonts that [`native/fonts`](../native/fonts) finds and the widths that it gives against what Chrome made of them: see [The fonts' test](#the-fonts-test).
+- `style_test`, which runs Blink's tests of computed style against [`native/style`](../native/style): see [The tests of computed style](#the-tests-of-computed-style).
 - `libraries_test`, which links and calls the libraries of [`native/libraries`](../native/libraries/BUILD.gn) that the Page program does not call yet, such as OTS, so that a file which the source export lacks stops the build. It takes no arguments, and CI runs it on every Host.
 - The Web IDL database, `out/runtime/gen/mitto/bindings/web_idl_database.pickle`: see [below](#the-web-idl-database).
 - The bindings, which the bindings generator writes from the database into `out/runtime/gen/mitto/bindings`, with a listing of every interface and member it plans, `web_idl_listing.txt`, and the generator's own test, which checks that it refuses an extended attribute it does not know ([runtime.md](runtime.md#the-bindings)). The generator reads the whole database on every build, so a construct it does not handle stops the build with a message that names it.
@@ -248,13 +249,14 @@ The build job of each Host in CI runs it, and the `runtime-asan` and `runtime-ub
 
 ### The fonts' test
 
-`fonts_test` checks the Machine's fonts ([runtime.md](runtime.md#fonts-and-text)) against what Chrome on Windows 11 made of them, which [`native/test/fonts/windows_11.json`](../native/test/fonts/windows_11.json) holds: the widths of text in each family at several sizes, weights and styles, with spacing, and with kerning or ligatures off, each Arabic letter as it joins others, the metrics of lines and of the units `ex`, `ch` and `ic`, the face that a family, a weight, a width and a style take, also by the names that fonts have in other languages, the widths of emoji sequences and of characters that no font has, and the face that draws each character of the fonts on a page that has no font for it. Run it from `$MITTO_WORKSPACE/chromium-<tag>/src`:
+`fonts_test` checks the Machine's fonts ([runtime.md](runtime.md#fonts-and-text)) against what Chrome on Windows 10 and on Windows 11 made of them, which [`native/test/fonts`](../native/test/fonts) holds in a file for each: the widths of text in each family at several sizes, weights and styles, with spacing, and with kerning or ligatures off, each Arabic letter as it joins others, the metrics of lines and of the units `ex`, `ch` and `ic`, the face that a family, a weight, a width and a style take, also by the names that fonts have in other languages, the widths of emoji sequences and of characters that no font has, and the face that draws each character of the fonts on a page that has no font for it. Run it from `$MITTO_WORKSPACE/chromium-<tag>/src`:
 
 ```bash
+out/runtime/fonts_test mitto/test/fonts/windows_10.json
 out/runtime/fonts_test mitto/test/fonts/windows_11.json
 ```
 
-It prints how many cases of each kind come out as Chrome's, and the first that do not, or all of them with `--all`. `kKnownGaps` in [`fonts_test.cc`](../native/test/fonts_test.cc) has how many of a kind are known not to, for the widths of text at each scale, for the reasons that [runtime.md](runtime.md#fonts-and-text) gives, and the program fails if it finds more or fewer, or a width that differs in another family, text or setting than those, or if the file lacks such a kind. It needs neither V8 nor a document, and runs in seconds.
+It prints how many cases of each kind come out as Chrome's, and the first that do not, or all of them with `--all`. `kKnownGaps` in [`fonts_test.cc`](../native/test/fonts_test.cc) has how many of a kind are known not to on each Windows, for the widths of text at each scale, for the reasons that [runtime.md](runtime.md#fonts-and-text) gives, and the program fails if it finds more or fewer, or a width that differs in another family, text or setting than those, or if the file lacks such a kind. It needs neither V8 nor a document, and runs in seconds.
 
 [`tools/fonts/expected.py`](../tools/fonts/expected.py) writes the cases from the folder that `python -m tools.fonts collect` filled on a Windows machine, in the [release routine](releasing.md#the-fonts-numbers). The cases in the repository are those at the scale 1. `--scales` writes those of other scales too, of which a change to how text is measured should try all:
 
@@ -275,6 +277,16 @@ uv run --group fonts python -m tools.fonts sample native/test/sample_font
 ```
 
 CI runs it where it runs the tree builder's tests.
+
+### The tests of computed style
+
+`style_test` holds the tests that Blink has of the files that [`native/style`](../native/style) ports, as the Engine Release has them, as far as they need no document: lengths and their calculations, colors that wait for `currentcolor`, custom properties, and `ComputedStyle` with its builder ([runtime.md](runtime.md#computed-style)). It has more for what the Runtime does in its own way, such as the layers of custom properties and the groups that styles share. They are in [`native/test/style`](../native/test/style), on the same stand-in for GoogleTest as [the CSS parser's](#the-css-parsers-tests), and need no files:
+
+```bash
+out/runtime/style_test
+```
+
+It prints each check that fails, with what it expected and what it got, and fails if any does. With an argument it runs only the tests whose name holds it. CI runs it where it runs the tree builder's tests.
 
 ### V8's settings
 
@@ -358,9 +370,9 @@ The library still holds only the few items of ICU's data that its own code reads
 
 ### The fonts' numbers
 
-[`native/fonts/data`](../native/fonts/data) holds the numbers that a Page measures text with, as text, one folder for each version of Windows ([persona.md](persona.md#the-fonts)). [`native/fonts/make_font_data.py`](../native/fonts/make_font_data.py) packs a folder into one binary table while the program builds. A program holds it as the Page program holds ICU's data, and reads it where it lies, with nothing to parse or copy at its start. `fonts_test` is the only one yet: the Page program takes it in with the first of M9's changes that asks for a font. Windows 11's table is 6.2 MB, and 1.7 MB compressed, as in a wheel.
+[`native/fonts/data`](../native/fonts/data) holds the numbers that a Page measures text with, as text, one folder for each version of Windows ([persona.md](persona.md#the-fonts)). [`native/fonts/make_font_data.py`](../native/fonts/make_font_data.py) packs the folders into one binary table while the program builds. A program holds it as the Page program holds ICU's data, and reads it where it lies, with nothing to parse or copy at its start. `fonts_test` is the only one yet: the Page program takes it in with the first of M9's changes that asks for a font. The table is 8.1 MB, and 2.4 MB compressed, as in a wheel: 6.2 MB and 1.8 MB for Windows 11 alone, so Windows 10 adds 1.9 MB and 0.7 MB.
 
-A list that two faces share is in the table once, and so is each table of kerning classes. The script's docstring and its `FACE` give the order of the numbers, and `VERSION` changes with that order. `tests/fonts/test_font_data.py` packs the committed numbers, reads the table back and compares it with the text.
+A list that two faces share is in the table once, and so is each table of kerning classes, whichever Windows the faces are of. So a file that both have adds little more than a row for each of its faces. The folders are each whole all the same, so that a new file in one changes nothing in the other. The script's docstring and its `FACE` give the order of the numbers, and `VERSION` changes with that order. `tests/fonts/test_font_data.py` packs the committed numbers, reads the table back and compares it with the text.
 
 `fonts_test` [checks what the Page makes of the table](#the-fonts-test).
 
@@ -685,13 +697,16 @@ A label on the pull request would be more visible, but CI would then start for e
 
 A push to a ready pull request to `main` that changes nothing but [`tests/wpt/differences.json`](../tests/wpt/differences.json) follows a run whose wheels have already passed every test but web-platform-tests. So CI takes those wheels instead of building and testing them again, and the required checks pass after the tests that read the list, [`tests/test_wpt.py`](../tests/test_wpt.py) and [`tests/test_wpt_pages.py`](../tests/test_wpt_pages.py), have run from them on each Host. The job "What the push changes" decides, in a few seconds:
 
-1. The push changes only that file, from the head before it to the head after it, without moving it, deleting it or making it a link.
-2. The pull request's last CI run on the head before it belongs to this pull request and this repository, not to a fork.
-3. Each job of that run named `Native core on <Host>`, a test job or a reuse job, passed, and names the merge commit that it passed on, which is a merge of that head. Its last step names it, and GitHub's API gives it with the job's result.
-4. That merge commit and the one under test now differ in that file alone. So every other file is as it was when the wheels were tested, `ci.yml` and the Python code of the tests included, and `main` has not moved. A run that differed in anything else is a run of other code.
-5. The wheels of the three Hosts are still there. The reuse jobs take them by the IDs that this job read, so a run that is run again later cannot put another wheel in their place.
+1. The merge commit under test merges into the commit that `main` is at now, which the job asks GitHub for. GitHub can start a run on an older merge commit, from before `main` moved, and by its files alone such a merge looks as if `main` had stood still.
+2. The push changes only that file, from the head before it to the head after it, without moving it, deleting it or making it a link.
+3. The pull request's last CI run on the head before it belongs to this pull request and this repository, not to a fork.
+4. Each job of that run named `Native core on <Host>`, a test job or a reuse job, passed, and names the merge commit that it passed on, which is a merge of that head. Its last step names it, and GitHub's API gives it with the job's result.
+5. That merge commit and the one under test now differ in that file alone. So every other file is as it was when the wheels were tested, `ci.yml` and the Python code of the tests included, and nothing that `main` has merged since changes one. A run that differed in anything else is a run of other code.
+6. The wheels of the three Hosts are still there. The reuse jobs take them by the IDs that this job read, so a run that is run again later cannot put another wheel in their place.
 
 Anything else runs everything, as it always did, and so does an API that does not answer. The job prints why, in its summary too. The merge commit that a job names is the only thing taken from the run itself, and it counts only if it merges the head that GitHub records for that run. So a run that another `ci.yml` made cannot stand in for this one: the push would then change `ci.yml` as well. A pull request from a fork always runs everything, and reuses nothing.
+
+A run that got an older merge commit runs everything on that commit, since each job checks out the run's own. So it does not test the pull request with `main` as it is, and its checks pass all the same. The job says which commit of `main` it merges into and where `main` is: merge `main` into the branch for a run that tests the two together.
 
 `web-platform-tests` runs on each Host from the same wheel, since its results are what the push is for. So do the Python jobs, and the sanitizers on a pull request that changes what they build. The reuse jobs read and write no cache of a build. The wheel goes on to this run's artifacts, so a second such push takes it from there. Should it be gone by the time a runner has started, the job is red, and running all the jobs again decides anew. The notices artifact, which only [merging the third-party notices](#third-party-notices) reads, stays with the run that built the wheel.
 
@@ -699,12 +714,12 @@ Anything else runs everything, as it always did, and so does an API that does no
 
 At the head of the queue a draft merges `main`, gets a [full run](#a-full-run-of-a-draft) on its head, and is marked ready once that run is green. When `main` has not moved since, the pull request's merge commit holds the same files as that head, and the run that marking it ready starts would build and test again what the full run has just passed. So that run takes the full run's results instead: the build and test jobs are skipped, the reuse jobs pass `Native core on <Host>` with the full run's wheels, without installing or testing them, and `web-platform-tests` does not run again. Since they only move each wheel from that run to this one, they all run on Linux, and the check of macOS waits for no macOS runner. The job "What the push changes" decides, in a few seconds:
 
-1. The merge commit under test merges the pull request's head, and holds the same tree as that head. So no file differs, `ci.yml` included, and `main` has not moved since the head last merged it.
+1. The merge commit under test merges the pull request's head into the commit that `main` is at now, which the job asks GitHub for as on [a push that changes only the list](#a-push-that-changes-only-the-list-of-differences), and holds the same tree as that head. So no file differs, `ci.yml` included, and `main` has nothing that the head lacks.
 2. It takes the newest run of `full-run.yml`, started by hand, on this branch and on that head. A run by hand takes its workflows from the commit it runs on, so that run ran the workflows under test now.
 3. Each test job of that run, named `Full run / Native core on <Host>` there, passed, and its last step names that head.
 4. The wheels of the three Hosts are still there. The reuse jobs take them by ID, as on [a push that changes only the list](#a-push-that-changes-only-the-list-of-differences).
 
-Anything else runs everything, as it always did: `main` has moved since the head merged it, the head has no full run (as after a push that followed one), a native job of the full run failed, was cancelled or is still running, a wheel is gone, or the API does not answer. The job prints why, in its summary too, and when it takes the full run's results, it links that run there. A pull request opened as ready, or reopened, runs everything, and so does a push to a ready pull request unless it changes only the list.
+Anything else runs everything, as it always did: `main` has moved since the head merged it, the run got an older merge commit, the head has no full run (as after a push that followed one), a native job of the full run failed, was cancelled or is still running, a wheel is gone, or the API does not answer. The job prints why, in its summary too, and when it takes the full run's results, it links that run there. A pull request opened as ready, or reopened, runs everything, and so does a push to a ready pull request unless it changes only the list.
 
 The required checks then stand on a merge commit whose tree is the one that the full run's native jobs built and tested, with the same `ci.yml`. The reuse jobs put the wheels into this run's artifacts and name the merge commit in their last step, as a native job does, so a later push that changes only the list finds them here and decides as before. The Python jobs run as on any ready pull request, and so do the sanitizers when the pull request changes what they build. The results of `web-platform-tests` for these files are the full run's.
 

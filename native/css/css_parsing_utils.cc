@@ -38,6 +38,14 @@ bool IsDefaultKeyword(std::u16string_view keyword) {
   return base::EqualsCaseInsensitiveASCII(keyword, u"default");
 }
 
+bool IsCustomIdentNotNone(const CssToken& token,
+                          const bindings::RuntimeFeatureSet& features) {
+  return token.type == CssTokenType::kIdent &&
+         token.Id() != CssValueId::kNone &&
+         !IsCssWideKeyword(token.value, features) &&
+         !IsDefaultKeyword(token.value);
+}
+
 bool IsDashedFunctionName(const CssToken& token) {
   return token.type == CssTokenType::kFunction && token.value.size() >= 3 &&
          token.value.starts_with(u"--");

@@ -5,11 +5,6 @@
 // Parses the value of a descriptor, a declaration of an at-rule that is no
 // property's, such as src in @font-face.
 //
-// Known Gap: the descriptors of @font-face that take the values of a font
-// property, numbers or percentages: font-style, font-weight, font-stretch,
-// font-feature-settings, font-variation-settings, size-adjust and the
-// overrides of metrics.
-//
 // Upstream: third_party/blink/renderer/core/css/parser/at_rule_descriptor_parser.h
 // Upstream: third_party/blink/renderer/core/css/parser/at_rule_descriptor_parser.cc
 

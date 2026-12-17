@@ -62,10 +62,11 @@ std::unique_ptr<StyleSheetRules> ParseStyleSheet(
   auto rules = std::make_unique<StyleSheetRules>();
   CssParserImpl parser(std::move(context), &rules->namespaces);
   CssTokenStream stream(text);
-  parser.ConsumeRuleList(stream, CssParserImpl::kTopLevelRules,
-                         [&rules](scoped_refptr<const StyleRuleBase> rule) {
-                           Append(*rules, std::move(rule));
-                         });
+  rules->starts_with_rule =
+      parser.ConsumeRuleList(stream, CssParserImpl::kTopLevelRules,
+                             [&rules](scoped_refptr<const StyleRuleBase> rule) {
+                               Append(*rules, std::move(rule));
+                             });
   return rules;
 }
 

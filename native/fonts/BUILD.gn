@@ -7,22 +7,25 @@
 
 import("//mitto/page/embedded_data.gni")
 
-# Packs the numbers in the folder `data` into one table, under the symbol
-# `symbol`.
+# Packs the numbers in the folders `data`, each of one Windows version, into one
+# table, under the symbol `symbol`.
 template("font_data") {
   _table = "$target_gen_dir/${target_name}.bin"
 
   action("${target_name}_table") {
     script = "make_font_data.py"
-    inputs = [ "${invoker.data}/list.json" ]
+    inputs = []
+    foreach(_version, invoker.data) {
+      inputs += [ "${_version}/list.json" ]
+    }
     outputs = [ _table ]
     depfile = "${_table}.d"
     args = [
       "--depfile",
       rebase_path(depfile, root_build_dir),
-      rebase_path(invoker.data, root_build_dir),
       rebase_path(_table, root_build_dir),
     ]
+    args += rebase_path(invoker.data, root_build_dir)
   }
 
   embedded_data(target_name) {
@@ -32,10 +35,14 @@ template("font_data") {
   }
 }
 
-# The numbers of Windows 11's fonts.
-font_data("windows_11") {
-  data = "data/windows_11"
-  symbol = "mitto_fonts_windows_11"
+# The numbers of each Windows' fonts, in the order of font_table.h's
+# `WindowsVersion`.
+font_data("windows") {
+  data = [
+    "data/windows_10",
+    "data/windows_11",
+  ]
+  symbol = "mitto_fonts_windows"
 }
 
 # Reads the tables of font files, which the library will do for a Page.
@@ -102,22 +109,23 @@ source_set("fonts") {
     "simple_font_data.h",
     "symbols_iterator.cc",
     "symbols_iterator.h",
+    "text_direction.h",
   ]
   public_deps = [
     ":font_files",
     "//third_party/harfbuzz",
+    "//third_party/icu:icuuc",
   ]
   deps = [
-    ":windows_11",
+    ":windows",
     "//base",
     "//mitto/libraries:emoji_scanner",
-    "//third_party/icu:icuuc",
   ]
 }
 
 # The numbers of the test font of our own.
 font_data("sample") {
-  data = "//mitto/test/sample_font"
+  data = [ "//mitto/test/sample_font" ]
   symbol = "mitto_fonts_sample"
 }
 

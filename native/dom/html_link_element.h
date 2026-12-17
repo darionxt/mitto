@@ -6,6 +6,11 @@
 // Copyright (C) 2003, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
 // reserved.
 // Copyright (C) 2009 Rob Buis (rwlbuis@gmail.com)
+// Copyright (C) 1998 Lars Knoll (knoll@mpi-hd.mpg.de)
+// Copyright (C) 2001 Dirk Mueller (mueller@kde.org)
+// Copyright (C) 2002 Waldo Bastian (bastian@kde.org)
+// Copyright (C) 2006 Samuel Weinig (sam.weinig@gmail.com)
+// Copyright (C) 2004, 2005, 2006 Apple Computer, Inc.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -73,6 +78,7 @@
 // Upstream: third_party/blink/renderer/core/loader/link_loader.cc
 // Upstream: third_party/blink/renderer/core/loader/preload_helper.cc
 // Upstream: third_party/blink/renderer/core/loader/pending_link_preload.cc
+// Upstream: third_party/blink/renderer/core/loader/resource/css_style_sheet_resource.cc
 // Upstream: third_party/blink/renderer/platform/network/mime/mime_type_registry.cc
 
 #ifndef MITTO_DOM_HTML_LINK_ELEMENT_H_
@@ -91,6 +97,7 @@
 
 namespace mitto {
 
+class CSSStyleSheet;
 class Window;
 
 // Blink's LinkRelAttribute: the link types of rel, in any case.
@@ -125,8 +132,10 @@ class HTMLLinkElement final : public HTMLElement,
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
   void Trace(cppgc::Visitor* visitor) const override;
 
-  // The members of the interface: its token lists, of the link types and
-  // the blocking tokens that Blink supports; sizes supports none.
+  // The members of the interface: its sheet, once it has come, and its token
+  // lists, of the link types and the blocking tokens that Blink supports; sizes
+  // supports none.
+  CSSStyleSheet* Sheet() const { return sheet_.Get(); }
   DOMTokenList* RelList() {
     return EnsureTokenList(u"rel", DOMTokenList::SupportedTokens::kRel);
   }
@@ -149,7 +158,19 @@ class HTMLLinkElement final : public HTMLElement,
   // ResourceClient:
   void NotifyFinished(Resource& resource) override;
   // StyleSheetOwner:
-  void SheetLoaded(bool error) override;
+  bool SheetLoaded(bool error) override;
+  void SetToPendingState() override;
+
+  // Whether a script took its disabled attribute away, which lets its sheet
+  // apply whatever its title.
+  bool IsEnabledViaScript() const {
+    return disabled_state_ == DisabledState::kEnabledViaScript;
+  }
+  // StyleSheetCandidate::IsEnabledAndLoading(): its document has no such sheet
+  // until the sheet and its imports have come.
+  bool IsEnabledAndLoading() const {
+    return disabled_state_ != DisabledState::kDisabled && StyleSheetIsLoading();
+  }
 
   // The parser made it, which makes its style sheet block scripts.
   void SetCreatedByParser() { created_by_parser_ = true; }
@@ -178,6 +199,9 @@ class HTMLLinkElement final : public HTMLElement,
   bool LoadStylesheetIfNeeded();
   // LinkStyle::NotifyFinished().
   void StyleSheetFinished(Resource& resource);
+  // LinkStyle::SetSheetTitle(): the title of its sheet, and of the preferred
+  // set of sheets if that has none yet.
+  void SetSheetTitle(const std::u16string& title);
   // LinkStyle::SetDisabledState().
   void SetDisabledState(bool disabled);
   // Whether its sheet, or an import of it, still loads.
@@ -265,7 +289,7 @@ class HTMLLinkElement final : public HTMLElement,
   // The style sheet's fetch, and once it has come, the sheet with its
   // imports.
   cppgc::Member<Resource> style_resource_;
-  cppgc::Member<StyleSheetContents> sheet_;
+  cppgc::Member<CSSStyleSheet> sheet_;
   Document::PendingSheetType pending_sheet_type_ =
       Document::PendingSheetType::kNone;
   DisabledState disabled_state_ = DisabledState::kUnset;

@@ -59,6 +59,11 @@ struct StyleSheetRules {
 
   // What `namespace_rules` declare.
   CssNamespaces namespaces;
+
+  // Whether the text started with a rule that parsed, after white space,
+  // comments, `<!--` and `-->`: StyleSheetContents'
+  // HasSyntacticallyValidCSSHeader().
+  bool starts_with_rule = false;
 };
 
 // Parses the text of a style sheet:

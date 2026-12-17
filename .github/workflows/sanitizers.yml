@@ -21,6 +21,7 @@ on:
       - tests/constraint_validation_cases.js
       - tests/constraint_validation_message_cases.js
       - tests/css_cases.js
+      - tests/cssom_cases.js
       - tests/custom_element_cases.js
       - tests/custom_element_reaction_cases.js
       - tests/data/button_command_cases.json
@@ -29,6 +30,7 @@ on:
       - tests/data/constraint_validation_message_cases.json
       - tests/data/constraint_validation_page.html
       - tests/data/css_cases.json
+      - tests/data/cssom_cases.json
       - tests/data/custom_element_cases.json
       - tests/data/custom_element_reaction_cases.json
       - tests/data/declarative_shadow_dom_cases.json
@@ -106,6 +108,7 @@ on:
       - tests/test_page_common_members.py
       - tests/test_page_constraint_validation.py
       - tests/test_page_css.py
+      - tests/test_page_cssom.py
       - tests/test_page_custom_elements.py
       - tests/test_page_document.py
       - tests/test_page_document_encodings.py
@@ -330,7 +333,7 @@ jobs:
           UBSAN_OPTIONS: external_symbolizer_path=${{ runner.temp }}/native-core/llvm-symbolizer
       - name: Run the Page program's tests
         if: env.TESTS == 'page'
-        run: uv run pytest tests/test_page_program.py -rs tests/test_page_abort.py tests/test_page_bindings.py tests/test_page_button_commands.py tests/test_page_common_members.py tests/test_page_constraint_validation.py tests/test_page_css.py tests/test_page_custom_elements.py tests/test_page_document.py tests/test_page_document_encodings.py tests/test_page_file_lists.py tests/test_page_form_associated.py tests/test_page_form_data_set.py tests/test_page_form_owners.py tests/test_page_form_post.py tests/test_page_form_submission.py tests/test_page_input_colors.py tests/test_page_input_image.py tests/test_page_input_temporal.py tests/test_page_input_value_warnings.py tests/test_page_input_values.py tests/test_page_known_gaps.py tests/test_page_label_activation.py tests/test_page_media.py tests/test_page_observable.py tests/test_page_parse_html.py tests/test_page_performance.py tests/test_page_positional_html.py tests/test_page_probe.py tests/test_page_reachable_objects.py tests/test_page_sanitizer.py tests/test_page_select_options.py tests/test_page_selected_content.py tests/test_page_set_html.py tests/test_page_shadow_dom.py tests/test_page_stream_html.py tests/test_page_text_controls.py tests/test_page_text_encoding.py tests/test_page_trusted_types.py
+        run: uv run pytest tests/test_page_program.py -rs tests/test_page_abort.py tests/test_page_bindings.py tests/test_page_button_commands.py tests/test_page_common_members.py tests/test_page_constraint_validation.py tests/test_page_css.py tests/test_page_cssom.py tests/test_page_custom_elements.py tests/test_page_document.py tests/test_page_document_encodings.py tests/test_page_file_lists.py tests/test_page_form_associated.py tests/test_page_form_data_set.py tests/test_page_form_owners.py tests/test_page_form_post.py tests/test_page_form_submission.py tests/test_page_input_colors.py tests/test_page_input_image.py tests/test_page_input_temporal.py tests/test_page_input_value_warnings.py tests/test_page_input_values.py tests/test_page_known_gaps.py tests/test_page_label_activation.py tests/test_page_media.py tests/test_page_observable.py tests/test_page_parse_html.py tests/test_page_performance.py tests/test_page_positional_html.py tests/test_page_probe.py tests/test_page_reachable_objects.py tests/test_page_sanitizer.py tests/test_page_select_options.py tests/test_page_selected_content.py tests/test_page_set_html.py tests/test_page_shadow_dom.py tests/test_page_stream_html.py tests/test_page_text_controls.py tests/test_page_text_encoding.py tests/test_page_trusted_types.py
         env:
           MITTO_PAGE_PROGRAM: ${{ runner.temp }}/native-core/mitto_page
           ASAN_OPTIONS: detect_leaks=1:external_symbolizer_path=${{ runner.temp }}/native-core/llvm-symbolizer
@@ -345,7 +348,15 @@ jobs:
       - name: Check the fonts against Chrome's
         if: env.TESTS == 'page'
         run: |
+          "$RUNNER_TEMP/native-core/fonts_test" native/test/fonts/windows_10.json
           "$RUNNER_TEMP/native-core/fonts_test" native/test/fonts/windows_11.json
+        env:
+          ASAN_OPTIONS: detect_leaks=1:external_symbolizer_path=${{ runner.temp }}/native-core/llvm-symbolizer
+          UBSAN_OPTIONS: external_symbolizer_path=${{ runner.temp }}/native-core/llvm-symbolizer
+      - name: Run Blink's computed style tests
+        if: env.TESTS == 'page'
+        run: |
+          "$RUNNER_TEMP/native-core/style_test"
         env:
           ASAN_OPTIONS: detect_leaks=1:external_symbolizer_path=${{ runner.temp }}/native-core/llvm-symbolizer
           UBSAN_OPTIONS: external_symbolizer_path=${{ runner.temp }}/native-core/llvm-symbolizer
@@ -398,7 +409,7 @@ jobs:
       UV_LOCKED: "1"
       CONFIG: runtime-asan
       TESTS: page
-      FILES: mitto_page html_tree_builder_test fonts_test libsanitizer_shared_hooks.so
+      FILES: mitto_page html_tree_builder_test fonts_test style_test libsanitizer_shared_hooks.so
     steps: *steps
 
   runtime-ubsan:
@@ -410,7 +421,7 @@ jobs:
       UV_LOCKED: "1"
       CONFIG: runtime-ubsan
       TESTS: page
-      FILES: mitto_page html_tree_builder_test fonts_test
+      FILES: mitto_page html_tree_builder_test fonts_test style_test
     steps: *steps
 
   # The tree builder's, the XML parsers', XPath's and XSLT's fuzz targets, which build with V8, as the Page program

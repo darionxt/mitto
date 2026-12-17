@@ -139,6 +139,8 @@ void HTMLMetaElement::ProcessHttpEquiv() {
   } else if (base::EqualsCaseInsensitiveASCII(*http_equiv,
                                               u"content-language")) {
     GetDocument().SetContentLanguage(*content);
+  } else if (base::EqualsCaseInsensitiveASCII(*http_equiv, u"default-style")) {
+    GetDocument().SetPreferredStyleSheetSetNameIfNotSet(*content);
   } else if (base::EqualsCaseInsensitiveASCII(*http_equiv,
                                               u"content-security-policy") ||
              base::EqualsCaseInsensitiveASCII(

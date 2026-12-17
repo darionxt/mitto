@@ -153,37 +153,6 @@ bool IsIndependentOrNull(const CssValue* value) {
   return !value || value->IsComputationallyIndependent();
 }
 
-// The percentages that color-mix() writes: both of 50% are left out, and a
-// literal one without the other gets what is missing to 100%.
-using Percentages = std::pair<scoped_refptr<const CssPrimitiveValue>,
-                              scoped_refptr<const CssPrimitiveValue>>;
-Percentages PercentagesForSerialization(
-    const scoped_refptr<const CssPrimitiveValue>& first,
-    const scoped_refptr<const CssPrimitiveValue>& second) {
-  const auto literal_percentage =
-      [](const scoped_refptr<const CssPrimitiveValue>& value) {
-        const auto* literal = DynamicTo<CssNumericLiteralValue>(value.get());
-        return literal ? std::optional<double>(literal->DoubleValue())
-                       : std::nullopt;
-      };
-  const auto rest_of = [](double percentage) {
-    return base::MakeRefCounted<CssNumericLiteralValue>(100.0 - percentage,
-                                                        CssUnit::kPercentage);
-  };
-  const std::optional<double> p1 = literal_percentage(first);
-  const std::optional<double> p2 = literal_percentage(second);
-  if ((p1 == 50.0 || !first) && (p2 == 50.0 || !second)) {
-    return {nullptr, nullptr};
-  }
-  if (p1 && p1 != 50.0 && !second) {
-    return {first, rest_of(*p1)};
-  }
-  if (!first && p2) {
-    return {rest_of(*p2), second};
-  }
-  return {first, second};
-}
-
 }  // namespace
 
 CssColor::CssColor(const Color& value)
@@ -326,6 +295,34 @@ CssColorMixValue::CssColorMixValue(
 }
 
 CssColorMixValue::~CssColorMixValue() = default;
+
+// static
+CssColorMixValue::Percentages CssColorMixValue::PercentagesForSerialization(
+    const scoped_refptr<const CssPrimitiveValue>& first,
+    const scoped_refptr<const CssPrimitiveValue>& second) {
+  const auto literal_percentage =
+      [](const scoped_refptr<const CssPrimitiveValue>& value) {
+        const auto* literal = DynamicTo<CssNumericLiteralValue>(value.get());
+        return literal ? std::optional<double>(literal->DoubleValue())
+                       : std::nullopt;
+      };
+  const auto rest_of = [](double percentage) {
+    return base::MakeRefCounted<CssNumericLiteralValue>(100.0 - percentage,
+                                                        CssUnit::kPercentage);
+  };
+  const std::optional<double> p1 = literal_percentage(first);
+  const std::optional<double> p2 = literal_percentage(second);
+  if ((p1 == 50.0 || !first) && (p2 == 50.0 || !second)) {
+    return {nullptr, nullptr};
+  }
+  if (p1 && p1 != 50.0 && !second) {
+    return {first, rest_of(*p1)};
+  }
+  if (!first && p2) {
+    return {rest_of(*p2), second};
+  }
+  return {first, second};
+}
 
 std::u16string CssColorMixValue::CssText() const {
   // The default interpolation space is oklab with shorter hue, and is left out:

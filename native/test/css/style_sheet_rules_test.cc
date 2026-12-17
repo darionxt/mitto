@@ -215,6 +215,43 @@ constexpr SheetTestCase kCases[] = {
      u"@font-face { font-family: b; }"},
     {u"@font-face { font-family: initial; src: inherit }", u"@font-face { }"},
     {u"@font-face { font-family: var(--a); src: var(--b) }", u"@font-face { }"},
+    {u"@font-face { font-weight: 400 700 }",
+     u"@font-face { font-weight: 400 700; }"},
+    {u"@font-face { font-weight: 700 400 }",
+     u"@font-face { font-weight: 700 400; }"},
+    {u"@font-face { font-weight: bold }", u"@font-face { font-weight: bold; }"},
+    {u"@font-face { font-weight: auto }", u"@font-face { font-weight: auto; }"},
+    {u"@font-face { font-weight: lighter }", u"@font-face { }"},
+    {u"@font-face { font-weight: 1 2 3 }", u"@font-face { }"},
+    {u"@font-face { font-stretch: 50% 200% }",
+     u"@font-face { font-stretch: 50% 200%; }"},
+    {u"@font-face { font-stretch: condensed }",
+     u"@font-face { font-stretch: condensed; }"},
+    {u"@font-face { font-stretch: 50px }", u"@font-face { }"},
+    {u"@font-face { font-style: oblique 10deg 20deg }",
+     u"@font-face { font-style: oblique 10deg 20deg; }"},
+    {u"@font-face { font-style: oblique }",
+     u"@font-face { font-style: oblique; }"},
+    {u"@font-face { font-style: italic }",
+     u"@font-face { font-style: italic; }"},
+    {u"@font-face { font-style: oblique 20deg 10deg }",
+     u"@font-face { font-style: oblique 20deg 10deg; }"},
+    {u"@font-face { font-style: oblique 100deg }", u"@font-face { }"},
+    {u"@font-face { ascent-override: 50% }",
+     u"@font-face { ascent-override: 50%; }"},
+    {u"@font-face { ascent-override: normal }",
+     u"@font-face { ascent-override: normal; }"},
+    {u"@font-face { ascent-override: -1% }", u"@font-face { }"},
+    {u"@font-face { descent-override: 1 }", u"@font-face { }"},
+    {u"@font-face { line-gap-override: 0% }",
+     u"@font-face { line-gap-override: 0%; }"},
+    {u"@font-face { size-adjust: 90% }", u"@font-face { size-adjust: 90%; }"},
+    {u"@font-face { size-adjust: normal }", u"@font-face { }"},
+    {u"@font-face { size-adjust: -1% }", u"@font-face { }"},
+    {u"@font-face { font-feature-settings: 'liga' 0 }",
+     u"@font-face { font-feature-settings: \"liga\" 0; }"},
+    {u"@font-face { font-variation-settings: 'wght' 1 }",
+     u"@font-face { font-variation-settings: \"wght\" 1; }"},
     {u"@font-face a { font-family: b } c { }", u"c { }"},
     {u"@font-face; a { }", u"a { }"},
     {u"@font-face", u""},
@@ -432,6 +469,22 @@ TEST(StyleSheetRulesTest, RulesOfChrome) {
         std::u16string_view(test.rules),
         StyleSheetText(*ParseStyleSheet(test.sheet, MakeTestParserContext())));
   }
+}
+
+// StyleSheetContents::HasSyntacticallyValidCSSHeader().
+TEST(StyleSheetRulesTest, StartsWithRule) {
+  const auto starts_with_rule = [](std::u16string_view sheet) {
+    return ParseStyleSheet(sheet, MakeTestParserContext())->starts_with_rule;
+  };
+  EXPECT_TRUE(starts_with_rule(u"a { } @unknown;"));
+  EXPECT_TRUE(starts_with_rule(u" /* */ <!-- a { }"));
+  EXPECT_TRUE(starts_with_rule(u"@import 'a.css';"));
+  EXPECT_FALSE(starts_with_rule(u""));
+  EXPECT_FALSE(starts_with_rule(u"/* */"));
+  EXPECT_FALSE(starts_with_rule(u"@unknown; a { }"));
+  // Blink's ConsumeCharsetRule() takes every one for an error.
+  EXPECT_FALSE(starts_with_rule(u"@charset \"utf-8\"; a { }"));
+  EXPECT_FALSE(starts_with_rule(u"a, { } a { }"));
 }
 
 // The parser recurses once for each rule in a rule. Chrome 157 for macOS loads

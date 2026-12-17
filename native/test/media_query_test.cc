@@ -856,7 +856,7 @@ void TestMediaQuery(const char* test_name,
   const std::unique_ptr<MediaQuerySet> query_set = Parse(input, TestFeatures());
   std::u16string actual;
   bool first = true;
-  for (const std::unique_ptr<MediaQuery>& query : query_set->Queries()) {
+  for (const scoped_refptr<const MediaQuery>& query : query_set->Queries()) {
     if (!first) {
       actual += u", ";
     }

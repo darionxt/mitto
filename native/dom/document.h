@@ -74,6 +74,7 @@
 //
 // Upstream: third_party/blink/renderer/core/dom/document.h
 // Upstream: third_party/blink/renderer/core/dom/document.cc
+// Upstream: third_party/blink/renderer/core/css/style_engine.cc
 // Upstream: third_party/blink/renderer/core/loader/frame_loader.h
 // Upstream: third_party/blink/renderer/modules/storage_access/document_storage_access.cc
 // Upstream: third_party/blink/renderer/platform/weborigin/security_origin.cc
@@ -104,6 +105,7 @@
 #include "mitto/dom/fetcher.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/html_collection.h"
+#include "mitto/dom/inline_style_sheet_cache.h"
 #include "mitto/dom/markup_position.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/permissions_policy_state.h"
@@ -149,6 +151,7 @@ class Range;
 class RenderBlockingResourceManager;
 class SVGSVGElement;
 class Selection;
+class StyleSheetList;
 class Text;
 class TransformSource;
 class TreeWalker;
@@ -433,6 +436,7 @@ class Document : public Node {
   HTMLCollection* Anchors();
   HTMLCollection* Applets();
   HTMLAllCollection* All();
+  StyleSheetList* StyleSheets();
   // A document that is not its window's current one, as one that a frame's
   // next document replaced or whose frame went, has no browsing context, so
   // its cookie reads empty and sets nothing, as in Chrome.
@@ -803,6 +807,8 @@ class Document : public Node {
   // with the query in the document's encoding, which every URL that the
   // document resolves goes through. An invalid GURL if it does not resolve.
   GURL CompleteUrl(std::u16string_view url) const;
+  // The same, but an invalid GURL keeps the text that Blink's KURL keeps.
+  GURL CompleteUrlKeepingFailure(std::u16string_view url) const;
   // The text that Blink's KURL keeps of a `url` that does not resolve, empty
   // for one that does.
   std::string UnresolvedUrlSpec(std::u16string_view url) const;
@@ -1257,6 +1263,31 @@ class Document : public Node {
     content_language_ = std::move(language);
   }
 
+  // Document::IsActive(): a window whose context still runs shows it.
+  bool IsCurrentDocumentOfItsWindow() const;
+
+  // StyleEngine::SetNeedsActiveStyleUpdate(): the style sheets of the tree of
+  // `tree_root`, the document or one of its shadow roots, are others, or one of
+  // them has other rules, media or titles, or is disabled or no longer is.
+  void DidChangeStyleSheets(Node& tree_root);
+  // StyleEngine::AddStyleSheetCandidateNode() and
+  // RemoveStyleSheetCandidateNode(): an element that can have a style sheet
+  // came to the tree of `tree_root`, or left it, which is a change of its
+  // sheets too.
+  void DidChangeStyleSheetCandidates(Node& tree_root);
+  // The sheets that its `style` elements share.
+  InlineStyleSheetCache& GetInlineStyleSheetCache() {
+    return inline_style_sheet_cache_;
+  }
+  // The name of the preferred set of style sheets, whose titled sheets apply
+  // where those of other titles do not: the first that a sheet's title or the
+  // default-style meta gives, and "" before that.
+  // https://drafts.csswg.org/cssom/#preferred-css-style-sheet-set-name
+  const std::u16string& PreferredStyleSheetSetName() const {
+    return preferred_style_sheet_set_name_;
+  }
+  void SetPreferredStyleSheetSetNameIfNotSet(std::u16string_view name);
+
   // The live ranges and node iterators of the document, which the DOM tells
   // as its trees change, made when one is first attached.
   AttachedTraversals& Traversals();
@@ -1341,6 +1372,9 @@ class Document : public Node {
   virtual Document* CloneDocumentWithoutChildren() const;
 
  private:
+  // The list of `tree_root`, the document or one of its shadow roots, or null
+  // until something has asked for it.
+  static StyleSheetList* ExistingStyleSheetsOf(Node& tree_root);
   // The document's policy changed, which the entry it is at in the session
   // history takes.
   void DidChangeReferrerPolicy();
@@ -1352,7 +1386,6 @@ class Document : public Node {
   friend class IgnoreOpensDuringUnloadCountIncrementer;
   friend class ThrowOnDynamicMarkupInsertionCountIncrementer;
 
-  bool IsCurrentDocumentOfItsWindow() const;
   void ThrowCookiesDenied(bindings::ExceptionState& exception_state) const;
   // The document-open steps, from an `entered_window` that may be null, and
   // what they do once the checks have passed, as Blink splits them.
@@ -1448,6 +1481,8 @@ class Document : public Node {
   bool opened_ = false;
   std::unique_ptr<HttpRefreshScheduler> http_refresh_scheduler_;
   std::optional<std::u16string> content_language_;
+  InlineStyleSheetCache inline_style_sheet_cache_;
+  std::u16string preferred_style_sheet_set_name_;
   base::TimeTicks unload_event_start_;
   base::TimeTicks unload_event_end_;
   // The Page program's, which outlives every document.
@@ -1470,6 +1505,7 @@ class Document : public Node {
   cppgc::Member<HTMLCollection> anchors_;
   cppgc::Member<HTMLCollection> applets_;
   cppgc::Member<HTMLAllCollection> all_;
+  cppgc::Member<StyleSheetList> style_sheets_;
   cppgc::Member<IdTargetObserverRegistry> id_target_observer_registry_;
   cppgc::Member<PermissionsPolicy> feature_policy_;
   std::unique_ptr<PermissionsPolicyState> permissions_policy_state_;

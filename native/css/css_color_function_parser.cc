@@ -41,81 +41,9 @@ namespace {
 
 using ChannelType = ColorFunctionParser::ChannelType;
 
-// ColorFunction::Metadata's channel_percentage: the number that equals 100%
-// for each positional channel of a color space.
+// ColorFunction::Metadata's channel_percentage of a hue.
 constexpr double kPercentNotApplicable =
     std::numeric_limits<double>::quiet_NaN();
-
-std::array<double, 3> ChannelPercentages(Color::ColorSpace color_space) {
-  switch (color_space) {
-    // rgb(); percentage mapping: r,g,b=255
-    case Color::ColorSpace::kSRGBLegacy:
-      return {255, 255, 255};
-    // color(... <predefined-rgb-params> ...); percentage mapping: r,g,b=1
-    case Color::ColorSpace::kSRGB:
-    case Color::ColorSpace::kSRGBLinear:
-    case Color::ColorSpace::kDisplayP3:
-    case Color::ColorSpace::kDisplayP3Linear:
-    case Color::ColorSpace::kA98RGB:
-    case Color::ColorSpace::kProPhotoRGB:
-    case Color::ColorSpace::kRec2020:
-    case Color::ColorSpace::kRec2100Linear:
-    // color(... <xyz-params> ...); percentage mapping: x,y,z=1
-    case Color::ColorSpace::kXYZD50:
-    case Color::ColorSpace::kXYZD65:
-      return {1, 1, 1};
-    // lab(); percentage mapping: l=100 a,b=125
-    case Color::ColorSpace::kLab:
-      return {100, 125, 125};
-    // oklab(); percentage mapping: l=1 a,b=0.4
-    case Color::ColorSpace::kOklab:
-      return {1, 0.4, 0.4};
-    // lch(); percentage mapping: l=100 c=150 h=n/a
-    case Color::ColorSpace::kLch:
-      return {100, 150, kPercentNotApplicable};
-    // oklch(); percentage mapping: l=1 c=0.4 h=n/a
-    case Color::ColorSpace::kOklch:
-      return {1, 0.4, kPercentNotApplicable};
-    // hsl(); percentage mapping: h=n/a s,l=100
-    case Color::ColorSpace::kHSL:
-    // hwb(); percentage mapping: h=n/a w,b=100
-    case Color::ColorSpace::kHWB:
-      return {kPercentNotApplicable, 100, 100};
-    case Color::ColorSpace::kNone:
-      NOTREACHED();
-  }
-}
-
-// ColorFunction::Metadata's channel_name.
-std::array<CssValueId, 3> ChannelNames(Color::ColorSpace color_space) {
-  switch (color_space) {
-    case Color::ColorSpace::kSRGBLegacy:
-    case Color::ColorSpace::kSRGB:
-    case Color::ColorSpace::kSRGBLinear:
-    case Color::ColorSpace::kDisplayP3:
-    case Color::ColorSpace::kDisplayP3Linear:
-    case Color::ColorSpace::kA98RGB:
-    case Color::ColorSpace::kProPhotoRGB:
-    case Color::ColorSpace::kRec2020:
-    case Color::ColorSpace::kRec2100Linear:
-      return {CssValueId::kR, CssValueId::kG, CssValueId::kB};
-    case Color::ColorSpace::kXYZD50:
-    case Color::ColorSpace::kXYZD65:
-      return {CssValueId::kX, CssValueId::kY, CssValueId::kZ};
-    case Color::ColorSpace::kLab:
-    case Color::ColorSpace::kOklab:
-      return {CssValueId::kL, CssValueId::kA, CssValueId::kB};
-    case Color::ColorSpace::kLch:
-    case Color::ColorSpace::kOklch:
-      return {CssValueId::kL, CssValueId::kC, CssValueId::kH};
-    case Color::ColorSpace::kHSL:
-      return {CssValueId::kH, CssValueId::kS, CssValueId::kL};
-    case Color::ColorSpace::kHWB:
-      return {CssValueId::kH, CssValueId::kW, CssValueId::kB};
-    case Color::ColorSpace::kNone:
-      NOTREACHED();
-  }
-}
 
 // https://www.w3.org/TR/css-color-4/#typedef-color-function
 bool IsValidColorFunction(CssValueId id) {
@@ -352,7 +280,8 @@ bool ColorFunctionParser::ConsumeColorSpaceAndOriginColor(
 
   if (IsRelativeColor()) {
     // The valid channel names, which the parser of the rest needs.
-    for (const CssValueId name : ChannelNames(color_space_)) {
+    for (const CssValueId name :
+         ColorFunctionParser::ChannelNames(color_space_)) {
       channel_names_.emplace(name, std::nullopt);
     }
     channel_names_.emplace(CssValueId::kAlpha, std::nullopt);
@@ -415,6 +344,80 @@ bool ColorFunctionParser::ConsumeAlpha(CssTokenStream& stream) {
   }
   alpha_ = std::move(alpha);
   return true;
+}
+
+// static
+std::array<double, 3> ColorFunctionParser::ChannelPercentages(
+    Color::ColorSpace color_space) {
+  switch (color_space) {
+    // rgb(); percentage mapping: r,g,b=255
+    case Color::ColorSpace::kSRGBLegacy:
+      return {255, 255, 255};
+    // color(... <predefined-rgb-params> ...); percentage mapping: r,g,b=1
+    case Color::ColorSpace::kSRGB:
+    case Color::ColorSpace::kSRGBLinear:
+    case Color::ColorSpace::kDisplayP3:
+    case Color::ColorSpace::kDisplayP3Linear:
+    case Color::ColorSpace::kA98RGB:
+    case Color::ColorSpace::kProPhotoRGB:
+    case Color::ColorSpace::kRec2020:
+    case Color::ColorSpace::kRec2100Linear:
+    // color(... <xyz-params> ...); percentage mapping: x,y,z=1
+    case Color::ColorSpace::kXYZD50:
+    case Color::ColorSpace::kXYZD65:
+      return {1, 1, 1};
+    // lab(); percentage mapping: l=100 a,b=125
+    case Color::ColorSpace::kLab:
+      return {100, 125, 125};
+    // oklab(); percentage mapping: l=1 a,b=0.4
+    case Color::ColorSpace::kOklab:
+      return {1, 0.4, 0.4};
+    // lch(); percentage mapping: l=100 c=150 h=n/a
+    case Color::ColorSpace::kLch:
+      return {100, 150, kPercentNotApplicable};
+    // oklch(); percentage mapping: l=1 c=0.4 h=n/a
+    case Color::ColorSpace::kOklch:
+      return {1, 0.4, kPercentNotApplicable};
+    // hsl(); percentage mapping: h=n/a s,l=100
+    case Color::ColorSpace::kHSL:
+    // hwb(); percentage mapping: h=n/a w,b=100
+    case Color::ColorSpace::kHWB:
+      return {kPercentNotApplicable, 100, 100};
+    case Color::ColorSpace::kNone:
+      NOTREACHED();
+  }
+}
+
+// static
+std::array<CssValueId, 3> ColorFunctionParser::ChannelNames(
+    Color::ColorSpace color_space) {
+  switch (color_space) {
+    case Color::ColorSpace::kSRGBLegacy:
+    case Color::ColorSpace::kSRGB:
+    case Color::ColorSpace::kSRGBLinear:
+    case Color::ColorSpace::kDisplayP3:
+    case Color::ColorSpace::kDisplayP3Linear:
+    case Color::ColorSpace::kA98RGB:
+    case Color::ColorSpace::kProPhotoRGB:
+    case Color::ColorSpace::kRec2020:
+    case Color::ColorSpace::kRec2100Linear:
+      return {CssValueId::kR, CssValueId::kG, CssValueId::kB};
+    case Color::ColorSpace::kXYZD50:
+    case Color::ColorSpace::kXYZD65:
+      return {CssValueId::kX, CssValueId::kY, CssValueId::kZ};
+    case Color::ColorSpace::kLab:
+    case Color::ColorSpace::kOklab:
+      return {CssValueId::kL, CssValueId::kA, CssValueId::kB};
+    case Color::ColorSpace::kLch:
+    case Color::ColorSpace::kOklch:
+      return {CssValueId::kL, CssValueId::kC, CssValueId::kH};
+    case Color::ColorSpace::kHSL:
+      return {CssValueId::kH, CssValueId::kS, CssValueId::kL};
+    case Color::ColorSpace::kHWB:
+      return {CssValueId::kH, CssValueId::kW, CssValueId::kB};
+    case Color::ColorSpace::kNone:
+      NOTREACHED();
+  }
 }
 
 void ColorFunctionParser::MakePerColorSpaceAdjustments(
@@ -513,7 +516,8 @@ bool ColorFunctionParser::AllChannelsAreResolvable() const {
 }
 
 Color ColorFunctionParser::ResolveColor(bool is_legacy_syntax) const {
-  const std::array<double, 3> percentages = ChannelPercentages(color_space_);
+  const std::array<double, 3> percentages =
+      ColorFunctionParser::ChannelPercentages(color_space_);
   std::array<std::optional<double>, 3> channels;
   for (int i = 0; i < 3; i++) {
     if (channels_[i].type != ChannelType::kNone) {

@@ -76,6 +76,10 @@ action_with_pydeps("style_tables") {
   # With a listing of what the generator read, which the release routine
   # compares between two Engine Releases.
   outputs = [
+    "$target_gen_dir/computed_style_base.cc",
+    "$target_gen_dir/computed_style_base.h",
+    "$target_gen_dir/computed_style_base_constants.h",
+    "$target_gen_dir/computed_style_builder_base.h",
     "$target_gen_dir/css_properties_listing.txt",
     "$target_gen_dir/css_property_id.h",
     "$target_gen_dir/css_property_parsers.h",
@@ -152,7 +156,12 @@ copy("ua_style_sheet_images") {
 }
 
 source_set("parser") {
-  sources = filter_exclude(get_target_outputs(":style_tables"), [ "*.txt" ])
+  # //mitto/style has ComputedStyle's storage.
+  sources = filter_exclude(get_target_outputs(":style_tables"),
+                           [
+                             "*.txt",
+                             "*/computed_style_*",
+                           ])
   sources += [
     "allowed_rules.h",
     "color.cc",
@@ -189,6 +198,13 @@ source_set("parser") {
     "css_font_face_src_value.h",
     "css_font_family_value.cc",
     "css_font_family_value.h",
+    "css_font_parsing.cc",
+    "css_font_parsing.h",
+    "css_font_properties.cc",
+    "css_font_values.cc",
+    "css_font_values.h",
+    "css_font_variant_parsing.cc",
+    "css_font_variant_parsing.h",
     "css_function_value.cc",
     "css_function_value.h",
     "css_identifier_value.cc",
@@ -253,6 +269,11 @@ source_set("parser") {
     "css_supports_parser.h",
     "css_syntax_definition.cc",
     "css_syntax_definition.h",
+    "css_text_parsing.cc",
+    "css_text_parsing.h",
+    "css_text_properties.cc",
+    "css_text_values.cc",
+    "css_text_values.h",
     "css_token.cc",
     "css_token.h",
     "css_token_stream.cc",
@@ -270,6 +291,7 @@ source_set("parser") {
     "css_url_data.h",
     "css_value.cc",
     "css_value.h",
+    "css_value_clamping.h",
     "css_value_list.cc",
     "css_value_list.h",
     "css_value_pair.cc",
@@ -280,6 +302,8 @@ source_set("parser") {
     "css_variable_parser.h",
     "css_wide_keyword_value.cc",
     "css_wide_keyword_value.h",
+    "cssom_parser.cc",
+    "cssom_parser.h",
     "media_query.cc",
     "media_query.h",
     "media_query_evaluator.cc",
@@ -292,12 +316,20 @@ source_set("parser") {
     "sizes_attribute_parser.h",
     "style_color.cc",
     "style_color.h",
+    "style_property_serializer.cc",
+    "style_property_serializer.h",
     "style_property_shorthand.cc",
     "style_property_shorthand.h",
     "style_rule.cc",
     "style_rule.h",
+    "style_rule_changes.cc",
+    "style_rule_changes.h",
+    "style_sheet_changes.cc",
+    "style_sheet_changes.h",
     "style_sheet_rules.cc",
     "style_sheet_rules.h",
+    "white_space.cc",
+    "white_space.h",
   ]
   public_deps = [
     ":style_tables",
@@ -329,8 +361,10 @@ executable("media_query_test") {
 executable("css_parser_test") {
   sources = [
     "//mitto/test/css/allowed_rules_test.cc",
+    "//mitto/test/css/color_test.cc",
     "//mitto/test/css/css_box_properties_test.cc",
     "//mitto/test/css/css_color_parsing_test.cc",
+    "//mitto/test/css/css_font_properties_test.cc",
     "//mitto/test/css/css_math_expression_test.cc",
     "//mitto/test/css/css_parser_fast_paths_test.cc",
     "//mitto/test/css/css_parser_impl_test.cc",
@@ -341,11 +375,18 @@ executable("css_parser_test") {
     "//mitto/test/css/css_syntax_string_parser_test.cc",
     "//mitto/test/css/css_test_helpers.cc",
     "//mitto/test/css/css_test_helpers.h",
+    "//mitto/test/css/css_text_properties_test.cc",
     "//mitto/test/css/css_token_stream_test.cc",
     "//mitto/test/css/css_tokenizer_test.cc",
     "//mitto/test/css/css_values_test.cc",
     "//mitto/test/css/css_variable_parser_test.cc",
+    "//mitto/test/css/cssom_parser_test.cc",
+    "//mitto/test/css/declaration_expectations.cc",
+    "//mitto/test/css/declaration_expectations.h",
     "//mitto/test/css/media_query_values_test.cc",
+    "//mitto/test/css/style_property_serializer_test.cc",
+    "//mitto/test/css/style_rule_changes_test.cc",
+    "//mitto/test/css/style_sheet_changes_test.cc",
     "//mitto/test/css/style_sheet_rules_test.cc",
     "//mitto/test/css/style_sheet_text.cc",
     "//mitto/test/css/style_sheet_text.h",
