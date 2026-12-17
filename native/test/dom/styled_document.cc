@@ -23,6 +23,9 @@ StyledDocument::StyledDocument(std::u16string_view markup,
   start.contrast_theme = options.contrast_theme;
   MediaValues media;
   media.media_type = "screen";
+  media.viewport_width = start.viewport_width;
+  media.viewport_height = start.viewport_height;
+  media.device_pixel_ratio = static_cast<float>(options.scale);
   media.preferred_color_scheme =
       options.prefers_dark ? MediaColorScheme::kDark : MediaColorScheme::kLight;
   document_->EnsureStyleEngine(start, media);

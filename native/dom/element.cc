@@ -2574,6 +2574,10 @@ const ComputedStyle* Element::GetComputedStyleOrEnsured() const {
 
 const ComputedStyle* Element::EnsureComputedStyle() {
   Document& document = GetDocument();
+  if (!document.IsCurrentDocumentOfItsWindow()) {
+    // Such as that of a frame that was removed, whose styles nothing renews.
+    return nullptr;
+  }
   document.UpdateStyleAndLayoutTreeForElement(*this);
   return GetComputedStyleOrEnsured();
 }
