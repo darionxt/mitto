@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "base/numerics/safe_conversions.h"
+#include "mitto/fonts/copied_face.h"
 #include "mitto/fonts/layout_tables.h"
 
 namespace mitto::fonts {
@@ -45,8 +46,13 @@ hb_blob_t* GetTable(hb_face_t*, hb_tag_t tag, void* user_data) {
 
 }  // namespace
 
-FontFace::FontFace(const FontTable& table, uint32_t face)
-    : table_(table), index_(face), numbers_(table.Face(face)) {}
+FontFace::FontFace(const FontTable& table,
+                   uint32_t face,
+                   scoped_refptr<FontCopies> copies)
+    : table_(table),
+      index_(face),
+      numbers_(table.Face(face)),
+      copies_(std::move(copies)) {}
 
 FontFace::~FontFace() = default;
 
@@ -65,6 +71,21 @@ std::optional<Glyph> FontFace::GlyphForCharacter(uint32_t character) const {
     return GlyphForCharacter(symbol);
   }
   return std::nullopt;
+}
+
+void FontFace::ForEachCharacter(
+    base::FunctionRef<void(uint32_t, Glyph)> function) const {
+  for (uint32_t i = 0; i < numbers_.advances.length; ++i) {
+    const auto segment = table_->At<AdvanceSegment>(numbers_.advances, i);
+    // The last one may be of the glyphs that only a substitution draws.
+    if (!IsOfCharacter(static_cast<Glyph>(segment.first_glyph))) {
+      return;
+    }
+    for (uint32_t j = 0; j < (segment.length & ~kEvenSegment); ++j) {
+      function(segment.first_character + j,
+               static_cast<Glyph>(segment.first_glyph + j));
+    }
+  }
 }
 
 int32_t FontFace::GetAdvance(Glyph glyph) const {
@@ -111,6 +132,16 @@ hb_face_t* FontFace::GetHarfBuzzFace() const {
     hb_face_set_glyph_count(harfbuzz_face_.get(), numbers_.glyphs);
   }
   return harfbuzz_face_.get();
+}
+
+const CopiedFace* FontFace::GetCopy() const {
+  if (!copy_) {
+    const std::optional<FaceFile> file =
+        copies_ ? table_->FileOf(index_) : std::nullopt;
+    const FontTables* const tables = file ? copies_->GetTables(*file) : nullptr;
+    copy_ = tables ? CopiedFace::Create(*this, *tables) : nullptr;
+  }
+  return copy_->get();
 }
 
 }  // namespace mitto::fonts

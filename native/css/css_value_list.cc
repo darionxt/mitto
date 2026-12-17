@@ -79,6 +79,12 @@ std::u16string CssValueList::CssText() const {
   return text;
 }
 
+bool CssValueList::IsComputationallyIndependent() const {
+  return std::ranges::all_of(values_, [](const auto& value) {
+    return value->IsComputationallyIndependent();
+  });
+}
+
 bool CssValueList::EqualsSameType(const CssValue& other) const {
   const auto& list = To<CssValueList>(other);
   return separator_ == list.separator_ &&

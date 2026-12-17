@@ -1,0 +1,29 @@
+{
+ "coordinates": {"wght": 700.0},
+ "metrics": {
+  "units_per_em": 1000,
+  "box": [0, 0, 0, 0],
+  "mac_style": 0,
+  "hhea": [800, -200, 0],
+  "os2": {
+   "version": 3,
+   "weight": 700,
+   "width": 5,
+   "selection": 0,
+   "typo": [800, -200, 0],
+   "win": [800, 200],
+   "x_height": 500,
+   "cap_height": 700,
+   "average_width": 575,
+   "strikeout": [0, 0]
+  },
+  "post": {"underline": [0, 0], "fixed_pitch": false}
+ },
+ "advances": [[32, [350]], [65, [700]], [86, [710]], [97, [600, 610, 540, 620, 550]], [769, [300]], [1872, [800]], [8745, [900]]],
+ "missing": 600,
+ "marks": [769],
+ "kerning": {
+  "scripts": {"DFLT": [0], "arab": [0], "latn": [0]},
+  "lookups": {"0": {"flag": 0, "first": [[65]], "second": [[86]], "values": [[-120]]}}
+ }
+}

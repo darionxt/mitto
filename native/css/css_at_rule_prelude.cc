@@ -8,13 +8,19 @@
 
 #include "mitto/css/css_at_rule_prelude.h"
 
+#include <optional>
+
+#include "base/memory/scoped_refptr.h"
 #include "base/notreached.h"
 #include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/css/css_parser_local_context.h"
 #include "mitto/css/css_parser_mode.h"
 #include "mitto/css/css_parsing_utils.h"
 #include "mitto/css/css_syntax_definition.h"
 #include "mitto/css/css_token.h"
+#include "mitto/css/css_value.h"
 #include "mitto/css/css_value_id.h"
+#include "mitto/css/css_variable_data.h"
 #include "mitto/css/css_variable_parser.h"
 
 namespace mitto {
@@ -160,17 +166,20 @@ bool ConsumeScopeBoundary(CssTokenStream& stream,
 }
 
 // https://drafts.csswg.org/css-mixins-1/#typedef-css-type
-bool ConsumeFunctionType(CssTokenStream& stream,
-                         const bindings::RuntimeFeatureSet& features) {
+std::optional<CssSyntaxDefinition> ConsumeFunctionType(
+    CssTokenStream& stream,
+    const bindings::RuntimeFeatureSet& features) {
   if (stream.Peek().FunctionId() == CssValueId::kType) {
     CssTokenStream::RestoringBlockGuard guard(stream);
     stream.ConsumeWhitespace();
-    if (CssSyntaxDefinition::Consume(stream, features) && guard.Release()) {
+    std::optional<CssSyntaxDefinition> type =
+        CssSyntaxDefinition::Consume(stream, features);
+    if (type && guard.Release()) {
       stream.ConsumeWhitespace();
-      return true;
+      return type;
     }
   }
-  return CssSyntaxDefinition::ConsumeComponent(stream, features).has_value();
+  return CssSyntaxDefinition::ConsumeComponent(stream, features);
 }
 
 bool ConsumeFunctionParameters(CssTokenStream& stream,
@@ -184,13 +193,22 @@ bool ConsumeFunctionParameters(CssTokenStream& stream,
       return false;
     }
     stream.ConsumeIncludingWhitespace();
-    ConsumeFunctionType(stream, context.features());
+    const std::optional<CssSyntaxDefinition> type =
+        ConsumeFunctionType(stream, context.features());
     if (stream.Peek().type == CssTokenType::kColon) {
       stream.ConsumeIncludingWhitespace();
       // As in Blink, one that does not parse is as if there were none.
       bool important_ignored = false;
-      CssVariableParser::ConsumeUnparsedDeclaration(
-          stream, {.comma_ends_declaration = true}, important_ignored, context);
+      const scoped_refptr<const CssVariableData> default_value =
+          CssVariableParser::ConsumeUnparsedDeclaration(
+              stream, {.comma_ends_declaration = true}, important_ignored,
+              context);
+      CssParserLocalContext local_context =
+          CssParserLocalContext::WithoutProperty();
+      if (type && default_value && !default_value->NeedsVariableResolution() &&
+          !type->Parse(default_value->OriginalText(), context, local_context)) {
+        return false;
+      }
     }
   } while (ConsumeCommaIncludingWhitespace(stream));
   return stream.Peek().type == CssTokenType::kRightParenthesis;
@@ -208,8 +226,9 @@ bool ConsumeFunctionSignature(CssTokenStream& stream,
     has_parameters = ConsumeFunctionParameters(stream, context);
   }
   stream.ConsumeWhitespace();
-  return has_parameters && (!ConsumeIfIdent(stream, "returns") ||
-                            ConsumeFunctionType(stream, context.features()));
+  return has_parameters &&
+         (!ConsumeIfIdent(stream, "returns") ||
+          ConsumeFunctionType(stream, context.features()).has_value());
 }
 
 }  // namespace

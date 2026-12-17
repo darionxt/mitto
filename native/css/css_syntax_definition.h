@@ -8,7 +8,7 @@
 // What values a registered custom property, a function's parameter or an
 // attr() takes: https://drafts.csswg.org/css-values-5/#css-syntax
 //
-// Known Gap: it does not parse a value by the syntax it holds.
+// Known Gap: <image>, <transform-function> and <transform-list> take any value.
 //
 // Upstream: third_party/blink/renderer/core/css/css_syntax_definition.h
 // Upstream: third_party/blink/renderer/core/css/css_syntax_definition.cc
@@ -25,8 +25,12 @@
 #include <string_view>
 #include <vector>
 
+#include "base/memory/scoped_refptr.h"
 #include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/css/css_parser_context.h"
+#include "mitto/css/css_parser_local_context.h"
 #include "mitto/css/css_token_stream.h"
+#include "mitto/css/css_value.h"
 
 namespace mitto {
 
@@ -98,6 +102,14 @@ class CssSyntaxDefinition {
   const std::vector<CssSyntaxComponent>& Components() const {
     return components_;
   }
+
+  // The value that all of `text` is by the first component that it fits, or
+  // null. As the Runtime does not parse images and transforms yet, any value
+  // without a CSS-wide keyword fits those, as it does "*".
+  scoped_refptr<const CssValue> Parse(
+      std::u16string_view text,
+      const CssParserContext& context,
+      CssParserLocalContext& local_context) const;
 
   std::u16string ToString() const;
 

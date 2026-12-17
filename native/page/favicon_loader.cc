@@ -90,6 +90,7 @@
 #include "base/no_destructor.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/string_util.h"
+#include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/dom/content_security_policy.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/event_loop.h"
@@ -417,7 +418,9 @@ class FaviconClient final : public FetchClient {
     }
     // ImageDownloader decodes what came, whatever its status.
     const std::string& url = candidates_[index_].spec();
-    if (!net_error && ReadImageHeader(body_, mime_type_)) {
+    // Nothing reads an icon's size here, so the features do not matter.
+    if (!net_error && ReadImageHeader(body_, mime_type_,
+                                      bindings::RuntimeFeatureSet::Stable())) {
       Fetched().images.insert(url);
       return;
     }

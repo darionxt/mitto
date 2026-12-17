@@ -54,6 +54,7 @@
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/string_util.h"
 #include "mitto/bindings/exception_state.h"
+#include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/v8_svg_animated_length_list.h"
 #include "mitto/bindings/v8_svg_animated_number_list.h"
 #include "mitto/bindings/v8_svg_length_list.h"
@@ -64,6 +65,7 @@
 #include "mitto/dom/svg_geometry.h"
 #include "mitto/dom/svg_transforms.h"
 #include "v8/include/cppgc/visitor.h"
+#include "v8/include/v8-isolate.h"
 
 namespace mitto {
 
@@ -506,8 +508,9 @@ std::optional<std::vector<SVGLengthValue>> SVGAnimatedLengthList::ParseValues(
     if (end == position) {
       break;
     }
-    std::optional<SVGLengthValue> value =
-        SVGLengthValue::Parse(text.substr(position, end - position));
+    std::optional<SVGLengthValue> value = SVGLengthValue::Parse(
+        text.substr(position, end - position),
+        bindings::PerIsolateData::From(v8::Isolate::GetCurrent())->features());
     if (!value) {
       return std::nullopt;
     }

@@ -58,14 +58,21 @@
 #include <utility>
 #include <vector>
 
+#include "base/memory/ref_counted.h"
 #include "base/notreached.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_state.h"
+#include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/v8_svg_animated_length.h"
 #include "mitto/bindings/v8_svg_length.h"
+#include "mitto/css/css_parser_context.h"
+#include "mitto/css/css_parser_local_context.h"
+#include "mitto/css/css_parser_mode.h"
+#include "mitto/css/css_property.h"
+#include "mitto/css/css_property_id.h"
 #include "mitto/css/css_serialization.h"
 #include "mitto/css/css_token_stream.h"
 #include "mitto/css/css_tokenizer.h"
@@ -77,6 +84,7 @@
 #include "mitto/dom/svg_elements.h"
 #include "mitto/dom/window.h"
 #include "v8/include/cppgc/visitor.h"
+#include "v8/include/v8-isolate.h"
 
 namespace mitto {
 
@@ -171,6 +179,23 @@ CssLengthResolver ResolverFor(const SVGElement* element) {
   resolver.em = resolver.rem = resolver.ex = resolver.rex = 0;
   resolver.ch = resolver.rch = resolver.ic = resolver.ric = 0;
   return resolver;
+}
+
+// What sibling-index() and sibling-count() are for `element`, as Blink's
+// NthIndexCache counts them.
+void CountSiblings(const SVGElement& element, CssLengthResolver& resolver) {
+  int index = 1;
+  for (const Element* sibling = element.PreviousElementSibling(); sibling;
+       sibling = sibling->PreviousElementSibling()) {
+    ++index;
+  }
+  int count = index;
+  for (const Element* sibling = element.NextElementSibling(); sibling;
+       sibling = sibling->NextElementSibling()) {
+    ++count;
+  }
+  resolver.sibling_index = index;
+  resolver.sibling_count = count;
 }
 
 float ResolveToUserUnits(const SVGLengthValue& value,
@@ -287,7 +312,11 @@ float ResolveToUserUnits(const SVGLengthValue& value,
   if (!context) {
     return 0;
   }
-  return ClampToCssLengthRange(value.ComputeMath(ResolverFor(context)));
+  CssLengthResolver resolver = ResolverFor(context);
+  if (value.HasSiblingFunctions()) {
+    CountSiblings(*context, resolver);
+  }
+  return ClampToCssLengthRange(value.ComputeMath(resolver));
 }
 
 // Blink's EnsureResolvable(): a relative length needs an element in a
@@ -591,15 +620,24 @@ SVGLengthValue SVGLengthValue::UnknownNumber(double value) {
 }
 
 // static
-std::optional<SVGLengthValue> SVGLengthValue::Parse(std::u16string_view text) {
+std::optional<SVGLengthValue> SVGLengthValue::Parse(
+    std::u16string_view text,
+    const bindings::RuntimeFeatureSet& features) {
   {
     CssTokenStream stream(text);
     stream.ConsumeWhitespace();
     const CssToken& token = stream.Peek();
     std::optional<SVGLengthValue> length;
     if (token.type == CssTokenType::kFunction) {
-      std::optional<CssMathFunction> math =
-          CssMathFunction::Consume(stream, CssValueRange::kAll);
+      CssParserContext::Options options;
+      options.features = features;
+      options.mode = CssParserMode::kSvgAttributeMode;
+      // random() takes its key from the property.
+      CssParserLocalContext local_context(CssPropertyName(CssPropertyId::kX),
+                                          CssPropertyId::kInvalid);
+      std::optional<CssMathFunction> math = CssMathFunction::Consume(
+          stream, *base::MakeRefCounted<CssParserContext>(std::move(options)),
+          local_context, CssValueRange::kAll);
       if (math && (math->Category() == CssCalcCategory::kLength ||
                    math->Category() == CssCalcCategory::kNumber)) {
         length = SVGLengthValue(Kind::kMath);
@@ -662,6 +700,10 @@ std::u16string SVGLengthValue::CssText() const {
 
 double SVGLengthValue::ComputeMath(const CssLengthResolver& resolver) const {
   return math_ ? math_->ComputeValueInCanonicalUnit(resolver) : 0;
+}
+
+bool SVGLengthValue::HasSiblingFunctions() const {
+  return math_ && math_->HasSiblingFunctions();
 }
 
 // static
@@ -823,7 +865,9 @@ void SVGLength::SetValueAsString(const std::u16string& value,
   if (ThrowIfImmutable(exception_state)) {
     return;
   }
-  const std::optional<SVGLengthValue> parsed = SVGLengthValue::Parse(value);
+  const std::optional<SVGLengthValue> parsed = SVGLengthValue::Parse(
+      value,
+      bindings::PerIsolateData::From(v8::Isolate::GetCurrent())->features());
   if (!parsed) {
     exception_state.ThrowDOMException(
         "SyntaxError",
@@ -943,7 +987,9 @@ void SVGAnimatedLength::Parse(const std::u16string* value) {
     return;
   }
   if (value) {
-    if (std::optional<SVGLengthValue> parsed = SVGLengthValue::Parse(*value)) {
+    if (std::optional<SVGLengthValue> parsed = SVGLengthValue::Parse(
+            *value, bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
+                        ->features())) {
       value_ = *parsed;
       return;
     }

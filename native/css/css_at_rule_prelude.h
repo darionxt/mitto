@@ -10,8 +10,8 @@
 // whether one parses. A rule whose prelude does not is dropped, and then the
 // @import rules after it still count.
 //
-// Known Gap: whether the default value of a parameter of @function fits the
-// parameter's type.
+// Known Gap: style() of @container with more in it than one query, which Blink
+// refuses, passes.
 //
 // Upstream: third_party/blink/renderer/core/css/parser/css_parser_impl.cc
 // Upstream: third_party/blink/renderer/core/css/parser/conditional_parser.cc

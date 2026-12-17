@@ -157,7 +157,7 @@ It prints each case that fails, with what it expected and what it got, and fails
 
 ### The CSS parser's tests
 
-`css_parser_test` holds the tests that Blink has of the files that `native/css` ports, as the Engine Release has them, as far as the Runtime has what they test: the tokenizer and its token stream, CSS values and their serialization, sets of declarations, custom properties, `@supports` conditions, the declarations of a style attribute, rules, selectors and the syntax strings of `@property`. `style_sheet_rules_test.cc` beside them has sheets with the rules that Chrome 157's CSSOM gave for each, as [`style_sheet_text.h`](../native/test/css/style_sheet_text.h) writes them. They are in [`native/test/css`](../native/test/css), a file for each of Blink's, on a small stand-in for GoogleTest in [`native/test/unit_test.h`](../native/test/unit_test.h), so that only the fuzz build reads `//testing`. A test that uses a property whose parser is a Known Gap ([runtime.md](runtime.md#css-values-and-declarations)) is there with another property, or not at all until the gap closes, and says so. It needs no files:
+`css_parser_test` holds the tests that Blink has of the files that `native/css` ports, as the Engine Release has them, as far as the Runtime has what they test: the tokenizer and its token stream, math functions, colors, CSS values and their serialization, sets of declarations, custom properties, `@supports` conditions, the declarations of a style attribute, rules, selectors and the syntax strings of `@property`. `style_sheet_rules_test.cc` beside them has sheets with the rules that Chrome 157's CSSOM gave for each, as [`style_sheet_text.h`](../native/test/css/style_sheet_text.h) writes them. They are in [`native/test/css`](../native/test/css), a file for each of Blink's, on a small stand-in for GoogleTest in [`native/test/unit_test.h`](../native/test/unit_test.h), so that only the fuzz build reads `//testing`. A test that uses a property whose parser is a Known Gap ([runtime.md](runtime.md#css-values-and-declarations)) is there with another property, or not at all until the gap closes, and says so. It needs no files:
 
 ```bash
 out/mitto/css_parser_test
@@ -260,6 +260,18 @@ It prints how many cases of each kind come out as Chrome's, and the first that d
 
 ```bash
 uv run python -m tools.fonts expect OUT /absolute/path/to/cases.json --chromium "$MITTO_WORKSPACE/chromium-<tag>/src" --scales 1,1.25,1.5,2
+```
+
+`--fonts=FOLDER` shapes the text by the font files of a folder, as for a caller who has [copies of Windows' own](runtime.md#fonts-and-text), such as a Windows machine's `C:\Windows\Fonts`. Then the program fails if more cases differ than are known to without the files, if one does that is exact without them, or if the folder has none of the files:
+
+```bash
+out/runtime/fonts_test --fonts=/absolute/path/to/fonts mitto/test/fonts/windows_11.json
+```
+
+Windows' fonts can't be in the repository, so each run also shapes text by a small font of our own, [`native/test/sample_font/sample.ttc`](../native/test/sample_font), which the program holds with its numbers: letters that change with their neighbours, joined forms that Unicode has no characters for, a letter that English has its own glyph for, a glyph for a variation sequence, and a weight axis. It checks the widths with the file, without it and with another file of the same size, and reads the file cut short and with changed bytes. [`tools/fonts/sample.py`](../tools/fonts/sample.py) makes the font and takes its numbers from it, and `tests/fonts/test_sample.py` checks that both are what it writes, where fontTools is installed:
+
+```bash
+uv run --group fonts python -m tools.fonts sample native/test/sample_font
 ```
 
 CI runs it where it runs the tree builder's tests.
@@ -465,7 +477,7 @@ SQLite, in which the native core keeps the storage of pages, adds 53 files on ev
 
 Blink's XML libraries, which the Page needs to read XML as Chrome does, add 188 files, 181 to 183 of them on each Host, 4.3 MiB unpacked, which make the archive 0.6 MiB larger than the 36.0 MiB of the export before it: libxml2, 105 files, of which its parser, `parser.c`, is 0.4 MB; libxslt, 53; and the Rust `xml` crate, 28, with Chromium's two build files for it. The patch `libxml-libxslt-visible-to-mitto.patch` lets `//mitto` depend on libxml and libxslt, whose build files let only Blink's targets see them.
 
-What the Page's style, layout and fonts read adds 1,413 files on top, 17.3 MiB unpacked, which make the archive 2.1 MiB larger than the 36.6 MiB of the export before it: HarfBuzz, 362 files and 5.3 MiB, and the Rust crates of its other shapers, 661 and 9.2 MiB; Skia's paths with Chromium's configuration of Skia, 142; `ui/gfx/geometry`, 89; OTS, 82; Blink's CSS data with the scripts that read it and Chrome's user agent style sheets, 52; woff2, 19; and the emoji segmenter, 5. The Page program links none of these libraries yet: the group `//mitto/libraries` builds them, so that the work of [M9](roadmap.md#m9-style-geometry-and-input) can use each without another export. This is M9's one export. What M9 finds missing from it waits for the export of the next Engine Release, or is ported into `native/`.
+What the Page's style, layout and fonts read adds 1,413 files on top, 17.3 MiB unpacked, which make the archive 2.1 MiB larger than the 36.6 MiB of the export before it: HarfBuzz, 362 files and 5.3 MiB, and the Rust crates of its other shapers, 661 and 9.2 MiB; Skia's paths with Chromium's configuration of Skia, 142; `ui/gfx/geometry`, 89; OTS, 82; Blink's CSS data with the scripts that read it and Chrome's user agent style sheets, 52; woff2, 19; and the emoji segmenter, 5. The Page program links none of them yet but `ui/gfx/geometry`, whose sines and cosines `native/css` takes for `calc()`: the group `//mitto/libraries` builds the others, so that the work of [M9](roadmap.md#m9-style-geometry-and-input) can use each without another export. This is M9's one export. What M9 finds missing from it waits for the export of the next Engine Release, or is ported into `native/`.
 
 | Toolchain package | Comes from | Linux x86_64: download | unpacked | macOS arm64: download | unpacked | Windows x64: download | unpacked |
 | --- | --- | --- | --- | --- | --- | --- | --- |
