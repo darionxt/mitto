@@ -107,6 +107,15 @@ def test_a_child_takes_the_inherited_groups_of_its_parent_and_the_others_of_the_
     ) in source
 
 
+def test_a_child_starts_anew_with_a_field_that_a_new_style_resets() -> None:
+    _, _, source, _ = _files(
+        [field("child-inherits", "bool", "false", size=1, mutable=True, reset_on_new_style=True), field("display")]
+    )
+
+    constructor = source.partition("const ComputedStyleBase& parent) ")[2]
+    assert "child_inherits_(static_cast<unsigned>(false)), display_(initial.display_) {}" in constructor
+
+
 def test_a_setter_copies_the_groups_that_others_hold_and_only_for_another_value() -> None:
     _, _, _, builder = _files(
         [field("display")], [group("box", [field("order")], [group("rare", [field("gap", "Length", "Length()")])])]

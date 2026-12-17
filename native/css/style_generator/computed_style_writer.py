@@ -30,6 +30,8 @@ sets them, as Blink lays the fields out in groups that styles share until one of
 # Upstream: third_party/blink/renderer/build/scripts/core/style/templates/computed_style_base.h.tmpl
 # Upstream: third_party/blink/renderer/build/scripts/core/style/templates/computed_style_base.cc.tmpl
 # Upstream: third_party/blink/renderer/build/scripts/core/style/templates/computed_style_initial_values.h.tmpl
+# Upstream: third_party/blink/renderer/build/scripts/templates/fields/field.tmpl
+# Upstream: third_party/blink/renderer/build/scripts/templates/fields/group.tmpl
 # Upstream: third_party/blink/renderer/core/layout/layout_theme.h
 
 import dataclasses
@@ -395,7 +397,6 @@ def _field(field: Any, path: str, enums: Collection[str]) -> _Field | None:
             f"field {field.property_name}: the generator handles a mutable field only outside of a group"
         )
     if field.reset_on_new_style and field.is_inherited:
-        # A new style takes each other field from the initial style, which has its initial value.
         raise UnhandledError(f"field {field.property_name}: a new style resets it and inherits it")
     type_, is_shared = found
     return _Field(field, type_, _default(field), f"{path}{field.name}", is_shared)
@@ -639,6 +640,15 @@ def _base_header(root: _Group) -> str:
     )
 
 
+def _source_of_new_style(field: _Field) -> str:
+    """Where a style with a parent takes a field from that it holds itself."""
+    if field.blink.reset_on_new_style:
+        # The children of the initial style can have raised a mutable flag of it. A field of a group has its initial
+        # value there, as none of those is mutable.
+        return field.stored(field.default)
+    return f"{'parent' if field.blink.is_inherited else 'initial'}.{field.blink.name}"
+
+
 def _base_source(root: _Group) -> str:
     body: Lines = []
     for group in root.all_subgroups():
@@ -652,10 +662,7 @@ def _base_source(root: _Group) -> str:
             (group.member, f"{'parent' if next(group.all_fields()).blink.is_inherited else 'initial'}.{group.member}")
             for group in root.subgroups
         ),
-        *(
-            (field.blink.name, f"{'parent' if field.blink.is_inherited else 'initial'}.{field.blink.name}")
-            for field in root.fields
-        ),
+        *((field.blink.name, _source_of_new_style(field)) for field in root.fields),
     ]
     body += [
         "ComputedStyleBase::ComputedStyleBase()",

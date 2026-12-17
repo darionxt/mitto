@@ -25,14 +25,6 @@ constexpr int kMaxDepth = 8;
 
 // What is set of a property in one layer. Data and value are set apart.
 struct StyleVariables::Entry {
-  bool operator==(const Entry& other) const {
-    auto equal = [](const auto& a, const auto& b) {
-      return a.has_value() == b.has_value() &&
-             (!a || base::ValuesEquivalent(*a, *b));
-    };
-    return equal(data, other.data) && equal(value, other.value);
-  }
-
   std::optional<scoped_refptr<const CssVariableData>> data;
   std::optional<scoped_refptr<const CssValue>> value;
 };
@@ -65,6 +57,32 @@ class StyleVariables::Layer : public base::RefCounted<Layer> {
       }
     }
     return decltype(get(std::declval<const Entry&>()))();
+  }
+
+  // The topmost layer that is under both, or null.
+  static const Layer* Shared(const Layer* a, const Layer* b) {
+    while (a != b) {
+      if (!b || (a && a->depth_ > b->depth_)) {
+        a = a->below_.get();
+      } else {
+        b = b->below_.get();
+      }
+    }
+    return a;
+  }
+
+  // Whether `is_equal` holds for every name that is set in the layers of `top`
+  // over `end`, each of which may be null.
+  template <typename IsEqual>
+  static bool AllOf(const Layer* top, const Layer* end, IsEqual is_equal) {
+    for (const Layer* layer = top; layer != end; layer = layer->below_.get()) {
+      for (const auto& [name, entry] : layer->entries_) {
+        if (!is_equal(name)) {
+          return false;
+        }
+      }
+    }
+    return true;
   }
 
   Entries AllEntries() const {
@@ -106,11 +124,18 @@ StyleVariables& StyleVariables::operator=(StyleVariables&& other) = default;
 StyleVariables::~StyleVariables() = default;
 
 bool StyleVariables::operator==(const StyleVariables& other) const {
-  if (layer_ == other.layer_) {
-    return true;
-  }
-  return layer_ && other.layer_ &&
-         layer_->AllEntries() == other.layer_->AllEntries();
+  // Only what either set over the layers that both have can differ.
+  const Layer* shared = Layer::Shared(layer_.get(), other.layer_.get());
+  auto is_equal = [&](std::u16string_view name) {
+    auto has_same = [](const auto& a, const auto& b) {
+      return a.has_value() == b.has_value() &&
+             (!a || base::ValuesEquivalent(*a, *b));
+    };
+    return has_same(GetData(name), other.GetData(name)) &&
+           has_same(GetValue(name), other.GetValue(name));
+  };
+  return Layer::AllOf(layer_.get(), shared, is_equal) &&
+         Layer::AllOf(other.layer_.get(), shared, is_equal);
 }
 
 std::optional<const CssVariableData*> StyleVariables::GetData(
