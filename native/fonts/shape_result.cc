@@ -303,6 +303,7 @@ void ShapeResult::Invalidate() {
 
 void ShapeResult::ApplySpacing(const ShapeResultSpacing& spacing) {
   DCHECK(!is_applied_spacing_);
+  DCHECK(!is_applied_expansion_);
   is_applied_spacing_ = true;
   if (!spacing.HasSpacing()) {
     return;
@@ -330,8 +331,8 @@ void ShapeResult::ApplySpacing(const ShapeResultSpacing& spacing) {
 int32_t ShapeResult::ApplyExpansion(text::TextJustify method,
                                     ShapeResultExpansion& expansion,
                                     int32_t text_start_offset) {
-  DCHECK(!is_applied_spacing_);
-  is_applied_spacing_ = true;
+  DCHECK(!is_applied_expansion_);
+  is_applied_expansion_ = true;
   int32_t spacing_after = 0;
   width_ = 0;
   for (ShapedRun& run : runs_) {
@@ -936,6 +937,7 @@ void ShapeResult::CopyRange(uint32_t start_index,
                             ShapeResult& target) const {
   DCHECK(target.direction_ == direction_);
   target.is_applied_spacing_ |= is_applied_spacing_;
+  target.is_applied_expansion_ |= is_applied_expansion_;
   target.Invalidate();
 
   // When |target| is empty, its character indexes are the specified sub range

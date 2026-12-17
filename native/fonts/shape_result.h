@@ -163,10 +163,10 @@ class ShapeResult {
   // is the whole one.
   void ApplySpacing(const ShapeResultSpacing& spacing);
 
-  // Adds what justifies the line that this is a part of, at most once and not
-  // after ApplySpacing(). `text_start_offset` is what a character's index in
-  // the expansion's text has more than here. Returns what went after the last
-  // glyph, in 1/65536 px.
+  // Adds what justifies the line that this is a part of, at most once and after
+  // ApplySpacing(), if at all. `text_start_offset` is what a character's index
+  // in the expansion's text has more than here. Returns what went after the
+  // last glyph, in 1/65536 px.
   int32_t ApplyExpansion(text::TextJustify method,
                          ShapeResultExpansion& expansion,
                          int32_t text_start_offset);
@@ -266,6 +266,7 @@ class ShapeResult {
   uint32_t num_characters_;
   TextDirection direction_;
   bool is_applied_spacing_ = false;
+  bool is_applied_expansion_ = false;
   std::vector<ShapedRun> runs_;
   // Blink sums the runs' widths, and all the advances once it has computed the
   // positions.
