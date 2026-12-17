@@ -261,6 +261,7 @@ bool TakesFrameCacheMode(PageRequestKind kind) {
     case PageRequestKind::kXhr:
     case PageRequestKind::kBeacon:
     case PageRequestKind::kModuleJson:
+    case PageRequestKind::kModuleCss:
     case PageRequestKind::kPrefetch:
     case PageRequestKind::kXslt:
     case PageRequestKind::kPing:
@@ -291,7 +292,8 @@ bool IsRequestKind(uint8_t kind) {
          kind == static_cast<uint8_t>(PageRequestKind::kEmbed) ||
          kind == static_cast<uint8_t>(PageRequestKind::kObjectImage) ||
          kind == static_cast<uint8_t>(PageRequestKind::kEmbedImage) ||
-         kind == static_cast<uint8_t>(PageRequestKind::kTrack);
+         kind == static_cast<uint8_t>(PageRequestKind::kTrack) ||
+         kind == static_cast<uint8_t>(PageRequestKind::kModuleCss);
 }
 
 // What a hyperlink's ping holds, as PingLoader::SendLinkAuditPing() makes it:
@@ -918,6 +920,7 @@ bool CarriesIntegrity(PageRequestKind kind) {
     case PageRequestKind::kFont:
     case PageRequestKind::kModule:
     case PageRequestKind::kModuleJson:
+    case PageRequestKind::kModuleCss:
       return true;
     default:
       return false;
@@ -1112,6 +1115,7 @@ std::optional<std::string> CheckRequestModes(const PageRequest& request) {
     case PageRequestKind::kXhr:
     case PageRequestKind::kModule:
     case PageRequestKind::kModuleJson:
+    case PageRequestKind::kModuleCss:
       if (!is_default_mode && mode != PageRequestMode::kCors) {
         return "a request in a mode that its kind never has";
       }

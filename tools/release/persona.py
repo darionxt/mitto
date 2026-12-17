@@ -186,6 +186,10 @@ _KINDS = {
     "favicon": _KindSource(credentials_mode="include", lines="favicon", hints="client_hints_image"),
     # What a module imports as JSON goes as a module does, with the Accept and Sec-Fetch-Dest of its destination.
     "module_json": _KindSource(credentials_mode="same-origin", lines="module_json", hints="client_hints_script"),
+    # So does what it imports as CSS.
+    "module_css": _KindSource(
+        credentials_mode="same-origin", lines="css_module", hints="client_hints_script", own="css_module"
+    ),
     # What a link prefetches goes in mode no-cors with credentials, as an element's request does.
     "prefetch": _KindSource(credentials_mode="include", lines="prefetch", hints="client_hints_script"),
     # A style sheet of XSLT goes in mode same-origin with credentials. Its imports and includes wait as a synchronous
