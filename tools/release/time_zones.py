@@ -1,3 +1,13 @@
+# © 2016 and later: Unicode, Inc. and others.
+# Copyright (C) 2005-2015, International Business Machines
+# Corporation and others.  All Rights Reserved.
+#
+# License & terms of use: http://www.unicode.org/copyright.html
+#
+# Copyright 2013 the V8 project authors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the file v8/LICENSE of Chromium's source tree.
+
 """Writing the list of time zones that Chrome on Windows can give a page, from ICU's table of Windows' time zones.
 
 Chrome on Windows asks ICU for the time zone, and ICU looks up the zone in Windows' settings, with the region in them, in
