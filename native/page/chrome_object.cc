@@ -1,6 +1,17 @@
 // Copyright 2012 The Chromium Authors
+// Copyright 2014 The Chromium Authors
+// Copyright 2026 The Chromium Authors
+// Copyright 2017 The Chromium Authors
+// Copyright 2016 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
+//
+// Upstream: content/public/renderer/chrome_object_extensions_utils.cc
+// Upstream: chrome/renderer/loadtimes_bindings.cc
+// Upstream: chrome/renderer/extensions/api/app_hooks_delegate.cc
+// Upstream: chrome/common/extensions/api/app.json
+// Upstream: extensions/renderer/bindings/api_binding.cc
+// Upstream: extensions/renderer/bindings/api_signature.cc
 
 #include "mitto/page/chrome_object.h"
 
