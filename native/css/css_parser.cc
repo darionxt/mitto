@@ -10,19 +10,24 @@
 
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "base/check.h"
+#include "base/memory/ref_counted.h"
 #include "base/strings/strcat.h"
-#include "mitto/css/css_color_function_parser.h"
+#include "mitto/css/css_color_values.h"
 #include "mitto/css/css_parser_fast_paths.h"
 #include "mitto/css/css_parser_impl.h"
 #include "mitto/css/css_parser_mode.h"
+#include "mitto/css/css_property.h"
 #include "mitto/css/css_property_parser.h"
+#include "mitto/css/css_property_parsing.h"
 #include "mitto/css/css_property_value.h"
 #include "mitto/css/css_supports_parser.h"
 #include "mitto/css/css_token.h"
 #include "mitto/css/css_token_stream.h"
+#include "mitto/css/css_value.h"
 #include "mitto/css/css_variable_parser.h"
 #include "mitto/css/style_color.h"
 
@@ -47,32 +52,8 @@ MutableCssPropertyValueSet::SetResult AddParsedProperties(
   return declaration.AddParsedProperties(properties);
 }
 
-// css_parsing_utils::ConsumeColor() of an absolute color, for the color
-// property in strict mode: a hex color or a color function that resolves
-// when it is parsed. Its keywords, color-mix(), contrast-color(), alpha() and
-// light-dark() give values that are not a CSSColor, so none here.
-std::optional<Color> ConsumeAbsoluteColor(CssTokenStream& stream) {
-  const CssToken& token = stream.Peek();
-  // ParseHexColor().
-  if (token.type == CssTokenType::kHash) {
-    Color result;
-    if (!Color::ParseHexColor(token.value, result)) {
-      return std::nullopt;
-    }
-    stream.ConsumeIncludingWhitespace();
-    return result;
-  }
-
-  // Parses the color inputs rgb(), rgba(), hsl(), hsla(), hwb(), lab(),
-  // oklab(), lch(), oklch() and color(). https://www.w3.org/TR/css-color-4/
-  ColorFunctionParser parser;
-  return parser.ConsumeFunctionalSyntaxColor(stream);
-}
-
 }  // namespace
 
-// Blink first tries the fast paths that give the values of some longhands
-// without all of this, and the same ones.
 MutableCssPropertyValueSet::SetResult ParseCssValue(
     MutableCssPropertyValueSet& declaration,
     CssPropertyId unresolved_property,
@@ -82,7 +63,20 @@ MutableCssPropertyValueSet::SetResult ParseCssValue(
   if (string.empty()) {
     return MutableCssPropertyValueSet::SetResult::kParseError;
   }
-  CssParserImpl parser(context.WithMode(declaration.mode()));
+  const scoped_refptr<const CssParserContext> mode_context =
+      context.WithMode(declaration.mode());
+  // Where the fast path has no value, the parser below gives the one that
+  // Blink's others do.
+  const CssPropertyId resolved_property =
+      ResolveCssPropertyId(unresolved_property);
+  if (!IsPropertyUnparsed(resolved_property)) {
+    if (scoped_refptr<const CssValue> value =
+            FastPathParseValue(resolved_property, string, *mode_context)) {
+      return declaration.SetLonghandProperty(CssPropertyValue(
+          CssPropertyName(resolved_property), std::move(value), important));
+    }
+  }
+  CssParserImpl parser(mode_context);
   CssTokenStream stream(string);
   parser.ConsumeDeclarationValue(
       stream, unresolved_property, /*is_in_declaration_list=*/false,
@@ -132,7 +126,9 @@ bool ParseCssSupportsCondition(std::u16string_view condition,
          stream.AtEnd();
 }
 
-bool ParseColor(Color& color, std::u16string_view string) {
+bool ParseColor(Color& color,
+                std::u16string_view string,
+                const bindings::RuntimeFeatureSet& features) {
   if (string.empty()) {
     return false;
   }
@@ -145,23 +141,24 @@ bool ParseColor(Color& color, std::u16string_view string) {
     return true;
   }
 
-  if (FastPathParseColor(string, color)) {
+  if (FastPathParseColor(string, features, CssParserMode::kHtmlStandardMode,
+                         color)) {
     return true;
   }
 
-  // ParseSingleValue() of the color property: the value with whitespace
-  // around it, and nothing else.
+  CssParserContext::Options options;
+  options.features = features;
+  const auto context =
+      base::MakeRefCounted<CssParserContext>(std::move(options));
   CssTokenStream stream(string);
-  stream.ConsumeWhitespace();
-  const std::optional<Color> parsed = ConsumeAbsoluteColor(stream);
-  if (!parsed) {
+  const scoped_refptr<const CssValue> value =
+      CssPropertyParser::ParseSingleValue(CssPropertyId::kColor, stream,
+                                          *context);
+  const auto* css_color = DynamicTo<CssColor>(value);
+  if (!css_color) {
     return false;
   }
-  stream.ConsumeWhitespace();
-  if (!stream.AtEnd()) {
-    return false;
-  }
-  color = *parsed;
+  color = css_color->Value();
   return true;
 }
 

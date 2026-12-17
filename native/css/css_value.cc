@@ -49,6 +49,11 @@ CssValue::CssValue(Type type) : type_(type) {}
 
 CssValue::~CssValue() = default;
 
+bool CssValue::IsComputationallyIndependent() const {
+  DCHECK(!IsCssWideKeyword());
+  return true;
+}
+
 bool CssValue::operator==(const CssValue& other) const {
   return type_ == other.type_ && EqualsSameType(other);
 }

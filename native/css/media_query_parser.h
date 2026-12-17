@@ -70,6 +70,9 @@ struct MediaQueryFeatures {
   bool device_posture = true;
   bool additional_windowing_controls = false;
   bool scrolled_container_queries = true;
+  // All of them, for the values.
+  bindings::RuntimeFeatureSet runtime_features =
+      bindings::RuntimeFeatureSet::Stable();
 
   static MediaQueryFeatures From(const bindings::RuntimeFeatureSet& features);
 };

@@ -146,6 +146,8 @@ enum class CssUnit : uint8_t {
   kRlhs,
   kCaps,
   kRcaps,
+  // SVG's term for a length without a unit, in a presentation attribute.
+  kUserUnits,
   kQuirkyEms,
   // An integer, which a parser makes of a number token where it takes one.
   kInteger,
@@ -178,6 +180,9 @@ double ConversionToCanonicalUnits(CssUnit unit);
 bool IsLengthUnit(CssUnit unit);
 // A length relative to a font, the viewport or a container.
 bool IsRelativeLengthUnit(CssUnit unit);
+// Whether a value in `unit` is the same whatever the element, which those that
+// are relative to the viewport are for Blink too.
+bool IsComputationallyIndependentUnit(CssUnit unit);
 bool IsResolutionUnit(CssUnit unit);
 
 enum class CssBlockType : uint8_t {

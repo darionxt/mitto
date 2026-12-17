@@ -30,36 +30,44 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
-// CSS's math functions as Blink parses, simplifies, writes and computes them,
-// for what a media query takes: calc(), -webkit-calc(), min(), max() and
-// clamp(), of numbers and dimensions, with +, -, * and /, parentheses and the
-// constants e, pi, infinity, -infinity and NaN.
+// CSS's math functions as Blink parses, simplifies, writes and computes them:
+// calc() and the functions that stand beside it, from min() to random(), with
+// sibling-index() and sibling-count(), the anchor queries of anchor
+// positioning and calc-size().
 //
-// The other math functions, such as round(), sin() or pow(), percentages,
-// and a product or quotient of two dimensions, which Blink's typed arithmetic
-// takes, are Known Gaps: they do not parse, so a media feature that holds one
-// is unknown, where Chrome would compute it. Blink's own
-// CSSMathExpressionNode handles every property's values; M9's CSS parser
-// takes this further.
+// What only an element gives, such as its index, a random() value that is not
+// fixed or an anchor's box, has no value here: whoever computes a style
+// resolves those nodes. Blink's media-progress() and container-progress() are
+// experimental and left out.
 //
 // Upstream: third_party/blink/renderer/core/css/css_math_expression_node.cc
+// Upstream: third_party/blink/renderer/core/css/css_math_expression_node.h
 // Upstream: third_party/blink/renderer/core/css/css_math_function_value.cc
 // Upstream: third_party/blink/renderer/core/css/css_math_operator.cc
+// Upstream: third_party/blink/renderer/core/css/css_math_operator.h
 
 #ifndef MITTO_CSS_CSS_MATH_EXPRESSION_H_
 #define MITTO_CSS_CSS_MATH_EXPRESSION_H_
 
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
-#include <string_view>
 #include <vector>
 
+#include "base/memory/scoped_refptr.h"
+#include "base/memory/stack_allocated.h"
+#include "mitto/css/css_math_type.h"
 #include "mitto/css/css_token.h"
+#include "mitto/css/css_value_id.h"
 
 namespace mitto {
 
+class CssParserContext;
+class CssParserLocalContext;
+class CssRandomKey;
 class CssTokenStream;
+struct CssAnchorQuery;
 
 // What relative lengths resolve against, as Blink's CSSLengthResolver gives
 // them, in pixels.
@@ -80,43 +88,70 @@ struct CssLengthResolver {
   // query's container all equal in a desktop window.
   double viewport_width = 0;
   double viewport_height = 0;
+  // What sibling-index() and sibling-count() are for the element that the
+  // value is for, if it has one.
+  std::optional<double> sibling_index;
+  std::optional<double> sibling_count;
 
   // A length in `unit` in pixels, as Blink's ZoomedComputedPixels() gives it
   // at a zoom of 1.
   double ComputedPixels(double value, CssUnit unit) const;
 };
 
-// What a math expression's result is, as Blink's CalculationResultCategory.
-enum class CssCalcCategory {
-  kNumber,
-  kLength,
-  kAngle,
-  kTime,
-  kFrequency,
-  kResolution,
-  kOther,
-};
-
-CssCalcCategory CssCalcCategoryOf(CssUnit unit);
-
+// In the order of Blink's CSSMathOperator.
 enum class CssMathOperator {
   kAdd,
   kSubtract,
   kMultiply,
+  // Only while parsing: a / b becomes a * (1 / b), with kInvert.
   kDivide,
-  kInvert,
   kMin,
   kMax,
   kClamp,
+  kRoundNearest,
+  kRoundUp,
+  kRoundDown,
+  kRoundToZero,
+  kMod,
+  kRem,
+  kHypot,
+  kAbs,
+  kSign,
+  kLog,
+  kExp,
+  kSqrt,
+  kProgress,
+  kCalcSize,
+  kPow,
+  kSin,
+  kCos,
+  kTan,
+  kAsin,
+  kAcos,
+  kAtan,
+  kAtan2,
+  kInvert,
 };
 
-// A node of a math expression: a numeric literal, the keyword none that
-// clamp() takes, or an operation on other nodes.
+// A node of a math expression.
 struct CssMathNode {
   enum class Kind {
     kLiteral,
-    kNone,
+    // none in clamp(), a size in calc-size(), or a color channel's name.
+    kKeyword,
+    // An operator or function of other nodes.
     kOperation,
+    // anchor() or anchor-size().
+    kAnchorQuery,
+    // sibling-index() or sibling-count(), by `keyword`.
+    kSiblingFunction,
+    // random(), of two or three operands.
+    kRandom,
+  };
+  enum class KeywordContext {
+    kClamp,
+    kCalcSize,
+    kColorChannel,
   };
 
   CssMathNode();
@@ -126,13 +161,26 @@ struct CssMathNode {
 
   Kind kind = Kind::kLiteral;
   CssCalcCategory category = CssCalcCategory::kNumber;
+
   // A literal's value and unit.
   double value = 0;
   CssUnit unit = CssUnit::kNumber;
-  // An operation's operator and operands, two for an arithmetic operator, one
-  // for kInvert and one or more for a comparison.
+
+  CssValueId keyword = CssValueId::kInvalid;
+  KeywordContext keyword_context = KeywordContext::kClamp;
+
+  // An operation's operator and operands, two for +, -, * and calc-size(),
+  // and one for kInvert.
   CssMathOperator op = CssMathOperator::kAdd;
   std::vector<std::shared_ptr<CssMathNode>> operands;
+  // An arithmetic operation's type, and whether a part of it is of one that
+  // is no value yet, such as 1px * 1px, which nothing simplifies.
+  CssMathType type;
+  bool has_nested_intermediate_result = false;
+
+  scoped_refptr<const CssAnchorQuery> anchor_query;
+  scoped_refptr<const CssRandomKey> random_key;
+
   // Whether the node stands in parentheses of its own, which changes the
   // signs of what a subtraction in front of it subtracts.
   bool is_nested_calc = false;
@@ -149,11 +197,49 @@ enum class CssValueRange {
   kPositiveInteger,
 };
 
+// Which anchor queries a property takes, as Blink's CSSAnchorQueryTypes.
+enum class CssAnchorQueryTypes {
+  kNone,
+  kAnchorSize,
+  kAll,
+};
+
+// Whether calc-size() may stand where a length does, and with which keywords
+// beside the sizing ones.
+enum class CssCalcSizeKeywords {
+  kNoCalcSize,
+  kWithoutAuto,
+  kWithAuto,
+  kWithAutoAndContent,
+};
+
+// What a relative color's channels are worth, or nullopt while unknown, by
+// their names.
+using CssColorChannelMap = std::map<CssValueId, std::optional<double>>;
+
+// What a math function may hold where it stands.
+struct CssMathOptions {
+  STACK_ALLOCATED();
+
+ public:
+  bool allow_percent = false;
+  CssCalcSizeKeywords calc_size = CssCalcSizeKeywords::kNoCalcSize;
+  CssAnchorQueryTypes anchor_queries = CssAnchorQueryTypes::kNone;
+  const CssColorChannelMap* color_channels = nullptr;
+};
+
 // A math function's value, as Blink's CSSMathFunctionValue holds one.
 class CssMathFunction {
  public:
-  // Parses the math function that starts at the next token, which must be a
-  // function token, and consumes it, or returns nullopt and consumes nothing.
+  // Parses the math function that starts at the next token and consumes it, or
+  // returns nullopt and consumes nothing.
+  static std::optional<CssMathFunction> Consume(
+      CssTokenStream& stream,
+      const CssParserContext& context,
+      CssParserLocalContext& local_context,
+      CssValueRange range,
+      const CssMathOptions& options = {});
+  // The same outside a style sheet, as for an attribute, with no percentages.
   static std::optional<CssMathFunction> Consume(CssTokenStream& stream,
                                                 CssValueRange range);
 
@@ -164,7 +250,19 @@ class CssMathFunction {
   // Whether both are the same expression, whatever their ranges.
   bool operator==(const CssMathFunction& other) const;
 
+  const CssMathNode& root() const { return *root_; }
+  CssValueRange range() const { return range_; }
   CssCalcCategory Category() const { return root_->category; }
+  bool HasPercentage() const;
+  // Whether a percentage, an anchor query or a keyword of calc-size() is
+  // anywhere in the expression, also where only its sign counts.
+  bool InvolvesLayout() const;
+  // Whether the value is the same whatever the element.
+  bool IsComputationallyIndependent() const;
+  bool IsElementDependent() const;
+  bool HasSiblingFunctions() const;
+  bool HasRandomFunctions() const;
+
   // As Blink writes it: "calc(3dppx)" or "min(1px, 2em)".
   std::u16string CssText() const;
   // The value in its category's canonical unit, if it needs nothing to

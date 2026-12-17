@@ -576,6 +576,10 @@ std::tuple<float, float, float> LchToLab(float l, float c, float h) {
                          c * std::sin(base::DegToRad(h)));
 }
 
+std::tuple<float, float, float> SRGBToSRGBLegacy(float r, float g, float b) {
+  return std::make_tuple(r * 255.0, g * 255.0, b * 255.0);
+}
+
 std::tuple<float, float, float> SRGBLegacyToSRGB(float r, float g, float b) {
   return std::make_tuple(r / 255.0, g / 255.0, b / 255.0);
 }
