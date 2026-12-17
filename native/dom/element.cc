@@ -2556,6 +2556,14 @@ void Element::SetComputedStyle(scoped_refptr<const ComputedStyle> style,
                                uint64_t version) {
   computed_style_ = std::move(style);
   computed_style_version_ = version;
+  pseudo_element_styles_.reset();
+}
+
+Element::PseudoElementStyles& Element::EnsurePseudoElementStyles() {
+  if (!pseudo_element_styles_) {
+    pseudo_element_styles_ = std::make_unique<PseudoElementStyles>();
+  }
+  return *pseudo_element_styles_;
 }
 
 std::map<std::u16string, double>& Element::EnsureRandomBaseValues() {

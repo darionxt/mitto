@@ -45,13 +45,19 @@
 #include "mitto/dom/style_adjuster.h"
 
 #include "base/containers/fixed_flat_set.h"
+#include "base/memory/scoped_refptr.h"
 #include "base/notreached.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_frame_owner_element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/pseudo_class_state.h"
+#include "mitto/dom/user_agent_part.h"
 #include "mitto/style/computed_style.h"
+#include "mitto/style/computed_style_constants.h"
+#include "mitto/style/length.h"
+#include "mitto/style/length_functions.h"
+#include "mitto/style/list_style_type_data.h"
 #include "mitto/style/style_box_types.h"
 #include "mitto/style/style_resolver_state.h"
 
@@ -219,9 +225,12 @@ bool NeedsBoxWithoutDisplay(const Element& element) {
 }
 
 // Whether a box of ruby around `element` makes it inline: the boxes of
-// fieldset, audio and video take only blocks.
-bool ShouldBeInlinified(const Element& element) {
-  const Element* parent = element.FlatTreeParentElement();
+// fieldset, audio and video take only blocks. Null stands for a pseudo-element.
+bool ShouldBeInlinified(const Element* element) {
+  if (!element) {
+    return true;
+  }
+  const Element* parent = element->FlatTreeParentElement();
   while (parent) {
     const ComputedStyle* const style = parent->GetComputedStyleOrEnsured();
     if (!style || style->Display() != EDisplay::kContents) {
@@ -282,10 +291,84 @@ void AdjustForHtmlElement(const Element& element,
   }
 }
 
-void AdjustForDisplay(const Element& element,
+// Whether ListMarker::GetListStyleCategory() takes the marker for a symbol that
+// it draws: the predefined counter styles of one symbol, which no page can
+// define anew.
+bool IsSymbolMarker(std::u16string_view counter_style) {
+  return counter_style == u"disc" || counter_style == u"circle" ||
+         counter_style == u"square";
+}
+
+bool IsDisclosureMarker(std::u16string_view counter_style) {
+  return counter_style == u"disclosure-open" ||
+         counter_style == u"disclosure-closed";
+}
+
+// ListMarker::InlineMarginsForInside(), of a marker without `content`, which no
+// style holds yet. `list_item_style` is the marker's parent's.
+void SetMarginsOfInsideMarker(const ComputedStyle& list_item_style,
+                              ComputedStyleBuilder& builder) {
+  const ListStyleTypeData* const type = list_item_style.ListStyleType();
+  if (!type || !type->IsCounterStyle()) {
+    return;
+  }
+  float start = 0;
+  float end = 0;
+  if (IsDisclosureMarker(type->GetCounterStyleName())) {
+    end = 0.4f * builder.GetFontDescription().specified_size;
+  } else if (IsSymbolMarker(type->GetCounterStyleName())) {
+    start = -1;
+    end = builder.GetFontDescription().computed_size;
+  }
+  end = TruncateToLayoutUnit(end);
+
+  const bool is_left_to_right = builder.Direction() == TextDirection::kLtr;
+  const Length first = Length::Fixed(is_left_to_right ? start : end);
+  const Length last = Length::Fixed(is_left_to_right ? end : start);
+  switch (builder.GetWritingMode()) {
+    case WritingMode::kHorizontalTb:
+      builder.SetMarginLeft(first);
+      builder.SetMarginRight(last);
+      break;
+    case WritingMode::kVerticalRl:
+    case WritingMode::kVerticalLr:
+    case WritingMode::kSidewaysRl:
+      builder.SetMarginTop(first);
+      builder.SetMarginBottom(last);
+      break;
+    case WritingMode::kSidewaysLr:
+      builder.SetMarginBottom(first);
+      builder.SetMarginTop(last);
+      break;
+  }
+}
+
+void AdjustForMarker(const ComputedStyle& parent_style,
+                     ComputedStyleBuilder& builder) {
+  if (builder.StyleType() != kPseudoIdMarker) {
+    return;
+  }
+  // ComputedStyle::MarkerShouldBeInside().
+  if (parent_style.Display() == EDisplay::kInlineListItem ||
+      parent_style.ListStylePosition() == EListStylePosition::kInside) {
+    SetMarginsOfInsideMarker(parent_style, builder);
+    return;
+  }
+  // Outside, it is a block container that does not break and keeps the spaces
+  // at its end. Layout finds its margins.
+  builder.SetDisplay(EDisplay::kInlineBlock);
+  builder.SetWhiteSpaceCollapse(WhiteSpaceCollapse::kPreserve);
+  builder.SetTextWrapMode(TextWrapMode::kNowrap);
+}
+
+// `element` is null for a pseudo-element.
+void AdjustForDisplay(const Element* element,
+                      const UserAgentPart* part,
                       const ComputedStyle& layout_parent_style,
                       ComputedStyleBuilder& builder) {
-  if (layout_parent_style.BlockifiesChildren()) {
+  // HostIsInputFile(): a file input is no flex or grid box for its button.
+  if (layout_parent_style.BlockifiesChildren() &&
+      !(part && part->id == kPseudoIdFileSelectorButton)) {
     builder.SetIsInBlockifyingDisplay();
     if (builder.Display() != EDisplay::kContents) {
       builder.SetDisplay(EquivalentBlockDisplay(builder.Display()));
@@ -309,11 +392,15 @@ void AdjustForDisplay(const Element& element,
     builder.SetDisplay(EquivalentInlineDisplay(builder.Display()));
   }
 
+  if (builder.StyleType() == kPseudoIdScrollMarkerGroup) {
+    builder.SetDisplay(EquivalentBlockDisplay(builder.Display()));
+  }
+
   if (builder.Display() == EDisplay::kBlock) {
     return;
   }
 
-  if (builder.Display() == EDisplay::kInline &&
+  if (element && builder.Display() == EDisplay::kInline &&
       builder.GetWritingMode() != layout_parent_style.GetWritingMode()) {
     builder.SetDisplay(EDisplay::kInlineBlock);
   }
@@ -447,13 +534,19 @@ StyleIntrinsicLength WithAuto(const StyleIntrinsicLength& length) {
 
 }  // namespace
 
-void AdjustComputedStyle(const Element& element, StyleResolverState& state) {
+void AdjustComputedStyle(const Element& element,
+                         const UserAgentPart* part,
+                         StyleResolverState& state) {
   ComputedStyleBuilder& builder = state.builder();
   const ComputedStyle& layout_parent_style = state.layout_parent_style();
-  const bool is_html = element.IsHTMLElement();
-  const bool is_svg = element.NamespaceURI() == html_names::kSvgNamespace;
+  const PseudoId pseudo_id = state.pseudo_id();
+  // What the element is says nothing of a pseudo-element of it.
+  const bool is_element = !state.is_for_pseudo_element();
+  const bool is_html = is_element && element.IsHTMLElement();
+  const bool is_svg =
+      is_element && element.NamespaceURI() == html_names::kSvgNamespace;
   const bool is_math_ml =
-      element.NamespaceURI() == html_names::kMathMlNamespace;
+      is_element && element.NamespaceURI() == html_names::kMathMlNamespace;
 
   if (is_html && (builder.Display() != EDisplay::kNone ||
                   NeedsBoxWithoutDisplay(element))) {
@@ -461,11 +554,12 @@ void AdjustComputedStyle(const Element& element, StyleResolverState& state) {
   }
 
   // Element::IsInTopLayer(): a Page shows no element in full screen.
-  const bool is_in_top_layer = !state.is_root_element() &&
+  const bool is_in_top_layer = is_element && !state.is_root_element() &&
                                builder.Overlay() == EOverlay::kAuto &&
                                (pseudo_class_state::IsModal(element) ||
                                 pseudo_class_state::IsPopoverOpen(element));
-  if (builder.Display() != EDisplay::kNone && is_in_top_layer) {
+  if (builder.Display() != EDisplay::kNone &&
+      (is_in_top_layer || pseudo_id == kPseudoIdBackdrop)) {
     // https://drafts.csswg.org/css-position-4/#top-styling
     if (!builder.HasOutOfFlowPosition()) {
       builder.SetPosition(EPosition::kAbsolute);
@@ -497,7 +591,27 @@ void AdjustComputedStyle(const Element& element, StyleResolverState& state) {
                              : EDisplay::kInline);
     }
 
-    AdjustForDisplay(element, layout_parent_style, builder);
+    AdjustForMarker(state.parent_style(), builder);
+
+    if (pseudo_id != kPseudoIdScrollMarker) {
+      AdjustForDisplay(is_element ? &element : nullptr, part,
+                       layout_parent_style, builder);
+    }
+
+    if (pseudo_id == kPseudoIdScrollMarkerGroup) {
+      // Layout changes its boxes, and if it is in the flow, its size must not
+      // change those around it.
+      builder.SetContain(
+          builder.Contain() | kContainsLayout |
+          (builder.HasOutOfFlowPosition() ? kContainsNone : kContainsSize));
+    }
+  }
+
+  if (pseudo_id == kPseudoIdFirstLetter) {
+    builder.SetDisplay(builder.IsFloating() ? EDisplay::kBlock
+                                            : EDisplay::kInline);
+    builder.SetContainerFont(
+        base::WrapRefCounted(state.parent_style().GetFont()));
   }
 
   if (is_svg) {
@@ -518,15 +632,22 @@ void AdjustComputedStyle(const Element& element, StyleResolverState& state) {
     }
   }
   if (state.is_root_element() || is_in_top_layer ||
-      IsSvg(&element, u"foreignObject") ||
-      (element.HasHTMLTagName(u"video") && element.FindAttribute(u"controls") &&
-       builder.GetPosition() == EPosition::kStatic)) {
+      pseudo_id == kPseudoIdBackdrop || pseudo_id == kPseudoIdViewTransition ||
+      (is_element && (IsSvg(&element, u"foreignObject") ||
+                      (element.HasHTMLTagName(u"video") &&
+                       element.FindAttribute(u"controls") &&
+                       builder.GetPosition() == EPosition::kStatic)))) {
     builder.SetForcesStackingContext(true);
   }
 
   if (builder.OverflowX() != EOverflow::kVisible ||
       builder.OverflowY() != EOverflow::kVisible) {
     AdjustOverflow(builder);
+  }
+
+  if (state.is_for_highlight() && builder.ColorIsCurrentColor()) {
+    // What the text would have without any highlight.
+    builder.SetColor(state.originating_style()->Color());
   }
 
   AdjustForEditing(builder);
@@ -538,6 +659,12 @@ void AdjustComputedStyle(const Element& element, StyleResolverState& state) {
 
   if (builder.GetPosition() == EPosition::kSticky) {
     builder.SetSubtreeIsSticky(true);
+  }
+
+  if (part && part->id == kPseudoIdPlaceholder &&
+      !builder.TextOverflow().IsClip()) {
+    // TextControlElement::ValueForTextOverflow(), as no control has the focus.
+    builder.SetTextOverflow(state.parent_style().TextOverflow());
   }
 
   if (builder.ContentVisibility() == EContentVisibility::kAuto) {

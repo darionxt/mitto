@@ -716,6 +716,11 @@ def _base_source(root: _Group) -> str:
     )
 
 
+def _setter_name(field: _Field) -> str:
+    """The setter that the generator writes."""
+    return str(field.blink.internal_setter_method_name if field.is_custom("setter") else field.blink.setter_method_name)
+
+
 def _setters(field: _Field) -> tuple[Lines, Lines]:
     """A field's public functions in the builder, and its protected ones."""
     if field.blink.mutable:
@@ -730,7 +735,7 @@ def _setters(field: _Field) -> tuple[Lines, Lines]:
             setter.append(f"    {place} = true;")
         return [*setter, "  }"], []
     is_custom = field.is_custom("setter")
-    name = field.blink.internal_setter_method_name if is_custom else field.blink.setter_method_name
+    name = _setter_name(field)
     is_scalar = field.bits or field.type.is_scalar
     value = field.stored("value") if is_scalar else "value"
     assignment = f"{place} = {value if is_scalar else 'std::move(value)'};"
@@ -764,12 +769,24 @@ def _builder_header(root: _Group) -> str:
         mine, hidden = _setters(field)
         public += mine
         protected += hidden
+    of_originating_element = [
+        field for field in _sorted(root) if field.blink.highlight_style_comes_from_originating_element
+    ]
     body: Lines = [
         "// What sets the fields of a style that is being built. A group is shared until",
         "// one of its fields changes, and copied then.",
         "class ComputedStyleBuilderBase : public ComputedStyleGetters {",
         " public:",
         *public,
+        "",
+        "  // What a highlight, such as ::selection, takes from its element's style, where",
+        "  // it takes all else from the same highlight of the element's parent.",
+        "  void CopyHighlightPropertiesFrom(const ComputedStyleGetters& style) {",
+        *(
+            f"    {_setter_name(field)}(style.{field.blink.getter_method_name}());"
+            for field in of_originating_element
+        ),
+        "  }",
         "",
         " protected:",
         "  using ComputedStyleGetters::ComputedStyleGetters;",

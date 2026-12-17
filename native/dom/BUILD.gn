@@ -1010,6 +1010,8 @@ source_set("dom") {
     "url_utils.h",
     "user_activation.cc",
     "user_activation.h",
+    "user_agent_part.cc",
+    "user_agent_part.h",
     "validity_state.cc",
     "validity_state.h",
     "viewport.cc",

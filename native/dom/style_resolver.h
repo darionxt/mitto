@@ -26,34 +26,60 @@
 #ifndef MITTO_DOM_STYLE_RESOLVER_H_
 #define MITTO_DOM_STYLE_RESOLVER_H_
 
+#include <string_view>
+
 #include "base/memory/scoped_refptr.h"
 #include "base/memory/stack_allocated.h"
+#include "mitto/style/computed_style.h"
+#include "mitto/style/computed_style_constants.h"
 
 namespace mitto {
 
-class ComputedStyle;
 class Element;
 class StyleEngine;
+struct UserAgentPart;
 
-// The styles that the style of an element goes by.
+// The styles that the style of an element or a pseudo-element goes by.
 struct StyleParents {
   STACK_ALLOCATED();
 
  public:
   // Those of the element's parent in the flat tree and of its nearest ancestor
-  // there with a box, or what the document gives the root element.
+  // there with a box, or what the document gives the root element. The parent
+  // of a pseudo-element is its element, but a highlight's is the same highlight
+  // of the element's parent.
   const ComputedStyle& parent;
   const ComputedStyle& layout_parent;
   // Null for the root element itself.
   const ComputedStyle* root = nullptr;
+  // The element's own, for a highlight.
+  const ComputedStyle* originating = nullptr;
 };
 
-// StyleResolver::ResolveStyle(). `is_in_display_none` is whether the element is
-// in an element with no box for it, and its style is only there to be read.
+// StyleResolver::ResolveStyle(). `part` says what `element` stands for, and is
+// null where it is itself. `is_in_display_none` is whether the element is in an
+// element with no box for it, and its style is only there to be read.
 scoped_refptr<const ComputedStyle> ResolveStyle(Element& element,
+                                                const UserAgentPart* part,
                                                 const StyleParents& parents,
                                                 bool is_in_display_none,
                                                 StyleEngine& engine);
+
+// The same for a pseudo-element of `element`, which has the style whether or
+// not it is there. `argument` is the name in the parentheses of ::highlight()
+// and of a view transition's pseudo-elements.
+scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
+    Element& element,
+    PseudoId pseudo_id,
+    std::u16string_view argument,
+    const StyleParents& parents,
+    StyleEngine& engine);
+
+// Whether a rule gives a declaration to that pseudo-element.
+bool HasRulesForPseudoElement(Element& element,
+                              PseudoId pseudo_id,
+                              std::u16string_view argument,
+                              StyleEngine& engine);
 
 }  // namespace mitto
 
