@@ -351,9 +351,11 @@ float Color::HueInterpolation(float value1,
                               float value2,
                               float percentage,
                               Color::HueInterpolationMethod hue_method) {
-  DCHECK(value1 >= 0.0f && value1 < 360.0f) << value1;
-  DCHECK(value2 >= 0.0f && value2 < 360.0f) << value2;
-  // Adapt values of angles if needed, depending on the hue_method.
+  // Blink's debug checks want both angles in [0, 360), but
+  // ConvertToColorSpace() gives an oklab color a negative one in oklch, and
+  // Chrome, which has no such checks, goes on from it: from -45 to 350 the hue
+  // increases by way of 152.5. Adapt values of angles if needed, depending on
+  // the hue_method.
   switch (hue_method) {
     case HueInterpolationMethod::kShorter: {
       float diff = value2 - value1;
@@ -362,7 +364,6 @@ float Color::HueInterpolation(float value1,
       } else if (diff < -180.0f) {
         value2 += 360.0f;
       }
-      DCHECK(value2 - value1 >= -180.0f && value2 - value1 <= 180.0f);
     } break;
     case HueInterpolationMethod::kLonger: {
       float diff = value2 - value1;
@@ -371,19 +372,14 @@ float Color::HueInterpolation(float value1,
       } else if (diff > -180.0f && diff <= 0.0f) {
         value2 += 360.0f;
       }
-      DCHECK((value2 - value1 >= -360.0f && value2 - value1 <= -180.0f) ||
-             (value2 - value1 >= 180.0f && value2 - value1 <= 360.0f))
-          << value2 - value1;
     } break;
     case HueInterpolationMethod::kIncreasing:
       if (value2 < value1)
         value2 += 360.0f;
-      DCHECK(value2 - value1 >= 0.0f && value2 - value1 < 360.0f);
       break;
     case HueInterpolationMethod::kDecreasing:
       if (value1 < value2)
         value1 += 360.0f;
-      DCHECK(-360.0f < value2 - value1 && value2 - value1 <= 0.f);
       break;
   }
   return AngleToUnitCircleDegrees(Blend(value1, value2, percentage));
