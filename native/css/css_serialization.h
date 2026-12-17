@@ -78,9 +78,10 @@ void SerializeString(std::u16string_view string, std::u16string& append_to);
 // and its unit, such as "0.833333dppx" or "4.29497e+09".
 std::u16string NumericLiteralCssText(double value, CssUnit unit);
 
-// A number as ECMAScript writes it, and one with at most six significant
-// digits, which Blink writes where it appends a number to a string.
+// A number as ECMAScript writes it, and one with at most `precision`
+// significant digits, six where Blink appends a number to a string.
 std::u16string ShortestNumberText(double value);
+std::u16string PrecisionNumberText(double value, int precision);
 std::u16string SixDigitNumberText(double value);
 
 }  // namespace mitto

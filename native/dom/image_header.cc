@@ -103,6 +103,7 @@
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversion_utils.h"
 #include "base/strings/utf_string_conversions.h"
+#include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/css/css_math_expression.h"
 #include "mitto/css/css_token.h"
 #include "mitto/dom/svg_length.h"
@@ -956,12 +957,14 @@ const std::u16string* FindAttribute(const std::vector<XmlAttribute>& attributes,
 // negative one, and none for a percentage or for a value that does not
 // parse, which leaves the initial 100%. Relative units resolve against the
 // initial font and the default object size, as an image's document has them.
-std::optional<float> IntrinsicLength(const std::u16string* attribute) {
+std::optional<float> IntrinsicLength(
+    const std::u16string* attribute,
+    const bindings::RuntimeFeatureSet& features) {
   if (!attribute) {
     return std::nullopt;
   }
   const std::optional<SVGLengthValue> length =
-      SVGLengthValue::Parse(*attribute);
+      SVGLengthValue::Parse(*attribute, features);
   if (!length || length->IsUnparsed()) {
     return std::nullopt;
   }
@@ -1009,7 +1012,9 @@ std::string SvgTextAsUtf8(std::string_view body) {
   return base::UTF16ToUTF8(utf16);
 }
 
-std::optional<ImageHeader> ReadSvg(std::string_view body) {
+std::optional<ImageHeader> ReadSvg(
+    std::string_view body,
+    const bindings::RuntimeFeatureSet& features) {
   const std::string text = SvgTextAsUtf8(body);
   const std::optional<std::pair<std::string, std::vector<XmlAttribute>>> root =
       ReadXmlRootElement(text);
@@ -1032,9 +1037,9 @@ std::optional<ImageHeader> ReadSvg(std::string_view body) {
   header.kind = ImageHeader::Kind::kSvg;
   NaturalSizingInfo& sizing = header.sizing;
   const std::optional<float> width =
-      IntrinsicLength(FindAttribute(attributes, "width"));
+      IntrinsicLength(FindAttribute(attributes, "width"), features);
   const std::optional<float> height =
-      IntrinsicLength(FindAttribute(attributes, "height"));
+      IntrinsicLength(FindAttribute(attributes, "height"), features);
   sizing.width = width.value_or(0);
   sizing.height = height.value_or(0);
   sizing.has_width = width.has_value();
@@ -1131,10 +1136,12 @@ constexpr size_t kLongestSignatureLength = 14;
 
 }  // namespace
 
-std::optional<ImageHeader> ReadImageHeader(std::string_view body,
-                                           std::string_view mime_type) {
+std::optional<ImageHeader> ReadImageHeader(
+    std::string_view body,
+    std::string_view mime_type,
+    const bindings::RuntimeFeatureSet& features) {
   if (mime_type == "image/svg+xml") {
-    return ReadSvg(body);
+    return ReadSvg(body, features);
   }
   const std::optional<ImageFormat> format = SniffImageFormat(body);
   if (!format) {

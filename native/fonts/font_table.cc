@@ -1,5 +1,7 @@
 #include "mitto/fonts/font_table.h"
 
+#include <array>
+
 #include "base/check_op.h"
 #include "base/compiler_specific.h"
 #include "base/no_destructor.h"
@@ -46,6 +48,13 @@ struct FallbackRange {
   uint32_t first;
   uint32_t last;
   uint32_t font;
+};
+
+struct File {
+  uint32_t sha256;
+  uint32_t size;
+  // Its faces, in the file's order.
+  TableList faces;
 };
 
 struct Segment {
@@ -96,6 +105,21 @@ FamilyNumbers FontTable::Family(uint32_t family) const {
 
 FontNumbers FontTable::Font(uint32_t font) const {
   return At<FontNumbers>(fonts_, font);
+}
+
+std::optional<FaceFile> FontTable::FileOf(uint32_t face) const {
+  const uint32_t of_face = Face(face).of_face;
+  for (uint32_t i = 0; i < files_.length; ++i) {
+    const File file = At<File>(files_, i);
+    for (uint32_t index = 0; index < file.faces.length; ++index) {
+      if (At<uint32_t>(file.faces, index) == of_face) {
+        return FaceFile{.sha256 = Read<std::array<uint8_t, 32>>(file.sha256),
+                        .size = file.size,
+                        .index = index};
+      }
+    }
+  }
+  return std::nullopt;
 }
 
 std::optional<uint32_t> FontTable::FindFamily(std::string_view name) const {

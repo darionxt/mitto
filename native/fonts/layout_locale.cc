@@ -38,6 +38,8 @@
 #include <algorithm>
 #include <vector>
 
+#include "base/no_destructor.h"
+#include "base/numerics/safe_conversions.h"
 #include "base/strings/string_split.h"
 #include "base/strings/string_util.h"
 
@@ -523,10 +525,19 @@ std::optional<UScriptCode> ScriptCodeForHanFromSubtags(
 }  // namespace
 
 LayoutLocale::LayoutLocale(std::string_view locale)
-    : script_for_font_(LocaleToScriptCodeForFontSelection(locale)),
+    : harfbuzz_language_(
+          hb_language_from_string(locale.data(),
+                                  base::checked_cast<int>(locale.size()))),
+      script_for_font_(LocaleToScriptCodeForFontSelection(locale)),
       script_for_han_(IsUnambiguousHanScript(script_for_font_)
                           ? script_for_font_
                           : ScriptCodeForHanFromSubtags(locale)) {}
+
+// static
+const LayoutLocale& LayoutLocale::GetDefault() {
+  static const base::NoDestructor<LayoutLocale> locale("en-US");
+  return *locale;
+}
 
 UScriptCode LayoutLocale::GetScriptForHan() const {
   return script_for_han_.value_or(USCRIPT_SIMPLIFIED_HAN);

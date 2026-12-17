@@ -88,13 +88,13 @@ namespace {
 // which may hold a byte order mark.
 constexpr size_t kMaximumLengthOfBom = 4;
 
-// Whether `feature` is on for the Page, or on, its setting for stable, with
-// no isolate that has the bindings' data.
-bool IsStableFeatureEnabled(bindings::RuntimeFeature feature) {
+// The Page's features, or those of stable with no isolate that has the
+// bindings' data.
+bindings::RuntimeFeatureSet PageFeatures() {
   v8::Isolate* const isolate = v8::Isolate::TryGetCurrent();
   const bindings::RuntimeFeatureSet* const features =
       isolate ? bindings::PerIsolateData::FeaturesOf(isolate) : nullptr;
-  return !features || features->IsEnabled(feature);
+  return features ? *features : bindings::RuntimeFeatureSet::Stable();
 }
 
 // SVGDocumentResource's MimeTypeAllowed(), of the MIME type essence that the
@@ -430,7 +430,7 @@ void Resource::Finish(int net_error) {
     body_.shrink_to_fit();
   } else if (type_ == ResourceType::kImage) {
     // An image fails as a decode error when no decoder reads its header.
-    image_ = ReadImageHeader(body_, mime_type_);
+    image_ = ReadImageHeader(body_, mime_type_, PageFeatures());
     status_ = image_ ? ResourceStatus::kCached : ResourceStatus::kDecodeError;
     // The Page decodes no pixels, so nothing reads the body again.
     body_.clear();
@@ -443,7 +443,7 @@ void Resource::Finish(int net_error) {
     // whatever it holds. The Page builds no instance tree of it, so nothing
     // reads the body.
     if (!passed_integrity_checks_ &&
-        IsStableFeatureEnabled(
+        PageFeatures().IsEnabled(
             bindings::RuntimeFeature::kCSSResourceIntegrityEnforcement)) {
       status_ = ResourceStatus::kLoadError;
     } else {

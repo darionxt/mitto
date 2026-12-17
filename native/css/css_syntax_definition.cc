@@ -15,15 +15,23 @@
 #include "base/check.h"
 #include "base/notreached.h"
 #include "base/strings/utf_string_conversions.h"
+#include "mitto/css/css_color_parsing.h"
+#include "mitto/css/css_custom_ident_value.h"
+#include "mitto/css/css_math_expression.h"
 #include "mitto/css/css_parser_idioms.h"
+#include "mitto/css/css_parser_mode.h"
 #include "mitto/css/css_parsing_utils.h"
 #include "mitto/css/css_serialization.h"
 #include "mitto/css/css_token.h"
 #include "mitto/css/css_tokenizer_input_stream.h"
+#include "mitto/css/css_unparsed_declaration_value.h"
+#include "mitto/css/css_value_list.h"
+#include "mitto/css/css_variable_parser.h"
 
 namespace mitto {
 
 using css_parsing_utils::AtDelimiter;
+using css_parsing_utils::ConsumeCommaIncludingWhitespace;
 using css_parsing_utils::ConsumeIfDelimiter;
 
 namespace {
@@ -187,6 +195,109 @@ std::optional<CssSyntaxComponent> ConsumeSyntaxComponent(
   return component;
 }
 
+// One value of a component, without its multiplier.
+scoped_refptr<const CssValue> ConsumeSingleType(
+    const CssSyntaxComponent& component,
+    CssTokenStream& stream,
+    const CssParserContext& context,
+    CssParserLocalContext& local_context) {
+  using enum CssSyntaxType;
+  switch (component.type) {
+    case kIdent:
+      if (stream.Peek().type != CssTokenType::kIdent ||
+          stream.Peek().value != component.ident) {
+        return nullptr;
+      }
+      stream.ConsumeIncludingWhitespace();
+      return base::MakeRefCounted<CssCustomIdentValue>(component.ident);
+    // These three allow nothing of quirks mode, wherever they stand.
+    case kLength:
+      return css_parsing_utils::ConsumeLength(
+          stream, *context.WithMode(CssParserMode::kHtmlStandardMode),
+          local_context, CssValueRange::kAll);
+    case kNumber:
+      return css_parsing_utils::ConsumeNumber(stream, context, local_context,
+                                              CssValueRange::kAll);
+    case kPercentage:
+      return css_parsing_utils::ConsumePercent(stream, context, local_context,
+                                               CssValueRange::kAll);
+    case kLengthPercentage:
+      return css_parsing_utils::ConsumeLengthOrPercent(
+          stream, *context.WithMode(CssParserMode::kHtmlStandardMode),
+          local_context, CssValueRange::kAll);
+    case kColor:
+      return css_parsing_utils::ConsumeColor(
+          stream, *context.WithMode(CssParserMode::kHtmlStandardMode),
+          local_context);
+    case kUrl:
+      return css_parsing_utils::ConsumeUrl(stream, context);
+    case kInteger:
+      return css_parsing_utils::ConsumeInteger(stream, context, local_context);
+    case kAngle:
+      return css_parsing_utils::ConsumeAngle(stream, context, local_context);
+    case kTime:
+      return css_parsing_utils::ConsumeTime(stream, context, local_context,
+                                            CssValueRange::kAll);
+    case kResolution:
+      return css_parsing_utils::ConsumeResolution(stream, context,
+                                                  local_context);
+    case kCustomIdent:
+      return css_parsing_utils::ConsumeCustomIdent(stream, context,
+                                                   local_context);
+    case kString:
+      return css_parsing_utils::ConsumeString(stream);
+    case kImage:
+    case kTokenStream:
+    case kTransformFunction:
+    case kTransformList:
+      NOTREACHED();
+  }
+}
+
+// Whether any value fits the type, see Parse().
+bool IsUnparsedType(CssSyntaxType type) {
+  switch (type) {
+    case CssSyntaxType::kImage:
+    case CssSyntaxType::kTokenStream:
+    case CssSyntaxType::kTransformFunction:
+    case CssSyntaxType::kTransformList:
+      return true;
+    default:
+      return false;
+  }
+}
+
+// What the whole stream is by one component.
+scoped_refptr<const CssValue> ConsumeByComponent(
+    const CssSyntaxComponent& component,
+    CssTokenStream& stream,
+    const CssParserContext& context,
+    CssParserLocalContext& local_context) {
+  if (component.repeat == CssSyntaxRepeat::kNone) {
+    scoped_refptr<const CssValue> value =
+        ConsumeSingleType(component, stream, context, local_context);
+    return stream.AtEnd() ? value : nullptr;
+  }
+  const bool has_commas = component.repeat == CssSyntaxRepeat::kCommaSeparated;
+  CssValueList::Values values;
+  do {
+    scoped_refptr<const CssValue> value =
+        ConsumeSingleType(component, stream, context, local_context);
+    if (!value) {
+      return nullptr;
+    }
+    values.push_back(std::move(value));
+  } while (has_commas ? ConsumeCommaIncludingWhitespace(stream)
+                      : !stream.AtEnd());
+  if (!stream.AtEnd()) {
+    return nullptr;
+  }
+  return base::MakeRefCounted<CssValueList>(
+      has_commas ? CssValueList::Separator::kComma
+                 : CssValueList::Separator::kSpace,
+      std::move(values));
+}
+
 }  // namespace
 
 std::u16string CssSyntaxComponent::ToString() const {
@@ -307,6 +418,25 @@ bool CssSyntaxDefinition::IsUniversal() const {
 bool CssSyntaxDefinition::ContainsUrlComponent() const {
   return std::ranges::contains(components_, CssSyntaxType::kUrl,
                                &CssSyntaxComponent::type);
+}
+
+scoped_refptr<const CssValue> CssSyntaxDefinition::Parse(
+    std::u16string_view text,
+    const CssParserContext& context,
+    CssParserLocalContext& local_context) const {
+  for (const CssSyntaxComponent& component : components_) {
+    if (IsUnparsedType(component.type)) {
+      return CssVariableParser::ParseUniversalSyntaxValue(
+          text, context, /*is_animation_tainted=*/false);
+    }
+    CssTokenStream stream(text);
+    stream.ConsumeWhitespace();
+    if (scoped_refptr<const CssValue> value =
+            ConsumeByComponent(component, stream, context, local_context)) {
+      return value;
+    }
+  }
+  return nullptr;
 }
 
 std::u16string CssSyntaxDefinition::ToString() const {

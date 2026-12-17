@@ -118,6 +118,14 @@ static_assert(std::ranges::is_sorted(kSystemColors, {}, &SystemColor::keyword));
 
 }  // namespace
 
+bool IsColorKeyword(CssValueId id) {
+  // The order of Blink's css_value_keywords.json5.
+  return (id >= CssValueId::kAqua &&
+          id <= CssValueId::kInternalCurrentSearchTextColor) ||
+         (id >= CssValueId::kAliceblue && id <= CssValueId::kYellowgreen) ||
+         id == CssValueId::kMenu;
+}
+
 std::optional<Color> DefaultSystemColor(std::u16string_view keyword) {
   // CssValueKeywordID(): the whole string, in any ASCII case.
   const std::u16string lower = base::ToLowerASCII(keyword);

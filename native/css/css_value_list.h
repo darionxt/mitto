@@ -68,6 +68,7 @@ class CssValueList : public CssValue {
   Separator separator() const { return separator_; }
 
   std::u16string CssText() const override;
+  bool IsComputationallyIndependent() const override;
 
  protected:
   CssValueList(Type type, Separator separator, Values values);

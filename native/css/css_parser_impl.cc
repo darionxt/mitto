@@ -1,4 +1,5 @@
 // Copyright 2014 The Chromium Authors
+// Copyright 2016 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 
@@ -20,6 +21,7 @@
 #include "mitto/css/css_at_rule_descriptor_parser.h"
 #include "mitto/css/css_at_rule_prelude.h"
 #include "mitto/css/css_identifier_value.h"
+#include "mitto/css/css_parser_local_context.h"
 #include "mitto/css/css_parsing_utils.h"
 #include "mitto/css/css_property.h"
 #include "mitto/css/css_property_id.h"
@@ -301,21 +303,23 @@ std::vector<CssKeyframeOffset> ConsumeKeyframeKeyList(
 }
 
 // Whether `initial_value`, or none if it is null, makes an @property rule of
-// this syntax a valid one:
+// this name and syntax a valid one:
 // https://drafts.css-houdini.org/css-properties-values-api-1/#initial-value-descriptor
-bool IsInitialValueOf(const CssSyntaxDefinition& syntax,
+bool IsInitialValueOf(const std::u16string& name,
+                      const CssSyntaxDefinition& syntax,
                       const CssValue* initial_value,
                       const CssParserContext& context) {
   if (!initial_value) {
     return syntax.IsUniversal();
   }
-  const scoped_refptr<const CssUnparsedDeclarationValue> value =
-      CssVariableParser::ParseUniversalSyntaxValue(
-          To<CssUnparsedDeclarationValue>(*initial_value)
-              .VariableData()
-              .OriginalText(),
-          context, /*is_animation_tainted=*/false);
-  return value && !value->VariableData().NeedsVariableResolution();
+  CssParserLocalContext local_context(CssPropertyName(name),
+                                      CssPropertyId::kInvalid);
+  const scoped_refptr<const CssValue> value =
+      syntax.Parse(To<CssUnparsedDeclarationValue>(*initial_value)
+                       .VariableData()
+                       .OriginalText(),
+                   context, local_context);
+  return value && value->IsComputationallyIndependent();
 }
 
 // Moves the important declarations to the end, and leaves the last declaration
@@ -959,7 +963,7 @@ scoped_refptr<const StyleRuleBase> CssParserImpl::ConsumePropertyRule(
   CHECK(syntax);
   const CssValue* const initial_value = descriptors->GetPropertyCssValue(
       CssPropertyName(CssPropertyId::kInitialValue));
-  if (!IsInitialValueOf(*syntax, initial_value, *context_)) {
+  if (!IsInitialValueOf(name, *syntax, initial_value, *context_)) {
     return nullptr;
   }
   return base::MakeRefCounted<StyleRuleProperty>(
