@@ -51,12 +51,16 @@
 #include "base/strings/utf_string_conversion_utils.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/values.h"
+#include "mitto/fonts/copied_face.h"
 #include "mitto/fonts/font.h"
 #include "mitto/fonts/font_cache.h"
 #include "mitto/fonts/font_copies.h"
 #include "mitto/fonts/font_description.h"
+#include "mitto/fonts/font_face.h"
 #include "mitto/fonts/font_files.h"
+#include "mitto/fonts/font_platform_data.h"
 #include "mitto/fonts/font_table.h"
+#include "mitto/fonts/harfbuzz_face.h"
 #include "mitto/fonts/harfbuzz_shaper.h"
 #include "mitto/fonts/layout_locale.h"
 #include "mitto/fonts/run_segmenter.h"
@@ -835,7 +839,15 @@ bool IsDrawnByRuleAlone(const ShapeResult& result) {
     return false;
   }
   const ShapedRun& run = result.runs()[0];
-  return !run.font->platform_data().face().IsOfCharacter(run.glyphs[0].glyph);
+  const Glyph glyph = run.glyphs[0].glyph;
+  if (glyph == kMissingGlyph) {
+    return false;
+  }
+  const FontPlatformData& platform_data = run.font->platform_data();
+  // With a copy of the font, the glyphs have the file's numbers.
+  const CopiedFace* const copy = platform_data.GetHarfBuzzFace().copy();
+  return copy ? !copy->GlyphInTable(glyph)
+              : !platform_data.face().IsOfCharacter(glyph);
 }
 
 // Checks how much wider a bold that DirectWrite makes up draws a letter, and a
@@ -1055,6 +1067,20 @@ bool CheckCopies() {
   asked.Check("all texts", 3, copies.asked());
   asked.Check("the file's", 3, copies.found());
   asked.Check("the other file's", 0, others.found());
+
+  // The numbers leave out the sequence's own glyph.
+  const FontDescription description = Describe(
+      base::Value(kStatic), 1000, kNormalWeightValue, base::Value("normal"));
+  const auto is_drawn_by_rule = [&](FontCache& cache,
+                                    std::u16string_view text) {
+    return IsDrawnByRuleAlone(
+        Font(cache, description).Shape(text, DirectionOf(text)));
+  };
+  by_table.Check("a sequence's glyph", false,
+                 is_drawn_by_rule(table_cache, u"\u2229\uFE00"));
+  by_copy.Check("a sequence's glyph", true,
+                is_drawn_by_rule(copy_cache, u"\u2229\uFE00"));
+  by_copy.Check("a letter's glyph", false, is_drawn_by_rule(copy_cache, u"b"));
 
   // A file that has changed since the folder was listed, or is gone.
   const base::FilePath path = with_file.GetPath().AppendASCII("2");
