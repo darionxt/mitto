@@ -1075,15 +1075,17 @@ bool CheckCopies() {
   asked.Check("the file's", 3, copies.found());
   asked.Check("the other file's", 0, others.found());
 
-  // The numbers leave out the sequence's own glyph. In the file, it has a
-  // number that a character has in the table, and "a" has one beyond those.
+  // In the file, the sequence's own glyph has a number that a character has in
+  // the table, and "a" has one beyond those. The numbers are asked for a letter
+  // alone, since they have no glyph for the sequence, and HarfBuzz then draws
+  // its selector as a second, invisible one.
   const FontDescription description = Describe(
       base::Value(kStatic), 1000, kNormalWeightValue, base::Value("normal"));
   const auto drawn_by = [&](FontCache& cache, std::u16string_view text) {
     return DrawnBy(Font(cache, description).Shape(text, DirectionOf(text)));
   };
-  by_table.Check("a sequence", std::string(kOfCharacter),
-                 drawn_by(table_cache, u"\u2229\uFE00"));
+  by_table.Check("a letter", std::string(kOfCharacter),
+                 drawn_by(table_cache, u"a"));
   by_copy.Check("a sequence", std::string(kOfRuleAlone),
                 drawn_by(copy_cache, u"\u2229\uFE00"));
   by_copy.Check("a letter", std::string(kOfCharacter),
