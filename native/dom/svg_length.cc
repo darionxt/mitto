@@ -77,6 +77,7 @@
 #include "mitto/css/css_serialization.h"
 #include "mitto/css/css_token_stream.h"
 #include "mitto/css/css_tokenizer.h"
+#include "mitto/css/css_value_clamping.h"
 #include "mitto/css/media_values.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/html_names.h"
@@ -95,19 +96,6 @@ namespace {
 constexpr uint16_t kLengthTypeUnknown = 0;
 constexpr uint16_t kLengthTypeNumber = 1;
 constexpr uint16_t kLengthTypePc = 10;
-
-// CSSPrimitiveValue::ClampToCSSLengthRange(): within what a LayoutUnit holds.
-constexpr float kMaxValueForCssLength =
-    std::numeric_limits<int>::max() / 64 - 2;
-
-float ClampToCssLengthRange(double value) {
-  if (std::isnan(value)) {
-    return 0;
-  }
-  return static_cast<float>(
-      std::clamp(value, -static_cast<double>(kMaxValueForCssLength),
-                 static_cast<double>(kMaxValueForCssLength)));
-}
 
 // The unit of a unit type constant, which IsValidLengthUnit() takes.
 std::optional<CssUnit> UnitOfType(uint16_t type) {

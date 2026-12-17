@@ -429,26 +429,6 @@ bool TakesAngle(CssMathOperator op) {
          op == CssMathOperator::kTan;
 }
 
-std::optional<double> ValueInCanonicalUnit(const Node& node,
-                                           const CssLengthResolver* resolver);
-
-// The number from 0 up to 1 that a random() goes by: the author's, or the one
-// that the resolver has for the element.
-std::optional<double> RandomBaseValue(const CssRandomKey& key,
-                                      const CssLengthResolver* resolver) {
-  if (!key.fixed()) {
-    return resolver ? resolver->RandomBaseValue(key) : std::nullopt;
-  }
-  const std::optional<double> fixed =
-      resolver ? key.fixed()->ComputeValueInCanonicalUnit(*resolver)
-               : key.fixed()->GetValueIfKnown();
-  if (!fixed) {
-    return std::nullopt;
-  }
-  const double value = std::clamp(*fixed, 0.0, 1.0);
-  return value == 1.0 ? std::nextafter(1.0f, 0.0f) : value;
-}
-
 // The value of a node in its canonical unit, or nullopt if it needs an
 // element, layout, or a resolver that is not there. As Blink's
 // ComputeValueInCanonicalUnit().
@@ -456,8 +436,14 @@ std::optional<double> ValueInCanonicalUnit(const Node& node,
                                            const CssLengthResolver* resolver) {
   switch (node.kind) {
     case Node::Kind::kKeyword:
-    case Node::Kind::kAnchorQuery:
       return std::nullopt;
+    case Node::Kind::kAnchorQuery:
+      // Only layout knows where an anchor is, so the fallback counts.
+      return resolver && node.anchor_query->fallback
+                 ? std::optional(
+                       node.anchor_query->fallback->ComputeValueInCanonicalUnit(
+                           *resolver))
+                 : std::nullopt;
     case Node::Kind::kSiblingFunction:
       if (!resolver) {
         return std::nullopt;
@@ -500,7 +486,7 @@ std::optional<double> ValueInCanonicalUnit(const Node& node,
   }
   if (node.kind == Node::Kind::kRandom) {
     const std::optional<double> base_value =
-        RandomBaseValue(*node.random_key, resolver);
+        node.random_key->BaseValue(resolver);
     if (!base_value) {
       return std::nullopt;
     }
@@ -2038,6 +2024,12 @@ bool AnyNode(const Node& node, bool (*predicate)(const Node&)) {
 }
 
 }  // namespace
+
+std::optional<double> ComputeValueInCanonicalUnit(
+    const CssMathNode& node,
+    const CssLengthResolver& resolver) {
+  return ValueInCanonicalUnit(node, &resolver);
+}
 
 CssMathNode::CssMathNode() = default;
 CssMathNode::CssMathNode(const CssMathNode&) = default;

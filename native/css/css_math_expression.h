@@ -160,6 +160,12 @@ struct CssMathNode {
   bool is_nested_calc = false;
 };
 
+// The value of a node in its category's canonical unit, or nullopt if it waits
+// for layout or for an element that `resolver` does not have.
+std::optional<double> ComputeValueInCanonicalUnit(
+    const CssMathNode& node,
+    const CssLengthResolver& resolver);
+
 // The values that a number may have where it stands, as Blink's
 // CSSPrimitiveValue::ValueRange. A math function's result is held to them, and
 // rounded for the integers.

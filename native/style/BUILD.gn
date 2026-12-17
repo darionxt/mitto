@@ -22,6 +22,12 @@ source_set("style") {
     "computed_style_constants.h",
     "computed_style_getters.cc",
     "computed_style_getters.h",
+    "css_length_conversion.cc",
+    "css_length_conversion.h",
+    "css_to_length_conversion_data.cc",
+    "css_to_length_conversion_data.h",
+    "font_size_style.cc",
+    "font_size_style.h",
     "length.cc",
     "length.h",
     "length_functions.cc",
@@ -59,8 +65,12 @@ source_set("style") {
 # with a small stand-in for GoogleTest.
 executable("style_test") {
   sources = [
+    "//mitto/test/css/css_test_helpers.cc",
+    "//mitto/test/css/css_test_helpers.h",
     "//mitto/test/style/calculation_expression_node_test.cc",
     "//mitto/test/style/computed_style_test.cc",
+    "//mitto/test/style/css_length_conversion_test.cc",
+    "//mitto/test/style/css_to_length_conversion_data_test.cc",
     "//mitto/test/style/length_test.cc",
     "//mitto/test/style/style_color_test.cc",
     "//mitto/test/style/style_font_test.cc",
@@ -72,6 +82,8 @@ executable("style_test") {
     ":style",
     "//base",
     "//mitto/css:parser",
+    "//mitto/fonts",
+    "//mitto/fonts:sample",
     "//ui/gfx/geometry",
   ]
 }

@@ -24,10 +24,15 @@
 // How a calculated value is held to what a computed value can be.
 //
 // Upstream: third_party/blink/renderer/platform/wtf/math_extras.h
+// Upstream: third_party/blink/renderer/core/css/css_primitive_value.cc
+// Upstream: third_party/blink/renderer/core/css/css_value_clamping_utils.h
+// Upstream: third_party/blink/renderer/core/css/css_value_clamping_utils.cc
 
 #ifndef MITTO_CSS_CSS_VALUE_CLAMPING_H_
 #define MITTO_CSS_CSS_VALUE_CLAMPING_H_
 
+#include <algorithm>
+#include <cmath>
 #include <limits>
 
 namespace mitto {
@@ -42,6 +47,34 @@ constexpr float ClampToFloat(double value) {
     return std::numeric_limits<float>::lowest();
   }
   return static_cast<float>(value);
+}
+
+// https://drafts.csswg.org/css-values-4/#top-level-calculation
+template <typename T>
+T CensorNaN(T value) {
+  return std::isnan(value) ? 0 : value;
+}
+
+// Finite, as a computed number, length or time is.
+inline double ClampCssNumber(double value) {
+  return std::clamp(CensorNaN(value), std::numeric_limits<double>::lowest(),
+                    std::numeric_limits<double>::max());
+}
+
+// In degrees, up to the largest whole turns that a double holds exactly.
+inline double ClampCssAngle(double value) {
+  constexpr double kMaxAngle = 2867080569122160;
+  return std::clamp(CensorNaN(value), -kMaxAngle, kMaxAngle);
+}
+
+// In pixels, within what a LayoutUnit holds with some room to round.
+inline float ClampToCssLengthRange(double value) {
+  constexpr float kMinLength =
+      static_cast<float>(std::numeric_limits<int>::min() / 64 + 2);
+  constexpr float kMaxLength =
+      static_cast<float>(std::numeric_limits<int>::max() / 64 - 2);
+  return static_cast<float>(
+      std::clamp<double>(CensorNaN(value), kMinLength, kMaxLength));
 }
 
 }  // namespace mitto
