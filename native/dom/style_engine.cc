@@ -121,6 +121,7 @@ StyleEngine::StyleEngine(Document& document,
       font_cache_(FontCacheOf(start)),
       viewport_size_(start.viewport_width, start.viewport_height),
       zoom_(static_cast<float>(start.scale)),
+      contrast_theme_(ContrastThemeNamed(start.contrast_theme)),
       media_values_(media),
       evaluator_(media_values_) {}
 

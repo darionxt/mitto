@@ -310,6 +310,7 @@ scoped_refptr<const ComputedStyle> ResolveStyle(Element& element,
       .is_root_element = &element == document.DocumentElement(),
       .quirks_mode = document.InQuirksMode(),
       .prefers_dark = engine.PrefersDark(),
+      .contrast_theme = engine.GetContrastTheme(),
       .page_color_schemes = engine.PageColorSchemes(),
       .text_link_colors = engine.GetTextLinkColors(),
   });

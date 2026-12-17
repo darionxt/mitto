@@ -20,6 +20,7 @@ StyledDocument::StyledDocument(std::u16string_view markup,
   start.viewport_width = 800;
   start.viewport_height = 600;
   start.scale = options.scale;
+  start.contrast_theme = options.contrast_theme;
   MediaValues media;
   media.media_type = "screen";
   media.preferred_color_scheme =

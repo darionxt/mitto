@@ -3,6 +3,7 @@
 #ifndef MITTO_TEST_DOM_STYLED_DOCUMENT_H_
 #define MITTO_TEST_DOM_STYLED_DOCUMENT_H_
 
+#include <string>
 #include <string_view>
 
 #include "mitto/test/dom/dom_test_helpers.h"
@@ -18,6 +19,7 @@ class StyleEngine;
 struct StyledDocumentOptions {
   double scale = 1;
   bool prefers_dark = false;
+  std::string contrast_theme = "none";
 };
 
 // A document of HTML in a page of 800 by 600 pixels on Windows 11, in quirks

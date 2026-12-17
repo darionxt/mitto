@@ -87,6 +87,7 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
     return viewport_size_;
   }
   bool PrefersDark() const;
+  ContrastTheme GetContrastTheme() const { return contrast_theme_; }
   ColorSchemeFlags PageColorSchemes() const { return page_color_schemes_; }
   const TextLinkColors& GetTextLinkColors() const { return text_link_colors_; }
   void SetTextColor(const Color& color) { text_link_colors_.text = color; }
@@ -119,6 +120,7 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   const CssToLengthConversionData::ViewportSize viewport_size_;
   // The scale of the display.
   const float zoom_;
+  const ContrastTheme contrast_theme_;
   MediaValues media_values_;
   const MediaQueryEvaluator evaluator_;
 
