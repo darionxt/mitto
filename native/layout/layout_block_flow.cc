@@ -249,6 +249,19 @@ void LayoutBlockFlow::RemoveChild(LayoutObject* old_child) {
   }
 }
 
+bool LayoutBlockFlow::CreatesNewFormattingContext() const {
+  // The specs require this object to establish a new formatting context.
+  return IsInline() || IsFloatingOrOutOfFlowPositioned() ||
+         IsScrollContainer() || IsFlexItem() || IsDocumentElement() ||
+         IsGridItem() || IsWritingModeRoot() ||
+         Style().Display() == EDisplay::kFlowRoot ||
+         Style().Display() == EDisplay::kFlowRootListItem ||
+         ShouldApplyPaintContainment() || ShouldApplyLayoutContainment() ||
+         Style().IsContainerForSizeContainerQueries() ||
+         Style().HasLineClamp() || Style().SpecifiesColumns() ||
+         Style().GetColumnSpan() == EColumnSpan::kAll || IsSemiReplaced();
+}
+
 bool LayoutBlockFlow::CanMergeWith(const LayoutBoxModelObject& other) const {
   const auto* const other_block = DynamicTo<LayoutBlockFlow>(other);
   return other_block && IsMergeableAnonymousBlock(*this) &&

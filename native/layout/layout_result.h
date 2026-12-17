@@ -1,0 +1,252 @@
+// Copyright 2017 The Chromium Authors
+// Copyright 2016 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// What laying a node out gives: the fragment, and what the container and the
+// cache need to know beside it, such as where the floats are after it and
+// which margins are left over.
+//
+// Upstream: third_party/blink/renderer/core/layout/layout_result.h
+// Upstream: third_party/blink/renderer/core/layout/layout_result.cc
+
+#ifndef MITTO_LAYOUT_LAYOUT_RESULT_H_
+#define MITTO_LAYOUT_LAYOUT_RESULT_H_
+
+#include <memory>
+#include <optional>
+
+#include "base/check_op.h"
+#include "base/dcheck_is_on.h"
+#include "base/types/pass_key.h"
+#include "mitto/geometry/layout_unit.h"
+#include "mitto/layout/constraint_space.h"
+#include "mitto/layout/exclusions/exclusion_space.h"
+#include "mitto/layout/geometry/bfc_offset.h"
+#include "mitto/layout/geometry/margin_strut.h"
+#include "mitto/layout/physical_fragment.h"
+#include "v8/include/cppgc/garbage-collected.h"
+#include "v8/include/cppgc/member.h"
+#include "v8/include/cppgc/visitor.h"
+
+namespace mitto {
+
+class BoxFragmentBuilder;
+class FragmentBuilder;
+class LineBoxFragmentBuilder;
+
+// The LayoutResult stores the resulting data from layout. This includes
+// geometry information in form of a PhysicalFragment, which is kept around
+// for hit testing, etc., as well as additional data which is only
+// necessary during layout and stored on this object.
+// Layout code should access the PhysicalFragment through the wrappers in
+// LogicalFragment et al.
+class LayoutResult final : public cppgc::GarbageCollected<LayoutResult> {
+ public:
+  enum EStatus {
+    kSuccess = 0,
+    kBfcBlockOffsetResolved = 1,
+    kNeedsLineClampRelayout = 2,
+    kNeedsRelayoutWithNoChildScrollbarChanges = 3,
+    kAlgorithmSpecific1 = 4,  // Save bits by using the same value for mutually
+                              // exclusive results.
+    kNeedsRelayoutWithRowCrossSizeChanges = kAlgorithmSpecific1,
+    kNeedsRelayoutAsLastTableBox = kAlgorithmSpecific1,
+    // When adding new values, make sure the bit size of |status_| is large
+    // enough to store.
+  };
+
+  // Create a copy of LayoutResult with |BfcBlockOffset| replaced by the given
+  // parameter. Note, when |bfc_block_offset| is |nullopt|, |BfcBlockOffset| is
+  // still replaced with |nullopt|.
+  LayoutResult(const LayoutResult& other,
+               const ConstraintSpace& new_space,
+               const MarginStrut& new_end_margin_strut,
+               LayoutUnit bfc_line_offset,
+               std::optional<LayoutUnit> bfc_block_offset,
+               LayoutUnit block_offset_delta);
+
+  // For the builders. A result whose status is not kSuccess has no fragment.
+  LayoutResult(base::PassKey<FragmentBuilder>,
+               EStatus status,
+               FragmentBuilder* builder);
+  LayoutResult(base::PassKey<BoxFragmentBuilder>,
+               const PhysicalFragment* physical_fragment,
+               BoxFragmentBuilder* builder);
+  LayoutResult(base::PassKey<LineBoxFragmentBuilder>,
+               const PhysicalFragment* physical_fragment,
+               LineBoxFragmentBuilder* builder);
+
+  LayoutResult(const LayoutResult&) = delete;
+  LayoutResult& operator=(const LayoutResult&) = delete;
+  ~LayoutResult();
+
+  const PhysicalFragment& GetPhysicalFragment() const {
+    DCHECK(physical_fragment_);
+    DCHECK_EQ(kSuccess, Status());
+    return *physical_fragment_;
+  }
+
+  // See |ConstraintSpace::LinesUntilClamp()|: how many are left after this
+  // node.
+  std::optional<int> LinesUntilClamp() const {
+    return rare_data_ ? rare_data_->lines_until_clamp : std::nullopt;
+  }
+
+  // Return true if this is an orthogonal writing-mode root that depends on the
+  // size of the initial containing block.
+  bool HasOrthogonalFallbackInlineSize() const {
+    return space_.UsesOrthogonalFallbackInlineSize();
+  }
+
+  // Return true if there's an orthogonal writing-mode root descendant inside
+  // that depends on the size of the initial containing block.
+  bool HasOrthogonalFallbackSizeDescendant() const {
+    return has_orthogonal_fallback_size_descendant_;
+  }
+
+  const ExclusionSpace& GetExclusionSpace() const {
+    return rare_data_ && rare_data_->exclusion_space
+               ? *rare_data_->exclusion_space
+               : space_.GetExclusionSpace();
+  }
+
+  EStatus Status() const { return status_; }
+
+  LayoutUnit BfcLineOffset() const { return bfc_line_offset_; }
+
+  // The BFC block-offset is where this fragment was positioned within the BFC.
+  // If it is not set, this fragment may be placed anywhere within the BFC.
+  const std::optional<LayoutUnit>& BfcBlockOffset() const {
+    return bfc_block_offset_;
+  }
+
+  // The BFC block-offset where a line-box has been placed. Will be nullopt if
+  // it isn't a line-box, or an empty line-box.
+  //
+  // This can be different to |BfcBlockOffset| for floats which didn't fit
+  // within the available space the line-box was positioned within.
+  std::optional<LayoutUnit> LineBoxBfcBlockOffset() const;
+
+  MarginStrut EndMarginStrut() const {
+    return rare_data_ ? rare_data_->end_margin_strut : MarginStrut();
+  }
+
+  // Get the intrinsic block-size of the fragment (i.e. the block-size the
+  // fragment would get if no block-size constraints were applied). This is not
+  // supported (and should not be needed) if the node fragmented.
+  LayoutUnit IntrinsicBlockSize() const {
+#if DCHECK_IS_ON()
+    AssertSoleBoxFragment();
+#endif
+    return intrinsic_block_size_;
+  }
+
+  // Where the next line starts at the earliest, after a <br> that clears the
+  // floats.
+  std::optional<LayoutUnit> ClearanceAfterLine() const {
+    return rare_data_ ? rare_data_->clearance_after_line : std::nullopt;
+  }
+
+  bool IsSelfCollapsing() const { return is_self_collapsing_; }
+
+  // Return true if this is a new formatting context that was pushed down by
+  // floats.
+  bool IsPushedByFloats() const { return is_pushed_by_floats_; }
+
+  // Returns the types of preceding adjoining objects.
+  // See |ConstraintSpace::AdjoiningObjectTypes|.
+  //
+  // Adjoining floats should be treated differently when calculating clearance
+  // on a block with adjoining block-start margin (in such cases we will know
+  // up front that the block will need clearance, since, if it doesn't, the
+  // float will be pulled along with the block, and the block will fail to
+  // clear).
+  AdjoiningObjectTypes GetAdjoiningObjectTypes() const {
+    return adjoining_object_types_;
+  }
+
+  // Returns true if the initial (pre-layout) block-size of this fragment was
+  // indefinite. (e.g. it has "height: auto").
+  bool IsInitialBlockSizeIndefinite() const {
+    return is_initial_block_size_indefinite_;
+  }
+
+  // Returns true if there is a descendant that depends on percentage
+  // resolution block-size changes.
+  // Some layout modes (flex-items, table-cells) have more complex child
+  // percentage sizing behaviour (typically when their parent layout forces a
+  // block-size on them).
+  bool HasDescendantThatDependsOnPercentageBlockSize() const {
+    return has_descendant_that_depends_on_percentage_block_size_;
+  }
+
+  // Returns true if this subtree modified the incoming margin-strut (i.e.
+  // appended a non-zero margin).
+  bool SubtreeModifiedMarginStrut() const {
+    return subtree_modified_margin_strut_;
+  }
+
+  // Returns the space which generated this object for caching purposes.
+  const ConstraintSpace& GetConstraintSpaceForCaching() const { return space_; }
+
+#if DCHECK_IS_ON()
+  // Checks that a result that simplified layout gave is the one that a whole
+  // layout would have given.
+  void CheckSameForSimplifiedLayout(const LayoutResult& other) const;
+#endif
+
+  void Trace(cppgc::Visitor* visitor) const;
+
+ private:
+  // What most results have none of.
+  struct RareData {
+    RareData();
+    RareData(const RareData& other);
+    ~RareData();
+
+    MarginStrut end_margin_strut;
+    // Absent if it is the one of the constraint space.
+    std::optional<ExclusionSpace> exclusion_space;
+    std::optional<int> lines_until_clamp;
+    std::optional<LayoutUnit> line_box_bfc_block_offset;
+    std::optional<LayoutUnit> clearance_after_line;
+  };
+
+  // Sets up what every builder has.
+  LayoutResult(const PhysicalFragment* physical_fragment,
+               EStatus status,
+               FragmentBuilder* builder);
+
+  static ExclusionSpace MergeExclusionSpaces(
+      const LayoutResult& other,
+      const ExclusionSpace& new_input_exclusion_space,
+      LayoutUnit bfc_line_offset,
+      LayoutUnit block_offset_delta);
+
+  RareData& EnsureRareData();
+
+#if DCHECK_IS_ON()
+  void AssertSoleBoxFragment() const;
+#endif
+
+  const ConstraintSpace space_;
+  const cppgc::Member<const PhysicalFragment> physical_fragment_;
+  std::unique_ptr<RareData> rare_data_;
+  const LayoutUnit bfc_line_offset_;
+  const std::optional<LayoutUnit> bfc_block_offset_;
+  LayoutUnit intrinsic_block_size_;
+
+  const EStatus status_ : 3;
+  const bool is_self_collapsing_ : 1;
+  const bool is_pushed_by_floats_ : 1;
+  const AdjoiningObjectTypes adjoining_object_types_ : 3;
+  bool is_initial_block_size_indefinite_ : 1 = false;
+  const bool has_descendant_that_depends_on_percentage_block_size_ : 1;
+  const bool subtree_modified_margin_strut_ : 1;
+  const bool has_orthogonal_fallback_size_descendant_ : 1;
+};
+
+}  // namespace mitto
+
+#endif  // MITTO_LAYOUT_LAYOUT_RESULT_H_

@@ -30,6 +30,7 @@
 #include "base/check.h"
 #include "base/check_op.h"
 #include "base/memory/values_equivalent.h"
+#include "base/no_destructor.h"
 #include "base/notreached.h"
 #include "mitto/css/css_value_clamping.h"
 #include "mitto/style/calculation_value.h"
@@ -95,6 +96,54 @@ Length& Length::operator=(Length&& other) noexcept {
 }
 
 Length::~Length() = default;
+
+// static
+const Length& Length::Auto() {
+  static const base::NoDestructor<Length> length(kAuto);
+  return *length;
+}
+
+// static
+const Length& Length::Stretch() {
+  static const base::NoDestructor<Length> length(kStretch);
+  return *length;
+}
+
+// static
+const Length& Length::FitContent() {
+  static const base::NoDestructor<Length> length(kFitContent);
+  return *length;
+}
+
+// static
+const Length& Length::MaxContent() {
+  static const base::NoDestructor<Length> length(kMaxContent);
+  return *length;
+}
+
+// static
+const Length& Length::MinContent() {
+  static const base::NoDestructor<Length> length(kMinContent);
+  return *length;
+}
+
+// static
+const Length& Length::MinIntrinsic() {
+  static const base::NoDestructor<Length> length(kMinIntrinsic);
+  return *length;
+}
+
+// static
+const Length& Length::Content() {
+  static const base::NoDestructor<Length> length(kContent);
+  return *length;
+}
+
+// static
+const Length& Length::None() {
+  static const base::NoDestructor<Length> length(kNone);
+  return *length;
+}
 
 bool Length::operator==(const Length& other) const {
   return type_ == other.type_ && quirk_ == other.quirk_ &&

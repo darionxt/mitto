@@ -14,10 +14,13 @@
 #include "base/memory/scoped_refptr.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/layout/exclusions/exclusion_area.h"
+#include "mitto/layout/exclusions/line_layout_opportunity.h"
 #include "mitto/layout/geometry/bfc_offset.h"
 #include "mitto/layout/geometry/bfc_rect.h"
 
 namespace mitto {
+
+class ConstraintSpace;
 
 // This struct represents an 2D-area where a LogicalFragment can fit within the
 // exclusion space. A layout opportunity is produced by the exclusion space by
@@ -50,6 +53,21 @@ struct LayoutOpportunity {
   // Returns if the given delta (relative to the start of the opportunity) will
   // be below any shapes.
   bool IsBlockDeltaBelowShapes(LayoutUnit block_delta) const;
+
+  // Calculates a line layout opportunity which takes into account any shapes
+  // which may affect the available inline size for the line breaker.
+  LineLayoutOpportunity ComputeLineLayoutOpportunity(
+      const ConstraintSpace& space,
+      LayoutUnit line_block_size,
+      LayoutUnit block_delta) const;
+
+ private:
+  LayoutUnit ComputeLineLeftOffset(const ConstraintSpace& space,
+                                   LayoutUnit line_block_size,
+                                   LayoutUnit block_delta) const;
+  LayoutUnit ComputeLineRightOffset(const ConstraintSpace& space,
+                                    LayoutUnit line_block_size,
+                                    LayoutUnit block_delta) const;
 };
 
 }  // namespace mitto

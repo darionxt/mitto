@@ -1,0 +1,83 @@
+// Copyright 2016 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// The inline content of a block as the layout algorithms take it: one child,
+// which is laid out line by line.
+//
+// Upstream: third_party/blink/renderer/core/layout/inline/inline_node.h
+// Upstream: third_party/blink/renderer/core/layout/inline/inline_node.cc
+// Upstream: third_party/blink/renderer/core/layout/inline/inline_layout_algorithm.cc
+
+#ifndef MITTO_LAYOUT_INLINE_INLINE_NODE_H_
+#define MITTO_LAYOUT_INLINE_INLINE_NODE_H_
+
+#include "mitto/layout/casting.h"
+#include "mitto/layout/layout_block_flow.h"
+#include "mitto/layout/layout_input_node.h"
+#include "mitto/layout/min_max_sizes.h"
+#include "mitto/style/computed_style_constants.h"
+
+namespace mitto {
+
+class BreakToken;
+class ConstraintSpace;
+class InlineChildLayoutContext;
+class LayoutResult;
+
+// Represents an anonymous block box to be laid out, that contains consecutive
+// inline nodes and their descendants.
+//
+// Text and the boxes among it are not laid out yet: whatever the content is, it
+// comes to a single line that is empty and has no size.
+class InlineNode : public LayoutInputNode {
+ public:
+  explicit InlineNode(LayoutBlockFlow* block);
+  // Implicit, as a null pointer stands for no node.
+  InlineNode(std::nullptr_t) : LayoutInputNode(nullptr) {}
+
+  LayoutBlockFlow* GetLayoutBlockFlow() const {
+    return To<LayoutBlockFlow>(box_.Get());
+  }
+
+  // Lays out one line. The break token of its fragment is where the next line
+  // starts, and null after the last one.
+  const LayoutResult* Layout(const ConstraintSpace& space,
+                             const BreakToken* break_token,
+                             InlineChildLayoutContext* context) const;
+
+  // Computes the value of min-content and max-content for this anonymous block
+  // box. min-content is the inline size when lines wrap at every break
+  // opportunity, and max-content is when lines do not wrap at all.
+  MinMaxSizesResult ComputeMinMaxSizes(WritingMode container_writing_mode,
+                                       const ConstraintSpace& space,
+                                       const MinMaxSizesInput& input) const;
+
+  // There's a special intrinsic size measure quirk for images that are direct
+  // children of table cells that have auto inline-size: When measuring
+  // intrinsic min/max inline sizes, we pretend that it's not possible to break
+  // between images, or between text and images. Note that this only applies
+  // when measuring. During actual layout, on the other hand, standard breaking
+  // rules are to be followed.
+  // See https://quirks.spec.whatwg.org/#the-table-cell-width-calculation-quirk
+  bool IsStickyImagesQuirkForContentSize() const;
+
+  bool HasFloats() const;
+
+  // Whether there is nothing in it but floats, positioned boxes and spaces that
+  // collapse, so that its children are laid out as the block's own.
+  bool IsBlockLevel() const;
+
+  // Prepare inline and text content for layout. Layout(), and what asks for the
+  // text's positions, must have called it before.
+  void PrepareLayoutIfNeeded() const;
+};
+
+template <>
+struct DowncastTraits<InlineNode> {
+  static bool AllowFrom(const LayoutInputNode& node) { return node.IsInline(); }
+};
+
+}  // namespace mitto
+
+#endif  // MITTO_LAYOUT_INLINE_INLINE_NODE_H_

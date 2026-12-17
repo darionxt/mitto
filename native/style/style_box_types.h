@@ -22,6 +22,7 @@
 #include <limits>
 #include <optional>
 
+#include "mitto/geometry/physical_size.h"
 #include "mitto/style/length.h"
 #include "ui/gfx/geometry/size_f.h"
 
@@ -32,10 +33,18 @@ enum class EAspectRatioType : uint8_t { kAuto, kAutoAndRatio, kRatio };
 // aspect-ratio.
 class StyleAspectRatio {
  public:
-  StyleAspectRatio(EAspectRatioType type, const gfx::SizeF& ratio)
-      : type_(type), ratio_(ratio) {}
+  StyleAspectRatio(EAspectRatioType type, const gfx::SizeF& ratio);
 
   bool operator==(const StyleAspectRatio& other) const = default;
+
+  // What the property comes to in layout, where a ratio with a zero is auto.
+  EAspectRatioType GetType() const {
+    return layout_ratio_.IsEmpty() ? EAspectRatioType::kAuto : type_;
+  }
+  bool IsAuto() const { return GetType() == EAspectRatioType::kAuto; }
+  // The ratio in layout's units, which keeps errors of floating point out of
+  // the sizes that follow from it.
+  const PhysicalSize& GetLayoutRatio() const { return layout_ratio_; }
 
   // What the property says, also where its ratio has a zero and counts as auto.
   EAspectRatioType GetTypeForComputedStyle() const { return type_; }
@@ -44,6 +53,7 @@ class StyleAspectRatio {
  private:
   EAspectRatioType type_;
   gfx::SizeF ratio_;
+  PhysicalSize layout_ratio_;
 };
 
 // contain-intrinsic-width and -height: none, or a length, where auto may stand

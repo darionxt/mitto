@@ -86,14 +86,16 @@ class Length {
 
   bool operator==(const Length& other) const;
 
-  static Length Auto() { return Length(kAuto); }
-  static Length Stretch() { return Length(kStretch); }
-  static Length FitContent() { return Length(kFitContent); }
-  static Length MaxContent() { return Length(kMaxContent); }
-  static Length MinContent() { return Length(kMinContent); }
-  static Length MinIntrinsic() { return Length(kMinIntrinsic); }
-  static Length Content() { return Length(kContent); }
-  static Length None() { return Length(kNone); }
+  // The keywords, which live as long as the process, so that a pointer to one
+  // may be passed on.
+  static const Length& Auto();
+  static const Length& Stretch();
+  static const Length& FitContent();
+  static const Length& MaxContent();
+  static const Length& MinContent();
+  static const Length& MinIntrinsic();
+  static const Length& Content();
+  static const Length& None();
   static Length Fixed(double pixels = 0) { return Length(pixels, kFixed); }
   static Length Percent(double percent) { return Length(percent, kPercent); }
   static Length Flex(double value) { return Length(value, kFlex); }

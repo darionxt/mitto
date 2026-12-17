@@ -21,20 +21,549 @@
 // along with this library; see the file COPYING.LIB.  If not, write to
 // the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
 // Boston, MA 02110-1301, USA.
+//
+// Copyright 2022 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
 
 #include "mitto/layout/layout_box.h"
 
+#include "base/check_op.h"
 #include "base/notreached.h"
+#include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/html_element.h"
+#include "mitto/layout/block_break_token.h"
+#include "mitto/layout/block_node.h"
+#include "mitto/layout/casting.h"
+#include "mitto/layout/constraint_space.h"
+#include "mitto/layout/disable_layout_side_effects_scope.h"
+#include "mitto/layout/geometry/writing_mode_converter.h"
+#include "mitto/layout/layout_result.h"
+#include "mitto/layout/layout_utils.h"
+#include "mitto/layout/layout_view.h"
+#include "mitto/layout/measure_cache.h"
+#include "mitto/layout/physical_box_fragment.h"
+#include "mitto/style/computed_style.h"
 
 namespace mitto {
 
+namespace {
+
+// The size that contain-intrinsic-size gives, or else kIndefiniteSize.
+LayoutUnit PixelsOf(const StyleIntrinsicLength& intrinsic_length) {
+  const std::optional<Length>& length = intrinsic_length.GetLength();
+  return length ? LayoutUnit(length->Pixels()) : kIndefiniteSize;
+}
+
+}  // namespace
+
 LayoutBox::LayoutBox(Node* node) : LayoutBoxModelObject(node) {
   AddType(kBox);
+  if (!node || !node->IsElementNode()) {
+    return;
+  }
+  const Element& element = *static_cast<const Element*>(node);
+  if (!element.IsHTMLElement()) {
+    return;
+  }
+  if (element.LocalName() == u"body") {
+    AddType(kBody);
+  }
+  if (element.LocalName() == u"img" ||
+      (static_cast<const HTMLElement&>(element).IsFormControlElement() &&
+       element.LocalName() != u"fieldset")) {
+    AddType(kSemiReplaced);
+  }
+}
+
+LayoutBox::~LayoutBox() = default;
+
+void LayoutBox::Trace(cppgc::Visitor* visitor) const {
+  visitor->Trace(layout_results_);
+  visitor->Trace(measure_cache_);
+  LayoutBoxModelObject::Trace(visitor);
 }
 
 bool LayoutBox::IsWritingModeRoot() const {
   return !Parent() ||
          Parent()->Style().GetWritingMode() != Style().GetWritingMode();
+}
+
+bool LayoutBox::IsMonolithic() const {
+  return IsInline() || IsSemiReplaced() || IsScrollContainer() ||
+         (Parent() && IsWritingModeRoot()) || ShouldApplySizeContainment() ||
+         Style().HasLineClamp();
+}
+
+bool LayoutBox::CreatesNewFormattingContext() const {
+  return true;
+}
+
+bool LayoutBox::HasLineIfEmpty() const {
+  return false;
+}
+
+bool LayoutBox::HasTopOverflow() const {
+  switch (Style().GetWritingMode()) {
+    case WritingMode::kHorizontalTb:
+      return false;
+    case WritingMode::kSidewaysLr:
+      return IsLtr(Style().Direction());
+    case WritingMode::kVerticalLr:
+    case WritingMode::kVerticalRl:
+    case WritingMode::kSidewaysRl:
+      return !IsLtr(Style().Direction());
+  }
+}
+
+bool LayoutBox::HasLeftOverflow() const {
+  switch (Style().GetWritingMode()) {
+    case WritingMode::kHorizontalTb:
+      return !IsLtr(Style().Direction());
+    case WritingMode::kVerticalLr:
+    case WritingMode::kSidewaysLr:
+      return false;
+    case WritingMode::kVerticalRl:
+    case WritingMode::kSidewaysRl:
+      return true;
+  }
+}
+
+OverflowClipAxes LayoutBox::GetOverflowClipAxes() const {
+  if (ShouldApplyPaintContainment()) {
+    return kOverflowClipBothAxis;
+  }
+  if (!RespectsCSSOverflow() || !HasNonVisibleOverflow()) {
+    return kNoOverflowClip;
+  }
+  if (IsScrollContainer()) {
+    return kOverflowClipBothAxis;
+  }
+  return (Style().OverflowX() == EOverflow::kVisible ? kNoOverflowClip
+                                                     : kOverflowClipX) |
+         (Style().OverflowY() == EOverflow::kVisible ? kNoOverflowClip
+                                                     : kOverflowClipY);
+}
+
+bool LayoutBox::ChildLayoutBlockedByDisplayLock() const {
+  return Style().ContentVisibility() == EContentVisibility::kHidden &&
+         IsEligibleForSizeContainment();
+}
+
+LayoutUnit LayoutBox::OverrideIntrinsicContentInlineSize() const {
+  // We only override a size contained dimension.
+  return ShouldApplyInlineSizeContainment()
+             ? PixelsOf(Style().ContainIntrinsicInlineSize())
+             : kIndefiniteSize;
+}
+
+LayoutUnit LayoutBox::OverrideIntrinsicContentBlockSize() const {
+  return ShouldApplyBlockSizeContainment()
+             ? PixelsOf(Style().ContainIntrinsicBlockSize())
+             : kIndefiniteSize;
+}
+
+PhysicalSize LayoutBox::StitchedSize() const {
+  if (!has_valid_size_) {
+    size_ = ComputeSize();
+    has_valid_size_ = true;
+  }
+  return size_;
+}
+
+PhysicalSize LayoutBox::ComputeSize() const {
+  if (layout_results_.empty()) {
+    return PhysicalSize();
+  }
+  const PhysicalFragment& first_fragment =
+      layout_results_[0]->GetPhysicalFragment();
+  if (layout_results_.size() == 1u) {
+    return first_fragment.Size();
+  }
+
+  const WritingModeConverter converter(
+      first_fragment.Style().GetWritingDirection());
+  const BlockBreakToken* previous_break_token = nullptr;
+  LogicalSize size;
+  for (size_t i = 0; i < layout_results_.size(); ++i) {
+    const PhysicalBoxFragment& fragment = *GetPhysicalFragment(i);
+    const LogicalSize fragment_size = converter.ToLogical(fragment.Size());
+    if (fragment.IsFirstForNode()) {
+      // Inline-size will only be set at the first fragment. Subsequent
+      // fragments may have different inline-size (either because fragmentainer
+      // inline-size is variable, or e.g. because available inline-size is
+      // affected by floats).
+      size = fragment_size;
+    } else {
+      DCHECK(previous_break_token);
+      size.block_size =
+          fragment_size.block_size + previous_break_token->ConsumedBlockSize();
+    }
+    previous_break_token = fragment.GetBreakToken();
+    // Continue in order to update logical height, unless this fragment is
+    // past the block-end of the generating node (happens with overflow).
+    if (!previous_break_token || previous_break_token->IsAtBlockEnd()) {
+      break;
+    }
+  }
+  return converter.ToPhysical(size);
+}
+
+LayoutBox* LayoutBox::LocationContainer() const {
+  LayoutObject* container = Container();
+  while (container && !container->IsBox()) {
+    container = container->Container();
+  }
+  return To<LayoutBox>(container);
+}
+
+const PhysicalBoxFragment* LayoutBox::GetPhysicalFragment(size_t index) const {
+  return &To<PhysicalBoxFragment>(
+      layout_results_[index]->GetPhysicalFragment());
+}
+
+void LayoutBox::AddMeasureLayoutResult(const LayoutResult* result) {
+  // Ensure the given result is valid for the measure cache.
+  if (result->Status() != LayoutResult::kSuccess ||
+      result->GetConstraintSpaceForCaching().CacheSlot() !=
+          LayoutResultCacheSlot::kMeasure) {
+    return;
+  }
+  DCHECK(
+      To<PhysicalBoxFragment>(result->GetPhysicalFragment()).IsOnlyForNode());
+
+  if (!measure_cache_) {
+    measure_cache_ = bindings::MakeGarbageCollected<MeasureCache>();
+  }
+  // Clear out old measure results if we need non-simplifed layout.
+  if (NeedsLayout() && !NeedsSimplifiedLayoutOnly()) {
+    measure_cache_->Clear();
+  }
+  measure_cache_->Add(result);
+}
+
+void LayoutBox::SetCachedLayoutResult(const LayoutResult* result,
+                                      size_t index) {
+  if (result->GetConstraintSpaceForCaching().CacheSlot() ==
+      LayoutResultCacheSlot::kMeasure) {
+    DCHECK_EQ(index, 0u);
+    // We don't early return here, when setting the "measure" result we also
+    // set the "layout" result.
+    AddMeasureLayoutResult(result);
+  } else if (measure_cache_ && NeedsLayout() && !NeedsSimplifiedLayoutOnly()) {
+    // We have a "layout" result, and we may need to clear the old "measure"
+    // result if we needed non-simplified layout.
+    measure_cache_->Clear();
+  }
+
+  // If we're about to cache a layout result that is different than the measure
+  // result, mark the measure result's fragment as no longer having valid
+  // children. It can still be used to query information about this box's
+  // fragment from the measure pass, but children might be out of sync with the
+  // latest version of the tree.
+  if (measure_cache_) {
+    measure_cache_->SetFragmentChildrenInvalid(result);
+  }
+
+  SetLayoutResult(result, index);
+}
+
+void LayoutBox::SetLayoutResult(const LayoutResult* result, size_t index) {
+  DCHECK_EQ(result->Status(), LayoutResult::kSuccess);
+  // The results are particularly critical when side effects are disabled.
+  DCHECK(!DisableLayoutSideEffectsScope::IsDisabled());
+  DCHECK_LE(index, layout_results_.size());
+
+  if (result->HasOrthogonalFallbackSizeDescendant() && View()) {
+    initial_containing_block_resizes_ = View()->InitialContainingBlockResizes();
+  }
+
+  has_valid_size_ = false;
+  if (index == layout_results_.size()) {
+    layout_results_.push_back(result);
+    return;
+  }
+  layout_results_.set(index, result);
+  // If we have reached the end, remove surplus results from previous layout.
+  if (!result->GetPhysicalFragment().GetBreakToken()) {
+    ShrinkLayoutResults(index + 1);
+  }
+}
+
+void LayoutBox::ShrinkLayoutResults(size_t results_to_keep) {
+  DCHECK(!DisableLayoutSideEffectsScope::IsDisabled());
+  DCHECK_GE(layout_results_.size(), results_to_keep);
+  has_valid_size_ = false;
+  while (layout_results_.size() > results_to_keep) {
+    layout_results_.pop_back();
+  }
+}
+
+size_t LayoutBox::FragmentIndex(const BlockBreakToken* break_token) const {
+  return IsBreakInside(break_token) ? break_token->SequenceNumber() + 1 : 0;
+}
+
+const LayoutResult* LayoutBox::GetCachedLayoutResult(
+    const BlockBreakToken* break_token) const {
+  const size_t index = FragmentIndex(break_token);
+  if (index >= layout_results_.size()) {
+    return nullptr;
+  }
+  const LayoutResult* const result = layout_results_[index];
+  DCHECK(!result->GetPhysicalFragment().IsLayoutObjectDestroyedOrMoved() ||
+         BeingDestroyed());
+  return result;
+}
+
+const LayoutResult* LayoutBox::GetSingleCachedLayoutResult() const {
+  DCHECK_LE(layout_results_.size(), 1u);
+  return GetCachedLayoutResult(nullptr);
+}
+
+const LayoutResult* LayoutBox::GetCachedMeasureResult(
+    const ConstraintSpace& space,
+    std::optional<FragmentGeometry>* fragment_geometry) const {
+  if (!measure_cache_) {
+    return nullptr;
+  }
+  // If we've already had an actual layout pass, and the node fragmented, we
+  // cannot reliably re-use the measure result. What we want to avoid here is
+  // simplified layout inside a measure-result, as that would descend into a
+  // fragment subtree generated by actual (fragmented) layout, which is
+  // invalid. But it seems safer to stop such attempts here, so that we don't
+  // hand out results that may cause problems if we end up with simplified
+  // layout inside.
+  if (!layout_results_.empty() && GetPhysicalFragment(0)->GetBreakToken()) {
+    return nullptr;
+  }
+  return measure_cache_->Find(BlockNode(const_cast<LayoutBox*>(this)), space,
+                              fragment_geometry);
+}
+
+const LayoutResult* LayoutBox::CachedLayoutResult(
+    const ConstraintSpace& new_space,
+    const BlockBreakToken* break_token,
+    std::optional<FragmentGeometry>* initial_fragment_geometry,
+    LayoutCacheStatus* out_cache_status) {
+  *out_cache_status = LayoutCacheStatus::kNeedsLayout;
+
+  if (SelfNeedsFullLayout() || ShouldSkipLayoutCache()) {
+    return nullptr;
+  }
+
+  const bool use_layout_cache_slot =
+      new_space.CacheSlot() == LayoutResultCacheSlot::kLayout &&
+      !layout_results_.empty();
+  const LayoutResult* const cached_layout_result =
+      use_layout_cache_slot
+          ? GetCachedLayoutResult(break_token)
+          : GetCachedMeasureResult(new_space, initial_fragment_geometry);
+  if (!cached_layout_result) {
+    return nullptr;
+  }
+  DCHECK_EQ(cached_layout_result->Status(), LayoutResult::kSuccess);
+
+  // A fragment depends on where in its fragmentainer it starts and how much
+  // room is left there, which is not compared here. So a box that may break
+  // is laid out each time.
+  if (new_space.HasBlockFragmentation()) {
+    return nullptr;
+  }
+
+  const PhysicalBoxFragment& physical_fragment =
+      To<PhysicalBoxFragment>(cached_layout_result->GetPhysicalFragment());
+
+  // Set our initial temporary cache status to "hit".
+  LayoutCacheStatus cache_status = LayoutCacheStatus::kHit;
+  if (NeedsSimplifiedLayoutOnly()) {
+    cache_status = LayoutCacheStatus::kNeedsSimplifiedLayout;
+  } else if (!ChildLayoutBlockedByDisplayLock() && ChildNeedsFullLayout()) {
+    // If the display-lock blocked child layout, then we don't clear child needs
+    // layout bits. However, we can still use the cached result, since we will
+    // re-layout when unlocking.
+    return nullptr;
+  }
+
+  LayoutCacheStatus size_cache_status = LayoutCacheStatus::kHit;
+  if (use_layout_cache_slot) {
+    size_cache_status = CalculateSizeBasedLayoutCacheStatus(
+        BlockNode(this), break_token, *cached_layout_result, new_space,
+        initial_fragment_geometry);
+  }
+
+  // If our size may change (or we know a descendants size may change), we miss
+  // the cache.
+  if (size_cache_status == LayoutCacheStatus::kNeedsLayout) {
+    return nullptr;
+  }
+
+  if (cached_layout_result->HasOrthogonalFallbackSizeDescendant() && View() &&
+      View()->AffectedByResizedInitialContainingBlock(*this)) {
+    // There's an orthogonal writing-mode root somewhere inside that depends on
+    // the size of the initial containing block, and the initial containing
+    // block size is changing.
+    return nullptr;
+  }
+
+  // Update our temporary cache status, if the size cache check indicated we
+  // might need simplified layout.
+  if (size_cache_status == LayoutCacheStatus::kNeedsSimplifiedLayout) {
+    cache_status = LayoutCacheStatus::kNeedsSimplifiedLayout;
+  }
+
+  if (cache_status == LayoutCacheStatus::kNeedsSimplifiedLayout) {
+    // If we need simplified layout, but the cached fragment's children are not
+    // valid (see comment in `SetCachedLayoutResult`), don't return the
+    // fragment, since it will be used to iteration the invalid children when
+    // running simplified layout.
+    if (!physical_fragment.ChildrenValid()) {
+      return nullptr;
+    }
+
+    // Only allow simplified layout for non-replaced boxes.
+    if (IsLayoutReplaced()) {
+      return nullptr;
+    }
+
+    // Simplified layout requires children to have a cached layout result. If
+    // the current box has no cached layout result, its children might not,
+    // either.
+    if (!use_layout_cache_slot && !GetCachedLayoutResult(break_token)) {
+      return nullptr;
+    }
+
+    // Simplified layout doesn't support fragmented nodes.
+    if (IsBreakInside(break_token) || physical_fragment.GetBreakToken() ||
+        PhysicalFragmentCount() > 1) {
+      return nullptr;
+    }
+  }
+
+  std::optional<LayoutUnit> bfc_block_offset =
+      cached_layout_result->BfcBlockOffset();
+  LayoutUnit block_offset_delta;
+  MarginStrut end_margin_strut = cached_layout_result->EndMarginStrut();
+
+  const ConstraintSpace& old_space =
+      cached_layout_result->GetConstraintSpaceForCaching();
+
+  // Check the BFC offset. Even if they don't match, there're some cases we can
+  // still reuse the fragment.
+  const bool are_bfc_offsets_equal =
+      new_space.GetBfcOffset() == old_space.GetBfcOffset() &&
+      new_space.ExpectedBfcBlockOffset() ==
+          old_space.ExpectedBfcBlockOffset() &&
+      new_space.ForcedBfcBlockOffset() == old_space.ForcedBfcBlockOffset();
+  const bool is_margin_strut_equal =
+      new_space.GetMarginStrut() == old_space.GetMarginStrut();
+  const bool is_exclusion_space_equal =
+      new_space.GetExclusionSpace() == old_space.GetExclusionSpace();
+  const bool is_clearance_offset_equal =
+      new_space.ClearanceOffset() == old_space.ClearanceOffset();
+
+  // If a node *doesn't* establish a new formatting context it may be affected
+  // by floats, or clearance.
+  // If anything has changed prior to us (different exclusion space, etc), we
+  // need to perform a series of additional checks if we can still reuse this
+  // layout result.
+  if (!physical_fragment.IsFormattingContextRoot() &&
+      (!are_bfc_offsets_equal || !is_exclusion_space_equal ||
+       !is_margin_strut_equal || !is_clearance_offset_equal)) {
+    DCHECK(!CreatesNewFormattingContext());
+
+    // If we have a different BFC offset, or exclusion space we can't perform
+    // "simplified" layout.
+    // This may occur if our %-block-size has changed (allowing "simplified"
+    // layout), and we've been pushed down in the BFC coordinate space by a
+    // sibling.
+    // The "simplified" layout algorithm doesn't have the required logic to
+    // shift any added exclusions within the output exclusion space.
+    if (cache_status == LayoutCacheStatus::kNeedsSimplifiedLayout) {
+      return nullptr;
+    }
+
+    if (!MaySkipLayoutWithinBlockFormattingContext(
+            *cached_layout_result, new_space, &bfc_block_offset,
+            &block_offset_delta, &end_margin_strut)) {
+      return nullptr;
+    }
+  }
+
+  // We've performed all of the cache checks at this point. If we need
+  // "simplified" layout then abort now.
+  *out_cache_status = cache_status;
+  if (cache_status == LayoutCacheStatus::kNeedsSimplifiedLayout) {
+    return cached_layout_result;
+  }
+
+  physical_fragment.CheckType();
+
+  // We can safely reuse this result if our BFC and "input" exclusion spaces
+  // were equal.
+  if (are_bfc_offsets_equal && is_exclusion_space_equal &&
+      is_margin_strut_equal) {
+    // In order not to rebuild the internal derived-geometry "cache" of float
+    // data, we need to move this to the new "output" exclusion space.
+    cached_layout_result->GetExclusionSpace().MoveAndUpdateDerivedGeometry(
+        new_space.GetExclusionSpace());
+    return cached_layout_result;
+  }
+
+  return bindings::MakeGarbageCollected<LayoutResult>(
+      *cached_layout_result, new_space, end_margin_strut,
+      new_space.GetBfcOffset().line_offset, bfc_block_offset,
+      block_offset_delta);
+}
+
+void LayoutBox::UpdateAfterLayout() {
+  ClearNeedsLayout();
+}
+
+std::optional<MinMaxSizesResult> LayoutBox::CachedIntrinsicLogicalWidths(
+    LayoutUnit initial_block_size) const {
+  DCHECK(!IntrinsicLogicalWidthsDirty());
+  if (initial_block_size == kIndefiniteSize) {
+    if (indefinite_intrinsic_logical_widths_dirty_) {
+      return std::nullopt;
+    }
+    return CachedIndefiniteIntrinsicLogicalWidths();
+  }
+  if (!min_max_sizes_cache_ || definite_intrinsic_logical_widths_dirty_) {
+    return std::nullopt;
+  }
+  return min_max_sizes_cache_->Find(initial_block_size);
+}
+
+void LayoutBox::SetIntrinsicLogicalWidths(LayoutUnit initial_block_size,
+                                          const MinMaxSizesResult& result) {
+  // Write to the "indefinite" cache slot if:
+  //  - If the initial block-size is indefinite.
+  //  - If we don't have any children which depend on the initial block-size
+  //    (it can change and we wouldn't give a different answer).
+  if (initial_block_size == kIndefiniteSize ||
+      !result.depends_on_block_constraints) {
+    intrinsic_logical_widths_ = result.sizes;
+    intrinsic_logical_widths_depends_on_block_constraints_ =
+        result.depends_on_block_constraints;
+    indefinite_intrinsic_logical_widths_dirty_ = false;
+  } else {
+    if (!min_max_sizes_cache_) {
+      min_max_sizes_cache_ = std::make_unique<MinMaxSizesCache>();
+    } else if (definite_intrinsic_logical_widths_dirty_) {
+      min_max_sizes_cache_->Clear();
+    }
+    min_max_sizes_cache_->Add(result.sizes, initial_block_size,
+                              result.depends_on_block_constraints);
+    definite_intrinsic_logical_widths_dirty_ = false;
+  }
+  ClearIntrinsicLogicalWidthsDirty();
+}
+
+void LayoutBox::SetIntrinsicLogicalWidthsDirty(MarkingBehavior mark_parents) {
+  intrinsic_logical_widths_depends_on_block_constraints_ = true;
+  indefinite_intrinsic_logical_widths_dirty_ = true;
+  definite_intrinsic_logical_widths_dirty_ = true;
+  LayoutBoxModelObject::SetIntrinsicLogicalWidthsDirty(mark_parents);
 }
 
 LayoutBox* LayoutBox::CreateAnonymousBoxWithSameTypeAs(
@@ -56,6 +585,24 @@ void LayoutBox::StyleWillChange(const ComputedStyle* old_style,
 void LayoutBox::UpdateFromStyle() {
   LayoutBoxModelObject::UpdateFromStyle();
   SetFloating(ShouldBeHandledAsFloating(Style()));
+  SetHasNonVisibleOverflow((!Style().IsOverflowVisibleAlongBothAxes() ||
+                            ShouldApplyPaintContainment()) &&
+                           RespectsCSSOverflow());
+}
+
+void LayoutBox::WillBeDestroyed() {
+  // A fragment of an ancestor may outlive the box, and is not to lead to it.
+  if (measure_cache_) {
+    measure_cache_->LayoutObjectWillBeDestroyed();
+  }
+  for (size_t i = 0; i < layout_results_.size(); ++i) {
+    layout_results_[i]->GetPhysicalFragment().LayoutObjectWillBeDestroyed();
+  }
+  LayoutBoxModelObject::WillBeDestroyed();
+}
+
+bool LayoutBox::RespectsCSSOverflow() const {
+  return false;
 }
 
 bool LayoutBox::ShouldBeHandledAsFloating(const ComputedStyle& style) const {

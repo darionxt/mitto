@@ -62,6 +62,7 @@
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_box_model_object.h"
 #include "mitto/layout/layout_object_child_list.h"
+#include "mitto/layout/layout_view.h"
 #include "mitto/layout/table/layout_table.h"
 
 namespace mitto {
@@ -124,6 +125,14 @@ bool LayoutObject::IsDescendantOf(const LayoutObject* ancestor) const {
     }
   }
   return false;
+}
+
+LayoutView* LayoutObject::View() const {
+  const LayoutObject* root = this;
+  while (root->Parent()) {
+    root = root->Parent();
+  }
+  return DynamicTo<LayoutView>(const_cast<LayoutObject*>(root));
 }
 
 LayoutObject* LayoutObject::NextInPreOrder() const {
@@ -234,6 +243,17 @@ void LayoutObject::DestroyAndCleanupAnonymousWrappers() {
 
 bool LayoutObject::IsDocumentElement() const {
   return node_ && GetDocument().DocumentElement() == node_;
+}
+
+bool LayoutObject::IsInTopLayer() const {
+  // The boxes in the top layer are children of the view, and beside them only
+  // the document element's is.
+  return !IsDocumentElement() && Parent() && Parent()->IsLayoutView();
+}
+
+bool LayoutObject::IsHorizontalTypographicMode() const {
+  const WritingMode mode = Style().GetWritingMode();
+  return mode != WritingMode::kVerticalRl && mode != WritingMode::kVerticalLr;
 }
 
 Element* LayoutObject::GetElement() const {
@@ -357,6 +377,7 @@ void LayoutObject::ClearNeedsLayout() {
   self_needs_full_layout_ = false;
   child_needs_full_layout_ = false;
   needs_simplified_layout_ = false;
+  should_skip_layout_cache_ = false;
 }
 
 void LayoutObject::MarkContainerChainForLayout() {
@@ -434,7 +455,7 @@ void LayoutObject::InvalidateContainerIntrinsicLogicalWidths() {
     if (!container && !object->IsLayoutView()) {
       break;
     }
-    object->intrinsic_logical_widths_dirty_ = true;
+    object->SetIntrinsicLogicalWidthsDirty(kMarkOnlyThis);
     // A positioned box has no part in the sizes of its containing block.
     if (object->Style().HasOutOfFlowPosition()) {
       break;

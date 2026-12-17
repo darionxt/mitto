@@ -39,6 +39,26 @@ class LayoutView final : public LayoutBlockFlow {
 
   bool IsChildAllowed(LayoutObject* child,
                       const ComputedStyle& style) const override;
+
+  // The size of the viewport, which the root box is laid out in. Where it is
+  // another one than before, some boxes far down the tree are to be laid out
+  // again, which the view cannot mark, as it does not know them. They ask
+  // AffectedByResizedInitialContainingBlock().
+  PhysicalSize InitialContainingBlockSize() const {
+    return initial_containing_block_size_;
+  }
+  void SetInitialContainingBlockSize(const PhysicalSize& size);
+  // Whether the size has changed since the last layout of `box`, which depended
+  // on it.
+  bool AffectedByResizedInitialContainingBlock(const LayoutBox& box) const;
+  // How often the size has changed.
+  unsigned InitialContainingBlockResizes() const {
+    return initial_containing_block_resizes_;
+  }
+
+ private:
+  PhysicalSize initial_containing_block_size_;
+  unsigned initial_containing_block_resizes_ = 0;
 };
 
 template <>

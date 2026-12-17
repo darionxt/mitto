@@ -2,16 +2,20 @@
 # works. The boxes themselves are in //mitto/dom, from the lists in layout.gni
 # and those of the directories here.
 
-# The geometry that layout computes with, and the space that floats leave free.
-# Nothing here knows a box, the DOM or V8.
+# The geometry that layout computes with: the space that a box is laid out in,
+# and what floats leave free of it. Nothing here knows a box, the DOM or V8.
 source_set("geometry") {
   sources = [
+    "break_appeal.h",
+    "constraint_space.cc",
+    "constraint_space.h",
     "exclusions/exclusion_area.cc",
     "exclusions/exclusion_area.h",
     "exclusions/exclusion_space.cc",
     "exclusions/exclusion_space.h",
     "exclusions/layout_opportunity.cc",
     "exclusions/layout_opportunity.h",
+    "exclusions/line_layout_opportunity.h",
     "geometry/axis.h",
     "geometry/bfc_offset.h",
     "geometry/bfc_rect.h",
@@ -42,20 +46,27 @@ source_set("geometry") {
 }
 
 # Runs the unit tests of layout, with a small stand-in for GoogleTest: Blink's
-# own of the geometry and of the space that floats leave free, and ours of the
-# box tree, on V8's C++ heap.
+# own where they need no document, and ours, of boxes made by hand on V8's C++
+# heap.
 executable("layout_test") {
   sources = [
     "//mitto/test/layout/anonymous_boxes_test.cc",
+    "//mitto/test/layout/block_node_test.cc",
     "//mitto/test/layout/box_sides_test.cc",
     "//mitto/test/layout/box_tree_for_test.cc",
     "//mitto/test/layout/box_tree_for_test.h",
+    "//mitto/test/layout/constraint_space_builder_test.cc",
     "//mitto/test/layout/exclusion_space_test.cc",
     "//mitto/test/layout/geometry_for_test.h",
+    "//mitto/test/layout/heap_value_vector_test.cc",
     "//mitto/test/layout/layout_object_factory_test.cc",
     "//mitto/test/layout/layout_object_test.cc",
+    "//mitto/test/layout/layout_result_caching_test.cc",
     "//mitto/test/layout/layout_unit_test.cc",
+    "//mitto/test/layout/length_utils_test.cc",
+    "//mitto/test/layout/min_max_sizes_test.cc",
     "//mitto/test/layout/rect_test.cc",
+    "//mitto/test/layout/relative_utils_test.cc",
     "//mitto/test/layout/writing_mode_converter_test.cc",
     "//mitto/test/unit_test.h",
     "//mitto/test/unit_test_main.cc",

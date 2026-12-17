@@ -1,0 +1,214 @@
+// Copyright 2017 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
+#include "mitto/layout/fragment_builder.h"
+
+#include <algorithm>
+#include <utility>
+
+#include "mitto/bindings/script_wrappable.h"
+#include "mitto/layout/block_node.h"
+#include "mitto/layout/casting.h"
+#include "mitto/layout/geometry/writing_mode_converter.h"
+#include "mitto/layout/layout_inline.h"
+
+namespace mitto {
+
+namespace {
+
+bool IsInlineContainerForNode(const BlockNode& node,
+                              const LayoutInline* inline_container) {
+  return inline_container &&
+         inline_container->CanContainOutOfFlowPositionedElement(
+             node.Style().GetPosition());
+}
+
+}  // namespace
+
+FragmentBuilder::FragmentBuilder(const LayoutInputNode& node,
+                                 const ComputedStyle* style,
+                                 const ConstraintSpace& space,
+                                 WritingDirectionMode writing_direction,
+                                 const BreakToken* previous_break_token)
+    : node_(node),
+      space_(space),
+      style_(style),
+      writing_direction_(writing_direction),
+      layout_object_(node.GetLayoutBox()),
+      previous_break_token_(previous_break_token) {
+  DCHECK(style_);
+}
+
+FragmentBuilder::~FragmentBuilder() = default;
+
+bool FragmentBuilder::IsRoot() const {
+  return node_ && node_.IsView() && !space_.IsAnonymous();
+}
+
+PhysicalFragment::BoxType FragmentBuilder::GetBoxType() const {
+  if (box_type_ != PhysicalFragment::BoxType::kNormalBox) {
+    return box_type_;
+  }
+
+  // When implicit, compute from LayoutObject.
+  DCHECK(layout_object_);
+  if (layout_object_->IsFloating()) {
+    return PhysicalFragment::BoxType::kFloating;
+  }
+  if (layout_object_->IsOutOfFlowPositioned()) {
+    return PhysicalFragment::BoxType::kOutOfFlowPositioned;
+  }
+  if (layout_object_->IsAtomicInline()) {
+    return PhysicalFragment::BoxType::kAtomicInline;
+  }
+  if (layout_object_->IsInline()) {
+    return PhysicalFragment::BoxType::kInlineBox;
+  }
+  DCHECK(node_) << "Must call SetBoxType if there is no node";
+  DCHECK_EQ(is_new_fc_, node_.CreatesNewFormattingContext())
+      << "Forgot to call builder.SetIsNewFormattingContext";
+  if (is_new_fc_) {
+    return PhysicalFragment::BoxType::kBlockFlowRoot;
+  }
+  return PhysicalFragment::BoxType::kNormalBox;
+}
+
+void FragmentBuilder::ReplaceChild(size_t index,
+                                   const PhysicalFragment& new_child,
+                                   LogicalOffset offset) {
+  children_[index] = LogicalFragmentLink(new_child, offset);
+}
+
+void FragmentBuilder::AddOutOfFlowChildCandidate(
+    const BlockNode& child,
+    const LogicalStaticPosition& static_position,
+    bool allow_top_layer_nodes) {
+  DCHECK(child);
+  // The view lays out the boxes in the top layer by itself.
+  if (child.IsInTopLayer() && !allow_top_layer_nodes) {
+    return;
+  }
+  oof_positioned_candidates_.emplace_back(child, static_position);
+}
+
+void FragmentBuilder::AddOutOfFlowDescendant(
+    const LogicalOofPositionedNode& descendant) {
+  oof_positioned_descendants_.push_back(descendant);
+}
+
+HeapValueVector<LogicalOofPositionedNode>
+FragmentBuilder::TakeOutOfFlowPositionedCandidates() {
+  return std::move(oof_positioned_candidates_);
+}
+
+void FragmentBuilder::MoveOutOfFlowDescendantCandidatesToDescendants() {
+  DCHECK(oof_positioned_descendants_.empty());
+
+  // If we are inside the inline algorithm, (and creating a fragment for a
+  // <span> or similar), we may add a child (e.g. an atomic-inline) which has
+  // OOF descandants.
+  //
+  // This checks if the object creating this box will be the container for the
+  // given descendant.
+  if (const auto* const layout_inline =
+          DynamicTo<LayoutInline>(layout_object_)) {
+    for (LogicalOofPositionedNode& candidate : oof_positioned_candidates_) {
+      if (!candidate.InlineContainer() &&
+          IsInlineContainerForNode(candidate.Node(), layout_inline)) {
+        candidate.SetInlineContainer(layout_inline);
+      }
+    }
+  }
+
+  oof_positioned_descendants_ = TakeOutOfFlowPositionedCandidates();
+}
+
+const LayoutResult* FragmentBuilder::Abort(LayoutResult::EStatus status) {
+  return bindings::MakeGarbageCollected<LayoutResult>(
+      base::PassKey<FragmentBuilder>(), status, this);
+}
+
+void FragmentBuilder::PropagateFromLayoutResult(
+    const LayoutResult& child_result) {
+  has_orthogonal_fallback_size_descendant_ |=
+      child_result.HasOrthogonalFallbackInlineSize() ||
+      child_result.HasOrthogonalFallbackSizeDescendant();
+}
+
+void FragmentBuilder::PropagateFromFragment(
+    const PhysicalFragment& child,
+    LogicalOffset child_offset,
+    LogicalOffset relative_offset,
+    const LayoutInline* inline_container) {
+  // Collect the child's out of flow descendants.
+  if (child.HasOutOfFlowPositionedDescendants()) {
+    const WritingModeConverter converter(GetWritingDirection(), child.Size());
+    for (const PhysicalOofPositionedNode& descendant :
+         child.OutOfFlowPositionedDescendants()) {
+      LogicalOofPositionedNode logical_descendant =
+          PhysicalOofPositionedNodeToLogical(descendant, converter);
+      if (!logical_descendant.InlineContainer() &&
+          IsInlineContainerForNode(logical_descendant.Node(),
+                                   inline_container)) {
+        // Found an inline container for this OOF.
+        logical_descendant.SetInlineContainer(inline_container);
+      }
+      logical_descendant.IncreaseStaticPositionOffset(child_offset +
+                                                      relative_offset);
+
+      // |oof_positioned_candidates_| should not have duplicated entries.
+      DCHECK(std::ranges::find(oof_positioned_candidates_,
+                               logical_descendant.Node(),
+                               &LogicalOofPositionedNode::Node) ==
+             oof_positioned_candidates_.end());
+      oof_positioned_candidates_.push_back(logical_descendant);
+    }
+  }
+
+  // We only need to report if inflow or floating elements depend on the
+  // percentage resolution block-size. OOF-positioned children resolve their
+  // percentages against the "final" size of their parent.
+  if (!has_descendant_that_depends_on_percentage_block_size_) {
+    if (child.DependsOnPercentageBlockSize() &&
+        !child.IsOutOfFlowPositioned()) {
+      has_descendant_that_depends_on_percentage_block_size_ = true;
+    }
+
+    // We may have a child which has the following style:
+    // <div style="position: relative; top: 50%;"></div>
+    // We need to mark this as depending on our %-block-size for the its offset
+    // to be correctly calculated. This is *slightly* too broad as it only
+    // depends on the available block-size, rather than the %-block-size.
+    const ComputedStyle& child_style = child.Style();
+    if (child.IsCSSBox() && child_style.GetPosition() == EPosition::kRelative) {
+      const bool is_horizontal = Style().IsHorizontalWritingMode();
+      const Length& start =
+          is_horizontal ? child_style.Top() : child_style.Left();
+      const Length& end =
+          is_horizontal ? child_style.Bottom() : child_style.Right();
+      if (start.HasPercent() || end.HasPercent()) {
+        has_descendant_that_depends_on_percentage_block_size_ = true;
+      }
+    }
+  }
+
+  // The |has_adjoining_object_descendants_| is used to determine if a fragment
+  // can be re-used when preceding floats are present.
+  // If a fragment doesn't have any adjoining object descendants, and is
+  // self-collapsing, it can be "shifted" anywhere.
+  if (!child.IsFormattingContextRoot() &&
+      child.HasAdjoiningObjectDescendants()) {
+    has_adjoining_object_descendants_ = true;
+  }
+}
+
+void FragmentBuilder::Finalize() {
+#if DCHECK_IS_ON()
+  DCHECK(!is_finalized_);
+  is_finalized_ = true;
+#endif
+  has_final_size_ = true;
+}
+
+}  // namespace mitto
