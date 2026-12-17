@@ -5,13 +5,14 @@
 #include "base/check_op.h"
 #include "base/compiler_specific.h"
 #include "base/no_destructor.h"
+#include "base/strings/string_number_conversions.h"
 #include "base/strings/string_view_util.h"
 #include "build/build_config.h"
 
-// The table of Windows 11, which embed_data.py makes these symbols of.
+// The table of every Windows, which embed_data.py makes these symbols of.
 extern "C" {
-extern const uint8_t mitto_fonts_windows_11[];
-extern const uint64_t mitto_fonts_windows_11_size;
+extern const uint8_t mitto_fonts_windows[];
+extern const uint64_t mitto_fonts_windows_size;
 }
 
 namespace mitto::fonts {
@@ -24,11 +25,15 @@ namespace {
 
 // make_font_data.py's `MAGIC` and `VERSION`.
 constexpr uint32_t kMagic = 0x4D464E54;
-constexpr uint32_t kVersion = 3;
+constexpr uint32_t kVersion = 4;
 
 struct Head {
   uint32_t magic;
   uint32_t version;
+};
+
+// What follows the head for each Windows version.
+struct Lists {
   TableList faces;
   TableList files;
   TableList families;
@@ -72,27 +77,42 @@ struct Range {
 
 }  // namespace
 
-FontTable::FontTable(base::span<const uint8_t> bytes) : bytes_(bytes) {
+WindowsVersion WindowsVersionOf(std::string_view platform_version) {
+  // By Microsoft's documentation, 1 to 10 are Windows 10's, and 13 and later
+  // are Windows 11's.
+  int major = 0;
+  const size_t end = platform_version.find('.');
+  CHECK(base::StringToInt(platform_version.substr(0, end), &major));
+  return major < 13 ? WindowsVersion::k10 : WindowsVersion::k11;
+}
+
+FontTable::FontTable(base::span<const uint8_t> bytes, uint32_t version)
+    : bytes_(bytes) {
   const Head head = Read<Head>(0);
   CHECK_EQ(head.magic, kMagic);
   CHECK_EQ(head.version, kVersion);
-  faces_ = head.faces;
-  files_ = head.files;
-  families_ = head.families;
-  fonts_ = head.fonts;
-  family_names_ = head.family_names;
-  font_names_ = head.font_names;
-  fallback_ = head.fallback;
-  emoji_face_ = head.emoji_face;
+  const Lists lists =
+      Read<Lists>(uint32_t{sizeof(Head)} + version * uint32_t{sizeof(Lists)});
+  faces_ = lists.faces;
+  files_ = lists.files;
+  families_ = lists.families;
+  fonts_ = lists.fonts;
+  family_names_ = lists.family_names;
+  font_names_ = lists.font_names;
+  fallback_ = lists.fallback;
+  emoji_face_ = lists.emoji_face;
 }
 
 // static
-const FontTable& FontTable::Windows11() {
+const FontTable& FontTable::Of(WindowsVersion version) {
   // SAFETY: embed_data.py gives the number of the bytes beside them.
-  static const base::NoDestructor<FontTable> table(UNSAFE_BUFFERS(
-      base::span(&mitto_fonts_windows_11[0],
-                 static_cast<size_t>(mitto_fonts_windows_11_size))));
-  return *table;
+  const auto bytes = UNSAFE_BUFFERS(base::span(
+      &mitto_fonts_windows[0], static_cast<size_t>(mitto_fonts_windows_size)));
+  static const base::NoDestructor<FontTable> windows_10(
+      bytes, static_cast<uint32_t>(WindowsVersion::k10));
+  static const base::NoDestructor<FontTable> windows_11(
+      bytes, static_cast<uint32_t>(WindowsVersion::k11));
+  return version == WindowsVersion::k10 ? *windows_10 : *windows_11;
 }
 
 FaceNumbers FontTable::Face(uint32_t face) const {
