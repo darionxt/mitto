@@ -19,6 +19,7 @@
 #include "mitto/css/css_property_parser.h"
 #include "mitto/css/css_property_value.h"
 #include "mitto/css/css_property_value_set.h"
+#include "mitto/css/css_variable_parser.h"
 #include "mitto/css/css_wide_keyword_value.h"
 #include "mitto/css/style_property_shorthand.h"
 #include "mitto/style/cascade_expansion.h"
@@ -309,7 +310,8 @@ StyleCascade::Value StyleCascade::ResolveCustomProperty(
     return base::MakeRefCounted<CssInvalidVariableValue>(
         CssInvalidVariableValue::Reason::kCyclic);
   }
-  if (!is_valid) {
+  if (!is_valid ||
+      sequence.Text().size() > CssVariableData::kMaxVariableLength) {
     return base::MakeRefCounted<CssInvalidVariableValue>();
   }
 
@@ -422,7 +424,14 @@ bool StyleCascade::ResolveTokensInto(CssTokenStream& stream,
         success &= ResolveAutoBaseInto(stream, resolver, out);
         continue;
       }
+      case CssValueId::kAttr:
+      case CssValueId::kIf:
+        success = false;
+        break;
       default:
+        // The same for a function that the page defines.
+        success &= token.type != CssTokenType::kFunction ||
+                   !CssVariableParser::IsValidVariableName(token.value);
         break;
     }
     if (token.block_type == CssBlockType::kBlockStart) {
@@ -484,7 +493,11 @@ bool StyleCascade::ResolveAutoBaseInto(CssTokenStream& stream,
   LookupAndApply(appearance, resolver);
   if (HasBaseAppearance()) {
     stream.SkipUntilPeekedTypeIs<CssTokenType::kComma>();
-    CHECK(!stream.AtEnd());
+    if (stream.AtEnd()) {
+      // Only Chrome's own sheets are parsed with the function, so a page's
+      // declaration can have any argument here.
+      return false;
+    }
     stream.ConsumeIncludingWhitespace();
   }
   return ResolveTokensInto(stream, resolver, CssTokenType::kComma, out);

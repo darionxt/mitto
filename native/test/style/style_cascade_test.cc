@@ -200,6 +200,23 @@ TEST(StyleCascadeTest, ApplyingPendingSubstitutionLast) {
   EXPECT_EQ(cascade.ComputedValue("margin-left"), "4px");
 }
 
+// Functions that the cascade cannot resolve yet make a declaration invalid.
+TEST(StyleCascadeTest, UnresolvedFunctions) {
+  TestCascade cascade;
+  cascade.Add("margin:1px");
+  cascade.Add("margin:attr(data-margin px)");
+  cascade.Add("padding:if(else: 1px)");
+  cascade.Add("width:--width(1px)");
+  cascade.Add("--x:attr(data-x)");
+  cascade.Add("height:var(--x, 2px)");
+  cascade.Apply();
+  EXPECT_EQ(cascade.ComputedValue("margin-top"), "0px");
+  EXPECT_EQ(cascade.ComputedValue("padding-top"), "0px");
+  EXPECT_EQ(cascade.ComputedValue("width"), "auto");
+  EXPECT_EQ(cascade.ComputedValue("--x"), kNoValue);
+  EXPECT_EQ(cascade.ComputedValue("height"), "2px");
+}
+
 TEST(StyleCascadeTest, PendingSubstitutionInLogicalShorthand) {
   TestCascade cascade;
   cascade.Add("margin-inline:var(--x)");
