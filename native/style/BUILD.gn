@@ -105,11 +105,12 @@ action("embed_default_style_sheets") {
 }
 
 source_set("default_style_sheet_texts") {
+  sources = get_target_outputs(":embed_default_style_sheets")
+
   # The sheets themselves, which compile to nothing, are here for
   # tools/workspace/notices.py: it reads what a binary links for the notices of
-  # other holders, which some of them have.
-  sources = get_target_outputs(":embed_default_style_sheets") +
-            [ "default_style_sheet_texts.h" ] + _default_style_sheets
+  # other holders, which some of them have. gn takes no such file as a source.
+  public = [ "default_style_sheet_texts.h" ] + _default_style_sheets
   deps = [ ":embed_default_style_sheets" ]
 }
 
