@@ -1,3 +1,7 @@
+// Copyright 2022 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // Upstream: third_party/blink/renderer/core/css/color_scheme_flags.h
 
 #ifndef MITTO_STYLE_COLOR_SCHEME_FLAGS_H_

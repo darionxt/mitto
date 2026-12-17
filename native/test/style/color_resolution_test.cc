@@ -1,3 +1,7 @@
+// Copyright 2024 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // Blink's own tests of the computed values of colors, and the system colors.
 //
 // Upstream: third_party/blink/renderer/core/css/resolver/style_builder_converter_test.cc

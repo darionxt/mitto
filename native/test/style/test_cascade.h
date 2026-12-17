@@ -1,3 +1,7 @@
+// Copyright 2019 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The cascade of an element that no document has, for the tests of styles, as
 // the TestCascade of Blink's style_cascade_test.cc.
 //

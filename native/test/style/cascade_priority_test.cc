@@ -1,3 +1,7 @@
+// Copyright 2020 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // Blink's own tests of the order of declarations.
 //
 // Upstream: third_party/blink/renderer/core/css/resolver/cascade_priority_test.cc

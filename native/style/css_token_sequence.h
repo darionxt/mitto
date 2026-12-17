@@ -1,3 +1,7 @@
+// Copyright 2019 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The text that a value has once its references are replaced, put together
 // token by token:
 // https://drafts.csswg.org/css-variables/#replace-a-var-function
