@@ -15222,6 +15222,8 @@ Files:
   native/dom/html_template_element.h
   native/dom/layout_tree_builder_traversal.cc
   native/dom/layout_tree_builder_traversal.h
+  native/dom/pseudo_element.cc
+  native/dom/pseudo_element.h
   native/dom/security_policy_violation_event.cc
   native/dom/shadow_root.cc
   native/dom/shadow_root.h
@@ -17714,6 +17716,8 @@ Files:
   native/dom/property_set_css_style_declaration.h
   native/dom/pseudo_class_state.cc
   native/dom/pseudo_class_state.h
+  native/dom/pseudo_element.cc
+  native/dom/pseudo_element.h
   native/dom/qualified_name.cc
   native/dom/qualified_name.h
   native/dom/radio_input_type.cc
@@ -17821,6 +17825,8 @@ Files:
   native/layout/layout_object.h
   native/layout/layout_object_factory.cc
   native/layout/layout_object_factory.h
+  native/layout/layout_quote.cc
+  native/layout/layout_quote.h
   native/layout/layout_replaced.cc
   native/layout/layout_replaced.h
   native/layout/layout_text.cc
@@ -18246,6 +18252,7 @@ Copyright (C) 2005, 2006, 2007, 2008, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2006, 2007, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2005, 2006, 2007, 2008, 2011 Apple Inc.
     All rights reserved.
+Copyright (C) 2011 Nokia Inc. All rights reserved.
 Copyright (C) 2000 Dirk Mueller (mueller@kde.org)
 Copyright (C) Research In Motion Limited 2011-2012. All rights reserved.
 Copyright (C) 2004, 2005, 2006, 2007, 2009 Apple Inc. All rights reserved.
@@ -18274,7 +18281,6 @@ Copyright (C) 2012 Motorola Mobility, Inc. All rights reserved.
 Copyright (c) 2012, Google Inc. All rights reserved.
 Copyright (C) 2003, 2005, 2006, 2007, 2008, 2013 Apple Inc. All rights
     reserved.
-Copyright (C) 2011 Nokia Inc.  All rights reserved.
 Copyright (C) 2003, 2005, 2006, 2007, 2008, 2009 Apple Inc. All rights
     reserved.
 Copyright (C) 2004, 2005, 2007 Nikolas Zimmermann <zimmermann@kde.org>
@@ -21433,6 +21439,8 @@ Files of mitto:
   native/dom/property_set_css_style_declaration.h
   native/dom/pseudo_class_state.cc
   native/dom/pseudo_class_state.h
+  native/dom/pseudo_element.cc
+  native/dom/pseudo_element.h
   native/dom/qualified_name.cc
   native/dom/qualified_name.h
   native/dom/radio_input_type.cc
@@ -21544,6 +21552,8 @@ Files of mitto:
   native/layout/layout_object.h
   native/layout/layout_object_factory.cc
   native/layout/layout_object_factory.h
+  native/layout/layout_quote.cc
+  native/layout/layout_quote.h
   native/layout/layout_replaced.cc
   native/layout/layout_replaced.h
   native/layout/layout_text.cc
