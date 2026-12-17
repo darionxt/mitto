@@ -488,7 +488,10 @@ TEST(BoxTreeTest, LaysOutWhatChanged) {
   EXPECT_TRUE(document.View().NeedsLayout());
   EXPECT_EQ(document.Place(u"b"), "800x10@0,50");
   EXPECT_FALSE(document.View().NeedsLayout());
-  document.SetStyle(u"a", u"height: 50px; color: red");
+  // What is for paint alone asks for no layout.
+  document.SetStyle(u"a",
+                    u"height: 50px; color: red; background-color: blue; "
+                    u"border-color: green; box-shadow: 1px 1px");
   document.Update();
   EXPECT_FALSE(document.View().NeedsLayout());
   document.Remove(u"a");
