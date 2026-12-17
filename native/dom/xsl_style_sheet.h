@@ -38,12 +38,13 @@
 #include <libxml/tree.h>
 #include <libxslt/xsltInternals.h>
 
+#include <optional>
 #include <string>
 
 #include "base/memory/raw_ptr.h"
 #include "mitto/dom/heap_vector.h"
+#include "mitto/dom/style_sheet.h"
 #include "url/gurl.h"
-#include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
 
 namespace cppgc {
@@ -55,12 +56,19 @@ namespace mitto {
 class Document;
 class Node;
 
-class XSLStyleSheet final : public cppgc::GarbageCollected<XSLStyleSheet> {
+class XSLStyleSheet final : public StyleSheet {
  public:
   // A sheet of `root`, which XSLTProcessor imports, whose errors go to the
-  // console of `owner_document`'s frame, at `url`, the URL of `root`'s
-  // document.
-  XSLStyleSheet(Document* owner_document, Node* root, GURL url);
+  // console of `owner_document`'s frame, at `final_url`, the URL of `root`'s
+  // document, or one that `root`, a processing instruction, names as
+  // `original_url`, whose response came from `final_url`. An `embedded` one is
+  // an element of `root`'s document, whose ID `root`, its processing
+  // instruction, names.
+  XSLStyleSheet(Document* owner_document,
+                Node* root,
+                std::string original_url,
+                GURL final_url,
+                bool embedded = false);
   // A sheet that `parent` imports or includes from `href`, as its
   // `original_url`, whose response came from `final_url`.
   XSLStyleSheet(XSLStyleSheet* parent,
@@ -68,9 +76,24 @@ class XSLStyleSheet final : public cppgc::GarbageCollected<XSLStyleSheet> {
                 GURL final_url);
   XSLStyleSheet(const XSLStyleSheet&) = delete;
   XSLStyleSheet& operator=(const XSLStyleSheet&) = delete;
-  ~XSLStyleSheet();
+  ~XSLStyleSheet() override;
 
-  void Trace(cppgc::Visitor* visitor) const;
+  // A page sees it as a plain StyleSheet.
+  const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
+  void Trace(cppgc::Visitor* visitor) const override;
+
+  // StyleSheet:
+  std::u16string Type() const override;
+  std::optional<std::u16string> Href() const override;
+  Node* OwnerNode() const override;
+  XSLStyleSheet* ParentStyleSheet() const override;
+  std::optional<std::u16string> Title() const override;
+  MediaList* Media() override;
+  bool Disabled() const override;
+  void SetDisabled(bool disabled) override;
+
+  // The node that had it has let go of it.
+  void ClearOwnerNode() { owner_node_ = nullptr; }
 
   // Parses `source` whole into the sheet's tree, with the errors of the parse
   // going to the console of its owner document's frame, if it has one, then
@@ -81,7 +104,6 @@ class XSLStyleSheet final : public cppgc::GarbageCollected<XSLStyleSheet> {
   // window loads its children: the first of it and the sheets above it that
   // has one, or that has a node.
   Document* OwnerDocument() const;
-  XSLStyleSheet* ParentStyleSheet() const { return parent_style_sheet_; }
   const GURL& BaseUrl() const { return final_url_; }
   const std::string& href() const { return original_url_; }
 
@@ -91,8 +113,9 @@ class XSLStyleSheet final : public cppgc::GarbageCollected<XSLStyleSheet> {
   xmlDocPtr LocateStylesheetSubResource(xmlDocPtr parent_doc,
                                         const xmlChar* uri);
 
-  // The tree, or null if there is none or libxslt has it.
-  xmlDocPtr GetDocument() const { return stylesheet_doc_; }
+  // The tree, or null if there is none or libxslt has it. An embedded one's
+  // is its document's, from which the document is transformed.
+  xmlDocPtr GetDocument() const;
   // Compiles the tree, which libxslt then owns, or returns null if it does not
   // compile. A tree that failed once is never compiled again, since libxslt
   // may have spoiled it.
@@ -106,9 +129,11 @@ class XSLStyleSheet final : public cppgc::GarbageCollected<XSLStyleSheet> {
   void LoadChildSheet(const std::string& href);
   void MarkAsProcessed();
 
-  const cppgc::Member<Node> owner_node_;
+  cppgc::Member<Node> owner_node_;
+  bool disabled_ = false;
   const std::string original_url_;
   const GURL final_url_;
+  const bool embedded_ = false;
   // Its imports and includes, on the heap as Blink's HeapVector holds them,
   // where the collector can trace them while the main thread adds one.
   HeapVector<XSLStyleSheet> children_;

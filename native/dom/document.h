@@ -963,7 +963,7 @@ class Document : public Node {
   void PopCurrentScript(Element* element);
   // Whether no style sheet blocks scripts.
   bool IsScriptExecutionReady() const {
-    return pending_script_blocking_stylesheets_ == 0;
+    return pending_script_blocking_stylesheets_ <= 0;
   }
   // Blink's PendingSheetType: what a style sheet that loads holds back.
   enum class PendingSheetType {
@@ -977,13 +977,13 @@ class Document : public Node {
     kBlocking,
   };
   // StyleEngine::AddPendingBlockingSheet() and RemovePendingBlockingSheet()
-  // of a sheet that `owner`, a link or a style element, loads: one of type
-  // kBlocking blocks scripts, and before the body rendering, or in it the
-  // parser. Removing the last that blocks scripts lets the scripts that wait
-  // for them run, from a task, as Document::DidLoadAllScriptBlockingResources()
-  // posts it.
-  void AddPendingBlockingSheet(Element& owner, PendingSheetType type);
-  void RemovePendingBlockingSheet(Element& owner, PendingSheetType type);
+  // of a sheet that `owner`, a link, a style element or a processing
+  // instruction, loads: one of type kBlocking blocks scripts, and before the
+  // body rendering, or in it the parser. Removing the last that blocks scripts
+  // lets the scripts that wait for them run, from a task, as
+  // Document::DidLoadAllScriptBlockingResources() posts it.
+  void AddPendingBlockingSheet(Node& owner, PendingSheetType type);
+  void RemovePendingBlockingSheet(Node& owner, PendingSheetType type);
   // What holds the load event back, such as an async script that has not
   // run. Once nothing does, CheckCompleted() runs from a task, as Blink's
   // load event delay timer runs it.

@@ -2781,7 +2781,7 @@ void Document::RenderBlockingResourceUnblocked() {
   }
 }
 
-void Document::AddPendingBlockingSheet(Element& owner, PendingSheetType type) {
+void Document::AddPendingBlockingSheet(Node& owner, PendingSheetType type) {
   RenderBlockingResourceManager* const manager =
       render_blocking_resource_manager_.Get();
   const bool is_render_blocking =
@@ -2801,8 +2801,7 @@ void Document::AddPendingBlockingSheet(Element& owner, PendingSheetType type) {
   }
 }
 
-void Document::RemovePendingBlockingSheet(Element& owner,
-                                          PendingSheetType type) {
+void Document::RemovePendingBlockingSheet(Node& owner, PendingSheetType type) {
   RenderBlockingResourceManager* const manager =
       render_blocking_resource_manager_.Get();
   const bool was_render_blocking =
@@ -2810,14 +2809,15 @@ void Document::RemovePendingBlockingSheet(Element& owner,
   if (type != PendingSheetType::kBlocking) {
     return;
   }
-  if (!was_render_blocking && pending_parser_blocking_stylesheets_ > 0 &&
-      --pending_parser_blocking_stylesheets_ == 0) {
+  // As in Blink, a sheet that goes though it was never counted leaves a count
+  // below zero, so that the next sheet holds back no script, or the parser for
+  // good.
+  if (!was_render_blocking && --pending_parser_blocking_stylesheets_ == 0) {
     if (DocumentParser* const parser = parser_.Get()) {
       parser->DidLoadAllPendingParserBlockingStylesheets();
     }
   }
-  CHECK_GT(pending_script_blocking_stylesheets_, 0);
-  if (--pending_script_blocking_stylesheets_ > 0) {
+  if (--pending_script_blocking_stylesheets_ != 0) {
     return;
   }
   // DidLoadAllScriptBlockingResources(): the scripts that wait for style

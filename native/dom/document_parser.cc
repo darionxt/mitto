@@ -600,7 +600,7 @@ bool DocumentParser::PumpTokenizer() {
       &pump_budget_, should_run_until_completion ? nullptr : &budget);
   while (!IsStopped() && !IsPaused()) {
     Element* const script = xml_ ? xml_->Pump() : tree_->Pump();
-    // Blink's XML parser does not wait for style sheets.
+    // The XML parser's tree builder has looked.
     if (!xml_) {
       CheckIfBlockingStylesheetAdded();
     }
@@ -883,6 +883,13 @@ void DocumentParser::ProcessScriptElementInternal(Element& element) {
       [[fallthrough]];
     case ScriptSchedulingType::kParserBlocking:
     case ScriptSchedulingType::kParserBlockingInline:
+      // The XML parser's script runner does not look at the style sheets that
+      // block scripts.
+      if (xml_ && pending_script->scheduling_type() ==
+                      ScriptSchedulingType::kParserBlockingInline) {
+        pending_script->ExecuteScriptBlock();
+        break;
+      }
       CHECK(!parser_blocking_script_);
       parser_blocking_script_ = pending_script;
       // The caller runs it at once if it is ready.
@@ -906,7 +913,7 @@ void DocumentParser::ExecuteParsingBlockingScripts() {
   // parsing-blocking script is ready, it runs with the insertion point just
   // before the next input character.
   while (parser_blocking_script_ && parser_blocking_script_->IsReady() &&
-         document_ && document_->IsScriptExecutionReady()) {
+         document_ && (xml_ || document_->IsScriptExecutionReady())) {
     DCHECK(!IsExecutingScript());
     const InsertionPointRecord insertion_point(*tree_);
     ExecutePendingParserBlockingScriptAndDispatchEvent();
@@ -919,7 +926,7 @@ void DocumentParser::ExecutePendingParserBlockingScriptAndDispatchEvent() {
   pending_script->StopWatchingForLoad();
   if (!IsExecutingScript()) {
     PerformMicrotaskCheckpoint();
-    if (!document_ || !document_->IsScriptExecutionReady()) {
+    if (!document_ || (!xml_ && !document_->IsScriptExecutionReady())) {
       return;
     }
   }
@@ -956,6 +963,11 @@ void DocumentParser::NotifyScriptLoaded() {
     return;
   }
   ExecuteParsingBlockingScripts();
+  // XMLDocumentParser::NotifyScriptExecuted() goes on whatever style sheet it
+  // waited for.
+  if (xml_ && !parser_blocking_script_) {
+    waiting_for_stylesheets_ = false;
+  }
   // The HTML parser goes on from a later task, the XML parser at once.
   if (!IsPaused()) {
     ResumeParsingAfterPause();
