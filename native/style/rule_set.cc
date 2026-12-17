@@ -342,7 +342,18 @@ void RuleSet::AddChildRules(const StyleRuleList& rules,
       case StyleRuleBase::Type::kNamespace:
       case StyleRuleBase::Type::kKeyframe:
       case StyleRuleBase::Type::kPageMargin:
-      case StyleRuleBase::Type::kUnparsed:
+        break;
+      // These apply to no element yet.
+      case StyleRuleBase::Type::kContainer:
+      case StyleRuleBase::Type::kCounterStyle:
+      case StyleRuleBase::Type::kFontFeature:
+      case StyleRuleBase::Type::kFontFeatureValues:
+      case StyleRuleBase::Type::kFontPaletteValues:
+      case StyleRuleBase::Type::kFunction:
+      case StyleRuleBase::Type::kFunctionDeclarations:
+      case StyleRuleBase::Type::kPositionTry:
+      case StyleRuleBase::Type::kScope:
+      case StyleRuleBase::Type::kViewTransition:
         break;
     }
   }
