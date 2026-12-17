@@ -299,6 +299,22 @@
     }
   }
 
+  // if(), which any property takes while its conditions parse.
+  for (const value of [
+    "if(style(--a): 1px; else: 2px)", "if(else: 1px)", "if()", "if(style(--a))", "if(style(--a) 1px)", "if(a: 1px)",
+    "if(style(--a: b): 1px)", "if(style(color: red): 1px)", "if(style(--a > 1px): 1px)", "if(style(1px < --a <= 2px): 1px)",
+    "if(style((--a) and (not (--b))): 1px)", "if(style((--a) or (--b) and (--c)): 1px)", "if(not style(--a): 1px)",
+    "if(media(print): 1px)", "if(media(width > 1px): 1px)", "if(media(nope: 1): 1px)", "if(supports(float: left): 1px)",
+    "if(supports(nope: 1): 1px)", "if(supports(selector(a)): 1px)", "if(nope(a): 1px)", "if((style(--a)): 1px)",
+    "if(style(--a) and media(print): 1px)", "if(style(--a) and media(print) or style(--b): 1px)",
+    "if(style(--a): if(media(print): 1px); else: if(style(--b): 2px))", "if(style(--a): 1px;;)", "if(style(--a): 1px; else)",
+    "if(style(--a):)", "if(style(--a): !important)", "calc(1px + if(style(--a): 1px))", "if(style(--a b): 1px)",
+    "if (style(--a): 1px)", "1px if(style(--a): 1px)",
+  ]) {
+    declaration("width", value);
+    declaration("--x", value);
+  }
+
   // A condition.
   for (const text of [
     "", " ", "(", ")", "()", "float", "float: left", "float:left", " float : left ", "float: left;", "float: no",

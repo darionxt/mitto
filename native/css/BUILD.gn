@@ -363,9 +363,11 @@ executable("media_query_test") {
 executable("css_parser_test") {
   sources = [
     "//mitto/test/css/allowed_rules_test.cc",
+    "//mitto/test/css/container_query_parser_test.cc",
     "//mitto/test/css/css_box_properties_test.cc",
     "//mitto/test/css/css_color_parsing_test.cc",
     "//mitto/test/css/css_font_properties_test.cc",
+    "//mitto/test/css/css_if_parser_test.cc",
     "//mitto/test/css/css_math_expression_test.cc",
     "//mitto/test/css/css_parser_fast_paths_test.cc",
     "//mitto/test/css/css_parser_impl_test.cc",
