@@ -362,7 +362,7 @@ class ConstraintSpaceBuilder final {
   }
 
   void SetAdjoiningObjectTypes(AdjoiningObjectTypes adjoining_object_types) {
-    if (!is_new_fc_) {
+    if (!IsNewFc()) {
       space_.bitfields_.adjoining_object_types =
           static_cast<unsigned>(adjoining_object_types);
     }
@@ -421,13 +421,13 @@ class ConstraintSpaceBuilder final {
     DCHECK(!checks_.is_margin_strut_set);
     checks_.is_margin_strut_set = true;
 #endif
-    if (!is_new_fc_ && margin_strut != MarginStrut()) {
+    if (!IsNewFc() && margin_strut != MarginStrut()) {
       EnsureBlockData().margin_strut = margin_strut;
     }
   }
 
   void SetBfcOffset(const BfcOffset& bfc_offset) {
-    if (!is_new_fc_) {
+    if (!IsNewFc()) {
       space_.bfc_offset_ = bfc_offset;
     }
   }
@@ -437,7 +437,7 @@ class ConstraintSpaceBuilder final {
     DCHECK(!checks_.is_optimistic_bfc_block_offset_set);
     checks_.is_optimistic_bfc_block_offset_set = true;
 #endif
-    if (!is_new_fc_) [[likely]] {
+    if (!IsNewFc()) [[likely]] {
       EnsureBlockData().optimistic_bfc_block_offset =
           optimistic_bfc_block_offset;
     }
@@ -448,7 +448,7 @@ class ConstraintSpaceBuilder final {
     DCHECK(!checks_.is_forced_bfc_block_offset_set);
     checks_.is_forced_bfc_block_offset_set = true;
 #endif
-    DCHECK(!is_new_fc_);
+    DCHECK(!IsNewFc());
     EnsureBlockData().forced_bfc_block_offset = forced_bfc_block_offset;
   }
 
@@ -461,7 +461,7 @@ class ConstraintSpaceBuilder final {
     DCHECK(!checks_.is_clearance_offset_set);
     checks_.is_clearance_offset_set = true;
 #endif
-    if (!is_new_fc_ && clearance_offset != LayoutUnit::Min())
+    if (!IsNewFc() && clearance_offset != LayoutUnit::Min())
       EnsureBlockData().clearance_offset = clearance_offset;
   }
 
@@ -518,13 +518,13 @@ class ConstraintSpaceBuilder final {
   }
 
   void SetExclusionSpace(const ExclusionSpace& exclusion_space) {
-    if (!is_new_fc_)
+    if (!IsNewFc())
       space_.exclusion_space_ = exclusion_space;
   }
 
   // See `ConstraintSpace::LinesUntilClamp()`.
   void SetLinesUntilClamp(std::optional<int> lines) {
-    DCHECK(!is_new_fc_);
+    DCHECK(!IsNewFc());
     if (lines) {
       EnsureBlockData().lines_until_clamp = lines;
     }
@@ -574,7 +574,7 @@ class ConstraintSpaceBuilder final {
     checks_.to_constraint_space_called = true;
 #endif
 
-    DCHECK(!is_new_fc_ || !space_.bitfields_.adjoining_object_types);
+    DCHECK(!IsNewFc() || !space_.bitfields_.adjoining_object_types);
     DCHECK_EQ(space_.bitfields_.is_orthogonal_writing_mode_root,
               !is_in_parallel_flow_ || force_orthogonal_writing_mode_root_);
 
@@ -594,15 +594,16 @@ class ConstraintSpaceBuilder final {
                          bool force_orthogonal_writing_mode_root)
       : space_(writing_direction),
         is_in_parallel_flow_(is_in_parallel_flow),
-        is_new_fc_(is_new_fc),
         adjust_inline_size_if_needed_(adjust_inline_size_if_needed),
         force_orthogonal_writing_mode_root_(
             force_orthogonal_writing_mode_root) {
-    space_.bitfields_.is_new_formatting_context = is_new_fc_;
+    space_.bitfields_.is_new_formatting_context = is_new_fc;
     space_.bitfields_.is_orthogonal_writing_mode_root =
         !is_in_parallel_flow_ || force_orthogonal_writing_mode_root_;
   }
   using RareData = ConstraintSpace::RareData;
+
+  bool IsNewFc() const { return space_.bitfields_.is_new_formatting_context; }
 
   RareData* EnsureRareData() {
     if (!rare_data_) {
@@ -629,7 +630,6 @@ class ConstraintSpaceBuilder final {
   LayoutUnit orthogonal_fallback_inline_size_ = kIndefiniteSize;
 
   bool is_in_parallel_flow_;
-  bool is_new_fc_;
   bool adjust_inline_size_if_needed_;
   bool force_orthogonal_writing_mode_root_;
 
