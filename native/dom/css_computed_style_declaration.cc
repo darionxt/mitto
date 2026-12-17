@@ -257,8 +257,7 @@ scoped_refptr<const CssValue> CSSComputedStyleDeclaration::GetPropertyCssValue(
     is_known_gap = used_lengths.IsKnownGap(name.id());
   } else {
     value = ComputedValue(name.id(), *style, CssValuePhase::kResolvedValue);
-    is_known_gap = has_box && CssProperty::Get(name.id()).Has(
-                                  CssProperty::kLayoutDependent);
+    is_known_gap = has_box && IsLayoutDependent(name.id());
   }
   // Or a value that no style has yet.
   if (is_known_gap || (!value && !HoldsValueOf(name.id()))) {
