@@ -111,6 +111,9 @@ std::optional<SvgPath> ParseSvgPath(std::u16string_view data);
 // SVG path keeps of its data.
 SvgPath ParseSvgPathUntilError(std::u16string_view data);
 
+// The same path with absolute commands alone.
+SvgPath AbsoluteSvgPath(const SvgPath& path);
+
 // The path's data as Blink writes it, such as "M 1 2 L 3 4 Z".
 std::u16string SvgPathText(const SvgPath& path);
 

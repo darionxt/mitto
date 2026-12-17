@@ -160,7 +160,7 @@ TestCascade::TestCascade(const CascadeOptions& options)
   const ComputedStyle& parent_style =
       parent_style_ ? *parent_style_ : TestInitialStyle();
   state_.emplace(StyleResolverState::Options{
-      .features = bindings::RuntimeFeatureSet::Stable(),
+      .features = features_,
       .font_cache = TestFontCache(),
       .element = element_,
       .initial_style = TestInitialStyle(),

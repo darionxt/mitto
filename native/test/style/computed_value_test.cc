@@ -964,6 +964,11 @@ TEST(ComputedValueTest, EveryParsedPropertyHasValue) {
       // As in Blink.
       CssPropertyId::kPageMarginSafety,
       CssPropertyId::kPageOrientation,
+      CssPropertyId::kWebkitPerspectiveOriginX,
+      CssPropertyId::kWebkitPerspectiveOriginY,
+      CssPropertyId::kWebkitTransformOriginX,
+      CssPropertyId::kWebkitTransformOriginY,
+      CssPropertyId::kWebkitTransformOriginZ,
   });
   const bindings::RuntimeFeatureSet features =
       bindings::RuntimeFeatureSet::Stable();

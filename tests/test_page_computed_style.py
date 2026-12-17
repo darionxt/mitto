@@ -85,7 +85,7 @@ def test_the_case_with_a_frame_gives_what_chrome_gives() -> None:
         ("width: 50%; display: none", "", "width", "50%", False),
         ("", "::before", "width", "auto", False),
         # A value that no style has yet.
-        ("", "", "counter-reset", "", True),
+        ("", "", "grid-template-columns", "", True),
     ],
 )
 def test_a_value_that_is_not_chromes_is_a_known_gap(

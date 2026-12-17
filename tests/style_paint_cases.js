@@ -97,7 +97,7 @@
     'counter-set': ['none', 'a', 'a 7 list-item'],
     cursor: [
       'auto', 'pointer', 'url(https://a.test/a.png), wait', 'url(https://a.test/a.png) 3 4, url(https://a.test/b.cur), -webkit-grab',
-      'zoom-in',
+      'zoom-in', '-webkit-zoom-out', '-webkit-grabbing',
     ],
     'object-position': ['left 1em', '10px bottom', 'right 1em top 10%'],
     'object-view-box': ['none', 'inset(1em 10%)', 'xywh(1em 2em 3em 4em)'],
@@ -109,7 +109,10 @@
     'paint-order': ['normal', 'stroke', 'markers fill'],
     marker: ['none', 'url(#a)', 'url(https://a.test/a.svg#b)'],
     'marker-start': ['url(#a)'],
-    d: ['none', 'path("m1 2h3v4z")'],
+    d: [
+      'none', 'path("m1 2h3v4z")',
+      'path("m1 2h3v4l1 1zm1 1c1 1 2 2 3 3s1 1 2 2q1 1 2 2t1 1a5 6 7 1 0 1 1L1 2")',
+    ],
     'font-palette': ['normal', 'light', 'dark', '--a', 'palette-mix(in srgb, light, dark)',
       'palette-mix(in lch longer hue, --a 20%, --b)', 'palette-mix(in srgb, light 10%, light 20%)',
       'palette-mix(in srgb, light, light)', 'palette-mix(in oklab, normal 30%, dark 80%)'],

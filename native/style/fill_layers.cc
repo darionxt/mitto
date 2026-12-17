@@ -147,7 +147,13 @@ FillLayer::Size ConvertSize(StyleResolverState& state, const CssValue& value) {
 void SetProperty(Property property,
                  StyleResolverState& state,
                  const CssValue& value,
+                 const FillLayer& initial_layer,
                  FillLayer& layer) {
+  // Which a shorthand gives a layer that does not say this part.
+  if (value.IsCssWideKeyword()) {
+    CopyProperty(property, initial_layer, layer);
+    return;
+  }
   switch (property) {
     case Property::kAttachment:
       layer.attachment = KeywordOf(value);
@@ -287,12 +293,13 @@ void FillLayers::Inherit(Property property, const FillLayers& parent) {
 void FillLayers::SetValue(Property property,
                           StyleResolverState& state,
                           const CssValue& value) {
+  const FillLayer initial_layer = InitialLayer(type_);
   size_t count = 0;
   const auto set_next = [&](const CssValue& layer_value) {
     if (count == layers_.size()) {
-      layers_.push_back(InitialLayer(type_));
+      layers_.push_back(initial_layer);
     }
-    SetProperty(property, state, layer_value, layers_[count]);
+    SetProperty(property, state, layer_value, initial_layer, layers_[count]);
     layers_[count].set_properties.Put(property);
     ++count;
   };

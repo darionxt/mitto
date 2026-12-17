@@ -101,8 +101,10 @@ class ShapeComputer {
       return base::MakeRefCounted<CssShapeValue>(
           custom->wind_rule(), Point(custom->Origin()), std::move(commands));
     }
-    // path(), which has numbers alone.
-    return base::WrapRefCounted(&shape);
+    // Its numbers are pixels already.
+    const auto& path = To<CssPathValue>(shape);
+    return base::MakeRefCounted<CssPathValue>(AbsoluteSvgPath(path.path()),
+                                              path.wind_rule());
   }
 
  private:
