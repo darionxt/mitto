@@ -1,0 +1,15 @@
+# The boxes of tables, which //mitto/dom holds.
+mitto_layout_table_sources = [
+  "//mitto/layout/table/layout_table.cc",
+  "//mitto/layout/table/layout_table.h",
+  "//mitto/layout/table/layout_table_caption.cc",
+  "//mitto/layout/table/layout_table_caption.h",
+  "//mitto/layout/table/layout_table_cell.cc",
+  "//mitto/layout/table/layout_table_cell.h",
+  "//mitto/layout/table/layout_table_column.cc",
+  "//mitto/layout/table/layout_table_column.h",
+  "//mitto/layout/table/layout_table_row.cc",
+  "//mitto/layout/table/layout_table_row.h",
+  "//mitto/layout/table/layout_table_section.cc",
+  "//mitto/layout/table/layout_table_section.h",
+]
