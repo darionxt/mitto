@@ -48,41 +48,13 @@ namespace mitto {
 
 namespace {
 
-// The wrapper of a rule that mitto does not read yet, of the interface that
-// Chrome gives it, whose own members are Known Gaps.
-CSSRule* CreateForUnread(scoped_refptr<const StyleRuleBase> rule) {
-  const auto make = [&rule]<typename T>(const bindings::WrapperTypeInfo& info) {
-    return bindings::MakeGarbageCollected<bindings::OfInterface<T>>(
-        info, std::move(rule));
-  };
-  switch (UnreadAtRuleId(*rule).value_or(CssAtRuleId::kInvalid)) {
-    case CssAtRuleId::kContainer:
-      return make.operator()<CSSConditionRule>(
-          bindings::V8CSSContainerRule::kWrapperTypeInfo);
-    case CssAtRuleId::kScope:
-      return make.operator()<CSSGroupingRule>(
-          bindings::V8CSSScopeRule::kWrapperTypeInfo);
-    case CssAtRuleId::kFunction:
-      return make.operator()<CSSGroupingRule>(
-          bindings::V8CSSFunctionRule::kWrapperTypeInfo);
-    case CssAtRuleId::kCounterStyle:
-      return make.operator()<CSSRule>(
-          bindings::V8CSSCounterStyleRule::kWrapperTypeInfo);
-    case CssAtRuleId::kFontFeatureValues:
-      return make.operator()<CSSRule>(
-          bindings::V8CSSFontFeatureValuesRule::kWrapperTypeInfo);
-    case CssAtRuleId::kFontPaletteValues:
-      return make.operator()<CSSRule>(
-          bindings::V8CSSFontPaletteValuesRule::kWrapperTypeInfo);
-    case CssAtRuleId::kPositionTry:
-      return make.operator()<CSSRule>(
-          bindings::V8CSSPositionTryRule::kWrapperTypeInfo);
-    case CssAtRuleId::kViewTransition:
-      return make.operator()<CSSRule>(
-          bindings::V8CSSViewTransitionRule::kWrapperTypeInfo);
-    default:
-      return bindings::MakeGarbageCollected<CSSRule>(std::move(rule));
-  }
+// The wrapper of a rule whose interface has own members that are Known Gaps, as
+// an object of that interface.
+template <typename T>
+CSSRule* CreateWithoutMembers(const bindings::WrapperTypeInfo& info,
+                              scoped_refptr<const StyleRuleBase> rule) {
+  return bindings::MakeGarbageCollected<bindings::OfInterface<T>>(
+      info, std::move(rule));
 }
 
 CSSRule* CreateOfType(scoped_refptr<const StyleRuleBase> rule) {
@@ -122,8 +94,39 @@ CSSRule* CreateOfType(scoped_refptr<const StyleRuleBase> rule) {
       return bindings::MakeGarbageCollected<CSSLayerBlockRule>(std::move(rule));
     case Type::kPage:
       return bindings::MakeGarbageCollected<CSSPageRule>(std::move(rule));
-    default:
-      return CreateForUnread(std::move(rule));
+    case Type::kCounterStyle:
+      return CreateWithoutMembers<CSSRule>(
+          bindings::V8CSSCounterStyleRule::kWrapperTypeInfo, std::move(rule));
+    case Type::kFontFeatureValues:
+      return CreateWithoutMembers<CSSRule>(
+          bindings::V8CSSFontFeatureValuesRule::kWrapperTypeInfo,
+          std::move(rule));
+    case Type::kFontPaletteValues:
+      return CreateWithoutMembers<CSSRule>(
+          bindings::V8CSSFontPaletteValuesRule::kWrapperTypeInfo,
+          std::move(rule));
+    case Type::kPositionTry:
+      return CreateWithoutMembers<CSSRule>(
+          bindings::V8CSSPositionTryRule::kWrapperTypeInfo, std::move(rule));
+    case Type::kViewTransition:
+      return CreateWithoutMembers<CSSRule>(
+          bindings::V8CSSViewTransitionRule::kWrapperTypeInfo, std::move(rule));
+    case Type::kFunctionDeclarations:
+      return CreateWithoutMembers<CSSRule>(
+          bindings::V8CSSFunctionDeclarations::kWrapperTypeInfo,
+          std::move(rule));
+    case Type::kContainer:
+      return CreateWithoutMembers<CSSConditionRule>(
+          bindings::V8CSSContainerRule::kWrapperTypeInfo, std::move(rule));
+    case Type::kScope:
+      return CreateWithoutMembers<CSSGroupingRule>(
+          bindings::V8CSSScopeRule::kWrapperTypeInfo, std::move(rule));
+    case Type::kFunction:
+      return CreateWithoutMembers<CSSGroupingRule>(
+          bindings::V8CSSFunctionRule::kWrapperTypeInfo, std::move(rule));
+    case Type::kFontFeature:
+      // Only within the rule of an @font-feature-values, which shows no rules.
+      NOTREACHED();
   }
 }
 
@@ -178,15 +181,11 @@ uint16_t CSSRule::Type() const {
       return 9;
     case RuleType::kNamespace:
       return 10;
+    case RuleType::kCounterStyle:
+      return 11;
     case RuleType::kSupports:
       return 12;
-    default:
-      break;
-  }
-  switch (UnreadAtRuleId(*rule_).value_or(CssAtRuleId::kInvalid)) {
-    case CssAtRuleId::kCounterStyle:
-      return 11;
-    case CssAtRuleId::kFontFeatureValues:
+    case RuleType::kFontFeatureValues:
       return 14;
     default:
       return 0;
@@ -251,12 +250,6 @@ scoped_refptr<const CssParserContext> CSSRule::ParserContext() const {
       bindings::PerIsolateData::From(v8::Isolate::GetCurrent())->features();
   options.is_secure_context = Window::Current().IsSecureContext();
   return base::MakeRefCounted<CssParserContext>(std::move(options));
-}
-
-std::optional<CssAtRuleId> UnreadAtRuleId(const StyleRuleBase& rule) {
-  return StyleRuleUnparsed::Is(rule)
-             ? std::optional(To<StyleRuleUnparsed>(rule).Id())
-             : std::nullopt;
 }
 
 std::u16string CssDeclarationsText(const CssPropertyValueSet& declarations) {

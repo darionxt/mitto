@@ -126,6 +126,42 @@ bool IsColorKeyword(CssValueId id) {
          id == CssValueId::kMenu;
 }
 
+bool IsSystemColor(CssValueId id) {
+  switch (id) {
+    case CssValueId::kAccentcolor:
+    case CssValueId::kAccentcolortext:
+    case CssValueId::kActivetext:
+    case CssValueId::kButtonborder:
+    case CssValueId::kButtonface:
+    case CssValueId::kButtontext:
+    case CssValueId::kCanvas:
+    case CssValueId::kCanvastext:
+    case CssValueId::kField:
+    case CssValueId::kFieldtext:
+    case CssValueId::kGraytext:
+    case CssValueId::kHighlight:
+    case CssValueId::kHighlighttext:
+    case CssValueId::kInternalGrammarErrorColor:
+    case CssValueId::kInternalSpellingErrorColor:
+    case CssValueId::kInternalSearchColor:
+    case CssValueId::kInternalSearchTextColor:
+    case CssValueId::kInternalCurrentSearchColor:
+    case CssValueId::kInternalCurrentSearchTextColor:
+    case CssValueId::kLinktext:
+    case CssValueId::kMark:
+    case CssValueId::kMarktext:
+    case CssValueId::kSelecteditem:
+    case CssValueId::kSelecteditemtext:
+    case CssValueId::kVisitedtext:
+      return true;
+    default:
+      // The deprecated ones.
+      return (id >= CssValueId::kActiveborder &&
+              id <= CssValueId::kWindowtext) ||
+             id == CssValueId::kMenu;
+  }
+}
+
 std::optional<Color> DefaultSystemColor(std::u16string_view keyword) {
   // CssValueKeywordID(): the whole string, in any ASCII case.
   const std::u16string lower = base::ToLowerASCII(keyword);

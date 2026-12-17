@@ -1,4 +1,5 @@
 // Copyright 2017 The Chromium Authors
+// Copyright 2022 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 
@@ -12,6 +13,8 @@
 #include <vector>
 
 #include "base/strings/string_util.h"
+#include "mitto/css/css_color_parsing.h"
+#include "mitto/css/css_custom_ident_value.h"
 #include "mitto/css/css_font_face_src_value.h"
 #include "mitto/css/css_font_family_value.h"
 #include "mitto/css/css_font_parsing.h"
@@ -28,11 +31,13 @@
 #include "mitto/css/css_uri_value.h"
 #include "mitto/css/css_value_id.h"
 #include "mitto/css/css_value_list.h"
+#include "mitto/css/css_value_pair.h"
 #include "mitto/css/css_variable_data.h"
 #include "mitto/css/css_variable_parser.h"
 
 namespace mitto {
 
+using css_parsing_utils::AllowedColors;
 using css_parsing_utils::ConsumeCommaIncludingWhitespace;
 using css_parsing_utils::ConsumeIdent;
 
@@ -217,6 +222,81 @@ scoped_refptr<const CssValue> ConsumeFontMetricOverride(
                                            CssValueRange::kNonNegative);
 }
 
+// The index of a font's palette or of a color in one. An element has no part in
+// the rule, so no function that needs one does.
+scoped_refptr<const CssValue> ConsumePaletteIndex(
+    CssTokenStream& stream,
+    const CssParserContext& context,
+    CssParserLocalContext& local_context) {
+  scoped_refptr<const CssPrimitiveValue> index =
+      css_parsing_utils::ConsumeInteger(stream, context, local_context,
+                                        CssValueRange::kNonNegativeInteger);
+  return index && !index->IsElementDependent() ? index : nullptr;
+}
+
+// light | dark | <integer [0,∞]>
+scoped_refptr<const CssValue> ConsumeBasePalette(
+    CssTokenStream& stream,
+    const CssParserContext& context,
+    CssParserLocalContext& local_context) {
+  if (scoped_refptr<const CssValue> keyword =
+          ConsumeIdent<CssValueId::kLight, CssValueId::kDark>(stream)) {
+    return keyword;
+  }
+  return ConsumePaletteIndex(stream, context, local_context);
+}
+
+// [ <integer [0,∞]> <color> ]#
+scoped_refptr<const CssValue> ConsumeOverrideColors(
+    CssTokenStream& stream,
+    const CssParserContext& context,
+    CssParserLocalContext& local_context) {
+  CssValueList::Values colors;
+  do {
+    scoped_refptr<const CssValue> index =
+        ConsumePaletteIndex(stream, context, local_context);
+    if (!index) {
+      return nullptr;
+    }
+    scoped_refptr<const CssValue> color = css_parsing_utils::ConsumeColor(
+        stream, context, local_context, AllowedColors::kAbsolute);
+    if (!color) {
+      return nullptr;
+    }
+    colors.push_back(base::MakeRefCounted<CssValuePair>(
+        std::move(index), std::move(color),
+        CssValuePair::IdenticalValuesPolicy::kKeepIdenticalValues));
+  } while (ConsumeCommaIncludingWhitespace(stream));
+  return CommaSeparated(std::move(colors));
+}
+
+// none | <custom-ident>+
+scoped_refptr<const CssValue> ConsumeViewTransitionTypes(
+    CssTokenStream& stream,
+    const CssParserContext& context,
+    CssParserLocalContext& local_context) {
+  if (scoped_refptr<const CssValue> none =
+          ConsumeIdent<CssValueId::kNone>(stream)) {
+    return none;
+  }
+  CssValueList::Values types;
+  while (!stream.AtEnd()) {
+    if (stream.Peek().type != CssTokenType::kIdent ||
+        stream.Peek().Id() == CssValueId::kNone) {
+      return nullptr;
+    }
+    scoped_refptr<const CssCustomIdentValue> type =
+        css_parsing_utils::ConsumeCustomIdent(stream, context, local_context);
+    if (!type || type->Value().starts_with(u"-ua-")) {
+      return nullptr;
+    }
+    types.push_back(std::move(type));
+  }
+  return types.empty() ? nullptr
+                       : base::MakeRefCounted<CssValueList>(
+                             CssValueList::Separator::kSpace, std::move(types));
+}
+
 }  // namespace
 
 scoped_refptr<const CssValue> ParseFontFaceDescriptor(
@@ -326,6 +406,70 @@ scoped_refptr<const CssValue> ParsePropertyDescriptor(
       break;
   }
   return value && stream.AtEnd() ? value : nullptr;
+}
+
+scoped_refptr<const CssValue> ParseFontPaletteValuesDescriptor(
+    CssPropertyId id,
+    CssTokenStream& stream,
+    const CssParserContext& rule_context) {
+  const scoped_refptr<const CssParserContext> palette_context =
+      rule_context.WithMode(CssParserMode::kCssFontPaletteValuesRuleMode);
+  const CssParserContext& context = *palette_context;
+  CssParserLocalContext local_context =
+      CssParserLocalContext::WithoutProperty();
+  scoped_refptr<const CssValue> value;
+  stream.ConsumeWhitespace();
+  switch (id) {
+    case CssPropertyId::kFontFamily:
+      value = css_parsing_utils::ConsumeNonGenericFamilyNames(stream, context);
+      break;
+    case CssPropertyId::kBasePalette:
+      value = ConsumeBasePalette(stream, context, local_context);
+      break;
+    case CssPropertyId::kOverrideColors:
+      value = ConsumeOverrideColors(stream, context, local_context);
+      break;
+    default:
+      break;
+  }
+  return value && stream.AtEnd() ? value : nullptr;
+}
+
+scoped_refptr<const CssValue> ParseViewTransitionDescriptor(
+    CssPropertyId id,
+    CssTokenStream& stream,
+    const CssParserContext& context) {
+  CssParserLocalContext local_context =
+      CssParserLocalContext::WithoutProperty();
+  scoped_refptr<const CssValue> value;
+  stream.ConsumeWhitespace();
+  switch (id) {
+    case CssPropertyId::kNavigation:
+      value = ConsumeIdent<CssValueId::kAuto, CssValueId::kNone>(stream);
+      break;
+    case CssPropertyId::kTypes:
+      value = ConsumeViewTransitionTypes(stream, context, local_context);
+      break;
+    default:
+      break;
+  }
+  return value && stream.AtEnd() ? value : nullptr;
+}
+
+scoped_refptr<const CssValue> ParseFunctionDescriptor(
+    CssPropertyId id,
+    CssTokenStream& stream,
+    const CssParserContext& context) {
+  if (id != CssPropertyId::kResult && id != CssPropertyId::kVariable) {
+    return nullptr;
+  }
+  bool important_ignored = false;
+  scoped_refptr<const CssVariableData> data =
+      CssVariableParser::ConsumeUnparsedDeclaration(stream, {},
+                                                    important_ignored, context);
+  return data ? base::MakeRefCounted<CssUnparsedDeclarationValue>(
+                    std::move(data), &context)
+              : nullptr;
 }
 
 }  // namespace mitto
