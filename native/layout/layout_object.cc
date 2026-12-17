@@ -489,9 +489,16 @@ void LayoutObject::StyleDidChange(const ComputedStyle* old_style,
                                   const ComputedStyle& new_style) {
   // A box that gets its first style is not in the tree yet, and gets its mark
   // as it goes in.
-  if (old_style) {
-    SetNeedsLayoutAndIntrinsicWidthsRecalc();
+  if (!old_style) {
+    return;
   }
+  // SetNeedsLayout() does not go up from a box that has its mark already, and
+  // another position may have given it another container since.
+  if (SelfNeedsFullLayout() &&
+      old_style->GetPosition() != new_style.GetPosition()) {
+    MarkContainerChainForLayout();
+  }
+  SetNeedsLayoutAndIntrinsicWidthsRecalc();
 }
 
 void LayoutObject::PropagateStyleToAnonymousChildren() {

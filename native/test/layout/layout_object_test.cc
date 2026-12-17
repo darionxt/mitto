@@ -154,6 +154,20 @@ TEST(LayoutObjectTest, ChangeOfPositionMarksBothContainers) {
   EXPECT_TRUE(box->SelfNeedsFullLayout());
 }
 
+TEST(LayoutObjectTest, ChangeOfPositionMarksFromABoxWithItsMark) {
+  BoxTreeForTest tree;
+  LayoutObject* const outer =
+      tree.Add(&tree.View(), EDisplay::kBlock, Relative);
+  LayoutObject* const middle = tree.Add(outer, EDisplay::kBlock);
+  LayoutObject* const box = tree.Add(middle, EDisplay::kBlock, Fixed);
+  ClearMarks(tree.View());
+  box->SetNeedsLayout();
+  EXPECT_FALSE(outer->NeedsLayout());
+  box->SetStyle(BoxTreeForTest::Style(EDisplay::kBlock, Absolute));
+  EXPECT_TRUE(outer->NeedsSimplifiedLayout());
+  EXPECT_FALSE(middle->NeedsLayout());
+}
+
 TEST(LayoutObjectTest, SameStyleMarksNothing) {
   BoxTreeForTest tree;
   LayoutObject* const block =

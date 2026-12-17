@@ -1435,6 +1435,7 @@ Known Gaps of the box tree, where a box stands in for one that Blink has a class
 - A list item has no marker, and nothing has the boxes of `::before`, `::after` and the other pseudo-elements.
 - The elements in an `svg` have no boxes.
 - An image that failed to load keeps the box of an image, where Chrome shows its `alt` text.
+- The frames of a `frameset` have no boxes, and neither have the elements in a `canvas` whose `content` is `drawable`.
 - A transform, a filter, a backdrop filter and `will-change` do not make a box the container of the fixed boxes in it, as computed style does not have them. `perspective`, `transform-style: preserve-3d` and containment do.
 
 `layout_test` runs the cases of Blink's tests of these files, and others of the box tree's own ([building.md](building.md#the-tests-of-layout)).
