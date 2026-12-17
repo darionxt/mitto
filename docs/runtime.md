@@ -1340,7 +1340,7 @@ Of the 544 fields that Blink's `ComputedStyle` has at Chromium 157.0.8103.39, be
 
 Chrome's `::placeholder`, `::file-selector-button` and their kin are elements in shadow trees of its own, which a Page does not make, so the collector takes an element that stands for one, with its name there. Links are never visited, so `:visited` matches nothing. Rules in `@container` and in `@scope` do not apply yet.
 
-**Which value each property gets** is the other half, in `native/style` too. Nothing of a Page asks for it yet:
+**Which value each property gets** is the other half, in `native/style` too:
 
 - **The order of declarations** ([`cascade_priority.h`](../native/style/cascade_priority.h)) is one number for each, as in Blink: its origin and importance, the tree of its sheet, whether it is of a style attribute, its layer, and its place. [`cascade_map.h`](../native/style/cascade_map.h) keeps the declarations of each property in that order, so that `revert`, `revert-layer` and `revert-rule` find the one to go back to.
 - **The cascade** ([`style_cascade.h`](../native/style/style_cascade.h)) goes through the winners: first what decides which property a declaration is for, `direction` and `writing-mode`, then the font, then the rest. It puts in what `var()` and `env()` stand for, with the fallbacks, the circles and the limit of 2,097,152 characters that Blink has, and parses the value again. `env()` knows the variables of a desktop window without indices ([`environment_variables.h`](../native/style/environment_variables.h)). A property that stands for another one, such as `margin-inline-start` or `-webkit-writing-mode`, competes with that one for the same place.
@@ -1348,10 +1348,23 @@ Chrome's `::placeholder`, `::file-selector-button` and their kin are elements in
 - **Colors** become computed values in [`color_resolution.h`](../native/style/color_resolution.h), with the element's color scheme for `light-dark()` and the system colors.
 - **System colors** ([`system_colors.h`](../native/style/system_colors.h)) are those of Windows Chrome on every Host, as the Persona claims Windows on each ([ADR-0007](adr/0007-a-machine-of-its-own-per-session.md)): in the light color scheme Windows 11's own, which Chrome asks Windows for, in the dark one Chrome's, and with a [contrast theme](persona.md#contrast-themes-and-colour-filters) the theme's in both, each as read on Windows 11 26H2. The system fonts ([`system_fonts.h`](../native/style/system_fonts.h)) are Windows' too.
 
+**The styles of a document** are in [`native/dom`](../native/dom). Nothing of a Page asks for them yet:
+
+- **When.** A change of the tree, an attribute, an element's state or a sheet only raises a number ([`style_version.h`](../native/dom/style_version.h)). A read of an element's style first brings the styles of the element and of its ancestors in the flat tree up to date, and no others; Blink marks what each change can reach and updates it before the next frame. So a document whose styles nobody reads costs nothing, and a read after any change costs the styles of the ancestors, whatever the change was.
+- **The engine** ([`style_engine.h`](../native/dom/style_engine.h)), one for each document with a window, holds what its styles go by: the sheets of each tree ([`scoped_style_resolver.h`](../native/dom/scoped_style_resolver.h)), the media, the fonts, the viewport and the scale of the Machine, the colors of the `body` and the color schemes of the `meta` element. The root element inherits a style with the document's zoom, language, fonts and color scheme, as Blink's `InitialStyleForElement()` gives it.
+- **The resolver** ([`style_resolver.h`](../native/dom/style_resolver.h)) collects the rules of Chrome's sheets and of each tree around the element, and its `style` attribute, whose declarations are parsed when they are first needed, and runs the cascade.
+- **The adjuster** ([`style_adjuster.h`](../native/dom/style_adjuster.h)) then changes what Chrome holds elements to whatever the rules say: `display` becomes a block's for the root, a float, an element out of flow and the children of a flex or grid box, `display: contents` is `none` on an element that it does not fit, such as an `<img>`, and so on.
+- **Elements without a box.** One in `display: none` has a style all the same, marked as such, as `getComputedStyle()` gives it.
+
 Known Gaps of the cascade:
 
 - `attr()`, `if()`, `inherit()` and the functions of `@function`: a value with one is invalid at computed-value time.
 - The syntax, the initial value and the inheritance of a property that `@property` or `CSS.registerProperty()` registers: every custom property is tokens and inherits.
+- Attributes that set properties, such as `align`, `bgcolor` and a table's `cellpadding`, do not, and an element's `lang` gives its style no language.
+- A pseudo-element has no style, as none is made. The children of an element that has a shadow tree of Chrome's own, such as a `<details>`, get their style as if it had none.
+- The preferred color scheme of a frame is the Machine's, where Chrome's goes by the color scheme of the `<iframe>`.
+- With a contrast theme the system colors are the theme's, and nothing else changes: no property is forced to them.
+- A container query unit is of the viewport, as no container has a size yet.
 - Animations and transitions change no style, and `position-try-fallbacks` turns no declaration around.
 - A length that a child inherits, such as a `line-height`, keeps the parent's size on the screen, where Chrome scales it to the child's `zoom`.
 - The system colors of Windows 10 count as Windows 11's, and its contrast themes as none, until they are read there. Windows 11's may differ in versions before 26H2.

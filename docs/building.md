@@ -289,7 +289,7 @@ out/runtime/style_test
 
 It prints each check that fails, with what it expected and what it got, and fails if any does. With an argument it runs only the tests whose name holds it. CI runs it where it runs the tree builder's tests.
 
-`dom_test` is the same for Blink's tests that need a document, which it parses from HTML on a C++ heap of V8's: what selectors apply to pseudo-elements, to parts and in shadow trees, and which rules an element collects in which order. They are in [`native/test/dom`](../native/test/dom), and it runs as `style_test` does.
+`dom_test` is the same for Blink's tests that need a document, which it parses from HTML on a C++ heap of V8's: what selectors apply to pseudo-elements, to parts and in shadow trees, which rules an element collects in which order, the styles that they give it, what brings those up to date, and what Chrome changes in them for the element's kind and place. They are in [`native/test/dom`](../native/test/dom), and it runs as `style_test` does.
 
 ### V8's settings
 
