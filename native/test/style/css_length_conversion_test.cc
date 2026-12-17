@@ -165,11 +165,11 @@ TEST(CssLengthConversionTest, LengthAndPercentage) {
   EXPECT_TRUE(ConvertToLength(*Math(u"calc(50% * sign(10% - 20px))"),
                               resolver) == Length::Percent(-50));
   // background-position keeps even a lone percentage as a calculation.
-  const Length position =
-      ConvertToLength(*base::MakeRefCounted<CssMathFunctionValue>(
-                          Math(u"min(12.5%, 25%)")->function(),
-                          CssMathFunctionValue::PercentageBase::kAny),
-                      resolver);
+  const Length position = ConvertToLength(
+      *base::MakeRefCounted<CssMathFunctionValue>(
+          To<CssMathFunctionValue>(*Math(u"min(12.5%, 25%)")).function(),
+          CssMathFunctionValue::PercentageBase::kAny),
+      resolver);
   EXPECT_TRUE(position.IsCalculated());
   EXPECT_EQ(position.GetCalculationValue().Evaluate(200), 25.0f);
   EXPECT_EQ(position.GetCalculationValue().Evaluate(-200), -50.0f);
@@ -344,9 +344,10 @@ TEST(CssLengthConversionTest, InfinityAndNaN) {
 
   using PercentageBase = CssMathFunctionValue::PercentageBase;
   const auto sum_of = [&](std::u16string_view text, PercentageBase base) {
-    return ConvertToLength(*base::MakeRefCounted<CssMathFunctionValue>(
-                               Math(text)->function(), base),
-                           resolver)
+    return ConvertToLength(
+               *base::MakeRefCounted<CssMathFunctionValue>(
+                   To<CssMathFunctionValue>(*Math(text)).function(), base),
+               resolver)
         .GetPixelsAndPercent();
   };
   PixelsAndPercent sum =
