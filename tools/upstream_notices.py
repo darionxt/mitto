@@ -404,7 +404,7 @@ def _found_in(
         stop = last + 1 if lines[index].enclosed else len(lines)
         text_start = next((at for at in range(index, stop) if _LICENCE_START.match(lines[at].content)), None)
         if text_start is None:
-            named = any(_LICENCE_WORDS.search(lines[at].content) for at in range(index, last + 1))
+            named = any(_LICENCE_WORDS.search(lines[at].content) for at in range(start, last + 1))
             if named or len(found) != 1 or not _TERMS_OF_USE.fullmatch(found[0].notice.text[0]):
                 raise NoticeError(
                     f"line {lines[index].number + 1}: copyright lines without a licence that follows them"
@@ -560,7 +560,7 @@ _LICENCE_WITHIN = re.compile(r"(?<=\.) +(?=Use of this source code is governed)"
 
 # What holds no comment in a style sheet, a string or an unquoted URL, and a comment.
 _SHEET_COMMENT = re.compile(
-    r""""(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|\burl\([^)"']*\)|/\*[*!]*(?P<comment>.*?)(?:\*/|\Z)""",
+    r""""(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|\burl\([^)"']*\)|/\*(?P<comment>.*?)(?:\*/|\Z)""",
     re.DOTALL | re.IGNORECASE,
 )
 
@@ -570,16 +570,19 @@ def _sheet_comments(text: str) -> list[list[_CommentLine]]:
     stand anywhere in a line, as a sheet with its spaces taken out has few lines."""
     runs: list[list[_CommentLine]] = [[]]
     end = 0
+    first = 0
+    counted = 0
     for block, match in enumerate(_SHEET_COMMENT.finditer(text)):
         if match["comment"] is None or text[end : match.start()].strip():
             runs.append([])
         if match["comment"] is None:
             continue
         end = match.end()
-        first = text.count("\n", 0, match.start("comment"))
+        first += text.count("\n", counted, match.start())
+        counted = match.start()
         runs[-1].append(_CommentLine(first, "", -1, enclosed=False))
         for offset, raw in enumerate(match["comment"].split("\n")):
-            body = re.sub(r"^\s*\*", "", raw).removeprefix(" ") if offset else raw.removeprefix(" ")
+            body = re.sub(r"^\s*\*" if offset else "^[*!]+", "", raw).removeprefix(" ")
             runs[-1].append(_CommentLine(first + offset, _unstarred(body), block, enclosed=True))
     return [run for run in runs if run]
 

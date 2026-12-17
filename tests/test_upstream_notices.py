@@ -484,6 +484,8 @@ def test_copyright_lines_need_a_licence_unless_they_are_the_second_under_icu_s()
         upstream_notices.notices_in(icu + "// Copyright 2020 Someone\n", ".h")
     with pytest.raises(NoticeError, match="line 4: copyright lines without a licence"):
         upstream_notices.notices_in(icu.rstrip() + "\n//\n// SPDX-License-Identifier: MIT\n", ".h")
+    with pytest.raises(NoticeError, match="line 5: copyright lines without a licence"):
+        upstream_notices.notices_in(icu.replace("// Copyright", "// SPDX-License-Identifier: MIT\n// Copyright"), ".h")
 
 
 def test_a_file_of_another_kind_holds_no_notice() -> None:
@@ -942,6 +944,7 @@ def test_a_style_sheet_s_comment_may_start_after_a_rule_or_another_comment() -> 
     assert upstream_notices.other_notices(BSD_FILE, ".css", OWN) == (BSD,)
     assert upstream_notices.other_notices(sheet + BSD_FILE.replace("/*\n * ", "/*! ", 1), ".css", OWN) == (BSD,)
     assert upstream_notices.other_notices("/* a */" + BSD_FILE, ".css", OWN) == (BSD,)
+    assert upstream_notices.other_notices("/**/a{}" + BSD_FILE, ".css", OWN) == (BSD,)
     assert upstream_notices.other_notices(sheet, ".css", OWN) == ()
 
 
