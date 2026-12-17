@@ -84,8 +84,7 @@ TEST(CascadeMapTest, FindsWhatIsThereToChange) {
   const CssPropertyRef color(CssPropertyId::kColor);
   map.Add(color, CascadePriority(CascadeOrigin::kUser));
   *map.Find(color) = CascadePriority(CascadeOrigin::kAuthor);
-  EXPECT_TRUE(
-      IsAt(map.Find(color), CascadePriority(CascadeOrigin::kAuthor)));
+  EXPECT_TRUE(IsAt(map.Find(color), CascadePriority(CascadeOrigin::kAuthor)));
 
   map.Find(color)->SetIsApplied(true);
   EXPECT_TRUE(map.Find(color)->IsApplied());
@@ -104,7 +103,7 @@ TEST(CascadeMapTest, Longhands) {
   map.Add(CssPropertyRef(u"--x"), AuthorPriority(0, 4));
   map.Longhands().ForEachOfHighPriority(collect);
   ASSERT_EQ(found.size(), 2u);
-  EXPECT_LT(found[0], found[1]);
+  EXPECT_TRUE(found[0] < found[1]);
   found.clear();
   map.Longhands().ForEachOther(collect);
   ASSERT_EQ(found.size(), 1u);
@@ -172,8 +171,7 @@ TEST(CascadeMapTest, FindRevertLayer) {
   map.Add(color, in_layer(1, 1));
   map.Add(color, in_layer(1, 2));
   map.Add(color, in_layer(1, 3, /*is_important=*/true));
-  EXPECT_TRUE(
-      IsAt(map.FindRevertLayer(color, in_layer(1, 2)), in_layer(0, 0)));
+  EXPECT_TRUE(IsAt(map.FindRevertLayer(color, in_layer(1, 2)), in_layer(0, 0)));
   EXPECT_TRUE(
       IsAt(map.FindRevertLayer(color, in_layer(1, 3, true)), in_layer(0, 0)));
   EXPECT_FALSE(map.FindRevertLayer(color, in_layer(0, 0)));

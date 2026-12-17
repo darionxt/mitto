@@ -77,59 +77,59 @@ TEST(CascadePriorityTest, SaysWhatItIsMadeOf) {
 }
 
 TEST(CascadePriorityTest, TreeOrder) {
-  EXPECT_LT(Priority({.tree_order = 6}), Priority({.tree_order = 7}));
-  EXPECT_LT(Priority({.is_important = true, .tree_order = 7}),
-            Priority({.is_important = true, .tree_order = 6}));
-  EXPECT_LT(Priority({.tree_order = 42}),
-            Priority({.origin = Origin::kTransition, .tree_order = 1}));
+  EXPECT_TRUE(Priority({.tree_order = 6}) < Priority({.tree_order = 7}));
+  EXPECT_TRUE(Priority({.is_important = true, .tree_order = 7}) <
+              Priority({.is_important = true, .tree_order = 6}));
+  EXPECT_TRUE(Priority({.tree_order = 42}) <
+              Priority({.origin = Origin::kTransition, .tree_order = 1}));
   // A tree counts above everything within it.
-  EXPECT_LT(Priority({.is_inline_style = true,
-                      .layer_order = 0xFFFF,
-                      .rule_index = 0xFFFF,
-                      .declaration_index = 0xFFFF}),
-            Priority({.tree_order = 1}));
+  EXPECT_TRUE(Priority({.is_inline_style = true,
+                        .layer_order = 0xFFFF,
+                        .rule_index = 0xFFFF,
+                        .declaration_index = 0xFFFF}) <
+              Priority({.tree_order = 1}));
 }
 
 TEST(CascadePriorityTest, Position) {
-  EXPECT_LT(Priority({.declaration_index = 1}),
-            Priority({.declaration_index = 2}));
-  EXPECT_LT(Priority({.rule_index = 1, .declaration_index = 0xFFFF}),
-            Priority({.rule_index = 2}));
-  EXPECT_LT(Priority({.rule_index = 0xFFFF, .declaration_index = 0xFFFF}),
-            Priority({.is_important = true}));
+  EXPECT_TRUE(Priority({.declaration_index = 1}) <
+              Priority({.declaration_index = 2}));
+  EXPECT_TRUE(Priority({.rule_index = 1, .declaration_index = 0xFFFF}) <
+              Priority({.rule_index = 2}));
+  EXPECT_TRUE(Priority({.rule_index = 0xFFFF, .declaration_index = 0xFFFF}) <
+              Priority({.is_important = true}));
 }
 
 TEST(CascadePriorityTest, LayerOrder) {
-  EXPECT_LT(Priority({.layer_order = 6}), Priority({.layer_order = 7}));
-  EXPECT_LT(Priority({.is_important = true, .layer_order = 7}),
-            Priority({.is_important = true, .layer_order = 6}));
-  EXPECT_LT(Priority({.rule_index = 0xFFFF}), Priority({.layer_order = 1}));
+  EXPECT_TRUE(Priority({.layer_order = 6}) < Priority({.layer_order = 7}));
+  EXPECT_TRUE(Priority({.is_important = true, .layer_order = 7}) <
+              Priority({.is_important = true, .layer_order = 6}));
+  EXPECT_TRUE(Priority({.rule_index = 0xFFFF}) < Priority({.layer_order = 1}));
 }
 
 TEST(CascadePriorityTest, InlineStyle) {
-  EXPECT_LT(Priority({.layer_order = 1, .declaration_index = 1}),
-            Priority({.is_inline_style = true}));
-  EXPECT_LT(Priority({.is_inline_style = true}),
-            Priority({.is_important = true}));
-  EXPECT_LT(Priority({.is_important = true, .layer_order = 0}),
-            Priority({.is_important = true, .is_inline_style = true}));
-  EXPECT_LT(
+  EXPECT_TRUE(Priority({.layer_order = 1, .declaration_index = 1}) <
+              Priority({.is_inline_style = true}));
+  EXPECT_TRUE(Priority({.is_inline_style = true}) <
+              Priority({.is_important = true}));
+  EXPECT_TRUE(Priority({.is_important = true, .layer_order = 0}) <
+              Priority({.is_important = true, .is_inline_style = true}));
+  EXPECT_TRUE(
       Priority(
-          {.is_important = true, .tree_order = 1, .is_inline_style = true}),
+          {.is_important = true, .tree_order = 1, .is_inline_style = true}) <
       Priority({.is_important = true}));
-  EXPECT_LT(Priority({.is_important = true, .is_inline_style = true}),
-            Priority({.origin = Origin::kUser, .is_important = true}));
+  EXPECT_TRUE(Priority({.is_important = true, .is_inline_style = true}) <
+              Priority({.origin = Origin::kUser, .is_important = true}));
 }
 
 TEST(CascadePriorityTest, TryStyle) {
-  EXPECT_LT(Priority({.is_inline_style = true, .layer_order = 1000}),
-            Priority({.is_try_style = true}));
-  EXPECT_LT(Priority({.is_try_style = true}),
-            Priority({.is_try_tactics_style = true}));
-  EXPECT_LT(Priority({.is_try_tactics_style = true}),
-            Priority({.origin = Origin::kAnimation}));
-  EXPECT_LT(Priority({.is_try_tactics_style = true}),
-            Priority({.is_important = true}));
+  EXPECT_TRUE(Priority({.is_inline_style = true, .layer_order = 1000}) <
+              Priority({.is_try_style = true}));
+  EXPECT_TRUE(Priority({.is_try_style = true}) <
+              Priority({.is_try_tactics_style = true}));
+  EXPECT_TRUE(Priority({.is_try_tactics_style = true}) <
+              Priority({.origin = Origin::kAnimation}));
+  EXPECT_TRUE(Priority({.is_try_tactics_style = true}) <
+              Priority({.is_important = true}));
 }
 
 TEST(CascadePriorityTest, IsApplied) {
@@ -139,7 +139,7 @@ TEST(CascadePriorityTest, IsApplied) {
   priority.SetIsApplied(true);
   EXPECT_TRUE(priority.IsApplied());
   EXPECT_EQ(priority.RuleIndex(), 3u);
-  EXPECT_LT(priority, Priority({.rule_index = 3, .declaration_index = 1}));
+  EXPECT_TRUE(priority < Priority({.rule_index = 3, .declaration_index = 1}));
   priority.SetIsApplied(false);
   EXPECT_TRUE(priority == before);
 }
@@ -165,21 +165,21 @@ TEST(CascadePriorityTest, ForLayerComparison) {
       const uint64_t user = layer({.origin = Origin::kUser,
                                    .is_important = is_important,
                                    .declaration_index = 1});
-      EXPECT_LT(user, layer({.origin = Origin::kUser,
-                             .is_important = is_other_important,
-                             .layer_order = 1}));
-      EXPECT_LT(user, layer({.origin = Origin::kUser,
-                             .is_important = is_other_important,
-                             .is_inline_style = true}));
-      EXPECT_LT(user, layer({.origin = Origin::kUser,
-                             .is_important = is_other_important,
-                             .tree_order = 1}));
-      EXPECT_LT(user, layer({.is_important = is_other_important}));
+      EXPECT_TRUE(user < layer({.origin = Origin::kUser,
+                                .is_important = is_other_important,
+                                .layer_order = 1}));
+      EXPECT_TRUE(user < layer({.origin = Origin::kUser,
+                                .is_important = is_other_important,
+                                .is_inline_style = true}));
+      EXPECT_TRUE(user < layer({.origin = Origin::kUser,
+                                .is_important = is_other_important,
+                                .tree_order = 1}));
+      EXPECT_TRUE(user < layer({.is_important = is_other_important}));
     }
   }
-  EXPECT_LT(layer({}), layer({.is_try_style = true}));
-  EXPECT_LT(layer({.is_try_style = true}),
-            layer({.is_try_tactics_style = true}));
+  EXPECT_TRUE(layer({}) < layer({.is_try_style = true}));
+  EXPECT_TRUE(layer({.is_try_style = true}) <
+              layer({.is_try_tactics_style = true}));
 }
 
 }  // namespace

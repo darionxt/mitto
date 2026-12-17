@@ -35,7 +35,7 @@ std::vector<Expanded> Expand(const MatchedProperties& matched,
                              size_t rule_index = 0) {
   std::vector<Expanded> expanded;
   ExpandCascade(
-      matched, rule_index, bindings::RuntimeFeatureSet(),
+      matched, rule_index, bindings::RuntimeFeatureSet::Stable(),
       [&expanded](const CssPropertyRef& property, CascadePriority priority) {
         expanded.push_back(
             {property.IsCustomProperty()
@@ -47,8 +47,9 @@ std::vector<Expanded> Expand(const MatchedProperties& matched,
 }
 
 // The names of what a rule sets, such as "cursor top".
-std::u16string Names(std::u16string_view declarations,
-                     ValidPropertyFilter filter = ValidPropertyFilter::kNoFilter) {
+std::u16string Names(
+    std::u16string_view declarations,
+    ValidPropertyFilter filter = ValidPropertyFilter::kNoFilter) {
   const auto properties = ParseTestDeclarations(declarations);
   std::u16string names;
   for (const Expanded& each : Expand({.properties = properties,
@@ -70,8 +71,8 @@ TEST(CascadeExpansionTest, Names) {
 }
 
 TEST(CascadeExpansionTest, OriginOrderAndPosition) {
-  const auto properties = ParseTestDeclarations(
-      u"cursor: help; --x: a; display: block !important");
+  const auto properties =
+      ParseTestDeclarations(u"cursor: help; --x: a; display: block !important");
   const std::vector<Expanded> expanded =
       Expand({.properties = properties,
               .origin = CascadeOrigin::kAuthor,
@@ -98,7 +99,7 @@ TEST(CascadeExpansionTest, OriginOrderAndPosition) {
 
 TEST(CascadeExpansionTest, All) {
   const auto is_in = [](CssPropertyId id) {
-    return IsInAllExpansion(id, bindings::RuntimeFeatureSet());
+    return IsInAllExpansion(id, bindings::RuntimeFeatureSet::Stable());
   };
   EXPECT_TRUE(is_in(CssPropertyId::kColor));
   EXPECT_TRUE(is_in(CssPropertyId::kLeft));
@@ -124,8 +125,8 @@ TEST(CascadeExpansionTest, All) {
             u"--x " + all + u" right");
 
   const auto properties = ParseTestDeclarations(u"all: unset !important");
-  for (const Expanded& each : Expand({.properties = properties,
-                                      .origin = CascadeOrigin::kAuthor})) {
+  for (const Expanded& each :
+       Expand({.properties = properties, .origin = CascadeOrigin::kAuthor})) {
     EXPECT_TRUE(each.priority.IsImportant());
     EXPECT_EQ(each.priority.DeclarationIndex(), 0u);
   }
