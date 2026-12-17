@@ -751,6 +751,8 @@ source_set("dom") {
     "presentation_availability.h",
     "presentation_request.cc",
     "presentation_request.h",
+    "presentational_hints.cc",
+    "presentational_hints.h",
     "pressure_observer.cc",
     "pressure_observer.h",
     "processing_instruction.cc",

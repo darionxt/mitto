@@ -80,17 +80,20 @@
 
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "base/containers/adapters.h"
 #include "base/memory/stack_allocated.h"
 #include "base/no_destructor.h"
+#include "mitto/css/css_identifier_value.h"
 #include "mitto/css/css_parser_mode.h"
 #include "mitto/css/css_property.h"
 #include "mitto/css/css_property_id.h"
 #include "mitto/css/css_property_value.h"
 #include "mitto/css/css_property_value_set.h"
 #include "mitto/css/css_random_key.h"
+#include "mitto/css/css_value.h"
 #include "mitto/css/css_value_id.h"
 #include "mitto/css/css_wide_keyword_value.h"
 #include "mitto/dom/document.h"
@@ -101,6 +104,7 @@
 #include "mitto/dom/html_slot_element.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/part_names.h"
+#include "mitto/dom/presentational_hints.h"
 #include "mitto/dom/pseudo_class_state.h"
 #include "mitto/dom/selector_checker.h"
 #include "mitto/dom/shadow_root.h"
@@ -181,16 +185,40 @@ class ElementContext final : public StyleResolverState::ElementContext {
   StyleEngine& engine_;
 };
 
+scoped_refptr<const CssPropertyValueSet> DeclarationsOf(
+    CssPropertyId property,
+    scoped_refptr<const CssValue> value) {
+  return base::MakeRefCounted<CssPropertyValueSet>(
+      std::vector<CssPropertyValue>{
+          CssPropertyValue(CssPropertyName(property), std::move(value))},
+      CssParserMode::kHtmlStandardMode);
+}
+
 // DocumentElementUserAgentDeclarations(): the color that the root element has
 // before any rule goes by its color scheme.
 const scoped_refptr<const CssPropertyValueSet>& RootDeclarations() {
   static const base::NoDestructor<scoped_refptr<const CssPropertyValueSet>>
-      declarations(base::MakeRefCounted<CssPropertyValueSet>(
-          std::vector<CssPropertyValue>{CssPropertyValue(
-              CssPropertyName(CssPropertyId::kColor),
-              base::MakeRefCounted<CssWideKeywordValue>(CssValueId::kInitial))},
-          CssParserMode::kHtmlStandardMode));
+      declarations(DeclarationsOf(
+          CssPropertyId::kColor,
+          base::MakeRefCounted<CssWideKeywordValue>(CssValueId::kInitial)));
   return *declarations;
+}
+
+// The direction of an element that takes it from its text.
+const scoped_refptr<const CssPropertyValueSet>& LeftToRightDeclaration() {
+  static const base::NoDestructor<scoped_refptr<const CssPropertyValueSet>>
+      declaration(DeclarationsOf(
+          CssPropertyId::kDirection,
+          base::MakeRefCounted<CssIdentifierValue>(CssValueId::kLtr)));
+  return *declaration;
+}
+
+const scoped_refptr<const CssPropertyValueSet>& RightToLeftDeclaration() {
+  static const base::NoDestructor<scoped_refptr<const CssPropertyValueSet>>
+      declaration(DeclarationsOf(
+          CssPropertyId::kDirection,
+          base::MakeRefCounted<CssIdentifierValue>(CssValueId::kRtl)));
+  return *declaration;
 }
 
 // StyleResolver::ForEachUARulesForElement(). A Page has no fullscreen element
@@ -248,6 +276,8 @@ class RuleMatcher {
     collector_.CollectMatchingRules({.rule_sets = user_agent_rules});
     collector_.SortAndTransferMatchedRules(CascadeOrigin::kUserAgent);
 
+    MatchPresentationalHints();
+
     // MatchAuthorRules().
     MatchHostRules();
     MatchSlottedRules();
@@ -266,6 +296,22 @@ class RuleMatcher {
   }
 
  private:
+  // StyleResolver::MatchPresentationalHints().
+  void MatchPresentationalHints() {
+    constexpr CascadeOrigin kOrigin = CascadeOrigin::kAuthorPresentationalHint;
+    collector_.AddElementStyleProperties(PresentationAttributeStyle(element_),
+                                         kOrigin);
+    collector_.AddElementStyleProperties(
+        AdditionalPresentationAttributeStyle(element_), kOrigin);
+    if (HasDirectionAuto(element_)) {
+      collector_.AddElementStyleProperties(
+          pseudo_class_state::IsRightToLeft(element_)
+              ? RightToLeftDeclaration()
+              : LeftToRightDeclaration(),
+          kOrigin);
+    }
+  }
+
   // The rules with :host in the element's own shadow tree.
   void MatchHostRules() {
     ShadowRoot* const shadow_root = element_.GetShadowRoot();
