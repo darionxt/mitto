@@ -519,11 +519,11 @@ TEST(ComputedStyleTest, ComputedLineHeightAsFixed) {
               builder.SetLineHeight(Length::Fixed(20.01));
             })->ComputedLineHeightAsFixed(),
             LayoutUnit::FromFloatRound(20.01f));
-  // A percentage is of the font's size, which is 16 pixels at first.
+  // A percentage is of the font's size, and the initial font has none.
   EXPECT_EQ(Build([](ComputedStyleBuilder& builder) {
               builder.SetLineHeight(Length::Percent(150));
             })->ComputedLineHeightAsFixed(),
-            LayoutUnit(24));
+            LayoutUnit());
 }
 
 }  // namespace mitto
