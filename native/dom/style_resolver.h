@@ -76,6 +76,10 @@ scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
     const StyleParents& parents,
     StyleEngine& engine);
 
+// CanHaveGeneratedChildren(): whether the box of `element`, if it has one,
+// takes the box of a pseudo-element of it.
+bool TakesGeneratedBoxes(const Element& element);
+
 // What a style() in @container comes to for `container`, whose style is up to
 // date.
 KleeneValue EvaluateContainerStyleFeature(Element& container,

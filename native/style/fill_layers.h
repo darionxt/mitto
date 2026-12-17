@@ -135,6 +135,8 @@ class FillLayers {
   const std::vector<FillLayer>& Layers() const { return layers_; }
 
   void SetInitial(FillLayer::Property property);
+  // Leaves no layer an image.
+  void ClearImages();
   void Inherit(FillLayer::Property property, const FillLayers& parent);
   // `value` is one, or a list with one for each layer.
   void SetValue(FillLayer::Property property,

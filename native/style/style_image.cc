@@ -66,6 +66,7 @@
 // Boston, MA 02110-1301, USA.
 //
 // Copyright 2023 The Chromium Authors
+// Copyright 2021 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -73,10 +74,12 @@
 // Upstream: third_party/blink/renderer/core/css/css_gradient_value.cc
 // Upstream: third_party/blink/renderer/core/css/css_image_set_value.cc
 // Upstream: third_party/blink/renderer/core/css/resolver/style_resolver_state.cc
+// Upstream: third_party/blink/renderer/core/style/style_crossfade_image.cc
 // Upstream: third_party/blink/renderer/core/style/style_image_computed_css_value_builder.cc
 
 #include "mitto/style/style_image.h"
 
+#include <algorithm>
 #include <utility>
 #include <vector>
 
@@ -165,7 +168,7 @@ class Resolver {
     if (const auto* const image = DynamicTo<CssCrossfadeValue>(&value)) {
       return base::MakeRefCounted<CssCrossfadeValue>(
           Resolve(image->FromImage()), Resolve(image->ToImage()),
-          base::WrapRefCounted(&image->Percentage()));
+          ResolveWeight(image->Percentage()));
     }
     if (const auto* const set = DynamicTo<CssImageSetValue>(&value)) {
       std::vector<CssImageSetValue::Option> options = set->Options();
@@ -282,6 +285,20 @@ class Resolver {
               .color = ResolveColor(stop.color.get())};
     }
     return stops;
+  }
+
+  // StyleCrossfadeImage::ComputeWeights() and ComputedCSSValue(): a calculated
+  // one becomes a percentage, of which the other image has the rest.
+  Primitive ResolveWeight(const CssPrimitiveValue& weight) const {
+    if (!CssMathFunctionValue::Is(weight)) {
+      return base::WrapRefCounted(&weight);
+    }
+    const CssToLengthConversionData& conversion = state_.LengthConversionData();
+    const float share = static_cast<float>(
+        weight.IsPercentage() ? ComputePercentage(weight, conversion) / 100
+                              : ComputeNumber(weight, conversion));
+    return CssNumericLiteralValue::Create(std::clamp(share * 100.0, 0.0, 100.0),
+                                          CssUnit::kPercentage);
   }
 
   CssDeprecatedGradientValue::End ResolveEnd(

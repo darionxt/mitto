@@ -44,10 +44,12 @@
 #include "base/memory/values_equivalent.h"
 #include "base/notreached.h"
 #include "mitto/css/css_identifier_value.h"
+#include "mitto/css/css_primitive_value.h"
 #include "mitto/css/css_repeat_style_value.h"
 #include "mitto/css/css_value.h"
 #include "mitto/css/css_value_list.h"
 #include "mitto/css/css_value_pair.h"
+#include "mitto/style/css_length_conversion.h"
 #include "mitto/style/style_builder_converter.h"
 #include "mitto/style/style_resolver_state.h"
 
@@ -125,8 +127,13 @@ FillLayer::Position ConvertPosition(StyleResolverState& state,
             edge == CssValueId::kRight || edge == CssValueId::kBottom,
         .has_edge = true};
   }
-  return {.offset =
-              style_builder_converter::ConvertPositionLength(state, value)};
+  // An image may be larger than its area, which makes its percentages negative.
+  const auto* const offset = DynamicTo<CssPrimitiveValue>(&value);
+  return {.offset = offset
+                        ? ConvertToLength(*offset, state.LengthConversionData(),
+                                          PercentageBase::kAny)
+                        : style_builder_converter::ConvertPositionLength(
+                              state, value)};
 }
 
 FillLayer::Size ConvertSize(StyleResolverState& state, const CssValue& value) {
@@ -269,6 +276,13 @@ void FillLayers::SetInitial(Property property) {
   layers_.front().set_properties.Put(property);
   for (size_t i = 1; i < layers_.size(); ++i) {
     layers_[i].set_properties.Remove(property);
+  }
+}
+
+void FillLayers::ClearImages() {
+  SetInitial(Property::kImage);
+  for (FillLayer& layer : layers_) {
+    layer.image = nullptr;
   }
 }
 

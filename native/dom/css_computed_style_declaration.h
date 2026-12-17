@@ -98,8 +98,6 @@ class CSSComputedStyleDeclaration final : public CSSStyleDeclaration {
   // ComputeComputedStyle(): the style as it is now, or null where there is
   // none, such as out of the document.
   const ComputedStyle* Style() const;
-  // Whether some rule makes the pseudo-element that it is the style of.
-  bool HasPseudoElement() const;
   // The names of the custom properties that the element has, which follow the
   // properties in the list.
   const std::vector<std::u16string>& CustomPropertyNames() const;

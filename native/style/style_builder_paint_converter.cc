@@ -60,6 +60,7 @@
 
 #include "base/check_op.h"
 #include "base/memory/ref_counted.h"
+#include "base/memory/scoped_refptr.h"
 #include "base/notreached.h"
 #include "mitto/css/css_axis_value.h"
 #include "mitto/css/css_function_value.h"
@@ -69,6 +70,7 @@
 #include "mitto/css/css_shape_values.h"
 #include "mitto/css/css_text_values.h"
 #include "mitto/css/css_uri_value.h"
+#include "mitto/css/css_url_data.h"
 #include "mitto/css/css_value_clamping.h"
 #include "mitto/css/css_value_id.h"
 #include "mitto/css/css_value_list.h"
@@ -97,25 +99,37 @@ scoped_refptr<const CssValue> SpaceSeparated(CssValueList::Values values) {
                                             std::move(values));
 }
 
-scoped_refptr<const CssValue> ComputedUrl(const CssUriValue& url) {
-  return base::MakeRefCounted<CssUriValue>(url.UrlData().MakeComputed());
+// What a reference to an element keeps of `url`: the URL alone, and not how it
+// is to be fetched.
+CssUrlData ReferenceOf(const CssUriValue& url) {
+  const CssUrlData computed = url.UrlData().MakeComputed();
+  return CssUrlData(computed.UnresolvedUrl(), computed.ResolvedUrl(),
+                    /*is_from_origin_clean_style_sheet=*/true,
+                    CssUrlRequestModifiers());
 }
 
-// A shape, or the pair of a shape and of a box, without `initial_box`.
-scoped_refptr<const CssValue> ShapeWithBox(StyleResolverState& state,
-                                           const CssValue& value,
-                                           CssValueId initial_box) {
+// A shape of border-shape, and the box that it is in.
+struct BoxedShape {
+  scoped_refptr<const CssValue> shape;
+  CssValueId box;
+
+  scoped_refptr<const CssValue> Value(CssValueId initial_box) const {
+    return box == initial_box
+               ? shape
+               : base::MakeRefCounted<CssValuePair>(
+                     shape, base::MakeRefCounted<CssIdentifierValue>(box),
+                     CssValuePair::IdenticalValuesPolicy::kKeepIdenticalValues);
+  }
+};
+
+BoxedShape ConvertBoxedShape(StyleResolverState& state,
+                             const CssValue& value,
+                             CssValueId initial_box) {
   const auto* const pair = DynamicTo<CssValuePair>(&value);
-  if (!pair) {
-    return ComputeBasicShape(state, value);
-  }
-  scoped_refptr<const CssValue> shape = ComputeBasicShape(state, pair->First());
-  if (KeywordOf(pair->Second()) == initial_box) {
-    return shape;
-  }
-  return base::MakeRefCounted<CssValuePair>(
-      std::move(shape), base::WrapRefCounted(&pair->Second()),
-      CssValuePair::IdenticalValuesPolicy::kKeepIdenticalValues);
+  return pair ? BoxedShape{.shape = ComputeBasicShape(state, pair->First()),
+                           .box = KeywordOf(pair->Second())}
+              : BoxedShape{.shape = ComputeBasicShape(state, value),
+                           .box = initial_box};
 }
 
 // A list of a shape or of a url(), and of a box, without `initial_box`; or of
@@ -129,7 +143,7 @@ scoped_refptr<const CssValue> ShapeListWithBox(StyleResolverState& state,
   }
   CssValueList::Values values;
   if (const auto* const url = DynamicTo<CssUriValue>(&first)) {
-    values.push_back(ComputedUrl(*url));
+    values.push_back(base::MakeRefCounted<CssUriValue>(ReferenceOf(*url)));
   } else {
     values.push_back(ComputeBasicShape(state, first));
   }
@@ -210,12 +224,20 @@ scoped_refptr<const CssValue> ConvertBorderShape(StyleResolverState& state,
   }
   const auto* const list = DynamicTo<CssValueList>(&value);
   if (!list) {
-    return ShapeWithBox(state, value, CssValueId::kHalfBorderBox);
+    return ConvertBoxedShape(state, value, CssValueId::kHalfBorderBox)
+        .Value(CssValueId::kHalfBorderBox);
   }
   DCHECK_EQ(list->size(), 2u);
-  return SpaceSeparated(
-      {ShapeWithBox(state, list->Item(0), CssValueId::kBorderBox),
-       ShapeWithBox(state, list->Item(1), CssValueId::kPaddingBox)});
+  const BoxedShape outer =
+      ConvertBoxedShape(state, list->Item(0), CssValueId::kBorderBox);
+  const BoxedShape inner =
+      ConvertBoxedShape(state, list->Item(1), CssValueId::kPaddingBox);
+  // StyleBorderShape::HasSeparateInnerShape()
+  if (*outer.shape == *inner.shape && outer.box == inner.box) {
+    return outer.Value(CssValueId::kHalfBorderBox);
+  }
+  return SpaceSeparated({outer.Value(CssValueId::kBorderBox),
+                         inner.Value(CssValueId::kPaddingBox)});
 }
 
 scoped_refptr<const CssValue> ConvertClipPath(StyleResolverState& state,
@@ -442,8 +464,7 @@ FilterOperations ConvertFilterOperations(StyleResolverState& state,
   }
   for (const scoped_refptr<const CssValue>& item : *list) {
     if (const auto* const url = DynamicTo<CssUriValue>(item.get())) {
-      operations.emplace_back(CssValueId::kInvalid,
-                              url->UrlData().MakeComputed());
+      operations.emplace_back(CssValueId::kInvalid, ReferenceOf(*url));
     } else {
       operations.push_back(ConvertFilter(state, To<CssFunctionValue>(*item)));
     }
@@ -461,7 +482,8 @@ scoped_refptr<const CssValue> ConvertElementReference(StyleResolverState& state,
                                                       const CssValue& value) {
   return KeywordOf(value) == CssValueId::kNone
              ? nullptr
-             : ComputedUrl(To<CssUriValue>(value));
+             : base::MakeRefCounted<CssUriValue>(
+                   ReferenceOf(To<CssUriValue>(value)));
 }
 
 EPaintOrder ConvertPaintOrder(StyleResolverState& state,
@@ -506,7 +528,7 @@ SvgPaint ConvertSVGPaint(StyleResolverState& state, const CssValue& value) {
   if (const auto* const url = DynamicTo<CssUriValue>(&value)) {
     SvgPaint paint;
     paint.type = SvgPaint::Type::kUrl;
-    paint.url = url->UrlData().MakeComputed();
+    paint.url = ReferenceOf(*url);
     return paint;
   }
   if (const auto* const list = DynamicTo<CssValueList>(&value)) {
@@ -515,7 +537,7 @@ SvgPaint ConvertSVGPaint(StyleResolverState& state, const CssValue& value) {
     paint.type = paint.type == SvgPaint::Type::kNone
                      ? SvgPaint::Type::kUrlNone
                      : SvgPaint::Type::kUrlColor;
-    paint.url = To<CssUriValue>(list->Item(0)).UrlData().MakeComputed();
+    paint.url = ReferenceOf(To<CssUriValue>(list->Item(0)));
     return paint;
   }
   SvgPaint paint;

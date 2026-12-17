@@ -115,10 +115,16 @@ scoped_refptr<const CssValue> LayerValue(const FillLayer& layer,
   }
 }
 
+// ComputedStyleUtils::CreatePositionListForLayer(), which takes an edge that
+// the layer repeats from another for the near one.
 scoped_refptr<const CssValue> LayerPositionValue(const FillLayer& layer,
                                                  const ComputedStyle& style) {
-  return SpaceSeparated({PositionValue(layer.position_x, style),
-                         PositionValue(layer.position_y, style)});
+  const auto value_of = [&](const FillLayer::Position& position) {
+    return position.has_edge ? PositionValue(position, style)
+                             : ValueOf(position.offset, style);
+  };
+  return SpaceSeparated(
+      {value_of(layer.position_x), value_of(layer.position_y)});
 }
 
 scoped_refptr<const CssValue> SlashSeparated(Values values) {
@@ -560,11 +566,7 @@ scoped_refptr<const CssValue> ValueOfTransform(const ComputedStyle& style,
     }
     return SpaceSeparated(std::move(values));
   }
-  if (style.Display() == EDisplay::kNone ||
-      style.Display() == EDisplay::kContents ||
-      style.IsEnsuredInDisplayNone()) {
-    return KeywordValue(CssValueId::kNone);
-  }
+  // An element without a box resolves to none, which the caller knows of.
   // Percentages are of the box, which there is none of yet.
   return SpaceSeparated(
       {MatrixValue(TransformOf(operations, gfx::SizeF()), style.EffectiveZoom(),

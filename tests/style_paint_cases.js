@@ -15,9 +15,12 @@
       'image-set(url(https://a.test/a.png) 96dpi type("image/png"))',
       'cross-fade(url(https://a.test/a.png), url(https://a.test/b.png), 50%)',
       '-webkit-cross-fade(url(https://a.test/a.png), linear-gradient(red, 2em, blue), 0.3)',
+      '-webkit-cross-fade(url(https://a.test/a.png), none, calc(10% + 5%))',
+      '-webkit-cross-fade(url(https://a.test/a.png), none, calc(2))',
     ],
     'background-position': [
       'left', 'center 2em', 'right 10px bottom 1em', '10% 20px, top right', 'calc(1em + 10%) 0', 'bottom',
+      'min(12.5%, 25%) calc(10% + 5%)', 'right min(1%, 2%) bottom 3px',
     ],
     'background-position-x': ['right', 'right 2em', '10px, 20%, left'],
     'background-size': ['cover', 'contain, auto', '2em', '10% auto', 'auto 2em, 3px 4px'],
@@ -64,7 +67,10 @@
     ],
     'shape-outside': ['none', 'circle(1em)', 'content-box', 'inset(1em) padding-box', 'linear-gradient(red, blue)'],
     'shape-margin': ['1em', '10%'],
-    'border-shape': ['none', 'circle(1em)', 'circle(1em) border-box inset(2px)'],
+    'border-shape': [
+      'none', 'circle(1em)', 'circle(1em) border-box inset(2px)', 'circle(1em) circle(1em)',
+      'circle(1em) circle(1em) border-box',
+    ],
     transform: [
       'none', 'translate(1em, 2px)', 'matrix(1, 2, 3, 4, 5, 6)', 'rotate(90deg)', 'scale(2) translateX(10px)',
       'translate3d(1px, 2px, 3px)', 'rotate3d(1, 1, 0, 45deg)', 'perspective(100px) translateZ(10px)', 'skew(10deg, 20deg)',
@@ -202,6 +208,57 @@
     #p::marker { content: "-"; color: red }
     #q::before { display: block }`;
   document.head.append(sheet);
+  // How a URL is to be fetched is not a part of a reference to an element.
+  host.innerHTML = '<p id=e>';
+  record['modifiers of URLs'] = [
+    'clip-path', 'marker-start', 'filter', 'fill', 'offset-path', 'mask-image', 'background-image', 'list-style-image',
+  ].map(property => {
+    const element = document.getElementById('e');
+    element.style.cssText = `${property}: url("#a" cross-origin(anonymous))`;
+    return `${property}: ${getComputedStyle(element).getPropertyValue(property)}`;
+  });
+  record['layers that repeat a position'] = ['none, none', 'none, none, none'].map(images => styleOf(
+      `<p id=e style="background-image: ${images}; background-position: right 10px bottom 20px, 1px 2px;
+          mask-image: ${images}; mask-position: right 10px bottom 20px">`,
+      ['background', 'background-position', 'background-position-x', 'mask', 'mask-position']));
+
+  // Only a pseudo-element with a box has a matrix, and only some elements have a place for such a box.
+  sheet.textContent += `
+    .b::before { content: ""; transform: scale(2) }
+    .n::before { transform: scale(2) }
+    .b::backdrop { transform: scale(2) }
+    .f::before { content: ""; min-width: auto }`;
+  const hasMatrix = (element, pseudo = '::before') => {
+    element.classList.add('b');
+    host.replaceChildren(element);
+    return getComputedStyle(element, pseudo).transform !== 'none';
+  };
+  record['elements whose pseudo-elements have boxes'] = [
+    'a', 'audio', 'br', 'button', 'canvas', 'details', 'dialog', 'div', 'embed', 'fieldset', 'hr', 'iframe', 'img',
+    'li', 'meter', 'noscript', 'object', 'option', 'progress', 'select', 'span', 'style', 'table', 'textarea', 'video',
+    'wbr', 'x-a',
+  ].filter(tag => hasMatrix(document.createElement(tag)));
+  record['inputs whose pseudo-elements have boxes'] = [
+    'button', 'checkbox', 'color', 'date', 'datetime-local', 'email', 'file', 'hidden', 'image', 'month', 'number',
+    'password', 'radio', 'range', 'reset', 'search', 'submit', 'tel', 'text', 'time', 'url', 'week',
+  ].filter(type => hasMatrix(Object.assign(document.createElement('input'), {type})));
+  record['boxes of pseudo-elements'] = [
+    '<p class=n id=e>', '<p class=b id=e style="display: contents">', '<p class=b id=e style="display: none">',
+    '<p hidden><b class=b id=e>', '<select class=b id=e multiple>', '<svg class=b id=e>', '<svg><g class=b id=e>',
+    '<svg><foreignObject class=b id=e>', '<math><mi class=b id=e>', '<math><mrow class=b id=e>',
+    '<p class=f id=e style="display: flex">',
+  ].map(html => {
+    host.innerHTML = html;
+    const style = getComputedStyle(document.getElementById('e'), '::before');
+    return `${html} => ${style.transform} / ${style.minWidth}`;
+  });
+  const dialog = document.createElement('dialog');
+  record['boxes of ::backdrop'] = [hasMatrix(dialog, '::backdrop')];
+  for (const method of ['show', 'close', 'showModal', 'close']) {
+    dialog[method]();
+    record['boxes of ::backdrop'].push(getComputedStyle(dialog, '::backdrop').transform);
+  }
+
   host.innerHTML = '<li id=p title=t>a<li id=q>b';
   record['content of pseudo-elements'] = [
     ['p', '::before'], ['p', '::after'], ['p', '::marker'], ['q', '::before'], ['q', '::marker'], ['q', ''],

@@ -60,6 +60,10 @@
 // Copyright (C) 2014 Google, Inc.
 // Copyright (C) 2004, 2005, 2007, 2008 Nikolas Zimmermann <zimmermann@kde.org>
 // Copyright (C) 2004, 2005, 2006, 2007, 2008 Rob Buis <buis@kde.org>
+// Copyright (C) 2004, 2005, 2008 Nikolas Zimmermann <zimmermann@kde.org>
+// Copyright (C) 2004, 2005, 2006, 2007 Rob Buis <buis@kde.org>
+// Copyright (C) 2007 Eric Seidel <eric@webkit.org>
+// Copyright (C) Research In Motion Limited 2012. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -168,9 +172,11 @@
 // Upstream: third_party/blink/renderer/core/mathml/mathml_space_element.cc
 // Upstream: third_party/blink/renderer/core/mathml/mathml_token_element.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_animated_length.cc
+// Upstream: third_party/blink/renderer/core/svg/svg_animated_path.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_element.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_svg_element.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_text_content_element.cc
+// Upstream: third_party/blink/renderer/core/svg/svg_transform_list.cc
 
 #include "mitto/dom/presentational_hints.h"
 

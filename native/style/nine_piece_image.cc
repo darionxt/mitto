@@ -130,6 +130,7 @@ scoped_refptr<const CssQuadValue> QuadValue(const NinePieceImage::Sides& sides,
 // As Blink has it, light-dark() is none here.
 bool IsImage(const CssValue& value) {
   return CssUriValue::Is(value) || CssGradientValue::Is(value) ||
+         CssDeprecatedGradientValue::Is(value) ||
          CssColorImageValue::Is(value) || CssCrossfadeValue::Is(value) ||
          CssPaintValue::Is(value) || CssImageSetValue::Is(value);
 }

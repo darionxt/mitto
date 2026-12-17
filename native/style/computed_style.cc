@@ -221,7 +221,7 @@ void ComputedStyleBuilder::AdjustMaskLayers() {
 }
 
 void ComputedStyleBuilder::ClearBackgroundImages() {
-  MutableBackgroundInternal().SetInitial(FillLayer::Property::kImage);
+  MutableBackgroundInternal().ClearImages();
 }
 
 void ComputedStyleBuilder::SetMaskBoxImage(NinePieceImage image) {

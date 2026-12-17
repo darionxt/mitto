@@ -35,12 +35,15 @@
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/css/css_identifier_value.h"
 #include "mitto/css/css_property.h"
 #include "mitto/css/css_selector.h"
 #include "mitto/css/css_unparsed_declaration_value.h"
+#include "mitto/css/css_value_id.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/pseudo_class_state.h"
+#include "mitto/dom/style_resolver.h"
 #include "mitto/dom/window.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_value.h"
@@ -70,13 +73,6 @@ const std::vector<CssPropertyId>& ComputableProperties() {
     return exposed;
   }());
   return *properties;
-}
-
-// Element::IsInTopLayer(), of an element with a box: a Page shows none in full
-// screen.
-bool IsInTopLayer(const Element& element) {
-  return pseudo_class_state::IsModal(element) ||
-         pseudo_class_state::IsPopoverOpen(element);
 }
 
 void ThrowReadOnly(std::string_view property_name,
@@ -189,10 +185,13 @@ scoped_refptr<const CssValue> CSSComputedStyleDeclaration::GetPropertyCssValue(
   const bool has_box = !style->IsEnsuredInDisplayNone() &&
                        style->Display() != EDisplay::kNone &&
                        style->Display() != EDisplay::kContents &&
-                       (is_element || HasPseudoElement());
+                       (is_element || TakesGeneratedBoxes(*element_));
+  if (name.id() == CssPropertyId::kTransform && !has_box) {
+    return base::MakeRefCounted<CssIdentifierValue>(CssValueId::kNone);
+  }
   scoped_refptr<const CssValue> value =
       name.id() == CssPropertyId::kOverlay && is_element && has_box &&
-              IsInTopLayer(*element_)
+              pseudo_class_state::IsInTopLayer(*element_)
           ? computed_value_conversion::ValueOf(style->Overlay(), *style)
           : ComputedValue(name.id(), *style, CssValuePhase::kResolvedValue);
   // A value that no style has yet, or that Chrome reads off the box.
@@ -203,12 +202,6 @@ scoped_refptr<const CssValue> CSSComputedStyleDeclaration::GetPropertyCssValue(
         ->ReportKnownGapOfBehaviour("Window.prototype.getComputedStyle");
   }
   return value;
-}
-
-bool CSSComputedStyleDeclaration::HasPseudoElement() const {
-  const ComputedStyle* const style = element_->GetComputedStyle();
-  return style && style->Display() != EDisplay::kNone &&
-         style->HasPseudoElementStyle(PseudoIdOfSelector(pseudo_element_.type));
 }
 
 const ComputedStyle* CSSComputedStyleDeclaration::Style() const {
