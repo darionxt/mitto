@@ -159,6 +159,7 @@
 #include "mitto/style/default_style_sheets.h"
 #include "mitto/style/match_result.h"
 #include "mitto/style/rule_set.h"
+#include "mitto/style/style_builder_converter.h"
 #include "mitto/style/style_cascade.h"
 #include "mitto/style/style_font.h"
 #include "mitto/style/style_resolver_state.h"
@@ -703,6 +704,16 @@ StyleResolverState::Options StateOptions(const Element& element,
 
 }  // namespace
 
+void SetZoomedInitialLineWidths(float zoom, ComputedStyleBuilder& builder) {
+  // `medium`.
+  const int line_width = style_builder_converter::ClampLineWidth(3 * zoom);
+  builder.SetBorderTopWidth(line_width);
+  builder.SetBorderRightWidth(line_width);
+  builder.SetBorderBottomWidth(line_width);
+  builder.SetBorderLeftWidth(line_width);
+  builder.SetOutlineWidth(line_width);
+}
+
 scoped_refptr<const ComputedStyle> ResolveStyle(Element& element,
                                                 const UserAgentPart* part,
                                                 const StyleParents& parents,
@@ -717,6 +728,10 @@ scoped_refptr<const ComputedStyle> ResolveStyle(Element& element,
   StyleResolverState state(
       StateOptions(element, part, context, kPseudoIdNone, parents, engine));
   ComputedStyleBuilder& builder = state.builder();
+  // The cascade sees to the zoom of the element's own.
+  if (parents.parent.EffectiveZoom() != engine.InitialZoom()) {
+    SetZoomedInitialLineWidths(parents.parent.EffectiveZoom(), builder);
+  }
   const bool is_link = pseudo_class_state::IsLink(element);
   if (is_link) {
     builder.SetIsLink();
@@ -792,6 +807,10 @@ scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
   StyleResolverState state(StateOptions(element, /*part=*/nullptr, context,
                                         pseudo_id, parents, engine));
   ComputedStyleBuilder& builder = state.builder();
+  if (!state.is_for_highlight() &&
+      parents.parent.EffectiveZoom() != engine.InitialZoom()) {
+    SetZoomedInitialLineWidths(parents.parent.EffectiveZoom(), builder);
+  }
   StyleCascade(match_result, state).Apply();
   builder.SetIsOriginalDisplayInlineType(builder.IsDisplayInlineType());
   AdjustComputedStyle(element, /*part=*/nullptr, state);

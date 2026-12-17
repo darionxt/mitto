@@ -89,9 +89,6 @@ namespace mitto {
 
 namespace {
 
-// `medium`, which borders and outlines have before any rule.
-constexpr float kInitialLineWidth = 3;
-
 // Of every document of the process, whose versions start after one another, so
 // that a style of one document is never taken for another's.
 constinit uint64_t g_last_version = 0;
@@ -419,14 +416,8 @@ void StyleEngine::UpdateInitialStyles() {
 
   // StyleResolver::CreateInitialStyle().
   if (!initial_style_) {
-    const int line_width =
-        style_builder_converter::ClampLineWidth(kInitialLineWidth * zoom_);
     ComputedStyleBuilder builder(ComputedStyle::Initial());
-    builder.SetBorderTopWidth(line_width);
-    builder.SetBorderRightWidth(line_width);
-    builder.SetBorderBottomWidth(line_width);
-    builder.SetBorderLeftWidth(line_width);
-    builder.SetOutlineWidth(line_width);
+    SetZoomedInitialLineWidths(zoom_, builder);
     initial_style_ = builder.BuildStyle();
   }
 
