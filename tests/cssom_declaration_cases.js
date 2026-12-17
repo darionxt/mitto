@@ -237,6 +237,18 @@
       (s) => { s.cssText = "font-family: d; ascent-override: 90%; color: red"; },
     ]), rule.cssText, style.parentRule === rule];
   });
+  run("a descriptor with a shorthand's name", () => {
+    const rule = ruleOf("@font-face { font-family: a; font-variant: small-caps }");
+    const { style } = rule;
+    return [[...style], style.fontVariant, style.fontVariantCaps, ...steps(style, [
+      (s) => { s.cssText = "font-family: b; font-variant: normal"; },
+      (s) => s.setProperty("font-variant", "small-caps"),
+      (s) => { s.fontVariant = "small-caps, normal"; },
+      (s) => s.getPropertyValue("font-variant"),
+      (s) => s.removeProperty("font-variant"),
+      (s) => { s.fontVariant = "nonsense"; },
+    ]), rule.cssText];
+  });
   run("the style of a keyframe", () => {
     const rules = ruleOf("@keyframes k { from { color: red; --x: 1 } 50% { top: 1px } }");
     const rule = rules.cssRules[0];
@@ -305,6 +317,39 @@
     const first = rule.cssText;
     rule.style = { toString: () => "left: 1px" };
     return [first, rule.cssText, rule.style === style, Object.getOwnPropertyDescriptor(CSSStyleRule.prototype, "style")];
+  });
+  run("all, which others go with", () => {
+    const changes = {
+      removed: (style) => style.removeProperty("all"),
+      same: (style) => style.setProperty("all", "initial"),
+      other: (style) => { style.all = "unset"; },
+      empty: (style) => { style.all = ""; },
+      invalid: (style) => { style.all = "nonsense"; },
+    };
+    const of = (change, text) => {
+      const rule = ruleOf(`a { ${text} }`);
+      const { parentStyleSheet: sheet, style } = rule;
+      const p = elementOf("<p>");
+      p.setAttribute("style", text);
+      const values = [change(style), change(p.style)];
+      return [...values, style.cssText, rule.cssText, sheet.cssRules[0].cssText, p.style.cssText, p.outerHTML,
+        p.cloneNode().style.cssText].map((value) => value === undefined ? value : value.slice(0, 80));
+    };
+    return Object.entries(changes).map(([name, change]) => [name, ...[
+      "color: red", "color: red; --a: 1; direction: rtl", "all: initial; color: red; --a: 1",
+      "color: red; all: initial; top: 1px",
+    ].map((text) => of(change, text))]);
+  });
+  run("the same values of others", () => {
+    const rule = ruleOf("a { top: 1px; left: 2px }");
+    const { parentStyleSheet: sheet, style } = rule;
+    const p = elementOf("<p style='top: 1px; left: 2px'>");
+    const values = [];
+    for (const text of ["right: 1px; left: 2px", "left: 1px; right: 2px", "--a: 2px; --b: 2px", "--b: 2px; --a: 2px"]) {
+      style.cssText = p.style.cssText = text;
+      values.push([style.cssText, rule.cssText, sheet.cssRules[0].cssText, p.outerHTML]);
+    }
+    return values;
   });
   run("quirks of a rule", () => {
     const quirks = new DOMParser().parseFromString("<style>a { width: 10; color: ff0000 }</style>", "text/html");
@@ -505,6 +550,41 @@
     moved.setAttribute("style", "left: 8");
     values.push(moved.style.cssText);
     return values;
+  });
+
+  run("quirks of a copy", () => {
+    const imported = (attributes, change) => {
+      const quirks = new DOMParser().parseFromString(`<p ${attributes} style='width: 10'>`, "text/html");
+      const p = quirks.querySelector("p");
+      if (change) {
+        change(p);
+      }
+      const copy = document.importNode(p);
+      const values = [copy.style.cssText];
+      copy.style.height = "20";
+      return [...values, copy.style.cssText, p.style.cssText, document.importNode(copy).style.cssText, copy.outerHTML];
+    };
+    const unparsed = new DOMParser().parseFromString("", "text/html");
+    const created = unparsed.createElement("p");
+    created.id = "a";
+    created.setAttribute("style", "width: 10");
+    unparsed.body.innerHTML = "<p id='a' style='width: 10'>";
+    const standard = document.createElement("div");
+    standard.innerHTML = "<p id='a' style='width: 10'></p><p style='width: 10'></p>";
+    const exported = [...standard.children].map((p) => {
+      const copy = unparsed.importNode(p);
+      return [p.style.cssText, copy.style.cssText, unparsed.importNode(p).style.cssText];
+    });
+    return [
+      imported(""), imported("id='a'"), imported("class='a'"), imported("id"), imported("class"), imported("class=' '"),
+      imported("id='a'", (p) => p.style), imported("id='a'", (p) => p.style.width),
+      imported("id='a'", (p) => { p.style.left = "3"; }), imported("id='a'", (p) => p.setAttribute("style", "width: 11")),
+      imported("id='a'", (p) => { p.title = "b"; }), imported("id='a' title='b'", (p) => { p.title = "b"; }),
+      imported("id='a' title='b'", (p) => p.removeAttribute("title")), imported("", (p) => { p.id = "a"; }),
+      imported("id='a'", (p) => p.removeAttribute("id")), imported("id='a'", (p) => { p.title = "b"; p.cloneNode(); }),
+      imported("id='a'", (p) => { p.style.left = "3"; p.cloneNode(); }),
+      document.importNode(created).style.cssText, document.importNode(unparsed.body.firstChild).style.cssText, exported,
+    ];
   });
 
   // What a write tells.

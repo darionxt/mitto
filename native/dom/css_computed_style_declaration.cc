@@ -24,6 +24,7 @@
 
 #include "mitto/dom/css_computed_style_declaration.h"
 
+#include <algorithm>
 #include <optional>
 
 #include "base/memory/ref_counted.h"
@@ -40,6 +41,7 @@
 #include "mitto/css/css_selector.h"
 #include "mitto/css/css_unparsed_declaration_value.h"
 #include "mitto/css/css_value_id.h"
+#include "mitto/css/style_property_shorthand.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/pseudo_class_state.h"
@@ -74,6 +76,18 @@ const std::vector<CssPropertyId>& ComputableProperties() {
     return exposed;
   }());
   return *properties;
+}
+
+// Whether Chrome reads the value of `property`, or of one of its longhands, off
+// the box. Blink marks some shorthands themselves, but not those of the logical
+// paddings.
+bool IsLayoutDependent(CssPropertyId property) {
+  const auto is_marked = [](CssPropertyId id) {
+    return CssProperty::Get(id).Has(CssProperty::kLayoutDependent);
+  };
+  return is_marked(property) ||
+         std::ranges::any_of(
+             ShorthandForProperty(property, Features()).longhands, is_marked);
 }
 
 void ThrowReadOnly(std::string_view property_name,
@@ -208,8 +222,7 @@ scoped_refptr<const CssValue> CSSComputedStyleDeclaration::GetPropertyCssValue(
           : ComputedValue(name.id(), *style, CssValuePhase::kResolvedValue);
   // A value that no style has yet, or that Chrome reads off the box.
   if ((!value && !HoldsValueOf(name.id())) ||
-      (has_box &&
-       CssProperty::Get(name.id()).Has(CssProperty::kLayoutDependent))) {
+      (has_box && IsLayoutDependent(name.id()))) {
     report_known_gap();
   }
   return value;
