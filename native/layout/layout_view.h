@@ -56,9 +56,15 @@ class LayoutView final : public LayoutBlockFlow {
     return initial_containing_block_resizes_;
   }
 
+  // Whether a box has been laid out by what only stands in for its kind of
+  // layout, so that the geometry of the document is not Chrome's.
+  bool HasStandInLayout() const { return has_stand_in_layout_; }
+  void SetHasStandInLayout() { has_stand_in_layout_ = true; }
+
  private:
   PhysicalSize initial_containing_block_size_;
   unsigned initial_containing_block_resizes_ = 0;
+  bool has_stand_in_layout_ = false;
 };
 
 template <>

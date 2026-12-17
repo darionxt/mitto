@@ -95,6 +95,7 @@
 #include "mitto/dom/attached_traversals.h"
 #include "mitto/dom/attr.h"
 #include "mitto/dom/before_unload_event.h"
+#include "mitto/dom/box_tree.h"
 #include "mitto/dom/cdata_section.h"
 #include "mitto/dom/child_list_mutation_scope.h"
 #include "mitto/dom/comment.h"
@@ -384,6 +385,7 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(style_sheets_);
   visitor->Trace(scoped_style_resolver_);
   visitor->Trace(style_engine_);
+  visitor->Trace(box_tree_);
   visitor->Trace(feature_policy_);
   visitor->Trace(content_security_policy_);
   visitor->Trace(script_runner_);
@@ -1383,6 +1385,20 @@ void Document::SetTitle(const std::u16string& title) {
   }
 }
 
+Element* Document::FirstBodyElement() const {
+  const Element* const root = DocumentElement();
+  if (!root || !root->HasHTMLTagName(u"html")) {
+    return nullptr;
+  }
+  for (Node* child = root->FirstChild(); child; child = child->NextSibling()) {
+    if (child->IsElementNode() &&
+        static_cast<Element*>(child)->HasHTMLTagName(u"body")) {
+      return static_cast<Element*>(child);
+    }
+  }
+  return nullptr;
+}
+
 HTMLElement* Document::Body() const {
   Element* const root = DocumentElement();
   if (!root || !root->HasHTMLTagName(u"html")) {
@@ -1913,10 +1929,43 @@ StyleEngine& Document::EnsureStyleEngine(const PageStart& start,
 }
 
 void Document::UpdateStyleAndLayoutTree() {
-  if (IsCurrentDocumentOfItsWindow()) {
-    EnsureStyleEngine(window_->Start(), MediaValuesFor(*window_))
-        .UpdateStyles();
+  if (!IsCurrentDocumentOfItsWindow()) {
+    return;
   }
+  if (!box_tree_) {
+    box_tree_ = bindings::MakeGarbageCollected<BoxTree>(
+        *this, EnsureStyleEngine(window_->Start(), MediaValuesFor(*window_)));
+  }
+  box_tree_->Update();
+}
+
+void Document::UpdateStyleAndLayout() {
+  UpdateStyleAndLayoutTree();
+  if (box_tree_) {
+    box_tree_->Layout(style_engine_->InitialContainingBlockSize());
+  }
+}
+
+LayoutView* Document::GetLayoutView() const {
+  return box_tree_ ? &box_tree_->View() : nullptr;
+}
+
+Element* Document::ViewportDefiningElement() const {
+  Element* const root = DocumentElement();
+  const ComputedStyle* const root_style = root ? root->BoxStyle() : nullptr;
+  if (!root_style) {
+    return nullptr;
+  }
+  if (!root_style->IsOverflowVisibleAlongBothAxes()) {
+    return root;
+  }
+  Element* const body = FirstBodyElement();
+  const ComputedStyle* const body_style = body ? body->BoxStyle() : nullptr;
+  if (!body_style || root_style->ShouldApplyAnyContainment() ||
+      body_style->ShouldApplyAnyContainment()) {
+    return root;
+  }
+  return body;
 }
 
 void Document::UpdateStyleAndLayoutTreeForElement(Element& element) {

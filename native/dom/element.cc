@@ -2585,6 +2585,10 @@ const ComputedStyle* Element::EnsureComputedStyle(
              : style;
 }
 
+void Element::SetBoxStyle(scoped_refptr<const ComputedStyle> style) {
+  box_style_ = std::move(style);
+}
+
 void Element::SetComputedStyle(scoped_refptr<const ComputedStyle> style,
                                uint64_t version) {
   computed_style_ = std::move(style);

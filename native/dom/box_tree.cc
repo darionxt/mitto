@@ -1,0 +1,494 @@
+// Upstream: third_party/blink/renderer/core/css/resolver/style_resolver.cc
+// Upstream: third_party/blink/renderer/core/css/style_engine.cc
+// Upstream: third_party/blink/renderer/core/dom/element.cc
+// Upstream: third_party/blink/renderer/core/dom/text.cc
+// Upstream: third_party/blink/renderer/core/html/html_html_element.cc
+// Upstream: third_party/blink/renderer/core/html/html_slot_element.cc
+// Upstream: third_party/blink/renderer/core/layout/layout_view.cc
+// Upstream: third_party/blink/renderer/core/style/computed_style.cc
+
+#include "mitto/dom/box_tree.h"
+
+#include <algorithm>
+#include <utility>
+
+#include "base/check.h"
+#include "base/strings/string_util.h"
+#include "mitto/bindings/script_wrappable.h"
+#include "mitto/css/computed_style_base_constants.h"
+#include "mitto/dom/document.h"
+#include "mitto/dom/element.h"
+#include "mitto/dom/html_slot_element.h"
+#include "mitto/dom/layout_tree_builder.h"
+#include "mitto/dom/layout_tree_builder_traversal.h"
+#include "mitto/dom/node.h"
+#include "mitto/dom/shadow_root.h"
+#include "mitto/dom/style_engine.h"
+#include "mitto/dom/text.h"
+#include "mitto/dom/user_agent_part.h"
+#include "mitto/dom/whitespace_attacher.h"
+#include "mitto/dom/window.h"
+#include "mitto/geometry/physical_size.h"
+#include "mitto/layout/block_node.h"
+#include "mitto/layout/constraint_space_builder.h"
+#include "mitto/layout/geometry/logical_size.h"
+#include "mitto/layout/layout_object.h"
+#include "mitto/layout/layout_view.h"
+#include "mitto/style/computed_style.h"
+#include "mitto/style/computed_style_constants.h"
+#include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
+
+namespace mitto {
+
+namespace traversal = layout_tree_builder_traversal;
+
+namespace {
+
+// StyleResolver::StyleForViewport(), before the document's elements have a say
+// in it.
+scoped_refptr<const ComputedStyle> StyleForViewport(
+    const StyleEngine& style_engine) {
+  ComputedStyleBuilder builder(style_engine.InitialStyleForElement());
+  builder.SetZIndex(0);
+  builder.SetForcesStackingContext(true);
+  builder.SetDisplay(EDisplay::kBlock);
+  builder.SetPosition(EPosition::kAbsolute);
+  builder.SetOverflowX(EOverflow::kAuto);
+  builder.SetOverflowY(EOverflow::kAuto);
+  return builder.BuildStyle();
+}
+
+// The boxes that a change from one style to the other leaves the same.
+bool NeedsReattachLayoutTree(const Element& element,
+                             const ComputedStyle* old_style,
+                             const ComputedStyle& new_style) {
+  if (old_style == &new_style) {
+    return false;
+  }
+  if (!old_style || old_style->Display() != new_style.Display() ||
+      old_style->Overlay() != new_style.Overlay() ||
+      old_style->ListStylePosition() != new_style.ListStylePosition() ||
+      old_style->HasPseudoElementStyle(kPseudoIdFirstLetter) !=
+          new_style.HasPseudoElementStyle(kPseudoIdFirstLetter)) {
+    return true;
+  }
+  // LayoutNG needs an anonymous inline wrapper if ::first-line is applied.
+  if (new_style.HasPseudoElementStyle(kPseudoIdFirstLine) &&
+      !old_style->HasPseudoElementStyle(kPseudoIdFirstLine)) {
+    return true;
+  }
+  // CreateLayoutObject() goes by the appearance of these two.
+  if (old_style->EffectiveAppearance() != new_style.EffectiveAppearance() &&
+      (element.HasHTMLTagName(u"progress") ||
+       element.HasHTMLTagName(u"select"))) {
+    return true;
+  }
+  // LayoutObject tree structure for <legend> depends on whether it's a
+  // rendered legend or not.
+  return element.HasHTMLTagName(u"legend") &&
+         (old_style->IsFloating() != new_style.IsFloating() ||
+          old_style->HasOutOfFlowPosition() !=
+              new_style.HasOutOfFlowPosition());
+}
+
+bool NeedsReinsertLayoutTree(const ComputedStyle& old_style,
+                             const ComputedStyle& new_style) {
+  return old_style.HasOutOfFlowPosition() != new_style.HasOutOfFlowPosition() ||
+         // If we are OOF-positioned a change in float status will have no
+         // effect.
+         (!new_style.HasOutOfFlowPosition() &&
+          old_style.IsFloating() != new_style.IsFloating());
+}
+
+// Whether `content-visibility: hidden` in `style` keeps the children of the
+// element from being laid out, which it does where the size can be contained.
+bool HidesContent(const ComputedStyle& style) {
+  return style.ContentVisibility() == EContentVisibility::kHidden &&
+         style.Display() != EDisplay::kContents &&
+         !style.IsNonAtomicInlineDisplayType() &&
+         (!style.IsDisplayTableType() ||
+          style.Display() == EDisplay::kTableCaption);
+}
+
+Text* AsText(Node& node) {
+  return node.IsTextNode() ? static_cast<Text*>(&node) : nullptr;
+}
+
+// What an overflow is on the viewport, where visible overflow is meaningless.
+EOverflow OverflowOfViewport(EOverflow overflow) {
+  switch (overflow) {
+    case EOverflow::kVisible:
+      return EOverflow::kAuto;
+    case EOverflow::kClip:
+      return EOverflow::kHidden;
+    default:
+      return overflow;
+  }
+}
+
+}  // namespace
+
+BoxTree::BoxTree(Document& document, StyleEngine& style_engine)
+    : document_(&document),
+      style_engine_(&style_engine),
+      view_(bindings::MakeGarbageCollected<LayoutView>(document)) {
+  document.BoxState().box = view_;
+}
+
+BoxTree::~BoxTree() = default;
+
+void BoxTree::Trace(cppgc::Visitor* visitor) const {
+  visitor->Trace(document_);
+  visitor->Trace(style_engine_);
+  visitor->Trace(view_);
+}
+
+void BoxTree::Update() {
+  const uint64_t version = style_engine_->UpdateVersion();
+  if (version_ == version) {
+    return;
+  }
+  version_ = version;
+  if (!view_->HasStyle()) {
+    view_->SetStyle(StyleForViewport(*style_engine_));
+  }
+
+  if (Element* const root = document_->DocumentElement()) {
+    root->BoxState().parent = document_;
+    const Element* const viewport_defining_element =
+        document_->ViewportDefiningElement();
+    style_engine_->UpdateStyles(this);
+    if (viewport_defining_element != document_->ViewportDefiningElement()) {
+      ViewportDefiningElementDidChange();
+    }
+    PropagateWritingModeAndDirectionToRoot();
+    Rebuild();
+    // The body may have got its box only now. Another writing mode of the root
+    // element can take other boxes for the texts in it.
+    PropagateWritingModeAndDirectionToRoot();
+    Rebuild();
+  }
+  PropagateStyleToViewport();
+}
+
+void BoxTree::Layout(const PhysicalSize& size) {
+  view_->SetInitialContainingBlockSize(size);
+  if (!view_->NeedsLayout()) {
+    return;
+  }
+  // LayoutView::LayoutRoot().
+  const ComputedStyle& style = view_->Style();
+  ConstraintSpaceBuilder builder(style.GetWritingMode(),
+                                 style.GetWritingDirection(),
+                                 /*is_new_fc=*/true);
+  builder.SetAvailableSize(ToLogicalSize(size, style.GetWritingMode()));
+  builder.SetIsFixedInlineSize(true);
+  builder.SetIsFixedBlockSize(true);
+  BlockNode(view_).Layout(builder.ToConstraintSpace());
+}
+
+void BoxTree::DidUpdateStyle(Element& element,
+                             const ComputedStyle& style,
+                             std::vector<Node*>& children) {
+  // Element::RecalcOwnStyle().
+  const scoped_refptr<const ComputedStyle> old_style(element.BoxStyle());
+  const bool reattach =
+      element.BoxState().needs_reattach ||
+      NeedsReattachLayoutTree(element, old_style.get(), style);
+  element.SetBoxStyle(base::WrapRefCounted(&style));
+
+  EraseHiddenContent(element, style, children);
+  if (reattach) {
+    SetNeedsReattachLayoutTree(element);
+  } else if (LayoutObject* const box = element.GetLayoutObject()) {
+    UpdateStyleOfBox(element, *old_style, style);
+    if (box->WhitespaceChildrenMayChange()) {
+      if (children.empty()) {
+        box->SetWhitespaceChildrenMayChange(false);
+      } else {
+        MarkAncestorsWithChildNeedsReattachLayoutTree(element);
+      }
+    }
+  }
+
+  DetachFormerChildren(element, children);
+  for (Node* const child : children) {
+    NodeBoxState& state = child->BoxState();
+    const bool is_new = state.parent.Get() != &element;
+    if (is_new) {
+      // It may come from another slot.
+      DetachLayoutTree(*child);
+      state.parent = &element;
+    }
+    if (reattach) {
+      state.needs_reattach = true;
+    } else if (Text* const text = AsText(*child)) {
+      if (is_new) {
+        SetNeedsReattachLayoutTree(*text);
+      } else {
+        UpdateStyleOf(*text, element);
+      }
+    }
+  }
+}
+
+void BoxTree::DidLoseStyle(Element& element) {
+  if (element.BoxStyle()) {
+    // This marks the siblings that are white space.
+    DetachLayoutTree(element);
+  }
+}
+
+void BoxTree::EraseHiddenContent(Element& element,
+                                 const ComputedStyle& style,
+                                 std::vector<Node*>& children) {
+  if (HidesContent(style)) {
+    children.clear();
+    return;
+  }
+  if (!HasUserAgentPart(element, kPseudoIdDetailsContent)) {
+    return;
+  }
+  // The content of <details> is in a box of the user agent's.
+  const ComputedStyle* const content_style =
+      style_engine_->EnsurePseudoElementStyle(element, kPseudoIdDetailsContent,
+                                              /*argument=*/{});
+  if (content_style && HidesContent(*content_style)) {
+    std::erase_if(children, [&element](Node* child) {
+      return !child->IsElementNode() ||
+             UserAgentPartAround(element, static_cast<Element&>(*child)) ==
+                 kPseudoIdDetailsContent;
+    });
+  }
+}
+
+void BoxTree::DetachFormerChildren(Element& element,
+                                   const std::vector<Node*>& children) {
+  if (element.HasHTMLTagName(u"slot") &&
+      static_cast<HTMLSlotElement&>(element).SupportsAssignment()) {
+    HeapVector<Node>& list =
+        static_cast<HTMLSlotElement&>(element).BoxChildren();
+    if (list.ToVector() == children) {
+      return;
+    }
+    // HTMLSlotElement::NotifySlottedNodesOfFlatTreeChange(). Where some change
+    // their order, Blink keeps the boxes of as many as it can, and this none.
+    const absl::flat_hash_set<const Node*> current(children.begin(),
+                                                   children.end());
+    std::vector<Node*> kept;
+    for (Node* const node : list.ToVector()) {
+      if (node->BoxState().parent.Get() != &element) {
+        continue;
+      }
+      if (current.contains(node)) {
+        kept.push_back(node);
+      } else {
+        DetachLayoutTree(*node);
+      }
+    }
+    size_t next = 0;
+    for (const Node* const child : children) {
+      if (next < kept.size() && kept[next] == child) {
+        ++next;
+      }
+    }
+    if (next != kept.size()) {
+      for (Node* const node : kept) {
+        DetachLayoutTree(*node);
+      }
+    }
+    list.clear();
+    for (Node* const child : children) {
+      list.push_back(child);
+    }
+    return;
+  }
+
+  // Those that a new shadow root hides, or the user agent. Both lists are in
+  // the order of the DOM.
+  const bool shows_its_own = !element.GetShadowRoot();
+  auto next = children.begin();
+  for (Node* child = element.FirstChild(); child;
+       child = child->NextSibling()) {
+    if (shows_its_own && next != children.end() && *next == child) {
+      ++next;
+    } else if (child->BoxState().parent.Get() == &element) {
+      DetachLayoutTree(*child);
+    }
+  }
+}
+
+void BoxTree::UpdateStyleOf(Text& text, const Element& parent) {
+  const LayoutObject* const parent_box = parent.GetLayoutObject();
+  // The root element's texts go by the writing mode of its box.
+  const ComputedStyle& style = parent_box && parent_box->IsDocumentElement()
+                                   ? parent_box->Style()
+                                   : *parent.BoxStyle();
+  if (text.BoxState().text_changed) {
+    UpdateTextLayoutObject(text);
+  }
+  LayoutObject* const box = text.GetLayoutObject();
+  if (text.BoxState().needs_reattach) {
+    SetNeedsReattachLayoutTree(text);
+  } else if (box) {
+    const ComputedStyle& layout_parent_style = box->Parent()->Style();
+    if (&style != &layout_parent_style &&
+        !style.InheritedEqual(layout_parent_style)) {
+      // The need for an anonymous inline wrapper for a display:contents text
+      // child changed.
+      SetNeedsReattachLayoutTree(text);
+    } else {
+      box->SetStyle(base::WrapRefCounted(&style));
+    }
+  } else if (ShouldPreserveBreaks(style.GetWhiteSpaceCollapse())) {
+    SetNeedsReattachLayoutTree(text);
+  }
+}
+
+void BoxTree::UpdateStyleOfBox(Element& element,
+                               const ComputedStyle& old_style,
+                               const ComputedStyle& style) {
+  LayoutObject& box = *element.GetLayoutObject();
+  scoped_refptr<const ComputedStyle> layout_style =
+      &element == document_->DocumentElement() ? LayoutStyleForRoot(style)
+                                               : base::WrapRefCounted(&style);
+  // Some style changes (when transitioning from in-flow to out-of-flow, and
+  // vice versa) require substantial changes to the layout-tree.
+  // To keep things "relatively" simple, we remove the object, set the new
+  // style, then reinsert it into the layout tree.
+  const bool needs_reinsert = NeedsReinsertLayoutTree(old_style, style);
+  if (needs_reinsert) {
+    box.Remove();
+  }
+  box.SetStyle(std::move(layout_style));
+  if (needs_reinsert) {
+    traversal::ParentLayoutObject(element)->AddChild(
+        &box, traversal::NextSiblingLayoutObject(element));
+  }
+}
+
+bool BoxTree::ShouldStopBodyPropagation(const Element& element) const {
+  return !element.GetLayoutObject() ||
+         element.BoxStyle()->ShouldApplyAnyContainment();
+}
+
+scoped_refptr<const ComputedStyle> BoxTree::LayoutStyleForRoot(
+    const ComputedStyle& style) const {
+  const Element& root = *document_->DocumentElement();
+  const Element* const body = document_->FirstBodyElement();
+  if (!body || ShouldStopBodyPropagation(root) ||
+      ShouldStopBodyPropagation(*body)) {
+    return base::WrapRefCounted(&style);
+  }
+  const ComputedStyle& body_style = *body->BoxStyle();
+  if (style.GetWritingMode() == body_style.GetWritingMode() &&
+      style.Direction() == body_style.Direction()) {
+    return base::WrapRefCounted(&style);
+  }
+  ComputedStyleBuilder builder(style);
+  builder.SetDirection(body_style.Direction());
+  builder.SetWritingMode(body_style.GetWritingMode());
+  return builder.BuildStyle();
+}
+
+void BoxTree::PropagateWritingModeAndDirectionToRoot() {
+  // HTMLHtmlElement::PropagateWritingModeAndDirectionFromBody().
+  Element& root = *document_->DocumentElement();
+  LayoutObject* const box = root.GetLayoutObject();
+  const Element* const body = document_->FirstBodyElement();
+  // With boxes still to be made, Update() comes back after that.
+  if (!box || root.BoxState().needs_reattach ||
+      (body && body->BoxState().needs_reattach)) {
+    return;
+  }
+  // The style of the element itself stays as it is, which getComputedStyle()
+  // gives.
+  const scoped_refptr<const ComputedStyle> style =
+      LayoutStyleForRoot(*root.BoxStyle());
+  const bool is_orthogonal = box->Style().IsHorizontalWritingMode() !=
+                             style->IsHorizontalWritingMode();
+  box->SetStyle(style);
+  // Child elements inherit the computed value, which is unaffected by the
+  // propagated used value from body. Texts have the used one.
+  for (Node* const child : traversal::Children(root)) {
+    Text* const text = AsText(*child);
+    if (!text || text->BoxState().needs_reattach || !text->GetLayoutObject()) {
+      continue;
+    }
+    if (is_orthogonal) {
+      SetNeedsReattachLayoutTree(*text);
+    } else {
+      text->GetLayoutObject()->SetStyle(style);
+    }
+  }
+}
+
+void BoxTree::ViewportDefiningElementDidChange() {
+  // Whether the body's overflow is its own or the viewport's is part of its
+  // box, whose style may be the same as before.
+  const Element* const body = document_->FirstBodyElement();
+  if (document_->DocumentElement()->BoxState().needs_reattach || !body ||
+      body->BoxState().needs_reattach || !body->GetLayoutObject()) {
+    return;
+  }
+  body->GetLayoutObject()->ReapplyStyle();
+}
+
+void BoxTree::PropagateStyleToViewport() {
+  const Element* const root = document_->DocumentElement();
+  const ComputedStyle* const root_style =
+      root && root->GetLayoutObject() ? root->BoxStyle() : nullptr;
+  const Element* const body = document_->FirstBodyElement();
+  const ComputedStyle* const body_style =
+      body && !ShouldStopBodyPropagation(*root) &&
+              !ShouldStopBodyPropagation(*body)
+          ? body->BoxStyle()
+          : nullptr;
+
+  const ComputedStyle& initial = ComputedStyle::Initial();
+  const ComputedStyle& from_root = root_style ? *root_style : initial;
+  const ComputedStyle& direction_style = body_style ? *body_style : from_root;
+  const ComputedStyle& overflow_style =
+      body_style && from_root.IsOverflowVisibleAlongBothAxes() ? *body_style
+                                                               : from_root;
+
+  ComputedStyleBuilder builder(view_->Style());
+  builder.SetWritingMode(direction_style.GetWritingMode());
+  builder.SetDirection(direction_style.Direction());
+  const bool forbids_scrollbars = ForbidsScrollbars();
+  builder.SetOverflowX(forbids_scrollbars
+                           ? EOverflow::kHidden
+                           : OverflowOfViewport(overflow_style.OverflowX()));
+  builder.SetOverflowY(forbids_scrollbars
+                           ? EOverflow::kHidden
+                           : OverflowOfViewport(overflow_style.OverflowY()));
+  builder.SetScrollbarGutter(from_root.ScrollbarGutter());
+  builder.SetScrollbarWidth(from_root.ScrollbarWidth());
+  view_->SetStyle(builder.BuildStyle());
+}
+
+bool BoxTree::ForbidsScrollbars() const {
+  // LayoutView::CalculateScrollbarModes(). Framesets can't scroll.
+  const Element* const body = document_->Body();
+  if (body && body->HasHTMLTagName(u"frameset") && body->GetLayoutObject()) {
+    return true;
+  }
+  const Window* const window = document_->DefaultView();
+  const Element* const owner = window ? window->FrameElement() : nullptr;
+  const std::u16string* const scrolling =
+      owner ? owner->FindAttribute(u"scrolling") : nullptr;
+  return scrolling &&
+         (base::EqualsCaseInsensitiveASCII(*scrolling, u"off") ||
+          base::EqualsCaseInsensitiveASCII(*scrolling, u"noscroll") ||
+          base::EqualsCaseInsensitiveASCII(*scrolling, u"no"));
+}
+
+void BoxTree::Rebuild() {
+  WhitespaceAttacher whitespace_attacher;
+  Element& root = *document_->DocumentElement();
+  if (NeedsRebuildLayoutTree(root, whitespace_attacher)) {
+    RebuildLayoutTree(root, whitespace_attacher);
+  }
+}
+
+}  // namespace mitto

@@ -1,0 +1,479 @@
+// Upstream: third_party/blink/renderer/core/dom/layout_tree_builder.h
+// Upstream: third_party/blink/renderer/core/dom/layout_tree_builder.cc
+// Upstream: third_party/blink/renderer/core/css/style_engine.cc
+// Upstream: third_party/blink/renderer/core/dom/container_node.cc
+// Upstream: third_party/blink/renderer/core/dom/element.cc
+// Upstream: third_party/blink/renderer/core/dom/element.h
+// Upstream: third_party/blink/renderer/core/dom/node.cc
+// Upstream: third_party/blink/renderer/core/dom/text.cc
+// Upstream: third_party/blink/renderer/core/html/html_slot_element.cc
+
+#include "mitto/dom/layout_tree_builder.h"
+
+#include <algorithm>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include "base/check.h"
+#include "base/containers/adapters.h"
+#include "base/memory/scoped_refptr.h"
+#include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/document.h"
+#include "mitto/dom/element.h"
+#include "mitto/dom/html_slot_element.h"
+#include "mitto/dom/layout_tree_builder_traversal.h"
+#include "mitto/dom/node.h"
+#include "mitto/dom/shadow_root.h"
+#include "mitto/dom/text.h"
+#include "mitto/dom/whitespace_attacher.h"
+#include "mitto/layout/casting.h"
+#include "mitto/layout/layout_inline.h"
+#include "mitto/layout/layout_object.h"
+#include "mitto/layout/layout_object_factory.h"
+#include "mitto/layout/layout_text.h"
+#include "mitto/style/computed_style.h"
+#include "mitto/style/computed_style_constants.h"
+
+namespace mitto {
+
+namespace traversal = layout_tree_builder_traversal;
+
+namespace {
+
+// IsASCIISpace().
+bool IsSpace(char16_t c) {
+  return c == u' ' || (c >= u'\t' && c <= u'\r');
+}
+
+bool EndsWithWhitespace(std::u16string_view text) {
+  return !text.empty() && IsSpace(text.back());
+}
+
+bool CanHaveWhitespaceChildren(const ComputedStyle& style,
+                               const AttachContext& context) {
+  const LayoutObject& parent = *context.parent;
+  if (parent.IsTable() || parent.IsTableRow() || parent.IsTableSection() ||
+      parent.IsLayoutTableCol() || parent.IsFlexibleBox() ||
+      parent.IsLayoutGrid()) {
+    if (!context.use_previous_in_flow || !context.previous_in_flow ||
+        !context.previous_in_flow->IsText()) {
+      return false;
+    }
+    return ShouldPreserveBreaks(style.GetWhiteSpaceCollapse()) ||
+           !EndsWithWhitespace(
+               To<LayoutText>(context.previous_in_flow)->Text());
+  }
+  return true;
+}
+
+bool TextLayoutObjectIsNeeded(const Text& text,
+                              const AttachContext& context,
+                              const ComputedStyle& style) {
+  const LayoutObject& parent = *context.parent;
+  if (!parent.CanHaveChildren()) {
+    return false;
+  }
+  if (text.Data().empty()) {
+    return false;
+  }
+  if (style.Display() == EDisplay::kNone) {
+    return false;
+  }
+  if (!ContainsOnlyWhitespaceOrEmpty(text)) {
+    return true;
+  }
+  if (!CanHaveWhitespaceChildren(style, context)) {
+    return false;
+  }
+  // pre/pre-wrap/pre-line always make layoutObjects.
+  if (ShouldPreserveBreaks(style.GetWhiteSpaceCollapse())) {
+    return true;
+  }
+  if (!context.use_previous_in_flow) {
+    return false;
+  }
+  if (!context.previous_in_flow) {
+    return parent.IsLayoutInline();
+  }
+  if (context.previous_in_flow->IsText()) {
+    return !EndsWithWhitespace(
+        To<LayoutText>(context.previous_in_flow)->Text());
+  }
+  return context.previous_in_flow->IsInline() &&
+         !context.previous_in_flow->IsBR();
+}
+
+// LayoutTreeBuilder::NextLayoutObject().
+LayoutObject* NextLayoutObject(const Node& node, AttachContext& context) {
+  if (!context.next_sibling_valid) {
+    context.next_sibling = traversal::NextSiblingLayoutObject(node);
+    context.next_sibling_valid = true;
+  }
+  return context.next_sibling;
+}
+
+// LayoutTreeBuilderForElement::CreateLayoutObject().
+void CreateLayoutObjectFor(Element& element,
+                           const ComputedStyle& style,
+                           AttachContext& context) {
+  DCHECK(!element.GetLayoutObject());
+  LayoutObject& parent = *context.parent;
+  if (!parent.CanHaveChildren()) {
+    return;
+  }
+  LayoutObject* const new_layout_object = CreateLayoutObject(element, style);
+  if (!new_layout_object) {
+    return;
+  }
+  if (!parent.IsChildAllowed(new_layout_object, style)) {
+    new_layout_object->Destroy();
+    return;
+  }
+  LayoutObject* const next_layout_object = NextLayoutObject(element, context);
+  element.BoxState().box = new_layout_object;
+  new_layout_object->SetStyle(base::WrapRefCounted(&style));
+  parent.AddChild(new_layout_object, next_layout_object);
+}
+
+// LayoutTreeBuilderForText::CreateInlineWrapperForDisplayContentsIfNeeded(),
+// with the style of the wrapper, which is null for none.
+LayoutObject* CreateInlineWrapperForDisplayContents(
+    Text& text,
+    const scoped_refptr<const ComputedStyle>& wrapper_style,
+    AttachContext& context) {
+  // Text nodes which are children of display:contents element which modifies
+  // inherited properties, need to have an anonymous inline wrapper having those
+  // inherited properties because the layout code expects the LayoutObject
+  // parent of text nodes to have the same inherited properties.
+  LayoutObject* const inline_wrapper =
+      LayoutInline::CreateAnonymous(text.GetDocument(), wrapper_style);
+  if (!context.parent->IsChildAllowed(inline_wrapper, *wrapper_style)) {
+    inline_wrapper->Destroy();
+    return nullptr;
+  }
+  context.parent->AddChild(inline_wrapper, NextLayoutObject(text, context));
+  return inline_wrapper;
+}
+
+// LayoutTreeBuilderForText::CreateLayoutObject().
+void CreateLayoutObjectFor(Text& text,
+                           const ComputedStyle& style_from_parent,
+                           AttachContext& context) {
+  DCHECK(!text.GetLayoutObject());
+  LayoutObject* parent = context.parent;
+  LayoutObject* next_layout_object = NextLayoutObject(text, context);
+  scoped_refptr<const ComputedStyle> style =
+      base::WrapRefCounted(&style_from_parent);
+  // StyleResolver::CreateInheritedDisplayContentsStyleIfNeeded(). If the parent
+  // element is not a display:contents element, the style and the parent style
+  // will be the same ComputedStyle object.
+  if (style.get() != &parent->Style() &&
+      !style->InheritedEqual(parent->Style())) {
+    style = CreateAnonymousStyle(*style, EDisplay::kInline);
+    if (LayoutObject* const wrapper =
+            CreateInlineWrapperForDisplayContents(text, style, context)) {
+      parent = wrapper;
+      next_layout_object = nullptr;
+    }
+  }
+
+  LayoutText* const new_layout_object =
+      bindings::MakeGarbageCollected<LayoutText>(&text, text.Data());
+  if (!parent->IsChildAllowed(new_layout_object, *style)) {
+    new_layout_object->Destroy();
+    return;
+  }
+  text.BoxState().box = new_layout_object;
+  new_layout_object->SetStyle(std::move(style));
+  parent->AddChild(new_layout_object, next_layout_object);
+}
+
+// The style that a text in `parent` has. The root element's box may have
+// another writing mode than its style, which its texts go by too.
+const ComputedStyle& StyleForTextIn(const Element& parent) {
+  const LayoutObject* const layout_object = parent.GetLayoutObject();
+  return layout_object && layout_object->IsDocumentElement()
+             ? layout_object->Style()
+             : *parent.BoxStyle();
+}
+
+void AttachText(Text& text, AttachContext& context) {
+  const Element* const parent = traversal::ParentElement(text);
+  if (!context.parent || !parent || !parent->BoxStyle()) {
+    return;
+  }
+  const ComputedStyle& style = StyleForTextIn(*parent);
+  if (TextLayoutObjectIsNeeded(text, context, style)) {
+    CreateLayoutObjectFor(text, style, context);
+    context.previous_in_flow = text.GetLayoutObject();
+  }
+}
+
+void AttachElement(Element& element, AttachContext& context) {
+  const ComputedStyle* const style = element.BoxStyle();
+  if (!style) {
+    return;
+  }
+  AttachContext children_context(context);
+  if (context.parent) {
+    CreateLayoutObjectFor(element, *style, context);
+    if (LayoutObject* const layout_object = element.GetLayoutObject()) {
+      children_context.previous_in_flow = nullptr;
+      children_context.parent = layout_object;
+      children_context.next_sibling = nullptr;
+      children_context.next_sibling_valid = true;
+    } else if (style->Display() != EDisplay::kContents) {
+      // The layout object creation was suppressed for other reasons than
+      // being display:none or display:contents (E.g.
+      // LayoutObject::CanHaveChildren() returning false). Make sure we don't
+      // attempt to create LayoutObjects further down the subtree.
+      children_context.parent = nullptr;
+    }
+    // For display:contents elements, we keep the previous_in_flow,
+    // next_sibling, and parent, in the context for attaching children.
+  }
+  children_context.use_previous_in_flow = true;
+
+  for (Node* const child : traversal::Children(element)) {
+    AttachLayoutTree(*child, children_context);
+  }
+
+  if (LayoutObject* const layout_object = element.GetLayoutObject()) {
+    if (layout_object->AffectsWhitespaceSiblings()) {
+      context.previous_in_flow = layout_object;
+    }
+  } else {
+    context.previous_in_flow = children_context.previous_in_flow;
+  }
+}
+
+void DestroyBoxOf(Node& node) {
+  if (LayoutObject* const layout_object = node.GetLayoutObject()) {
+    layout_object->DestroyAndCleanupAnonymousWrappers();
+    node.BoxState().box = nullptr;
+  }
+}
+
+// Node::DetachLayoutTree() for the time until AttachLayoutTree(): only the
+// boxes go.
+void DestroyBoxesIn(Node& node) {
+  if (node.IsElementNode()) {
+    for (Node* const child : traversal::Children(static_cast<Element&>(node))) {
+      DestroyBoxesIn(*child);
+    }
+  }
+  DestroyBoxOf(node);
+}
+
+// Node::DetachLayoutTree() otherwise. `parent` becomes the nearest box around
+// the last one that went that is not anonymous.
+void Detach(Node& node, LayoutObject*& parent) {
+  NodeBoxState& state = node.BoxState();
+  if (node.IsElementNode()) {
+    auto& element = static_cast<Element&>(node);
+    for (Node* const child : traversal::Children(element)) {
+      Detach(*child, parent);
+    }
+    if (element.GetShadowRoot()) {
+      // Those that it had before it got the shadow root.
+      for (Node* child = element.FirstChild(); child;
+           child = child->NextSibling()) {
+        if (child->BoxState().parent.Get() == &element) {
+          Detach(*child, parent);
+        }
+      }
+    }
+    if (element.HasHTMLTagName(u"slot")) {
+      static_cast<HTMLSlotElement&>(element).BoxChildren().clear();
+    }
+    element.SetBoxStyle(nullptr);
+  }
+  if (const LayoutObject* const layout_object = node.GetLayoutObject()) {
+    parent = layout_object->Parent();
+    while (parent && parent->IsAnonymous()) {
+      parent = parent->Parent();
+    }
+    DestroyBoxOf(node);
+  }
+  state.parent = nullptr;
+  state.needs_reattach = false;
+  state.child_needs_reattach = false;
+}
+
+bool NeedsRebuildChildLayoutTrees(
+    const Element& element,
+    const WhitespaceAttacher& whitespace_attacher) {
+  const LayoutObject* const layout_object = element.GetLayoutObject();
+  return element.BoxState().child_needs_reattach ||
+         (layout_object && layout_object->WhitespaceChildrenMayChange()) ||
+         (whitespace_attacher.TraverseIntoDisplayContents() &&
+          traversal::HasDisplayContentsStyle(element));
+}
+
+// Node::ReattachLayoutTree().
+void ReattachLayoutTree(Node& node, AttachContext& context) {
+  DestroyBoxesIn(node);
+  AttachLayoutTree(node, context);
+}
+
+// ContainerNode::RebuildLayoutTreeForChild().
+void RebuildLayoutTreeForChild(Node& child,
+                               WhitespaceAttacher& whitespace_attacher) {
+  if (child.IsElementNode()) {
+    auto& element = static_cast<Element&>(child);
+    if (NeedsRebuildLayoutTree(element, whitespace_attacher)) {
+      RebuildLayoutTree(element, whitespace_attacher);
+    } else {
+      whitespace_attacher.DidVisitElement(element);
+    }
+    return;
+  }
+  auto& text = static_cast<Text&>(child);
+  if (!text.BoxState().needs_reattach) {
+    whitespace_attacher.DidVisitText(text);
+    return;
+  }
+  // Text::RebuildTextLayoutTree().
+  AttachContext context;
+  context.parent = traversal::ParentLayoutObject(text);
+  ReattachLayoutTree(text, context);
+  whitespace_attacher.DidReattachText(text);
+}
+
+}  // namespace
+
+void SetNeedsReattachLayoutTree(Node& node) {
+  node.BoxState().needs_reattach = true;
+  MarkAncestorsWithChildNeedsReattachLayoutTree(node);
+}
+
+void MarkAncestorsWithChildNeedsReattachLayoutTree(Node& node) {
+  for (Element* ancestor = traversal::ParentElement(node);
+       ancestor && !ancestor->BoxState().child_needs_reattach;
+       ancestor = traversal::ParentElement(*ancestor)) {
+    ancestor->BoxState().child_needs_reattach = true;
+    if (ancestor->BoxState().needs_reattach) {
+      break;
+    }
+  }
+}
+
+void AttachLayoutTree(Node& node, AttachContext& context) {
+  if (node.IsElementNode()) {
+    AttachElement(static_cast<Element&>(node), context);
+  } else {
+    AttachText(static_cast<Text&>(node), context);
+  }
+  node.BoxState().needs_reattach = false;
+  node.BoxState().child_needs_reattach = false;
+  node.BoxState().text_changed = false;
+}
+
+void DetachLayoutTree(Node& node) {
+  if (!node.BoxState().parent) {
+    DCHECK(!node.GetLayoutObject());
+    return;
+  }
+  LayoutObject* parent = nullptr;
+  Detach(node, parent);
+  // StyleEngine::MarkForLayoutTreeChangesAfterDetach().
+  if (!parent || !parent->GetElement()) {
+    return;
+  }
+  Element& element = *parent->GetElement();
+  // If there are no children left, no whitespace children may need
+  // reattachment.
+  if (!parent->WhitespaceChildrenMayChange() &&
+      traversal::FirstChild(element)) {
+    parent->SetWhitespaceChildrenMayChange(true);
+    MarkAncestorsWithChildNeedsReattachLayoutTree(element);
+  }
+}
+
+void ReattachLayoutTreeIfNeeded(Text& text, AttachContext& context) {
+  const Element* const parent = traversal::ParentElement(text);
+  const bool is_needed =
+      context.parent && parent && parent->BoxStyle() &&
+      TextLayoutObjectIsNeeded(text, context, *parent->BoxStyle());
+  const bool has_layout_object = text.GetLayoutObject();
+  if (is_needed == has_layout_object) {
+    return;
+  }
+  if (is_needed) {
+    CreateLayoutObjectFor(text, StyleForTextIn(*parent), context);
+  } else {
+    DestroyBoxOf(text);
+  }
+  text.BoxState().needs_reattach = false;
+}
+
+void UpdateTextLayoutObject(Text& text) {
+  text.BoxState().text_changed = false;
+  auto* const layout_text = To<LayoutText>(text.GetLayoutObject());
+  // ShouldUpdateLayoutByReattaching().
+  if (layout_text) {
+    AttachContext context;
+    context.parent = layout_text->Parent();
+    if (TextLayoutObjectIsNeeded(text, context, layout_text->Style())) {
+      layout_text->SetText(text.Data());
+      return;
+    }
+  }
+  SetNeedsReattachLayoutTree(text);
+}
+
+bool NeedsRebuildLayoutTree(const Element& element,
+                            const WhitespaceAttacher& whitespace_attacher) {
+  return element.BoxState().needs_reattach ||
+         NeedsRebuildChildLayoutTrees(element, whitespace_attacher);
+}
+
+void RebuildLayoutTree(Element& element,
+                       WhitespaceAttacher& whitespace_attacher) {
+  if (element.BoxState().needs_reattach) {
+    AttachContext context;
+    context.parent = traversal::ParentLayoutObject(element);
+    ReattachLayoutTree(element, context);
+    whitespace_attacher.DidReattachElement(element, context.previous_in_flow);
+    return;
+  }
+  if (!NeedsRebuildChildLayoutTrees(element, whitespace_attacher)) {
+    return;
+  }
+
+  // We create a local WhitespaceAttacher when rebuilding children of an
+  // element with a LayoutObject since whitespace nodes do not rely on
+  // layout objects further up the tree. Also, if this Element's layout
+  // object is an out-of-flow box, in-flow children should not affect
+  // whitespace siblings of the out-of-flow box. However, if this element is
+  // a display:contents element. Continue using the passed in attacher as
+  // display:contents children may affect whitespace nodes further up the
+  // tree as they may be layout tree siblings.
+  WhitespaceAttacher local_attacher;
+  WhitespaceAttacher* child_attacher = &whitespace_attacher;
+  LayoutObject* const layout_object = element.GetLayoutObject();
+  if (layout_object || !traversal::HasDisplayContentsStyle(element)) {
+    whitespace_attacher.DidVisitElement(element);
+    if (layout_object && layout_object->WhitespaceChildrenMayChange()) {
+      layout_object->SetWhitespaceChildrenMayChange(false);
+      local_attacher.SetReattachAllWhitespaceNodes();
+    }
+    child_attacher = &local_attacher;
+  }
+  // This loop is deliberately backwards because we use insertBefore in the
+  // layout tree, and want to avoid a potentially n^2 loop to find the insertion
+  // point while building the layout tree.  Having us start from the last child
+  // and work our way back means in the common case, we'll find the insertion
+  // point in O(1) time.  See crbug.com/288225
+  for (Node* const child : base::Reversed(traversal::Children(element))) {
+    RebuildLayoutTreeForChild(*child, *child_attacher);
+  }
+  element.BoxState().child_needs_reattach = false;
+}
+
+bool ContainsOnlyWhitespaceOrEmpty(const Text& text) {
+  return std::ranges::all_of(text.Data(), IsSpace);
+}
+
+}  // namespace mitto

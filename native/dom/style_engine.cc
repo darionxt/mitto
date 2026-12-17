@@ -56,6 +56,7 @@
 
 #include "base/containers/adapters.h"
 #include "base/no_destructor.h"
+#include "base/numerics/safe_conversions.h"
 #include "base/rand_util.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/string_split.h"
@@ -69,11 +70,12 @@
 #include "mitto/css/css_tokenizer.h"
 #include "mitto/css/css_value.h"
 #include "mitto/css/css_value_list.h"
+#include "mitto/dom/box_tree.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/dom_tree_version.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/flat_tree.h"
 #include "mitto/dom/html_parser_idioms.h"
-#include "mitto/dom/html_slot_element.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/scoped_style_resolver.h"
 #include "mitto/dom/shadow_root.h"
@@ -82,6 +84,8 @@
 #include "mitto/dom/user_agent_part.h"
 #include "mitto/fonts/font_cache.h"
 #include "mitto/fonts/font_table.h"
+#include "mitto/geometry/layout_unit.h"
+#include "mitto/geometry/physical_size.h"
 #include "mitto/page_messages.h"
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/font_builder.h"
@@ -150,33 +154,6 @@ SystemTheme SystemThemeOf(const PageStart& start) {
       .value_or(WindowsVersionOf(start) == fonts::WindowsVersion::k10
                     ? SystemTheme::kWindows10
                     : SystemTheme::kWindows11);
-}
-
-// Appends the elements among FlatTreeTraversal's children of `element`.
-void AppendFlatTreeChildren(const Element& element,
-                            std::vector<Element*>& children) {
-  if (element.HasHTMLTagName(u"slot")) {
-    const auto& slot = static_cast<const HTMLSlotElement&>(element);
-    if (slot.SupportsAssignment()) {
-      const std::vector<Node*> nodes = slot.AssignedNodes();
-      if (!nodes.empty()) {
-        for (Node* const node : nodes) {
-          if (node->IsElementNode()) {
-            children.push_back(static_cast<Element*>(node));
-          }
-        }
-        return;
-      }
-    }
-  }
-  const Node* const shadow_root = element.GetShadowRoot();
-  const Node& parent = shadow_root ? *shadow_root : element;
-  for (Node* child = parent.FirstChild(); child; child = child->NextSibling()) {
-    if (child->IsElementNode() &&
-        (shadow_root || !IsHiddenByUserAgent(element, *child))) {
-      children.push_back(static_cast<Element*>(child));
-    }
-  }
 }
 
 // ViewTransitionUtils::ParentViewTransitionPseudoId(): the pseudo-element that
@@ -330,13 +307,12 @@ const ComputedStyle* StyleEngine::EnsurePseudoElementStyle(
   return &RecalcPseudoElementStyle(element, pseudo_id, argument, parent);
 }
 
-void StyleEngine::UpdateStyles() {
+void StyleEngine::UpdateStyles(BoxTree* box_tree) {
   UpdateVersion();
   std::vector<Element*> pending;
   if (Element* const root = document_->DocumentElement()) {
     pending.push_back(root);
   }
-  std::vector<Element*> children;
   while (!pending.empty()) {
     Element* const element = pending.back();
     pending.pop_back();
@@ -345,11 +321,20 @@ void StyleEngine::UpdateStyles() {
       style = &RecalcStyle(*element);
     }
     if (style->IsEnsuredInDisplayNone()) {
+      if (box_tree) {
+        box_tree->DidLoseStyle(*element);
+      }
       continue;
     }
-    children.clear();
-    AppendFlatTreeChildren(*element, children);
-    pending.insert(pending.end(), children.rbegin(), children.rend());
+    std::vector<Node*> children = FlatTreeChildren(*element);
+    if (box_tree) {
+      box_tree->DidUpdateStyle(*element, *style, children);
+    }
+    for (Node* const child : base::Reversed(children)) {
+      if (child->IsElementNode()) {
+        pending.push_back(static_cast<Element*>(child));
+      }
+    }
   }
 }
 
@@ -380,6 +365,13 @@ StyleResolverState::ElementContext::FunctionMatch StyleEngine::FindFunction(
   return {};
 }
 
+PhysicalSize StyleEngine::InitialContainingBlockSize() const {
+  // LocalFrameView has whole pixels of the display.
+  return PhysicalSize(
+      LayoutUnit(base::ClampRound(media_values_.viewport_width * zoom_)),
+      LayoutUnit(base::ClampRound(media_values_.viewport_height * zoom_)));
+}
+
 bool StyleEngine::PrefersDark() const {
   return media_values_.preferred_color_scheme == MediaColorScheme::kDark;
 }
@@ -403,14 +395,14 @@ double StyleEngine::RandomBaseValue(const CssRandomKey& key,
   return value->second;
 }
 
-void StyleEngine::UpdateVersion() {
+uint64_t StyleEngine::UpdateVersion() {
   const uint64_t dom_tree_version = DomTreeVersion();
   const uint64_t flat_tree_version = document_->FlatTreeVersion();
   const uint64_t style_version = StyleVersion();
   if (version_ != 0 && dom_tree_version_ == dom_tree_version &&
       flat_tree_version_ == flat_tree_version &&
       style_version_ == style_version) {
-    return;
+    return version_;
   }
   dom_tree_version_ = dom_tree_version;
   flat_tree_version_ = flat_tree_version;
@@ -424,6 +416,7 @@ void StyleEngine::UpdateVersion() {
   }
   page_color_schemes_ = FindPageColorSchemes();
   UpdateInitialStyles();
+  return version_;
 }
 
 ColorSchemeFlags StyleEngine::FindPageColorSchemes() const {

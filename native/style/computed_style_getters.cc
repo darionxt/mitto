@@ -221,7 +221,10 @@ unsigned ComputedStyleGetters::EffectiveContainment() const {
   if (ContentVisibility() != EContentVisibility::kVisible) {
     effective |= kContainsStyle | kContainsLayout | kContainsPaint;
   }
-  if (SkipsContents() || HasSizeContainmentForViewTransitionScope()) {
+  // Blink marks the style of an element whose contents it skips, which those of
+  // `content-visibility: hidden` always are.
+  if (SkipsContents() || ContentVisibility() == EContentVisibility::kHidden ||
+      HasSizeContainmentForViewTransitionScope()) {
     effective |= kContainsSize;
   }
   const bool is_overscroll_container =
@@ -231,6 +234,26 @@ unsigned ComputedStyleGetters::EffectiveContainment() const {
     effective |= kContainsLayout;
   }
   return effective;
+}
+
+bool ComputedStyleGetters::ShouldApplyAnyContainment() const {
+  if (ContainsStyle()) {
+    return true;
+  }
+  const EDisplay display = Display();
+  if (display == EDisplay::kNone || display == EDisplay::kContents ||
+      display == EDisplay::kInline) {
+    return false;
+  }
+  if ((EffectiveContainment() & kContainsSize) &&
+      (!IsDisplayTableType() || display == EDisplay::kTableCaption)) {
+    return true;
+  }
+  return (ContainsLayout() || ContainsPaint()) &&
+         (!IsDisplayTableType() || display == EDisplay::kTable ||
+          display == EDisplay::kInlineTable ||
+          display == EDisplay::kTableCell ||
+          display == EDisplay::kTableCaption);
 }
 
 EFloat ComputedStyleGetters::Floating(TextDirection container) const {

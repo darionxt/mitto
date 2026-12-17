@@ -101,8 +101,8 @@
 #include "base/unguessable_token.h"
 #include "mitto/bindings/trusted_string.h"
 #include "mitto/content_security_policy.h"
-#include "mitto/css/css_parser_mode.h"
 #include "mitto/css/css_parser_context.h"
+#include "mitto/css/css_parser_mode.h"
 #include "mitto/dom/document_parser.h"
 #include "mitto/dom/fetcher.h"
 #include "mitto/dom/heap_vector.h"
@@ -123,6 +123,7 @@ namespace mitto {
 class AttachedTraversals;
 class PluginUpdates;
 class Attr;
+class BoxTree;
 class CDATASection;
 class CssParserContext;
 class Comment;
@@ -147,6 +148,7 @@ class HTMLHeadElement;
 class HTMLScriptElement;
 class HttpRefreshScheduler;
 class IdTargetObserverRegistry;
+class LayoutView;
 class Location;
 class NodeIterator;
 class PermissionsPolicy;
@@ -312,6 +314,9 @@ class Document : public Node {
     SetBodyAttribute(u"alink", color);
   }
   HTMLElement* Body() const;
+  // The first body element in the root element of an HTML document, or null. A
+  // frameset is none.
+  Element* FirstBodyElement() const;
   // Blink's setBody(): a body or frameset element takes the place of the
   // body, or goes at the end of the document element, with its checks.
   void SetBody(HTMLElement* body, bindings::ExceptionState& exception_state);
@@ -456,9 +461,17 @@ class Document : public Node {
   // `start` and `media` count in the first call alone.
   StyleEngine& EnsureStyleEngine(const PageStart& start,
                                  const MediaValues& media);
-  // Document::UpdateStyleAndLayoutTree(): brings the style of every element
-  // that has a box up to date, if its window shows the document.
+  // Document::UpdateStyleAndLayoutTree(): brings the styles and the boxes up to
+  // date, if its window shows the document.
   void UpdateStyleAndLayoutTree();
+  // Document::UpdateStyleAndLayout(): the same, and lays out the boxes that
+  // need it, so that their geometry can be read.
+  void UpdateStyleAndLayout();
+  // The box of the viewport, or null before the first of these updates.
+  LayoutView* GetLayoutView() const;
+  // The element whose `overflow` is the viewport's, by the styles that the
+  // boxes have: <html>, or <body> where that has none of its own.
+  Element* ViewportDefiningElement() const;
   // The same for `element` alone, with its ancestors.
   void UpdateStyleAndLayoutTreeForElement(Element& element);
   // Whether a meta element of its tree may have named color schemes.
@@ -1541,6 +1554,8 @@ class Document : public Node {
   cppgc::Member<StyleSheetList> style_sheets_;
   cppgc::Member<ScopedStyleResolver> scoped_style_resolver_;
   cppgc::Member<StyleEngine> style_engine_;
+  // Null until something asks for a box.
+  cppgc::Member<BoxTree> box_tree_;
   TextLinkColors text_link_colors_;
   bool may_have_color_scheme_meta_ = false;
   bool is_json_document_ = false;

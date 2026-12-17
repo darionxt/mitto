@@ -14,6 +14,7 @@
 #include "mitto/layout/inline/inline_child_layout_context.h"
 #include "mitto/layout/inline/line_box_fragment_builder.h"
 #include "mitto/layout/layout_text.h"
+#include "mitto/layout/layout_view.h"
 #include "mitto/style/computed_style.h"
 
 namespace mitto {
@@ -56,6 +57,8 @@ const LayoutResult* InlineNode::Layout(
     InlineChildLayoutContext* context) const {
   DCHECK(context);
   PrepareLayoutIfNeeded();
+  // One line with nothing on it.
+  GetLayoutBox()->View()->SetHasStandInLayout();
 
   LineBoxFragmentBuilder builder(*this, &Style(), space,
                                  space.GetWritingDirection(),

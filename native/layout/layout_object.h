@@ -224,6 +224,19 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
     return IsFloating() || IsOutOfFlowPositioned();
   }
 
+  // Whether a text of white space after it may show or not because of it.
+  bool AffectsWhitespaceSiblings() const {
+    return !IsFloatingOrOutOfFlowPositioned();
+  }
+  // Whether a child has gone since the boxes were last made, so that the texts
+  // of white space among the others are to be looked at again.
+  bool WhitespaceChildrenMayChange() const {
+    return whitespace_children_may_change_;
+  }
+  void SetWhitespaceChildrenMayChange(bool may_change) {
+    whitespace_children_may_change_ = may_change;
+  }
+
   // Whether it is inline-level: text, an inline box or an atomic inline.
   bool IsInline() const { return is_inline_; }
   bool IsAtomicInline() const { return IsInline() && IsBox(); }
@@ -275,6 +288,8 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   // contrast to Blink, which tells the properties that move a box from those
   // that only paint it, any difference does.
   void SetStyle(scoped_refptr<const ComputedStyle> new_style);
+  // The same with the style that it has, whose effect on the box has changed.
+  void ReapplyStyle() { StyleDidChange(&Style(), Style()); }
 
   // Containment of the style, for the boxes that may have it.
   bool ShouldApplyPaintContainment(const ComputedStyle& style) const {
@@ -315,7 +330,6 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   // The nearest box around it, itself included.
   LayoutBox* EnclosingBox() const;
 
-  // Whether it is the container of the absolute or fixed boxes in it.
   // Whether it is the containing block of the positioned boxes in it whose
   // position is `position`.
   bool CanContainOutOfFlowPositionedElement(EPosition position) const {
@@ -512,6 +526,7 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   bool needs_collect_inlines_ : 1 = false;
   bool is_in_inline_formatting_context_ : 1 = false;
 
+  bool whitespace_children_may_change_ : 1 = false;
   bool being_destroyed_ : 1 = false;
 };
 

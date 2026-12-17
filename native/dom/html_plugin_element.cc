@@ -263,6 +263,7 @@ void HTMLPlugInElement::ReattachOnPluginChangeIfNeeded(bool require_layout) {
   }
   // The frame, if any, is not the new layout object's view.
   dispose_view_ = true;
+  SetNeedsNewBoxes();
 }
 
 void HTMLPlugInElement::SetNeedsLayout() {
@@ -272,6 +273,7 @@ void HTMLPlugInElement::SetNeedsLayout() {
 }
 
 void HTMLPlugInElement::ReattachSubtree() {
+  SetNeedsNewBoxes();
   ReattachPluginElementsIn(*this);
 }
 
