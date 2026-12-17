@@ -83,6 +83,10 @@ KleeneValue EvaluateContainerStyleFeature(Element& container,
                                           const MediaQueryExp& feature,
                                           StyleEngine& engine);
 
+// CanHaveGeneratedChildren(): whether the box of `element`, if it has one,
+// takes the box of a pseudo-element of it.
+bool TakesGeneratedBoxes(const Element& element);
+
 // Whether a rule gives a declaration to that pseudo-element.
 bool HasRulesForPseudoElement(Element& element,
                               PseudoId pseudo_id,

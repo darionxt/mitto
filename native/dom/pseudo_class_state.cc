@@ -691,6 +691,10 @@ bool IsPopoverOpen(const Element& element) {
          static_cast<const HTMLElement&>(element).PopoverOpen();
 }
 
+bool IsInTopLayer(const Element& element) {
+  return IsModal(element) || IsPopoverOpen(element);
+}
+
 bool IsTextField(const Element& element) {
   return element.HasHTMLTagName(u"input") &&
          IsTextFieldType(InputType(element));

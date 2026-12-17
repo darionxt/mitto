@@ -108,6 +108,10 @@ bool IsModal(const Element& element);
 // :popover-open: an HTML element that shows as a popover, as Blink's
 // popoverOpen() says.
 bool IsPopoverOpen(const Element& element);
+
+// Element::IsInTopLayer(), of an element with a box: a Page shows none in full
+// screen.
+bool IsInTopLayer(const Element& element);
 // :-internal-text-field, which Blink lets an author's selector name.
 bool IsTextField(const Element& element);
 // :dir(rtl) for true, :dir(ltr) for false.

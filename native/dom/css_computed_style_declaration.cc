@@ -35,14 +35,19 @@
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/css/css_identifier_value.h"
 #include "mitto/css/css_property.h"
 #include "mitto/css/css_selector.h"
 #include "mitto/css/css_unparsed_declaration_value.h"
+#include "mitto/css/css_value_id.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/pseudo_class_state.h"
+#include "mitto/dom/style_resolver.h"
+#include "mitto/dom/user_agent_part.h"
 #include "mitto/dom/window.h"
 #include "mitto/style/computed_style.h"
+#include "mitto/style/computed_style_constants.h"
 #include "mitto/style/computed_value.h"
 #include "mitto/style/computed_value_conversion.h"
 #include "mitto/style/css_pseudo_id.h"
@@ -70,13 +75,6 @@ const std::vector<CssPropertyId>& ComputableProperties() {
     return exposed;
   }());
   return *properties;
-}
-
-// Element::IsInTopLayer(), of an element with a box: a Page shows none in full
-// screen.
-bool IsInTopLayer(const Element& element) {
-  return pseudo_class_state::IsModal(element) ||
-         pseudo_class_state::IsPopoverOpen(element);
 }
 
 void ThrowReadOnly(std::string_view property_name,
@@ -168,8 +166,17 @@ std::u16string CSSComputedStyleDeclaration::RemoveProperty(
 
 scoped_refptr<const CssValue> CSSComputedStyleDeclaration::GetPropertyCssValue(
     const CssPropertyName& name) const {
+  const auto report_known_gap = [] {
+    bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
+        ->ReportKnownGapOfBehaviour("Window.prototype.getComputedStyle");
+  };
+  const PseudoId pseudo_id = PseudoIdOfSelector(pseudo_element_.type);
   const ComputedStyle* const style = Style();
   if (!style) {
+    if (pseudo_id == kPseudoIdScrollMarker && element_->GetComputedStyle()) {
+      // In Chrome, a scroller with scroll-marker-group may have one.
+      report_known_gap();
+    }
     return nullptr;
   }
   if (name.IsCustomProperty()) {
@@ -185,30 +192,29 @@ scoped_refptr<const CssValue> CSSComputedStyleDeclaration::GetPropertyCssValue(
                 : nullptr;
   }
 
-  const bool is_element = pseudo_element_.type == CssPseudoType::kUnknown;
+  // The parts of a form control that have a pseudo-element are elements in
+  // Chrome, whose boxes are within the control's own.
+  const bool is_element = pseudo_id == kPseudoIdNone;
   const bool has_box = !style->IsEnsuredInDisplayNone() &&
                        style->Display() != EDisplay::kNone &&
                        style->Display() != EDisplay::kContents &&
-                       (is_element || HasPseudoElement());
+                       (is_element || HasUserAgentPart(*element_, pseudo_id) ||
+                        TakesGeneratedBoxes(*element_));
+  if (name.id() == CssPropertyId::kTransform && !has_box) {
+    return base::MakeRefCounted<CssIdentifierValue>(CssValueId::kNone);
+  }
   scoped_refptr<const CssValue> value =
       name.id() == CssPropertyId::kOverlay && is_element && has_box &&
-              IsInTopLayer(*element_)
+              pseudo_class_state::IsInTopLayer(*element_)
           ? computed_value_conversion::ValueOf(style->Overlay(), *style)
           : ComputedValue(name.id(), *style, CssValuePhase::kResolvedValue);
   // A value that no style has yet, or that Chrome reads off the box.
   if ((!value && !HoldsValueOf(name.id())) ||
       (has_box &&
        CssProperty::Get(name.id()).Has(CssProperty::kLayoutDependent))) {
-    bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
-        ->ReportKnownGapOfBehaviour("Window.prototype.getComputedStyle");
+    report_known_gap();
   }
   return value;
-}
-
-bool CSSComputedStyleDeclaration::HasPseudoElement() const {
-  const ComputedStyle* const style = element_->GetComputedStyle();
-  return style && style->Display() != EDisplay::kNone &&
-         style->HasPseudoElementStyle(PseudoIdOfSelector(pseudo_element_.type));
 }
 
 const ComputedStyle* CSSComputedStyleDeclaration::Style() const {
