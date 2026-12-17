@@ -467,7 +467,6 @@ KleeneValue StyleCascade::EvaluateContainerStyleFeature(
     StyleResolverState& state) {
   const MatchResult no_declarations;
   StyleCascade cascade(no_declarations, state);
-  CascadeResolver resolver;
   const Scope scope{.tree = tree, .context = context};
   const MediaQueryExpBounds& bounds = feature.bounds;
   if (bounds.IsRange()) {
@@ -479,6 +478,8 @@ KleeneValue StyleCascade::EvaluateContainerStyleFeature(
       if (HasRandomFunctions(unparsed.VariableData())) {
         return KleeneValue::kUnknown;
       }
+      // Each side counts the calls of functions for itself.
+      CascadeResolver resolver;
       number = cascade.ResolveAsNumber(unparsed, scope, resolver, local_context,
                                        is_attr_tainted);
       return ToKleeneValue(!!number);
@@ -515,6 +516,7 @@ KleeneValue StyleCascade::EvaluateContainerStyleFeature(
     return ToKleeneValue(!!computed);
   }
   const CssValue& query = bounds.right.value.GetCssValue();
+  CascadeResolver resolver;
   scoped_refptr<const CssVariableData> queried;
   if (const auto* const keyword = DynamicTo<CssWideKeywordValue>(&query)) {
     if (IsCascadeDependentKeyword(*keyword)) {
