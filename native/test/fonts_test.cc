@@ -829,6 +829,36 @@ bool CheckEdges(FontCache& cache) {
   return results.Report();
 }
 
+// Checks how much wider a bold that DirectWrite makes up draws a letter, and a
+// ligature whose glyph no character has: a pixel at a size of GDI's widths, as
+// tools/fonts/write.py finds it for every character, and else a fiftieth of an
+// em in the font's units.
+bool CheckMadeUpBold(FontCache& cache) {
+  struct Case {
+    double size;
+    double bold_width;
+  };
+  Results results("made-up bold");
+  const base::Value gothic("MS Gothic"), normal("normal");
+  for (const std::u16string_view text : {u"\u304B", u"\u304B\u309A"}) {
+    for (const Case& each : {Case{16, 17}, Case{128, 130.5}}) {
+      const auto width = [&](double weight) {
+        return static_cast<double>(
+            Font(cache, Describe(gothic, each.size, weight, normal))
+                .Shape(text, TextDirection::kLtr)
+                .Width());
+      };
+      const std::string name =
+          base::StrCat({base::UTF16ToUTF8(text), " at ",
+                        base::NumberToString(each.size), " px"});
+      results.Check(name, each.size, width(kNormalWeightValue));
+      results.Check(base::StrCat({name, ", bold"}), each.bold_width,
+                    width(700));
+    }
+  }
+  return results.Report();
+}
+
 // Checks `letter-spacing` and `word-spacing` by CSS's rules, in text whose
 // widths in Chrome are not recorded.
 bool CheckSpacing(FontCache& cache) {
@@ -957,6 +987,11 @@ bool CheckCopies() {
       // the nearest whole pixels.
       {kStatic, 400, 12, u"aba", 9 + 6 + 9, 4 + 6 + 9},
       {kStatic, 400, 12, u"cb", 5 + 6, 11 + 6},
+      // There a bold that DirectWrite makes up is a pixel wider, also in the
+      // letter that no character has.
+      {kStatic, 700, 12, u"aba", 10 + 7 + 10, 5 + 7 + 10},
+      // Between two whole sizes, the widths are those of the nearest one.
+      {kStatic, 400, 12.5, u"\u2229\uFE00", 10, 12},
       // The advances and the kerning go by the weight.
       {kVariable, 400, 1000, u"ab", 500 + 510, 300 + 510},
       {kVariable, 700, 1000, u"ab", 600 + 610, 350 + 610},
@@ -1252,6 +1287,7 @@ bool Run(const base::FilePath& path) {
   passed &= CheckSegments();
   passed &= CheckShapes(cache, *root->FindDict("widths"));
   passed &= CheckEdges(cache);
+  passed &= CheckMadeUpBold(cache);
   passed &= CheckSpacing(cache);
   passed &= CheckMetrics(cache, *root->FindList("metrics"));
   passed &= CheckFaces(cache, *root->FindDict("faces"));
