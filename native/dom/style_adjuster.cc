@@ -627,11 +627,9 @@ void AdjustComputedStyle(const Element& element,
     AdjustForHtmlElement(element, builder);
   }
 
-  // Element::IsInTopLayer(): a Page shows no element in full screen.
   const bool is_in_top_layer = is_element && !state.is_root_element() &&
                                builder.Overlay() == EOverlay::kAuto &&
-                               (pseudo_class_state::IsModal(element) ||
-                                pseudo_class_state::IsPopoverOpen(element));
+                               pseudo_class_state::IsInTopLayer(element);
   if (builder.Display() != EDisplay::kNone &&
       (is_in_top_layer || pseudo_id == kPseudoIdBackdrop)) {
     // https://drafts.csswg.org/css-position-4/#top-styling
