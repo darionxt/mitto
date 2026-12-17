@@ -1,0 +1,565 @@
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+//           (C) 2001 Dirk Mueller (mueller@kde.org)
+//           (C) 2006 Alexey Proskuryakov (ap@webkit.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2011, 2012 Apple Inc. All
+// rights reserved.
+// Copyright (C) 2008, 2009 Torch Mobile Inc. All rights reserved.
+// (http://www.torchmobile.com/)
+// Copyright (C) 2008, 2009, 2011, 2012 Google Inc. All rights reserved.
+// Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies)
+// Copyright (C) Research In Motion Limited 2010-2011. All rights reserved.
+//           (C) 2004-2005 Allan Sandfeld Jensen (kde@carewolf.com)
+// Copyright (C) 2006, 2007 Nicholas Shanks (webkit@nickshanks.com)
+// Copyright (C) 2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013 Apple Inc.
+// All rights reserved.
+// Copyright (C) 2007 Alexey Proskuryakov <ap@webkit.org>
+// Copyright (C) 2007, 2008 Eric Seidel <eric@webkit.org>
+// Copyright (c) 2011, Code Aurora Forum. All rights reserved.
+// Copyright (C) Research In Motion Limited 2011. All rights reserved.
+// Copyright (C) 2012 Google Inc. All rights reserved.
+//           (C) 2001 Peter Kelly (pmk@post.com)
+//           (C) 2007 David Smith (catfish.man@gmail.com)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012, 2013 Apple Inc.
+// All rights reserved.
+//           (C) 2007 Eric Seidel (eric@webkit.org)
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
+// Upstream: third_party/blink/renderer/core/css/style_engine.cc
+// Upstream: third_party/blink/renderer/core/css/resolver/style_resolver.cc
+// Upstream: third_party/blink/renderer/core/dom/element.cc
+
+#include "mitto/dom/style_engine.h"
+
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include "base/containers/adapters.h"
+#include "base/no_destructor.h"
+#include "base/rand_util.h"
+#include "base/strings/string_number_conversions.h"
+#include "base/strings/string_split.h"
+#include "base/strings/string_util.h"
+#include "mitto/bindings/per_isolate_data.h"
+#include "mitto/css/css_parser_context.h"
+#include "mitto/css/css_parser_mode.h"
+#include "mitto/css/css_property_id.h"
+#include "mitto/css/css_property_parser.h"
+#include "mitto/css/css_random_key.h"
+#include "mitto/css/css_tokenizer.h"
+#include "mitto/css/css_value.h"
+#include "mitto/css/css_value_list.h"
+#include "mitto/dom/document.h"
+#include "mitto/dom/dom_tree_version.h"
+#include "mitto/dom/element.h"
+#include "mitto/dom/html_parser_idioms.h"
+#include "mitto/dom/html_slot_element.h"
+#include "mitto/dom/node.h"
+#include "mitto/dom/scoped_style_resolver.h"
+#include "mitto/dom/shadow_root.h"
+#include "mitto/dom/style_resolver.h"
+#include "mitto/dom/style_version.h"
+#include "mitto/dom/user_agent_part.h"
+#include "mitto/fonts/font_cache.h"
+#include "mitto/fonts/font_table.h"
+#include "mitto/page_messages.h"
+#include "mitto/style/computed_style_constants.h"
+#include "mitto/style/font_builder.h"
+#include "mitto/style/style_builder_converter.h"
+#include "mitto/style/style_color.h"
+#include "mitto/style/style_font.h"
+#include "v8/include/v8-isolate.h"
+
+namespace mitto {
+
+namespace {
+
+// Of every document of the process, whose versions start after one another, so
+// that a style of one document is never taken for another's.
+constinit uint64_t g_last_version = 0;
+
+// FontCache::AcceptLanguagesChanged(): what Chrome's setting lists, or the
+// browser's own language for none.
+std::vector<std::string> AcceptLanguages(const PageStart& start) {
+  std::vector<std::string> languages =
+      base::SplitString(start.navigator.languages, ",", base::TRIM_WHITESPACE,
+                        base::SPLIT_WANT_NONEMPTY);
+  if (languages.empty()) {
+    languages.push_back(start.locale);
+  }
+  return languages;
+}
+
+fonts::WindowsVersion WindowsVersionOf(const PageStart& start) {
+  const std::string& version = start.navigator.user_agent_data.platform_version;
+  // The standalone program has no Persona, and so none.
+  return version.empty() ? fonts::WindowsVersion::k11
+                         : fonts::WindowsVersionOf(version);
+}
+
+// The fonts of the Page's Machine, which all documents share.
+fonts::FontCache& FontCacheOf(const PageStart& start) {
+  static base::NoDestructor<fonts::FontCache> cache(
+      fonts::FontTable::Of(WindowsVersionOf(start)), AcceptLanguages(start));
+  return *cache;
+}
+
+SystemTheme SystemThemeOf(const PageStart& start) {
+  return ContrastThemeNamed(start.contrast_theme)
+      .value_or(WindowsVersionOf(start) == fonts::WindowsVersion::k10
+                    ? SystemTheme::kWindows10
+                    : SystemTheme::kWindows11);
+}
+
+// Appends the elements among FlatTreeTraversal's children of `element`.
+void AppendFlatTreeChildren(const Element& element,
+                            std::vector<Element*>& children) {
+  if (element.HasHTMLTagName(u"slot")) {
+    const auto& slot = static_cast<const HTMLSlotElement&>(element);
+    if (slot.SupportsAssignment()) {
+      const std::vector<Node*> nodes = slot.AssignedNodes();
+      if (!nodes.empty()) {
+        for (Node* const node : nodes) {
+          if (node->IsElementNode()) {
+            children.push_back(static_cast<Element*>(node));
+          }
+        }
+        return;
+      }
+    }
+  }
+  const Node* const shadow_root = element.GetShadowRoot();
+  const Node& parent = shadow_root ? *shadow_root : element;
+  for (Node* child = parent.FirstChild(); child; child = child->NextSibling()) {
+    if (child->IsElementNode() &&
+        (shadow_root || !IsHiddenByUserAgent(element, *child))) {
+      children.push_back(static_cast<Element*>(child));
+    }
+  }
+}
+
+// ViewTransitionUtils::ParentViewTransitionPseudoId(): the pseudo-element that
+// this one of a view transition is in.
+PseudoId ParentOfViewTransition(PseudoId pseudo_id) {
+  switch (pseudo_id) {
+    case kPseudoIdViewTransitionNew:
+    case kPseudoIdViewTransitionOld:
+      return kPseudoIdViewTransitionImagePair;
+    case kPseudoIdViewTransitionImagePair:
+    case kPseudoIdViewTransitionGroupChildren:
+      return kPseudoIdViewTransitionGroup;
+    case kPseudoIdViewTransitionGroup:
+      return kPseudoIdViewTransition;
+    default:
+      return kPseudoIdNone;
+  }
+}
+
+// RandomCacheKey::RandomNameForCaching().
+std::u16string NameOf(const CssRandomKey& key) {
+  if (key.ident().empty() || key.ua_ident().empty()) {
+    return key.ident() + key.ua_ident();
+  }
+  return key.ident() + u" " + key.ua_ident();
+}
+
+}  // namespace
+
+StyleEngine::StyleEngine(Document& document,
+                         const PageStart& start,
+                         const MediaValues& media)
+    : document_(&document),
+      features_(bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
+                    ->features()),
+      font_cache_(FontCacheOf(start)),
+      viewport_size_(start.viewport_width, start.viewport_height),
+      zoom_(static_cast<float>(start.scale)),
+      system_theme_(SystemThemeOf(start)),
+      media_values_(media),
+      evaluator_(media_values_) {}
+
+StyleEngine::~StyleEngine() = default;
+
+void StyleEngine::Trace(cppgc::Visitor* visitor) const {
+  visitor->Trace(document_);
+  for (const cppgc::Member<Element>& part : user_agent_parts_) {
+    visitor->Trace(part);
+  }
+}
+
+const ComputedStyle* StyleEngine::EnsureComputedStyle(Element& element) {
+  UpdateVersion();
+  // The element and those around it, whose styles come before its own. The
+  // document keeps them.
+  std::vector<Element*> outdated;
+  for (Element* ancestor = &element; !ancestor->ComputedStyleOf(version_);) {
+    outdated.push_back(ancestor);
+    Element* const parent = ancestor->FlatTreeParentElement();
+    if (!parent) {
+      if (ancestor != document_->DocumentElement()) {
+        return nullptr;
+      }
+      break;
+    }
+    ancestor = parent;
+  }
+  for (Element* const ancestor : base::Reversed(outdated)) {
+    RecalcStyle(*ancestor);
+  }
+  return element.ComputedStyleOf(version_);
+}
+
+const ComputedStyle* StyleEngine::EnsurePseudoElementStyle(
+    Element& element,
+    PseudoId pseudo_id,
+    std::u16string_view argument) {
+  DCHECK_NE(pseudo_id, kPseudoIdNone);
+  if (!EnsureComputedStyle(element)) {
+    return nullptr;
+  }
+  switch (pseudo_id) {
+    case kPseudoIdSearchText:
+      if (!features_.IsEnabled(
+              bindings::RuntimeFeature::kSearchTextHighlightPseudo)) {
+        return nullptr;
+      }
+      break;
+    case kPseudoIdScrollMarker:
+      // There is one only in a scroller with scroll-marker-group, which is not
+      // parsed yet.
+      return nullptr;
+    default:
+      if (HasUserAgentPart(element, pseudo_id)) {
+        return &EnsureUserAgentPartStyle(element, pseudo_id);
+      }
+      break;
+  }
+
+  const std::pair<PseudoId, std::u16string> key(pseudo_id, argument);
+  const auto find = [&key](Element& of) -> const ComputedStyle* {
+    const auto& styles = of.EnsurePseudoElementStyles();
+    const auto it = styles.find(key);
+    return it == styles.end() ? nullptr : it->second.get();
+  };
+  if (const ComputedStyle* const style = find(element)) {
+    return style;
+  }
+
+  const ComputedStyle* parent = nullptr;
+  if (IsHighlightPseudoElement(pseudo_id)) {
+    // The highlights that it inherits from, from the outermost inwards.
+    std::vector<Element*> outdated;
+    for (Element* ancestor = ParentOfHighlight(element, pseudo_id, argument);
+         ancestor;
+         ancestor = ParentOfHighlight(*ancestor, pseudo_id, argument)) {
+      parent = find(*ancestor);
+      if (parent) {
+        break;
+      }
+      outdated.push_back(ancestor);
+    }
+    for (Element* const ancestor : base::Reversed(outdated)) {
+      parent =
+          &RecalcPseudoElementStyle(*ancestor, pseudo_id, argument, parent);
+    }
+  } else if (const PseudoId around = ParentOfViewTransition(pseudo_id);
+             around != kPseudoIdNone) {
+    parent = EnsurePseudoElementStyle(
+        element, around,
+        around == kPseudoIdViewTransition ? std::u16string_view() : argument);
+  }
+  return &RecalcPseudoElementStyle(element, pseudo_id, argument, parent);
+}
+
+void StyleEngine::UpdateStyles() {
+  UpdateVersion();
+  std::vector<Element*> pending;
+  if (Element* const root = document_->DocumentElement()) {
+    pending.push_back(root);
+  }
+  std::vector<Element*> children;
+  while (!pending.empty()) {
+    Element* const element = pending.back();
+    pending.pop_back();
+    const ComputedStyle* style = element->ComputedStyleOf(version_);
+    if (!style) {
+      style = &RecalcStyle(*element);
+    }
+    if (style->IsEnsuredInDisplayNone()) {
+      continue;
+    }
+    children.clear();
+    AppendFlatTreeChildren(*element, children);
+    pending.insert(pending.end(), children.rbegin(), children.rend());
+  }
+}
+
+DefaultStyleSheets& StyleEngine::GetDefaultStyleSheets() const {
+  static base::NoDestructor<DefaultStyleSheets> sheets(features_);
+  return *sheets;
+}
+
+MatchRequest StyleEngine::RulesOf(Node& tree_root) const {
+  ScopedStyleResolver& resolver =
+      tree_root.IsDocumentNode()
+          ? static_cast<Document&>(tree_root).EnsureScopedStyleResolver()
+          : static_cast<ShadowRoot&>(tree_root).EnsureScopedStyleResolver();
+  return resolver.Request(evaluator_, media_version_);
+}
+
+bool StyleEngine::PrefersDark() const {
+  return media_values_.preferred_color_scheme == MediaColorScheme::kDark;
+}
+
+double StyleEngine::RandomBaseValue(const CssRandomKey& key,
+                                    Element& element,
+                                    PseudoId part) {
+  RandomBaseValues& values = key.IsElementScoped()
+                                 ? element.EnsureRandomBaseValues()
+                                 : random_base_values_;
+  std::u16string name = NameOf(key);
+  if (key.IsElementScoped() && part != kPseudoIdNone) {
+    // No name of an author holds this character.
+    name += u'\0';
+    name += base::NumberToString16(part);
+  }
+  const auto [value, is_new] = values.try_emplace(std::move(name), 0);
+  if (is_new) {
+    value->second = base::RandDouble();
+  }
+  return value->second;
+}
+
+void StyleEngine::UpdateVersion() {
+  const uint64_t dom_tree_version = DomTreeVersion();
+  const uint64_t flat_tree_version = document_->FlatTreeVersion();
+  const uint64_t style_version = StyleVersion();
+  if (version_ != 0 && dom_tree_version_ == dom_tree_version &&
+      flat_tree_version_ == flat_tree_version &&
+      style_version_ == style_version) {
+    return;
+  }
+  dom_tree_version_ = dom_tree_version;
+  flat_tree_version_ = flat_tree_version;
+  style_version_ = style_version;
+  version_ = ++g_last_version;
+
+  const bool strict_mode = !document_->InQuirksMode();
+  if (media_values_.strict_mode != strict_mode) {
+    media_values_.strict_mode = strict_mode;
+    ++media_version_;
+  }
+  page_color_schemes_ = FindPageColorSchemes();
+  UpdateInitialStyles();
+}
+
+ColorSchemeFlags StyleEngine::FindPageColorSchemes() const {
+  if (!document_->MayHaveColorSchemeMeta()) {
+    return ColorSchemeFlags::kNormal;
+  }
+  const scoped_refptr<const CssParserContext> context =
+      document_->MakeCssParserContext(CssParserMode::kHtmlStandardMode);
+  for (Node* node = document_->DocumentElement(); node;
+       node = node->NextInTree(document_.Get())) {
+    if (!node->IsElementNode()) {
+      continue;
+    }
+    const auto& element = static_cast<const Element&>(*node);
+    const std::u16string* const name = element.HasHTMLTagName(u"meta")
+                                           ? element.FindAttribute(u"name")
+                                           : nullptr;
+    const std::u16string* const content = element.FindAttribute(u"content");
+    if (!name || !content ||
+        !base::EqualsCaseInsensitiveASCII(*name, u"color-scheme")) {
+      continue;
+    }
+    CssTokenStream stream(StripHTMLSpaces(*content));
+    const scoped_refptr<const CssValue> value =
+        CssPropertyParser::ParseSingleValue(CssPropertyId::kColorScheme, stream,
+                                            *context);
+    if (!value) {
+      continue;
+    }
+    const auto* const schemes = DynamicTo<CssValueList>(value.get());
+    std::vector<std::u16string> names;
+    return schemes
+               ? style_builder_converter::ExtractColorSchemes(*schemes, names)
+               : ColorSchemeFlags::kNormal;
+  }
+  return ColorSchemeFlags::kNormal;
+}
+
+void StyleEngine::UpdateInitialStyles() {
+  InitialStyleInputs inputs{.content_language = document_->ContentLanguage(),
+                            .page_color_schemes = page_color_schemes_,
+                            .design_mode = document_->InDesignMode(),
+                            .quirks_mode = document_->InQuirksMode()};
+  if (initial_style_inputs_ == inputs) {
+    return;
+  }
+  initial_style_inputs_ = std::move(inputs);
+
+  // StyleResolver::CreateInitialStyle().
+  if (!initial_style_) {
+    ComputedStyleBuilder builder(ComputedStyle::Initial());
+    SetZoomedInitialLineWidths(zoom_, builder);
+    initial_style_ = builder.BuildStyle();
+  }
+
+  // StyleResolver::InitialStyleBuilderForElement(), without the order of text
+  // in visual order, which a Page knows nothing of, and forced colors.
+  ComputedStyleBuilder builder(*initial_style_);
+  builder.SetZoom(zoom_);
+  builder.SetEffectiveZoom(zoom_);
+  // SetUsedColorScheme().
+  builder.SetDarkColorScheme(
+      HasAnyFlag(page_color_schemes_, ColorSchemeFlags::kDark) &&
+      (PrefersDark() ||
+       !HasAnyFlag(page_color_schemes_, ColorSchemeFlags::kLight)));
+  StyleFontDescription description = builder.GetFontDescription();
+  description.locale = initial_style_inputs_->content_language;
+  builder.SetFont(
+      base::MakeRefCounted<StyleFont>(std::move(description), GetFontCache()));
+  builder.SetUserModify(initial_style_inputs_->design_mode
+                            ? EUserModify::kReadWrite
+                            : EUserModify::kReadOnly);
+  FontBuilder(builder, GetFontCache(), initial_style_inputs_->quirks_mode)
+      .CreateInitialFont();
+  initial_element_style_ = builder.BuildStyle();
+}
+
+const ComputedStyle& StyleEngine::RecalcStyle(Element& element) {
+  Element* const parent = element.FlatTreeParentElement();
+  const ComputedStyle* parent_style =
+      parent ? parent->ComputedStyleOf(version_) : initial_element_style_.get();
+  const ComputedStyle* layout_parent_style =
+      &StyleWithBox(parent, *parent_style);
+  bool is_in_display_none = parent && parent_style->IsEnsuredInDisplayNone();
+  if (const PseudoId part =
+          parent ? UserAgentPartAround(*parent, element) : kPseudoIdNone;
+      part != kPseudoIdNone) {
+    parent_style = &EnsureUserAgentPartStyle(*parent, part);
+    if (parent_style->Display() != EDisplay::kContents) {
+      layout_parent_style = parent_style;
+    }
+    is_in_display_none |= parent_style->IsEnsuredInDisplayNone();
+  }
+  Element* const root = document_->DocumentElement();
+  const StyleParents parents{
+      .parent = *parent_style,
+      .layout_parent = *layout_parent_style,
+      .root = &element == root ? nullptr : root->ComputedStyleOf(version_)};
+  element.SetComputedStyle(ResolveStyle(element, /*part=*/nullptr, parents,
+                                        is_in_display_none, *this),
+                           version_);
+  return *element.ComputedStyleOf(version_);
+}
+
+const ComputedStyle& StyleEngine::EnsureUserAgentPartStyle(Element& host,
+                                                           PseudoId pseudo_id) {
+  scoped_refptr<const ComputedStyle>& style =
+      host.EnsurePseudoElementStyles()[{pseudo_id, std::u16string()}];
+  if (!style) {
+    cppgc::Member<Element>& stand_in =
+        user_agent_parts_[pseudo_id - kPseudoIdPlaceholder];
+    if (!stand_in) {
+      stand_in = CreateUserAgentPart(*document_, pseudo_id);
+    }
+    const ComputedStyle& parent = *host.ComputedStyleOf(version_);
+    const UserAgentPart part{.host = host, .id = pseudo_id};
+    const StyleParents parents{
+        .parent = parent,
+        .layout_parent = StyleWithBox(&host, parent),
+        .root = document_->DocumentElement()->ComputedStyleOf(version_)};
+    style = ResolveStyle(*stand_in, &part, parents,
+                         parent.IsEnsuredInDisplayNone(), *this);
+  }
+  return *style;
+}
+
+const ComputedStyle& StyleEngine::StyleWithBox(const Element* ancestor,
+                                               const ComputedStyle& style) {
+  // LayoutTreeBuilderTraversal::LayoutParentElement().
+  const ComputedStyle* result = &style;
+  while (ancestor && result->Display() == EDisplay::kContents) {
+    Element* const parent = ancestor->FlatTreeParentElement();
+    if (!parent) {
+      break;
+    }
+    const PseudoId part = UserAgentPartAround(*parent, *ancestor);
+    if (part != kPseudoIdNone) {
+      result = &EnsureUserAgentPartStyle(*parent, part);
+    }
+    if (part == kPseudoIdNone || result->Display() == EDisplay::kContents) {
+      result = parent->ComputedStyleOf(version_);
+    }
+    ancestor = parent;
+  }
+  return *result;
+}
+
+Element* StyleEngine::ParentOfHighlight(const Element& element,
+                                        PseudoId pseudo_id,
+                                        std::u16string_view argument) {
+  for (Element* ancestor = element.FlatTreeParentElement(); ancestor;
+       ancestor = ancestor->FlatTreeParentElement()) {
+    if (ancestor->ComputedStyleOf(version_)->HasPseudoElementStyle(pseudo_id) &&
+        (pseudo_id != kPseudoIdHighlight ||
+         HasRulesForPseudoElement(*ancestor, pseudo_id, argument, *this))) {
+      return ancestor;
+    }
+  }
+  return nullptr;
+}
+
+const ComputedStyle& StyleEngine::RecalcPseudoElementStyle(
+    Element& element,
+    PseudoId pseudo_id,
+    std::u16string_view argument,
+    const ComputedStyle* parent) {
+  const ComputedStyle& style = *element.ComputedStyleOf(version_);
+  const ComputedStyle& root =
+      *document_->DocumentElement()->ComputedStyleOf(version_);
+  scoped_refptr<const ComputedStyle> result;
+  if (IsHighlightPseudoElement(pseudo_id)) {
+    const ComputedStyle& inherited = parent ? *parent : *initial_element_style_;
+    result = ResolvePseudoElementStyle(element, pseudo_id, argument,
+                                       {.parent = inherited,
+                                        .layout_parent = inherited,
+                                        .root = &root,
+                                        .originating = &style},
+                                       *this);
+  } else {
+    // ParentLayoutObject() gives none in `display: none`.
+    result = ResolvePseudoElementStyle(
+        element, pseudo_id, argument,
+        {.parent = parent ? *parent : style,
+         .layout_parent = style.IsEnsuredInDisplayNone()
+                              ? style
+                              : StyleWithBox(&element, style),
+         .root = &root},
+        *this);
+  }
+  scoped_refptr<const ComputedStyle>& cached =
+      element
+          .EnsurePseudoElementStyles()[{pseudo_id, std::u16string(argument)}];
+  cached = std::move(result);
+  return *cached;
+}
+
+}  // namespace mitto

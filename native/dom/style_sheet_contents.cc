@@ -27,6 +27,7 @@
 #include <vector>
 
 #include "base/containers/span.h"
+#include "base/memory/scoped_refptr.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/runtime_feature_set.h"
@@ -199,6 +200,7 @@ void StyleSheetContents::ParseAuthorStyleSheet(std::u16string_view text) {
       window && window->IsSecureContext() && !is_detached;
   parser_context_ = base::MakeRefCounted<CssParserContext>(std::move(options));
   rules_ = ParseStyleSheet(text, parser_context_);
+  ClearRuleSet();
   for (const scoped_refptr<const StyleRuleImport>& rule :
        rules_->import_rules) {
     imports_.push_back(
@@ -209,6 +211,31 @@ void StyleSheetContents::ParseAuthorStyleSheet(std::u16string_view text) {
   for (StyleSheetImport* import : imports_.ToVector()) {
     import->RequestStyleSheet();
   }
+}
+
+scoped_refptr<const RuleSet> StyleSheetContents::EnsureRuleSet(
+    const MediaQueryEvaluator& evaluator) {
+  if (!rule_set_ || rule_set_->DidMediaQueryResultsChange(evaluator)) {
+    rule_set_ = base::MakeRefCounted<RuleSet>(WithImports(), evaluator);
+  }
+  return rule_set_;
+}
+
+void StyleSheetContents::ClearRuleSet() {
+  for (StyleSheetContents* sheet = this; sheet;
+       sheet = sheet->ParentStyleSheet()) {
+    sheet->rule_set_ = nullptr;
+  }
+}
+
+StyleSheetWithImports StyleSheetContents::WithImports() const {
+  StyleSheetWithImports sheet(rules_.get());
+  for (const StyleSheetImport* const import : imports_.ToVector()) {
+    const StyleSheetContents* const imported = import->StyleSheet();
+    sheet.imports.push_back(imported ? imported->WithImports()
+                                     : StyleSheetWithImports());
+  }
+  return sheet;
 }
 
 void StyleSheetContents::WillChangeRules() {
@@ -228,6 +255,7 @@ bool StyleSheetContents::InsertRule(size_t index,
   if (!mitto::InsertRule(*rules_, index, std::move(rule))) {
     return false;
   }
+  ClearRuleSet();
   if (const std::optional<size_t> position = ImportIndexAt(*rules_, index)) {
     auto* const import = bindings::MakeGarbageCollected<StyleSheetImport>(
         *this, rules_->import_rules[*position]);
@@ -238,6 +266,7 @@ bool StyleSheetContents::InsertRule(size_t index,
 }
 
 bool StyleSheetContents::DeleteRule(size_t index) {
+  ClearRuleSet();
   if (const std::optional<size_t> position = ImportIndexAt(*rules_, index)) {
     // As in Chrome, one that still loads never ends for the sheet's owner,
     // whose scripts wait on.
@@ -250,6 +279,7 @@ bool StyleSheetContents::DeleteRule(size_t index) {
 void StyleSheetContents::ReplaceRule(
     const StyleRuleBase& old_rule,
     scoped_refptr<const StyleRuleBase> new_rule) {
+  ClearRuleSet();
   mitto::ReplaceRule(*rules_, old_rule, std::move(new_rule));
 }
 

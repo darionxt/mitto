@@ -442,6 +442,108 @@ def test_copyright_lines_without_a_licence_are_an_error() -> None:
         upstream_notices.notices_in("// Copyright 2020 Someone\n//\n// A description.\n", ".h")
 
 
+def test_icu_s_notice_stands_between_two_copyrights_under_one_licence() -> None:
+    text = (
+        "// © 2016 and later: Unicode, Inc. and others.\n"
+        "// License & terms of use: http://www.unicode.org/copyright.html\n"
+        "/*\n"
+        "********************************************************************************\n"
+        "*   Copyright (C) 2005-2015, International Business Machines\n"
+        "*   Corporation and others.  All Rights Reserved.\n"
+        "********************************************************************************\n"
+        "*\n"
+        "* File WINTZ.CPP\n"
+        "*/\n\nint a;\n"
+    )
+    terms = ("License & terms of use: http://www.unicode.org/copyright.html",)
+    ibm = ("Copyright (C) 2005-2015, International Business Machines", "Corporation and others.  All Rights Reserved.")
+
+    notices = upstream_notices.notices_in(text, ".cpp")
+    written = upstream_notices.with_notices('"""A port."""\n', ".py", notices)
+
+    assert notices == (Notice(("© 2016 and later: Unicode, Inc. and others.",), terms), Notice(ibm, terms))
+    assert written == (
+        "# © 2016 and later: Unicode, Inc. and others.\n"
+        "# Copyright (C) 2005-2015, International Business Machines\n"
+        "# Corporation and others.  All Rights Reserved.\n"
+        "#\n"
+        "# License & terms of use: http://www.unicode.org/copyright.html\n"
+        '\n"""A port."""\n'
+    )
+
+
+def test_copyright_lines_need_a_licence_unless_they_are_the_second_under_icu_s() -> None:
+    with pytest.raises(NoticeError, match="line 5: copyright lines without a licence"):
+        upstream_notices.notices_in(CHROMIUM_FILE.partition("\n\n")[0] + "\n\n// Copyright 2020 Someone\n", ".h")
+    icu = (
+        "// © 2016 and later: Unicode, Inc. and others.\n"
+        "// License & terms of use: http://www.unicode.org/copyright.html\n\n"
+        "// Copyright (C) 2005-2015, International Business Machines\n\n"
+    )
+    with pytest.raises(NoticeError, match="line 6: copyright lines without a licence"):
+        upstream_notices.notices_in(icu + "// Copyright 2020 Someone\n", ".h")
+    with pytest.raises(NoticeError, match="line 4: copyright lines without a licence"):
+        upstream_notices.notices_in(icu.rstrip() + "\n//\n// SPDX-License-Identifier: MIT\n", ".h")
+    with pytest.raises(NoticeError, match="line 5: copyright lines without a licence"):
+        upstream_notices.notices_in(icu.replace("// Copyright", "// SPDX-License-Identifier: MIT\n// Copyright"), ".h")
+
+
+def test_a_later_comment_s_licence_is_not_that_of_the_copyright_lines_under_icu_s() -> None:
+    icu = (
+        "// © 2016 and later: Unicode, Inc. and others.\n"
+        "// License & terms of use: http://www.unicode.org/copyright.html\n\n"
+        "// Copyright (C) 2005-2015, International Business Machines\n\n"
+    )
+    terms = ("License & terms of use: http://www.unicode.org/copyright.html",)
+
+    _, ibm, last = upstream_notices.notices_in(icu + CHROMIUM_FILE, ".h")
+
+    assert ibm == Notice(("Copyright (C) 2005-2015, International Business Machines",), terms)
+    assert last.lines == ("Copyright 2014 The Chromium Authors",)
+
+
+def test_a_licence_after_another_goes_on_to_the_end_of_its_comment() -> None:
+    terms = "License & terms of use: http://www.unicode.org/copyright.html"
+    apache = "Licensed under the Apache License, Version 2.0"
+
+    (notice,) = upstream_notices.notices_in(f"/* Copyright 2020 Someone\n * {terms}\n *\n * {apache}\n */\n", ".h")
+
+    assert notice.text == (terms, "", apache)
+    for following in ("", f"\n{CHROMIUM_FILE}"):
+        with pytest.raises(NoticeError, match="line 4: a licence whose text does not end"):
+            upstream_notices.notices_in(f"// Copyright 2020 Someone\n// {terms}\n//\n// {apache}\n{following}", ".h")
+
+
+def test_a_licence_in_a_comment_of_its_own_is_not_the_one_before_it() -> None:
+    apache = "Licensed under the Apache License, Version 2.0"
+    chromium_s = CHROMIUM_FILE.partition("\n\n")[0]
+    comments = f"{chromium_s}\n/* {apache} */\n"
+
+    first = upstream_notices.notices_in(chromium_s, ".h")
+
+    assert upstream_notices.notices_in(comments, ".h") == first
+    assert upstream_notices.other_notices(comments, ".h", OWN) == (*first, Notice((), (apache,)))
+
+
+def test_an_exception_in_a_comment_of_its_own_belongs_to_the_licence_before_it() -> None:
+    exception = "As a special exception, you may link this code with other modules."
+    chromium_s = CHROMIUM_FILE.partition("\n\n")[0]
+
+    (notice,) = upstream_notices.notices_in(f"{chromium_s}\n/* {exception} */\n", ".h")
+
+    assert notice.text[-1] == exception
+    with pytest.raises(NoticeError, match="a licence whose text does not end"):
+        upstream_notices.notices_in(f"{chromium_s}\n\n// {exception}\n", ".h")
+
+
+def test_a_comment_for_a_documentation_tool_holds_a_notice() -> None:
+    apache = "Licensed under the Apache License, Version 2.0"
+
+    (notice,) = upstream_notices.notices_in(f"/*! Copyright 2025 Someone\n * {apache}\n */\n", ".h")
+
+    assert notice.lines == ("Copyright 2025 Someone",)
+
+
 def test_a_file_of_another_kind_holds_no_notice() -> None:
     assert upstream_notices.notices_in("# Copyright 2020 The Chromium Authors\n", ".json5x") == ()
 
@@ -470,7 +572,7 @@ def test_a_notice_of_another_holder_is_read_after_the_file_s_own() -> None:
         + "\n#include <a>\n"
     )
 
-    assert upstream_notices.other_notices(text, OWN) == (
+    assert upstream_notices.other_notices(text, ".cc", OWN) == (
         V8_OWN,
         Notice(("Adapted from xsum.c.", "", "Copyright 2015 Radford M. Neal"), MIT_TEXT),
     )
@@ -479,7 +581,7 @@ def test_a_notice_of_another_holder_is_read_after_the_file_s_own() -> None:
 def test_an_own_holder_s_notice_is_read_under_any_licence_for_the_caller_to_judge() -> None:
     text = line_comments("Copyright 2026 the V8 project authors. All rights reserved.", "", *MIT_TEXT) + "int a;\n"
 
-    assert upstream_notices.other_notices(text, OWN) == (
+    assert upstream_notices.other_notices(text, ".cc", OWN) == (
         Notice(("Copyright 2026 the V8 project authors. All rights reserved.",), MIT_TEXT),
     )
 
@@ -492,7 +594,7 @@ def test_a_licence_with_no_copyright_line_in_its_comment_is_a_notice() -> None:
         + "\nint a;\n"
     )
 
-    assert upstream_notices.other_notices(text, OWN) == (
+    assert upstream_notices.other_notices(text, ".cc", OWN) == (
         V8_OWN,
         Notice(("Based on the code of a project.",), MIT_TEXT),
     )
@@ -501,13 +603,13 @@ def test_a_licence_with_no_copyright_line_in_its_comment_is_a_notice() -> None:
 def test_a_licence_paragraphs_below_a_notice_in_one_comment_is_one_too() -> None:
     text = line_comments(*V8_OWN.lines, *V8_OWN.text, "", "Adapted from a project.", *MIT_TEXT) + "int a;\n"
 
-    assert upstream_notices.other_notices(text, OWN) == (V8_OWN, Notice(("Adapted from a project.",), MIT_TEXT))
+    assert upstream_notices.other_notices(text, ".cc", OWN) == (V8_OWN, Notice(("Adapted from a project.",), MIT_TEXT))
 
 
 def test_a_line_that_leads_to_a_licence_below_a_copyright_line_is_one_of_its_lines() -> None:
     text = line_comments("This code is licensed under the terms below.", "", "Copyright 2015 Someone", "", *MIT_TEXT)
 
-    assert upstream_notices.other_notices(text + "int a;\n", OWN) == (
+    assert upstream_notices.other_notices(text + "int a;\n", ".cc", OWN) == (
         Notice(("This code is licensed under the terms below.", "", "Copyright 2015 Someone"), MIT_TEXT),
     )
 
@@ -516,14 +618,14 @@ def test_a_long_comment_reads_in_linear_time() -> None:
     text = line_comments(*V8_OWN.lines, *V8_OWN.text, *(["A line of a long description."] * 20000)) + "int a;\n"
 
     started = time.monotonic()
-    assert upstream_notices.other_notices(text, OWN) == (V8_OWN,)
+    assert upstream_notices.other_notices(text, ".cc", OWN) == (V8_OWN,)
     assert time.monotonic() - started < 2
 
 
 def test_a_copyright_line_within_its_own_licence_s_lines_starts_no_notice() -> None:
     text = line_comments(CHROMIUM_LICENCE[0], V8_OWN.lines[0], "found in the LICENSE file.") + "\n#if A\n"
 
-    assert upstream_notices.other_notices(text, OWN) == ()
+    assert upstream_notices.other_notices(text, ".cc", OWN) == ()
 
 
 def test_a_notice_further_down_is_read_up_to_the_code_after_it() -> None:
@@ -536,7 +638,7 @@ def test_a_notice_further_down_is_read_up_to_the_code_after_it() -> None:
         + "\nint f();\n"
     )
 
-    assert upstream_notices.other_notices(text, OWN) == (
+    assert upstream_notices.other_notices(text, ".cc", OWN) == (
         chromium(2012),
         Notice(("Copyright (c) 1995-2006 IBM Corporation", "and others", "", "All rights reserved."), MIT_TEXT),
     )
@@ -554,7 +656,7 @@ def test_an_own_copyright_line_with_no_licence_after_it_starts_no_notice() -> No
         + "\nint b;\n"
     )
 
-    assert upstream_notices.other_notices(text, OWN) == (
+    assert upstream_notices.other_notices(text, ".cc", OWN) == (
         Notice(("Copyright 2022 The Chromium Authors",), CHROMIUM_LICENCE),
     )
 
@@ -563,7 +665,7 @@ def test_copyright_lines_of_another_holder_need_a_licence_before_the_code() -> N
     text = line_comments("Copyright 2009 Someone") + "\nint a;\n" + line_comments(*MIT_TEXT)
 
     with pytest.raises(NoticeError, match="without a licence"):
-        upstream_notices.other_notices(text, OWN)
+        upstream_notices.other_notices(text, ".cc", OWN)
 
 
 def test_a_licence_named_in_a_footnote_goes_on_to_the_footnote() -> None:
@@ -578,7 +680,7 @@ def test_a_licence_named_in_a_footnote_goes_on_to_the_footnote() -> None:
         "A description of the code below.",
     )
 
-    assert upstream_notices.other_notices(text, OWN) == (
+    assert upstream_notices.other_notices(text, ".cc", OWN) == (
         Notice(
             (
                 "Copyright (c) 2014 the Dart project authors.  Please see the AUTHORS file [1]",
@@ -628,7 +730,7 @@ def test_fdlibm_s_ibm_s_and_harfbuzz_s_licences_end_as_they_do(licence: tuple[st
     text = "/*\n" + "".join(f" * {line}".rstrip() + "\n" for line in ("Copyright (C) 1993 Someone", "", *licence))
     text += " *\n * The original code has been modified.\n * Copyright 2016 the V8 project authors.\n */\n"
 
-    assert upstream_notices.other_notices(text, OWN) == (Notice(("Copyright (C) 1993 Someone",), licence),)
+    assert upstream_notices.other_notices(text, ".cc", OWN) == (Notice(("Copyright (C) 1993 Someone",), licence),)
 
 
 def test_mozilla_s_licence_block_after_the_file_s_own_notice_is_one() -> None:
@@ -637,7 +739,7 @@ def test_mozilla_s_licence_block_after_the_file_s_own_notice_is_one() -> None:
     block += " *\n * ***** END LICENSE BLOCK ***** */\n"
     text = line_comments("Copyright 2012 The Chromium Authors", *CHROMIUM_LICENCE) + "\n" + block + "\n#include <a>\n"
 
-    own, notice = upstream_notices.other_notices(text, OWN)
+    own, notice = upstream_notices.other_notices(text, ".cc", OWN)
 
     assert own == chromium(2012)
     assert [line.strip() for line in notice.lines] == ["***** BEGIN LICENSE BLOCK *****", "Version: MPL 1.1"]
@@ -735,6 +837,8 @@ def test_record_reads_a_rust_file(tmp_path: Path) -> None:
         ("a/b.h.tmpl", CHROMIUM_FILE, (chromium(2014),)),
         # As css_value_keywords.cc.tmpl starts.
         ("a/b.cc.tmpl", "%{\n" + CHROMIUM_FILE, (chromium(2014),)),
+        # As style_builder_functions.tmpl starts, whose macros are of C++.
+        ("a/b.tmpl", CHROMIUM_FILE + "{% macro apply() %}{% endmacro %}\n", (chromium(2014),)),
         # The licence has a line that starts with "copyright notice".
         (
             "a/b.h.tmpl",
@@ -867,15 +971,72 @@ def test_the_record_holds_the_licences_that_notices_name() -> None:
                 "third_party/blink/renderer/core/LICENSE-LGPL-2.1",
             ),
         ),
+        (("License & terms of use: http://www.unicode.org/copyright.html",), ("third_party/icu/LICENSE",)),
     ],
 )
 def test_a_notice_names_the_licences_it_does_not_hold(text: tuple[str, ...], files: tuple[str, ...]) -> None:
     assert upstream_notices.named_licence_files(text) == files
 
 
+def test_a_notice_names_each_of_its_licences() -> None:
+    icu = "License & terms of use: http://www.unicode.org/copyright.html"
+
+    assert upstream_notices.named_licence_files((icu, "A special exception applies to the tables.")) == (
+        "third_party/icu/LICENSE",
+    )
+    with pytest.raises(NoticeError, match=r"names the terms of use at https://example\.com/terms, whose text"):
+        upstream_notices.named_licence_files((icu, "License & terms of use: https://example.com/terms"))
+
+
+def test_a_comment_that_a_minifier_keeps_holds_a_notice() -> None:
+    kept = BSD_FILE.replace("/*\n * ", "/*! ", 1)
+
+    assert kept.startswith("/*! Copyright")
+    assert upstream_notices.notices_in(kept, ".css") == (BSD,)
+    assert upstream_notices.other_notices(kept, ".css", OWN) == (BSD,)
+
+
+def test_a_style_sheet_s_comment_may_start_after_a_rule_or_another_comment() -> None:
+    sheet = 'a[b="/* Copyright 2020 Nobody */"]{c:url(/*)}'
+
+    assert upstream_notices.other_notices(BSD_FILE, ".css", OWN) == (BSD,)
+    assert upstream_notices.other_notices(sheet + BSD_FILE.replace("/*\n * ", "/*! ", 1), ".css", OWN) == (BSD,)
+    assert upstream_notices.other_notices("/* a */" + BSD_FILE, ".css", OWN) == (BSD,)
+    assert upstream_notices.other_notices("/**/a{}" + BSD_FILE, ".css", OWN) == (BSD,)
+    assert upstream_notices.other_notices(sheet, ".css", OWN) == ()
+
+
+def test_a_style_sheet_s_comment_may_have_its_notice_in_one_line() -> None:
+    bsd = (
+        "Use of this source code is governed by a BSD-style license that can be found in the LICENSE file.",
+        "Licensed under the Apache License, Version 2.0",
+    )
+
+    for licence in bsd:
+        for holder in ("Copyright 2025 Example.", "Copyright 2025 The Chromium Authors"):
+            notices = (Notice((holder,), (licence,)),)
+            assert upstream_notices.other_notices(f"a{{}}/*! {holder} {licence} */b{{}}", ".css", OWN) == notices
+            assert upstream_notices.notices_in(f"/*! {holder} {licence} */b{{}}", ".css") == notices
+
+
+def test_an_empty_comment_ends_on_its_line() -> None:
+    for empty in ("/**/", "/*!*/", "/***/"):
+        assert upstream_notices.notices_in(f"{empty}\n{BSD_FILE}", ".css") == (BSD,)
+        assert upstream_notices.other_notices(f"{empty}\n{BSD_FILE}", ".cc", OWN) == (BSD,)
+
+
+def test_a_line_of_the_terms_of_use_alone_is_a_notice() -> None:
+    terms = "License & terms of use: http://www.unicode.org/copyright.html"
+
+    for suffix in (".css", ".cc"):
+        assert upstream_notices.other_notices(f"/* {terms} */\n", suffix, OWN) == (Notice((), (terms,)),)
+
+
 def test_a_licence_version_that_the_script_cannot_find_is_an_error() -> None:
     with pytest.raises(NoticeError, match="names the GNU General Public License version 4"):
         upstream_notices.named_licence_files(("under the GNU General Public License, version 4.",))
+    with pytest.raises(NoticeError, match=r"names the terms of use at https://example\.com/terms, whose text"):
+        upstream_notices.named_licence_files(("License & terms of use: https://example.com/terms",))
 
 
 def test_chromium_s_licence_is_chromium_s_notice_pointing_to_its_licence_file() -> None:

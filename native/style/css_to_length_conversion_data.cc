@@ -86,6 +86,16 @@ float Lh(const FontSizeStyle& style, float zoom) {
 
 }  // namespace
 
+void CssToLengthConversionData::ViewportSize::Subtract(
+    const gfx::Size& scrollbars) {
+  large_width -= scrollbars.width();
+  large_height -= scrollbars.height();
+  small_width -= scrollbars.width();
+  small_height -= scrollbars.height();
+  dynamic_width -= scrollbars.width();
+  dynamic_height -= scrollbars.height();
+}
+
 CssToLengthConversionData::FontSizes::FontSizes(const FontSizeStyle& style,
                                                 const ComputedStyle* root_style)
     : FontSizes(style, root_style ? root_style->GetFontSizeStyle() : style) {}

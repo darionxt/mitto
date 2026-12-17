@@ -1,0 +1,105 @@
+// Copyright 2019 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// The cascade of an element that no document has, for the tests of styles, as
+// the TestCascade of Blink's style_cascade_test.cc.
+//
+// Upstream: third_party/blink/renderer/core/css/resolver/style_cascade_test.cc
+
+#ifndef MITTO_TEST_STYLE_TEST_CASCADE_H_
+#define MITTO_TEST_STYLE_TEST_CASCADE_H_
+
+#include <stdint.h>
+
+#include <optional>
+#include <string>
+#include <string_view>
+
+#include "base/memory/scoped_refptr.h"
+#include "base/memory/stack_allocated.h"
+#include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/fonts/font_cache.h"
+#include "mitto/style/cascade_layer.h"
+#include "mitto/style/computed_style.h"
+#include "mitto/style/computed_value.h"
+#include "mitto/style/match_result.h"
+#include "mitto/style/style_resolver_state.h"
+
+namespace mitto {
+
+// What a custom property has that is invalid at computed-value time or that no
+// declaration is for.
+inline constexpr std::string_view kNoValue = "(none)";
+
+// The fonts of the test table, whose one family is "Mitto Sample".
+fonts::FontCache& TestFontCache();
+
+// What a document has before any rule.
+const ComputedStyle& TestInitialStyle();
+
+// The style of an element with these declarations and no parent.
+scoped_refptr<const ComputedStyle> TestStyle(std::string_view declarations);
+
+// The text of a property's value, which is empty for none.
+std::string ComputedValueText(std::string_view property,
+                              const ComputedStyle& style,
+                              CssValuePhase phase);
+
+struct AddOptions {
+  CascadeOrigin origin = CascadeOrigin::kAuthor;
+  uint16_t layer_order = CascadeLayerMap::kImplicitOuterLayerOrder;
+};
+
+// The cascade keeps the styles.
+struct CascadeOptions {
+  STACK_ALLOCATED();
+
+ public:
+  // The document's initial style if null.
+  const ComputedStyle* parent_style = nullptr;
+  // The element is the root if null.
+  const ComputedStyle* root_style = nullptr;
+  bool prefers_dark = false;
+  bool quirks_mode = false;
+};
+
+// The element is the second of five siblings in a container of 300 by 200
+// pixels and a viewport of 800 by 600. Its declarations must come in the order
+// of their origins, and before Apply(), which a test may call once.
+class TestCascade {
+  STACK_ALLOCATED();
+
+ public:
+  explicit TestCascade(const CascadeOptions& options = {});
+  TestCascade(const TestCascade&) = delete;
+  TestCascade& operator=(const TestCascade&) = delete;
+  ~TestCascade();
+
+  void Add(std::string_view declarations, const AddOptions& options = {});
+  void Add(std::string_view declarations, CascadeOrigin origin);
+  void Add(std::string_view name,
+           std::string_view value,
+           CascadeOrigin origin = CascadeOrigin::kAuthor);
+
+  void Apply();
+
+  StyleResolverState& state() { return *state_; }
+  scoped_refptr<const ComputedStyle> Style() const;
+
+  // Of any property, a custom one too.
+  std::string ComputedValue(std::string_view name) const;
+
+ private:
+  // The state refers to it.
+  const bindings::RuntimeFeatureSet features_ =
+      bindings::RuntimeFeatureSet::Stable();
+  const scoped_refptr<const ComputedStyle> parent_style_;
+  const scoped_refptr<const ComputedStyle> root_style_;
+  MatchResult match_result_;
+  std::optional<StyleResolverState> state_;
+};
+
+}  // namespace mitto
+
+#endif  // MITTO_TEST_STYLE_TEST_CASCADE_H_

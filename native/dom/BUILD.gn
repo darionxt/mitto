@@ -135,6 +135,8 @@ source_set("dom") {
     "css.h",
     "css_at_rules.cc",
     "css_at_rules.h",
+    "css_computed_style_declaration.cc",
+    "css_computed_style_declaration.h",
     "css_grouping_rule.cc",
     "css_grouping_rule.h",
     "css_import_rule.cc",
@@ -147,6 +149,8 @@ source_set("dom") {
     "css_rule.h",
     "css_rule_list.cc",
     "css_rule_list.h",
+    "css_style_declaration.cc",
+    "css_style_declaration.h",
     "css_style_rule.cc",
     "css_style_rule.h",
     "css_style_sheet.cc",
@@ -246,6 +250,8 @@ source_set("dom") {
     "element.h",
     "element_internals.cc",
     "element_internals.h",
+    "element_rule_collector.cc",
+    "element_rule_collector.h",
     "email_input_type.cc",
     "email_input_type.h",
     "entry.cc",
@@ -541,6 +547,8 @@ source_set("dom") {
     "keyboard_layout_map.h",
     "labels_node_list.cc",
     "labels_node_list.h",
+    "layout_theme.cc",
+    "layout_theme.h",
     "libxml_tree_builder.cc",
     "libxml_tree_builder.h",
     "listed_element.cc",
@@ -693,6 +701,8 @@ source_set("dom") {
     "parsed_content_type.h",
     "parsed_specifier.cc",
     "parsed_specifier.h",
+    "part_names.cc",
+    "part_names.h",
     "password_input_type.cc",
     "password_input_type.h",
     "pending_import_map.cc",
@@ -753,6 +763,8 @@ source_set("dom") {
     "presentation_availability.h",
     "presentation_request.cc",
     "presentation_request.h",
+    "presentational_hints.cc",
+    "presentational_hints.h",
     "pressure_observer.cc",
     "pressure_observer.h",
     "processing_instruction.cc",
@@ -761,6 +773,8 @@ source_set("dom") {
     "progress_event.h",
     "promise_rejection_event.cc",
     "promise_rejection_event.h",
+    "property_set_css_style_declaration.cc",
+    "property_set_css_style_declaration.h",
     "pseudo_class_state.cc",
     "pseudo_class_state.h",
     "public_url_manager.cc",
@@ -831,6 +845,8 @@ source_set("dom") {
     "scheduler.h",
     "scheduler_task_context.cc",
     "scheduler_task_context.h",
+    "scoped_style_resolver.cc",
+    "scoped_style_resolver.h",
     "screen.cc",
     "screen.h",
     "screen_orientation.cc",
@@ -891,13 +907,21 @@ source_set("dom") {
     "stream_chunks.h",
     "string_hash_table_order.cc",
     "string_hash_table_order.h",
+    "style_adjuster.cc",
+    "style_adjuster.h",
+    "style_engine.cc",
+    "style_engine.h",
     "style_media.cc",
     "style_media.h",
+    "style_resolver.cc",
+    "style_resolver.h",
     "style_sheet.h",
     "style_sheet_contents.cc",
     "style_sheet_contents.h",
     "style_sheet_list.cc",
     "style_sheet_list.h",
+    "style_version.cc",
+    "style_version.h",
     "submit_event.cc",
     "submit_event.h",
     "submit_input_type.cc",
@@ -1000,6 +1024,8 @@ source_set("dom") {
     "url_utils.h",
     "user_activation.cc",
     "user_activation.h",
+    "user_agent_part.cc",
+    "user_agent_part.h",
     "validity_state.cc",
     "validity_state.h",
     "viewport.cc",
@@ -1161,6 +1187,44 @@ executable("html_tree_builder_test") {
 
   # As the Page program leaves it out, since it runs V8 too: see
   # native/page/BUILD.gn.
+  if (is_win) {
+    configs -= [ "//build/config/compiler:cet_shadow_stack" ]
+  }
+}
+
+# Runs Blink's own unit tests of what applies to an element, on V8's C++ heap,
+# with a small stand-in for GoogleTest.
+executable("dom_test") {
+  sources = [
+    "//mitto/test/css/css_test_helpers.cc",
+    "//mitto/test/css/css_test_helpers.h",
+    "//mitto/test/dom/dom_test_helpers.cc",
+    "//mitto/test/dom/dom_test_helpers.h",
+    "//mitto/test/dom/element_rule_collector_test.cc",
+    "//mitto/test/dom/layout_theme_test.cc",
+    "//mitto/test/dom/presentational_hints_test.cc",
+    "//mitto/test/dom/pseudo_element_style_test.cc",
+    "//mitto/test/dom/selector_checker_test.cc",
+    "//mitto/test/dom/style_adjuster_test.cc",
+    "//mitto/test/dom/style_engine_test.cc",
+    "//mitto/test/dom/styled_document.cc",
+    "//mitto/test/dom/styled_document.h",
+    "//mitto/test/unit_test.h",
+    "//mitto/test/unit_test_main.cc",
+  ]
+  deps = [
+    ":dom",
+    "//base",
+    "//mitto/css:parser",
+    "//mitto/page:icu_data",
+    "//mitto/page:v8_snapshot",
+    "//mitto/style",
+    "//third_party/icu",
+    "//url",
+    "//v8",
+  ]
+
+  # As html_tree_builder_test, above.
   if (is_win) {
     configs -= [ "//build/config/compiler:cet_shadow_stack" ]
   }

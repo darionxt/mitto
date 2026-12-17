@@ -34,7 +34,9 @@
 #define MITTO_STYLE_COMPUTED_STYLE_GETTERS_H_
 
 #include <optional>
+#include <string>
 #include <string_view>
+#include <vector>
 
 #include "mitto/css/color.h"
 #include "mitto/css/computed_style_base.h"
@@ -74,8 +76,10 @@ class ComputedStyleGetters : public ComputedStyleBase {
 
   // Position.
 
-  // The computed value, as a table's columns do not stick.
+  // What the box takes, as a table's columns do not stick.
   EPosition GetPosition() const;
+  // The computed value, with the sticky of such a column.
+  EPosition ComputedPosition() const { return PositionInternal(); }
   bool HasOutOfFlowPosition() const {
     const EPosition position = GetPosition();
     return position == EPosition::kAbsolute || position == EPosition::kFixed;
@@ -277,6 +281,18 @@ class ComputedStyleGetters : public ComputedStyleBase {
   // and for a sesame in vertical text.
   TextEmphasisMark GetTextEmphasisMark() const;
 
+  // The decorating lines of the text in the box, of its own and of the boxes
+  // around it, which BaseTextDecorationData() has.
+  // https://drafts.csswg.org/css-text-decor-3/#decorating-box
+  TextDecorationLine TextDecorationsInEffect() const {
+    return GetTextDecorationLine() | BaseTextDecorationData();
+  }
+  // Those that go on to the boxes in this one.
+  TextDecorationLine AppliedTextDecorationData() const {
+    return Display() == EDisplay::kContents ? BaseTextDecorationData()
+                                            : TextDecorationsInEffect();
+  }
+
   GridAutoFlow GetGridAutoFlow() const { return GridAutoFlowInternal(); }
 
   // Whether some rule gives the pseudo-element a style, for those that
@@ -305,6 +321,9 @@ class ComputedStyleGetters : public ComputedStyleBase {
   // property that nothing set or that is invalid at computed-value time.
   const CssVariableData* GetVariableData(std::u16string_view name) const;
   const CssValue* GetVariableValue(std::u16string_view name) const;
+  // The names of those that are set, invalid ones too, in the order of Blink's
+  // hash table of them, which a page sees.
+  std::vector<std::u16string> GetVariableNames() const;
 
  protected:
   using ComputedStyleBase::ComputedStyleBase;

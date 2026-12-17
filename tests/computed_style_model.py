@@ -5,7 +5,9 @@ from collections.abc import Sequence
 from types import SimpleNamespace
 from typing import Any
 
+from style_generator.computed_style_keyword_writer import ALIASES, OTHER_ENUMS
 from style_generator.computed_style_writer import LEFT_OUT, TYPES, WITHOUT_PORT
+from style_generator.model import ValueKeyword
 
 
 def _upper_camel_case(name: str) -> str:
@@ -24,6 +26,7 @@ def field(property_name: str, type_name: str = "int", default: str = "0", **chan
         "reset_on_new_style": False,
         "custom_compare": False,
         "computed_style_custom_functions": [],
+        "highlight_style_comes_from_originating_element": False,
         "is_inherited": False,
         "is_inherited_flag": False,
         "is_independent": False,
@@ -76,3 +79,20 @@ def computed_style(
     """Blink's ComputedStyle with these fields and groups at its root, and a group of a field of every type."""
     root = group(None, fields, [*subgroups, group("every-type", field_of_every_type())])
     return SimpleNamespace(_root_group=root, _generated_enums=list(enums))
+
+
+def enums_with_aliases() -> list[str]:
+    """The enums of a property's keywords that the generator knows aliases of, as it refuses one that Blink dropped."""
+    return sorted(ALIASES.keys() - OTHER_ENUMS.keys())
+
+
+def value_keywords(*others: str) -> tuple[ValueKeyword, ...]:
+    """The keywords that the generator knows by name, and `others`."""
+    names = {
+        *others,
+        *(keyword for listed in OTHER_ENUMS.values() for keyword in listed.split()),
+        *(keyword for aliases in ALIASES.values() for keyword in aliases),
+    }
+    return tuple(
+        ValueKeyword(name, None, f"k{''.join(word.capitalize() for word in name.split('-'))}") for name in sorted(names)
+    )

@@ -80,6 +80,10 @@ action_with_pydeps("style_tables") {
     "$target_gen_dir/computed_style_base.h",
     "$target_gen_dir/computed_style_base_constants.h",
     "$target_gen_dir/computed_style_builder_base.h",
+    "$target_gen_dir/computed_style_keywords.cc",
+    "$target_gen_dir/computed_style_keywords.h",
+    "$target_gen_dir/computed_value_functions.h",
+    "$target_gen_dir/computed_value_table.cc",
     "$target_gen_dir/css_properties_listing.txt",
     "$target_gen_dir/css_property_id.h",
     "$target_gen_dir/css_property_parsers.h",
@@ -87,6 +91,8 @@ action_with_pydeps("style_tables") {
     "$target_gen_dir/css_property_table.cc",
     "$target_gen_dir/css_value_id.cc",
     "$target_gen_dir/css_value_id.h",
+    "$target_gen_dir/style_builder_functions.h",
+    "$target_gen_dir/style_builder_table.cc",
     "$target_gen_dir/style_property_shorthand_table.cc",
   ]
   args += [
@@ -108,59 +114,29 @@ action_with_pydeps("style_tables") {
   }
 }
 
-# The user agent style sheets of Windows Chrome, and the icons that Chrome's
-# build inlines into two of them, as Blink's resources name them in
-# blink_resources.grd. A Page parses them with its runtime-enabled features.
+# The user agent style sheets that //mitto/style does not embed, with the list
+# of them all, here so that the source export has them.
 copy("ua_style_sheets") {
   sources = [
     "$_blink/core/css/fullscreen.css",
-    "$_blink/core/css/json-document.css",
-    "$_blink/core/css/marker.css",
-    "$_blink/core/css/mathml.css",
     "$_blink/core/css/overscroll.css",
-    "$_blink/core/css/scroll_button.css",
-    "$_blink/core/css/scroll_marker.css",
-    "$_blink/core/css/svg.css",
-    "$_blink/core/css/transition.css",
     "$_blink/core/css/view-source.css",
-    "$_blink/core/html/resources/capability_element.css",
     "$_blink/core/html/resources/forced_colors.css",
-    "$_blink/core/html/resources/html.css",
-    "$_blink/core/html/resources/input_multiple_fields.css",
-    "$_blink/core/html/resources/quirks.css",
     "$_blink/core/skeleton/skeleton.css",
     "$_blink/core/xml/DocumentXMLTreeViewer.css",
     "//third_party/blink/public/blink_resources.grd",
   ]
   outputs = [ "$target_gen_dir/ua/{{source_file_part}}" ]
-  deps = [ ":ua_style_sheet_images" ]
-}
-
-copy("ua_style_sheet_images") {
-  _images = "$_blink/core/html/resources/images"
-  sources = [
-    "$_images/calendar_icon.svg",
-    "$_images/calendar_icon_white.svg",
-    "$_images/password_reveal_off.svg",
-    "$_images/password_reveal_on.svg",
-    "$_images/permission_icon_camera.svg",
-    "$_images/permission_icon_install.svg",
-    "$_images/permission_icon_install_launch.svg",
-    "$_images/permission_icon_location.svg",
-    "$_images/permission_icon_location_precise.svg",
-    "$_images/permission_icon_microphone.svg",
-    "$_images/time_icon.svg",
-    "$_images/time_icon_white.svg",
-  ]
-  outputs = [ "$target_gen_dir/ua/images/{{source_file_part}}" ]
 }
 
 source_set("parser") {
-  # //mitto/style has ComputedStyle's storage.
+  # //mitto/style has ComputedStyle's storage, and what sets it.
   sources = filter_exclude(get_target_outputs(":style_tables"),
                            [
                              "*.txt",
                              "*/computed_style_*",
+                             "*/computed_value_*",
+                             "*/style_builder_*",
                            ])
   sources += [
     "allowed_rules.h",
@@ -169,14 +145,20 @@ source_set("parser") {
     "color_conversions.cc",
     "color_conversions.h",
     "color_data.cc",
+    "conditional_parser.cc",
+    "conditional_parser.h",
+    "container_query.cc",
+    "container_query.h",
+    "container_query_parser.cc",
+    "container_query_parser.h",
+    "css_anchor_parsing.cc",
+    "css_anchor_parsing.h",
     "css_anchor_query.cc",
     "css_anchor_query.h",
     "css_at_rule_descriptor_parser.cc",
     "css_at_rule_descriptor_parser.h",
     "css_at_rule_id.cc",
     "css_at_rule_id.h",
-    "css_at_rule_prelude.cc",
-    "css_at_rule_prelude.h",
     "css_attr_type.cc",
     "css_attr_type.h",
     "css_border_image_slice_value.cc",
@@ -192,6 +174,8 @@ source_set("parser") {
     "css_color_parsing.h",
     "css_color_values.cc",
     "css_color_values.h",
+    "css_counter_style_descriptor_parser.cc",
+    "css_counter_style_descriptor_parser.h",
     "css_custom_ident_value.cc",
     "css_custom_ident_value.h",
     "css_font_face_src_value.cc",
@@ -209,6 +193,8 @@ source_set("parser") {
     "css_function_value.h",
     "css_identifier_value.cc",
     "css_identifier_value.h",
+    "css_if_parser.cc",
+    "css_if_parser.h",
     "css_initial_value.cc",
     "css_initial_value.h",
     "css_invalid_variable_value.cc",
@@ -306,6 +292,8 @@ source_set("parser") {
     "css_wide_keyword_value.h",
     "cssom_parser.cc",
     "cssom_parser.h",
+    "if_condition.cc",
+    "if_condition.h",
     "media_query.cc",
     "media_query.h",
     "media_query_evaluator.cc",
@@ -364,15 +352,18 @@ executable("css_parser_test") {
   sources = [
     "//mitto/test/css/allowed_rules_test.cc",
     "//mitto/test/css/color_test.cc",
+    "//mitto/test/css/container_query_parser_test.cc",
     "//mitto/test/css/css_box_properties_test.cc",
     "//mitto/test/css/css_color_parsing_test.cc",
     "//mitto/test/css/css_font_properties_test.cc",
+    "//mitto/test/css/css_if_parser_test.cc",
     "//mitto/test/css/css_math_expression_test.cc",
     "//mitto/test/css/css_parser_fast_paths_test.cc",
     "//mitto/test/css/css_parser_impl_test.cc",
     "//mitto/test/css/css_property_parser_test.cc",
     "//mitto/test/css/css_property_value_set_test.cc",
     "//mitto/test/css/css_selector_parser_test.cc",
+    "//mitto/test/css/css_selector_test.cc",
     "//mitto/test/css/css_supports_parser_test.cc",
     "//mitto/test/css/css_syntax_string_parser_test.cc",
     "//mitto/test/css/css_test_helpers.cc",

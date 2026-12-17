@@ -40,18 +40,25 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "base/containers/span.h"
+#include "base/memory/raw_ptr.h"
+#include "base/memory/scoped_refptr.h"
 #include "base/memory/stack_allocated.h"
 #include "mitto/bindings/trusted_string.h"
+#include "mitto/css/css_parser_context.h"
+#include "mitto/css/css_property_value_set.h"
 #include "mitto/dom/dom_token_list.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/qualified_name.h"
+#include "mitto/style/computed_style_constants.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
@@ -62,13 +69,18 @@
 namespace mitto {
 
 class Attr;
+class CSSStyleDeclaration;
 class CustomElementDefinition;
 class CustomElementReactionQueue;
+class ComputedStyle;
+class CssPropertyValueSet;
 class DOMStringMap;
 class Element;
 class CustomElementRegistry;
+class InlineCSSStyleDeclaration;
 class NamedNodeMap;
 class ShadowRoot;
+enum class CssPseudoType : uint8_t;
 enum class RegistryAssignment;
 enum class ShadowRootMode;
 enum class SlotAssignmentMode;
@@ -191,6 +203,8 @@ class Element : public Node {
   // keeps its nonce from counting, as Blink's HasDuplicateAttribute().
   bool HasDuplicateAttribute() const { return has_duplicate_attribute_; }
   void SetHasDuplicateAttribute() { has_duplicate_attribute_ = true; }
+  // For the parser, once it has set the attributes of an element that had none.
+  void SetHasShareableData() { has_shareable_data_ = true; }
   Attr* GetAttributeNode(const std::u16string& name);
   Attr* GetAttributeNodeNS(const std::optional<std::u16string>& namespace_uri,
                            const std::u16string& local_name);
@@ -199,7 +213,7 @@ class Element : public Node {
                            bindings::ExceptionState& exception_state);
   Attr* RemoveAttributeNode(Attr* attr,
                             bindings::ExceptionState& exception_state);
-  bool HasAttributes() const { return !attributes_.empty(); }
+  bool HasAttributes() const { return !attributes().empty(); }
   std::u16string InnerHTML() const;
   void SetInnerHTML(const bindings::TrustedString& html,
                     bindings::ExceptionState& exception_state);
@@ -390,9 +404,11 @@ class Element : public Node {
   CustomElementState GetCustomElementState() const {
     return custom_element_state_;
   }
-  void SetCustomElementState(CustomElementState state) {
-    custom_element_state_ = state;
-  }
+  void SetCustomElementState(CustomElementState state);
+  // Element::PseudoStateChanged(): `type` can match the element now where it
+  // did not, or the other way round. A change of the tree or of an attribute
+  // needs no call.
+  void PseudoStateChanged(CssPseudoType type);
   // Whether :defined matches it: uncustomized or custom.
   bool IsDefined() const {
     return custom_element_state_ == CustomElementState::kUncustomized ||
@@ -430,7 +446,40 @@ class Element : public Node {
     return keeps_custom_element_registry_;
   }
   void ForgetCustomElementRegistry();
-  const std::vector<Attribute>& attributes() const { return attributes_; }
+  // Its attributes, with the style attribute brought up to date, as Blink's
+  // Attributes() synchronizes them.
+  const std::vector<Attribute>& attributes() const {
+    SynchronizeStyleAttribute();
+    return attributes_;
+  }
+  // The same, where the style attribute can be missing or have an old value,
+  // unless SynchronizeAttribute() brought it up to date.
+  const std::vector<Attribute>& AttributesWithoutUpdate() const {
+    return attributes_;
+  }
+  // Brings the attribute of no namespace whose local name is `local_name` up
+  // to date, which only the style attribute can need.
+  void SynchronizeAttribute(std::u16string_view local_name) const {
+    if (style_attribute_is_dirty_ && local_name == u"style") [[unlikely]] {
+      SynchronizeStyleAttribute();
+    }
+  }
+  void SynchronizeAttribute(const QualifiedName& name) const {
+    if (!name.namespace_uri) {
+      SynchronizeAttribute(std::u16string_view(name.local_name));
+    }
+  }
+  // What gives the element's presentational hints calls this, where `has_hints`
+  // is whether any attribute gave one. As Blink's
+  // UpdatePresentationAttributeStyle(), it brings the style attribute up to
+  // date if an attribute is new. Blink asks that of the attributes that can
+  // give hints alone.
+  void DidReadPresentationalHints(bool has_hints) const {
+    if (has_hints && has_new_attributes_) {
+      SynchronizeStyleAttribute();
+    }
+    has_new_attributes_ = false;
+  }
   // The value of the attribute of no namespace whose local name is `name`, or
   // null, as Blink's FastGetAttribute() reads an HTML attribute.
   const std::u16string* FindAttribute(std::u16string_view name) const;
@@ -445,10 +494,61 @@ class Element : public Node {
   // and the parser does for the attributes of foreign content.
   void SetAttributeWithoutValidation(const QualifiedName& name,
                                      const std::u16string& value);
-  // Blink's SetInlineStyleProperty() calls, whose style attribute synchronizes
-  // later and passes no check of the policies: the style attribute set to
-  // `style`, as a document of a kind builds its elements' style.
-  void SetInlineStyleProperties(const std::u16string& style);
+  // Element::GetComputedStyle(): the style that the document's last update
+  // gave, or null for an element that has no box and none in it either, as in
+  // `display: none` and out of the document.
+  // Document::UpdateStyleAndLayoutTree() and its like come first.
+  const ComputedStyle* GetComputedStyle() const;
+  // The same, also of an element in `display: none` whose style was asked for.
+  const ComputedStyle* GetComputedStyleOrEnsured() const;
+  // Element::EnsureComputedStyle(): brings the style up to date and gives it
+  // whether there is a box or not. Null out of the flat tree of a document that
+  // its window shows.
+  const ComputedStyle* EnsureComputedStyle();
+  // The same for a pseudo-element of it, as
+  // StyleEngine::EnsurePseudoElementStyle() has it, or for the element itself
+  // with kPseudoIdNone.
+  const ComputedStyle* EnsureComputedStyle(PseudoId pseudo_id,
+                                           std::u16string_view argument);
+  // For StyleEngine: the style of one version of the document, or null.
+  const ComputedStyle* ComputedStyleOf(uint64_t version) const {
+    return computed_style_version_ == version ? computed_style_.get() : nullptr;
+  }
+  void SetComputedStyle(scoped_refptr<const ComputedStyle> style,
+                        uint64_t version);
+  // By the pseudo-element and the name in its parentheses.
+  using PseudoElementStyles = std::map<std::pair<PseudoId, std::u16string>,
+                                       scoped_refptr<const ComputedStyle>>;
+  // Those of the element's pseudo-elements that were asked for since the
+  // element got its style, by which they go.
+  PseudoElementStyles& EnsurePseudoElementStyles();
+  // The numbers of the element's own random() functions, by their names.
+  std::map<std::u16string, double>& EnsureRandomBaseValues();
+
+  // The inline style of an element of HTML, SVG or MathML.
+  //
+  // A change of the style attribute gives it one, which is the attribute's
+  // text parsed. A change by script or by the library itself changes the
+  // declarations, and the attribute takes their text only once something reads
+  // it, so it can come after an attribute that was set later.
+  //
+  // The declarations, or null for none. A set never changes while someone else
+  // holds it, so a holder can tell by it whether the inline style changed.
+  const CssPropertyValueSet* InlineStyle() const { return inline_style_.get(); }
+  // The same for script, which makes an empty set where there is none. A set
+  // that script has read takes the text of a later style attribute as
+  // `cssText` does, and not as the parser does.
+  const CssPropertyValueSet& InlineStyleForScript();
+  // The declarations to change. DidChangeInlineStyle() follows a change.
+  MutableCssPropertyValueSet& InlineStyleToChange();
+  void DidChangeInlineStyle();
+  // Blink's SetInlineStyleProperty() calls, which no policy checks: sets the
+  // declarations to those of `style`, as a document of a kind builds its
+  // elements' style.
+  void SetInlineStyleProperties(std::u16string_view style);
+  // The member of ElementCSSInlineStyle, the same object on each read.
+  CSSStyleDeclaration* Style();
+
   // Blink's SetAttributeWithValidation(): sets the value of `attribute`, a
   // node of this element's, to what Trusted Types give for `value`, unless
   // the check, which may run script, took the node away.
@@ -793,20 +893,54 @@ class Element : public Node {
   // SynchronizeContentAttributeAndElementReference(): forgets the elements
   // set for `name` if IsElementReflectionAttribute() lists it.
   void ForgetExplicitlySetElements(const QualifiedName& name);
+  // Whether it can have an inline style.
+  bool IsStyledElement() const;
   // Blink's StyleAttributeChanged() for a style attribute of no namespace that
-  // the parser or a script changes from `old_value`, null for none, to
-  // `value`, past which a copy's attributes go: the policies of the element's
-  // execution context check it, as IsStyleAttributeChangeAllowed() does, for
-  // an element of HTML, SVG or MathML. A Page applies no inline style before
-  // M9, so a refusal only reports its violation.
+  // the parser or a script changes from `old_value` to `value`, each null for
+  // none: the element's inline style becomes the value's, unless a policy of
+  // its execution context refuses that.
   void StyleAttributeChanged(const QualifiedName& name,
                              const std::u16string* old_value,
-                             const std::u16string& value);
+                             const std::u16string* value);
+  // The one call after each change of the inline style, but for a copy's.
+  // `is_attribute_behind` is whether the style attribute has yet to take it.
+  void InlineStyleChanged(bool is_attribute_behind);
+  bool IsStyleAttributeChangeAllowed(const std::u16string& value);
+  void SetInlineStyleFromString(const std::u16string& value);
+  // The mode that its inline style parses in.
+  CssParserMode InlineStyleMode() const;
+  // The inline style of a copy of `other`, whose attributes the copy has.
+  void CloneInlineStyleFrom(const Element& other);
+  void ClearInlineStyle();
+  // Brings the style attribute up to date with the inline style.
+  void SynchronizeStyleAttribute() const {
+    if (style_attribute_is_dirty_) [[unlikely]] {
+      SynchronizeStyleAttributeInternal();
+    }
+  }
+  void SynchronizeStyleAttributeInternal() const;
+  // removeAttribute() of a style attribute that was never written.
+  void RemoveAllInlineStyleProperties();
 
   void ForgetElementsSetFor(std::u16string_view name);
 
   QualifiedName tag_name_;
-  std::vector<Attribute> attributes_;
+  // Mutable, as a read writes the style attribute.
+  mutable std::vector<Attribute> attributes_;
+  // Mutable, as a copy makes the declarations those of both.
+  mutable scoped_refptr<const CssPropertyValueSet> inline_style_;
+  // `inline_style_` if script has read it since the style attribute gave it, or
+  // else null.
+  mutable raw_ptr<MutableCssPropertyValueSet> mutable_inline_style_ = nullptr;
+  // Whether the style attribute has yet to take the text of `inline_style_`.
+  mutable bool style_attribute_is_dirty_ = false;
+  // Whether an attribute but the style one changed since the presentational
+  // hints were read.
+  mutable bool has_new_attributes_ = false;
+  // Whether the attributes and the inline style are as the parser gave them, or
+  // as they were when a copy came of them, like those of Blink's
+  // ShareableElementData. Mutable, as a copy makes them so.
+  mutable bool has_shareable_data_ = false;
   std::optional<std::u16string> is_value_;
   CustomElementState custom_element_state_ = CustomElementState::kUncustomized;
   cppgc::Member<CustomElementDefinition> custom_element_definition_;
@@ -830,7 +964,15 @@ class Element : public Node {
   cppgc::Member<DOMTokenList> class_list_;
   cppgc::Member<DOMTokenList> part_;
   cppgc::Member<DOMStringMap> dataset_;
+  cppgc::Member<InlineCSSStyleDeclaration> style_;
   cppgc::Member<ShadowRoot> shadow_root_;
+
+  scoped_refptr<const ComputedStyle> computed_style_;
+  // The StyleEngine::Version() that `computed_style_` is of.
+  uint64_t computed_style_version_ = 0;
+  std::unique_ptr<PseudoElementStyles> pseudo_element_styles_;
+  // Null until a random() of the element's own asks for a value.
+  std::unique_ptr<std::map<std::u16string, double>> random_base_values_;
 };
 
 }  // namespace mitto

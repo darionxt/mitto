@@ -50,37 +50,6 @@ namespace {
 
 using Channel = StyleColor::Channel;
 
-ColorChannelKeyword ChannelKeyword(CssValueId id) {
-  switch (id) {
-    case CssValueId::kA:
-      return ColorChannelKeyword::kA;
-    case CssValueId::kB:
-      return ColorChannelKeyword::kB;
-    case CssValueId::kC:
-      return ColorChannelKeyword::kC;
-    case CssValueId::kG:
-      return ColorChannelKeyword::kG;
-    case CssValueId::kH:
-      return ColorChannelKeyword::kH;
-    case CssValueId::kL:
-      return ColorChannelKeyword::kL;
-    case CssValueId::kR:
-      return ColorChannelKeyword::kR;
-    case CssValueId::kS:
-      return ColorChannelKeyword::kS;
-    case CssValueId::kW:
-      return ColorChannelKeyword::kW;
-    case CssValueId::kX:
-      return ColorChannelKeyword::kX;
-    case CssValueId::kY:
-      return ColorChannelKeyword::kY;
-    case CssValueId::kZ:
-      return ColorChannelKeyword::kZ;
-    default:
-      NOTREACHED();
-  }
-}
-
 std::optional<float> OptionalComponent(float value, bool is_none) {
   return is_none ? std::nullopt : std::make_optional(value);
 }
@@ -258,7 +227,8 @@ class StyleColor::RelativeColorFunction final : public ColorFunction {
         ColorFunctionParser::ChannelPercentages(color_interpolation_space_);
     EvaluationInput input;
     for (size_t i = 0; i < 3; ++i) {
-      input.color_channels[ChannelKeyword(names[i])] = origin_channels[i];
+      input.color_channels[ConvertColorChannelKeyword(names[i])] =
+          origin_channels[i];
     }
     input.color_channels[ColorChannelKeyword::kAlpha] =
         OptionalComponent(origin.Alpha(), origin.AlphaIsNone());

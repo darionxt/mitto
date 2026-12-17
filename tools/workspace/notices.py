@@ -72,6 +72,10 @@ HOST_NAMES = {export.LINUX.name: "Linux x86_64", export.MAC.name: "macOS arm64",
 # last such directory in a path is the project, so that a project inside another one counts on its own.
 PROJECT_DIRECTORY = re.compile(r"^((?:.+/)?third_party/(?:rust/[^/]+/v[^/]+|[^/]+))(?:/|$)")
 
+# Where Blink lies, which is Chromium's own code though it is under third_party. Directories in it hold the texts of the
+# licences that its files name, which are the files' own and make no project.
+BLINK = "third_party/blink"
+
 # Where the sources of each Rust crate lie. Its README.chromium is in the directory of its target instead.
 RUST_CRATE_SOURCES = "third_party/rust/chromium_crates_io/"
 
@@ -166,10 +170,11 @@ _OWN_HOLDERS = {
     "v8": re.compile(r"\bThe Chromium Authors\b|\bthe V8 project authors\b", re.IGNORECASE),
 }
 
-# The kinds of linked file whose comments the script reads for notices: C, C++, Objective-C++, Rust and assembly, and
-# headers without a suffix, such as those that configure libc++. In a file of another kind, such as the MASM source of
-# V8's heap that Windows links, the script only makes sure that no line names another holder's copyright.
-_SOURCE_SUFFIXES = {"", ".c", ".cc", ".cpp", ".h", ".inc", ".mm", ".rs", ".S"}
+# The kinds of linked file whose comments the script reads for notices: C, C++, Objective-C++, Rust and assembly,
+# headers without a suffix, such as those that configure libc++, and CSS, as a binary can hold Chrome's style sheets. In
+# a file of another kind, such as the MASM source of V8's heap that Windows links, the script only makes sure that no
+# line names another holder's copyright.
+_SOURCE_SUFFIXES = {"", ".c", ".cc", ".cpp", ".css", ".h", ".inc", ".mm", ".rs", ".S"}
 
 # The entry whose licence the own holders of a project's files, which _OWN_HOLDERS finds, keep their code under, though
 # a file may say so in the few lines that Chromium's licence takes or with the whole of V8's.
@@ -388,14 +393,16 @@ def project_of(src: Path, directory: str) -> str:
     """Returns the project that the code in a directory belongs to, as a directory; Chromium's own is "".
 
     A project's directory holds its README.chromium. One without, such as a project inside another project, is the
-    nearest directory that holds licence files, and one with neither belongs to the project around it. Outside
-    third_party, a directory is Chromium's unless it is in one of the special cases, such as V8's.
+    nearest directory that holds licence files, and one with neither belongs to the project around it. Blink's
+    directories are Chromium's, and so is one outside third_party unless it is in one of the special cases, such as V8's.
     """
     match = PROJECT_DIRECTORY.match(directory)
     if match is None:
         path = PurePosixPath(directory)
         return next((str(name) for name in (path, *path.parents) if str(name) in SPECIAL_CASES), "")
     project = match[1]
+    if project == BLINK:
+        return ""
     if (src / project / README_CHROMIUM).is_file():
         return project
     path = PurePosixPath(directory)
@@ -625,7 +632,8 @@ def _other_notices(src: Path, path: str, own: re.Pattern[str]) -> tuple[upstream
         NoticesError: If the file cannot be read, or it is of a kind whose comments the script does not read and one of
             its lines names another holder's copyright.
     """
-    readable = PurePosixPath(path).suffix in _SOURCE_SUFFIXES
+    suffix = PurePosixPath(path).suffix
+    readable = suffix in _SOURCE_SUFFIXES
     try:
         text = (src / path).read_text(encoding="utf-8", errors="strict" if readable else "replace")
     except (OSError, UnicodeDecodeError) as error:
@@ -639,7 +647,7 @@ def _other_notices(src: Path, path: str, own: re.Pattern[str]) -> tuple[upstream
                 )
         return ()
     try:
-        return upstream_notices.other_notices(text, own)
+        return upstream_notices.other_notices(text, suffix, own)
     except upstream_notices.NoticeError as error:
         raise NoticesError(f"//{path}: its notices cannot be read: {error}") from None
 

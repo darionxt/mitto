@@ -15096,6 +15096,18 @@ docs/building.md.
 
 ================================================================================
 Files:
+  tools/release/time_zones.py
+Licence texts:
+  //third_party/icu/LICENSE
+
+© 2016 and later: Unicode, Inc. and others.
+Copyright (C) 2005-2015, International Business Machines
+    Corporation and others.  All Rights Reserved.
+
+License & terms of use: http://www.unicode.org/copyright.html
+
+================================================================================
+Files:
   native/dom/image_header.cc
   native/dom/image_header.h
 
@@ -15200,6 +15212,8 @@ OF THIS SOFTWARE OR ITS FITNESS FOR ANY PARTICULAR PURPOSE.
 
 ================================================================================
 Files:
+  native/css/css_selector_parser.cc
+  native/css/css_selector_parser.h
   native/dom/event_path.cc
   native/dom/event_path.h
   native/dom/html_template_element.cc
@@ -15207,11 +15221,12 @@ Files:
   native/dom/security_policy_violation_event.cc
   native/dom/shadow_root.cc
   native/dom/shadow_root.h
+  native/dom/style_resolver.cc
   native/dom/style_sheet_list.cc
   native/dom/style_sheet_list.h
 
-Copyright (C) 2013 Google Inc. All rights reserved.
 Copyright (C) 2012 Google Inc. All rights reserved.
+Copyright (C) 2013 Google Inc. All rights reserved.
 Copyright (C) 2016 Google Inc. All rights reserved.
 Copyright (C) 2011 Google Inc. All rights reserved.
 
@@ -15321,6 +15336,8 @@ Files:
   native/dom/child_list_mutation_scope.h
   native/dom/color_input_type.cc
   native/dom/color_input_type.h
+  native/dom/css_style_declaration.cc
+  native/dom/css_style_declaration.h
   native/dom/data_object.cc
   native/dom/data_object.h
   native/dom/data_object_item.cc
@@ -15397,6 +15414,7 @@ Files:
   native/dom/input_type.h
   native/dom/json_values.cc
   native/dom/json_values.h
+  native/dom/layout_theme.cc
   native/dom/locale_win.cc
   native/dom/locale_win.h
   native/dom/location.cc
@@ -15432,6 +15450,7 @@ Files:
   native/dom/performance_resource_timing.h
   native/dom/platform_locale.cc
   native/dom/platform_locale.h
+  native/dom/presentational_hints.cc
   native/dom/radio_input_type.h
   native/dom/range_input_type.cc
   native/dom/range_input_type.h
@@ -15473,6 +15492,8 @@ Files:
   native/dom/url.h
   native/dom/url_input_type.cc
   native/dom/url_input_type.h
+  native/dom/user_agent_part.cc
+  native/dom/user_agent_part.h
   native/dom/visibility_state_entry.cc
   native/dom/visibility_state_entry.h
   native/dom/websocket.cc
@@ -15535,12 +15556,16 @@ Files:
   native/style/computed_style_constants.h
   native/style/css_length_conversion.cc
   native/style/css_length_conversion.h
+  native/style/css_length_value.cc
+  native/style/css_length_value.h
   native/style/css_to_length_conversion_data.cc
   native/style/css_to_length_conversion_data.h
   native/style/length_functions.cc
   native/style/length_functions.h
   native/style/shadow_list.cc
   native/style/shadow_list.h
+  native/style/style_builder.cc
+  native/style/style_builder.h
   native/style/style_color.cc
   native/style/style_color.h
   native/test/css/color_test.cc
@@ -15561,6 +15586,7 @@ Copyright (C) 2013 Intel Corporation. All rights reserved.
 Copyright (C) 2011 Apple Inc. All rights reserved.
 Copyright (C) 2005, 2006, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2011 Google Inc. All rights reserved.
+Copyright (C) 2007-2011 Google Inc. All rights reserved.
 Copyright (c) 2008, 2009, 2012 Google Inc. All rights reserved.
 Copyright (c) 2008, 2009, Google Inc. All rights reserved.
 Copyright (C) 2009 Google Inc. All rights reserved.
@@ -15584,9 +15610,9 @@ Copyright (C) 2009, 2012 Google Inc. All rights reserved.
 Copyright (C) 2012 Intel Corporation. All rights reserved.
 Copyright (C) 2012 Intel Inc. All rights reserved.
 Copyright (C) 2011,2012 Google Inc. All rights reserved.
+Copyright (C) 2014 Google Inc. All rights reserved.
 Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc. All rights
     reserved.
-Copyright (C) 2014 Google Inc. All rights reserved.
 Copyright (C) 2013, Intel Corporation
 Copyright (C) 2008, 2009 Google Inc. All rights reserved.
 Copyright (c) 2006, 2007, 2008, 2009 Google Inc. All rights reserved.
@@ -15602,6 +15628,16 @@ Copyright (C) 1999 Lars Knoll (knoll@kde.org)
 (C) 2007 David Smith (catfish.man@gmail.com)
 Copyright (C) 2003-2013 Apple Inc. All rights reserved.
 Copyright (C) Research In Motion Limited 2010. All rights reserved.
+(C) 2004-2005 Allan Sandfeld Jensen (kde@carewolf.com)
+Copyright (C) 2006, 2007 Nicholas Shanks (webkit@nickshanks.com)
+Copyright (C) 2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013 Apple Inc.
+    All rights reserved.
+Copyright (C) 2007 Alexey Proskuryakov <ap@webkit.org>
+Copyright (C) 2007, 2008 Eric Seidel <eric@webkit.org>
+Copyright (C) 2008, 2009 Torch Mobile Inc. All rights reserved.
+    (http://www.torchmobile.com/)
+Copyright (c) 2011, Code Aurora Forum. All rights reserved.
+Copyright (C) Research In Motion Limited 2011. All rights reserved.
 Copyright (c) 2022, Google Inc. All rights reserved.
 Copyright (c) 2013, Google Inc. All rights reserved.
 
@@ -15633,6 +15669,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
 Files:
+  native/dom/style_resolver.cc
   native/layout/scrollbars.cc
   native/layout/scrollbars.h
 
@@ -15790,15 +15827,18 @@ Files:
   native/header_rules.cc
   native/header_rules.h
   native/mitto_core.cc
+  native/page/document_loader.cc
   native/page/document_loader.h
   native/page/page_frame.cc
   native/page/page_frame.h
+  native/page/resource_timing.cc
   native/page/resource_timing.h
   native/page/session_history.cc
   native/page/session_history.h
   native/page/session_indexed_db.cc
   native/page/session_indexed_db.h
   native/page_host.cc
+  native/style/font_size_functions.cc
   native/style/style_font.cc
   native/style/style_font.h
   native/test/style/style_font_test.cc
@@ -16014,8 +16054,10 @@ Files:
   native/dom/event_handlers.cc
   native/style/length_types.cc
   native/style/length_types.h
+  native/test/style/rule_set_test.cc
 
 Copyright (c) 2013, Opera Software ASA. All rights reserved.
+Copyright (c) 2014, Google Inc. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions
@@ -16212,8 +16254,10 @@ Files:
   native/dom/origin.h
   native/dom/platform_locale.cc
   native/dom/platform_locale.h
+  native/dom/presentational_hints.cc
   native/dom/progress_event.cc
   native/dom/progress_event.h
+  native/dom/property_set_css_style_declaration.h
   native/dom/range.cc
   native/dom/range.h
   native/dom/resolved_url.cc
@@ -16261,9 +16305,14 @@ Files:
   native/layout/layout_object_factory.h
   native/page/dedicated_worker_thread.cc
   native/page/dedicated_worker_thread.h
+  native/page/resource_timing.cc
   native/page/resource_timing.h
   native/page_host.cc
   native/style/computed_style_constants.h
+  native/style/css_length_value.cc
+  native/style/css_length_value.h
+  native/style/system_fonts.cc
+  native/style/system_fonts.h
 
 Copyright (C) 2004, 2008, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2008 Collabora Ltd.
@@ -16326,6 +16375,8 @@ Copyright (C) 2003, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights
     reserved.
 Copyright (C) 2009, 2011 Google Inc. All Rights Reserved.
+Copyright (C) 2007, 2008, 2009, 2010 Apple Inc. All rights reserved.
+Copyright (C) 2012 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2011, 2012 Apple Inc.
     All rights reserved.
 Copyright (C) 2009 Torch Mobile, Inc.
@@ -16354,9 +16405,9 @@ Copyright (C) 2009, 2012 Google Inc. All rights reserved.
 Copyright (C) 2006 Apple Computer, Inc.  All rights reserved.
 Copyright (C) 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) Research In Motion Limited 2010. All rights reserved.
-Copyright (C) 2007, 2008, 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2009 Apple Inc. All Rights Reserved.
 Copyright (C) 2011 Google, Inc.  All rights reserved.
+Copyright (C) 2012 Google Inc.  All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions
@@ -16603,6 +16654,8 @@ Files:
   native/dom/navigator_content_utils.cc
   native/dom/navigator_content_utils.h
   native/dom/platform_locale.h
+  native/dom/scoped_style_resolver.cc
+  native/dom/scoped_style_resolver.h
   native/dom/security_policy_violation_event.h
   native/dom/trusted_script.cc
   native/dom/trusted_script.h
@@ -16624,6 +16677,9 @@ Copyright (C) 2010 Google Inc. All rights reserved.
 Copyright (C) 2011, Google Inc. All rights reserved.
 Copyright (C) 2014, Samsung Electronics. All rights reserved.
 Copyright (C) 2012, Samsung Electronics. All rights reserved.
+Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc.
+    All rights reserved.
 Copyright (C) 2013 Google Inc. All rights reserved.
 Copyright (C) 2012, Google Inc. All rights reserved.
 Copyright (C) 2017 Apple Inc. All rights reserved.
@@ -16863,6 +16919,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
 Files:
+  native/css/style_generator/computed_style_keyword_writer.py
   native/dom/xpath_evaluator.cc
   native/dom/xpath_evaluator.h
   native/dom/xpath_expression.cc
@@ -16892,6 +16949,12 @@ Files:
   native/dom/xslt_extensions.cc
   native/dom/xslt_extensions.h
 
+Copyright (C) 2007 Alexey Proskuryakov <ap@nypop.com>.
+Copyright (C) 2008, 2009, 2010, 2011 Apple Inc. All rights reserved.
+Copyright (C) 2009 Torch Mobile Inc. All rights reserved.
+    (http://www.torchmobile.com/)
+Copyright (C) 2009 Jeff Schiller <codedread@gmail.com>
+Copyright (C) Research In Motion Limited 2010. All rights reserved.
 Copyright 2005 Frerich Raabe <raabe@kde.org>
 Copyright (C) 2006 Apple Computer, Inc.
 Copyright (C) 2005 Frerich Raabe <raabe@kde.org>
@@ -17071,6 +17134,8 @@ the terms of any one of the MPL, the GPL or the LGPL.
 
 ================================================================================
 Files:
+  native/dom/css_computed_style_declaration.cc
+  native/dom/css_computed_style_declaration.h
   native/dom/dom_parser.cc
   native/dom/dom_parser.h
   native/dom/mime_type.cc
@@ -17088,6 +17153,13 @@ Files:
 Licence texts:
   //third_party/blink/renderer/core/LICENSE-LGPL-2
 
+Copyright (C) 2004 Zack Rusin <zack@kde.org>
+Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012 Apple Inc.
+    All rights reserved.
+Copyright (C) 2007 Alexey Proskuryakov <ap@webkit.org>
+Copyright (C) 2007 Nicholas Shanks <webkit@nickshanks.com>
+Copyright (C) 2011 Sencha, Inc. All rights reserved.
+Copyright (C) 2004, 2005, 2006, 2008, 2012 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2006, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2006 Apple Computer, Inc.
 Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
@@ -17115,8 +17187,8 @@ Lesser General Public License for more details.
 
 You should have received a copy of the GNU Lesser General Public
 License along with this library; if not, write to the Free Software
-Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston,
-MA 02110-1301 USA
+Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA
+02110-1301  USA
 
 ================================================================================
 Files:
@@ -17237,6 +17309,7 @@ version of this file under any of the LGPL, the MPL or the GPL.
 Files:
   native/layout/scrollbars.cc
   native/layout/scrollbars.h
+  native/style/style_resolver_state.cc
 Licence texts:
   //third_party/blink/renderer/core/LICENSE-LGPL-2.1
   //net/third_party/mozilla_security_manager/LICENSE
@@ -17373,6 +17446,7 @@ Files:
   native/dom/css_rule.h
   native/dom/css_rule_list.cc
   native/dom/css_rule_list.h
+  native/dom/css_style_declaration.h
   native/dom/css_style_rule.cc
   native/dom/css_style_rule.h
   native/dom/css_style_sheet.cc
@@ -17390,7 +17464,10 @@ Files:
   native/dom/dom_implementation.h
   native/dom/dom_parser.cc
   native/dom/dom_parser.h
+  native/dom/element.cc
   native/dom/element.h
+  native/dom/element_rule_collector.cc
+  native/dom/element_rule_collector.h
   native/dom/email_input_type.cc
   native/dom/email_input_type.h
   native/dom/event.cc
@@ -17410,6 +17487,7 @@ Files:
   native/dom/form_control_attributes.h
   native/dom/form_data_encoder.cc
   native/dom/form_data_encoder.h
+  native/dom/frame.cc
   native/dom/frame.h
   native/dom/frame_loader.h
   native/dom/frame_navigation.cc
@@ -17514,6 +17592,8 @@ Files:
   native/dom/input_type.h
   native/dom/labels_node_list.cc
   native/dom/labels_node_list.h
+  native/dom/layout_theme.cc
+  native/dom/layout_theme.h
   native/dom/libxml_tree_builder.cc
   native/dom/libxml_tree_builder.h
   native/dom/listed_element.cc
@@ -17544,8 +17624,12 @@ Files:
   native/dom/permissions_policy.h
   native/dom/preloaded_fetch.cc
   native/dom/preloaded_fetch.h
+  native/dom/presentational_hints.cc
+  native/dom/presentational_hints.h
   native/dom/processing_instruction.cc
   native/dom/processing_instruction.h
+  native/dom/property_set_css_style_declaration.cc
+  native/dom/property_set_css_style_declaration.h
   native/dom/pseudo_class_state.cc
   native/dom/pseudo_class_state.h
   native/dom/qualified_name.cc
@@ -17558,6 +17642,7 @@ Files:
   native/dom/resource.h
   native/dom/resource_fetcher.cc
   native/dom/resource_fetcher.h
+  native/dom/scoped_style_resolver.cc
   native/dom/script_element_base.cc
   native/dom/script_element_base.h
   native/dom/script_loader.cc
@@ -17574,6 +17659,12 @@ Files:
   native/dom/storage_area_map.h
   native/dom/string_hash_table_order.cc
   native/dom/string_hash_table_order.h
+  native/dom/style_adjuster.cc
+  native/dom/style_adjuster.h
+  native/dom/style_engine.cc
+  native/dom/style_engine.h
+  native/dom/style_resolver.cc
+  native/dom/style_resolver.h
   native/dom/style_sheet.h
   native/dom/style_sheet_contents.cc
   native/dom/style_sheet_contents.h
@@ -17611,6 +17702,8 @@ Files:
   native/dom/tree_walker.h
   native/dom/url_search_params.cc
   native/dom/url_search_params.h
+  native/dom/user_agent_part.cc
+  native/dom/user_agent_part.h
   native/dom/validity_state.cc
   native/dom/validity_state.h
   native/dom/window_messaging.cc
@@ -17667,6 +17760,16 @@ Files:
   native/style/computed_style_getters.h
   native/style/css_length_conversion.cc
   native/style/css_length_conversion.h
+  native/style/css_length_value.cc
+  native/style/css_length_value.h
+  native/style/css_pseudo_id.cc
+  native/style/css_pseudo_id.h
+  native/style/default_style_sheets.cc
+  native/style/default_style_sheets.h
+  native/style/font_builder.cc
+  native/style/font_builder.h
+  native/style/font_size_functions.cc
+  native/style/font_size_functions.h
   native/style/font_size_style.cc
   native/style/font_size_style.h
   native/style/length.cc
@@ -17675,12 +17778,24 @@ Files:
   native/style/length_functions.h
   native/style/length_types.cc
   native/style/length_types.h
+  native/style/match_result.cc
+  native/style/match_result.h
   native/style/quotes_data.cc
   native/style/quotes_data.h
+  native/style/rule_set.cc
+  native/style/rule_set.h
   native/style/shadow_list.cc
   native/style/shadow_list.h
+  native/style/style_builder_functions.cc
   native/style/style_font.cc
   native/style/style_font.h
+  native/style/style_resolver_state.cc
+  native/style/style_resolver_state.h
+  native/style/system_colors.cc
+  native/style/system_colors.h
+  native/style/variable_names.cc
+  native/style/variable_names.h
+  native/test/style/default_style_sheets_test.cc
 Licence texts:
   //third_party/blink/renderer/core/LICENSE-LGPL-2
 
@@ -17790,9 +17905,20 @@ Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
 Copyright (C) 2008 Holger Hans Peter Freyther
 Copyright (C) 2008 Torch Mobile Inc. All rights reserved.
     (http://www.torchmobile.com/)
-Copyright (C) 2003-2011, 2013, 2014 Apple Inc. All rights reserved.
 (C) 2007 David Smith (catfish.man@gmail.com)
 (C) 2007 Eric Seidel (eric@webkit.org)
+Copyright (C) 2003-2011, 2013, 2014 Apple Inc. All rights reserved.
+(C) 2004-2005 Allan Sandfeld Jensen (kde@carewolf.com)
+Copyright (C) 2006, 2007 Nicholas Shanks (webkit@nickshanks.com)
+Copyright (C) 2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013 Apple Inc.
+    All rights reserved.
+Copyright (C) 2007, 2008 Eric Seidel <eric@webkit.org>
+Copyright (c) 2011, Code Aurora Forum. All rights reserved.
+Copyright (C) Research In Motion Limited 2011. All rights reserved.
+Copyright (C) 2012 Google Inc. All rights reserved.
+Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc.
+    All rights reserved.
+Copyright (C) 2013 Google Inc. All rights reserved.
 Copyright (C) 2003, 2005, 2006, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights
     reserved.
@@ -17900,7 +18026,6 @@ Copyright (C) 2004, 2005, 2007 Nikolas Zimmermann <zimmermann@kde.org>
 Copyright (C) 2004, 2005, 2007, 2008, 2009 Rob Buis <buis@kde.org>
 Copyright (C) 2007 Eric Seidel <eric@webkit.org>
 Copyright (C) 2009 Google, Inc.
-Copyright (C) Research In Motion Limited 2011. All rights reserved.
 Copyright (C) 2004, 2005, 2006, 2007, 2009, 2010 Apple Inc. All rights
     reserved.
 Copyright (C) 2004, 2009 Apple Inc. All rights reserved.
@@ -17931,18 +18056,30 @@ Copyright (C) 2005, 2006, 2007, 2008, 2011, 2012 Apple Inc. All rights
 Copyright (C) 2008 David Levin <levin@chromium.org>
 Copyright (C) 2005, 2006, 2008, 2010, 2013 Apple Inc. All rights reserved.
 Copyright (C) 2010 Patrick Gansterer <paroga@paroga.com>
+Copyright (C) 2004, 2005, 2006, 2008, 2009, 2011 Apple Inc. All rights
+    reserved.
+Copyright (C) 2003, 2006, 2008, 2010 Apple Inc. All rights reserved.
+Copyright (C) 2003, 2007, 2010 Apple Inc. All rights reserved.
+Copyright (C) 2004, 2005, 2006, 2007, 2008 Nikolas Zimmermann
+    <zimmermann@kde.org>
+Copyright (C) 2004, 2005, 2006, 2008 Rob Buis <buis@kde.org>
+Copyright (C) 2008 Apple Inc. All rights reserved.
+Copyright (C) 2008 Alp Toker <alp@atoker.com>
+Copyright (C) 2009 Cameron McCormack <cam@mcc.id.au>
+Copyright (C) 2004, 2005, 2006 Nikolas Zimmermann <zimmermann@kde.org>
+Copyright (C) 2004, 2005, 2006, 2007, 2008, 2010 Rob Buis <buis@kde.org>
+Copyright (C) 2007 Apple Inc. All rights reserved.
+Copyright (C) 2014 Google, Inc.
+Copyright (C) 2004, 2005, 2007, 2008 Nikolas Zimmermann <zimmermann@kde.org>
+Copyright (C) 2004, 2005, 2006, 2007, 2008 Rob Buis <buis@kde.org>
 Copyright (C) 2006, 2008, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2005, 2006, 2009 Apple Inc. All rights reserved.
 (C) 2000 Gunnstein Lye (gunnstein@netcom.no)
 (C) 2000 Frederik Holljen (frederik.holljen@hig.no)
-Copyright (C) 2013 Google Inc. All rights reserved.
-(C) 2004-2005 Allan Sandfeld Jensen (kde@carewolf.com)
-Copyright (C) 2006, 2007 Nicholas Shanks (webkit@nickshanks.com)
-Copyright (C) 2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013 Apple Inc.
-    All rights reserved.
-Copyright (C) 2007, 2008 Eric Seidel <eric@webkit.org>
-Copyright (c) 2011, Code Aurora Forum. All rights reserved.
 Copyright (C) 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights reserved.
+Copyright (C) 2004, 2006, 2009 Apple Inc. All rights reserved.
+Copyright (C) 2013 Google, Inc.
+Copyright (C) 2003, 2006, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2006, 2008, 2012 Apple Inc. All rights reserved.
 Copyright (C) 2002, 2003 The Karbon Developers
 Copyright (C) 2006 Alexander Kellett <lypanov@kde.org>
@@ -17953,18 +18090,11 @@ Copyright (C) 2004, 2005, 2006 Rob Buis <buis@kde.org>
 Copyright (C) 2009, 2014 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2005 Rob Buis <buis@kde.org>
 Copyright (C) 2010 Dirk Schulze <krit@webkit.org>
-Copyright (C) 2004, 2005, 2006 Nikolas Zimmermann <zimmermann@kde.org>
 Copyright (C) 2004, 2005, 2006, 2007 Rob Buis <buis@kde.org>
-Copyright (C) 2007 Apple Inc. All rights reserved.
-Copyright (C) 2004, 2005, 2007, 2008 Nikolas Zimmermann <zimmermann@kde.org>
 Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009 Rob Buis <buis@kde.org>
-Copyright (C) 2004, 2005, 2006, 2007, 2008 Rob Buis <buis@kde.org>
 Copyright (C) 2004, 2005 Nikolas Zimmermann <zimmermann@kde.org>
-Copyright (C) 2008 Apple Inc. All rights reserved.
 Copyright (C) Research In Motion Limited 2012. All rights reserved.
 Copyright (C) 2004, 2005, 2008, 2009 Nikolas Zimmermann <zimmermann@kde.org>
-Copyright (C) 2004, 2005, 2006, 2007, 2008 Nikolas Zimmermann
-    <zimmermann@kde.org>
 Copyright (C) 2011 Torch Mobile (Beijing) Co. Ltd. All rights reserved.
 Copyright (C) 2012 University of Szeged
 Copyright (C) 2012 Renata Hodovan <reni@webkit.org>
@@ -17991,8 +18121,6 @@ Copyright (C) 2007-2009 Torch Mobile, Inc.
 This file is part of the internal font implementation.
 Copyright (C) 2006, 2008, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2007-2008 Torch Mobile, Inc.
-Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc.
-    All rights reserved.
 Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc.
     All rights reserved.
 (C) 2005 Allan Sandfeld Jensen (kde@carewolf.com)
@@ -18006,15 +18134,6 @@ Copyright (C) 2005, 2006, 2007, 2008, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2006, 2007, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2005, 2006, 2007, 2008, 2011 Apple Inc.
     All rights reserved.
-Copyright (C) 2012 Google Inc. All rights reserved.
-Copyright (C) 2004, 2005, 2006, 2008, 2009, 2011 Apple Inc. All rights
-    reserved.
-Copyright (C) 2004, 2006, 2009 Apple Inc. All rights reserved.
-Copyright (C) 2004, 2005, 2006, 2008 Rob Buis <buis@kde.org>
-Copyright (C) 2008 Alp Toker <alp@atoker.com>
-Copyright (C) 2009 Cameron McCormack <cam@mcc.id.au>
-Copyright (C) 2004, 2005, 2006, 2007, 2008, 2010 Rob Buis <buis@kde.org>
-Copyright (C) 2014 Google, Inc.
 Copyright (C) 2000 Dirk Mueller (mueller@kde.org)
 Copyright (C) Research In Motion Limited 2011-2012. All rights reserved.
 Copyright (C) 2004, 2005, 2006, 2007, 2009 Apple Inc. All rights reserved.
@@ -18031,6 +18150,11 @@ Copyright (C) 2003, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
     rights reserved.
 Copyright (C) 2003, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
     reserved.
+Copyright (C) 2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012 Apple Inc. All
+    rights reserved.
+Copyright (C) 2012 Google Inc. All rights reserved.
+    This file is part of the theme implementation for form controls in WebCore.
+Copyright (C) 2015 Collabora Ltd. All rights reserved.
 (C) 2001 Dirk Mueller ( mueller@kde.org )
 Copyright (C) 2011 Rik Cabanier (cabanier@adobe.com)
 Copyright (C) 2012 Motorola Mobility, Inc. All rights reserved.
@@ -18038,6 +18162,13 @@ Copyright (c) 2012, Google Inc. All rights reserved.
 Copyright (C) 2011 Nokia Inc.  All rights reserved.
 Copyright (C) 2003, 2005, 2006, 2007, 2008, 2009 Apple Inc. All rights
     reserved.
+Copyright (C) Research In Motion Limited 2010-2011. All rights reserved.
+    This file is part of the theme implementation for form controls in WebCore.
+Copyright (C) 2007 Apple Inc.
+Copyright (C) 2007 Alp Toker <alp@atoker.com>
+Copyright (C) 2008 Collabora Ltd.
+Copyright (C) 2008, 2009 Google Inc.
+Copyright (C) 2009 Kenneth Rohde Christiansen
 
 This library is free software; you can redistribute it and/or
 modify it under the terms of the GNU Library General Public
@@ -18144,6 +18275,36 @@ package by Ronald Tschalaer Copyright (C) 1996-1999.
 
 ================================================================================
 Files:
+  native/style/color_resolution.cc
+  native/style/color_resolution.h
+  native/style/style_builder_converter.cc
+  native/style/style_builder_converter.h
+
+Copyright (C) 2013 Google Inc. All rights reserved.
+* Redistributions of source code must retain the above copyright
+    notice, this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above
+    copyright notice, this list of conditions and the following disclaimer
+    in the documentation and/or other materials provided with the
+    distribution.
+    * Neither the name of Google Inc. nor the names of its
+    contributors may be used to endorse or promote products derived from
+    this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+================================================================================
+Files:
   native/css/color_conversions.h
   native/fonts/font_platform_data.cc
   native/fonts/font_platform_data.h
@@ -18179,11 +18340,15 @@ found in the file third_party/skia/modules/skcms/LICENSE of Chromium's source tr
 Files:
   native/bindings/v8_conversions.cc
   native/dom/content_security_policy.cc
+  tools/release/page_features.py
+  tools/release/time_zones.py
 Licence texts:
   //v8/LICENSE
 
 Copyright 2011 the V8 project authors. All rights reserved.
 Copyright 2016 the V8 project authors. All rights reserved.
+Copyright 2026 the V8 project authors. All rights reserved.
+Copyright 2013 the V8 project authors. All rights reserved.
 
 Use of this source code is governed by a BSD-style license that can be
 found in the file v8/LICENSE of Chromium's source tree.
@@ -19653,6 +19818,578 @@ necessary.  Here is a sample; alter the names:
 That's all there is to it!
 
 ================================================================================
+Licence file: //third_party/icu/LICENSE
+
+UNICODE LICENSE V3
+
+COPYRIGHT AND PERMISSION NOTICE
+
+Copyright © 2016-2025 Unicode, Inc.
+
+NOTICE TO USER: Carefully read the following legal agreement. BY
+DOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR
+SOFTWARE, YOU UNEQUIVOCALLY ACCEPT, AND AGREE TO BE BOUND BY, ALL OF THE
+TERMS AND CONDITIONS OF THIS AGREEMENT. IF YOU DO NOT AGREE, DO NOT
+DOWNLOAD, INSTALL, COPY, DISTRIBUTE OR USE THE DATA FILES OR SOFTWARE.
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of data files and any associated documentation (the "Data Files") or
+software and any associated documentation (the "Software") to deal in the
+Data Files or Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, and/or sell
+copies of the Data Files or Software, and to permit persons to whom the
+Data Files or Software are furnished to do so, provided that either (a)
+this copyright and permission notice appear with all copies of the Data
+Files or Software, or (b) this copyright and permission notice appear in
+associated Documentation.
+
+THE DATA FILES AND SOFTWARE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
+KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF
+THIRD PARTY RIGHTS.
+
+IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS NOTICE
+BE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL DAMAGES,
+OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
+WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
+ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THE DATA
+FILES OR SOFTWARE.
+
+Except as contained in this notice, the name of a copyright holder shall
+not be used in advertising or otherwise to promote the sale, use or other
+dealings in these Data Files or Software without prior written
+authorization of the copyright holder.
+
+SPDX-License-Identifier: Unicode-3.0
+
+----------------------------------------------------------------------
+
+Third-Party Software Licenses
+
+This section contains third-party software notices and/or additional
+terms for licensed third-party software components included within ICU
+libraries.
+
+----------------------------------------------------------------------
+
+ICU License - ICU 1.8.1 to ICU 57.1
+
+COPYRIGHT AND PERMISSION NOTICE
+
+Copyright (c) 1995-2016 International Business Machines Corporation and others
+All rights reserved.
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, and/or sell copies of the Software, and to permit persons
+to whom the Software is furnished to do so, provided that the above
+copyright notice(s) and this permission notice appear in all copies of
+the Software and that both the above copyright notice(s) and this
+permission notice appear in supporting documentation.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF THIRD PARTY RIGHTS. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR
+HOLDERS INCLUDED IN THIS NOTICE BE LIABLE FOR ANY CLAIM, OR ANY
+SPECIAL INDIRECT OR CONSEQUENTIAL DAMAGES, OR ANY DAMAGES WHATSOEVER
+RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF
+CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN
+CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+Except as contained in this notice, the name of a copyright holder
+shall not be used in advertising or otherwise to promote the sale, use
+or other dealings in this Software without prior written authorization
+of the copyright holder.
+
+All trademarks and registered trademarks mentioned herein are the
+property of their respective owners.
+
+----------------------------------------------------------------------
+
+Chinese/Japanese Word Break Dictionary Data (cjdict.txt)
+
+ #     The Google Chrome software developed by Google is licensed under
+ # the BSD license. Other software included in this distribution is
+ # provided under other licenses, as set forth below.
+ #
+ #  The BSD License
+ #  http://opensource.org/licenses/bsd-license.php
+ #  Copyright (C) 2006-2008, Google Inc.
+ #
+ #  All rights reserved.
+ #
+ #  Redistribution and use in source and binary forms, with or without
+ # modification, are permitted provided that the following conditions are met:
+ #
+ #  Redistributions of source code must retain the above copyright notice,
+ # this list of conditions and the following disclaimer.
+ #  Redistributions in binary form must reproduce the above
+ # copyright notice, this list of conditions and the following
+ # disclaimer in the documentation and/or other materials provided with
+ # the distribution.
+ #  Neither the name of  Google Inc. nor the names of its
+ # contributors may be used to endorse or promote products derived from
+ # this software without specific prior written permission.
+ #
+ #
+ #  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND
+ # CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES,
+ # INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+ # MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+ # DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE
+ # LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+ # CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+ # SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR
+ # BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+ # LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+ # NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+ # SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ #
+ #
+ #  The word list in cjdict.txt are generated by combining three word lists
+ # listed below with further processing for compound word breaking. The
+ # frequency is generated with an iterative training against Google web
+ # corpora.
+ #
+ #  * Libtabe (Chinese)
+ #    - https://sourceforge.net/project/?group_id=1519
+ #    - Its license terms and conditions are shown below.
+ #
+ #  * IPADIC (Japanese)
+ #    - http://chasen.aist-nara.ac.jp/chasen/distribution.html
+ #    - Its license terms and conditions are shown below.
+ #
+ #  ---------COPYING.libtabe ---- BEGIN--------------------
+ #
+ #  /*
+ #   * Copyright (c) 1999 TaBE Project.
+ #   * Copyright (c) 1999 Pai-Hsiang Hsiao.
+ #   * All rights reserved.
+ #   *
+ #   * Redistribution and use in source and binary forms, with or without
+ #   * modification, are permitted provided that the following conditions
+ #   * are met:
+ #   *
+ #   * . Redistributions of source code must retain the above copyright
+ #   *   notice, this list of conditions and the following disclaimer.
+ #   * . Redistributions in binary form must reproduce the above copyright
+ #   *   notice, this list of conditions and the following disclaimer in
+ #   *   the documentation and/or other materials provided with the
+ #   *   distribution.
+ #   * . Neither the name of the TaBE Project nor the names of its
+ #   *   contributors may be used to endorse or promote products derived
+ #   *   from this software without specific prior written permission.
+ #   *
+ #   * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+ #   * "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+ #   * LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS
+ #   * FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE
+ #   * REGENTS OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT,
+ #   * INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+ #   * (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+ #   * SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+ #   * HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT,
+ #   * STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ #   * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED
+ #   * OF THE POSSIBILITY OF SUCH DAMAGE.
+ #   */
+ #
+ #  /*
+ #   * Copyright (c) 1999 Computer Systems and Communication Lab,
+ #   *                    Institute of Information Science, Academia
+ #       *                    Sinica. All rights reserved.
+ #   *
+ #   * Redistribution and use in source and binary forms, with or without
+ #   * modification, are permitted provided that the following conditions
+ #   * are met:
+ #   *
+ #   * . Redistributions of source code must retain the above copyright
+ #   *   notice, this list of conditions and the following disclaimer.
+ #   * . Redistributions in binary form must reproduce the above copyright
+ #   *   notice, this list of conditions and the following disclaimer in
+ #   *   the documentation and/or other materials provided with the
+ #   *   distribution.
+ #   * . Neither the name of the Computer Systems and Communication Lab
+ #   *   nor the names of its contributors may be used to endorse or
+ #   *   promote products derived from this software without specific
+ #   *   prior written permission.
+ #   *
+ #   * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+ #   * "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+ #   * LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS
+ #   * FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE
+ #   * REGENTS OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT,
+ #   * INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+ #   * (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+ #   * SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+ #   * HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT,
+ #   * STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ #   * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED
+ #   * OF THE POSSIBILITY OF SUCH DAMAGE.
+ #   */
+ #
+ #  Copyright 1996 Chih-Hao Tsai @ Beckman Institute,
+ #      University of Illinois
+ #  c-tsai4@uiuc.edu  http://casper.beckman.uiuc.edu/~c-tsai4
+ #
+ #  ---------------COPYING.libtabe-----END--------------------------------
+ #
+ #
+ #  ---------------COPYING.ipadic-----BEGIN-------------------------------
+ #
+ #  Copyright 2000, 2001, 2002, 2003 Nara Institute of Science
+ #  and Technology.  All Rights Reserved.
+ #
+ #  Use, reproduction, and distribution of this software is permitted.
+ #  Any copy of this software, whether in its original form or modified,
+ #  must include both the above copyright notice and the following
+ #  paragraphs.
+ #
+ #  Nara Institute of Science and Technology (NAIST),
+ #  the copyright holders, disclaims all warranties with regard to this
+ #  software, including all implied warranties of merchantability and
+ #  fitness, in no event shall NAIST be liable for
+ #  any special, indirect or consequential damages or any damages
+ #  whatsoever resulting from loss of use, data or profits, whether in an
+ #  action of contract, negligence or other tortuous action, arising out
+ #  of or in connection with the use or performance of this software.
+ #
+ #  A large portion of the dictionary entries
+ #  originate from ICOT Free Software.  The following conditions for ICOT
+ #  Free Software applies to the current dictionary as well.
+ #
+ #  Each User may also freely distribute the Program, whether in its
+ #  original form or modified, to any third party or parties, PROVIDED
+ #  that the provisions of Section 3 ("NO WARRANTY") will ALWAYS appear
+ #  on, or be attached to, the Program, which is distributed substantially
+ #  in the same form as set out herein and that such intended
+ #  distribution, if actually made, will neither violate or otherwise
+ #  contravene any of the laws and regulations of the countries having
+ #  jurisdiction over the User or the intended distribution itself.
+ #
+ #  NO WARRANTY
+ #
+ #  The program was produced on an experimental basis in the course of the
+ #  research and development conducted during the project and is provided
+ #  to users as so produced on an experimental basis.  Accordingly, the
+ #  program is provided without any warranty whatsoever, whether express,
+ #  implied, statutory or otherwise.  The term "warranty" used herein
+ #  includes, but is not limited to, any warranty of the quality,
+ #  performance, merchantability and fitness for a particular purpose of
+ #  the program and the nonexistence of any infringement or violation of
+ #  any right of any third party.
+ #
+ #  Each user of the program will agree and understand, and be deemed to
+ #  have agreed and understood, that there is no warranty whatsoever for
+ #  the program and, accordingly, the entire risk arising from or
+ #  otherwise connected with the program is assumed by the user.
+ #
+ #  Therefore, neither ICOT, the copyright holder, or any other
+ #  organization that participated in or was otherwise related to the
+ #  development of the program and their respective officials, directors,
+ #  officers and other employees shall be held liable for any and all
+ #  damages, including, without limitation, general, special, incidental
+ #  and consequential damages, arising out of or otherwise in connection
+ #  with the use or inability to use the program or any product, material
+ #  or result produced or otherwise obtained by using the program,
+ #  regardless of whether they have been advised of, or otherwise had
+ #  knowledge of, the possibility of such damages at any time during the
+ #  project or thereafter.  Each user will be deemed to have agreed to the
+ #  foregoing by his or her commencement of use of the program.  The term
+ #  "use" as used herein includes, but is not limited to, the use,
+ #  modification, copying and distribution of the program and the
+ #  production of secondary products from the program.
+ #
+ #  In the case where the program, whether in its original form or
+ #  modified, was distributed or delivered to or received by a user from
+ #  any person, organization or entity other than ICOT, unless it makes or
+ #  grants independently of ICOT any specific warranty to the user in
+ #  writing, such person, organization or entity, will also be exempted
+ #  from and not be held liable to the user for any such damages as noted
+ #  above as far as the program is concerned.
+ #
+ #  ---------------COPYING.ipadic-----END----------------------------------
+
+----------------------------------------------------------------------
+
+Lao Word Break Dictionary Data (laodict.txt)
+
+ # Copyright (C) 2016 and later: Unicode, Inc. and others.
+ # License & terms of use: http://www.unicode.org/copyright.html
+ # Copyright (c) 2015 International Business Machines Corporation
+ # and others. All Rights Reserved.
+ #
+ # Project: https://github.com/rober42539/lao-dictionary
+ # Dictionary: https://github.com/rober42539/lao-dictionary/laodict.txt
+ # License: https://github.com/rober42539/lao-dictionary/LICENSE.txt
+ #          (copied below)
+ #
+ #	This file is derived from the above dictionary version of Nov 22, 2020
+ #  ----------------------------------------------------------------------
+ #  Copyright (C) 2013 Brian Eugene Wilson, Robert Martin Campbell.
+ #  All rights reserved.
+ #
+ #  Redistribution and use in source and binary forms, with or without
+ #  modification, are permitted provided that the following conditions are met:
+ #
+ #  Redistributions of source code must retain the above copyright notice, this
+ #  list of conditions and the following disclaimer. Redistributions in binary
+ #  form must reproduce the above copyright notice, this list of conditions and
+ #  the following disclaimer in the documentation and/or other materials
+ #  provided with the distribution.
+ #
+ # THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+ # "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+ # LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS
+ # FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE
+ # COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT,
+ # INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+ # (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+ # SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+ # HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT,
+ # STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED
+ # OF THE POSSIBILITY OF SUCH DAMAGE.
+ #  --------------------------------------------------------------------------
+
+----------------------------------------------------------------------
+
+Burmese Word Break Dictionary Data (burmesedict.txt)
+
+ #  Copyright (c) 2014 International Business Machines Corporation
+ #  and others. All Rights Reserved.
+ #
+ #  This list is part of a project hosted at:
+ #    github.com/kanyawtech/myanmar-karen-word-lists
+ #
+ #  --------------------------------------------------------------------------
+ #  Copyright (c) 2013, LeRoy Benjamin Sharon
+ #  All rights reserved.
+ #
+ #  Redistribution and use in source and binary forms, with or without
+ #  modification, are permitted provided that the following conditions
+ #  are met: Redistributions of source code must retain the above
+ #  copyright notice, this list of conditions and the following
+ #  disclaimer.  Redistributions in binary form must reproduce the
+ #  above copyright notice, this list of conditions and the following
+ #  disclaimer in the documentation and/or other materials provided
+ #  with the distribution.
+ #
+ #    Neither the name Myanmar Karen Word Lists, nor the names of its
+ #    contributors may be used to endorse or promote products derived
+ #    from this software without specific prior written permission.
+ #
+ #  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND
+ #  CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES,
+ #  INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+ #  MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+ #  DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS
+ #  BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+ #  EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED
+ #  TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+ #  DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+ #  ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR
+ #  TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF
+ #  THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+ #  SUCH DAMAGE.
+ #  --------------------------------------------------------------------------
+
+----------------------------------------------------------------------
+
+Time Zone Database
+
+  ICU uses the public domain data and code derived from Time Zone
+Database for its time zone support. The ownership of the TZ database
+is explained in BCP 175: Procedure for Maintaining the Time Zone
+Database section 7.
+
+ # 7.  Database Ownership
+ #
+ #    The TZ database itself is not an IETF Contribution or an IETF
+ #    document.  Rather it is a pre-existing and regularly updated work
+ #    that is in the public domain, and is intended to remain in the
+ #    public domain.  Therefore, BCPs 78 [RFC5378] and 79 [RFC3979] do
+ #    not apply to the TZ Database or contributions that individuals make
+ #    to it.  Should any claims be made and substantiated against the TZ
+ #    Database, the organization that is providing the IANA
+ #    Considerations defined in this RFC, under the memorandum of
+ #    understanding with the IETF, currently ICANN, may act in accordance
+ #    with all competent court orders.  No ownership claims will be made
+ #    by ICANN or the IETF Trust on the database or the code.  Any person
+ #    making a contribution to the database or code waives all rights to
+ #    future claims in that contribution or in the TZ Database.
+
+----------------------------------------------------------------------
+
+Google double-conversion
+
+Copyright 2006-2011, the V8 project authors. All rights reserved.
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+    * Redistributions of source code must retain the above copyright
+      notice, this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above
+      copyright notice, this list of conditions and the following
+      disclaimer in the documentation and/or other materials provided
+      with the distribution.
+    * Neither the name of Google Inc. nor the names of its
+      contributors may be used to endorse or promote products derived
+      from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+----------------------------------------------------------------------
+
+JSON parsing library (nlohmann/json)
+
+File: vendor/json/upstream/single_include/nlohmann/json.hpp (only for ICU4C)
+
+MIT License
+
+Copyright (c) 2013-2022 Niels Lohmann
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+----------------------------------------------------------------------
+
+File: aclocal.m4 (only for ICU4C)
+Section: pkg.m4 - Macros to locate and utilise pkg-config.
+
+
+Copyright © 2004 Scott James Remnant <scott@netsplit.com>.
+Copyright © 2012-2015 Dan Nicholson <dbn.lists@gmail.com>
+
+This program is free software; you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation; either version 2 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program; if not, write to the Free Software
+Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA
+02111-1307, USA.
+
+As a special exception to the GNU General Public License, if you
+distribute this file as part of a program that contains a
+configuration script generated by Autoconf, you may include it under
+the same distribution terms that you use for the rest of that
+program.
+
+
+(The condition for the exception is fulfilled because
+ICU4C includes a configuration script generated by Autoconf,
+namely the `configure` script.)
+
+----------------------------------------------------------------------
+
+File: config.guess (only for ICU4C)
+
+
+This file is free software; you can redistribute it and/or modify it
+under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program; if not, see <https://www.gnu.org/licenses/>.
+
+As a special exception to the GNU General Public License, if you
+distribute this file as part of a program that contains a
+configuration script generated by Autoconf, you may include it under
+the same distribution terms that you use for the rest of that
+program.  This Exception is an additional permission under section 7
+of the GNU General Public License, version 3 ("GPLv3").
+
+
+(The condition for the exception is fulfilled because
+ICU4C includes a configuration script generated by Autoconf,
+namely the `configure` script.)
+
+----------------------------------------------------------------------
+
+File: install-sh (only for ICU4C)
+
+
+Copyright 1991 by the Massachusetts Institute of Technology
+
+Permission to use, copy, modify, distribute, and sell this software and its
+documentation for any purpose is hereby granted without fee, provided that
+the above copyright notice appear in all copies and that both that
+copyright notice and this permission notice appear in supporting
+documentation, and that the name of M.I.T. not be used in advertising or
+publicity pertaining to distribution of the software without specific,
+written prior permission.  M.I.T. makes no representations about the
+suitability of this software for any purpose.  It is provided "as is"
+without express or implied warranty.
+
+----------------------------------------------------------------------
+
+File: sorttable.js (only for ICU4J)
+
+The MIT Licence, for code from kryogenix.org
+
+Code downloaded from the Browser Experiments section of kryogenix.org is
+licenced under the so-called MIT licence. The licence is below.
+
+Copyright (c) 1997-date Stuart Langridge
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of this software and associated documentation files (the "Software"),
+to deal in the Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, sublicense,
+and/or sell copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following conditions:
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+================================================================================
 Licence file: //third_party/rust-toolchain/share/doc/rustc/licenses/GPL-2.0-only.txt
 
 GNU GENERAL PUBLIC LICENSE
@@ -20343,6 +21080,8 @@ Files of mitto:
   native/dom/comment.h
   native/dom/css_at_rules.cc
   native/dom/css_at_rules.h
+  native/dom/css_computed_style_declaration.cc
+  native/dom/css_computed_style_declaration.h
   native/dom/css_grouping_rule.cc
   native/dom/css_grouping_rule.h
   native/dom/css_import_rule.cc
@@ -20353,6 +21092,7 @@ Files of mitto:
   native/dom/css_rule.h
   native/dom/css_rule_list.cc
   native/dom/css_rule_list.h
+  native/dom/css_style_declaration.h
   native/dom/css_style_rule.cc
   native/dom/css_style_rule.h
   native/dom/css_style_sheet.cc
@@ -20373,7 +21113,10 @@ Files of mitto:
   native/dom/dom_parser.h
   native/dom/dom_token_list.cc
   native/dom/dom_token_list.h
+  native/dom/element.cc
   native/dom/element.h
+  native/dom/element_rule_collector.cc
+  native/dom/element_rule_collector.h
   native/dom/email_input_type.cc
   native/dom/email_input_type.h
   native/dom/event.cc
@@ -20394,6 +21137,7 @@ Files of mitto:
   native/dom/form_control_attributes.h
   native/dom/form_data_encoder.cc
   native/dom/form_data_encoder.h
+  native/dom/frame.cc
   native/dom/frame.h
   native/dom/frame_loader.h
   native/dom/frame_navigation.cc
@@ -20498,6 +21242,8 @@ Files of mitto:
   native/dom/input_type.h
   native/dom/labels_node_list.cc
   native/dom/labels_node_list.h
+  native/dom/layout_theme.cc
+  native/dom/layout_theme.h
   native/dom/libxml_tree_builder.cc
   native/dom/libxml_tree_builder.h
   native/dom/listed_element.cc
@@ -20539,8 +21285,12 @@ Files of mitto:
   native/dom/plugin_array.h
   native/dom/preloaded_fetch.cc
   native/dom/preloaded_fetch.h
+  native/dom/presentational_hints.cc
+  native/dom/presentational_hints.h
   native/dom/processing_instruction.cc
   native/dom/processing_instruction.h
+  native/dom/property_set_css_style_declaration.cc
+  native/dom/property_set_css_style_declaration.h
   native/dom/pseudo_class_state.cc
   native/dom/pseudo_class_state.h
   native/dom/qualified_name.cc
@@ -20553,6 +21303,7 @@ Files of mitto:
   native/dom/resource.h
   native/dom/resource_fetcher.cc
   native/dom/resource_fetcher.h
+  native/dom/scoped_style_resolver.cc
   native/dom/script_element_base.cc
   native/dom/script_element_base.h
   native/dom/script_loader.cc
@@ -20569,6 +21320,12 @@ Files of mitto:
   native/dom/storage_area_map.h
   native/dom/string_hash_table_order.cc
   native/dom/string_hash_table_order.h
+  native/dom/style_adjuster.cc
+  native/dom/style_adjuster.h
+  native/dom/style_engine.cc
+  native/dom/style_engine.h
+  native/dom/style_resolver.cc
+  native/dom/style_resolver.h
   native/dom/style_sheet.h
   native/dom/style_sheet_contents.cc
   native/dom/style_sheet_contents.h
@@ -20606,6 +21363,8 @@ Files of mitto:
   native/dom/tree_walker.h
   native/dom/url_search_params.cc
   native/dom/url_search_params.h
+  native/dom/user_agent_part.cc
+  native/dom/user_agent_part.h
   native/dom/validity_state.cc
   native/dom/validity_state.h
   native/dom/window_messaging.cc
@@ -20668,6 +21427,16 @@ Files of mitto:
   native/style/computed_style_getters.h
   native/style/css_length_conversion.cc
   native/style/css_length_conversion.h
+  native/style/css_length_value.cc
+  native/style/css_length_value.h
+  native/style/css_pseudo_id.cc
+  native/style/css_pseudo_id.h
+  native/style/default_style_sheets.cc
+  native/style/default_style_sheets.h
+  native/style/font_builder.cc
+  native/style/font_builder.h
+  native/style/font_size_functions.cc
+  native/style/font_size_functions.h
   native/style/font_size_style.cc
   native/style/font_size_style.h
   native/style/length.cc
@@ -20676,12 +21445,24 @@ Files of mitto:
   native/style/length_functions.h
   native/style/length_types.cc
   native/style/length_types.h
+  native/style/match_result.cc
+  native/style/match_result.h
   native/style/quotes_data.cc
   native/style/quotes_data.h
+  native/style/rule_set.cc
+  native/style/rule_set.h
   native/style/shadow_list.cc
   native/style/shadow_list.h
+  native/style/style_builder_functions.cc
   native/style/style_font.cc
   native/style/style_font.h
+  native/style/style_resolver_state.cc
+  native/style/style_resolver_state.h
+  native/style/system_colors.cc
+  native/style/system_colors.h
+  native/style/variable_names.cc
+  native/style/variable_names.h
+  native/test/style/default_style_sheets_test.cc
 Files of Chromium:
   //net/base/registry_controlled_domains/registry_controlled_domain.cc
   //net/base/registry_controlled_domains/registry_controlled_domain.h

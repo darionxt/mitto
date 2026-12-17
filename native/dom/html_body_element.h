@@ -45,11 +45,21 @@ class HTMLBodyElement final : public HTMLElement {
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
 
+  // Element's: the colors of the document's links are those that the last
+  // attribute names, of any body element in or out of the document.
+  void AttributeChanged(const QualifiedName& name,
+                        const std::u16string* old_value,
+                        const std::u16string* new_value) override;
+
  protected:
+  void DidCloneAttributes() override;
   // HTMLElement's: the window's handlers of Blink's
   // HTMLBodyElement::ParseAttribute().
   std::u16string_view WindowEventNameForAttributeName(
       const QualifiedName& name) const override;
+
+ private:
+  void LinkColorChanged(const QualifiedName& name, const std::u16string* value);
 };
 
 }  // namespace mitto

@@ -270,7 +270,9 @@ class Node : public EventTarget {
   // Blink's FlatTreeTraversal::Parent() and ParentElement(): a host's child
   // goes up to the slot that takes it, and is in no flat tree if none does; a
   // slot's own child, to the slot, unless the slot is in a shadow tree and
-  // takes slottables; a shadow root's child, to the host.
+  // takes slottables; a shadow root's child, to the host. The user agent's
+  // shadow trees are not there (user_agent_part.h): what one of them has a slot
+  // for goes up to its host, and what it has none for is in no flat tree.
   Node* FlatTreeParent() const;
   Element* FlatTreeParentElement() const;
   // Whether the insertion or removing steps that run now are those of the

@@ -68,6 +68,7 @@
 
 namespace mitto {
 
+class CalculationValue;
 class CssLengthResolver;
 
 // Whether what a value's percentages are of may be less than zero, as it is for
@@ -87,6 +88,12 @@ Length ConvertToLength(
     const CssPrimitiveValue& value,
     const CssLengthResolver& resolver,
     PercentageBase percentage_base = PercentageBase::kNonNegative);
+
+// `value`, of lengths and percentages, as layout will calculate it. A number or
+// an angle in it counts as that many pixels.
+scoped_refptr<const CalculationValue> ConvertToCalculationValue(
+    const CssMathFunctionValue& value,
+    const CssLengthResolver& resolver);
 
 // `value`, a length that does not wait for layout, in pixels: as a fixed
 // Length, a float or a double, or as an integer, 0 if it is out of T's range.

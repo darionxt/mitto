@@ -49,6 +49,10 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
+// Copyright 2022 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // What the CSSOM changes of a rule. A rule does not change once it is parsed,
 // so each function here gives another rule, which shares with the first one
 // what stays as it was.
@@ -59,6 +63,7 @@
 // Upstream: third_party/blink/renderer/core/css/style_rule.cc
 // Upstream: third_party/blink/renderer/core/css/css_selector.cc
 // Upstream: third_party/blink/renderer/core/css/css_selector_list.cc
+// Upstream: third_party/blink/renderer/core/css/style_scope.cc
 
 #ifndef MITTO_CSS_STYLE_RULE_CHANGES_H_
 #define MITTO_CSS_STYLE_RULE_CHANGES_H_
@@ -68,6 +73,7 @@
 #include <vector>
 
 #include "base/memory/scoped_refptr.h"
+#include "mitto/css/css_property_value_set.h"
 #include "mitto/css/css_selector.h"
 #include "mitto/css/media_query.h"
 #include "mitto/css/style_rule.h"
@@ -81,6 +87,15 @@ const StyleRuleList& ChildRulesOf(const StyleRuleBase& rule);
 // type that holds none.
 scoped_refptr<const StyleRuleBase> WithChildRules(const StyleRuleBase& rule,
                                                   StyleRuleList child_rules);
+
+// What a rule's `style` shows: the declarations in the block of `rule`, which
+// must be of a type that has some, or the descriptors of an @font-face rule.
+const CssPropertyValueSet& DeclarationsOf(const StyleRuleBase& rule);
+
+// `rule` with `declarations` in place of those.
+scoped_refptr<const StyleRuleBase> WithDeclarations(
+    const StyleRuleBase& rule,
+    scoped_refptr<const CssPropertyValueSet> declarations);
 
 // `rule` with other selectors, which the & in the rules nested in it then mean:
 // https://drafts.csswg.org/css-nesting/#nest-selector

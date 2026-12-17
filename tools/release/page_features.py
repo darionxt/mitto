@@ -1,3 +1,11 @@
+# Copyright 2013 The Chromium Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file of Chromium's source tree.
+#
+# Copyright 2026 the V8 project authors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the file v8/LICENSE of Chromium's source tree.
+
 """What a Page of each Persona starts with beside the Engine Release's own: Blink's runtime-enabled features to turn on
 and off, and V8's flags. docs/persona.md, "What a Page of each Persona turns on and off", says what they are for.
 

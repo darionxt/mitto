@@ -1,0 +1,96 @@
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+// Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc.
+// All rights reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
+// The computed style of an element: the rules that match it, in the order of
+// the cascade's origins and trees, then the cascade, and what Chrome changes
+// for the element's kind and its place in the tree.
+//
+// Upstream: third_party/blink/renderer/core/css/resolver/style_resolver.h
+
+#ifndef MITTO_DOM_STYLE_RESOLVER_H_
+#define MITTO_DOM_STYLE_RESOLVER_H_
+
+#include <string_view>
+
+#include "base/memory/scoped_refptr.h"
+#include "base/memory/stack_allocated.h"
+#include "mitto/style/computed_style.h"
+#include "mitto/style/computed_style_constants.h"
+
+namespace mitto {
+
+class Element;
+class StyleEngine;
+struct UserAgentPart;
+
+// The styles that the style of an element or a pseudo-element goes by.
+struct StyleParents {
+  STACK_ALLOCATED();
+
+ public:
+  // Those of the element's parent in the flat tree and of its nearest ancestor
+  // there with a box, or what the document gives the root element. The parent
+  // of a pseudo-element is its element, but a highlight's is the same highlight
+  // of the element's parent.
+  const ComputedStyle& parent;
+  const ComputedStyle& layout_parent;
+  // Null for the root element itself.
+  const ComputedStyle* root = nullptr;
+  // The element's own, for a highlight.
+  const ComputedStyle* originating = nullptr;
+};
+
+// StyleResolver::SetZoomedInitialLineWidths(): the initial widths of borders
+// and outlines where lengths have that zoom.
+void SetZoomedInitialLineWidths(float zoom, ComputedStyleBuilder& builder);
+
+// StyleResolver::ResolveStyle(). `part` says what `element` stands for, and is
+// null where it is itself. `is_in_display_none` is whether the element is in an
+// element with no box for it, and its style is only there to be read.
+scoped_refptr<const ComputedStyle> ResolveStyle(Element& element,
+                                                const UserAgentPart* part,
+                                                const StyleParents& parents,
+                                                bool is_in_display_none,
+                                                StyleEngine& engine);
+
+// The same for a pseudo-element of `element`, which has the style whether or
+// not it is there. `argument` is the name in the parentheses of ::highlight()
+// and of a view transition's pseudo-elements.
+scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
+    Element& element,
+    PseudoId pseudo_id,
+    std::u16string_view argument,
+    const StyleParents& parents,
+    StyleEngine& engine);
+
+// CanHaveGeneratedChildren(): whether that pseudo-element of `element`, whose
+// own style is `style` and which has a box, has a box too if it is there.
+bool TakesBoxOfPseudoElement(const Element& element,
+                             const ComputedStyle& style,
+                             PseudoId pseudo_id);
+
+// Whether a rule gives a declaration to that pseudo-element.
+bool HasRulesForPseudoElement(Element& element,
+                              PseudoId pseudo_id,
+                              std::u16string_view argument,
+                              StyleEngine& engine);
+
+}  // namespace mitto
+
+#endif  // MITTO_DOM_STYLE_RESOLVER_H_

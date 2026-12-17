@@ -16,6 +16,7 @@
 #include "base/strings/strcat.h"
 #include "mitto/css/css_parser.h"
 #include "mitto/css/css_parser_impl.h"
+#include "mitto/css/css_parser_mode.h"
 #include "mitto/css/css_token_stream.h"
 #include "mitto/test/css/css_test_helpers.h"
 #include "mitto/test/unit_test.h"
@@ -63,8 +64,9 @@ class CssSupportsParserTest {
 
 namespace {
 
-Result AtSupports(std::u16string_view string) {
-  CssParserImpl impl(MakeTestParserContext());
+Result AtSupports(std::u16string_view string,
+                  CssParserMode mode = CssParserMode::kHtmlStandardMode) {
+  CssParserImpl impl(MakeTestParserContext(mode));
   CssTokenStream stream(string);
   const Result result =
       CssSupportsParser::ConsumeSupportsCondition(stream, impl);
@@ -343,6 +345,28 @@ TEST(CssSupportsParserTest, AtSupportsCondition) {
   // "and("/"or(" are function tokens, hence not allowed here.
   EXPECT_EQ(Result::kParseFailure, AtSupports(u"(left:0) and(top:0)"));
   EXPECT_EQ(Result::kParseFailure, AtSupports(u"(left:0) or(top:0)"));
+}
+
+// Only a sheet of the user agent may ask for Blink's features.
+TEST(CssSupportsParserTest, BlinkFeature) {
+  const auto in_ua_sheet = [](std::u16string_view condition) {
+    return AtSupports(condition, CssParserMode::kUaSheetMode) ==
+           Result::kSupported;
+  };
+  EXPECT_TRUE(in_ua_sheet(u"blink-feature(OverlayProperty)"));
+  EXPECT_TRUE(in_ua_sheet(u"blink-feature( OverlayProperty )"));
+  EXPECT_FALSE(in_ua_sheet(u"not blink-feature(OverlayProperty)"));
+  EXPECT_FALSE(in_ua_sheet(u"blink-feature(AppearanceBase)"));
+  EXPECT_TRUE(in_ua_sheet(u"not blink-feature(AppearanceBase)"));
+  EXPECT_FALSE(in_ua_sheet(u"blink-feature(NoSuchFeature)"));
+  EXPECT_FALSE(in_ua_sheet(u"blink-feature(overlayproperty)"));
+  EXPECT_FALSE(in_ua_sheet(u"blink-feature(OverlayProperty a)"));
+  EXPECT_FALSE(in_ua_sheet(u"blink-feature()"));
+  EXPECT_FALSE(in_ua_sheet(u"blink-feature(1)"));
+  EXPECT_EQ(AtSupports(u"blink-feature(OverlayProperty)"),
+            Result::kUnsupported);
+  EXPECT_EQ(AtSupports(u"not blink-feature(OverlayProperty)"),
+            Result::kSupported);
 }
 
 TEST(CssSupportsParserTest, WindowCssSupportsCondition) {

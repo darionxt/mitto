@@ -80,4 +80,15 @@ std::optional<CssPageSelector> ParseCssPageSelector(std::u16string_view text) {
   return CssParserImpl::ConsumeOnlyPageSelector(stream);
 }
 
+void ParseCssDeclarationList(MutableCssPropertyValueSet& declarations,
+                             std::u16string_view text,
+                             const CssParserContext& context) {
+  declarations.Clear();
+  CssParserImpl parser(context.WithMode(declarations.mode()));
+  CssTokenStream stream(text);
+  parser.ConsumeDeclarationList(
+      stream, CssDeclarationHolderForMode(declarations.mode()));
+  declarations.AddParsedProperties(parser.TakeFilteredProperties());
+}
+
 }  // namespace mitto

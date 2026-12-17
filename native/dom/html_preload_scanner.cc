@@ -222,8 +222,13 @@ std::optional<HtmlDimension> ParseDimensionValue(std::u16string_view input) {
   }
   HtmlDimension dimension;
   dimension.value = value;
-  dimension.absolute = current >= input.size() ||
-                       (input[current] != '%' && input[current] != '*');
+  if (current < input.size()) {
+    if (input[current] == '%') {
+      dimension.kind = HtmlDimension::Kind::kPercentage;
+    } else if (input[current] == '*') {
+      dimension.kind = HtmlDimension::Kind::kRelative;
+    }
+  }
   return dimension;
 }
 
@@ -816,12 +821,12 @@ class TokenPreloadScanner::StartTagScanner {
       SetPriorityHint(value);
     } else if (name == u"width") {
       const std::optional<HtmlDimension> dimension = ParseDimensionValue(value);
-      if (dimension && dimension->absolute) {
+      if (dimension && dimension->kind == HtmlDimension::Kind::kAbsolute) {
         resource_width_ = static_cast<float>(dimension->value);
       }
     } else if (name == u"height") {
       const std::optional<HtmlDimension> dimension = ParseDimensionValue(value);
-      if (dimension && dimension->absolute) {
+      if (dimension && dimension->kind == HtmlDimension::Kind::kAbsolute) {
         resource_height_ = static_cast<float>(dimension->value);
       }
     } else if (!loading_set_ && name == u"loading") {

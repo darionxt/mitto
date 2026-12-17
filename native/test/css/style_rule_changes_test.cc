@@ -4,6 +4,8 @@
 #include <string_view>
 #include <utility>
 
+#include "base/memory/scoped_refptr.h"
+#include "mitto/css/css_property_value_set.h"
 #include "mitto/css/cssom_parser.h"
 #include "mitto/css/media_query_parser.h"
 #include "mitto/test/css/css_test_helpers.h"
@@ -41,7 +43,10 @@ std::u16string ParentOf(const StyleRuleBase& rule) {
 TEST(StyleRuleChangesTest, ChildRules) {
   for (const char16_t* const text :
        {u"a { float: left; }", u"@media print { }", u"@supports (--a:b) { }",
-        u"@starting-style { }", u"@layer b.c { }"}) {
+        u"@starting-style { }", u"@layer b.c { }",
+        u"@container b (width > 1px), c { }", u"@scope (b) to (c) { }",
+        u"@scope { }",
+        u"@function --b(--c <length>: 1px) returns <length> { }"}) {
     SCOPED_TRACE(std::u16string_view(text));
     const scoped_refptr<const StyleRuleBase> rule = Parse(text);
     ASSERT_TRUE(rule);
@@ -114,6 +119,38 @@ TEST(StyleRuleChangesTest, SelectorsInParentheses) {
                       ->SelectorsText());
 }
 
+// StyleScope::Clone(): only what the scope starts with can mean the style rule
+// around it.
+TEST(StyleRuleChangesTest, SelectorsOfScopes) {
+  const scoped_refptr<const StyleRuleBase> rule = Parse(
+      u"a { @scope (& b) to (& c) { & d { } float: left } "
+      u"@scope (b) { } @scope { @scope (b) { } } "
+      u"@container (width > 1px) { @scope (&) { } } }");
+  const scoped_refptr<const StyleRule> changed = WithSelectorText(rule, u"x");
+  const StyleRuleList& old_children = ChildRulesOf(*rule);
+  const StyleRuleList& children = changed->ChildRules();
+  ASSERT_EQ(4u, children.size());
+  const auto parent_of_start = [](const StyleRuleBase& scope) {
+    return To<StyleRuleScope>(scope)
+        .Start()
+        ->complexes.front()
+        .compounds.front()
+        .simples.front()
+        .selector_list->SelectorsText();
+  };
+  EXPECT_EQ(u"x", parent_of_start(*children[0]));
+  EXPECT_EQ(u"a", parent_of_start(*old_children[0]));
+  const auto& old_scope = To<StyleRuleScope>(*old_children[0]);
+  const auto& scope = To<StyleRuleScope>(*children[0]);
+  EXPECT_EQ(old_scope.Limit(), scope.Limit());
+  EXPECT_TRUE(old_scope.ChildRules() == scope.ChildRules());
+
+  // "& b" for short.
+  EXPECT_EQ(u"x", parent_of_start(*children[1]));
+  EXPECT_TRUE(old_children[2] == children[2]);
+  EXPECT_EQ(u"x", parent_of_start(*ChildRulesOf(*children[3])[0]));
+}
+
 TEST(StyleRuleChangesTest, MediaQueries) {
   const auto print = [] {
     return ParseMediaQuerySet(u"print", MediaQueryFeatures());
@@ -154,6 +191,49 @@ TEST(StyleRuleChangesTest, PageSelector) {
       WithSelector(To<StyleRulePage>(*rule), *ParseCssPageSelector(u"b:left"));
   EXPECT_EQ(u"b", changed->Selector().page_type.value_or(u""));
   EXPECT_EQ(1u, changed->ChildRules().size());
+}
+
+TEST(StyleRuleChangesTest, Declarations) {
+  for (const char16_t* const text :
+       {u"a { float: left; }", u"@page { float: left; }"}) {
+    SCOPED_TRACE(std::u16string_view(text));
+    const scoped_refptr<const StyleRuleBase> rule = Parse(text);
+    ASSERT_TRUE(rule);
+    const scoped_refptr<const StyleRuleBase> changed =
+        WithDeclarations(*rule, ParseTestDeclarations(u"clear: both"));
+    EXPECT_EQ(u"clear: both;", DeclarationsText(DeclarationsOf(*changed)));
+    EXPECT_EQ(u"float: left;", DeclarationsText(DeclarationsOf(*rule)));
+  }
+}
+
+TEST(StyleRuleChangesTest, DeclarationsKeepTheRest) {
+  const scoped_refptr<const StyleRuleBase> style =
+      Parse(u"a, b { float: left; c { } }");
+  EXPECT_EQ(u"a, b { clear: both; & c { } }",
+            StyleRuleText(*WithDeclarations(
+                *style, ParseTestDeclarations(u"clear: both"))));
+
+  const scoped_refptr<const StyleRuleBase> page =
+      Parse(u"@page a { float: left; @top-left { clear: both } }");
+  const scoped_refptr<const StyleRuleBase> changed_page =
+      WithDeclarations(*page, ParseTestDeclarations(u""));
+  EXPECT_EQ(
+      u"a",
+      To<StyleRulePage>(*changed_page).Selector().page_type.value_or(u""));
+  ASSERT_EQ(1u, ChildRulesOf(*changed_page).size());
+  EXPECT_EQ(
+      u"clear: both;",
+      DeclarationsText(DeclarationsOf(*ChildRulesOf(*changed_page).front())));
+
+  const scoped_refptr<const StyleRuleBase> keyframes =
+      Parse(u"@keyframes a { 50% { float: left } }");
+  const scoped_refptr<const StyleRuleBase> changed_keyframe =
+      WithDeclarations(*To<StyleRuleKeyframes>(*keyframes).Keyframes().front(),
+                       ParseTestDeclarations(u"clear: both"));
+  EXPECT_EQ(0.5,
+            To<StyleRuleKeyframe>(*changed_keyframe).Keys().front().fraction);
+  EXPECT_EQ(u"clear: both;",
+            DeclarationsText(DeclarationsOf(*changed_keyframe)));
 }
 
 }  // namespace

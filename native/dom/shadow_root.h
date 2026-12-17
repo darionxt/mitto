@@ -83,6 +83,7 @@ class Element;
 class FirstSlotCache;
 class IdTargetObserver;
 class IdTargetObserverRegistry;
+class ScopedStyleResolver;
 class Selection;
 class SlotNameMap;
 class StyleSheetList;
@@ -193,6 +194,12 @@ class ShadowRoot final : public DocumentFragment {
   Selection* GetSelection();
   // DocumentOrShadowRoot's styleSheets.
   StyleSheetList* StyleSheets();
+  // The rules of the sheets of its tree, as TreeScope has them.
+  ScopedStyleResolver& EnsureScopedStyleResolver();
+  // The same, or null until something has asked for it.
+  ScopedStyleResolver* ExistingScopedStyleResolver() const {
+    return scoped_style_resolver_.Get();
+  }
   // The same, or null until something has asked for it.
   StyleSheetList* ExistingStyleSheets() const { return style_sheets_.Get(); }
   // The registry of its custom elements: the one it was given, its document's
@@ -300,6 +307,7 @@ class ShadowRoot final : public DocumentFragment {
   cppgc::Member<FirstSlotCache> first_slot_cache_;
   cppgc::Member<Selection> selection_;
   cppgc::Member<StyleSheetList> style_sheets_;
+  cppgc::Member<ScopedStyleResolver> scoped_style_resolver_;
   // Those of AddDetachedAttr(), untraced, so held weakly.
   absl::flat_hash_set<Attr*> detached_attrs_;
 };

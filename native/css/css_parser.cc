@@ -76,11 +76,22 @@ MutableCssPropertyValueSet::SetResult ParseCssValue(
           CssPropertyName(resolved_property), std::move(value), important));
     }
   }
+  const CssDeclarationHolder holder =
+      CssDeclarationHolderForMode(declaration.mode());
+  if (holder != CssDeclarationHolder::kStyle &&
+      FastPathTakesKeyword(resolved_property, string, context.features())) {
+    CssTokenStream stream(string);
+    if (scoped_refptr<const CssValue> value =
+            CssPropertyParser::ParseSingleValue(unresolved_property, stream,
+                                                *mode_context)) {
+      return declaration.SetLonghandProperty(CssPropertyValue(
+          CssPropertyName(resolved_property), std::move(value), important));
+    }
+  }
   CssParserImpl parser(mode_context);
   CssTokenStream stream(string);
-  parser.ConsumeDeclarationValue(
-      stream, unresolved_property, /*is_in_declaration_list=*/false,
-      CssDeclarationHolderForMode(declaration.mode()));
+  parser.ConsumeDeclarationValue(stream, unresolved_property,
+                                 /*is_in_declaration_list=*/false, holder);
   return AddParsedProperties(declaration, parser, important);
 }
 
@@ -146,10 +157,8 @@ bool ParseColor(Color& color,
     return true;
   }
 
-  CssParserContext::Options options;
-  options.features = features;
-  const auto context =
-      base::MakeRefCounted<CssParserContext>(std::move(options));
+  const auto context = base::MakeRefCounted<CssParserContext>(
+      CssParserContext::Options(features));
   CssTokenStream stream(string);
   const scoped_refptr<const CssValue> value =
       CssPropertyParser::ParseSingleValue(CssPropertyId::kColor, stream,

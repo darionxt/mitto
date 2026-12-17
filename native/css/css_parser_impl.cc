@@ -1,5 +1,7 @@
 // Copyright 2014 The Chromium Authors
 // Copyright 2016 The Chromium Authors
+// Copyright 2017 The Chromium Authors
+// Copyright 2022 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 
@@ -10,30 +12,41 @@
 #include <algorithm>
 #include <bitset>
 #include <iterator>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <set>
 #include <string>
 #include <utility>
 
+#include "base/auto_reset.h"
 #include "base/check.h"
 #include "base/check_op.h"
+#include "base/notreached.h"
+#include "base/numerics/safe_conversions.h"
 #include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/css/container_query.h"
+#include "mitto/css/container_query_parser.h"
 #include "mitto/css/css_at_rule_descriptor_parser.h"
-#include "mitto/css/css_at_rule_prelude.h"
+#include "mitto/css/css_counter_style_descriptor_parser.h"
+#include "mitto/css/css_font_family_value.h"
+#include "mitto/css/css_font_parsing.h"
 #include "mitto/css/css_identifier_value.h"
 #include "mitto/css/css_parser_local_context.h"
 #include "mitto/css/css_parsing_utils.h"
+#include "mitto/css/css_primitive_value.h"
 #include "mitto/css/css_property.h"
 #include "mitto/css/css_property_id.h"
 #include "mitto/css/css_property_parsing.h"
 #include "mitto/css/css_string_value.h"
 #include "mitto/css/css_supports_parser.h"
 #include "mitto/css/css_syntax_definition.h"
+#include "mitto/css/css_text_parsing.h"
 #include "mitto/css/css_token.h"
 #include "mitto/css/css_unparsed_declaration_value.h"
 #include "mitto/css/css_url_data.h"
 #include "mitto/css/css_value_id.h"
+#include "mitto/css/css_value_list.h"
 #include "mitto/css/css_variable_data.h"
 #include "mitto/css/css_variable_parser.h"
 #include "mitto/css/media_query.h"
@@ -111,20 +124,50 @@ AllowedRules AllowedRulesAfter(AllowedRules allowed_rules,
 }
 
 // The at-rules in a block of declarations.
-AllowedRules AllowedRulesIn(CssDeclarationHolder holder) {
+AllowedRules AllowedRulesIn(CssDeclarationHolder holder,
+                            bool in_nested_style_rule) {
   switch (holder) {
     case CssDeclarationHolder::kStyle:
       return CssParserImpl::kNestedGroupRules;
+    case CssDeclarationHolder::kScope:
+      return in_nested_style_rule ? CssParserImpl::kNestedGroupRules
+                                  : CssParserImpl::kRegularRules;
     case CssDeclarationHolder::kPage:
       return CssParserImpl::kPageMarginRules;
+    case CssDeclarationHolder::kFunction:
+      return CssParserImpl::kConditionalRules;
     default:
       return AllowedRules();
   }
 }
 
-bool HoldsDescriptors(CssDeclarationHolder holder) {
-  return holder == CssDeclarationHolder::kFontFace ||
-         holder == CssDeclarationHolder::kProperty;
+// How `holder` parses its descriptors, or null for one that takes properties.
+using DescriptorParser =
+    scoped_refptr<const CssValue> (*)(CssPropertyId id,
+                                      CssTokenStream& stream,
+                                      const CssParserContext& context);
+DescriptorParser DescriptorParserOf(CssDeclarationHolder holder) {
+  switch (holder) {
+    case CssDeclarationHolder::kFontFace:
+      return ParseFontFaceDescriptor;
+    case CssDeclarationHolder::kProperty:
+      return ParsePropertyDescriptor;
+    case CssDeclarationHolder::kCounterStyle:
+      return ParseCounterStyleDescriptor;
+    case CssDeclarationHolder::kFontPaletteValues:
+      return ParseFontPaletteValuesDescriptor;
+    case CssDeclarationHolder::kViewTransition:
+      return ParseViewTransitionDescriptor;
+    case CssDeclarationHolder::kFunction:
+      return ParseFunctionDescriptor;
+    case CssDeclarationHolder::kStyle:
+    case CssDeclarationHolder::kScope:
+    case CssDeclarationHolder::kKeyframe:
+    case CssDeclarationHolder::kPositionTry:
+    case CssDeclarationHolder::kPage:
+    case CssDeclarationHolder::kPageMargin:
+      return nullptr;
+  }
 }
 
 // The URL that is next, as a string or a url(), or nullopt, which may consume
@@ -323,6 +366,167 @@ bool IsInitialValueOf(const std::u16string& name,
   return value && value->IsComputationallyIndependent();
 }
 
+// The name that is next of a rule whose name is a <dashed-ident>, or nullopt
+// with nothing consumed.
+std::optional<std::u16string> ConsumeDashedName(CssTokenStream& stream) {
+  const CssToken& token = stream.Peek();
+  if (token.type != CssTokenType::kIdent || !token.value.starts_with(u"--")) {
+    return std::nullopt;
+  }
+  return stream.ConsumeIncludingWhitespace().value;
+}
+
+// The name of an @counter-style rule, which is none of the styles that all
+// others can fall back on:
+// https://drafts.csswg.org/css-counter-styles/#typedef-counter-style-name
+std::optional<std::u16string> ConsumeCounterStyleRuleName(
+    CssTokenStream& stream,
+    const CssParserContext& context) {
+  if (context.mode() != CssParserMode::kUaSheetMode) {
+    switch (stream.Peek().Id()) {
+      case CssValueId::kDecimal:
+      case CssValueId::kDisc:
+      case CssValueId::kCircle:
+      case CssValueId::kSquare:
+      case CssValueId::kDisclosureOpen:
+      case CssValueId::kDisclosureClosed:
+        return std::nullopt;
+      default:
+        break;
+    }
+  }
+  const scoped_refptr<const CssCustomIdentValue> name =
+      css_parsing_utils::ConsumeCounterStyleName(stream, context);
+  return name ? std::optional(name->Value()) : std::nullopt;
+}
+
+// The declarations of a block in @font-feature-values, up to the stream's end,
+// or nullopt, as one that is an error makes the block one.
+std::optional<CssFontFeatureAliases> ConsumeFontFeatureAliases(
+    CssTokenStream& stream,
+    CssFontFeatureType type,
+    const CssParserContext& context) {
+  size_t max_indexes = 1;
+  if (type == CssFontFeatureType::kCharacterVariant) {
+    max_indexes = 2;
+  } else if (type == CssFontFeatureType::kStyleset) {
+    max_indexes = std::numeric_limits<size_t>::max();
+  }
+  CssParserLocalContext local_context =
+      CssParserLocalContext::WithoutProperty();
+  CssFontFeatureAliases aliases;
+  stream.ConsumeWhitespace();
+  while (!stream.AtEnd()) {
+    if (stream.Peek().type != CssTokenType::kIdent) {
+      return std::nullopt;
+    }
+    std::u16string name = stream.ConsumeIncludingWhitespace().value;
+    if (stream.Peek().type != CssTokenType::kColon) {
+      return std::nullopt;
+    }
+    stream.ConsumeIncludingWhitespace();
+
+    std::vector<uint32_t> indexes;
+    do {
+      if (indexes.size() == max_indexes) {
+        return std::nullopt;
+      }
+      const scoped_refptr<const CssPrimitiveValue> index =
+          css_parsing_utils::ConsumeInteger(stream, context, local_context,
+                                            CssValueRange::kNonNegativeInteger);
+      const std::optional<double> value =
+          index ? index->GetValueIfKnown() : std::nullopt;
+      if (!value) {
+        return std::nullopt;
+      }
+      indexes.push_back(base::saturated_cast<int>(*value));
+    } while (!stream.AtEnd() && stream.Peek().type != CssTokenType::kSemicolon);
+    aliases.emplace_back(std::move(name), std::move(indexes));
+
+    // As in Blink, one more semicolon may follow, and no third one.
+    for (int i = 0; i < 2 && stream.Peek().type == CssTokenType::kSemicolon;
+         ++i) {
+      stream.ConsumeIncludingWhitespace();
+    }
+  }
+  return aliases;
+}
+
+// https://drafts.csswg.org/css-mixins-1/#typedef-css-type
+std::optional<CssSyntaxDefinition> ConsumeFunctionType(
+    CssTokenStream& stream,
+    const bindings::RuntimeFeatureSet& features) {
+  if (stream.Peek().FunctionId() == CssValueId::kType) {
+    CssTokenStream::RestoringBlockGuard guard(stream);
+    stream.ConsumeWhitespace();
+    std::optional<CssSyntaxDefinition> type =
+        CssSyntaxDefinition::Consume(stream, features);
+    if (type && guard.Release()) {
+      stream.ConsumeWhitespace();
+      return type;
+    }
+  }
+  // One <syntax-component> may stand without type().
+  return CssSyntaxDefinition::ConsumeComponent(stream, features);
+}
+
+// What the parentheses of @function hold, or nullopt for an error.
+std::optional<std::vector<CssFunctionParameter>> ConsumeFunctionParameters(
+    CssTokenStream& stream,
+    const CssParserContext& context) {
+  std::vector<CssFunctionParameter> parameters;
+  stream.ConsumeWhitespace();
+  if (stream.Peek().type == CssTokenType::kRightParenthesis) {
+    return parameters;
+  }
+  do {
+    if (!CssVariableParser::IsValidVariableName(stream.Peek())) {
+      return std::nullopt;
+    }
+    std::u16string name = stream.ConsumeIncludingWhitespace().value;
+    std::optional<CssSyntaxDefinition> type =
+        ConsumeFunctionType(stream, context.features());
+    scoped_refptr<const CssVariableData> default_value;
+    if (stream.Peek().type == CssTokenType::kColon) {
+      stream.ConsumeIncludingWhitespace();
+      // As in Blink, one that does not parse is as if there were none.
+      bool important_ignored = false;
+      default_value = CssVariableParser::ConsumeUnparsedDeclaration(
+          stream, {.comma_ends_declaration = true}, important_ignored, context);
+    }
+    if (type && default_value && !default_value->NeedsVariableResolution()) {
+      CssParserLocalContext local_context =
+          CssParserLocalContext::WithoutProperty();
+      if (!type->Parse(default_value->OriginalText(), context, local_context)) {
+        return std::nullopt;
+      }
+    }
+    parameters.emplace_back(
+        std::move(name),
+        type ? *std::move(type) : CssSyntaxDefinition::CreateUniversal(),
+        std::move(default_value));
+  } while (ConsumeCommaIncludingWhitespace(stream));
+  if (stream.Peek().type != CssTokenType::kRightParenthesis) {
+    return std::nullopt;
+  }
+  return parameters;
+}
+
+// `:where(:scope)`, what the declarations right in @scope are for:
+// https://drafts.csswg.org/css-cascade-6/#scoped-declarations
+scoped_refptr<const CssSelectorList> WhereScopeSelector() {
+  CssSimpleSelector scope(CssSimpleSelector::Match::kPseudoClass);
+  scope.pseudo_type = CssPseudoType::kScope;
+  scope.name = u"scope";
+  CssSimpleSelector where(CssSimpleSelector::Match::kPseudoClass);
+  where.pseudo_type = CssPseudoType::kWhere;
+  where.name = u"where";
+  where.selector_list = base::MakeRefCounted<CssSelectorList>(
+      std::vector<CssComplexSelector>{CssComplexSelector(std::move(scope))});
+  return base::MakeRefCounted<CssSelectorList>(
+      std::vector<CssComplexSelector>{CssComplexSelector(std::move(where))});
+}
+
 // Moves the important declarations to the end, and leaves the last declaration
 // of each property.
 std::vector<CssPropertyValue> FilterProperties(
@@ -374,6 +578,7 @@ const CssSelectorParserContext& CssParserImpl::SelectorContext() {
 bool CssParserImpl::ConsumeRuleList(
     CssTokenStream& stream,
     AllowedRules allowed_rules,
+    const Nesting& nesting,
     base::FunctionRef<void(scoped_refptr<const StyleRuleBase>)> callback) {
   const bool at_top_level = allowed_rules.Has(CssAtRuleId::kImport);
   bool seen_import_or_namespace_rule = false;
@@ -387,7 +592,7 @@ bool CssParserImpl::ConsumeRuleList(
       case CssTokenType::kAtKeyword: {
         const CssAtRuleId id = CssAtRuleIdFromName(
             stream.ConsumeIncludingWhitespace().value, context_->features());
-        rule = ConsumeAtRule(stream, id, allowed_rules, Nesting());
+        rule = ConsumeAtRule(stream, id, allowed_rules, nesting);
         break;
       }
       case CssTokenType::kCdo:
@@ -398,7 +603,7 @@ bool CssParserImpl::ConsumeRuleList(
         }
         [[fallthrough]];
       default:
-        rule = ConsumeQualifiedRule(stream, allowed_rules);
+        rule = ConsumeQualifiedRule(stream, allowed_rules, nesting);
         break;
     }
     if (!first_rule_parsed) {
@@ -538,7 +743,8 @@ void CssParserImpl::ConsumeBlockContents(CssTokenStream& stream,
       }
       default: {
         // No selector starts with a function.
-        if (nesting.type != CssNestingType::kNone &&
+        if ((nesting.type == CssNestingType::kNesting ||
+             nesting.type == CssNestingType::kScope) &&
             stream.Peek().type != CssTokenType::kFunction) {
           bool invalid_rule_error = false;
           if (scoped_refptr<const StyleRuleBase> rule =
@@ -568,11 +774,15 @@ void CssParserImpl::ConsumeBlockContents(CssTokenStream& stream,
 StyleRuleList CssParserImpl::ConsumeGroupRuleContents(CssTokenStream& stream,
                                                       const Nesting& nesting) {
   StyleRuleList rules;
-  if (nesting.type == CssNestingType::kNesting) {
-    ConsumeBlockContents(stream, CssDeclarationHolder::kStyle, nesting,
-                         /*wraps_leading_declarations=*/true, &rules);
+  if (nesting.type == CssNestingType::kNesting ||
+      nesting.type == CssNestingType::kFunction) {
+    ConsumeBlockContents(stream,
+                         nesting.type == CssNestingType::kFunction
+                             ? CssDeclarationHolder::kFunction
+                             : CssDeclarationHolder::kStyle,
+                         nesting, /*wraps_leading_declarations=*/true, &rules);
   } else {
-    ConsumeRuleList(stream, kRegularRules,
+    ConsumeRuleList(stream, kRegularRules, nesting,
                     [&rules](scoped_refptr<const StyleRuleBase> rule) {
                       rules.push_back(std::move(rule));
                     });
@@ -586,14 +796,28 @@ void CssParserImpl::EmitNestedDeclarations(size_t start,
   if (start >= parsed_properties_.size()) {
     return;
   }
-  CHECK(nesting.parent);
   std::vector<CssPropertyValue> before = std::exchange(parsed_properties_, {});
   parsed_properties_.assign(std::make_move_iterator(before.begin() + start),
                             std::make_move_iterator(before.end()));
   before.erase(before.begin() + start, before.end());
-  child_rules.push_back(base::MakeRefCounted<StyleRuleNestedDeclarations>(
-      nesting.type,
-      base::MakeRefCounted<StyleRule>(nesting.parent, TakePropertyValueSet())));
+  switch (nesting.type) {
+    case CssNestingType::kNesting:
+    case CssNestingType::kScope:
+      child_rules.push_back(base::MakeRefCounted<StyleRuleNestedDeclarations>(
+          nesting.type,
+          base::MakeRefCounted<StyleRule>(
+              nesting.type == CssNestingType::kNesting ? nesting.parent
+                                                       : WhereScopeSelector(),
+              TakePropertyValueSet())));
+      break;
+    case CssNestingType::kFunction:
+      child_rules.push_back(base::MakeRefCounted<StyleRuleFunctionDeclarations>(
+          TakePropertyValueSet(CssParserMode::kCssFunctionDescriptorsMode)));
+      break;
+    case CssNestingType::kNone:
+    case CssNestingType::kMixin:
+      NOTREACHED();
+  }
   parsed_properties_ = std::move(before);
 }
 
@@ -605,8 +829,12 @@ scoped_refptr<const StyleRuleBase> CssParserImpl::ConsumeNestedRule(
     bool& invalid_rule_error) {
   std::vector<CssPropertyValue> outer_properties =
       std::exchange(parsed_properties_, {});
+  const base::AutoReset<bool> reset_in_nested_style_rule(
+      &in_nested_style_rule_,
+      in_nested_style_rule_ || holder == CssDeclarationHolder::kStyle);
   scoped_refptr<const StyleRuleBase> rule =
-      id ? ConsumeAtRule(stream, *id, AllowedRulesIn(holder), nesting)
+      id ? ConsumeAtRule(stream, *id,
+                         AllowedRulesIn(holder, in_nested_style_rule_), nesting)
          : ConsumeStyleRule(stream, nesting, /*nested=*/true,
                             invalid_rule_error);
   parsed_properties_ = std::move(outer_properties);
@@ -615,14 +843,21 @@ scoped_refptr<const StyleRuleBase> CssParserImpl::ConsumeNestedRule(
 
 scoped_refptr<const StyleRuleBase> CssParserImpl::ConsumeQualifiedRule(
     CssTokenStream& stream,
-    AllowedRules allowed_rules) {
+    AllowedRules allowed_rules,
+    const Nesting& nesting) {
   if (allowed_rules.Has(CssQualifiedRuleType::kStyle)) {
     bool invalid_rule_error_ignored = false;
-    return ConsumeStyleRule(stream, Nesting(), /*nested=*/false,
+    return ConsumeStyleRule(stream, nesting, /*nested=*/false,
                             invalid_rule_error_ignored);
   }
-  CHECK(allowed_rules.Has(CssQualifiedRuleType::kKeyframe));
-  return ConsumeKeyframeRule(stream);
+  if (allowed_rules.Has(CssQualifiedRuleType::kKeyframe)) {
+    return ConsumeKeyframeRule(stream);
+  }
+  stream.SkipUntilPeekedTypeIs<CssTokenType::kLeftBrace>();
+  if (!stream.AtEnd()) {
+    const CssTokenStream::BlockGuard guard(stream);
+  }
+  return nullptr;
 }
 
 scoped_refptr<const StyleRuleBase> CssParserImpl::ConsumeStyleRule(
@@ -738,14 +973,34 @@ scoped_refptr<const StyleRuleBase> CssParserImpl::ConsumeAtRule(
     case CssAtRuleId::kRightBottom:
       return ConsumePageMarginRule(stream, id);
     case CssAtRuleId::kContainer:
-    case CssAtRuleId::kCounterStyle:
-    case CssAtRuleId::kFontFeatureValues:
-    case CssAtRuleId::kFontPaletteValues:
-    case CssAtRuleId::kFunction:
-    case CssAtRuleId::kPositionTry:
+      return ConsumeContainerRule(stream, nesting);
     case CssAtRuleId::kScope:
+      return ConsumeScopeRule(stream, nesting);
+    case CssAtRuleId::kFunction:
+      return ConsumeFunctionRule(stream);
+    case CssAtRuleId::kCounterStyle:
+      return ConsumeCounterStyleRule(stream);
+    case CssAtRuleId::kFontFeatureValues:
+      return ConsumeFontFeatureValuesRule(stream);
+    case CssAtRuleId::kStylistic:
+      return ConsumeFontFeatureRule(stream, CssFontFeatureType::kStylistic);
+    case CssAtRuleId::kStyleset:
+      return ConsumeFontFeatureRule(stream, CssFontFeatureType::kStyleset);
+    case CssAtRuleId::kCharacterVariant:
+      return ConsumeFontFeatureRule(stream,
+                                    CssFontFeatureType::kCharacterVariant);
+    case CssAtRuleId::kSwash:
+      return ConsumeFontFeatureRule(stream, CssFontFeatureType::kSwash);
+    case CssAtRuleId::kOrnaments:
+      return ConsumeFontFeatureRule(stream, CssFontFeatureType::kOrnaments);
+    case CssAtRuleId::kAnnotation:
+      return ConsumeFontFeatureRule(stream, CssFontFeatureType::kAnnotation);
+    case CssAtRuleId::kFontPaletteValues:
+      return ConsumeFontPaletteValuesRule(stream);
+    case CssAtRuleId::kPositionTry:
+      return ConsumePositionTryRule(stream);
     case CssAtRuleId::kViewTransition:
-      return ConsumeUnparsedRule(stream, id, nesting);
+      return ConsumeViewTransitionRule(stream);
     default:
       // @charset, which is never a rule here as the decoder of the sheet takes
       // it, and the at-rules that Chrome's stable features leave out.
@@ -955,7 +1210,7 @@ scoped_refptr<const StyleRuleBase> CssParserImpl::ConsumeKeyframesRule(
   }
   const CssTokenStream::BlockGuard guard(stream);
   std::vector<scoped_refptr<const StyleRuleKeyframe>> keyframes;
-  ConsumeRuleList(stream, kKeyframeRules,
+  ConsumeRuleList(stream, kKeyframeRules, Nesting(),
                   [&keyframes](scoped_refptr<const StyleRuleBase> rule) {
                     keyframes.push_back(base::WrapRefCounted(
                         DynamicTo<StyleRuleKeyframe>(rule)));
@@ -1028,12 +1283,12 @@ scoped_refptr<const StyleRuleBase> CssParserImpl::ConsumePropertyRule(
       To<CssIdentifierValue>(*inherits).value_id() == CssValueId::kTrue);
 }
 
-scoped_refptr<const StyleRuleBase> CssParserImpl::ConsumeUnparsedRule(
+scoped_refptr<const StyleRuleBase> CssParserImpl::ConsumeContainerRule(
     CssTokenStream& stream,
-    CssAtRuleId id,
     const Nesting& nesting) {
-  if (!ConsumeUnparsedAtRulePrelude(id, stream, *context_, SelectorContext(),
-                                    nesting.type, nesting.parent)) {
+  scoped_refptr<const ContainerQuerySet> queries =
+      ConsumeContainerQuerySet(stream, *context_);
+  if (!queries) {
     ConsumeErroneousAtRule(stream);
     return nullptr;
   }
@@ -1041,7 +1296,195 @@ scoped_refptr<const StyleRuleBase> CssParserImpl::ConsumeUnparsedRule(
     return nullptr;
   }
   const CssTokenStream::BlockGuard guard(stream);
-  return base::MakeRefCounted<StyleRuleUnparsed>(id);
+  return base::MakeRefCounted<StyleRuleContainer>(
+      std::move(queries), ConsumeGroupRuleContents(stream, nesting));
+}
+
+scoped_refptr<const CssSelectorList> CssParserImpl::ConsumeScopeBoundary(
+    CssTokenStream& stream,
+    const Nesting& nesting) {
+  if (stream.Peek().type != CssTokenType::kLeftParenthesis) {
+    return nullptr;
+  }
+  CssTokenStream::RestoringBlockGuard guard(stream);
+  stream.ConsumeWhitespace();
+  scoped_refptr<const CssSelectorList> selectors = ConsumeCssScopeBoundary(
+      stream, SelectorContext(), nesting.type, nesting.parent);
+  if (!selectors || !guard.Release()) {
+    return nullptr;
+  }
+  stream.ConsumeWhitespace();
+  return selectors;
+}
+
+scoped_refptr<const StyleRuleBase> CssParserImpl::ConsumeScopeRule(
+    CssTokenStream& stream,
+    const Nesting& nesting) {
+  scoped_refptr<const CssSelectorList> start =
+      ConsumeScopeBoundary(stream, nesting);
+  scoped_refptr<const CssSelectorList> limit;
+  // In the limit and in the block & stands for the root, as :where(:scope).
+  const Nesting in_scope = {CssNestingType::kScope, /*parent=*/nullptr};
+  if (AtIdent(stream.Peek(), "to")) {
+    const CssTokenStream::State state = stream.Save();
+    stream.ConsumeIncludingWhitespace();
+    limit = ConsumeScopeBoundary(stream, in_scope);
+    if (!limit) {
+      stream.Restore(state);
+    }
+  }
+  if (!ConsumeEndOfPreludeWithBlock(stream)) {
+    return nullptr;
+  }
+  const CssTokenStream::BlockGuard guard(stream);
+  StyleRuleList child_rules;
+  ConsumeBlockContents(stream, CssDeclarationHolder::kScope, in_scope,
+                       /*wraps_leading_declarations=*/true, &child_rules);
+  return base::MakeRefCounted<StyleRuleScope>(
+      std::move(start), std::move(limit), std::move(child_rules));
+}
+
+scoped_refptr<const StyleRuleBase> CssParserImpl::ConsumeFunctionRule(
+    CssTokenStream& stream) {
+  if (stream.Peek().type != CssTokenType::kFunction) {
+    ConsumeErroneousAtRule(stream);
+    return nullptr;
+  }
+  std::u16string name = stream.Peek().value;
+  std::optional<std::vector<CssFunctionParameter>> parameters;
+  {
+    const CssTokenStream::BlockGuard guard(stream);
+    parameters = ConsumeFunctionParameters(stream, *context_);
+  }
+  stream.ConsumeWhitespace();
+  std::optional<CssSyntaxDefinition> return_type =
+      CssSyntaxDefinition::CreateUniversal();
+  if (parameters && ConsumeIfIdent(stream, "returns")) {
+    return_type = ConsumeFunctionType(stream, context_->features());
+  }
+  if (!parameters || !return_type) {
+    ConsumeErroneousAtRule(stream);
+    return nullptr;
+  }
+  if (!ConsumeEndOfPreludeWithBlock(stream)) {
+    return nullptr;
+  }
+  const CssTokenStream::BlockGuard guard(stream);
+  StyleRuleList child_rules;
+  ConsumeBlockContents(stream, CssDeclarationHolder::kFunction,
+                       {CssNestingType::kFunction, /*parent=*/nullptr},
+                       /*wraps_leading_declarations=*/true, &child_rules);
+  return base::MakeRefCounted<StyleRuleFunction>(
+      std::move(name), *std::move(parameters), *std::move(return_type),
+      std::move(child_rules));
+}
+
+scoped_refptr<const StyleRuleBase> CssParserImpl::ConsumeCounterStyleRule(
+    CssTokenStream& stream) {
+  std::optional<std::u16string> name =
+      ConsumeCounterStyleRuleName(stream, *context_);
+  if (!name) {
+    ConsumeErroneousAtRule(stream);
+    return nullptr;
+  }
+  if (!ConsumeEndOfPreludeWithBlock(stream)) {
+    return nullptr;
+  }
+  const CssTokenStream::BlockGuard guard(stream);
+  ConsumeDeclarationList(stream, CssDeclarationHolder::kCounterStyle);
+  return base::MakeRefCounted<StyleRuleCounterStyle>(
+      *std::move(name),
+      TakePropertyValueSet(CssParserMode::kCssCounterStyleRuleMode));
+}
+
+scoped_refptr<const StyleRuleBase> CssParserImpl::ConsumeFontFeatureValuesRule(
+    CssTokenStream& stream) {
+  const scoped_refptr<const CssValueList> family_list =
+      css_parsing_utils::ConsumeNonGenericFamilyNames(stream, *context_);
+  if (!family_list) {
+    ConsumeErroneousAtRule(stream);
+    return nullptr;
+  }
+  if (!ConsumeEndOfPreludeWithBlock(stream)) {
+    return nullptr;
+  }
+  std::vector<std::u16string> families;
+  for (const scoped_refptr<const CssValue>& family : family_list->values()) {
+    families.push_back(To<CssFontFamilyValue>(*family).Value());
+  }
+  const CssTokenStream::BlockGuard guard(stream);
+  std::vector<scoped_refptr<const StyleRuleFontFeature>> features;
+  ConsumeRuleList(stream, kFontFeatureRules, Nesting(),
+                  [&features](scoped_refptr<const StyleRuleBase> rule) {
+                    features.push_back(base::WrapRefCounted(
+                        DynamicTo<StyleRuleFontFeature>(rule)));
+                  });
+  return base::MakeRefCounted<StyleRuleFontFeatureValues>(std::move(families),
+                                                          features);
+}
+
+scoped_refptr<const StyleRuleBase> CssParserImpl::ConsumeFontFeatureRule(
+    CssTokenStream& stream,
+    CssFontFeatureType type) {
+  stream.ConsumeWhitespace();
+  if (stream.Peek().type != CssTokenType::kLeftBrace) {
+    return nullptr;
+  }
+  const CssTokenStream::BlockGuard guard(stream);
+  std::optional<CssFontFeatureAliases> aliases =
+      ConsumeFontFeatureAliases(stream, type, *context_);
+  return aliases ? base::MakeRefCounted<StyleRuleFontFeature>(
+                       type, *std::move(aliases))
+                 : nullptr;
+}
+
+scoped_refptr<const StyleRuleBase> CssParserImpl::ConsumeFontPaletteValuesRule(
+    CssTokenStream& stream) {
+  std::optional<std::u16string> name = ConsumeDashedName(stream);
+  if (!name) {
+    ConsumeErroneousAtRule(stream);
+    return nullptr;
+  }
+  if (!ConsumeEndOfPreludeWithBlock(stream)) {
+    return nullptr;
+  }
+  const CssTokenStream::BlockGuard guard(stream);
+  ConsumeDeclarationList(stream, CssDeclarationHolder::kFontPaletteValues);
+  return base::MakeRefCounted<StyleRuleFontPaletteValues>(
+      *std::move(name),
+      TakePropertyValueSet(CssParserMode::kCssFontPaletteValuesRuleMode));
+}
+
+scoped_refptr<const StyleRuleBase> CssParserImpl::ConsumePositionTryRule(
+    CssTokenStream& stream) {
+  std::optional<std::u16string> name = ConsumeDashedName(stream);
+  if (!name && context_->mode() == CssParserMode::kUaSheetMode &&
+      stream.Peek().type == CssTokenType::kIdent &&
+      stream.Peek().value.starts_with(u"-internal-")) {
+    name = stream.ConsumeIncludingWhitespace().value;
+  }
+  if (!name) {
+    ConsumeErroneousAtRule(stream);
+    return nullptr;
+  }
+  if (!ConsumeEndOfPreludeWithBlock(stream)) {
+    return nullptr;
+  }
+  const CssTokenStream::BlockGuard guard(stream);
+  ConsumeDeclarationList(stream, CssDeclarationHolder::kPositionTry);
+  return base::MakeRefCounted<StyleRulePositionTry>(
+      *std::move(name),
+      TakePropertyValueSet(CssParserMode::kCssPositionTryRuleMode));
+}
+
+scoped_refptr<const StyleRuleBase> CssParserImpl::ConsumeViewTransitionRule(
+    CssTokenStream& stream) {
+  if (!ConsumeEndOfPreludeWithBlock(stream)) {
+    return nullptr;
+  }
+  const CssTokenStream::BlockGuard guard(stream);
+  ConsumeDeclarationList(stream, CssDeclarationHolder::kViewTransition);
+  return base::MakeRefCounted<StyleRuleViewTransition>(TakePropertyValueSet());
 }
 
 bool CssParserImpl::ConsumeDeclaration(CssTokenStream& stream,
@@ -1054,17 +1497,17 @@ bool CssParserImpl::ConsumeDeclaration(CssTokenStream& stream,
   stream.Consume();  // The colon.
   stream.EnsureLookAhead();
 
-  if (HoldsDescriptors(holder)) {
+  if (const DescriptorParser parse_descriptor = DescriptorParserOf(holder)) {
     const CssPropertyId descriptor = CssDescriptorIdFromName(name.value);
     stream.ConsumeWhitespace();
     scoped_refptr<const CssValue> value =
-        holder == CssDeclarationHolder::kFontFace
-            ? ParseFontFaceDescriptor(descriptor, stream, *context_)
-            : ParsePropertyDescriptor(descriptor, stream, *context_);
+        parse_descriptor(descriptor, stream, *context_);
     if (!value) {
       return false;
     }
-    parsed_properties_.emplace_back(CssPropertyName(descriptor),
+    parsed_properties_.emplace_back(descriptor == CssPropertyId::kVariable
+                                        ? CssPropertyName(name.value)
+                                        : CssPropertyName(descriptor),
                                     std::move(value), /*important=*/false);
     return true;
   }
@@ -1075,6 +1518,7 @@ bool CssParserImpl::ConsumeDeclaration(CssTokenStream& stream,
   stream.ConsumeWhitespace();
   if (unresolved_property == CssPropertyId::kVariable) {
     if (holder != CssDeclarationHolder::kStyle &&
+        holder != CssDeclarationHolder::kScope &&
         holder != CssDeclarationHolder::kKeyframe) {
       return false;
     }
@@ -1178,12 +1622,20 @@ scoped_refptr<const CssPropertyValueSet> CssParserImpl::TakePropertyValueSet(
   return base::MakeRefCounted<CssPropertyValueSet>(std::move(properties), mode);
 }
 
+std::vector<CssPropertyValue> CssParserImpl::TakeFilteredProperties() {
+  return FilterProperties(std::exchange(parsed_properties_, {}));
+}
+
 CssDeclarationHolder CssDeclarationHolderForMode(CssParserMode mode) {
   switch (mode) {
     case CssParserMode::kCssKeyframeRuleMode:
       return CssDeclarationHolder::kKeyframe;
     case CssParserMode::kCssPositionTryRuleMode:
       return CssDeclarationHolder::kPositionTry;
+    case CssParserMode::kCssFontFaceRuleMode:
+      return CssDeclarationHolder::kFontFace;
+    case CssParserMode::kCssPropertyRuleMode:
+      return CssDeclarationHolder::kProperty;
     default:
       return CssDeclarationHolder::kStyle;
   }
