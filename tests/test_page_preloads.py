@@ -269,16 +269,18 @@ def test_the_scanners_unused_preloads_go_once_parsing_ends(session: mitto.Sessio
     assert paths[-1] == "/after-load.js"
 
 
-def _shadowed_link_preload_page(server: RecordingServer) -> tuple[str, threading.Event]:
+def _shadowed_link_preload_page(server: RecordingServer) -> tuple[str, threading.Event, threading.Event]:
     """Route a page whose script makes a link preload of a script and then a sheet of the same URL, and writes a script
     and an image of that URL, which the scanner of what is written asks for before the written script writes a
     textarea that makes the image text. A task after DOMContentLoaded inserts two scripts of the URL, which run in
-    order, while a held image holds the load event back. Return its URL and what holds the image."""
+    order, while a held image holds the load event back. Return its URL, what holds the written script and what holds the
+    image."""
     no_store = [("Cache-Control", "no-store")]
-    hold_image = threading.Event()
+    hold_script, hold_image = threading.Event(), threading.Event()
     server.image("/late.png", png(2, 2))
     server.routes["/late.png"].hold = hold_image
     server.route("/writes.js", b"document.write('<textarea>');", _JS)
+    server.routes["/writes.js"].hold = hold_script
     server.route("/shared.js", b"", _JS, no_store)
     # Each answer says which it is when it runs as a script.
     server.routes["/shared.js"].bodies = [f"seen.push('answer {number}');".encode() for number in range(1, 5)]
@@ -293,21 +295,36 @@ def _shadowed_link_preload_page(server: RecordingServer) -> tuple[str, threading
         "document.write('<script src=writes.js><\\/script><img src=shared.js>');"
         "</script>",
     )
-    return url, hold_image
+    return url, hold_script, hold_image
+
+
+def _destinations(server: RecordingServer, path: str) -> list[str]:
+    """Return the Sec-Fetch-Dest of each request for `path`, in the order the requests came."""
+    return [
+        next(value for name, value in headers if name.lower() == "sec-fetch-dest")
+        for headers in server.headers_of(path)
+    ]
 
 
 def test_a_link_preload_that_the_scanners_preload_shadowed_is_taken_once(
     session: mitto.Session, server: RecordingServer
 ) -> None:
-    url, hold_image = _shadowed_link_preload_page(server)
+    url, hold_script, hold_image = _shadowed_link_preload_page(server)
 
     refetched: list[bool] = []
 
     def answer() -> None:
-        # Once the scanner of what is written has asked, the image goes when the second script has asked, or the time
-        # is up.
-        _asked(server, "/shared.js", 3, TIMEOUT_SECONDS)
-        refetched.append(_asked(server, "/shared.js", 4, _REFETCH_SECONDS))
+        # Parsing waits for the written script until the link preload's request has come, so that the second script's
+        # comes after it, however busy the machine is. Once the scanner of what is written has asked, the image goes
+        # when the second script has asked, or the time is up.
+        with server.requested:
+            preloaded = server.requested.wait_for(
+                lambda: "script" in _destinations(server, "/shared.js"), TIMEOUT_SECONDS
+            )
+        hold_script.set()
+        if preloaded:
+            _asked(server, "/shared.js", 3, TIMEOUT_SECONDS)
+            refetched.append(_asked(server, "/shared.js", 4, _REFETCH_SECONDS))
         hold_image.set()
 
     answerer = threading.Thread(target=answer)
@@ -320,6 +337,7 @@ def test_a_link_preload_that_the_scanners_preload_shadowed_is_taken_once(
                 timeout=TIMEOUT_SECONDS,
             )
     finally:
+        hold_script.set()
         hold_image.set()
         answerer.join()
 
@@ -328,10 +346,7 @@ def test_a_link_preload_that_the_scanners_preload_shadowed_is_taken_once(
     # preload, as MatchPreload() hands it over, and the second, which finds nothing in the memory cache, asks again,
     # before the load event.
     assert refetched == [True]
-    destinations = [
-        next(value for name, value in headers if name.lower() == "sec-fetch-dest")
-        for headers in server.headers_of("/shared.js")
-    ]
+    destinations = _destinations(server, "/shared.js")
     assert sorted(destinations) == ["image", "script", "script", "style"]
     # Each answer is numbered as its request came, and the scanner's image may come after the second script's, as the
     # load scheduler holds an image back while it may: the first script runs the answer of the first request of a
