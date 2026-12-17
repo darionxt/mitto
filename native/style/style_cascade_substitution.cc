@@ -2,9 +2,37 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
+// CSS Media Query Evaluator
+//
+// Copyright (C) 2006 Kimmo Kinnunen <kimmo.t.kinnunen@nokia.com>.
+// Copyright (C) 2013 Apple Inc. All rights reserved.
+// Copyright (C) 2013 Intel Corporation. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+// 1. Redistributions of source code must retain the above copyright
+//    notice, this list of conditions and the following disclaimer.
+// 2. Redistributions in binary form must reproduce the above copyright
+//    notice, this list of conditions and the following disclaimer in the
+//    documentation and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS'' AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+// PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL APPLE COMPUTER, INC. OR
+// CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+// EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+// PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+// PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
+// OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
 // What the references in a value come to: var(), env(), attr(), if() and the
 // functions of @function.
 //
+// Upstream: third_party/blink/renderer/core/css/media_query_evaluator.cc
 // Upstream: third_party/blink/renderer/core/css/resolver/style_cascade.cc
 
 #include <functional>
@@ -19,6 +47,7 @@
 #include "base/check.h"
 #include "base/memory/ref_counted.h"
 #include "base/memory/stack_allocated.h"
+#include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/css/css_attr_type.h"
 #include "mitto/css/css_if_parser.h"
 #include "mitto/css/css_parser_local_context.h"
@@ -342,9 +371,31 @@ bool StyleCascade::ResolveAttrInto(CssTokenStream& stream,
                                    const Scope& scope,
                                    CascadeResolver& resolver,
                                    CssTokenSequence& out) {
-  const std::u16string name = ConsumeVariableName(stream);
-  const std::optional<CssAttrType> given_type =
-      CssAttrType::Consume(stream, state_.features());
+  std::u16string name;
+  std::optional<CssAttrType> given_type;
+  if (state_.features().IsEnabled(
+          bindings::RuntimeFeature::kCSSArgumentGrammar)) {
+    // The argument is checked only once its own references are put in.
+    CssTokenSequence argument;
+    if (!ResolveTokensInto(stream, scope, resolver, CssTokenType::kComma,
+                           argument)) {
+      return false;
+    }
+    const std::u16string text = argument.Text();
+    CssTokenStream argument_stream(text);
+    argument_stream.ConsumeWhitespace();
+    if (argument_stream.Peek().type != CssTokenType::kIdent) {
+      return false;
+    }
+    name = ConsumeVariableName(argument_stream);
+    given_type = CssAttrType::Consume(argument_stream, state_.features());
+    if (!argument_stream.AtEnd()) {
+      return false;
+    }
+  } else {
+    name = ConsumeVariableName(stream);
+    given_type = CssAttrType::Consume(stream, state_.features());
+  }
   const CssAttrType type = given_type.value_or(CssAttrType());
 
   const CascadeResolver::Node node = CascadeResolver::Node::Attribute(name);
@@ -556,23 +607,28 @@ KleeneValue StyleCascade::EvaluateStyleFeature(const MediaQueryExp& feature,
     if (!reference) {
       return KleeneValue::kFalse;
     }
-    const auto matches = [&](const MediaQueryExpComparison& comparison,
-                             bool is_reversed) {
+    // Blink looks at the right one even if the left one does not match, which
+    // counts its random() values too, but not if the left one is no number.
+    KleeneValue result = KleeneValue::kTrue;
+    for (const bool is_left : {true, false}) {
+      const MediaQueryExpComparison& comparison =
+          is_left ? bounds.left : bounds.right;
       if (!comparison.IsValid()) {
-        return true;
+        continue;
       }
       const Value bound = ResolveAsNumber(
           To<CssUnparsedDeclarationValue>(comparison.value.GetCssValue()),
           scope, resolver, local_context, is_attr_tainted);
-      return bound && MediaQueryEvaluator::EvalStyleRange(
-                          *reference, *bound, comparison.op, is_reversed) ==
-                          KleeneValue::kTrue;
-    };
-    // Blink looks at the right one even if the left one does not match, which
-    // counts its random() values too.
-    const bool left = matches(bounds.left, /*is_reversed=*/true);
-    const bool right = matches(bounds.right, /*is_reversed=*/false);
-    return ToKleeneValue(left && right);
+      if (!bound) {
+        return KleeneValue::kFalse;
+      }
+      if (MediaQueryEvaluator::EvalStyleRange(*reference, *bound, comparison.op,
+                                              /*is_reversed=*/is_left) !=
+          KleeneValue::kTrue) {
+        result = KleeneValue::kFalse;
+      }
+    }
+    return result;
   }
 
   const std::u16string& name = feature.feature;
@@ -589,7 +645,10 @@ KleeneValue StyleCascade::EvaluateStyleFeature(const MediaQueryExp& feature,
   const CssValue& query = bounds.right.value.GetCssValue();
   scoped_refptr<const CssVariableData> queried;
   if (const auto* const keyword = DynamicTo<CssWideKeywordValue>(&query)) {
-    if (IsCascadeDependentKeyword(*keyword)) {
+    // Not IsCascadeDependentKeyword(): in Blink, revert-rule asks for a
+    // property without a value here.
+    if (keyword->value_id() == CssValueId::kRevert ||
+        keyword->value_id() == CssValueId::kRevertLayer) {
       return KleeneValue::kFalse;
     }
     queried = KeywordVariableData(name, *keyword, scope.context, scope.function,

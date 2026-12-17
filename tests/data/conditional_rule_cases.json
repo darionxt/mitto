@@ -59,6 +59,9 @@
   "the function that counts": {"p": "", "i": "two last"},
   "functions of trees": [{"p": "shadow document outer", "i": "document"}, "", "shadow inner", "shadow"],
   "attributes": [{"p": "2em", "i": "\"1 2\" \"i\"", "l": "-"}, "\"3\"", {"p": "none", "i": "'' \"i\"", "l": "-"}],
-  "if()": {"p1": "none", "p2": "one", "p3": "other", "i": "none", "b": "one", "c": ""}
+  "if()": {"p1": "none", "p2": "one", "p3": "other", "i": "none", "b": "one", "c": ""},
+  "if() with a bound that is no number": {"p": "no", "i": "", "b": ""},
+  "if() with a CSS-wide keyword": {"p": "yes", "i": "no", "b": "yes", "u": "no"},
+  "a function in a query of a container in a shadow tree": {"p1": "-", "i1": "-", "p5": "more", "i5": "-", "p9": "more", "i9": "same"}
  }
 }

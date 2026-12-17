@@ -16909,6 +16909,7 @@ Files:
   native/css/media_query_parser.cc
   native/css/media_query_parser.h
   native/dom/container_query_evaluator.cc
+  native/style/style_cascade_substitution.cc
 
 CSS Media Query
 Copyright (C) 2005, 2006 Kimmo Kinnunen <kimmo.t.kinnunen@nokia.com>.

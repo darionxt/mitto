@@ -50,7 +50,7 @@ scoped_refptr<const CssValue> ComputeRegisteredValue(
     const CssParserContext* parser_context);
 
 // What var() puts in for a computed value, whose lengths are in pixels, so that
-// they mean the same wherever they go.
+// they mean the same wherever they go, or null for one that is too long.
 // https://drafts.css-houdini.org/css-properties-values-api-1/#substitution
 scoped_refptr<const CssVariableData> RegisteredVariableData(
     const CssValue& value,

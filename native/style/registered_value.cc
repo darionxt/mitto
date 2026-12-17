@@ -133,7 +133,11 @@ scoped_refptr<const CssVariableData> RegisteredVariableData(
     const CssValue& value,
     bool is_animation_tainted,
     bool is_attr_tainted) {
-  return CssVariableData::Create(value.CssText(), is_animation_tainted,
+  std::u16string text = value.CssText();
+  if (text.size() > CssVariableData::kMaxVariableLength) {
+    return nullptr;
+  }
+  return CssVariableData::Create(std::move(text), is_animation_tainted,
                                  is_attr_tainted, /*has_references=*/false);
 }
 
