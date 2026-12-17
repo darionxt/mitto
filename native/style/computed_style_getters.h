@@ -38,6 +38,7 @@
 
 #include "mitto/css/color.h"
 #include "mitto/css/computed_style_base.h"
+#include "mitto/style/font_size_style.h"
 
 namespace mitto {
 
@@ -122,6 +123,8 @@ class ComputedStyleGetters : public ComputedStyleBase {
   const StyleFontDescription& GetFontDescription() const {
     return GetFont()->GetFontDescription();
   }
+  // What the units of the font and of the line go by.
+  FontSizeStyle GetFontSizeStyle() const;
   EVerticalAlign VerticalAlign() const {
     return static_cast<EVerticalAlign>(VerticalAlignInternal());
   }

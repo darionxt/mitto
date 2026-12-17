@@ -114,7 +114,7 @@ bool CompareAspectRatioValue(const MediaQueryExpValue& value,
   if (!value.IsRatio()) {
     return false;
   }
-  const CssLengthResolver resolver = media_values.LengthResolver();
+  const CssFixedLengthResolver resolver(media_values.LengthSizes());
   return CompareDoubleValue(
       static_cast<double>(width) * value.Denominator(resolver),
       static_cast<double>(height) * value.Numerator(resolver), op);
@@ -124,7 +124,8 @@ bool NumberValue(const MediaQueryExpValue& value,
                  float& result,
                  const MediaValues& media_values) {
   if (value.IsNumber()) {
-    result = ClampToFloat(value.Value(media_values.LengthResolver()));
+    result = ClampToFloat(
+        value.Value(CssFixedLengthResolver(media_values.LengthSizes())));
     return true;
   }
   return false;
@@ -301,7 +302,7 @@ bool EvalResolution(const MediaQueryExpValue& value,
   if (!value.IsValid()) {
     return actual_resolution != 0;
   }
-  const CssLengthResolver resolver = media_values.LengthResolver();
+  const CssFixedLengthResolver resolver(media_values.LengthSizes());
   if (value.IsNumber()) {
     return CompareValue(actual_resolution, ClampToFloat(value.Value(resolver)),
                         op);
@@ -348,7 +349,7 @@ bool GridMediaFeatureEval(const MediaQueryExpValue& value,
 bool ComputeLength(const MediaQueryExpValue& value,
                    const MediaValues& media_values,
                    double& result) {
-  const CssLengthResolver resolver = media_values.LengthResolver();
+  const CssFixedLengthResolver resolver(media_values.LengthSizes());
   if (value.IsNumber()) {
     result = ClampToInt(value.Value(resolver));
     return !media_values.strict_mode || !result;

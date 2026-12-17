@@ -15537,6 +15537,10 @@ Files:
   native/style/calculation_value.cc
   native/style/calculation_value.h
   native/style/computed_style_constants.h
+  native/style/css_length_conversion.cc
+  native/style/css_length_conversion.h
+  native/style/css_to_length_conversion_data.cc
+  native/style/css_to_length_conversion_data.h
   native/style/length_functions.cc
   native/style/length_functions.h
   native/style/shadow_list.cc
@@ -15545,6 +15549,7 @@ Files:
   native/style/style_color.h
   native/test/css/color_test.cc
   native/test/css/css_math_expression_test.cc
+  native/test/style/css_length_conversion_test.cc
   native/url_user_info.cc
   native/url_user_info.h
   tools/fonts/chrome_fallback.py
@@ -17206,6 +17211,7 @@ Files:
   native/css/css_url_data.h
   native/css/css_value.cc
   native/css/css_value.h
+  native/css/css_value_clamping.h
   native/css/css_value_list.cc
   native/css/css_value_list.h
   native/css/css_value_pair.cc
@@ -17506,10 +17512,14 @@ Files:
   native/style/computed_style_constants.h
   native/style/computed_style_getters.cc
   native/style/computed_style_getters.h
+  native/style/css_length_conversion.cc
+  native/style/css_length_conversion.h
   native/style/css_pseudo_id.cc
   native/style/css_pseudo_id.h
   native/style/default_style_sheets.cc
   native/style/default_style_sheets.h
+  native/style/font_size_style.cc
+  native/style/font_size_style.h
   native/style/length.cc
   native/style/length.h
   native/style/length_functions.cc
@@ -20697,6 +20707,7 @@ Files of mitto:
   native/css/css_url_data.h
   native/css/css_value.cc
   native/css/css_value.h
+  native/css/css_value_clamping.h
   native/css/css_value_list.cc
   native/css/css_value_list.h
   native/css/css_value_pair.cc
@@ -21016,10 +21027,14 @@ Files of mitto:
   native/style/computed_style_constants.h
   native/style/computed_style_getters.cc
   native/style/computed_style_getters.h
+  native/style/css_length_conversion.cc
+  native/style/css_length_conversion.h
   native/style/css_pseudo_id.cc
   native/style/css_pseudo_id.h
   native/style/default_style_sheets.cc
   native/style/default_style_sheets.h
+  native/style/font_size_style.cc
+  native/style/font_size_style.h
   native/style/length.cc
   native/style/length.h
   native/style/length_functions.cc

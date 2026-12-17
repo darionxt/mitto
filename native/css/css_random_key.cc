@@ -28,11 +28,13 @@
 
 #include "mitto/css/css_random_key.h"
 
+#include <algorithm>
 #include <cmath>
 #include <string_view>
 #include <utility>
 
 #include "base/strings/string_number_conversions.h"
+#include "mitto/css/css_length_resolver.h"
 #include "mitto/css/css_parser_context.h"
 #include "mitto/css/css_parser_local_context.h"
 #include "mitto/css/css_parsing_utils.h"
@@ -187,6 +189,21 @@ std::u16string CssRandomKey::CssText() const {
   }
   append_ident(ua_ident_);
   return result;
+}
+
+std::optional<double> CssRandomKey::BaseValue(
+    const CssLengthResolver* resolver) const {
+  if (!fixed_) {
+    return resolver ? resolver->RandomBaseValue(*this) : std::nullopt;
+  }
+  const std::optional<double> fixed =
+      resolver ? fixed_->ComputeValueInCanonicalUnit(*resolver)
+               : fixed_->GetValueIfKnown();
+  if (!fixed) {
+    return std::nullopt;
+  }
+  const double value = std::clamp(*fixed, 0.0, 1.0);
+  return value == 1.0 ? std::nextafter(1.0f, 0.0f) : value;
 }
 
 }  // namespace mitto

@@ -209,6 +209,11 @@ unsigned ComputedStyleGetters::EffectiveContainment() const {
   return effective;
 }
 
+FontSizeStyle ComputedStyleGetters::GetFontSizeStyle() const {
+  return FontSizeStyle(base::WrapRefCounted(GetFont()), LineHeight(),
+                       EffectiveZoom());
+}
+
 TextEmphasisMark ComputedStyleGetters::GetTextEmphasisMark() const {
   if (TextEmphasisMarkInternal() != TextEmphasisMark::kAuto) {
     return TextEmphasisMarkInternal();

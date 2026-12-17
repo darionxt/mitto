@@ -55,6 +55,7 @@
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/css/css_anchor_query.h"
+#include "mitto/css/css_length_resolver.h"
 #include "mitto/css/css_math_functions.h"
 #include "mitto/css/css_parser_context.h"
 #include "mitto/css/css_parser_local_context.h"
@@ -428,25 +429,6 @@ bool TakesAngle(CssMathOperator op) {
          op == CssMathOperator::kTan;
 }
 
-std::optional<double> ValueInCanonicalUnit(const Node& node,
-                                           const CssLengthResolver* resolver);
-
-// The base value of a random() that the author fixed, from 0 up to 1.
-std::optional<double> FixedRandomBaseValue(const CssRandomKey& key,
-                                           const CssLengthResolver* resolver) {
-  if (!key.fixed()) {
-    return std::nullopt;
-  }
-  const std::optional<double> fixed =
-      resolver ? key.fixed()->ComputeValueInCanonicalUnit(*resolver)
-               : key.fixed()->GetValueIfKnown();
-  if (!fixed) {
-    return std::nullopt;
-  }
-  const double value = std::clamp(*fixed, 0.0, 1.0);
-  return value == 1.0 ? std::nextafter(1.0f, 0.0f) : value;
-}
-
 // The value of a node in its canonical unit, or nullopt if it needs an
 // element, layout, or a resolver that is not there. As Blink's
 // ComputeValueInCanonicalUnit().
@@ -454,24 +436,30 @@ std::optional<double> ValueInCanonicalUnit(const Node& node,
                                            const CssLengthResolver* resolver) {
   switch (node.kind) {
     case Node::Kind::kKeyword:
-    case Node::Kind::kAnchorQuery:
       return std::nullopt;
+    case Node::Kind::kAnchorQuery:
+      // Only layout knows where an anchor is, so the fallback counts.
+      return resolver && node.anchor_query->fallback
+                 ? std::optional(
+                       node.anchor_query->fallback->ComputeValueInCanonicalUnit(
+                           *resolver))
+                 : std::nullopt;
     case Node::Kind::kSiblingFunction:
       if (!resolver) {
         return std::nullopt;
       }
       return node.keyword == CssValueId::kSiblingIndex
-                 ? resolver->sibling_index
-                 : resolver->sibling_count;
+                 ? resolver->SiblingIndex()
+                 : resolver->SiblingCount();
     case Node::Kind::kLiteral:
       if (!HasCanonicalUnit(node.category)) {
         return std::nullopt;
       }
-      if (IsRelativeLengthUnit(node.unit)) {
-        if (!resolver) {
-          return std::nullopt;
-        }
+      if (resolver && node.category == CssCalcCategory::kLength) {
         return resolver->ComputedPixels(node.value, node.unit);
+      }
+      if (IsRelativeLengthUnit(node.unit)) {
+        return std::nullopt;
       }
       return node.value * ConversionToCanonicalUnits(node.unit);
     case Node::Kind::kOperation:
@@ -498,7 +486,7 @@ std::optional<double> ValueInCanonicalUnit(const Node& node,
   }
   if (node.kind == Node::Kind::kRandom) {
     const std::optional<double> base_value =
-        FixedRandomBaseValue(*node.random_key, resolver);
+        node.random_key->BaseValue(resolver);
     if (!base_value) {
       return std::nullopt;
     }
@@ -1209,7 +1197,8 @@ NodePtr CreateProgressFunction(Operands operands) {
 
 // As Blink's CSSMathExpressionRandomFunction::Create().
 NodePtr CreateRandomFunction(scoped_refptr<const CssRandomKey> key,
-                             Operands operands) {
+                             Operands operands,
+                             bool percentages_depend_on_used_value) {
   const CssCalcCategory category = DetermineComparisonCategory(operands);
   if (category == CssCalcCategory::kOther) {
     return nullptr;
@@ -1219,6 +1208,8 @@ NodePtr CreateRandomFunction(scoped_refptr<const CssRandomKey> key,
   node->category = category;
   node->operands = std::move(operands);
   node->random_key = std::move(key);
+  node->is_unresolvable_percentage =
+      category == CssCalcCategory::kPercent && percentages_depend_on_used_value;
   return node;
 }
 
@@ -1584,7 +1575,8 @@ class Parser {
       return nullptr;
     }
     local_context_.IncrementRandomValueCount();
-    return CreateRandomFunction(std::move(key), std::move(nodes));
+    return CreateRandomFunction(std::move(key), std::move(nodes),
+                                local_context_.PercentagesDependOnUsedValue());
   }
 
   NodePtr ParseValue(CssTokenStream& stream,
@@ -2033,70 +2025,10 @@ bool AnyNode(const Node& node, bool (*predicate)(const Node&)) {
 
 }  // namespace
 
-double CssLengthResolver::ComputedPixels(double value, CssUnit unit) const {
-  switch (unit) {
-    case CssUnit::kEms:
-    case CssUnit::kQuirkyEms:
-      return value * em;
-    case CssUnit::kExs:
-      return value * ex;
-    case CssUnit::kChs:
-      return value * ch;
-    case CssUnit::kIcs:
-      return value * ic;
-    case CssUnit::kCaps:
-      return value * cap;
-    case CssUnit::kLhs:
-      return value * lh;
-    case CssUnit::kRems:
-      return value * rem;
-    case CssUnit::kRexs:
-      return value * rex;
-    case CssUnit::kRchs:
-      return value * rch;
-    case CssUnit::kRics:
-      return value * ric;
-    case CssUnit::kRcaps:
-      return value * rcap;
-    case CssUnit::kRlhs:
-      return value * rlh;
-    case CssUnit::kViewportWidth:
-    case CssUnit::kViewportInlineSize:
-    case CssUnit::kSmallViewportWidth:
-    case CssUnit::kSmallViewportInlineSize:
-    case CssUnit::kLargeViewportWidth:
-    case CssUnit::kLargeViewportInlineSize:
-    case CssUnit::kDynamicViewportWidth:
-    case CssUnit::kDynamicViewportInlineSize:
-    case CssUnit::kContainerWidth:
-    case CssUnit::kContainerInlineSize:
-      return value * viewport_width / 100;
-    case CssUnit::kViewportHeight:
-    case CssUnit::kViewportBlockSize:
-    case CssUnit::kSmallViewportHeight:
-    case CssUnit::kSmallViewportBlockSize:
-    case CssUnit::kLargeViewportHeight:
-    case CssUnit::kLargeViewportBlockSize:
-    case CssUnit::kDynamicViewportHeight:
-    case CssUnit::kDynamicViewportBlockSize:
-    case CssUnit::kContainerHeight:
-    case CssUnit::kContainerBlockSize:
-      return value * viewport_height / 100;
-    case CssUnit::kViewportMin:
-    case CssUnit::kSmallViewportMin:
-    case CssUnit::kLargeViewportMin:
-    case CssUnit::kDynamicViewportMin:
-    case CssUnit::kContainerMin:
-      return value * std::min(viewport_width, viewport_height) / 100;
-    case CssUnit::kViewportMax:
-    case CssUnit::kSmallViewportMax:
-    case CssUnit::kLargeViewportMax:
-    case CssUnit::kDynamicViewportMax:
-    case CssUnit::kContainerMax:
-      return value * std::max(viewport_width, viewport_height) / 100;
-    default:
-      return value * ConversionToCanonicalUnits(unit);
-  }
+std::optional<double> ComputeValueInCanonicalUnit(
+    const CssMathNode& node,
+    const CssLengthResolver& resolver) {
+  return ValueInCanonicalUnit(node, &resolver);
 }
 
 CssMathNode::CssMathNode() = default;
@@ -2169,6 +2101,11 @@ std::u16string CssMathFunction::CssText() const {
 
 bool CssMathFunction::HasPercentage() const {
   return mitto::HasPercentage(*root_);
+}
+
+bool CssMathFunction::HasUnresolvablePercentages() const {
+  return AnyNode(
+      *root_, [](const Node& node) { return node.is_unresolvable_percentage; });
 }
 
 bool CssMathFunction::InvolvesLayout() const {
