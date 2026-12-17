@@ -70,6 +70,12 @@ constexpr bool IsHtmlSpace(char32_t c) {
   return c == ' ' || c == '\t' || c == '\n' || c == '\f' || c == '\r';
 }
 
+// What CSS calls whitespace. Blink goes by it for the text in a string, where
+// an escape may have put a \r or \f.
+constexpr bool IsCssSpace(char32_t c) {
+  return c == ' ' || c == '\t' || c == '\n';
+}
+
 constexpr bool IsCssNewLine(char32_t c) {
   return c == '\r' || c == '\n' || c == '\f';
 }

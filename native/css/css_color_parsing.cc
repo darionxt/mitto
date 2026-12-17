@@ -91,38 +91,6 @@ std::optional<Color::HueInterpolationMethod> HueInterpolationOf(CssValueId id) {
   }
 }
 
-struct ColorInterpolationSpace {
-  // https://drafts.csswg.org/css-color-5/#color-mix-space
-  Color::ColorSpace color_space = Color::ColorSpace::kOklab;
-  Color::HueInterpolationMethod hue_interpolation =
-      Color::HueInterpolationMethod::kShorter;
-};
-
-// Consumes what follows "in": a color space, with a way around its hue, if it
-// has one.
-std::optional<ColorInterpolationSpace> ConsumeColorInterpolationSpace(
-    CssTokenStream& stream,
-    const CssParserContext& context) {
-  const std::optional<Color::ColorSpace> color_space =
-      InterpolationSpaceOf(stream.Peek().Id(), context.features());
-  if (!color_space) {
-    return std::nullopt;
-  }
-  stream.ConsumeIncludingWhitespace();
-  ColorInterpolationSpace result = {.color_space = *color_space};
-  if (Color::ColorSpaceHasHue(*color_space)) {
-    if (const std::optional<Color::HueInterpolationMethod> method =
-            HueInterpolationOf(stream.Peek().Id())) {
-      stream.ConsumeIncludingWhitespace();
-      if (!ConsumeIdent<CssValueId::kHue>(stream)) {
-        return std::nullopt;
-      }
-      result.hue_interpolation = *method;
-    }
-  }
-  return result;
-}
-
 // A color with a percentage before it, after it or not at all.
 std::optional<CssColorMixValue::Part> ConsumeColorMixPart(
     CssTokenStream& stream,
@@ -279,6 +247,29 @@ scoped_refptr<const CssValue> ConsumeQuirkyHexColor(
 }
 
 }  // namespace
+
+std::optional<ColorInterpolationSpace> ConsumeColorInterpolationSpace(
+    CssTokenStream& stream,
+    const CssParserContext& context) {
+  const std::optional<Color::ColorSpace> color_space =
+      InterpolationSpaceOf(stream.Peek().Id(), context.features());
+  if (!color_space) {
+    return std::nullopt;
+  }
+  stream.ConsumeIncludingWhitespace();
+  ColorInterpolationSpace result = {.color_space = *color_space};
+  if (Color::ColorSpaceHasHue(*color_space)) {
+    if (const std::optional<Color::HueInterpolationMethod> method =
+            HueInterpolationOf(stream.Peek().Id())) {
+      stream.ConsumeIncludingWhitespace();
+      if (!ConsumeIdent<CssValueId::kHue>(stream)) {
+        return std::nullopt;
+      }
+      result.hue_interpolation = *method;
+    }
+  }
+  return result;
+}
 
 scoped_refptr<const CssValue> ConsumeColor(
     CssTokenStream& stream,
