@@ -17351,6 +17351,8 @@ Files:
   native/dom/image_input_type.h
   native/dom/image_loader.cc
   native/dom/image_loader.h
+  native/dom/inline_style_sheet_cache.cc
+  native/dom/inline_style_sheet_cache.h
   native/dom/input_type.cc
   native/dom/input_type.h
   native/dom/labels_node_list.cc
@@ -20246,6 +20248,8 @@ Files of mitto:
   native/dom/image_input_type.h
   native/dom/image_loader.cc
   native/dom/image_loader.h
+  native/dom/inline_style_sheet_cache.cc
+  native/dom/inline_style_sheet_cache.h
   native/dom/input_type.cc
   native/dom/input_type.h
   native/dom/labels_node_list.cc

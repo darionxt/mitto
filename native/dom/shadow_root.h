@@ -193,6 +193,8 @@ class ShadowRoot final : public DocumentFragment {
   Selection* GetSelection();
   // DocumentOrShadowRoot's styleSheets.
   StyleSheetList* StyleSheets();
+  // The same, or null until something has asked for it.
+  StyleSheetList* ExistingStyleSheets() const { return style_sheets_.Get(); }
   // The registry of its custom elements: the one it was given, its document's
   // window's, or null while it waits for a scoped one, as Blink's
   // TreeScope::customElementRegistry().

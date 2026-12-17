@@ -445,6 +445,8 @@ TEST(StyleSheetRulesTest, StartsWithRule) {
   EXPECT_FALSE(starts_with_rule(u""));
   EXPECT_FALSE(starts_with_rule(u"/* */"));
   EXPECT_FALSE(starts_with_rule(u"@unknown; a { }"));
+  // Blink's ConsumeCharsetRule() takes every one for an error.
+  EXPECT_FALSE(starts_with_rule(u"@charset \"utf-8\"; a { }"));
   EXPECT_FALSE(starts_with_rule(u"a, { } a { }"));
 }
 

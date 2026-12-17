@@ -1884,13 +1884,23 @@ StyleSheetList* Document::StyleSheets() {
   return style_sheets_.Get();
 }
 
+// static
+StyleSheetList* Document::ExistingStyleSheetsOf(Node& tree_root) {
+  return tree_root.IsDocumentNode()
+             ? static_cast<Document&>(tree_root).style_sheets_.Get()
+             : static_cast<ShadowRoot&>(tree_root).ExistingStyleSheets();
+}
+
 void Document::DidChangeStyleSheets(Node& tree_root) {
-  ++style_sheets_version_;
+  if (StyleSheetList* const list = ExistingStyleSheetsOf(tree_root)) {
+    list->DidChangeStyleSheets();
+  }
 }
 
 void Document::DidChangeStyleSheetCandidates(Node& tree_root) {
-  ++style_sheet_candidates_version_;
-  DidChangeStyleSheets(tree_root);
+  if (StyleSheetList* const list = ExistingStyleSheetsOf(tree_root)) {
+    list->DidChangeCandidates();
+  }
 }
 
 void Document::SetPreferredStyleSheetSetNameIfNotSet(std::u16string_view name) {

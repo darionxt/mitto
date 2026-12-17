@@ -53,6 +53,7 @@
 namespace mitto {
 
 class Document;
+class InlineStyleSheet;
 class StyleSheetImport;
 
 // What owns a top-level sheet: a link's or a style element's.
@@ -133,9 +134,10 @@ class StyleSheetContents final
   void CheckLoaded();
   // StyleSheetContents::SetReferencedFromResource(): the resource that it came
   // from keeps it for the next link that loads the same, as it has no imports
-  // and did not fail. Blink's CSSStyleSheet changes a copy of such a sheet, and
-  // tells the owner nothing of the imports that come to the copy.
+  // and did not fail.
   void SetReferencedFromResource() { is_referenced_from_resource_ = true; }
+  // What it shares with the sheets of other `style` elements, or null.
+  void SetInlineStyleSheet(InlineStyleSheet* sheet) { inline_sheet_ = sheet; }
   // An import of it loads: its owner hears of that if it took the sheet for
   // one that had loaded, as StyleRuleImport::RequestStyleSheet() tells it.
   void ImportStartedLoading();
@@ -155,6 +157,9 @@ class StyleSheetContents final
   }
 
  private:
+  // CSSStyleSheet::WillMutateRules(), before each change of its rules.
+  void WillChangeRules();
+
   cppgc::WeakMember<Document> document_;
   const GURL base_url_;
   const GURL original_url_;
@@ -170,6 +175,11 @@ class StyleSheetContents final
   // Whether its owner has heard that it has loaded.
   bool load_completed_ = false;
   bool is_referenced_from_resource_ = false;
+  cppgc::Member<InlineStyleSheet> inline_sheet_;
+  // Whether Blink's CSSStyleSheet has a copy of what it was made with, since
+  // others may have that too. A copy tells the owner nothing of the imports
+  // that come to it, and does not block rendering.
+  bool is_copy_ = false;
   bool did_load_error_occur_ = false;
   bool render_blocking_ = false;
   bool origin_clean_ = true;

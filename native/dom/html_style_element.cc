@@ -263,6 +263,8 @@ HTMLStyleElement::ProcessingResult HTMLStyleElement::Process() {
   sheet_ = bindings::MakeGarbageCollected<CSSStyleSheet>(*contents, *this);
   contents->SetRenderBlocking(render_blocking);
   contents->ParseAuthorStyleSheet(text);
+  contents->SetInlineStyleSheet(
+      document.GetInlineStyleSheetCache().Share(*contents, text));
   const std::u16string* const title = FindAttribute(u"title");
   if (title && !title->empty() && !IsInShadowTree()) {
     sheet_->SetTitle(*title);

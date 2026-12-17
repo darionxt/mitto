@@ -141,7 +141,8 @@
   });
   await run("an import that a script inserts into a link's sheet", async () => {
     const record = [];
-    for (const href of ["empty.css", "unknown-first.css", "unknown-second.css"]) {
+    const names = ["empty", "unknown-first", "unknown-second", "charset", "charset-bad", "charset-wrong"];
+    for (const href of names.map((name) => `${name}.css`)) {
       const link = makeLink(href);
       await add(link);
       const end = ended(link);
@@ -162,6 +163,82 @@
     record.push(describe(styleSheet.cssRules[0].styleSheet));
     document.head.append(document.createElement("style"));
     return [...record, document.styleSheets.length];
+  });
+  await run("an import that a script inserts into one of two equal inline sheets", async () => {
+    const record = [];
+    const insert = async (style, rule = "@import 'cors.css';") => {
+      const end = ended(style);
+      style.sheet.insertRule(rule);
+      record.push([await end, texts(style.sheet)]);
+    };
+    const make = async (text) => {
+      const style = document.createElement("style");
+      style.textContent = text;
+      await add(style);
+      return style;
+    };
+    // The first alone, and the second once the first's sheet has changed.
+    await insert(await make("x1 { }"));
+    await insert(await make("x1 { }"));
+    // One of two, a third of that text while the first has its sheet as it came, and the first, twice.
+    const [first, second] = [await make("x2 { }"), await make("x2 { }")];
+    const third = await make("x3 { }");
+    await insert(second);
+    await insert(await make("x2 { }"));
+    await insert(first);
+    await insert(first, "@import 'plain.css';");
+    await insert(third);
+    // One that moves, and the sheets of texts that start with no rule.
+    const moved = await make("x4 { }");
+    await add(moved);
+    await insert(moved);
+    await make("");
+    await insert(await make(""));
+    await make("@x; x5 { }");
+    await insert(await make("@x; x5 { }"));
+    // One of another base URL.
+    await make("x6 { }");
+    const base = document.createElement("base");
+    base.href = "sub/";
+    document.head.append(base);
+    await insert(await make("x6 { }"));
+    return record;
+  });
+  await run("whether an import that a script inserts blocks rendering", async () => {
+    const frame = document.createElement("iframe");
+    frame.src = "blocking.html";
+    await add(frame);
+    const { contentDocument: inner, contentWindow: window } = frame;
+    const status = (name) => window.performance.getEntriesByName(new URL(name, inner.URL).href)[0]?.renderBlockingStatus;
+    const record = [status("plain.css")];
+    for (const [i, { sheet }] of [...inner.querySelectorAll("link, style")].entries()) {
+      sheet.insertRule(`@import 'cors.css?${i}';`);
+      for (let j = 0; j < 100 && !status(`cors.css?${i}`); j++) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      record.push(status(`cors.css?${i}`));
+    }
+    return record;
+  });
+  await run("a change in another tree while an import of an import loads", async () => {
+    const host = document.createElement("div");
+    const root = host.attachShadow({ mode: "open" });
+    root.append(document.createElement("style"));
+    document.head.append(host);
+    const link = makeLink("redirect.css");
+    await add(link);
+    const counts = () => [document.styleSheets.length, root.styleSheets.length];
+    const record = [counts()];
+    const { styleSheet } = link.sheet.cssRules[0];
+    styleSheet.insertRule("@import 'cors.css';");
+    record.push(counts());
+    root.firstChild.sheet.insertRule("a { }");
+    record.push(counts());
+    root.append(document.createElement("style"));
+    record.push(counts());
+    document.head.append(document.createElement("style"));
+    record.push(counts());
+    return record;
   });
   await run("the base URL of an import", async () => {
     const base = document.createElement("base");

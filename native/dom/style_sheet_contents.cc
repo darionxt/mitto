@@ -40,6 +40,7 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/fetcher.h"
 #include "mitto/dom/html_parser_idioms.h"
+#include "mitto/dom/inline_style_sheet_cache.h"
 #include "mitto/dom/resource_fetcher.h"
 #include "mitto/dom/subresource_integrity.h"
 #include "mitto/dom/window.h"
@@ -159,6 +160,7 @@ void StyleSheetContents::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(owner_);
   visitor->Trace(owner_rule_);
   visitor->Trace(imports_);
+  visitor->Trace(inline_sheet_);
 }
 
 StyleSheetContents* StyleSheetContents::ParentStyleSheet() const {
@@ -209,8 +211,21 @@ void StyleSheetContents::ParseAuthorStyleSheet(std::u16string_view text) {
   }
 }
 
+void StyleSheetContents::WillChangeRules() {
+  if (is_referenced_from_resource_ ||
+      (inline_sheet_ && inline_sheet_->is_used_again())) {
+    is_copy_ = true;
+    render_blocking_ = false;
+  } else if (inline_sheet_) {
+    inline_sheet_->set_is_changed();
+  }
+  is_referenced_from_resource_ = false;
+  inline_sheet_ = nullptr;
+}
+
 bool StyleSheetContents::InsertRule(size_t index,
                                     scoped_refptr<const StyleRuleBase> rule) {
+  WillChangeRules();
   if (!mitto::InsertRule(*rules_, index, std::move(rule))) {
     return false;
   }
@@ -224,6 +239,7 @@ bool StyleSheetContents::InsertRule(size_t index,
 }
 
 bool StyleSheetContents::DeleteRule(size_t index) {
+  WillChangeRules();
   if (const std::optional<size_t> position = ImportIndexAt(*rules_, index)) {
     // As in Chrome, one that still loads never ends for the sheet's owner,
     // whose scripts wait on.
@@ -236,6 +252,7 @@ bool StyleSheetContents::DeleteRule(size_t index) {
 void StyleSheetContents::ReplaceRule(
     const StyleRuleBase& old_rule,
     scoped_refptr<const StyleRuleBase> new_rule) {
+  WillChangeRules();
   mitto::ReplaceRule(*rules_, old_rule, std::move(new_rule));
 }
 
@@ -264,7 +281,7 @@ void StyleSheetContents::CheckLoaded() {
 
 void StyleSheetContents::ImportStartedLoading() {
   StyleSheetOwner* const owner = owner_.Get();
-  if (owner && load_completed_ && !is_referenced_from_resource_) {
+  if (owner && load_completed_ && !is_copy_) {
     load_completed_ = false;
     owner->SetToPendingState();
   }

@@ -101,6 +101,14 @@ class StyleSheetList final : public bindings::ScriptWrappable {
   // their media match, in the order of the cascade.
   std::vector<CSSStyleSheet*> ActiveStyleSheets();
 
+  // Document::DidChangeStyleSheets() and DidChangeStyleSheetCandidates(), of
+  // this tree: what it has is collected again when next asked for.
+  void DidChangeStyleSheets() { is_current_ = false; }
+  void DidChangeCandidates() {
+    has_current_candidates_ = false;
+    is_current_ = false;
+  }
+
  private:
   // The tree's elements' sheets, but for those of links that still load.
   std::vector<CSSStyleSheet*> CollectStyleSheets();
@@ -112,16 +120,13 @@ class StyleSheetList final : public bindings::ScriptWrappable {
 
   const cppgc::Member<Node> tree_root_;
   // TreeScopeStyleSheetCollection::style_sheet_candidate_nodes_, in the order
-  // of the tree, with the document that they were found in, null before that,
-  // and its version of them then.
+  // of the tree.
   HeapVector<Element, cppgc::WeakMember<Element>> candidates_;
-  cppgc::WeakMember<Document> candidates_document_;
-  uint64_t candidates_version_ = 0;
+  bool has_current_candidates_ = false;
   HeapVector<CSSStyleSheet> sheets_;
-  // The document that `sheets_` were collected in, null before that, and its
-  // version of the sheets then.
+  // The document that `sheets_` were collected in, null before that.
   cppgc::WeakMember<Document> document_;
-  uint64_t version_ = 0;
+  bool is_current_ = false;
 };
 
 }  // namespace mitto

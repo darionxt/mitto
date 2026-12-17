@@ -79,7 +79,6 @@ void StyleSheetList::Trace(cppgc::Visitor* visitor) const {
   ScriptWrappable::Trace(visitor);
   visitor->Trace(tree_root_);
   candidates_.Trace(visitor);
-  visitor->Trace(candidates_document_);
   sheets_.Trace(visitor);
   visitor->Trace(document_);
 }
@@ -122,15 +121,12 @@ std::vector<CSSStyleSheet*> StyleSheetList::ActiveStyleSheets() {
 }
 
 void StyleSheetList::UpdateCandidates() {
-  Node* const root = tree_root_.Get();
-  Document& document = root->GetDocument();
-  if (candidates_document_ == &document &&
-      candidates_version_ == document.StyleSheetCandidatesVersion()) {
+  if (has_current_candidates_) {
     return;
   }
-  candidates_document_ = &document;
-  candidates_version_ = document.StyleSheetCandidatesVersion();
+  has_current_candidates_ = true;
   candidates_.clear();
+  Node* const root = tree_root_.Get();
   for (Node* node = root; node; node = node->NextInTree(root)) {
     if (!node->IsElementNode()) {
       continue;
@@ -170,12 +166,12 @@ void StyleSheetList::Update() {
   Document& document = tree_root_->GetDocument();
   // SetNeedsActiveStyleUpdate(): a document that no window shows keeps what its
   // first collection gave.
-  if (document_ == &document && (version_ == document.StyleSheetsVersion() ||
-                                 !document.IsCurrentDocumentOfItsWindow())) {
+  if (document_ == &document &&
+      (is_current_ || !document.IsCurrentDocumentOfItsWindow())) {
     return;
   }
   document_ = &document;
-  version_ = document.StyleSheetsVersion();
+  is_current_ = true;
   sheets_.clear();
   for (CSSStyleSheet* const sheet : CollectStyleSheets()) {
     sheets_.push_back(sheet);
