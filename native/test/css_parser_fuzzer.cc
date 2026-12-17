@@ -9,9 +9,10 @@
 // rather than UTF-8.
 //
 // A sheet's rules must stand where the parser may put them: those of nested
-// declarations only in a group rule or a style rule, keyframes only in
-// @keyframes, margins only in @page, and the statements that lead a sheet only
-// in their own lists. The same input must parse the same way again.
+// declarations only in @scope, a style rule or a group rule in one, those of
+// @function's declarations only there, keyframes only in @keyframes, margins
+// only in @page, and the statements that lead a sheet only in their own lists.
+// The same input must parse the same way again.
 
 #include "mitto/css/css_parser.h"
 
@@ -23,12 +24,14 @@
 #include <string_view>
 
 #include "base/check.h"
+#include "base/check_op.h"
 #include "base/compiler_specific.h"
 #include "base/containers/span.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/notreached.h"
 #include "base/strings/string_view_util.h"
 #include "base/strings/utf_string_conversions.h"
+#include "mitto/css/css_nesting_type.h"
 #include "mitto/css/css_parser_context.h"
 #include "mitto/css/css_parser_mode.h"
 #include "mitto/css/css_property_value_set.h"
@@ -39,6 +42,7 @@
 
 namespace {
 
+using mitto::CssNestingType;
 using mitto::CssParserContext;
 using mitto::CssParserMode;
 using mitto::StyleRuleBase;
@@ -55,55 +59,115 @@ constexpr char kFeatures[] =
     "SerializeInvalidSelectorsInForgivingSelectorList";
 
 // What a list of rules is in.
-enum class Parent : uint8_t { kSheet, kGroup, kStyleRule, kPage };
+enum class Parent : uint8_t {
+  kSheet,
+  kGroup,
+  kStyleRule,
+  kPage,
+  kScope,
+  kFunction,
+};
 
-void CheckRules(const mitto::StyleRuleList& rules,
-                Parent parent,
-                bool in_style_rule) {
+// Where a list of rules is, as the parser knows it.
+struct Place {
+  // The rules that do not nest in a style rule, such as @font-face.
+  bool TakesAnyRule() const {
+    switch (parent) {
+      case Parent::kSheet:
+        return true;
+      case Parent::kGroup:
+        return nesting == CssNestingType::kNone ||
+               nesting == CssNestingType::kScope;
+      case Parent::kScope:
+        return !in_nested_style_rule;
+      case Parent::kStyleRule:
+      case Parent::kPage:
+      case Parent::kFunction:
+        return false;
+    }
+  }
+
+  Parent parent = Parent::kSheet;
+  // The closest style rule, @scope or @function around it.
+  CssNestingType nesting = CssNestingType::kNone;
+  // Whether any rule around it is in a style rule.
+  bool in_nested_style_rule = false;
+};
+
+void CheckRules(const mitto::StyleRuleList& rules, const Place& place) {
   using Type = StyleRuleBase::Type;
+  const bool in_function = place.nesting == CssNestingType::kFunction;
+  const bool in_nested_style_rule = place.in_nested_style_rule ||
+                                    place.parent == Parent::kStyleRule ||
+                                    (place.parent == Parent::kGroup &&
+                                     place.nesting == CssNestingType::kNesting);
   for (const scoped_refptr<const StyleRuleBase>& rule : rules) {
     CHECK(rule);
+    CHECK_EQ(place.parent == Parent::kPage, rule->type() == Type::kPageMargin);
     switch (rule->type()) {
       case Type::kImport:
       case Type::kNamespace:
       case Type::kKeyframe:
+      case Type::kFontFeature:
         NOTREACHED();
       case Type::kPageMargin:
-        CHECK(parent == Parent::kPage);
         break;
       case Type::kNestedDeclarations:
-        CHECK(in_style_rule);
+        CHECK(place.nesting == CssNestingType::kNesting ||
+              place.parent == Parent::kScope);
+        break;
+      case Type::kFunctionDeclarations:
+        CHECK(in_function);
         break;
       case Type::kStyle: {
         const auto& style_rule = mitto::To<mitto::StyleRule>(*rule);
-        CHECK(parent != Parent::kPage);
+        CHECK(!in_function);
         CHECK(!style_rule.Selectors()->complexes.empty());
-        CheckRules(style_rule.ChildRules(), Parent::kStyleRule,
-                   /*in_style_rule=*/true);
+        CheckRules(style_rule.ChildRules(),
+                   {Parent::kStyleRule, CssNestingType::kNesting,
+                    in_nested_style_rule});
         break;
       }
       case Type::kPage:
-        CHECK(!in_style_rule);
-        CheckRules(mitto::To<mitto::StyleRulePage>(*rule).ChildRules(),
-                   Parent::kPage, in_style_rule);
+        CHECK(place.TakesAnyRule());
+        CheckRules(
+            mitto::To<mitto::StyleRulePage>(*rule).ChildRules(),
+            {Parent::kPage, CssNestingType::kNone, in_nested_style_rule});
         break;
-      case Type::kMedia:
-      case Type::kSupports:
       case Type::kStartingStyle:
       case Type::kLayerBlock:
-        CHECK(parent != Parent::kPage);
+        CHECK(!in_function);
+        [[fallthrough]];
+      case Type::kMedia:
+      case Type::kSupports:
+      case Type::kContainer:
         CheckRules(mitto::To<mitto::StyleRuleGroup>(*rule).ChildRules(),
-                   Parent::kGroup, in_style_rule);
+                   {Parent::kGroup, place.nesting, in_nested_style_rule});
+        break;
+      case Type::kScope:
+        CHECK(!in_function);
+        CheckRules(
+            mitto::To<mitto::StyleRuleScope>(*rule).ChildRules(),
+            {Parent::kScope, CssNestingType::kScope, in_nested_style_rule});
+        break;
+      case Type::kFunction:
+        CHECK(place.TakesAnyRule());
+        CheckRules(mitto::To<mitto::StyleRuleFunction>(*rule).ChildRules(),
+                   {Parent::kFunction, CssNestingType::kFunction,
+                    in_nested_style_rule});
         break;
       case Type::kLayerStatement:
-      case Type::kUnparsed:
-        CHECK(parent != Parent::kPage);
+      case Type::kViewTransition:
+        CHECK(!in_function);
         break;
       case Type::kFontFace:
       case Type::kKeyframes:
       case Type::kProperty:
-        CHECK(parent != Parent::kPage);
-        CHECK(!in_style_rule);
+      case Type::kCounterStyle:
+      case Type::kFontFeatureValues:
+      case Type::kFontPaletteValues:
+      case Type::kPositionTry:
+        CHECK(place.TakesAnyRule());
         break;
     }
   }
@@ -113,7 +177,7 @@ void FuzzStyleSheet(std::u16string_view text,
                     const scoped_refptr<const CssParserContext>& context) {
   const std::unique_ptr<mitto::StyleSheetRules> rules =
       mitto::ParseStyleSheet(text, context);
-  CheckRules(rules->child_rules, Parent::kSheet, /*in_style_rule=*/false);
+  CheckRules(rules->child_rules, Place());
   CHECK(mitto::StyleSheetText(*rules) ==
         mitto::StyleSheetText(*mitto::ParseStyleSheet(text, context)));
 }

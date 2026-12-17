@@ -3,8 +3,8 @@
 // found in the LICENSE file of Chromium's source tree.
 //
 // The tests of CssVariableParser, which are Blink's of CSSVariableParser. Left
-// out: those of if(), which nothing parses yet, and of
-// CollectDashedFunctions(), which comes with the custom functions it is for.
+// out: those of CollectDashedFunctions(), which comes with the computed values
+// it is for.
 //
 // Upstream: third_party/blink/renderer/core/css/parser/css_variable_parser_test.cc
 
@@ -59,6 +59,9 @@ constexpr const char16_t* kInvalidVariableReferenceValues[] = {
     u"{ var(--x) } []",
     u"{}{ var(--x) }",
     u"{ var(--x) }{}",
+
+    // Not from Blink's test. Chrome 157 counts the whitespace as a value too:
+    u"{ var(--x) } ",
     // clang-format on
 };
 
@@ -143,6 +146,75 @@ constexpr const char16_t* kInvalidAutoBaseValues[] = {
     u"-internal-auto-base(100px;200px)",
     u"-internal-auto-base(foo, bar,)",
     u"-internal-auto-base(foo, bar, baz)",
+    // clang-format on
+};
+
+constexpr const char16_t* kValidIfValues[] = {
+    // clang-format off
+    u"if(style(--prop: abc): true_val;)",
+    u"if(  style(--prop: abc): true_val;)",
+    u"if(style(--prop: abc): true_val;   )",
+    u"if(   style(--prop: abc): true_val   )",
+    u"if(   style(--prop: abc):   true_val   )",
+    u"if(style(--prop: abc):)",
+    u"if(   style(   --prop:   abc   ):   true_val   )",
+    u"if(style(--prop: abc): true_val; else: false_val)",
+    u"if(style(--prop: abc): true_val; else: false_val;)",
+    u"if(style((--prop: abc) and (--prop: def)): true_val; else: false_val)",
+    u"if(style(--prop1: abc): val1; else: val2)",
+    u"if(style(((--prop1: abc) and (--prop2: def)) or (not (--prop3: ghi))): val1; else: val2)",
+    u"if(style(not (--prop: abc)): true_val; else: false_val; style(not (--prop: def)): true_val)",
+    u"if(style(not (--prop: abc)): true_val; style(not (--prop: def)): true_val)",
+    u"if(style(--prop: abc): abc; else: if (style(--prop: def): def))",
+    u"if(style(--prop: abc): abc; else: def; else: ghi)",
+    u"if(style(--prop: abc): if(style(--prop1: def): x); else: if(style(--prop2: ghi): y))",
+    u"if(style(--x): a; style(--y): b; style(--z): c;)",
+    u"if(style(--x): a; style(--y): b; else: c;)",
+    u"if(style(--prop: abc): )",
+    u"if(style(--prop: abc): ;)",
+    u"if(style(--prop: abc): abc; else:)",
+    u"if(style(--prop: abc): ; else: )",
+    u"if(style(--prop: abc) : true_val;)",
+    u"if(style(--prop: abc): true_val; else : false_val;)",
+    u"if(style(--prop: abc) : true_val; else : false_val)",
+    u"if(media(screen): true_val; else: false_val;)",
+    u"if(media((min-width : 500px)): true_val; else: false_val;)",
+    u"if(media(media(screen and (color))): true_val; else: false_val;)",
+    u"if(style(--x and --y): true_val)",
+    u"if(style(--prop abc): true_val)",
+    u"if(style(--x!): true_val)",
+    u"if((invalid): true_val)",
+    u"if(style(prop: abc): abc; else: cba)",
+    u"if(not style(--prop: abc): true_val; else: false_val; (not style(--prop: def)): true_val)",
+    u"if((style(--prop1: abc)): val1; else: val2)",
+    u"if((style(--prop1: abc)): val1; else: val2)",
+    u"if(style(--prop: abc) and style(--prop: def): true_val; else: false_val)",
+    u"if(not style(--prop: abc): true_val; (not style(--prop: def)): true_val)",
+    u"if(not style(--prop: abc): true_val; else: false_val; (not style(--prop: def)): true_val)",
+    u"if(media(only (min-width : 500px)): true_val; else: false_val;)",
+    u"if(supports(not (transform-origin: 10em 10em 10em)): true_val; else: false_val;)",
+    u"if(supports((display: table-cell) and (display: list-item)): true_val; else: false_val;)",
+    u"if(media(screen) and (supports(display: table-cell) or style(--x)): true_val; else: false_val;)",
+    u"if(media(min-width : 500px): true_val; else: false_val;)",
+    u"if(media((min-color: 1) and (height <= 999999px)): true_value)",
+    // clang-format on
+};
+
+constexpr const char16_t* kInvalidIfValues[] = {
+    // clang-format off
+    u"if()",
+    u"if(style(--prop: abc))",
+    u"if(style(--prop: abc): true_val!)",
+    u"if(!style(--prop: abc): true_val)",
+    u"if(invalid: true_val)",
+    u"if(style(--x) true_val)",
+    u"if(style(--prop)): abc",
+    u"if(media(invalid) or invalid: true_val)",
+    u"if(invalid and supports(invalid): true_val')",
+    u"if(style(--prop: abc) abc; else: cba)",
+    u"if(style(--prop: abc): abc; else cba)",
+    u"if(style(--prop1: abc): abc; style(--prop2: def) cba)",
+    u"if(style(--prop: abc): if(style(--prop1: def): x); else: if(style(--prop2: ghi) y))",
     // clang-format on
 };
 
@@ -287,6 +359,20 @@ TEST(InvalidAutoBaseTest, ContainsInvalidFunction) {
 // end of the first block, where parsing the same value finds them all. With
 // font-size: var(--x) and --x: calc(calc(1px) + 1em), a <length>, Chrome 157
 // finds a cycle in a style sheet, but none where a CSSUnparsedValue gave --x.
+TEST(ValidIfTest, ContainsValidIf) {
+  for (const char16_t* text : kValidIfValues) {
+    SCOPED_TRACE(text);
+    EXPECT_TRUE(HoldsReference(text, CssParserMode::kHtmlStandardMode));
+  }
+}
+
+TEST(InvalidIfTest, ContainsInvalidIf) {
+  for (const char16_t* text : kInvalidIfValues) {
+    SCOPED_TRACE(text);
+    EXPECT_FALSE(HoldsReference(text, CssParserMode::kHtmlStandardMode));
+  }
+}
+
 TEST(CssVariableDataTest, FeaturesOfString) {
   const struct {
     const char16_t* text;

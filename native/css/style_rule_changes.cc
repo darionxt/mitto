@@ -48,6 +48,10 @@
 // OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright 2022 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
 
 #include "mitto/css/style_rule_changes.h"
 
@@ -119,6 +123,21 @@ scoped_refptr<const StyleRuleBase> Renest(
         base::MakeRefCounted<StyleRule>(
             new_parent, base::WrapRefCounted(&inner.Properties())));
   }
+  if (const auto* scope = DynamicTo<StyleRuleScope>(rule)) {
+    // The & of its limit and of the rules in it is the scope's root.
+    if (!scope->Start()) {
+      return rule;
+    }
+    const scoped_refptr<const CssSelectorList> start =
+        base::WrapRefCounted(scope->Start());
+    scoped_refptr<const CssSelectorList> new_start =
+        Renest(start, old_parent, new_parent);
+    return new_start == start
+               ? rule
+               : base::MakeRefCounted<StyleRuleScope>(
+                     std::move(new_start), base::WrapRefCounted(scope->Limit()),
+                     scope->ChildRules());
+  }
   StyleRuleList child_rules = ChildRulesOf(*rule);
   if (child_rules.empty()) {
     return rule;
@@ -170,6 +189,23 @@ scoped_refptr<const StyleRuleBase> WithChildRules(const StyleRuleBase& rule,
     case StyleRuleBase::Type::kLayerBlock:
       return base::MakeRefCounted<StyleRuleLayerBlock>(
           To<StyleRuleLayerBlock>(rule).Name(), std::move(child_rules));
+    case StyleRuleBase::Type::kContainer:
+      return base::MakeRefCounted<StyleRuleContainer>(
+          base::WrapRefCounted(
+              &To<StyleRuleContainer>(rule).ContainerQueries()),
+          std::move(child_rules));
+    case StyleRuleBase::Type::kScope: {
+      const auto& scope = To<StyleRuleScope>(rule);
+      return base::MakeRefCounted<StyleRuleScope>(
+          base::WrapRefCounted(scope.Start()),
+          base::WrapRefCounted(scope.Limit()), std::move(child_rules));
+    }
+    case StyleRuleBase::Type::kFunction: {
+      const auto& function = To<StyleRuleFunction>(rule);
+      return base::MakeRefCounted<StyleRuleFunction>(
+          function.Name(), function.Parameters(), function.ReturnType(),
+          std::move(child_rules));
+    }
     case StyleRuleBase::Type::kPage: {
       const auto& page = To<StyleRulePage>(rule);
       return base::MakeRefCounted<StyleRulePage>(

@@ -43,7 +43,10 @@ std::u16string ParentOf(const StyleRuleBase& rule) {
 TEST(StyleRuleChangesTest, ChildRules) {
   for (const char16_t* const text :
        {u"a { float: left; }", u"@media print { }", u"@supports (--a:b) { }",
-        u"@starting-style { }", u"@layer b.c { }"}) {
+        u"@starting-style { }", u"@layer b.c { }",
+        u"@container b (width > 1px), c { }", u"@scope (b) to (c) { }",
+        u"@scope { }",
+        u"@function --b(--c <length>: 1px) returns <length> { }"}) {
     SCOPED_TRACE(std::u16string_view(text));
     const scoped_refptr<const StyleRuleBase> rule = Parse(text);
     ASSERT_TRUE(rule);
@@ -114,6 +117,38 @@ TEST(StyleRuleChangesTest, SelectorsInParentheses) {
   const auto& is_not = To<StyleRule>(*changed->ChildRules()[1]);
   EXPECT_EQ(u"x", list_in(*list_in(*list_in(*is_not.Selectors(), 0), 0), 0)
                       ->SelectorsText());
+}
+
+// StyleScope::Clone(): only what the scope starts with can mean the style rule
+// around it.
+TEST(StyleRuleChangesTest, SelectorsOfScopes) {
+  const scoped_refptr<const StyleRuleBase> rule = Parse(
+      u"a { @scope (& b) to (& c) { & d { } float: left } "
+      u"@scope (b) { } @scope { @scope (b) { } } "
+      u"@container (width > 1px) { @scope (&) { } } }");
+  const scoped_refptr<const StyleRule> changed = WithSelectorText(rule, u"x");
+  const StyleRuleList& old_children = ChildRulesOf(*rule);
+  const StyleRuleList& children = changed->ChildRules();
+  ASSERT_EQ(4u, children.size());
+  const auto parent_of_start = [](const StyleRuleBase& scope) {
+    return To<StyleRuleScope>(scope)
+        .Start()
+        ->complexes.front()
+        .compounds.front()
+        .simples.front()
+        .selector_list->SelectorsText();
+  };
+  EXPECT_EQ(u"x", parent_of_start(*children[0]));
+  EXPECT_EQ(u"a", parent_of_start(*old_children[0]));
+  const auto& old_scope = To<StyleRuleScope>(*old_children[0]);
+  const auto& scope = To<StyleRuleScope>(*children[0]);
+  EXPECT_EQ(old_scope.Limit(), scope.Limit());
+  EXPECT_TRUE(old_scope.ChildRules() == scope.ChildRules());
+
+  // "& b" for short.
+  EXPECT_EQ(u"x", parent_of_start(*children[1]));
+  EXPECT_TRUE(old_children[2] == children[2]);
+  EXPECT_EQ(u"x", parent_of_start(*ChildRulesOf(*children[3])[0]));
 }
 
 TEST(StyleRuleChangesTest, MediaQueries) {

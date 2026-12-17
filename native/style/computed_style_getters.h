@@ -40,7 +40,10 @@
 
 #include "mitto/css/color.h"
 #include "mitto/css/computed_style_base.h"
+#include "mitto/geometry/layout_unit.h"
 #include "mitto/style/font_size_style.h"
+#include "mitto/style/writing_direction_mode.h"
+#include "mitto/style/writing_mode_utils.h"
 
 namespace mitto {
 
@@ -93,6 +96,48 @@ class ComputedStyleGetters : public ComputedStyleBase {
            BorderLeftWidth();
   }
 
+  // Sizes along the lines of the box, which are its widths, and across them.
+  WritingDirectionMode GetWritingDirection() const {
+    return {GetWritingMode(), Direction()};
+  }
+  const Length& LogicalWidth() const {
+    return IsHorizontalWritingMode() ? Width() : Height();
+  }
+  const Length& LogicalHeight() const {
+    return IsHorizontalWritingMode() ? Height() : Width();
+  }
+  const Length& LogicalMinWidth() const {
+    return IsHorizontalWritingMode() ? MinWidth() : MinHeight();
+  }
+  const Length& LogicalMinHeight() const {
+    return IsHorizontalWritingMode() ? MinHeight() : MinWidth();
+  }
+  const Length& LogicalMaxWidth() const {
+    return IsHorizontalWritingMode() ? MaxWidth() : MaxHeight();
+  }
+  const Length& LogicalMaxHeight() const {
+    return IsHorizontalWritingMode() ? MaxHeight() : MaxWidth();
+  }
+
+  // The sides of the box by its own writing mode. The margins take that of the
+  // box's container.
+  PhysicalToLogical<const Length&> LogicalMargins(
+      WritingDirectionMode container) const {
+    return {container, MarginTop(), MarginRight(), MarginBottom(),
+            MarginLeft()};
+  }
+  PhysicalToLogical<const Length&> LogicalMargins() const {
+    return LogicalMargins(GetWritingDirection());
+  }
+  PhysicalToLogical<const Length&> LogicalPaddings() const {
+    return {GetWritingDirection(), PaddingTop(), PaddingRight(),
+            PaddingBottom(), PaddingLeft()};
+  }
+  PhysicalToLogical<int> LogicalBorderWidths() const {
+    return {GetWritingDirection(), BorderTopWidth(), BorderRightWidth(),
+            BorderBottomWidth(), BorderLeftWidth()};
+  }
+
   // Overflow.
   bool IsScrollContainer() const {
     return IsScrollable(OverflowX()) || IsScrollable(OverflowY());
@@ -127,6 +172,8 @@ class ComputedStyleGetters : public ComputedStyleBase {
   const StyleFontDescription& GetFontDescription() const {
     return GetFont()->GetFontDescription();
   }
+  // The used value of line-height.
+  LayoutUnit ComputedLineHeightAsFixed() const;
   // What the units of the font and of the line go by.
   FontSizeStyle GetFontSizeStyle() const;
   EVerticalAlign VerticalAlign() const {
