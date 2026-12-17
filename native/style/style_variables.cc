@@ -17,8 +17,8 @@ namespace mitto {
 
 namespace {
 
-// How many layers a look-up goes through at most. A style over as many of its
-// ancestors' gets a layer with all of their entries.
+// How many layers a look-up goes through at most. The children of a style with
+// as many are over one layer with all of its entries, which they share.
 constexpr int kMaxDepth = 8;
 
 }  // namespace
@@ -35,13 +35,9 @@ class StyleVariables::Layer : public base::RefCounted<Layer> {
 
   // Over `below`, which may be null.
   explicit Layer(scoped_refptr<const Layer> below)
-      : depth_(below ? below->depth_ + 1 : 1), below_(std::move(below)) {
-    if (depth_ > kMaxDepth) {
-      entries_ = below_->AllEntries();
-      below_ = nullptr;
-      depth_ = 1;
-    }
-  }
+      : below_(below && below->depth_ == kMaxDepth ? below->Flattened()
+                                                   : std::move(below)),
+        depth_(below_ ? below_->depth_ + 1 : 1) {}
   Layer(const Layer&) = delete;
   Layer& operator=(const Layer&) = delete;
 
@@ -85,6 +81,17 @@ class StyleVariables::Layer : public base::RefCounted<Layer> {
     return true;
   }
 
+  // A layer over none with all that this one and those below it hold. It is
+  // made once, until this one changes.
+  scoped_refptr<const Layer> Flattened() const {
+    if (!flattened_) {
+      auto flattened = base::MakeRefCounted<Layer>(nullptr);
+      flattened->entries_ = AllEntries();
+      flattened_ = std::move(flattened);
+    }
+    return flattened_;
+  }
+
   Entries AllEntries() const {
     Entries all = below_ ? below_->AllEntries() : Entries();
     for (const auto& [name, entry] : entries_) {
@@ -100,6 +107,7 @@ class StyleVariables::Layer : public base::RefCounted<Layer> {
   }
 
   Entry& GetOrCreate(std::u16string_view name) {
+    flattened_ = nullptr;
     const auto it = entries_.find(name);
     return it != entries_.end()
                ? it->second
@@ -110,9 +118,10 @@ class StyleVariables::Layer : public base::RefCounted<Layer> {
   friend class base::RefCounted<Layer>;
   ~Layer() = default;
 
-  int depth_;
+  const scoped_refptr<const Layer> below_;
+  const int depth_;
   Entries entries_;
-  scoped_refptr<const Layer> below_;
+  mutable scoped_refptr<const Layer> flattened_;
 };
 
 StyleVariables::StyleVariables() = default;
