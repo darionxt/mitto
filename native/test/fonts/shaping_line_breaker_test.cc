@@ -289,10 +289,10 @@ struct BreakOpportunityTestData {
 TEST(ShapingLineBreakerTest, BreakOpportunity) {
   const BreakOpportunityTestData kCases[] = {
       {u"x y z", {2, 4, 5}, {2, 4, 5}},
-      {u"y­z", {2, 3}, {3}},
-      {u"­z", {1, 2}, {2}},
-      {u"y­", {2}, {2}},
-      {u"­­z", {2, 3}, {3}},
+      {u"y\u00ADz", {2, 3}, {3}},
+      {u"\u00ADz", {1, 2}, {2}},
+      {u"y\u00AD", {2}, {2}},
+      {u"\u00AD\u00ADz", {2, 3}, {3}},
   };
   for (const BreakOpportunityTestData& data : kCases) {
     SCOPED_TRACE(data.string);
@@ -335,7 +335,7 @@ TEST(ShapingLineBreakerTest, TrailingSpaces) {
 }
 
 TEST(ShapingLineBreakerTest, SoftHyphen) {
-  TestLine test(u"hyphen­ation");
+  TestLine test(u"hyphen\u00ADation");
   ShapingLineBreaker::Result result;
   test.breaker.ShapeLine(0, test.Shape(0, 8).LayoutWidth(), &result);
   EXPECT_EQ(7u, result.break_offset);
