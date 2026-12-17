@@ -8,9 +8,13 @@
 //
 // Upstream: third_party/blink/renderer/core/css/parser/css_parser_impl_test.cc
 
+#include <stdint.h>
+
 #include <array>
 #include <memory>
+#include <string>
 #include <string_view>
+#include <vector>
 
 #include "mitto/css/css_parser_mode.h"
 #include "mitto/css/style_rule.h"
@@ -296,6 +300,68 @@ TEST(CssParserImplTest, EmptyLayerStatementAfterRegularRule) {
 }
 
 // Blink's own give what is left of the stream.
+TEST(CssParserImplTest, FontPaletteValuesWithoutDashedName) {
+  ExpectNoRule(u"@font-palette-values foo;");
+  ExpectNoRule(u"@font-palette-values foo { }");
+  ExpectNoRule(u"@font-palette-values foo.bar { }");
+  ExpectNoRule(u"@font-palette-values { }");
+}
+
+TEST(CssParserImplTest, FontPaletteValuesBasicRuleParsing) {
+  ExpectSame(
+      u"@font-palette-values --myTestPalette { font-family: testFamily; "
+      u"base-palette: 0; override-colors: 0 red, 1 blue; }");
+}
+
+TEST(CssParserImplTest, FontPaletteValuesMultipleFamiliesParsing) {
+  ExpectSame(
+      u"@font-palette-values --myTestPalette { font-family: testFamily1, "
+      u"testFamily2; base-palette: 0; }");
+}
+
+// The font-family of @font-palette-values holds no generic families:
+// https://drafts.csswg.org/css-fonts/#descdef-font-palette-values-font-family
+TEST(CssParserImplTest, FontPaletteValuesGenericFamiliesNotParsing) {
+  ExpectRules(
+      u"@font-palette-values --myTestPalette { font-family: testFamily1, "
+      u"testFamily2, serif; base-palette: 0; }",
+      u"@font-palette-values --myTestPalette { base-palette: 0; }");
+}
+
+TEST(CssParserImplTest, FontFeatureValuesRuleParsing) {
+  const std::unique_ptr<StyleSheetRules> sheet = ParseSheet(
+      u"@font-feature-values fontFam1, fontFam2 { @styleset { curly: 4 3 2 1; "
+      u"wavy: 2; cool: 3; } @swash { thrown: 1; } @styleset { yo: 1; } }");
+  ASSERT_EQ(1u, sheet->child_rules.size());
+  const auto* const rule =
+      DynamicTo<StyleRuleFontFeatureValues>(sheet->child_rules[0].get());
+  ASSERT_TRUE(rule);
+  EXPECT_EQ((std::vector<std::u16string>{u"fontFam1", u"fontFam2"}),
+            rule->Families());
+  const CssFontFeatureAliases& styleset =
+      rule->Aliases(CssFontFeatureType::kStyleset);
+  ASSERT_EQ(4u, styleset.size());
+  EXPECT_EQ(u"curly", styleset[0].name);
+  EXPECT_EQ((std::vector<uint32_t>{4, 3, 2, 1}), styleset[0].indexes);
+  EXPECT_EQ(u"cool", styleset[2].name);
+  EXPECT_EQ(u"yo", styleset[3].name);
+}
+
+TEST(CssParserImplTest, CssFunction) {
+  const std::unique_ptr<StyleSheetRules> sheet = ParseSheet(
+      u"@function --foo() returns <color> { --local: green; result: red; }");
+  ASSERT_EQ(1u, sheet->child_rules.size());
+  const auto* const rule =
+      DynamicTo<StyleRuleFunction>(sheet->child_rules[0].get());
+  ASSERT_TRUE(rule);
+  ASSERT_EQ(1u, rule->ChildRules().size());
+  const auto* const declarations =
+      DynamicTo<StyleRuleFunctionDeclarations>(rule->ChildRules()[0].get());
+  ASSERT_TRUE(declarations);
+  EXPECT_EQ(u"--local: green; result: red;",
+            DeclarationsText(declarations->Descriptors()));
+}
+
 TEST(CssParserImplTest, CustomPropertyAmbiguityTopLevel) {
   // "If nested is false, consume a block from input, and return nothing."
   ExpectRules(u"--x:hover { } .a { float: left; }", u".a { float: left; }");

@@ -76,6 +76,10 @@ action_with_pydeps("style_tables") {
   # With a listing of what the generator read, which the release routine
   # compares between two Engine Releases.
   outputs = [
+    "$target_gen_dir/computed_style_base.cc",
+    "$target_gen_dir/computed_style_base.h",
+    "$target_gen_dir/computed_style_base_constants.h",
+    "$target_gen_dir/computed_style_builder_base.h",
     "$target_gen_dir/css_properties_listing.txt",
     "$target_gen_dir/css_property_id.h",
     "$target_gen_dir/css_property_parsers.h",
@@ -152,7 +156,12 @@ copy("ua_style_sheet_images") {
 }
 
 source_set("parser") {
-  sources = filter_exclude(get_target_outputs(":style_tables"), [ "*.txt" ])
+  # //mitto/style has ComputedStyle's storage.
+  sources = filter_exclude(get_target_outputs(":style_tables"),
+                           [
+                             "*.txt",
+                             "*/computed_style_*",
+                           ])
   sources += [
     "allowed_rules.h",
     "color.cc",
@@ -160,14 +169,20 @@ source_set("parser") {
     "color_conversions.cc",
     "color_conversions.h",
     "color_data.cc",
+    "conditional_parser.cc",
+    "conditional_parser.h",
+    "container_query.cc",
+    "container_query.h",
+    "container_query_parser.cc",
+    "container_query_parser.h",
+    "css_anchor_parsing.cc",
+    "css_anchor_parsing.h",
     "css_anchor_query.cc",
     "css_anchor_query.h",
     "css_at_rule_descriptor_parser.cc",
     "css_at_rule_descriptor_parser.h",
     "css_at_rule_id.cc",
     "css_at_rule_id.h",
-    "css_at_rule_prelude.cc",
-    "css_at_rule_prelude.h",
     "css_attr_type.cc",
     "css_attr_type.h",
     "css_border_image_slice_value.cc",
@@ -183,6 +198,8 @@ source_set("parser") {
     "css_color_parsing.h",
     "css_color_values.cc",
     "css_color_values.h",
+    "css_counter_style_descriptor_parser.cc",
+    "css_counter_style_descriptor_parser.h",
     "css_custom_ident_value.cc",
     "css_custom_ident_value.h",
     "css_font_face_src_value.cc",
@@ -200,10 +217,14 @@ source_set("parser") {
     "css_function_value.h",
     "css_identifier_value.cc",
     "css_identifier_value.h",
+    "css_if_parser.cc",
+    "css_if_parser.h",
     "css_initial_value.cc",
     "css_initial_value.h",
     "css_invalid_variable_value.cc",
     "css_invalid_variable_value.h",
+    "css_length_resolver.cc",
+    "css_length_resolver.h",
     "css_math_expression.cc",
     "css_math_expression.h",
     "css_math_functions.cc",
@@ -282,6 +303,7 @@ source_set("parser") {
     "css_url_data.h",
     "css_value.cc",
     "css_value.h",
+    "css_value_clamping.h",
     "css_value_list.cc",
     "css_value_list.h",
     "css_value_pair.cc",
@@ -294,6 +316,8 @@ source_set("parser") {
     "css_wide_keyword_value.h",
     "cssom_parser.cc",
     "cssom_parser.h",
+    "if_condition.cc",
+    "if_condition.h",
     "media_query.cc",
     "media_query.h",
     "media_query_evaluator.cc",
@@ -351,9 +375,12 @@ executable("media_query_test") {
 executable("css_parser_test") {
   sources = [
     "//mitto/test/css/allowed_rules_test.cc",
+    "//mitto/test/css/color_test.cc",
+    "//mitto/test/css/container_query_parser_test.cc",
     "//mitto/test/css/css_box_properties_test.cc",
     "//mitto/test/css/css_color_parsing_test.cc",
     "//mitto/test/css/css_font_properties_test.cc",
+    "//mitto/test/css/css_if_parser_test.cc",
     "//mitto/test/css/css_math_expression_test.cc",
     "//mitto/test/css/css_parser_fast_paths_test.cc",
     "//mitto/test/css/css_parser_impl_test.cc",

@@ -179,6 +179,24 @@ scoped_refptr<const CssValue> ConsumeFontFamily(
                                             std::move(families));
 }
 
+scoped_refptr<const CssValueList> ConsumeNonGenericFamilyNames(
+    CssTokenStream& stream,
+    const CssParserContext& context) {
+  CssValueList::Values families;
+  do {
+    scoped_refptr<const CssValue> family =
+        ConsumeGenericFamily(stream)
+            ? nullptr
+            : ConsumeFamilyName(stream, context.features());
+    if (!family) {
+      return nullptr;
+    }
+    families.push_back(std::move(family));
+  } while (ConsumeCommaIncludingWhitespace(stream));
+  return base::MakeRefCounted<CssValueList>(CssValueList::Separator::kComma,
+                                            std::move(families));
+}
+
 scoped_refptr<const CssValue> ConsumeFontSize(
     CssTokenStream& stream,
     const CssParserContext& context,

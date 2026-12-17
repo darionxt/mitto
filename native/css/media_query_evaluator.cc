@@ -25,6 +25,7 @@
 #include "base/numerics/safe_conversions.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
+#include "mitto/css/css_value_clamping.h"
 
 namespace mitto {
 
@@ -39,17 +40,6 @@ using EvalFunc = bool (*)(const MediaQueryExpValue&,
 constexpr double kLayoutUnitEpsilon = 1.0 / 64;
 // Upstream: third_party/blink/renderer/core/css/css_resolution_units.h
 constexpr float kCssPixelsPerInch = 96;
-
-// ClampTo<float>(): held to the floats, with NaN left as it is.
-float ClampToFloat(double value) {
-  if (value >= std::numeric_limits<float>::max()) {
-    return std::numeric_limits<float>::max();
-  }
-  if (value <= std::numeric_limits<float>::lowest()) {
-    return std::numeric_limits<float>::lowest();
-  }
-  return static_cast<float>(value);
-}
 
 // ClampTo<int>(): saturated, and 0 for NaN.
 int ClampToInt(double value) {
@@ -124,7 +114,7 @@ bool CompareAspectRatioValue(const MediaQueryExpValue& value,
   if (!value.IsRatio()) {
     return false;
   }
-  const CssLengthResolver resolver = media_values.LengthResolver();
+  const CssFixedLengthResolver resolver(media_values.LengthSizes());
   return CompareDoubleValue(
       static_cast<double>(width) * value.Denominator(resolver),
       static_cast<double>(height) * value.Numerator(resolver), op);
@@ -134,7 +124,8 @@ bool NumberValue(const MediaQueryExpValue& value,
                  float& result,
                  const MediaValues& media_values) {
   if (value.IsNumber()) {
-    result = ClampToFloat(value.Value(media_values.LengthResolver()));
+    result = ClampToFloat(
+        value.Value(CssFixedLengthResolver(media_values.LengthSizes())));
     return true;
   }
   return false;
@@ -311,7 +302,7 @@ bool EvalResolution(const MediaQueryExpValue& value,
   if (!value.IsValid()) {
     return actual_resolution != 0;
   }
-  const CssLengthResolver resolver = media_values.LengthResolver();
+  const CssFixedLengthResolver resolver(media_values.LengthSizes());
   if (value.IsNumber()) {
     return CompareValue(actual_resolution, ClampToFloat(value.Value(resolver)),
                         op);
@@ -358,7 +349,7 @@ bool GridMediaFeatureEval(const MediaQueryExpValue& value,
 bool ComputeLength(const MediaQueryExpValue& value,
                    const MediaValues& media_values,
                    double& result) {
-  const CssLengthResolver resolver = media_values.LengthResolver();
+  const CssFixedLengthResolver resolver(media_values.LengthSizes());
   if (value.IsNumber()) {
     result = ClampToInt(value.Value(resolver));
     return !media_values.strict_mode || !result;

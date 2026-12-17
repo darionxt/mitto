@@ -3,10 +3,8 @@
 // found in the LICENSE file of Chromium's source tree.
 //
 // Parses values that stay text until style is computed: custom properties, and
-// any value with var(), env(), attr() or a call of an author's function in it.
-//
-// Known Gap: a value with if() does not parse, as nothing here parses its
-// conditions yet.
+// any value with var(), env(), attr(), if() or a call of an author's function
+// in it.
 //
 // Upstream: third_party/blink/renderer/core/css/parser/css_variable_parser.h
 // Upstream: third_party/blink/renderer/core/css/parser/css_variable_parser.cc
@@ -56,6 +54,11 @@ class CssVariableParser {
   static scoped_refptr<const CssUnparsedDeclarationValue> ParseDeclarationValue(
       std::u16string_view text,
       bool is_animation_tainted,
+      const CssParserContext& context);
+  // A custom property's value with any `!important` and what follows it left
+  // out, or a CSS-wide keyword, as style(--a: inherit !important) takes it.
+  static scoped_refptr<const CssValue> ParseDeclarationIncludingCssWide(
+      CssTokenStream& stream,
       const CssParserContext& context);
   // The value of a custom property registered with the syntax "*".
   static scoped_refptr<const CssUnparsedDeclarationValue>

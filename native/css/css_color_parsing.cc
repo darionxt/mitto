@@ -95,15 +95,19 @@ std::optional<Color::HueInterpolationMethod> HueInterpolationOf(CssValueId id) {
 std::optional<CssColorMixValue::Part> ConsumeColorMixPart(
     CssTokenStream& stream,
     const CssParserContext& context,
-    CssParserLocalContext& local_context) {
+    CssParserLocalContext& local_context,
+    AllowedColors allowed_colors) {
   scoped_refptr<const CssValue> color =
-      ConsumeColor(stream, context, local_context);
+      ConsumeColor(stream, context, local_context, allowed_colors);
   scoped_refptr<const CssPrimitiveValue> percentage =
       ConsumePercent(stream, context, local_context, CssValueRange::kAll);
+  if (!IsAllowedColorValue(percentage.get(), allowed_colors)) {
+    return std::nullopt;
+  }
   // Without a percentage the stream has not moved. Trying again, as Blink does,
   // doubles the work for each color-mix() in another one that does not parse.
   if (!color && percentage) {
-    color = ConsumeColor(stream, context, local_context);
+    color = ConsumeColor(stream, context, local_context, allowed_colors);
   }
   // Values below 0% and above 100% are refused, but not in calc().
   const auto* literal = DynamicTo<CssNumericLiteralValue>(percentage.get());
@@ -118,7 +122,8 @@ std::optional<CssColorMixValue::Part> ConsumeColorMixPart(
 scoped_refptr<const CssValue> ConsumeColorMixFunction(
     CssTokenStream& stream,
     const CssParserContext& context,
-    CssParserLocalContext& local_context) {
+    CssParserLocalContext& local_context,
+    AllowedColors allowed_colors) {
   scoped_refptr<const CssValue> result;
   {
     CssTokenStream::RestoringBlockGuard guard(stream);
@@ -131,12 +136,12 @@ scoped_refptr<const CssValue> ConsumeColorMixFunction(
       }
     }
     std::optional<CssColorMixValue::Part> first =
-        ConsumeColorMixPart(stream, context, local_context);
+        ConsumeColorMixPart(stream, context, local_context, allowed_colors);
     if (!first || !ConsumeCommaIncludingWhitespace(stream)) {
       return nullptr;
     }
     std::optional<CssColorMixValue::Part> second =
-        ConsumeColorMixPart(stream, context, local_context);
+        ConsumeColorMixPart(stream, context, local_context, allowed_colors);
     if (!second || !guard.Release()) {
       return nullptr;
     }
@@ -152,12 +157,13 @@ scoped_refptr<const CssValue> ConsumeColorMixFunction(
 scoped_refptr<const CssValue> ConsumeContrastColorFunction(
     CssTokenStream& stream,
     const CssParserContext& context,
-    CssParserLocalContext& local_context) {
+    CssParserLocalContext& local_context,
+    AllowedColors allowed_colors) {
   scoped_refptr<const CssValue> color;
   {
     CssTokenStream::RestoringBlockGuard guard(stream);
     stream.ConsumeWhitespace();
-    color = ConsumeColor(stream, context, local_context);
+    color = ConsumeColor(stream, context, local_context, allowed_colors);
     if (!color || !guard.Release()) {
       return nullptr;
     }
@@ -192,8 +198,13 @@ scoped_refptr<const CssValue> ConsumeLightDarkColor(
 
 scoped_refptr<const CssValue> ConsumeColorKeyword(
     CssTokenStream& stream,
-    const CssParserContext& context) {
+    const CssParserContext& context,
+    AllowedColors allowed_colors) {
   const CssValueId id = stream.Peek().Id();
+  if (allowed_colors == AllowedColors::kAbsolute &&
+      (id == CssValueId::kCurrentcolor || IsSystemColor(id))) {
+    return nullptr;
+  }
   if (!IsColorKeyword(id) || !IsValueAllowedInMode(id, context.mode())) {
     return nullptr;
   }
@@ -271,13 +282,19 @@ std::optional<ColorInterpolationSpace> ConsumeColorInterpolationSpace(
   return result;
 }
 
-scoped_refptr<const CssValue> ConsumeColor(
-    CssTokenStream& stream,
-    const CssParserContext& context,
-    CssParserLocalContext& local_context) {
+bool IsAllowedColorValue(const CssValue* value, AllowedColors allowed_colors) {
+  const auto* primitive = DynamicTo<CssPrimitiveValue>(value);
+  return !primitive || allowed_colors == AllowedColors::kAll ||
+         (!primitive->IsElementDependent() && !primitive->HasRandomFunctions());
+}
+
+scoped_refptr<const CssValue> ConsumeColor(CssTokenStream& stream,
+                                           const CssParserContext& context,
+                                           CssParserLocalContext& local_context,
+                                           AllowedColors allowed_colors) {
   switch (stream.Peek().type) {
     case CssTokenType::kIdent:
-      return ConsumeColorKeyword(stream, context);
+      return ConsumeColorKeyword(stream, context, allowed_colors);
     case CssTokenType::kHash:
       return ConsumeHexColor(stream, context);
     case CssTokenType::kFunction:
@@ -287,20 +304,24 @@ scoped_refptr<const CssValue> ConsumeColor(
   }
   switch (stream.Peek().FunctionId()) {
     case CssValueId::kColorMix:
-      return ConsumeColorMixFunction(stream, context, local_context);
+      return ConsumeColorMixFunction(stream, context, local_context,
+                                     allowed_colors);
     case CssValueId::kContrastColor:
-      return ConsumeContrastColorFunction(stream, context, local_context);
+      return ConsumeContrastColorFunction(stream, context, local_context,
+                                          allowed_colors);
     case CssValueId::kLightDark:
-      return ConsumeLightDarkColor(stream, context, local_context);
+      return allowed_colors == AllowedColors::kAll
+                 ? ConsumeLightDarkColor(stream, context, local_context)
+                 : nullptr;
     case CssValueId::kAlpha:
       if (!context.features().IsEnabled(
               bindings::RuntimeFeature::kCSSAlphaColorFunction)) {
         return nullptr;
       }
-      return ColorFunctionParser(context, local_context)
+      return ColorFunctionParser(context, local_context, allowed_colors)
           .ConsumeRelativeAlphaFunction(stream);
     default:
-      return ColorFunctionParser(context, local_context)
+      return ColorFunctionParser(context, local_context, allowed_colors)
           .ConsumeFunctionalSyntaxColor(stream);
   }
 }

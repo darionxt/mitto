@@ -104,7 +104,7 @@
 #include "base/strings/utf_string_conversion_utils.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/runtime_feature_set.h"
-#include "mitto/css/css_math_expression.h"
+#include "mitto/css/css_length_resolver.h"
 #include "mitto/css/css_token.h"
 #include "mitto/dom/svg_length.h"
 
@@ -968,9 +968,10 @@ std::optional<float> IntrinsicLength(
   if (!length || length->IsUnparsed()) {
     return std::nullopt;
   }
-  CssLengthResolver resolver;
-  resolver.viewport_width = 300;
-  resolver.viewport_height = 150;
+  CssFixedLengthResolver::Sizes sizes;
+  sizes.viewport_width = 300;
+  sizes.viewport_height = 150;
+  const CssFixedLengthResolver resolver(sizes);
   if (!length->IsNumeric()) {
     return std::max(0.0f, static_cast<float>(length->ComputeMath(resolver)));
   }

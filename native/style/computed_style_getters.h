@@ -1,0 +1,177 @@
+// Copyright (C) 2000 Lars Knoll (knoll@kde.org)
+//           (C) 2000 Antti Koivisto (koivisto@kde.org)
+//           (C) 2000 Dirk Mueller (mueller@kde.org)
+// Copyright (C) 2003, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
+// rights reserved.
+// Copyright (C) 2006 Graham Dennis (graham.dennis@gmail.com)
+// Copyright (C) 1999 Antti Koivisto (koivisto@kde.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
+// reserved.
+// Copyright (C) 2011 Adobe Systems Incorporated. All rights reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
+// What the fields of a style say together, and the getters that Blink writes
+// itself over a field. Both a style and the builder of one have them.
+//
+// Upstream: third_party/blink/renderer/core/style/computed_style.h
+// Upstream: third_party/blink/renderer/core/style/computed_style.cc
+
+#ifndef MITTO_STYLE_COMPUTED_STYLE_GETTERS_H_
+#define MITTO_STYLE_COMPUTED_STYLE_GETTERS_H_
+
+#include <optional>
+#include <string_view>
+
+#include "mitto/css/color.h"
+#include "mitto/css/computed_style_base.h"
+#include "mitto/style/font_size_style.h"
+
+namespace mitto {
+
+class ComputedStyleGetters : public ComputedStyleBase {
+ public:
+  // Display.
+  bool IsDisplayBlockContainer() const;
+  bool IsDisplayInlineType() const {
+    return IsAtomicInlineDisplayType() || IsNonAtomicInlineDisplayType();
+  }
+  bool IsAtomicInlineDisplayType() const;
+  bool IsNonAtomicInlineDisplayType() const;
+  bool IsDisplayListItem() const;
+  bool IsDisplayTable() const;
+  // Whether the box is a table or a part of one.
+  bool IsDisplayTableType() const;
+  bool IsDisplayFlex() const;
+  bool IsDisplayWebkitBox() const;
+  bool IsDisplayGrid() const;
+  bool IsDisplayGridLanes() const;
+  bool IsDisplayMath() const;
+  bool IsDisplayLayoutCustom() const;
+  // Whether a child's display computes to the block-level value that stands for
+  // it, or to the inline-level one.
+  bool BlockifiesChildren() const;
+  bool InlinifiesChildren() const;
+
+  // Position.
+
+  // The computed value, as a table's columns do not stick.
+  EPosition GetPosition() const;
+  bool HasOutOfFlowPosition() const {
+    const EPosition position = GetPosition();
+    return position == EPosition::kAbsolute || position == EPosition::kFixed;
+  }
+  bool IsFloating() const { return Floating() != EFloat::kNone; }
+  // The index that stacking takes, 0 where z-index does not apply.
+  int EffectiveZIndex() const { return AllowsZIndex() ? ZIndex() : 0; }
+
+  // The widths of the borders that there are, 0 beside a style of none or
+  // hidden. SpecifiedBorderTopWidth() and its like give the computed values.
+  int BorderTopWidth() const;
+  int BorderRightWidth() const;
+  int BorderBottomWidth() const;
+  int BorderLeftWidth() const;
+  bool HasBorder() const {
+    return BorderTopWidth() || BorderRightWidth() || BorderBottomWidth() ||
+           BorderLeftWidth();
+  }
+
+  // Overflow.
+  bool IsScrollContainer() const {
+    return IsScrollable(OverflowX()) || IsScrollable(OverflowY());
+  }
+  bool IsOverflowVisibleAlongBothAxes() const {
+    return OverflowX() == EOverflow::kVisible &&
+           OverflowY() == EOverflow::kVisible;
+  }
+
+  // The containment of contain and of what implies some of it, such as
+  // container-type and content-visibility, in bits of Containment.
+  unsigned EffectiveContainment() const;
+  bool ContainsLayout() const {
+    return EffectiveContainment() & kContainsLayout;
+  }
+  bool ContainsStyle() const { return EffectiveContainment() & kContainsStyle; }
+  bool ContainsPaint() const { return EffectiveContainment() & kContainsPaint; }
+  bool ContainsInlineSize() const {
+    return EffectiveContainment() & kContainsInlineSize;
+  }
+  bool ContainsBlockSize() const {
+    return EffectiveContainment() & kContainsBlockSize;
+  }
+  bool ContainsSize() const {
+    return (EffectiveContainment() & kContainsSize) == kContainsSize;
+  }
+
+  // Text.
+  bool IsHorizontalWritingMode() const {
+    return mitto::IsHorizontalWritingMode(GetWritingMode());
+  }
+  const StyleFontDescription& GetFontDescription() const {
+    return GetFont()->GetFontDescription();
+  }
+  // What the units of the font and of the line go by.
+  FontSizeStyle GetFontSizeStyle() const;
+  EVerticalAlign VerticalAlign() const {
+    return static_cast<EVerticalAlign>(VerticalAlignInternal());
+  }
+  // The mark, where filled or open alone stands for a dot in horizontal text
+  // and for a sesame in vertical text.
+  TextEmphasisMark GetTextEmphasisMark() const;
+
+  GridAutoFlow GetGridAutoFlow() const { return GridAutoFlowInternal(); }
+
+  // Whether some rule gives the pseudo-element a style, for those that
+  // PseudoIdFlags tracks.
+  bool HasPseudoElementStyle(PseudoId pseudo_id) const {
+    return PseudoIdFlags::FromBits(PseudoElementStylesInternal())
+        .Has(pseudo_id);
+  }
+
+  // The values of currentcolor, the one of a visited link too.
+  mitto::Color GetCurrentColor() const;
+  mitto::Color GetInternalVisitedCurrentColor() const;
+  // The color that `color` has in this style, where it waits for currentcolor.
+  mitto::Color ResolvedColor(const StyleColor& color) const {
+    return color.Resolve(GetCurrentColor());
+  }
+
+  // Custom properties.
+  const StyleInheritedVariables& InheritedVariables() const {
+    return InheritedVariablesInternal();
+  }
+  const StyleNonInheritedVariables& NonInheritedVariables() const {
+    return NonInheritedVariablesInternal();
+  }
+  // The tokens of a property, and the value of one with a syntax; null for a
+  // property that nothing set or that is invalid at computed-value time.
+  const CssVariableData* GetVariableData(std::u16string_view name) const;
+  const CssValue* GetVariableValue(std::u16string_view name) const;
+
+ protected:
+  using ComputedStyleBase::ComputedStyleBase;
+  ComputedStyleGetters(const ComputedStyleGetters&);
+  ~ComputedStyleGetters();
+
+ private:
+  static bool IsScrollable(EOverflow overflow) {
+    return overflow != EOverflow::kVisible && overflow != EOverflow::kClip;
+  }
+};
+
+}  // namespace mitto
+
+#endif  // MITTO_STYLE_COMPUTED_STYLE_GETTERS_H_

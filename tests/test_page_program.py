@@ -244,6 +244,23 @@ def _with_features(**values: object) -> dict[str, object]:
     return {**_DEFAULT_START, "features": {**features, **values}}
 
 
+# SO_NOSIGPIPE of macOS's <sys/socket.h>, which Python's socket module does not name.
+_SO_NOSIGPIPE = 0x1022
+
+
+def _channel() -> tuple[socket.socket, socket.socket]:
+    """Return both ends of a Page's channel, made as CreatePageChannel() in native/page_channel_posix.cc makes them.
+
+    A Page may have a message to send just as a test closes its end. With the option the write fails and the Page ends
+    by itself, as it does for the library. Without it, macOS raises SIGPIPE, which kills the Page.
+    """
+    ours, theirs = socket.socketpair()
+    if sys.platform == "darwin":
+        for end in (ours, theirs):
+            end.setsockopt(socket.SOL_SOCKET, _SO_NOSIGPIPE, 1)
+    return ours, theirs
+
+
 class _Session:
     """Stands in for the library at the other end of a Page program's channel."""
 
@@ -255,7 +272,7 @@ class _Session:
         # The requests for the icon that each document asks for once it has loaded, as Chrome's favicon driver does,
         # as the payloads of their messages, in order. Nothing answers them.
         self.favicons: list[bytes] = []
-        ours, theirs = socket.socketpair()
+        ours, theirs = _channel()
         self.socket = ours
         self.socket.settimeout(_TIMEOUT_SECONDS)
         self.process = subprocess.Popen(
@@ -790,7 +807,7 @@ def test_a_session_argument_that_names_no_channel_is_wrong(program: Path, argume
 )
 @pytest.mark.skipif(sys.platform == "win32", reason="the channel is a named pipe on Windows")
 def test_a_sessions_page_takes_its_features_and_document_from_the_session(program: Path, option: str) -> None:
-    ours, theirs = socket.socketpair()
+    ours, theirs = _channel()
     with ours, theirs:
         result = subprocess.run(
             [program, option, f"--session={theirs.fileno()},{os.getpid()}"],

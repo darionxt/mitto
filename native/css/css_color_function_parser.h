@@ -22,6 +22,7 @@
 #include "base/memory/scoped_refptr.h"
 #include "base/memory/stack_allocated.h"
 #include "mitto/css/color.h"
+#include "mitto/css/css_color_parsing.h"
 #include "mitto/css/css_math_expression.h"
 #include "mitto/css/css_value.h"
 #include "mitto/css/css_value_id.h"
@@ -40,7 +41,8 @@ class ColorFunctionParser {
   enum class ChannelType { kNone, kPercentage, kNumber, kRelative };
 
   ColorFunctionParser(const CssParserContext& context,
-                      CssParserLocalContext& local_context);
+                      CssParserLocalContext& local_context,
+                      css_parsing_utils::AllowedColors allowed_colors);
   ColorFunctionParser(const ColorFunctionParser&) = delete;
   ColorFunctionParser& operator=(const ColorFunctionParser&) = delete;
   ~ColorFunctionParser();
@@ -56,6 +58,12 @@ class ColorFunctionParser {
   // https://drafts.csswg.org/css-color-5/#relative-alpha
   scoped_refptr<const CssValue> ConsumeRelativeAlphaFunction(
       CssTokenStream& stream);
+
+  // The number that equals 100% for each channel of a color space, or NaN for a
+  // hue, and the keyword that a relative color names each channel with.
+  static std::array<double, 3> ChannelPercentages(
+      Color::ColorSpace color_space);
+  static std::array<CssValueId, 3> ChannelNames(Color::ColorSpace color_space);
 
   static void MakePerColorSpaceAdjustments(
       bool is_relative_color,
@@ -84,6 +92,7 @@ class ColorFunctionParser {
 
   const CssParserContext& context_;
   CssParserLocalContext& local_context_;
+  const css_parsing_utils::AllowedColors allowed_colors_;
 
   Color::ColorSpace color_space_ = Color::ColorSpace::kNone;
   // The color after from.

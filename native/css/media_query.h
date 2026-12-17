@@ -70,9 +70,11 @@
 
 #include "base/memory/ref_counted.h"
 #include "base/memory/scoped_refptr.h"
-#include "mitto/css/css_math_expression.h"
+#include "mitto/css/css_length_resolver.h"
 #include "mitto/css/css_primitive_value.h"
 #include "mitto/css/css_token.h"
+#include "mitto/css/css_unparsed_declaration_value.h"
+#include "mitto/css/css_value.h"
 
 namespace mitto {
 
@@ -84,7 +86,8 @@ enum class KleeneValue {
   kUnknown,
 };
 
-// What a media feature compares with: a value, a ratio or a keyword.
+// What a media feature compares with: a value, a ratio, a keyword, or, only in
+// @container and if(), any other CSS value.
 class MediaQueryExpValue {
  public:
   enum class Type {
@@ -92,7 +95,11 @@ class MediaQueryExpValue {
     kValue,
     kRatio,
     kId,
+    kCssValue,
   };
+
+  // The value of a custom property in style(), or of `fallback` in anchored().
+  static MediaQueryExpValue FromCssValue(scoped_refptr<const CssValue> value);
 
   MediaQueryExpValue();
   explicit MediaQueryExpValue(scoped_refptr<const CssPrimitiveValue> value);
@@ -108,11 +115,13 @@ class MediaQueryExpValue {
   bool IsId() const { return type_ == Type::kId; }
   bool IsValue() const { return type_ == Type::kValue; }
   bool IsRatio() const { return type_ == Type::kRatio; }
+  bool IsCssValue() const { return type_ == Type::kCssValue; }
   bool IsNumber() const { return IsValue() && value_->IsNumber(); }
   bool IsResolution() const { return IsValue() && value_->IsResolution(); }
   bool IsDotsPerCentimeter() const;
 
   const std::u16string& Id() const { return id_; }
+  const CssValue& GetCssValue() const;
   double Value(const CssLengthResolver& resolver) const;
   double Numerator(const CssLengthResolver& resolver) const;
   double Denominator(const CssLengthResolver& resolver) const;
@@ -123,6 +132,7 @@ class MediaQueryExpValue {
   scoped_refptr<const CssPrimitiveValue> value_;
   scoped_refptr<const CssPrimitiveValue> denominator_;
   std::u16string id_;
+  scoped_refptr<const CssValue> css_value_;
 };
 
 enum class MediaQueryOperator {
@@ -170,27 +180,38 @@ struct MediaQueryExpBounds {
   MediaQueryExpComparison right;
 };
 
-// A media feature: its name, in lower case, and its bounds.
+// A media feature and its bounds.
 struct MediaQueryExp {
   MediaQueryExp();
   MediaQueryExp(std::u16string feature, MediaQueryExpBounds bounds);
+  MediaQueryExp(scoped_refptr<const CssUnparsedDeclarationValue> reference,
+                MediaQueryExpBounds bounds);
   MediaQueryExp(const MediaQueryExp&);
   MediaQueryExp& operator=(const MediaQueryExp&);
   ~MediaQueryExp();
 
   std::u16string Serialize() const;
 
+  // Its name, in lower case, or the custom property that style() tests, as it
+  // was written.
   std::u16string feature;
+  // What a range in style() is about, such as `--a * 2` in
+  // style(1px < --a * 2 < 10px), which then has no `feature`:
+  // https://drafts.csswg.org/css-conditional-5/#typedef-style-range
+  scoped_refptr<const CssUnparsedDeclarationValue> reference;
   MediaQueryExpBounds bounds;
 };
 
 class ConditionalExpNode;
+class MediaQuerySet;
 
-// What a condition's media features evaluate to.
+// What the tests of a condition evaluate to.
 class ConditionalExpNodeVisitor {
  public:
   virtual ~ConditionalExpNodeVisitor() = default;
   virtual KleeneValue EvaluateFeature(const MediaQueryExp& exp) = 0;
+  // media() in if().
+  virtual KleeneValue EvaluateMediaQuerySet(const MediaQuerySet& query_set);
 };
 
 class ConditionalExpNode {
@@ -210,6 +231,10 @@ class ConditionalExpNode {
       std::unique_ptr<ConditionalExpNode> operand);
   static std::unique_ptr<ConditionalExpNode> Nested(
       std::unique_ptr<ConditionalExpNode> operand);
+  // A test in a function of @container or if(), such as style().
+  static std::unique_ptr<ConditionalExpNode> Function(
+      std::unique_ptr<ConditionalExpNode> operand,
+      std::u16string name);
   static std::unique_ptr<ConditionalExpNode> And(
       std::unique_ptr<ConditionalExpNode> left,
       std::unique_ptr<ConditionalExpNode> right);

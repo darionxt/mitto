@@ -7,6 +7,7 @@
 
 #include <array>
 #include <cmath>
+#include <concepts>
 #include <limits>
 #include <utility>
 
@@ -18,18 +19,21 @@ namespace mitto {
 
 namespace {
 
-constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
-constexpr double kInfinity = std::numeric_limits<double>::infinity();
+template <std::floating_point T>
+constexpr T kNaN = std::numeric_limits<T>::quiet_NaN();
+template <std::floating_point T>
+constexpr T kInfinity = std::numeric_limits<T>::infinity();
 
 // The multiples of `b` below and above `a`.
-std::pair<double, double> NearestMultiples(double a, double b) {
+template <std::floating_point T>
+std::pair<T, T> NearestMultiples(T a, T b) {
   const bool is_negative = a < 0.0;
   a = std::abs(a);
   b = std::abs(b);
   // std::fmod() gives the lower multiple without problems of rounding or
   // range.
-  double c = -std::fmod(a, b);
-  double lower = a + c;
+  T c = -std::fmod(a, b);
+  T lower = a + c;
   // In order of magnitude, so that their sum has none either, as where one is
   // very small beside the others.
   if (std::abs(a) > std::abs(c)) {
@@ -41,7 +45,7 @@ std::pair<double, double> NearestMultiples(double a, double b) {
   if (std::abs(b) > std::abs(c)) {
     std::swap(b, c);
   }
-  double upper = a + b + c;
+  T upper = a + b + c;
   if (is_negative) {
     std::swap(lower, upper);
     lower = -lower;
@@ -50,12 +54,13 @@ std::pair<double, double> NearestMultiples(double a, double b) {
   return {lower, upper};
 }
 
-double RoundDown(double a, double b) {
+template <std::floating_point T>
+T RoundDown(T a, T b) {
   if (!std::isinf(a) && std::isinf(b)) {
     if (!a) {
       return a;
     }
-    return std::signbit(a) ? -kInfinity : +0.0;
+    return std::signbit(a) ? -kInfinity<T> : +0.0;
   }
   return NearestMultiples(a, b).first;
 }
@@ -65,9 +70,10 @@ double RoundDown(double a, double b) {
 // Blink's EvaluateSteppedValueFunction(), with
 // PreCheckSteppedValueFunctionArguments().
 // https://drafts.csswg.org/css-values/#round-infinities
-double CssRound(CssRounding rounding, double a, double b) {
+template <std::floating_point T>
+T CssRound(CssRounding rounding, T a, T b) {
   if (b == 0.0 || (std::isinf(a) && std::isinf(b))) {
-    return kNaN;
+    return kNaN<T>;
   }
   if (std::fmod(a, b) == 0.0 || (std::isinf(a) && !std::isinf(b))) {
     return a;
@@ -85,8 +91,8 @@ double CssRound(CssRounding rounding, double a, double b) {
       if (a_is_negative) {
         std::swap(lower, upper);
       }
-      const double distance = std::abs(std::fmod(a, b));
-      const double half_b = std::abs(b) / 2;
+      const T distance = std::abs(std::fmod(a, b));
+      const T half_b = std::abs(b) / 2;
       return distance < half_b || (a_is_negative && distance == half_b) ? lower
                                                                         : upper;
     }
@@ -95,7 +101,7 @@ double CssRound(CssRounding rounding, double a, double b) {
         if (!a) {
           return a;
         }
-        return std::signbit(a) ? -0.0 : kInfinity;
+        return std::signbit(a) ? -0.0 : kInfinity<T>;
       }
       return upper;
     case CssRounding::kDown:
@@ -108,51 +114,57 @@ double CssRound(CssRounding rounding, double a, double b) {
   }
 }
 
-double CssMod(double a, double b) {
+template <std::floating_point T>
+T CssMod(T a, T b) {
   if (b == 0.0 || std::isinf(a)) {
-    return kNaN;
+    return kNaN<T>;
   }
   if (std::isinf(b) && std::signbit(a) != std::signbit(b)) {
-    return kNaN;
+    return kNaN<T>;
   }
   // Between zero and `b`, where std::fmod() gives the sign of `a`.
-  const double result = std::fmod(a, b);
+  const T result = std::fmod(a, b);
   if (result == 0.0) {
     return std::copysign(0.0, b);
   }
   return std::signbit(result) != std::signbit(b) ? result + b : result;
 }
 
-double CssRem(double a, double b) {
+template <std::floating_point T>
+T CssRem(T a, T b) {
   if (b == 0.0 || std::isinf(a)) {
-    return kNaN;
+    return kNaN<T>;
   }
   return std::fmod(a, b);
 }
 
-double CssSign(double value) {
+template <std::floating_point T>
+T CssSign(T value) {
   if (value == 0 || std::isnan(value)) {
     return value;
   }
   return value > 0 ? 1 : -1;
 }
 
-double CssSin(double degrees) {
+template <std::floating_point T>
+T CssSin(T degrees) {
   return gfx::SinCosDegrees(degrees).sin;
 }
 
-double CssCos(double degrees) {
+template <std::floating_point T>
+T CssCos(T degrees) {
   return gfx::SinCosDegrees(degrees).cos;
 }
 
-double CssTan(double degrees) {
+template <std::floating_point T>
+T CssTan(T degrees) {
   // Exact where the octants meet, within a limit that is safe for an int.
   if (degrees > -90000000.0 && degrees < 90000000.0) {
-    const double octants = degrees / 45.0;
+    const T octants = degrees / 45.0;
     const int octant = static_cast<int>(octants);
     if (octant == octants) {
-      constexpr std::array<double, 8> kTanOfOctants = {
-          0.0, 1.0, kInfinity, -1.0, 0.0, 1.0, -kInfinity, -1.0,
+      constexpr std::array<T, 8> kTanOfOctants = {
+          0.0, 1.0, kInfinity<T>, -1.0, 0.0, 1.0, -kInfinity<T>, -1.0,
       };
       return kTanOfOctants[octant & 7];
     }
@@ -160,21 +172,43 @@ double CssTan(double degrees) {
   return std::tan(base::DegToRad(degrees));
 }
 
-double CssAsin(double value) {
+template <std::floating_point T>
+T CssAsin(T value) {
   return base::RadToDeg(std::asin(value));
 }
 
-double CssAcos(double value) {
+template <std::floating_point T>
+T CssAcos(T value) {
   return base::RadToDeg(std::acos(value));
 }
 
-double CssAtan(double value) {
+template <std::floating_point T>
+T CssAtan(T value) {
   return base::RadToDeg(std::atan(value));
 }
 
-double CssAtan2(double y, double x) {
+template <std::floating_point T>
+T CssAtan2(T y, T x) {
   return base::RadToDeg(std::atan2(y, x));
 }
+
+#define INSTANTIATE_FUNCTIONS(T)                 \
+  template T CssRound<T>(CssRounding, T a, T b); \
+  template T CssMod<T>(T a, T b);                \
+  template T CssRem<T>(T a, T b);                \
+  template T CssSign<T>(T value);                \
+  template T CssSin<T>(T degrees);               \
+  template T CssCos<T>(T degrees);               \
+  template T CssTan<T>(T degrees);               \
+  template T CssAsin<T>(T value);                \
+  template T CssAcos<T>(T value);                \
+  template T CssAtan<T>(T value);                \
+  template T CssAtan2<T>(T y, T x);
+
+INSTANTIATE_FUNCTIONS(double)
+INSTANTIATE_FUNCTIONS(float)
+
+#undef INSTANTIATE_FUNCTIONS
 
 double CssRandomValue(double base_value,
                       double min,
@@ -187,7 +221,7 @@ double CssRandomValue(double base_value,
     return min;
   }
   if (std::isinf(max - min) || std::isnan(min) || std::isnan(max)) {
-    return kNaN;
+    return kNaN<double>;
   }
   if (!step) {
     return min + base_value * (max - min);
@@ -196,7 +230,7 @@ double CssRandomValue(double base_value,
     return min;
   }
   if (std::isnan(*step)) {
-    return kNaN;
+    return kNaN<double>;
   }
   if (*step <= 0) {
     return min + base_value * (max - min);
