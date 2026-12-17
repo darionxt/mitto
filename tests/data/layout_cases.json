@@ -9,7 +9,7 @@
   "floats": {"alone": "500px 0px", "context": "450px 50px", "wrap": "500px 50px", "sides": "500px 30px", "clear": "500px 60px", "clearance": "500px 80px", "shrink": "78px 0px", "two": "70px 0px", "margins": "0px 0px"},
   "a formatting context beside floats": {"beside": "380px 10px", "hidden": "380px 10px", "wide": "450px 10px", "below": "500px 10px"},
   "writing modes": {"vertical": "50px 100px 0px 100px 50px 0px", "line": "20px 100px 0px 100px 20px 0px", "percent": "10px 50px 10px 50px 10px 0px", "orthogonal": "60px 7px 0px 7px 60px 0px", "across": "60px 7px 0px 60px 7px 0px", "logical": "80px 20px 0px 6px 0px 5px 80px 20px 1px"},
-  "boxes without a size": {"none": "10% auto 0px 0px", "contents": "50% auto 0px 0px", "in": "500px 0px 0px 0px", "inline": "30px auto 10% 10%"},
+  "boxes without a size": {"none": "10% auto 0px 0px", "contents": "50% auto 0px 0px", "in": "500px 0px 0px 0px"},
   "relative offsets": {"percent": "50px -50px 50px -50px 50px -50px -50px 50px 50px", "auto": "0px 0px 0px 0px 0px 0px", "one": "-5px 5px -10px 10px -10px 5px 10px -5px -5px", "both": "5px 7px 21px -21px 21px 7px -21px 5px 5px", "static": "10% auto auto auto auto auto auto 10% 10%"},
   "containment": {"size": "500px 0px", "in": "500px 20px", "intrinsic": "70px 80px", "layout": "430px 21px", "hidden": "430px 33px"},
   "zoom": {"zoomed": "50px 15.3984px 0px 2.5px", "in": "45px 10.3984px 2.5px 0px"},

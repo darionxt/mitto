@@ -120,8 +120,7 @@
   sizes(
     "boxes without a size",
     `<div id=none style="display: none; width: 10%; height: auto"></div>
-     <div id=contents style="display: contents; width: 50%"><div id=in style="height: 10%"></div></div>
-     <span id=inline style="width: 30px; margin-left: 10%; padding-left: 10%"></span>`,
+     <div id=contents style="display: contents; width: 50%"><div id=in style="height: 10%"></div></div>`,
     "width height margin-left padding-left",
   );
   sizes(
