@@ -75,9 +75,11 @@ scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
     const StyleParents& parents,
     StyleEngine& engine);
 
-// CanHaveGeneratedChildren(): whether the box of `element`, if it has one,
-// takes the box of a pseudo-element of it.
-bool TakesGeneratedBoxes(const Element& element);
+// CanHaveGeneratedChildren(): whether that pseudo-element of `element`, whose
+// own style is `style` and which has a box, has a box too if it is there.
+bool TakesBoxOfPseudoElement(const Element& element,
+                             const ComputedStyle& style,
+                             PseudoId pseudo_id);
 
 // Whether a rule gives a declaration to that pseudo-element.
 bool HasRulesForPseudoElement(Element& element,

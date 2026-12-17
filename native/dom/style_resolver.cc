@@ -139,6 +139,7 @@
 #include "mitto/dom/element_rule_collector.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_names.h"
+#include "mitto/dom/html_option_element.h"
 #include "mitto/dom/html_select_element.h"
 #include "mitto/dom/html_slot_element.h"
 #include "mitto/dom/input_type.h"
@@ -173,6 +174,18 @@ constexpr StyleResolverState::ScrollbarThickness kScrollbarThickness{
     .normal = 15,
     .thin = 10,
 };
+
+// Element::SupportsBaseAppearance(): Chrome gives the base look to a select
+// alone, and to its picker, and not to one that takes several options in it.
+bool SupportsBaseAppearance(const Element& element,
+                            AppearanceValue appearance) {
+  if (appearance != AppearanceValue::kBaseSelect ||
+      !element.HasHTMLTagName(u"select")) {
+    return false;
+  }
+  const auto& select = static_cast<const HTMLSelectElement&>(element);
+  return !select.UsesMenuList() || !select.IsMultiple();
+}
 
 // What a value asks of the element whose style it is for.
 class ElementContext final : public StyleResolverState::ElementContext {
@@ -211,17 +224,10 @@ class ElementContext final : public StyleResolverState::ElementContext {
                  : engine_.RandomBaseValue(key, element_, kPseudoIdNone);
   }
 
-  // Element::SupportsBaseAppearance(): Chrome gives the base look to a select
-  // alone, and to its picker, and not to one that takes several options in it.
   bool SupportsBaseAppearance(AppearanceValue appearance) const override {
-    const Element& element =
-        part_ && part_->id == kPseudoIdPickerSelect ? part_->host : element_;
-    if (appearance != AppearanceValue::kBaseSelect ||
-        !element.HasHTMLTagName(u"select")) {
-      return false;
-    }
-    const auto& select = static_cast<const HTMLSelectElement&>(element);
-    return !select.UsesMenuList() || !select.IsMultiple();
+    return mitto::SupportsBaseAppearance(
+        part_ && part_->id == kPseudoIdPickerSelect ? part_->host : element_,
+        appearance);
   }
   bool IsFileSelectorButton() const override {
     return part_ && part_->id == kPseudoIdFileSelectorButton;
@@ -608,6 +614,21 @@ bool HasBoxOrContents(const Element& element, EDisplay display) {
          element.HasHTMLTagName(u"frameset");
 }
 
+// Whether `element` is an option that has the base look, with a place for the
+// mark of a chosen one: that of a select that has it, whose picker has it too
+// if the select opens one.
+bool IsOptionOfBaseSelect(const Element& element, const ComputedStyle& style) {
+  if (!element.HasHTMLTagName(u"option") || !style.InBaseAppearance()) {
+    return false;
+  }
+  const HTMLSelectElement* const select =
+      static_cast<const HTMLOptionElement&>(element).OwnerSelectElement();
+  const ComputedStyle* const select_style =
+      select ? select->GetComputedStyle() : nullptr;
+  return select_style &&
+         SupportsBaseAppearance(*select, select_style->EffectiveAppearance());
+}
+
 // Element::CanGeneratePseudoElement() and PseudoElementLayoutObjectIsNeeded():
 // whether `element`, whose own style is `style`, has the pseudo-element. Layout
 // says it of those of scrolling.
@@ -624,6 +645,12 @@ bool HasPseudoElement(const Element& element,
     case kPseudoIdBefore:
     case kPseudoIdAfter:
       return style.HasPseudoElementStyle(pseudo_id);
+    case kPseudoIdPickerIcon:
+      return style.HasPseudoElementStyle(pseudo_id) &&
+             element.HasHTMLTagName(u"select");
+    case kPseudoIdCheckMark:
+      return style.HasPseudoElementStyle(pseudo_id) &&
+             IsOptionOfBaseSelect(element, style);
     case kPseudoIdMarker:
       return style.IsDisplayListItem();
     case kPseudoIdBackdrop:
@@ -736,7 +763,14 @@ scoped_refptr<const ComputedStyle> ResolveStyle(Element& element,
   return builder.BuildStyle();
 }
 
-bool TakesGeneratedBoxes(const Element& element) {
+bool TakesBoxOfPseudoElement(const Element& element,
+                             const ComputedStyle& style,
+                             PseudoId pseudo_id) {
+  // The box of a ::backdrop is in the top layer. Those of a control's parts,
+  // which are elements in Chrome, are within the control's own.
+  if (pseudo_id == kPseudoIdBackdrop || HasUserAgentPart(element, pseudo_id)) {
+    return true;
+  }
   const std::u16string& name = element.LocalName();
   if (element.NamespaceURI() == html_names::kSvgNamespace) {
     return name == u"foreignObject";
@@ -757,7 +791,8 @@ bool TakesGeneratedBoxes(const Element& element) {
                                .FormControlTypeAsString());
   }
   if (name == u"select") {
-    return !static_cast<const HTMLSelectElement&>(element).UsesMenuList();
+    return !static_cast<const HTMLSelectElement&>(element).UsesMenuList() ||
+           SupportsBaseAppearance(element, style.EffectiveAppearance());
   }
   static constexpr auto kWithoutChildren =
       base::MakeFixedFlatSet<std::u16string_view>(
