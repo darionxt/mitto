@@ -651,8 +651,7 @@ TEST(LayoutResultCachingTest, PercentageBlockSizeQuirkDescendants) {
     tree.AddBox(box, "height: 20px");
     tree.AddBox(box, declarations);
     const auto in_flow = [](ConstraintSpaceBuilder&) {};
-    return StatusIn(box, Space(100, 100, in_flow, /*is_new_fc=*/false),
-                    Space(100, 200, in_flow, /*is_new_fc=*/false));
+    return StatusIn(box, Space(100, 100, in_flow), Space(100, 200, in_flow));
   };
   // No %-height descendants.
   EXPECT_EQ(status_with("height: 20px"), LayoutCacheStatus::kHit);
@@ -674,12 +673,9 @@ TEST(LayoutResultCachingTest, HitDifferentLineOffset) {
   LayoutBox* const box =
       tree.AddBox(&tree.View(), "width: 100px; margin: 0 auto");
   const auto at = [](int line_offset) {
-    return Space(
-        300, 100,
-        [line_offset](ConstraintSpaceBuilder& builder) {
-          builder.SetBfcOffset({LayoutUnit(line_offset), LayoutUnit()});
-        },
-        /*is_new_fc=*/false);
+    return Space(300, 100, [line_offset](ConstraintSpaceBuilder& builder) {
+      builder.SetBfcOffset({LayoutUnit(line_offset), LayoutUnit()});
+    });
   };
   EXPECT_EQ(StatusIn(box, at(100), at(50)), LayoutCacheStatus::kHit);
 }

@@ -330,13 +330,13 @@ void LayOut(LayoutBox* box, const LogicalSize& size, bool is_new_fc) {
       box->Style().GetWritingDirection();
   ConstraintSpaceBuilder builder(WritingMode::kHorizontalTb, writing_direction,
                                  is_new_fc);
-  builder.SetAvailableSize(size);
-  builder.SetPercentageResolutionSize(size);
   if (writing_direction.IsHorizontal()) {
     builder.SetInlineAutoBehavior(AutoSizeBehavior::kStretchImplicit);
   } else {
     builder.SetOrthogonalFallbackInlineSize(LayoutUnit(600));
   }
+  builder.SetAvailableSize(size);
+  builder.SetPercentageResolutionSize(size);
   BlockNode(box).Layout(builder.ToConstraintSpace());
 }
 
