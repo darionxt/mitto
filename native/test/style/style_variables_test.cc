@@ -319,6 +319,14 @@ TEST(StyleVariablesTest, SiblingsInLongChain) {
                 *parent.GetData(PropertyName(i)));
     }
     EXPECT_FALSE(before.GetData(u"--child").has_value());
+
+    // What the parent gets later is for its later children alone.
+    parent.SetData(u"--late", CreateVariableData(u"late"));
+    StyleVariables late = parent;
+    late.SetData(u"--child", CreateVariableData(u"one"));
+    EXPECT_TRUE(late.GetData(u"--late").has_value());
+    EXPECT_FALSE(one.GetData(u"--late").has_value());
+    EXPECT_FALSE(late == one);
   }
 }
 

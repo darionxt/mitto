@@ -82,7 +82,7 @@ class StyleVariables::Layer : public base::RefCounted<Layer> {
   }
 
   // A layer over none with all that this one and those below it hold. It is
-  // made once.
+  // made once, until this one changes.
   scoped_refptr<const Layer> Flattened() const {
     if (!flattened_) {
       auto flattened = base::MakeRefCounted<Layer>(nullptr);
@@ -107,6 +107,7 @@ class StyleVariables::Layer : public base::RefCounted<Layer> {
   }
 
   Entry& GetOrCreate(std::u16string_view name) {
+    flattened_ = nullptr;
     const auto it = entries_.find(name);
     return it != entries_.end()
                ? it->second
