@@ -1,0 +1,538 @@
+// Copyright 2016 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// The text of a block: what it is collected from and when, where its direction
+// changes, and which of it is shaped as one. The tests with a name that Blink
+// has are Blink's.
+//
+// Upstream: third_party/blink/renderer/core/layout/inline/inline_node_test.cc
+
+#include "mitto/layout/inline/inline_node.h"
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "mitto/fonts/run_segmenter.h"
+#include "mitto/fonts/shape_result.h"
+#include "mitto/layout/casting.h"
+#include "mitto/layout/inline/inline_item.h"
+#include "mitto/layout/inline/inline_node_data.h"
+#include "mitto/layout/layout_block_flow.h"
+#include "mitto/layout/layout_inline.h"
+#include "mitto/layout/layout_object.h"
+#include "mitto/layout/layout_text.h"
+#include "mitto/test/layout/box_tree_for_test.h"
+#include "mitto/test/layout/inline_tree_for_test.h"
+#include "mitto/test/unit_test.h"
+#include "mitto/text/text_direction.h"
+#include "third_party/icu/source/common/unicode/uscript.h"
+
+namespace mitto {
+
+namespace {
+
+// The unit of a glyph's advance.
+constexpr int32_t kPixel = 1 << 16;
+
+// How wide the glyphs of all of the block's text are.
+int32_t TextWidth(std::u16string_view markup) {
+  InlineTreeForTest tree(markup);
+  const InlineItems& items = tree.Data().items;
+  int32_t width = 0;
+  for (size_t i = 0; i < items.size(); ++i) {
+    if (!items[i]->TextShapeResult()) {
+      continue;
+    }
+    for (const fonts::ShapedRun& run :
+         items[i]->TextShapeResult()->data.runs()) {
+      for (const fonts::ShapedGlyph& glyph : run.glyphs) {
+        width += glyph.advance;
+      }
+    }
+  }
+  return width;
+}
+
+constexpr std::u16string_view kSiblings =
+    u"<div id=container><span id=previous></span><span id=parent>old</span>"
+    u"<span id=next></span></div>";
+
+// Which of the boxes with those ids need their text collected again.
+std::u16string NeedCollecting(const InlineTreeForTest& tree) {
+  std::u16string dirty;
+  for (const std::u16string_view id :
+       {u"container", u"previous", u"parent", u"next"}) {
+    if (tree.BoxOf(id).NeedsCollectInlines()) {
+      if (!dirty.empty()) {
+        dirty += u' ';
+      }
+      dirty += id;
+    }
+  }
+  return dirty;
+}
+
+TEST(InlineNodeTest, CollectInlinesText) {
+  InlineTreeForTest tree(u"<div>Hello <span>inline</span> world.</div>");
+  EXPECT_FALSE(tree.Data().is_bidi_enabled);
+  EXPECT_FALSE(tree.Data().has_non_latin1_characters);
+  EXPECT_EQ(tree.Text(), u"Hello inline world.");
+  EXPECT_EQ(tree.Items(),
+            "text(0,6) open(6,6) text(6,12) close(12,12) text(12,19)");
+}
+
+TEST(InlineNodeTest, CollectInlinesBR) {
+  InlineTreeForTest tree(u"<div>Hello<br>World</div>");
+  EXPECT_EQ(tree.Text(), u"Hello\nWorld");
+  EXPECT_FALSE(tree.Data().is_bidi_enabled);
+  EXPECT_EQ(tree.Items(), "text(0,5) control(5,6) text(6,11)");
+  EXPECT_TRUE(tree.Data().items[1]->IsForcedLineBreak());
+}
+
+TEST(InlineNodeTest, CollectInlinesFloat) {
+  InlineTreeForTest tree(
+      u"<div>abc<span style='float: right'>DEF</span>ghi"
+      u"<span style='float: left'>JKL</span>mno</div>");
+  EXPECT_EQ(tree.Text(), u"abcghimno");
+  EXPECT_EQ(tree.Items(),
+            "text(0,3) float(3,3) text(3,6) float(6,6) text(6,9)");
+  EXPECT_TRUE(tree.Data().has_floats);
+  EXPECT_FALSE(tree.Data().is_block_level);
+}
+
+TEST(InlineNodeTest, CollectInlinesInlineBlock) {
+  InlineTreeForTest tree(
+      u"<div>abc<span style='display: inline-block'>DEF</span>jkl</div>");
+  EXPECT_EQ(tree.Text(), u"abc\uFFFCjkl");
+  EXPECT_EQ(tree.Items(), "text(0,3) atomic(3,4) text(4,7)");
+  // What stands for the box is none of the text's characters.
+  EXPECT_FALSE(tree.Data().has_non_latin1_characters);
+  EXPECT_FALSE(tree.Data().is_bidi_enabled);
+}
+
+TEST(InlineNodeTest, CollectInlinesUTF16) {
+  InlineTreeForTest tree(u"<div>Hello \u3042</div>");
+  EXPECT_FALSE(tree.Data().is_bidi_enabled);
+  EXPECT_TRUE(tree.Data().has_non_latin1_characters);
+}
+
+// U+10000, of Linear B, reads from the left to the right. Only the whole text
+// shows that, as either half of it may be one of a character that does not.
+TEST(InlineNodeTest, CollectInlinesMaybeRtl) {
+  InlineTreeForTest tree(u"<div>Hello \U00010000</div>");
+  EXPECT_FALSE(tree.Data().is_bidi_enabled);
+  EXPECT_EQ(tree.ItemsWithLevels(), "text(0,8):0");
+}
+
+TEST(InlineNodeTest, CollectInlinesRtl) {
+  InlineTreeForTest tree(u"<div>Hello \u05E2</div>");
+  EXPECT_TRUE(tree.Data().is_bidi_enabled);
+  EXPECT_EQ(tree.Data().base_direction, TextDirection::kLtr);
+}
+
+TEST(InlineNodeTest, CollectInlinesRtlWithSpan) {
+  InlineTreeForTest tree(
+      u"<div dir=rtl>\u05E2 <span>\u05E2</span> \u05E2</div>");
+  EXPECT_TRUE(tree.Data().is_bidi_enabled);
+  EXPECT_EQ(tree.Data().base_direction, TextDirection::kRtl);
+  EXPECT_EQ(tree.ItemsWithLevels(),
+            "text(0,2):1 open(2,2):1 text(2,3):1 close(3,3):1 text(3,5):1");
+}
+
+TEST(InlineNodeTest, CollectInlinesMixedText) {
+  InlineTreeForTest tree(u"<div>Hello, \u05E2 <span>\u05E2</span></div>");
+  EXPECT_TRUE(tree.Data().is_bidi_enabled);
+  EXPECT_EQ(tree.ItemsWithLevels(),
+            "text(0,7):0 text(7,9):1 open(9,9):1 text(9,10):1 close(10,10):1");
+}
+
+TEST(InlineNodeTest, CollectInlinesMixedTextEndWithON) {
+  InlineTreeForTest tree(u"<div>Hello, \u05E2 <span>\u05E2!</span></div>");
+  EXPECT_EQ(tree.ItemsWithLevels(),
+            "text(0,7):0 text(7,9):1 open(9,9):1 text(9,10):1 text(10,11):0 "
+            "close(11,11):0");
+}
+
+TEST(InlineNodeTest, SegmentASCII) {
+  InlineTreeForTest tree(u"<div>Hello</div>");
+  EXPECT_EQ(tree.ItemsWithLevels(), "text(0,5):0");
+}
+
+TEST(InlineNodeTest, SegmentHebrew) {
+  InlineTreeForTest tree(u"<div>\u05E2\u05D1\u05E8\u05D9\u05EA</div>");
+  EXPECT_EQ(tree.ItemsWithLevels(), "text(0,5):1");
+}
+
+TEST(InlineNodeTest, SegmentSplit1To2) {
+  InlineTreeForTest tree(u"<div>Hello \u05E2\u05D1\u05E8\u05D9\u05EA</div>");
+  EXPECT_EQ(tree.ItemsWithLevels(), "text(0,6):0 text(6,11):1");
+}
+
+TEST(InlineNodeTest, SegmentSplit3To4) {
+  InlineTreeForTest tree(
+      u"<div>Hel<!---->lo \u05E2<!---->\u05D1\u05E8\u05D9\u05EA</div>");
+  EXPECT_EQ(tree.ItemsWithLevels(),
+            "text(0,3):0 text(3,6):0 text(6,7):1 text(7,11):1");
+}
+
+TEST(InlineNodeTest, SegmentBidiOverride) {
+  InlineTreeForTest tree(
+      u"<div>Hello <span style='unicode-bidi: bidi-override; "
+      u"direction: rtl'>ABC</span></div>");
+  EXPECT_EQ(tree.Text(), u"Hello \u202EABC\u202C");
+  EXPECT_EQ(tree.ItemsWithLevels(),
+            "text(0,6):0 bidi(6,7):1 open(7,7):1 text(7,10):1 close(10,10):1 "
+            "bidi(10,11):0");
+}
+
+TEST(InlineNodeTest, SegmentBidiIsolate) {
+  InlineTreeForTest tree(
+      u"<div>Hello <span dir=rtl>\u05E2\u05D1\u05E8\u05D9\u05EA "
+      u"<span dir=ltr>A</span>\u05E2\u05D1\u05E8\u05D9\u05EA</span> World"
+      u"</div>");
+  EXPECT_EQ(tree.ItemsWithLevels(),
+            "text(0,6):0 bidi(6,7):0 open(7,7):1 text(7,13):1 bidi(13,14):1 "
+            "open(14,14):2 text(14,15):2 close(15,15):2 bidi(15,16):1 "
+            "text(16,21):1 close(21,21):1 bidi(21,22):0 text(22,28):0");
+}
+
+// A float is an object among the characters for the directions, though it is
+// none in the text.
+TEST(InlineNodeTest, SegmentBidiWithFloats) {
+  InlineTreeForTest tree(
+      u"<div>\u05E2<span style='float: left'></span>\u05E2"
+      u"<span style='position: absolute'></span>abc</div>");
+  EXPECT_EQ(tree.Text(), u"\u05E2\u05E2abc");
+  EXPECT_EQ(tree.ItemsWithLevels(),
+            "text(0,1):1 float(1,1):1 text(1,2):1 positioned(2,2):0 "
+            "text(2,5):0");
+}
+
+TEST(InlineNodeTest, SegmentBidiPlaintext) {
+  const std::u16string text =
+      u"<div style='direction: rtl; unicode-bidi: plaintext'>";
+  InlineTreeForTest latin(text + u"abc!</div>");
+  EXPECT_FALSE(latin.Data().is_bidi_enabled);
+  EXPECT_EQ(latin.Data().base_direction, TextDirection::kLtr);
+  InlineTreeForTest hebrew(text + u"\u05E2!</div>");
+  EXPECT_TRUE(hebrew.Data().is_bidi_enabled);
+  EXPECT_EQ(hebrew.Data().base_direction, TextDirection::kRtl);
+  EXPECT_EQ(hebrew.ItemsWithLevels(), "text(0,2):1");
+}
+
+// The overriding character is closed before a line ends, and opened after it.
+TEST(InlineNodeTest, AssociatedItemsWithControlItem) {
+  InlineTreeForTest tree(
+      u"<pre style='unicode-bidi: bidi-override'>ab\nde</pre>");
+  EXPECT_EQ(tree.Items(),
+            "bidi(0,1) text(1,3) bidi(3,4) control(4,5) bidi(5,6) text(6,8) "
+            "bidi(8,9)");
+}
+
+TEST(InlineNodeTest, NeedsCollectInlinesOnSetText) {
+  InlineTreeForTest tree(kSiblings);
+  tree.Update();
+  EXPECT_EQ(NeedCollecting(tree), u"");
+  auto* const text = To<LayoutText>(tree.BoxOf(u"parent").SlowFirstChild());
+  EXPECT_FALSE(text->NeedsCollectInlines());
+
+  text->SetText(u"new");
+  EXPECT_TRUE(text->NeedsCollectInlines());
+  EXPECT_EQ(NeedCollecting(tree), u"container parent");
+  EXPECT_EQ(tree.Text(), u"new");
+  EXPECT_FALSE(text->NeedsCollectInlines());
+  EXPECT_EQ(NeedCollecting(tree), u"");
+}
+
+// The characters that a transform makes another number of keep their places.
+TEST(InlineNodeTest, SetTextWithOffsetWithTextTransform) {
+  InlineTreeForTest tree(
+      u"<div style='text-transform: uppercase'>\u00DFX</div>");
+  EXPECT_EQ(tree.Text(), u"SSX");
+  To<LayoutText>(tree.Block().FirstChild())->SetText(u"\u00DF");
+  EXPECT_EQ(tree.Text(), u"SS");
+}
+
+TEST(InlineNodeTest, NeedsCollectInlinesOnStyle) {
+  InlineTreeForTest tree(kSiblings);
+  tree.Update();
+  InlineTreeForTest::AddStyle(tree.BoxOf(u"parent"), "font-size: 32px");
+  EXPECT_EQ(NeedCollecting(tree), u"container parent");
+  tree.Update();
+  InlineTreeForTest::AddStyle(tree.Block(), "unicode-bidi: bidi-override");
+  EXPECT_EQ(NeedCollecting(tree), u"container");
+  EXPECT_EQ(tree.Text(), u"\u202Dold\u202C");
+}
+
+TEST(InlineNodeTest, NeedsCollectInlinesOnInsert) {
+  for (const std::u16string_view markup :
+       {u"new", u"<span></span>", u"<span style='position: absolute'></span>",
+        u"<span style='float: left'></span>"}) {
+    SCOPED_TRACE(markup);
+    InlineTreeForTest tree(kSiblings);
+    tree.Update();
+    tree.Add(tree.BoxOf(u"parent"), markup);
+    EXPECT_EQ(NeedCollecting(tree), u"container parent");
+  }
+}
+
+// What a positioned box holds is not in the lines around it.
+TEST(InlineNodeTest, NeedsCollectInlinesOnInsertToOutOfFlow) {
+  InlineTreeForTest tree(
+      u"<div id=container>a"
+      u"<div id=positioned style='position: absolute'>b</div></div>");
+  tree.Update();
+  tree.Add(tree.BoxOf(u"positioned"), u"<div></div>");
+  EXPECT_FALSE(tree.Block().NeedsCollectInlines());
+}
+
+TEST(InlineNodeTest, NeedsCollectInlinesOnRemove) {
+  for (const std::u16string id :
+       {u"span", u"positioned", u"float", u"inline-block", u"img"}) {
+    SCOPED_TRACE(id);
+    InlineTreeForTest tree(
+        u"<div id=container><span id=previous></span><span id=parent>text"
+        u"<span id=span>span</span>"
+        u"<span id=positioned style='position: absolute'>positioned</span>"
+        u"<span id=float style='float: left'>float</span>"
+        u"<span id=inline-block style='display: inline-block'>block</span>"
+        u"<img id=img></span><span id=next></span></div>");
+    tree.Update();
+    EXPECT_EQ(NeedCollecting(tree), u"");
+    tree.BoxOf(id).Destroy();
+    EXPECT_EQ(NeedCollecting(tree), u"container parent");
+  }
+}
+
+// A box that begins to float, or to be positioned, leaves the text.
+TEST(InlineNodeTest, NeedsCollectInlinesOnLeavingTheFlow) {
+  for (const std::string_view style : {"float: left", "position: absolute"}) {
+    SCOPED_TRACE(style);
+    InlineTreeForTest tree(
+        u"<div>a<span id=box style='display: inline-block'>x</span>b</div>");
+    EXPECT_EQ(tree.Text(), u"a\uFFFCb");
+    InlineTreeForTest::AddStyle(tree.BoxOf(u"box"), style);
+    EXPECT_TRUE(tree.Block().NeedsCollectInlines());
+    EXPECT_EQ(tree.Text(), u"ab");
+  }
+}
+
+TEST(InlineNodeTest, SpaceRestoredByInsertingWord) {
+  InlineTreeForTest tree(u"<div>before <span id=x></span> after</div>");
+  EXPECT_EQ(tree.Text(), u"before after");
+  tree.Add(tree.BoxOf(u"x"), u"mid");
+  EXPECT_EQ(tree.Text(), u"before mid after");
+}
+
+TEST(InlineNodeTest, RemoveInlineNodeDataIfBlockBecomesEmpty) {
+  InlineTreeForTest tree(u"<div><b id=remove><i>foo</i></b></div>");
+  tree.Update();
+  EXPECT_TRUE(tree.Block().GetInlineNodeData());
+  tree.BoxOf(u"remove").Destroy();
+  tree.Update();
+  EXPECT_FALSE(tree.Block().GetInlineNodeData());
+}
+
+TEST(InlineNodeTest, RemoveInlineNodeDataIfBlockObtainsBlockChild) {
+  InlineTreeForTest tree(u"<div><b><i>foo</i></b></div>");
+  tree.Update();
+  EXPECT_TRUE(tree.Block().GetInlineNodeData());
+  tree.Add(tree.Block(), u"<div></div>");
+  EXPECT_FALSE(tree.Block().GetInlineNodeData());
+}
+
+// The isolate ends before the newline and begins again after it.
+TEST(InlineNodeTest, PreservedNewlineWithBidiAndRelayout) {
+  InlineTreeForTest tree(
+      u"<pre>foo<span style='unicode-bidi: isolate'>\n</span>bar<br></pre>");
+  EXPECT_EQ(tree.Text(), u"foo\u2066\u2069\n\u2066\u2069bar\n");
+  tree.Add(tree.Block(), u"baz");
+  EXPECT_EQ(tree.Text(), u"foo\u2066\u2069\n\u2066\u2069bar\nbaz");
+}
+
+TEST(InlineNodeTest, PreservedNewlineWithRemovedBidiAndRelayout) {
+  for (const std::u16string direction : {u"rtl", u"ltr"}) {
+    SCOPED_TRACE(direction);
+    InlineTreeForTest tree(u"<pre>foo<span id=span dir=" + direction +
+                           u">\nbar</span></pre>");
+    const std::u16string isolate = direction == u"rtl" ? u"\u2067" : u"\u2066";
+    EXPECT_EQ(tree.Text(),
+              u"foo" + isolate + u"\u2069\n" + isolate + u"bar\u2069");
+    InlineTreeForTest::AddStyle(tree.BoxOf(u"span"),
+                                "direction: ltr; unicode-bidi: normal");
+    EXPECT_EQ(tree.Text(), u"foo\nbar");
+  }
+}
+
+// The newline goes away beside the new <wbr>.
+TEST(InlineNodeTest, InsertedWBRWithLineBreakInRelayout) {
+  InlineTreeForTest tree(u"<div><span>foo</span>\nbar</div>");
+  EXPECT_EQ(tree.Text(), u"foo bar");
+  tree.Add(tree.Block(), u"<wbr>", tree.Block().LastChild());
+  EXPECT_EQ(tree.Text(), u"foo\u200Bbar");
+}
+
+TEST(InlineNodeTest, CollapsibleSpaceFollowingBRWithNoWrapStyle) {
+  InlineTreeForTest tree(
+      u"<div><span id=span style='white-space: pre'><br></span> </div>");
+  EXPECT_EQ(tree.Text(), u"\n");
+  LayoutObject& span = tree.BoxOf(u"span");
+  InlineTreeForTest::AddStyle(span, "white-space: normal");
+  InlineTreeForTest::AddStyle(*span.SlowFirstChild(), "white-space: normal");
+  EXPECT_EQ(tree.Text(), u"\n");
+}
+
+TEST(InlineNodeTest, CollapsibleSpaceFollowingNewlineWithPreStyle) {
+  InlineTreeForTest tree(
+      u"<div><span id=span style='white-space: pre'>\n</span> </div>");
+  EXPECT_EQ(tree.Text(), u"\n");
+  LayoutObject& span = tree.BoxOf(u"span");
+  InlineTreeForTest::AddStyle(span, "white-space: normal");
+  InlineTreeForTest::AddStyle(*span.SlowFirstChild(), "white-space: normal");
+  EXPECT_EQ(tree.Text(), u"");
+}
+
+TEST(InlineNodeTest, SegmentRanges) {
+  InlineTreeForTest tree(u"<div>\u306Forange\u304C<span>text</span></div>");
+  std::vector<uint32_t> ends;
+  for (const fonts::RunSegmenter::Range& segment : tree.Data().segments) {
+    ends.push_back(segment.end);
+  }
+  EXPECT_EQ(ends, std::vector<uint32_t>({1, 7, 8, 12}));
+}
+
+// Text without a script of its own is Latin as long as all is of Latin-1.
+TEST(InlineNodeTest, SegmentsOfLatin1) {
+  InlineTreeForTest latin(u"<div>1\u00D72</div>");
+  ASSERT_EQ(latin.Data().segments.size(), 1u);
+  EXPECT_EQ(latin.Data().segments[0].script, USCRIPT_LATIN);
+  InlineTreeForTest other(u"<div>1\u2212 2</div>");
+  ASSERT_EQ(other.Data().segments.size(), 1u);
+  EXPECT_EQ(other.Data().segments[0].script, USCRIPT_COMMON);
+  InlineTreeForTest none(u"<div><span></span></div>");
+  EXPECT_TRUE(none.Data().segments.empty());
+}
+
+TEST(InlineNodeTest, IsBlockLevel) {
+  InlineTreeForTest floats(
+      u"<div> <span style='float: left'></span> "
+      u"<span style='position: absolute'></span></div>");
+  EXPECT_TRUE(floats.Data().is_block_level);
+  EXPECT_TRUE(floats.Data().has_floats);
+  EXPECT_TRUE(floats.Data().has_out_of_flow_positioned);
+  InlineTreeForTest inline_box(
+      u"<div><span style='float: left'></span><span></span></div>");
+  EXPECT_FALSE(inline_box.Data().is_block_level);
+  InlineTreeForTest text(u"<div><span style='float: left'></span>a</div>");
+  EXPECT_FALSE(text.Data().is_block_level);
+}
+
+// Characters in other elements are one text for the font, whose kerning brings
+// an A and a V nearer to each other.
+TEST(InlineNodeTest, ShapeAcrossElements) {
+  const int32_t kerned = TextWidth(u"<div>AV</div>");
+  const int32_t apart = TextWidth(u"<div>A</div>") + TextWidth(u"<div>V</div>");
+  EXPECT_TRUE(kerned < apart);
+  for (const std::u16string_view markup :
+       {u"<div>A<!---->V</div>", u"<div>A<span>V</span></div>",
+        u"<div>A<b><i>V</i></b></div>"}) {
+    EXPECT_EQ(TextWidth(markup), kerned) << markup;
+  }
+  EXPECT_EQ(TextWidth(u"<div>A<span style='float: left'></span>V</div>"),
+            apart);
+}
+
+// Space at the side of an inline box, or another baseline, keeps them apart.
+TEST(InlineNodeTest, BoxesBreakShaping) {
+  const int32_t apart = TextWidth(u"<div>A</div>") + TextWidth(u"<div>V</div>");
+  for (const std::u16string_view style :
+       {u"margin: 0 0 0 1px", u"padding: 0 0 0 1px", u"border-width: 1px",
+        u"vertical-align: super"}) {
+    EXPECT_EQ(TextWidth(u"<div>A<span style='" + std::u16string(style) +
+                        u"'>V</span></div>"),
+              apart)
+        << style;
+  }
+  // Space at the other side does not.
+  EXPECT_EQ(
+      TextWidth(u"<div>A<span style='padding: 1px 1px 1px 0'>V</span></div>"),
+      TextWidth(u"<div>AV</div>"));
+  EXPECT_EQ(TextWidth(u"<div>A<wbr>V</div>"), apart);
+  EXPECT_EQ(TextWidth(u"<div>A\u200CV</div>"), apart);
+}
+
+TEST(InlineNodeTest, FontsBreakShaping) {
+  const int32_t small = TextWidth(u"<div>V</div>");
+  const int32_t large =
+      TextWidth(u"<div><span style='font-size: 32px'>V</span></div>");
+  EXPECT_TRUE(large > small);
+  EXPECT_EQ(TextWidth(u"<div>V<span style='font-size: 32px'>V</span></div>"),
+            small + large);
+  // Another style with an equal font does not.
+  EXPECT_EQ(TextWidth(u"<div>A<span style='font-size: 16px'>V</span></div>"),
+            TextWidth(u"<div>AV</div>"));
+}
+
+TEST(InlineNodeTest, ShapeWithSpacing) {
+  const int32_t width = TextWidth(u"<div>ab cd</div>");
+  EXPECT_EQ(
+      TextWidth(u"<div style='word-spacing: 10px'>ab <span>cd</span></div>"),
+      width + 10 * kPixel);
+  EXPECT_EQ(
+      TextWidth(u"<div style='letter-spacing: 2px'>ab <span>cd</span></div>"),
+      width + 5 * 2 * kPixel);
+}
+
+// Each item has the glyphs of its own characters.
+TEST(InlineNodeTest, ShapeResultsOfItems) {
+  InlineTreeForTest tree(u"<div>ab<span>cd</span><br>\u05E2<br>x</div>");
+  EXPECT_EQ(tree.ItemsWithLevels(),
+            "text(0,2):0 open(2,2):0 text(2,4):0 close(4,4):0 control(4,5):0 "
+            "text(5,6):1 control(6,7):0 text(7,8):0");
+  const InlineItems& items = tree.Data().items;
+  for (size_t i = 0; i < items.size(); ++i) {
+    const InlineItem& item = *items[i];
+    if (item.Type() != InlineItem::kText) {
+      EXPECT_FALSE(item.TextShapeResult());
+      continue;
+    }
+    ASSERT_TRUE(item.TextShapeResult());
+    const fonts::ShapeResult& result = item.TextShapeResult()->data;
+    EXPECT_EQ(result.StartIndex(), item.StartOffset());
+    EXPECT_EQ(result.EndIndex(), item.EndOffset());
+    EXPECT_EQ(result.Direction(), item.Direction());
+  }
+}
+
+// The flag says which inline boxes have a fragment of their own.
+TEST(InlineNodeTest, ShouldCreateBoxFragment) {
+  const auto has_fragment = [](std::u16string_view markup) {
+    InlineTreeForTest tree(markup);
+    tree.Update();
+    return To<LayoutInline>(&tree.BoxOf(u"box"))->ShouldCreateBoxFragment();
+  };
+  EXPECT_FALSE(has_fragment(u"<div><span id=box>a</span></div>"));
+  EXPECT_TRUE(
+      has_fragment(u"<div><span id=box style='padding: 0 1px'>a</span></div>"));
+  EXPECT_TRUE(has_fragment(
+      u"<div><span id=box style='position: relative'>a</span></div>"));
+}
+
+TEST(InlineNodeTest, ShouldCreateBoxFragmentStays) {
+  InlineTreeForTest tree(
+      u"<div><span id=box style='position: relative'>a</span></div>");
+  tree.Update();
+  auto& box = *To<LayoutInline>(&tree.BoxOf(u"box"));
+  InlineTreeForTest::AddStyle(box, "position: static");
+  tree.Update();
+  EXPECT_TRUE(box.ShouldCreateBoxFragment());
+}
+
+}  // namespace
+
+}  // namespace mitto

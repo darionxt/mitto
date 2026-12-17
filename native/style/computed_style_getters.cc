@@ -26,10 +26,18 @@
 
 #include "mitto/style/computed_style_getters.h"
 
+#include <string>
+
 #include "base/check.h"
+#include "base/strings/utf_string_conversion_utils.h"
+#include "base/strings/utf_string_conversions.h"
 #include "mitto/fonts/font.h"
 #include "mitto/fonts/simple_font_data.h"
 #include "mitto/style/length_functions.h"
+#include "mitto/text/capitalize.h"
+#include "mitto/text/case_map.h"
+#include "mitto/text/math_transform.h"
+#include "mitto/text/text_offset_map.h"
 
 namespace mitto {
 
@@ -53,6 +61,32 @@ StyleSelfAlignmentData ResolvedSelfAlignment(
       return {ItemPosition::kCenter, value.Overflow(), value.PositionType()};
     default:
       return value;
+  }
+}
+
+std::u16string ApplyMathAutoTransform(std::u16string_view text,
+                                      text::TextOffsetMap* offset_map) {
+  if (text.size() != 1) {
+    return std::u16string(text);
+  }
+  const UChar32 transformed_character = text::ItalicMathVariant(text[0]);
+  std::u16string transformed_text;
+  base::WriteUnicodeCharacter(transformed_character, &transformed_text);
+  if (transformed_text.size() != 1 && offset_map) {
+    offset_map->Append(1, static_cast<uint32_t>(transformed_text.size()));
+  }
+  return transformed_text;
+}
+
+// Unicode 11 gave modern Georgian its capital letters, for text that is all in
+// capitals. `text-transform: uppercase` leaves the letters as they are.
+// https://www.unicode.org/charts/PDF/U10A0.pdf
+// https://www.unicode.org/charts/PDF/U1C90.pdf
+void DisableNewGeorgianCapitalLetters(std::u16string& text) {
+  for (char16_t& character : text) {
+    if (character >= 0x1C90 && character <= 0x1CBF) {
+      character -= 0x1C90 - 0x10D0;
+    }
   }
 }
 
@@ -204,6 +238,19 @@ int ComputedStyleGetters::BorderLeftWidth() const {
   return BorderWidth(BorderLeftStyle(), SpecifiedBorderLeftWidth());
 }
 
+bool ComputedStyleGetters::HasBoxDecorationBackground() const {
+  // A visited link's color has the same alpha.
+  return ResolvedColor(BackgroundColor()).Alpha() > 0 || HasBorder() ||
+         EffectiveAppearance() != AppearanceValue::kNone || BoxShadow();
+}
+
+bool ComputedStyleGetters::HasStackingGroupingProperty() const {
+  return Opacity() < 1.0f || HasClipPath() ||
+         Isolation() != EIsolation::kAuto ||
+         GetBlendMode() != BlendMode::kNormal ||
+         ElementIsViewTransitionParticipant();
+}
+
 unsigned ComputedStyleGetters::EffectiveContainment() const {
   unsigned effective = Contain();
   if (ContainerType() & kContainerTypeInlineSize) {
@@ -313,6 +360,11 @@ FontBaseline ComputedStyleGetters::GetFontBaseline() const {
              : kAlphabeticBaseline;
 }
 
+FontHeight ComputedStyleGetters::GetFontHeight() const {
+  return GetFont()->GetFont().PrimaryFont().metrics().GetFontHeight(
+      GetFontBaseline());
+}
+
 LayoutUnit ComputedStyleGetters::ComputedLineHeightAsFixed() const {
   const Length& line_height = LineHeight();
   // The font's own spacing, for normal.
@@ -332,6 +384,35 @@ LayoutUnit ComputedStyleGetters::ComputedLineHeightAsFixed() const {
 FontSizeStyle ComputedStyleGetters::GetFontSizeStyle() const {
   return FontSizeStyle(base::WrapRefCounted(GetFont()), LineHeight(),
                        EffectiveZoom());
+}
+
+std::u16string ComputedStyleGetters::ApplyTextTransform(
+    std::u16string_view text,
+    UChar32 previous_character,
+    text::TextOffsetMap* offset_map) const {
+  const auto locale = [this] {
+    return base::UTF16ToUTF8(GetFontDescription().locale.value_or(u""));
+  };
+  switch (TextTransform()) {
+    case ETextTransform::kNone:
+      return std::u16string(text);
+    case ETextTransform::kMathAuto:
+      return ApplyMathAutoTransform(text, offset_map);
+    case ETextTransform::kCapitalize:
+      return text::Capitalize(text, previous_character);
+    case ETextTransform::kUppercase: {
+      std::u16string result = text::CaseMap(locale()).ToUpper(text, offset_map);
+      DisableNewGeorgianCapitalLetters(result);
+      return result;
+    }
+    case ETextTransform::kLowercase:
+      return text::CaseMap(locale()).ToLower(text, offset_map);
+    // Chrome 157 parses neither of the two, nor more than one keyword.
+    case ETextTransform::kFullWidth:
+    case ETextTransform::kFullSizeKana:
+      break;
+  }
+  NOTREACHED();
 }
 
 TextEmphasisMark ComputedStyleGetters::GetTextEmphasisMark() const {

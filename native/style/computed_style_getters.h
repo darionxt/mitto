@@ -34,17 +34,24 @@
 #define MITTO_STYLE_COMPUTED_STYLE_GETTERS_H_
 
 #include <optional>
+#include <string>
 #include <string_view>
 
 #include "mitto/css/color.h"
 #include "mitto/css/computed_style_base.h"
 #include "mitto/fonts/font_baseline.h"
+#include "mitto/fonts/font_height.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/style/font_size_style.h"
 #include "mitto/style/style_alignment_data.h"
 #include "mitto/style/style_box_types.h"
 #include "mitto/style/writing_direction_mode.h"
 #include "mitto/style/writing_mode_utils.h"
+#include "third_party/icu/source/common/unicode/umachine.h"
+
+namespace mitto::text {
+class TextOffsetMap;
+}  // namespace mitto::text
 
 namespace mitto {
 
@@ -101,6 +108,17 @@ class ComputedStyleGetters : public ComputedStyleBase {
     return BorderTopWidth() || BorderRightWidth() || BorderBottomWidth() ||
            BorderLeftWidth();
   }
+
+  // Whether the box has something to paint under its content.
+  bool HasBoxDecorationBackground() const;
+  // Whether outline asks for one. HasPaintedOutline() says whether it shows.
+  bool HasOutline() const {
+    return OutlineWidth() > 0 ? OutlineStyle() > EBorderStyle::kHidden
+                              : OutlineStyleIsAuto();
+  }
+  // Whether the box and what is in it are painted as one before they go over
+  // what is behind them.
+  bool HasStackingGroupingProperty() const;
 
   // Sizes along the lines of the box, which are its widths, and across them.
   WritingDirectionMode GetWritingDirection() const {
@@ -260,12 +278,32 @@ class ComputedStyleGetters : public ComputedStyleBase {
   const StyleFontDescription& GetFontDescription() const {
     return GetFont()->GetFontDescription();
   }
+  bool ShouldPreserveWhiteSpaces() const {
+    return mitto::ShouldPreserveWhiteSpaces(GetWhiteSpaceCollapse());
+  }
+  bool ShouldCollapseWhiteSpaces() const {
+    return mitto::ShouldCollapseWhiteSpaces(GetWhiteSpaceCollapse());
+  }
+  bool ShouldPreserveBreaks() const {
+    return mitto::ShouldPreserveBreaks(GetWhiteSpaceCollapse());
+  }
+  bool ShouldWrapLine() const {
+    return GetTextWrapMode() == TextWrapMode::kWrap;
+  }
+  // The text that text-transform makes of `text`, which comes after
+  // `previous_character`. `offset_map`, which is empty before, gets an entry
+  // for each change of the text's length.
+  std::u16string ApplyTextTransform(std::u16string_view text,
+                                    UChar32 previous_character,
+                                    text::TextOffsetMap* offset_map) const;
   bool IsTextIndentHanging() const {
     return static_cast<unsigned>(GetTextIndentFlags()) &
            static_cast<unsigned>(TextIndentFlags::kHanging);
   }
   // The baseline that the text of the box aligns its glyphs to.
   FontBaseline GetFontBaseline() const;
+  // How far the font of its text reaches above and below that baseline.
+  FontHeight GetFontHeight() const;
   // The used value of line-height.
   LayoutUnit ComputedLineHeightAsFixed() const;
   // What the units of the font and of the line go by.

@@ -764,7 +764,12 @@ void LayoutBox::StyleWillChange(const ComputedStyle* old_style,
 
 void LayoutBox::UpdateFromStyle() {
   LayoutBoxModelObject::UpdateFromStyle();
+  const bool was_floating = IsFloating();
   SetFloating(ShouldBeHandledAsFloating(Style()));
+  if (IsFloating() != was_floating && Parent()) {
+    // A float has no character in the text of the lines around it.
+    Parent()->SetChildNeedsCollectInlines();
+  }
   SetHasNonVisibleOverflow((!Style().IsOverflowVisibleAlongBothAxes() ||
                             ShouldApplyPaintContainment()) &&
                            RespectsCSSOverflow());
