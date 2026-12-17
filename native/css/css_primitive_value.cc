@@ -158,8 +158,12 @@ bool CssNumericLiteralValue::EqualsSameType(const CssValue& other) const {
          value_ == literal.value_;
 }
 
-CssMathFunctionValue::CssMathFunctionValue(CssMathFunction function)
-    : CssPrimitiveValue(Type::kMathFunction), function_(std::move(function)) {}
+CssMathFunctionValue::CssMathFunctionValue(
+    CssMathFunction function,
+    PercentageBase percentage_base)
+    : CssPrimitiveValue(Type::kMathFunction),
+      function_(std::move(function)),
+      percentage_base_(percentage_base) {}
 
 CssMathFunctionValue::~CssMathFunctionValue() = default;
 

@@ -71,10 +71,6 @@ namespace mitto {
 class CalculationValue;
 class CssLengthResolver;
 
-// Whether what a value's percentages are of may be less than zero, as it is for
-// background-position, where a calculated percentage stays a calculation.
-enum class PercentageBase { kNonNegative, kAny };
-
 // Whether an anchor() or anchor-size() in `value` has nothing to stand for it,
 // which makes the property invalid at computed-value time. Only layout knows
 // where an anchor is, so each one goes by its fallback. `resolver` hears of the
@@ -84,10 +80,8 @@ bool HasInvalidAnchorFunctions(const CssPrimitiveValue& value,
 
 // `value` is a length, a percentage or a calculation of both, whose anchor
 // functions are valid.
-Length ConvertToLength(
-    const CssPrimitiveValue& value,
-    const CssLengthResolver& resolver,
-    PercentageBase percentage_base = PercentageBase::kNonNegative);
+Length ConvertToLength(const CssPrimitiveValue& value,
+                       const CssLengthResolver& resolver);
 
 // `value`, of lengths and percentages, as layout will calculate it. A number or
 // an angle in it counts as that many pixels.

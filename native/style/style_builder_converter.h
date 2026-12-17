@@ -27,6 +27,7 @@
 //
 // Upstream: third_party/blink/renderer/core/css/resolver/style_builder_converter.h
 // Upstream: third_party/blink/renderer/core/css/resolver/style_builder_converter.cc
+// Upstream: third_party/blink/renderer/core/css/properties/computed_style_utils.cc
 
 #ifndef MITTO_STYLE_STYLE_BUILDER_CONVERTER_H_
 #define MITTO_STYLE_STYLE_BUILDER_CONVERTER_H_

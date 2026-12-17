@@ -118,6 +118,12 @@ CssUrlData CssUrlData::MakeComputed() const {
   return result;
 }
 
+void CssUrlData::ReResolveUrl(const GURL& base_url, std::string_view encoding) {
+  if (!unresolved_url_.empty()) {
+    resolved_url_ = ResolveCssUrl(base_url, unresolved_url_, encoding);
+  }
+}
+
 std::u16string CssUrlData::CssText() const {
   std::u16string text = u"url(";
   SerializeString(unresolved_url_, text);

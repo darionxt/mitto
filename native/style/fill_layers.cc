@@ -127,13 +127,8 @@ FillLayer::Position ConvertPosition(StyleResolverState& state,
             edge == CssValueId::kRight || edge == CssValueId::kBottom,
         .has_edge = true};
   }
-  // An image may be larger than its area, which makes its percentages negative.
-  const auto* const offset = DynamicTo<CssPrimitiveValue>(&value);
-  return {.offset = offset
-                        ? ConvertToLength(*offset, state.LengthConversionData(),
-                                          PercentageBase::kAny)
-                        : style_builder_converter::ConvertPositionLength(
-                              state, value)};
+  return {.offset =
+              style_builder_converter::ConvertPositionLength(state, value)};
 }
 
 FillLayer::Size ConvertSize(StyleResolverState& state, const CssValue& value) {
@@ -209,7 +204,8 @@ void RepeatEdge(const FillLayer::Position& from, FillLayer::Position& to) {
   }
 }
 
-// A property's values again, in their order, for the layers without one.
+// FillLayer::FillUnsetProperties(): a property's values again, in their order,
+// for the layers without one.
 void RepeatValues(Property property, std::vector<FillLayer>& layers) {
   const size_t count = static_cast<size_t>(
       std::ranges::find_if_not(layers,
@@ -220,9 +216,16 @@ void RepeatValues(Property property, std::vector<FillLayer>& layers) {
   if (count == 0) {
     return;
   }
+  size_t next_pattern = 0;
   for (size_t i = count; i < layers.size(); ++i) {
-    const FillLayer& pattern = layers[i - count];
+    const FillLayer& pattern = layers[next_pattern];
     FillLayer& layer = layers[i];
+    // As in Blink, which counts on from a layer that has the pattern's values
+    // again, but starts over at the first such layer. The edges below tell.
+    ++next_pattern;
+    if (next_pattern == i) {
+      next_pattern = 0;
+    }
     if (property == Property::kPositionX || property == Property::kPositionY) {
       if (property == Property::kPositionX) {
         layer.position_x.offset = pattern.position_x.offset;

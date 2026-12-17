@@ -193,6 +193,22 @@ FilterOperation ConvertFilter(StyleResolverState& state,
                          is_proportion ? std::clamp(amount, 0.0, 1.0) : amount);
 }
 
+// CSSAxisValue::ComputeAxis(). A calculation may come to the axis of x, y or z.
+gfx::Vector3dF ComputeAxis(const CssAxisValue::Vector& vector,
+                           const CssToLengthConversionData& conversion) {
+  double x = ComputeNumber(*vector[0], conversion);
+  double y = ComputeNumber(*vector[1], conversion);
+  double z = ComputeNumber(*vector[2], conversion);
+  if (x > 0 && y == 0 && z == 0) {
+    x = 1;
+  } else if (x == 0 && y > 0 && z == 0) {
+    y = 1;
+  } else if (x == 0 && y == 0 && z > 0) {
+    z = 1;
+  }
+  return gfx::Vector3dF(ClampToFloat(x), ClampToFloat(y), ClampToFloat(z));
+}
+
 }  // namespace
 
 LengthPoint ConvertPosition(StyleResolverState& state, const CssValue& value) {
@@ -339,11 +355,8 @@ scoped_refptr<const SharedTransformOperation> ConvertRotate(
   const auto& list = To<CssValueList>(value);
   TransformOperation::Rotate rotation;
   if (list.size() == 2) {
-    const CssAxisValue::Vector& axis = To<CssAxisValue>(list.Item(0)).vector();
     rotation.axis =
-        gfx::Vector3dF(ClampToFloat(ComputeNumber(*axis[0], conversion)),
-                       ClampToFloat(ComputeNumber(*axis[1], conversion)),
-                       ClampToFloat(ComputeNumber(*axis[2], conversion)));
+        ComputeAxis(To<CssAxisValue>(list.Item(0)).vector(), conversion);
   }
   rotation.angle =
       ComputeDegrees(To<CssPrimitiveValue>(list.Last()), conversion);
