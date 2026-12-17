@@ -670,7 +670,8 @@ void AdjustComputedStyle(const Element& element,
     AdjustOverflow(builder);
   }
 
-  // StopPropagateTextDecorations(). A highlight has those that it inherits.
+  // StopPropagateTextDecorations(). Those of a highlight go to the highlights
+  // in it by inheritance alone.
   const bool stops_decorations =
       builder.IsAtomicInlineDisplayType() || builder.IsFloating() ||
       builder.HasOutOfFlowPosition() || (is_svg && IsOutermostSvg(element)) ||
@@ -713,9 +714,7 @@ void AdjustComputedStyle(const Element& element,
   } else {
     builder.SetEffectiveAppearance(AppearanceValue::kNone);
   }
-  if (is_element) {
-    AdjustForBaseAppearance(state.element(), builder);
-  }
+  AdjustForBaseAppearance(state.element(), builder);
 }
 
 }  // namespace mitto
