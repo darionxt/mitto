@@ -61,6 +61,7 @@
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/css_to_length_conversion_data.h"
 #include "mitto/style/default_style_sheets.h"
+#include "mitto/style/style_resolver_state.h"
 #include "mitto/style/system_colors.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
@@ -119,6 +120,15 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // The rules that the sheets of the tree of `tree_root`, the document or one
   // of its shadow roots, have. It holds until the next call for the same tree.
   MatchRequest RulesOf(Node& tree_root) const;
+  // StyleEngine::FindFunctionAcrossScopes(): the @function of the name that
+  // counts in the tree of `tree_root`, or else in the nearest tree around it,
+  // and the root of that tree. Both are null without one.
+  StyleResolverState::ElementContext::FunctionMatch FindFunction(
+      std::u16string_view name,
+      const Node* tree_root) const;
+  const MediaQueryEvaluator& GetMediaQueryEvaluator() const {
+    return evaluator_;
+  }
   // What the properties that do not inherit have before any rule.
   const ComputedStyle& InitialStyle() const { return *initial_style_; }
   const CssToLengthConversionData::ViewportSize& ViewportSize() const {

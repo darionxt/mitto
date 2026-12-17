@@ -338,11 +338,28 @@ void RuleSet::AddChildRules(const StyleRuleList& rules,
         property_rules_.push_back(
             {base::WrapRefCounted(&To<StyleRuleProperty>(*rule)), scope.layer});
         break;
+      case StyleRuleBase::Type::kFunction:
+        function_rules_.push_back(
+            {base::WrapRefCounted(&To<StyleRuleFunction>(*rule)), scope.layer});
+        break;
+      // What @scope and @container hold is not here yet.
+      case StyleRuleBase::Type::kScope:
+      case StyleRuleBase::Type::kContainer:
+        break;
+      // These are for what asks for them by name, which is not here yet.
+      case StyleRuleBase::Type::kCounterStyle:
+      case StyleRuleBase::Type::kFontFeatureValues:
+      case StyleRuleBase::Type::kFontPaletteValues:
+      case StyleRuleBase::Type::kPositionTry:
+      case StyleRuleBase::Type::kViewTransition:
+        break;
+      // These are for no element by themselves.
+      case StyleRuleBase::Type::kFontFeature:
+      case StyleRuleBase::Type::kFunctionDeclarations:
       case StyleRuleBase::Type::kImport:
-      case StyleRuleBase::Type::kNamespace:
       case StyleRuleBase::Type::kKeyframe:
+      case StyleRuleBase::Type::kNamespace:
       case StyleRuleBase::Type::kPageMargin:
-      case StyleRuleBase::Type::kUnparsed:
         break;
     }
   }

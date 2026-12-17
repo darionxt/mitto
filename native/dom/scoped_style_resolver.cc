@@ -89,10 +89,28 @@ MatchRequest ScopedStyleResolver::Request(const MediaQueryEvaluator& evaluator,
       }
     }
     layers_.emplace(rule_sets);
+    functions_.clear();
+    for (const RuleSet* const rule_set : rule_sets) {
+      // AddNameDefiningRules(): the last in the highest layer counts.
+      for (const auto& function : rule_set->FunctionRules()) {
+        const auto [found, is_new] =
+            functions_.try_emplace(function.rule->Name(), function);
+        if (!is_new && layers_->LayerOrder(found->second.layer) <=
+                           layers_->LayerOrder(function.layer)) {
+          found->second = function;
+        }
+      }
+    }
   }
   return {.rule_sets = rule_sets_,
           .tree_root = tree_root_.Get(),
           .layers = &*layers_};
+}
+
+const StyleRuleFunction* ScopedStyleResolver::FindFunction(
+    std::u16string_view name) const {
+  const auto found = functions_.find(name);
+  return found == functions_.end() ? nullptr : found->second.rule.get();
 }
 
 }  // namespace mitto

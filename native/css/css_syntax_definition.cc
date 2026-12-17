@@ -396,6 +396,18 @@ CssSyntaxDefinition CssSyntaxDefinition::CreateUniversal() {
   return CssSyntaxDefinition({CssSyntaxComponent()});
 }
 
+// static
+CssSyntaxDefinition CssSyntaxDefinition::CreateNumeric() {
+  return CssSyntaxDefinition({
+      {.type = CssSyntaxType::kNumber},
+      {.type = CssSyntaxType::kLength},
+      {.type = CssSyntaxType::kPercentage},
+      {.type = CssSyntaxType::kAngle},
+      {.type = CssSyntaxType::kTime},
+      {.type = CssSyntaxType::kResolution},
+  });
+}
+
 CssSyntaxDefinition::CssSyntaxDefinition(
     std::vector<CssSyntaxComponent> components)
     : components_(std::move(components)) {

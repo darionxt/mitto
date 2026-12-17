@@ -12,12 +12,19 @@
 
 #include <stdint.h>
 
+#include <functional>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 #include "base/memory/scoped_refptr.h"
 #include "base/memory/stack_allocated.h"
+#include "mitto/css/css_random_key.h"
+#include "mitto/css/media_query.h"
+#include "mitto/css/style_rule.h"
 #include "mitto/fonts/font_cache.h"
 #include "mitto/style/cascade_layer.h"
 #include "mitto/style/computed_style.h"
@@ -61,6 +68,42 @@ struct CascadeOptions {
   const ComputedStyle* root_style = nullptr;
   bool prefers_dark = false;
   bool quirks_mode = false;
+  // The names and values of the element's attributes.
+  std::vector<std::pair<std::string_view, std::string_view>> attributes;
+  // A style sheet with the @function rules.
+  std::string_view functions;
+};
+
+class TestElement final : public StyleResolverState::ElementContext {
+  STACK_ALLOCATED();
+
+ public:
+  explicit TestElement(const CascadeOptions& options);
+  TestElement(const TestElement&) = delete;
+  TestElement& operator=(const TestElement&) = delete;
+  ~TestElement();
+
+  std::optional<double> ContainerWidth() const override;
+  std::optional<double> ContainerHeight() const override;
+  double SiblingIndex() const override;
+  double SiblingCount() const override;
+  double RandomBaseValue(const CssRandomKey& key) const override;
+  bool SupportsBaseAppearance(AppearanceValue appearance) const override;
+  bool IsFileSelectorButton() const override;
+  const Node* Document() const override;
+  const std::u16string* FindAttribute(std::u16string_view name) const override;
+  FunctionMatch FindFunction(std::u16string_view name,
+                             const Node* tree) const override;
+  bool MatchesMediaQueries(const MediaQuerySet& queries) const override;
+  bool MatchesContainerQueries(const ContainerQuerySet& queries) const override;
+
+  // What names each random() so far, as CssRandomKey::ua_ident() has it.
+  const std::vector<std::string>& random_keys() const { return random_keys_; }
+
+ private:
+  std::map<std::u16string, std::u16string, std::less<>> attributes_;
+  const StyleRuleList functions_;
+  mutable std::vector<std::string> random_keys_;
 };
 
 // The element is the second of five siblings in a container of 300 by 200
@@ -84,6 +127,7 @@ class TestCascade {
   void Apply();
 
   StyleResolverState& state() { return *state_; }
+  const TestElement& element() const { return element_; }
   scoped_refptr<const ComputedStyle> Style() const;
 
   // Of any property, a custom one too.
@@ -92,6 +136,7 @@ class TestCascade {
  private:
   const scoped_refptr<const ComputedStyle> parent_style_;
   const scoped_refptr<const ComputedStyle> root_style_;
+  const TestElement element_;
   MatchResult match_result_;
   std::optional<StyleResolverState> state_;
 };

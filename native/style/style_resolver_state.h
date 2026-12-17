@@ -29,6 +29,8 @@
 #define MITTO_STYLE_STYLE_RESOLVER_STATE_H_
 
 #include <optional>
+#include <string>
+#include <string_view>
 
 #include "base/memory/stack_allocated.h"
 #include "mitto/bindings/runtime_features.h"
@@ -44,6 +46,11 @@
 
 namespace mitto {
 
+class ContainerQuerySet;
+class MediaQuerySet;
+class Node;
+class StyleRuleFunction;
+
 class StyleResolverState {
   STACK_ALLOCATED();
 
@@ -56,6 +63,27 @@ class StyleResolverState {
     virtual bool SupportsBaseAppearance(AppearanceValue appearance) const = 0;
     // Whether the element is the ::file-selector-button of another.
     virtual bool IsFileSelectorButton() const = 0;
+
+    // The document, or null in a test without one.
+    virtual const Node* Document() const = 0;
+    // The attribute that attr(`name`) asks for, or null: one without a
+    // namespace, of the element itself even for a pseudo-element of it.
+    virtual const std::u16string* FindAttribute(
+        std::u16string_view name) const = 0;
+    // The function that --name() in a sheet of the tree `tree`, or of none for
+    // null, calls, and the tree of the sheet that defines it.
+    struct FunctionMatch {
+      STACK_ALLOCATED();
+
+     public:
+      const StyleRuleFunction* function = nullptr;
+      const Node* tree = nullptr;
+    };
+    virtual FunctionMatch FindFunction(std::u16string_view name,
+                                       const Node* tree) const = 0;
+    virtual bool MatchesMediaQueries(const MediaQuerySet& queries) const = 0;
+    virtual bool MatchesContainerQueries(
+        const ContainerQuerySet& queries) const = 0;
 
    protected:
     ~ElementContext() = default;

@@ -179,6 +179,12 @@ std::u16string NameOf(const CssRandomKey& key) {
   return key.ident() + u" " + key.ua_ident();
 }
 
+ScopedStyleResolver& ScopedStyleResolverOf(Node& tree_root) {
+  return tree_root.IsDocumentNode()
+             ? static_cast<Document&>(tree_root).EnsureScopedStyleResolver()
+             : static_cast<ShadowRoot&>(tree_root).EnsureScopedStyleResolver();
+}
+
 }  // namespace
 
 StyleEngine::StyleEngine(Document& document,
@@ -316,11 +322,25 @@ DefaultStyleSheets& StyleEngine::GetDefaultStyleSheets() const {
 }
 
 MatchRequest StyleEngine::RulesOf(Node& tree_root) const {
-  ScopedStyleResolver& resolver =
-      tree_root.IsDocumentNode()
-          ? static_cast<Document&>(tree_root).EnsureScopedStyleResolver()
-          : static_cast<ShadowRoot&>(tree_root).EnsureScopedStyleResolver();
-  return resolver.Request(evaluator_, media_version_);
+  return ScopedStyleResolverOf(tree_root).Request(evaluator_, media_version_);
+}
+
+StyleResolverState::ElementContext::FunctionMatch StyleEngine::FindFunction(
+    std::u16string_view name,
+    const Node* tree_root) const {
+  while (tree_root) {
+    // It is asked for rules again, as no element in it may have been, where it
+    // is the tree around that of a ::part() rule's element.
+    ScopedStyleResolver& resolver =
+        ScopedStyleResolverOf(const_cast<Node&>(*tree_root));
+    resolver.Request(evaluator_, media_version_);
+    if (const StyleRuleFunction* const function = resolver.FindFunction(name)) {
+      return {.function = function, .tree = tree_root};
+    }
+    const Element* const host = tree_root->OwnerShadowHost();
+    tree_root = host ? &host->TreeRoot() : nullptr;
+  }
+  return {};
 }
 
 bool StyleEngine::PrefersDark() const {

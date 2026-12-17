@@ -467,6 +467,9 @@ class Element : public Node {
       SynchronizeAttribute(std::u16string_view(name.local_name));
     }
   }
+  // The DOM standard: an HTML element of an HTML document matches attribute
+  // names in lower case.
+  std::u16string AttributeNameForLookup(const std::u16string& name) const;
   // The value of the attribute of no namespace whose local name is `name`, or
   // null, as Blink's FastGetAttribute() reads an HTML attribute.
   const std::u16string* FindAttribute(std::u16string_view name) const;
@@ -801,9 +804,6 @@ class Element : public Node {
   void HideNonce();
 
  private:
-  // The DOM standard: an HTML element of an HTML document matches attribute
-  // names in lower case.
-  std::u16string AttributeNameForLookup(const std::u16string& name) const;
   // The index of the first attribute whose qualified name is `name`, as
   // Blink's AttributeCollection::FindHinted() finds it: an attribute without
   // a prefix by its local name, which is compared with `lowered`, the name in

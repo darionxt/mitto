@@ -24,7 +24,6 @@
 #include "mitto/css/style_property_shorthand.h"
 #include "mitto/style/cascade_expansion.h"
 #include "mitto/style/css_length_conversion.h"
-#include "mitto/style/environment_variables.h"
 #include "mitto/style/logical_property.h"
 #include "mitto/style/style_builder.h"
 
@@ -56,15 +55,6 @@ CascadeOrigin TargetOriginForRevert(CascadeOrigin origin) {
     case CascadeOrigin::kAnimation:
       return CascadeOrigin::kUser;
   }
-}
-
-// The name at the start of the arguments of var() or env(), which the parser
-// has checked.
-std::u16string ConsumeVariableName(CssTokenStream& stream) {
-  stream.ConsumeWhitespace();
-  CssToken token = stream.ConsumeIncludingWhitespace();
-  CHECK(token.type == CssTokenType::kIdent);
-  return std::move(token.value);
 }
 
 }  // namespace
@@ -244,7 +234,8 @@ StyleCascade::Value StyleCascade::Resolve(const CssPropertyRef& property,
                                           CascadePriority priority,
                                           CascadeOrigin& origin,
                                           CascadeResolver& resolver) {
-  Value result = ResolveSubstitutions(property, value, resolver);
+  Value result =
+      ResolveSubstitutions(property, value, TreeOf(priority), resolver);
   if (IsKeyword(*result, CssValueId::kRevert)) {
     const CascadeOrigin target = TargetOriginForRevert(origin);
     return ResolveRevertTo(target == CascadeOrigin::kNone
@@ -279,16 +270,17 @@ StyleCascade::Value StyleCascade::Resolve(const CssPropertyRef& property,
 StyleCascade::Value StyleCascade::ResolveSubstitutions(
     const CssPropertyRef& property,
     const CssValue& value,
+    const Node* tree,
     CascadeResolver& resolver) {
   if (const auto* const unparsed =
           DynamicTo<CssUnparsedDeclarationValue>(&value)) {
     return property.IsCustomProperty()
-               ? ResolveCustomProperty(property, *unparsed, resolver)
-               : ResolveVariableReference(property, *unparsed, resolver);
+               ? ResolveCustomProperty(property, *unparsed, tree, resolver)
+               : ResolveVariableReference(property, *unparsed, tree, resolver);
   }
   if (const auto* const pending =
           DynamicTo<CssPendingSubstitutionValue>(&value)) {
-    return ResolvePendingSubstitution(property, *pending, resolver);
+    return ResolvePendingSubstitution(property, *pending, tree, resolver);
   }
   return base::WrapRefCounted(&value);
 }
@@ -296,50 +288,51 @@ StyleCascade::Value StyleCascade::ResolveSubstitutions(
 StyleCascade::Value StyleCascade::ResolveCustomProperty(
     const CssPropertyRef& property,
     const CssUnparsedDeclarationValue& declaration,
+    const Node* tree,
     CascadeResolver& resolver) {
   const CascadeResolver::AutoLock lock(property, resolver);
   const CssVariableData& data = declaration.VariableData();
   if (!data.NeedsVariableResolution()) {
     return base::WrapRefCounted(&declaration);
   }
-  CssTokenSequence sequence(data);
-  CssTokenStream stream(data.OriginalText());
-  const bool is_valid =
-      ResolveTokensInto(stream, resolver, CssTokenType::kEndOfFile, sequence);
+  const CssParserContext& context = ParserContextOf(declaration);
+  scoped_refptr<const CssVariableData> resolved =
+      ResolveVariableData(data, {.tree = tree, .context = context}, resolver);
   if (resolver.InCycle()) {
     return base::MakeRefCounted<CssInvalidVariableValue>(
         CssInvalidVariableValue::Reason::kCyclic);
   }
-  if (!is_valid ||
-      sequence.Text().size() > CssVariableData::kMaxVariableLength) {
+  if (!resolved) {
     return base::MakeRefCounted<CssInvalidVariableValue>();
   }
 
   // A keyword from a variable or its fallback counts as one too.
-  const CssParserContext& context = ParserContextOf(declaration);
-  CssTokenStream resolved(sequence.Text());
-  resolved.ConsumeWhitespace();
+  CssTokenStream stream(resolved->OriginalText());
+  stream.ConsumeWhitespace();
   bool important = false;
   if (Value keyword = CssPropertyParser::ConsumeCssWideKeyword(
-          resolved, context, /*allow_important_annotation=*/false, important)) {
+          stream, context, /*allow_important_annotation=*/false, important)) {
     return keyword;
   }
-  return base::MakeRefCounted<CssUnparsedDeclarationValue>(
-      sequence.BuildVariableData(), &context);
+  return base::MakeRefCounted<CssUnparsedDeclarationValue>(std::move(resolved),
+                                                           &context);
 }
 
 StyleCascade::Value StyleCascade::ResolveVariableReference(
     const CssPropertyRef& property,
     const CssUnparsedDeclarationValue& value,
+    const Node* tree,
     CascadeResolver& resolver) {
   const CascadeResolver::AutoLock lock(property, resolver);
   state_.builder().SetHasVariableReference();
+  const CssParserContext& context = ParserContextOf(value);
   CssTokenSequence sequence;
   CssTokenStream stream(value.VariableData().OriginalText());
-  if (ResolveTokensInto(stream, resolver, CssTokenType::kEndOfFile, sequence)) {
+  if (ResolveTokensInto(stream, {.tree = tree, .context = context}, resolver,
+                        CssTokenType::kEndOfFile, sequence)) {
     CssTokenStream resolved(sequence.Text(), &sequence.AttrTaintRanges());
-    if (Value parsed = CssPropertyParser::ParseSingleValue(
-            property.id(), resolved, ParserContextOf(value))) {
+    if (Value parsed = CssPropertyParser::ParseSingleValue(property.id(),
+                                                           resolved, context)) {
       return parsed;
     }
   }
@@ -349,24 +342,25 @@ StyleCascade::Value StyleCascade::ResolveVariableReference(
 StyleCascade::Value StyleCascade::ResolvePendingSubstitution(
     const CssPropertyRef& property,
     const CssPendingSubstitutionValue& value,
+    const Node* tree,
     CascadeResolver& resolver) {
   const CascadeResolver::AutoLock lock(property, resolver);
   state_.builder().SetHasVariableReference();
   CascadeResolver::ShorthandCache& cache = resolver.shorthand_cache();
   if (cache.value.get() != &value) {
     const CssUnparsedDeclarationValue& shorthand = value.ShorthandValue();
+    const CssParserContext& context = ParserContextOf(shorthand);
     CssTokenSequence sequence;
     CssTokenStream stream(shorthand.VariableData().OriginalText());
-    if (!ResolveTokensInto(stream, resolver, CssTokenType::kEndOfFile,
-                           sequence)) {
+    if (!ResolveTokensInto(stream, {.tree = tree, .context = context}, resolver,
+                           CssTokenType::kEndOfFile, sequence)) {
       return Unset();
     }
     CssTokenStream resolved(sequence.Text(), &sequence.AttrTaintRanges());
     std::vector<CssPropertyValue> longhands;
     if (!CssPropertyParser::ParseValue(
             value.ShorthandPropertyId(), /*allow_important_annotation=*/false,
-            resolved, ParserContextOf(shorthand), longhands,
-            CssDeclarationHolder::kStyle)) {
+            resolved, context, longhands, CssDeclarationHolder::kStyle)) {
       return Unset();
     }
     cache.value = base::WrapRefCounted(&value);
@@ -394,137 +388,23 @@ StyleCascade::Value StyleCascade::ResolveRevertTo(
   return Resolve(property, ValueAt(*to), *to, origin, resolver);
 }
 
-bool StyleCascade::ResolveTokensInto(CssTokenStream& stream,
-                                     CascadeResolver& resolver,
-                                     CssTokenType stop_type,
-                                     CssTokenSequence& out) {
-  bool success = true;
-  size_t nesting_level = 0;
-  while (true) {
-    const CssToken& token = stream.Peek();
-    if (token.type == CssTokenType::kEndOfFile ||
-        (token.type == stop_type && nesting_level == 0)) {
-      break;
-    }
-    // A failure leaves nothing to use, but what comes after it can still close
-    // a circle of references.
-    switch (token.FunctionId()) {
-      case CssValueId::kVar: {
-        const CssTokenStream::BlockGuard guard(stream);
-        success &= ResolveVarInto(stream, resolver, out);
-        continue;
-      }
-      case CssValueId::kEnv: {
-        const CssTokenStream::BlockGuard guard(stream);
-        success &= ResolveEnvInto(stream, resolver, out);
-        continue;
-      }
-      case CssValueId::kInternalAutoBase: {
-        const CssTokenStream::BlockGuard guard(stream);
-        success &= ResolveAutoBaseInto(stream, resolver, out);
-        continue;
-      }
-      case CssValueId::kAttr:
-      case CssValueId::kIf:
-        success = false;
-        break;
-      default:
-        // The same for a function that the page defines.
-        success &= token.type != CssTokenType::kFunction ||
-                   !CssVariableParser::IsValidVariableName(token.value);
-        break;
-    }
-    if (token.block_type == CssBlockType::kBlockStart) {
-      ++nesting_level;
-    } else if (token.block_type == CssBlockType::kBlockEnd) {
-      if (nesting_level == 0) {
-        break;
-      }
-      --nesting_level;
-    }
-    const size_t start = stream.Offset();
-    const CssToken& consumed = stream.ConsumeRaw();
-    const size_t end = stream.Offset();
-    out.Append(consumed, stream.StringRangeAt(start, end - start),
-               stream.IsAttrTainted(start, end));
-  }
-  return success;
-}
-
-bool StyleCascade::ResolveVarInto(CssTokenStream& stream,
-                                  CascadeResolver& resolver,
-                                  CssTokenSequence& out) {
-  const std::u16string name = ConsumeVariableName(stream);
-  const CssPropertyRef property{std::u16string_view(name)};
-  if (!resolver.DetectCycle(property)) {
-    LookupAndApply(property, resolver);
-  }
-  if (resolver.InCycle()) {
-    // Either this property or one that it needs is in the circle.
-    return false;
-  }
-  return AppendDataWithFallback(state_.builder().GetVariableData(name), stream,
-                                resolver, out);
-}
-
-bool StyleCascade::ResolveEnvInto(CssTokenStream& stream,
-                                  CascadeResolver& resolver,
-                                  CssTokenSequence& out) {
-  state_.builder().SetHasEnv();
-  const std::u16string name = ConsumeVariableName(stream);
-  bool has_indices = false;
-  while (stream.Peek().type == CssTokenType::kNumber) {
-    stream.ConsumeIncludingWhitespace();
-    has_indices = true;
-  }
-  const scoped_refptr<const CssVariableData> data =
-      has_indices ? nullptr : EnvironmentVariable(name);
-  return AppendDataWithFallback(data.get(), stream, resolver, out);
-}
-
-// -internal-auto-base(<value>, <value with base appearance>)
-bool StyleCascade::ResolveAutoBaseInto(CssTokenStream& stream,
-                                       CascadeResolver& resolver,
-                                       CssTokenSequence& out) {
-  const CssPropertyRef appearance(CssPropertyId::kAppearance);
-  if (resolver.DetectCycle(appearance)) {
-    return false;
-  }
-  LookupAndApply(appearance, resolver);
-  if (HasBaseAppearance()) {
-    stream.SkipUntilPeekedTypeIs<CssTokenType::kComma>();
-    if (stream.AtEnd()) {
-      // Only Chrome's own sheets are parsed with the function, so a page's
-      // declaration can have any argument here.
-      return false;
-    }
-    stream.ConsumeIncludingWhitespace();
-  }
-  return ResolveTokensInto(stream, resolver, CssTokenType::kComma, out);
-}
-
-bool StyleCascade::AppendDataWithFallback(const CssVariableData* data,
-                                          CssTokenStream& stream,
-                                          CascadeResolver& resolver,
-                                          CssTokenSequence& out) {
-  if (data) {
-    return out.Append(*data);
-  }
-  if (stream.Peek().type != CssTokenType::kComma) {
-    return false;
-  }
-  stream.Consume();
-  stream.ConsumeWhitespace();
-  CssTokenSequence fallback;
-  return ResolveTokensInto(stream, resolver, CssTokenType::kEndOfFile,
-                           fallback) &&
-         out.AppendFallback(fallback);
-}
-
 const CssValue& StyleCascade::ValueAt(CascadePriority priority) const {
   return match_result_.GetMatchedProperties()[priority.RuleIndex()]
       .properties->Properties()[priority.DeclarationIndex()]
       .Value();
+}
+
+const Node* StyleCascade::TreeOf(CascadePriority priority) const {
+  switch (priority.Origin()) {
+    case CascadeOrigin::kAuthor:
+      return match_result_.TreeRootFromTreeOrder(
+          match_result_.GetMatchedProperties()[priority.RuleIndex()]
+              .tree_order);
+    case CascadeOrigin::kAuthorPresentationalHint:
+      return state_.element().Document();
+    default:
+      return nullptr;
+  }
 }
 
 const CssParserContext& StyleCascade::ParserContextOf(
@@ -541,18 +421,6 @@ CssPropertyRef StyleCascade::PhysicalProperty(const CssPropertyRef& property) {
   return CssPropertyRef(ResolveSurrogate(property.Get(),
                                          state_.builder().GetWritingMode(),
                                          state_.builder().Direction()));
-}
-
-bool StyleCascade::HasBaseAppearance() const {
-  const StyleResolverState::ElementContext& element = state_.element();
-  if (element.SupportsBaseAppearance(state_.builder().Appearance())) {
-    return true;
-  }
-  // What has no look of its own follows what it is a part of.
-  return state_.builder().InBaseAppearance() &&
-         (element.IsFileSelectorButton() ||
-          !(element.SupportsBaseAppearance(AppearanceValue::kBase) ||
-            element.SupportsBaseAppearance(AppearanceValue::kBaseSelect)));
 }
 
 }  // namespace mitto

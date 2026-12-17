@@ -197,6 +197,25 @@ class ElementContext final : public StyleResolverState::ElementContext {
     return part_ && part_->id == kPseudoIdFileSelectorButton;
   }
 
+  const Node* Document() const override { return &engine_.GetDocument(); }
+  const std::u16string* FindAttribute(std::u16string_view name) const override {
+    const std::u16string lowered =
+        element_.AttributeNameForLookup(std::u16string(name));
+    element_.SynchronizeAttribute(lowered);
+    return element_.FindAttribute(lowered);
+  }
+  FunctionMatch FindFunction(std::u16string_view name,
+                             const Node* tree) const override {
+    return engine_.FindFunction(name, tree);
+  }
+  bool MatchesMediaQueries(const MediaQuerySet& queries) const override {
+    return engine_.GetMediaQueryEvaluator().Eval(queries);
+  }
+  bool MatchesContainerQueries(
+      const ContainerQuerySet& queries) const override {
+    return false;
+  }
+
  private:
   Element& element_;
   const UserAgentPart* const part_;

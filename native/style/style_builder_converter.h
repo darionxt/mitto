@@ -161,6 +161,15 @@ StyleOverflowClipMargin ConvertOverflowClipMargin(StyleResolverState& state,
                                                   const CssValue& value);
 LengthSize ConvertRadius(StyleResolverState& state, const CssValue& value);
 
+// Registered custom properties, and the typed values of @function.
+
+// `value` is one that CssSyntaxDefinition::Parse() gave, whose URLs are
+// relative to that of `parser_context`, if it is not null.
+scoped_refptr<const CssValue> ConvertRegisteredPropertyValue(
+    StyleResolverState& state,
+    const CssValue& value,
+    const CssParserContext* parser_context);
+
 // Colors.
 
 StyleColor ConvertStyleColor(StyleResolverState& state, const CssValue& value);
