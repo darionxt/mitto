@@ -142,9 +142,10 @@ TEST(StyleAdjusterTest, ForcedColors) {
   expect(themed, u"forced",
          "color: rgb(255, 255, 0); text-shadow: none; "
          "color-scheme: light dark");
+  // It inherits the color scheme that the mode gives its parent.
   expect(themed, u"own",
          "color: rgb(255, 0, 0); text-shadow: rgb(255, 0, 0) 1px 1px 0px; "
-         "color-scheme: normal");
+         "color-scheme: light dark");
   // It keeps the color that its parent is painted with.
   expect(themed, u"svg",
          "color: rgb(255, 255, 0); forced-color-adjust: preserve-parent-color");
