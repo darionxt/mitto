@@ -199,6 +199,10 @@ scoped_refptr<const CssStringValue> ConsumeString(CssTokenStream& stream);
 // Consumes a url(), with its modifiers.
 scoped_refptr<const CssUriValue> ConsumeUrl(CssTokenStream& stream,
                                             const CssParserContext& context);
+// A url() of `url`, which is relative to the sheet.
+scoped_refptr<const CssUriValue> UriValueOf(std::u16string url,
+                                            CssUrlRequestModifiers modifiers,
+                                            const CssParserContext& context);
 // Consumes the modifiers of a url() up to the end of its block, or returns
 // nullopt: https://drafts.csswg.org/css-values-5/#request-url-modifiers
 std::optional<CssUrlRequestModifiers> ConsumeUrlRequestModifiers(

@@ -87,6 +87,30 @@ class CssValue : public base::RefCounted<CssValue> {
     kSuperellipse,
     kShadow,
 
+    // <position> is a kValuePair.
+    kCircle,
+    kEllipse,
+    kPolygon,
+    kRectangle,
+    kPath,
+    kShape,
+    kRay,
+    kAxis,
+
+    // An image that is a url() is a kUri.
+    // CssGradientValue.
+    kLinearGradient,
+    kRadialGradient,
+    kConicGradient,
+    kDeprecatedGradient,
+    kColorImage,
+    kCrossfade,
+    kPaint,
+    kImageSet,
+    kCursorImage,
+    kReflect,
+    kRepeatStyle,
+
     kFontFeature,
     kFontVariation,
     kFontStyleRange,
@@ -94,6 +118,7 @@ class CssValue : public base::RefCounted<CssValue> {
     kPaletteMix,
     kPendingSystemFont,
     kCounter,
+    kCounterContent,
     kSymbols,
     kDynamicRangeLimitMix,
 

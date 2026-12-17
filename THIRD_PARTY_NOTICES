@@ -16179,6 +16179,8 @@ Files:
   native/css/css_font_family_value.h
   native/css/css_font_values.cc
   native/css/css_font_values.h
+  native/css/css_image_values.cc
+  native/css/css_image_values.h
   native/css/css_unicode_range_value.cc
   native/css/css_unicode_range_value.h
   native/css/css_value.cc
@@ -16302,7 +16304,8 @@ Copyright (C) 2007, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2007, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2011 Google Inc. All rights reserved.
-Copyright (C) 2008 Apple Inc. All rights reserved.
+Copyright (C) 2008 Apple Inc.  All rights reserved.
+Copyright (C) 2015 Google Inc. All rights reserved.
 Copyright (C) 2011 Andreas Kling (kling@webkit.org)
 Copyright (C) 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2006, 2007, 2008, 2010 Apple Inc. All rights reserved.
@@ -16432,6 +16435,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
 Files:
+  native/css/css_image_values.cc
+  native/css/css_image_values.h
   native/dom/navigator_content_utils.cc
   native/dom/navigator_content_utils.h
   native/dom/pending_script.cc
@@ -16441,6 +16446,7 @@ Files:
   native/encoding/url_with_encoding.cc
   native/encoding/url_with_encoding.h
 
+Copyright (C) 2008 Apple Inc.  All rights reserved.
 Copyright (C) 2004, 2007, 2008, 2011, 2012 Apple Inc. All rights reserved.
 Copyright (C) 2012 Research In Motion Limited. All rights reserved.
 Copyright (C) 2008, 2009, 2011 Google Inc. All rights reserved.
@@ -16603,6 +16609,8 @@ Files:
   native/bindings/idl_member_installer.h
   native/bindings/per_isolate_data.cc
   native/bindings/per_isolate_data.h
+  native/css/css_image_values.cc
+  native/css/css_image_values.h
   native/css/css_primitive_value.cc
   native/css/css_primitive_value.h
   native/dom/animation_frame_controller.cc
@@ -16643,6 +16651,7 @@ Files:
 
 Copyright (C) 2009 Google Inc. All rights reserved.
 Copyright (C) 2012 Google Inc. All rights reserved.
+Copyright (C) 2012 Apple Inc. All rights reserved.
 Copyright (C) 2011, 2012 Apple Inc. All rights reserved.
 Copyright (C) 2011 Google Inc. All Rights Reserved.
 Copyright (C) 2010 Apple Inc. All rights reserved.
@@ -16962,6 +16971,8 @@ THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ================================================================================
 Files:
   native/css/css_parser_mode.h
+  native/css/css_shape_values.cc
+  native/css/css_shape_values.h
   native/dom/css_grouping_rule.cc
   native/dom/css_grouping_rule.h
 
@@ -17330,8 +17341,12 @@ version of this file under any of the LGPL, the MPL or the GPL.
 ================================================================================
 Files:
   native/bindings/v8_conversions.h
+  native/css/css_background_parsing.cc
+  native/css/css_counter_content_value.h
   native/css/css_font_family_value.cc
   native/css/css_font_family_value.h
+  native/css/css_image_values.cc
+  native/css/css_image_values.h
   native/css/css_namespaces.cc
   native/css/css_namespaces.h
   native/css/css_primitive_value.cc
@@ -17383,6 +17398,8 @@ Files:
   native/css/style_sheet_changes.h
   native/css/style_sheet_rules.cc
   native/css/style_sheet_rules.h
+  native/css/svg_path.cc
+  native/css/svg_path.h
   native/dom/attached_traversals.cc
   native/dom/attached_traversals.h
   native/dom/attr.cc
@@ -17745,6 +17762,9 @@ Licence texts:
   //third_party/blink/renderer/core/LICENSE-LGPL-2
 
 Copyright (C) 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
+Copyright (C) 2012 Nokia Corporation and/or its subsidiary(-ies)
+(C) 1999-2003 Lars Knoll (knoll@kde.org)
+Copyright (C) 2004, 2005, 2006, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2003 Lars Knoll (knoll@kde.org)
 Copyright (C) 2005 Allan Sandfeld Jensen (kde@carewolf.com)
 Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012 Apple Inc.
@@ -17755,13 +17775,15 @@ Copyright (C) 2009 Torch Mobile Inc. All rights reserved.
     (http://www.torchmobile.com/)
 Copyright (C) 2012 Adobe Systems Incorporated. All rights reserved.
 Copyright (C) 2012 Intel Corporation. All rights reserved.
-(C) 1999-2003 Lars Knoll (knoll@kde.org)
+Copyright (C) 2006 Rob Buis <buis@kde.org>
+(C) 2008 Nikolas Zimmermann <zimmermann@kde.org>
+Copyright (C) 2008 Apple Inc. All rights reserved.
+Copyright (C) 2008 Apple Inc. All right reserved.
 Copyright (C) 2004, 2006, 2007, 2012 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2006, 2007, 2008, 2009, 2010, 2012 Apple Inc. All rights
     reserved.
 Copyright (C) 2004, 2005, 2006, 2007, 2008, 2012 Apple Inc. All rights
     reserved.
-Copyright (C) 2004, 2005, 2006, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2007 Alexey Proskuryakov <ap@webkit.org>
 Copyright (C) 2004, 2005, 2006, 2008, 2009, 2010 Apple Inc. All rights
     reserved.
@@ -17803,6 +17825,17 @@ Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012 Apple Inc. All
 Copyright (C) 2002, 2005, 2006, 2008, 2012 Apple Inc. All rights reserved.
 Copyright (C) 2002, 2006, 2008, 2012, 2013 Apple Inc. All rights reserved.
 Copyright (C) 2002, 2006, 2008, 2012 Apple Inc. All rights reserved.
+Copyright (C) 2002, 2003 The Karbon Developers
+Copyright (C) 2006 Alexander Kellett <lypanov@kde.org>
+Copyright (C) 2006, 2007 Rob Buis <buis@kde.org>
+Copyright (C) 2007, 2009, 2013 Apple Inc. All rights reserved.
+Copyright (C) 2004, 2005, 2006, 2008 Nikolas Zimmermann <zimmermann@kde.org>
+Copyright (C) 2004, 2005, 2006, 2008 Rob Buis <buis@kde.org>
+Copyright (C) 2007, 2009 Apple Inc. All rights reserved.
+Copyright (C) Research In Motion Limited 2010. All rights reserved.
+Copyright (C) Research In Motion Limited 2010-2011. All rights reserved.
+Copyright (C) 2013 Apple Inc. All rights reserved.
+Copyright (C) Research In Motion Limited 2010, 2012. All rights reserved.
 (C) 1999 Antti Koivisto (koivisto@kde.org)
 (C) 2001 Dirk Mueller (mueller@kde.org)
 (C) 2006 Alexey Proskuryakov (ap@webkit.org)
@@ -17812,7 +17845,6 @@ Copyright (C) 2008, 2009 Torch Mobile Inc. All rights reserved.
     (http://www.torchmobile.com/)
 Copyright (C) 2008, 2009, 2011, 2012 Google Inc. All rights reserved.
 Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies)
-Copyright (C) Research In Motion Limited 2010-2011. All rights reserved.
 (C) 2001 Peter Kelly (pmk@post.com)
 Copyright (C) 2004, 2005, 2006, 2007, 2009, 2010, 2012 Apple Inc. All rights
     reserved.
@@ -17895,7 +17927,6 @@ Copyright (C) 1998, 1999 Torben Weis <weis@kde.org>
     2000-2001 Simon Hausmann <hausmann@kde.org>
     2000-2001 Dirk Mueller <mueller@kde.org>
     2000 Stefan Schimanski <1Stein@gmx.de>
-Copyright (C) Research In Motion Limited 2010. All rights reserved.
 Copyright (C) 2006 Apple Computer, Inc.
 Copyright (C) 1998, 1999 Torben Weis <weis@kde.org>
     1999 Lars Knoll <knoll@kde.org>
@@ -18007,8 +18038,6 @@ Copyright (C) 2003, 2006, 2008, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2007, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2005, 2006, 2007, 2008 Nikolas Zimmermann
     <zimmermann@kde.org>
-Copyright (C) 2004, 2005, 2006, 2008 Rob Buis <buis@kde.org>
-Copyright (C) 2008 Apple Inc. All rights reserved.
 Copyright (C) 2008 Alp Toker <alp@atoker.com>
 Copyright (C) 2009 Cameron McCormack <cam@mcc.id.au>
 Copyright (C) 2004, 2005, 2006 Nikolas Zimmermann <zimmermann@kde.org>
@@ -18026,11 +18055,6 @@ Copyright (C) 2004, 2006, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2013 Google, Inc.
 Copyright (C) 2003, 2006, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2006, 2008, 2012 Apple Inc. All rights reserved.
-Copyright (C) 2002, 2003 The Karbon Developers
-Copyright (C) 2006 Alexander Kellett <lypanov@kde.org>
-Copyright (C) 2006, 2007 Rob Buis <buis@kde.org>
-Copyright (C) 2007, 2009, 2013 Apple Inc. All rights reserved.
-Copyright (C) 2004, 2005, 2006, 2008 Nikolas Zimmermann <zimmermann@kde.org>
 Copyright (C) 2004, 2005, 2006 Rob Buis <buis@kde.org>
 Copyright (C) 2009, 2014 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2005 Rob Buis <buis@kde.org>
@@ -20943,8 +20967,12 @@ licences, which they name.
 
 Files of mitto:
   native/bindings/v8_conversions.h
+  native/css/css_background_parsing.cc
+  native/css/css_counter_content_value.h
   native/css/css_font_family_value.cc
   native/css/css_font_family_value.h
+  native/css/css_image_values.cc
+  native/css/css_image_values.h
   native/css/css_namespaces.cc
   native/css/css_namespaces.h
   native/css/css_primitive_value.cc
@@ -20996,6 +21024,8 @@ Files of mitto:
   native/css/style_sheet_changes.h
   native/css/style_sheet_rules.cc
   native/css/style_sheet_rules.h
+  native/css/svg_path.cc
+  native/css/svg_path.h
   native/dom/attached_traversals.cc
   native/dom/attached_traversals.h
   native/dom/attr.cc
