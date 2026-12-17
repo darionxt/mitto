@@ -17735,6 +17735,8 @@ Files:
   native/style/style_resolver_state.h
   native/style/system_colors.cc
   native/style/system_colors.h
+  native/style/variable_names.cc
+  native/style/variable_names.h
   native/test/style/default_style_sheets_test.cc
 Licence texts:
   //third_party/blink/renderer/core/LICENSE-LGPL-2
@@ -21363,6 +21365,8 @@ Files of mitto:
   native/style/style_resolver_state.h
   native/style/system_colors.cc
   native/style/system_colors.h
+  native/style/variable_names.cc
+  native/style/variable_names.h
   native/test/style/default_style_sheets_test.cc
 Files of Chromium:
   //net/base/registry_controlled_domains/registry_controlled_domain.cc

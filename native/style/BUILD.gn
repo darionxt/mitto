@@ -202,6 +202,7 @@ executable("style_test") {
     "//mitto/test/style/style_color_test.cc",
     "//mitto/test/style/style_font_test.cc",
     "//mitto/test/style/style_variables_test.cc",
+    "//mitto/test/style/variable_names_test.cc",
     "//mitto/test/style/test_cascade.cc",
     "//mitto/test/style/test_cascade.h",
     "//mitto/test/unit_test.h",
