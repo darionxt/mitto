@@ -233,7 +233,7 @@
       const end = await add(style);
       record.push([url(href), "import", end, describe(style.sheet.cssRules[0].styleSheet)?.rules]);
     }
-    for (const href of ["http://[/", "http://a b/c d?é", "//a:99999/é#b", "http:///", "https://a%/%zz"]) {
+    for (const href of ["http://[/", "http://a b/c d?é", "//a:99999/é#b", "http:///", "https://a%/%zz", "http://:80/a", "http://:80"]) {
       const style = document.createElement("style");
       style.textContent = `@import "${href}";`;
       record.push([href, await add(style), describe(style.sheet.cssRules[0].styleSheet)]);
@@ -366,7 +366,7 @@
       frame.src = href;
       window.ran = false;
       // The second never ends, and its last script never runs.
-      const end = href === "import.html" ? ended(frame) : wait(1000);
+      const end = Promise.race([ended(frame), href === "import.html" ? new Promise(() => {}) : wait(1000)]);
       document.head.append(frame);
       record.push([href, await end, window.ran, frame.contentDocument.readyState]);
       frame.remove();

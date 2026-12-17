@@ -6,6 +6,11 @@
 // Copyright (C) 2009 Rob Buis (rwlbuis@gmail.com)
 // Copyright (C) 2011 Google Inc. All rights reserved.
 // Copyright (C) 2003, 2008, 2010 Apple Inc. All rights reserved.
+// Copyright (C) 1998 Lars Knoll (knoll@mpi-hd.mpg.de)
+// Copyright (C) 2001 Dirk Mueller (mueller@kde.org)
+// Copyright (C) 2002 Waldo Bastian (bastian@kde.org)
+// Copyright (C) 2006 Samuel Weinig (sam.weinig@gmail.com)
+// Copyright (C) 2004, 2005, 2006 Apple Computer, Inc.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public

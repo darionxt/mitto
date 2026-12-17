@@ -2259,6 +2259,10 @@ GURL Document::CompleteUrl(std::u16string_view url) const {
   return ResolveUrlWithEncoding(base_url_, url, encoding_);
 }
 
+GURL Document::CompleteUrlKeepingFailure(std::u16string_view url) const {
+  return ResolveUrlKeepingFailure(base_url_, url, encoding_);
+}
+
 std::string Document::UnresolvedUrlSpec(std::u16string_view url) const {
   return ::mitto::UnresolvedUrlSpec(base_url_, url, encoding_);
 }

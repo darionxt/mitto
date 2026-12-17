@@ -6,6 +6,11 @@
 // Copyright (C) 2003, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
 // reserved.
 // Copyright (C) 2009 Rob Buis (rwlbuis@gmail.com)
+// Copyright (C) 1998 Lars Knoll (knoll@mpi-hd.mpg.de)
+// Copyright (C) 2001 Dirk Mueller (mueller@kde.org)
+// Copyright (C) 2002 Waldo Bastian (bastian@kde.org)
+// Copyright (C) 2006 Samuel Weinig (sam.weinig@gmail.com)
+// Copyright (C) 2004, 2005, 2006 Apple Computer, Inc.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -73,6 +78,7 @@
 // Upstream: third_party/blink/renderer/core/loader/link_loader.cc
 // Upstream: third_party/blink/renderer/core/loader/preload_helper.cc
 // Upstream: third_party/blink/renderer/core/loader/pending_link_preload.cc
+// Upstream: third_party/blink/renderer/core/loader/resource/css_style_sheet_resource.cc
 // Upstream: third_party/blink/renderer/platform/network/mime/mime_type_registry.cc
 
 #ifndef MITTO_DOM_HTML_LINK_ELEMENT_H_

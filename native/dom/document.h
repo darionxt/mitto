@@ -807,6 +807,8 @@ class Document : public Node {
   // with the query in the document's encoding, which every URL that the
   // document resolves goes through. An invalid GURL if it does not resolve.
   GURL CompleteUrl(std::u16string_view url) const;
+  // The same, but an invalid GURL keeps the text that Blink's KURL keeps.
+  GURL CompleteUrlKeepingFailure(std::u16string_view url) const;
   // The text that Blink's KURL keeps of a `url` that does not resolve, empty
   // for one that does.
   std::string UnresolvedUrlSpec(std::u16string_view url) const;

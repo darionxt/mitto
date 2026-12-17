@@ -311,18 +311,14 @@ void StyleSheetImport::RequestStyleSheet() {
   }
   const std::u16string_view href = StripHTMLSpaces(rule_->Href());
   const GURL url = parent->BaseUrl().is_valid()
-                       ? parent->BaseUrl().Resolve(href)
-                       : document->CompleteUrl(href);
+                       ? ResolveUrlKeepingFailure(parent->BaseUrl(), href)
+                       : document->CompleteUrlKeepingFailure(href);
   if (!url.is_valid()) {
     // Blink's KURL keeps the text of a URL that does not resolve, and the
     // fetcher blocks it. Empty text, as of a relative URL against a base of
     // about:blank, matches the null URL of an inline sheet above it, which
     // the check for a cycle takes as one, so that it imports nothing.
-    const std::string text =
-        parent->BaseUrl().is_valid()
-            ? UnresolvedUrlSpec(parent->BaseUrl(), href, std::string_view())
-            : document->UnresolvedUrlSpec(href);
-    if (text.empty()) {
+    if (url.is_empty()) {
       for (const StyleSheetContents* sheet = parent; sheet;
            sheet = sheet->ParentStyleSheet()) {
         if (sheet->OriginalUrl().is_empty()) {
@@ -330,7 +326,7 @@ void StyleSheetImport::RequestStyleSheet() {
         }
       }
     }
-    FailBlockedRequest(GURL(text));
+    FailBlockedRequest(url);
     return;
   }
   // A sheet that imports itself, or one above it, imports nothing. An inline
