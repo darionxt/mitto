@@ -75,7 +75,9 @@ TestIsolate::~TestIsolate() {
 TestDocument::TestDocument(std::u16string_view markup)
     : document_(Document::CreateHTML()) {
   // Its style elements ask the window that made it for its policies.
-  document_->SetCreator(Window::Create());
+  Window* const window = Window::Create();
+  window->SetDocument(Document::CreateHTML());
+  document_->SetCreator(window);
   ParseHtmlDocument(*document_, markup);
 }
 

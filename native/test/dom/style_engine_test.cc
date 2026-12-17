@@ -151,8 +151,9 @@ TEST(StyleEngineTest, TreeScopedReferences) {
   EXPECT_EQ(ColorOf(slotted), Rgb(0, 0, 255));
   EXPECT_EQ(slotted.Width().Pixels(), 2);
   EXPECT_EQ(slotted.Height().Pixels(), 3);
-  EXPECT_EQ(document.StyleOf(document.ById(u"host", u"slot")).Height().Pixels(),
-            4);
+  // A slot that is assigned to another is not among what that one has.
+  EXPECT_TRUE(
+      document.StyleOf(document.ById(u"host", u"slot")).Height().IsAuto());
 }
 
 TEST(StyleEngineTest, Parts) {
@@ -218,7 +219,7 @@ TEST(StyleEngineTest, UserAgentSheets) {
   EXPECT_EQ(document.StyleOf(u"table").Display(), EDisplay::kTable);
   EXPECT_EQ(document.StyleOf(u"tr").Display(), EDisplay::kTableRow);
   EXPECT_EQ(document.StyleOf(u"td").Display(), EDisplay::kTableCell);
-  EXPECT_EQ(document.StyleOf(u"td").PaddingLeft().Pixels(), 1);
+  EXPECT_EQ(document.StyleOf(u"td").VerticalAlign(), EVerticalAlign::kMiddle);
 
   EXPECT_EQ(document.StyleOf(u"script").Display(), EDisplay::kNone);
   EXPECT_EQ(document.StyleOf(u"input").Display(), EDisplay::kInlineBlock);
@@ -344,12 +345,13 @@ TEST(StyleEngineTest, SiblingFunctions) {
 
 TEST(StyleEngineTest, RandomValues) {
   const StyledDocument document(
-      u"<style>p { width: random(--key, 0px, 1000000px);"
-      u"height: random(--key element-shared, 0px, 1000000px) }</style>"
+      u"<style>p { width: random(--key element-scoped, 0px, 1000000px);"
+      u"height: random(--key, 0px, 1000000px) }</style>"
       u"<p id=first></p><p id=second></p>");
   const float first = document.StyleOf(u"first").Width().Pixels();
   const float shared = document.StyleOf(u"first").Height().Pixels();
   EXPECT_NE(first, document.StyleOf(u"second").Width().Pixels());
+  EXPECT_NE(shared, 0);
   EXPECT_EQ(shared, document.StyleOf(u"second").Height().Pixels());
 
   document.ById(u"first").SetAttributeWithoutValidation(u"title", u"new");
