@@ -12,6 +12,7 @@
 
 #include "mitto/dom/box_tree.h"
 
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -24,8 +25,10 @@
 #include "mitto/dom/character_data.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/html_dialog_element.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/node.h"
+#include "mitto/dom/pseudo_element.h"
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/text.h"
 #include "mitto/geometry/layout_unit.h"
@@ -722,6 +725,126 @@ TEST(BoxTreeTest, LaysOutWhatChanged) {
   EXPECT_FALSE(document.View().NeedsLayout());
   document.Remove(u"a");
   EXPECT_EQ(document.Place(u"b"), "800x10@0,0");
+}
+
+// Positioned boxes and the top layer.
+
+class TopLayerDocument : public BoxedDocument {
+ public:
+  using BoxedDocument::BoxedDocument;
+
+  // The boxes in the view, beside that of the root element.
+  std::string TopLayer() const {
+    Update();
+    const std::string boxes = InView();
+    (**this).DocumentElement()->SetNeedsNewBoxes();
+    Update();
+    EXPECT_EQ(boxes, InView());
+    return boxes;
+  }
+  void ShowModal(std::u16string_view id) const {
+    bindings::ExceptionState exception_state(v8::Isolate::GetCurrent());
+    static_cast<HTMLDialogElement&>(ById(id)).ShowModal(exception_state);
+    EXPECT_FALSE(exception_state.HadException());
+  }
+  void Close(std::u16string_view id) const {
+    static_cast<HTMLDialogElement&>(ById(id)).Close(std::nullopt);
+  }
+
+ private:
+  std::string InView() const {
+    std::string boxes;
+    for (const LayoutObject* child = View().FirstChild(); child;
+         child = child->NextSibling()) {
+      if (child->GetNode() == (**this).DocumentElement()) {
+        continue;
+      }
+      boxes += (boxes.empty() ? "" : " ") + Describe(*child);
+    }
+    return boxes;
+  }
+};
+
+TEST(BoxTreeTest, PositionedBoxes) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><body style='margin: 0'>"
+      u"<div id=r style='position: relative; height: 100px; width: 50px'>"
+      u"<div id=a style='position: absolute; inset: 10%'></div></div>"
+      u"<div id=f style='position: fixed; bottom: 0; height: 25%'></div>");
+  EXPECT_EQ(document.Place(u"a"), "40x80@5,10");
+  EXPECT_EQ(document.Place(u"f"), "0x150@0,450");
+  document.SetStyle(u"a", u"position: absolute; inset: 20%");
+  document.Update();
+  EXPECT_TRUE(document.View().NeedsLayout());
+  EXPECT_EQ(document.Place(u"a"), "30x60@10,20");
+  document.SetStyle(u"r", u"height: 100px; width: 50px");
+  EXPECT_EQ(document.Place(u"a"), "480x360@160,120");
+  document.Remove(u"a");
+  EXPECT_EQ(document.Place(u"r"), "50x100@0,0");
+}
+
+TEST(BoxTreeTest, ModalDialogs) {
+  const TopLayerDocument document(
+      u"<!DOCTYPE html><body><div id=p>1<dialog id=a>2</dialog></div>"
+      u"<dialog id=b>3</dialog>");
+  EXPECT_EQ(document.TopLayer(), "");
+  EXPECT_EQ(document.Boxes(), "div#p('1')");
+  document.ShowModal(u"b");
+  EXPECT_EQ(document.TopLayer(), "::backdrop dialog#b('3')");
+  document.ShowModal(u"a");
+  EXPECT_EQ(document.TopLayer(),
+            "::backdrop dialog#b('3') ::backdrop dialog#a('2')");
+  EXPECT_EQ(document.Boxes(), "div#p('1')");
+  document.Close(u"b");
+  EXPECT_EQ(document.TopLayer(), "::backdrop dialog#a('2')");
+  // It comes last when it opens again.
+  document.ShowModal(u"b");
+  EXPECT_EQ(document.TopLayer(),
+            "::backdrop dialog#a('2') ::backdrop dialog#b('3')");
+  document.Remove(u"a");
+  EXPECT_EQ(document.TopLayer(), "::backdrop dialog#b('3')");
+  document.Close(u"b");
+  EXPECT_EQ(document.TopLayer(), "");
+}
+
+TEST(BoxTreeTest, ModalDialogInAnother) {
+  const TopLayerDocument document(
+      u"<!DOCTYPE html><body><dialog id=a>1<dialog id=b>2</dialog></dialog>");
+  document.ShowModal(u"a");
+  document.ShowModal(u"b");
+  EXPECT_EQ(document.TopLayer(),
+            "::backdrop dialog#a('1') ::backdrop dialog#b('2')");
+  document.SetStyle(u"a", u"display: none");
+  EXPECT_EQ(document.TopLayer(), "");
+  document.SetStyle(u"a", u"display: block");
+  EXPECT_EQ(document.TopLayer(),
+            "::backdrop dialog#a('1') ::backdrop dialog#b('2')");
+}
+
+TEST(BoxTreeTest, BackdropWithoutBox) {
+  const TopLayerDocument document(
+      u"<!DOCTYPE html><style>.n::backdrop { display: none }</style>"
+      u"<body><dialog id=a>1</dialog>");
+  document.ShowModal(u"a");
+  document.SetClass(u"a", u"n");
+  EXPECT_EQ(document.TopLayer(), "dialog#a('1')");
+  document.SetClass(u"a", u"");
+  EXPECT_EQ(document.TopLayer(), "::backdrop dialog#a('1')");
+}
+
+TEST(BoxTreeTest, PlacesModalDialog) {
+  const TopLayerDocument document(
+      u"<!DOCTYPE html><body style='margin: 0'>"
+      u"<div style='position: relative; width: 90px; height: 30px'>"
+      u"<dialog id=a style='width: 100px; height: 50px; border: 0;"
+      u"padding: 0'></dialog></div>");
+  document.ShowModal(u"a");
+  EXPECT_EQ(document.Place(u"a"), "100x50@350,275");
+  const auto& backdrop = *To<LayoutBox>(document.ById(u"a")
+                                            .GetPseudoElement(kPseudoIdBackdrop)
+                                            ->GetLayoutObject());
+  EXPECT_TRUE(backdrop.StitchedSize() ==
+              PhysicalSize(LayoutUnit(800), LayoutUnit(600)));
 }
 
 }  // namespace

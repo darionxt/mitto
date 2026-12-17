@@ -32,9 +32,11 @@
 #include <algorithm>
 #include <iterator>
 
+#include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_slot_element.h"
 #include "mitto/dom/node.h"
+#include "mitto/dom/pseudo_class_state.h"
 #include "mitto/dom/pseudo_element.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/layout/layout_object.h"
@@ -166,6 +168,15 @@ LayoutObject* NextSiblingLayoutObjectInternal(const Node& node) {
   return nullptr;
 }
 
+// The box of `element` in the top layer, unless it waits for a new one.
+LayoutObject* AttachedInTopLayer(const Element& element) {
+  LayoutObject* const layout_object = element.GetLayoutObject();
+  return layout_object && !element.BoxState().needs_reattach &&
+                 layout_object->IsInTopLayer()
+             ? layout_object
+             : nullptr;
+}
+
 bool IsAnonymousInline(const LayoutObject* object) {
   return object && object->IsAnonymous() && object->IsInline();
 }
@@ -272,6 +283,40 @@ LayoutObject* NextSiblingLayoutObject(const Node& node) {
   }
   LayoutObject* const parent = next->Parent();
   return IsAnonymousInline(parent) ? parent : next;
+}
+
+bool IsRenderedInTopLayer(const Element& element, const ComputedStyle& style) {
+  if (element.GetPseudoId() == kPseudoIdBackdrop) {
+    const Element* const originating_element = ParentElement(element);
+    return originating_element &&
+           pseudo_class_state::IsInTopLayer(*originating_element);
+  }
+  return style.Overlay() == EOverlay::kAuto &&
+         pseudo_class_state::IsInTopLayer(element);
+}
+
+LayoutObject* NextInTopLayer(const Element& element) {
+  const bool is_backdrop = element.GetPseudoId() == kPseudoIdBackdrop;
+  const Element* const owner = is_backdrop ? ParentElement(element) : &element;
+  bool is_above = false;
+  for (const Element* const other :
+       element.GetDocument().TopLayerElements().ToVector()) {
+    if (is_above) {
+      if (const Element* const backdrop =
+              other->GetPseudoElement(kPseudoIdBackdrop)) {
+        if (LayoutObject* const box = AttachedInTopLayer(*backdrop)) {
+          return box;
+        }
+      }
+    }
+    if (is_above || (is_backdrop && other == owner)) {
+      if (LayoutObject* const box = AttachedInTopLayer(*other)) {
+        return box;
+      }
+    }
+    is_above = is_above || other == owner;
+  }
+  return nullptr;
 }
 
 }  // namespace mitto::layout_tree_builder_traversal

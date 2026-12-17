@@ -36,6 +36,7 @@
 
 namespace mitto {
 
+class ComputedStyle;
 class Element;
 class LayoutObject;
 class Node;
@@ -59,6 +60,12 @@ Node* FirstLayoutChild(const Node& node);
 Node* NextLayoutSibling(const Node& node);
 // The box that a new one of `node` goes in front of, or null for none.
 LayoutObject* NextSiblingLayoutObject(const Node& node);
+
+// ComputedStyle::IsRenderedInTopLayer(), for an element or a backdrop with
+// `style`.
+bool IsRenderedInTopLayer(const Element& element, const ComputedStyle& style);
+// The same for the new box of one in the top layer.
+LayoutObject* NextInTopLayer(const Element& element);
 
 }  // namespace layout_tree_builder_traversal
 

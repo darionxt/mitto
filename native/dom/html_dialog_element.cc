@@ -454,7 +454,15 @@ void HTMLDialogElement::SetCloseWatcherEnabledState() {
 }
 
 void HTMLDialogElement::SetIsModal(bool is_modal) {
+  if (is_modal == is_modal_) {
+    return;
+  }
   is_modal_ = is_modal;
+  if (is_modal) {
+    GetDocument().AddToTopLayer(*this);
+  } else {
+    GetDocument().RemoveFromTopLayer(*this);
+  }
   PseudoStateChanged(CssPseudoType::kModal);
 }
 
