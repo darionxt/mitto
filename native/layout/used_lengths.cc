@@ -49,6 +49,8 @@
 #include "mitto/layout/geometry/axis.h"
 #include "mitto/layout/geometry/box_strut.h"
 #include "mitto/layout/geometry/physical_rect.h"
+#include "mitto/layout/inline/inline_node.h"
+#include "mitto/layout/layout_block_flow.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_result.h"
@@ -75,6 +77,21 @@ bool IsPadding(CssPropertyId property) {
          property == CssPropertyId::kPaddingRight ||
          property == CssPropertyId::kPaddingBottom ||
          property == CssPropertyId::kPaddingLeft;
+}
+
+// Whether the box is a float or a positioned box among the items of lines,
+// which nothing lays out until lines exist. A fragment that it has is from an
+// earlier layout.
+bool BelongsToLines(const LayoutObject& object) {
+  if (!object.IsFloatingOrOutOfFlowPositioned()) {
+    return false;
+  }
+  LayoutObject* parent = object.Parent();
+  while (parent && parent->IsLayoutInline()) {
+    parent = parent->Parent();
+  }
+  auto* const block = DynamicTo<LayoutBlockFlow>(parent);
+  return block && block->ChildrenInline() && !InlineNode(block).IsBlockLevel();
 }
 
 // The room in the box beside its border, padding and scrollbars.
@@ -265,7 +282,7 @@ bool BoxUsedLengths::IsKnownGap(CssPropertyId property_id) const {
     return false;
   }
   const auto* const box = DynamicTo<LayoutBox>(layout_object_);
-  if (box && !box->PhysicalFragmentCount()) {
+  if (box && (!box->PhysicalFragmentCount() || BelongsToLines(*box))) {
     return true;
   }
   if (IsPositionOffset(property_id)) {
@@ -300,7 +317,7 @@ std::optional<float> BoxUsedLengths::LengthOf(CssPropertyId longhand) const {
     default:
       break;
   }
-  if (!box->PhysicalFragmentCount()) {
+  if (!box->PhysicalFragmentCount() || BelongsToLines(*box)) {
     return std::nullopt;
   }
   switch (longhand) {
@@ -327,7 +344,7 @@ std::optional<float> BoxUsedLengths::PositionOffset(
   const Length* const offset = PhysicalLength(style, property);
   if (layout_object_.IsOutOfFlowPositioned()) {
     const auto& box = To<LayoutBox>(layout_object_);
-    if (!box.PhysicalFragmentCount()) {
+    if (!box.PhysicalFragmentCount() || BelongsToLines(box)) {
       return std::nullopt;
     }
     const PhysicalBoxStrut insets =

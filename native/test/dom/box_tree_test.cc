@@ -22,6 +22,7 @@
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/css/css_property_id.h"
 #include "mitto/dom/character_data.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
@@ -38,6 +39,7 @@
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_text.h"
 #include "mitto/layout/layout_view.h"
+#include "mitto/layout/used_lengths.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/test/dom/styled_document.h"
@@ -785,6 +787,30 @@ TEST(BoxTreeTest, PositionedBoxes) {
   EXPECT_EQ(document.Place(u"a"), "480x360@160,120");
   document.Remove(u"a");
   EXPECT_EQ(document.Place(u"r"), "50x100@0,0");
+}
+
+// One that comes among the items of lines, which nothing lays out yet, keeps
+// no size of its earlier layout.
+TEST(BoxTreeTest, PositionedBoxAmongLines) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><body style='margin: 0'><div id=p>"
+      u"<div id=a style='position: absolute; width: 20px; height: 10%'></div>"
+      u"</div>");
+  EXPECT_EQ(document.Place(u"a"), "20x60@0,0");
+  const LayoutObject& box = *document.ById(u"a").GetLayoutObject();
+  EXPECT_EQ(BoxUsedLengths(box).LengthOf(CssPropertyId::kWidth), 20);
+  EXPECT_FALSE(BoxUsedLengths(box).IsKnownGap(CssPropertyId::kHeight));
+
+  bindings::ExceptionState exception_state(v8::Isolate::GetCurrent());
+  document.ById(u"p").InsertBefore((*document).CreateTextNode(u"x"), nullptr,
+                                   exception_state);
+  document.SetStyle(u"a", u"position: absolute; width: 40px; height: 10%");
+  document.Place(u"p");
+  const LayoutObject& moved = *document.ById(u"a").GetLayoutObject();
+  EXPECT_EQ(BoxUsedLengths(moved).LengthOf(CssPropertyId::kWidth),
+            std::nullopt);
+  EXPECT_FALSE(BoxUsedLengths(moved).IsKnownGap(CssPropertyId::kWidth));
+  EXPECT_TRUE(BoxUsedLengths(moved).IsKnownGap(CssPropertyId::kHeight));
 }
 
 TEST(BoxTreeTest, PlacesWithoutInsetsByAlignment) {
