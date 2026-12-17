@@ -31,20 +31,23 @@
 #include <optional>
 #include <utility>
 
-#include "base/memory/values_equivalent.h"
 #include "base/no_destructor.h"
 
 namespace mitto {
 
 namespace {
 
-// Whether a custom property that has `found` has nothing to take from `value`.
+// Whether a custom property that has `found` has nothing to take from `data`.
 // Many pages set the same ones for every element, whose styles then go on to
-// share them.
-template <typename T>
-bool IsAlready(const std::optional<const T*>& found,
-               const scoped_refptr<const T>& value) {
-  return found && base::ValuesEquivalent(*found, value.get());
+// share them. Data that are equal may still be tainted by an animation or not.
+bool IsAlready(const std::optional<const CssVariableData*>& found,
+               const CssVariableData* data) {
+  if (!found || !*found || !data) {
+    return found && *found == data;
+  }
+  return **found == *data &&
+         (*found)->IsAnimationTainted() == data->IsAnimationTainted() &&
+         (*found)->features() == data->features();
 }
 
 }  // namespace
@@ -252,10 +255,10 @@ void ComputedStyleBuilder::SetVariableData(
     scoped_refptr<const CssVariableData> data,
     bool is_inherited_property) {
   if (is_inherited_property) {
-    if (!IsAlready(InheritedVariables().GetData(name), data)) {
+    if (!IsAlready(InheritedVariables().GetData(name), data.get())) {
       MutableInheritedVariablesInternal().SetData(name, std::move(data));
     }
-  } else if (!IsAlready(NonInheritedVariables().GetData(name), data)) {
+  } else if (!IsAlready(NonInheritedVariables().GetData(name), data.get())) {
     MutableNonInheritedVariablesInternal().SetData(name, std::move(data));
   }
 }
@@ -263,11 +266,13 @@ void ComputedStyleBuilder::SetVariableData(
 void ComputedStyleBuilder::SetVariableValue(std::u16string_view name,
                                             scoped_refptr<const CssValue> value,
                                             bool is_inherited_property) {
+  // Only the same object counts here: URLs that are equal may still differ in
+  // their modifiers.
   if (is_inherited_property) {
-    if (!IsAlready(InheritedVariables().GetValue(name), value)) {
+    if (InheritedVariables().GetValue(name) != value.get()) {
       MutableInheritedVariablesInternal().SetValue(name, std::move(value));
     }
-  } else if (!IsAlready(NonInheritedVariables().GetValue(name), value)) {
+  } else if (NonInheritedVariables().GetValue(name) != value.get()) {
     MutableNonInheritedVariablesInternal().SetValue(name, std::move(value));
   }
 }

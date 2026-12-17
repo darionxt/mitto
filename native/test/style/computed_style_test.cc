@@ -151,6 +151,12 @@ TEST(ComputedStyleTest, UnchangedVariablesAreShared) {
   EXPECT_TRUE(shares(child_with(u"--b", nullptr)));
   EXPECT_FALSE(shares(child_with(u"--a", CreateVariableData(u"b"))));
   EXPECT_FALSE(shares(child_with(u"--a", nullptr)));
+  const StylePtr tainted = child_with(
+      u"--a", CssVariableData::Create(u"a", /*is_animation_tainted=*/true,
+                                      /*is_attr_tainted=*/false,
+                                      /*has_references=*/false));
+  EXPECT_FALSE(shares(tainted));
+  EXPECT_TRUE(tainted->GetVariableData(u"--a")->IsAnimationTainted());
 
   // A property that is invalid differs from one that is not set.
   const StylePtr invalid = child_with(u"--c", nullptr);
