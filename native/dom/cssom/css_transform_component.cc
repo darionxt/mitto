@@ -1,0 +1,558 @@
+// Copyright 2016 The Chromium Authors
+// Copyright 2018 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
+#include "mitto/dom/cssom/css_transform_component.h"
+
+#include <initializer_list>
+#include <memory>
+#include <utility>
+
+#include "base/memory/ref_counted.h"
+#include "mitto/bindings/exception_state.h"
+#include "mitto/bindings/v8_conversions.h"
+#include "mitto/bindings/v8_css_perspective.h"
+#include "mitto/bindings/v8_css_rotate.h"
+#include "mitto/bindings/v8_css_scale.h"
+#include "mitto/bindings/v8_css_skew.h"
+#include "mitto/bindings/v8_css_skew_x.h"
+#include "mitto/bindings/v8_css_skew_y.h"
+#include "mitto/bindings/v8_css_transform_component.h"
+#include "mitto/bindings/v8_css_translate.h"
+#include "mitto/css/css_function_value.h"
+#include "mitto/css/css_math_expression.h"
+#include "mitto/css/css_primitive_value.h"
+#include "mitto/css/css_token.h"
+#include "mitto/css/css_value_id.h"
+#include "mitto/css/css_value_list.h"
+#include "mitto/dom/cssom/css_keyword_value.h"
+#include "mitto/dom/cssom/css_numeric_value_type.h"
+#include "mitto/dom/cssom/css_unit_value.h"
+#include "v8/include/v8-isolate.h"
+
+namespace mitto {
+
+namespace {
+
+using BaseType = CSSNumericValueType::BaseType;
+
+bool IsLengthOrPercentage(const CSSNumericValue& value) {
+  return value.NumericType().MatchesBaseTypePercentage(BaseType::kLength);
+}
+
+bool IsLength(const CSSNumericValue& value) {
+  return value.NumericType().MatchesBaseType(BaseType::kLength);
+}
+
+bool IsAngle(const CSSNumericValue& value) {
+  return value.NumericType().MatchesBaseType(BaseType::kAngle);
+}
+
+bool IsNumber(const CSSNumericValue& value) {
+  return value.NumericType().MatchesNumber();
+}
+
+// Like IsNumber(), but a calculation must have a node whose unit is known to be
+// a number, which the type alone does not say.
+bool IsScale(const CSSNumericValue& value) {
+  if (value.GetKind() == CSSStyleValue::Kind::kUnit) {
+    return IsNumber(value);
+  }
+  const std::shared_ptr<CssMathNode> node = value.ToMathNode();
+  if (!node) {
+    return false;
+  }
+  const CssUnit unit = ResolvedMathUnit(*node);
+  return unit == CssUnit::kNumber || unit == CssUnit::kInteger;
+}
+
+// The function of `arguments`, or null if CSS has no text for one of them.
+scoped_refptr<const CssValue> Function(
+    CssValueId name,
+    std::initializer_list<const CSSNumericValue*> arguments) {
+  CssValueList::Values values;
+  for (const CSSNumericValue* const argument : arguments) {
+    values.push_back(argument->ToCssValue());
+    if (!values.back()) {
+      return nullptr;
+    }
+  }
+  return base::MakeRefCounted<CssFunctionValue>(
+      name, CssValueList::Separator::kComma, std::move(values));
+}
+
+// What a CSSPerspective holds for `length`, or null after an exception.
+CSSStyleValue* PerspectiveLength(const CSSPerspectiveValue& length,
+                                 bindings::ExceptionState& exception_state) {
+  if (CSSNumericValue* const* const numeric =
+          std::get_if<CSSNumericValue*>(&length)) {
+    if (IsLength(**numeric)) {
+      return *numeric;
+    }
+  } else {
+    const std::u16string* const text = std::get_if<std::u16string>(&length);
+    CSSKeywordValue* const keyword =
+        text ? bindings::MakeGarbageCollected<CSSKeywordValue>(*text)
+             : std::get<CSSKeywordValue*>(length);
+    if (keyword->KeywordId() == CssValueId::kNone) {
+      return keyword;
+    }
+  }
+  exception_state.ThrowTypeError("Must pass length or none to CSSPerspective");
+  return nullptr;
+}
+
+}  // namespace
+
+CSSTransformComponent::CSSTransformComponent(bool is_2d) : is_2d_(is_2d) {}
+
+CSSTransformComponent::~CSSTransformComponent() = default;
+
+const bindings::WrapperTypeInfo* CSSTransformComponent::GetWrapperTypeInfo()
+    const {
+  return &bindings::V8CSSTransformComponent::kWrapperTypeInfo;
+}
+
+void CSSTransformComponent::SetIs2D(bool is_2d) {
+  is_2d_ = is_2d;
+}
+
+std::u16string CSSTransformComponent::ToString() const {
+  const scoped_refptr<const CssValue> value = ToCssValue();
+  return value ? value->CssText() : std::u16string();
+}
+
+// static
+CSSTranslate* CSSTranslate::Create(CSSNumericValue* x,
+                                   CSSNumericValue* y,
+                                   std::optional<CSSNumericValue*> z,
+                                   bindings::ExceptionState& exception_state) {
+  if (!IsLengthOrPercentage(*x) || !IsLengthOrPercentage(*y) ||
+      (z && !IsLength(**z))) {
+    exception_state.ThrowTypeError(
+        z ? "Must pass length or percentage to X, Y and Z of CSSTranslate"
+          : "Must pass length or percentage to X and Y of CSSTranslate");
+    return nullptr;
+  }
+  return bindings::MakeGarbageCollected<CSSTranslate>(
+      x, y, z.value_or(CSSUnitValue::Create(0, CssUnit::kPixels)),
+      /*is_2d=*/!z);
+}
+
+CSSTranslate::CSSTranslate(CSSNumericValue* x,
+                           CSSNumericValue* y,
+                           CSSNumericValue* z,
+                           bool is_2d)
+    : CSSTransformComponent(is_2d), x_(x), y_(y), z_(z) {}
+
+CSSTranslate::~CSSTranslate() = default;
+
+const bindings::WrapperTypeInfo* CSSTranslate::GetWrapperTypeInfo() const {
+  return &bindings::V8CSSTranslate::kWrapperTypeInfo;
+}
+
+void CSSTranslate::Trace(cppgc::Visitor* visitor) const {
+  CSSTransformComponent::Trace(visitor);
+  visitor->Trace(x_);
+  visitor->Trace(y_);
+  visitor->Trace(z_);
+}
+
+scoped_refptr<const CssValue> CSSTranslate::ToCssValue() const {
+  return Is2D() ? Function(CssValueId::kTranslate, {X(), Y()})
+                : Function(CssValueId::kTranslate3d, {X(), Y(), Z()});
+}
+
+void CSSTranslate::SetX(CSSNumericValue* x,
+                 bindings::ExceptionState& exception_state) {
+  if (!IsLengthOrPercentage(*x)) {
+    exception_state.ThrowTypeError("Must pass length or percentage to X of CSSTranslate");
+    return;
+  }
+  x_ = x;
+}
+
+void CSSTranslate::SetY(CSSNumericValue* y,
+                 bindings::ExceptionState& exception_state) {
+  if (!IsLengthOrPercentage(*y)) {
+    exception_state.ThrowTypeError("Must pass length or percent to Y of CSSTranslate");
+    return;
+  }
+  y_ = y;
+}
+
+void CSSTranslate::SetZ(CSSNumericValue* z,
+                 bindings::ExceptionState& exception_state) {
+  if (!IsLength(*z)) {
+    exception_state.ThrowTypeError("Must pass length to Z of CSSTranslate");
+    return;
+  }
+  z_ = z;
+}
+
+// static
+CSSRotate* CSSRotate::Create(CSSNumericValue* angle,
+                             bindings::ExceptionState& exception_state) {
+  if (!IsAngle(*angle)) {
+    exception_state.ThrowTypeError("Must pass an angle to CSSRotate");
+    return nullptr;
+  }
+  return bindings::MakeGarbageCollected<CSSRotate>(
+      CSSUnitValue::Create(0), CSSUnitValue::Create(0), CSSUnitValue::Create(1),
+      angle, /*is_2d=*/true);
+}
+
+// static
+CSSRotate* CSSRotate::Create(const CSSNumberish& x,
+                             const CSSNumberish& y,
+                             const CSSNumberish& z,
+                             CSSNumericValue* angle,
+                             bindings::ExceptionState& exception_state) {
+  CSSNumericValue* const x_value = CSSNumericValue::FromNumberish(x);
+  CSSNumericValue* const y_value = CSSNumericValue::FromNumberish(y);
+  CSSNumericValue* const z_value = CSSNumericValue::FromNumberish(z);
+  if (!IsNumber(*x_value) || !IsNumber(*y_value) || !IsNumber(*z_value)) {
+    exception_state.ThrowTypeError("Must specify an number unit");
+    return nullptr;
+  }
+  if (!IsAngle(*angle)) {
+    exception_state.ThrowTypeError("Must pass an angle to CSSRotate");
+    return nullptr;
+  }
+  return bindings::MakeGarbageCollected<CSSRotate>(x_value, y_value, z_value,
+                                                   angle, /*is_2d=*/false);
+}
+
+CSSRotate::CSSRotate(CSSNumericValue* x,
+                     CSSNumericValue* y,
+                     CSSNumericValue* z,
+                     CSSNumericValue* angle,
+                     bool is_2d)
+    : CSSTransformComponent(is_2d), x_(x), y_(y), z_(z), angle_(angle) {}
+
+CSSRotate::~CSSRotate() = default;
+
+const bindings::WrapperTypeInfo* CSSRotate::GetWrapperTypeInfo() const {
+  return &bindings::V8CSSRotate::kWrapperTypeInfo;
+}
+
+void CSSRotate::Trace(cppgc::Visitor* visitor) const {
+  CSSTransformComponent::Trace(visitor);
+  visitor->Trace(x_);
+  visitor->Trace(y_);
+  visitor->Trace(z_);
+  visitor->Trace(angle_);
+}
+
+scoped_refptr<const CssValue> CSSRotate::ToCssValue() const {
+  return Is2D() ? Function(CssValueId::kRotate, {Angle()})
+                : Function(CssValueId::kRotate3d,
+                           {x_.Get(), y_.Get(), z_.Get(), Angle()});
+}
+
+void CSSRotate::SetAngle(CSSNumericValue* angle,
+                 bindings::ExceptionState& exception_state) {
+  if (!IsAngle(*angle)) {
+    exception_state.ThrowTypeError("Must pass an angle to CSSRotate");
+    return;
+  }
+  angle_ = angle;
+}
+
+void CSSRotate::SetX(const CSSNumberish& x,
+                 bindings::ExceptionState& exception_state) {
+  CSSNumericValue* const value = CSSNumericValue::FromNumberish(x);
+  if (!IsNumber(*value)) {
+    exception_state.ThrowTypeError("Must specify a number unit");
+    return;
+  }
+  x_ = value;
+}
+
+void CSSRotate::SetY(const CSSNumberish& y,
+                 bindings::ExceptionState& exception_state) {
+  CSSNumericValue* const value = CSSNumericValue::FromNumberish(y);
+  if (!IsNumber(*value)) {
+    exception_state.ThrowTypeError("Must specify a number unit");
+    return;
+  }
+  y_ = value;
+}
+
+void CSSRotate::SetZ(const CSSNumberish& z,
+                 bindings::ExceptionState& exception_state) {
+  CSSNumericValue* const value = CSSNumericValue::FromNumberish(z);
+  if (!IsNumber(*value)) {
+    exception_state.ThrowTypeError("Must specify a number unit");
+    return;
+  }
+  z_ = value;
+}
+
+// static
+CSSScale* CSSScale::Create(const CSSNumberish& x,
+                           const CSSNumberish& y,
+                           const std::optional<CSSNumberish>& z,
+                           bindings::ExceptionState& exception_state) {
+  CSSNumericValue* const x_value = CSSNumericValue::FromNumberish(x);
+  CSSNumericValue* const y_value = CSSNumericValue::FromNumberish(y);
+  CSSNumericValue* const z_value =
+      z ? CSSNumericValue::FromNumberish(*z) : CSSUnitValue::Create(1);
+  if (!IsScale(*x_value) || !IsScale(*y_value) || !IsScale(*z_value)) {
+    exception_state.ThrowTypeError(
+        z ? "Must specify a number for X, Y and Z"
+          : "Must specify an number unit");
+    return nullptr;
+  }
+  return bindings::MakeGarbageCollected<CSSScale>(x_value, y_value, z_value,
+                                                  /*is_2d=*/!z);
+}
+
+CSSScale::CSSScale(CSSNumericValue* x,
+                   CSSNumericValue* y,
+                   CSSNumericValue* z,
+                   bool is_2d)
+    : CSSTransformComponent(is_2d), x_(x), y_(y), z_(z) {}
+
+CSSScale::~CSSScale() = default;
+
+const bindings::WrapperTypeInfo* CSSScale::GetWrapperTypeInfo() const {
+  return &bindings::V8CSSScale::kWrapperTypeInfo;
+}
+
+void CSSScale::Trace(cppgc::Visitor* visitor) const {
+  CSSTransformComponent::Trace(visitor);
+  visitor->Trace(x_);
+  visitor->Trace(y_);
+  visitor->Trace(z_);
+}
+
+scoped_refptr<const CssValue> CSSScale::ToCssValue() const {
+  return Is2D()
+             ? Function(CssValueId::kScale, {x_.Get(), y_.Get()})
+             : Function(CssValueId::kScale3d, {x_.Get(), y_.Get(), z_.Get()});
+}
+
+void CSSScale::SetX(const CSSNumberish& x,
+                 bindings::ExceptionState& exception_state) {
+  CSSNumericValue* const value = CSSNumericValue::FromNumberish(x);
+  if (!IsScale(*value)) {
+    exception_state.ThrowTypeError("Must specify a number unit");
+    return;
+  }
+  x_ = value;
+}
+
+void CSSScale::SetY(const CSSNumberish& y,
+                 bindings::ExceptionState& exception_state) {
+  CSSNumericValue* const value = CSSNumericValue::FromNumberish(y);
+  if (!IsScale(*value)) {
+    exception_state.ThrowTypeError("Must specify a number unit");
+    return;
+  }
+  y_ = value;
+}
+
+void CSSScale::SetZ(const CSSNumberish& z,
+                 bindings::ExceptionState& exception_state) {
+  CSSNumericValue* const value = CSSNumericValue::FromNumberish(z);
+  if (!IsScale(*value)) {
+    exception_state.ThrowTypeError("Must specify a number unit");
+    return;
+  }
+  z_ = value;
+}
+
+// static
+CSSSkew* CSSSkew::Create(CSSNumericValue* ax,
+                         CSSNumericValue* ay,
+                         bindings::ExceptionState& exception_state) {
+  if (!IsAngle(*ax) || !IsAngle(*ay)) {
+    exception_state.ThrowTypeError("CSSSkew does not support non-angles");
+    return nullptr;
+  }
+  return bindings::MakeGarbageCollected<CSSSkew>(ax, ay);
+}
+
+CSSSkew::CSSSkew(CSSNumericValue* ax, CSSNumericValue* ay)
+    : CSSTransformComponent(/*is_2d=*/true), ax_(ax), ay_(ay) {}
+
+CSSSkew::~CSSSkew() = default;
+
+const bindings::WrapperTypeInfo* CSSSkew::GetWrapperTypeInfo() const {
+  return &bindings::V8CSSSkew::kWrapperTypeInfo;
+}
+
+void CSSSkew::Trace(cppgc::Visitor* visitor) const {
+  CSSTransformComponent::Trace(visitor);
+  visitor->Trace(ax_);
+  visitor->Trace(ay_);
+}
+
+scoped_refptr<const CssValue> CSSSkew::ToCssValue() const {
+  scoped_refptr<const CssValue> skew =
+      Function(CssValueId::kSkew, {Ax(), Ay()});
+  const CSSUnitValue* const ay = CSSUnitValue::From(*ay_);
+  return skew && ay && ay->Value() == 0 ? Function(CssValueId::kSkew, {Ax()})
+                                        : skew;
+}
+
+void CSSSkew::SetIs2D(bool is_2d) {}
+
+void CSSSkew::SetAx(CSSNumericValue* ax,
+                 bindings::ExceptionState& exception_state) {
+  if (!IsAngle(*ax)) {
+    exception_state.ThrowTypeError("Must specify an angle unit");
+    return;
+  }
+  ax_ = ax;
+}
+
+void CSSSkew::SetAy(CSSNumericValue* ay,
+                 bindings::ExceptionState& exception_state) {
+  if (!IsAngle(*ay)) {
+    exception_state.ThrowTypeError("Must specify an angle unit");
+    return;
+  }
+  ay_ = ay;
+}
+
+// static
+CSSSkewX* CSSSkewX::Create(CSSNumericValue* ax,
+                           bindings::ExceptionState& exception_state) {
+  if (!IsAngle(*ax)) {
+    exception_state.ThrowTypeError("CSSSkewX does not support non-angles");
+    return nullptr;
+  }
+  return bindings::MakeGarbageCollected<CSSSkewX>(ax);
+}
+
+CSSSkewX::CSSSkewX(CSSNumericValue* ax)
+    : CSSTransformComponent(/*is_2d=*/true), ax_(ax) {}
+
+CSSSkewX::~CSSSkewX() = default;
+
+const bindings::WrapperTypeInfo* CSSSkewX::GetWrapperTypeInfo() const {
+  return &bindings::V8CSSSkewX::kWrapperTypeInfo;
+}
+
+void CSSSkewX::Trace(cppgc::Visitor* visitor) const {
+  CSSTransformComponent::Trace(visitor);
+  visitor->Trace(ax_);
+}
+
+scoped_refptr<const CssValue> CSSSkewX::ToCssValue() const {
+  return Function(CssValueId::kSkewX, {Ax()});
+}
+
+void CSSSkewX::SetIs2D(bool is_2d) {}
+
+void CSSSkewX::SetAx(CSSNumericValue* ax,
+                 bindings::ExceptionState& exception_state) {
+  if (!IsAngle(*ax)) {
+    exception_state.ThrowTypeError("Must specify an angle unit");
+    return;
+  }
+  ax_ = ax;
+}
+
+// static
+CSSSkewY* CSSSkewY::Create(CSSNumericValue* ay,
+                           bindings::ExceptionState& exception_state) {
+  if (!IsAngle(*ay)) {
+    exception_state.ThrowTypeError("CSSSkewY does not support non-angles");
+    return nullptr;
+  }
+  return bindings::MakeGarbageCollected<CSSSkewY>(ay);
+}
+
+CSSSkewY::CSSSkewY(CSSNumericValue* ay)
+    : CSSTransformComponent(/*is_2d=*/true), ay_(ay) {}
+
+CSSSkewY::~CSSSkewY() = default;
+
+const bindings::WrapperTypeInfo* CSSSkewY::GetWrapperTypeInfo() const {
+  return &bindings::V8CSSSkewY::kWrapperTypeInfo;
+}
+
+void CSSSkewY::Trace(cppgc::Visitor* visitor) const {
+  CSSTransformComponent::Trace(visitor);
+  visitor->Trace(ay_);
+}
+
+scoped_refptr<const CssValue> CSSSkewY::ToCssValue() const {
+  return Function(CssValueId::kSkewY, {Ay()});
+}
+
+void CSSSkewY::SetIs2D(bool is_2d) {}
+
+void CSSSkewY::SetAy(CSSNumericValue* ay,
+                 bindings::ExceptionState& exception_state) {
+  if (!IsAngle(*ay)) {
+    exception_state.ThrowTypeError("Must specify an angle unit");
+    return;
+  }
+  ay_ = ay;
+}
+
+// static
+CSSPerspective* CSSPerspective::Create(
+    const CSSPerspectiveValue& length,
+    bindings::ExceptionState& exception_state) {
+  CSSStyleValue* const value = PerspectiveLength(length, exception_state);
+  return value ? bindings::MakeGarbageCollected<CSSPerspective>(value)
+               : nullptr;
+}
+
+CSSPerspective::CSSPerspective(CSSStyleValue* length)
+    : CSSTransformComponent(/*is_2d=*/false), length_(length) {}
+
+CSSPerspective::~CSSPerspective() = default;
+
+const bindings::WrapperTypeInfo* CSSPerspective::GetWrapperTypeInfo() const {
+  return &bindings::V8CSSPerspective::kWrapperTypeInfo;
+}
+
+void CSSPerspective::Trace(cppgc::Visitor* visitor) const {
+  CSSTransformComponent::Trace(visitor);
+  visitor->Trace(length_);
+}
+
+scoped_refptr<const CssValue> CSSPerspective::ToCssValue() const {
+  scoped_refptr<const CssValue> length;
+  const CSSUnitValue* const unit_value =
+      length_->IsNumericValue()
+          ? CSSUnitValue::From(static_cast<const CSSNumericValue&>(*length_))
+          : nullptr;
+  if (unit_value && unit_value->Value() < 0) {
+    // No perspective is negative but that of a calculation.
+    const std::shared_ptr<CssMathNode> node = unit_value->ToMathNode();
+    node->is_nested_calc = true;
+    length = base::MakeRefCounted<CssMathFunctionValue>(
+        CssMathFunction(node, CssValueRange::kAll));
+  } else {
+    length = length_->ToCssValue();
+  }
+  return length ? base::MakeRefCounted<CssFunctionValue>(
+                      CssValueId::kPerspective,
+                      CssValueList::Separator::kComma,
+                      CssValueList::Values{std::move(length)})
+                : nullptr;
+}
+
+void CSSPerspective::SetIs2D(bool is_2d) {}
+
+v8::Local<v8::Value> CSSPerspective::Length() const {
+  return bindings::ToV8(v8::Isolate::GetCurrent(), length_.Get());
+}
+
+void CSSPerspective::SetLength(const CSSPerspectiveValue& length,
+                               bindings::ExceptionState& exception_state) {
+  if (CSSStyleValue* const value =
+          PerspectiveLength(length, exception_state)) {
+    length_ = value;
+  }
+}
+
+}  // namespace mitto

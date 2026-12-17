@@ -30,6 +30,7 @@ element's accessors.
 
 import dataclasses
 import enum
+import itertools
 from collections.abc import Callable, Iterable
 
 from bindings_generator.cpp_names import attribute_function_name, file_name, function_name, member_name
@@ -1571,10 +1572,19 @@ class _InterfaceWriter:
                 "}",
             ]
         body += deferred_receiver
-        for length in lengths[:-1]:
+        for length, next_length in itertools.pairwise(lengths):
             body += [f"if (info.Length() >= {length}) {{"]
             body += _indent(calls_by_length[length])
             body += ["  return;", "}"]
+            if next_length < length - 1:
+                # A count between the two, which no overload takes, as CSSRotate's 3 between its constructors of 1 and
+                # of 4, fails overload resolution, as bind_gen's dispatcher falls through to it.
+                body += [
+                    f"if (info.Length() > {next_length}) {{",
+                    '  exception_state.ThrowTypeError("Overload resolution failed.");',
+                    "  return;",
+                    "}",
+                ]
         body += calls_by_length[fewest]
         return body
 

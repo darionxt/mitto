@@ -1,5 +1,6 @@
 // Copyright 2021 The Chromium Authors
 // Copyright 2016 The Chromium Authors
+// Copyright 2017 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -30,6 +31,7 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
+// Upstream: third_party/blink/renderer/core/css/cssom/css_unit_values.h
 // Upstream: third_party/blink/renderer/core/css/dom_window_css.cc
 // Upstream: third_party/blink/renderer/core/css/property_registration.cc
 // Upstream: third_party/blink/renderer/core/highlight/css_highlight_registry.cc
@@ -52,10 +54,12 @@
 #include "mitto/css/css_property_value_set.h"
 #include "mitto/css/css_serialization.h"
 #include "mitto/css/css_syntax_definition.h"
+#include "mitto/css/css_token.h"
 #include "mitto/css/css_value.h"
 #include "mitto/css/css_variable_parser.h"
 #include "mitto/css/property_registration.h"
 #include "mitto/css/property_registry.h"
+#include "mitto/dom/cssom/css_unit_value.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/highlight_registry.h"
 #include "mitto/dom/window.h"
@@ -180,6 +184,326 @@ void CSS::RegisterProperty(const bindings::PropertyDefinition& definition,
   registry.RegisterProperty(
       name, base::MakeRefCounted<PropertyRegistration>(
                 *std::move(syntax), *definition.inherits, std::move(initial)));
+}
+
+// static
+CSSUnitValue* CSS::Number(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kNumber);
+}
+
+// static
+CSSUnitValue* CSS::Percent(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kPercentage);
+}
+
+// static
+CSSUnitValue* CSS::Cap(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kCaps);
+}
+
+// static
+CSSUnitValue* CSS::Ch(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kChs);
+}
+
+// static
+CSSUnitValue* CSS::Cm(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kCentimeters);
+}
+
+// static
+CSSUnitValue* CSS::Cqb(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kContainerBlockSize);
+}
+
+// static
+CSSUnitValue* CSS::Cqh(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kContainerHeight);
+}
+
+// static
+CSSUnitValue* CSS::Cqi(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kContainerInlineSize);
+}
+
+// static
+CSSUnitValue* CSS::Cqmax(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kContainerMax);
+}
+
+// static
+CSSUnitValue* CSS::Cqmin(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kContainerMin);
+}
+
+// static
+CSSUnitValue* CSS::Cqw(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kContainerWidth);
+}
+
+// static
+CSSUnitValue* CSS::Deg(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kDegrees);
+}
+
+// static
+CSSUnitValue* CSS::Dpcm(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kDotsPerCentimeter);
+}
+
+// static
+CSSUnitValue* CSS::Dpi(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kDotsPerInch);
+}
+
+// static
+CSSUnitValue* CSS::Dppx(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kDotsPerPixel);
+}
+
+// static
+CSSUnitValue* CSS::Dvb(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kDynamicViewportBlockSize);
+}
+
+// static
+CSSUnitValue* CSS::Dvh(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kDynamicViewportHeight);
+}
+
+// static
+CSSUnitValue* CSS::Dvi(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kDynamicViewportInlineSize);
+}
+
+// static
+CSSUnitValue* CSS::Dvmax(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kDynamicViewportMax);
+}
+
+// static
+CSSUnitValue* CSS::Dvmin(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kDynamicViewportMin);
+}
+
+// static
+CSSUnitValue* CSS::Dvw(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kDynamicViewportWidth);
+}
+
+// static
+CSSUnitValue* CSS::Em(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kEms);
+}
+
+// static
+CSSUnitValue* CSS::Ex(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kExs);
+}
+
+// static
+CSSUnitValue* CSS::Fr(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kFlex);
+}
+
+// static
+CSSUnitValue* CSS::Grad(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kGradians);
+}
+
+// static
+CSSUnitValue* CSS::Hz(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kHertz);
+}
+
+// static
+CSSUnitValue* CSS::Ic(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kIcs);
+}
+
+// static
+CSSUnitValue* CSS::In(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kInches);
+}
+
+// static
+CSSUnitValue* CSS::KHz(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kKilohertz);
+}
+
+// static
+CSSUnitValue* CSS::Lh(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kLhs);
+}
+
+// static
+CSSUnitValue* CSS::Lvb(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kLargeViewportBlockSize);
+}
+
+// static
+CSSUnitValue* CSS::Lvh(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kLargeViewportHeight);
+}
+
+// static
+CSSUnitValue* CSS::Lvi(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kLargeViewportInlineSize);
+}
+
+// static
+CSSUnitValue* CSS::Lvmax(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kLargeViewportMax);
+}
+
+// static
+CSSUnitValue* CSS::Lvmin(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kLargeViewportMin);
+}
+
+// static
+CSSUnitValue* CSS::Lvw(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kLargeViewportWidth);
+}
+
+// static
+CSSUnitValue* CSS::Mm(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kMillimeters);
+}
+
+// static
+CSSUnitValue* CSS::Ms(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kMilliseconds);
+}
+
+// static
+CSSUnitValue* CSS::Pc(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kPicas);
+}
+
+// static
+CSSUnitValue* CSS::Pt(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kPoints);
+}
+
+// static
+CSSUnitValue* CSS::Px(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kPixels);
+}
+
+// static
+CSSUnitValue* CSS::Q(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kQuarterMillimeters);
+}
+
+// static
+CSSUnitValue* CSS::Rad(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kRadians);
+}
+
+// static
+CSSUnitValue* CSS::Rcap(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kRcaps);
+}
+
+// static
+CSSUnitValue* CSS::Rch(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kRchs);
+}
+
+// static
+CSSUnitValue* CSS::Rem(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kRems);
+}
+
+// static
+CSSUnitValue* CSS::Rex(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kRexs);
+}
+
+// static
+CSSUnitValue* CSS::Ric(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kRics);
+}
+
+// static
+CSSUnitValue* CSS::Rlh(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kRlhs);
+}
+
+// static
+CSSUnitValue* CSS::S(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kSeconds);
+}
+
+// static
+CSSUnitValue* CSS::Svb(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kSmallViewportBlockSize);
+}
+
+// static
+CSSUnitValue* CSS::Svh(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kSmallViewportHeight);
+}
+
+// static
+CSSUnitValue* CSS::Svi(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kSmallViewportInlineSize);
+}
+
+// static
+CSSUnitValue* CSS::Svmax(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kSmallViewportMax);
+}
+
+// static
+CSSUnitValue* CSS::Svmin(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kSmallViewportMin);
+}
+
+// static
+CSSUnitValue* CSS::Svw(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kSmallViewportWidth);
+}
+
+// static
+CSSUnitValue* CSS::Turn(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kTurns);
+}
+
+// static
+CSSUnitValue* CSS::Vb(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kViewportBlockSize);
+}
+
+// static
+CSSUnitValue* CSS::Vh(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kViewportHeight);
+}
+
+// static
+CSSUnitValue* CSS::Vi(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kViewportInlineSize);
+}
+
+// static
+CSSUnitValue* CSS::Vmax(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kViewportMax);
+}
+
+// static
+CSSUnitValue* CSS::Vmin(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kViewportMin);
+}
+
+// static
+CSSUnitValue* CSS::Vw(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kViewportWidth);
+}
+
+// static
+CSSUnitValue* CSS::X(double value) {
+  return CSSUnitValue::Create(value, CssUnit::kX);
 }
 
 }  // namespace mitto
