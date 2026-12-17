@@ -86,9 +86,6 @@ enum class ValidPropertyFilter : uint8_t {
   kFirstLine,
   // https://drafts.csswg.org/css-pseudo-4/#marker-pseudo
   kMarker,
-  // A highlight pseudo-element whose style comes from its element, as
-  // ::selection's does.
-  kHighlightLegacy,
   // https://drafts.csswg.org/css-pseudo-4/#highlight-styling
   kHighlight,
   // https://drafts.csswg.org/css-anchor-position-1/#fallback-rule
